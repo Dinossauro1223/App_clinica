@@ -31,8 +31,8 @@ class TestRefeicoesAPI(unittest.TestCase):
         mapa = self.api("GET", "/api/mapa", query={"setor": str(sid)})
         lid = mapa["linhas"][0]["id_leito"]
         agora = sv.agora_dt().replace(second=0, microsecond=0)
-        t_maria = agora - timedelta(minutes=60)
-        t_joao = agora - timedelta(minutes=30)
+        t_maria = agora + timedelta(minutes=1)
+        t_joao = agora + timedelta(minutes=30)
         dia = agora.date().isoformat()
 
         for publico in ("paciente", "funcionario"):
@@ -71,7 +71,7 @@ class TestRefeicoesAPI(unittest.TestCase):
             "fim_vigencia": (agora + timedelta(hours=1)).isoformat()})
         self.api("POST", "/api/refeicoes/servicos", {
             "setor": sid, "data": dia, "id_leito": lid,
-            "id_paciente": joao["id_paciente"], "servido_em": agora.isoformat(),
+            "id_paciente": joao["id_paciente"], "servido_em": (t_joao + timedelta(minutes=1)).isoformat(),
             "publico": "acompanhante", "refeicao": "almoco", "quantidade": 2,
             "valor_unitario": 5.0, "id_autorizacao_acompanhante": auth["id_autorizacao"]})
         self.api("POST", "/api/refeicoes/precos", {
