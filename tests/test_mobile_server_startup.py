@@ -218,5 +218,35 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
         self.assertIn('worker_startup.is_alive()', texto)
 
 
+class TestBootstrapBancoMobile(unittest.TestCase):
+    def test_banco_novo_e_publicado_completo_e_reabertura_preserva_dados(self):
+        with tempfile.TemporaryDirectory(prefix="nutrilab-bootstrap-") as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            self.assertIsNone(servidor.preparar_banco(banco))
+            self.assertTrue(Path(banco).is_file())
+            with servidor.conectar(banco) as conexao:
+                tabelas = {
+                    linha["name"]
+                    for linha in conexao.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
+                }
+                self.assertIn("janelas", tabelas)
+                self.assertIn("pedidos_estoque", tabelas)
+                conexao.execute("INSERT INTO setores(nome) VALUES(?)", ("Setor preservado",))
+                conexao.commit()
+
+            servidor.preparar_banco(banco)
+            with servidor.conectar(banco) as conexao:
+                setor = conexao.execute(
+                    "SELECT nome FROM setores WHERE nome=?", ("Setor preservado",)
+                ).fetchone()
+                self.assertIsNotNone(setor)
+                self.assertEqual(setor["nome"], "Setor preservado")
+                self.assertEqual(
+                    conexao.execute("PRAGMA integrity_check").fetchone()[0], "ok"
+                )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
