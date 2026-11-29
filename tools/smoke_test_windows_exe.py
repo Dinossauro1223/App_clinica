@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from http.client import HTTPConnection
+import socket
 
 
 
@@ -102,22 +102,38 @@ def main() -> int:
             tentativas += 1
             if processo.poll() is not None:
                 raise RuntimeError(f"NutriLab.exe encerrou durante a inicialização (código {processo.returncode}).")
-            conexao = HTTPConnection("127.0.0.1", 8765, timeout=1.5)
+            conexao = None
+            etapa = "conexão TCP"
             try:
-                conexao.request("GET", "/health", headers={
-                    "Accept": "application/json", "Cache-Control": "no-cache"
-                })
-                resposta = conexao.getresponse()
-                codigo, corpo = resposta.status, resposta.read()
-                ultima_resposta = "HTTP %d: %r" % (codigo, corpo[:300])
-            except (TimeoutError, OSError) as erro:
-                ultima_resposta = "%s: %s" % (type(erro).__name__, erro)
-                # HTTPConnection abre TCP direto para loopback e não consulta proxies
-                # definidos no ambiente do runner.
+                conexao = socket.create_connection(("127.0.0.1", 8765), timeout=1.5)
+                conexao.settimeout(1.5)
+                etapa = "envio HTTP"
+                conexao.sendall(
+                    b"GET /health HTTP/1.1\\r\\n"
+                    b"Host: 127.0.0.1:8765\\r\\n"
+                    b"Accept: application/json\\r\\n"
+                    b"Connection: close\\r\\n\\r\\n"
+                )
+                etapa = "leitura da resposta HTTP"
+                partes = []
+                while True:
+                    bloco = conexao.recv(4096)
+                    if not bloco:
+                        break
+                    partes.append(bloco)
+                resposta_bruta = b"".join(partes)
+                cabecalho, _, corpo = resposta_bruta.partition(b"\\r\\n\\r\\n")
+                linha_status = cabecalho.split(b"\\r\\n", 1)[0].decode("ascii", "replace")
+                campos_status = linha_status.split()
+                codigo = int(campos_status[1]) if len(campos_status) > 1 else 0
+                ultima_resposta = "%s: %r" % (linha_status, corpo[:300])
+            except (TimeoutError, OSError, ValueError) as erro:
+                ultima_resposta = "%s (%s): %s" % (etapa, type(erro).__name__, erro)
                 time.sleep(.5)
                 continue
             finally:
-                conexao.close()
+                if conexao is not None:
+                    conexao.close()
 
             if codigo == 200:
                 try:
