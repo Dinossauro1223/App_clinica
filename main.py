@@ -552,7 +552,7 @@ class AppClinica(ctk.CTk):
             ctk.CTkLabel(janela, text="Usuário: admin").pack(pady=(0, 6))
             campo_senha = ctk.CTkEntry(janela, width=340)
             campo_senha.insert(0, str(senha_inicial))
-            campo_senha.configure(state="readonly")
+            campo_senha.configure(state="disabled")
             campo_senha.pack(pady=(0, 12))
 
             botoes = ctk.CTkFrame(janela, fg_color="transparent")
