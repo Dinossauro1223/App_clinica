@@ -1,5 +1,6 @@
 """Testes do endpoint de saúde e confirmação de inicialização do servidor Mobile."""
 import json
+import socket
 import tempfile
 import threading
 import unittest
@@ -280,13 +281,19 @@ class TestServidorHTTPWindows(unittest.TestCase):
             )
             thread.start()
             url = "http://127.0.0.1:%s/health" % http.server_address[1]
+            conexao_ociosa = socket.create_connection(
+                ("127.0.0.1", http.server_address[1]), timeout=2
+            )
             try:
+                # Um cliente que conecta e não envia HTTP não pode bloquear
+                # a aceitação de outras conexões pelo servidor threaded.
                 for _ in range(12):
                     with urlopen(url, timeout=2) as resposta:
                         dados = json.loads(resposta.read().decode("utf-8"))
                     self.assertEqual(resposta.status, 200)
                     self.assertEqual(dados["database"], "ready")
             finally:
+                conexao_ociosa.close()
                 http.shutdown()
                 http.server_close()
                 thread.join(timeout=2)
