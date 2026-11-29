@@ -2072,6 +2072,41 @@ class ServidorHTTP(ThreadingHTTPServer):
             pass
         return request, client_address
 
+    def _serve_forever_accept_loop(self, poll_interval=0.25):
+        """Loop de accept bloqueante e cancelável, sem selector do Windows.
+
+        Em alguns runners Windows o listener permanece em LISTENING, mas o
+        SelectSelector deixa de sinalizar novas conexões após o primeiro accept.
+        O timeout curto permite shutdown sem depender de wakeup por selector.
+        """
+        self._BaseServer__is_shut_down.clear()
+        timeout = max(0.05, float(poll_interval))
+        self.socket.settimeout(timeout)
+        try:
+            while not self._BaseServer__shutdown_request:
+                try:
+                    request, client_address = self.get_request()
+                except socket.timeout:
+                    self.service_actions()
+                    continue
+                except OSError:
+                    if self._BaseServer__shutdown_request:
+                        break
+                    raise
+                if self.verify_request(request, client_address):
+                    self.process_request(request, client_address)
+                else:
+                    self.shutdown_request(request)
+                self.service_actions()
+        finally:
+            self._BaseServer__shutdown_request = False
+            self._BaseServer__is_shut_down.set()
+
+    def serve_forever(self, poll_interval=0.5):
+        if sys.platform == "win32":
+            return self._serve_forever_accept_loop(poll_interval)
+        return super().serve_forever(poll_interval=poll_interval)
+
 
 class ServidorDescoberta(socketserver.ThreadingUDPServer):
     allow_reuse_address = True
