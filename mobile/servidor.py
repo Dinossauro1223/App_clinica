@@ -5,6 +5,7 @@ Descrição completa e contrato de dados: docs/mobile/INTEGRACAO_MOBILE.md
 Uso:  python mobile/servidor.py [--porta 8765] [--db CAMINHO] [--redefinir-admin]
 """
 import argparse
+import asyncio
 import base64
 import binascii
 import hashlib
@@ -2089,57 +2090,47 @@ class ServidorHTTP(ThreadingHTTPServer):
         return request, client_address
 
     def serve_forever(self, poll_interval=0.5):
-        """Aceita conexões por polling não bloqueante, sem select/selector do Windows.
+        """Aceita conexões com IOCP no Windows e o loop padrão nos demais SOs.
 
-        O smoke test do executável mostrou que select() não voltou a sinalizar
-        a fila de escuta após a primeira conexão, embora o TCP permanecesse
-        em LISTENING. O accept() não bloqueante é consultado em intervalos
-        curtos: não prende a thread e não depende de eventos do selector.
+        O smoke test no Windows confirmou que conexões TCP posteriores ao
+        primeiro health-check permanecem na fila do Winsock sem despertar
+        accept()/select() do loop convencional. O ProactorEventLoop usa
+        AcceptEx/IOCP, mecanismo nativo assíncrono do Windows para aceitar
+        conexões sem depender do seletor baseado em select().
         """
-        intervalo = max(0.02, min(float(poll_interval), 0.25))
         self._BaseServer__is_shut_down.clear()
         self._BaseServer__shutdown_request = False
-        # Reafirma listen() e usa timeout real do Winsock. Em algumas versões
-        # do Windows empacotado, accept() em modo nonblocking retorna
-        # WSAEWOULDBLOCK mesmo com clientes aguardando na fila.
-        self.socket.listen(128)
-        self.socket.settimeout(intervalo)
-        ultimo_log_vazio = time.monotonic()
-        try:
+
+        if os.name != "nt":
+            try:
+                return super().serve_forever(poll_interval=poll_interval)
+            finally:
+                self._BaseServer__is_shut_down.set()
+
+        loop = asyncio.ProactorEventLoop()
+        self._mobile_accept_loop = loop
+
+        async def aceitar_conexoes():
             while not self._BaseServer__shutdown_request:
                 try:
-                    request, client_address = self.socket.accept()
-                except socket.timeout:
-                    agora_monotonic = time.monotonic()
-                    if agora_monotonic - ultimo_log_vazio >= 5.0:
-                        try:
-                            _registrar_log_preparo(
-                                "accept aguardando; timeout=%r; blocking=%r; acceptconn=%r"
-                                % (
-                                    self.socket.gettimeout(), self.socket.getblocking(),
-                                    self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
-                                )
-                            )
-                        except OSError:
-                            pass
-                        ultimo_log_vazio = agora_monotonic
-                    self.service_actions()
-                    continue
+                    request, client_address = await loop.sock_accept(self.socket)
+                except asyncio.CancelledError:
+                    break
                 except OSError as erro:
                     if self._BaseServer__shutdown_request:
                         break
                     _registrar_log_preparo(
-                        "falha accept Winsock; errno=%r; winerror=%r; timeout=%r; "
-                        "acceptconn=%r" % (
+                        "falha AcceptEx/IOCP; errno=%r; winerror=%r; acceptconn=%r"
+                        % (
                             erro.errno, getattr(erro, "winerror", None),
-                            self.socket.gettimeout(),
                             self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
                         )
                     )
                     raise
+
                 request.settimeout(10.0)
                 _registrar_log_preparo(
-                    "TCP HTTP aceito diretamente; origem=%s; fd=%s"
+                    "TCP HTTP aceito via IOCP; origem=%s; fd=%s"
                     % (client_address, request.fileno())
                 )
                 if self._BaseServer__shutdown_request:
@@ -2150,17 +2141,35 @@ class ServidorHTTP(ThreadingHTTPServer):
                 else:
                     self.shutdown_request(request)
                 self.service_actions()
+
+        try:
+            self.socket.setblocking(False)
+            asyncio.set_event_loop(loop)
+            loop.run_until_complete(aceitar_conexoes())
         finally:
             try:
-                self.socket.settimeout(None)
+                self.socket.setblocking(True)
             except OSError:
                 pass
-            self._BaseServer__shutdown_request = False
-            self._BaseServer__is_shut_down.set()
+            try:
+                loop.close()
+            finally:
+                asyncio.set_event_loop(None)
+                self._mobile_accept_loop = None
+                self._BaseServer__shutdown_request = False
+                self._BaseServer__is_shut_down.set()
 
     def shutdown(self):
-        """Solicita parada; o polling não bloqueante observa a flag em até 250 ms."""
+        """Acorda AcceptEx/IOCP com uma conexão local e aguarda o encerramento."""
         self._BaseServer__shutdown_request = True
+        try:
+            endereco = self.server_address[0]
+            if endereco in ("0.0.0.0", "::", ""):
+                endereco = "127.0.0.1"
+            with socket.create_connection((endereco, self.server_address[1]), timeout=0.25):
+                pass
+        except OSError:
+            pass
         self._BaseServer__is_shut_down.wait()
 
 
