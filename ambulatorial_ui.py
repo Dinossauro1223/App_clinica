@@ -180,7 +180,7 @@ class PainelConsultaEstruturada(ctk.CTkFrame):
         painel_externo = hasattr(app, "abrir_painel_lateral")
         if painel_externo:
             abrir = getattr(app, "abrir_painel_modal", app.abrir_painel_lateral)
-            container = abrir("Cadastrar recomendação DOCX", lambda: None)
+            container = abrir("Cadastrar recomendação DOCX", lambda: None, largura=620)
         else:
             container = self
         painel = ctk.CTkFrame(container, fg_color="transparent")
@@ -270,7 +270,7 @@ class DialogoAssociacoesExames(ctk.CTkFrame):
         self._painel_externo = bool(app and hasattr(app, "abrir_painel_lateral"))
         if self._painel_externo:
             abrir = getattr(app, "abrir_painel_modal", app.abrir_painel_lateral)
-            self._painel_frame = abrir("Associações de exames", lambda: None)
+            self._painel_frame = abrir("Associações de exames", lambda: None, largura=560)
             pai = self._painel_frame
         else:
             self._painel_frame = None

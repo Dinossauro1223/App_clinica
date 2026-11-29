@@ -976,7 +976,7 @@ class _Janela(ctk.CTkFrame):
             self.app = getattr(ui.ui, "app", None)
         self._painel_externo = bool(self.app and hasattr(self.app, "abrir_painel_lateral"))
         if self._painel_externo:
-            self._painel_frame = self.app.abrir_painel_lateral(titulo, lambda: None)
+            self._painel_frame = self.app.abrir_painel_lateral(titulo, lambda: None, largura=520)
             pai = self._painel_frame
         else:
             self._painel_frame = None

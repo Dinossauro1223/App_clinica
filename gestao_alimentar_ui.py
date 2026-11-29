@@ -86,12 +86,24 @@ def _tree(master, definicoes, altura=12):
 class _PainelJanela(ctk.CTkFrame):
     """Container compatível com diálogos antigos, agora hospedado em uma guia lateral."""
 
-    def __init__(self, app, titulo):
-        self.app = app
-        self._painel_externo = bool(app and hasattr(app, "abrir_painel_lateral"))
+    def __init__(self, app, titulo, largura=560):
+        # Alguns diálogos da Gestão Alimentar abrem outro editor dentro do painel atual.
+        # Nesses casos, o master é um frame e o dono do painel está em master.app.
+        hospedeiro = app
+        visitados = set()
+        while hospedeiro is not None and id(hospedeiro) not in visitados:
+            visitados.add(id(hospedeiro))
+            if hasattr(hospedeiro, "abrir_painel_lateral"):
+                break
+            proximo = getattr(hospedeiro, "app", None)
+            if proximo is None or proximo is hospedeiro:
+                break
+            hospedeiro = proximo
+        self.app = hospedeiro if hospedeiro is not None else app
+        self._painel_externo = bool(self.app and hasattr(self.app, "abrir_painel_lateral"))
         if self._painel_externo:
-            abrir = getattr(app, "abrir_painel_modal", app.abrir_painel_lateral)
-            self._painel_frame = abrir(titulo, lambda: None)
+            abrir = getattr(self.app, "abrir_painel_modal", self.app.abrir_painel_lateral)
+            self._painel_frame = abrir(titulo, lambda: None, largura=largura)
             pai = self._painel_frame
         else:
             self._painel_frame = None
@@ -664,10 +676,10 @@ class GestaoAlimentarUI:
         _btn(topo, "Importar retiradas mobile", self.importar_retiradas, 170, cor=VERDE).pack(side="left", padx=4)
         _btn(topo, "Atualizar relatório", self.carregar_consumo, 135, cor=CINZA, hover=tema.SUAVE).pack(side="left", padx=4)
         _btn(topo, "Preparações esperadas", self.abrir_preparacoes, 165, cor=CINZA, hover=tema.SUAVE).pack(side="left", padx=4)
-        _btn(topo, "Publicar Menu do Dia para mobile", self.publicar_menu_mobile, 220, cor=AZUL).pack(side="left", padx=4)
+        _btn(topo, "Publicar Menu do Dia para mobile", self.publicar_menu_mobile, 220, cor=tema.AZUL).pack(side="left", padx=4)
         _btn(topo, "Registrar produção", self.abrir_registro_producao, 145, cor=VERDE).pack(side="left", padx=4)
         _btn(topo, "Histórico da produção", self.abrir_historico_producao, 165, cor=CINZA, hover=tema.SUAVE).pack(side="left", padx=4)
-        _btn(topo, "Gerar rascunhos por horário", self.gerar_rascunhos_por_horario, 205, cor=AZUL).pack(side="left", padx=4)
+        _btn(topo, "Gerar rascunhos por horário", self.gerar_rascunhos_por_horario, 205, cor=tema.AZUL).pack(side="left", padx=4)
         self.lbl_consumo_status = ctk.CTkLabel(self.tab_consumo,
             text="Importe o histórico de retiradas Almoxarifado → Cozinha. Movimentos Cozinha → Copa não entram como novo consumo.",
             anchor="w", justify="left", text_color=tema.SUAVE, font=ctk.CTkFont(size=11))
@@ -1086,7 +1098,7 @@ class FichaDialog:
 
     def __init__(self, tela: GestaoAlimentarUI, ficha, ao_salvar):
         self.tela, self.ao_salvar, self.ficha = tela, ao_salvar, ficha
-        self.janela = _PainelJanela(tela.app, "Editar ficha técnica" if ficha else "Nova ficha técnica")
+        self.janela = _PainelJanela(tela.app, "Editar ficha técnica" if ficha else "Nova ficha técnica", largura=760)
         self.janela.title("Editar ficha técnica" if ficha else "Nova ficha técnica")
         self.janela.geometry("1320x720")
         self.janela.minsize(1080, 620)

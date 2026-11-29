@@ -186,7 +186,7 @@ class JanelaCondutasAlta(ctk.CTkFrame):
         if self._painel_externo:
             abrir = getattr(pai, "abrir_painel_modal", pai.abrir_painel_lateral)
             self._painel_frame = abrir(
-                f"Condutas de alta — {sessao.nome_paciente}", lambda: None
+                f"Condutas de alta — {sessao.nome_paciente}", lambda: None, largura=560
             )
             container = self._painel_frame
         else:
