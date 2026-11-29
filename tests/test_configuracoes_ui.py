@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 import configuracoes_ui as cfg
+import tema
 
 
 class TestPreferenciasConfiguracoes(unittest.TestCase):
@@ -15,6 +16,23 @@ class TestPreferenciasConfiguracoes(unittest.TestCase):
             "Claro": "Light", "Escuro": "Dark", "Sistema": "System"
         })
 
+    def test_qr_code_resolve_pares_de_cores_para_cores_rgb(self):
+        # Confere os argumentos entregues ao qrcode sem depender do CTkImage simulado
+        # que os testes de interface usam para executar sem um display Tk.
+        from unittest import mock
+
+        cor_frente = tema.cor_atual(tema.VERDE_ESC)
+        cor_fundo = tema.cor_atual(tema.BRANCO)
+        with mock.patch.object(cfg.qrcode, "QRCode") as qr_cls, \
+             mock.patch.object(cfg.ctk, "CTkImage", return_value=object()):
+            qr = qr_cls.return_value
+            imagem_pil = object()
+            qr.make_image.return_value.get_image.return_value = imagem_pil
+            resultado = cfg.ConfiguracoesUI._imagem_qr("http://127.0.0.1:8765", tamanho=32)
+
+        self.assertIsNotNone(resultado)
+        qr.make_image.assert_called_once_with(fill_color=cor_frente, back_color=cor_fundo)
+        qr.make_image.return_value.get_image.assert_called_once_with()
 
     def test_configuracoes_admin_tem_grupos_e_blocos_recolhiveis(self):
         codigo = Path(cfg.__file__).read_text(encoding="utf-8")
