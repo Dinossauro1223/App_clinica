@@ -2057,6 +2057,94 @@ class ManipuladorDescoberta(socketserver.BaseRequestHandler):
             # Descoberta é auxiliar: falhas não interrompem o servidor HTTP.
             return
 
+def _proteger_accept_proactor_windows(loop):
+    """Rearma AcceptEx quando um cliente aborta antes de ser aceito.
+
+    O CPython pode propagar ERROR_NETNAME_DELETED (WinError 64) como falha
+    fatal de accept no ProactorEventLoop. Esse erro pertence à conexão que
+    desapareceu, não ao socket de escuta. A camada externa mantém o Future
+    aguardado por sock_accept e tenta novamente sem fechar o listener.
+    """
+    proactor = getattr(loop, "_proactor", None)
+    if proactor is None or not hasattr(proactor, "accept"):
+        raise RuntimeError("Proactor do Windows sem suporte ao accept esperado.")
+
+    aceitar_original = proactor.accept
+    if getattr(aceitar_original, "_nutrilab_accept_protegido", False):
+        return
+
+    def aceitar_com_retentativa(listener):
+        resultado = loop.create_future()
+        estado = {"interno": None, "tentativas": 0}
+
+        def erro_de_conexao_recuperavel(erro):
+            winerror = getattr(erro, "winerror", None)
+            return (
+                isinstance(erro, (ConnectionResetError, ConnectionAbortedError))
+                or winerror in (64, 10053, 10054, 1236)
+            )
+
+        def reagendar():
+            if resultado.done():
+                return
+            estado["tentativas"] += 1
+            atraso = min(0.5, 0.05 * estado["tentativas"])
+            loop.call_later(atraso, armar)
+
+        def concluir(futuro):
+            if resultado.done():
+                return
+            if futuro.cancelled():
+                resultado.cancel()
+                return
+            try:
+                conexao = futuro.result()
+            except (OSError, ConnectionError) as erro:
+                if listener.fileno() != -1 and erro_de_conexao_recuperavel(erro):
+                    _registrar_log_preparo(
+                        "AcceptEx descartou conexão interrompida; "
+                        "winerror=%r; listener_preservado=True; nova_tentativa=%s"
+                        % (getattr(erro, "winerror", None), estado["tentativas"] + 1)
+                    )
+                    reagendar()
+                else:
+                    resultado.set_exception(erro)
+            except BaseException as erro:
+                resultado.set_exception(erro)
+            else:
+                resultado.set_result(conexao)
+
+        def armar():
+            if resultado.done():
+                return
+            if listener.fileno() == -1:
+                resultado.set_exception(OSError("Socket de escuta já foi fechado."))
+                return
+            try:
+                interno = aceitar_original(listener)
+            except (OSError, ConnectionError) as erro:
+                if erro_de_conexao_recuperavel(erro):
+                    reagendar()
+                else:
+                    resultado.set_exception(erro)
+                return
+            estado["interno"] = interno
+            interno.add_done_callback(concluir)
+
+        def cancelar_interno(futuro):
+            if futuro.cancelled():
+                interno = estado.get("interno")
+                if interno is not None and not interno.done():
+                    interno.cancel()
+
+        resultado.add_done_callback(cancelar_interno)
+        armar()
+        return resultado
+
+    aceitar_com_retentativa._nutrilab_accept_protegido = True
+    proactor.accept = aceitar_com_retentativa
+
+
 class ServidorHTTP(ThreadingHTTPServer):
     """Servidor HTTP com exclusividade de porta no Windows.
 
@@ -2123,57 +2211,40 @@ class ServidorHTTP(ThreadingHTTPServer):
 
         loop = asyncio.ProactorEventLoop()
         self._mobile_accept_loop = loop
+        _proteger_accept_proactor_windows(loop)
 
         async def aceitar_conexoes():
-            # Mantém várias operações AcceptEx pendentes. No Windows empacotado,
-            # uma única operação sock_accept pode concluir o primeiro cliente e
-            # não rearmar de forma confiável a fila para conexões subsequentes.
-            quantidade_accepts = 4
-            pendentes = {
-                asyncio.create_task(loop.sock_accept(self.socket))
-                for _ in range(quantidade_accepts)
-            }
-            try:
-                while not self._BaseServer__shutdown_request:
-                    concluidas, _ = await asyncio.wait(
-                        pendentes, return_when=asyncio.FIRST_COMPLETED
-                    )
-                    for tarefa in concluidas:
-                        pendentes.discard(tarefa)
-                        try:
-                            request, client_address = tarefa.result()
-                        except asyncio.CancelledError:
-                            continue
-                        except OSError as erro:
-                            if self._BaseServer__shutdown_request:
-                                return
-                            _registrar_log_preparo(
-                                "falha AcceptEx/IOCP; errno=%r; winerror=%r; acceptconn=%r"
-                                % (
-                                    erro.errno, getattr(erro, "winerror", None),
-                                    self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
-                                )
-                            )
-                            raise
-
-                        # Recria a operação AcceptEx antes de despachar o cliente.
-                        if not self._BaseServer__shutdown_request:
-                            pendentes.add(asyncio.create_task(loop.sock_accept(self.socket)))
-
-                        request.settimeout(10.0)
-                        _registrar_log_preparo(
-                            "TCP HTTP aceito via IOCP; origem=%s; fd=%s"
-                            % (client_address, request.fileno())
+            # Uma operação AcceptEx pendente por listener. O proactor protegido
+            # descarta erros de conexão individual (WinError 64/WSAECONNRESET)
+            # e rearma a aceitação; não se acumulam AcceptEx concorrentes.
+            while not self._BaseServer__shutdown_request:
+                try:
+                    request, client_address = await loop.sock_accept(self.socket)
+                except asyncio.CancelledError:
+                    raise
+                except OSError as erro:
+                    if self._BaseServer__shutdown_request:
+                        return
+                    _registrar_log_preparo(
+                        "falha fatal AcceptEx/IOCP; errno=%r; winerror=%r; "
+                        "acceptconn=%r; listener_fd=%r"
+                        % (
+                            erro.errno, getattr(erro, "winerror", None),
+                            self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
+                            self.socket.fileno(),
                         )
-                        if self._BaseServer__shutdown_request:
-                            self.shutdown_request(request)
-                            return
-                        loop.call_soon(processar_conexao, request, client_address)
-            finally:
-                for tarefa in pendentes:
-                    tarefa.cancel()
-                if pendentes:
-                    await asyncio.gather(*pendentes, return_exceptions=True)
+                    )
+                    raise
+
+                request.settimeout(10.0)
+                _registrar_log_preparo(
+                    "TCP HTTP aceito via IOCP protegido; origem=%s; fd=%s"
+                    % (client_address, request.fileno())
+                )
+                if self._BaseServer__shutdown_request:
+                    self.shutdown_request(request)
+                    return
+                loop.call_soon(processar_conexao, request, client_address)
 
         def processar_conexao(request, client_address):
             try:
