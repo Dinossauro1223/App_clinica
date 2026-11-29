@@ -157,9 +157,9 @@ class TestExportacaoXLSX(unittest.TestCase):
         from openpyxl import load_workbook
         ws = load_workbook(self.path).active
         # Localiza a coluna pelo cabeçalho, sem acoplar o teste à posição física.
-        cab = {str(c.value): c.column for row in ws.iter_rows(min_row=1, max_row=4) for c in row if c.value}
-        col = cab["Suplementação / Dieta enteral"]
-        celulas = [ws.cell(r, col) for r in range(5, ws.max_row + 1)]
+        cab = {str(c.value): c.column for row in ws.iter_rows(min_row=1, max_row=5) for c in row if c.value}
+        col = cab["SUPLEMENTAÇÃO / DIETA ENTERAL"]
+        celulas = [ws.cell(r, col) for r in range(6, ws.max_row + 1)]
         preenchida = next(c for c in celulas if c.value)
         vazia = next(c for c in celulas if not c.value)
         self.assertEqual(preenchida.fill.fgColor.rgb[-6:], "FCE4D6")
