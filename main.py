@@ -839,14 +839,14 @@ class AppClinica(ctk.CTk):
             pasta_logs = os.path.join(os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__)), "logs")
             os.makedirs(pasta_logs, exist_ok=True)
             with open(os.path.join(pasta_logs, "erros_interface.log"), "a", encoding="utf-8") as registro:
-                registro.write(f"\\n[{datetime.now().isoformat(timespec='seconds')}] Falha ao abrir {titulo}\\n")
+                registro.write(f"\n[{datetime.now().isoformat(timespec='seconds')}] Falha ao abrir {titulo}\n")
                 registro.write(traceback.format_exc())
-                registro.write("\\n")
+                registro.write("\n")
         except OSError:
             pass
         messagebox.showerror(
             "Não foi possível abrir a tela",
-            f'A tela "{titulo}" não pôde ser aberta.\\n\\n{detalhe}\\n\\n'
+            f'A tela "{titulo}" não pôde ser aberta.\n\n{detalhe}\n\n'
             "O erro técnico foi registrado em logs/erros_interface.log, quando possível."
         )
 
