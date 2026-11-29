@@ -132,11 +132,11 @@ class TelaBoasVindas:
         )
         self.canvas.create_oval(
             self._px(1010), self._py(500), self._px(1710), self._py(1050),
-            fill="#EAF5EE", outline=""
+            fill=tema.cor_atual(tema.VERDE_CLARO), outline=""
         )
         self.canvas.create_oval(
             self._px(-210), self._py(700), self._px(230), self._py(1120),
-            fill="#EEF7F1", outline=""
+            fill=tema.cor_atual(tema.BRANCO), outline=""
         )
 
         # A composição científica fica agrupada à direita, em escala secundária à marca.
