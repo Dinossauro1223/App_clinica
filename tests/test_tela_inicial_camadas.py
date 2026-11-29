@@ -42,6 +42,25 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         self.assertNotIn("CTkFrame(self.frame", tela)
         self.assertIn("identidade_camadas", tela)
 
+    def test_layout_responsivo_e_creditos_com_autores_em_ordem(self):
+        tela = (RAIZ / "tela_boas_vindas.py").read_text(encoding="utf-8")
+        self.assertIn("LARGURA_BASE = 1600", tela)
+        self.assertIn("ALTURA_BASE = 900", tela)
+        self.assertIn("Thiago da Silva Santos e Neis Bila de Alencar", tela)
+        self.assertNotIn("© 2026 Neis Bila de Alencar. Todos os direitos reservados.", tela)
+        main = (RAIZ / "main.py").read_text(encoding="utf-8")
+        self.assertIn("Copyright (c) 2026 Thiago da Silva Santos e Neis Bila de Alencar", main)
+        self.assertIn("def _realcar_opcao", tela)
+        self.assertIn("Acessar área", tela)
+
+    def test_areas_aparecem_apos_tres_segundos_ou_ao_clicar(self):
+        tela = (RAIZ / "tela_boas_vindas.py").read_text(encoding="utf-8")
+        main = (RAIZ / "main.py").read_text(encoding="utf-8")
+        self.assertIn("after(3000, self.mostrar_opcoes)", tela)
+        self.assertIn("self._timer_opcoes", tela)
+        self.assertIn("self.frame.after_cancel(self._timer_opcoes)", tela)
+        self.assertNotIn("def _mostrar_areas_iniciais", main)
+
     def test_janela_abre_maximizada_sem_fullscreen_exclusivo(self):
         main = (RAIZ / "main.py").read_text(encoding="utf-8")
         self.assertIn('self.state("zoomed")', main)

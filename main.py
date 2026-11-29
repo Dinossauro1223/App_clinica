@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Neis Bila de Alencar. Todos os direitos reservados.
+# Copyright (c) 2026 Thiago da Silva Santos e Neis Bila de Alencar. Todos os direitos reservados.
 import sys
 
 # O executável pode iniciar somente o servidor mobile em processo separado.
@@ -1053,7 +1053,6 @@ class AppClinica(ctk.CTk):
         self._layout_principal.pack_forget()
         self.limpar_area_principal()
         self._tela_inicial_ativa = True
-        self._timer_areas_iniciais = None
         self.menu_lateral.place_forget()
         self.area_principal_host.grid_configure(row=0, column=0, padx=0, pady=0, sticky="nsew")
         self.area_principal_host.configure(corner_radius=0)
@@ -1066,46 +1065,6 @@ class AppClinica(ctk.CTk):
         self._binding_esc_inicial = self.bind(
             "<Escape>", self._confirmar_saida_inicial, add="+"
         )
-
-    def _mostrar_areas_iniciais(self):
-        if not getattr(self, "_tela_inicial_ativa", False) or self._areas_iniciais_visiveis:
-            return
-        self._areas_iniciais_visiveis = True
-        if self._timer_areas_iniciais:
-            try:
-                self.after_cancel(self._timer_areas_iniciais)
-            except Exception:
-                pass
-            self._timer_areas_iniciais = None
-        self.label_instrucao_inicial.place_forget()
-        painel = ctk.CTkFrame(
-            self._tela_boas_vindas, fg_color=tema.FUNDO,
-            border_color=tema.BORDA, border_width=1, corner_radius=18
-        )
-        painel.place(relx=0.5, rely=0.82, relwidth=0.78, anchor="center")
-        ctk.CTkLabel(
-            painel, text="Escolha por onde deseja começar",
-            text_color=tema.VERDE_ESC, font=ctk.CTkFont(size=23, weight="bold")
-        ).pack(pady=(14, 10))
-        opcoes = (
-            ("Gestão Clínica", "Pacientes, consultas, exames e avaliações", self.tela_pacientes),
-            ("Nutrição", "Mapa nutricional, gráficos e suplementos", self.tela_mapa),
-            ("Gestão Alimentar", "Almoxarifado, copa e fichas de consumo", self.tela_almoxarifado),
-        )
-        linha = ctk.CTkFrame(painel, fg_color="transparent")
-        linha.pack(fill="x", padx=14, pady=(0, 14))
-        for titulo, descricao, comando in opcoes:
-            cartao = ctk.CTkFrame(linha, fg_color=tema.BRANCO, border_color=tema.BORDA,
-                                  border_width=1, corner_radius=12)
-            cartao.pack(side="left", fill="both", expand=True, padx=7)
-            ctk.CTkLabel(cartao, text=titulo, text_color=tema.VERDE,
-                         font=ctk.CTkFont(size=17, weight="bold")).pack(padx=12, pady=(14, 5))
-            ctk.CTkLabel(cartao, text=descricao, text_color=tema.SUAVE,
-                         font=ctk.CTkFont(size=12), wraplength=220).pack(padx=12, pady=(0, 12))
-            ctk.CTkButton(
-                cartao, text="Entrar", fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
-                command=lambda fn=comando: self._entrar_na_area_inicial(fn)
-            ).pack(fill="x", padx=12, pady=(0, 14))
 
     def _entrar_na_area_inicial(self, destino):
         if not getattr(self, "_tela_inicial_ativa", False):
