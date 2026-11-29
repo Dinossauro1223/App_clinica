@@ -805,9 +805,11 @@ class AppClinica(ctk.CTk):
         """Guarda a largura escolhida ao arrastar a divisória do painel."""
         try:
             if self._painel_edicao_frame is not None:
-                largura = int(self._layout_principal.sashpos(0))
-                if largura >= 320:
-                    self._largura_painel_edicao = min(760, largura)
+                largura_pagina = int(self._layout_principal.sashpos(0))
+                largura_total = int(self._layout_principal.winfo_width())
+                largura_painel = largura_total - largura_pagina
+                if largura_painel >= 320:
+                    self._largura_painel_edicao = min(760, largura_painel)
         except (tk.TclError, ValueError, AttributeError):
             pass
 
@@ -883,10 +885,10 @@ class AppClinica(ctk.CTk):
         self._painel_edicao_shell = shell
         self._painel_edicao_frame = frame
         try:
-            self._layout_principal.insert(0, self._painel_edicao_host, weight=0)
-            self._layout_principal.pane(self._painel_edicao_host, minsize=320, weight=0)
+            self._layout_principal.insert(1, self._painel_edicao_host, minsize=320, weight=0)
             self.update_idletasks()
-            self._layout_principal.sashpos(0, self._largura_painel_edicao)
+            largura_total = max(self._layout_principal.winfo_width(), 760)
+            self._layout_principal.sashpos(0, max(320, largura_total - self._largura_painel_edicao))
         except tk.TclError:
             self._layout_principal.add(self._painel_edicao_host, weight=0)
         area_anterior = self.area_principal
@@ -943,10 +945,10 @@ class AppClinica(ctk.CTk):
             self._largura_painel_edicao = largura
             anterior.pack(fill="both", expand=True)
             try:
-                self._layout_principal.insert(0, self._painel_edicao_host, weight=0)
-                self._layout_principal.pane(self._painel_edicao_host, minsize=320, weight=0)
+                self._layout_principal.insert(1, self._painel_edicao_host, minsize=320, weight=0)
                 self.update_idletasks()
-                self._layout_principal.sashpos(0, largura)
+                largura_total = max(self._layout_principal.winfo_width(), 760)
+                self._layout_principal.sashpos(0, max(320, largura_total - largura))
             except tk.TclError:
                 self._layout_principal.add(self._painel_edicao_host, weight=0)
         return self.area_principal
