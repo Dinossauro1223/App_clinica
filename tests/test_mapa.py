@@ -688,8 +688,8 @@ class TestExportacao(unittest.TestCase):
     def test_exportacao_da_visao_geral_identifica_o_setor(self):
         geral = mex._colunas("Todos_os_setores")
         especifico = mex._colunas("Clínica A")
-        self.assertIn("setor", [c[0] for c in geral])
-        self.assertNotIn("setor", [c[0] for c in especifico])
+        self.assertEqual([c[0] for c in geral], [c[0] for c in especifico])
+        self.assertNotIn("setor", [c[0] for c in geral])
         textos = mex.textos_linha({"codigo": "A01", "setor": "UTI"}, None)
         self.assertEqual(textos["setor"], "UTI")
 
@@ -712,15 +712,18 @@ class TestExportacao(unittest.TestCase):
         mex.exportar_excel(caminho, self.dia, "2026-10-14", self.setor["nome"])
         wb = load_workbook(caminho, rich_text=True)
         ws = wb.active
-        self.assertEqual([ws.cell(4, c).value for c in range(1, 12)],
-                         ["Lt", "Ac.", "Paciente", "Id.", "Reav.", "Via", "Caract. dieta", "Consist.", "Suplementos",
-                          "Obs. (Sim/Não)", "F. Int."])
-        self.assertGreaterEqual(ws.max_row, 4 + len(self.dia))
+        self.assertEqual(ws["G4"].value, "CARACTERÍSTICA")
+        self.assertEqual(ws["L4"].value, "CONSISTÊNCIA")
+        self.assertEqual([ws.cell(5, c).value for c in range(1, 23)],
+                         ["LEITO", "AC.", "PACIENTE", "IDADE", "REAV.", "VIA", "DM", "HAS", "LAX", "CON", "DRC",
+                          "LV", "BR", "PAS", "LÍQ. PAS", "LÍQ.", "SUPLEMENTOS", "F. INT.", "VIA ALM.",
+                          "SUPLEMENTAÇÃO / DIETA ENTERAL", "PREFERÊNCIAS", "DIAGNÓSTICOS"])
+        self.assertGreaterEqual(ws.max_row, 5 + len(self.dia))
         self.assertEqual(ws.page_setup.orientation, "landscape")
-        self.assertEqual(ws.print_title_rows.replace("$", ""), "1:4")
+        self.assertEqual(ws.print_title_rows.replace("$", ""), "1:5")
         # linha do caso longo (leito L01): célula do paciente em texto rico
-        celula = ws["C5"].value
-        self.assertEqual(ws["A5"].value, "L01")
+        celula = ws["C6"].value
+        self.assertEqual(ws["A6"].value, "L01")
         self.assertIn("Francisca Aparecida", str(celula))
         self.assertIn("IMC", str(celula))
         self.assertGreaterEqual(str(celula).count("\n"), 3)
@@ -745,8 +748,10 @@ class TestExportacao(unittest.TestCase):
         pdf = guarda["pdf"]
         self.assertGreaterEqual(len(pdf.paginas), 2)
         textos = [t[3] for t in pdf.textos]
-        for titulo in ("Lt", "Ac.", "Paciente", "Id.", "Reav.", "Via", "Caract. dieta", "Consist.", "Suplementos",
-                       "Obs. (Sim/Não)", "F. Int."):
+        for titulo in ("CARACTERÍSTICA", "CONSISTÊNCIA", "LEITO", "AC.", "PACIENTE", "IDADE", "REAV.", "VIA",
+                       "DM", "HAS", "LAX", "CON", "DRC", "LV", "BR", "PAS", "LÍQ. PAS", "LÍQ.",
+                       "SUPLEMENTOS", "F. INT.", "VIA ALM.", "SUPLEMENTAÇÃO / DIETA", "ENTERAL",
+                       "PREFERÊNCIAS", "DIAGNÓSTICOS"):
             self.assertIn(mex._l1(titulo), textos)
         self.assertTrue(any("Francisca Aparecida" in t[3] for t in pdf.textos))
         self.assertTrue(any(t[4] == mex.VERMELHO_PDF and t[3].startswith(" (")
