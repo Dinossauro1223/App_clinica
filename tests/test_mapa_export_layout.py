@@ -71,11 +71,15 @@ class TestContratoTextoMapa(unittest.TestCase):
         self.assertIn("ALT (A): 1,56", p)
         self.assertIn("Peso (A): 66,6 Kg", p)
 
-    def test_consistencia_em_colunas_separadas_e_caracteristicas(self):
+    def test_consistencia_e_caracteristicas_em_colunas_marcaveis(self):
         t = mex.textos_linha(leito(), registro())
         self.assertEqual(t["consistencias"], {"LV": "", "BR": "", "PAS": "X",
-                                             "LÍQ. PAS": "", "LÍQ": ""})
-        self.assertEqual(t["carac"], "DM, HAS, LAX, DRC")
+                                             "LÍQ. PAS": "", "LÍQ.": ""})
+        self.assertEqual(
+            {k: t[k] for k in ("carac_dm", "carac_has", "carac_lax", "carac_con", "carac_drc")},
+            {"carac_dm": "X", "carac_has": "X", "carac_lax": "X",
+             "carac_con": "", "carac_drc": "X"})
+        self.assertNotIn("carac", t)
 
     def test_fi_suplementos_preferencias_diagnosticos(self):
         t = mex.textos_linha(leito(), registro())
@@ -95,6 +99,15 @@ class TestContratoTextoMapa(unittest.TestCase):
             "triagem_negativa": 30, "sem_risco": 30, "risco": 7, "alto_risco": 7
         }):
             t = mex.textos_linha(leito(), registro(data="2026-11-20", data_reavaliacao="2026-12-31"))
+        self.assertEqual(t["reav"], "27/11/2026")
+
+    def test_reavaliacao_interpreta_rotulo_salvo_quando_json_nao_tem_grau(self):
+        reg = registro(nrs2002_json='{"completo": true, "escore": 4}',
+                       nrs2002_classificacao="4 pontos — Risco nutricional")
+        with patch("nrs2002.ler_intervalos", return_value={
+            "triagem_negativa": 30, "sem_risco": 30, "risco": 7, "alto_risco": 7
+        }):
+            t = mex.textos_linha(leito(), reg)
         self.assertEqual(t["reav"], "27/11/2026")
 
     def test_leito_vago_tem_campos_vazios(self):
@@ -125,8 +138,9 @@ class TestExportacaoXLSX(unittest.TestCase):
         self.assertTrue(any("IMPRESSO EM" in str(c.value)
                             for row in ws.iter_rows(min_row=1, max_row=3) for c in row))
         cabecalhos = [str(c.value) for row in ws.iter_rows() for c in row if c.value]
-        for titulo in ("LV", "BR", "PAS", "LÍQ. PAS", "LÍQ", "Via ALM.", "Preferências",
-                       "Observações", "Diagnósticos"):
+        for titulo in ("CARACTERÍSTICA", "CONSISTÊNCIA", "DM", "HAS", "LAX", "CON", "DRC",
+                       "LV", "BR", "PAS", "LÍQ. PAS", "LÍQ.", "VIA ALM.",
+                       "PREFERÊNCIAS", "DIAGNÓSTICOS"):
             self.assertIn(titulo, cabecalhos)
         texto = " ".join(str(c.value) for row in ws.iter_rows() for c in row if c.value)
         for trecho in ("Paciente Exemplo", "AJ (cm): 50,3", "IMC (Kg/m²): 27",
@@ -166,8 +180,9 @@ class TestExportacaoPDF(unittest.TestCase):
             pdf = holder["pdf"]
             textos = [x[3] for x in pdf.textos]
             for trecho in ("SETOR DE NUTRICAO", "MAPA DE DIETAS - SETOR GERAL",
-                           "IMPRESSO EM", "Via ALM.", "Preferencias", "Observacoes",
-                           "Diagnosticos", "AJ: 50,3", "Trophic Soya 1,5"):
+                           "IMPRESSO EM", "CARACTERÍSTICA", "CONSISTÊNCIA",
+                           "VIA ALM.", "PREFERÊNCIAS", "DIAGNÓSTICOS",
+                           "AJ: 50,3", "Trophic Soya 1,5"):
                 self.assertTrue(any(trecho in x for x in textos), trecho)
             self.assertGreater(os.path.getsize(path), 1000)
         finally:
