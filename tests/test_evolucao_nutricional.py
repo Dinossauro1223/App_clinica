@@ -22,6 +22,18 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertEqual(ev.classificar_tne(["retrolimentação", "vômitos"]), ("Ruim", ["vômitos", "retrolimentação"]))
         self.assertEqual(ev.classificar_tne([]), ("Ótima", []))
 
+    def test_validar_progressao_oral(self):
+        self.assertEqual(ev.validar_progressao_oral(["70", "100", "130", "160", "200"]),
+                         [70, 100, 130, 160, 200])
+        self.assertEqual(ev.validar_progressao_oral((70, 100, 130, 160, 200)),
+                         [70, 100, 130, 160, 200])
+        for etapas in ([70, 100, 130, 160], [70, 100, 100, 160, 200],
+                       [70, 100, 130, 160, 0], [70, 100, 130, 160, 200.5],
+                       [70, "inválido", 130, 160, 200]):
+            with self.subTest(etapas=etapas):
+                with self.assertRaises(ValueError):
+                    ev.validar_progressao_oral(etapas)
+
     def test_tno_percentuais(self):
         self.assertEqual(ev.TNO_PERCENTUAIS["Regular"], 75)
         self.assertEqual(ev.TNO_PERCENTUAIS["Ótima"], 100)
