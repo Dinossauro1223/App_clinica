@@ -15,7 +15,7 @@ class TestMapaNutricionalEditor(unittest.TestCase):
     def test_editor_uses_wide_panel_and_confirms_patient_name(self):
         self.assertIn("def __init__(self, ui, titulo, geometria, largura=520):", self.source)
         self.assertIn("super().__init__(ui, titulo, \"860x780\", largura=760)", self.source)
-        self.assertIn('text="Confirmar nome"', self.source)
+        self.assertIn('_btn(l, "Confirmar nome"', self.source)
         self.assertIn("def _confirmar_nome(self):", self.source)
         self.assertIn("self._salvar(manter_aberto=True)", self.source)
 
