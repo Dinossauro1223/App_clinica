@@ -270,7 +270,10 @@ def hash_senha(senha, salt):
 
 
 def conectar(db):
-    c = sqlite3.connect(db)
+    # Não deixar uma inicialização do servidor ficar bloqueada indefinidamente por lock.
+    # O timeout curto permite registrar e tratar conflitos de acesso ao banco.
+    c = sqlite3.connect(db, timeout=3.0)
+    c.execute("PRAGMA busy_timeout=3000")
     c.row_factory = sqlite3.Row
     return c
 
