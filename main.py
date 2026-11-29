@@ -467,6 +467,18 @@ class AppClinica(ctk.CTk):
                 thread.start()
             self._registrar_progresso_servidor_mobile("thread HTTP iniciada")
 
+            # Mantém o arquivo aberto enquanto o servidor vive para que o dump
+            # periódico registre pilhas se as requisições externas travarem depois
+            # de um health-check inicial bem-sucedido.
+            caminho_log_diagnostico = os.path.join(
+                os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__)),
+                "logs", "servidor_mobile.log"
+            )
+            servidor._diagnostico_log = open(caminho_log_diagnostico, "a", encoding="utf-8")
+            faulthandler.dump_traceback_later(
+                10.0, file=servidor._diagnostico_log, repeat=True
+            )
+
             if not mobile_server_health.wait_for_server_health(
                 url_health, timeout=3.0, interval=0.15, expected_db=caminho_db
             ):
@@ -546,11 +558,15 @@ class AppClinica(ctk.CTk):
     def _parar_servidor_mobile_worker(servidor, thread):
         """Para um servidor ainda sob responsabilidade do worker."""
         try:
+            faulthandler.cancel_dump_traceback_later()
             if thread is not None and thread.is_alive():
                 servidor.shutdown()
             servidor.server_close()
             if thread is not None and thread.is_alive():
                 thread.join(timeout=2.0)
+            diagnostico = getattr(servidor, "_diagnostico_log", None)
+            if diagnostico is not None:
+                diagnostico.close()
         except Exception:
             pass
 
