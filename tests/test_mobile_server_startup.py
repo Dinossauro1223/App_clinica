@@ -92,7 +92,8 @@ class TestRetryInicializacaoMobile(unittest.TestCase):
         arvore = ast.parse(fonte.read_text(encoding="utf-8"))
         classe = next(n for n in arvore.body if isinstance(n, ast.ClassDef) and n.name == "AppClinica")
         metodo = next(n for n in classe.body if isinstance(n, ast.FunctionDef) and n.name == "_iniciar_servidor_mobile_worker")
-        modulo = ast.Module(body=[metodo], type_ignores=[])
+        registrar = next(n for n in classe.body if isinstance(n, ast.FunctionDef) and n.name == "_registrar_progresso_servidor_mobile")
+        modulo = ast.Module(body=[registrar, metodo], type_ignores=[])
         ast.fix_missing_locations(modulo)
         namespace = {
             "im": types.SimpleNamespace(caminho_mobile_db=lambda *_: "clinica.db"),
@@ -114,6 +115,9 @@ class TestRetryInicializacaoMobile(unittest.TestCase):
         app._mobile_resultados = queue.Queue()
         app._servidor_mobile = None
         app._thread_servidor_mobile = None
+        app._registrar_progresso_servidor_mobile = types.MethodType(
+            namespace["_registrar_progresso_servidor_mobile"], app
+        )
         app._iniciar_servidor_mobile_worker = types.MethodType(
             namespace["_iniciar_servidor_mobile_worker"], app
         )
