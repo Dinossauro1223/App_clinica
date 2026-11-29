@@ -276,8 +276,9 @@ class TestServidorHTTPWindows(unittest.TestCase):
             banco = str(Path(pasta) / "mobile.db")
             servidor.preparar_banco(banco)
             http = servidor.criar_servidor(banco, 0, "127.0.0.1")
+            # Exercita o mesmo ponto de entrada usado pela aplicação no Windows.
             thread = threading.Thread(
-                target=http._serve_forever_accept_loop, daemon=True
+                target=http.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
             )
             thread.start()
             url = "http://127.0.0.1:%s/health" % http.server_address[1]
