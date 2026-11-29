@@ -154,6 +154,18 @@ class AppClinica(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
 
         self.configurar_banco_dados()
+        # Preparar todo o estado compartilhado antes de iniciar a thread do servidor.
+        self._servidor_mobile = None
+        self._thread_servidor_mobile = None
+        self._thread_inicializacao_mobile = None
+        self._mobile_lock = threading.Lock()
+        self._mobile_resultados = queue.Queue()
+        self._mobile_encerrando = threading.Event()
+        self._mobile_status = "iniciando"
+        self._mobile_poll_id = None
+        # Iniciar cedo para que a API fique disponível enquanto a interface é construída.
+        if not self._modo_testes:
+            self._iniciar_servidor_mobile()
 
         # Mapa Nutricional: usa o mesmo banco da tela Pacientes (get_base_path) para unificar os dados.
         db_mapa = caminho_do_banco()
@@ -230,18 +242,6 @@ class AppClinica(ctk.CTk):
             font=tema.fonte(11, "bold"), text_color=tema.SUAVE, anchor="w"
         )
         self._lbl_status_conexao.pack(fill="both", expand=True, padx=12)
-        self._servidor_mobile = None
-        self._thread_servidor_mobile = None
-        self._thread_inicializacao_mobile = None
-        self._mobile_lock = threading.Lock()
-        self._mobile_resultados = queue.Queue()
-        self._mobile_encerrando = threading.Event()
-        self._mobile_status = "iniciando"
-        self._mobile_poll_id = None
-        # Só iniciar o worker depois que lock, fila e evento de encerramento existirem.
-        # O worker começa imediatamente e pode executar antes de o construtor terminar.
-        if not self._modo_testes:
-            self._iniciar_servidor_mobile()
         self.bind("<Escape>", self._fechar_ultima_aba_lateral, add="+")
         self.tela_inicial()
         self._iniciar_backups()
