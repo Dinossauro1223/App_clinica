@@ -1870,8 +1870,17 @@ class DialogBuscarPaciente(_Janela):
         return "break"
 
     def _atalho_fechar(self, _evento=None):
+        if not self.somente_leitura:
+            self._cancelar_salvamento_automatico()
+            self._salvar_automaticamente()
         self.destroy()
         return "break"
+
+    def _fechar_com_salvamento(self):
+        if not self.somente_leitura:
+            self._cancelar_salvamento_automatico()
+            self._salvar_automaticamente()
+        self.destroy()
 
     def _atalho_focar_busca(self, _evento=None):
         self.e_busca.focus_set()
@@ -1978,12 +1987,16 @@ class FormRegistro(_Janela):
         self._resultado_avaliacao = {}
         self._resultado_pediatria = {}
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
+        self._autosave_timer = None
+        self._autosave_ativo = False
         self._montar()
         self.bind("<Control-s>", self._atalho_salvar)
         self.bind("<Control-S>", self._atalho_salvar)
         self.bind("<Escape>", self._atalho_fechar)
         self._preencher()
         self._recalcular()
+        self._autosave_ativo = not somente_leitura
+        self.protocol("WM_DELETE_WINDOW", self._fechar_com_salvamento)
         if somente_leitura:
             self._travar()
         # A guia lateral não usa janela modal nem captura o foco.
@@ -1991,7 +2004,46 @@ class FormRegistro(_Janela):
     # ----------------------------------------------------------------- construção
     def _reg(self, w):
         self._widgets.append(w)
+        try:
+            w.bind("<FocusOut>", lambda _e: self._agendar_salvamento_automatico(), add="+")
+            w.bind("<ButtonRelease-1>", lambda _e: self._agendar_salvamento_automatico(), add="+")
+        except (tk.TclError, AttributeError):
+            pass
         return w
+
+    def _agendar_salvamento_automatico(self, _evento=None):
+        """Agenda um salvamento silencioso após a edição ficar estável."""
+        if not self._autosave_ativo or self.somente_leitura:
+            return
+        if self._autosave_timer is not None:
+            try:
+                self.after_cancel(self._autosave_timer)
+            except (tk.TclError, ValueError):
+                pass
+        self._autosave_timer = self.after(500, self._salvar_automaticamente)
+
+    def _salvar_automaticamente(self):
+        self._autosave_timer = None
+        if not self._autosave_ativo or self.somente_leitura or not self.winfo_exists():
+            return
+        try:
+            reg = self._coletar()
+            if self._id_paciente:
+                reg["id_paciente"] = self._id_paciente
+            mdb.salvar_registro(self.ui.db, reg, self.ui.criterio_idoso, self.ui.lms)
+            self.reg = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"]) or reg
+            self._id_paciente = self.reg.get("id_paciente")
+            self.ui._recarregar()
+        except (ValueError, sqlite3.Error, tk.TclError):
+            return
+
+    def _cancelar_salvamento_automatico(self):
+        if self._autosave_timer is not None:
+            try:
+                self.after_cancel(self._autosave_timer)
+            except (tk.TclError, ValueError):
+                pass
+            self._autosave_timer = None
 
     def _secao(self, titulo):
         ctk.CTkLabel(self.corpo, text=titulo, font=ctk.CTkFont(size=14, weight="bold"), text_color=VERDE_ESC
@@ -2009,13 +2061,13 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(pai, text=rotulo).pack(side="left", padx=(0, 4))
         e = self._reg(ctk.CTkEntry(pai, width=largura, **kw))
         e.pack(side="left", padx=(0, 12))
-        e.bind("<KeyRelease>", lambda ev: self._recalcular())
+        e.bind("<KeyRelease>", lambda ev: (self._recalcular(), self._agendar_salvamento_automatico()))
         return e
 
     def _seg(self, pai, rotulo, valores, cmd=None):
         if rotulo:
             ctk.CTkLabel(pai, text=rotulo).pack(side="left", padx=(0, 4))
-        s = self._reg(ctk.CTkSegmentedButton(pai, values=valores, command=lambda v: (cmd(v) if cmd else None, self._recalcular())))
+        s = self._reg(ctk.CTkSegmentedButton(pai, values=valores, command=lambda v: (cmd(v) if cmd else None, self._recalcular(), self._agendar_salvamento_automatico())))
         s.pack(side="left", padx=(0, 12))
         return s
 
@@ -2348,7 +2400,10 @@ class FormRegistro(_Janela):
         DialogAdministracaoEnteral(self, self.ui.db, self._id_paciente, self.reg.get("id_registro"))
 
     def _mostrar_escala(self, tipo):
-        """Abre imagem personalizada; usa a imagem distribuída como padrão quando não há substituição."""
+        """Salva antes de abrir a escala para que fechar o painel não descarte a edição."""
+        if not self.somente_leitura:
+            self._cancelar_salvamento_automatico()
+            self._salvar_automaticamente()
         arquivos = {
             "bristol": ("bristol", "Escala de Bristol", ("escala_bristol.webp", "escala_bristol.jpeg")),
             "urina": ("urina", "Escala de coloração da urina", ("escala_urina_armstrong.webp", "escala_urina_armstrong.png")),
