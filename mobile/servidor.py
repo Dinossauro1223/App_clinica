@@ -14,6 +14,7 @@ import json
 import mimetypes
 import os
 import re
+import select
 import secrets
 import shutil
 import subprocess
@@ -2077,15 +2078,31 @@ class ServidorHTTP(ThreadingHTTPServer):
         return request, client_address
 
     def serve_forever(self, poll_interval=0.5):
-        """Loop de aceitação com timeout explícito para contornar espera seletora no Windows."""
+        """Aceita conexões com select + socket não bloqueante, inclusive no Windows.
+
+        Não usa socket.accept() bloqueante nem o SelectSelector do
+        socketserver: em algumas execuções empacotadas no Windows, ambos
+        deixaram de voltar ao loop depois da primeira conexão.
+        """
+        intervalo = max(0.05, min(float(poll_interval), 0.5))
         self._BaseServer__is_shut_down.clear()
         self._BaseServer__shutdown_request = False
-        self.socket.settimeout(max(0.1, float(poll_interval)))
+        self.socket.setblocking(False)
         try:
             while not self._BaseServer__shutdown_request:
                 try:
+                    legiveis, _, _ = select.select([self.socket], [], [], intervalo)
+                except (OSError, ValueError):
+                    if self._BaseServer__shutdown_request:
+                        break
+                    raise
+                if not legiveis:
+                    self.service_actions()
+                    continue
+                try:
                     request, client_address = self.get_request()
-                except socket.timeout:
+                except (BlockingIOError, socket.timeout):
+                    # A prontidão pode desaparecer entre select() e accept().
                     continue
                 except OSError:
                     if self._BaseServer__shutdown_request:
@@ -2100,21 +2117,18 @@ class ServidorHTTP(ThreadingHTTPServer):
                     self.shutdown_request(request)
                 self.service_actions()
         finally:
+            try:
+                self.socket.setblocking(True)
+            except OSError:
+                pass
             self._BaseServer__shutdown_request = False
             self._BaseServer__is_shut_down.set()
 
     def shutdown(self):
-        """Interrompe o accept periódico e aguarda o loop terminar."""
+        """Solicita parada; select retorna no máximo após o intervalo de polling."""
         self._BaseServer__shutdown_request = True
-        host = self.server_address[0]
-        if host in ("0.0.0.0", "::", ""):
-            host = "127.0.0.1"
-        try:
-            with socket.create_connection((host, self.server_address[1]), timeout=1.0):
-                pass
-        except OSError:
-            pass
         self._BaseServer__is_shut_down.wait()
+
 
 
 class ServidorDescoberta(socketserver.ThreadingUDPServer):
