@@ -259,6 +259,7 @@ class TestServidorHTTPWindows(unittest.TestCase):
         self.assertIn('comando = [sys.executable, "--nutrilab-mobile-server"]', conteudo)
         self.assertIn('"--banco-preparado"', conteudo)
         self.assertIn('"--parent-pid"', conteudo)
+        self.assertIn('ambiente_servidor["NUTRILAB_SKIP_UPDATE"] = "1"', conteudo)
         self.assertIn("subprocess.Popen(", conteudo)
         self.assertIn("self._processo_servidor_mobile = processo", conteudo)
 
