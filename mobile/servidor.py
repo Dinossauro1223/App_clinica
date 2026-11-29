@@ -2074,6 +2074,20 @@ class ServidorHTTP(ThreadingHTTPServer):
             self.socket.setsockopt(socket.SOL_SOCKET, exclusivo, 1)
         super().server_bind()
 
+    def server_activate(self):
+        """Coloca explicitamente o socket TCP em LISTENING antes do worker."""
+        # A verificação do runner Windows encontrou o socket apenas em BOUND:
+        # o bind reservava a porta, mas nenhum SYN era aceito. Não depender
+        # implicitamente da ativação herdada no executável empacotado.
+        self.socket.listen(self.request_queue_size)
+        aceitando = self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
+        if not aceitando:
+            raise OSError("O socket HTTP foi associado, mas não entrou em LISTENING.")
+        _registrar_log_preparo(
+            "socket HTTP ativado; estado=LISTENING; endereco=%s; fila=%s"
+            % (self.server_address, self.request_queue_size)
+        )
+
     def get_request(self):
         request, client_address = super().get_request()
         try:
