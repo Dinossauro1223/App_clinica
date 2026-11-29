@@ -404,7 +404,7 @@ class AppClinica(ctk.CTk):
         try:
             self._registrar_progresso_servidor_mobile("worker mobile iniciado")
             caminho_db = im.caminho_mobile_db(caminho_do_banco(), get_base_path())
-            self._registrar_progresso_servidor_mobile("caminho do banco mobile resolvido")
+            self._registrar_progresso_servidor_mobile("caminho do banco mobile resolvido: %s" % caminho_db)
             url_health = "http://127.0.0.1:8765/health"
             if self._mobile_encerrando.is_set():
                 return
