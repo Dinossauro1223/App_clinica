@@ -1908,8 +1908,16 @@ class Manipulador(BaseHTTPRequestHandler):
     def _tratar(self, m):
         try:
             destino = self.connection.getsockname()[0]
-            ip_tail = detectar_ip_tailscale()
-            if not cliente_autorizado(self.client_address[0], destino, ip_tail):
+            ip_origem = self.client_address[0]
+            # Clientes privados (incluindo loopback) já são autorizados pela regra
+            # abaixo. Não execute o CLI do Tailscale nesses pedidos: em Windows,
+            # a sondagem de executáveis pode bloquear a resposta HTTP de health-check.
+            try:
+                origem_privada = ipaddress.ip_address(ip_origem).is_private
+            except ValueError:
+                origem_privada = False
+            ip_tail = None if origem_privada else detectar_ip_tailscale()
+            if not cliente_autorizado(ip_origem, destino, ip_tail):
                 raise Erro("Acesso permitido somente pela rede local ou pelo Tailscale autenticado.", 403)
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
