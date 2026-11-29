@@ -18,39 +18,24 @@ import mapa_db as mdb
 
 # chave, título abreviado, largura no PDF (mm), largura no Excel (caracteres)
 COLUNAS = [
-    ("leito", "Lt", 11, 7),
-    ("acomp", "Ac.", 9, 6),
-    ("paciente", "Paciente", 81, 60),
-    ("idade", "Id.", 9, 6),
-    ("reav", "Reav.", 17, 11),
-    ("via", "Via", 13, 9),
-    ("carac", "Caract. dieta", 25, 18),
-    ("consist", "Consist.", 18, 10),
-    ("supl", "Suplementos", 34, 24),
-    ("obs", "Obs. (Sim/Não)", 46, 32),
-    ("fi", "F. Int.", 18, 12),
-    # Colunas institucionais adicionais; as onze primeiras preservam a API/layout legado.
-    ("cons_LV", "LV", 6, 6),
-    ("cons_BR", "BR", 6, 6),
-    ("cons_PAS", "PAS", 6, 6),
-    ("cons_LPAS", "LÍQ. PAS", 8, 9),
-    ("cons_LIQ", "LÍQ", 6, 6),
-    ("via_inst", "Via ALM.", 13, 12),
-    ("supl_inst", "Suplementação / Dieta enteral", 36, 32),
-    ("preferencias", "Preferências", 24, 24),
-    ("observacoes", "Observações", 22, 22),
-    ("diagnosticos", "Diagnósticos", 20, 20),
+    ("leito", "LEITO", 12, 8), ("acomp", "AC.", 8, 6),
+    ("paciente", "PACIENTE", 70, 52), ("idade", "IDADE", 8, 6),
+    ("reav", "REAV.", 15, 11), ("via", "VIA", 12, 9),
+    ("carac_dm", "DM", 5.5, 5), ("carac_has", "HAS", 5.5, 5),
+    ("carac_lax", "LAX", 5.5, 5), ("carac_con", "CON", 5.5, 5),
+    ("carac_drc", "DRC", 5.5, 5),
+    ("cons_LV", "LV", 5.5, 5), ("cons_BR", "BR", 5.5, 5),
+    ("cons_PAS", "PAS", 5.5, 5), ("cons_LPAS", "LÍQ. PAS", 8, 8),
+    ("cons_LIQ", "LÍQ.", 5.5, 5), ("supl", "SUPLEMENTOS", 30, 22),
+    ("fi", "F. INT.", 15, 11), ("via_inst", "VIA ALM.", 12, 9),
+    ("supl_inst", "SUPLEMENTAÇÃO / DIETA ENTERAL", 32, 25),
+    ("preferencias", "PREFERÊNCIAS", 28, 22), ("diagnosticos", "DIAGNÓSTICOS", 20, 16),
 ]
 
 
 def _colunas(setor_nome):
-    """Acrescenta a identificação do setor na exportação da visão geral."""
-    if setor_nome != "Todos_os_setores" and not str(setor_nome).startswith("Grupo_"):
-        return COLUNAS
-    ajustes = {"paciente": -6, "via": -2, "supl": -6, "obs": -10}
-    base = [(k, t, w + ajustes.get(k, 0), ex + ajustes.get(k, 0)) for k, t, w, ex in COLUNAS]
-    base.insert(1, ("setor", "Setor / grupo", 30, 24))
-    return base
+    """Mantém o mesmo cabeçalho para mapas individuais e para o mapa geral."""
+    return COLUNAS
 
 
 LEGENDA = ("Lt = leito; Ac. = possui acompanhante; Sx = sexo (H = homem, M = mulher); Cor (B = branco, N = negro); "
@@ -151,10 +136,16 @@ def _consistencias(reg):
     valor = (reg.get("consistencia") or "").strip().lower()
     mapa = {"livre":"LV", "branda":"BR", "pastosa":"PAS",
             "líq/past":"LÍQ. PAS", "liq/past":"LÍQ. PAS",
-            "líquida":"LÍQ", "liquida":"LÍQ"}
+            "líquida":"LÍQ.", "liquida":"LÍQ.", "líq.":"LÍQ."}
     selecionada = mapa.get(valor, "")
     return {chave: ("X" if chave == selecionada else "")
-            for chave in ("LV", "BR", "PAS", "LÍQ. PAS", "LÍQ")}
+            for chave in ("LV", "BR", "PAS", "LÍQ. PAS", "LÍQ.")}
+
+
+def _caracteristicas_marcadas(reg):
+    campos = {"carac_dm": "dm", "carac_has": "has", "carac_lax": "laxativa",
+              "carac_con": "constipante", "carac_drc": "drc"}
+    return {coluna: ("X" if reg.get(campo) else "") for coluna, campo in campos.items()}
 
 
 def _reavaliacao(reg):
@@ -165,6 +156,22 @@ def _reavaliacao(reg):
             classificacao = json.loads(reg["nrs2002_json"]).get("grau")
         except (TypeError, ValueError, AttributeError):
             classificacao = None
+    if reg.get("nrs2002_json"):
+        try:
+            classificacao = json.loads(reg["nrs2002_json"]).get("grau") or classificacao
+        except (TypeError, ValueError, AttributeError):
+            pass
+    if isinstance(classificacao, str) and classificacao not in (
+            "triagem_negativa", "sem_risco", "risco", "alto_risco"):
+        rotulo = classificacao.casefold()
+        if "alto risco" in rotulo:
+            classificacao = "alto_risco"
+        elif "sem risco" in rotulo:
+            classificacao = "sem_risco"
+        elif "risco" in rotulo:
+            classificacao = "risco"
+        elif "negativa" in rotulo:
+            classificacao = "triagem_negativa"
     if not data_base or not classificacao:
         return _fmt_data(reg.get("data_reavaliacao"))
     try:
@@ -266,10 +273,9 @@ def textos_linha(leito, reg, abreviar=True):
         fi = f"A. {reg.get('fi_dias_ausente') or '?'} dia(s)"
     t.update(acomp="X" if reg.get("acompanhante") else "", paciente=paciente,
              idade=_idade_txt(reg), reav=_reavaliacao(reg), via=reg.get("via") or "",
-             consistencias=_consistencias(reg), carac=", ".join(carac), fi=fi,
+             consistencias=_consistencias(reg), **_caracteristicas_marcadas(reg), fi=fi,
              supl="\n".join(suplementos), supl_inst="\n".join(suplementos),
              via_inst=reg.get("via") or "", preferencias="\n".join(preferencias),
-             observacoes="\n".join(preferencias), obs="\n".join(preferencias),
              diagnosticos=diagnosticos)
     return t
 
