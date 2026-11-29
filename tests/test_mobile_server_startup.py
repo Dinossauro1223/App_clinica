@@ -47,6 +47,23 @@ class TestHealthCheckMobile(unittest.TestCase):
     def test_health_check_rejects_non_nutrilab_http_service(self):
         self.assertFalse(mobile_server_health.check_server_health(self.url + "/not-health"))
 
+    def test_health_check_ignora_proxies_configurados_no_ambiente(self):
+        import os
+        from unittest import mock
+
+        proxies = {
+            "HTTP_PROXY": "http://127.0.0.1:1",
+            "http_proxy": "http://127.0.0.1:1",
+            "HTTPS_PROXY": "http://127.0.0.1:1",
+            "https_proxy": "http://127.0.0.1:1",
+            "NO_PROXY": "",
+            "no_proxy": "",
+        }
+        with mock.patch.dict(os.environ, proxies, clear=False):
+            self.assertTrue(mobile_server_health.check_server_health(
+                self.url, expected_db=self.db
+            ))
+
     def test_database_unavailable_reports_not_ready(self):
         from urllib.error import HTTPError
         self.http.db = str(Path(self.tmp.name) / "missing.db")
