@@ -149,6 +149,30 @@ class TestRetryInicializacaoMobile(unittest.TestCase):
 
 
 class TestThreadInicializacaoMobile(unittest.TestCase):
+    def test_estado_do_worker_e_inicializado_antes_de_iniciar_servidor(self):
+        import ast
+
+        fonte = Path(__file__).resolve().parents[1] / "main.py"
+        arvore = ast.parse(fonte.read_text(encoding="utf-8"))
+        classe = next(n for n in arvore.body if isinstance(n, ast.ClassDef) and n.name == "AppClinica")
+        inicializador = next(n for n in classe.body if isinstance(n, ast.FunctionDef) and n.name == "__init__")
+
+        def linha_atribuicao(nome):
+            return next(
+                n.lineno for n in ast.walk(inicializador)
+                if isinstance(n, ast.Assign)
+                and any(isinstance(alvo, ast.Attribute) and alvo.attr == nome for alvo in n.targets)
+            )
+
+        linha_inicio = next(
+            n.lineno for n in ast.walk(inicializador)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "_iniciar_servidor_mobile"
+        )
+        for nome in ("_mobile_lock", "_mobile_resultados", "_mobile_encerrando",
+                     "_servidor_mobile", "_thread_servidor_mobile"):
+            self.assertLess(linha_atribuicao(nome), linha_inicio, nome)
+
     def test_worker_de_inicio_e_referenciado_e_aguardado_no_fechamento(self):
         fonte = Path(__file__).resolve().parents[1] / "main.py"
         texto = fonte.read_text(encoding="utf-8")
