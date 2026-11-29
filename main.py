@@ -412,6 +412,7 @@ class AppClinica(ctk.CTk):
         """
         servidor = None
         thread = None
+        processo = None
         try:
             self._registrar_progresso_servidor_mobile("worker mobile iniciado")
             caminho_db = im.caminho_mobile_db(caminho_do_banco(), get_base_path())
@@ -463,6 +464,57 @@ class AppClinica(ctk.CTk):
             if self._mobile_encerrando.is_set():
                 return
 
+            if os.name == "nt":
+                if getattr(sys, "frozen", False):
+                    comando = [sys.executable, "--nutrilab-mobile-server"]
+                else:
+                    comando = [
+                        sys.executable,
+                        os.path.abspath(__file__),
+                        "--nutrilab-mobile-server",
+                    ]
+                comando.extend([
+                    "--porta", "8765",
+                    "--db", str(caminho_db),
+                    "--banco-preparado",
+                    "--parent-pid", str(os.getpid()),
+                ])
+                processo = subprocess.Popen(
+                    comando,
+                    cwd=os.path.dirname(os.path.abspath(caminho_db)),
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    close_fds=True,
+                    env=os.environ.copy(),
+                )
+                with self._mobile_lock:
+                    if self._mobile_encerrando.is_set():
+                        self._parar_processo_servidor_mobile(processo)
+                        return
+                    self._processo_servidor_mobile = processo
+                self._registrar_progresso_servidor_mobile(
+                    "processo servidor mobile iniciado; pid=%s" % processo.pid
+                )
+                if not mobile_server_health.wait_for_server_health(
+                    url_health, timeout=20.0, interval=0.2, expected_db=caminho_db
+                ):
+                    codigo_saida = processo.poll()
+                    raise RuntimeError(
+                        "O processo servidor mobile não respondeu ao health-check "
+                        "em 20 segundos (exit_code=%r)." % codigo_saida
+                    )
+                self._registrar_progresso_servidor_mobile(
+                    "health-check do processo servidor concluído"
+                )
+                self._mobile_resultados.put((
+                    "ok",
+                    "Servidor mobile em processo isolado e pronto para conexões.",
+                    senha_inicial,
+                ))
+                return
+
             servidor = modulo.criar_servidor(caminho_db, 8765, "0.0.0.0")
             thread = threading.Thread(
                 target=servidor.serve_forever, name="NutriLabMobile", daemon=True
@@ -498,6 +550,11 @@ class AppClinica(ctk.CTk):
             self._registrar_progresso_servidor_mobile("health-check concluído")
             self._mobile_resultados.put(("ok", "Banco preparado e API pronta para receber conexões.", senha_inicial))
         except Exception as erro:
+            if processo is not None:
+                self._parar_processo_servidor_mobile(processo)
+                with self._mobile_lock:
+                    if self._processo_servidor_mobile is processo:
+                        self._processo_servidor_mobile = None
             if servidor is not None and not self._mobile_encerrando.is_set():
                 with self._mobile_lock:
                     if not self._mobile_encerrando.is_set():
