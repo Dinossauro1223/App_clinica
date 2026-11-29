@@ -19,7 +19,9 @@ class TestPreferenciasConfiguracoes(unittest.TestCase):
         # Não usa Tk ativo: a geração do QR deve ser segura durante a montagem da tela.
         imagem = cfg.ConfiguracoesUI._imagem_qr("http://127.0.0.1:8765", tamanho=32)
         self.assertIsNotNone(imagem)
-        self.assertIsNotNone(imagem._light_image)
+        # Em testes de UI, CTkImage pode ser substituído por um pass-through de PIL.
+        imagem_pil = getattr(imagem, "_light_image", imagem)
+        self.assertEqual(imagem_pil.mode, "RGB")
 
 
     def test_configuracoes_admin_tem_grupos_e_blocos_recolhiveis(self):
