@@ -1,6 +1,7 @@
 """Smoke test of the packaged Windows desktop executable and its embedded mobile server."""
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import time
@@ -23,7 +24,7 @@ def main() -> int:
             if processo.poll() is not None:
                 raise RuntimeError(f"NutriLab.exe encerrou durante a inicialização (código {processo.returncode}).")
             try:
-                with urlopen("http://127.0.0.1:8765/api/eu", timeout=1.5) as resposta:
+                with urlopen("http://127.0.0.1:8765/health", timeout=1.5) as resposta:
                     codigo, corpo = resposta.status, resposta.read()
             except HTTPError as erro:
                 codigo, corpo = erro.code, erro.read()
@@ -31,9 +32,14 @@ def main() -> int:
                 time.sleep(.5)
                 continue
 
-            if codigo == 401 and b"Sess" in corpo and b"expirada" in corpo:
-                print("OK: NutriLab.exe permaneceu aberto e iniciou o servidor mobile na porta 8765.")
-                return 0
+            if codigo == 200:
+                try:
+                    dados = json.loads(corpo.decode("utf-8"))
+                except (UnicodeDecodeError, ValueError):
+                    dados = {}
+                if dados.get("status") == "ok" and dados.get("database") == "ready":
+                    print("OK: NutriLab.exe permaneceu aberto e iniciou o servidor mobile saudável na porta 8765.")
+                    return 0
             if codigo not in (0, 404, 503):
                 raise RuntimeError(f"Servidor na porta 8765 respondeu inesperadamente: HTTP {codigo}: {corpo[:300]!r}")
             time.sleep(.5)
