@@ -106,7 +106,12 @@ def validar_accept_apos_resets(porta: int) -> None:
                 break
             partes.append(bloco)
     resposta = b"".join(partes)
-    if b"HTTP/1.1 200" not in resposta or b'"database":"ready"' not in resposta:
+    cabecalho, separador, corpo = resposta.partition(b"\\r\\n\\r\\n")
+    try:
+        dados = json.loads(corpo.decode("utf-8")) if separador else {}
+    except (UnicodeDecodeError, ValueError):
+        dados = {}
+    if b"HTTP/1.1 200" not in cabecalho or dados.get("database") != "ready":
         raise RuntimeError(
             "O servidor deixou de aceitar conexões após clientes TCP abortados: %r"
             % resposta[:500]
