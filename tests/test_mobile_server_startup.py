@@ -265,6 +265,28 @@ class TestServidorHTTPWindows(unittest.TestCase):
             finally:
                 http.server_close()
 
+    def test_accept_loop_processa_requisicoes_consecutivas_e_desliga(self):
+        with tempfile.TemporaryDirectory(prefix="nutrilab-http-accept-") as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            servidor.preparar_banco(banco)
+            http = servidor.criar_servidor(banco, 0, "127.0.0.1")
+            thread = threading.Thread(
+                target=http._serve_forever_accept_loop, daemon=True
+            )
+            thread.start()
+            url = "http://127.0.0.1:%s/health" % http.server_address[1]
+            try:
+                for _ in range(12):
+                    with urlopen(url, timeout=2) as resposta:
+                        dados = json.loads(resposta.read().decode("utf-8"))
+                    self.assertEqual(resposta.status, 200)
+                    self.assertEqual(dados["database"], "ready")
+            finally:
+                http.shutdown()
+                http.server_close()
+                thread.join(timeout=2)
+            self.assertFalse(thread.is_alive())
+
 
 class TestBootstrapBancoMobile(unittest.TestCase):
     def test_banco_novo_e_publicado_completo_e_reabertura_preserva_dados(self):
