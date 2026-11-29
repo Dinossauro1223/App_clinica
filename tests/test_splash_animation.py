@@ -17,8 +17,7 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertNotIn('folha["x"] = -', source)
         self.assertIn("def _reposicionar_cena", source)
         redim = source.split("def _redimensionar", 1)[1].split("def _reposicionar_cena", 1)[0]
-        self.assertNotIn("self._desenhar_cena()", redim)
-        self.assertIn("self._reposicionar_cena()", redim)
+        self.assertRegex(redim, r"if not self\\._cena_criada:\\s+self\\._desenhar_cena\\(\\)\\s+else:\\s+self\\._reposicionar_cena\\(\\)")
 
     def test_small_leaflets_have_random_motion_and_fade_before_apple(self):
         source = (ROOT / "tela_boas_vindas.py").read_text(encoding="utf-8")
