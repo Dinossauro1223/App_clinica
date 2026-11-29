@@ -94,8 +94,8 @@ class TelaBoasVindas:
                     "imagem": imagem, "base": base, "pivo": pivo,
                     "base_x": 870 + px_svg * .86, "base_y": 88 + py_svg * .86,
                     "fase": len(self.folhas) * 1.25 + random.random(),
-                    "velocidade": random.uniform(.018, .032),
-                    "amplitude": random.uniform(2.2, 4.2),
+                    "velocidade": random.uniform(.014, .026),
+                    "amplitude": random.uniform(4.5, 7.0),
                     "item": None, "foto": None,
                 })
 
