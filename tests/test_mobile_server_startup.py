@@ -157,6 +157,12 @@ class TestRetryInicializacaoMobile(unittest.TestCase):
 
 
 class TestThreadInicializacaoMobile(unittest.TestCase):
+    def test_worker_importa_instancia_canonica_do_servidor_mobile(self):
+        fonte = Path(__file__).resolve().parents[1] / "main.py"
+        texto = fonte.read_text(encoding="utf-8")
+        self.assertIn('modulo = import_module("mobile.servidor")', texto)
+        self.assertNotIn('spec_from_file_location("nutrilab_servidor_mobile"', texto)
+
     def test_estado_do_worker_e_inicializado_antes_de_iniciar_servidor(self):
         import ast
 
