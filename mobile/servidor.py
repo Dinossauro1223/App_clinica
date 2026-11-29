@@ -397,7 +397,7 @@ def preparar_banco(db, redefinir=False):
     Path(db).parent.mkdir(parents=True, exist_ok=True)
     _registrar_log_preparo("diretório preparado")
     c = conectar(db)
-    _registrar_log_preparo("conexão SQLite aberta")
+    _registrar_log_preparo("conexão SQLite aberta; sqlite=%s" % sqlite3.sqlite_version)
     try:
         # Executa cada DDL isoladamente: além de facilitar o diagnóstico em Windows,
         # evita que executescript esconda qual instrução do esquema está bloqueando.
@@ -409,7 +409,9 @@ def preparar_banco(db, redefinir=False):
             except Exception as erro_ddl:
                 _registrar_log_preparo("DDL %d falhou: %s" % (indice, erro_ddl))
                 raise
-            _registrar_log_preparo("DDL %d concluído" % indice)
+            # Commit individual para liberar o lock de escrita entre alterações de schema.
+            c.commit()
+            _registrar_log_preparo("DDL %d concluído e commitado" % indice)
         _registrar_log_preparo("esquema criado/verificado")
         migrar(c)
         _registrar_log_preparo("migrações concluídas")
