@@ -334,7 +334,11 @@ class ConfiguracoesUI:
         )
         qr.add_data(conteudo)
         qr.make(fit=True)
-        imagem = qr.make_image(fill_color=tema.VERDE_ESC, back_color=tema.BRANCO).get_image()
+        # Pillow recebe uma cor RGB/hex, não o par (claro, escuro) do CustomTkinter.
+        imagem = qr.make_image(
+            fill_color=tema.cor_atual(tema.VERDE_ESC),
+            back_color=tema.cor_atual(tema.BRANCO),
+        ).get_image()
         return ctk.CTkImage(light_image=imagem, dark_image=imagem, size=(tamanho, tamanho))
 
     def _distribuicao(self, raiz):
