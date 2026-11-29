@@ -11,8 +11,8 @@ COMPONENTES = IDENTIDADE / "componentes"
 class TestTelaInicialEmCamadas(unittest.TestCase):
     def test_componentes_da_cena_sao_svg_independentes(self):
         obrigatorios = (
-            "arco.svg", "assinatura.svg", "dna.svg", "facisa_ufrn.svg",
-            "folhas.svg", "frasco.svg", "maca.svg", "wordmark.svg",
+            "arco.svg", "assinatura.svg", "facisa_ufrn.svg",
+            "folhas.svg", "frasco.svg", "maca.svg", "flores_maca.svg", "wordmark.svg",
             "topo_temas.svg", "boas_vindas.svg", "decoracao_inferior.svg",
             "haste_folhas.svg",
         )
@@ -52,6 +52,10 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         self.assertIn("Copyright (c) 2026 Thiago da Silva Santos e Neis Bila de Alencar", main)
         self.assertIn("def _realcar_opcao", tela)
         self.assertIn("Acessar área", tela)
+        self.assertIn("flores_maca", tela)
+        self.assertNotIn('"dna",', tela)
+        self.assertIn("def _reposicionar_cena", tela)
+        self.assertNotIn("self._desenhar_cena()\n\n    def _desenhar_cena", tela)
 
     def test_areas_aparecem_apos_tres_segundos_ou_ao_clicar(self):
         tela = (RAIZ / "tela_boas_vindas.py").read_text(encoding="utf-8")
