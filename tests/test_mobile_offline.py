@@ -30,7 +30,7 @@ class TestMobileOffline(unittest.TestCase):
     def setUpClass(cls):
         texto = HTML.read_text(encoding="utf-8")
         scripts = re.findall(r"<script>(.*?)</script>", texto, re.S)
-        cls.offline_js = scripts[0]
+        cls.offline_js = next(script for script in scripts if "/* Cache offline do APK" in script)
         cls.html = texto
 
     def node(self):
