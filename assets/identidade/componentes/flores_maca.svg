@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 300">
+<defs>
+  <linearGradient id="petala" x2="1" y2="1"><stop stop-color="#F7C8D8"/><stop offset="1" stop-color="#E78FB0"/></linearGradient>
+  <linearGradient id="folha" x2="1" y2="1"><stop stop-color="#9AD8A8"/><stop offset="1" stop-color="#48A96A"/></linearGradient>
+</defs>
+<g stroke="#4E9A62" stroke-width="7" stroke-linecap="round" fill="none">
+  <path d="M210 292 C202 235 205 170 184 122"/>
+  <path d="M205 248 C170 222 145 210 116 213"/>
+  <path d="M208 205 C242 182 265 170 296 174"/>
+</g>
+<g fill="url(#folha)">
+  <path d="M151 226 C112 213 90 184 92 151 C127 151 155 177 151 226Z"/>
+  <path d="M245 195 C261 161 291 145 324 151 C316 183 286 201 245 195Z"/>
+</g>
+<g fill="url(#petala)" stroke="#D77D9D" stroke-width="4">
+  <g transform="translate(112 105)">
+    <circle cx="0" cy="-26" r="23"/><circle cx="25" cy="-7" r="23"/>
+    <circle cx="15" cy="24" r="23"/><circle cx="-18" cy="24" r="23"/>
+    <circle cx="-25" cy="-7" r="23"/><circle cx="0" cy="0" r="12" fill="#F4C85B" stroke="#D8A93D"/>
+  </g>
+  <g transform="translate(300 135) scale(.82)">
+    <circle cx="0" cy="-26" r="23"/><circle cx="25" cy="-7" r="23"/>
+    <circle cx="15" cy="24" r="23"/><circle cx="-18" cy="24" r="23"/>
+    <circle cx="-25" cy="-7" r="23"/><circle cx="0" cy="0" r="12" fill="#F4C85B" stroke="#D8A93D"/>
+  </g>
+  <g transform="translate(187 63) scale(.62)">
+    <circle cx="0" cy="-26" r="23"/><circle cx="25" cy="-7" r="23"/>
+    <circle cx="15" cy="24" r="23"/><circle cx="-18" cy="24" r="23"/>
+    <circle cx="-25" cy="-7" r="23"/><circle cx="0" cy="0" r="12" fill="#F4C85B" stroke="#D8A93D"/>
+  </g>
+</g>
+</svg>
