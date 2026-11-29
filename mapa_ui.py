@@ -2705,7 +2705,10 @@ class FormRegistro(_Janela):
         self._atualizar_meta_energetica()
         peso, alt = nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get())
         medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
-        if peso is not None:
+        if peso is not None and not self.seg_peso.get():
+            # Define a origem automaticamente apenas no primeiro preenchimento.
+            # Uma escolha explícita do profissional (Real/Estimado) deve prevalecer
+            # mesmo quando AJ, PP ou PB estão preenchidos.
             self.seg_peso.set("Estimado" if medidas_auxiliares else "Real")
         idade = nc.parse_num(self.e_idade.get())
         imc = nc.calcular_imc(peso, alt)
