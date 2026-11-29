@@ -2222,24 +2222,67 @@ def ip_lan():
         s.close()
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description="NutriLab Mobile - servidor da rede local")
     ap.add_argument("--porta", type=int, default=8765)
     ap.add_argument("--db", default=str(AQUI / "dados" / "mobile.db"))
     ap.add_argument("--redefinir-admin", action="store_true", help="gera uma nova senha para o usuário admin")
-    a = ap.parse_args()
-    senha = preparar_banco(a.db, a.redefinir_admin)
+    ap.add_argument(
+        "--banco-preparado", action="store_true",
+        help="não executa migrações; usado pelo processo servidor iniciado pelo desktop",
+    )
+    ap.add_argument("--parent-pid", type=int, default=None, help=argparse.SUPPRESS)
+    a = ap.parse_args(argv)
+    senha = None if a.banco_preparado else preparar_banco(a.db, a.redefinir_admin)
     srv = criar_servidor(a.db, a.porta, "0.0.0.0")
+    _registrar_log_preparo(
+        "processo servidor mobile iniciado; pid=%s; parent_pid=%s; banco_preparado=%s"
+        % (os.getpid(), a.parent_pid, a.banco_preparado)
+    )
     print("NutriLab Mobile no ar. Banco: %s" % a.db)
     if senha:
         print("\n  USUÁRIO: admin    SENHA: %s    (anote agora: não será mostrada de novo)\n" % senha)
     print("  Administrador (este computador): http://localhost:%d" % a.porta)
     print("  Celulares (mesma rede/Wi-Fi):    http://%s:%d" % (ip_lan(), a.porta))
-    print("  Feche esta janela (ou Ctrl+C) para desligar.")
+    if a.parent_pid:
+        def monitorar_processo_pai():
+            while True:
+                try:
+                    os.kill(a.parent_pid, 0)
+                except PermissionError:
+                    pass
+                except OSError:
+                    _registrar_log_preparo(
+                        "processo pai encerrou; desligando servidor mobile"
+                    )
+                    try:
+                        srv.shutdown()
+                    except Exception:
+                        pass
+                    return
+                time.sleep(1.0)
+
+        threading.Thread(
+            target=monitorar_processo_pai,
+            name="NutriLabMobileParentWatch",
+            daemon=True,
+        ).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         print("Servidor encerrado.")
+    finally:
+        try:
+            srv.server_close()
+        except OSError:
+            pass
+        descoberta = getattr(srv, "discovery_server", None)
+        if descoberta is not None:
+            try:
+                descoberta.shutdown()
+                descoberta.server_close()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":
