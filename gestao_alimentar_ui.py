@@ -86,12 +86,12 @@ def _tree(master, definicoes, altura=12):
 class _PainelJanela(ctk.CTkFrame):
     """Container compatível com diálogos antigos, agora hospedado em uma guia lateral."""
 
-    def __init__(self, app, titulo):
+    def __init__(self, app, titulo, largura=560):
         self.app = app
         self._painel_externo = bool(app and hasattr(app, "abrir_painel_lateral"))
         if self._painel_externo:
             abrir = getattr(app, "abrir_painel_modal", app.abrir_painel_lateral)
-            self._painel_frame = abrir(titulo, lambda: None)
+            self._painel_frame = abrir(titulo, lambda: None, largura=largura)
             pai = self._painel_frame
         else:
             self._painel_frame = None
@@ -1086,7 +1086,7 @@ class FichaDialog:
 
     def __init__(self, tela: GestaoAlimentarUI, ficha, ao_salvar):
         self.tela, self.ao_salvar, self.ficha = tela, ao_salvar, ficha
-        self.janela = _PainelJanela(tela.app, "Editar ficha técnica" if ficha else "Nova ficha técnica")
+        self.janela = _PainelJanela(tela.app, "Editar ficha técnica" if ficha else "Nova ficha técnica", largura=760)
         self.janela.title("Editar ficha técnica" if ficha else "Nova ficha técnica")
         self.janela.geometry("1320x720")
         self.janela.minsize(1080, 620)
