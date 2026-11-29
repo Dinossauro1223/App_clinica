@@ -102,6 +102,10 @@ class TestRetryInicializacaoMobile(unittest.TestCase):
             "os": os,
             "sys": sys,
             "datetime": datetime,
+            "faulthandler": types.SimpleNamespace(
+                dump_traceback_later=lambda *args, **kwargs: None,
+                cancel_dump_traceback_later=lambda: None,
+            ),
             "threading": threading,
             "socket": types.SimpleNamespace(),
             "importlib": __import__("importlib"),
