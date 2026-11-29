@@ -65,7 +65,7 @@ class TelaBoasVindas:
 
     def _carregar_imagens(self):
         nomes = (
-            "decoracao_inferior", "arco", "haste_folhas", "maca", "flores_maca",
+            "decoracao_inferior", "arco", "haste_folhas", "maca",
             "frasco", "wordmark", "assinatura", "facisa_ufrn", "folha_marca",
             "topo_temas", "boas_vindas",
         )
@@ -139,7 +139,8 @@ class TelaBoasVindas:
         """Reorienta itens existentes; não apaga nem recria a cena."""
         self._fotos = []
         for dados in self._fixos.values():
-            if "imagem" not in dados:
+            # IDs inteiros do Canvas (fundo, ovais e linha) não são camadas de imagem.
+            if not isinstance(dados, dict) or "imagem" not in dados:
                 continue
             foto = self._foto(dados["imagem"], dados["largura"] * self._escala, dados["altura"] * self._escala)
             dados["foto"] = foto
@@ -243,7 +244,6 @@ class TelaBoasVindas:
             self.itens_folhas.append(folha["item"])
 
         self._imagem("maca", 1000, 332, 312, 270)
-        self._imagem("flores_maca", 1018, 245, 250, 178, tags=("flores-animadas",))
         self._imagem("frasco", 1370, 388, 140, 196)
 
         self._imagem("boas_vindas", 100, 214, 470, 88)
@@ -391,20 +391,6 @@ class TelaBoasVindas:
         y = self._py(folha["base_y"] - folha["pivo"][1]*.475)
         return foto, x, y
 
-    def _animar_flores(self):
-        item = self._fixos.get("flores_maca")
-        if not item:
-            return
-        fase = getattr(self, "_fase_flores", 0.0)
-        fase += 0.035
-        self._fase_flores = fase
-        deslocamento = math.sin(fase) * 3.0 * self._escala
-        self.canvas.coords(
-            item["item"],
-            self._px(item["x"]) + deslocamento,
-            self._py(item["y"])
-        )
-
     def _criar_particula(self):
         origem = self.imagens.get("folha_marca")
         if origem is None:
@@ -413,7 +399,8 @@ class TelaBoasVindas:
         self.particulas.append({
             "origem": origem, "tamanho": tamanho, "fase": random.uniform(0, math.tau),
             "frequencia": random.uniform(.08, .22),
-            "x": random.uniform(570, 590), "y": random.uniform(405, 445),
+            "x": 96 + (650 + 8 * .72) * (700 / 1100) + random.uniform(-3, 3),
+            "y": 307 + (76 + 112 * .72) * (147 / 230) + random.uniform(-3, 3),
             "vx": random.uniform(1.0, 2.2), "vy": random.uniform(-1.15, 1.15),
             "vida": random.randint(35, 75), "idade": 0, "item": None, "foto": None,
         })
@@ -456,7 +443,6 @@ class TelaBoasVindas:
             if folha["item"] is not None:
                 self.canvas.itemconfig(folha["item"], image=foto)
                 self.canvas.coords(folha["item"], x, y)
-        self._animar_flores()
         self._atualizar_particulas()
         self._timer = self.frame.after(70, self._animar)
 
