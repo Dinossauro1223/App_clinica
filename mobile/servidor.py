@@ -2057,94 +2057,6 @@ class ManipuladorDescoberta(socketserver.BaseRequestHandler):
             # Descoberta é auxiliar: falhas não interrompem o servidor HTTP.
             return
 
-def _proteger_accept_proactor_windows(loop):
-    """Rearma AcceptEx quando um cliente aborta antes de ser aceito.
-
-    O CPython pode propagar ERROR_NETNAME_DELETED (WinError 64) como falha
-    fatal de accept no ProactorEventLoop. Esse erro pertence à conexão que
-    desapareceu, não ao socket de escuta. A camada externa mantém o Future
-    aguardado por sock_accept e tenta novamente sem fechar o listener.
-    """
-    proactor = getattr(loop, "_proactor", None)
-    if proactor is None or not hasattr(proactor, "accept"):
-        raise RuntimeError("Proactor do Windows sem suporte ao accept esperado.")
-
-    aceitar_original = proactor.accept
-    if getattr(aceitar_original, "_nutrilab_accept_protegido", False):
-        return
-
-    def aceitar_com_retentativa(listener):
-        resultado = loop.create_future()
-        estado = {"interno": None, "tentativas": 0}
-
-        def erro_de_conexao_recuperavel(erro):
-            winerror = getattr(erro, "winerror", None)
-            return (
-                isinstance(erro, (ConnectionResetError, ConnectionAbortedError))
-                or winerror in (64, 10053, 10054, 1236)
-            )
-
-        def reagendar():
-            if resultado.done():
-                return
-            estado["tentativas"] += 1
-            atraso = min(0.5, 0.05 * estado["tentativas"])
-            loop.call_later(atraso, armar)
-
-        def concluir(futuro):
-            if resultado.done():
-                return
-            if futuro.cancelled():
-                resultado.cancel()
-                return
-            try:
-                conexao = futuro.result()
-            except (OSError, ConnectionError) as erro:
-                if listener.fileno() != -1 and erro_de_conexao_recuperavel(erro):
-                    _registrar_log_preparo(
-                        "AcceptEx descartou conexão interrompida; "
-                        "winerror=%r; listener_preservado=True; nova_tentativa=%s"
-                        % (getattr(erro, "winerror", None), estado["tentativas"] + 1)
-                    )
-                    reagendar()
-                else:
-                    resultado.set_exception(erro)
-            except BaseException as erro:
-                resultado.set_exception(erro)
-            else:
-                resultado.set_result(conexao)
-
-        def armar():
-            if resultado.done():
-                return
-            if listener.fileno() == -1:
-                resultado.set_exception(OSError("Socket de escuta já foi fechado."))
-                return
-            try:
-                interno = aceitar_original(listener)
-            except (OSError, ConnectionError) as erro:
-                if erro_de_conexao_recuperavel(erro):
-                    reagendar()
-                else:
-                    resultado.set_exception(erro)
-                return
-            estado["interno"] = interno
-            interno.add_done_callback(concluir)
-
-        def cancelar_interno(futuro):
-            if futuro.cancelled():
-                interno = estado.get("interno")
-                if interno is not None and not interno.done():
-                    interno.cancel()
-
-        resultado.add_done_callback(cancelar_interno)
-        armar()
-        return resultado
-
-    aceitar_com_retentativa._nutrilab_accept_protegido = True
-    proactor.accept = aceitar_com_retentativa
-
-
 class ServidorHTTP(ThreadingHTTPServer):
     """Servidor HTTP com exclusividade de porta no Windows.
 
@@ -2192,104 +2104,64 @@ class ServidorHTTP(ThreadingHTTPServer):
         return request, client_address
 
     def serve_forever(self, poll_interval=0.5):
-        """Aceita conexões com IOCP no Windows e o loop padrão nos demais SOs.
+        """Aceita conexões TCP bloqueando no Winsock, sem selector ou IOCP.
 
-        O smoke test no Windows confirmou que conexões TCP posteriores ao
-        primeiro health-check permanecem na fila do Winsock sem despertar
-        accept()/select() do loop convencional. O ProactorEventLoop usa
-        AcceptEx/IOCP, mecanismo nativo assíncrono do Windows para aceitar
-        conexões sem depender do seletor baseado em select().
+        O listener já entra explicitamente em LISTENING em server_activate().
+        No Windows, accept() bloqueante é executado na thread dedicada do
+        servidor; cada conexão é entregue ao ThreadingMixIn, sem bloquear
+        novas aceitações enquanto o handler processa HTTP.
         """
+        if os.name != "nt":
+            return super().serve_forever(poll_interval=poll_interval)
+
         self._BaseServer__is_shut_down.clear()
         self._BaseServer__shutdown_request = False
-
-        if os.name != "nt":
-            try:
-                return super().serve_forever(poll_interval=poll_interval)
-            finally:
-                self._BaseServer__is_shut_down.set()
-
-        loop = asyncio.ProactorEventLoop()
-        self._mobile_accept_loop = loop
-        _proteger_accept_proactor_windows(loop)
-
-        async def aceitar_conexoes():
-            # Uma operação AcceptEx pendente por listener. O proactor protegido
-            # descarta erros de conexão individual (WinError 64/WSAECONNRESET)
-            # e rearma a aceitação; não se acumulam AcceptEx concorrentes.
+        self.socket.settimeout(None)
+        try:
             while not self._BaseServer__shutdown_request:
                 try:
-                    request, client_address = await loop.sock_accept(self.socket)
-                except asyncio.CancelledError:
-                    raise
+                    request, client_address = self.get_request()
                 except OSError as erro:
                     if self._BaseServer__shutdown_request:
-                        return
-                    _registrar_log_preparo(
-                        "falha fatal AcceptEx/IOCP; errno=%r; winerror=%r; "
-                        "acceptconn=%r; listener_fd=%r"
-                        % (
-                            erro.errno, getattr(erro, "winerror", None),
-                            self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
-                            self.socket.fileno(),
+                        break
+                    winerror = getattr(erro, "winerror", None)
+                    if (
+                        isinstance(erro, (ConnectionResetError, ConnectionAbortedError))
+                        or winerror in (64, 10053, 10054, 1236)
+                    ):
+                        _registrar_log_preparo(
+                            "accept descartou conexão TCP interrompida; "
+                            "winerror=%r; listener_fd=%r; nova_aceitação=True"
+                            % (winerror, self.socket.fileno())
                         )
+                        continue
+                    _registrar_log_preparo(
+                        "falha fatal no accept TCP; errno=%r; winerror=%r; "
+                        "listener_fd=%r"
+                        % (erro.errno, winerror, self.socket.fileno())
                     )
                     raise
 
-                request.settimeout(10.0)
-                _registrar_log_preparo(
-                    "TCP HTTP aceito via IOCP protegido; origem=%s; fd=%s"
-                    % (client_address, request.fileno())
-                )
                 if self._BaseServer__shutdown_request:
                     self.shutdown_request(request)
-                    return
-                loop.call_soon(processar_conexao, request, client_address)
-
-        def processar_conexao(request, client_address):
-            try:
-                if self._BaseServer__shutdown_request:
-                    self.shutdown_request(request)
-                elif self.verify_request(request, client_address):
+                    break
+                if self.verify_request(request, client_address):
                     self.process_request(request, client_address)
                 else:
                     self.shutdown_request(request)
                 self.service_actions()
-            except Exception as erro:
-                _registrar_log_preparo(
-                    "falha ao despachar conexão HTTP aceita via IOCP: %s: %s"
-                    % (type(erro).__name__, erro)
-                )
-                try:
-                    self.shutdown_request(request)
-                except Exception:
-                    pass
-
-        try:
-            self.socket.setblocking(False)
-            asyncio.set_event_loop(loop)
-            loop.run_until_complete(aceitar_conexoes())
         finally:
-            try:
-                self.socket.setblocking(True)
-            except OSError:
-                pass
-            try:
-                loop.close()
-            finally:
-                asyncio.set_event_loop(None)
-                self._mobile_accept_loop = None
-                self._BaseServer__shutdown_request = False
-                self._BaseServer__is_shut_down.set()
+            self._BaseServer__shutdown_request = False
+            self._BaseServer__is_shut_down.set()
 
     def shutdown(self):
-        """Acorda AcceptEx/IOCP com uma conexão local e aguarda o encerramento."""
+        """Acorda o accept bloqueante com uma conexão loopback e aguarda."""
         self._BaseServer__shutdown_request = True
+        host = self.server_address[0]
+        if host in ("0.0.0.0", "::", ""):
+            host = "127.0.0.1"
         try:
-            endereco = self.server_address[0]
-            if endereco in ("0.0.0.0", "::", ""):
-                endereco = "127.0.0.1"
-            with socket.create_connection((endereco, self.server_address[1]), timeout=0.25):
+            with socket.create_connection((host, self.server_address[1]), timeout=1.0):
                 pass
         except OSError:
             pass
