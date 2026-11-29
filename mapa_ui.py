@@ -2235,12 +2235,18 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(q, text="Informe a água total diária somente quando as ofertas mantiverem a mesma diluição.",
                      text_color=tema.SUAVE, wraplength=760, justify="left").pack(anchor="w", padx=12, pady=(0, 4))
         self._reg(_btn(l, "Adicionar", self._add_sup, 90, VERDE, VERDE_HOVER, 28)).pack(side="left")
-        self.tree_sup = ttk.Treeview(q, columns=("mod", "nome", "qtd"), show="headings", style=ESTILO_TREE, height=3,
-                                     selectmode="browse")
-        for c, t, w in (("mod", "Módulo", 230), ("nome", "Suplemento", 280), ("qtd", "Qtd/dia", 90)):
+        self.tree_sup = ttk.Treeview(
+            q, columns=("mod", "nome", "qtd", "kcal", "meta_kcal", "ptn", "meta_ptn"),
+            show="headings", style=ESTILO_TREE, height=4, selectmode="browse")
+        for c, t, w, anchor in (
+            ("mod", "Módulo", 105, "w"), ("nome", "Suplemento", 150, "w"),
+            ("qtd", "Dose/dia", 75, "center"), ("kcal", "kcal/dia", 72, "center"),
+            ("meta_kcal", "% meta kcal", 78, "center"), ("ptn", "PTN g/dia", 78, "center"),
+            ("meta_ptn", "% meta PTN", 82, "center"),
+        ):
             self.tree_sup.heading(c, text=t)
-            self.tree_sup.column(c, width=w, anchor="w")
-        self.tree_sup.pack(fill="x", padx=10, pady=(2, 2))
+            self.tree_sup.column(c, width=w, minwidth=55, anchor=anchor, stretch=False)
+        self.tree_sup.pack(fill="x", padx=8, pady=(2, 2))
         linha_acoes_sup = ctk.CTkFrame(q, fg_color="transparent")
         linha_acoes_sup.pack(anchor="w", padx=10, pady=(0, 4))
         self._reg(_btn(linha_acoes_sup, "Editar preparações", self._editar_preparacoes_sup,
