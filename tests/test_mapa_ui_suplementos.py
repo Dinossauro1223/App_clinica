@@ -48,10 +48,6 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertEqual(result["percentual_meta_proteina"], 13.33)
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
-
-
 class TestMapaFormularioCompleto(unittest.TestCase):
     def test_editor_expoe_navegacao_para_todas_as_secoes(self):
         codigo = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
@@ -63,3 +59,7 @@ class TestMapaFormularioCompleto(unittest.TestCase):
         self.assertIn('command=self._ir_para_secao', codigo)
         self.assertIn('self.corpo._parent_canvas.yview_moveto', codigo)
         self.assertIn('scrollbar_button_color=VERDE', codigo)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
