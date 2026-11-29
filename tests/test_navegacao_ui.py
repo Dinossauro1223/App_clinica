@@ -274,6 +274,9 @@ app.destroy()
             self.assertIn("abrir_painel_", fonte, nome)
         self.assertIn("largura=760", (raiz / "gestao_alimentar_ui.py").read_text(encoding="utf-8"))
         self.assertIn("largura=620", (raiz / "pep_evolucao_ui.py").read_text(encoding="utf-8"))
+        evolucao = (raiz / "pep_evolucao_ui.py").read_text(encoding="utf-8")
+        self.assertIn("self.app.abrir_painel_modal(", evolucao)
+        self.assertNotIn("_preservar_pai=True", evolucao)
 
     def test_fontes_de_interface_nao_criam_janelas_secundarias(self):
         from pathlib import Path
