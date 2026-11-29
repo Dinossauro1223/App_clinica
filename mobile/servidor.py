@@ -24,6 +24,7 @@ import sys
 import threading
 import time
 import traceback
+from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
