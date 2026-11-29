@@ -392,7 +392,7 @@ class AppClinica(ctk.CTk):
             # imediatamente concorre com a montagem inicial da interface e pode
             # deixar o listener sem GIL no executável Windows. O after executa
             # somente depois que o mainloop começou a processar eventos.
-            if getattr(self, "_mobile_encerrando", False):
+            if self._mobile_encerrando.is_set():
                 return
             worker = threading.Thread(
                 target=self._iniciar_servidor_mobile_worker,
