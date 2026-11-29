@@ -223,6 +223,15 @@ app.update()
 form_cozinha = _PainelJanela(app, "Nova ficha técnica", largura=760)
 app.update()
 assert form_cozinha.winfo_ismapped()
+# Um segundo editor criado a partir do frame da cozinha deve continuar no painel compartilhado.
+detalhes_cozinha = _PainelJanela(form_cozinha, "Detalhes da produção", largura=560)
+app.update()
+assert detalhes_cozinha.winfo_ismapped()
+assert len(app._painel_edicao_pilha) == 1
+detalhes_cozinha.destroy()
+app.update()
+assert app._painel_edicao_frame is form_cozinha._painel_frame
+assert form_cozinha.winfo_ismapped()
 form_cozinha.destroy()
 app.update()
 
