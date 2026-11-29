@@ -125,6 +125,21 @@ def validar_accept_apos_resets(porta: int, processo=None, log_path=None) -> None
     print("OK: servidor continuou atendendo após um par TCP com reset.", flush=True)
 
 
+
+def aguardar_porta_liberada(porta: int, timeout: float = 8.0) -> bool:
+    """Espera o processo servidor filho encerrar após o executável pai."""
+    limite = time.monotonic() + timeout
+    while time.monotonic() < limite:
+        try:
+            conexao = socket.create_connection(("127.0.0.1", porta), timeout=0.2)
+        except OSError:
+            return True
+        else:
+            conexao.close()
+            time.sleep(0.2)
+    return False
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         raise SystemExit("Uso: python tools/smoke_test_windows_exe.py caminho\\NutriLab.exe")
@@ -256,6 +271,10 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 processo.kill()
                 processo.wait(timeout=5)
+        if not aguardar_porta_liberada(8765, timeout=8.0):
+            raise RuntimeError(
+                "O processo servidor mobile filho não encerrou após o fechamento do NutriLab.exe."
+            )
         if banco_mobile_teste is not None:
             for sufixo in ("", "-wal", "-shm", "-journal"):
                 candidato = Path(str(banco_mobile_teste) + sufixo)
