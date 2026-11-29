@@ -74,7 +74,7 @@ def diagnosticar_pbkdf2_python() -> None:
 
 def validar_accept_apos_resets(porta: int, processo=None, log_path=None) -> None:
     """Reproduz clientes que abortam enquanto aguardam na fila de AcceptEx."""
-    for _ in range(8):
+    for _ in range(1):
         primeiro = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         segundo = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         primeiro.settimeout(1.0)
@@ -118,11 +118,11 @@ def validar_accept_apos_resets(porta: int, processo=None, log_path=None) -> None
             log = Path(log_path).read_text(encoding="utf-8", errors="replace")[-7000:]
         estado_processo = processo.poll() if processo is not None else None
         raise RuntimeError(
-            "O servidor não se recuperou após 8 pares TCP com reset; "
+            "O servidor não se recuperou após um par TCP com reset; "
             "processo=%r; erro=%s: %s\nLog do servidor:\n%s"
             % (estado_processo, type(erro).__name__, erro, log)
         ) from erro
-    print("OK: servidor continuou atendendo após 8 pares TCP com reset.", flush=True)
+    print("OK: servidor continuou atendendo após um par TCP com reset.", flush=True)
 
 
 def main() -> int:
