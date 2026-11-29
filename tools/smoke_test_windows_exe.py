@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -17,7 +18,12 @@ def main() -> int:
     if not exe.is_file():
         raise SystemExit(f"Executável ausente: {exe}")
 
-    processo = subprocess.Popen([str(exe)], cwd=str(exe.parent))
+    # O smoke test precisa simular abertura normal, nunca herdar flags/caminhos de testes.
+    ambiente = os.environ.copy()
+    for chave in ("NUTRILAB_MODO_TESTE", "NUTRILAB_DB_PATH", "NUTRILAB_DATA_DIR"):
+        ambiente.pop(chave, None)
+    print("Smoke test: modo de testes e caminhos de banco externos removidos do ambiente.")
+    processo = subprocess.Popen([str(exe)], cwd=str(exe.parent), env=ambiente)
     try:
         limite = time.monotonic() + 30
         while time.monotonic() < limite:
