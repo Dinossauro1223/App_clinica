@@ -252,6 +252,19 @@ app.destroy()
         )
         self.assertEqual(resultado.returncode, 0, resultado.stdout + resultado.stderr)
 
+    def test_editores_de_todas_as_frentes_usam_o_painel_lateral_compartilhado(self):
+        raiz = Path(__file__).resolve().parents[1]
+        main = (raiz / "main.py").read_text(encoding="utf-8")
+        self.assertIn("def _garantir_painel_edicao_visivel", main)
+        self.assertIn("def _ajustar_sash_painel_edicao", main)
+        self.assertIn("def abrir_painel_lateral(self, titulo, comando, _preservar_pai=False, largura=None)", main)
+        for nome in ("mapa_ui.py", "gestao_alimentar_ui.py", "ambulatorial_ui.py",
+                     "condutas_alta_ui.py", "pep_evolucao_ui.py"):
+            fonte = (raiz / nome).read_text(encoding="utf-8")
+            self.assertIn("abrir_painel_", fonte, nome)
+        self.assertIn("largura=760", (raiz / "gestao_alimentar_ui.py").read_text(encoding="utf-8"))
+        self.assertIn("largura=620", (raiz / "pep_evolucao_ui.py").read_text(encoding="utf-8"))
+
     def test_fontes_de_interface_nao_criam_janelas_secundarias(self):
         from pathlib import Path
         raiz = Path(__file__).resolve().parents[1]
