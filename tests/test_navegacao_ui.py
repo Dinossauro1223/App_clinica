@@ -253,6 +253,7 @@ app.destroy()
         self.assertEqual(resultado.returncode, 0, resultado.stdout + resultado.stderr)
 
     def test_editores_de_todas_as_frentes_usam_o_painel_lateral_compartilhado(self):
+        from pathlib import Path
         raiz = Path(__file__).resolve().parents[1]
         main = (raiz / "main.py").read_text(encoding="utf-8")
         self.assertIn("def _garantir_painel_edicao_visivel", main)
