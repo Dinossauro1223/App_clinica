@@ -2033,6 +2033,7 @@ class FormRegistro(_Janela):
             mdb.salvar_registro(self.ui.db, reg, self.ui.criterio_idoso, self.ui.lms)
             self.reg = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"]) or reg
             self._id_paciente = self.reg.get("id_paciente")
+            self._nome_original = self.reg.get("nome_paciente") or self._nome_original
             self.ui._recarregar()
         except (ValueError, sqlite3.Error, tk.TclError):
             return
