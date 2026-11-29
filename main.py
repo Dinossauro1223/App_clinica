@@ -154,9 +154,6 @@ class AppClinica(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
 
         self.configurar_banco_dados()
-        # Bases de teste usam banco próprio e não devem iniciar servidor nem sincronizar com a clínica.
-        if not self._modo_testes:
-            self._iniciar_servidor_mobile()
 
         # Mapa Nutricional: usa o mesmo banco da tela Pacientes (get_base_path) para unificar os dados.
         db_mapa = caminho_do_banco()
@@ -241,6 +238,10 @@ class AppClinica(ctk.CTk):
         self._mobile_encerrando = threading.Event()
         self._mobile_status = "iniciando"
         self._mobile_poll_id = None
+        # Só iniciar o worker depois que lock, fila e evento de encerramento existirem.
+        # O worker começa imediatamente e pode executar antes de o construtor terminar.
+        if not self._modo_testes:
+            self._iniciar_servidor_mobile()
         self.bind("<Escape>", self._fechar_ultima_aba_lateral, add="+")
         self.tela_inicial()
         self._iniciar_backups()
