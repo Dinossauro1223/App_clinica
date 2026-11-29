@@ -110,7 +110,10 @@ def validar_accept_apos_resets(porta: int, processo=None, log_path=None) -> None
             dados = json.loads(corpo.decode("utf-8")) if separador else {}
         except (UnicodeDecodeError, ValueError):
             dados = {}
-        if b"HTTP/1.1 200" not in cabecalho or dados.get("database") != "ready":
+        status_ok = (
+            b"HTTP/1.1 200" in cabecalho or b"HTTP/1.0 200" in cabecalho
+        )
+        if not status_ok or dados.get("database") != "ready":
             raise RuntimeError("Resposta HTTP inválida após os resets: %r" % resposta[:500])
     except (OSError, RuntimeError) as erro:
         log = ""
