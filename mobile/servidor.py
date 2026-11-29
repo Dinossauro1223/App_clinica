@@ -2136,11 +2136,31 @@ class ServidorHTTP(ThreadingHTTPServer):
                 if self._BaseServer__shutdown_request:
                     self.shutdown_request(request)
                     break
-                if self.verify_request(request, client_address):
+
+                # Rearma AcceptEx antes de iniciar o processamento da conexão
+                # recém-aceita. Assim, uma requisição lenta ou a criação de uma
+                # thread de handler nunca interrompe a emissão da próxima
+                # operação de aceitação no IOCP.
+                loop.call_soon(processar_conexao, request, client_address)
+
+        def processar_conexao(request, client_address):
+            try:
+                if self._BaseServer__shutdown_request:
+                    self.shutdown_request(request)
+                elif self.verify_request(request, client_address):
                     self.process_request(request, client_address)
                 else:
                     self.shutdown_request(request)
                 self.service_actions()
+            except Exception as erro:
+                _registrar_log_preparo(
+                    "falha ao despachar conexão HTTP aceita via IOCP: %s: %s"
+                    % (type(erro).__name__, erro)
+                )
+                try:
+                    self.shutdown_request(request)
+                except Exception:
+                    pass
 
         try:
             self.socket.setblocking(False)
