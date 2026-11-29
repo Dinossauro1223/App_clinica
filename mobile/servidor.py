@@ -2061,6 +2061,17 @@ class ServidorHTTP(ThreadingHTTPServer):
             self.socket.setsockopt(socket.SOL_SOCKET, exclusivo, 1)
         super().server_bind()
 
+    def get_request(self):
+        request, client_address = super().get_request()
+        try:
+            _registrar_log_preparo(
+                "TCP HTTP aceito; origem=%s; destino=%s; fd=%s"
+                % (client_address, self.server_address, request.fileno())
+            )
+        except Exception:
+            pass
+        return request, client_address
+
 
 class ServidorDescoberta(socketserver.ThreadingUDPServer):
     allow_reuse_address = True
