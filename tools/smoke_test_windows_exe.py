@@ -46,6 +46,30 @@ def diagnosticar_esquema_sqlite() -> None:
             conexao.close()
 
 
+def diagnosticar_pbkdf2_python() -> None:
+    """Compara PBKDF2 no Python do runner com o mesmo algoritmo dentro do EXE."""
+    codigo = (
+        "import hashlib,time; "
+        "t=time.perf_counter(); "
+        "hashlib.pbkdf2_hmac('sha256', b'123456789', bytes.fromhex('00'*16), 200000); "
+        "print('PBKDF2 Python externo: %.3fs' % (time.perf_counter()-t))"
+    )
+    try:
+        resultado = subprocess.run(
+            [sys.executable, "-c", codigo],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=True,
+        )
+    except subprocess.TimeoutExpired as erro:
+        raise RuntimeError(
+            "PBKDF2 também excedeu 8 segundos no Python do runner; "
+            "o problema não é exclusivo do executável empacotado."
+        ) from erro
+    print(resultado.stdout.strip(), flush=True)
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         raise SystemExit("Uso: python tools/smoke_test_windows_exe.py caminho\\NutriLab.exe")
@@ -54,6 +78,7 @@ def main() -> int:
         raise SystemExit(f"Executável ausente: {exe}")
 
     diagnosticar_esquema_sqlite()
+    diagnosticar_pbkdf2_python()
 
     # O smoke test precisa simular abertura normal, nunca herdar flags/caminhos de testes.
     ambiente = os.environ.copy()
