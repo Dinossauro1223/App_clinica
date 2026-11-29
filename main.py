@@ -479,6 +479,8 @@ class AppClinica(ctk.CTk):
                     "--banco-preparado",
                     "--parent-pid", str(os.getpid()),
                 ])
+                ambiente_servidor = os.environ.copy()
+                ambiente_servidor["NUTRILAB_SKIP_UPDATE"] = "1"
                 processo = subprocess.Popen(
                     comando,
                     cwd=os.path.dirname(os.path.abspath(caminho_db)),
@@ -487,7 +489,7 @@ class AppClinica(ctk.CTk):
                     stderr=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                     close_fds=True,
-                    env=os.environ.copy(),
+                    env=ambiente_servidor,
                 )
                 with self._mobile_lock:
                     if self._mobile_encerrando.is_set():
