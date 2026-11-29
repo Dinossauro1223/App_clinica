@@ -268,6 +268,10 @@ class TestServidorHTTPWindows(unittest.TestCase):
                 self.assertIsInstance(http, servidor.ServidorHTTP)
                 self.assertEqual(http.server_address[0], "127.0.0.1")
                 self.assertGreater(http.server_address[1], 0)
+                self.assertEqual(
+                    http.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN), 1,
+                    "o socket deve estar em LISTENING imediatamente após criar_servidor",
+                )
             finally:
                 http.server_close()
 
