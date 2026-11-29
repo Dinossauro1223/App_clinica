@@ -493,6 +493,14 @@ def preparar_banco(db, redefinir=False):
         )
         c.commit()
         _registrar_log_preparo("commit concluído")
+        # Executa checkpoint passivo antes de liberar a conexão. Em Windows,
+        # a primeira conexão WAL pode disparar trabalho de checkpoint no fechamento;
+        # torná-lo explícito permite registrar o estado sem bloquear leitores ativos.
+        try:
+            checkpoint = c.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+            _registrar_log_preparo("checkpoint WAL passivo concluído: %s" % (tuple(checkpoint),))
+        except sqlite3.Error as erro_checkpoint:
+            _registrar_log_preparo("checkpoint WAL passivo indisponível: %s" % erro_checkpoint)
         return senha
     except Exception:
         if c is not None:
@@ -500,7 +508,9 @@ def preparar_banco(db, redefinir=False):
         raise
     finally:
         if c is not None:
+            _registrar_log_preparo("fechamento da conexão iniciado")
             c.close()
+            _registrar_log_preparo("fechamento da conexão concluído")
 
 
 def pub(u):
