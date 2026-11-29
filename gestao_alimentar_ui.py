@@ -960,15 +960,6 @@ class GestaoAlimentarUI:
             self.tbca_tree.selection_remove(self.tbca_tree.selection())
 
 
-def _extrair_id_tbca(valor):
-    """Aceita tanto o rótulo selecionado 'ID | nome' quanto um ID digitado manualmente."""
-    texto = str(valor or "").strip()
-    if not texto or texto.startswith("—"):
-        return None
-    return texto.split(" | ", 1)[0].strip() or None
-
-
-
     def _montar_tab_refeicoes(self):
         """Consulta o histórico individualizado no mesmo banco compartilhado do mobile."""
         topo = ctk.CTkFrame(self.tab_refeicoes, fg_color="transparent")
@@ -1092,6 +1083,14 @@ def _extrair_id_tbca(valor):
             self._carregar_refeicoes_servidas()
         except Exception as exc:
             messagebox.showerror("Autorizações", str(exc), parent=self.app)
+
+
+def _extrair_id_tbca(valor):
+    """Aceita tanto o rótulo selecionado 'ID | nome' quanto um ID digitado manualmente."""
+    texto = str(valor or "").strip()
+    if not texto or texto.startswith("—"):
+        return None
+    return texto.split(" | ", 1)[0].strip() or None
 
 class FichaDialog:
     """Editor de preparação com linhas de ingrediente e vínculo opcional à TBCA/Almoxarifado."""
