@@ -32,7 +32,7 @@ class TestPreferenciasConfiguracoes(unittest.TestCase):
             "back_color": tema.cor_atual(tema.BRANCO, modo="light"),
         })
         self.assertEqual(chamadas[1], {
-            "fill_color": "#FFFFFF",
+            "fill_color": tema.cor_atual(tema.QR_MODULO, modo="dark"),
             "back_color": tema.cor_atual(tema.BRANCO, modo="dark"),
         })
         imagem_ctk.assert_called_once()
