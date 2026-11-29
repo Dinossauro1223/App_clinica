@@ -5,7 +5,6 @@ Descrição completa e contrato de dados: docs/mobile/INTEGRACAO_MOBILE.md
 Uso:  python mobile/servidor.py [--porta 8765] [--db CAMINHO] [--redefinir-admin]
 """
 import argparse
-import asyncio
 import base64
 import binascii
 import hashlib
