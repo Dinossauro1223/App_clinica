@@ -19,6 +19,18 @@ class TestTabelasConsumoUI(unittest.TestCase):
         self.assertIn('self.publicar_menu_mobile, 220, cor=tema.AZUL', fonte)
         self.assertIn('self.gerar_rascunhos_por_horario, 205, cor=tema.AZUL', fonte)
 
+    def test_aba_refeicoes_permanece_metodo_da_classe_principal(self):
+        fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
+        arvore = ast.parse(fonte)
+        classe = next(no for no in arvore.body
+                      if isinstance(no, ast.ClassDef) and no.name == "GestaoAlimentarUI")
+        metodos = {no.name for no in classe.body if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        self.assertIn("_montar_tab_refeicoes", metodos)
+        self.assertIn("_carregar_refeicoes_servidas", metodos)
+        helper = next(no for no in arvore.body
+                      if isinstance(no, ast.FunctionDef) and no.name == "_extrair_id_tbca")
+        self.assertIsNotNone(helper)
+
     def test_renderizadores_aplicam_linhas_alternadas(self):
         fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
         for classe, proxima, variavel in (

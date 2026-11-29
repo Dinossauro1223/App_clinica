@@ -228,6 +228,21 @@ def classificar_tne(motivos):
     return "Ótima", []
 
 
+def validar_progressao_oral(etapas):
+    """Valida as cinco etapas crescentes da sequência operacional oral, em mL."""
+    if not isinstance(etapas, (list, tuple)) or len(etapas) != 5:
+        raise ValueError("Informe exatamente cinco volumes para a progressão oral.")
+    volumes = []
+    for indice, valor in enumerate(etapas, start=1):
+        numero = _numero(valor, f"Volume da etapa {indice}", minimo=0.000001)
+        if not numero.is_integer():
+            raise ValueError(f"O volume da etapa {indice} deve ser um número inteiro de mL.")
+        volumes.append(int(numero))
+    if any(atual >= proximo for atual, proximo in zip(volumes, volumes[1:])):
+        raise ValueError("Os volumes devem ser positivos e aumentar a cada etapa.")
+    return volumes
+
+
 def volume_meta_enteral(meta_kcal, densidade_kcal_ml):
     meta = _numero(meta_kcal, "Meta energética", minimo=0.000001)
     densidade = _numero(densidade_kcal_ml, "Densidade energética", minimo=0.000001)

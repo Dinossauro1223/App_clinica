@@ -1,0 +1,61 @@
+"""Regressões do salvamento contínuo e responsividade do formulário do mapa."""
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TestFormularioMapaTempoReal(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
+        cls.form = cls.source.split("class FormRegistro", 1)[1].split("class DialogCurvasOMS", 1)[0]
+
+    def test_formulario_agenda_salvamento_automatico(self):
+        self.assertIn("def _agendar_salvamento_automatico", self.form)
+        self.assertIn('agendar = getattr(self, "after", None)', self.form)
+        self.assertIn("self._autosave_timer = agendar(500, self._salvar_automaticamente)", self.form)
+        self.assertIn("if not callable(agendar):", self.form)
+        self.assertIn('w.bind("<FocusOut>"', self.form)
+        self.assertIn('w.bind("<ButtonRelease-1>"', self.form)
+
+    def test_escala_salva_antes_de_abrir_imagem(self):
+        bloco = self.form.split("def _mostrar_escala", 1)[1].split("def _fi_mudou", 1)[0]
+        self.assertIn("self._cancelar_salvamento_automatico()", bloco)
+        self.assertIn("self._salvar_automaticamente()", bloco)
+
+    def test_linhas_do_formulario_tornam_se_responsivas(self):
+        self.assertIn("def _ajustar_linha_responsiva", self.form)
+        self.assertIn("winfo_reqwidth", self.form)
+        self.assertIn('widget.pack(side="top"', self.form)
+        self.assertIn("wraplength=210", self.form)
+
+    def test_meta_energetica_depende_de_faixa_kcal_por_kg(self):
+        self.assertIn('values=["—", "25", "30", "35"]', self.form)
+        self.assertIn("def _atualizar_meta_energetica", self.form)
+        self.assertIn("total = peso * float(fator_txt)", self.form)
+        self.assertIn("Meta energética:", self.form)
+
+    def test_nrs_preenche_imc_e_perda_com_dados_disponiveis(self):
+        self.assertIn("def _preencher_nrs_automaticamente", self.form)
+        self.assertIn('sugestoes["imc"] = imc < 20.5', self.form)
+        self.assertIn("mdb.historico_paciente", self.form)
+        self.assertIn('sugestoes["perda"] = peso_atual < peso_anterior - 0.05', self.form)
+
+    def test_reavaliacao_fica_apos_nrs_e_e_calculada_pelo_escore(self):
+        self.assertLess(self.form.index('self._secao("Triagem nutricional — NRS-2002")'),
+                        self.form.index('self.e_reav = self._entrada'))
+        self.assertIn("def _atualizar_data_reavaliacao", self.form)
+        self.assertIn("nrs.proxima_reavaliacao", self.form)
+
+    def test_peso_origem_e_sugerida_pelas_medidas_auxiliares(self):
+        self.assertIn('self.seg_peso.set("Estimado" if medidas_auxiliares else "Real")', self.form)
+
+    def test_impressao_chama_verbo_do_windows(self):
+        self.assertIn('abrir(caminho, "print")', self.source)
+        self.assertIn('"Imprimir no Windows"', self.source)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

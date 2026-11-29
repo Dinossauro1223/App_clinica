@@ -691,10 +691,10 @@ class MapaUI:
                         variable=self._vagos_impressao).pack(anchor="w", padx=18, pady=6)
         ctk.CTkLabel(
             painel,
-            text="O PDF será aberto no visualizador padrão. Use Imprimir ou Ctrl+P para selecionar a impressora e as páginas.",
+            text="Gera o PDF e aciona a função de impressão do Windows no aplicativo padrão. Se o leitor de PDF não abrir a janela de impressão automaticamente, use Ctrl+P.",
             text_color=tema.SUAVE, wraplength=900, justify="left"
         ).pack(anchor="w", padx=18, pady=(2, 8))
-        _btn(painel, "Preparar impressão", self._preparar_impressao, 175).pack(
+        _btn(painel, "Imprimir no Windows", self._preparar_impressao, 190).pack(
             anchor="e", padx=16, pady=(0, 12))
 
     def _fechar_painel_impressao(self):
@@ -730,7 +730,18 @@ class MapaUI:
             mex.exportar_pdf(caminho, linhas, self.data.isoformat(), nome, incluir_vagos=True)
             abrir = getattr(os, "startfile", None)
             if abrir is not None:
-                abrir(caminho)
+                # Usa o verbo de impressão registrado no Windows para o leitor PDF padrão.
+                # Se o aplicativo não oferecer esse verbo, abre o PDF para impressão manual.
+                try:
+                    abrir(caminho, "print")
+                except OSError:
+                    abrir(caminho)
+                    messagebox.showinfo(
+                        "Impressão do Windows",
+                        "O leitor padrão abriu o PDF, mas não oferece impressão automática. "
+                        "Pressione Ctrl+P para abrir a janela de impressão do Windows.",
+                        parent=self.app,
+                    )
             else:
                 import webbrowser
                 from pathlib import Path
@@ -1978,12 +1989,18 @@ class FormRegistro(_Janela):
         self._resultado_avaliacao = {}
         self._resultado_pediatria = {}
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
+        self._nrs_auto_respostas = {}
+        self._data_reav_auto = None
+        self._autosave_timer = None
+        self._autosave_ativo = False
         self._montar()
         self.bind("<Control-s>", self._atalho_salvar)
         self.bind("<Control-S>", self._atalho_salvar)
         self.bind("<Escape>", self._atalho_fechar)
         self._preencher()
         self._recalcular()
+        self._autosave_ativo = not somente_leitura
+        self.protocol("WM_DELETE_WINDOW", self._fechar_com_salvamento)
         if somente_leitura:
             self._travar()
         # A guia lateral não usa janela modal nem captura o foco.
@@ -1991,7 +2008,55 @@ class FormRegistro(_Janela):
     # ----------------------------------------------------------------- construção
     def _reg(self, w):
         self._widgets.append(w)
+        try:
+            w.bind("<FocusOut>", lambda _e: self._agendar_salvamento_automatico(), add="+")
+            w.bind("<ButtonRelease-1>", lambda _e: self._agendar_salvamento_automatico(), add="+")
+        except (tk.TclError, AttributeError):
+            pass
         return w
+
+    def _agendar_salvamento_automatico(self, _evento=None):
+        """Agenda um salvamento silencioso após a edição ficar estável."""
+        if not self._autosave_ativo or self.somente_leitura:
+            return
+        if self._autosave_timer is not None:
+            cancelar = getattr(self, "after_cancel", None)
+            if callable(cancelar):
+                try:
+                    cancelar(self._autosave_timer)
+                except (tk.TclError, ValueError):
+                    pass
+        agendar = getattr(self, "after", None)
+        if not callable(agendar):
+            self._autosave_timer = None
+            return
+        self._autosave_timer = agendar(500, self._salvar_automaticamente)
+
+    def _salvar_automaticamente(self):
+        self._autosave_timer = None
+        if not self._autosave_ativo or self.somente_leitura or not self.winfo_exists():
+            return
+        try:
+            reg = self._coletar()
+            if self._id_paciente:
+                reg["id_paciente"] = self._id_paciente
+            mdb.salvar_registro(self.ui.db, reg, self.ui.criterio_idoso, self.ui.lms)
+            self.reg = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"]) or reg
+            self._id_paciente = self.reg.get("id_paciente")
+            self._nome_original = self.reg.get("nome_paciente") or self._nome_original
+            self.ui._recarregar()
+        except (ValueError, sqlite3.Error, tk.TclError):
+            return
+
+    def _cancelar_salvamento_automatico(self):
+        if self._autosave_timer is not None:
+            cancelar = getattr(self, "after_cancel", None)
+            if callable(cancelar):
+                try:
+                    cancelar(self._autosave_timer)
+                except (tk.TclError, ValueError):
+                    pass
+            self._autosave_timer = None
 
     def _secao(self, titulo):
         ctk.CTkLabel(self.corpo, text=titulo, font=ctk.CTkFont(size=14, weight="bold"), text_color=VERDE_ESC
@@ -2003,19 +2068,50 @@ class FormRegistro(_Janela):
     def _linha(self, quadro):
         f = ctk.CTkFrame(quadro, fg_color="transparent")
         f.pack(fill="x", padx=10, pady=4)
+        f._layout_vertical = False
+        f.bind("<Configure>", lambda _e, row=f: self._ajustar_linha_responsiva(row), add="+")
         return f
 
+    def _ajustar_linha_responsiva(self, linha):
+        """Empilha os campos quando a largura não comporta a linha horizontal."""
+        if not linha.winfo_exists():
+            return
+        filhos = linha.winfo_children()
+        if not filhos:
+            return
+        largura = linha.winfo_width()
+        if largura <= 1:
+            return
+        requerida = sum(max(1, w.winfo_reqwidth()) for w in filhos) + max(0, len(filhos) - 1) * 10
+        vertical = requerida > max(300, largura - 8)
+        if vertical == linha._layout_vertical:
+            return
+        linha._layout_vertical = vertical
+        for widget in filhos:
+            try:
+                widget.pack_forget()
+            except tk.TclError:
+                continue
+            if vertical:
+                widget.pack(side="top", anchor="w", fill="x", padx=(0, 8), pady=2)
+            else:
+                widget.pack(side="left", padx=(0, 12), pady=0)
+
     def _entrada(self, pai, rotulo, largura=80, **kw):
-        ctk.CTkLabel(pai, text=rotulo).pack(side="left", padx=(0, 4))
+        ctk.CTkLabel(
+            pai, text=rotulo, anchor="w", justify="left", wraplength=210
+        ).pack(side="left", padx=(0, 4))
         e = self._reg(ctk.CTkEntry(pai, width=largura, **kw))
         e.pack(side="left", padx=(0, 12))
-        e.bind("<KeyRelease>", lambda ev: self._recalcular())
+        e.bind("<KeyRelease>", lambda ev: (self._recalcular(), self._agendar_salvamento_automatico()))
         return e
 
     def _seg(self, pai, rotulo, valores, cmd=None):
         if rotulo:
-            ctk.CTkLabel(pai, text=rotulo).pack(side="left", padx=(0, 4))
-        s = self._reg(ctk.CTkSegmentedButton(pai, values=valores, command=lambda v: (cmd(v) if cmd else None, self._recalcular())))
+            ctk.CTkLabel(
+                pai, text=rotulo, anchor="w", justify="left", wraplength=210
+            ).pack(side="left", padx=(0, 4))
+        s = self._reg(ctk.CTkSegmentedButton(pai, values=valores, command=lambda v: (cmd(v) if cmd else None, self._recalcular(), self._agendar_salvamento_automatico())))
         s.pack(side="left", padx=(0, 12))
         return s
 
@@ -2079,7 +2175,6 @@ class FormRegistro(_Janela):
 
         q = self._secao("Dieta")
         l = self._linha(q)
-        self.e_reav = self._entrada(l, "Reavaliação prevista (DD/MM/AAAA)", 100)
         self.seg_via = self._seg(l, "Via", mdb.VIAS, cmd=self._via_mudou)
         l = self._linha(q)
         ctk.CTkLabel(l, text="Tipo de dieta").pack(side="left", padx=(0, 6))
@@ -2102,7 +2197,15 @@ class FormRegistro(_Janela):
         l = self._linha(q)
         self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS)
         l = self._linha(q)
-        self.e_meta_kcal = self._entrada(l, "Meta energética (kcal/dia)", 85)
+        ctk.CTkLabel(l, text="Meta energética:").pack(side="left", padx=(0, 5))
+        self.cb_meta_kcal_kg = self._reg(ctk.CTkComboBox(
+            l, values=["—", "25", "30", "35"], width=82, state="readonly",
+            command=lambda _v: self._atualizar_meta_energetica()
+        ))
+        self.cb_meta_kcal_kg.set("—")
+        self.cb_meta_kcal_kg.pack(side="left", padx=(0, 5))
+        ctk.CTkLabel(l, text="kcal/kg/dia").pack(side="left", padx=(0, 8))
+        self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 85)
         self.e_meta_ptn = self._entrada(l, "Meta proteica (g/dia)", 85)
         self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 85)
         ctk.CTkLabel(q, text="Meta definida pelo nutricionista conforme avaliação clínica; não há ajuste automático apenas pela presença de constipação ou diarreia.",
@@ -2189,10 +2292,23 @@ class FormRegistro(_Janela):
             command=lambda _v: self._recalcular_nrs()))
         self.cb_nrs_gravidade.set("—")
         self.cb_nrs_gravidade.pack(side="left")
+        self.lbl_nrs_estado_dica = ctk.CTkLabel(
+            q, text=nrs.ESTADO_DICA, text_color=tema.SUAVE, anchor="w",
+            justify="left", wraplength=740, font=ctk.CTkFont(size=11)
+        )
+        self.lbl_nrs_estado_dica.pack(anchor="w", padx=12, pady=(0, 8))
         self.lbl_nrs_classificacao = ctk.CTkLabel(
             q, text="Classificação NRS-2002: não preenchida", font=ctk.CTkFont(size=13, weight="bold"),
             text_color=VERDE_ESC, anchor="w")
-        self.lbl_nrs_classificacao.pack(anchor="w", padx=12, pady=(2, 10))
+        self.lbl_nrs_classificacao.pack(anchor="w", padx=12, pady=(2, 4))
+        l = self._linha(q)
+        self.e_reav = self._entrada(l, "Próxima reavaliação (DD/MM/AAAA)", 110)
+        self.lbl_reav_info = ctk.CTkLabel(
+            q, text="A data será sugerida após a conclusão da triagem NRS-2002.",
+            text_color=tema.SUAVE, wraplength=740, justify="left",
+            font=ctk.CTkFont(size=11)
+        )
+        self.lbl_reav_info.pack(anchor="w", padx=12, pady=(0, 8))
 
         # Escalas ilustradas para avaliação durante a visita; respostas ficam no registro do dia.
         q = self._secao("Escalas de apoio à visita — mostrar ao paciente")
@@ -2294,10 +2410,19 @@ class FormRegistro(_Janela):
         if len(hora_peso) >= 16 and ":" in hora_peso:
             _set_entry(self.e_hora_peso, hora_peso[11:16])
         _set_entry(self.e_reav, mdb.iso_para_br(r.get("data_reavaliacao")))
+        self._data_reav_auto = None
         if r.get("via"):
             self.seg_via.set(r["via"])
         self.e_tipo_dieta.set(r.get("tipo_dieta") or "")
         _set_entry(self.e_meta_kcal, _fmt(r.get("meta_kcal")).replace(",0", "") if r.get("meta_kcal") is not None else "")
+        peso_meta = nc.parse_num(self.e_peso.get())
+        meta_salva = nc.parse_num(r.get("meta_kcal"))
+        if peso_meta and meta_salva:
+            fator = meta_salva / peso_meta
+            opcao = min((25, 30, 35), key=lambda x: abs(x - fator))
+            if abs(opcao - fator) <= 0.6:
+                self.cb_meta_kcal_kg.set(str(opcao))
+        self._atualizar_meta_energetica()
         _set_entry(self.e_meta_ptn, _fmt(r.get("meta_proteina_g")).replace(",0", "") if r.get("meta_proteina_g") is not None else "")
         _set_entry(self.e_meta_fibras, _fmt(r.get("meta_fibras_g")).replace(",0", "") if r.get("meta_fibras_g") is not None else "")
         self._via_mudou(r.get("via") or "Oral", preservar=True)
@@ -2348,7 +2473,10 @@ class FormRegistro(_Janela):
         DialogAdministracaoEnteral(self, self.ui.db, self._id_paciente, self.reg.get("id_registro"))
 
     def _mostrar_escala(self, tipo):
-        """Abre imagem personalizada; usa a imagem distribuída como padrão quando não há substituição."""
+        """Salva antes de abrir a escala para que fechar o painel não descarte a edição."""
+        if not self.somente_leitura:
+            self._cancelar_salvamento_automatico()
+            self._salvar_automaticamente()
         arquivos = {
             "bristol": ("bristol", "Escala de Bristol", ("escala_bristol.webp", "escala_bristol.jpeg")),
             "urina": ("urina", "Escala de coloração da urina", ("escala_urina_armstrong.webp", "escala_urina_armstrong.png")),
@@ -2563,9 +2691,25 @@ class FormRegistro(_Janela):
             self, self.ui.tabela_oms, sexo, meses_decimais,
             nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get()), imc)
 
+    def _atualizar_meta_energetica(self):
+        fator_txt = self.cb_meta_kcal_kg.get() if hasattr(self, "cb_meta_kcal_kg") else "—"
+        peso = nc.parse_num(self.e_peso.get())
+        if fator_txt in ("25", "30", "35") and peso is not None and peso > 0:
+            total = peso * float(fator_txt)
+            _set_entry(self.e_meta_kcal, str(round(total)))
+        # Sem uma faixa selecionada, preserva eventual meta informada manualmente
+        # ou anteriormente salva; não inventa um alvo energético.
+
     def _recalcular(self):
         self._recalcular_oferta()
+        self._atualizar_meta_energetica()
         peso, alt = nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get())
+        medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
+        if peso is not None and not self.seg_peso.get():
+            # Define a origem automaticamente apenas no primeiro preenchimento.
+            # Uma escolha explícita do profissional (Real/Estimado) deve prevalecer
+            # mesmo quando AJ, PP ou PB estão preenchidos.
+            self.seg_peso.set("Estimado" if medidas_auxiliares else "Real")
         idade = nc.parse_num(self.e_idade.get())
         imc = nc.calcular_imc(peso, alt)
         self.lbl_imc.configure(text=nc.fmt_num(imc, 1) if imc is not None else "-")
@@ -2591,6 +2735,7 @@ class FormRegistro(_Janela):
         self._recalcular_avaliacao()
 
     def _recalcular_nrs(self):
+        self._preencher_nrs_automaticamente()
         respostas = {codigo: (None if cb.get() == "—" else cb.get() == "Sim")
                      for codigo, cb in self.nrs_respostas.items()}
         estado_txt, gravidade_txt = self.cb_nrs_estado.get(), self.cb_nrs_gravidade.get()
@@ -2607,6 +2752,74 @@ class FormRegistro(_Janela):
         }
         self.lbl_nrs_classificacao.configure(
             text=f"Classificação NRS-2002: {resultado.get('rotulo') or 'Não preenchida'}")
+        self._atualizar_data_reavaliacao(resultado)
+
+    def _preencher_nrs_automaticamente(self):
+        """Sugere IMC e perda ponderal quando há dados confiáveis; mantém edição manual."""
+        imc = nc.calcular_imc(nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get()))
+        sugestoes = {}
+        if imc is not None:
+            sugestoes["imc"] = imc < 20.5
+        peso_atual = nc.parse_num(self.e_peso.get())
+        if peso_atual is not None and peso_atual > 0:
+            try:
+                historico = mdb.historico_paciente(
+                    self.ui.db, self._id_paciente or None,
+                    None if self._id_paciente else self.e_nome.get().strip()
+                )
+                anteriores = []
+                data_atual = date.fromisoformat(self.data_iso)
+                for registro in historico:
+                    try:
+                        data_reg = date.fromisoformat(str(registro.get("data", ""))[:10])
+                        peso = nc.parse_num(registro.get("peso_kg"))
+                    except (TypeError, ValueError):
+                        continue
+                    dias = (data_atual - data_reg).days
+                    if 1 <= dias <= 90 and peso is not None and peso > 0:
+                        anteriores.append((data_reg, peso))
+                if anteriores:
+                    peso_anterior = max(anteriores, key=lambda item: item[0])[1]
+                    sugestoes["perda"] = peso_atual < peso_anterior - 0.05
+            except (sqlite3.Error, TypeError, ValueError):
+                pass
+        for codigo, sugestao in sugestoes.items():
+            campo = self.nrs_respostas.get(codigo)
+            if campo is None:
+                continue
+            valor_anterior = self._nrs_auto_respostas.get(codigo)
+            atual = campo.get()
+            if atual in ("—", valor_anterior):
+                campo.set("Sim" if sugestao else "Não")
+                self._nrs_auto_respostas[codigo] = campo.get()
+
+    def _atualizar_data_reavaliacao(self, resultado):
+        if not hasattr(self, "e_reav"):
+            return
+        atual = self.e_reav.get().strip()
+        if self._data_reav_auto is not None and atual != self._data_reav_auto:
+            return  # o profissional alterou manualmente a data
+        if not resultado.get("completo") or not resultado.get("grau"):
+            if self._data_reav_auto and atual == self._data_reav_auto:
+                _set_entry(self.e_reav, "")
+            self._data_reav_auto = None
+            self.lbl_reav_info.configure(
+                text="A data será sugerida após a conclusão da triagem NRS-2002."
+            )
+            return
+        try:
+            intervalos = nrs.ler_intervalos(self.ui.db)
+        except Exception:
+            intervalos = dict(nrs.DIAS_PADRAO)
+        base = date.fromisoformat(self.data_iso)
+        alvo = nrs.proxima_reavaliacao(base, resultado["grau"], intervalos)
+        texto = alvo.strftime("%d/%m/%Y")
+        _set_entry(self.e_reav, texto)
+        self._data_reav_auto = texto
+        dias = nrs.dias_para(resultado["grau"], intervalos)
+        self.lbl_reav_info.configure(
+            text=f"Sugestão automática: {dias} dias após a avaliação ({texto}). Você pode ajustar manualmente."
+        )
 
     def _recalcular_avaliacao(self):
         dados = {
@@ -2860,8 +3073,15 @@ class FormRegistro(_Janela):
         return "break"
 
     def _atalho_fechar(self, _evento=None):
-        self.destroy()
+        self._fechar_com_salvamento()
         return "break"
+
+    def _fechar_com_salvamento(self):
+        """Salva qualquer edição pendente antes de fechar o formulário."""
+        if not self.somente_leitura:
+            self._cancelar_salvamento_automatico()
+            self._salvar_automaticamente()
+        self.destroy()
 
     def _abrir_evolucao(self):
         if self.somente_leitura:

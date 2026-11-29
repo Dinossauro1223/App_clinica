@@ -18,39 +18,24 @@ import mapa_db as mdb
 
 # chave, título abreviado, largura no PDF (mm), largura no Excel (caracteres)
 COLUNAS = [
-    ("leito", "Lt", 11, 7),
-    ("acomp", "Ac.", 9, 6),
-    ("paciente", "Paciente", 81, 60),
-    ("idade", "Id.", 9, 6),
-    ("reav", "Reav.", 17, 11),
-    ("via", "Via", 13, 9),
-    ("carac", "Caract. dieta", 25, 18),
-    ("consist", "Consist.", 18, 10),
-    ("supl", "Suplementos", 34, 24),
-    ("obs", "Obs. (Sim/Não)", 46, 32),
-    ("fi", "F. Int.", 18, 12),
-    # Colunas institucionais adicionais; as onze primeiras preservam a API/layout legado.
-    ("cons_LV", "LV", 6, 6),
-    ("cons_BR", "BR", 6, 6),
-    ("cons_PAS", "PAS", 6, 6),
-    ("cons_LPAS", "LÍQ. PAS", 8, 9),
-    ("cons_LIQ", "LÍQ", 6, 6),
-    ("via_inst", "Via ALM.", 13, 12),
-    ("supl_inst", "Suplementação / Dieta enteral", 36, 32),
-    ("preferencias", "Preferências", 24, 24),
-    ("observacoes", "Observações", 22, 22),
-    ("diagnosticos", "Diagnósticos", 20, 20),
+    ("leito", "LEITO", 12, 8), ("acomp", "AC.", 8, 6),
+    ("paciente", "PACIENTE", 70, 52), ("idade", "IDADE", 8, 6),
+    ("reav", "REAV.", 15, 11), ("via", "VIA", 12, 9),
+    ("carac_dm", "DM", 5.5, 5), ("carac_has", "HAS", 5.5, 5),
+    ("carac_lax", "LAX", 5.5, 5), ("carac_con", "CON", 5.5, 5),
+    ("carac_drc", "DRC", 5.5, 5),
+    ("cons_LV", "LV", 5.5, 5), ("cons_BR", "BR", 5.5, 5),
+    ("cons_PAS", "PAS", 5.5, 5), ("cons_LPAS", "LÍQ. PAS", 8, 8),
+    ("cons_LIQ", "LÍQ.", 5.5, 5), ("supl", "SUPLEMENTOS", 30, 22),
+    ("fi", "F. INT.", 15, 11), ("via_inst", "VIA ALM.", 12, 9),
+    ("supl_inst", "SUPLEMENTAÇÃO / DIETA ENTERAL", 32, 25),
+    ("preferencias", "PREFERÊNCIAS", 28, 22), ("diagnosticos", "DIAGNÓSTICOS", 20, 16),
 ]
 
 
 def _colunas(setor_nome):
-    """Acrescenta a identificação do setor na exportação da visão geral."""
-    if setor_nome != "Todos_os_setores" and not str(setor_nome).startswith("Grupo_"):
-        return COLUNAS
-    ajustes = {"paciente": -6, "via": -2, "supl": -6, "obs": -10}
-    base = [(k, t, w + ajustes.get(k, 0), ex + ajustes.get(k, 0)) for k, t, w, ex in COLUNAS]
-    base.insert(1, ("setor", "Setor / grupo", 30, 24))
-    return base
+    """Mantém o mesmo cabeçalho para mapas individuais e para o mapa geral."""
+    return COLUNAS
 
 
 LEGENDA = ("Lt = leito; Ac. = possui acompanhante; Sx = sexo (H = homem, M = mulher); Cor (B = branco, N = negro); "
@@ -151,10 +136,16 @@ def _consistencias(reg):
     valor = (reg.get("consistencia") or "").strip().lower()
     mapa = {"livre":"LV", "branda":"BR", "pastosa":"PAS",
             "líq/past":"LÍQ. PAS", "liq/past":"LÍQ. PAS",
-            "líquida":"LÍQ", "liquida":"LÍQ"}
+            "líquida":"LÍQ.", "liquida":"LÍQ.", "líq.":"LÍQ."}
     selecionada = mapa.get(valor, "")
     return {chave: ("X" if chave == selecionada else "")
-            for chave in ("LV", "BR", "PAS", "LÍQ. PAS", "LÍQ")}
+            for chave in ("LV", "BR", "PAS", "LÍQ. PAS", "LÍQ.")}
+
+
+def _caracteristicas_marcadas(reg):
+    campos = {"carac_dm": "dm", "carac_has": "has", "carac_lax": "laxativa",
+              "carac_con": "constipante", "carac_drc": "drc"}
+    return {coluna: ("X" if reg.get(campo) else "") for coluna, campo in campos.items()}
 
 
 def _reavaliacao(reg):
@@ -165,6 +156,22 @@ def _reavaliacao(reg):
             classificacao = json.loads(reg["nrs2002_json"]).get("grau")
         except (TypeError, ValueError, AttributeError):
             classificacao = None
+    if reg.get("nrs2002_json"):
+        try:
+            classificacao = json.loads(reg["nrs2002_json"]).get("grau") or classificacao
+        except (TypeError, ValueError, AttributeError):
+            pass
+    if isinstance(classificacao, str) and classificacao not in (
+            "triagem_negativa", "sem_risco", "risco", "alto_risco"):
+        rotulo = classificacao.casefold()
+        if "alto risco" in rotulo:
+            classificacao = "alto_risco"
+        elif "sem risco" in rotulo:
+            classificacao = "sem_risco"
+        elif "risco" in rotulo:
+            classificacao = "risco"
+        elif "negativa" in rotulo:
+            classificacao = "triagem_negativa"
     if not data_base or not classificacao:
         return _fmt_data(reg.get("data_reavaliacao"))
     try:
@@ -266,12 +273,19 @@ def textos_linha(leito, reg, abreviar=True):
         fi = f"A. {reg.get('fi_dias_ausente') or '?'} dia(s)"
     t.update(acomp="X" if reg.get("acompanhante") else "", paciente=paciente,
              idade=_idade_txt(reg), reav=_reavaliacao(reg), via=reg.get("via") or "",
-             consistencias=_consistencias(reg), carac=", ".join(carac), fi=fi,
+             consistencias=_consistencias(reg), **_caracteristicas_marcadas(reg), fi=fi,
              supl="\n".join(suplementos), supl_inst="\n".join(suplementos),
              via_inst=reg.get("via") or "", preferencias="\n".join(preferencias),
-             observacoes="\n".join(preferencias), obs="\n".join(preferencias),
              diagnosticos=diagnosticos)
     return t
+
+
+def _valor_coluna(textos, key):
+    if key.startswith("cons_"):
+        codigo = {"cons_LV":"LV", "cons_BR":"BR", "cons_PAS":"PAS",
+                  "cons_LPAS":"LÍQ. PAS", "cons_LIQ":"LÍQ."}[key]
+        return textos.get("consistencias", {}).get(codigo, "")
+    return textos.get(key, "")
 
 
 def _filtrar(linhas_mapa, incluir_vagos):
@@ -325,36 +339,52 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False, i
     ws["A3"].font = Font(name="Arial", size=8, italic=True)
     ws["A3"].alignment = Alignment(horizontal="right", vertical="center")
     ws.row_dimensions[3].height = 18
+    chaves = [c[0] for c in colunas]
+    grupos = {"CARACTERÍSTICA": [k for k in chaves if k.startswith("carac_")],
+              "CONSISTÊNCIA": [k for k in chaves if k.startswith("cons_")]}
+    agrupadas = set()
+    for titulo, keys in grupos.items():
+        if keys:
+            indices = [chaves.index(k) + 1 for k in keys]
+            ini, fim = min(indices), max(indices)
+            ws.merge_cells(start_row=4, start_column=ini, end_row=4, end_column=fim)
+            ws.cell(row=4, column=ini, value=titulo)
+            agrupadas.update(indices)
     for i, (key, title, _wp, width_xl) in enumerate(colunas, 1):
-        cell = ws.cell(row=4, column=i, value=title)
+        ws.column_dimensions[ws.cell(row=5, column=i).column_letter].width = width_xl
+        if i not in agrupadas:
+            ws.merge_cells(start_row=4, start_column=i, end_row=5, end_column=i)
+            cell = ws.cell(row=4, column=i, value=title.upper())
+        else:
+            cell = ws.cell(row=5, column=i, value=title.upper())
         cell.font = Font(name="Arial", size=8, bold=True)
         cell.fill = PatternFill("solid", fgColor="C8E6C9")
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         cell.border = caixa
-        ws.column_dimensions[cell.column_letter].width = width_xl
-    ws.row_dimensions[4].height = 28
+    for row in ws.iter_rows(min_row=4, max_row=5, max_col=len(colunas)):
+        for cell in row:
+            cell.fill = PatternFill("solid", fgColor="C8E6C9")
+            cell.border = caixa
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws.row_dimensions[4].height = 18
+    ws.row_dimensions[5].height = 22
 
-    for row_idx, item in enumerate(_filtrar(linhas_mapa, incluir_vagos), start=5):
+    for row_idx, item in enumerate(_filtrar(linhas_mapa, incluir_vagos), start=6):
         t = textos_linha(item["leito"], item["registro"], abreviar)
         for col_idx, (key, _title, _wp, _wx) in enumerate(colunas, 1):
-            if key.startswith("cons_"):
-                codigo = {"cons_LV":"LV", "cons_BR":"BR", "cons_PAS":"PAS",
-                          "cons_LPAS":"LÍQ. PAS", "cons_LIQ":"LÍQ"}[key]
-                value = t["consistencias"].get(codigo, "")
-            else:
-                value = t.get(key, "")
+            value = _valor_coluna(t, key)
             cell = ws.cell(row=row_idx, column=col_idx, value=value or None)
             cell.font = Font(name="Arial", size=8)
-            central = key in ("leito", "acomp", "idade", "reav") or key.startswith("cons_")
+            central = key != "paciente"
             cell.alignment = Alignment(horizontal="center" if central else "left",
-                                       vertical="top", wrap_text=True)
+                                       vertical="center", wrap_text=True)
             cell.border = caixa
             if key in ("supl", "supl_inst") and value:
                 cell.fill = PatternFill("solid", fgColor="FCE4D6")
         ws.row_dimensions[row_idx].height = 66 if item["registro"] else 28
 
-    ws.freeze_panes = "A5"
-    ws.print_title_rows = "1:4"
+    ws.freeze_panes = "A6"
+    ws.print_title_rows = "1:5"
     ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.page_setup.fitToWidth = 1
@@ -435,12 +465,7 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
         t = textos_linha(item["leito"], item["registro"], True)
         valores = []
         for key, _title, _w, _x in colunas:
-            if key.startswith("cons_"):
-                cod = {"cons_LV":"LV","cons_BR":"BR","cons_PAS":"PAS",
-                       "cons_LPAS":"LÍQ. PAS","cons_LIQ":"LÍQ"}[key]
-                value = t["consistencias"].get(cod, "")
-            else:
-                value = t.get(key, "")
+            value = _valor_coluna(t, key)
             valores.append("" if value is None else str(value))
         itens.append((t, valores, item.get("registro")))
 
@@ -456,21 +481,43 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
         pdf.set_fill_color(200, 230, 201)
         pdf.set_draw_color(90, 90, 90)
         pdf.set_font("Arial", "B", 5)
-        for (_key, title, _w, _x), x, w in zip(colunas, xs, larguras):
-            pdf.rect(x, 23, w, 8, "FD")
-            titulo_pdf = {"Preferências": "Preferencias", "Observações": "Observacoes",
-                          "Diagnósticos": "Diagnosticos"}.get(title, _l1(title))
-            pdf.text(x + 0.5, 28, titulo_pdf[:max(2, int(w * 1.1))])
+        chaves = [c[0] for c in colunas]
+        grupos = {"CARACTERÍSTICA": [k for k in chaves if k.startswith("carac_")],
+                  "CONSISTÊNCIA": [k for k in chaves if k.startswith("cons_")]}
+        agrupadas = set()
+        for titulo, keys in grupos.items():
+            if keys:
+                indices = [chaves.index(k) for k in keys]
+                ini, fim = min(indices), max(indices)
+                x, w = xs[ini], sum(larguras[ini:fim + 1])
+                pdf.rect(x, 23, w, 4, "FD")
+                texto = _l1(titulo)
+                pdf.text(x + max(0.3, (w - pdf.get_string_width(texto)) / 2), 25.8, texto)
+                agrupadas.update(indices)
+        for i, (_key, title, _w, _x) in enumerate(colunas):
+            x, w = xs[i], larguras[i]
+            if i in agrupadas:
+                pdf.rect(x, 27, w, 4, "FD")
+                texto = _l1(title.upper())
+                pdf.text(x + max(0.2, (w - pdf.get_string_width(texto)) / 2), 29.8, texto)
+            else:
+                pdf.rect(x, 23, w, 8, "FD")
+                linhas = _quebrar(pdf, _l1(title.upper()), max(1, w - 1))[:2]
+                passo = 2.2
+                inicio = 27 - ((len(linhas) - 1) * passo / 2)
+                for j, linha in enumerate(linhas):
+                    pdf.text(x + max(0.2, (w - pdf.get_string_width(linha)) / 2),
+                             inicio + j * passo, linha)
 
     pdf.add_page()
     cabecalho()
-    y = 31
+    y = 33
     for t, values, registro in itens:
         altura = 17 if t["paciente"] else 9
         if y + altura > 198:
             pdf.add_page()
             cabecalho()
-            y = 31
+            y = 33
         pdf.set_draw_color(130, 130, 130)
         for x, w in zip(xs, larguras):
             pdf.rect(x, y, w, altura, "D")
@@ -497,11 +544,14 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
                 continue
             pdf.set_text_color(0, 0, 0)
             pdf.set_font("Arial", "B" if key == "leito" else "", 5)
-            linhas = _l1(value).splitlines() or [""]
+            linhas = (_quebrar(pdf, value, max(1, larguras[i] - 1)) or [""])
             max_linhas = max(1, int((altura - 1) / 2.4))
-            for j, line in enumerate(linhas[:max_linhas]):
-                limite = max(2, int(larguras[i] * 1.3))
-                pdf.text(xs[i] + 0.5, y + 3 + j * 2.3, line[:limite])
+            linhas = linhas[:max_linhas]
+            passo = 2.3
+            inicio = y + altura / 2 + ((len(linhas) - 1) * passo / 2) - 0.7
+            for j, line in enumerate(linhas):
+                x_txt = xs[i] + max(0.3, (larguras[i] - pdf.get_string_width(line)) / 2)
+                pdf.text(x_txt, inicio - j * passo, line)
         y += altura
     pdf.output(caminho)
     return caminho
