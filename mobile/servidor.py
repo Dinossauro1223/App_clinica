@@ -396,22 +396,32 @@ def preparar_banco(db, redefinir=False):
     _registrar_log_preparo("início")
     Path(db).parent.mkdir(parents=True, exist_ok=True)
     _registrar_log_preparo("diretório preparado")
-    c = conectar(db)
-    _registrar_log_preparo("conexão SQLite aberta; sqlite=%s" % sqlite3.sqlite_version)
+    c = None
     try:
-        # Executa cada DDL isoladamente: além de facilitar o diagnóstico em Windows,
-        # evita que executescript esconda qual instrução do esquema está bloqueando.
+        # Cada DDL usa uma conexão nova. No executável Windows, a conexão que acabou
+        # de criar uma tabela/índice pode permanecer presa ao estado interno do SQLite
+        # mesmo após commit. Fechar e reabrir entre DDLs elimina esse estado e libera
+        # o handle do arquivo antes da próxima alteração de schema.
         comandos_esquema = [comando.strip() for comando in ESQUEMA.split(";") if comando.strip()]
         for indice, comando in enumerate(comandos_esquema, start=1):
             _registrar_log_preparo("DDL %d/%d iniciado" % (indice, len(comandos_esquema)))
+            if c is not None:
+                c.close()
+                c = None
+            c = conectar(db)
+            _registrar_log_preparo("DDL %d conexão aberta" % indice)
             try:
                 c.execute(comando)
+                c.commit()
             except Exception as erro_ddl:
                 _registrar_log_preparo("DDL %d falhou: %s" % (indice, erro_ddl))
                 raise
-            # Commit individual para liberar o lock de escrita entre alterações de schema.
-            c.commit()
-            _registrar_log_preparo("DDL %d concluído e commitado" % indice)
+            finally:
+                c.close()
+                c = None
+            _registrar_log_preparo("DDL %d concluído e conexão fechada" % indice)
+        c = conectar(db)
+        _registrar_log_preparo("conexão final aberta; sqlite=%s" % sqlite3.sqlite_version)
         _registrar_log_preparo("esquema criado/verificado")
         migrar(c)
         _registrar_log_preparo("migrações concluídas")
@@ -442,7 +452,8 @@ def preparar_banco(db, redefinir=False):
         c.rollback()
         raise
     finally:
-        c.close()
+        if c is not None:
+            c.close()
 
 
 def pub(u):
