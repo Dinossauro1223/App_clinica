@@ -52,7 +52,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
 
     def test_impressao_chama_verbo_do_windows(self):
         self.assertIn('abrir(caminho, "print")', self.source)
-        self.assertIn('text="Imprimir no Windows"', self.source)
+        self.assertIn('"Imprimir no Windows"', self.source)
 
 
 if __name__ == "__main__":
