@@ -2044,13 +2044,31 @@ class ManipuladorDescoberta(socketserver.BaseRequestHandler):
             # Descoberta é auxiliar: falhas não interrompem o servidor HTTP.
             return
 
+class ServidorHTTP(ThreadingHTTPServer):
+    """Servidor HTTP com exclusividade de porta no Windows.
+
+    SO_REUSEADDR no Windows pode permitir que outro processo associe o mesmo
+    endereço/porta e torne a entrega das conexões ambígua. A porta da API deve
+    pertencer exclusivamente à instância que concluiu o bind.
+    """
+    allow_reuse_address = False
+    daemon_threads = True
+    block_on_close = False
+
+    def server_bind(self):
+        exclusivo = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        if exclusivo is not None:
+            self.socket.setsockopt(socket.SOL_SOCKET, exclusivo, 1)
+        super().server_bind()
+
+
 class ServidorDescoberta(socketserver.ThreadingUDPServer):
     allow_reuse_address = True
     daemon_threads = True
 
 
 def criar_servidor(db, porta=0, host="127.0.0.1"):
-    srv = ThreadingHTTPServer((host, porta), Manipulador)
+    srv = ServidorHTTP((host, porta), Manipulador)
     srv.db = str(db)
     caminho_db = Path(db).resolve()
     srv.database_id = hashlib.sha256(str(caminho_db).casefold().encode("utf-8")).hexdigest()
