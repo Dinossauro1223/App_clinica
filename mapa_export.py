@@ -280,6 +280,14 @@ def textos_linha(leito, reg, abreviar=True):
     return t
 
 
+def _valor_coluna(textos, key):
+    if key.startswith("cons_"):
+        codigo = {"cons_LV":"LV", "cons_BR":"BR", "cons_PAS":"PAS",
+                  "cons_LPAS":"LÍQ. PAS", "cons_LIQ":"LÍQ."}[key]
+        return textos.get("consistencias", {}).get(codigo, "")
+    return textos.get(key, "")
+
+
 def _filtrar(linhas_mapa, incluir_vagos):
     return [l for l in linhas_mapa if incluir_vagos or l["registro"] is not None]
 
@@ -331,36 +339,52 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False, i
     ws["A3"].font = Font(name="Arial", size=8, italic=True)
     ws["A3"].alignment = Alignment(horizontal="right", vertical="center")
     ws.row_dimensions[3].height = 18
+    chaves = [c[0] for c in colunas]
+    grupos = {"CARACTERÍSTICA": [k for k in chaves if k.startswith("carac_")],
+              "CONSISTÊNCIA": [k for k in chaves if k.startswith("cons_")]}
+    agrupadas = set()
+    for titulo, keys in grupos.items():
+        if keys:
+            indices = [chaves.index(k) + 1 for k in keys]
+            ini, fim = min(indices), max(indices)
+            ws.merge_cells(start_row=4, start_column=ini, end_row=4, end_column=fim)
+            ws.cell(row=4, column=ini, value=titulo)
+            agrupadas.update(indices)
     for i, (key, title, _wp, width_xl) in enumerate(colunas, 1):
-        cell = ws.cell(row=4, column=i, value=title)
+        ws.column_dimensions[ws.cell(row=5, column=i).column_letter].width = width_xl
+        if i not in agrupadas:
+            ws.merge_cells(start_row=4, start_column=i, end_row=5, end_column=i)
+            cell = ws.cell(row=4, column=i, value=title.upper())
+        else:
+            cell = ws.cell(row=5, column=i, value=title.upper())
         cell.font = Font(name="Arial", size=8, bold=True)
         cell.fill = PatternFill("solid", fgColor="C8E6C9")
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         cell.border = caixa
-        ws.column_dimensions[cell.column_letter].width = width_xl
-    ws.row_dimensions[4].height = 28
+    for row in ws.iter_rows(min_row=4, max_row=5, max_col=len(colunas)):
+        for cell in row:
+            cell.fill = PatternFill("solid", fgColor="C8E6C9")
+            cell.border = caixa
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws.row_dimensions[4].height = 18
+    ws.row_dimensions[5].height = 22
 
-    for row_idx, item in enumerate(_filtrar(linhas_mapa, incluir_vagos), start=5):
+    for row_idx, item in enumerate(_filtrar(linhas_mapa, incluir_vagos), start=6):
         t = textos_linha(item["leito"], item["registro"], abreviar)
         for col_idx, (key, _title, _wp, _wx) in enumerate(colunas, 1):
-            if key.startswith("cons_"):
-                codigo = {"cons_LV":"LV", "cons_BR":"BR", "cons_PAS":"PAS",
-                          "cons_LPAS":"LÍQ. PAS", "cons_LIQ":"LÍQ"}[key]
-                value = t["consistencias"].get(codigo, "")
-            else:
-                value = t.get(key, "")
+            value = _valor_coluna(t, key)
             cell = ws.cell(row=row_idx, column=col_idx, value=value or None)
             cell.font = Font(name="Arial", size=8)
-            central = key in ("leito", "acomp", "idade", "reav") or key.startswith("cons_")
+            central = key != "paciente"
             cell.alignment = Alignment(horizontal="center" if central else "left",
-                                       vertical="top", wrap_text=True)
+                                       vertical="center", wrap_text=True)
             cell.border = caixa
             if key in ("supl", "supl_inst") and value:
                 cell.fill = PatternFill("solid", fgColor="FCE4D6")
         ws.row_dimensions[row_idx].height = 66 if item["registro"] else 28
 
-    ws.freeze_panes = "A5"
-    ws.print_title_rows = "1:4"
+    ws.freeze_panes = "A6"
+    ws.print_title_rows = "1:5"
     ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.page_setup.fitToWidth = 1
@@ -441,12 +465,7 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
         t = textos_linha(item["leito"], item["registro"], True)
         valores = []
         for key, _title, _w, _x in colunas:
-            if key.startswith("cons_"):
-                cod = {"cons_LV":"LV","cons_BR":"BR","cons_PAS":"PAS",
-                       "cons_LPAS":"LÍQ. PAS","cons_LIQ":"LÍQ"}[key]
-                value = t["consistencias"].get(cod, "")
-            else:
-                value = t.get(key, "")
+            value = _valor_coluna(t, key)
             valores.append("" if value is None else str(value))
         itens.append((t, valores, item.get("registro")))
 
@@ -462,21 +481,43 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
         pdf.set_fill_color(200, 230, 201)
         pdf.set_draw_color(90, 90, 90)
         pdf.set_font("Arial", "B", 5)
-        for (_key, title, _w, _x), x, w in zip(colunas, xs, larguras):
-            pdf.rect(x, 23, w, 8, "FD")
-            titulo_pdf = {"Preferências": "Preferencias", "Observações": "Observacoes",
-                          "Diagnósticos": "Diagnosticos"}.get(title, _l1(title))
-            pdf.text(x + 0.5, 28, titulo_pdf[:max(2, int(w * 1.1))])
+        chaves = [c[0] for c in colunas]
+        grupos = {"CARACTERÍSTICA": [k for k in chaves if k.startswith("carac_")],
+                  "CONSISTÊNCIA": [k for k in chaves if k.startswith("cons_")]}
+        agrupadas = set()
+        for titulo, keys in grupos.items():
+            if keys:
+                indices = [chaves.index(k) for k in keys]
+                ini, fim = min(indices), max(indices)
+                x, w = xs[ini], sum(larguras[ini:fim + 1])
+                pdf.rect(x, 23, w, 4, "FD")
+                texto = _l1(titulo)
+                pdf.text(x + max(0.3, (w - pdf.get_string_width(texto)) / 2), 25.8, texto)
+                agrupadas.update(indices)
+        for i, (_key, title, _w, _x) in enumerate(colunas):
+            x, w = xs[i], larguras[i]
+            if i in agrupadas:
+                pdf.rect(x, 27, w, 4, "FD")
+                texto = _l1(title.upper())
+                pdf.text(x + max(0.2, (w - pdf.get_string_width(texto)) / 2), 29.8, texto)
+            else:
+                pdf.rect(x, 23, w, 8, "FD")
+                linhas = _quebrar(pdf, _l1(title.upper()), max(1, w - 1))[:2]
+                passo = 2.2
+                inicio = 27 - ((len(linhas) - 1) * passo / 2)
+                for j, linha in enumerate(linhas):
+                    pdf.text(x + max(0.2, (w - pdf.get_string_width(linha)) / 2),
+                             inicio + j * passo, linha)
 
     pdf.add_page()
     cabecalho()
-    y = 31
+    y = 33
     for t, values, registro in itens:
         altura = 17 if t["paciente"] else 9
         if y + altura > 198:
             pdf.add_page()
             cabecalho()
-            y = 31
+            y = 33
         pdf.set_draw_color(130, 130, 130)
         for x, w in zip(xs, larguras):
             pdf.rect(x, y, w, altura, "D")
@@ -503,11 +544,14 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
                 continue
             pdf.set_text_color(0, 0, 0)
             pdf.set_font("Arial", "B" if key == "leito" else "", 5)
-            linhas = _l1(value).splitlines() or [""]
+            linhas = (_quebrar(pdf, value, max(1, larguras[i] - 1)) or [""])
             max_linhas = max(1, int((altura - 1) / 2.4))
-            for j, line in enumerate(linhas[:max_linhas]):
-                limite = max(2, int(larguras[i] * 1.3))
-                pdf.text(xs[i] + 0.5, y + 3 + j * 2.3, line[:limite])
+            linhas = linhas[:max_linhas]
+            passo = 2.3
+            inicio = y + altura / 2 + ((len(linhas) - 1) * passo / 2) - 0.7
+            for j, line in enumerate(linhas):
+                x_txt = xs[i] + max(0.3, (larguras[i] - pdf.get_string_width(line)) / 2)
+                pdf.text(x_txt, inicio - j * passo, line)
         y += altura
     pdf.output(caminho)
     return caminho
