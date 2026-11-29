@@ -15,6 +15,12 @@ class TestPreferenciasConfiguracoes(unittest.TestCase):
             "Claro": "Light", "Escuro": "Dark", "Sistema": "System"
         })
 
+    def test_qr_code_resolve_pares_de_cores_para_cores_rgb(self):
+        # Não usa Tk ativo: a geração do QR deve ser segura durante a montagem da tela.
+        imagem = cfg.ConfiguracoesUI._imagem_qr("http://127.0.0.1:8765", tamanho=32)
+        self.assertIsNotNone(imagem)
+        self.assertIsNotNone(imagem._light_image)
+
 
     def test_configuracoes_admin_tem_grupos_e_blocos_recolhiveis(self):
         codigo = Path(cfg.__file__).read_text(encoding="utf-8")
