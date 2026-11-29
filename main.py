@@ -141,6 +141,7 @@ class AppClinica(ctk.CTk):
         atalhos_edicao.instalar(self)
 
         self._modo_testes = os.environ.get("NUTRILAB_MODO_TESTE") == "1"
+        self._registrar_progresso_servidor_mobile("construtor iniciado; modo_teste=%s" % self._modo_testes)
         self.title("NutriLab — AMBIENTE DE TESTES" if self._modo_testes else "Sistema de Gestão Clínica")
         self.geometry("950x750")
         try:
@@ -154,6 +155,7 @@ class AppClinica(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
 
         self.configurar_banco_dados()
+        self._registrar_progresso_servidor_mobile("banco desktop configurado")
         # Preparar todo o estado compartilhado antes de iniciar a thread do servidor.
         self._servidor_mobile = None
         self._thread_servidor_mobile = None
@@ -354,6 +356,17 @@ class AppClinica(ctk.CTk):
             nome="nutrilab-sincronizacao-automatica"
         )
 
+    def _registrar_progresso_servidor_mobile(self, etapa):
+        """Registra etapas de inicialização sem incluir dados clínicos."""
+        try:
+            executavel = sys.executable if getattr(sys, "frozen", False) else __file__
+            pasta = os.path.join(os.path.dirname(os.path.abspath(executavel)), "logs")
+            os.makedirs(pasta, exist_ok=True)
+            with open(os.path.join(pasta, "servidor_mobile.log"), "a", encoding="utf-8") as log:
+                log.write("[%s] %s\\n" % (datetime.now().isoformat(timespec="seconds"), etapa))
+        except OSError:
+            pass
+
     def _registrar_erro_servidor_mobile(self, erro, detalhes):
         """Guarda diagnóstico técnico sem incluir dados de pacientes."""
         try:
@@ -389,7 +402,9 @@ class AppClinica(ctk.CTk):
         servidor = None
         thread = None
         try:
+            self._registrar_progresso_servidor_mobile("worker mobile iniciado")
             caminho_db = im.caminho_mobile_db(caminho_do_banco(), get_base_path())
+            self._registrar_progresso_servidor_mobile("caminho do banco mobile resolvido")
             url_health = "http://127.0.0.1:8765/health"
             if self._mobile_encerrando.is_set():
                 return
@@ -422,9 +437,11 @@ class AppClinica(ctk.CTk):
                 raise RuntimeError("Não foi possível carregar mobile/servidor.py.")
             modulo = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(modulo)
+            self._registrar_progresso_servidor_mobile("módulo mobile carregado")
 
             # O banco é preparado antes de abrir o socket, evitando API sem esquema inicializado.
             senha_inicial = modulo.preparar_banco(caminho_db, False)
+            self._registrar_progresso_servidor_mobile("banco mobile preparado")
             if self._mobile_encerrando.is_set():
                 return
 
@@ -440,6 +457,7 @@ class AppClinica(ctk.CTk):
                 self._servidor_mobile = servidor
                 self._thread_servidor_mobile = thread
                 thread.start()
+            self._registrar_progresso_servidor_mobile("thread HTTP iniciada")
 
             if not mobile_server_health.wait_for_server_health(
                 url_health, timeout=3.0, interval=0.15, expected_db=caminho_db
@@ -447,6 +465,7 @@ class AppClinica(ctk.CTk):
                 raise RuntimeError(
                     "O servidor foi iniciado, mas não respondeu ao health-check em até 3 segundos."
                 )
+            self._registrar_progresso_servidor_mobile("health-check concluído")
             self._mobile_resultados.put(("ok", "Banco preparado e API pronta para receber conexões.", senha_inicial))
         except Exception as erro:
             if servidor is not None and not self._mobile_encerrando.is_set():
