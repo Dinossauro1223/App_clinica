@@ -1,0 +1,50 @@
+"""Regression tests for the nutrition-map editor and supplement contribution display."""
+from pathlib import Path
+import unittest
+
+import suplementos_calculos as sc
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TestMapaNutricionalEditor(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
+
+    def test_editor_uses_wide_panel_and_confirms_patient_name(self):
+        self.assertIn("def __init__(self, ui, titulo, geometria, largura=520):", self.source)
+        self.assertIn("super().__init__(ui, titulo, \"860x780\", largura=760)", self.source)
+        self.assertIn('text="Confirmar nome"', self.source)
+        self.assertIn("def _confirmar_nome(self):", self.source)
+        self.assertIn("self._salvar(manter_aberto=True)", self.source)
+
+    def test_supplement_table_shows_individual_energy_and_protein_contributions(self):
+        self.assertIn('columns=("mod", "nome", "qtd", "kcal", "meta_kcal", "ptn", "meta_ptn")', self.source)
+        self.assertIn('"kcal/dia"', self.source)
+        self.assertIn('"% meta kcal"', self.source)
+        self.assertIn('"PTN g/dia"', self.source)
+        self.assertIn('"% meta PTN"', self.source)
+        self.assertIn("aporte = sc.calcular_oferta([s]", self.source)
+        self.assertIn("self._atualizar_sup()", self.source)
+
+    def test_add_supplement_requires_a_valid_daily_dose_and_unit(self):
+        self.assertIn("Informe a quantidade diária para calcular o aporte nutricional.", self.source)
+        self.assertIn("if qtd is None or qtd <= 0:", self.source)
+        self.assertIn('if unidade not in ("ml", "g"):', self.source)
+
+    def test_individual_supplement_contribution_is_calculated_against_both_goals(self):
+        result = sc.calcular_oferta(
+            [{"nome": "Fórmula", "qtd_dia": 200, "unidade": "ml",
+              "kcal_100": 150, "ptn_100": 6, "lip_100": 5,
+              "carb_100": 20, "sod_100": 90}],
+            peso_kg=60, meta_kcal=1800, meta_proteina_g=90,
+        )
+        self.assertEqual(result["totais"]["kcal_100"], 300)
+        self.assertEqual(result["totais"]["ptn_100"], 12)
+        self.assertEqual(result["percentual_meta_kcal"], 16.67)
+        self.assertEqual(result["percentual_meta_proteina"], 13.33)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
