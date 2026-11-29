@@ -2073,26 +2073,26 @@ class ServidorHTTP(ThreadingHTTPServer):
         return request, client_address
 
     def _serve_forever_accept_loop(self, poll_interval=0.25):
-        """Loop de accept bloqueante e cancelável, sem selector do Windows.
+        """Aceita conexões em modo bloqueante; shutdown acorda o accept via loopback.
 
-        Em alguns runners Windows o listener permanece em LISTENING, mas o
-        SelectSelector deixa de sinalizar novas conexões após o primeiro accept.
-        O timeout curto permite shutdown sem depender de wakeup por selector.
+        Não aplica timeout ao socket de escuta: no Windows o estado de timeout
+        pode ser herdado de forma diferente pelos sockets aceitos. Cada conexão
+        é entregue ao ThreadingMixIn, portanto clientes lentos não bloqueiam
+        a aceitação das requisições seguintes.
         """
         self._BaseServer__is_shut_down.clear()
-        timeout = max(0.05, float(poll_interval))
-        self.socket.settimeout(timeout)
+        self.socket.settimeout(None)
         try:
             while not self._BaseServer__shutdown_request:
                 try:
                     request, client_address = self.get_request()
-                except socket.timeout:
-                    self.service_actions()
-                    continue
                 except OSError:
                     if self._BaseServer__shutdown_request:
                         break
                     raise
+                if self._BaseServer__shutdown_request:
+                    self.shutdown_request(request)
+                    break
                 if self.verify_request(request, client_address):
                     self.process_request(request, client_address)
                 else:
@@ -2101,6 +2101,20 @@ class ServidorHTTP(ThreadingHTTPServer):
         finally:
             self._BaseServer__shutdown_request = False
             self._BaseServer__is_shut_down.set()
+
+    def shutdown(self):
+        """Solicita parada e desperta accept() sem depender de timeout/select."""
+        self._BaseServer__shutdown_request = True
+        host = self.server_address[0]
+        if host in ("0.0.0.0", "::", ""):
+            host = "127.0.0.1"
+        try:
+            with socket.create_connection((host, self.server_address[1]), timeout=1.0):
+                pass
+        except OSError:
+            # Se o listener já foi fechado, o loop poderá ter terminado.
+            pass
+        self._BaseServer__is_shut_down.wait()
 
     def serve_forever(self, poll_interval=0.5):
         if sys.platform == "win32":
