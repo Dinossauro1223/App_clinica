@@ -54,6 +54,8 @@ def main() -> int:
     if not exe.is_file():
         raise SystemExit(f"Executável ausente: {exe}")
 
+    diagnosticar_esquema_sqlite()
+
     # O smoke test precisa simular abertura normal, nunca herdar flags/caminhos de testes.
     ambiente = os.environ.copy()
     for chave in ("NUTRILAB_MODO_TESTE", "NUTRILAB_DB_PATH", "NUTRILAB_DATA_DIR"):
