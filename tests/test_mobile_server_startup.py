@@ -248,6 +248,11 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
 
 
 class TestServidorHTTPWindows(unittest.TestCase):
+    def test_pyinstaller_empacota_hashlib_nativo_para_pbkdf2(self):
+        raiz = Path(__file__).resolve().parents[1]
+        especificacao = (raiz / "app_clinica.spec").read_text(encoding="utf-8")
+        self.assertIn("_hashlib", especificacao)
+
     def test_servidor_http_reserva_porta_sem_reuso_ambiguo(self):
         self.assertFalse(servidor.ServidorHTTP.allow_reuse_address)
         self.assertTrue(servidor.ServidorHTTP.daemon_threads)
