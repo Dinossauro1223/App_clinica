@@ -87,10 +87,22 @@ class _PainelJanela(ctk.CTkFrame):
     """Container compatível com diálogos antigos, agora hospedado em uma guia lateral."""
 
     def __init__(self, app, titulo, largura=560):
-        self.app = app
-        self._painel_externo = bool(app and hasattr(app, "abrir_painel_lateral"))
+        # Alguns diálogos da Gestão Alimentar abrem outro editor dentro do painel atual.
+        # Nesses casos, o master é um frame e o dono do painel está em master.app.
+        hospedeiro = app
+        visitados = set()
+        while hospedeiro is not None and id(hospedeiro) not in visitados:
+            visitados.add(id(hospedeiro))
+            if hasattr(hospedeiro, "abrir_painel_lateral"):
+                break
+            proximo = getattr(hospedeiro, "app", None)
+            if proximo is None or proximo is hospedeiro:
+                break
+            hospedeiro = proximo
+        self.app = hospedeiro if hospedeiro is not None else app
+        self._painel_externo = bool(self.app and hasattr(self.app, "abrir_painel_lateral"))
         if self._painel_externo:
-            abrir = getattr(app, "abrir_painel_modal", app.abrir_painel_lateral)
+            abrir = getattr(self.app, "abrir_painel_modal", self.app.abrir_painel_lateral)
             self._painel_frame = abrir(titulo, lambda: None, largura=largura)
             pai = self._painel_frame
         else:
