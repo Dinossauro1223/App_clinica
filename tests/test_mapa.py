@@ -714,10 +714,12 @@ class TestExportacao(unittest.TestCase):
         ws = wb.active
         self.assertEqual(ws["G4"].value, "CARACTERÍSTICA")
         self.assertEqual(ws["L4"].value, "CONSISTÊNCIA")
-        self.assertEqual([ws.cell(5, c).value for c in range(1, 23)],
-                         ["LEITO", "AC.", "PACIENTE", "IDADE", "REAV.", "VIA", "DM", "HAS", "LAX", "CON", "DRC",
-                          "LV", "BR", "PAS", "LÍQ. PAS", "LÍQ.", "SUPLEMENTOS", "F. INT.", "VIA ALM.",
-                          "SUPLEMENTAÇÃO / DIETA ENTERAL", "PREFERÊNCIAS", "DIAGNÓSTICOS"])
+        self.assertEqual([ws.cell(4, c).value for c in range(1, 7)],
+                         ["LEITO", "AC.", "PACIENTE", "IDADE", "REAV.", "VIA"])
+        self.assertEqual([ws.cell(5, c).value for c in range(7, 23)],
+                         ["DM", "HAS", "LAX", "CON", "DRC", "LV", "BR", "PAS", "LÍQ. PAS", "LÍQ.",
+                          "SUPLEMENTOS", "F. INT.", "VIA ALM.", "SUPLEMENTAÇÃO / DIETA ENTERAL",
+                          "PREFERÊNCIAS", "DIAGNÓSTICOS"])
         self.assertGreaterEqual(ws.max_row, 5 + len(self.dia))
         self.assertEqual(ws.page_setup.orientation, "landscape")
         self.assertEqual(ws.print_title_rows.replace("$", ""), "1:5")
