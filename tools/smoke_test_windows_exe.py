@@ -10,8 +10,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
+from http.client import HTTPConnection
 
 
 
@@ -78,20 +77,22 @@ def main() -> int:
             tentativas += 1
             if processo.poll() is not None:
                 raise RuntimeError(f"NutriLab.exe encerrou durante a inicialização (código {processo.returncode}).")
+            conexao = HTTPConnection("127.0.0.1", 8765, timeout=1.5)
             try:
-                with urlopen("http://127.0.0.1:8765/health", timeout=1.5) as resposta:
-                    codigo, corpo = resposta.status, resposta.read()
-                    ultima_resposta = "HTTP %d: %r" % (codigo, corpo[:300])
-            except HTTPError as erro:
-                codigo, corpo = erro.code, erro.read()
-                ultima_resposta = "HTTPError %d: %r" % (codigo, corpo[:300])
-            except (URLError, TimeoutError, OSError) as erro:
+                conexao.request("GET", "/health", headers={
+                    "Accept": "application/json", "Cache-Control": "no-cache"
+                })
+                resposta = conexao.getresponse()
+                codigo, corpo = resposta.status, resposta.read()
+                ultima_resposta = "HTTP %d: %r" % (codigo, corpo[:300])
+            except (TimeoutError, OSError) as erro:
                 ultima_resposta = "%s: %s" % (type(erro).__name__, erro)
-                # O servidor pode aceitar o socket antes de terminar o bootstrap do banco.
-                # Timeout de leitura também é transitório: continue sondando até o limite
-                # global de 30 s para então anexar os logs reais de inicialização.
+                # HTTPConnection abre TCP direto para loopback e não consulta proxies
+                # definidos no ambiente do runner.
                 time.sleep(.5)
                 continue
+            finally:
+                conexao.close()
 
             if codigo == 200:
                 try:
