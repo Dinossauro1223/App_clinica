@@ -1,4 +1,13 @@
 # Copyright (c) 2026 Neis Bila de Alencar. Todos os direitos reservados.
+import sys
+
+# O executável pode iniciar somente o servidor mobile em processo separado.
+# Este desvio precisa ocorrer antes de importar/instanciar qualquer interface Tk.
+if len(sys.argv) > 1 and sys.argv[1] == "--nutrilab-mobile-server":
+    from mobile.servidor import main as _main_servidor_mobile
+    _main_servidor_mobile(sys.argv[2:])
+    raise SystemExit(0)
+
 import customtkinter as ctk
 from importlib import import_module
 import types
@@ -12,7 +21,7 @@ import queue
 import socket
 import json
 import shutil
-import sys
+import subprocess
 import platform
 import re
 import mobile_server_health
