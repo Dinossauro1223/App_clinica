@@ -79,6 +79,7 @@ class _EncerramentoControlado:
 class TestRetryInicializacaoMobile(unittest.TestCase):
     def _app_minimo(self, cancelar=False):
         import ast
+from contextlib import closing
         import os
         import queue
         import sys
@@ -224,7 +225,7 @@ class TestBootstrapBancoMobile(unittest.TestCase):
             banco = str(Path(pasta) / "mobile.db")
             servidor.preparar_banco(banco)
             self.assertTrue(Path(banco).is_file())
-            with servidor.conectar(banco) as conexao:
+            with closing(servidor.conectar(banco)) as conexao:
                 tabelas = {
                     linha["name"]
                     for linha in conexao.execute(
@@ -237,7 +238,7 @@ class TestBootstrapBancoMobile(unittest.TestCase):
                 conexao.commit()
 
             servidor.preparar_banco(banco)
-            with servidor.conectar(banco) as conexao:
+            with closing(servidor.conectar(banco)) as conexao:
                 setor = conexao.execute(
                     "SELECT nome FROM setores WHERE nome=?", ("Setor preservado",)
                 ).fetchone()
