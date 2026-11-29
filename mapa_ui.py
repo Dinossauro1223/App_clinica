@@ -2020,11 +2020,17 @@ class FormRegistro(_Janela):
         if not self._autosave_ativo or self.somente_leitura:
             return
         if self._autosave_timer is not None:
-            try:
-                self.after_cancel(self._autosave_timer)
-            except (tk.TclError, ValueError):
-                pass
-        self._autosave_timer = self.after(500, self._salvar_automaticamente)
+            cancelar = getattr(self, "after_cancel", None)
+            if callable(cancelar):
+                try:
+                    cancelar(self._autosave_timer)
+                except (tk.TclError, ValueError):
+                    pass
+        agendar = getattr(self, "after", None)
+        if not callable(agendar):
+            self._autosave_timer = None
+            return
+        self._autosave_timer = agendar(500, self._salvar_automaticamente)
 
     def _salvar_automaticamente(self):
         self._autosave_timer = None
@@ -2044,10 +2050,12 @@ class FormRegistro(_Janela):
 
     def _cancelar_salvamento_automatico(self):
         if self._autosave_timer is not None:
-            try:
-                self.after_cancel(self._autosave_timer)
-            except (tk.TclError, ValueError):
-                pass
+            cancelar = getattr(self, "after_cancel", None)
+            if callable(cancelar):
+                try:
+                    cancelar(self._autosave_timer)
+                except (tk.TclError, ValueError):
+                    pass
             self._autosave_timer = None
 
     def _secao(self, titulo):
