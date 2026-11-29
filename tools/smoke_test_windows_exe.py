@@ -109,10 +109,10 @@ def main() -> int:
                 conexao.settimeout(1.5)
                 etapa = "envio HTTP"
                 conexao.sendall(
-                    b"GET /health HTTP/1.1\\r\\n"
-                    b"Host: 127.0.0.1:8765\\r\\n"
-                    b"Accept: application/json\\r\\n"
-                    b"Connection: close\\r\\n\\r\\n"
+                    b"GET /health HTTP/1.1\r\n"
+                    b"Host: 127.0.0.1:8765\r\n"
+                    b"Accept: application/json\r\n"
+                    b"Connection: close\r\n\r\n"
                 )
                 etapa = "leitura da resposta HTTP"
                 partes = []
@@ -122,8 +122,8 @@ def main() -> int:
                         break
                     partes.append(bloco)
                 resposta_bruta = b"".join(partes)
-                cabecalho, _, corpo = resposta_bruta.partition(b"\\r\\n\\r\\n")
-                linha_status = cabecalho.split(b"\\r\\n", 1)[0].decode("ascii", "replace")
+                cabecalho, _, corpo = resposta_bruta.partition(b"\r\n\r\n")
+                linha_status = cabecalho.split(b"\r\n", 1)[0].decode("ascii", "replace")
                 campos_status = linha_status.split()
                 codigo = int(campos_status[1]) if len(campos_status) > 1 else 0
                 ultima_resposta = "%s: %r" % (linha_status, corpo[:300])
@@ -155,16 +155,16 @@ def main() -> int:
         for log in logs:
             if log.is_file():
                 try:
-                    trechos.append("--- %s ---\\n%s" % (
+                    trechos.append("--- %s ---\n%s" % (
                         log.name, log.read_text(encoding="utf-8", errors="replace")[-5000:]
                     ))
                 except OSError:
-                    trechos.append("--- %s ---\\n(não foi possível ler o log)" % log.name)
-        detalhe = "\\n".join(trechos)
+                    trechos.append("--- %s ---\n(não foi possível ler o log)" % log.name)
+        detalhe = "\n".join(trechos)
         raise RuntimeError(
             "NutriLab.exe abriu, mas o servidor mobile não respondeu em 30 segundos."
-            + "\\nTentativas HTTP: %d; última observação: %s" % (tentativas, ultima_resposta)
-            + ("\\nDiagnóstico de inicialização:\\n" + detalhe if detalhe else "")
+            + "\nTentativas HTTP: %d; última observação: %s" % (tentativas, ultima_resposta)
+            + ("\nDiagnóstico de inicialização:\n" + detalhe if detalhe else "")
         )
     finally:
         if processo.poll() is None:
