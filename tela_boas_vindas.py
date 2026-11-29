@@ -271,7 +271,7 @@ class TelaBoasVindas:
 
     def _realcar_opcao(self, tag, titulo_id, linha_id, acao_id, ativo):
         cor_titulo = tema.cor_atual(tema.VERDE_HOVER if ativo else tema.VERDE)
-        cor_linha = tema.cor_atual(tema.VERDE if ativo else ("#C9DED0", "#446454"))
+        cor_linha = tema.cor_atual(tema.VERDE if ativo else tema.BORDA)
         self.canvas.itemconfigure(titulo_id, fill=cor_titulo)
         self.canvas.itemconfigure(linha_id, fill=cor_linha)
         self.canvas.itemconfigure(acao_id, fill=cor_titulo)
