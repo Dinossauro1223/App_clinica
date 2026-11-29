@@ -22,6 +22,14 @@ def main() -> int:
     ambiente = os.environ.copy()
     for chave in ("NUTRILAB_MODO_TESTE", "NUTRILAB_DB_PATH", "NUTRILAB_DATA_DIR"):
         ambiente.pop(chave, None)
+    banco_mobile_teste = None
+    if ambiente.get("CI", "").lower() == "true" and ambiente.get("LOCALAPPDATA"):
+        banco_mobile_teste = Path(ambiente["LOCALAPPDATA"]) / "NutriLab" / "mobile" / "mobile.db"
+        for sufixo in ("", "-wal", "-shm", "-journal"):
+            candidato = Path(str(banco_mobile_teste) + sufixo)
+            if candidato.exists():
+                candidato.unlink()
+        print("Smoke test: banco mobile de CI limpo em %s." % banco_mobile_teste)
     print("Smoke test: modo de testes e caminhos de banco externos removidos do ambiente.")
     processo = subprocess.Popen([str(exe)], cwd=str(exe.parent), env=ambiente)
     try:
@@ -76,6 +84,11 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 processo.kill()
                 processo.wait(timeout=5)
+        if banco_mobile_teste is not None:
+            for sufixo in ("", "-wal", "-shm", "-journal"):
+                candidato = Path(str(banco_mobile_teste) + sufixo)
+                if candidato.exists():
+                    candidato.unlink()
 
 
 if __name__ == "__main__":
