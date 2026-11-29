@@ -1881,17 +1881,8 @@ class DialogBuscarPaciente(_Janela):
         return "break"
 
     def _atalho_fechar(self, _evento=None):
-        if not self.somente_leitura:
-            self._cancelar_salvamento_automatico()
-            self._salvar_automaticamente()
         self.destroy()
         return "break"
-
-    def _fechar_com_salvamento(self):
-        if not self.somente_leitura:
-            self._cancelar_salvamento_automatico()
-            self._salvar_automaticamente()
-        self.destroy()
 
     def _atalho_focar_busca(self, _evento=None):
         self.e_busca.focus_set()
@@ -3071,8 +3062,15 @@ class FormRegistro(_Janela):
         return "break"
 
     def _atalho_fechar(self, _evento=None):
-        self.destroy()
+        self._fechar_com_salvamento()
         return "break"
+
+    def _fechar_com_salvamento(self):
+        """Salva qualquer edição pendente antes de fechar o formulário."""
+        if not self.somente_leitura:
+            self._cancelar_salvamento_automatico()
+            self._salvar_automaticamente()
+        self.destroy()
 
     def _abrir_evolucao(self):
         if self.somente_leitura:
