@@ -15,10 +15,15 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertIn('math.sin(folha["fase"]) * folha["amplitude"]', source)
         self.assertNotIn('folha["x"] +=', source)
         self.assertNotIn('folha["x"] = -', source)
+        self.assertIn("def _reposicionar_cena", source)
+        redim = source.split("def _redimensionar", 1)[1].split("def _reposicionar_cena", 1)[0]
+        self.assertNotIn("self._desenhar_cena()", redim)
+        self.assertIn("self._reposicionar_cena()", redim)
 
     def test_small_leaflets_have_random_motion_and_fade_before_apple(self):
         source = (ROOT / "tela_boas_vindas.py").read_text(encoding="utf-8")
         for token in ("random.uniform(-1.15, 1.15)", "random.randint(35, 75)",
+                      "def _animar_flores", "flores_maca",
                       "progresso - .35", 'p["x"] >= 850', "folha_marca"):
             self.assertIn(token, source)
         stem = (ROOT / "assets" / "identidade" / "componentes" / "haste_folhas.svg").read_text(encoding="utf-8")
