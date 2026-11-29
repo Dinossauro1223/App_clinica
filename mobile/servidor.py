@@ -2125,37 +2125,55 @@ class ServidorHTTP(ThreadingHTTPServer):
         self._mobile_accept_loop = loop
 
         async def aceitar_conexoes():
-            while not self._BaseServer__shutdown_request:
-                try:
-                    request, client_address = await loop.sock_accept(self.socket)
-                except asyncio.CancelledError:
-                    break
-                except OSError as erro:
-                    if self._BaseServer__shutdown_request:
-                        break
-                    _registrar_log_preparo(
-                        "falha AcceptEx/IOCP; errno=%r; winerror=%r; acceptconn=%r"
-                        % (
-                            erro.errno, getattr(erro, "winerror", None),
-                            self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
-                        )
+            # Mantém várias operações AcceptEx pendentes. No Windows empacotado,
+            # uma única operação sock_accept pode concluir o primeiro cliente e
+            # não rearmar de forma confiável a fila para conexões subsequentes.
+            quantidade_accepts = 4
+            pendentes = {
+                asyncio.create_task(loop.sock_accept(self.socket))
+                for _ in range(quantidade_accepts)
+            }
+            try:
+                while not self._BaseServer__shutdown_request:
+                    concluidas, _ = await asyncio.wait(
+                        pendentes, return_when=asyncio.FIRST_COMPLETED
                     )
-                    raise
+                    for tarefa in concluidas:
+                        pendentes.discard(tarefa)
+                        try:
+                            request, client_address = tarefa.result()
+                        except asyncio.CancelledError:
+                            continue
+                        except OSError as erro:
+                            if self._BaseServer__shutdown_request:
+                                return
+                            _registrar_log_preparo(
+                                "falha AcceptEx/IOCP; errno=%r; winerror=%r; acceptconn=%r"
+                                % (
+                                    erro.errno, getattr(erro, "winerror", None),
+                                    self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
+                                )
+                            )
+                            raise
 
-                request.settimeout(10.0)
-                _registrar_log_preparo(
-                    "TCP HTTP aceito via IOCP; origem=%s; fd=%s"
-                    % (client_address, request.fileno())
-                )
-                if self._BaseServer__shutdown_request:
-                    self.shutdown_request(request)
-                    break
+                        # Recria a operação AcceptEx antes de despachar o cliente.
+                        if not self._BaseServer__shutdown_request:
+                            pendentes.add(asyncio.create_task(loop.sock_accept(self.socket)))
 
-                # Rearma AcceptEx antes de iniciar o processamento da conexão
-                # recém-aceita. Assim, uma requisição lenta ou a criação de uma
-                # thread de handler nunca interrompe a emissão da próxima
-                # operação de aceitação no IOCP.
-                loop.call_soon(processar_conexao, request, client_address)
+                        request.settimeout(10.0)
+                        _registrar_log_preparo(
+                            "TCP HTTP aceito via IOCP; origem=%s; fd=%s"
+                            % (client_address, request.fileno())
+                        )
+                        if self._BaseServer__shutdown_request:
+                            self.shutdown_request(request)
+                            return
+                        loop.call_soon(processar_conexao, request, client_address)
+            finally:
+                for tarefa in pendentes:
+                    tarefa.cancel()
+                if pendentes:
+                    await asyncio.gather(*pendentes, return_exceptions=True)
 
         def processar_conexao(request, client_address):
             try:
