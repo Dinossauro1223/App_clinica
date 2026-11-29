@@ -396,7 +396,17 @@ def preparar_banco(db, redefinir=False):
     c = conectar(db)
     _registrar_log_preparo("conexão SQLite aberta")
     try:
-        c.executescript(ESQUEMA)
+        # Executa cada DDL isoladamente: além de facilitar o diagnóstico em Windows,
+        # evita que executescript esconda qual instrução do esquema está bloqueando.
+        comandos_esquema = [comando.strip() for comando in ESQUEMA.split(";") if comando.strip()]
+        for indice, comando in enumerate(comandos_esquema, start=1):
+            _registrar_log_preparo("DDL %d/%d iniciado" % (indice, len(comandos_esquema)))
+            try:
+                c.execute(comando)
+            except Exception as erro_ddl:
+                _registrar_log_preparo("DDL %d falhou: %s" % (indice, erro_ddl))
+                raise
+            _registrar_log_preparo("DDL %d concluído" % indice)
         _registrar_log_preparo("esquema criado/verificado")
         migrar(c)
         _registrar_log_preparo("migrações concluídas")
