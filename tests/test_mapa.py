@@ -716,10 +716,12 @@ class TestExportacao(unittest.TestCase):
         self.assertEqual(ws["L4"].value, "CONSISTÊNCIA")
         self.assertEqual([ws.cell(4, c).value for c in range(1, 7)],
                          ["LEITO", "AC.", "PACIENTE", "IDADE", "REAV.", "VIA"])
-        self.assertEqual([ws.cell(5, c).value for c in range(7, 23)],
-                         ["DM", "HAS", "LAX", "CON", "DRC", "LV", "BR", "PAS", "LÍQ. PAS", "LÍQ.",
-                          "SUPLEMENTOS", "F. INT.", "VIA ALM.", "SUPLEMENTAÇÃO / DIETA ENTERAL",
+        self.assertEqual([ws.cell(5, c).value for c in range(7, 17)],
+                         ["DM", "HAS", "LAX", "CON", "DRC", "LV", "BR", "PAS", "LÍQ. PAS", "LÍQ."])
+        self.assertEqual([ws.cell(4, c).value for c in range(17, 23)],
+                         ["SUPLEMENTOS", "F. INT.", "VIA ALM.", "SUPLEMENTAÇÃO / DIETA ENTERAL",
                           "PREFERÊNCIAS", "DIAGNÓSTICOS"])
+        self.assertTrue(all(ws.cell(5, c).value is None for c in range(17, 23)))
         self.assertGreaterEqual(ws.max_row, 5 + len(self.dia))
         self.assertEqual(ws.page_setup.orientation, "landscape")
         self.assertEqual(ws.print_title_rows.replace("$", ""), "1:5")
