@@ -594,64 +594,6 @@ class AppClinica(ctk.CTk):
                     return self._iniciar_servidor_mobile_worker(tentativa + 1)
                 self._mobile_resultados.put(("erro", str(erro), None))
 
-    def _mostrar_credenciais_admin_mobile(self, senha_inicial):
-        """Exibe as credenciais sem diálogo modal para não bloquear o servidor em background."""
-        try:
-            janela = ctk.CTkToplevel(self)
-            janela.title("Acesso inicial ao NutriLab Mobile")
-            janela.geometry("500x285")
-            janela.resizable(False, False)
-            janela.transient(self)
-
-            ctk.CTkLabel(
-                janela,
-                text="Administrador do servidor mobile",
-                font=ctk.CTkFont(size=18, weight="bold"),
-            ).pack(padx=20, pady=(22, 8))
-            ctk.CTkLabel(
-                janela,
-                text=(
-                    "A conta inicial foi criada. Use os dados abaixo no aplicativo mobile.\n"
-                    "Altere a senha após o primeiro acesso e guarde-a em local seguro."
-                ),
-                justify="center",
-                wraplength=440,
-            ).pack(padx=20, pady=(0, 14))
-
-            ctk.CTkLabel(janela, text="Usuário: admin").pack(pady=(0, 6))
-            campo_senha = ctk.CTkEntry(janela, width=340)
-            campo_senha.insert(0, str(senha_inicial))
-            campo_senha.configure(state="disabled")
-            campo_senha.pack(pady=(0, 12))
-
-            botoes = ctk.CTkFrame(janela, fg_color="transparent")
-            botoes.pack(pady=(0, 18))
-
-            def copiar_senha():
-                try:
-                    self.clipboard_clear()
-                    self.clipboard_append(str(senha_inicial))
-                    self.update_idletasks()
-                except tk.TclError:
-                    pass
-
-            ctk.CTkButton(
-                botoes, text="Copiar senha", width=130, command=copiar_senha
-            ).pack(side="left", padx=6)
-            ctk.CTkButton(
-                botoes, text="Fechar", width=100, command=janela.destroy
-            ).pack(side="left", padx=6)
-
-            self._janela_credenciais_mobile = janela
-            janela.lift()
-            self._registrar_progresso_servidor_mobile(
-                "credenciais iniciais exibidas em janela não modal"
-            )
-        except (tk.TclError, RuntimeError) as erro:
-            self._registrar_progresso_servidor_mobile(
-                "não foi possível abrir a janela de credenciais: %s" % erro
-            )
-
     def _processar_resultado_servidor_mobile(self):
         """Atualiza o estado e exibe avisos exclusivamente na thread principal."""
         if self._mobile_encerrando.is_set():
@@ -666,7 +608,12 @@ class AppClinica(ctk.CTk):
             self._mobile_status = "pronto"
             print("NutriLab Mobile:", detalhe)
             if senha_inicial:
-                self._mostrar_credenciais_admin_mobile(senha_inicial)
+                messagebox.showinfo(
+                    "Acesso inicial ao NutriLab Mobile",
+                    "Foi criado o usuário administrador do servidor mobile.\\n\\n"
+                    f"Usuário: admin\\nSenha inicial: {senha_inicial}\\n\\n"
+                    "Altere a senha após o primeiro acesso e guarde-a em local seguro."
+                )
         else:
             self._mobile_status = "indisponivel"
             messagebox.showwarning(
