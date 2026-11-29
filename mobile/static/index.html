@@ -144,6 +144,12 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
   }
   window.addEventListener('error',function(e){mostrarFalha((e.message||'Erro JavaScript')+' — '+(e.filename||'')+':'+(e.lineno||''));});
   window.addEventListener('unhandledrejection',function(e){var r=e.reason;mostrarFalha('Falha assíncrona: '+(r&&r.stack||r&&r.message||r));});
+  window.setTimeout(function(){
+    var app=document.getElementById('app');
+    if(app&&app.textContent.indexOf('Carregando a interface')>=0){
+      mostrarFalha('A interface não concluiu a inicialização em 15 segundos. O servidor pode estar indisponível ou a página pode ter falhado ao executar.');
+    }
+  },15000);
 })();
 </script>
 <script src="/static/jsQR.js"></script>
