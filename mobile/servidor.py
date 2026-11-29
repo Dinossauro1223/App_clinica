@@ -371,17 +371,34 @@ def migrar(c):
                   (titulo, texto, agora(), slug))
 
 
+def _registrar_log_preparo(etapa):
+    """Registra etapas técnicas do primeiro preparo, sem incluir dados clínicos."""
+    try:
+        executavel = sys.executable if getattr(sys, "frozen", False) else __file__
+        pasta = Path(os.path.dirname(os.path.abspath(executavel))) / "logs"
+        pasta.mkdir(parents=True, exist_ok=True)
+        with open(pasta / "servidor_mobile.log", "a", encoding="utf-8") as log:
+            log.write("[%s] preparo: %s\\n" % (datetime.now().isoformat(timespec="seconds"), etapa))
+    except OSError:
+        pass
+
+
 def preparar_banco(db, redefinir=False):
     """Prepara o banco e aplica a senha inicial fixa do admin uma única vez.
 
     Bancos antigos recebem a credencial inicial solicitada na primeira atualização;
     depois disso, alterações de senha feitas pelo administrador são preservadas.
     """
+    _registrar_log_preparo("início")
     Path(db).parent.mkdir(parents=True, exist_ok=True)
+    _registrar_log_preparo("diretório preparado")
     c = conectar(db)
+    _registrar_log_preparo("conexão SQLite aberta")
     try:
         c.executescript(ESQUEMA)
+        _registrar_log_preparo("esquema criado/verificado")
         migrar(c)
+        _registrar_log_preparo("migrações concluídas")
         c.execute("INSERT OR IGNORE INTO sistema_config(chave,valor) VALUES('server_identity',?)",
                   (secrets.token_urlsafe(24),))
         adm = c.execute("SELECT id FROM usuarios WHERE login='admin'").fetchone()
@@ -403,6 +420,7 @@ def preparar_banco(db, redefinir=False):
             "INSERT OR REPLACE INTO sistema_config(chave,valor) VALUES('senha_admin_inicial_aplicada','1')"
         )
         c.commit()
+        _registrar_log_preparo("commit concluído")
         return senha
     except Exception:
         c.rollback()
