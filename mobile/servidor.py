@@ -1989,19 +1989,17 @@ class Manipulador(BaseHTTPRequestHandler):
                 origem = ipaddress.ip_address(self.client_address[0])
                 if not origem.is_private:
                     return self._enviar(403, {"status": "error", "database": "unavailable"})
-                db_uri = Path(self.server.db).resolve().as_uri() + "?mode=ro"
-                health_db = sqlite3.connect(db_uri, uri=True, timeout=1)
-                try:
-                    health_db.execute("SELECT 1 FROM usuarios LIMIT 1").fetchone()
-                finally:
-                    health_db.close()
-                database_id = hashlib.sha256(
-                    str(Path(self.server.db).resolve()).casefold().encode("utf-8")
-                ).hexdigest()
+                # A prontidão do banco é validada uma única vez ao construir o servidor.
+                # Não abra uma conexão SQLite em cada health-check: no Windows, leitores
+                # repetidos durante a inicialização do desktop podem ficar aguardando locks
+                # e bloquear as respostas HTTP mesmo depois da primeira verificação.
+                if not self.server.database_ready or not Path(self.server.db).is_file():
+                    return self._enviar(503, {"status": "error", "database": "unavailable"})
                 return self._enviar(200, {
-                    "status": "ok", "database": "ready", "database_id": database_id
+                    "status": "ok", "database": "ready",
+                    "database_id": self.server.database_id
                 })
-            except (sqlite3.Error, OSError, ValueError):
+            except (OSError, ValueError):
                 return self._enviar(503, {"status": "error", "database": "unavailable"})
         self._tratar("GET")
 
@@ -2048,6 +2046,16 @@ class ServidorDescoberta(socketserver.ThreadingUDPServer):
 def criar_servidor(db, porta=0, host="127.0.0.1"):
     srv = ThreadingHTTPServer((host, porta), Manipulador)
     srv.db = str(db)
+    caminho_db = Path(db).resolve()
+    srv.database_id = hashlib.sha256(str(caminho_db).casefold().encode("utf-8")).hexdigest()
+    srv.database_ready = False
+    try:
+        db_uri = caminho_db.as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(db_uri, uri=True, timeout=1)) as health_db:
+            health_db.execute("SELECT 1 FROM usuarios LIMIT 1").fetchone()
+        srv.database_ready = True
+    except (sqlite3.Error, OSError, ValueError):
+        srv.database_ready = False
     srv.discovery_server = None
     srv.discovery_thread = None
     if host not in ("127.0.0.1", "localhost", "::1"):
