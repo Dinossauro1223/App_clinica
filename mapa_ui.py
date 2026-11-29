@@ -980,14 +980,14 @@ class MapaUI:
 class _Janela(ctk.CTkFrame):
     """Conteúdo de uma guia lateral; não cria janela Toplevel nem captura o foco."""
 
-    def __init__(self, ui, titulo, geometria):
+    def __init__(self, ui, titulo, geometria, largura=520):
         self.ui = ui
         self.app = getattr(ui, "app", None)
         if self.app is None and hasattr(ui, "ui"):
             self.app = getattr(ui.ui, "app", None)
         self._painel_externo = bool(self.app and hasattr(self.app, "abrir_painel_lateral"))
         if self._painel_externo:
-            self._painel_frame = self.app.abrir_painel_lateral(titulo, lambda: None, largura=520)
+            self._painel_frame = self.app.abrir_painel_lateral(titulo, lambda: None, largura=largura)
             pai = self._painel_frame
         else:
             self._painel_frame = None
@@ -1961,7 +1961,7 @@ class FormRegistro(_Janela):
 
     def __init__(self, ui, item, somente_leitura=False, data_iso=None):
         titulo = f"Leito {item['leito']['codigo']} — {mdb.iso_para_br(data_iso or ui.data.isoformat())}"
-        super().__init__(ui, titulo, "860x780")
+        super().__init__(ui, titulo, "860x780", largura=760)
         self.ui = ui
         self.leito = item["leito"]
         self.reg = item["registro"] or {}
