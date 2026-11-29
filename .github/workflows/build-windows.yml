@@ -155,6 +155,15 @@ jobs:
           if (Test-Path $bancoUsuario) {
             throw "O banco de runtime ainda seria empacotado: $bancoUsuario"
           }
+          # O log do smoke test contém somente etapas técnicas do runner; não deve entrar no ZIP.
+          $logMobile = "dist/NutriLab/logs/servidor_mobile.log"
+          if (Test-Path $logMobile) {
+            Remove-Item -LiteralPath $logMobile -Force
+          }
+          $pastaLogs = "dist/NutriLab/logs"
+          if ((Test-Path $pastaLogs) -and -not (Get-ChildItem -LiteralPath $pastaLogs -Force)) {
+            Remove-Item -LiteralPath $pastaLogs -Force
+          }
 
       - name: Compactar pacote completo
         shell: pwsh
