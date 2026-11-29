@@ -14,7 +14,9 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
 
     def test_formulario_agenda_salvamento_automatico(self):
         self.assertIn("def _agendar_salvamento_automatico", self.form)
-        self.assertIn("self.after(500, self._salvar_automaticamente)", self.form)
+        self.assertIn('agendar = getattr(self, "after", None)', self.form)
+        self.assertIn("self._autosave_timer = agendar(500, self._salvar_automaticamente)", self.form)
+        self.assertIn("if not callable(agendar):", self.form)
         self.assertIn('w.bind("<FocusOut>"', self.form)
         self.assertIn('w.bind("<ButtonRelease-1>"', self.form)
 
