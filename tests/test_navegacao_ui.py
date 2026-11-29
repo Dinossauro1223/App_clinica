@@ -89,7 +89,7 @@ class AppFake:
     def __init__(self, pilha):
         self.pilha = pilha
         self.area_principal = pilha.pagina_atual
-    def abrir_painel_lateral(self, titulo, comando):
+    def abrir_painel_lateral(self, titulo, comando, largura=None):
         frame = self.pilha.abrir(titulo)
         self.area_principal = frame
         comando()
