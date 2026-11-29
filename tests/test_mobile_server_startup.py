@@ -249,6 +249,96 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
 
 
 class TestServidorHTTPWindows(unittest.TestCase):
+    def test_proactor_rearma_accept_quando_cliente_aborta_antes_da_aceitacao(self):
+        class FuturoFalso:
+            def __init__(self):
+                self._callbacks = []
+                self._resultado = None
+                self._erro = None
+                self._concluido = False
+                self._cancelado = False
+
+            def add_done_callback(self, callback):
+                self._callbacks.append(callback)
+                if self._concluido:
+                    callback(self)
+
+            def done(self):
+                return self._concluido
+
+            def cancelled(self):
+                return self._cancelado
+
+            def cancel(self):
+                self._cancelado = True
+                self._concluido = True
+                for callback in list(self._callbacks):
+                    callback(self)
+                return True
+
+            def set_result(self, valor):
+                self._resultado = valor
+                self._concluido = True
+                for callback in list(self._callbacks):
+                    callback(self)
+
+            def set_exception(self, erro):
+                self._erro = erro
+                self._concluido = True
+                for callback in list(self._callbacks):
+                    callback(self)
+
+            def result(self):
+                if self._erro is not None:
+                    raise self._erro
+                if self._cancelado:
+                    raise servidor.asyncio.CancelledError()
+                return self._resultado
+
+        class ProactorFalso:
+            def __init__(self, futuros):
+                self.futuros = list(futuros)
+                self.chamadas = 0
+
+            def accept(self, listener):
+                self.chamadas += 1
+                return self.futuros.pop(0)
+
+        class LoopFalso:
+            def __init__(self, proactor):
+                self._proactor = proactor
+                self.agendados = []
+
+            def create_future(self):
+                return FuturoFalso()
+
+            def call_later(self, atraso, callback):
+                self.agendados.append((atraso, callback))
+
+        primeiro = FuturoFalso()
+        segundo = FuturoFalso()
+        proactor = ProactorFalso([primeiro, segundo])
+        loop = LoopFalso(proactor)
+        listener = type("Listener", (), {"fileno": lambda self: 42})()
+
+        servidor._proteger_accept_proactor_windows(loop)
+        aguardado = proactor.accept(listener)
+
+        erro = OSError(22, "The specified network name is no longer available")
+        erro.winerror = 64
+        primeiro.set_exception(erro)
+
+        self.assertFalse(aguardado.done(), "WinError 64 deve ser tratado como falha da conexão")
+        self.assertEqual(len(loop.agendados), 1)
+        atraso, reagendar = loop.agendados.pop()
+        self.assertGreaterEqual(atraso, 0.05)
+        reagendar()
+        self.assertEqual(proactor.chamadas, 2)
+
+        conexao_aceita = (object(), ("127.0.0.1", 43210))
+        segundo.set_result(conexao_aceita)
+        self.assertEqual(aguardado.result(), conexao_aceita)
+
     def test_pyinstaller_empacota_hashlib_nativo_para_pbkdf2(self):
         raiz = Path(__file__).resolve().parents[1]
         especificacao = (raiz / "app_clinica.spec").read_text(encoding="utf-8")
