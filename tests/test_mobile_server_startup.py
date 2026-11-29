@@ -163,6 +163,19 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
         self.assertIn('modulo = import_module("mobile.servidor")', texto)
         self.assertNotIn('spec_from_file_location("nutrilab_servidor_mobile"', texto)
 
+    def test_preparo_e_migracao_mobile_compartilham_lock(self):
+        raiz = Path(__file__).resolve().parents[1]
+        fonte_main = (raiz / "main.py").read_text(encoding="utf-8")
+        fonte_integracao = (raiz / "integracao_mobile.py").read_text(encoding="utf-8")
+        self.assertIn(
+            "with modulo.LOCK:\\n                        senha_inicial = modulo.preparar_banco",
+            fonte_main,
+        )
+        self.assertIn(
+            "with sv.LOCK:\\n        c = sv.conectar(mobile_db)",
+            fonte_integracao,
+        )
+
     def test_estado_do_worker_e_inicializado_antes_de_iniciar_servidor(self):
         import ast
 
