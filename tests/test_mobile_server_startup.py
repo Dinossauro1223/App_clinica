@@ -256,6 +256,7 @@ class TestServidorHTTPWindows(unittest.TestCase):
         fim = conteudo.index("def _iniciar_servidor_mobile_worker", inicio)
         bloco = conteudo[inicio:fim]
         self.assertIn("self._mobile_start_id = self.after(500, iniciar_worker)", bloco)
+        self.assertIn("self._mobile_encerrando.is_set()", bloco)
         self.assertEqual(bloco.count("worker.start()"), 1)
 
     def test_credenciais_mobile_nao_usam_dialogo_modal(self):
