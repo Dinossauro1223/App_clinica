@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Neis Bila de Alencar. Todos os direitos reservados.
 import customtkinter as ctk
-import importlib.util
+from importlib import import_module
 import types
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -428,16 +428,10 @@ class AppClinica(ctk.CTk):
             if self._mobile_encerrando.is_set():
                 return
 
-            caminho_servidor = os.path.join(get_base_path(), "mobile", "servidor.py")
-            if not os.path.isfile(caminho_servidor):
-                caminho_servidor = os.path.join(
-                    os.path.dirname(os.path.abspath(__file__)), "mobile", "servidor.py"
-                )
-            spec = importlib.util.spec_from_file_location("nutrilab_servidor_mobile", caminho_servidor)
-            if spec is None or spec.loader is None:
-                raise RuntimeError("Não foi possível carregar mobile/servidor.py.")
-            modulo = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(modulo)
+            # Usa a instância canônica do pacote. Carregar o mesmo arquivo por
+            # spec_from_file_location cria outro módulo e outro LOCK global,
+            # permitindo que desktop e servidor concorram pelo mesmo SQLite.
+            modulo = import_module("mobile.servidor")
             self._registrar_progresso_servidor_mobile("módulo mobile carregado")
 
             # O banco é preparado antes de abrir o socket, evitando API sem esquema inicializado.
