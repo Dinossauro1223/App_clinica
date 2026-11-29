@@ -175,6 +175,15 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
             "with sv.LOCK:\n        c = sv.conectar(mobile_db)",
             fonte_integracao,
         )
+        fonte_config = (raiz / "configuracoes_ui.py").read_text(encoding="utf-8")
+        self.assertIn(
+            "with sv.LOCK:\n                sv.preparar_banco(caminho)",
+            fonte_config,
+        )
+        self.assertIn(
+            "with servidor_mobile.LOCK:\n                servidor_mobile.preparar_banco(caminho)",
+            fonte_config,
+        )
 
     def test_estado_do_worker_e_inicializado_antes_de_iniciar_servidor(self):
         import ast
