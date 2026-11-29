@@ -25,9 +25,13 @@ class TestSplashAnimationContract(unittest.TestCase):
     def test_small_leaflets_have_random_motion_and_fade_before_apple(self):
         source = (ROOT / "tela_boas_vindas.py").read_text(encoding="utf-8")
         for token in ("random.uniform(-1.15, 1.15)", "random.randint(35, 75)",
-                      "def _animar_flores", "flores_maca",
-                      "progresso - .35", 'p["x"] >= 850', "folha_marca"):
+                      
+                      "progresso - .35", 'p["x"] >= 850', "folha_marca", "(650 + 8 * .72)", "(76 + 112 * .72)"):
             self.assertIn(token, source)
+        self.assertNotIn("flores_maca", source)
+        self.assertNotIn("_animar_flores", source)
+        repos = source.split("def _reposicionar_cena", 1)[1].split("def _reposicionar_textos", 1)[0]
+        self.assertIn("not isinstance(dados, dict)", repos)
         stem = (ROOT / "assets" / "identidade" / "componentes" / "haste_folhas.svg").read_text(encoding="utf-8")
         for attachment in ("M200 225", "M200 238", "M200 285"):
             self.assertIn(attachment, stem)
