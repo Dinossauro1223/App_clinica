@@ -449,6 +449,15 @@ def preparar_banco(db, redefinir=False):
                 _registrar_log_preparo("DDL %d concluído e conexão fechada" % indice)
         c = conectar(db)
         _registrar_log_preparo("conexão final aberta; sqlite=%s" % sqlite3.sqlite_version)
+        # O desktop mantém conexões de leitura enquanto o worker prepara o serviço.
+        # Em journal DELETE, leitores podem bloquear o COMMIT do bootstrap no Windows.
+        # WAL permite leitores concorrentes sem bloquear a publicação das alterações.
+        modo_journal = c.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+        if str(modo_journal).lower() != "wal":
+            raise RuntimeError(
+                "Não foi possível habilitar WAL no banco mobile (modo=%s)." % modo_journal
+            )
+        _registrar_log_preparo("journal_mode=%s" % modo_journal)
         _registrar_log_preparo("esquema criado/verificado")
         migrar(c)
         _registrar_log_preparo("migrações concluídas")
