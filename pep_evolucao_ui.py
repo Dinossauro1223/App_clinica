@@ -28,7 +28,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.ui, self.reg, self.form_registro = ui, registro, form_registro
         self.app = ui.app
         self.painel = self.app.abrir_painel_lateral(
-            "Evolução nutricional", lambda: None, _preservar_pai=True)
+            "Evolução nutricional", lambda: None, _preservar_pai=True, largura=620)
         super().__init__(self.painel, fg_color="transparent")
         self.pack(fill="both", expand=True)
         self.db = ui.db
