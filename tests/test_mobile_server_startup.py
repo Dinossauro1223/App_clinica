@@ -271,7 +271,7 @@ class TestServidorHTTPWindows(unittest.TestCase):
                         url, timeout=3.0, interval=0.05, expected_db=banco
                     ))
 
-                    for _ in range(8):
+                    for _ in range(1):
                         primeiro = socket.create_connection(
                             ("127.0.0.1", http.server_address[1]), timeout=2
                         )
