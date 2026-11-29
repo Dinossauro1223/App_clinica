@@ -11,6 +11,7 @@ import sys
 import time
 from pathlib import Path
 import socket
+import struct
 
 
 
@@ -68,6 +69,49 @@ def diagnosticar_pbkdf2_python() -> None:
             "o problema não é exclusivo do executável empacotado."
         ) from erro
     print(resultado.stdout.strip(), flush=True)
+
+
+
+def validar_accept_apos_resets(porta: int) -> None:
+    """Reproduz clientes que abortam enquanto aguardam na fila de AcceptEx."""
+    for _ in range(32):
+        primeiro = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        segundo = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        primeiro.settimeout(1.0)
+        segundo.settimeout(1.0)
+        try:
+            primeiro.connect(("127.0.0.1", porta))
+            segundo.connect(("127.0.0.1", porta))
+            # SO_LINGER {on=1, linger=0}: fecha com RST, não com FIN.
+            segundo.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH", 1, 0))
+        except OSError:
+            # Uma tentativa pode perder a corrida durante a sobrecarga; a
+            # validação decisiva é a requisição HTTP válida ao final.
+            pass
+        finally:
+            segundo.close()
+            primeiro.close()
+
+    with socket.create_connection(("127.0.0.1", porta), timeout=3.0) as conexao:
+        conexao.settimeout(3.0)
+        conexao.sendall(
+            b"GET /health HTTP/1.1\\r\\n"
+            b"Host: 127.0.0.1\\r\\n"
+            b"Connection: close\\r\\n\\r\\n"
+        )
+        partes = []
+        while True:
+            bloco = conexao.recv(4096)
+            if not bloco:
+                break
+            partes.append(bloco)
+    resposta = b"".join(partes)
+    if b"HTTP/1.1 200" not in resposta or b'"database":"ready"' not in resposta:
+        raise RuntimeError(
+            "O servidor deixou de aceitar conexões após clientes TCP abortados: %r"
+            % resposta[:500]
+        )
+    print("OK: AcceptEx continuou atendendo após 32 conexões TCP abortadas.", flush=True)
 
 
 def main() -> int:
@@ -143,6 +187,7 @@ def main() -> int:
                 except (UnicodeDecodeError, ValueError):
                     dados = {}
                 if dados.get("status") == "ok" and dados.get("database") == "ready":
+                    validar_accept_apos_resets(8765)
                     print("OK: NutriLab.exe permaneceu aberto e iniciou o servidor mobile saudável na porta 8765.")
                     return 0
             if codigo not in (0, 404, 503):
