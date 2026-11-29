@@ -266,7 +266,15 @@ def hora(v):
 
 
 def hash_senha(senha, salt):
-    return hashlib.pbkdf2_hmac("sha256", senha.encode(), bytes.fromhex(salt), 200_000).hex()
+    inicio = time.monotonic()
+    _registrar_log_preparo("hash PBKDF2 iniciado")
+    resultado = hashlib.pbkdf2_hmac(
+        "sha256", senha.encode(), bytes.fromhex(salt), 200_000
+    ).hex()
+    _registrar_log_preparo(
+        "hash PBKDF2 concluído em %.3fs" % (time.monotonic() - inicio)
+    )
+    return resultado
 
 
 def conectar(db):
