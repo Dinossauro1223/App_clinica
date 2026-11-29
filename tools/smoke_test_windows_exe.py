@@ -179,6 +179,32 @@ def main() -> int:
                     ))
                 except OSError:
                     trechos.append("--- %s ---\n(não foi possível ler o log)" % log.name)
+        comandos_diagnostico = [
+            ("netstat", ["netstat", "-ano", "-p", "tcp"]),
+            ("firewall", ["netsh", "advfirewall", "firewall", "show", "rule",
+                          "name=" + nome_regra_firewall, "verbose"]),
+            ("processos", ["tasklist", "/fi", "imagename eq NutriLab.exe"]),
+            ("portas PowerShell", [
+                "powershell", "-NoProfile", "-Command",
+                "Get-NetTCPConnection -LocalPort 8765 -ErrorAction SilentlyContinue | "
+                "Format-Table -AutoSize | Out-String"
+            ]),
+        ]
+        for nome, comando in comandos_diagnostico:
+            try:
+                resultado = subprocess.run(
+                    comando, capture_output=True, text=True, timeout=8, check=False,
+                )
+                saida = (resultado.stdout + resultado.stderr).strip()
+                if nome == "netstat":
+                    saida = "\n".join(
+                        linha for linha in saida.splitlines() if ":8765" in linha
+                    ) or "nenhuma entrada para 8765"
+                trechos.append("--- diagnóstico %s (rc=%s) ---\n%s" % (
+                    nome, resultado.returncode, saida[-2500:]
+                ))
+            except (OSError, subprocess.SubprocessError) as erro:
+                trechos.append("--- diagnóstico %s indisponível: %s ---" % (nome, erro))
         detalhe = "\n".join(trechos)
         raise RuntimeError(
             "NutriLab.exe abriu, mas o servidor mobile não respondeu em 30 segundos."
