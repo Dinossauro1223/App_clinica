@@ -1987,6 +1987,8 @@ class FormRegistro(_Janela):
         self._resultado_avaliacao = {}
         self._resultado_pediatria = {}
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
+        self._nrs_auto_respostas = {}
+        self._data_reav_auto = None
         self._autosave_timer = None
         self._autosave_ativo = False
         self._montar()
@@ -2163,7 +2165,6 @@ class FormRegistro(_Janela):
 
         q = self._secao("Dieta")
         l = self._linha(q)
-        self.e_reav = self._entrada(l, "Reavaliação prevista (DD/MM/AAAA)", 100)
         self.seg_via = self._seg(l, "Via", mdb.VIAS, cmd=self._via_mudou)
         l = self._linha(q)
         ctk.CTkLabel(l, text="Tipo de dieta").pack(side="left", padx=(0, 6))
@@ -2186,7 +2187,15 @@ class FormRegistro(_Janela):
         l = self._linha(q)
         self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS)
         l = self._linha(q)
-        self.e_meta_kcal = self._entrada(l, "Meta energética (kcal/dia)", 85)
+        ctk.CTkLabel(l, text="Meta energética:").pack(side="left", padx=(0, 5))
+        self.cb_meta_kcal_kg = self._reg(ctk.CTkComboBox(
+            l, values=["—", "25", "30", "35"], width=82, state="readonly",
+            command=lambda _v: self._atualizar_meta_energetica()
+        ))
+        self.cb_meta_kcal_kg.set("—")
+        self.cb_meta_kcal_kg.pack(side="left", padx=(0, 5))
+        ctk.CTkLabel(l, text="kcal/kg/dia").pack(side="left", padx=(0, 8))
+        self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 85)
         self.e_meta_ptn = self._entrada(l, "Meta proteica (g/dia)", 85)
         self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 85)
         ctk.CTkLabel(q, text="Meta definida pelo nutricionista conforme avaliação clínica; não há ajuste automático apenas pela presença de constipação ou diarreia.",
@@ -2273,10 +2282,23 @@ class FormRegistro(_Janela):
             command=lambda _v: self._recalcular_nrs()))
         self.cb_nrs_gravidade.set("—")
         self.cb_nrs_gravidade.pack(side="left")
+        self.lbl_nrs_estado_dica = ctk.CTkLabel(
+            q, text=nrs.ESTADO_DICA, text_color=tema.SUAVE, anchor="w",
+            justify="left", wraplength=740, font=ctk.CTkFont(size=11)
+        )
+        self.lbl_nrs_estado_dica.pack(anchor="w", padx=12, pady=(0, 8))
         self.lbl_nrs_classificacao = ctk.CTkLabel(
             q, text="Classificação NRS-2002: não preenchida", font=ctk.CTkFont(size=13, weight="bold"),
             text_color=VERDE_ESC, anchor="w")
-        self.lbl_nrs_classificacao.pack(anchor="w", padx=12, pady=(2, 10))
+        self.lbl_nrs_classificacao.pack(anchor="w", padx=12, pady=(2, 4))
+        l = self._linha(q)
+        self.e_reav = self._entrada(l, "Próxima reavaliação (DD/MM/AAAA)", 110)
+        self.lbl_reav_info = ctk.CTkLabel(
+            q, text="A data será sugerida após a conclusão da triagem NRS-2002.",
+            text_color=tema.SUAVE, wraplength=740, justify="left",
+            font=ctk.CTkFont(size=11)
+        )
+        self.lbl_reav_info.pack(anchor="w", padx=12, pady=(0, 8))
 
         # Escalas ilustradas para avaliação durante a visita; respostas ficam no registro do dia.
         q = self._secao("Escalas de apoio à visita — mostrar ao paciente")
@@ -2378,10 +2400,19 @@ class FormRegistro(_Janela):
         if len(hora_peso) >= 16 and ":" in hora_peso:
             _set_entry(self.e_hora_peso, hora_peso[11:16])
         _set_entry(self.e_reav, mdb.iso_para_br(r.get("data_reavaliacao")))
+        self._data_reav_auto = None
         if r.get("via"):
             self.seg_via.set(r["via"])
         self.e_tipo_dieta.set(r.get("tipo_dieta") or "")
         _set_entry(self.e_meta_kcal, _fmt(r.get("meta_kcal")).replace(",0", "") if r.get("meta_kcal") is not None else "")
+        peso_meta = nc.parse_num(self.e_peso.get())
+        meta_salva = nc.parse_num(r.get("meta_kcal"))
+        if peso_meta and meta_salva:
+            fator = meta_salva / peso_meta
+            opcao = min((25, 30, 35), key=lambda x: abs(x - fator))
+            if abs(opcao - fator) <= 0.6:
+                self.cb_meta_kcal_kg.set(str(opcao))
+        self._atualizar_meta_energetica()
         _set_entry(self.e_meta_ptn, _fmt(r.get("meta_proteina_g")).replace(",0", "") if r.get("meta_proteina_g") is not None else "")
         _set_entry(self.e_meta_fibras, _fmt(r.get("meta_fibras_g")).replace(",0", "") if r.get("meta_fibras_g") is not None else "")
         self._via_mudou(r.get("via") or "Oral", preservar=True)
@@ -2650,9 +2681,22 @@ class FormRegistro(_Janela):
             self, self.ui.tabela_oms, sexo, meses_decimais,
             nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get()), imc)
 
+    def _atualizar_meta_energetica(self):
+        fator_txt = self.cb_meta_kcal_kg.get() if hasattr(self, "cb_meta_kcal_kg") else "—"
+        peso = nc.parse_num(self.e_peso.get())
+        if fator_txt in ("25", "30", "35") and peso is not None and peso > 0:
+            total = peso * float(fator_txt)
+            _set_entry(self.e_meta_kcal, str(round(total)))
+        elif fator_txt == "—":
+            _set_entry(self.e_meta_kcal, "")
+
     def _recalcular(self):
         self._recalcular_oferta()
+        self._atualizar_meta_energetica()
         peso, alt = nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get())
+        medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
+        if peso is not None:
+            self.seg_peso.set("Estimado" if medidas_auxiliares else "Real")
         idade = nc.parse_num(self.e_idade.get())
         imc = nc.calcular_imc(peso, alt)
         self.lbl_imc.configure(text=nc.fmt_num(imc, 1) if imc is not None else "-")
@@ -2678,6 +2722,7 @@ class FormRegistro(_Janela):
         self._recalcular_avaliacao()
 
     def _recalcular_nrs(self):
+        self._preencher_nrs_automaticamente()
         respostas = {codigo: (None if cb.get() == "—" else cb.get() == "Sim")
                      for codigo, cb in self.nrs_respostas.items()}
         estado_txt, gravidade_txt = self.cb_nrs_estado.get(), self.cb_nrs_gravidade.get()
@@ -2694,6 +2739,74 @@ class FormRegistro(_Janela):
         }
         self.lbl_nrs_classificacao.configure(
             text=f"Classificação NRS-2002: {resultado.get('rotulo') or 'Não preenchida'}")
+        self._atualizar_data_reavaliacao(resultado)
+
+    def _preencher_nrs_automaticamente(self):
+        """Sugere IMC e perda ponderal quando há dados confiáveis; mantém edição manual."""
+        imc = nc.calcular_imc(nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get()))
+        sugestoes = {}
+        if imc is not None:
+            sugestoes["imc"] = imc < 20.5
+        peso_atual = nc.parse_num(self.e_peso.get())
+        if peso_atual is not None and peso_atual > 0:
+            try:
+                historico = mdb.historico_paciente(
+                    self.ui.db, self._id_paciente or None,
+                    None if self._id_paciente else self.e_nome.get().strip()
+                )
+                anteriores = []
+                data_atual = date.fromisoformat(self.data_iso)
+                for registro in historico:
+                    try:
+                        data_reg = date.fromisoformat(str(registro.get("data", ""))[:10])
+                        peso = nc.parse_num(registro.get("peso_kg"))
+                    except (TypeError, ValueError):
+                        continue
+                    dias = (data_atual - data_reg).days
+                    if 1 <= dias <= 90 and peso is not None and peso > 0:
+                        anteriores.append((data_reg, peso))
+                if anteriores:
+                    peso_anterior = max(anteriores, key=lambda item: item[0])[1]
+                    sugestoes["perda"] = peso_atual < peso_anterior - 0.05
+            except (sqlite3.Error, TypeError, ValueError):
+                pass
+        for codigo, sugestao in sugestoes.items():
+            campo = self.nrs_respostas.get(codigo)
+            if campo is None:
+                continue
+            valor_anterior = self._nrs_auto_respostas.get(codigo)
+            atual = campo.get()
+            if atual in ("—", valor_anterior):
+                campo.set("Sim" if sugestao else "Não")
+                self._nrs_auto_respostas[codigo] = campo.get()
+
+    def _atualizar_data_reavaliacao(self, resultado):
+        if not hasattr(self, "e_reav"):
+            return
+        atual = self.e_reav.get().strip()
+        if self._data_reav_auto is not None and atual != self._data_reav_auto:
+            return  # o profissional alterou manualmente a data
+        if not resultado.get("completo") or not resultado.get("grau"):
+            if self._data_reav_auto and atual == self._data_reav_auto:
+                _set_entry(self.e_reav, "")
+            self._data_reav_auto = None
+            self.lbl_reav_info.configure(
+                text="A data será sugerida após a conclusão da triagem NRS-2002."
+            )
+            return
+        try:
+            intervalos = nrs.ler_intervalos(self.ui.db)
+        except Exception:
+            intervalos = dict(nrs.DIAS_PADRAO)
+        base = date.fromisoformat(self.data_iso)
+        alvo = nrs.proxima_reavaliacao(base, resultado["grau"], intervalos)
+        texto = alvo.strftime("%d/%m/%Y")
+        _set_entry(self.e_reav, texto)
+        self._data_reav_auto = texto
+        dias = nrs.dias_para(resultado["grau"], intervalos)
+        self.lbl_reav_info.configure(
+            text=f"Sugestão automática: {dias} dias após a avaliação ({texto}). Você pode ajustar manualmente."
+        )
 
     def _recalcular_avaliacao(self):
         dados = {
