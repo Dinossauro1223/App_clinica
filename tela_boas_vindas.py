@@ -16,8 +16,8 @@ import tema
 
 
 FUNDO = tema.FUNDO
-LARGURA_BASE = 1533
-ALTURA_BASE = 1026
+LARGURA_BASE = 1600
+ALTURA_BASE = 900
 
 
 class TelaBoasVindas:
@@ -82,7 +82,7 @@ class TelaBoasVindas:
                     pivo = (margem + (px_svg-bx)*2, margem + (py_svg-by)*2)
                     self.folhas.append({
                         "imagem": imagem, "base": base, "pivo": pivo,
-                        "base_x": 815 + px_svg * .95, "base_y": 120 + py_svg * .95,
+                        "base_x": 870 + px_svg * .86, "base_y": 88 + py_svg * .86,
                         "fase": len(self.folhas) * 1.25 + random.random(),
                         "velocidade": random.uniform(.018, .032),
                         "amplitude": random.uniform(2.2, 4.2),
@@ -125,47 +125,75 @@ class TelaBoasVindas:
         self.itens_folhas = []
         self.particulas = []
 
-        # Camadas de fundo: decoração, arco e haste; cada folha é uma imagem RGBA.
-        self._imagem("decoracao_inferior", 0, 0, 1533, 1026)
-        self._imagem("arco", 815, 120, 570, 570)
-        self._imagem("haste_folhas", 815, 120, 399, 380)
+        # Fundo claro e formas orgânicas discretas; a ilustração deixa de competir com a marca.
+        self.canvas.create_rectangle(
+            0, 0, self.canvas.winfo_width(), self.canvas.winfo_height(),
+            fill=tema.cor_atual(FUNDO), outline=""
+        )
+        self.canvas.create_oval(
+            self._px(1010), self._py(500), self._px(1710), self._py(1050),
+            fill="#EAF5EE", outline=""
+        )
+        self.canvas.create_oval(
+            self._px(-210), self._py(700), self._px(230), self._py(1120),
+            fill="#EEF7F1", outline=""
+        )
 
-        # Folhas maiores oscilam em torno do ponto de ligação; não atravessam a cena.
+        # A composição científica fica agrupada à direita, em escala secundária à marca.
+        self._imagem("arco", 850, 88, 505, 505)
+        self._imagem("haste_folhas", 870, 90, 355, 340)
+
+        # Folhas maiores oscilam em torno do ponto de ligação.
         for folha in self.folhas:
             foto, x, y = self._folha_frame(folha, 0)
             folha["foto"] = foto
             folha["item"] = self.canvas.create_image(x, y, image=foto, anchor="nw", tags=("folha-animada",))
             self.itens_folhas.append(folha["item"])
 
-        # Primeiro plano: maçã, wordmark, assinatura e marcas institucionais.
-        self._imagem("maca", 929, 386, 378, 324)
-        self._imagem("dna", 1238, 130, 132, 253)
-        self._imagem("frasco", 1320, 410, 175, 245)
-        self._imagem("boas_vindas", 108, 250, 520, 100)
-        self._imagem("wordmark", 100, 345, 759, 159)
-        self._imagem("assinatura", 110, 458, 990, 135)
-        self._imagem("facisa_ufrn", 108, 655, 403, 81)
-        self._imagem("topo_temas", 1090, 20, 440, 80)
+        self._imagem("maca", 1000, 332, 312, 270)
+        self._imagem("dna", 1270, 112, 112, 218)
+        self._imagem("frasco", 1370, 388, 140, 196)
+
+        # Marca em uma coluna própria: nome, descrição e assinatura institucional.
+        self._imagem("boas_vindas", 100, 214, 470, 88)
+        self._imagem("wordmark", 96, 307, 700, 147)
+        self._imagem("assinatura", 100, 439, 720, 100)
+        self.canvas.create_line(
+            self._px(101), self._py(558), self._px(190), self._py(558),
+            fill=tema.cor_atual(tema.VERDE), width=max(2, int(4*self._escala)),
+            capstyle=tk.ROUND
+        )
+        self._imagem("facisa_ufrn", 100, 582, 330, 66)
+        self._imagem("topo_temas", 1120, 18, 400, 72)
 
         if self._opcoes_visiveis:
             self.canvas.create_text(
-                self._px(766), self._py(760), text="Escolha por onde deseja começar",
+                self._px(800), self._py(672), text="Escolha por onde deseja começar",
                 fill=tema.cor_atual(tema.VERDE_ESC),
-                font=("Segoe UI", max(14, int(23 * self._escala)), "bold"),
+                font=("Segoe UI", max(15, int(23 * self._escala)), "bold"),
                 anchor="center"
             )
             self._desenhar_opcoes()
         else:
             self._item_instrucao = self.canvas.create_text(
-                self._px(766), self._py(974), text="Clique em qualquer lugar para continuar",
-                fill=tema.cor_atual(tema.VERDE), font=("Segoe UI", max(10, int(15 * self._escala)), "bold"),
+                self._px(800), self._py(825), text="Clique em qualquer lugar para continuar",
+                fill=tema.cor_atual(tema.VERDE), font=("Segoe UI", max(10, int(14 * self._escala)), "bold"),
                 anchor="center"
             )
+
         self.canvas.create_text(
-            self._px(500), self._py(1005),
-            text="© 2026 Neis Bila de Alencar. Todos os direitos reservados.",
-            fill=tema.cor_atual(tema.SUAVE), font=("Segoe UI", max(8, int(10 * self._escala))),
-            anchor="center"
+            self._px(98), self._py(872),
+            text="Esc  ·  Sair",
+            fill=tema.cor_atual(tema.SUAVE),
+            font=("Segoe UI", max(9, int(10 * self._escala))),
+            anchor="sw"
+        )
+        self.canvas.create_text(
+            self._px(1515), self._py(872),
+            text="© 2026 Thiago da Silva Santos e Neis Bila de Alencar. Todos os direitos reservados.",
+            fill=tema.cor_atual(tema.SUAVE),
+            font=("Segoe UI", max(8, int(10 * self._escala))),
+            anchor="se"
         )
 
     def _clicar(self, event=None):
@@ -182,27 +210,37 @@ class TelaBoasVindas:
 
     def _desenhar_opcoes(self):
         opcoes = (
-            ("clinica", "Gestão Clínica", "Pacientes, consultas, exames\ne avaliações"),
-            ("nutricao", "Nutrição", "Mapa nutricional, gráficos\ne suplementos"),
-            ("alimentar", "Gestão Alimentar", "Almoxarifado, copa e fichas\nde consumo"),
+            ("clinica", "Gestão Clínica", "Pacientes  ·  Consultas  ·  Exames", "Avaliações e prontuários"),
+            ("nutricao", "Nutrição", "Mapa nutricional  ·  Gráficos", "Suplementos e acompanhamento"),
+            ("alimentar", "Gestão Alimentar", "Almoxarifado  ·  Copa  ·  Fichas", "Consumo e produção"),
         )
-        centros = (410, 766, 1122)
-        for (chave, titulo, descricao), centro in zip(opcoes, centros):
+        centros = (390, 800, 1210)
+        for (chave, titulo, linha1, linha2), centro in zip(opcoes, centros):
             tag = "opcao-" + chave
-            self.canvas.create_text(
-                self._px(centro), self._py(804), text=titulo,
+            titulo_id = self.canvas.create_text(
+                self._px(centro), self._py(724), text=titulo,
                 fill=tema.cor_atual(tema.VERDE),
-                font=("Segoe UI", max(13, int(18 * self._escala)), "bold"),
+                font=("Segoe UI", max(14, int(19 * self._escala)), "bold"),
                 anchor="center", tags=(tag,)
             )
             self.canvas.create_text(
-                self._px(centro), self._py(846), text=descricao,
+                self._px(centro), self._py(762), text=linha1,
                 fill=tema.cor_atual(tema.SUAVE),
                 font=("Segoe UI", max(10, int(12 * self._escala))),
                 anchor="center", justify="center", tags=(tag,)
             )
             self.canvas.create_text(
-                self._px(centro), self._py(892), text="ENTRAR  ›",
+                self._px(centro), self._py(786), text=linha2,
+                fill=tema.cor_atual(tema.SUAVE),
+                font=("Segoe UI", max(10, int(11 * self._escala))),
+                anchor="center", justify="center", tags=(tag,)
+            )
+            linha_id = self.canvas.create_line(
+                self._px(centro-78), self._py(818), self._px(centro+78), self._py(818),
+                fill="#C9DED0", width=max(1, int(2*self._escala)), tags=(tag,)
+            )
+            acao_id = self.canvas.create_text(
+                self._px(centro), self._py(844), text="Acessar área  →",
                 fill=tema.cor_atual(tema.VERDE_HOVER),
                 font=("Segoe UI", max(10, int(12 * self._escala)), "bold"),
                 anchor="center", tags=(tag,)
@@ -211,8 +249,24 @@ class TelaBoasVindas:
                 tag, "<Button-1>",
                 lambda event, destino=chave: self._comando(destino)()
             )
-            self.canvas.tag_bind(tag, "<Enter>", lambda event: self.canvas.configure(cursor="hand2"))
-            self.canvas.tag_bind(tag, "<Leave>", lambda event: self.canvas.configure(cursor=""))
+            self.canvas.tag_bind(
+                tag, "<Enter>",
+                lambda event, t=tag, tid=titulo_id, lid=linha_id, aid=acao_id:
+                    self._realcar_opcao(t, tid, lid, aid, True)
+            )
+            self.canvas.tag_bind(
+                tag, "<Leave>",
+                lambda event, t=tag, tid=titulo_id, lid=linha_id, aid=acao_id:
+                    self._realcar_opcao(t, tid, lid, aid, False)
+            )
+
+    def _realcar_opcao(self, tag, titulo_id, linha_id, acao_id, ativo):
+        cor_titulo = tema.cor_atual(tema.VERDE_HOVER if ativo else tema.VERDE)
+        cor_linha = tema.cor_atual(tema.VERDE if ativo else ("#C9DED0", "#446454"))
+        self.canvas.itemconfigure(titulo_id, fill=cor_titulo)
+        self.canvas.itemconfigure(linha_id, fill=cor_linha)
+        self.canvas.itemconfigure(acao_id, fill=cor_titulo)
+        self.canvas.configure(cursor="hand2" if ativo else "")
 
     def _comando(self, destino):
         def executar():
