@@ -39,6 +39,7 @@ class TelaBoasVindas:
         self._opcoes_visiveis = False
         self._ativo = True
         self._timer = None
+        self._timer_opcoes = None
         self._escala = 1.0
         self._offset_x = 0
         self._offset_y = 0
@@ -46,6 +47,8 @@ class TelaBoasVindas:
         self.canvas.bind("<Configure>", self._redimensionar)
         self.canvas.bind("<Button-1>", self._clicar)
         self._timer = self.frame.after(90, self._animar)
+        # As opções aparecem automaticamente, mas o primeiro clique não precisa esperar.
+        self._timer_opcoes = self.frame.after(3000, self.mostrar_opcoes)
 
     @staticmethod
     def _base_path():
@@ -203,6 +206,12 @@ class TelaBoasVindas:
     def mostrar_opcoes(self):
         if not self._ativo or self._opcoes_visiveis:
             return
+        if self._timer_opcoes is not None:
+            try:
+                self.frame.after_cancel(self._timer_opcoes)
+            except Exception:
+                pass
+            self._timer_opcoes = None
         self._opcoes_visiveis = True
         # Redesenha apenas a composição vetorial; as opções são texto nativo do Canvas,
         # sem cartões/janelas que escondam as camadas da cena.
@@ -342,9 +351,11 @@ class TelaBoasVindas:
 
     def parar(self):
         self._ativo = False
-        if self._timer is not None:
-            try:
-                self.frame.after_cancel(self._timer)
-            except Exception:
-                pass
-            self._timer = None
+        for nome in ("_timer", "_timer_opcoes"):
+            timer = getattr(self, nome, None)
+            if timer is not None:
+                try:
+                    self.frame.after_cancel(timer)
+                except Exception:
+                    pass
+                setattr(self, nome, None)
