@@ -383,16 +383,26 @@ class AppClinica(ctk.CTk):
             pass
 
     def _iniciar_servidor_mobile(self):
-        """Agenda a inicialização do Mobile em worker, sem bloquear a interface Tk."""
+        """Agenda o servidor após o primeiro ciclo da interface Tk."""
         self._mobile_status = "iniciando"
         self._mobile_poll_id = self.after(100, self._processar_resultado_servidor_mobile)
-        worker = threading.Thread(
-            target=self._iniciar_servidor_mobile_worker,
-            name="NutriLabMobileStartup",
-            daemon=True,
-        )
-        self._thread_inicializacao_mobile = worker
-        worker.start()
+
+        def iniciar_worker():
+            # O AppClinica chama este método durante __init__. Iniciar o worker
+            # imediatamente concorre com a montagem inicial da interface e pode
+            # deixar o listener sem GIL no executável Windows. O after executa
+            # somente depois que o mainloop começou a processar eventos.
+            if getattr(self, "_mobile_encerrando", False):
+                return
+            worker = threading.Thread(
+                target=self._iniciar_servidor_mobile_worker,
+                name="NutriLabMobileStartup",
+                daemon=True,
+            )
+            self._thread_inicializacao_mobile = worker
+            worker.start()
+
+        self._mobile_start_id = self.after(500, iniciar_worker)
 
     def _iniciar_servidor_mobile_worker(self, tentativa=1):
         """Prepara banco/API fora da thread gráfica e publica somente o resultado.
