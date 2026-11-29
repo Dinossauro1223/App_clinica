@@ -2088,31 +2088,24 @@ class ServidorHTTP(ThreadingHTTPServer):
         return request, client_address
 
     def serve_forever(self, poll_interval=0.5):
-        """Aceita conexões com select + socket não bloqueante, inclusive no Windows.
+        """Aceita conexões por polling não bloqueante, sem select/selector do Windows.
 
-        Não usa socket.accept() bloqueante nem o SelectSelector do
-        socketserver: em algumas execuções empacotadas no Windows, ambos
-        deixaram de voltar ao loop depois da primeira conexão.
+        O smoke test do executável mostrou que select() não voltou a sinalizar
+        a fila de escuta após a primeira conexão, embora o TCP permanecesse
+        em LISTENING. O accept() não bloqueante é consultado em intervalos
+        curtos: não prende a thread e não depende de eventos do selector.
         """
-        intervalo = max(0.05, min(float(poll_interval), 0.5))
+        intervalo = max(0.02, min(float(poll_interval), 0.25))
         self._BaseServer__is_shut_down.clear()
         self._BaseServer__shutdown_request = False
         self.socket.setblocking(False)
         try:
             while not self._BaseServer__shutdown_request:
                 try:
-                    legiveis, _, _ = select.select([self.socket], [], [], intervalo)
-                except (OSError, ValueError):
-                    if self._BaseServer__shutdown_request:
-                        break
-                    raise
-                if not legiveis:
-                    self.service_actions()
-                    continue
-                try:
                     request, client_address = self.get_request()
                 except (BlockingIOError, socket.timeout):
-                    # A prontidão pode desaparecer entre select() e accept().
+                    self.service_actions()
+                    time.sleep(intervalo)
                     continue
                 except OSError:
                     if self._BaseServer__shutdown_request:
@@ -2135,7 +2128,7 @@ class ServidorHTTP(ThreadingHTTPServer):
             self._BaseServer__is_shut_down.set()
 
     def shutdown(self):
-        """Solicita parada; select retorna no máximo após o intervalo de polling."""
+        """Solicita parada; o polling não bloqueante observa a flag em até 250 ms."""
         self._BaseServer__shutdown_request = True
         self._BaseServer__is_shut_down.wait()
 
