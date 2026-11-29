@@ -136,6 +136,122 @@ root.destroy()
         )
         self.assertEqual(resultado.returncode, 0, resultado.stdout + resultado.stderr)
 
+    def test_painel_real_e_compartilhado_entre_todas_as_frentes(self):
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        codigo = r"""
+import os, sqlite3, tempfile
+import tkinter as tk
+from tkinter import ttk
+import customtkinter as ctk
+from types import SimpleNamespace
+import main
+from mapa_ui import _Janela
+from gestao_alimentar_ui import _PainelJanela
+from ambulatorial_ui import DialogoAssociacoesExames
+
+class AppPainelTeste(ctk.CTk):
+    _descartar_paineis_edicao = main.AppClinica._descartar_paineis_edicao
+    _garantir_painel_edicao_visivel = main.AppClinica._garantir_painel_edicao_visivel
+    _ajustar_sash_painel_edicao = main.AppClinica._ajustar_sash_painel_edicao
+    abrir_painel_lateral = main.AppClinica.abrir_painel_lateral
+    abrir_painel_modal = main.AppClinica.abrir_painel_modal
+    fechar_painel_lateral = main.AppClinica.fechar_painel_lateral
+
+    def __init__(self):
+        super().__init__()
+        self.geometry("1280x800")
+        self.area_principal_host = ctk.CTkFrame(self)
+        self.area_principal_host.pack(fill="both", expand=True)
+        self._layout_principal = ttk.Panedwindow(self.area_principal_host, orient=tk.HORIZONTAL)
+        self._layout_principal.pack(fill="both", expand=True)
+        self._pagina_host = ctk.CTkFrame(self._layout_principal)
+        self._pagina_host.pack_propagate(False)
+        self._painel_edicao_host = ctk.CTkFrame(self._layout_principal, width=520)
+        self._painel_edicao_host.pack_propagate(False)
+        self._layout_principal.add(self._pagina_host, weight=1)
+        self._painel_edicao_frame = None
+        self._painel_edicao_shell = None
+        self._painel_edicao_pilha = []
+        self._largura_painel_edicao = 520
+        self._pagina_base = ctk.CTkFrame(self._pagina_host)
+        self._pagina_base.pack(fill="both", expand=True)
+        self.area_principal = self._pagina_base
+
+    def _mostrar_falha_tela(self, titulo, erro):
+        raise AssertionError(f"{titulo}: {erro}")
+
+app = AppPainelTeste()
+app.update()
+# A ficha clínica (leito) precisa aparecer no painel direito.
+leito = app.abrir_painel_lateral(
+    "Registro do leito",
+    lambda: ctk.CTkLabel(app.area_principal, text="Formulário do leito").pack(fill="x"),
+    largura=520,
+)
+app.update()
+assert str(app._painel_edicao_host) in app._layout_principal.panes()
+assert app._layout_principal.panes()[-1] == str(app._painel_edicao_host)
+assert app._painel_edicao_host.winfo_width() >= 320
+assert leito.winfo_ismapped()
+assert leito.winfo_children(), "o conteúdo do formulário do leito não foi montado"
+
+# A ficha da gestão alimentar abre no mesmo host e uma edição modal restaura o painel anterior.
+modal = app.abrir_painel_modal(
+    "Editor da cozinha",
+    lambda: ctk.CTkLabel(app.area_principal, text="Formulário da cozinha").pack(fill="x"),
+    largura=760,
+)
+app.update()
+assert modal.winfo_ismapped() and modal.winfo_children()
+assert len(app._painel_edicao_pilha) == 1
+app.fechar_painel_lateral(modal)
+app.update()
+assert app._painel_edicao_frame is leito
+assert leito.winfo_ismapped()
+
+# Adaptadores reais de Mapa e Gestão Alimentar devem usar o mesmo host.
+app.fechar_painel_lateral(leito)
+form_mapa = _Janela(SimpleNamespace(app=app), "Registro do mapa", "860x780")
+app.update()
+assert form_mapa.winfo_ismapped()
+form_mapa.destroy()
+app.update()
+form_cozinha = _PainelJanela(app, "Nova ficha técnica", largura=760)
+app.update()
+assert form_cozinha.winfo_ismapped()
+form_cozinha.destroy()
+app.update()
+
+# O módulo ambulatorial também usa o painel compartilhado, sem criar outro Toplevel.
+fd, db = tempfile.mkstemp(suffix=".db")
+os.close(fd)
+try:
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE Exames_Catalogo (id_exame TEXT, nome_amigavel TEXT)")
+    conn.commit()
+    conn.close()
+    associacoes = DialogoAssociacoesExames(app, db)
+    app.update()
+    assert associacoes.winfo_ismapped()
+    associacoes.destroy()
+    app.update()
+finally:
+    os.remove(db)
+
+app.destroy()
+"""
+        raiz = Path(__file__).resolve().parents[1]
+        resultado = subprocess.run(
+            [sys.executable, "-c", codigo], cwd=raiz,
+            env={**os.environ, "PYTHONPATH": str(raiz)},
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(resultado.returncode, 0, resultado.stdout + resultado.stderr)
+
     def test_fontes_de_interface_nao_criam_janelas_secundarias(self):
         from pathlib import Path
         raiz = Path(__file__).resolve().parents[1]
