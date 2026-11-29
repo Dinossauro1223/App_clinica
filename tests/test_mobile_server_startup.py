@@ -247,6 +247,27 @@ class TestBootstrapBancoMobile(unittest.TestCase):
                 self.assertEqual(
                     conexao.execute("PRAGMA integrity_check").fetchone()[0], "ok"
                 )
+                self.assertEqual(
+                    conexao.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal"
+                )
+
+    def test_commit_nao_fica_bloqueado_por_leitor_concorrente(self):
+        with tempfile.TemporaryDirectory(prefix="nutrilab-wal-reader-") as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            servidor.preparar_banco(banco)
+            with closing(servidor.conectar(banco)) as leitor:
+                leitor.execute("SELECT * FROM setores").fetchall()
+                with closing(servidor.conectar(banco)) as escritor:
+                    escritor.execute(
+                        "INSERT INTO setores(nome) VALUES(?)", ("Gravação concorrente",)
+                    )
+                    escritor.commit()
+                # O leitor permanece aberto durante o commit; WAL deve permitir isso.
+                self.assertIsNotNone(leitor.execute("SELECT 1").fetchone())
+            with closing(servidor.conectar(banco)) as verificacao:
+                self.assertIsNotNone(verificacao.execute(
+                    "SELECT id FROM setores WHERE nome=?", ("Gravação concorrente",)
+                ).fetchone())
 
 
 if __name__ == "__main__":
