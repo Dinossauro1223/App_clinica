@@ -80,7 +80,10 @@ def main() -> int:
                     codigo, corpo = resposta.status, resposta.read()
             except HTTPError as erro:
                 codigo, corpo = erro.code, erro.read()
-            except URLError:
+            except (URLError, TimeoutError, OSError):
+                # O servidor pode aceitar o socket antes de terminar o bootstrap do banco.
+                # Timeout de leitura também é transitório: continue sondando até o limite
+                # global de 30 s para então anexar os logs reais de inicialização.
                 time.sleep(.5)
                 continue
 
