@@ -2246,21 +2246,49 @@ def main(argv=None):
     print("  Celulares (mesma rede/Wi-Fi):    http://%s:%d" % (ip_lan(), a.porta))
     if a.parent_pid:
         def monitorar_processo_pai():
-            while True:
-                try:
-                    os.kill(a.parent_pid, 0)
-                except PermissionError:
-                    pass
-                except OSError:
-                    _registrar_log_preparo(
-                        "processo pai encerrou; desligando servidor mobile"
-                    )
+            pai_encerrado = False
+            if os.name == "nt":
+                import ctypes
+
+                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                kernel32.OpenProcess.argtypes = [
+                    ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32
+                ]
+                kernel32.OpenProcess.restype = ctypes.c_void_p
+                kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+                kernel32.WaitForSingleObject.restype = ctypes.c_uint32
+                kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+                handle = kernel32.OpenProcess(0x00100000, False, a.parent_pid)
+                if handle:
                     try:
-                        srv.shutdown()
-                    except Exception:
+                        while True:
+                            estado = kernel32.WaitForSingleObject(handle, 1000)
+                            if estado == 0:
+                                pai_encerrado = True
+                                break
+                            if estado != 0x102:
+                                break
+                    finally:
+                        kernel32.CloseHandle(handle)
+            else:
+                while True:
+                    try:
+                        os.kill(a.parent_pid, 0)
+                    except PermissionError:
                         pass
-                    return
-                time.sleep(1.0)
+                    except OSError:
+                        pai_encerrado = True
+                        break
+                    time.sleep(1.0)
+
+            if pai_encerrado:
+                _registrar_log_preparo(
+                    "processo pai encerrou; desligando servidor mobile"
+                )
+                try:
+                    srv.shutdown()
+                except Exception:
+                    pass
 
         threading.Thread(
             target=monitorar_processo_pai,
