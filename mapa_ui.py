@@ -2122,15 +2122,11 @@ class FormRegistro(_Janela):
         q = self._secao(f"Identificação  -  Leito {self.leito['codigo']}")
         l = self._linha(q)
         ctk.CTkLabel(l, text="Paciente").pack(side="left", padx=(0, 4))
-        self.e_nome = self._reg(ctk.CTkEntry(l, width=360, font=ctk.CTkFont(size=13, weight="bold")))
-        self.e_nome.pack(side="left", padx=(0, 8))
-        self.b_confirmar_nome = self._reg(_btn(l, "Confirmar nome", self._confirmar_nome, 125, VERDE, VERDE_HOVER, 28))
-        self.b_confirmar_nome.pack(side="left", padx=(0, 6))
-        self.b_buscar = self._reg(_btn(l, "Buscar cadastrado", self._buscar_paciente, 140, CINZA_BTN, CINZA_HOVER, 28))
+        self.e_nome = self._reg(ctk.CTkEntry(l, width=420, font=ctk.CTkFont(size=13, weight="bold"),
+                                             placeholder_text="Nome completo do paciente"))
+        self.e_nome.pack(side="left", padx=(0, 8), fill="x", expand=True)
+        self.b_buscar = self._reg(_btn(l, "Buscar cadastrado", self._buscar_paciente, 150, CINZA_BTN, CINZA_HOVER, 28))
         self.b_buscar.pack(side="left")
-        self.lbl_nome_status = ctk.CTkLabel(q, text="Informe o nome e confirme para registrar a identificação; os demais campos ficam abaixo.",
-                                            text_color=tema.SUAVE, wraplength=700, justify="left")
-        self.lbl_nome_status.pack(anchor="w", padx=12, pady=(0, 5))
         l = self._linha(q)
         self.seg_acomp = self._seg(l, "Acompanhante?", ["Sim", "Não"])
         self.e_idade = self._entrada(l, "Idade (anos)", 60)
@@ -3077,20 +3073,6 @@ class FormRegistro(_Janela):
         self.lbl_oferta.configure(text="Aporte calculado: " + " · ".join(partes))
 
     # ----------------------------------------------------------------- paciente
-    def _confirmar_nome(self):
-        """Confirma a identificação e mantém o formulário aberto para completar a avaliação."""
-        nome = self.e_nome.get().strip()
-        if not nome:
-            messagebox.showwarning("Identificação", "Informe o nome do paciente.", parent=self)
-            self.e_nome.focus_set()
-            return
-        if not self._salvar(manter_aberto=True):
-            return
-        self._nome_original = nome
-        self.lbl_nome_status.configure(
-            text=f"Nome confirmado: {nome}. Continue preenchendo os campos abaixo.",
-            text_color=tema.VERDE)
-
     def _buscar_paciente(self):
         DialogBuscarPaciente(self.ui, self._paciente_escolhido)
 
