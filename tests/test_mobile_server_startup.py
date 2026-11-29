@@ -249,6 +249,16 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
 
 
 class TestServidorHTTPWindows(unittest.TestCase):
+    def test_worker_mobile_e_agendado_depois_do_inicio_do_mainloop(self):
+        caminho_main = Path(__file__).resolve().parents[1] / "main.py"
+        conteudo = caminho_main.read_text(encoding="utf-8")
+        inicio = conteudo.index("def _iniciar_servidor_mobile(self):")
+        fim = conteudo.index("def _iniciar_servidor_mobile_worker", inicio)
+        bloco = conteudo[inicio:fim]
+        self.assertIn("self.after(500, iniciar_worker)", bloco)
+        self.assertIn("worker.start()", bloco)
+        self.assertLess(bloco.index("self.after(500, iniciar_worker)"), bloco.index("worker.start()"))
+
     def test_credenciais_mobile_nao_usam_dialogo_modal(self):
         caminho_main = Path(__file__).resolve().parents[1] / "main.py"
         conteudo = caminho_main.read_text(encoding="utf-8")
