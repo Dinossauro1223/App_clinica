@@ -675,6 +675,23 @@ class AppClinica(ctk.CTk):
             )
 
     @staticmethod
+    def _parar_processo_servidor_mobile(processo):
+        """Encerra o processo servidor e aguarda a liberação do socket/banco."""
+        if processo is None or processo.poll() is not None:
+            return
+        try:
+            processo.terminate()
+            processo.wait(timeout=3.0)
+        except subprocess.TimeoutExpired:
+            try:
+                processo.kill()
+                processo.wait(timeout=2.0)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        except OSError:
+            pass
+
+    @staticmethod
     def _parar_servidor_mobile_worker(servidor, thread):
         """Para um servidor ainda sob responsabilidade do worker."""
         try:
@@ -714,12 +731,18 @@ class AppClinica(ctk.CTk):
         if lock is None:
             servidor = getattr(self, "_servidor_mobile", None)
             thread = getattr(self, "_thread_servidor_mobile", None)
+            processo = getattr(self, "_processo_servidor_mobile", None)
         else:
             with lock:
                 servidor = getattr(self, "_servidor_mobile", None)
                 thread = getattr(self, "_thread_servidor_mobile", None)
+                processo = getattr(self, "_processo_servidor_mobile", None)
                 self._servidor_mobile = None
                 self._thread_servidor_mobile = None
+                self._processo_servidor_mobile = None
+
+        if processo is not None:
+            self._parar_processo_servidor_mobile(processo)
 
         if servidor is not None:
             try:
