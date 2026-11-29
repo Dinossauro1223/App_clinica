@@ -1,6 +1,15 @@
 # Copyright (c) 2026 Neis Bila de Alencar. Todos os direitos reservados.
+import sys
+
+# O executável pode iniciar somente o servidor mobile em processo separado.
+# Este desvio precisa ocorrer antes de importar/instanciar qualquer interface Tk.
+if len(sys.argv) > 1 and sys.argv[1] == "--nutrilab-mobile-server":
+    from mobile.servidor import main as _main_servidor_mobile
+    _main_servidor_mobile(sys.argv[2:])
+    raise SystemExit(0)
+
 import customtkinter as ctk
-import importlib.util
+from importlib import import_module
 import types
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -12,13 +21,14 @@ import queue
 import socket
 import json
 import shutil
-import sys
+import subprocess
 import platform
 import re
 import mobile_server_health
 import urllib.request
 import traceback
 from datetime import datetime
+import faulthandler
 from fpdf import FPDF
 from PIL import Image
 import mapa_db
@@ -141,6 +151,7 @@ class AppClinica(ctk.CTk):
         atalhos_edicao.instalar(self)
 
         self._modo_testes = os.environ.get("NUTRILAB_MODO_TESTE") == "1"
+        self._registrar_progresso_servidor_mobile("construtor iniciado; modo_teste=%s" % self._modo_testes)
         self.title("NutriLab — AMBIENTE DE TESTES" if self._modo_testes else "Sistema de Gestão Clínica")
         self.geometry("950x750")
         try:
@@ -154,7 +165,18 @@ class AppClinica(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
 
         self.configurar_banco_dados()
-        # Bases de teste usam banco próprio e não devem iniciar servidor nem sincronizar com a clínica.
+        self._registrar_progresso_servidor_mobile("banco desktop configurado")
+        # Preparar todo o estado compartilhado antes de iniciar a thread do servidor.
+        self._servidor_mobile = None
+        self._thread_servidor_mobile = None
+        self._processo_servidor_mobile = None
+        self._thread_inicializacao_mobile = None
+        self._mobile_lock = threading.Lock()
+        self._mobile_resultados = queue.Queue()
+        self._mobile_encerrando = threading.Event()
+        self._mobile_status = "iniciando"
+        self._mobile_poll_id = None
+        # Iniciar cedo para que a API fique disponível enquanto a interface é construída.
         if not self._modo_testes:
             self._iniciar_servidor_mobile()
 
@@ -233,14 +255,6 @@ class AppClinica(ctk.CTk):
             font=tema.fonte(11, "bold"), text_color=tema.SUAVE, anchor="w"
         )
         self._lbl_status_conexao.pack(fill="both", expand=True, padx=12)
-        self._servidor_mobile = None
-        self._thread_servidor_mobile = None
-        self._thread_inicializacao_mobile = None
-        self._mobile_lock = threading.Lock()
-        self._mobile_resultados = queue.Queue()
-        self._mobile_encerrando = threading.Event()
-        self._mobile_status = "iniciando"
-        self._mobile_poll_id = None
         self.bind("<Escape>", self._fechar_ultima_aba_lateral, add="+")
         self.tela_inicial()
         self._iniciar_backups()
@@ -353,6 +367,17 @@ class AppClinica(ctk.CTk):
             nome="nutrilab-sincronizacao-automatica"
         )
 
+    def _registrar_progresso_servidor_mobile(self, etapa):
+        """Registra etapas de inicialização sem incluir dados clínicos."""
+        try:
+            executavel = sys.executable if getattr(sys, "frozen", False) else __file__
+            pasta = os.path.join(os.path.dirname(os.path.abspath(executavel)), "logs")
+            os.makedirs(pasta, exist_ok=True)
+            with open(os.path.join(pasta, "servidor_mobile.log"), "a", encoding="utf-8") as log:
+                log.write("[%s] %s\\n" % (datetime.now().isoformat(timespec="seconds"), etapa))
+        except OSError:
+            pass
+
     def _registrar_erro_servidor_mobile(self, erro, detalhes):
         """Guarda diagnóstico técnico sem incluir dados de pacientes."""
         try:
@@ -368,7 +393,7 @@ class AppClinica(ctk.CTk):
             pass
 
     def _iniciar_servidor_mobile(self):
-        """Agenda a inicialização do Mobile em worker, sem bloquear a interface Tk."""
+        """Inicia cedo o worker; no Windows ele cria um processo servidor isolado."""
         self._mobile_status = "iniciando"
         self._mobile_poll_id = self.after(100, self._processar_resultado_servidor_mobile)
         worker = threading.Thread(
@@ -387,8 +412,11 @@ class AppClinica(ctk.CTk):
         """
         servidor = None
         thread = None
+        processo = None
         try:
+            self._registrar_progresso_servidor_mobile("worker mobile iniciado")
             caminho_db = im.caminho_mobile_db(caminho_do_banco(), get_base_path())
+            self._registrar_progresso_servidor_mobile("caminho do banco mobile resolvido: %s" % caminho_db)
             url_health = "http://127.0.0.1:8765/health"
             if self._mobile_encerrando.is_set():
                 return
@@ -411,20 +439,82 @@ class AppClinica(ctk.CTk):
             if self._mobile_encerrando.is_set():
                 return
 
-            caminho_servidor = os.path.join(get_base_path(), "mobile", "servidor.py")
-            if not os.path.isfile(caminho_servidor):
-                caminho_servidor = os.path.join(
-                    os.path.dirname(os.path.abspath(__file__)), "mobile", "servidor.py"
-                )
-            spec = importlib.util.spec_from_file_location("nutrilab_servidor_mobile", caminho_servidor)
-            if spec is None or spec.loader is None:
-                raise RuntimeError("Não foi possível carregar mobile/servidor.py.")
-            modulo = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(modulo)
+            # Usa a instância canônica do pacote. Carregar o mesmo arquivo por
+            # spec_from_file_location cria outro módulo e outro LOCK global,
+            # permitindo que desktop e servidor concorram pelo mesmo SQLite.
+            modulo = import_module("mobile.servidor")
+            self._registrar_progresso_servidor_mobile("módulo mobile carregado")
 
             # O banco é preparado antes de abrir o socket, evitando API sem esquema inicializado.
-            senha_inicial = modulo.preparar_banco(caminho_db, False)
+            caminho_log = os.path.join(
+                os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__)),
+                "logs", "servidor_mobile.log"
+            )
+            with open(caminho_log, "a", encoding="utf-8") as log_diagnostico:
+                faulthandler.dump_traceback_later(12.0, file=log_diagnostico, repeat=False)
+                try:
+                    # A sincronização periódica pode iniciar enquanto a interface termina
+                    # de montar. Compartilha o mesmo lock usado pela integração desktop/mobile
+                    # para impedir migrações concorrentes no mesmo arquivo SQLite.
+                    with modulo.LOCK:
+                        senha_inicial = modulo.preparar_banco(caminho_db, False)
+                finally:
+                    faulthandler.cancel_dump_traceback_later()
+            self._registrar_progresso_servidor_mobile("banco mobile preparado")
             if self._mobile_encerrando.is_set():
+                return
+
+            if os.name == "nt":
+                if getattr(sys, "frozen", False):
+                    comando = [sys.executable, "--nutrilab-mobile-server"]
+                else:
+                    comando = [
+                        sys.executable,
+                        os.path.abspath(__file__),
+                        "--nutrilab-mobile-server",
+                    ]
+                comando.extend([
+                    "--porta", "8765",
+                    "--db", str(caminho_db),
+                    "--banco-preparado",
+                    "--parent-pid", str(os.getpid()),
+                ])
+                ambiente_servidor = os.environ.copy()
+                ambiente_servidor["NUTRILAB_SKIP_UPDATE"] = "1"
+                processo = subprocess.Popen(
+                    comando,
+                    cwd=os.path.dirname(os.path.abspath(caminho_db)),
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    close_fds=True,
+                    env=ambiente_servidor,
+                )
+                with self._mobile_lock:
+                    if self._mobile_encerrando.is_set():
+                        self._parar_processo_servidor_mobile(processo)
+                        return
+                    self._processo_servidor_mobile = processo
+                self._registrar_progresso_servidor_mobile(
+                    "processo servidor mobile iniciado; pid=%s" % processo.pid
+                )
+                if not mobile_server_health.wait_for_server_health(
+                    url_health, timeout=20.0, interval=0.2, expected_db=caminho_db
+                ):
+                    codigo_saida = processo.poll()
+                    raise RuntimeError(
+                        "O processo servidor mobile não respondeu ao health-check "
+                        "em 20 segundos (exit_code=%r)." % codigo_saida
+                    )
+                self._registrar_progresso_servidor_mobile(
+                    "health-check do processo servidor concluído"
+                )
+                self._mobile_resultados.put((
+                    "ok",
+                    "Servidor mobile em processo isolado e pronto para conexões.",
+                    senha_inicial,
+                ))
                 return
 
             servidor = modulo.criar_servidor(caminho_db, 8765, "0.0.0.0")
@@ -439,6 +529,19 @@ class AppClinica(ctk.CTk):
                 self._servidor_mobile = servidor
                 self._thread_servidor_mobile = thread
                 thread.start()
+            self._registrar_progresso_servidor_mobile("thread HTTP iniciada")
+
+            # Mantém o arquivo aberto enquanto o servidor vive para que o dump
+            # periódico registre pilhas se as requisições externas travarem depois
+            # de um health-check inicial bem-sucedido.
+            caminho_log_diagnostico = os.path.join(
+                os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__)),
+                "logs", "servidor_mobile.log"
+            )
+            servidor._diagnostico_log = open(caminho_log_diagnostico, "a", encoding="utf-8")
+            faulthandler.dump_traceback_later(
+                10.0, file=servidor._diagnostico_log, repeat=True
+            )
 
             if not mobile_server_health.wait_for_server_health(
                 url_health, timeout=3.0, interval=0.15, expected_db=caminho_db
@@ -446,8 +549,14 @@ class AppClinica(ctk.CTk):
                 raise RuntimeError(
                     "O servidor foi iniciado, mas não respondeu ao health-check em até 3 segundos."
                 )
+            self._registrar_progresso_servidor_mobile("health-check concluído")
             self._mobile_resultados.put(("ok", "Banco preparado e API pronta para receber conexões.", senha_inicial))
         except Exception as erro:
+            if processo is not None:
+                self._parar_processo_servidor_mobile(processo)
+                with self._mobile_lock:
+                    if self._processo_servidor_mobile is processo:
+                        self._processo_servidor_mobile = None
             if servidor is not None and not self._mobile_encerrando.is_set():
                 with self._mobile_lock:
                     if not self._mobile_encerrando.is_set():
@@ -515,14 +624,35 @@ class AppClinica(ctk.CTk):
             )
 
     @staticmethod
+    def _parar_processo_servidor_mobile(processo):
+        """Encerra o processo servidor e aguarda a liberação do socket/banco."""
+        if processo is None or processo.poll() is not None:
+            return
+        try:
+            processo.terminate()
+            processo.wait(timeout=3.0)
+        except subprocess.TimeoutExpired:
+            try:
+                processo.kill()
+                processo.wait(timeout=2.0)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        except OSError:
+            pass
+
+    @staticmethod
     def _parar_servidor_mobile_worker(servidor, thread):
         """Para um servidor ainda sob responsabilidade do worker."""
         try:
+            faulthandler.cancel_dump_traceback_later()
             if thread is not None and thread.is_alive():
                 servidor.shutdown()
             servidor.server_close()
             if thread is not None and thread.is_alive():
                 thread.join(timeout=2.0)
+            diagnostico = getattr(servidor, "_diagnostico_log", None)
+            if diagnostico is not None:
+                diagnostico.close()
         except Exception:
             pass
 
@@ -550,12 +680,18 @@ class AppClinica(ctk.CTk):
         if lock is None:
             servidor = getattr(self, "_servidor_mobile", None)
             thread = getattr(self, "_thread_servidor_mobile", None)
+            processo = getattr(self, "_processo_servidor_mobile", None)
         else:
             with lock:
                 servidor = getattr(self, "_servidor_mobile", None)
                 thread = getattr(self, "_thread_servidor_mobile", None)
+                processo = getattr(self, "_processo_servidor_mobile", None)
                 self._servidor_mobile = None
                 self._thread_servidor_mobile = None
+                self._processo_servidor_mobile = None
+
+        if processo is not None:
+            self._parar_processo_servidor_mobile(processo)
 
         if servidor is not None:
             try:

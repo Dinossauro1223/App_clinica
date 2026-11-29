@@ -1,8 +1,10 @@
 """Testes do endpoint de saúde e confirmação de inicialização do servidor Mobile."""
 import json
+import socket
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -43,8 +45,36 @@ class TestHealthCheckMobile(unittest.TestCase):
             self.url, expected_db=str(Path(self.tmp.name) / "other.db")
         ))
 
+    def test_health_endpoint_suporta_requisicoes_consecutivas_sem_reabrir_sqlite(self):
+        from unittest import mock
+
+        with mock.patch.object(
+            servidor.sqlite3, "connect", side_effect=AssertionError("não deve abrir SQLite por requisição")
+        ):
+            for _ in range(20):
+                self.assertTrue(mobile_server_health.check_server_health(
+                    self.url, expected_db=self.db
+                ))
+
     def test_health_check_rejects_non_nutrilab_http_service(self):
         self.assertFalse(mobile_server_health.check_server_health(self.url + "/not-health"))
+
+    def test_health_check_ignora_proxies_configurados_no_ambiente(self):
+        import os
+        from unittest import mock
+
+        proxies = {
+            "HTTP_PROXY": "http://127.0.0.1:1",
+            "http_proxy": "http://127.0.0.1:1",
+            "HTTPS_PROXY": "http://127.0.0.1:1",
+            "https_proxy": "http://127.0.0.1:1",
+            "NO_PROXY": "",
+            "no_proxy": "",
+        }
+        with mock.patch.dict(os.environ, proxies, clear=False):
+            self.assertTrue(mobile_server_health.check_server_health(
+                self.url, expected_db=self.db
+            ))
 
     def test_database_unavailable_reports_not_ready(self):
         from urllib.error import HTTPError
@@ -92,7 +122,8 @@ class TestRetryInicializacaoMobile(unittest.TestCase):
         arvore = ast.parse(fonte.read_text(encoding="utf-8"))
         classe = next(n for n in arvore.body if isinstance(n, ast.ClassDef) and n.name == "AppClinica")
         metodo = next(n for n in classe.body if isinstance(n, ast.FunctionDef) and n.name == "_iniciar_servidor_mobile_worker")
-        modulo = ast.Module(body=[metodo], type_ignores=[])
+        registrar = next(n for n in classe.body if isinstance(n, ast.FunctionDef) and n.name == "_registrar_progresso_servidor_mobile")
+        modulo = ast.Module(body=[registrar, metodo], type_ignores=[])
         ast.fix_missing_locations(modulo)
         namespace = {
             "im": types.SimpleNamespace(caminho_mobile_db=lambda *_: "clinica.db"),
@@ -101,6 +132,10 @@ class TestRetryInicializacaoMobile(unittest.TestCase):
             "os": os,
             "sys": sys,
             "datetime": datetime,
+            "faulthandler": types.SimpleNamespace(
+                dump_traceback_later=lambda *args, **kwargs: None,
+                cancel_dump_traceback_later=lambda: None,
+            ),
             "threading": threading,
             "socket": types.SimpleNamespace(),
             "importlib": __import__("importlib"),
@@ -114,6 +149,9 @@ class TestRetryInicializacaoMobile(unittest.TestCase):
         app._mobile_resultados = queue.Queue()
         app._servidor_mobile = None
         app._thread_servidor_mobile = None
+        app._registrar_progresso_servidor_mobile = types.MethodType(
+            namespace["_registrar_progresso_servidor_mobile"], app
+        )
         app._iniciar_servidor_mobile_worker = types.MethodType(
             namespace["_iniciar_servidor_mobile_worker"], app
         )
@@ -149,6 +187,58 @@ class TestRetryInicializacaoMobile(unittest.TestCase):
 
 
 class TestThreadInicializacaoMobile(unittest.TestCase):
+    def test_worker_importa_instancia_canonica_do_servidor_mobile(self):
+        fonte = Path(__file__).resolve().parents[1] / "main.py"
+        texto = fonte.read_text(encoding="utf-8")
+        self.assertIn('modulo = import_module("mobile.servidor")', texto)
+        self.assertNotIn('spec_from_file_location("nutrilab_servidor_mobile"', texto)
+
+    def test_preparo_e_migracao_mobile_compartilham_lock(self):
+        raiz = Path(__file__).resolve().parents[1]
+        fonte_main = (raiz / "main.py").read_text(encoding="utf-8")
+        fonte_integracao = (raiz / "integracao_mobile.py").read_text(encoding="utf-8")
+        self.assertIn(
+            "with modulo.LOCK:\n                        senha_inicial = modulo.preparar_banco",
+            fonte_main,
+        )
+        self.assertIn(
+            "with sv.LOCK:\n        c = sv.conectar(mobile_db)",
+            fonte_integracao,
+        )
+        fonte_config = (raiz / "configuracoes_ui.py").read_text(encoding="utf-8")
+        self.assertIn(
+            "with sv.LOCK:\n                sv.preparar_banco(caminho)",
+            fonte_config,
+        )
+        self.assertIn(
+            "with servidor_mobile.LOCK:\n                servidor_mobile.preparar_banco(caminho)",
+            fonte_config,
+        )
+
+    def test_estado_do_worker_e_inicializado_antes_de_iniciar_servidor(self):
+        import ast
+
+        fonte = Path(__file__).resolve().parents[1] / "main.py"
+        arvore = ast.parse(fonte.read_text(encoding="utf-8"))
+        classe = next(n for n in arvore.body if isinstance(n, ast.ClassDef) and n.name == "AppClinica")
+        inicializador = next(n for n in classe.body if isinstance(n, ast.FunctionDef) and n.name == "__init__")
+
+        def linha_atribuicao(nome):
+            return next(
+                n.lineno for n in ast.walk(inicializador)
+                if isinstance(n, ast.Assign)
+                and any(isinstance(alvo, ast.Attribute) and alvo.attr == nome for alvo in n.targets)
+            )
+
+        linha_inicio = next(
+            n.lineno for n in ast.walk(inicializador)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "_iniciar_servidor_mobile"
+        )
+        for nome in ("_mobile_lock", "_mobile_resultados", "_mobile_encerrando",
+                     "_servidor_mobile", "_thread_servidor_mobile"):
+            self.assertLess(linha_atribuicao(nome), linha_inicio, nome)
+
     def test_worker_de_inicio_e_referenciado_e_aguardado_no_fechamento(self):
         fonte = Path(__file__).resolve().parents[1] / "main.py"
         texto = fonte.read_text(encoding="utf-8")
@@ -156,6 +246,195 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
         self.assertIn('worker_startup.join(timeout=2.0)', texto)
         self.assertIn('self._mobile_encerrando.set()', texto)
         self.assertIn('worker_startup.is_alive()', texto)
+
+
+class TestServidorHTTPWindows(unittest.TestCase):
+    def test_servidor_mobile_windows_e_iniciado_em_processo_separado(self):
+        caminho_main = Path(__file__).resolve().parents[1] / "main.py"
+        conteudo = caminho_main.read_text(encoding="utf-8")
+        self.assertLess(
+            conteudo.index('if len(sys.argv) > 1 and sys.argv[1] == "--nutrilab-mobile-server":'),
+            conteudo.index("import customtkinter as ctk"),
+        )
+        self.assertIn('comando = [sys.executable, "--nutrilab-mobile-server"]', conteudo)
+        self.assertIn('"--banco-preparado"', conteudo)
+        self.assertIn('"--parent-pid"', conteudo)
+        self.assertIn('ambiente_servidor["NUTRILAB_SKIP_UPDATE"] = "1"', conteudo)
+        self.assertIn("subprocess.Popen(", conteudo)
+        self.assertIn("self._processo_servidor_mobile = processo", conteudo)
+
+    def test_cli_do_servidor_pula_migracao_quando_banco_ja_esta_preparado(self):
+        from unittest import mock
+
+        srv = mock.Mock()
+        srv.serve_forever.side_effect = KeyboardInterrupt
+        with (
+            mock.patch.object(servidor, "preparar_banco") as preparar,
+            mock.patch.object(servidor, "criar_servidor", return_value=srv),
+            mock.patch.object(servidor, "_registrar_log_preparo"),
+            mock.patch.object(servidor, "ip_lan", return_value="127.0.0.1"),
+        ):
+            servidor.main([
+                "--porta", "8765",
+                "--db", str(Path(tempfile.gettempdir()) / "nutrilab-ja-preparado.db"),
+                "--banco-preparado",
+            ])
+        preparar.assert_not_called()
+        srv.server_close.assert_called_once()
+
+    def test_accept_bloqueante_windows_sobrevive_a_resets_e_aceita_novas_requisicoes(self):
+        from unittest import mock
+        import types
+        import os
+        import struct
+
+        with tempfile.TemporaryDirectory(prefix="nutrilab-http-windows-accept-") as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            servidor.preparar_banco(banco)
+            http = servidor.criar_servidor(banco, 0, "127.0.0.1")
+            url = "http://127.0.0.1:%s/health" % http.server_address[1]
+
+            # Exercita a implementação Windows no runner Linux, sem alterar
+            # os.name globalmente para os demais módulos da biblioteca padrão.
+            with mock.patch.object(servidor, "os", types.SimpleNamespace(name="nt")):
+                thread = threading.Thread(target=http.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    self.assertTrue(mobile_server_health.wait_for_server_health(
+                        url, timeout=3.0, interval=0.05, expected_db=banco
+                    ))
+
+                    for _ in range(1):
+                        primeiro = socket.create_connection(
+                            ("127.0.0.1", http.server_address[1]), timeout=2
+                        )
+                        segundo = socket.create_connection(
+                            ("127.0.0.1", http.server_address[1]), timeout=2
+                        )
+                        segundo.setsockopt(
+                            socket.SOL_SOCKET,
+                            socket.SO_LINGER,
+                            struct.pack("HH" if os.name == "nt" else "ii", 1, 0),
+                        )
+                        segundo.close()
+                        primeiro.close()
+
+                    for _ in range(20):
+                        self.assertTrue(mobile_server_health.check_server_health(
+                            url, expected_db=banco
+                        ))
+                finally:
+                    http.shutdown()
+                    http.server_close()
+                    thread.join(timeout=2)
+
+            self.assertFalse(thread.is_alive())
+
+    def test_pyinstaller_empacota_hashlib_nativo_para_pbkdf2(self):
+        raiz = Path(__file__).resolve().parents[1]
+        especificacao = (raiz / "app_clinica.spec").read_text(encoding="utf-8")
+        self.assertIn("_hashlib", especificacao)
+
+    def test_servidor_http_reserva_porta_sem_reuso_ambiguo(self):
+        self.assertFalse(servidor.ServidorHTTP.allow_reuse_address)
+        self.assertTrue(servidor.ServidorHTTP.daemon_threads)
+        self.assertFalse(servidor.ServidorHTTP.block_on_close)
+
+    def test_criar_servidor_usa_socket_http_exclusivo(self):
+        with tempfile.TemporaryDirectory(prefix="nutrilab-http-exclusive-") as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            servidor.preparar_banco(banco)
+            http = servidor.criar_servidor(banco, 0, "127.0.0.1")
+            try:
+                self.assertIsInstance(http, servidor.ServidorHTTP)
+                self.assertEqual(http.server_address[0], "127.0.0.1")
+                self.assertGreater(http.server_address[1], 0)
+                self.assertEqual(
+                    http.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN), 1,
+                    "o socket deve estar em LISTENING imediatamente após criar_servidor",
+                )
+            finally:
+                http.server_close()
+
+    def test_accept_loop_processa_requisicoes_consecutivas_e_desliga(self):
+        with tempfile.TemporaryDirectory(prefix="nutrilab-http-accept-") as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            servidor.preparar_banco(banco)
+            http = servidor.criar_servidor(banco, 0, "127.0.0.1")
+            # Exercita o mesmo ponto de entrada usado pela aplicação no Windows.
+            thread = threading.Thread(
+                target=http.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
+            )
+            thread.start()
+            url = "http://127.0.0.1:%s/health" % http.server_address[1]
+            conexao_ociosa = socket.create_connection(
+                ("127.0.0.1", http.server_address[1]), timeout=2
+            )
+            try:
+                # Um cliente que conecta e não envia HTTP não pode bloquear
+                # a aceitação de outras conexões pelo servidor threaded.
+                for _ in range(12):
+                    with urlopen(url, timeout=2) as resposta:
+                        dados = json.loads(resposta.read().decode("utf-8"))
+                    self.assertEqual(resposta.status, 200)
+                    self.assertEqual(dados["database"], "ready")
+            finally:
+                conexao_ociosa.close()
+                http.shutdown()
+                http.server_close()
+                thread.join(timeout=2)
+            self.assertFalse(thread.is_alive())
+
+
+class TestBootstrapBancoMobile(unittest.TestCase):
+    def test_banco_novo_e_publicado_completo_e_reabertura_preserva_dados(self):
+        with tempfile.TemporaryDirectory(prefix="nutrilab-bootstrap-") as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            servidor.preparar_banco(banco)
+            self.assertTrue(Path(banco).is_file())
+            with closing(servidor.conectar(banco)) as conexao:
+                tabelas = {
+                    linha["name"]
+                    for linha in conexao.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
+                }
+                self.assertIn("janelas", tabelas)
+                self.assertIn("pedidos_estoque", tabelas)
+                conexao.execute("INSERT INTO setores(nome) VALUES(?)", ("Setor preservado",))
+                conexao.commit()
+
+            servidor.preparar_banco(banco)
+            with closing(servidor.conectar(banco)) as conexao:
+                setor = conexao.execute(
+                    "SELECT nome FROM setores WHERE nome=?", ("Setor preservado",)
+                ).fetchone()
+                self.assertIsNotNone(setor)
+                self.assertEqual(setor["nome"], "Setor preservado")
+                self.assertEqual(
+                    conexao.execute("PRAGMA integrity_check").fetchone()[0], "ok"
+                )
+                self.assertEqual(
+                    conexao.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal"
+                )
+
+    def test_commit_nao_fica_bloqueado_por_leitor_concorrente(self):
+        with tempfile.TemporaryDirectory(prefix="nutrilab-wal-reader-") as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            servidor.preparar_banco(banco)
+            with closing(servidor.conectar(banco)) as leitor:
+                leitor.execute("SELECT * FROM setores").fetchall()
+                with closing(servidor.conectar(banco)) as escritor:
+                    escritor.execute(
+                        "INSERT INTO setores(nome) VALUES(?)", ("Gravação concorrente",)
+                    )
+                    escritor.commit()
+                # O leitor permanece aberto durante o commit; WAL deve permitir isso.
+                self.assertIsNotNone(leitor.execute("SELECT 1").fetchone())
+            with closing(servidor.conectar(banco)) as verificacao:
+                self.assertIsNotNone(verificacao.execute(
+                    "SELECT id FROM setores WHERE nome=?", ("Gravação concorrente",)
+                ).fetchone())
 
 
 if __name__ == "__main__":

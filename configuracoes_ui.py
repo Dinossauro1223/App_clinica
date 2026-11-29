@@ -195,14 +195,17 @@ class ConfiguracoesUI:
         try:
             sv = servidor_mobile
             caminho = self._mobile_db_path()
-            sv.preparar_banco(caminho)
-            c = sv.conectar(caminho)
-            try:
-                contas = [dict(r) for r in c.execute(
-                    "SELECT id,login,nome,perfil,ativo,criado_em FROM usuarios "
-                    "WHERE perfil IN ('copa','estoque_almox') ORDER BY perfil,nome COLLATE NOCASE")]
-            finally:
-                c.close()
+            # A tela de configurações pode ser montada enquanto o worker inicia
+            # o servidor. Usa o mesmo lock para impedir DDL concorrente no SQLite.
+            with sv.LOCK:
+                sv.preparar_banco(caminho)
+                c = sv.conectar(caminho)
+                try:
+                    contas = [dict(r) for r in c.execute(
+                        "SELECT id,login,nome,perfil,ativo,criado_em FROM usuarios "
+                        "WHERE perfil IN ('copa','estoque_almox') ORDER BY perfil,nome COLLATE NOCASE")]
+                finally:
+                    c.close()
         except Exception as exc:
             if hasattr(self, "lista_contas"):
                 for w in self.lista_contas.winfo_children():
@@ -252,13 +255,14 @@ class ConfiguracoesUI:
             return
         try:
             caminho = self._mobile_db_path()
-            servidor_mobile.preparar_banco(caminho)
-            c = servidor_mobile.conectar(caminho)
-            try:
-                servidor_mobile.criar_usuario(c, login, nome, perfil, None, senha)
-                c.commit()
-            finally:
-                c.close()
+            with servidor_mobile.LOCK:
+                servidor_mobile.preparar_banco(caminho)
+                c = servidor_mobile.conectar(caminho)
+                try:
+                    servidor_mobile.criar_usuario(c, login, nome, perfil, None, senha)
+                    c.commit()
+                finally:
+                    c.close()
         except Exception as exc:
             messagebox.showwarning("Criar conta", str(exc), parent=self.app)
             return

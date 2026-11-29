@@ -8,6 +8,7 @@ import argparse
 import base64
 import binascii
 import hashlib
+import errno
 import hmac
 import ipaddress
 import json
@@ -24,6 +25,7 @@ import sys
 import threading
 import time
 import traceback
+from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -266,11 +268,22 @@ def hora(v):
 
 
 def hash_senha(senha, salt):
-    return hashlib.pbkdf2_hmac("sha256", senha.encode(), bytes.fromhex(salt), 200_000).hex()
+    inicio = time.monotonic()
+    _registrar_log_preparo("hash PBKDF2 iniciado")
+    resultado = hashlib.pbkdf2_hmac(
+        "sha256", senha.encode(), bytes.fromhex(salt), 200_000
+    ).hex()
+    _registrar_log_preparo(
+        "hash PBKDF2 concluído em %.3fs" % (time.monotonic() - inicio)
+    )
+    return resultado
 
 
 def conectar(db):
-    c = sqlite3.connect(db)
+    # Não deixar uma inicialização do servidor ficar bloqueada indefinidamente por lock.
+    # O timeout curto permite registrar e tratar conflitos de acesso ao banco.
+    c = sqlite3.connect(db, timeout=3.0)
+    c.execute("PRAGMA busy_timeout=3000")
     c.row_factory = sqlite3.Row
     return c
 
@@ -371,17 +384,93 @@ def migrar(c):
                   (titulo, texto, agora(), slug))
 
 
+def _registrar_log_preparo(etapa):
+    """Registra etapas técnicas do primeiro preparo empacotado, sem dados clínicos."""
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        pasta = Path(os.path.dirname(os.path.abspath(sys.executable))) / "logs"
+        pasta.mkdir(parents=True, exist_ok=True)
+        with open(pasta / "servidor_mobile.log", "a", encoding="utf-8") as log:
+            log.write("[%s] preparo: %s\\n" % (datetime.now().isoformat(timespec="seconds"), etapa))
+    except OSError:
+        pass
+
+
 def preparar_banco(db, redefinir=False):
     """Prepara o banco e aplica a senha inicial fixa do admin uma única vez.
 
     Bancos antigos recebem a credencial inicial solicitada na primeira atualização;
     depois disso, alterações de senha feitas pelo administrador são preservadas.
     """
+    _registrar_log_preparo("início")
     Path(db).parent.mkdir(parents=True, exist_ok=True)
-    c = conectar(db)
+    _registrar_log_preparo("diretório preparado")
+    c = None
     try:
-        c.executescript(ESQUEMA)
+        # Em uma instalação nova, monta o esquema em memória e publica o arquivo
+        # completo por substituição atômica. Isso evita expor um banco parcialmente
+        # inicializado e contorna bloqueios do arquivo durante a sequência de DDLs
+        # observados no executável Windows. Bancos existentes nunca são substituídos:
+        # recebem somente as instruções idempotentes e as migrações incrementais.
+        caminho = Path(db)
+        banco_existente = caminho.is_file() and caminho.stat().st_size > 0
+        if not banco_existente:
+            temporario = "%s.bootstrap-%s-%s.tmp" % (db, os.getpid(), threading.get_ident())
+            memoria = sqlite3.connect(":memory:", timeout=3.0)
+            destino = None
+            try:
+                _registrar_log_preparo(
+                    "bootstrap em memória iniciado; sqlite=%s" % sqlite3.sqlite_version
+                )
+                memoria.executescript(ESQUEMA)
+                memoria.commit()
+                destino = conectar(temporario)
+                memoria.backup(destino)
+                destino.commit()
+                destino.close()
+                destino = None
+                memoria.close()
+                memoria = None
+                os.replace(temporario, db)
+                _registrar_log_preparo("bootstrap em memória publicado atomicamente")
+            finally:
+                if destino is not None:
+                    destino.close()
+                if memoria is not None:
+                    memoria.close()
+                if os.path.exists(temporario):
+                    os.remove(temporario)
+        else:
+            comandos_esquema = [comando.strip() for comando in ESQUEMA.split(";") if comando.strip()]
+            for indice, comando in enumerate(comandos_esquema, start=1):
+                _registrar_log_preparo("DDL %d/%d iniciado" % (indice, len(comandos_esquema)))
+                c = conectar(db)
+                _registrar_log_preparo("DDL %d conexão aberta" % indice)
+                try:
+                    c.execute(comando)
+                    c.commit()
+                except Exception as erro_ddl:
+                    _registrar_log_preparo("DDL %d falhou: %s" % (indice, erro_ddl))
+                    raise
+                finally:
+                    c.close()
+                    c = None
+                _registrar_log_preparo("DDL %d concluído e conexão fechada" % indice)
+        c = conectar(db)
+        _registrar_log_preparo("conexão final aberta; sqlite=%s" % sqlite3.sqlite_version)
+        # O desktop mantém conexões de leitura enquanto o worker prepara o serviço.
+        # Em journal DELETE, leitores podem bloquear o COMMIT do bootstrap no Windows.
+        # WAL permite leitores concorrentes sem bloquear a publicação das alterações.
+        modo_journal = c.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+        if str(modo_journal).lower() != "wal":
+            raise RuntimeError(
+                "Não foi possível habilitar WAL no banco mobile (modo=%s)." % modo_journal
+            )
+        _registrar_log_preparo("journal_mode=%s" % modo_journal)
+        _registrar_log_preparo("esquema criado/verificado")
         migrar(c)
+        _registrar_log_preparo("migrações concluídas")
         c.execute("INSERT OR IGNORE INTO sistema_config(chave,valor) VALUES('server_identity',?)",
                   (secrets.token_urlsafe(24),))
         adm = c.execute("SELECT id FROM usuarios WHERE login='admin'").fetchone()
@@ -403,12 +492,25 @@ def preparar_banco(db, redefinir=False):
             "INSERT OR REPLACE INTO sistema_config(chave,valor) VALUES('senha_admin_inicial_aplicada','1')"
         )
         c.commit()
+        _registrar_log_preparo("commit concluído")
+        # Executa checkpoint passivo antes de liberar a conexão. Em Windows,
+        # a primeira conexão WAL pode disparar trabalho de checkpoint no fechamento;
+        # torná-lo explícito permite registrar o estado sem bloquear leitores ativos.
+        try:
+            checkpoint = c.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+            _registrar_log_preparo("checkpoint WAL passivo concluído: %s" % (tuple(checkpoint),))
+        except sqlite3.Error as erro_checkpoint:
+            _registrar_log_preparo("checkpoint WAL passivo indisponível: %s" % erro_checkpoint)
         return senha
     except Exception:
-        c.rollback()
+        if c is not None:
+            c.rollback()
         raise
     finally:
-        c.close()
+        if c is not None:
+            _registrar_log_preparo("fechamento da conexão iniciado")
+            c.close()
+            _registrar_log_preparo("fechamento da conexão concluído")
 
 
 def pub(u):
@@ -1826,8 +1928,16 @@ class Manipulador(BaseHTTPRequestHandler):
     def _tratar(self, m):
         try:
             destino = self.connection.getsockname()[0]
-            ip_tail = detectar_ip_tailscale()
-            if not cliente_autorizado(self.client_address[0], destino, ip_tail):
+            ip_origem = self.client_address[0]
+            # Clientes privados (incluindo loopback) já são autorizados pela regra
+            # abaixo. Não execute o CLI do Tailscale nesses pedidos: em Windows,
+            # a sondagem de executáveis pode bloquear a resposta HTTP de health-check.
+            try:
+                origem_privada = ipaddress.ip_address(ip_origem).is_private
+            except ValueError:
+                origem_privada = False
+            ip_tail = None if origem_privada else detectar_ip_tailscale()
+            if not cliente_autorizado(ip_origem, destino, ip_tail):
                 raise Erro("Acesso permitido somente pela rede local ou pelo Tailscale autenticado.", 403)
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -1883,6 +1993,31 @@ class Manipulador(BaseHTTPRequestHandler):
             self._enviar(500, {"erro": "Erro interno do servidor."})
 
     def do_GET(self):
+        # Health-check local é uma rota mínima e independente da descoberta Tailscale
+        # e do roteamento geral. Isso evita que verificações de prontidão aguardem
+        # subprocessos/rede externa durante a inicialização no Windows.
+        if urlparse(self.path).path == "/health":
+            inicio = time.monotonic()
+            try:
+                origem = ipaddress.ip_address(self.client_address[0])
+                if not origem.is_private:
+                    return self._enviar(403, {"status": "error", "database": "unavailable"})
+                # A prontidão do banco é validada uma única vez ao construir o servidor.
+                # Não abra SQLite por requisição: este endpoint permanece independente
+                # das operações do banco e responde durante sincronizações concorrentes.
+                if not self.server.database_ready or not Path(self.server.db).is_file():
+                    return self._enviar(503, {"status": "error", "database": "unavailable"})
+                return self._enviar(200, {
+                    "status": "ok", "database": "ready",
+                    "database_id": self.server.database_id
+                })
+            except (OSError, ValueError):
+                return self._enviar(503, {"status": "error", "database": "unavailable"})
+            finally:
+                _registrar_log_preparo(
+                    "health HTTP atendido em %.3f s; thread=%s"
+                    % (time.monotonic() - inicio, threading.current_thread().name)
+                )
         self._tratar("GET")
 
     def do_POST(self):
@@ -1920,14 +2055,143 @@ class ManipuladorDescoberta(socketserver.BaseRequestHandler):
             # Descoberta é auxiliar: falhas não interrompem o servidor HTTP.
             return
 
+class ServidorHTTP(ThreadingHTTPServer):
+    """Servidor HTTP com exclusividade de porta no Windows.
+
+    SO_REUSEADDR no Windows pode permitir que outro processo associe o mesmo
+    endereço/porta e torne a entrega das conexões ambígua. A porta da API deve
+    pertencer exclusivamente à instância que concluiu o bind.
+    """
+    allow_reuse_address = False
+    daemon_threads = True
+    block_on_close = False
+
+    def server_bind(self):
+        exclusivo = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        if exclusivo is not None:
+            self.socket.setsockopt(socket.SOL_SOCKET, exclusivo, 1)
+        super().server_bind()
+
+    def server_activate(self):
+        """Coloca explicitamente o socket TCP em LISTENING antes do worker."""
+        # A verificação do runner Windows encontrou o socket apenas em BOUND:
+        # o bind reservava a porta, mas nenhum SYN era aceito. Não depender
+        # implicitamente da ativação herdada no executável empacotado.
+        self.socket.listen(self.request_queue_size)
+        aceitando = self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
+        if not aceitando:
+            raise OSError("O socket HTTP foi associado, mas não entrou em LISTENING.")
+        _registrar_log_preparo(
+            "socket HTTP ativado; estado=LISTENING; endereco=%s; fila=%s"
+            % (self.server_address, self.request_queue_size)
+        )
+
+    def get_request(self):
+        request, client_address = super().get_request()
+        try:
+            _registrar_log_preparo(
+                "TCP HTTP aceito; origem=%s; destino=%s; fd=%s"
+                % (client_address, self.server_address, request.fileno())
+            )
+        except Exception:
+            pass
+        # No Windows, o socket aceito pode herdar o modo/timeout do listener.
+        # Cada conexão recebe timeout próprio para não deixar workers presos
+        # indefinidamente quando um cliente abre TCP e não envia HTTP.
+        request.settimeout(10.0)
+        return request, client_address
+
+    def serve_forever(self, poll_interval=0.5):
+        """Aceita conexões TCP bloqueando no Winsock, sem selector ou IOCP.
+
+        O listener já entra explicitamente em LISTENING em server_activate().
+        No Windows, accept() bloqueante é executado na thread dedicada do
+        servidor; cada conexão é entregue ao ThreadingMixIn, sem bloquear
+        novas aceitações enquanto o handler processa HTTP.
+        """
+        if os.name != "nt":
+            return super().serve_forever(poll_interval=poll_interval)
+
+        self._BaseServer__is_shut_down.clear()
+        self._BaseServer__shutdown_request = False
+        self.socket.settimeout(None)
+        try:
+            while not self._BaseServer__shutdown_request:
+                _registrar_log_preparo(
+                    "accept TCP aguardando; listener_fd=%r; acceptconn=%r"
+                    % (
+                        self.socket.fileno(),
+                        self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
+                    )
+                )
+                try:
+                    request, client_address = self.get_request()
+                except OSError as erro:
+                    if self._BaseServer__shutdown_request:
+                        break
+                    winerror = getattr(erro, "winerror", None)
+                    if (
+                        isinstance(erro, (ConnectionResetError, ConnectionAbortedError))
+                        or winerror in (64, 10053, 10054, 1236)
+                    ):
+                        _registrar_log_preparo(
+                            "accept descartou conexão TCP interrompida; "
+                            "winerror=%r; listener_fd=%r; nova_aceitação=True"
+                            % (winerror, self.socket.fileno())
+                        )
+                        continue
+                    _registrar_log_preparo(
+                        "falha fatal no accept TCP; errno=%r; winerror=%r; "
+                        "listener_fd=%r"
+                        % (erro.errno, winerror, self.socket.fileno())
+                    )
+                    raise
+
+                if self._BaseServer__shutdown_request:
+                    self.shutdown_request(request)
+                    break
+                if self.verify_request(request, client_address):
+                    self.process_request(request, client_address)
+                else:
+                    self.shutdown_request(request)
+                self.service_actions()
+        finally:
+            self._BaseServer__shutdown_request = False
+            self._BaseServer__is_shut_down.set()
+
+    def shutdown(self):
+        """Acorda o accept bloqueante com uma conexão loopback e aguarda."""
+        self._BaseServer__shutdown_request = True
+        host = self.server_address[0]
+        if host in ("0.0.0.0", "::", ""):
+            host = "127.0.0.1"
+        try:
+            with socket.create_connection((host, self.server_address[1]), timeout=1.0):
+                pass
+        except OSError:
+            pass
+        self._BaseServer__is_shut_down.wait()
+
+
+
 class ServidorDescoberta(socketserver.ThreadingUDPServer):
     allow_reuse_address = True
     daemon_threads = True
 
 
 def criar_servidor(db, porta=0, host="127.0.0.1"):
-    srv = ThreadingHTTPServer((host, porta), Manipulador)
+    srv = ServidorHTTP((host, porta), Manipulador)
     srv.db = str(db)
+    caminho_db = Path(db).resolve()
+    srv.database_id = hashlib.sha256(str(caminho_db).casefold().encode("utf-8")).hexdigest()
+    srv.database_ready = False
+    try:
+        db_uri = caminho_db.as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(db_uri, uri=True, timeout=1)) as health_db:
+            health_db.execute("SELECT 1 FROM usuarios LIMIT 1").fetchone()
+        srv.database_ready = True
+    except (sqlite3.Error, OSError, ValueError):
+        srv.database_ready = False
     srv.discovery_server = None
     srv.discovery_thread = None
     if host not in ("127.0.0.1", "localhost", "::1"):
@@ -1958,24 +2222,95 @@ def ip_lan():
         s.close()
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description="NutriLab Mobile - servidor da rede local")
     ap.add_argument("--porta", type=int, default=8765)
     ap.add_argument("--db", default=str(AQUI / "dados" / "mobile.db"))
     ap.add_argument("--redefinir-admin", action="store_true", help="gera uma nova senha para o usuário admin")
-    a = ap.parse_args()
-    senha = preparar_banco(a.db, a.redefinir_admin)
+    ap.add_argument(
+        "--banco-preparado", action="store_true",
+        help="não executa migrações; usado pelo processo servidor iniciado pelo desktop",
+    )
+    ap.add_argument("--parent-pid", type=int, default=None, help=argparse.SUPPRESS)
+    a = ap.parse_args(argv)
+    senha = None if a.banco_preparado else preparar_banco(a.db, a.redefinir_admin)
     srv = criar_servidor(a.db, a.porta, "0.0.0.0")
+    _registrar_log_preparo(
+        "processo servidor mobile iniciado; pid=%s; parent_pid=%s; banco_preparado=%s"
+        % (os.getpid(), a.parent_pid, a.banco_preparado)
+    )
     print("NutriLab Mobile no ar. Banco: %s" % a.db)
     if senha:
         print("\n  USUÁRIO: admin    SENHA: %s    (anote agora: não será mostrada de novo)\n" % senha)
     print("  Administrador (este computador): http://localhost:%d" % a.porta)
     print("  Celulares (mesma rede/Wi-Fi):    http://%s:%d" % (ip_lan(), a.porta))
-    print("  Feche esta janela (ou Ctrl+C) para desligar.")
+    if a.parent_pid:
+        def monitorar_processo_pai():
+            pai_encerrado = False
+            if os.name == "nt":
+                import ctypes
+
+                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                kernel32.OpenProcess.argtypes = [
+                    ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32
+                ]
+                kernel32.OpenProcess.restype = ctypes.c_void_p
+                kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+                kernel32.WaitForSingleObject.restype = ctypes.c_uint32
+                kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+                handle = kernel32.OpenProcess(0x00100000, False, a.parent_pid)
+                if handle:
+                    try:
+                        while True:
+                            estado = kernel32.WaitForSingleObject(handle, 1000)
+                            if estado == 0:
+                                pai_encerrado = True
+                                break
+                            if estado != 0x102:
+                                break
+                    finally:
+                        kernel32.CloseHandle(handle)
+            else:
+                while True:
+                    try:
+                        os.kill(a.parent_pid, 0)
+                    except PermissionError:
+                        pass
+                    except OSError:
+                        pai_encerrado = True
+                        break
+                    time.sleep(1.0)
+
+            if pai_encerrado:
+                _registrar_log_preparo(
+                    "processo pai encerrou; desligando servidor mobile"
+                )
+                try:
+                    srv.shutdown()
+                except Exception:
+                    pass
+
+        threading.Thread(
+            target=monitorar_processo_pai,
+            name="NutriLabMobileParentWatch",
+            daemon=True,
+        ).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         print("Servidor encerrado.")
+    finally:
+        try:
+            srv.server_close()
+        except OSError:
+            pass
+        descoberta = getattr(srv, "discovery_server", None)
+        if descoberta is not None:
+            try:
+                descoberta.shutdown()
+                descoberta.server_close()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

@@ -94,6 +94,10 @@ jobs:
             throw "Executável não encontrado: $exe"
           }
           $dll = "dist/NutriLab/_internal/python312.dll"
+          $hashlib = Get-ChildItem "dist/NutriLab/_internal" -Filter "_hashlib*.pyd" -Recurse | Select-Object -First 1
+          if (!$hashlib) {
+            throw "A extensão nativa _hashlib (OpenSSL/PBKDF2) não foi empacotada."
+          }
           $icon = "assets/identidade/nutrilab.ico"
           if (!(Test-Path $dll)) {
             throw "DLL do Python não encontrada: $dll"
@@ -154,6 +158,15 @@ jobs:
           }
           if (Test-Path $bancoUsuario) {
             throw "O banco de runtime ainda seria empacotado: $bancoUsuario"
+          }
+          # O log do smoke test contém somente etapas técnicas do runner; não deve entrar no ZIP.
+          $logMobile = "dist/NutriLab/logs/servidor_mobile.log"
+          if (Test-Path $logMobile) {
+            Remove-Item -LiteralPath $logMobile -Force
+          }
+          $pastaLogs = "dist/NutriLab/logs"
+          if ((Test-Path $pastaLogs) -and -not (Get-ChildItem -LiteralPath $pastaLogs -Force)) {
+            Remove-Item -LiteralPath $pastaLogs -Force
           }
 
       - name: Compactar pacote completo

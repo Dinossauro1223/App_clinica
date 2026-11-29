@@ -93,15 +93,19 @@ def _abrir_mobile(mobile_db):
                          "Aplique o pacote 'Att 14.11.26 Mobile Completo', que atualiza o servidor.")
     if not os.path.exists(mobile_db):
         raise ErroMobile("O banco do mobile ainda não existe:\n%s\nAbra o NutriLab desktop para preparar o banco e iniciar o servidor automaticamente, ou execute mobile\\iniciar_servidor.bat se estiver usando o servidor separado." % mobile_db)
-    c = sv.conectar(mobile_db)
-    try:
-        c.execute("PRAGMA busy_timeout=15000")
-        c.executescript(sv.ESQUEMA)  # bancos criados pela primeira versão do mobile
-        sv.migrar(c)
-        c.commit()
-    except Exception:
-        c.close()  # no Windows, conexão esquecida aberta trava o arquivo
-        raise
+    # O desktop pode iniciar a sincronização automática enquanto o worker ainda
+    # prepara o banco pela primeira vez. Serializa DDL e migrações com o mesmo LOCK
+    # utilizado pelo servidor e pelo preparo inicial.
+    with sv.LOCK:
+        c = sv.conectar(mobile_db)
+        try:
+            c.execute("PRAGMA busy_timeout=15000")
+            c.executescript(sv.ESQUEMA)  # bancos criados pela primeira versão do mobile
+            sv.migrar(c)
+            c.commit()
+        except Exception:
+            c.close()  # no Windows, conexão esquecida aberta trava o arquivo
+            raise
     return sv, c
 
 
