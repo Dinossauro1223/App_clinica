@@ -139,6 +139,8 @@ class TelaBoasVindas:
         """Reorienta itens existentes; não apaga nem recria a cena."""
         self._fotos = []
         for dados in self._fixos.values():
+            if "imagem" not in dados:
+                continue
             foto = self._foto(dados["imagem"], dados["largura"] * self._escala, dados["altura"] * self._escala)
             dados["foto"] = foto
             self._fotos.append(foto)
@@ -180,14 +182,18 @@ class TelaBoasVindas:
             self.canvas.itemconfigure(item, font=("Segoe UI", tamanho, dados.get("weight", "normal")))
 
         for dados in self._opcoes.values():
-            self.canvas.coords(dados["item"], self._px(dados["x"]), self._py(dados["y"]))
-            tamanho = max(dados.get("min", 10), int(dados["size"] * self._escala))
-            self.canvas.itemconfigure(dados["item"], font=("Segoe UI", tamanho, dados.get("weight", "normal")))
-            if "x2" in dados:
+            if dados.get("kind") == "line":
                 self.canvas.coords(
                     dados["item"], self._px(dados["x"]), self._py(dados["y"]),
                     self._px(dados["x2"]), self._py(dados["y2"])
                 )
+                self.canvas.itemconfigure(
+                    dados["item"], width=max(1, int(2*self._escala))
+                )
+                continue
+            self.canvas.coords(dados["item"], self._px(dados["x"]), self._py(dados["y"]))
+            tamanho = max(dados.get("min", 10), int(dados["size"] * self._escala))
+            self.canvas.itemconfigure(dados["item"], font=("Segoe UI", tamanho, dados.get("weight", "normal")))
         self._recolorir_opcoes()
 
     def _texto(self, nome, x, y, texto, size, fill, weight="normal", minimum=8):
@@ -323,11 +329,11 @@ class TelaBoasVindas:
                 anchor="center", tags=(tag,)
             )
             self._opcoes.update({
-                f"{chave}_titulo": {"item": titulo_id, "x": centro, "y": 724, "size": 19, "weight": "bold", "min": 14},
-                f"{chave}_linha1": {"item": linha1_id, "x": centro, "y": 762, "size": 12, "min": 10},
-                f"{chave}_linha2": {"item": linha2_id, "x": centro, "y": 786, "size": 11, "min": 10},
-                f"{chave}_acao": {"item": acao_id, "x": centro, "y": 844, "size": 12, "weight": "bold", "min": 10},
-                f"{chave}_linha": {"item": linha_id, "x": centro-78, "y": 818, "x2": centro+78, "y2": 818, "size": 2, "min": 1},
+                f"{chave}_titulo": {"item": titulo_id, "kind": "text", "x": centro, "y": 724, "size": 19, "weight": "bold", "min": 14},
+                f"{chave}_linha1": {"item": linha1_id, "kind": "text", "x": centro, "y": 762, "size": 12, "min": 10},
+                f"{chave}_linha2": {"item": linha2_id, "kind": "text", "x": centro, "y": 786, "size": 11, "min": 10},
+                f"{chave}_acao": {"item": acao_id, "kind": "text", "x": centro, "y": 844, "size": 12, "weight": "bold", "min": 10},
+                f"{chave}_linha": {"item": linha_id, "kind": "line", "x": centro-78, "y": 818, "x2": centro+78, "y2": 818, "size": 2, "min": 1},
             })
             self.canvas.tag_bind(tag, "<Button-1>", lambda event, destino=chave: self._comando(destino)())
             self.canvas.tag_bind(
