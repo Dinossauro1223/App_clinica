@@ -93,6 +93,25 @@ def main() -> int:
                 candidato.unlink()
         print("Smoke test: banco mobile de CI limpo em %s." % banco_mobile_teste)
     print("Smoke test: modo de testes e caminhos de banco externos removidos do ambiente.")
+    # O runner Windows pode filtrar conexões recebidas pelo executável compilado.
+    # Libera somente a porta TCP do smoke test para distinguir firewall de falha do listener.
+    nome_regra_firewall = "NutriLab CI smoke test TCP 8765"
+    regra_firewall_criada = False
+    resultado_firewall = subprocess.run(
+        [
+            "netsh", "advfirewall", "firewall", "add", "rule",
+            "name=" + nome_regra_firewall,
+            "dir=in", "action=allow", "program=" + str(exe),
+            "protocol=TCP", "localport=8765", "profile=any", "enable=yes",
+        ],
+        capture_output=True, text=True, timeout=10, check=False,
+    )
+    regra_firewall_criada = resultado_firewall.returncode == 0
+    print(
+        "Smoke test: regra temporária de firewall %s; %s"
+        % ("criada" if regra_firewall_criada else "não criada",
+           (resultado_firewall.stdout + resultado_firewall.stderr).strip()[-500:])
+    )
     processo = subprocess.Popen([str(exe)], cwd=str(exe.parent), env=ambiente)
     try:
         limite = time.monotonic() + 30
@@ -179,6 +198,12 @@ def main() -> int:
                 candidato = Path(str(banco_mobile_teste) + sufixo)
                 if candidato.exists():
                     candidato.unlink()
+        if regra_firewall_criada:
+            subprocess.run(
+                ["netsh", "advfirewall", "firewall", "delete", "rule",
+                 "name=" + nome_regra_firewall],
+                capture_output=True, text=True, timeout=10, check=False,
+            )
 
 
 if __name__ == "__main__":
