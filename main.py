@@ -19,6 +19,7 @@ import mobile_server_health
 import urllib.request
 import traceback
 from datetime import datetime
+import faulthandler
 from fpdf import FPDF
 from PIL import Image
 import mapa_db
@@ -440,7 +441,16 @@ class AppClinica(ctk.CTk):
             self._registrar_progresso_servidor_mobile("módulo mobile carregado")
 
             # O banco é preparado antes de abrir o socket, evitando API sem esquema inicializado.
-            senha_inicial = modulo.preparar_banco(caminho_db, False)
+            caminho_log = os.path.join(
+                os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__)),
+                "logs", "servidor_mobile.log"
+            )
+            with open(caminho_log, "a", encoding="utf-8") as log_diagnostico:
+                faulthandler.dump_traceback_later(12.0, file=log_diagnostico, repeat=False)
+                try:
+                    senha_inicial = modulo.preparar_banco(caminho_db, False)
+                finally:
+                    faulthandler.cancel_dump_traceback_later()
             self._registrar_progresso_servidor_mobile("banco mobile preparado")
             if self._mobile_encerrando.is_set():
                 return
