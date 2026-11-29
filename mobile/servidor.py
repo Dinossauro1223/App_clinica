@@ -2099,33 +2099,40 @@ class ServidorHTTP(ThreadingHTTPServer):
         intervalo = max(0.02, min(float(poll_interval), 0.25))
         self._BaseServer__is_shut_down.clear()
         self._BaseServer__shutdown_request = False
-        self.socket.setblocking(False)
+        # Reafirma listen() e usa timeout real do Winsock. Em algumas versões
+        # do Windows empacotado, accept() em modo nonblocking retorna
+        # WSAEWOULDBLOCK mesmo com clientes aguardando na fila.
+        self.socket.listen(128)
+        self.socket.settimeout(intervalo)
+        ultimo_log_vazio = time.monotonic()
         try:
             while not self._BaseServer__shutdown_request:
                 try:
-                    # Chama diretamente o socket Winsock em vez de passar por
-                    # BaseServer.get_request(); em Windows empacotado, o método
-                    # herdado não expôs de forma confiável a fila de accept.
                     request, client_address = self.socket.accept()
-                except (BlockingIOError, socket.timeout):
+                except socket.timeout:
+                    agora_monotonic = time.monotonic()
+                    if agora_monotonic - ultimo_log_vazio >= 5.0:
+                        try:
+                            _registrar_log_preparo(
+                                "accept aguardando; timeout=%r; blocking=%r; acceptconn=%r"
+                                % (
+                                    self.socket.gettimeout(), self.socket.getblocking(),
+                                    self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
+                                )
+                            )
+                        except OSError:
+                            pass
+                        ultimo_log_vazio = agora_monotonic
                     self.service_actions()
-                    time.sleep(intervalo)
                     continue
                 except OSError as erro:
-                    # WSAEWOULDBLOCK (10035) é o equivalente Windows de EAGAIN.
-                    if getattr(erro, "winerror", None) == 10035 or erro.errno in (
-                        errno.EAGAIN, errno.EWOULDBLOCK
-                    ):
-                        self.service_actions()
-                        time.sleep(intervalo)
-                        continue
                     if self._BaseServer__shutdown_request:
                         break
                     _registrar_log_preparo(
-                        "falha accept Winsock; errno=%r; winerror=%r; blocking=%r; "
+                        "falha accept Winsock; errno=%r; winerror=%r; timeout=%r; "
                         "acceptconn=%r" % (
                             erro.errno, getattr(erro, "winerror", None),
-                            self.socket.getblocking(),
+                            self.socket.gettimeout(),
                             self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
                         )
                     )
@@ -2145,7 +2152,7 @@ class ServidorHTTP(ThreadingHTTPServer):
                 self.service_actions()
         finally:
             try:
-                self.socket.setblocking(True)
+                self.socket.settimeout(None)
             except OSError:
                 pass
             self._BaseServer__shutdown_request = False
