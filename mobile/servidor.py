@@ -476,7 +476,8 @@ def preparar_banco(db, redefinir=False):
         _registrar_log_preparo("commit concluído")
         return senha
     except Exception:
-        c.rollback()
+        if c is not None:
+            c.rollback()
         raise
     finally:
         if c is not None:
