@@ -249,7 +249,7 @@ class AppClinica(ctk.CTk):
             self, height=26, corner_radius=0, fg_color=tema.BRANCO,
             border_width=1, border_color=tema.BORDA
         )
-        self._barra_status_conexao.place(x=58, y=0, relwidth=1, width=-58, height=26)
+        self._barra_status_conexao.place(x=58, y=0, relwidth=1)
         self._lbl_status_conexao = ctk.CTkLabel(
             self._barra_status_conexao, text="● Verificando servidor da clínica…",
             font=tema.fonte(11, "bold"), text_color=tema.SUAVE, anchor="w"
