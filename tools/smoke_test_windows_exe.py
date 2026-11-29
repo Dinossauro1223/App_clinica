@@ -95,9 +95,9 @@ def validar_accept_apos_resets(porta: int) -> None:
     with socket.create_connection(("127.0.0.1", porta), timeout=3.0) as conexao:
         conexao.settimeout(3.0)
         conexao.sendall(
-            b"GET /health HTTP/1.1\\r\\n"
-            b"Host: 127.0.0.1\\r\\n"
-            b"Connection: close\\r\\n\\r\\n"
+            b"GET /health HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Connection: close\r\n\r\n"
         )
         partes = []
         while True:
