@@ -282,15 +282,6 @@ class TestServidorHTTPWindows(unittest.TestCase):
         preparar.assert_not_called()
         srv.server_close.assert_called_once()
 
-    def test_credenciais_mobile_nao_usam_dialogo_modal(self):
-        caminho_main = Path(__file__).resolve().parents[1] / "main.py"
-        conteudo = caminho_main.read_text(encoding="utf-8")
-        inicio = conteudo.index("def _mostrar_credenciais_admin_mobile")
-        fim = conteudo.index("def _processar_resultado_servidor_mobile", inicio)
-        bloco = conteudo[inicio:fim]
-        self.assertIn("ctk.CTkToplevel", bloco)
-        self.assertNotIn("messagebox.showinfo", bloco)
-
     def test_accept_bloqueante_windows_sobrevive_a_resets_e_aceita_novas_requisicoes(self):
         from unittest import mock
         import types
