@@ -44,6 +44,17 @@ class TestHealthCheckMobile(unittest.TestCase):
             self.url, expected_db=str(Path(self.tmp.name) / "other.db")
         ))
 
+    def test_health_endpoint_suporta_requisicoes_consecutivas_sem_reabrir_sqlite(self):
+        from unittest import mock
+
+        with mock.patch.object(
+            servidor.sqlite3, "connect", side_effect=AssertionError("não deve abrir SQLite por requisição")
+        ):
+            for _ in range(20):
+                self.assertTrue(mobile_server_health.check_server_health(
+                    self.url, expected_db=self.db
+                ))
+
     def test_health_check_rejects_non_nutrilab_http_service(self):
         self.assertFalse(mobile_server_health.check_server_health(self.url + "/not-health"))
 
