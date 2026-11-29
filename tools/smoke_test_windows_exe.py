@@ -1,14 +1,50 @@
 """Smoke test of the packaged Windows desktop executable and its embedded mobile server."""
 from __future__ import annotations
 
+import ast
 import json
 import os
+import sqlite3
+import tempfile
 import subprocess
 import sys
 import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
+
+
+
+def diagnosticar_esquema_sqlite() -> None:
+    """Isola o DDL do mobile no Python do runner antes de testar o executável."""
+    raiz = Path(__file__).resolve().parents[1]
+    arvore = ast.parse((raiz / "mobile" / "servidor.py").read_text(encoding="utf-8"))
+    no_esquema = next(
+        no for no in arvore.body
+        if isinstance(no, ast.Assign)
+        and any(isinstance(alvo, ast.Name) and alvo.id == "ESQUEMA" for alvo in no.targets)
+    )
+    esquema = ast.literal_eval(no_esquema.value)
+    comandos = [comando.strip() for comando in esquema.split(";") if comando.strip()]
+    print("SQLite diagnóstico: versão %s; %d instruções DDL." % (sqlite3.sqlite_version, len(comandos)), flush=True)
+    with tempfile.TemporaryDirectory(prefix="nutrilab-sqlite-smoke-") as pasta:
+        banco = Path(pasta) / "mobile-diagnostico.db"
+        conexao = sqlite3.connect(str(banco), timeout=5.0)
+        try:
+            for indice, comando in enumerate(comandos, start=1):
+                inicio = time.monotonic()
+                conexao.execute(comando)
+                conexao.commit()
+                print(
+                    "SQLite diagnóstico: DDL %d/%d concluído em %.3fs; arquivo=%d bytes."
+                    % (indice, len(comandos), time.monotonic() - inicio, banco.stat().st_size),
+                    flush=True,
+                )
+            integridade = conexao.execute("PRAGMA integrity_check").fetchone()[0]
+            if integridade != "ok":
+                raise RuntimeError("Integridade do banco de diagnóstico falhou: %s" % integridade)
+        finally:
+            conexao.close()
 
 
 def main() -> int:
