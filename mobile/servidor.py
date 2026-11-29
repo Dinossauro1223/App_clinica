@@ -1973,6 +1973,28 @@ class Manipulador(BaseHTTPRequestHandler):
             self._enviar(500, {"erro": "Erro interno do servidor."})
 
     def do_GET(self):
+        # Health-check local é uma rota mínima e independente da descoberta Tailscale
+        # e do roteamento geral. Isso evita que verificações de prontidão aguardem
+        # subprocessos/rede externa durante a inicialização no Windows.
+        if urlparse(self.path).path == "/health":
+            try:
+                origem = ipaddress.ip_address(self.client_address[0])
+                if not origem.is_private:
+                    return self._enviar(403, {"status": "error", "database": "unavailable"})
+                db_uri = Path(self.server.db).resolve().as_uri() + "?mode=ro"
+                health_db = sqlite3.connect(db_uri, uri=True, timeout=1)
+                try:
+                    health_db.execute("SELECT 1 FROM usuarios LIMIT 1").fetchone()
+                finally:
+                    health_db.close()
+                database_id = hashlib.sha256(
+                    str(Path(self.server.db).resolve()).casefold().encode("utf-8")
+                ).hexdigest()
+                return self._enviar(200, {
+                    "status": "ok", "database": "ready", "database_id": database_id
+                })
+            except (sqlite3.Error, OSError, ValueError):
+                return self._enviar(503, {"status": "error", "database": "unavailable"})
         self._tratar("GET")
 
     def do_POST(self):
