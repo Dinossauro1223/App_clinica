@@ -1972,6 +1972,7 @@ class FormRegistro(_Janela):
         self.geometry("860x780")
         self.attributes("-topmost", True)
         self._widgets = []
+        self._secoes = []
         self._id_paciente = self.reg.get("id_paciente")
         self._data_nascimento = None
         paciente_vinculado = mdb.obter_paciente(ui.db, self._id_paciente)
@@ -2063,7 +2064,21 @@ class FormRegistro(_Janela):
                      ).pack(anchor="w", padx=14, pady=(12, 2))
         quadro = ctk.CTkFrame(self.corpo, fg_color=tema.BRANCO, corner_radius=8)
         quadro.pack(fill="x", padx=10, pady=2)
+        self._secoes.append((titulo, quadro))
         return quadro
+
+    def _ir_para_secao(self, titulo):
+        """Leva o formulário até a seção escolhida sem esconder os controles fixos."""
+        quadro = next((q for nome, q in self._secoes if nome == titulo), None)
+        if quadro is None:
+            return
+        try:
+            self.update_idletasks()
+            conteudo = self.corpo._parent_frame
+            altura = max(1, conteudo.winfo_height())
+            self.corpo._parent_canvas.yview_moveto(max(0.0, min(1.0, quadro.winfo_y() / altura)))
+        except (AttributeError, tk.TclError, ZeroDivisionError):
+            return
 
     def _linha(self, quadro):
         f = ctk.CTkFrame(quadro, fg_color="transparent")
@@ -2116,8 +2131,24 @@ class FormRegistro(_Janela):
         return s
 
     def _montar(self):
-        self.corpo = ctk.CTkScrollableFrame(self, fg_color=FUNDO)
-        self.corpo.pack(fill="both", expand=True, padx=6, pady=(6, 0))
+        barra_secoes = ctk.CTkFrame(self, fg_color="transparent")
+        barra_secoes.pack(fill="x", padx=10, pady=(7, 2))
+        ctk.CTkLabel(barra_secoes, text="Ir para seção:", text_color=tema.SUAVE).pack(side="left", padx=(2, 8))
+        self.cb_secao = ctk.CTkComboBox(
+            barra_secoes, values=[], width=260, state="readonly",
+            command=self._ir_para_secao
+        )
+        self.cb_secao.pack(side="left", fill="x", expand=True)
+        self.cb_secao.set("Selecione uma seção")
+        ctk.CTkLabel(
+            self, text="O formulário contém todos os dados abaixo. Use a lista ou role o painel para acessar as demais seções.",
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=10), anchor="w", justify="left"
+        ).pack(fill="x", padx=14, pady=(0, 3))
+        self.corpo = ctk.CTkScrollableFrame(
+            self, fg_color=FUNDO, scrollbar_button_color=VERDE,
+            scrollbar_button_hover_color=VERDE_HOVER
+        )
+        self.corpo.pack(fill="both", expand=True, padx=6, pady=(2, 0))
 
         q = self._secao(f"Identificação  -  Leito {self.leito['codigo']}")
         l = self._linha(q)
@@ -2389,6 +2420,7 @@ class FormRegistro(_Janela):
         self.b_salvar.pack(side="right")
         _btn(rodape, "Fechar" if self.somente_leitura else "Cancelar", self.destroy, 110, CINZA_BTN, CINZA_HOVER
              ).pack(side="right", padx=8)
+        self.cb_secao.configure(values=[nome for nome, _quadro in self._secoes])
         if self.somente_leitura:
             self.b_salvar.pack_forget()
             self.b_alta.pack_forget()
