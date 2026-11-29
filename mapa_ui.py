@@ -2934,15 +2934,24 @@ class FormRegistro(_Janela):
         qtd = nc.parse_num(txt)
         agua_txt = self.e_agua_sup.get().strip()
         agua = nc.parse_num(agua_txt)
-        if txt and qtd is None:
-            messagebox.showwarning("Suplementos", "Quantidade inválida.", parent=self)
+        if not txt:
+            messagebox.showwarning("Suplementos", "Informe a quantidade diária para calcular o aporte nutricional.", parent=self)
+            self.e_qtd.focus_set()
+            return
+        if qtd is None or qtd <= 0:
+            messagebox.showwarning("Suplementos", "A quantidade diária deve ser um número maior que zero.", parent=self)
+            self.e_qtd.focus_set()
+            return
+        unidade = str(s.get("emb_un") or "").strip().lower()
+        if unidade not in ("ml", "g"):
+            messagebox.showwarning("Suplementos", "A ficha técnica precisa informar a unidade em mL ou g.", parent=self)
             return
         if agua_txt and (agua is None or agua < 0):
             messagebox.showwarning("Suplementos", "Quantidade de água inválida.", parent=self)
             return
         self._suplementos.append({
             "id_suplemento": s["id_suplemento"], "nome": s["nome"], "modulo": s["modulo"],
-            "qtd_dia": qtd, "unidade": s["emb_un"],
+            "qtd_dia": qtd, "unidade": unidade,
             "agua_ml": agua,
             **{campo: s.get(campo) for campo in ("kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100",
                 "osmolaridade_ref", "unidade_osmolaridade", "dose_ref", "unidade_dose_ref",
@@ -2983,13 +2992,32 @@ class FormRegistro(_Janela):
 
     def _atualizar_sup(self):
         self.tree_sup.delete(*self.tree_sup.get_children())
-        for i, s in enumerate(self._suplementos):
-            qtd = f"{_fmt(s.get('qtd_dia')).replace(',0', '')} {s.get('unidade') or ''}".strip() if s.get("qtd_dia") else ""
-            self.tree_sup.insert("", "end", iid=str(i), values=(s.get("modulo") or "", s["nome"], qtd))
+        por_id = {s["id_suplemento"]: s for s in self._catalogo}
+        peso = nc.parse_num(self.e_peso.get())
+        meta_kcal = nc.parse_num(self.e_meta_kcal.get())
+        meta_ptn = nc.parse_num(self.e_meta_ptn.get())
+        for i, item in enumerate(self._suplementos):
+            s = {**por_id.get(item.get("id_suplemento"), {}), **item}
+            qtd = (f"{_fmt(s.get('qtd_dia')).replace(',0', '')} {s.get('unidade') or ''}".strip()
+                   if s.get("qtd_dia") else "Pendente")
+            aporte = sc.calcular_oferta([s], peso_kg=peso, meta_kcal=meta_kcal,
+                                        meta_proteina_g=meta_ptn)
+            totais = aporte["totais"]
+            kcal = _fmt(totais.get("kcal_100"), 1) if totais.get("kcal_100") is not None else "—"
+            pct_kcal = (_fmt(aporte.get("percentual_meta_kcal"), 1) + "%"
+                        if aporte.get("percentual_meta_kcal") is not None else "—")
+            ptn = _fmt(totais.get("ptn_100"), 1) if totais.get("ptn_100") is not None else "—"
+            pct_ptn = (_fmt(aporte.get("percentual_meta_proteina"), 1) + "%"
+                       if aporte.get("percentual_meta_proteina") is not None else "—")
+            self.tree_sup.insert(
+                "", "end", iid=str(i),
+                values=(s.get("modulo") or "", s.get("nome") or "Suplemento", qtd,
+                        kcal, pct_kcal, ptn, pct_ptn))
 
     def _recalcular_oferta(self):
         if not hasattr(self, "lbl_oferta"):
             return
+        self._atualizar_sup()
         por_id = {s["id_suplemento"]: s for s in self._catalogo}
         itens = [{**por_id.get(item.get("id_suplemento"), {}), **item} for item in self._suplementos]
         resultado = sc.calcular_oferta(
@@ -3049,6 +3077,20 @@ class FormRegistro(_Janela):
         self.lbl_oferta.configure(text="Aporte calculado: " + " · ".join(partes))
 
     # ----------------------------------------------------------------- paciente
+    def _confirmar_nome(self):
+        """Confirma a identificação e mantém o formulário aberto para completar a avaliação."""
+        nome = self.e_nome.get().strip()
+        if not nome:
+            messagebox.showwarning("Identificação", "Informe o nome do paciente.", parent=self)
+            self.e_nome.focus_set()
+            return
+        if not self._salvar(manter_aberto=True):
+            return
+        self._nome_original = nome
+        self.lbl_nome_status.configure(
+            text=f"Nome confirmado: {nome}. Continue preenchendo os campos abaixo.",
+            text_color=tema.VERDE)
+
     def _buscar_paciente(self):
         DialogBuscarPaciente(self.ui, self._paciente_escolhido)
 
@@ -3152,6 +3194,7 @@ class FormRegistro(_Janela):
         self.ui._recarregar()
         self.reg = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"]) or reg
         self._id_paciente = self.reg.get("id_paciente")
+        self._nome_original = self.reg.get("nome_paciente") or nome
         if not manter_aberto:
             self.destroy()
         return True
