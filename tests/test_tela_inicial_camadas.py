@@ -51,6 +51,14 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         self.assertIn("def _realcar_opcao", tela)
         self.assertIn("Acessar área", tela)
 
+    def test_areas_aparecem_apos_tres_segundos_ou_ao_clicar(self):
+        tela = (RAIZ / "tela_boas_vindas.py").read_text(encoding="utf-8")
+        main = (RAIZ / "main.py").read_text(encoding="utf-8")
+        self.assertIn("after(3000, self.mostrar_opcoes)", tela)
+        self.assertIn("self._timer_opcoes", tela)
+        self.assertIn("self.frame.after_cancel(self._timer_opcoes)", tela)
+        self.assertNotIn("def _mostrar_areas_iniciais", main)
+
     def test_janela_abre_maximizada_sem_fullscreen_exclusivo(self):
         main = (RAIZ / "main.py").read_text(encoding="utf-8")
         self.assertIn('self.state("zoomed")', main)
