@@ -252,6 +252,8 @@ class TestServidorHTTPWindows(unittest.TestCase):
     def test_accept_bloqueante_windows_sobrevive_a_resets_e_aceita_novas_requisicoes(self):
         from unittest import mock
         import types
+        import os
+        import struct
 
         with tempfile.TemporaryDirectory(prefix="nutrilab-http-windows-accept-") as pasta:
             banco = str(Path(pasta) / "mobile.db")
@@ -277,7 +279,9 @@ class TestServidorHTTPWindows(unittest.TestCase):
                             ("127.0.0.1", http.server_address[1]), timeout=2
                         )
                         segundo.setsockopt(
-                            socket.SOL_SOCKET, socket.SO_LINGER, b"\\x01\\x00\\x00\\x00"
+                            socket.SOL_SOCKET,
+                            socket.SO_LINGER,
+                            struct.pack("HH" if os.name == "nt" else "ii", 1, 0),
                         )
                         segundo.close()
                         primeiro.close()
