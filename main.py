@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Neis Bila de Alencar. Todos os direitos reservados.
+# Copyright (c) 2026 Thiago da Silva Santos e Neis Bila de Alencar. Todos os direitos reservados.
 import sys
 
 # O executável pode iniciar somente o servidor mobile em processo separado.
