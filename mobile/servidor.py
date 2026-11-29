@@ -398,28 +398,55 @@ def preparar_banco(db, redefinir=False):
     _registrar_log_preparo("diretório preparado")
     c = None
     try:
-        # Cada DDL usa uma conexão nova. No executável Windows, a conexão que acabou
-        # de criar uma tabela/índice pode permanecer presa ao estado interno do SQLite
-        # mesmo após commit. Fechar e reabrir entre DDLs elimina esse estado e libera
-        # o handle do arquivo antes da próxima alteração de schema.
-        comandos_esquema = [comando.strip() for comando in ESQUEMA.split(";") if comando.strip()]
-        for indice, comando in enumerate(comandos_esquema, start=1):
-            _registrar_log_preparo("DDL %d/%d iniciado" % (indice, len(comandos_esquema)))
-            if c is not None:
-                c.close()
-                c = None
-            c = conectar(db)
-            _registrar_log_preparo("DDL %d conexão aberta" % indice)
+        # Em uma instalação nova, monta o esquema em memória e publica o arquivo
+        # completo por substituição atômica. Isso evita expor um banco parcialmente
+        # inicializado e contorna bloqueios do arquivo durante a sequência de DDLs
+        # observados no executável Windows. Bancos existentes nunca são substituídos:
+        # recebem somente as instruções idempotentes e as migrações incrementais.
+        caminho = Path(db)
+        banco_existente = caminho.is_file() and caminho.stat().st_size > 0
+        if not banco_existente:
+            temporario = "%s.bootstrap-%s-%s.tmp" % (db, os.getpid(), threading.get_ident())
+            memoria = sqlite3.connect(":memory:", timeout=3.0)
+            destino = None
             try:
-                c.execute(comando)
-                c.commit()
-            except Exception as erro_ddl:
-                _registrar_log_preparo("DDL %d falhou: %s" % (indice, erro_ddl))
-                raise
+                _registrar_log_preparo(
+                    "bootstrap em memória iniciado; sqlite=%s" % sqlite3.sqlite_version
+                )
+                memoria.executescript(ESQUEMA)
+                memoria.commit()
+                destino = conectar(temporario)
+                memoria.backup(destino)
+                destino.commit()
+                destino.close()
+                destino = None
+                memoria.close()
+                memoria = None
+                os.replace(temporario, db)
+                _registrar_log_preparo("bootstrap em memória publicado atomicamente")
             finally:
-                c.close()
-                c = None
-            _registrar_log_preparo("DDL %d concluído e conexão fechada" % indice)
+                if destino is not None:
+                    destino.close()
+                if memoria is not None:
+                    memoria.close()
+                if os.path.exists(temporario):
+                    os.remove(temporario)
+        else:
+            comandos_esquema = [comando.strip() for comando in ESQUEMA.split(";") if comando.strip()]
+            for indice, comando in enumerate(comandos_esquema, start=1):
+                _registrar_log_preparo("DDL %d/%d iniciado" % (indice, len(comandos_esquema)))
+                c = conectar(db)
+                _registrar_log_preparo("DDL %d conexão aberta" % indice)
+                try:
+                    c.execute(comando)
+                    c.commit()
+                except Exception as erro_ddl:
+                    _registrar_log_preparo("DDL %d falhou: %s" % (indice, erro_ddl))
+                    raise
+                finally:
+                    c.close()
+                    c = None
+                _registrar_log_preparo("DDL %d concluído e conexão fechada" % indice)
         c = conectar(db)
         _registrar_log_preparo("conexão final aberta; sqlite=%s" % sqlite3.sqlite_version)
         _registrar_log_preparo("esquema criado/verificado")
