@@ -442,7 +442,11 @@ class AppClinica(ctk.CTk):
             with open(caminho_log, "a", encoding="utf-8") as log_diagnostico:
                 faulthandler.dump_traceback_later(12.0, file=log_diagnostico, repeat=False)
                 try:
-                    senha_inicial = modulo.preparar_banco(caminho_db, False)
+                    # A sincronização periódica pode iniciar enquanto a interface termina
+                    # de montar. Compartilha o mesmo lock usado pela integração desktop/mobile
+                    # para impedir migrações concorrentes no mesmo arquivo SQLite.
+                    with modulo.LOCK:
+                        senha_inicial = modulo.preparar_banco(caminho_db, False)
                 finally:
                     faulthandler.cancel_dump_traceback_later()
             self._registrar_progresso_servidor_mobile("banco mobile preparado")
