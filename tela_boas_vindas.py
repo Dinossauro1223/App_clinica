@@ -246,7 +246,7 @@ class TelaBoasVindas:
             )
             linha_id = self.canvas.create_line(
                 self._px(centro-78), self._py(818), self._px(centro+78), self._py(818),
-                fill="#C9DED0", width=max(1, int(2*self._escala)), tags=(tag,)
+                fill=tema.cor_atual(tema.BORDA), width=max(1, int(2*self._escala)), tags=(tag,)
             )
             acao_id = self.canvas.create_text(
                 self._px(centro), self._py(844), text="Acessar área  →",
