@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 class TestSplashAnimationContract(unittest.TestCase):
     def test_large_leaves_are_anchored_and_only_sway(self):
         source = (ROOT / "tela_boas_vindas.py").read_text(encoding="utf-8")
-        self.assertIn('"base_x": 815 + px_svg * .95', source)
+        self.assertIn('"base_x": 870 + px_svg * .86', source)
+        self.assertIn('"base_y": 88 + py_svg * .86', source)
         self.assertIn('center=folha["pivo"]', source)
         self.assertIn('math.sin(folha["fase"]) * folha["amplitude"]', source)
         self.assertNotIn('folha["x"] +=', source)
