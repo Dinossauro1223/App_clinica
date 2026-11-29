@@ -249,15 +249,37 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
 
 
 class TestServidorHTTPWindows(unittest.TestCase):
-    def test_worker_mobile_e_agendado_depois_do_inicio_do_mainloop(self):
+    def test_servidor_mobile_windows_e_iniciado_em_processo_separado(self):
         caminho_main = Path(__file__).resolve().parents[1] / "main.py"
         conteudo = caminho_main.read_text(encoding="utf-8")
-        inicio = conteudo.index("def _iniciar_servidor_mobile(self):")
-        fim = conteudo.index("def _iniciar_servidor_mobile_worker", inicio)
-        bloco = conteudo[inicio:fim]
-        self.assertIn("self._mobile_start_id = self.after(500, iniciar_worker)", bloco)
-        self.assertIn("self._mobile_encerrando.is_set()", bloco)
-        self.assertEqual(bloco.count("worker.start()"), 1)
+        self.assertLess(
+            conteudo.index('if len(sys.argv) > 1 and sys.argv[1] == "--nutrilab-mobile-server":'),
+            conteudo.index("import customtkinter as ctk"),
+        )
+        self.assertIn('comando = [sys.executable, "--nutrilab-mobile-server"]', conteudo)
+        self.assertIn('"--banco-preparado"', conteudo)
+        self.assertIn('"--parent-pid"', conteudo)
+        self.assertIn("subprocess.Popen(", conteudo)
+        self.assertIn("self._processo_servidor_mobile = processo", conteudo)
+
+    def test_cli_do_servidor_pula_migracao_quando_banco_ja_esta_preparado(self):
+        from unittest import mock
+
+        srv = mock.Mock()
+        srv.serve_forever.side_effect = KeyboardInterrupt
+        with (
+            mock.patch.object(servidor, "preparar_banco") as preparar,
+            mock.patch.object(servidor, "criar_servidor", return_value=srv),
+            mock.patch.object(servidor, "_registrar_log_preparo"),
+            mock.patch.object(servidor, "ip_lan", return_value="127.0.0.1"),
+        ):
+            servidor.main([
+                "--porta", "8765",
+                "--db", str(Path(tempfile.gettempdir()) / "nutrilab-ja-preparado.db"),
+                "--banco-preparado",
+            ])
+        preparar.assert_not_called()
+        srv.server_close.assert_called_once()
 
     def test_credenciais_mobile_nao_usam_dialogo_modal(self):
         caminho_main = Path(__file__).resolve().parents[1] / "main.py"
