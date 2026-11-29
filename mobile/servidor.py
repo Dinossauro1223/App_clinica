@@ -1986,14 +1986,14 @@ class Manipulador(BaseHTTPRequestHandler):
         # e do roteamento geral. Isso evita que verificações de prontidão aguardem
         # subprocessos/rede externa durante a inicialização no Windows.
         if urlparse(self.path).path == "/health":
+            inicio = time.monotonic()
             try:
                 origem = ipaddress.ip_address(self.client_address[0])
                 if not origem.is_private:
                     return self._enviar(403, {"status": "error", "database": "unavailable"})
                 # A prontidão do banco é validada uma única vez ao construir o servidor.
-                # Não abra uma conexão SQLite em cada health-check: no Windows, leitores
-                # repetidos durante a inicialização do desktop podem ficar aguardando locks
-                # e bloquear as respostas HTTP mesmo depois da primeira verificação.
+                # Não abra SQLite por requisição: este endpoint permanece independente
+                # das operações do banco e responde durante sincronizações concorrentes.
                 if not self.server.database_ready or not Path(self.server.db).is_file():
                     return self._enviar(503, {"status": "error", "database": "unavailable"})
                 return self._enviar(200, {
@@ -2002,6 +2002,11 @@ class Manipulador(BaseHTTPRequestHandler):
                 })
             except (OSError, ValueError):
                 return self._enviar(503, {"status": "error", "database": "unavailable"})
+            finally:
+                _registrar_log_preparo(
+                    "health HTTP atendido em %.3f s; thread=%s"
+                    % (time.monotonic() - inicio, threading.current_thread().name)
+                )
         self._tratar("GET")
 
     def do_POST(self):
