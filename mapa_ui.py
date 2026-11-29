@@ -2055,10 +2055,39 @@ class FormRegistro(_Janela):
     def _linha(self, quadro):
         f = ctk.CTkFrame(quadro, fg_color="transparent")
         f.pack(fill="x", padx=10, pady=4)
+        f._layout_vertical = False
+        f.bind("<Configure>", lambda _e, row=f: self._ajustar_linha_responsiva(row), add="+")
         return f
 
+    def _ajustar_linha_responsiva(self, linha):
+        """Empilha os campos quando a largura não comporta a linha horizontal."""
+        if not linha.winfo_exists():
+            return
+        filhos = linha.winfo_children()
+        if not filhos:
+            return
+        largura = linha.winfo_width()
+        if largura <= 1:
+            return
+        requerida = sum(max(1, w.winfo_reqwidth()) for w in filhos) + max(0, len(filhos) - 1) * 10
+        vertical = requerida > max(300, largura - 8)
+        if vertical == linha._layout_vertical:
+            return
+        linha._layout_vertical = vertical
+        for widget in filhos:
+            try:
+                widget.pack_forget()
+            except tk.TclError:
+                continue
+            if vertical:
+                widget.pack(side="top", anchor="w", fill="x", padx=(0, 8), pady=2)
+            else:
+                widget.pack(side="left", padx=(0, 12), pady=0)
+
     def _entrada(self, pai, rotulo, largura=80, **kw):
-        ctk.CTkLabel(pai, text=rotulo).pack(side="left", padx=(0, 4))
+        ctk.CTkLabel(
+            pai, text=rotulo, anchor="w", justify="left", wraplength=210
+        ).pack(side="left", padx=(0, 4))
         e = self._reg(ctk.CTkEntry(pai, width=largura, **kw))
         e.pack(side="left", padx=(0, 12))
         e.bind("<KeyRelease>", lambda ev: (self._recalcular(), self._agendar_salvamento_automatico()))
@@ -2066,7 +2095,9 @@ class FormRegistro(_Janela):
 
     def _seg(self, pai, rotulo, valores, cmd=None):
         if rotulo:
-            ctk.CTkLabel(pai, text=rotulo).pack(side="left", padx=(0, 4))
+            ctk.CTkLabel(
+                pai, text=rotulo, anchor="w", justify="left", wraplength=210
+            ).pack(side="left", padx=(0, 4))
         s = self._reg(ctk.CTkSegmentedButton(pai, values=valores, command=lambda v: (cmd(v) if cmd else None, self._recalcular(), self._agendar_salvamento_automatico())))
         s.pack(side="left", padx=(0, 12))
         return s
