@@ -56,8 +56,7 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         self.assertNotIn('"dna",', tela)
         self.assertIn("def _reposicionar_cena", tela)
         redim = tela.split("def _redimensionar", 1)[1].split("def _reposicionar_cena", 1)[0]
-        self.assertNotIn("self._desenhar_cena()", redim)
-        self.assertIn("self._reposicionar_cena()", redim)
+        self.assertRegex(redim, r"if not self\\._cena_criada:\\s+self\\._desenhar_cena\\(\\)\\s+else:\\s+self\\._reposicionar_cena\\(\\)")
 
     def test_areas_aparecem_apos_tres_segundos_ou_ao_clicar(self):
         tela = (RAIZ / "tela_boas_vindas.py").read_text(encoding="utf-8")
