@@ -8,6 +8,7 @@ import argparse
 import base64
 import binascii
 import hashlib
+import errno
 import hmac
 import ipaddress
 import json
@@ -2102,15 +2103,38 @@ class ServidorHTTP(ThreadingHTTPServer):
         try:
             while not self._BaseServer__shutdown_request:
                 try:
-                    request, client_address = self.get_request()
+                    # Chama diretamente o socket Winsock em vez de passar por
+                    # BaseServer.get_request(); em Windows empacotado, o método
+                    # herdado não expôs de forma confiável a fila de accept.
+                    request, client_address = self.socket.accept()
                 except (BlockingIOError, socket.timeout):
                     self.service_actions()
                     time.sleep(intervalo)
                     continue
-                except OSError:
+                except OSError as erro:
+                    # WSAEWOULDBLOCK (10035) é o equivalente Windows de EAGAIN.
+                    if getattr(erro, "winerror", None) == 10035 or erro.errno in (
+                        errno.EAGAIN, errno.EWOULDBLOCK
+                    ):
+                        self.service_actions()
+                        time.sleep(intervalo)
+                        continue
                     if self._BaseServer__shutdown_request:
                         break
+                    _registrar_log_preparo(
+                        "falha accept Winsock; errno=%r; winerror=%r; blocking=%r; "
+                        "acceptconn=%r" % (
+                            erro.errno, getattr(erro, "winerror", None),
+                            self.socket.getblocking(),
+                            self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
+                        )
+                    )
                     raise
+                request.settimeout(10.0)
+                _registrar_log_preparo(
+                    "TCP HTTP aceito diretamente; origem=%s; fd=%s"
+                    % (client_address, request.fileno())
+                )
                 if self._BaseServer__shutdown_request:
                     self.shutdown_request(request)
                     break
