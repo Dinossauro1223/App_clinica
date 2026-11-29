@@ -980,14 +980,14 @@ class MapaUI:
 class _Janela(ctk.CTkFrame):
     """Conteúdo de uma guia lateral; não cria janela Toplevel nem captura o foco."""
 
-    def __init__(self, ui, titulo, geometria):
+    def __init__(self, ui, titulo, geometria, largura=520):
         self.ui = ui
         self.app = getattr(ui, "app", None)
         if self.app is None and hasattr(ui, "ui"):
             self.app = getattr(ui.ui, "app", None)
         self._painel_externo = bool(self.app and hasattr(self.app, "abrir_painel_lateral"))
         if self._painel_externo:
-            self._painel_frame = self.app.abrir_painel_lateral(titulo, lambda: None, largura=520)
+            self._painel_frame = self.app.abrir_painel_lateral(titulo, lambda: None, largura=largura)
             pai = self._painel_frame
         else:
             self._painel_frame = None
@@ -1961,7 +1961,7 @@ class FormRegistro(_Janela):
 
     def __init__(self, ui, item, somente_leitura=False, data_iso=None):
         titulo = f"Leito {item['leito']['codigo']} — {mdb.iso_para_br(data_iso or ui.data.isoformat())}"
-        super().__init__(ui, titulo, "860x780")
+        super().__init__(ui, titulo, "860x780", largura=760)
         self.ui = ui
         self.leito = item["leito"]
         self.reg = item["registro"] or {}
@@ -2124,8 +2124,13 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(l, text="Paciente").pack(side="left", padx=(0, 4))
         self.e_nome = self._reg(ctk.CTkEntry(l, width=360, font=ctk.CTkFont(size=13, weight="bold")))
         self.e_nome.pack(side="left", padx=(0, 8))
+        self.b_confirmar_nome = self._reg(_btn(l, "Confirmar nome", self._confirmar_nome, 125, VERDE, VERDE_HOVER, 28))
+        self.b_confirmar_nome.pack(side="left", padx=(0, 6))
         self.b_buscar = self._reg(_btn(l, "Buscar cadastrado", self._buscar_paciente, 140, CINZA_BTN, CINZA_HOVER, 28))
         self.b_buscar.pack(side="left")
+        self.lbl_nome_status = ctk.CTkLabel(q, text="Informe o nome e confirme para registrar a identificação; os demais campos ficam abaixo.",
+                                            text_color=tema.SUAVE, wraplength=700, justify="left")
+        self.lbl_nome_status.pack(anchor="w", padx=12, pady=(0, 5))
         l = self._linha(q)
         self.seg_acomp = self._seg(l, "Acompanhante?", ["Sim", "Não"])
         self.e_idade = self._entrada(l, "Idade (anos)", 60)
@@ -2230,12 +2235,18 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(q, text="Informe a água total diária somente quando as ofertas mantiverem a mesma diluição.",
                      text_color=tema.SUAVE, wraplength=760, justify="left").pack(anchor="w", padx=12, pady=(0, 4))
         self._reg(_btn(l, "Adicionar", self._add_sup, 90, VERDE, VERDE_HOVER, 28)).pack(side="left")
-        self.tree_sup = ttk.Treeview(q, columns=("mod", "nome", "qtd"), show="headings", style=ESTILO_TREE, height=3,
-                                     selectmode="browse")
-        for c, t, w in (("mod", "Módulo", 230), ("nome", "Suplemento", 280), ("qtd", "Qtd/dia", 90)):
+        self.tree_sup = ttk.Treeview(
+            q, columns=("mod", "nome", "qtd", "kcal", "meta_kcal", "ptn", "meta_ptn"),
+            show="headings", style=ESTILO_TREE, height=4, selectmode="browse")
+        for c, t, w, anchor in (
+            ("mod", "Módulo", 105, "w"), ("nome", "Suplemento", 150, "w"),
+            ("qtd", "Dose/dia", 75, "center"), ("kcal", "kcal/dia", 72, "center"),
+            ("meta_kcal", "% meta kcal", 78, "center"), ("ptn", "PTN g/dia", 78, "center"),
+            ("meta_ptn", "% meta PTN", 82, "center"),
+        ):
             self.tree_sup.heading(c, text=t)
-            self.tree_sup.column(c, width=w, anchor="w")
-        self.tree_sup.pack(fill="x", padx=10, pady=(2, 2))
+            self.tree_sup.column(c, width=w, minwidth=55, anchor=anchor, stretch=False)
+        self.tree_sup.pack(fill="x", padx=8, pady=(2, 2))
         linha_acoes_sup = ctk.CTkFrame(q, fg_color="transparent")
         linha_acoes_sup.pack(anchor="w", padx=10, pady=(0, 4))
         self._reg(_btn(linha_acoes_sup, "Editar preparações", self._editar_preparacoes_sup,
@@ -2923,15 +2934,24 @@ class FormRegistro(_Janela):
         qtd = nc.parse_num(txt)
         agua_txt = self.e_agua_sup.get().strip()
         agua = nc.parse_num(agua_txt)
-        if txt and qtd is None:
-            messagebox.showwarning("Suplementos", "Quantidade inválida.", parent=self)
+        if not txt:
+            messagebox.showwarning("Suplementos", "Informe a quantidade diária para calcular o aporte nutricional.", parent=self)
+            self.e_qtd.focus_set()
+            return
+        if qtd is None or qtd <= 0:
+            messagebox.showwarning("Suplementos", "A quantidade diária deve ser um número maior que zero.", parent=self)
+            self.e_qtd.focus_set()
+            return
+        unidade = str(s.get("emb_un") or "").strip().lower()
+        if unidade not in ("ml", "g"):
+            messagebox.showwarning("Suplementos", "A ficha técnica precisa informar a unidade em mL ou g.", parent=self)
             return
         if agua_txt and (agua is None or agua < 0):
             messagebox.showwarning("Suplementos", "Quantidade de água inválida.", parent=self)
             return
         self._suplementos.append({
             "id_suplemento": s["id_suplemento"], "nome": s["nome"], "modulo": s["modulo"],
-            "qtd_dia": qtd, "unidade": s["emb_un"],
+            "qtd_dia": qtd, "unidade": unidade,
             "agua_ml": agua,
             **{campo: s.get(campo) for campo in ("kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100",
                 "osmolaridade_ref", "unidade_osmolaridade", "dose_ref", "unidade_dose_ref",
@@ -2972,13 +2992,32 @@ class FormRegistro(_Janela):
 
     def _atualizar_sup(self):
         self.tree_sup.delete(*self.tree_sup.get_children())
-        for i, s in enumerate(self._suplementos):
-            qtd = f"{_fmt(s.get('qtd_dia')).replace(',0', '')} {s.get('unidade') or ''}".strip() if s.get("qtd_dia") else ""
-            self.tree_sup.insert("", "end", iid=str(i), values=(s.get("modulo") or "", s["nome"], qtd))
+        por_id = {s["id_suplemento"]: s for s in self._catalogo}
+        peso = nc.parse_num(self.e_peso.get())
+        meta_kcal = nc.parse_num(self.e_meta_kcal.get())
+        meta_ptn = nc.parse_num(self.e_meta_ptn.get())
+        for i, item in enumerate(self._suplementos):
+            s = {**por_id.get(item.get("id_suplemento"), {}), **item}
+            qtd = (f"{_fmt(s.get('qtd_dia')).replace(',0', '')} {s.get('unidade') or ''}".strip()
+                   if s.get("qtd_dia") else "Pendente")
+            aporte = sc.calcular_oferta([s], peso_kg=peso, meta_kcal=meta_kcal,
+                                        meta_proteina_g=meta_ptn)
+            totais = aporte["totais"]
+            kcal = _fmt(totais.get("kcal_100"), 1) if totais.get("kcal_100") is not None else "—"
+            pct_kcal = (_fmt(aporte.get("percentual_meta_kcal"), 1) + "%"
+                        if aporte.get("percentual_meta_kcal") is not None else "—")
+            ptn = _fmt(totais.get("ptn_100"), 1) if totais.get("ptn_100") is not None else "—"
+            pct_ptn = (_fmt(aporte.get("percentual_meta_proteina"), 1) + "%"
+                       if aporte.get("percentual_meta_proteina") is not None else "—")
+            self.tree_sup.insert(
+                "", "end", iid=str(i),
+                values=(s.get("modulo") or "", s.get("nome") or "Suplemento", qtd,
+                        kcal, pct_kcal, ptn, pct_ptn))
 
     def _recalcular_oferta(self):
         if not hasattr(self, "lbl_oferta"):
             return
+        self._atualizar_sup()
         por_id = {s["id_suplemento"]: s for s in self._catalogo}
         itens = [{**por_id.get(item.get("id_suplemento"), {}), **item} for item in self._suplementos]
         resultado = sc.calcular_oferta(
@@ -3038,6 +3077,20 @@ class FormRegistro(_Janela):
         self.lbl_oferta.configure(text="Aporte calculado: " + " · ".join(partes))
 
     # ----------------------------------------------------------------- paciente
+    def _confirmar_nome(self):
+        """Confirma a identificação e mantém o formulário aberto para completar a avaliação."""
+        nome = self.e_nome.get().strip()
+        if not nome:
+            messagebox.showwarning("Identificação", "Informe o nome do paciente.", parent=self)
+            self.e_nome.focus_set()
+            return
+        if not self._salvar(manter_aberto=True):
+            return
+        self._nome_original = nome
+        self.lbl_nome_status.configure(
+            text=f"Nome confirmado: {nome}. Continue preenchendo os campos abaixo.",
+            text_color=tema.VERDE)
+
     def _buscar_paciente(self):
         DialogBuscarPaciente(self.ui, self._paciente_escolhido)
 
@@ -3141,6 +3194,7 @@ class FormRegistro(_Janela):
         self.ui._recarregar()
         self.reg = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"]) or reg
         self._id_paciente = self.reg.get("id_paciente")
+        self._nome_original = self.reg.get("nome_paciente") or nome
         if not manter_aberto:
             self.destroy()
         return True
