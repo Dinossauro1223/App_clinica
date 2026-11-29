@@ -99,10 +99,6 @@ class TestMonitoramentoGlicemico(unittest.TestCase):
         self.assertEqual(enterais[0]["taxa_ml_h"], 150)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_relaciona_hgt_com_suplemento_por_diferenca_em_minutos(self):
         ofertas = [{"instante": datetime.fromisoformat("2026-11-27 08:00"),
                     "suplemento": "Fórmula sintética", "tipo_evento": "suplemento"}]
@@ -122,3 +118,8 @@ if __name__ == "__main__":
     def test_hgt_sem_oferta_com_horario_fica_sem_relacao(self):
         ofertas = [{"suplemento": "Sem horário", "tipo_evento": "suplemento"}]
         self.assertEqual(mg.relacionar_hgt_a_ofertas("2026-11-27 08:20", ofertas), [])
+
+
+
+if __name__ == "__main__":
+    unittest.main()
