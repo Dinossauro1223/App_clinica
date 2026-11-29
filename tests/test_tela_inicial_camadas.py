@@ -48,6 +48,8 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         self.assertIn("ALTURA_BASE = 900", tela)
         self.assertIn("Thiago da Silva Santos e Neis Bila de Alencar", tela)
         self.assertNotIn("© 2026 Neis Bila de Alencar. Todos os direitos reservados.", tela)
+        main = (RAIZ / "main.py").read_text(encoding="utf-8")
+        self.assertIn("Copyright (c) 2026 Thiago da Silva Santos e Neis Bila de Alencar", main)
         self.assertIn("def _realcar_opcao", tela)
         self.assertIn("Acessar área", tela)
 
