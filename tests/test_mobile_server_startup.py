@@ -247,6 +247,25 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
         self.assertIn('worker_startup.is_alive()', texto)
 
 
+class TestServidorHTTPWindows(unittest.TestCase):
+    def test_servidor_http_reserva_porta_sem_reuso_ambiguo(self):
+        self.assertFalse(servidor.ServidorHTTP.allow_reuse_address)
+        self.assertTrue(servidor.ServidorHTTP.daemon_threads)
+        self.assertFalse(servidor.ServidorHTTP.block_on_close)
+
+    def test_criar_servidor_usa_socket_http_exclusivo(self):
+        with tempfile.TemporaryDirectory(prefix="nutrilab-http-exclusive-") as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            servidor.preparar_banco(banco)
+            http = servidor.criar_servidor(banco, 0, "127.0.0.1")
+            try:
+                self.assertIsInstance(http, servidor.ServidorHTTP)
+                self.assertEqual(http.server_address[0], "127.0.0.1")
+                self.assertGreater(http.server_address[1], 0)
+            finally:
+                http.server_close()
+
+
 class TestBootstrapBancoMobile(unittest.TestCase):
     def test_banco_novo_e_publicado_completo_e_reabertura_preserva_dados(self):
         with tempfile.TemporaryDirectory(prefix="nutrilab-bootstrap-") as pasta:
