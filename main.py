@@ -204,7 +204,7 @@ class AppClinica(ctk.CTk):
         self._layout_principal = ttk.Panedwindow(self.area_principal_host, orient=tk.HORIZONTAL)
         self._layout_principal.pack(fill="both", expand=True)
         self._pagina_host = ctk.CTkFrame(self._layout_principal, fg_color="transparent")
-        self._painel_edicao_host = ctk.CTkFrame(self._layout_principal, fg_color=tema.FUNDO, width=380)
+        self._painel_edicao_host = ctk.CTkFrame(self._layout_principal, fg_color=tema.FUNDO, width=520)
         self._painel_edicao_host.pack_propagate(False)
         self._pilha_abas_laterais = PilhaAbasLaterais(self._pagina_host)
         self._pilha_abas_laterais.pack(fill="both", expand=True)
@@ -212,7 +212,7 @@ class AppClinica(ctk.CTk):
         self._painel_edicao_frame = None
         self._painel_edicao_shell = None
         self._painel_edicao_pilha = []
-        self._largura_painel_edicao = 380
+        self._largura_painel_edicao = 520
         self._layout_principal.bind("<ButtonRelease-1>", self._guardar_largura_painel_edicao, add="+")
         self.area_principal = self._pilha_abas_laterais.pagina_atual
 
@@ -801,6 +801,61 @@ class AppClinica(ctk.CTk):
         """Fixa ou solta a barra lateral v4."""
         return self.menu_lateral.alternar()
 
+    def _garantir_painel_edicao_visivel(self):
+        """Registra o editor como painel direito do layout compartilhado por todas as áreas."""
+        layout = self._layout_principal
+        painel = self._painel_edicao_host
+        try:
+            panes = tuple(layout.panes())
+            if str(painel) not in panes:
+                layout.add(painel, minsize=320, weight=0)
+            else:
+                layout.pane(painel, minsize=320, weight=0)
+            # Mantém a página principal à esquerda e reserva o espaço do editor à direita.
+            if str(self._pagina_host) in layout.panes():
+                layout.pane(self._pagina_host, minsize=320, weight=1)
+            try:
+                painel.configure(width=int(self._largura_painel_edicao))
+            except (tk.TclError, ValueError):
+                pass
+            self.update_idletasks()
+            self._ajustar_sash_painel_edicao()
+            # Em janelas que ainda estão concluindo o layout, aplica novamente após o mapeamento.
+            try:
+                self.after_idle(self._ajustar_sash_painel_edicao)
+            except (tk.TclError, AttributeError):
+                pass
+        except tk.TclError:
+            # O painel pode já estar adicionado durante um callback de fechamento.
+            if str(painel) not in layout.panes():
+                layout.add(painel, weight=0)
+
+    def _ajustar_sash_painel_edicao(self):
+        """Dimensiona o painel lateral sem esmagar a página principal."""
+        try:
+            layout = self._layout_principal
+            if str(self._painel_edicao_host) not in layout.panes():
+                return
+            total = int(layout.winfo_width())
+            if total <= 1:
+                total = int(self.area_principal_host.winfo_width())
+            if total <= 1:
+                return
+            largura_minima_pagina = min(420, max(240, int(total * 0.40)))
+            largura_minima_painel = min(340, max(220, total - largura_minima_pagina))
+            largura_maxima_painel = max(largura_minima_painel, total - largura_minima_pagina)
+            largura = min(
+                max(largura_minima_painel, int(self._largura_painel_edicao)),
+                largura_maxima_painel,
+            )
+            posicao = max(largura_minima_pagina, total - largura)
+            posicao = min(posicao, total - largura_minima_painel)
+            self._largura_painel_edicao = int(total - posicao)
+            self._painel_edicao_host.configure(width=self._largura_painel_edicao)
+            layout.sashpos(0, int(posicao))
+        except (tk.TclError, ValueError, AttributeError):
+            return
+
     def _guardar_largura_painel_edicao(self, _evento=None):
         """Guarda a largura escolhida ao arrastar a divisória do painel."""
         try:
@@ -863,10 +918,15 @@ class AppClinica(ctk.CTk):
             return None
         return frame
 
-    def abrir_painel_lateral(self, titulo, comando, _preservar_pai=False):
-        """Abre um único editor; novas edições substituem o anterior, sem barra de histórico."""
+    def abrir_painel_lateral(self, titulo, comando, _preservar_pai=False, largura=None):
+        """Abre um editor no mesmo painel direito, compartilhado por clínica, nutrição e gestão alimentar."""
         if not _preservar_pai:
             self._descartar_paineis_edicao()
+        if largura is not None:
+            try:
+                self._largura_painel_edicao = min(900, max(360, int(largura)))
+            except (TypeError, ValueError):
+                self._largura_painel_edicao = 520
 
         shell = ctk.CTkFrame(self._painel_edicao_host, fg_color=tema.FUNDO, corner_radius=0)
         shell.pack(fill="both", expand=True)
@@ -884,13 +944,7 @@ class AppClinica(ctk.CTk):
         frame.pack(fill="both", expand=True)
         self._painel_edicao_shell = shell
         self._painel_edicao_frame = frame
-        try:
-            self._layout_principal.insert(1, self._painel_edicao_host, minsize=320, weight=0)
-            self.update_idletasks()
-            largura_total = max(self._layout_principal.winfo_width(), 760)
-            self._layout_principal.sashpos(0, max(320, largura_total - self._largura_painel_edicao))
-        except tk.TclError:
-            self._layout_principal.add(self._painel_edicao_host, weight=0)
+        self._garantir_painel_edicao_visivel()
         area_anterior = self.area_principal
         try:
             # Telas legadas que recebem o app constroem seus widgets em area_principal.
@@ -907,7 +961,7 @@ class AppClinica(ctk.CTk):
             self.area_principal = area_anterior
         return frame
 
-    def abrir_painel_modal(self, titulo, comando):
+    def abrir_painel_modal(self, titulo, comando, largura=None):
         """Abre um diálogo temporário e restaura o formulário pai ao fechá-lo."""
         if self._painel_edicao_shell is not None:
             self._painel_edicao_shell.pack_forget()
@@ -920,7 +974,7 @@ class AppClinica(ctk.CTk):
                 self._layout_principal.forget(self._painel_edicao_host)
             except tk.TclError:
                 pass
-        return self.abrir_painel_lateral(titulo, comando, _preservar_pai=True)
+        return self.abrir_painel_lateral(titulo, comando, _preservar_pai=True, largura=largura)
 
     def fechar_painel_lateral(self, frame):
         """Fecha o diálogo atual e, se houver, restaura o formulário pai suspenso."""
@@ -944,13 +998,7 @@ class AppClinica(ctk.CTk):
             self._painel_edicao_frame = frame_anterior
             self._largura_painel_edicao = largura
             anterior.pack(fill="both", expand=True)
-            try:
-                self._layout_principal.insert(1, self._painel_edicao_host, minsize=320, weight=0)
-                self.update_idletasks()
-                largura_total = max(self._layout_principal.winfo_width(), 760)
-                self._layout_principal.sashpos(0, max(320, largura_total - largura))
-            except tk.TclError:
-                self._layout_principal.add(self._painel_edicao_host, weight=0)
+            self._garantir_painel_edicao_visivel()
         return self.area_principal
 
     def _fechar_ultima_aba_lateral(self, event=None):
