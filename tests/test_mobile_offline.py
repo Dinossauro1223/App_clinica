@@ -172,6 +172,39 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>1};
         self.assertEqual(r.returncode, 0, r.stderr)
 
 
+    def test_falha_no_armazenamento_cifrado_nao_confirma_fila_offline(self):
+        node = self.node()
+        prelude = r"""
+const assert=require('assert');
+global.window=global;global.addEventListener=()=>{};
+global.location={href:'http://127.0.0.1:8765/'};
+const store=new Map();
+global.localStorage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+global.document={addEventListener(){},documentElement:{dataset:{},style:{setProperty(){}}},body:{appendChild(){},style:{}},querySelectorAll(){return []},createElement(){return {style:{},className:'',innerHTML:'',querySelector(){return {onclick:null,textContent:''}},remove(){}}}};
+global.Android={cacheGet:()=>'',cacheSet:()=>false};
+global.fetch=async()=>{throw new TypeError('offline')};
+window.NL={isStaff:()=>false,token:()=>'',userId:()=>1};
+"""
+        verificacao = r"""
+(async()=>{
+ const body={setor:1,data:'2026-11-22',linhas:[]};
+ let erro=null;
+ try{await fetch('/api/mapa',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
+ catch(e){erro=e}
+ assert(erro,'A operação não pode ser confirmada quando o armazenamento falha');
+ assert.match(erro.message,/salvar a fila offline com segurança/i);
+ assert.equal(store.has('nl:queue'),false,'Não deve usar armazenamento local sem criptografia como fallback');
+ console.log('OK');
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            js = Path(tmp) / "teste-cache-seguro.js"
+            js.write_text(prelude + self.offline_js + verificacao, encoding="utf-8")
+            r = subprocess.run([node, str(js)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("OK", r.stdout)
+
+
 @unittest.skipUnless(
     sv is not None and all(hasattr(sv, n) for n in ("preparar_banco", "post_mapa", "exportar")),
     "servidor mobile não disponível",

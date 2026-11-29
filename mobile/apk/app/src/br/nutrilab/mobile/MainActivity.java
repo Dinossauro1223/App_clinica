@@ -839,7 +839,11 @@ public class MainActivity extends Activity {
                 byte[] cifrado = cifra.doFinal(texto.getBytes("UTF-8"));
                 String valor = Base64.encodeToString(cifra.getIV(), Base64.NO_WRAP) + ":"
                         + Base64.encodeToString(cifrado, Base64.NO_WRAP);
-                prefs.edit().putString(CACHE_PREFIX + chave, valor).apply();
+                SharedPreferences.Editor editor = prefs.edit().putString(CACHE_PREFIX + chave, valor);
+                // A fila e os snapshots GET precisam sobreviver ao encerramento imediato do APK.
+                // Preferências visuais podem continuar assíncronas para não bloquear a interface.
+                if ("queue".equals(chave) || chave.startsWith("GET:")) return editor.commit();
+                editor.apply();
                 return true;
             } catch (Exception e) {
                 return false;

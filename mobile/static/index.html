@@ -135,7 +135,7 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
 (function(){
   const fetchOnline=window.fetch.bind(window);
   const read=k=>{try{if(window.Android&&Android.cacheGet)return Android.cacheGet(k)||''}catch(e){}try{return localStorage.getItem('nl:'+k)||''}catch(e){return ''}};
-  const write=(k,v)=>{try{if(window.Android&&Android.cacheSet){Android.cacheSet(k,String(v));return}}catch(e){}try{localStorage.setItem('nl:'+k,String(v))}catch(e){}};
+  const write=(k,v)=>{try{if(window.Android&&typeof Android.cacheSet==='function')return Android.cacheSet(k,String(v))===true}catch(e){return false}try{localStorage.setItem('nl:'+k,String(v));return true}catch(e){return false}};
   const remove=k=>{try{if(window.Android&&Android.cacheRemove){Android.cacheRemove(k);return}}catch(e){}try{localStorage.removeItem('nl:'+k)}catch(e){}};
   const clearData=()=>{try{if(window.Android&&Android.cacheClear){Android.cacheClear();write('queue','[]');return}}catch(e){}try{Object.keys(localStorage).filter(k=>k.startsWith('nl:GET:')||k==='nl:queue').forEach(k=>localStorage.removeItem(k));write('queue','[]')}catch(e){}};
   const queue=()=>{try{return JSON.parse(read('queue')||'[]')}catch(e){return []}};
@@ -198,7 +198,7 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
     const entry={path,body,base,baseCompleta,userId,operationId,criado_em:new Date().toISOString()};
     const ix=path==='/api/mapa'?q.findIndex(x=>x.path===path&&x.body.setor===body.setor&&x.body.data===body.data):-1;
     if(ix>=0){entry.base=q[ix].base;entry.baseCompleta=q[ix].baseCompleta;entry.userId=q[ix].userId;q[ix]=entry}else q.push(entry);
-    write('queue',JSON.stringify(q));
+    if(!write('queue',JSON.stringify(q)))throw new Error('Não foi possível salvar a fila offline com segurança neste aparelho. A alteração não foi confirmada.');
     if(path==='/api/mapa'){
       const url=`/api/mapa?setor=${encodeURIComponent(body.setor||'')}&data=${encodeURIComponent(body.data||'')}`;
       try{
@@ -333,7 +333,7 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
         throw new Error('As alterações pendentes pertencem a outro usuário. Entre com a conta que as criou.');
       for(const item of q){
         const operationId=idOperacao(item);
-        write('queue',JSON.stringify(q));
+        if(!write('queue',JSON.stringify(q)))throw new Error('Não foi possível confirmar a persistência da fila offline neste aparelho.');
         const r=await fetchOnline(item.path,{method:'POST',headers:{
           'Content-Type':'application/json','X-Nutrilab-Operation-Id':operationId,
           ...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(item.body)});
@@ -341,7 +341,7 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
         const j=await r.json().catch(()=>({}));
         if(!r.ok)throw new Error(j.erro||'O servidor recusou uma atualização.');
         const atual=queue(),ix=atual.findIndex(x=>idOperacao(x)===operationId);
-        if(ix>=0){atual.splice(ix,1);write('queue',JSON.stringify(atual))}
+        if(ix>=0){atual.splice(ix,1);if(!write('queue',JSON.stringify(atual)))throw new Error('O servidor recebeu a alteração, mas não foi possível atualizar a fila local. A operação será confirmada novamente com segurança na próxima sincronização.');}
       }
       if(window.NL&&window.NL.refresh)await window.NL.refresh();
       if(window.NL&&window.NL.aviso)window.NL.aviso('Alterações locais sincronizadas com o servidor.',false);
