@@ -3,6 +3,7 @@ import json
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -79,7 +80,6 @@ class _EncerramentoControlado:
 class TestRetryInicializacaoMobile(unittest.TestCase):
     def _app_minimo(self, cancelar=False):
         import ast
-from contextlib import closing
         import os
         import queue
         import sys
