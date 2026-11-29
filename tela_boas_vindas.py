@@ -65,7 +65,7 @@ class TelaBoasVindas:
 
     def _carregar_imagens(self):
         nomes = (
-            "decoracao_inferior", "arco", "haste_folhas", "maca", "flores_maca",
+            "decoracao_inferior", "arco", "haste_folhas", "maca",
             "frasco", "wordmark", "assinatura", "facisa_ufrn", "folha_marca",
             "topo_temas", "boas_vindas",
         )
