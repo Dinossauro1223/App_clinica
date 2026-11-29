@@ -372,10 +372,11 @@ def migrar(c):
 
 
 def _registrar_log_preparo(etapa):
-    """Registra etapas técnicas do primeiro preparo, sem incluir dados clínicos."""
+    """Registra etapas técnicas do primeiro preparo empacotado, sem dados clínicos."""
+    if not getattr(sys, "frozen", False):
+        return
     try:
-        executavel = sys.executable if getattr(sys, "frozen", False) else __file__
-        pasta = Path(os.path.dirname(os.path.abspath(executavel))) / "logs"
+        pasta = Path(os.path.dirname(os.path.abspath(sys.executable))) / "logs"
         pasta.mkdir(parents=True, exist_ok=True)
         with open(pasta / "servidor_mobile.log", "a", encoding="utf-8") as log:
             log.write("[%s] preparo: %s\\n" % (datetime.now().isoformat(timespec="seconds"), etapa))
