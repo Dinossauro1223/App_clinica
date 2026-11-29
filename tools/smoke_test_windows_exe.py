@@ -72,15 +72,21 @@ def main() -> int:
     processo = subprocess.Popen([str(exe)], cwd=str(exe.parent), env=ambiente)
     try:
         limite = time.monotonic() + 30
+        ultima_resposta = "nenhuma tentativa HTTP concluída"
+        tentativas = 0
         while time.monotonic() < limite:
+            tentativas += 1
             if processo.poll() is not None:
                 raise RuntimeError(f"NutriLab.exe encerrou durante a inicialização (código {processo.returncode}).")
             try:
                 with urlopen("http://127.0.0.1:8765/health", timeout=1.5) as resposta:
                     codigo, corpo = resposta.status, resposta.read()
+                    ultima_resposta = "HTTP %d: %r" % (codigo, corpo[:300])
             except HTTPError as erro:
                 codigo, corpo = erro.code, erro.read()
-            except (URLError, TimeoutError, OSError):
+                ultima_resposta = "HTTPError %d: %r" % (codigo, corpo[:300])
+            except (URLError, TimeoutError, OSError) as erro:
+                ultima_resposta = "%s: %s" % (type(erro).__name__, erro)
                 # O servidor pode aceitar o socket antes de terminar o bootstrap do banco.
                 # Timeout de leitura também é transitório: continue sondando até o limite
                 # global de 30 s para então anexar os logs reais de inicialização.
@@ -115,6 +121,7 @@ def main() -> int:
         detalhe = "\\n".join(trechos)
         raise RuntimeError(
             "NutriLab.exe abriu, mas o servidor mobile não respondeu em 30 segundos."
+            + "\\nTentativas HTTP: %d; última observação: %s" % (tentativas, ultima_resposta)
             + ("\\nDiagnóstico de inicialização:\\n" + detalhe if detalhe else "")
         )
     finally:
