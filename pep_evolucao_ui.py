@@ -27,8 +27,8 @@ class FormEvolucaoUI(ctk.CTkFrame):
     def __init__(self, ui, registro, form_registro):
         self.ui, self.reg, self.form_registro = ui, registro, form_registro
         self.app = ui.app
-        self.painel = self.app.abrir_painel_lateral(
-            "Evolução nutricional", lambda: None, _preservar_pai=True, largura=620)
+        self.painel = self.app.abrir_painel_modal(
+            "Evolução nutricional", lambda: None, largura=620)
         super().__init__(self.painel, fg_color="transparent")
         self.pack(fill="both", expand=True)
         self.db = ui.db
