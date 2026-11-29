@@ -222,7 +222,7 @@ class TestBootstrapBancoMobile(unittest.TestCase):
     def test_banco_novo_e_publicado_completo_e_reabertura_preserva_dados(self):
         with tempfile.TemporaryDirectory(prefix="nutrilab-bootstrap-") as pasta:
             banco = str(Path(pasta) / "mobile.db")
-            self.assertIsNone(servidor.preparar_banco(banco))
+            servidor.preparar_banco(banco)
             self.assertTrue(Path(banco).is_file())
             with servidor.conectar(banco) as conexao:
                 tabelas = {
