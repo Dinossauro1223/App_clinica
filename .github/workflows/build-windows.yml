@@ -94,6 +94,10 @@ jobs:
             throw "Executável não encontrado: $exe"
           }
           $dll = "dist/NutriLab/_internal/python312.dll"
+          $hashlib = Get-ChildItem "dist/NutriLab/_internal" -Filter "_hashlib*.pyd" -Recurse | Select-Object -First 1
+          if (!$hashlib) {
+            throw "A extensão nativa _hashlib (OpenSSL/PBKDF2) não foi empacotada."
+          }
           $icon = "assets/identidade/nutrilab.ico"
           if (!(Test-Path $dll)) {
             throw "DLL do Python não encontrada: $dll"
