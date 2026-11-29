@@ -249,95 +249,49 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
 
 
 class TestServidorHTTPWindows(unittest.TestCase):
-    def test_proactor_rearma_accept_quando_cliente_aborta_antes_da_aceitacao(self):
-        class FuturoFalso:
-            def __init__(self):
-                self._callbacks = []
-                self._resultado = None
-                self._erro = None
-                self._concluido = False
-                self._cancelado = False
+    def test_accept_bloqueante_windows_sobrevive_a_resets_e_aceita_novas_requisicoes(self):
+        from unittest import mock
+        import types
 
-            def add_done_callback(self, callback):
-                self._callbacks.append(callback)
-                if self._concluido:
-                    callback(self)
+        with tempfile.TemporaryDirectory(prefix="nutrilab-http-windows-accept-") as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            servidor.preparar_banco(banco)
+            http = servidor.criar_servidor(banco, 0, "127.0.0.1")
+            url = "http://127.0.0.1:%s/health" % http.server_address[1]
 
-            def done(self):
-                return self._concluido
+            # Exercita a implementação Windows no runner Linux, sem alterar
+            # os.name globalmente para os demais módulos da biblioteca padrão.
+            with mock.patch.object(servidor, "os", types.SimpleNamespace(name="nt")):
+                thread = threading.Thread(target=http.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    self.assertTrue(mobile_server_health.wait_for_server_health(
+                        url, timeout=3.0, interval=0.05, expected_db=banco
+                    ))
 
-            def cancelled(self):
-                return self._cancelado
+                    for _ in range(16):
+                        primeiro = socket.create_connection(
+                            ("127.0.0.1", http.server_address[1]), timeout=2
+                        )
+                        segundo = socket.create_connection(
+                            ("127.0.0.1", http.server_address[1]), timeout=2
+                        )
+                        segundo.setsockopt(
+                            socket.SOL_SOCKET, socket.SO_LINGER, b"\\x01\\x00\\x00\\x00"
+                        )
+                        segundo.close()
+                        primeiro.close()
 
-            def cancel(self):
-                self._cancelado = True
-                self._concluido = True
-                for callback in list(self._callbacks):
-                    callback(self)
-                return True
+                    for _ in range(20):
+                        self.assertTrue(mobile_server_health.check_server_health(
+                            url, expected_db=banco
+                        ))
+                finally:
+                    http.shutdown()
+                    http.server_close()
+                    thread.join(timeout=2)
 
-            def set_result(self, valor):
-                self._resultado = valor
-                self._concluido = True
-                for callback in list(self._callbacks):
-                    callback(self)
-
-            def set_exception(self, erro):
-                self._erro = erro
-                self._concluido = True
-                for callback in list(self._callbacks):
-                    callback(self)
-
-            def result(self):
-                if self._erro is not None:
-                    raise self._erro
-                if self._cancelado:
-                    raise servidor.asyncio.CancelledError()
-                return self._resultado
-
-        class ProactorFalso:
-            def __init__(self, futuros):
-                self.futuros = list(futuros)
-                self.chamadas = 0
-
-            def accept(self, listener):
-                self.chamadas += 1
-                return self.futuros.pop(0)
-
-        class LoopFalso:
-            def __init__(self, proactor):
-                self._proactor = proactor
-                self.agendados = []
-
-            def create_future(self):
-                return FuturoFalso()
-
-            def call_later(self, atraso, callback):
-                self.agendados.append((atraso, callback))
-
-        primeiro = FuturoFalso()
-        segundo = FuturoFalso()
-        proactor = ProactorFalso([primeiro, segundo])
-        loop = LoopFalso(proactor)
-        listener = type("Listener", (), {"fileno": lambda self: 42})()
-
-        servidor._proteger_accept_proactor_windows(loop)
-        aguardado = proactor.accept(listener)
-
-        erro = OSError(22, "The specified network name is no longer available")
-        erro.winerror = 64
-        primeiro.set_exception(erro)
-
-        self.assertFalse(aguardado.done(), "WinError 64 deve ser tratado como falha da conexão")
-        self.assertEqual(len(loop.agendados), 1)
-        atraso, reagendar = loop.agendados.pop()
-        self.assertGreaterEqual(atraso, 0.05)
-        reagendar()
-        self.assertEqual(proactor.chamadas, 2)
-
-        conexao_aceita = (object(), ("127.0.0.1", 43210))
-        segundo.set_result(conexao_aceita)
-        self.assertEqual(aguardado.result(), conexao_aceita)
+            self.assertFalse(thread.is_alive())
 
     def test_pyinstaller_empacota_hashlib_nativo_para_pbkdf2(self):
         raiz = Path(__file__).resolve().parents[1]
