@@ -168,11 +168,11 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
         fonte_main = (raiz / "main.py").read_text(encoding="utf-8")
         fonte_integracao = (raiz / "integracao_mobile.py").read_text(encoding="utf-8")
         self.assertIn(
-            "with modulo.LOCK:\\n                        senha_inicial = modulo.preparar_banco",
+            "with modulo.LOCK:\n                        senha_inicial = modulo.preparar_banco",
             fonte_main,
         )
         self.assertIn(
-            "with sv.LOCK:\\n        c = sv.conectar(mobile_db)",
+            "with sv.LOCK:\n        c = sv.conectar(mobile_db)",
             fonte_integracao,
         )
 
