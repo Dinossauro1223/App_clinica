@@ -691,10 +691,10 @@ class MapaUI:
                         variable=self._vagos_impressao).pack(anchor="w", padx=18, pady=6)
         ctk.CTkLabel(
             painel,
-            text="O PDF será aberto no visualizador padrão. Use Imprimir ou Ctrl+P para selecionar a impressora e as páginas.",
+            text="Gera o PDF e aciona a função de impressão do Windows no aplicativo padrão. Se o leitor de PDF não abrir a janela de impressão automaticamente, use Ctrl+P.",
             text_color=tema.SUAVE, wraplength=900, justify="left"
         ).pack(anchor="w", padx=18, pady=(2, 8))
-        _btn(painel, "Preparar impressão", self._preparar_impressao, 175).pack(
+        _btn(painel, "Imprimir no Windows", self._preparar_impressao, 190).pack(
             anchor="e", padx=16, pady=(0, 12))
 
     def _fechar_painel_impressao(self):
@@ -730,7 +730,18 @@ class MapaUI:
             mex.exportar_pdf(caminho, linhas, self.data.isoformat(), nome, incluir_vagos=True)
             abrir = getattr(os, "startfile", None)
             if abrir is not None:
-                abrir(caminho)
+                # Usa o verbo de impressão registrado no Windows para o leitor PDF padrão.
+                # Se o aplicativo não oferecer esse verbo, abre o PDF para impressão manual.
+                try:
+                    abrir(caminho, "print")
+                except OSError:
+                    abrir(caminho)
+                    messagebox.showinfo(
+                        "Impressão do Windows",
+                        "O leitor padrão abriu o PDF, mas não oferece impressão automática. "
+                        "Pressione Ctrl+P para abrir a janela de impressão do Windows.",
+                        parent=self.app,
+                    )
             else:
                 import webbrowser
                 from pathlib import Path
@@ -2687,8 +2698,8 @@ class FormRegistro(_Janela):
         if fator_txt in ("25", "30", "35") and peso is not None and peso > 0:
             total = peso * float(fator_txt)
             _set_entry(self.e_meta_kcal, str(round(total)))
-        elif fator_txt == "—":
-            _set_entry(self.e_meta_kcal, "")
+        # Sem uma faixa selecionada, preserva eventual meta informada manualmente
+        # ou anteriormente salva; não inventa um alvo energético.
 
     def _recalcular(self):
         self._recalcular_oferta()
