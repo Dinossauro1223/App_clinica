@@ -2070,6 +2070,76 @@ class ServidorHTTP(ThreadingHTTPServer):
             )
         except Exception:
             pass
+        # No Windows, o socket aceito pode herdar o modo/timeout do listener.
+        # Cada conexão recebe timeout próprio para não deixar workers presos
+        # indefinidamente quando um cliente abre TCP e não envia HTTP.
+        request.settimeout(10.0)
+        return request, client_address
+
+    def serve_forever(self, poll_interval=0.5):
+        """Loop de aceitação com timeout explícito para contornar espera seletora no Windows."""
+        self._BaseServer__is_shut_down.clear()
+        self._BaseServer__shutdown_request = False
+        self.socket.settimeout(max(0.1, float(poll_interval)))
+        try:
+            while not self._BaseServer__shutdown_request:
+                try:
+                    request, client_address = self.get_request()
+                except socket.timeout:
+                    continue
+                except OSError:
+                    if self._BaseServer__shutdown_request:
+                        break
+                    raise
+                if self._BaseServer__shutdown_request:
+                    self.shutdown_request(request)
+                    break
+                if self.verify_request(request, client_address):
+                    self.process_request(request, client_address)
+                else:
+                    self.shutdown_request(request)
+                self.service_actions()
+        finally:
+            self._BaseServer__shutdown_request = False
+            self._BaseServer__is_shut_down.set()
+
+    def shutdown(self):
+        """Interrompe o accept periódico e aguarda o loop terminar."""
+        self._BaseServer__shutdown_request = True
+        host = self.server_address[0]
+        if host in ("0.0.0.0", "::", ""):
+            host = "127.0.0.1"
+        try:
+            with socket.create_connection((host, self.server_address[1]), timeout=1.0):
+                pass
+        except OSError:
+            pass
+        self._BaseServer__is_shut_down.wait()
+
+
+    SO_REUSEADDR no Windows pode permitir que outro processo associe o mesmo
+    endereço/porta e torne a entrega das conexões ambígua. A porta da API deve
+    pertencer exclusivamente à instância que concluiu o bind.
+    """
+    allow_reuse_address = False
+    daemon_threads = True
+    block_on_close = False
+
+    def server_bind(self):
+        exclusivo = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        if exclusivo is not None:
+            self.socket.setsockopt(socket.SOL_SOCKET, exclusivo, 1)
+        super().server_bind()
+
+    def get_request(self):
+        request, client_address = super().get_request()
+        try:
+            _registrar_log_preparo(
+                "TCP HTTP aceito; origem=%s; destino=%s; fd=%s"
+                % (client_address, self.server_address, request.fileno())
+            )
+        except Exception:
+            pass
         return request, client_address
 
 class ServidorDescoberta(socketserver.ThreadingUDPServer):
