@@ -207,22 +207,26 @@ class MapaUI:
         cab_tabela.pack(fill="x", padx=14, pady=(10, 3))
         ctk.CTkLabel(cab_tabela, text="PACIENTES E LEITOS",
                      font=ctk.CTkFont(size=11, weight="bold"), text_color=tema.VERDE_ESC).pack(side="left")
-        ctk.CTkLabel(cab_tabela, text="Selecione um leito • duplo clique abre a ficha",
+        ctk.CTkLabel(cab_tabela, text="Duplo clique em um leito para abrir o preenchimento",
                      font=ctk.CTkFont(size=10), text_color=tema.SUAVE).pack(side="right")
+        _btn(cab_tabela, "Colunas", self._menu_colunas, 82, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
         area_tabela = ctk.CTkFrame(quadro, fg_color="transparent")
         area_tabela.pack(fill="both", expand=True, padx=10, pady=(2, 0))
-        colunas = [("leito", "Leito", 60, "center"), ("grupo", "Grupo", 85, "center"),
-                   ("setor", "Setor", 180, "w"), ("acomp", "Acomp.", 60, "center"),
-                   ("paciente", "Paciente", 220, "w"), ("idade", "Idade", 50, "center"),
-                   ("imc", "IMC (classificação)", 170, "w"), ("via", "Via", 70, "center"),
-                   ("consist", "Consistência", 85, "center"),
-                   ("supl", "Terapia nutricional", 210, "w"), ("fi", "Função intestinal", 110, "center"),
-                   ("condutas", "Condutas de alta", 120, "center")]
+        self.colunas_mapa = [("leito", "Leito", 60, "center"), ("grupo", "Grupo", 85, "center"),
+                             ("setor", "Setor", 180, "w"), ("acomp", "Acomp.", 60, "center"),
+                             ("paciente", "Paciente", 220, "w"), ("idade", "Idade", 50, "center"),
+                             ("imc", "IMC (classificação)", 170, "w"), ("via", "Via", 70, "center"),
+                             ("consist", "Consistência", 85, "center"),
+                             ("supl", "Terapia nutricional", 210, "w"), ("fi", "Função intestinal", 110, "center"),
+                             ("condutas", "Condutas de alta", 120, "center")]
+        colunas = self.colunas_mapa
+        self._colunas_visiveis = self._carregar_colunas_visiveis()
         self.tree = ttk.Treeview(area_tabela, columns=[c[0] for c in colunas], show="headings",
                                  style=ESTILO_TREE, selectmode="browse")
         for chave, titulo, larg, anc in colunas:
             self.tree.heading(chave, text=titulo)
             self.tree.column(chave, width=larg, anchor=anc, stretch=chave in ("paciente", "supl", "setor"))
+        self._aplicar_colunas_visiveis()
         self.tree.tag_configure("vago", foreground=tema.cor_atual(tema.SUAVE))
         self.tree.tag_configure("condpend", foreground=tema.cor_atual(tema.LARANJA))
         rolagem = ttk.Scrollbar(area_tabela, orient="vertical", command=self.tree.yview)
@@ -231,7 +235,7 @@ class MapaUI:
         self.tree.pack(side="top", fill="both", expand=True)
         rolagem.pack(side="right", fill="y")
         rolagem_x.pack(side="bottom", fill="x")
-        self.tree.bind("<Double-1>", lambda e: self._editar())
+        self.tree.bind("<Double-1>", self._duplo_clique_leito)
         self.tree.bind("<Return>", self._atalho_editar)
         self.tree.bind("<F2>", self._atalho_editar)
         self.tree.bind("<Control-h>", self._atalho_historico)
@@ -241,6 +245,62 @@ class MapaUI:
                                        text_color=tema.TEXTO)
         self.lbl_resumo.pack(fill="x", padx=28, pady=(0, 12), anchor="w")
         self._recarregar()
+
+    def _carregar_colunas_visiveis(self):
+        """Preferência persistida; Grupo fica oculto inicialmente porque Leito + Setor identificam o local."""
+        padrao = [c[0] for c in self.colunas_mapa if c[0] != "grupo"]
+        try:
+            salvo = json.loads(mdb.obter_config(self.db, "mapa_colunas_visiveis", json.dumps(padrao)))
+            validas = {c[0] for c in self.colunas_mapa}
+            resultado = [c for c in salvo if c in validas]
+            return resultado or padrao
+        except (TypeError, ValueError):
+            return padrao
+
+    def _aplicar_colunas_visiveis(self):
+        """Atualiza a visualização sem remover os dados das linhas."""
+        if not hasattr(self, "tree"):
+            return
+        self.tree.configure(displaycolumns=self._colunas_visiveis)
+
+    def _menu_colunas(self):
+        menu = tk.Menu(self.tree, tearoff=False)
+        variaveis = {}
+        for chave, titulo, _larg, _anc in self.colunas_mapa:
+            var = tk.BooleanVar(value=chave in self._colunas_visiveis)
+            variaveis[chave] = var
+            menu.add_checkbutton(label=titulo, variable=var,
+                                 command=lambda: self._salvar_colunas_visiveis(variaveis))
+        menu.add_separator()
+        menu.add_command(label="Restaurar padrão", command=self._restaurar_colunas_padrao)
+        try:
+            menu.tk_popup(self.winfo_pointerx(), self.winfo_pointery())
+        finally:
+            menu.grab_release()
+
+    def _salvar_colunas_visiveis(self, variaveis):
+        escolhidas = [c[0] for c in self.colunas_mapa if variaveis[c[0]].get()]
+        if not escolhidas:
+            messagebox.showinfo("Colunas", "Mantenha ao menos uma coluna visível.")
+            return
+        self._colunas_visiveis = escolhidas
+        mdb.salvar_config(self.db, "mapa_colunas_visiveis", json.dumps(escolhidas, ensure_ascii=False))
+        self._aplicar_colunas_visiveis()
+
+    def _restaurar_colunas_padrao(self):
+        self._colunas_visiveis = [c[0] for c in self.colunas_mapa if c[0] != "grupo"]
+        mdb.salvar_config(self.db, "mapa_colunas_visiveis", json.dumps(self._colunas_visiveis))
+        self._aplicar_colunas_visiveis()
+
+    def _duplo_clique_leito(self, evento):
+        """Seleciona a linha sob o ponteiro antes de abrir o formulário correspondente."""
+        iid = self.tree.identify_row(evento.y)
+        if not iid:
+            return "break"
+        self.tree.selection_set(iid)
+        self.tree.focus(iid)
+        self._editar(id_leito=iid)
+        return "break"
 
     def _trocar_setor(self, nome):
         self.id_setor = next((s["id_setor"] for s in self.setores if mdb.rotulo_setor(s) == nome), None)
@@ -488,8 +548,11 @@ class MapaUI:
             return None
         return next((it for it in self.linhas if str(it["leito"]["id_leito"]) == sel[0]), None)
 
-    def _editar(self):
-        it = self._selecionado()
+    def _editar(self, id_leito=None):
+        it = next((linha for linha in self.linhas
+                   if id_leito is not None and str(linha["leito"]["id_leito"]) == str(id_leito)), None)
+        if it is None:
+            it = self._selecionado()
         if it:
             FormRegistro(self, it)
 
