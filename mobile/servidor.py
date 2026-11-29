@@ -2117,6 +2117,13 @@ class ServidorHTTP(ThreadingHTTPServer):
         self.socket.settimeout(None)
         try:
             while not self._BaseServer__shutdown_request:
+                _registrar_log_preparo(
+                    "accept TCP aguardando; listener_fd=%r; acceptconn=%r"
+                    % (
+                        self.socket.fileno(),
+                        self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
+                    )
+                )
                 try:
                     request, client_address = self.get_request()
                 except OSError as erro:
