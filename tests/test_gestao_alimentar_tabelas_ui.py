@@ -1,9 +1,24 @@
-"""Regressões das linhas alternadas nas tabelas de consumo e destinação."""
+"""Regressões das linhas e cores nas telas de consumo e destinação."""
+import ast
 import unittest
 from pathlib import Path
 
 
 class TestTabelasConsumoUI(unittest.TestCase):
+    def test_botoes_da_aba_consumo_usam_cor_azul_qualificada(self):
+        fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
+        arvore = ast.parse(fonte)
+        nomes_azul_nao_qualificados = [
+            no for no in ast.walk(arvore)
+            if isinstance(no, ast.Name) and no.id == "AZUL"
+        ]
+        self.assertEqual(
+            nomes_azul_nao_qualificados, [],
+            "A Gestão Alimentar deve acessar a cor azul por tema.AZUL."
+        )
+        self.assertIn('self.publicar_menu_mobile, 220, cor=tema.AZUL', fonte)
+        self.assertIn('self.gerar_rascunhos_por_horario, 205, cor=tema.AZUL', fonte)
+
     def test_renderizadores_aplicam_linhas_alternadas(self):
         fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
         for classe, proxima, variavel in (
