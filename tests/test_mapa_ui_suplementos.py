@@ -50,3 +50,16 @@ class TestMapaNutricionalEditor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestMapaFormularioCompleto(unittest.TestCase):
+    def test_editor_expoe_navegacao_para_todas_as_secoes(self):
+        codigo = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
+        for secao in ("Antropometria", "Dieta", "Suplementação oral / dieta enteral",
+                      "Observações", "Função intestinal", "Triagem nutricional — NRS-2002",
+                      "Avaliação nutricional"):
+            self.assertIn(f'self._secao("{secao}")', codigo)
+        self.assertIn('text="Ir para seção:"', codigo)
+        self.assertIn('command=self._ir_para_secao', codigo)
+        self.assertIn('self.corpo._parent_canvas.yview_moveto', codigo)
+        self.assertIn('scrollbar_button_color=VERDE', codigo)
