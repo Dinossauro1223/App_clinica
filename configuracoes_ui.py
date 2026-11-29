@@ -342,7 +342,7 @@ class ConfiguracoesUI:
         # No modo escuro, inverte o contraste: módulos brancos em fundo escuro.
         # A borda silenciosa de 4 módulos é mantida para facilitar a leitura pela câmera.
         imagem_escura = qr.make_image(
-            fill_color="#FFFFFF",
+            fill_color=tema.cor_atual(tema.QR_MODULO, modo="dark"),
             back_color=tema.cor_atual(tema.BRANCO, modo="dark"),
         ).get_image()
         return ctk.CTkImage(
