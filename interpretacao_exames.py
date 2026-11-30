@@ -79,6 +79,45 @@ def classificar_resultado(valor, *, ref_min=None, ref_max=None, bandas=None,
     return "Sem referência"
 
 
+# Faixas e classificações históricas transcritas do protótipo enviado.
+# São exibidas como referência histórica, não como intervalo universal nem como substituto do laudo.
+REFERENCIAS_HISTORICAS_PROTOTIPO = {
+    "EXM-GLICEMIA-DE-JEJUM": "Normal < 100 mg/dL | Pré-diabetes: 100–125 | Diabetes ≥ 126; o protótipo também sinalizava baixo < 70.",
+    "EXM-HBA1C": "Normal < 5,7% | Pré-diabetes: 5,7–6,4% | Diabetes ≥ 6,5%.",
+    "EXM-HOMA-IR": "Normal < 2,7 (ponto de corte do protótipo).",
+    "EXM-TOTG-2H": "Normal < 140 mg/dL | Intolerância: 140–199 | Diabetes ≥ 200.",
+    "EXM-FRUTOSAMINA": "Referência: 170–285 µmol/L; abaixo = baixo, acima = elevado.",
+    "EXM-COLESTEROL-TOTAL": "Desejável < 190 mg/dL.",
+    "EXM-LDL-COLESTEROL": "Meta variável conforme risco cardiovascular (protótipo: alvo < 40 a < 115 mg/dL).",
+    "EXM-HDL-COLESTEROL": "Baixo < 40 mg/dL | Limítrofe 40–59 | Ótimo ≥ 60.",
+    "EXM-TRIGLICERIDEOS": "Normal em jejum < 150 mg/dL.",
+    "EXM-NAO-HDL-C": "Meta: cerca de 30 mg/dL acima da meta de LDL (conforme risco).",
+    "EXM-APOLIPOPROTEINA-B": "Alvo < 100 mg/dL, dependente do risco cardiovascular.",
+    "EXM-TSH": "Faixa usual 0,3–4,2 µUI/mL | faixa ideal citada no protótipo: 1,0–3,0.",
+    "EXM-T4-LIVRE": "Faixa usual 0,7–1,9 ng/dL | faixa ideal citada: 1,2–1,4.",
+    "EXM-T3-TOTAL-LIVRE": "T3 total: 80–180 ng/dL.",
+    "EXM-ANTI-TPO": "Negativo/ideal < 35 UI/mL.",
+    "EXM-HEMOGLOBINA": "Mulheres > 12 g/dL | Homens > 13 g/dL; limites superiores citados: 15,5 e 17,5.",
+    "EXM-VCM": "82–98 fL.",
+    "EXM-RDW": "11–14%.",
+    "EXM-HCM": "26–34 pg.",
+    "EXM-ALT-TGP": "Homens < 41 U/L | Mulheres < 31 U/L.",
+    "EXM-AST-TGO": "Homens < 38 U/L | Mulheres < 32 U/L.",
+    "EXM-BILIRRUBINA": "0,2–1,2 mg/dL.",
+    "EXM-UREIA": "20–40 mg/dL.",
+    "EXM-CREATININA-SERICA": "0,6–1,3 mg/dL.",
+    "EXM-CISTATINA-C": "0,5–1,0 mg/L em adultos.",
+}
+
+
+def referencia_historica_prototipo(id_exame):
+    alvo = _normalizar(id_exame)
+    for codigo, texto in REFERENCIAS_HISTORICAS_PROTOTIPO.items():
+        if _normalizar(codigo) == alvo:
+            return texto
+    return ""
+
+
 # Regras de recomendações específicas recuperadas do NutriLab Pro enviado pelo usuário.
 # São sugestões de investigação para revisão profissional, nunca pedidos automáticos.
 RECOMENDACOES_LEGADO = {
