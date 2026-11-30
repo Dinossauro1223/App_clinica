@@ -25,6 +25,28 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("self._cancelar_salvamento_automatico()", bloco)
         self.assertIn("self._salvar_automaticamente()", bloco)
 
+    def test_formulario_recalcula_explicitamente_a_regiao_rolavel(self):
+        self.assertIn("def _atualizar_rolagem_formulario", self.form)
+        self.assertIn("self.after_idle(self._atualizar_rolagem_formulario)", self.form)
+        self.assertIn('canvas.configure(scrollregion=caixa)', self.form)
+        self.assertIn("self._atualizar_rolagem_formulario()", self.form)
+
+    def test_formulario_mantem_todas_as_secoes_e_rodape_de_acoes(self):
+        secoes = (
+            "Identificação  -  Leito",
+            "Antropometria",
+            "Dieta",
+            "Suplementação oral / dieta enteral",
+            "Observações",
+            "Função intestinal",
+            "Triagem nutricional — NRS-2002",
+            "Escalas de apoio à visita — mostrar ao paciente",
+            "Avaliação nutricional",
+        )
+        for secao in secoes:
+            self.assertIn(f'self._secao("{secao}")' if secao != "Identificação  -  Leito" else 'self._secao(f"Identificação  -  Leito', self.form)
+        self.assertIn("self.b_salvar = _btn(rodape, "Salvar"", self.form)
+
     def test_linhas_do_formulario_tornam_se_responsivas(self):
         self.assertIn("def _ajustar_linha_responsiva", self.form)
         self.assertIn("winfo_reqwidth", self.form)
