@@ -2557,6 +2557,12 @@ class AppClinica(ctk.CTk):
                 (str(ref_max_padrao) if ref_max_padrao is not None else "—")) + (f" {unidade_exame}" if unidade_exame else "")
             ctk.CTkLabel(scroll, text=ref_texto, anchor="w", text_color=tema.SUAVE,
                          font=ctk.CTkFont(size=11)).pack(fill="x", padx=14, pady=(0, 1))
+            ref_historica = interpretacao_exames.referencia_historica_prototipo(id_exame)
+            if ref_historica:
+                ctk.CTkLabel(scroll, text="NutriLab Pro (histórico): " + ref_historica,
+                             anchor="w", justify="left", wraplength=700,
+                             text_color=tema.SUAVE, font=ctk.CTkFont(size=10)
+                             ).pack(fill="x", padx=14, pady=(0, 2))
             frame_refs = ctk.CTkFrame(scroll, fg_color="transparent")
             frame_refs.pack(fill="x", padx=12, pady=(0, 3))
             ctk.CTkLabel(frame_refs, text="Referência do laudo:", text_color=tema.TEXTO,
