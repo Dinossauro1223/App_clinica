@@ -2510,6 +2510,14 @@ class AppClinica(ctk.CTk):
                      font=ctk.CTkFont(size=20, weight="bold"), text_color=tema.TEXTO).pack(side="left")
         ctk.CTkButton(cabecalho_resultados, text="Fechar guia", width=100,
                       command=lambda: self.fechar_painel_lateral(modal)).pack(side="right")
+        ctk.CTkLabel(
+            modal,
+            text=("Digite o resultado para classificar automaticamente. Se o laudo trouxer intervalo próprio, "
+                  "informe mínimo/máximo e, se desejar, copie o texto exato. O intervalo do laudo prevalece "
+                  "sobre o catálogo; sugestões são lembretes para avaliação profissional."),
+            justify="left", wraplength=500, text_color=tema.SUAVE,
+            font=ctk.CTkFont(size=11),
+        ).pack(fill="x", padx=14, pady=(0, 6))
 
         scroll = ctk.CTkScrollableFrame(modal, fg_color="transparent")
         scroll.pack(fill="both", expand=True, padx=10, pady=10)
