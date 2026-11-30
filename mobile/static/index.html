@@ -532,7 +532,7 @@ function usarEnderecoQR(valor){
 function aplicarConteudoQR(valor){
  let endereco='';
  try{const dado=JSON.parse(valor);if(dado&&dado.type==='nutrilab-server')endereco=dado.url||''}catch(e){}
- if(!endereco&&/^https?:\\/\\//i.test(String(valor||'')))endereco=String(valor).trim();
+ if(!endereco&&/^https?:\/\//i.test(String(valor||'')))endereco=String(valor).trim();
  usarEnderecoQR(endereco);
 }
 async function abrirLeitorQR(){
