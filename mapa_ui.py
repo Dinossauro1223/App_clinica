@@ -2137,24 +2137,14 @@ class FormRegistro(_Janela):
         return s
 
     def _montar(self):
-        barra_secoes = ctk.CTkFrame(self, fg_color="transparent")
-        barra_secoes.pack(fill="x", padx=10, pady=(7, 2))
-        ctk.CTkLabel(barra_secoes, text="Ir para seção:", text_color=tema.SUAVE).pack(side="left", padx=(2, 8))
-        self.cb_secao = ctk.CTkComboBox(
-            barra_secoes, values=[], width=260, state="readonly",
-            command=self._ir_para_secao
-        )
-        self.cb_secao.pack(side="left", fill="x", expand=True)
-        self.cb_secao.set("Selecione uma seção")
-        ctk.CTkLabel(
-            self, text="O formulário contém todos os dados abaixo. Use a lista ou role o painel para acessar as demais seções.",
-            text_color=tema.SUAVE, font=ctk.CTkFont(size=10), anchor="w", justify="left"
-        ).pack(fill="x", padx=14, pady=(0, 3))
+        # O formulário ocupa toda a área útil do painel. A navegação por combo
+        # reduzia o espaço vertical e dificultava perceber/acessar as demais seções.
+        # Mantemos a apresentação contínua e rolável da versão anterior ao painel lateral.
         self.corpo = ctk.CTkScrollableFrame(
             self, fg_color=FUNDO, scrollbar_button_color=VERDE,
             scrollbar_button_hover_color=VERDE_HOVER
         )
-        self.corpo.pack(fill="both", expand=True, padx=6, pady=(2, 0))
+        self.corpo.pack(fill="both", expand=True, padx=6, pady=(6, 0))
 
         q = self._secao(f"Identificação  -  Leito {self.leito['codigo']}")
         l = self._linha(q)
@@ -2426,7 +2416,6 @@ class FormRegistro(_Janela):
         self.b_salvar.pack(side="right")
         _btn(rodape, "Fechar" if self.somente_leitura else "Cancelar", self.destroy, 110, CINZA_BTN, CINZA_HOVER
              ).pack(side="right", padx=8)
-        self.cb_secao.configure(values=[nome for nome, _quadro in self._secoes])
         if self.somente_leitura:
             self.b_salvar.pack_forget()
             self.b_alta.pack_forget()
