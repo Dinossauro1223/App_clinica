@@ -1155,12 +1155,12 @@ async function vCad(){
   <p class=mini>Para usar fora do Wi-Fi da clínica, instale o Tailscale no celular, entre na mesma rede privada e informe o endereço copiado na opção “Escanear QR code” → endereço manual. Não abra a porta do servidor diretamente na internet.</p>
   <button class=btn onclick="registrarRedeLocal()">Registrar IP atual da rede</button></div>
   <div class=cartao><h2 style="margin-top:0">Novo usuário</h2>
-  <h2 class=admin-grupo>Monitoramento e auditoria</h2><div class=cartao><h2 style="margin-top:0">Atividade de atualização dos mapas</h2>
   <label class=f>Nome completo<input type=text id=nn autocomplete=name></label>
   <label class=f>Login<input type=text id=nl autocapitalize=none autocomplete=username></label>
   <label class=f>Perfil<select id=np>${perfisHtml}</select></label>
   <label class=f id=campoSetorNutri style="display:none">Setor da nutrição (vazio = todos os setores)<select id=ns>${opSet(null,'— todos os setores —')}</select></label>
-  <label class=f>Senha inicial (mín. 6)<input type=password id=nx autocomplete=new-password></label><button class=btn onclick="novoUsuario()">Criar usuário</button></div>
+  <label class=f>Senha inicial (mín. 6)<input type=password id=nx autocomplete=new-password></label>
+  <button class=btn onclick="novoUsuario()">Criar usuário</button></div>
   <div class=cartao><h2 style="margin-top:0">Usuários</h2>${usuariosHtml}
   <h2 class=admin-grupo>Abastecimento e almoxarifado</h2><div class=cartao><h2 style="margin-top:0">Prazo médio de reposição dos insumos</h2>
   <div class=cartao><h2 style="margin-top:0">Atividade de atualização dos mapas</h2>
