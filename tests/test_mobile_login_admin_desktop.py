@@ -40,6 +40,21 @@ class TestLoginMobileETema(unittest.TestCase):
         self.assertIn('elif p == "copa":', servidor)
         self.assertIn("sid = pedido", servidor)
 
+    def test_setor_alvo_da_copa_ignora_setor_cadastrado(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            sv.preparar_banco(banco)
+            conexao = sv.conectar(banco)
+            try:
+                conexao.execute("INSERT INTO setores(id,nome) VALUES(1,'Setor A')")
+                conexao.execute("INSERT INTO setores(id,nome) VALUES(2,'Setor B')")
+                conexao.commit()
+                usuario = {"perfil": "copa", "id_setor": 1}
+                alvo = sv.setor_alvo(conexao, usuario, 2)
+                self.assertEqual(alvo["id"], 2)
+            finally:
+                conexao.close()
+
     def test_tela_login_nao_contem_codigo_solto_no_html(self):
         html = HTML.read_text(encoding="utf-8")
         self.assertNotIn(
