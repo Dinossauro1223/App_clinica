@@ -18,12 +18,14 @@ class TestLoginMobileETema(unittest.TestCase):
         for nome in (
             "window.lerTemaMobile=lerTemaMobile",
             "window.aplicaTemaMobile=aplicaTemaMobile",
+            "window.temaSelectHtml=temaSelectHtml",
             "window.lerEscalaTextoMobile=lerEscalaTextoMobile",
             "window.aplicaEscalaTextoMobile=aplicaEscalaTextoMobile",
         ):
             self.assertIn(nome, html)
         self.assertIn("aplicaTemaMobile(lerTemaMobile(),false)", html)
         self.assertIn('onchange="aplicaTemaMobile(this.value)"', html)
+        self.assertIn("sessionStorage.setItem('tok',j.token)", html)
 
     def test_tela_login_nao_contem_codigo_solto_no_html(self):
         html = HTML.read_text(encoding="utf-8")
