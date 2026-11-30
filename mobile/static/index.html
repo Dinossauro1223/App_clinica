@@ -392,6 +392,7 @@ function aplicaEscalaTextoMobile(valor,salvar=true){const escala=Math.max(50,Mat
 function temaSelectHtml(){const escala=lerEscalaTextoMobile();return '<details class=preferencias><summary>Configurações</summary><div class=preferencias-conteudo><label class=f>Aparência<select class=tema-controle aria-label=Aparência onchange="aplicaTemaMobile(this.value)"><option value=sistema>Auto (sistema)</option><option value=claro>Claro</option><option value=escuro>Escuro</option></select></label><label class=f>Acessibilidade do texto <span class=texto-valor>'+escala+'%</span><input class=texto-controle aria-label=Tamanho do texto type=range min=50 max=200 step=10 value='+escala+' oninput="aplicaEscalaTextoMobile(this.value)"></label><p class=mini>50% a 200%, em intervalos de 10%. Os elementos acompanham a escala para facilitar o uso.</p></div></details>'}
 window.lerTemaMobile=lerTemaMobile;
 window.aplicaTemaMobile=aplicaTemaMobile;
+window.temaSelectHtml=temaSelectHtml;
 window.lerEscalaTextoMobile=lerEscalaTextoMobile;
 window.aplicaEscalaTextoMobile=aplicaEscalaTextoMobile;
 aplicaTemaMobile(lerTemaMobile(),false);
