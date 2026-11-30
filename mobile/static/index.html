@@ -593,8 +593,11 @@ function lerImagemQR(input){
 async function entrar(){
   try{
     try{if(window.isSecureContext&&window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
-    const j=await api('/api/login',{login:$('#lg').value,senha:$('#sn').value});S.tok=j.token;try{if(window.NLOffline)NLOffline.set('token',j.token)}catch(e){}await abrir(j.usuario,j.hoje)}
-  catch(e){
+    const j=await api('/api/login',{login:$('#lg').value,senha:$('#sn').value});
+    S.tok=j.token;
+    try{if(window.NLOffline)NLOffline.set('token',j.token)}catch(e){}
+    await abrir(j.usuario,j.hoje);
+  }catch(e){
     try{
       const raw=window.NLOffline&&NLOffline.get?NLOffline.get('user'):'';
       const local=JSON.parse(raw||'{}');
@@ -602,17 +605,23 @@ async function entrar(){
         await abrir(local.usuario,local.hoje||new Date().toISOString().slice(0,10));
         aviso('Modo offline: alterações ficarão salvas neste aparelho e serão sincronizadas quando a conexão voltar.',0);
         return;
-  document.documentElement.style.setProperty('--cor',COR[u.perfil]);aplicaTemaMobile(lerTemaMobile(),false);document.body.className=ehStaff()?'adm':'';
+      }
     }catch(_offline){}
-    telaLogin(e.message)
+    telaLogin(e.message);
   }
 }
-  $('#app').innerHTML=`<header><h1>${esc(NOME[u.perfil])}</h1><div class=sub><span>${esc(u.nome+sub)} · hoje, ${br(hoje)}</span>${temaSelectHtml()}<button onclick="sair()">Sair</button></div></header>
-  S.u=u;S.hoje=hoje;S.data=hoje;try{if(window.NLOffline)NLOffline.set('user',JSON.stringify({usuario:u,hoje}))}catch(e){}
-  document.documentElement.style.setProperty('--cor',COR[u.perfil]);document.body.className=ehStaff()?'adm':'';
-  aplicaTemaMobile(lerTemaMobile(),false);aplicaEscalaTextoMobile(lerEscalaTextoMobile(),false);
-  S.setores=(await api('/api/setores')).setores;S.setor=(S.setores[0]||{}).id||'';
-  S.itens=(await api('/api/itens')).itens;S.suplementos=(await api('/api/suplementos')).suplementos||[];
+
+async function abrir(u,hoje){
+  document.documentElement.style.setProperty('--cor',COR[u.perfil]);
+  S.u=u;S.hoje=hoje;S.data=hoje;
+  try{if(window.NLOffline)NLOffline.set('user',JSON.stringify({usuario:u,hoje}))}catch(e){}
+  document.body.className=ehStaff()?'adm':'';
+  aplicaTemaMobile(lerTemaMobile(),false);
+  aplicaEscalaTextoMobile(lerEscalaTextoMobile(),false);
+  S.setores=(await api('/api/setores')).setores;
+  S.setor=(S.setores[0]||{}).id||'';
+  S.itens=(await api('/api/itens')).itens;
+  S.suplementos=(await api('/api/suplementos')).suplementos||[];
   if(u.estoque)S.est=u.estoque;
   const sub=!escolheSetor()&&S.setores[0]?' · '+S.setores[0].nome:'';
   let abasAtivas=[...(ABAS[u.perfil]||[])];
@@ -626,13 +635,19 @@ async function entrar(){
       if(!possuiPreparacoes)abasAtivas=abasAtivas.filter(a=>a[0]!=='menu');
     }catch(e){abasAtivas=abasAtivas.filter(a=>a[0]!=='menu')}
   }
-  $('#app').innerHTML=`<header><h1>${esc(NOME[u.perfil])}</h1><div class=sub><span>${esc(u.nome+sub)} · hoje, ${br(hoje)}</span><button onclick="sair()">Sair</button></div></header>
+  $('#app').innerHTML=`<header><h1>${esc(NOME[u.perfil])}</h1><div class=sub><span>${esc(u.nome+sub)} · hoje, ${br(hoje)}</span>${temaSelectHtml()}<button onclick="sair()">Sair</button></div></header>
   <div id=conexao class=wait><span>● Verificando conexão…</span><small> </small></div>
   <nav>${abasAtivas.map(a=>`<button data-a=${a[0]} onclick="ir('${a[0]}')">${a[1]}</button>`).join('')}</nav><main><div id=aviso></div><div id=vista></div></main>
   <footer class=creditos><div class=creditos-acoes><span>Créditos: Thiago S. Santos e Neis B. Alencar · NutriLab 2026</span><button class="btn sec peq" onclick="abrirReferencias()">Referências utilizadas</button></div></footer>`;
   ir(abasAtivas[0]?.[0]||'painel');
-  verAvisos();clearInterval(S.timer);S.timer=setInterval(verAvisos,60000);clearInterval(S.statusTimer);atualizarConexao();S.statusTimer=setInterval(()=>{atualizarConexao();if(S.u&&window.NLOffline)NLOffline.ready()},15000);if(window.NLOffline)setTimeout(()=>NLOffline.ready(),500);
+  verAvisos();
+  clearInterval(S.timer);S.timer=setInterval(verAvisos,60000);
+  clearInterval(S.statusTimer);
+  atualizarConexao();
+  S.statusTimer=setInterval(()=>{atualizarConexao();if(S.u&&window.NLOffline)NLOffline.ready()},15000);
+  if(window.NLOffline)setTimeout(()=>NLOffline.ready(),500);
 }
+
 const ir=tenta(async aba=>{
   S.aba=aba;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.a===aba));aviso('');
   $('#vista').innerHTML='<p class=mini>Carregando…</p>';
