@@ -599,7 +599,10 @@ async function entrar(){
     try{if(window.isSecureContext&&window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
     const j=await api('/api/login',{login:$('#lg').value,senha:$('#sn').value});
     S.tok=j.token;
-    try{if(window.NLOffline)NLOffline.set('token',j.token)}catch(e){}
+    try{
+      if(window.NLOffline)NLOffline.set('token',j.token);
+      sessionStorage.setItem('tok',j.token);
+    }catch(e){}
     await abrir(j.usuario,j.hoje);
   }catch(e){
     try{
