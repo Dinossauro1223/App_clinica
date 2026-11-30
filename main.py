@@ -2263,7 +2263,7 @@ class AppClinica(ctk.CTk):
         s = (status or "").lower()
         if "sem referência" in s:
             return tema.SUAVE
-        if any(k in s for k in ("normal", "desejável", "desejav", "adequado", "ótimo", "otimo", "protetor", "proteção")):
+        if any(k in s for k in ("normal", "dentro da referência", "desejável", "desejav", "adequado", "ótimo", "otimo", "protetor", "proteção")):
             return tema.VERDE
         if any(k in s for k in ("limítrofe", "limitrofe", "risco", "pré-diabetes", "pré-diabete", "indica")):
             return tema.LARANJA
