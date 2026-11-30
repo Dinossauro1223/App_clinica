@@ -2068,16 +2068,22 @@ class FormRegistro(_Janela):
         return quadro
 
     def _ir_para_secao(self, titulo):
-        """Leva o formulário até a seção escolhida sem esconder os controles fixos."""
+        """Leva o formulário até a seção escolhida dentro da área realmente rolável."""
         quadro = next((q for nome, q in self._secoes if nome == titulo), None)
         if quadro is None:
             return
         try:
             self.update_idletasks()
-            conteudo = self.corpo._parent_frame
-            altura = max(1, conteudo.winfo_height())
-            self.corpo._parent_canvas.yview_moveto(max(0.0, min(1.0, quadro.winfo_y() / altura)))
-        except (AttributeError, tk.TclError, ZeroDivisionError):
+            canvas = self.corpo._parent_canvas
+            caixa = canvas.bbox("all")
+            if not caixa:
+                return
+            topo, fundo = float(caixa[1]), float(caixa[3])
+            viewport = max(1.0, float(canvas.winfo_height()))
+            rolavel = max(1.0, fundo - topo - viewport)
+            destino = max(0.0, min(1.0, (float(quadro.winfo_y()) - topo) / rolavel))
+            canvas.yview_moveto(destino)
+        except (AttributeError, tk.TclError, TypeError, ValueError, ZeroDivisionError):
             return
 
     def _linha(self, quadro):
