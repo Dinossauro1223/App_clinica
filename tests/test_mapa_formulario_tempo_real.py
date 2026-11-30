@@ -27,7 +27,10 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
 
     def test_formulario_recalcula_explicitamente_a_regiao_rolavel(self):
         self.assertIn("def _atualizar_rolagem_formulario", self.form)
-        self.assertIn("self.after_idle(self._atualizar_rolagem_formulario)", self.form)
+        self.assertIn('agendar = getattr(self.corpo, "after_idle", None)', self.form)
+        self.assertIn('agendar = getattr(self.app, "after_idle", None)', self.form)
+        self.assertIn("if callable(agendar):", self.form)
+        self.assertIn("agendar(self._atualizar_rolagem_formulario)", self.form)
         self.assertIn('canvas.configure(scrollregion=caixa)', self.form)
         self.assertIn("self._atualizar_rolagem_formulario()", self.form)
 
