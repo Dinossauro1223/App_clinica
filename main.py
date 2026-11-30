@@ -2697,7 +2697,7 @@ class AppClinica(ctk.CTk):
                 novas_referencias[id_exame] = {
                     "ref_min": minimo, "ref_max": maximo,
                     "origem": "laudo" if (personalizado or texto_laudo) else "catalogo",
-                    "ref_texto": texto_laudo or ("Intervalo numérico informado no laudo" if personalizado else "Classificação do catálogo interno do NutriLab"),
+                    "ref_texto": texto_laudo,
                     "unidade": unidade_laudo or unidade_catalogo,
                 }
             self.resultados_lancados = novos_resultados
