@@ -417,7 +417,7 @@ async function api(p,b){
   const j=await r.json().catch(()=>({erro:'Resposta inválida do servidor.'}));
   if(r.status===401&&S.tok){sair();throw new Error(j.erro)}
   if(!r.ok)throw new Error(j.erro||'Erro');
-  $('#app').innerHTML=`<div id=entrada><h1>NutriLab</h1><p class=mini>Serviço de Nutrição — acesso da equipe</p>${temaSelectHtml()}${msg?`<div class="aviso erro">${esc(msg)}</div>`:''}
+  return j;
 }
 function aviso(t,erro){const a=$('#aviso');if(a){a.innerHTML=t?`<div class="aviso ${erro?'erro':''}">${esc(t)}</div>`:'';if(t)scrollTo(0,0)}}
 async function atualizarConexao(){
@@ -532,7 +532,7 @@ function usarEnderecoQR(valor){
 function aplicarConteudoQR(valor){
  let endereco='';
  try{const dado=JSON.parse(valor);if(dado&&dado.type==='nutrilab-server')endereco=dado.url||''}catch(e){}
- if(!endereco&&/^https?:\\/\\//i.test(String(valor||'')))endereco=String(valor).trim();
+ if(!endereco&&/^https?:\/\//i.test(String(valor||'')))endereco=String(valor).trim();
  usarEnderecoQR(endereco);
 }
 async function abrirLeitorQR(){
@@ -593,8 +593,11 @@ function lerImagemQR(input){
 async function entrar(){
   try{
     try{if(window.isSecureContext&&window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
-    const j=await api('/api/login',{login:$('#lg').value,senha:$('#sn').value});S.tok=j.token;try{if(window.NLOffline)NLOffline.set('token',j.token)}catch(e){}await abrir(j.usuario,j.hoje)}
-  catch(e){
+    const j=await api('/api/login',{login:$('#lg').value,senha:$('#sn').value});
+    S.tok=j.token;
+    try{if(window.NLOffline)NLOffline.set('token',j.token)}catch(e){}
+    await abrir(j.usuario,j.hoje);
+  }catch(e){
     try{
       const raw=window.NLOffline&&NLOffline.get?NLOffline.get('user'):'';
       const local=JSON.parse(raw||'{}');
@@ -602,17 +605,23 @@ async function entrar(){
         await abrir(local.usuario,local.hoje||new Date().toISOString().slice(0,10));
         aviso('Modo offline: alterações ficarão salvas neste aparelho e serão sincronizadas quando a conexão voltar.',0);
         return;
-  document.documentElement.style.setProperty('--cor',COR[u.perfil]);aplicaTemaMobile(lerTemaMobile(),false);document.body.className=ehStaff()?'adm':'';
+      }
     }catch(_offline){}
-    telaLogin(e.message)
+    telaLogin(e.message);
   }
 }
-  $('#app').innerHTML=`<header><h1>${esc(NOME[u.perfil])}</h1><div class=sub><span>${esc(u.nome+sub)} · hoje, ${br(hoje)}</span>${temaSelectHtml()}<button onclick="sair()">Sair</button></div></header>
-  S.u=u;S.hoje=hoje;S.data=hoje;try{if(window.NLOffline)NLOffline.set('user',JSON.stringify({usuario:u,hoje}))}catch(e){}
-  document.documentElement.style.setProperty('--cor',COR[u.perfil]);document.body.className=ehStaff()?'adm':'';
-  aplicaTemaMobile(lerTemaMobile(),false);aplicaEscalaTextoMobile(lerEscalaTextoMobile(),false);
-  S.setores=(await api('/api/setores')).setores;S.setor=(S.setores[0]||{}).id||'';
-  S.itens=(await api('/api/itens')).itens;S.suplementos=(await api('/api/suplementos')).suplementos||[];
+
+async function abrir(u,hoje){
+  document.documentElement.style.setProperty('--cor',COR[u.perfil]);
+  S.u=u;S.hoje=hoje;S.data=hoje;
+  try{if(window.NLOffline)NLOffline.set('user',JSON.stringify({usuario:u,hoje}))}catch(e){}
+  document.body.className=ehStaff()?'adm':'';
+  aplicaTemaMobile(lerTemaMobile(),false);
+  aplicaEscalaTextoMobile(lerEscalaTextoMobile(),false);
+  S.setores=(await api('/api/setores')).setores;
+  S.setor=(S.setores[0]||{}).id||'';
+  S.itens=(await api('/api/itens')).itens;
+  S.suplementos=(await api('/api/suplementos')).suplementos||[];
   if(u.estoque)S.est=u.estoque;
   const sub=!escolheSetor()&&S.setores[0]?' · '+S.setores[0].nome:'';
   let abasAtivas=[...(ABAS[u.perfil]||[])];
@@ -626,13 +635,19 @@ async function entrar(){
       if(!possuiPreparacoes)abasAtivas=abasAtivas.filter(a=>a[0]!=='menu');
     }catch(e){abasAtivas=abasAtivas.filter(a=>a[0]!=='menu')}
   }
-  $('#app').innerHTML=`<header><h1>${esc(NOME[u.perfil])}</h1><div class=sub><span>${esc(u.nome+sub)} · hoje, ${br(hoje)}</span><button onclick="sair()">Sair</button></div></header>
+  $('#app').innerHTML=`<header><h1>${esc(NOME[u.perfil])}</h1><div class=sub><span>${esc(u.nome+sub)} · hoje, ${br(hoje)}</span>${temaSelectHtml()}<button onclick="sair()">Sair</button></div></header>
   <div id=conexao class=wait><span>● Verificando conexão…</span><small> </small></div>
   <nav>${abasAtivas.map(a=>`<button data-a=${a[0]} onclick="ir('${a[0]}')">${a[1]}</button>`).join('')}</nav><main><div id=aviso></div><div id=vista></div></main>
   <footer class=creditos><div class=creditos-acoes><span>Créditos: Thiago S. Santos e Neis B. Alencar · NutriLab 2026</span><button class="btn sec peq" onclick="abrirReferencias()">Referências utilizadas</button></div></footer>`;
   ir(abasAtivas[0]?.[0]||'painel');
-  verAvisos();clearInterval(S.timer);S.timer=setInterval(verAvisos,60000);clearInterval(S.statusTimer);atualizarConexao();S.statusTimer=setInterval(()=>{atualizarConexao();if(S.u&&window.NLOffline)NLOffline.ready()},15000);if(window.NLOffline)setTimeout(()=>NLOffline.ready(),500);
+  verAvisos();
+  clearInterval(S.timer);S.timer=setInterval(verAvisos,60000);
+  clearInterval(S.statusTimer);
+  atualizarConexao();
+  S.statusTimer=setInterval(()=>{atualizarConexao();if(S.u&&window.NLOffline)NLOffline.ready()},15000);
+  if(window.NLOffline)setTimeout(()=>NLOffline.ready(),500);
 }
+
 const ir=tenta(async aba=>{
   S.aba=aba;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.a===aba));aviso('');
   $('#vista').innerHTML='<p class=mini>Carregando…</p>';
@@ -760,7 +775,7 @@ function cubaMobileHtml(c={}){return '<div class="cuba-mob filtros">'+
   '<label class=f>Sobra (kg)<input name=sobra type=number min=0 step=0.001 value="'+esc(c.peso_sobra_kg??0)+'"></label>'+
   '<label class=f>Desperdício (kg)<input name=desperdicio type=number min=0 step=0.001 value="'+esc(c.peso_desperdicio_kg??0)+'"></label>'+
   '<label class=f>Observação<input name=obs value="'+esc(c.observacao||'')+'"></label>'+
-  '<button type=button class="btn sec" onclick="this.closest(\\'.cuba-mob\\').remove()">Remover</button></div>'}
+  '<button type=button class="btn sec" onclick="this.closest(\'.cuba-mob\').remove()">Remover</button></div>'}
 function adicionarCubaMobile(btn){const lista=btn.parentElement.querySelector('.lista-cubas');lista.insertAdjacentHTML('beforeend',cubaMobileHtml({}));}
 function alternarNaoProduzidaMobile(check){const form=check.form;if(check.checked){form.produzidas.value=0;const planejadas=form.closest('details').querySelector('p.mini')?.textContent.match(/[0-9]+(?:[.,][0-9]+)?/)?.[0];form.faltantes.value=planejadas?planejadas.replace(',','.'):0;}}
 async function salvarProducaoMobile(ev,id,ref){
@@ -977,10 +992,9 @@ function filtrarEstoque(){
  const sel=$('#ri');if(sel&&EST){const atual=sel.value;const opcoes=EST.linhas.filter(l=>(!termo||l.nome.toLocaleLowerCase('pt-BR').includes(termo))&&(!cat||(l.categoria||'Outros')===cat));sel.innerHTML=opcoes.map(l=>`<option value=${l.id_item}>${esc(l.nome)} (${esc(l.unidade)})</option>`).join('');if(opcoes.some(l=>String(l.id_item)===atual))sel.value=atual;if(opcoes.length)origens();}
 }
 async function salvarClassificacao(id){
- await api('/api/almox/itens/'+id,{categoria:$('#cat-'+id).value,validade:$('#val-'+id).value});
-  '<button class="btn sec peq" onclick="salvaOrientacao(' + o.id + ',this)">Salvar texto</button>' +
-  '<label class=f>Imagem da orientação (JPEG, PNG ou WebP)<input type=file accept="image/jpeg,image/png,image/webp" onchange="enviarImagemOrientacao(' + o.id + ',this)"></label>' +
-  (o.imagem_data ? '<img class=img-diluicao style="max-width:100%;max-height:260px;object-fit:contain" src="data:' + o.imagem_tipo + ';base64,' + o.imagem_data + '" alt="Imagem atual da orientação">' : '<p class=mini>Sem imagem personalizada. A ilustração padrão será mantida quando aplicável.</p>') + '</div>').join('') +
+  await api('/api/almox/itens/'+id,{categoria:$('#cat-'+id).value,validade:$('#val-'+id).value});
+  await vEstoque();
+  aviso('Categoria e validade atualizadas.',0);
 }
 function origens(){
   const iid=$('#ri').value;let primeiro=true;
@@ -988,6 +1002,9 @@ function origens(){
     const s=o==='externo'?null:(EST.saldos_origem[o]||{})[iid];
     const bloq=EST.estoque==='copa'&&o==='almox'&&((EST.saldos_origem.cozinha||{})[iid]||0)>0;
     const ck=!bloq&&primeiro;if(ck)primeiro=false;
+    return `<label class="${bloq?'off':''}"><input type=radio name=or value=${o} ${bloq?'disabled':''} ${ck?'checked':''}>${ORI[o]}${s!=null?` <span class=mini>— disponível lá: ${s}</span>`:''}${bloq?' <span class=mini>(a cozinha ainda tem; pegue lá primeiro)</span>':''}</label>`;
+  }).join('');
+}
 async function enviarImagemOrientacao(id,input){
  const arquivo=input.files&&input.files[0];
  if(!arquivo)return;
@@ -1010,8 +1027,6 @@ async function enviarImagemOrientacao(id,input){
   await vOrientacoes();aviso('Imagem da orientação atualizada para todos os celulares.',0);
  }catch(e){aviso(e.message||'Não foi possível salvar a imagem.',1);}
  finally{input.value='';}
-}
-    return `<label class="${bloq?'off':''}"><input type=radio name=or value=${o} ${bloq?'disabled':''} ${ck?'checked':''}>${ORI[o]}${s!=null?` <span class=mini>— disponível lá: ${s}</span>`:''}${bloq?' <span class=mini>(a cozinha ainda tem; pegue lá primeiro)</span>':''}</label>`}).join('');
 }
 const salvaEst=tenta(async()=>{
   const linhas=[...document.querySelectorAll('[data-i]')].map(e=>({id_item:+e.dataset.i,qtd:e.querySelector('input').value||0}));
@@ -1117,13 +1132,18 @@ function popup(avs){
 }
 async function verAvisos(){
   if(!S.u||S.u.perfil!=='copa'||document.hidden||$('.modal'))return;
-  $('#vista').innerHTML=`<div class=grade><h2 class=admin-grupo>Contas e permissões</h2><div class=cartao><h2 style="margin-top:0">Novo usuário</h2>
+  try{
+    const j=await api('/api/avisos');
+    if(j.avisos&&j.avisos.length)popup(j.avisos);
+  }catch(e){}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)verAvisos()});
 /* ---------- Cadastros (admin) ---------- */
 async function vCad(){
   const [u,r,rede]=await Promise.all([api('/api/admin/usuarios'),api('/api/admin/refeicoes'),api('/api/status').catch(()=>({}))]);
   const opSet=(sel,vazio)=>`<option value="">${vazio}</option>`+S.setores.map(s=>`<option value=${s.id} ${s.id===sel?'selected':''}>${esc(s.nome)}</option>`).join('');
+  const perfisHtml=Object.keys(NOME).map(k=>'<option value="'+k+'">'+NOME[k]+(k==='copa'?' (copeira: mapa compartilhado, refeições e estoque da copa)':k==='nutricionista'?' (publica mapa, avisos, horários)':'')+'</option>').join('');
+  const usuariosHtml=u.usuarios.map(x=>{const setor=x.perfil==='nutricionista'?'<select onchange="trocaSetor('+x.id+',this.value)" style="width:auto;min-height:36px">'+opSet(x.id_setor,'todos os setores')+'</select> ':x.perfil==='copa'?'<span class=mini>Todos os setores · mapa compartilhado</span>':'';return '<div style="padding:6px 0;border-bottom:1px solid var(--linha)"><b>'+esc(x.nome)+'</b> <span class=mini>'+esc(x.login)+' · '+NOME[x.perfil]+(x.ativo?'':' · desativado')+'</span><br>'+setor+'</div>';}).join('');
   $('#vista').innerHTML=`<div class=grade><div class=cartao><h2 style="margin-top:0">Rede local e servidor</h2>
   <p class=mini>Endereço detectado automaticamente no computador que está executando o servidor. Após reiniciar o roteador, registre novamente se o IP mudar.</p>
   <p><b>IP atual:</b> ${esc(rede.ip_lan||'Não detectado')}</p><p class=mini><b>Último IP registrado:</b> ${esc(rede.ip_registrado||'Ainda não registrado')}</p>
@@ -1133,11 +1153,10 @@ async function vCad(){
   <button class=btn onclick="registrarRedeLocal()">Registrar IP atual da rede</button></div>
   <div class=cartao><h2 style="margin-top:0">Novo usuário</h2>
   <h2 class=admin-grupo>Monitoramento e auditoria</h2><div class=cartao><h2 style="margin-top:0">Atividade de atualização dos mapas</h2>
-  <label class=f>Perfil<select id=np onchange="$('#ns').parentNode.style.display=(this.value==='nutricionista')?'block':'none'">${Object.keys(NOME).map(k=>`<option value=${k}>${NOME[k]}${k==='copa'?' (copeira: mapa compartilhado, refeições e estoque da copa)':k==='nutricionista'?' (publica mapa, avisos, horários)':''}</option>`).join('')}</select></label>
+  <label class=f>Perfil<select id=np>${perfisHtml}</select></label>
   <label class=f style="display:none">Setor da nutrição (vazio = todos os setores)<select id=ns>${opSet(null,'— todos os setores —')}</select></label>
   <label class=f>Senha inicial (mín. 6)<input type=text id=nx></label><button class=btn onclick="novoUsuario()">Criar usuário</button></div>
-  <div class=cartao><h2 style="margin-top:0">Usuários</h2>${u.usuarios.map(x=>`<div style="padding:6px 0;border-bottom:1px solid var(--linha)"><b>${esc(x.nome)}</b> <span class=mini>${esc(x.login)} · ${NOME[x.perfil]}${x.ativo?'':' · desativado'}</span><br>
-   ${x.perfil==='copa'?'<span class=mini>Todos os setores · mapa compartilhado</span>':x.perfil==='nutricionista'?`<select onchange="trocaSetor(${x.id},this.value)" style="width:auto;min-height:36px">${opSet(x.id_setor,'todos os setores')}</select> `:''}
+  <div class=cartao><h2 style="margin-top:0">Usuários</h2>${usuariosHtml}
   <h2 class=admin-grupo>Abastecimento e almoxarifado</h2><div class=cartao><h2 style="margin-top:0">Prazo médio de reposição dos insumos</h2>
   <div class=cartao><h2 style="margin-top:0">Atividade de atualização dos mapas</h2>
    <p class=mini>Conta alterações efetivamente aplicadas no mapa, por copeira. Salvamentos sem mudança e propostas pendentes não entram no ranking.</p>

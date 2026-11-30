@@ -47,6 +47,17 @@ class TestMobileOffline(unittest.TestCase):
             r = subprocess.run([node, "--check", str(js)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_sintaxe_de_todos_os_scripts_inline(self):
+        """Nenhum script inline pode chegar ao navegador com sintaxe inválida."""
+        node = self.node()
+        scripts = re.findall(r"<script>(.*?)</script>", self.html, re.S)
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, script in enumerate(scripts):
+                js = Path(tmp) / f"inline_{i}.js"
+                js.write_text(script, encoding="utf-8")
+                r = subprocess.run([node, "--check", str(js)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, f"Script inline {i} inválido:\n{r.stderr}")
+
     def test_cache_offline_fila_e_atualizacao_local_do_mapa(self):
         node = self.node()
         prelude = r"""
