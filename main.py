@@ -2301,6 +2301,15 @@ class AppClinica(ctk.CTk):
         minimo_txt = refs[0].get().strip() if refs else ""
         maximo_txt = refs[1].get().strip() if refs else ""
         personalizado = bool(minimo_txt or maximo_txt)
+        unidade_entry = getattr(self, "_refs_unidade_entries", {}).get(id_exame)
+        unidade_digitada = unidade_entry.get().strip() if unidade_entry else ""
+        unidade_catalogo = interpretacao_exames.carregar_catalogo_exame(
+            os.path.join(get_base_path(), "exames_internos"), id_exame).get("unidade_medida", "")
+        if unidade_digitada and unidade_catalogo and unidade_digitada != unidade_catalogo and not personalizado:
+            status = "Sem referência — unidade diferente do catálogo; informe o intervalo do laudo."
+            lbl_status.configure(text=status, text_color=tema.SUAVE)
+            self._atualizar_recomendacoes_exame(id_exame, status)
+            return
         try:
             status = self._classificar_resultado_com_referencia(
                 id_exame, valor, minimo_txt, maximo_txt)
@@ -2316,6 +2325,9 @@ class AppClinica(ctk.CTk):
         if not label:
             return
         texto = (status or "").lower()
+        if "sem referência" in texto:
+            label.configure(text="Classificação indisponível: confira a unidade e informe o intervalo do laudo.")
+            return
         if any(x in texto for x in ("normal", "dentro da referência", "desejável", "adequado")):
             label.configure(text="")
             return
@@ -2555,6 +2567,7 @@ class AppClinica(ctk.CTk):
         self._entries_resultados = {}
         self._refs_entries = {}
         self._refs_text_entries = {}
+        self._refs_unidade_entries = {}
         self._recs_labels = {}
 
         for id_exame in self.exames_selecionados_lista:
@@ -2603,6 +2616,11 @@ class AppClinica(ctk.CTk):
             ent_texto = ctk.CTkEntry(scroll, width=450, placeholder_text="Texto exato da referência no laudo (opcional)")
             ent_texto.pack(fill="x", padx=14, pady=(0, 4))
             self._refs_text_entries[id_exame] = ent_texto
+            ent_unidade = ctk.CTkEntry(scroll, width=220, placeholder_text="Unidade do laudo")
+            ent_unidade.pack(anchor="w", padx=14, pady=(0, 4))
+            self._refs_unidade_entries[id_exame] = ent_unidade
+            if unidade_exame:
+                ent_unidade.insert(0, str(unidade_exame))
             ref_salva = getattr(self, "referencias_resultados", {}).get(id_exame, {})
             if ref_salva.get("origem") == "laudo":
                 if ref_salva.get("ref_min") is not None:
@@ -2611,6 +2629,9 @@ class AppClinica(ctk.CTk):
                     ent_max.insert(0, str(ref_salva["ref_max"]))
                 if ref_salva.get("ref_texto"):
                     ent_texto.insert(0, str(ref_salva["ref_texto"]))
+                if ref_salva.get("unidade"):
+                    ent_unidade.delete(0, "end")
+                    ent_unidade.insert(0, str(ref_salva["unidade"]))
             lbl_recs = ctk.CTkLabel(scroll, text="", anchor="w", justify="left",
                                     wraplength=470, text_color=tema.TEXTO,
                                     font=ctk.CTkFont(size=11))
@@ -2652,6 +2673,14 @@ class AppClinica(ctk.CTk):
                 minimo_txt, maximo_txt = ent_min.get().strip(), ent_max.get().strip()
                 personalizado = bool(minimo_txt or maximo_txt)
                 texto_laudo = self._refs_text_entries[id_exame].get().strip()
+                unidade_laudo = self._refs_unidade_entries[id_exame].get().strip()
+                unidade_catalogo = interpretacao_exames.carregar_catalogo_exame(
+                    os.path.join(get_base_path(), "exames_internos"), id_exame).get("unidade_medida", "")
+                if unidade_laudo and unidade_catalogo and unidade_laudo != unidade_catalogo and not personalizado:
+                    messagebox.showerror(
+                        "Unidade diferente", "Informe os limites mínimo/máximo do laudo para classificar um resultado em unidade diferente.",
+                        parent=modal)
+                    return
                 try:
                     minimo, maximo = (
                         (interpretacao_exames.numero_opcional(minimo_txt), interpretacao_exames.numero_opcional(maximo_txt))
@@ -2667,6 +2696,7 @@ class AppClinica(ctk.CTk):
                     "ref_min": minimo, "ref_max": maximo,
                     "origem": "laudo" if (personalizado or texto_laudo) else "catalogo",
                     "ref_texto": texto_laudo or ("Intervalo numérico informado no laudo" if personalizado else "Classificação do catálogo interno do NutriLab"),
+                    "unidade": unidade_laudo or unidade_catalogo,
                 }
             self.resultados_lancados = novos_resultados
             self.referencias_resultados = novas_referencias
@@ -3218,7 +3248,7 @@ class AppClinica(ctk.CTk):
                 (id_consulta, id_exame, valor, status)
             )
             ref = self.referencias_resultados.get(id_exame, {})
-            unidade = interpretacao_exames.carregar_catalogo_exame(
+            unidade = ref.get("unidade") or interpretacao_exames.carregar_catalogo_exame(
                 os.path.join(get_base_path(), "exames_internos"), id_exame).get("unidade_medida", "")
             cursor.execute(
                 """INSERT OR REPLACE INTO Resultados_Exames_Referencias
