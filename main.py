@@ -2326,12 +2326,17 @@ class AppClinica(ctk.CTk):
         else:
             estado = "Elevado"
         nome = id_exame
+        associacoes_personalizadas = []
         conn = None
         try:
             conn = sqlite3.connect(caminho_do_banco())
             row = conn.execute("SELECT nome_amigavel FROM Exames_Catalogo WHERE id_exame=?", (id_exame,)).fetchone()
             if row and row[0]:
                 nome = row[0]
+            associacoes_personalizadas = [
+                item for item in ambulatorial.associacoes_do_exame(conn, id_exame)
+                if item.get("tipo_associacao") == "exame_recomendado"
+            ]
         except sqlite3.Error:
             pass
         finally:
@@ -2347,6 +2352,10 @@ class AppClinica(ctk.CTk):
             sugestoes.extend(legado[1])
         sugestoes.extend(catalogo.get("exames") or [])
         justificativas.extend(catalogo.get("justificativas") or [])
+        for associacao in associacoes_personalizadas:
+            sugestoes.append(associacao.get("valor_relacionado", ""))
+            if associacao.get("justificativa"):
+                justificativas.append(associacao["justificativa"])
         # Deduplica sem perder a ordem de apresentação.
         vistos = set()
         sugestoes = [x for x in sugestoes if not (_normalizar_texto_exame(x) in vistos or vistos.add(_normalizar_texto_exame(x)))]
