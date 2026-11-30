@@ -141,7 +141,7 @@ def recomendacoes_legado(id_exame, status):
         "exmapolipoproteinab": "apob", "exmtsh": "tsh", "exmt4livre": "t4_livre",
         "exmt3totallivre": "t3_total", "exmhemoglobina": "hemoglobina",
         "exmvcm": "vcm", "exmrdw": "rdw", "exmhcm": "hcm",
-        "exmalt tgp": "alt", "exmalt tgp": "alt", "exmasttgo": "ast",
+        "exmalttgp": "alt", "exmasttgo": "ast",
         "exmbilirrubina": "bilirrubina", "exmureia": "ureia",
         "exmcreatininaserica": "creatinina", "exmcistatinac": "cistatina_c",
         "exmanti tpo": "anti_tpo", "exmantitpo": "anti_tpo",
