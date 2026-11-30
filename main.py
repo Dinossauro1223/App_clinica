@@ -2291,11 +2291,15 @@ class AppClinica(ctk.CTk):
             lbl_status.configure(text="")
             if hasattr(self, "_recs_labels") and id_exame in self._recs_labels:
                 self._recs_labels[id_exame].configure(text="")
+            getattr(self, "_recs_por_exame", {}).pop(id_exame, None)
+            self._atualizar_lista_recomendacoes_consolidada()
             return
         try:
             valor = float(texto)
         except ValueError:
             lbl_status.configure(text="Valor inválido", text_color=tema.LARANJA)
+            getattr(self, "_recs_por_exame", {}).pop(id_exame, None)
+            self._atualizar_lista_recomendacoes_consolidada()
             return
         refs = getattr(self, "_refs_entries", {}).get(id_exame)
         minimo_txt = refs[0].get().strip() if refs else ""
@@ -2316,6 +2320,8 @@ class AppClinica(ctk.CTk):
                 incluir_catalogo=(not unidade_digitada or unidade_digitada.casefold() == str(unidade_catalogo or "").casefold()))
         except ValueError as exc:
             lbl_status.configure(text=str(exc), text_color=tema.LARANJA)
+            getattr(self, "_recs_por_exame", {}).pop(id_exame, None)
+            self._atualizar_lista_recomendacoes_consolidada()
             return
         lbl_status.configure(text=status, text_color=self._cor_status(status))
         self._atualizar_recomendacoes_exame(id_exame, status)
