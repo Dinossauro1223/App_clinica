@@ -2137,19 +2137,19 @@ class FormRegistro(_Janela):
         return s
 
     def _montar(self):
+        # Navegação compacta: mantém acesso direto às seções sem substituir
+        # o formulário contínuo, que permanece inteiramente rolável.
         barra_secoes = ctk.CTkFrame(self, fg_color="transparent")
-        barra_secoes.pack(fill="x", padx=10, pady=(7, 2))
-        ctk.CTkLabel(barra_secoes, text="Ir para seção:", text_color=tema.SUAVE).pack(side="left", padx=(2, 8))
+        barra_secoes.pack(fill="x", padx=10, pady=(5, 1))
+        ctk.CTkLabel(
+            barra_secoes, text="Ir para seção:", text_color=tema.SUAVE
+        ).pack(side="left", padx=(2, 8))
         self.cb_secao = ctk.CTkComboBox(
             barra_secoes, values=[], width=260, state="readonly",
             command=self._ir_para_secao
         )
         self.cb_secao.pack(side="left", fill="x", expand=True)
         self.cb_secao.set("Selecione uma seção")
-        ctk.CTkLabel(
-            self, text="O formulário contém todos os dados abaixo. Use a lista ou role o painel para acessar as demais seções.",
-            text_color=tema.SUAVE, font=ctk.CTkFont(size=10), anchor="w", justify="left"
-        ).pack(fill="x", padx=14, pady=(0, 3))
         self.corpo = ctk.CTkScrollableFrame(
             self, fg_color=FUNDO, scrollbar_button_color=VERDE,
             scrollbar_button_hover_color=VERDE_HOVER
@@ -2416,6 +2416,8 @@ class FormRegistro(_Janela):
             font=ctk.CTkFont(size=13, weight="bold"), text_color=VERDE_ESC, anchor="w")
         self.lbl_avaliacao_classificacao.pack(anchor="w", padx=12, pady=(2, 10))
 
+        self.cb_secao.configure(values=[nome for nome, _ in self._secoes])
+
         rodape = ctk.CTkFrame(self, fg_color="transparent")
         rodape.pack(fill="x", padx=10, pady=8)
         self.b_evolucao = _btn(rodape, "Evolução nutricional", self._abrir_evolucao, 170, tema.VERDE_ESC, tema.VERDE_HOVER)
@@ -2426,7 +2428,6 @@ class FormRegistro(_Janela):
         self.b_salvar.pack(side="right")
         _btn(rodape, "Fechar" if self.somente_leitura else "Cancelar", self.destroy, 110, CINZA_BTN, CINZA_HOVER
              ).pack(side="right", padx=8)
-        self.cb_secao.configure(values=[nome for nome, _quadro in self._secoes])
         if self.somente_leitura:
             self.b_salvar.pack_forget()
             self.b_alta.pack_forget()
