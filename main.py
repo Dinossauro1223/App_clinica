@@ -1760,6 +1760,7 @@ class AppClinica(ctk.CTk):
 
         self.exames_selecionados_lista = []
         self.resultados_lancados = {}
+        self.referencias_resultados = {}
         self.tmb_atual = ""
         self.vet_atual = ""
         self._resultado_pediatria_consulta = {}
@@ -2311,13 +2312,17 @@ class AppClinica(ctk.CTk):
         else:
             estado = "Elevado"
         nome = id_exame
+        conn = None
         try:
-            with sqlite3.connect(caminho_do_banco()) as conn:
-                row = conn.execute("SELECT nome_amigavel FROM Exames_Catalogo WHERE id_exame=?", (id_exame,)).fetchone()
-                if row and row[0]:
-                    nome = row[0]
+            conn = sqlite3.connect(caminho_do_banco())
+            row = conn.execute("SELECT nome_amigavel FROM Exames_Catalogo WHERE id_exame=?", (id_exame,)).fetchone()
+            if row and row[0]:
+                nome = row[0]
         except sqlite3.Error:
             pass
+        finally:
+            if conn is not None:
+                conn.close()
         legado = interpretacao_exames.recomendacoes_legado(id_exame, estado)
         catalogo = interpretacao_exames.recomendacoes_catalogo(
             nome, os.path.join(get_base_path(), "regras_exames_complementares.json"))
@@ -2540,9 +2545,11 @@ class AppClinica(ctk.CTk):
 
             # O laudo pode trazer intervalo diferente do catálogo. Campos vazios preservam as bandas clínicas do JSON.
             ref_min_padrao, ref_max_padrao = self._carregar_refs_exame(id_exame)
+            unidade_exame = interpretacao_exames.carregar_catalogo_exame(
+                os.path.join(get_base_path(), "exames_internos"), id_exame).get("unidade_medida", "")
             ref_texto = "Referência do catálogo: " + (
                 (str(ref_min_padrao) if ref_min_padrao is not None else "—") + " a " +
-                (str(ref_max_padrao) if ref_max_padrao is not None else "—"))
+                (str(ref_max_padrao) if ref_max_padrao is not None else "—")) + (f" {unidade_exame}" if unidade_exame else "")
             ctk.CTkLabel(scroll, text=ref_texto, anchor="w", text_color=tema.SUAVE,
                          font=ctk.CTkFont(size=11)).pack(fill="x", padx=14, pady=(0, 1))
             frame_refs = ctk.CTkFrame(scroll, fg_color="transparent")
