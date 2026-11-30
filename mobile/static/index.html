@@ -1028,8 +1028,6 @@ async function enviarImagemOrientacao(id,input){
  }catch(e){aviso(e.message||'Não foi possível salvar a imagem.',1);}
  finally{input.value='';}
 }
-    return `<label class="${bloq?'off':''}"><input type=radio name=or value=${o} ${bloq?'disabled':''} ${ck?'checked':''}>${ORI[o]}${s!=null?` <span class=mini>— disponível lá: ${s}</span>`:''}${bloq?' <span class=mini>(a cozinha ainda tem; pegue lá primeiro)</span>':''}</label>`}).join('');
-}
 const salvaEst=tenta(async()=>{
   const linhas=[...document.querySelectorAll('[data-i]')].map(e=>({id_item:+e.dataset.i,qtd:e.querySelector('input').value||0}));
   const r=await api('/api/estoque',{estoque:S.est,data:S.data,linhas});await vEstoque();aviso(`Contagem salva (${r.ok+r.igual} item(ns)).`+(r.pendente?` ${r.pendente} aguardando autorização do administrador.`:''),0);
