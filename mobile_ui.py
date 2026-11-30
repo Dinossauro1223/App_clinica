@@ -527,7 +527,7 @@ class MobileUI:
             "estoque_cozinha": "Cozinha",
         }
         perfis = list(rotulos_perfil)
-        perfil_var = ctk.StringVar(value="admin")
+        perfil_var = ctk.StringVar(value="Administrador")
         menu = ctk.CTkOptionMenu(
             formulario, variable=perfil_var,
             values=[rotulos_perfil[p] for p in perfis],
