@@ -45,6 +45,12 @@ class TestInterpretacaoExames(unittest.TestCase):
         self.assertEqual(len(refs), 7)
         self.assertTrue(any("ADA 2024" == x[0] for x in refs))
 
+    def test_faixas_historicas_do_prototipo_estao_disponiveis(self):
+        texto = ie.referencia_historica_prototipo("EXM-GLICEMIA-DE-JEJUM")
+        self.assertIn("100–125", texto)
+        self.assertIn("≥ 126", texto)
+        self.assertIn("EXM-HBA1C", ie.REFERENCIAS_HISTORICAS_PROTOTIPO)
+
 
 if __name__ == "__main__":
     unittest.main()
