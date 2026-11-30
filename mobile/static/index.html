@@ -482,13 +482,6 @@ function telaLogin(msg){
   <p class=mini>O último login utilizado neste aparelho será preenchido automaticamente.</p>
   <button class=btn style="width:100%" onclick="entrar()">Entrar</button>
   <button class="btn sec scan-qr" onclick="abrirLeitorQR()">Escanear QR code</button>
-  <script>/* credenciais restauradas logo após a tela de login ser montada */</script>
-  try{
-    const loginSalvo=(window.NLOffline&&NLOffline.get('login_lembrado'))||'';
-    const senhaSalva=(window.NLOffline&&NLOffline.get('senha_lembrada'))||'';
-    if(loginSalvo)$('#lg').value=loginSalvo;
-    if(senhaSalva)$('#sn').value=senhaSalva;
-  }catch(e){}
   <section id=qrLeitor class=cartao hidden style="margin-top:12px">
    <b>Vincular a outro servidor</b><p id=qrAviso class=mini>Aponte a câmera para o QR code de conexão exibido nas configurações do NutriLab.</p>
    <video id=qrVideo playsinline muted style="display:none;width:100%;max-height:260px;border-radius:8px;background:#111"></video>
@@ -497,6 +490,12 @@ function telaLogin(msg){
    <button class="btn" onclick="usarEnderecoQR($('#qrManual').value)">Conectar a este servidor</button>
    <button class="btn sec" style="margin-top:6px" onclick="fecharLeitorQR()">Cancelar</button>
   </section></div><footer class=creditos><div class=creditos-acoes><span>Créditos: Thiago S. Santos e Neis B. Alencar · NutriLab 2026</span><button class="btn sec peq" onclick="abrirReferencias()">Referências utilizadas</button></div></footer>`;
+  try{
+    const loginSalvo=(window.NLOffline&&NLOffline.get('login_lembrado'))||'';
+    const senhaSalva=(window.NLOffline&&NLOffline.get('senha_lembrada'))||'';
+    if(loginSalvo)$('#lg').value=loginSalvo;
+    if(senhaSalva)$('#sn').value=senhaSalva;
+  }catch(e){}
   $('#sn').onkeydown=e=>{if(e.key==='Enter')entrar()};
   atualizarConexao();clearInterval(S.statusTimer);S.statusTimer=setInterval(atualizarConexao,15000);
 }
