@@ -2327,10 +2327,14 @@ class AppClinica(ctk.CTk):
             return
         texto = (status or "").lower()
         if "sem referência" in texto:
+            self._recs_por_exame.pop(id_exame, None)
             label.configure(text="Classificação indisponível: confira a unidade e informe o intervalo do laudo.")
+            self._atualizar_lista_recomendacoes_consolidada()
             return
         if any(x in texto for x in ("normal", "dentro da referência", "desejável", "adequado")):
+            self._recs_por_exame.pop(id_exame, None)
             label.configure(text="")
+            self._atualizar_lista_recomendacoes_consolidada()
             return
         if any(x in texto for x in ("limítrofe", "limitrofe", "pré-diabetes", "pré-diabete", "risco")):
             estado = "Limítrofe"
@@ -2373,14 +2377,64 @@ class AppClinica(ctk.CTk):
         vistos = set()
         sugestoes = [x for x in sugestoes if not (_normalizar_texto_exame(x) in vistos or vistos.add(_normalizar_texto_exame(x)))]
         if not sugestoes and not justificativas:
+            self._recs_por_exame.pop(id_exame, None)
             label.configure(text="Sem recomendações cadastradas para esta classificação.")
+            self._atualizar_lista_recomendacoes_consolidada()
             return
+        self._recs_por_exame[id_exame] = {
+            "nome": nome, "exames": sugestoes,
+            "justificativa": justificativas[0] if justificativas else "",
+        }
+        self._atualizar_lista_recomendacoes_consolidada()
         linhas = ["Exames relacionados para avaliação profissional:"]
         linhas.extend("• " + x for x in sugestoes[:10])
         if justificativas:
             linhas.append("Justificativa: " + justificativas[0])
         label.configure(text="\n".join(linhas), text_color=tema.TEXTO)
 
+
+    def _atualizar_lista_recomendacoes_consolidada(self):
+        """Consolida os exames sugeridos por todos os resultados alterados, sem duplicatas."""
+        label = getattr(self, "_lbl_recs_consolidados", None)
+        if not label:
+            return
+        consolidados = {}
+        for origem in getattr(self, "_recs_por_exame", {}).values():
+            for exame in origem.get("exames", []):
+                chave = _normalizar_texto_exame(exame)
+                if not chave:
+                    continue
+                consolidados.setdefault(chave, {"nome": exame, "origens": []})
+                if origem.get("nome") and origem["nome"] not in consolidados[chave]["origens"]:
+                    consolidados[chave]["origens"].append(origem["nome"])
+        if not consolidados:
+            label.configure(text="Nenhum exame complementar sugerido no momento.")
+            return
+        linhas = ["Exames complementares sugeridos (sem duplicatas):"]
+        for item in consolidados.values():
+            linhas.append("• " + item["nome"] + " — relacionado a: " + ", ".join(item["origens"]))
+        label.configure(text="\n".join(linhas))
+
+    def copiar_recomendacoes_consolidadas(self):
+        """Copia a lista consolidada para colar na evolução/solicitação."""
+        consolidados = {}
+        for origem in getattr(self, "_recs_por_exame", {}).values():
+            for exame in origem.get("exames", []):
+                chave = _normalizar_texto_exame(exame)
+                if chave:
+                    consolidados.setdefault(chave, {"nome": exame, "origens": []})
+                    if origem.get("nome") and origem["nome"] not in consolidados[chave]["origens"]:
+                        consolidados[chave]["origens"].append(origem["nome"])
+        linhas = ["EXAMES COMPLEMENTARES SUGERIDOS", ""]
+        for item in consolidados.values():
+            linhas.append("• " + item["nome"] + " — relacionado a: " + ", ".join(item["origens"]))
+        try:
+            self.clipboard_clear()
+            self.clipboard_append("\n".join(linhas))
+            if hasattr(self, "lbl_msg_consulta") and self.lbl_msg_consulta.winfo_exists():
+                self.lbl_msg_consulta.configure(text="Lista consolidada copiada.", text_color=tema.VERDE)
+        except tk.TclError:
+            pass
 
     def _recalcular_indices_dinamicos(self):
         """Recalcula e atualiza os índices metabólicos dinâmicos na tela de resultados.
@@ -2570,6 +2624,7 @@ class AppClinica(ctk.CTk):
         self._refs_text_entries = {}
         self._refs_unidade_entries = {}
         self._recs_labels = {}
+        self._recs_por_exame = {}
 
         for id_exame in self.exames_selecionados_lista:
             linha = ctk.CTkFrame(scroll, fg_color=tema.BRANCO, corner_radius=6, border_width=1, border_color=tema.VERDE_CLARO)
@@ -2644,6 +2699,26 @@ class AppClinica(ctk.CTk):
                 valor_anterior, _ = self.resultados_lancados[id_exame]
                 entry.insert(0, str(valor_anterior))
                 self._avaliar_entry_resultado(entry, lbl_status, id_exame)
+
+        # Consolidação automática das recomendações dos exames alterados.
+        frame_recs_consolidados = ctk.CTkFrame(scroll, fg_color=tema.BRANCO, corner_radius=8,
+                                               border_width=1, border_color=tema.VERDE_CLARO)
+        frame_recs_consolidados.pack(fill="x", padx=4, pady=(8, 10))
+        cabecalho_recs = ctk.CTkFrame(frame_recs_consolidados, fg_color="transparent")
+        cabecalho_recs.pack(fill="x", padx=10, pady=(8, 2))
+        ctk.CTkLabel(cabecalho_recs, text="Pedido consolidado de exames complementares",
+                     font=ctk.CTkFont(size=14, weight="bold"), text_color=tema.TEXTO
+                     ).pack(side="left")
+        ctk.CTkButton(cabecalho_recs, text="Copiar lista", width=95, height=28,
+                      command=self.copiar_recomendacoes_consolidadas,
+                      fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+                      ).pack(side="right")
+        self._lbl_recs_consolidados = ctk.CTkLabel(
+            frame_recs_consolidados, text="Nenhum exame complementar sugerido no momento.",
+            anchor="w", justify="left", wraplength=470, text_color=tema.TEXTO,
+            font=ctk.CTkFont(size=11))
+        self._lbl_recs_consolidados.pack(fill="x", padx=12, pady=(2, 10))
+        self._atualizar_lista_recomendacoes_consolidada()
 
         # --- Botão manual para calcular os índices metabólicos ---
         ctk.CTkButton(
