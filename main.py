@@ -2629,8 +2629,8 @@ class AppClinica(ctk.CTk):
         self._frame_indices.pack(side="bottom", fill="x", pady=(0, 8))
 
         def salvar_e_fechar():
-            self.resultados_lancados = {}
-            self.referencias_resultados = {}
+            novos_resultados = {}
+            novas_referencias = {}
             for id_exame, (entry, lbl_status) in self._entries_resultados.items():
                 texto = entry.get().strip().replace(',', '.')
                 if not texto:
@@ -2643,18 +2643,24 @@ class AppClinica(ctk.CTk):
                 minimo_txt, maximo_txt = ent_min.get().strip(), ent_max.get().strip()
                 personalizado = bool(minimo_txt or maximo_txt)
                 texto_laudo = self._refs_text_entries[id_exame].get().strip()
-                minimo, maximo = (
-                    (interpretacao_exames.numero_opcional(minimo_txt), interpretacao_exames.numero_opcional(maximo_txt))
-                    if personalizado else self._carregar_refs_exame(id_exame)
-                )
-                status = self._classificar_resultado_com_referencia(
-                    id_exame, valor, minimo_txt, maximo_txt)
-                self.resultados_lancados[id_exame] = (valor, status)
-                self.referencias_resultados[id_exame] = {
+                try:
+                    minimo, maximo = (
+                        (interpretacao_exames.numero_opcional(minimo_txt), interpretacao_exames.numero_opcional(maximo_txt))
+                        if personalizado else self._carregar_refs_exame(id_exame)
+                    )
+                    status = self._classificar_resultado_com_referencia(
+                        id_exame, valor, minimo_txt, maximo_txt)
+                except ValueError as exc:
+                    messagebox.showerror("Referência inválida", str(exc), parent=modal)
+                    return
+                novos_resultados[id_exame] = (valor, status)
+                novas_referencias[id_exame] = {
                     "ref_min": minimo, "ref_max": maximo,
                     "origem": "laudo" if (personalizado or texto_laudo) else "catalogo",
                     "ref_texto": texto_laudo or ("Intervalo numérico informado no laudo" if personalizado else "Classificação do catálogo interno do NutriLab"),
                 }
+            self.resultados_lancados = novos_resultados
+            self.referencias_resultados = novas_referencias
             self._labels_calculo = {}
             self.fechar_painel_lateral(modal)
 
