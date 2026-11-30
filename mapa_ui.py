@@ -2137,14 +2137,24 @@ class FormRegistro(_Janela):
         return s
 
     def _montar(self):
-        # O formulário ocupa toda a área útil do painel. A navegação por combo
-        # reduzia o espaço vertical e dificultava perceber/acessar as demais seções.
-        # Mantemos a apresentação contínua e rolável da versão anterior ao painel lateral.
+        # Navegação compacta: mantém acesso direto às seções sem substituir
+        # o formulário contínuo, que permanece inteiramente rolável.
+        barra_secoes = ctk.CTkFrame(self, fg_color="transparent")
+        barra_secoes.pack(fill="x", padx=10, pady=(5, 1))
+        ctk.CTkLabel(
+            barra_secoes, text="Ir para seção:", text_color=tema.SUAVE
+        ).pack(side="left", padx=(2, 8))
+        self.cb_secao = ctk.CTkComboBox(
+            barra_secoes, values=[], width=260, state="readonly",
+            command=self._ir_para_secao
+        )
+        self.cb_secao.pack(side="left", fill="x", expand=True)
+        self.cb_secao.set("Selecione uma seção")
         self.corpo = ctk.CTkScrollableFrame(
             self, fg_color=FUNDO, scrollbar_button_color=VERDE,
             scrollbar_button_hover_color=VERDE_HOVER
         )
-        self.corpo.pack(fill="both", expand=True, padx=6, pady=(6, 0))
+        self.corpo.pack(fill="both", expand=True, padx=6, pady=(2, 0))
 
         q = self._secao(f"Identificação  -  Leito {self.leito['codigo']}")
         l = self._linha(q)
@@ -2405,6 +2415,8 @@ class FormRegistro(_Janela):
             q, text="Classificação da avaliação: informe os dados antropométricos.",
             font=ctk.CTkFont(size=13, weight="bold"), text_color=VERDE_ESC, anchor="w")
         self.lbl_avaliacao_classificacao.pack(anchor="w", padx=12, pady=(2, 10))
+
+        self.cb_secao.configure(values=[nome for nome, _ in self._secoes])
 
         rodape = ctk.CTkFrame(self, fg_color="transparent")
         rodape.pack(fill="x", padx=10, pady=8)
