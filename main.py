@@ -1502,9 +1502,12 @@ class AppClinica(ctk.CTk):
 
             # Resultados efetivamente lançados para esta consulta
             cursor_pdf.execute('''
-                SELECT E.nome_amigavel, R.valor, R.status
+                SELECT E.nome_amigavel, R.valor, R.status,
+                       X.ref_min, X.ref_max, X.ref_texto, X.unidade
                 FROM Resultados_Exames R
                 JOIN Exames_Catalogo E ON R.id_exame = E.id_exame
+                LEFT JOIN Resultados_Exames_Referencias X
+                  ON X.id_consulta = R.id_consulta AND X.id_exame = R.id_exame
                 WHERE R.id_consulta = ?
                 ORDER BY E.nome_amigavel
             ''', (id_cons,))
@@ -1646,24 +1649,26 @@ class AppClinica(ctk.CTk):
                 pdf.multi_cell(0, 6, formatar_texto(exames_str))
                 pdf.ln(5)
 
-            # Tabela de resultados lançados (se houver)
+            # Resultados e intervalos de referência efetivamente usados na interpretação.
             if resultados_rows:
                 pdf.set_font("Arial", 'B', 12)
                 pdf.cell(0, 8, formatar_texto("Resultados Laboratoriais Lançados:"), ln=True)
-                pdf.set_font("Arial", 'B', 10)
-                pdf.cell(90, 6, formatar_texto("Exame"), border=1)
-                pdf.cell(45, 6, formatar_texto("Valor"), border=1)
-                pdf.cell(45, 6, formatar_texto("Status"), border=1, ln=True)
-                pdf.set_font("Arial", '', 10)
-                for nome_exame, valor, status in resultados_rows:
-                    pdf.cell(90, 6, formatar_texto(nome_exame or ""), border=1)
-                    pdf.cell(45, 6, formatar_texto(formatar_valor(valor)), border=1)
-                    pdf.cell(45, 6, formatar_texto(rotulo_status_pdf(status)), border=1, ln=True)
-                pdf.ln(5)
+                for nome_exame, valor, status, ref_min, ref_max, ref_texto, unidade in resultados_rows:
+                    pdf.set_font("Arial", 'B', 10)
+                    pdf.multi_cell(0, 5, formatar_texto(
+                        f"{nome_exame or ''}: {formatar_valor(valor)} {unidade or ''} — {rotulo_status_pdf(status)}"))
+                    referencia_pdf = ref_texto or (
+                        f"{formatar_valor(ref_min) if ref_min is not None else '—'} a "
+                        f"{formatar_valor(ref_max) if ref_max is not None else '—'} {unidade or ''}"
+                    )
+                    pdf.set_font("Arial", '', 9)
+                    pdf.multi_cell(0, 4, formatar_texto("Referência utilizada: " + referencia_pdf))
+                    pdf.ln(1)
+                pdf.ln(4)
 
             # Índices metabólicos calculados (pares clínicos presentes na consulta)
             valores_resultados = {}
-            for nome_exame, valor, _status in resultados_rows:
+            for nome_exame, valor, _status, *_referencia in resultados_rows:
                 try:
                     valores_resultados[str(nome_exame or '').upper()] = float(str(valor).replace(',', '.'))
                 except (TypeError, ValueError):
@@ -2563,12 +2568,17 @@ class AppClinica(ctk.CTk):
             self._refs_entries[id_exame] = (ent_min, ent_max)
             for campo in (ent_min, ent_max):
                 campo.bind('<KeyRelease>', lambda e, ent=entry, lbl=lbl_status, ex=id_exame: self._avaliar_entry_resultado(ent, lbl, ex))
+            ent_texto = ctk.CTkEntry(frame_refs, width=300, placeholder_text="Texto exato do laudo (opcional)")
+            ent_texto.pack(side="left", padx=3)
+            self._refs_text_entries[id_exame] = ent_texto
             ref_salva = getattr(self, "referencias_resultados", {}).get(id_exame, {})
             if ref_salva.get("origem") == "laudo":
                 if ref_salva.get("ref_min") is not None:
                     ent_min.insert(0, str(ref_salva["ref_min"]))
                 if ref_salva.get("ref_max") is not None:
                     ent_max.insert(0, str(ref_salva["ref_max"]))
+                if ref_salva.get("ref_texto"):
+                    ent_texto.insert(0, str(ref_salva["ref_texto"]))
             lbl_recs = ctk.CTkLabel(scroll, text="", anchor="w", justify="left",
                                     wraplength=700, text_color=tema.TEXTO,
                                     font=ctk.CTkFont(size=11))
@@ -2609,6 +2619,7 @@ class AppClinica(ctk.CTk):
                 ent_min, ent_max = self._refs_entries[id_exame]
                 minimo_txt, maximo_txt = ent_min.get().strip(), ent_max.get().strip()
                 personalizado = bool(minimo_txt or maximo_txt)
+                texto_laudo = self._refs_text_entries[id_exame].get().strip()
                 if personalizado:
                     status = interpretacao_exames.classificar_resultado(
                         valor, ref_min=minimo_txt, ref_max=maximo_txt,
@@ -2620,8 +2631,8 @@ class AppClinica(ctk.CTk):
                 self.resultados_lancados[id_exame] = (valor, status)
                 self.referencias_resultados[id_exame] = {
                     "ref_min": minimo, "ref_max": maximo,
-                    "origem": "laudo" if personalizado else "catalogo",
-                    "ref_texto": "Intervalo informado no laudo" if personalizado else "Catálogo interno do NutriLab",
+                    "origem": "laudo" if (personalizado or texto_laudo) else "catalogo",
+                    "ref_texto": texto_laudo or ("Intervalo numérico informado no laudo" if personalizado else "Classificação do catálogo interno do NutriLab"),
                 }
             self._labels_calculo = {}
             self.fechar_painel_lateral(modal)
