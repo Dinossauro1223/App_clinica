@@ -45,6 +45,7 @@ from navegacao_ui import BarraLateral, PilhaAbasLaterais
 from referencias_ui import JanelaReferencias
 from condutas_alta_ui import PainelCondutasAlta, lembrar_condutas_pendentes
 import ambulatorial
+import interpretacao_exames
 import pediatria_oms as oms
 import atualizador
 import ui_motion
@@ -53,6 +54,13 @@ from backup_manager import BackupManager
 from ambulatorial_ui import PainelConsultaEstruturada, DialogoAssociacoesExames
 from monitoramento_glicemico import PainelMonitoramentoGlicemico
 from monitoramento_pressao import PainelMonitoramentoPressao
+
+
+def _normalizar_texto_exame(texto):
+    import unicodedata
+    base = unicodedata.normalize('NFKD', str(texto or ''))
+    base = ''.join(c for c in base if not unicodedata.combining(c))
+    return re.sub(r'[^a-z0-9]+', '', base.lower())
 
 
 def get_base_path():
@@ -192,6 +200,7 @@ class AppClinica(ctk.CTk):
         self.exames_selecionados_lista = []
         self.opcoes_exames = []
         self.resultados_lancados = {}  # {id_exame: (valor, status)} preenchido no modal
+        self.referencias_resultados = {}  # snapshot dos intervalos informados no laudo
         
         self.tmb_atual = ""
         self.vet_atual = ""
@@ -1493,9 +1502,12 @@ class AppClinica(ctk.CTk):
 
             # Resultados efetivamente lançados para esta consulta
             cursor_pdf.execute('''
-                SELECT E.nome_amigavel, R.valor, R.status
+                SELECT E.nome_amigavel, R.valor, R.status,
+                       X.ref_min, X.ref_max, X.ref_texto, X.unidade
                 FROM Resultados_Exames R
                 JOIN Exames_Catalogo E ON R.id_exame = E.id_exame
+                LEFT JOIN Resultados_Exames_Referencias X
+                  ON X.id_consulta = R.id_consulta AND X.id_exame = R.id_exame
                 WHERE R.id_consulta = ?
                 ORDER BY E.nome_amigavel
             ''', (id_cons,))
@@ -1637,24 +1649,26 @@ class AppClinica(ctk.CTk):
                 pdf.multi_cell(0, 6, formatar_texto(exames_str))
                 pdf.ln(5)
 
-            # Tabela de resultados lançados (se houver)
+            # Resultados e intervalos de referência efetivamente usados na interpretação.
             if resultados_rows:
                 pdf.set_font("Arial", 'B', 12)
                 pdf.cell(0, 8, formatar_texto("Resultados Laboratoriais Lançados:"), ln=True)
-                pdf.set_font("Arial", 'B', 10)
-                pdf.cell(90, 6, formatar_texto("Exame"), border=1)
-                pdf.cell(45, 6, formatar_texto("Valor"), border=1)
-                pdf.cell(45, 6, formatar_texto("Status"), border=1, ln=True)
-                pdf.set_font("Arial", '', 10)
-                for nome_exame, valor, status in resultados_rows:
-                    pdf.cell(90, 6, formatar_texto(nome_exame or ""), border=1)
-                    pdf.cell(45, 6, formatar_texto(formatar_valor(valor)), border=1)
-                    pdf.cell(45, 6, formatar_texto(rotulo_status_pdf(status)), border=1, ln=True)
-                pdf.ln(5)
+                for nome_exame, valor, status, ref_min, ref_max, ref_texto, unidade in resultados_rows:
+                    pdf.set_font("Arial", 'B', 10)
+                    pdf.multi_cell(0, 5, formatar_texto(
+                        f"{nome_exame or ''}: {formatar_valor(valor)} {unidade or ''} — {rotulo_status_pdf(status)}"))
+                    referencia_pdf = ref_texto or (
+                        f"{formatar_valor(ref_min) if ref_min is not None else '—'} a "
+                        f"{formatar_valor(ref_max) if ref_max is not None else '—'} {unidade or ''}"
+                    )
+                    pdf.set_font("Arial", '', 9)
+                    pdf.multi_cell(0, 4, formatar_texto("Referência utilizada: " + referencia_pdf))
+                    pdf.ln(1)
+                pdf.ln(4)
 
             # Índices metabólicos calculados (pares clínicos presentes na consulta)
             valores_resultados = {}
-            for nome_exame, valor, _status in resultados_rows:
+            for nome_exame, valor, _status, *_referencia in resultados_rows:
                 try:
                     valores_resultados[str(nome_exame or '').upper()] = float(str(valor).replace(',', '.'))
                 except (TypeError, ValueError):
@@ -1751,6 +1765,7 @@ class AppClinica(ctk.CTk):
 
         self.exames_selecionados_lista = []
         self.resultados_lancados = {}
+        self.referencias_resultados = {}
         self.tmb_atual = ""
         self.vet_atual = ""
         self._resultado_pediatria_consulta = {}
@@ -2248,27 +2263,184 @@ class AppClinica(ctk.CTk):
         s = (status or "").lower()
         if "sem referência" in s:
             return tema.SUAVE
-        if any(k in s for k in ("normal", "desejável", "desejav", "adequado", "ótimo", "otimo", "protetor", "proteção")):
+        if any(k in s for k in ("normal", "dentro da referência", "desejável", "desejav", "adequado", "ótimo", "otimo", "protetor", "proteção")):
             return tema.VERDE
         if any(k in s for k in ("limítrofe", "limitrofe", "risco", "pré-diabetes", "pré-diabete", "indica")):
             return tema.LARANJA
         return tema.ERRO
 
+    def _classificar_resultado_com_referencia(self, id_exame, valor, minimo_txt="", maximo_txt="", incluir_catalogo=True):
+        """Aplica primeiro o laudo e preserva, como informação complementar, a banda clínica do catálogo."""
+        personalizado = bool(str(minimo_txt or "").strip() or str(maximo_txt or "").strip())
+        if not personalizado:
+            ref_min, ref_max = self._carregar_refs_exame(id_exame)
+            return self._classificar_valor(valor, ref_min, ref_max, self._carregar_bandas_exame(id_exame))
+        status_laudo = interpretacao_exames.classificar_resultado(
+            valor, ref_min=minimo_txt, ref_max=maximo_txt, referencia_personalizada=True)
+        if incluir_catalogo and status_laudo in ("Elevado", "Baixo"):
+            status_catalogo = self._classificar_valor(
+                valor, *self._carregar_refs_exame(id_exame), self._carregar_bandas_exame(id_exame))
+            if status_catalogo and "normal" not in status_catalogo.lower() and status_catalogo != "Sem referência":
+                return f"{status_laudo} — classificação complementar do catálogo: {status_catalogo}"
+        return status_laudo
+
     def _avaliar_entry_resultado(self, entry, lbl_status, id_exame):
-        """Callback do <KeyRelease>: lê o valor, classifica e atualiza a label."""
+        """Classifica em tempo real, priorizando o intervalo digitado no laudo."""
         texto = entry.get().strip().replace(',', '.')
         if not texto:
             lbl_status.configure(text="")
+            if hasattr(self, "_recs_labels") and id_exame in self._recs_labels:
+                self._recs_labels[id_exame].configure(text="")
+            getattr(self, "_recs_por_exame", {}).pop(id_exame, None)
+            self._atualizar_lista_recomendacoes_consolidada()
             return
         try:
             valor = float(texto)
         except ValueError:
             lbl_status.configure(text="Valor inválido", text_color=tema.LARANJA)
+            getattr(self, "_recs_por_exame", {}).pop(id_exame, None)
+            self._atualizar_lista_recomendacoes_consolidada()
             return
-        ref_min, ref_max = self._carregar_refs_exame(id_exame)
-        bandas = self._carregar_bandas_exame(id_exame)
-        status = self._classificar_valor(valor, ref_min, ref_max, bandas)
+        refs = getattr(self, "_refs_entries", {}).get(id_exame)
+        minimo_txt = refs[0].get().strip() if refs else ""
+        maximo_txt = refs[1].get().strip() if refs else ""
+        personalizado = bool(minimo_txt or maximo_txt)
+        unidade_entry = getattr(self, "_refs_unidade_entries", {}).get(id_exame)
+        unidade_digitada = unidade_entry.get().strip() if unidade_entry else ""
+        unidade_catalogo = interpretacao_exames.carregar_catalogo_exame(
+            os.path.join(get_base_path(), "exames_internos"), id_exame).get("unidade_medida", "")
+        if unidade_digitada and unidade_catalogo and unidade_digitada != unidade_catalogo and not personalizado:
+            status = "Sem referência — unidade diferente do catálogo; informe o intervalo do laudo."
+            lbl_status.configure(text=status, text_color=tema.SUAVE)
+            self._atualizar_recomendacoes_exame(id_exame, status)
+            return
+        try:
+            status = self._classificar_resultado_com_referencia(
+                id_exame, valor, minimo_txt, maximo_txt,
+                incluir_catalogo=(not unidade_digitada or unidade_digitada.casefold() == str(unidade_catalogo or "").casefold()))
+        except ValueError as exc:
+            lbl_status.configure(text=str(exc), text_color=tema.LARANJA)
+            getattr(self, "_recs_por_exame", {}).pop(id_exame, None)
+            self._atualizar_lista_recomendacoes_consolidada()
+            return
         lbl_status.configure(text=status, text_color=self._cor_status(status))
+        self._atualizar_recomendacoes_exame(id_exame, status)
+
+    def _atualizar_recomendacoes_exame(self, id_exame, status):
+        """Mostra exames relacionados do NutriLab Pro e do catálogo institucional."""
+        label = getattr(self, "_recs_labels", {}).get(id_exame)
+        if not label:
+            return
+        texto = (status or "").lower()
+        if "sem referência" in texto:
+            self._recs_por_exame.pop(id_exame, None)
+            label.configure(text="Classificação indisponível: confira a unidade e informe o intervalo do laudo.")
+            self._atualizar_lista_recomendacoes_consolidada()
+            return
+        if any(x in texto for x in ("normal", "dentro da referência", "desejável", "adequado")):
+            self._recs_por_exame.pop(id_exame, None)
+            label.configure(text="")
+            self._atualizar_lista_recomendacoes_consolidada()
+            return
+        if any(x in texto for x in ("limítrofe", "limitrofe", "pré-diabetes", "pré-diabete", "risco")):
+            estado = "Limítrofe"
+        elif any(x in texto for x in ("baixo", "depleção", "hipo")):
+            estado = "Baixo"
+        else:
+            estado = "Elevado"
+        nome = id_exame
+        associacoes_personalizadas = []
+        conn = None
+        try:
+            conn = sqlite3.connect(caminho_do_banco())
+            row = conn.execute("SELECT nome_amigavel FROM Exames_Catalogo WHERE id_exame=?", (id_exame,)).fetchone()
+            if row and row[0]:
+                nome = row[0]
+            associacoes_personalizadas = [
+                item for item in ambulatorial.associacoes_do_exame(conn, id_exame)
+                if item.get("tipo_associacao") == "exame_recomendado"
+            ]
+        except sqlite3.Error:
+            pass
+        finally:
+            if conn is not None:
+                conn.close()
+        legado = interpretacao_exames.recomendacoes_legado(id_exame, estado)
+        catalogo = interpretacao_exames.recomendacoes_catalogo(
+            nome, os.path.join(get_base_path(), "regras_exames_complementares.json"))
+        sugestoes = []
+        justificativas = []
+        if legado:
+            justificativas.append(legado[0])
+            sugestoes.extend(legado[1])
+        sugestoes.extend(catalogo.get("exames") or [])
+        justificativas.extend(catalogo.get("justificativas") or [])
+        for associacao in associacoes_personalizadas:
+            sugestoes.append(associacao.get("valor_relacionado", ""))
+            if associacao.get("justificativa"):
+                justificativas.append(associacao["justificativa"])
+        # Deduplica sem perder a ordem de apresentação.
+        vistos = set()
+        sugestoes = [x for x in sugestoes if not (_normalizar_texto_exame(x) in vistos or vistos.add(_normalizar_texto_exame(x)))]
+        if not sugestoes and not justificativas:
+            self._recs_por_exame.pop(id_exame, None)
+            label.configure(text="Sem recomendações cadastradas para esta classificação.")
+            self._atualizar_lista_recomendacoes_consolidada()
+            return
+        self._recs_por_exame[id_exame] = {
+            "nome": nome, "exames": sugestoes,
+            "justificativa": justificativas[0] if justificativas else "",
+        }
+        self._atualizar_lista_recomendacoes_consolidada()
+        linhas = ["Exames relacionados para avaliação profissional:"]
+        linhas.extend("• " + x for x in sugestoes[:10])
+        if justificativas:
+            linhas.append("Justificativa: " + justificativas[0])
+        label.configure(text="\n".join(linhas), text_color=tema.TEXTO)
+
+
+    def _atualizar_lista_recomendacoes_consolidada(self):
+        """Consolida os exames sugeridos por todos os resultados alterados, sem duplicatas."""
+        label = getattr(self, "_lbl_recs_consolidados", None)
+        if not label:
+            return
+        consolidados = {}
+        for origem in getattr(self, "_recs_por_exame", {}).values():
+            for exame in origem.get("exames", []):
+                chave = _normalizar_texto_exame(exame)
+                if not chave:
+                    continue
+                consolidados.setdefault(chave, {"nome": exame, "origens": []})
+                if origem.get("nome") and origem["nome"] not in consolidados[chave]["origens"]:
+                    consolidados[chave]["origens"].append(origem["nome"])
+        if not consolidados:
+            label.configure(text="Nenhum exame complementar sugerido no momento.")
+            return
+        linhas = ["Exames complementares sugeridos (sem duplicatas):"]
+        for item in consolidados.values():
+            linhas.append("• " + item["nome"] + " — relacionado a: " + ", ".join(item["origens"]))
+        label.configure(text="\n".join(linhas))
+
+    def copiar_recomendacoes_consolidadas(self):
+        """Copia a lista consolidada para colar na evolução/solicitação."""
+        consolidados = {}
+        for origem in getattr(self, "_recs_por_exame", {}).values():
+            for exame in origem.get("exames", []):
+                chave = _normalizar_texto_exame(exame)
+                if chave:
+                    consolidados.setdefault(chave, {"nome": exame, "origens": []})
+                    if origem.get("nome") and origem["nome"] not in consolidados[chave]["origens"]:
+                        consolidados[chave]["origens"].append(origem["nome"])
+        linhas = ["EXAMES COMPLEMENTARES SUGERIDOS", ""]
+        for item in consolidados.values():
+            linhas.append("• " + item["nome"] + " — relacionado a: " + ", ".join(item["origens"]))
+        try:
+            self.clipboard_clear()
+            self.clipboard_append("\n".join(linhas))
+            if hasattr(self, "lbl_msg_consulta") and self.lbl_msg_consulta.winfo_exists():
+                self.lbl_msg_consulta.configure(text="Lista consolidada copiada.", text_color=tema.VERDE)
+        except tk.TclError:
+            pass
 
     def _recalcular_indices_dinamicos(self):
         """Recalcula e atualiza os índices metabólicos dinâmicos na tela de resultados.
@@ -2429,6 +2601,14 @@ class AppClinica(ctk.CTk):
                      font=ctk.CTkFont(size=20, weight="bold"), text_color=tema.TEXTO).pack(side="left")
         ctk.CTkButton(cabecalho_resultados, text="Fechar guia", width=100,
                       command=lambda: self.fechar_painel_lateral(modal)).pack(side="right")
+        ctk.CTkLabel(
+            modal,
+            text=("Digite o resultado para classificar automaticamente. Se o laudo trouxer intervalo próprio, "
+                  "informe mínimo/máximo e, se desejar, copie o texto exato. O intervalo do laudo prevalece "
+                  "sobre o catálogo; sugestões são lembretes para avaliação profissional."),
+            justify="left", wraplength=500, text_color=tema.SUAVE,
+            font=ctk.CTkFont(size=11),
+        ).pack(fill="x", padx=14, pady=(0, 6))
 
         scroll = ctk.CTkScrollableFrame(modal, fg_color="transparent")
         scroll.pack(fill="both", expand=True, padx=10, pady=10)
@@ -2446,6 +2626,11 @@ class AppClinica(ctk.CTk):
         conexao.close()
 
         self._entries_resultados = {}
+        self._refs_entries = {}
+        self._refs_text_entries = {}
+        self._refs_unidade_entries = {}
+        self._recs_labels = {}
+        self._recs_por_exame = {}
 
         for id_exame in self.exames_selecionados_lista:
             linha = ctk.CTkFrame(scroll, fg_color=tema.BRANCO, corner_radius=6, border_width=1, border_color=tema.VERDE_CLARO)
@@ -2457,19 +2642,89 @@ class AppClinica(ctk.CTk):
             entry = ctk.CTkEntry(linha, placeholder_text="Resultado", width=140, font=ctk.CTkFont(size=15), fg_color=tema.BRANCO, text_color=tema.TEXTO, placeholder_text_color=tema.SUAVE, border_color=tema.BORDA)
             entry.pack(side="left", padx=5, pady=6)
 
-            lbl_status = ctk.CTkLabel(linha, text="", width=120, anchor="w", font=ctk.CTkFont(size=15))
+            lbl_status = ctk.CTkLabel(linha, text="", width=150, anchor="w", font=ctk.CTkFont(size=14))
             lbl_status.pack(side="left", padx=5, pady=6)
 
             self._entries_resultados[id_exame] = (entry, lbl_status)
-
-            # Gatilho de status individual: actualiza ao perder o foco (FocusOut)
+            entry.bind('<KeyRelease>', lambda e, ent=entry, lbl=lbl_status, ex=id_exame: self._avaliar_entry_resultado(ent, lbl, ex))
             entry.bind('<FocusOut>', lambda e, ent=entry, lbl=lbl_status, ex=id_exame: self._avaliar_entry_resultado(ent, lbl, ex))
+
+            # O laudo pode trazer intervalo diferente do catálogo. Campos vazios preservam as bandas clínicas do JSON.
+            ref_min_padrao, ref_max_padrao = self._carregar_refs_exame(id_exame)
+            unidade_exame = interpretacao_exames.carregar_catalogo_exame(
+                os.path.join(get_base_path(), "exames_internos"), id_exame).get("unidade_medida", "")
+            ref_texto = "Referência do catálogo: " + (
+                (str(ref_min_padrao) if ref_min_padrao is not None else "—") + " a " +
+                (str(ref_max_padrao) if ref_max_padrao is not None else "—")) + (f" {unidade_exame}" if unidade_exame else "")
+            ctk.CTkLabel(scroll, text=ref_texto, anchor="w", text_color=tema.SUAVE,
+                         font=ctk.CTkFont(size=11)).pack(fill="x", padx=14, pady=(0, 1))
+            ref_historica = interpretacao_exames.referencia_historica_prototipo(id_exame)
+            if ref_historica:
+                ctk.CTkLabel(scroll, text="NutriLab Pro (histórico): " + ref_historica,
+                             anchor="w", justify="left", wraplength=700,
+                             text_color=tema.SUAVE, font=ctk.CTkFont(size=10)
+                             ).pack(fill="x", padx=14, pady=(0, 2))
+            frame_refs = ctk.CTkFrame(scroll, fg_color="transparent")
+            frame_refs.pack(fill="x", padx=12, pady=(0, 3))
+            ctk.CTkLabel(frame_refs, text="Referência do laudo:", text_color=tema.TEXTO,
+                         font=ctk.CTkFont(size=12, weight="bold")).pack(side="left", padx=(0, 6))
+            ent_min = ctk.CTkEntry(frame_refs, width=105, placeholder_text="Mínimo")
+            ent_min.pack(side="left", padx=3)
+            ent_max = ctk.CTkEntry(frame_refs, width=105, placeholder_text="Máximo")
+            ent_max.pack(side="left", padx=3)
+            self._refs_entries[id_exame] = (ent_min, ent_max)
+            for campo in (ent_min, ent_max):
+                campo.bind('<KeyRelease>', lambda e, ent=entry, lbl=lbl_status, ex=id_exame: self._avaliar_entry_resultado(ent, lbl, ex))
+            ent_texto = ctk.CTkEntry(scroll, width=450, placeholder_text="Texto exato da referência no laudo (opcional)")
+            ent_texto.pack(fill="x", padx=14, pady=(0, 4))
+            self._refs_text_entries[id_exame] = ent_texto
+            ent_unidade = ctk.CTkEntry(scroll, width=220, placeholder_text="Unidade do laudo")
+            ent_unidade.pack(anchor="w", padx=14, pady=(0, 4))
+            self._refs_unidade_entries[id_exame] = ent_unidade
+            if unidade_exame:
+                ent_unidade.insert(0, str(unidade_exame))
+            ref_salva = getattr(self, "referencias_resultados", {}).get(id_exame, {})
+            if ref_salva.get("origem") == "laudo":
+                if ref_salva.get("ref_min") is not None:
+                    ent_min.insert(0, str(ref_salva["ref_min"]))
+                if ref_salva.get("ref_max") is not None:
+                    ent_max.insert(0, str(ref_salva["ref_max"]))
+                if ref_salva.get("ref_texto"):
+                    ent_texto.insert(0, str(ref_salva["ref_texto"]))
+                if ref_salva.get("unidade"):
+                    ent_unidade.delete(0, "end")
+                    ent_unidade.insert(0, str(ref_salva["unidade"]))
+            lbl_recs = ctk.CTkLabel(scroll, text="", anchor="w", justify="left",
+                                    wraplength=470, text_color=tema.TEXTO,
+                                    font=ctk.CTkFont(size=11))
+            lbl_recs.pack(fill="x", padx=16, pady=(0, 6))
+            self._recs_labels[id_exame] = lbl_recs
 
             # Pré-preencher se já houver resultado lançado anteriormente
             if id_exame in self.resultados_lancados:
                 valor_anterior, _ = self.resultados_lancados[id_exame]
                 entry.insert(0, str(valor_anterior))
                 self._avaliar_entry_resultado(entry, lbl_status, id_exame)
+
+        # Consolidação automática das recomendações dos exames alterados.
+        frame_recs_consolidados = ctk.CTkFrame(scroll, fg_color=tema.BRANCO, corner_radius=8,
+                                               border_width=1, border_color=tema.VERDE_CLARO)
+        frame_recs_consolidados.pack(fill="x", padx=4, pady=(8, 10))
+        cabecalho_recs = ctk.CTkFrame(frame_recs_consolidados, fg_color="transparent")
+        cabecalho_recs.pack(fill="x", padx=10, pady=(8, 2))
+        ctk.CTkLabel(cabecalho_recs, text="Pedido consolidado de exames complementares",
+                     font=ctk.CTkFont(size=14, weight="bold"), text_color=tema.TEXTO
+                     ).pack(side="left")
+        ctk.CTkButton(cabecalho_recs, text="Copiar lista", width=95, height=28,
+                      command=self.copiar_recomendacoes_consolidadas,
+                      fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+                      ).pack(side="right")
+        self._lbl_recs_consolidados = ctk.CTkLabel(
+            frame_recs_consolidados, text="Nenhum exame complementar sugerido no momento.",
+            anchor="w", justify="left", wraplength=470, text_color=tema.TEXTO,
+            font=ctk.CTkFont(size=11))
+        self._lbl_recs_consolidados.pack(fill="x", padx=12, pady=(2, 10))
+        self._atualizar_lista_recomendacoes_consolidada()
 
         # --- Botão manual para calcular os índices metabólicos ---
         ctk.CTkButton(
@@ -2486,7 +2741,8 @@ class AppClinica(ctk.CTk):
         self._frame_indices.pack(side="bottom", fill="x", pady=(0, 8))
 
         def salvar_e_fechar():
-            self.resultados_lancados = {}
+            novos_resultados = {}
+            novas_referencias = {}
             for id_exame, (entry, lbl_status) in self._entries_resultados.items():
                 texto = entry.get().strip().replace(',', '.')
                 if not texto:
@@ -2495,11 +2751,38 @@ class AppClinica(ctk.CTk):
                     valor = float(texto)
                 except ValueError:
                     continue
-                ref_min, ref_max = self._carregar_refs_exame(id_exame)
-                bandas = self._carregar_bandas_exame(id_exame)
-                status = self._classificar_valor(valor, ref_min, ref_max, bandas)
-                self.resultados_lancados[id_exame] = (valor, status)
-            # Limpa os labels dinâmicos ao fechar a guia lateral
+                ent_min, ent_max = self._refs_entries[id_exame]
+                minimo_txt, maximo_txt = ent_min.get().strip(), ent_max.get().strip()
+                personalizado = bool(minimo_txt or maximo_txt)
+                texto_laudo = self._refs_text_entries[id_exame].get().strip()
+                unidade_laudo = self._refs_unidade_entries[id_exame].get().strip()
+                unidade_catalogo = interpretacao_exames.carregar_catalogo_exame(
+                    os.path.join(get_base_path(), "exames_internos"), id_exame).get("unidade_medida", "")
+                if unidade_laudo and unidade_catalogo and unidade_laudo != unidade_catalogo and not personalizado:
+                    messagebox.showerror(
+                        "Unidade diferente", "Informe os limites mínimo/máximo do laudo para classificar um resultado em unidade diferente.",
+                        parent=modal)
+                    return
+                try:
+                    minimo, maximo = (
+                        (interpretacao_exames.numero_opcional(minimo_txt), interpretacao_exames.numero_opcional(maximo_txt))
+                        if personalizado else self._carregar_refs_exame(id_exame)
+                    )
+                    status = self._classificar_resultado_com_referencia(
+                        id_exame, valor, minimo_txt, maximo_txt,
+                        incluir_catalogo=(not unidade_laudo or unidade_laudo.casefold() == str(unidade_catalogo or "").casefold()))
+                except ValueError as exc:
+                    messagebox.showerror("Referência inválida", str(exc), parent=modal)
+                    return
+                novos_resultados[id_exame] = (valor, status)
+                novas_referencias[id_exame] = {
+                    "ref_min": minimo, "ref_max": maximo,
+                    "origem": "laudo" if (personalizado or texto_laudo) else "catalogo",
+                    "ref_texto": texto_laudo,
+                    "unidade": unidade_laudo or unidade_catalogo,
+                }
+            self.resultados_lancados = novos_resultados
+            self.referencias_resultados = novas_referencias
             self._labels_calculo = {}
             self.fechar_painel_lateral(modal)
 
@@ -3046,6 +3329,17 @@ class AppClinica(ctk.CTk):
             cursor.execute(
                 'INSERT INTO Resultados_Exames (id_consulta, id_exame, valor, status) VALUES (?, ?, ?, ?)',
                 (id_consulta, id_exame, valor, status)
+            )
+            ref = self.referencias_resultados.get(id_exame, {})
+            unidade = ref.get("unidade") or interpretacao_exames.carregar_catalogo_exame(
+                os.path.join(get_base_path(), "exames_internos"), id_exame).get("unidade_medida", "")
+            cursor.execute(
+                """INSERT OR REPLACE INTO Resultados_Exames_Referencias
+                   (id_consulta,id_exame,ref_min,ref_max,ref_texto,unidade,origem,registrado_em)
+                   VALUES (?,?,?,?,?,?,?,?)""",
+                (id_consulta, id_exame, ref.get("ref_min"), ref.get("ref_max"),
+                 ref.get("ref_texto", ""), unidade, ref.get("origem", "catalogo"),
+                 datetime.now().isoformat(timespec="seconds"))
             )
 
         # Campos adicionais em tabelas próprias para manter compatibilidade com Consultas legadas.

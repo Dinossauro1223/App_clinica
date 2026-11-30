@@ -20,7 +20,7 @@ if str(RAIZ) not in sys.path:
 
 TABELAS_QUE_DEVEM_FICAR_VAZIAS = (
     "Pacientes", "Consultas", "Exames_Solicitados", "Arquivos_Paciente",
-    "Resultados_Exames", "Mapa_Registros", "Mapa_Registro_Suplementos",
+    "Resultados_Exames", "Resultados_Exames_Referencias", "Mapa_Registros", "Mapa_Registro_Suplementos",
     "Condutas_Alta_Docs", "Condutas_Alta_Itens", "Pep_Evolucoes",
 )
 

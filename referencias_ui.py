@@ -6,6 +6,7 @@ import webbrowser
 import customtkinter as ctk
 
 import tema
+from interpretacao_exames import referencias_legado
 
 
 REFERENCIAS = [
@@ -86,6 +87,13 @@ REFERENCIAS = [
     ),
 ]
 
+# Referências bibliográficas recuperadas do protótipo NutriLab Pro enviado pelo usuário.
+# O protótipo não fornecia URL/DOI para todas as obras; nesses casos, preservamos a referência sem inventar link.
+REFERENCIAS.extend(
+    (texto, "Referência bibliográfica recuperada do módulo antigo de análise de exames laboratoriais.", None)
+    for _sigla, texto in referencias_legado()
+)
+
 
 class JanelaReferencias(ctk.CTkToplevel):
     def __init__(self, master):
@@ -139,11 +147,12 @@ class JanelaReferencias(ctk.CTkToplevel):
                 justify="left", anchor="w", wraplength=800,
                 text_color=tema.SUAVE, font=tema.fonte(11),
             ).pack(fill="x", padx=12, pady=(0, 6))
-            ctk.CTkButton(
-                card, text="Consultar fonte", width=135, height=30,
-                command=lambda destino=url: webbrowser.open(destino),
-                fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
-            ).pack(anchor="e", padx=12, pady=(0, 10))
+            if url:
+                ctk.CTkButton(
+                    card, text="Consultar fonte", width=135, height=30,
+                    command=lambda destino=url: webbrowser.open(destino),
+                    fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+                ).pack(anchor="e", padx=12, pady=(0, 10))
 
         ctk.CTkLabel(
             self,

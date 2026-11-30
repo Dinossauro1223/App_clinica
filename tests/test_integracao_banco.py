@@ -153,6 +153,7 @@ class TestCaminhoDoBanco(BaseApp):
 class TestConfigurarBancoDados(BaseApp):
     ESQUEMA = {"Consultas", "Exames_Solicitados", "Arquivos_Paciente", "Exames_Catalogo",
                "Regras_Complementares", "Resultados_Exames"}
+    REFERENCIAS_EXAMES = {"Resultados_Exames_Referencias"}
     CONDUTAS_ALTA = {"Condutas_Alta_Docs", "Condutas_Alta_Itens"}      # migração 2
     AMBULATORIAL = {
         "Consulta_Dados_Estruturados", "Consulta_Medicamentos", "Consulta_Metas",
@@ -171,7 +172,7 @@ class TestConfigurarBancoDados(BaseApp):
         self.main.AppClinica.configurar_banco_dados(self.app)
         self.assertEqual(
             tabelas(caminho),
-            self.ESQUEMA | self.CONDUTAS_ALTA | self.AMBULATORIAL | self.ALMOX | self.PEP
+            self.ESQUEMA | self.REFERENCIAS_EXAMES | self.CONDUTAS_ALTA | self.AMBULATORIAL | self.ALMOX | self.PEP
             | {"HGT_Registros", "PA_Registros", "Suplemento_Substituicoes", "schema_migrations"},
         )
         self.assertGreater(consulta(caminho, "SELECT COUNT(*) FROM Exames_Catalogo")[0][0], 15)
@@ -179,6 +180,20 @@ class TestConfigurarBancoDados(BaseApp):
         self.assertEqual(consulta(caminho, "SELECT versao, origem FROM schema_migrations"),
                          [(1, "banco-novo")] + [(m.versao, "migracao") for m in self.main.db_migracoes.MIGRACOES[1:]])
         self.assertFalse((self.tmp / "backups").exists())
+
+    def test_referencias_personalizadas_sao_persistidas_no_esquema(self):
+        caminho = self.usar_banco()
+        self.main.AppClinica.configurar_banco_dados(self.app)
+        with sqlite3.connect(str(caminho)) as conn:
+            conn.execute(
+                """INSERT INTO Resultados_Exames_Referencias
+                   (id_consulta,id_exame,ref_min,ref_max,ref_texto,unidade,origem,registrado_em)
+                   VALUES (1,'EXM-HBA1C',4.0,6.2,'Intervalo do laboratório','%','laudo','2026-11-30T00:00:00')"""
+            )
+        self.assertEqual(
+            consulta(caminho, "SELECT ref_min,ref_max,origem FROM Resultados_Exames_Referencias"),
+            [(4.0, 6.2, "laudo")],
+        )
 
     def test_executar_de_novo_nao_duplica_nada(self):
         caminho = self.usar_banco()

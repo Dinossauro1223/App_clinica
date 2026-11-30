@@ -564,6 +564,27 @@ _MONITORAMENTO_PRESSAO_DOWN = (_monitoramento_pressao_down,)
 
 
 # Lista oficial. NOVAS migrações entram SEMPRE ao final, com versão contígua; nunca editar uma já publicada.
+# --- v12: snapshot dos intervalos de referência informados no laudo de cada paciente -----------------------------
+_RESULTADOS_EXAMES_REFERENCIAS_UP = (
+    """CREATE TABLE IF NOT EXISTS Resultados_Exames_Referencias (
+        id_consulta INTEGER NOT NULL,
+        id_exame TEXT NOT NULL,
+        ref_min REAL,
+        ref_max REAL,
+        ref_texto TEXT,
+        unidade TEXT,
+        origem TEXT NOT NULL DEFAULT 'catalogo' CHECK (origem IN ('catalogo','laudo')),
+        registrado_em TEXT NOT NULL,
+        PRIMARY KEY (id_consulta, id_exame)
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_resultados_exames_refs_consulta ON Resultados_Exames_Referencias(id_consulta)",
+)
+_RESULTADOS_EXAMES_REFERENCIAS_DOWN = (
+    "DROP INDEX IF EXISTS ix_resultados_exames_refs_consulta",
+    "DROP TABLE IF EXISTS Resultados_Exames_Referencias",
+)
+
+
 MIGRACOES = (
     Migracao(versao=1, nome="baseline_esquema_legado", up=(), down=None, baseline=True),
     Migracao(versao=2, nome="condutas_alta", up=_CONDUTAS_ALTA_UP, down=_CONDUTAS_ALTA_DOWN),
@@ -578,6 +599,7 @@ MIGRACOES = (
     Migracao(versao=9, nome="almox_validade_produtos", up=_ALMOX_VALIDADE_UP, down=None),
     Migracao(versao=10, nome="monitoramento_glicemico_hgt", up=_MONITORAMENTO_HGT_UP, down=_MONITORAMENTO_HGT_DOWN),
     Migracao(versao=11, nome="monitoramento_pressao_e_troca_suplemento", up=_MONITORAMENTO_PRESSAO_UP, down=_MONITORAMENTO_PRESSAO_DOWN),
+    Migracao(versao=12, nome="referencias_personalizadas_resultados_exames", up=_RESULTADOS_EXAMES_REFERENCIAS_UP, down=_RESULTADOS_EXAMES_REFERENCIAS_DOWN),
 )
 
 
