@@ -1132,7 +1132,10 @@ function popup(avs){
 }
 async function verAvisos(){
   if(!S.u||S.u.perfil!=='copa'||document.hidden||$('.modal'))return;
-  $('#vista').innerHTML=`<div class=grade><h2 class=admin-grupo>Contas e permissões</h2><div class=cartao><h2 style="margin-top:0">Novo usuário</h2>
+  try{
+    const j=await api('/api/avisos');
+    if(j.avisos&&j.avisos.length)popup(j.avisos);
+  }catch(e){}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)verAvisos()});
 /* ---------- Cadastros (admin) ---------- */
