@@ -2574,8 +2574,8 @@ class AppClinica(ctk.CTk):
             self._refs_entries[id_exame] = (ent_min, ent_max)
             for campo in (ent_min, ent_max):
                 campo.bind('<KeyRelease>', lambda e, ent=entry, lbl=lbl_status, ex=id_exame: self._avaliar_entry_resultado(ent, lbl, ex))
-            ent_texto = ctk.CTkEntry(frame_refs, width=300, placeholder_text="Texto exato do laudo (opcional)")
-            ent_texto.pack(side="left", padx=3)
+            ent_texto = ctk.CTkEntry(scroll, width=450, placeholder_text="Texto exato da referência no laudo (opcional)")
+            ent_texto.pack(fill="x", padx=14, pady=(0, 4))
             self._refs_text_entries[id_exame] = ent_texto
             ref_salva = getattr(self, "referencias_resultados", {}).get(id_exame, {})
             if ref_salva.get("origem") == "laudo":
@@ -2586,7 +2586,7 @@ class AppClinica(ctk.CTk):
                 if ref_salva.get("ref_texto"):
                     ent_texto.insert(0, str(ref_salva["ref_texto"]))
             lbl_recs = ctk.CTkLabel(scroll, text="", anchor="w", justify="left",
-                                    wraplength=700, text_color=tema.TEXTO,
+                                    wraplength=470, text_color=tema.TEXTO,
                                     font=ctk.CTkFont(size=11))
             lbl_recs.pack(fill="x", padx=16, pady=(0, 6))
             self._recs_labels[id_exame] = lbl_recs
