@@ -2269,6 +2269,21 @@ class AppClinica(ctk.CTk):
             return tema.LARANJA
         return tema.ERRO
 
+    def _classificar_resultado_com_referencia(self, id_exame, valor, minimo_txt="", maximo_txt=""):
+        """Aplica primeiro o laudo e preserva, como informação complementar, a banda clínica do catálogo."""
+        personalizado = bool(str(minimo_txt or "").strip() or str(maximo_txt or "").strip())
+        if not personalizado:
+            ref_min, ref_max = self._carregar_refs_exame(id_exame)
+            return self._classificar_valor(valor, ref_min, ref_max, self._carregar_bandas_exame(id_exame))
+        status_laudo = interpretacao_exames.classificar_resultado(
+            valor, ref_min=minimo_txt, ref_max=maximo_txt, referencia_personalizada=True)
+        if status_laudo in ("Elevado", "Baixo"):
+            status_catalogo = self._classificar_valor(
+                valor, *self._carregar_refs_exame(id_exame), self._carregar_bandas_exame(id_exame))
+            if status_catalogo and "normal" not in status_catalogo.lower() and status_catalogo != "Sem referência":
+                return f"{status_laudo} — classificação complementar do catálogo: {status_catalogo}"
+        return status_laudo
+
     def _avaliar_entry_resultado(self, entry, lbl_status, id_exame):
         """Classifica em tempo real, priorizando o intervalo digitado no laudo."""
         texto = entry.get().strip().replace(',', '.')
@@ -2286,18 +2301,12 @@ class AppClinica(ctk.CTk):
         minimo_txt = refs[0].get().strip() if refs else ""
         maximo_txt = refs[1].get().strip() if refs else ""
         personalizado = bool(minimo_txt or maximo_txt)
-        if personalizado:
-            try:
-                status = interpretacao_exames.classificar_resultado(
-                    valor, ref_min=minimo_txt, ref_max=maximo_txt,
-                    referencia_personalizada=True)
-            except ValueError as exc:
-                lbl_status.configure(text=str(exc), text_color=tema.LARANJA)
-                return
-        else:
-            ref_min, ref_max = self._carregar_refs_exame(id_exame)
-            bandas = self._carregar_bandas_exame(id_exame)
-            status = self._classificar_valor(valor, ref_min, ref_max, bandas)
+        try:
+            status = self._classificar_resultado_com_referencia(
+                id_exame, valor, minimo_txt, maximo_txt)
+        except ValueError as exc:
+            lbl_status.configure(text=str(exc), text_color=tema.LARANJA)
+            return
         lbl_status.configure(text=status, text_color=self._cor_status(status))
         self._atualizar_recomendacoes_exame(id_exame, status)
 
@@ -2634,14 +2643,12 @@ class AppClinica(ctk.CTk):
                 minimo_txt, maximo_txt = ent_min.get().strip(), ent_max.get().strip()
                 personalizado = bool(minimo_txt or maximo_txt)
                 texto_laudo = self._refs_text_entries[id_exame].get().strip()
-                if personalizado:
-                    status = interpretacao_exames.classificar_resultado(
-                        valor, ref_min=minimo_txt, ref_max=maximo_txt,
-                        referencia_personalizada=True)
-                    minimo, maximo = interpretacao_exames.numero_opcional(minimo_txt), interpretacao_exames.numero_opcional(maximo_txt)
-                else:
-                    minimo, maximo = self._carregar_refs_exame(id_exame)
-                    status = self._classificar_valor(valor, minimo, maximo, self._carregar_bandas_exame(id_exame))
+                minimo, maximo = (
+                    (interpretacao_exames.numero_opcional(minimo_txt), interpretacao_exames.numero_opcional(maximo_txt))
+                    if personalizado else self._carregar_refs_exame(id_exame)
+                )
+                status = self._classificar_resultado_com_referencia(
+                    id_exame, valor, minimo_txt, maximo_txt)
                 self.resultados_lancados[id_exame] = (valor, status)
                 self.referencias_resultados[id_exame] = {
                     "ref_min": minimo, "ref_max": maximo,
