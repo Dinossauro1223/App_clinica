@@ -57,7 +57,9 @@ class TestMapaFormularioCompleto(unittest.TestCase):
             self.assertIn(f'self._secao("{secao}")', codigo)
         self.assertIn('text="Ir para seção:"', codigo)
         self.assertIn('command=self._ir_para_secao', codigo)
-        self.assertIn('self.corpo._parent_canvas.yview_moveto', codigo)
+        self.assertIn('canvas.bbox("all")', codigo)
+        self.assertIn('canvas.winfo_height()', codigo)
+        self.assertIn('canvas.yview_moveto(destino)', codigo)
         self.assertIn('scrollbar_button_color=VERDE', codigo)
 
 
