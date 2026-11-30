@@ -152,7 +152,8 @@ class TestCaminhoDoBanco(BaseApp):
 
 class TestConfigurarBancoDados(BaseApp):
     ESQUEMA = {"Consultas", "Exames_Solicitados", "Arquivos_Paciente", "Exames_Catalogo",
-               "Regras_Complementares", "Resultados_Exames", "Resultados_Exames_Referencias"}
+               "Regras_Complementares", "Resultados_Exames"}
+    REFERENCIAS_EXAMES = {"Resultados_Exames_Referencias"}
     CONDUTAS_ALTA = {"Condutas_Alta_Docs", "Condutas_Alta_Itens"}      # migração 2
     AMBULATORIAL = {
         "Consulta_Dados_Estruturados", "Consulta_Medicamentos", "Consulta_Metas",
@@ -171,7 +172,7 @@ class TestConfigurarBancoDados(BaseApp):
         self.main.AppClinica.configurar_banco_dados(self.app)
         self.assertEqual(
             tabelas(caminho),
-            self.ESQUEMA | self.CONDUTAS_ALTA | self.AMBULATORIAL | self.ALMOX | self.PEP
+            self.ESQUEMA | self.REFERENCIAS_EXAMES | self.CONDUTAS_ALTA | self.AMBULATORIAL | self.ALMOX | self.PEP
             | {"HGT_Registros", "PA_Registros", "Suplemento_Substituicoes", "schema_migrations"},
         )
         self.assertGreater(consulta(caminho, "SELECT COUNT(*) FROM Exames_Catalogo")[0][0], 15)
