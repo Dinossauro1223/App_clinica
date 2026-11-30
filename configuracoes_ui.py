@@ -334,12 +334,21 @@ class ConfiguracoesUI:
         )
         qr.add_data(conteudo)
         qr.make(fit=True)
-        # Pillow recebe uma cor RGB/hex, não o par (claro, escuro) do CustomTkinter.
-        imagem = qr.make_image(
-            fill_color=tema.cor_atual(tema.VERDE_ESC),
-            back_color=tema.cor_atual(tema.BRANCO),
+        # No modo claro, mantém o QR convencional (módulos escuros em fundo branco).
+        imagem_clara = qr.make_image(
+            fill_color=tema.cor_atual(tema.VERDE_ESC, modo="light"),
+            back_color=tema.cor_atual(tema.BRANCO, modo="light"),
         ).get_image()
-        return ctk.CTkImage(light_image=imagem, dark_image=imagem, size=(tamanho, tamanho))
+        # No modo escuro, inverte o contraste: módulos brancos em fundo escuro.
+        # A borda silenciosa de 4 módulos é mantida para facilitar a leitura pela câmera.
+        imagem_escura = qr.make_image(
+            fill_color=tema.cor_atual(tema.QR_MODULO, modo="dark"),
+            back_color=tema.cor_atual(tema.BRANCO, modo="dark"),
+        ).get_image()
+        return ctk.CTkImage(
+            light_image=imagem_clara, dark_image=imagem_escura,
+            size=(tamanho, tamanho),
+        )
 
     def _distribuicao(self, raiz):
         card = ctk.CTkFrame(raiz, fg_color=tema.BRANCO, border_width=1,

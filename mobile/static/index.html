@@ -129,7 +129,29 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div role="status" style="max-width:520px;margin:18vh auto;padding:24px 18px;text-align:center;color:#1d2a2a;font:16px/1.5 system-ui"><strong style="display:block;font-size:1.35rem;color:#0f4c5c">NutriLab</strong>Carregando a interface…</div></div>
+<script>
+/* Diagnóstico antecipado: impede que uma falha de inicialização deixe somente uma tela branca. */
+(function(){
+  function mostrarFalha(mensagem){
+    var app=document.getElementById('app');if(!app)return;
+    app.innerHTML='<section role="alert" style="max-width:560px;margin:12vh auto;padding:22px 18px;background:#fff;border:1px solid #cfd8d3;border-radius:12px;color:#1d2a2a;font:15px/1.5 system-ui;box-shadow:0 2px 12px #0001">'
+      +'<h1 style="margin:0 0 8px;color:#b3261e;font-size:1.35rem">Não foi possível abrir o NutriLab</h1>'
+      +'<p>A interface encontrou uma falha durante a inicialização. Verifique a conexão com o servidor e tente novamente.</p>'
+      +'<details style="margin:12px 0"><summary>Detalhes técnicos</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">'
+      +String(mensagem||'Falha sem detalhes').replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})+'</pre></details>'
+      +'<button onclick="location.reload()" style="width:100%;min-height:44px;padding:10px;background:#0f4c5c;color:#fff;border:0;border-radius:7px;font:inherit;font-weight:700">Tentar novamente</button></section>';
+  }
+  window.addEventListener('error',function(e){mostrarFalha((e.message||'Erro JavaScript')+' — '+(e.filename||'')+':'+(e.lineno||''));});
+  window.addEventListener('unhandledrejection',function(e){var r=e.reason;mostrarFalha('Falha assíncrona: '+(r&&r.stack||r&&r.message||r));});
+  window.setTimeout(function(){
+    var app=document.getElementById('app');
+    if(app&&app.textContent.indexOf('Carregando a interface')>=0){
+      mostrarFalha('A interface não concluiu a inicialização em 15 segundos. O servidor pode estar indisponível ou a página pode ter falhado ao executar.');
+    }
+  },15000);
+})();
+</script>
 <script src="/static/jsQR.js"></script>
 <script>
 /* Cache offline do APK: no Android os valores ficam cifrados no Android Keystore. */

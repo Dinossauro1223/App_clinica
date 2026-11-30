@@ -12,12 +12,14 @@ class TestMapaNutricionalEditor(unittest.TestCase):
     def setUpClass(cls):
         cls.source = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
 
-    def test_editor_uses_wide_panel_and_confirms_patient_name(self):
+    def test_editor_uses_wide_panel_and_keeps_patient_identification_direct(self):
         self.assertIn("def __init__(self, ui, titulo, geometria, largura=520):", self.source)
         self.assertIn("super().__init__(ui, titulo, \"860x780\", largura=760)", self.source)
-        self.assertIn('_btn(l, "Confirmar nome"', self.source)
-        self.assertIn("def _confirmar_nome(self):", self.source)
-        self.assertIn("self._salvar(manter_aberto=True)", self.source)
+        self.assertIn('placeholder_text="Nome completo do paciente"', self.source)
+        self.assertIn('_btn(l, "Buscar cadastrado"', self.source)
+        self.assertNotIn("Confirmar nome", self.source)
+        self.assertNotIn("def _confirmar_nome(self):", self.source)
+        self.assertIn("def _salvar(self, manter_aberto=False):", self.source)
 
     def test_supplement_table_shows_individual_energy_and_protein_contributions(self):
         self.assertIn('columns=("mod", "nome", "qtd", "kcal", "meta_kcal", "ptn", "meta_ptn")', self.source)
@@ -44,6 +46,21 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertEqual(result["totais"]["ptn_100"], 12)
         self.assertEqual(result["percentual_meta_kcal"], 16.67)
         self.assertEqual(result["percentual_meta_proteina"], 13.33)
+
+
+class TestMapaFormularioCompleto(unittest.TestCase):
+    def test_editor_expoe_navegacao_para_todas_as_secoes(self):
+        codigo = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
+        for secao in ("Antropometria", "Dieta", "Suplementação oral / dieta enteral",
+                      "Observações", "Função intestinal", "Triagem nutricional — NRS-2002",
+                      "Avaliação nutricional"):
+            self.assertIn(f'self._secao("{secao}")', codigo)
+        self.assertIn('text="Ir para seção:"', codigo)
+        self.assertIn('command=self._ir_para_secao', codigo)
+        self.assertIn('canvas.bbox("all")', codigo)
+        self.assertIn('canvas.winfo_height()', codigo)
+        self.assertIn('canvas.yview_moveto(destino)', codigo)
+        self.assertIn('scrollbar_button_color=VERDE', codigo)
 
 
 if __name__ == "__main__":

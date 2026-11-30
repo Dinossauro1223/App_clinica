@@ -30,7 +30,7 @@ class TestMobileOffline(unittest.TestCase):
     def setUpClass(cls):
         texto = HTML.read_text(encoding="utf-8")
         scripts = re.findall(r"<script>(.*?)</script>", texto, re.S)
-        cls.offline_js = scripts[0]
+        cls.offline_js = next(script for script in scripts if "/* Cache offline do APK" in script)
         cls.html = texto
 
     def node(self):
@@ -114,6 +114,13 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>1};
         bat = BAT.read_text(encoding="utf-8")
         self.assertIn('getAssets().open("index.html")', java)
         self.assertIn("loadDataWithBaseURL", java)
+        self.assertIn("onReceivedHttpError", java)
+        self.assertIn("isForMainFrame()", java)
+        self.assertIn("onConsoleMessage", java)
+        self.assertIn("NutriLabWebView", java)
+        self.assertIn("Não foi possível abrir o NutriLab", self.html)
+        self.assertIn("unhandledrejection", self.html)
+        self.assertIn("Carregando a interface", self.html)
         self.assertIn("AES/GCM/NoPadding", java)
         self.assertIn("AndroidKeyStore", java)
         self.assertIn('getAssets().open("jsQR.js")', java)

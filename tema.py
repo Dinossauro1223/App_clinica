@@ -31,6 +31,7 @@ ERRO = ("#B3261E", "#F28B82")
 ERRO_HOVER = ("#8E0000", "#CF6679")
 AZUL = ("#1565C0", "#82B1FF")
 AZUL_HOVER = ("#0D47A1", "#5C8FE6")
+QR_MODULO = ("#0F3D2E", "#FFFFFF")
 
 
 def cor_atual(paleta, modo=None):

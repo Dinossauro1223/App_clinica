@@ -17,6 +17,7 @@ import android.util.Base64;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.webkit.DownloadListener;
+import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
@@ -107,6 +108,13 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Ponte(), "Android");
         web.setWebChromeClient(new WebChromeClient() {
             @Override
+            public boolean onConsoleMessage(ConsoleMessage mensagem) {
+                android.util.Log.e("NutriLabWebView", mensagem.message() + " (linha "
+                        + mensagem.lineNumber() + ", " + mensagem.sourceId() + ")");
+                return true;
+            }
+
+            @Override
             public void onPermissionRequest(final PermissionRequest pedido) {
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
@@ -151,6 +159,16 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView v, WebResourceRequest pedido, WebResourceError erro) {
                 if (pedido.isForMainFrame()) {
+                    abrirOffline();
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView v, WebResourceRequest pedido,
+                                            android.webkit.WebResourceResponse resposta) {
+                if (pedido.isForMainFrame() && resposta.getStatusCode() >= 400) {
+                    android.util.Log.e("NutriLabWebView", "Servidor respondeu HTTP "
+                            + resposta.getStatusCode() + " para " + pedido.getUrl());
                     abrirOffline();
                 }
             }
