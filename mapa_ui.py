@@ -2171,7 +2171,11 @@ class FormRegistro(_Janela):
         # de largura/altura do PanedWindow, o CTkScrollableFrame pode calcular a
         # região rolável antes de todas as seções terminarem de ser montadas.
         # Recalcular explicitamente após o layout garante acesso ao formulário inteiro.
-        self.after_idle(self._atualizar_rolagem_formulario)
+        agendar = getattr(self.corpo, "after_idle", None)
+        if not callable(agendar):
+            agendar = getattr(self.app, "after_idle", None)
+        if callable(agendar):
+            agendar(self._atualizar_rolagem_formulario)
 
         q = self._secao(f"Identificação  -  Leito {self.leito['codigo']}")
         l = self._linha(q)
