@@ -5,6 +5,7 @@ Receber o que a copa registrou no celular (o nutricionista confere antes de entr
 Regras e tabelas: docs/mobile/INTEGRACAO_DESKTOP.md. A tela também abre sozinha:  python mobile_ui.py
 """
 import os
+import hmac
 import socket
 import webbrowser
 from datetime import date, datetime, timedelta, timezone
@@ -100,6 +101,7 @@ class MobileUI:
         topo = ctk.CTkFrame(area, fg_color="transparent")
         topo.pack(fill="x", padx=20, pady=(15, 2))
         ctk.CTkLabel(topo, text="Mobile (copa)", font=ctk.CTkFont(size=24, weight="bold"), text_color=VERDE_ESC).pack(side="left")
+        _btn(topo, "Contas de acesso", self._abrir_contas, 145, AZUL, AZUL_HOVER).pack(side="right", padx=6)
         _btn(topo, "Abrir painel web", self._abrir_painel, 140, CINZA, CINZA_HOVER).pack(side="right")
         _btn(topo, "Atividade das copeiras", self._abrir_atividade, 180, AZUL, AZUL_HOVER).pack(side="right", padx=6)
         _btn(topo, "Trocar banco", self._trocar_banco, 120, CINZA, CINZA_HOVER).pack(side="right", padx=6)
@@ -463,6 +465,166 @@ class MobileUI:
                              (item["dias_ativos"], item["setores"]), font=ctk.CTkFont(size=11),
                              text_color=tema.SUAVE).pack(anchor="w", padx=12, pady=(0, 8))
         carregar()
+
+
+    # ----------------------------------------------------------- contas mobile
+    def _abrir_contas(self):
+        """Permite ao administrador do servidor criar contas pelo programa desktop."""
+        if not os.path.isfile(self.mobile_db):
+            messagebox.showwarning(
+                "Contas de acesso",
+                "O banco do servidor mobile ainda não foi encontrado. Inicie o servidor e tente novamente.",
+                parent=self.app,
+            )
+            return
+        janela = ctk.CTkToplevel(self.app)
+        janela.title("Contas de acesso do NutriLab Mobile")
+        janela.geometry("720x690")
+        janela.minsize(620, 560)
+        janela.transient(self.app)
+        janela.grab_set()
+
+        ctk.CTkLabel(
+            janela, text="Gerenciar contas de acesso",
+            font=ctk.CTkFont(size=21, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=20, pady=(18, 4))
+        ctk.CTkLabel(
+            janela,
+            text="Crie usuários para o mobile. A criação exige a senha de uma conta administradora já ativa.",
+            font=ctk.CTkFont(size=12), text_color=tema.SUAVE, wraplength=660, justify="left",
+        ).pack(anchor="w", padx=20, pady=(0, 12))
+
+        formulario = ctk.CTkFrame(janela)
+        formulario.pack(fill="x", padx=20, pady=6)
+        formulario.grid_columnconfigure(1, weight=1)
+
+        campos = {}
+        definicoes = [
+            ("Nome completo", "nome"),
+            ("Login", "login"),
+            ("Senha da nova conta (mín. 6 caracteres)", "senha"),
+            ("Senha de um administrador atual (autorização)", "senha_admin"),
+        ]
+        for linha, (rotulo, chave) in enumerate(definicoes):
+            ctk.CTkLabel(formulario, text=rotulo).grid(
+                row=linha, column=0, padx=12, pady=7, sticky="w"
+            )
+            campo = ctk.CTkEntry(
+                formulario, show="*" if "senha" in chave else "",
+                placeholder_text="Digite " + rotulo.lower(),
+            )
+            campo.grid(row=linha, column=1, padx=12, pady=7, sticky="ew")
+            campos[chave] = campo
+
+        ctk.CTkLabel(formulario, text="Perfil").grid(
+            row=4, column=0, padx=12, pady=7, sticky="w"
+        )
+        rotulos_perfil = {
+            "admin": "Administrador",
+            "nutricionista": "Nutrição",
+            "copa": "Copa",
+            "estoque_almox": "Almoxarifado",
+            "estoque_cozinha": "Cozinha",
+        }
+        perfis = list(rotulos_perfil)
+        perfil_var = ctk.StringVar(value="Administrador")
+        menu = ctk.CTkOptionMenu(
+            formulario, variable=perfil_var,
+            values=[rotulos_perfil[p] for p in perfis],
+        )
+        menu.grid(row=4, column=1, padx=12, pady=7, sticky="ew")
+
+        lista = ctk.CTkScrollableFrame(janela, label_text="Contas já cadastradas")
+        lista.pack(fill="both", expand=True, padx=20, pady=(10, 12))
+
+        def carregar_contas():
+            for widget in lista.winfo_children():
+                widget.destroy()
+            try:
+                with servidor_mobile.conectar(self.mobile_db) as banco:
+                    usuarios = banco.execute(
+                        "SELECT login,nome,perfil,ativo FROM usuarios ORDER BY login COLLATE NOCASE"
+                    ).fetchall()
+                for usuario in usuarios:
+                    perfil = rotulos_perfil.get(usuario["perfil"], usuario["perfil"])
+                    estado = "Ativa" if usuario["ativo"] else "Desativada"
+                    ctk.CTkLabel(
+                        lista,
+                        text="%s  ·  %s  ·  %s  ·  %s" % (
+                            usuario["nome"], usuario["login"], perfil, estado
+                        ),
+                        anchor="w", justify="left",
+                    ).pack(fill="x", padx=8, pady=4)
+            except Exception as exc:
+                ctk.CTkLabel(
+                    lista, text="Não foi possível carregar as contas: %s" % exc,
+                    text_color=tema.ERRO, wraplength=620, justify="left",
+                ).pack(anchor="w", padx=8, pady=8)
+
+        def criar_conta():
+            nome = campos["nome"].get().strip()
+            login = campos["login"].get().strip().lower()
+            senha_nova = campos["senha"].get()
+            senha_admin = campos["senha_admin"].get()
+            perfil_rotulo = menu.get()
+            perfil = next((p for p, rotulo in rotulos_perfil.items() if rotulo == perfil_rotulo), None)
+            if not nome or not login or not perfil:
+                messagebox.showwarning(
+                    "Contas de acesso", "Informe nome, login e perfil.", parent=janela
+                )
+                return
+            if len(senha_nova) < 6:
+                messagebox.showwarning(
+                    "Contas de acesso", "A senha da nova conta precisa ter pelo menos 6 caracteres.",
+                    parent=janela,
+                )
+                return
+            if not senha_admin:
+                messagebox.showwarning(
+                    "Contas de acesso", "Informe a senha de um administrador ativo para autorizar a criação.",
+                    parent=janela,
+                )
+                return
+            banco = None
+            try:
+                banco = servidor_mobile.conectar(self.mobile_db)
+                administradores = banco.execute(
+                    "SELECT salt,senha FROM usuarios WHERE perfil='admin' AND ativo=1"
+                ).fetchall()
+                autorizado = any(
+                    hmac.compare_digest(
+                        servidor_mobile.hash_senha(senha_admin, item["salt"]),
+                        item["senha"],
+                    )
+                    for item in administradores
+                )
+                if not autorizado:
+                    raise ValueError("Senha administrativa incorreta ou nenhuma conta administradora ativa.")
+                servidor_mobile.criar_usuario(
+                    banco, login, nome, perfil, None, senha_nova
+                )
+                banco.commit()
+                for chave in campos:
+                    campos[chave].delete(0, "end")
+                carregar_contas()
+                messagebox.showinfo(
+                    "Contas de acesso",
+                    "Conta %s criada com o perfil %s." % (login, rotulos_perfil[perfil]),
+                    parent=janela,
+                )
+            except Exception as exc:
+                if banco:
+                    banco.rollback()
+                messagebox.showerror("Não foi possível criar a conta", str(exc), parent=janela)
+            finally:
+                if banco:
+                    banco.close()
+
+        acoes = ctk.CTkFrame(janela, fg_color="transparent")
+        acoes.pack(fill="x", padx=20, pady=(0, 16))
+        _btn(acoes, "Criar conta", criar_conta, 150).pack(side="left")
+        _btn(acoes, "Atualizar lista", carregar_contas, 150, CINZA, CINZA_HOVER).pack(side="left", padx=8)
+        carregar_contas()
 
     def _abrir_painel(self):
         webbrowser.open("http://localhost:8765")
