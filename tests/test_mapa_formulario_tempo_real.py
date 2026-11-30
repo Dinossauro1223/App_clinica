@@ -45,7 +45,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         )
         for secao in secoes:
             self.assertIn(f'self._secao("{secao}")' if secao != "Identificação  -  Leito" else 'self._secao(f"Identificação  -  Leito', self.form)
-        self.assertIn("self.b_salvar = _btn(rodape, "Salvar"", self.form)
+        self.assertIn('self.b_salvar = _btn(rodape, "Salvar"', self.form)
 
     def test_linhas_do_formulario_tornam_se_responsivas(self):
         self.assertIn("def _ajustar_linha_responsiva", self.form)
