@@ -27,6 +27,19 @@ class TestLoginMobileETema(unittest.TestCase):
         self.assertIn('onchange="aplicaTemaMobile(this.value)"', html)
         self.assertIn("sessionStorage.setItem('tok',j.token)", html)
 
+    def test_login_lembra_usuario_e_senha_no_cache_do_mobile(self):
+        html = HTML.read_text(encoding="utf-8")
+        self.assertIn("NLOffline.set('login_lembrado',$('#lg').value.trim())", html)
+        self.assertIn("NLOffline.set('senha_lembrada',$('#sn').value)", html)
+        self.assertIn("NLOffline.get('login_lembrado')", html)
+        self.assertIn("NLOffline.get('senha_lembrada')", html)
+
+    def test_conta_copa_eh_global_e_nao_depende_de_setor(self):
+        servidor = (ROOT / "mobile" / "servidor.py").read_text(encoding="utf-8")
+        self.assertIn("qualquer conta Copa pode operar todos os setores", servidor)
+        self.assertIn('elif p == "copa":', servidor)
+        self.assertIn("sid = pedido", servidor)
+
     def test_tela_login_nao_contem_codigo_solto_no_html(self):
         html = HTML.read_text(encoding="utf-8")
         self.assertNotIn(
