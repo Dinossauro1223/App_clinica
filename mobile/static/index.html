@@ -392,6 +392,7 @@ function aplicaEscalaTextoMobile(valor,salvar=true){const escala=Math.max(50,Mat
 function temaSelectHtml(){const escala=lerEscalaTextoMobile();return '<details class=preferencias><summary>Configurações</summary><div class=preferencias-conteudo><label class=f>Aparência<select class=tema-controle aria-label=Aparência onchange="aplicaTemaMobile(this.value)"><option value=sistema>Auto (sistema)</option><option value=claro>Claro</option><option value=escuro>Escuro</option></select></label><label class=f>Acessibilidade do texto <span class=texto-valor>'+escala+'%</span><input class=texto-controle aria-label=Tamanho do texto type=range min=50 max=200 step=10 value='+escala+' oninput="aplicaEscalaTextoMobile(this.value)"></label><p class=mini>50% a 200%, em intervalos de 10%. Os elementos acompanham a escala para facilitar o uso.</p></div></details>'}
 window.lerTemaMobile=lerTemaMobile;
 window.aplicaTemaMobile=aplicaTemaMobile;
+window.temaSelectHtml=temaSelectHtml;
 window.lerEscalaTextoMobile=lerEscalaTextoMobile;
 window.aplicaEscalaTextoMobile=aplicaEscalaTextoMobile;
 aplicaTemaMobile(lerTemaMobile(),false);
@@ -478,6 +479,7 @@ function telaLogin(msg){
   <div id=conexao class=wait><span>● Verificando conexão…</span><small> </small></div>${msg?`<div class="aviso erro">${esc(msg)}</div>`:''}
   <label class=f>Login<input type=text id=lg autocapitalize=none autocomplete=username></label>
   <label class=f>Senha<input type=password id=sn autocomplete=current-password></label>
+  <p class=mini>O último login utilizado neste aparelho será preenchido automaticamente.</p>
   <button class=btn style="width:100%" onclick="entrar()">Entrar</button>
   <button class="btn sec scan-qr" onclick="abrirLeitorQR()">Escanear QR code</button>
   <section id=qrLeitor class=cartao hidden style="margin-top:12px">
@@ -488,6 +490,12 @@ function telaLogin(msg){
    <button class="btn" onclick="usarEnderecoQR($('#qrManual').value)">Conectar a este servidor</button>
    <button class="btn sec" style="margin-top:6px" onclick="fecharLeitorQR()">Cancelar</button>
   </section></div><footer class=creditos><div class=creditos-acoes><span>Créditos: Thiago S. Santos e Neis B. Alencar · NutriLab 2026</span><button class="btn sec peq" onclick="abrirReferencias()">Referências utilizadas</button></div></footer>`;
+  try{
+    const loginSalvo=(window.NLOffline&&NLOffline.get('login_lembrado'))||'';
+    const senhaSalva=(window.NLOffline&&NLOffline.get('senha_lembrada'))||'';
+    if(loginSalvo)$('#lg').value=loginSalvo;
+    if(senhaSalva)$('#sn').value=senhaSalva;
+  }catch(e){}
   $('#sn').onkeydown=e=>{if(e.key==='Enter')entrar()};
   atualizarConexao();clearInterval(S.statusTimer);S.statusTimer=setInterval(atualizarConexao,15000);
 }
@@ -598,7 +606,14 @@ async function entrar(){
     try{if(window.isSecureContext&&window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
     const j=await api('/api/login',{login:$('#lg').value,senha:$('#sn').value});
     S.tok=j.token;
-    try{if(window.NLOffline)NLOffline.set('token',j.token)}catch(e){}
+    try{
+      if(window.NLOffline){
+        NLOffline.set('token',j.token);
+        NLOffline.set('login_lembrado',$('#lg').value.trim());
+        NLOffline.set('senha_lembrada',$('#sn').value);
+      }
+      sessionStorage.setItem('tok',j.token);
+    }catch(e){}
     await abrir(j.usuario,j.hoje);
   }catch(e){
     try{
@@ -1261,7 +1276,15 @@ const receberPedidoMobile=tenta(async id=>{
  await api('/api/admin/almox/pedidos/'+id+'/receber',{});
  await carregaPrazos();await recarregaBase();aviso('Recebimento registrado e estoque atualizado.',0);
 });
-const novoUsuario=tenta(async()=>{const perfil=$('#np').value;await api('/api/admin/usuarios',{login:$('#nl').value,nome:$('#nn').value,perfil,id_setor:perfil==='nutricionista'?(+$('#ns').value||null):null,senha:$('#nx').value});await vCad();aviso('Usuário criado.',0)});
+const novoUsuario=tenta(async()=>{
+  const perfil=$('#np').value;
+  await api('/api/admin/usuarios',{
+    login:$('#nl').value,nome:$('#nn').value,perfil,
+    id_setor:perfil==='nutricionista'?(+$('#ns').value||null):null,
+    senha:$('#nx').value
+  });
+  await vCad();aviso(perfil==='copa'?'Usuário Copa criado com acesso a todos os setores e leitos.':'Usuário criado.',0);
+});
 const ativa=tenta(async(id,a)=>{await api('/api/admin/usuarios/'+id,{ativo:a});await vCad()});
 const trocaSetor=tenta(async(id,s)=>{await api('/api/admin/usuarios/'+id,{id_setor:+s||null});aviso('Setor do usuário atualizado.',0)});
 const senha=tenta(async id=>{const s=prompt('Nova senha (mín. 6 caracteres):');if(s){await api('/api/admin/usuarios/'+id,{senha:s});aviso('Senha alterada.',0)}});

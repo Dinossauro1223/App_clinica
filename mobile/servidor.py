@@ -537,14 +537,20 @@ def usuario(c, auth):
 
 
 def setor_alvo(c, u, pedido):
-    """Admin, nutrição sem setor e copa global escolhem o setor; contas setoriais ficam no próprio."""
+    """Admin e nutrição seguem o setor configurado; qualquer conta Copa pode operar todos os setores."""
     p, sid = u["perfil"], u["id_setor"]
-    if p == "admin" or (p in ("nutricionista", "copa") and sid is None):
+    if p == "admin":
         sid = pedido
-        if p == "copa" and not sid:
+    elif p == "copa":
+        # A Copa é um perfil hospitalar compartilhado: não existe restrição por
+        # setor nem por leito. O pedido identifica apenas o setor atualmente aberto.
+        sid = pedido
+        if not sid:
             primeiro = c.execute("SELECT id FROM setores ORDER BY id LIMIT 1").fetchone()
             sid = primeiro["id"] if primeiro else None
-    elif p not in ("nutricionista", "copa"):
+    elif p == "nutricionista" and sid is None:
+        sid = pedido
+    elif p != "nutricionista":
         raise Erro("Sem permissão para este setor.", 403)
     if not sid:
         raise Erro("Escolha o setor." if p in STAFF or p == "copa" else "Seu usuário não tem setor definido. Fale com o administrador.")

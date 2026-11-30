@@ -18,12 +18,42 @@ class TestLoginMobileETema(unittest.TestCase):
         for nome in (
             "window.lerTemaMobile=lerTemaMobile",
             "window.aplicaTemaMobile=aplicaTemaMobile",
+            "window.temaSelectHtml=temaSelectHtml",
             "window.lerEscalaTextoMobile=lerEscalaTextoMobile",
             "window.aplicaEscalaTextoMobile=aplicaEscalaTextoMobile",
         ):
             self.assertIn(nome, html)
         self.assertIn("aplicaTemaMobile(lerTemaMobile(),false)", html)
         self.assertIn('onchange="aplicaTemaMobile(this.value)"', html)
+        self.assertIn("sessionStorage.setItem('tok',j.token)", html)
+
+    def test_login_lembra_usuario_e_senha_no_cache_do_mobile(self):
+        html = HTML.read_text(encoding="utf-8")
+        self.assertIn("NLOffline.set('login_lembrado',$('#lg').value.trim())", html)
+        self.assertIn("NLOffline.set('senha_lembrada',$('#sn').value)", html)
+        self.assertIn("NLOffline.get('login_lembrado')", html)
+        self.assertIn("NLOffline.get('senha_lembrada')", html)
+
+    def test_conta_copa_eh_global_e_nao_depende_de_setor(self):
+        servidor = (ROOT / "mobile" / "servidor.py").read_text(encoding="utf-8")
+        self.assertIn("qualquer conta Copa pode operar todos os setores", servidor)
+        self.assertIn('elif p == "copa":', servidor)
+        self.assertIn("sid = pedido", servidor)
+
+    def test_setor_alvo_da_copa_ignora_setor_cadastrado(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            sv.preparar_banco(banco)
+            conexao = sv.conectar(banco)
+            try:
+                conexao.execute("INSERT INTO setores(id,nome) VALUES(1,'Setor A')")
+                conexao.execute("INSERT INTO setores(id,nome) VALUES(2,'Setor B')")
+                conexao.commit()
+                usuario = {"perfil": "copa", "id_setor": 1}
+                alvo = sv.setor_alvo(conexao, usuario, 2)
+                self.assertEqual(alvo["id"], 2)
+            finally:
+                conexao.close()
 
     def test_tela_login_nao_contem_codigo_solto_no_html(self):
         html = HTML.read_text(encoding="utf-8")
