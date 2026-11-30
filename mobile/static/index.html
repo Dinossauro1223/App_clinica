@@ -417,7 +417,7 @@ async function api(p,b){
   const j=await r.json().catch(()=>({erro:'Resposta inválida do servidor.'}));
   if(r.status===401&&S.tok){sair();throw new Error(j.erro)}
   if(!r.ok)throw new Error(j.erro||'Erro');
-  $('#app').innerHTML=`<div id=entrada><h1>NutriLab</h1><p class=mini>Serviço de Nutrição — acesso da equipe</p>${temaSelectHtml()}${msg?`<div class="aviso erro">${esc(msg)}</div>`:''}
+  return j;
 }
 function aviso(t,erro){const a=$('#aviso');if(a){a.innerHTML=t?`<div class="aviso ${erro?'erro':''}">${esc(t)}</div>`:'';if(t)scrollTo(0,0)}}
 async function atualizarConexao(){
