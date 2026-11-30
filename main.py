@@ -2269,7 +2269,7 @@ class AppClinica(ctk.CTk):
             return tema.LARANJA
         return tema.ERRO
 
-    def _classificar_resultado_com_referencia(self, id_exame, valor, minimo_txt="", maximo_txt=""):
+    def _classificar_resultado_com_referencia(self, id_exame, valor, minimo_txt="", maximo_txt="", incluir_catalogo=True):
         """Aplica primeiro o laudo e preserva, como informação complementar, a banda clínica do catálogo."""
         personalizado = bool(str(minimo_txt or "").strip() or str(maximo_txt or "").strip())
         if not personalizado:
@@ -2277,7 +2277,7 @@ class AppClinica(ctk.CTk):
             return self._classificar_valor(valor, ref_min, ref_max, self._carregar_bandas_exame(id_exame))
         status_laudo = interpretacao_exames.classificar_resultado(
             valor, ref_min=minimo_txt, ref_max=maximo_txt, referencia_personalizada=True)
-        if status_laudo in ("Elevado", "Baixo"):
+        if incluir_catalogo and status_laudo in ("Elevado", "Baixo"):
             status_catalogo = self._classificar_valor(
                 valor, *self._carregar_refs_exame(id_exame), self._carregar_bandas_exame(id_exame))
             if status_catalogo and "normal" not in status_catalogo.lower() and status_catalogo != "Sem referência":
@@ -2312,7 +2312,8 @@ class AppClinica(ctk.CTk):
             return
         try:
             status = self._classificar_resultado_com_referencia(
-                id_exame, valor, minimo_txt, maximo_txt)
+                id_exame, valor, minimo_txt, maximo_txt,
+                incluir_catalogo=(not unidade_digitada or unidade_digitada.casefold() == str(unidade_catalogo or "").casefold()))
         except ValueError as exc:
             lbl_status.configure(text=str(exc), text_color=tema.LARANJA)
             return
@@ -2687,7 +2688,8 @@ class AppClinica(ctk.CTk):
                         if personalizado else self._carregar_refs_exame(id_exame)
                     )
                     status = self._classificar_resultado_com_referencia(
-                        id_exame, valor, minimo_txt, maximo_txt)
+                        id_exame, valor, minimo_txt, maximo_txt,
+                        incluir_catalogo=(not unidade_laudo or unidade_laudo.casefold() == str(unidade_catalogo or "").casefold()))
                 except ValueError as exc:
                     messagebox.showerror("Referência inválida", str(exc), parent=modal)
                     return
