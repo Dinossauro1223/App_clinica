@@ -1248,6 +1248,25 @@ def salvar_alocacoes_retirada(db_path, data, id_movimento_mobile, alocacoes, usu
                     ).fetchone()
                     if not prep:
                         raise ValueError("A preparação selecionada não existe ou foi inativada.")
+                    if prep["id_ficha"] is not None:
+                        id_item_vinculado = id_item
+                        if id_item_vinculado is None:
+                            candidatos = conn.execute(
+                                f"SELECT id_mobile FROM {TABELA_PRODUTOS} WHERE lower(nome)=lower(?) "
+                                "AND lower(COALESCE(unidade_estoque,''))=lower(COALESCE(?,''))",
+                                (mov["item"], mov["unidade"])
+                            ).fetchall()
+                            if len(candidatos) == 1:
+                                id_item_vinculado = candidatos[0]["id_mobile"]
+                        if id_item_vinculado is None or not conn.execute(
+                            f"SELECT 1 FROM {TABELA_INGREDIENTES} WHERE id_ficha=? AND id_produto_mobile=? LIMIT 1",
+                            (int(prep["id_ficha"]), int(id_item_vinculado))
+                        ).fetchone():
+                            raise ValueError(
+                                "O ingrediente retirado não está vinculado à ficha técnica desta preparação. "
+                                "Vincule o alimento TBCA ao produto correto do Almoxarifado antes de alocar o consumo."
+                            )
+                        id_item = id_item_vinculado
                     nome, data_prep, refeicao, porcoes = (
                         prep["nome"], prep["data"], prep["refeicao"], prep["porcoes_previstas"]
                     )
@@ -1498,7 +1517,7 @@ def resumo_consumo_observado(db_path, inicio, fim):
     # mais recente daquela retirada antes de agregar por preparação.
     execucoes = {}
     with _conexao(db_path) as conn:
-        rows_raw = conn.execute("""SELECT a.data_movimento,a.id_movimento_mobile,
+        rows_raw = conn.execute("""SELECT a.data_movimento,a.id_movimento_mobile,a.id_preparacao_dia,
                     a.data_preparacao,a.refeicao_snapshot,a.preparacao_nome_snapshot,
                     a.id_item_mobile,a.unidade,SUM(a.quantidade) AS quantidade,
                     SUM(a.custo_snapshot) AS custo,
@@ -1509,7 +1528,7 @@ def resumo_consumo_observado(db_path, inicio, fim):
                 LEFT JOIN GA_Produtos_Almox p ON p.id_mobile=a.id_item_mobile
                 WHERE a.ativa=1 AND a.tipo_destino='preparacao'
                   AND a.data_movimento BETWEEN ? AND ?
-                GROUP BY a.data_movimento,a.id_movimento_mobile,a.data_preparacao,
+                GROUP BY a.data_movimento,a.id_movimento_mobile,a.id_preparacao_dia,a.data_preparacao,
                          a.refeicao_snapshot,a.preparacao_nome_snapshot,a.id_item_mobile,a.unidade
                 ORDER BY a.data_preparacao,a.refeicao_snapshot,a.preparacao_nome_snapshot,nome_item""",
             (inicio, fim)).fetchall()
@@ -1543,10 +1562,10 @@ def resumo_consumo_observado(db_path, inicio, fim):
         quantidade = float(r["quantidade"] or 0)
         if quantidade <= 1e-8:
             continue
-        chave = (r["data_preparacao"],r["refeicao_snapshot"],r["preparacao_nome_snapshot"],
+        chave = (r["id_preparacao_dia"],r["data_preparacao"],r["refeicao_snapshot"],r["preparacao_nome_snapshot"],
                  r["id_item_mobile"],r["unidade"])
         destino = agrupadas.setdefault(chave, {
-            "data_preparacao":r["data_preparacao"],"refeicao_snapshot":r["refeicao_snapshot"],
+            "id_preparacao_dia":r["id_preparacao_dia"],"data_preparacao":r["data_preparacao"],"refeicao_snapshot":r["refeicao_snapshot"],
             "preparacao_nome_snapshot":r["preparacao_nome_snapshot"],"id_item_mobile":r["id_item_mobile"],
             "unidade":r["unidade"],"quantidade":0.0,"custo":0.0,"custos_faltantes":0,
             "porcoes_previstas":r["porcoes_previstas"],"nome_item":r["nome_item"]
@@ -1567,7 +1586,7 @@ def resumo_consumo_observado(db_path, inicio, fim):
         exec_key = (r["data_preparacao"],r["refeicao_snapshot"],r["preparacao_nome_snapshot"],
                     r["id_item_mobile"],r["unidade"])
         por_execucao.append({
-            "data":r["data_preparacao"],"refeicao":r["refeicao_snapshot"],
+            "id_preparacao_dia":r["id_preparacao_dia"],"data":r["data_preparacao"],"refeicao":r["refeicao_snapshot"],
             "preparacao":r["preparacao_nome_snapshot"],
             "id_item_mobile":r["id_item_mobile"],"item":r["nome_item"] or ("Item #%s" % r["id_item_mobile"]),
             "quantidade":q,"unidade":r["unidade"],
@@ -1606,6 +1625,41 @@ def resumo_consumo_observado(db_path, inicio, fim):
             "datas":sorted(set(a["datas"]))
         })
     por_preparacao.sort(key=lambda x:(x["preparacao"].casefold(),x["refeicao"] or "",x["item"].casefold()))
+    with _conexao(db_path) as conn:
+        producoes = [dict(r) for r in conn.execute(
+            "SELECT id_preparacao_dia,data,refeicao,id_ficha,nome_preparacao_snapshot,porcoes_planejadas,porcoes_produzidas "
+            "FROM GA_Producao_Preparacao WHERE data BETWEEN ? AND ?", (inicio, fim))]
+    custo_execucoes = {}
+    for p in producoes:
+        chave = (int(p["id_preparacao_dia"]), p["data"])
+        custo_execucoes[chave] = {"id_preparacao_dia": int(p["id_preparacao_dia"]), "data": p["data"],
+            "refeicao": p["refeicao"], "preparacao": p["nome_preparacao_snapshot"], "id_ficha": p["id_ficha"],
+            "porcoes_planejadas": p["porcoes_planejadas"], "porcoes_produzidas": p["porcoes_produzidas"],
+            "custo_total": 0.0, "custo_completo": True, "linhas_alocadas": 0, "ingredientes": set()}
+    for linha in por_execucao:
+        pid = linha.get("id_preparacao_dia")
+        chave = (int(pid), linha["data"]) if pid is not None else (None, linha["data"], linha["refeicao"], linha["preparacao"])
+        execucao = custo_execucoes.setdefault(chave, {"id_preparacao_dia": pid, "data": linha["data"],
+            "refeicao": linha["refeicao"], "preparacao": linha["preparacao"], "id_ficha": None,
+            "porcoes_planejadas": linha.get("porcoes_previstas"), "porcoes_produzidas": None,
+            "custo_total": 0.0, "custo_completo": True, "linhas_alocadas": 0, "ingredientes": set()})
+        execucao["linhas_alocadas"] += 1
+        execucao["ingredientes"].add(linha["item"])
+        if linha["custo"] is None:
+            execucao["custo_completo"] = False
+        else:
+            execucao["custo_total"] += float(linha["custo"])
+    custo_real_por_preparacao = []
+    for e in custo_execucoes.values():
+        custo = e["custo_total"] if e["linhas_alocadas"] and e["custo_completo"] else None
+        produzidas = _numero(e["porcoes_produzidas"])
+        custo_real_por_preparacao.append({**{k:v for k,v in e.items() if k not in {"custo_completo","ingredientes"}},
+            "custo_total": custo,
+            "custo_por_porcao_real": (custo / produzidas) if custo is not None and produzidas and produzidas > 0 else None,
+            "quantidade_ingredientes_alocados": len(e["ingredientes"]),
+            "ingredientes": sorted(e["ingredientes"], key=str.casefold)})
+    custo_real_por_preparacao.sort(key=lambda x:(x["data"],x["refeicao"],x["preparacao"].casefold()))
     return {"inicio":inicio,"fim":fim,"dias_periodo":dias_periodo,"itens":itens,
-            "por_preparacao":por_preparacao,"por_execucao":por_execucao,"movimentos":len(movimentos),
+            "por_preparacao":por_preparacao,"por_execucao":por_execucao,
+            "custo_real_por_preparacao":custo_real_por_preparacao,"movimentos":len(movimentos),
             "movimentos_pendentes":sum(1 for m in movimentos if m["qtd_disponivel_para_alocar"]>1e-8)}
