@@ -8,6 +8,7 @@ import almox_db as adb
 import almox_reposicao as arep
 import tema
 import integracao_mobile as im
+import gestao_alimentar_db as gadb
 
 FUNDO=tema.FUNDO
 VERDE=tema.VERDE
@@ -88,6 +89,13 @@ class AlmoxUI:
         self.e_nome=ctk.CTkEntry(form,placeholder_text="Nome do item",width=220);self.e_nome.pack(side="left",padx=3)
         self.e_un=ctk.CTkEntry(form,placeholder_text="Unidade (kg, g, L, un)",width=140);self.e_un.pack(side="left",padx=3)
         self.cb_cat=ctk.CTkComboBox(form,values=list(adb.CATEGORIAS),width=175);self.cb_cat.pack(side="left",padx=3);self.cb_cat.set(adb.CATEGORIAS[0])
+        self.tbca_id_item=None
+        tbca=ctk.CTkFrame(self.conteudo,fg_color="transparent");tbca.pack(fill="x",pady=(2,4))
+        ctk.CTkLabel(tbca,text="Ingrediente TBCA:").pack(side="left",padx=3)
+        self.lbl_tbca_item=ctk.CTkLabel(tbca,text="Sem vínculo TBCA",text_color=CINZA)
+        self.lbl_tbca_item.pack(side="left",padx=5)
+        ctk.CTkButton(tbca,text="Vincular alimento TBCA",width=170,command=self._selecionar_tbca_item).pack(side="left",padx=4)
+        ctk.CTkButton(tbca,text="Remover vínculo",width=120,command=self._limpar_vinculo_tbca).pack(side="left",padx=4)
         self.e_preco=ctk.CTkEntry(form,placeholder_text="Preço por unidade (R$)",width=150);self.e_preco.pack(side="left",padx=3)
         self.e_min=ctk.CTkEntry(form,placeholder_text="Estoque mínimo",width=130);self.e_min.pack(side="left",padx=3)
         embalagem=ctk.CTkFrame(self.conteudo,fg_color="transparent");embalagem.pack(fill="x",pady=3)
@@ -136,13 +144,107 @@ class AlmoxUI:
         if not sel:return
         i=next(x for x in self.itens if x["id_item"]==int(sel[0]));self.item_atual=i["id_item"]
         _set(self.e_nome,i["nome"]);_set(self.e_un,i["unidade"]);self.cb_cat.set(i["categoria"]);_set(self.e_preco,i["valor_unitario"]);_set(self.e_min,i["estoque_minimo"]);_set(self.e_emb_qtd,i.get("embalagem_qtd"));self.cb_emb_un.set(i.get("embalagem_un") or "g");_set(self.e_obs,i["observacao"]);_set(self.e_validade,i.get("validade"))
+        self.tbca_id_item=i.get("tbca_id")
+        self._atualizar_rotulo_tbca()
     def _limpar_item(self):
         self.item_atual=None
         for e in (self.e_nome,self.e_un,self.e_preco,self.e_min,self.e_emb_qtd,self.e_obs,self.e_validade):_set(e,"")
-        self.cb_cat.set(adb.CATEGORIAS[0]);self.t_itens.selection_remove(self.t_itens.selection())
+        self.cb_cat.set(adb.CATEGORIAS[0]);self.tbca_id_item=None;self._atualizar_rotulo_tbca();self.t_itens.selection_remove(self.t_itens.selection())
+    def _atualizar_rotulo_tbca(self):
+        if not hasattr(self, "lbl_tbca_item"):
+            return
+        if not self.tbca_id_item:
+            self.lbl_tbca_item.configure(text="Sem vínculo TBCA", text_color=CINZA)
+            return
+        try:
+            gadb.inicializar(self.db)
+            alimentos = gadb.listar_alimentos(self.db, str(self.tbca_id_item), limite=1)
+            nome = alimentos[0]["alimento"] if alimentos else "descrição não encontrada"
+            self.lbl_tbca_item.configure(text=f"{self.tbca_id_item} — {nome}", text_color=VERDE)
+        except Exception:
+            self.lbl_tbca_item.configure(text=f"TBCA {self.tbca_id_item}", text_color=VERDE)
+
+    def _limpar_vinculo_tbca(self):
+        self.tbca_id_item = None
+        self._atualizar_rotulo_tbca()
+
+    def _selecionar_tbca_item(self):
+        try:
+            gadb.inicializar(self.db)
+            total = gadb.contar_alimentos(self.db)
+            if not total:
+                messagebox.showwarning("TBCA", "Importe primeiro a planilha TBCA na Gestão Alimentar.")
+                return
+        except Exception as exc:
+            messagebox.showwarning("TBCA", str(exc))
+            return
+        janela = ctk.CTkToplevel(self.app)
+        janela.title("Vincular ingrediente da TBCA")
+        janela.geometry("820x520")
+        janela.transient(self.app)
+        janela.grab_set()
+        ctk.CTkLabel(janela, text="Pesquise pelo início do nome do alimento ou informe o código TBCA.").pack(anchor="w", padx=12, pady=(12, 4))
+        barra = ctk.CTkFrame(janela, fg_color="transparent")
+        barra.pack(fill="x", padx=10, pady=4)
+        busca = ctk.CTkEntry(barra, placeholder_text="Ex.: arroz, feijão, frango ou código TBCA", width=480)
+        busca.pack(side="left", padx=3)
+        status = ctk.CTkLabel(janela, text=f"{total} alimentos na base local", text_color=CINZA)
+        status.pack(anchor="w", padx=12, pady=(0, 4))
+        quadro = ctk.CTkFrame(janela)
+        quadro.pack(fill="both", expand=True, padx=10, pady=5)
+        tree = ttk.Treeview(quadro, columns=("codigo", "alimento", "kcal", "proteina"), show="headings", height=14)
+        for col, titulo, largura in (("codigo", "Código TBCA", 110), ("alimento", "Alimento", 430),
+                                     ("kcal", "kcal/100g", 100), ("proteina", "PTN/100g", 100)):
+            tree.heading(col, text=titulo)
+            tree.column(col, width=largura, anchor="w" if col == "alimento" else "center")
+        sy = ttk.Scrollbar(quadro, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=sy.set)
+        tree.pack(side="left", fill="both", expand=True, padx=4, pady=4)
+        sy.pack(side="right", fill="y")
+        encontrados = {}
+
+        def pesquisar():
+            termo = busca.get().strip()
+            if not termo:
+                status.configure(text="Digite um nome ou código para pesquisar.")
+                return
+            try:
+                rows = gadb.listar_alimentos(self.db, termo, limite=250)
+                encontrados.clear()
+                tree.delete(*tree.get_children())
+                for alimento in rows:
+                    codigo = str(alimento["id_tbca"])
+                    encontrados[codigo] = alimento
+                    tree.insert("", "end", iid=codigo, values=(codigo, alimento["alimento"],
+                        _num(alimento.get("kcal")), _num(alimento.get("proteina"))))
+                status.configure(text=f"{len(rows)} resultado(s) — base com {total} alimentos")
+            except Exception as exc:
+                messagebox.showwarning("Pesquisa TBCA", str(exc), parent=janela)
+
+        def vincular(_event=None):
+            selecionados = tree.selection()
+            if not selecionados:
+                messagebox.showinfo("TBCA", "Selecione um alimento.", parent=janela)
+                return
+            alimento = encontrados.get(str(selecionados[0]))
+            if not alimento:
+                return
+            self.tbca_id_item = str(alimento["id_tbca"])
+            self._atualizar_rotulo_tbca()
+            janela.destroy()
+
+        busca.bind("<Return>", lambda _e: pesquisar())
+        tree.bind("<Double-1>", vincular)
+        ctk.CTkButton(barra, text="Pesquisar", command=pesquisar, width=110).pack(side="left", padx=4)
+        rodape = ctk.CTkFrame(janela, fg_color="transparent")
+        rodape.pack(fill="x", padx=10, pady=(4, 10))
+        ctk.CTkButton(rodape, text="Vincular selecionado", command=vincular).pack(side="right", padx=4)
+        ctk.CTkButton(rodape, text="Cancelar", command=janela.destroy, fg_color=tema.SUAVE).pack(side="right", padx=4)
+        busca.focus_set()
+
     def _salvar_item(self):
         try:
-            d={"id_item":self.item_atual,"nome":self.e_nome.get(),"unidade":self.e_un.get(),"categoria":self.cb_cat.get(),"valor_unitario":self.e_preco.get(),"estoque_minimo":self.e_min.get(),"embalagem_qtd":self.e_emb_qtd.get(),"embalagem_un":self.cb_emb_un.get(),"observacao":self.e_obs.get(),"validade":self.e_validade.get()}
+            d={"id_item":self.item_atual,"nome":self.e_nome.get(),"unidade":self.e_un.get(),"categoria":self.cb_cat.get(),"valor_unitario":self.e_preco.get(),"estoque_minimo":self.e_min.get(),"embalagem_qtd":self.e_emb_qtd.get(),"embalagem_un":self.cb_emb_un.get(),"observacao":self.e_obs.get(),"validade":self.e_validade.get(),"tbca_id":self.tbca_id_item}
             adb.salvar_item(self.db,d);self._carregar_itens();self._atualizar_combos();messagebox.showinfo("Almoxarifado","Item salvo.")
         except Exception as e:messagebox.showwarning("Item",str(e))
     def _sincronizar_catalogo_mobile(self):
