@@ -835,9 +835,16 @@ def criar_fichas_modelo_almoco(db_path):
     alimentos = listar_alimentos(db_path, limite=10000)
     por_alias = {}
     for chave, opcoes in aliases.items():
-        aceitos = {_chave_alimento_demo(x) for x in opcoes}
-        encontrados = [a for a in alimentos if _chave_alimento_demo(a.get("alimento")) in aceitos]
-        por_alias[chave] = encontrados[0] if len(encontrados) == 1 else None
+        escolhido = None
+        for opcao in opcoes:  # A ordem da lista define a preferência; nomes duplicados continuam ambíguos.
+            alvo = _chave_alimento_demo(opcao)
+            encontrados = [a for a in alimentos if _chave_alimento_demo(a.get("alimento")) == alvo]
+            if len(encontrados) == 1:
+                escolhido = encontrados[0]
+                break
+            if len(encontrados) > 1:
+                break
+        por_alias[chave] = escolhido
     produtos = listar_produtos_almox(db_path)
     produto_por_tbca = {}
     for alimento in alimentos:
