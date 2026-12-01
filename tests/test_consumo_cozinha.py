@@ -256,6 +256,27 @@ class TestConsumoCozinha(unittest.TestCase):
         self.assertAlmostEqual(real["custo_por_porcao_real"], 0.36)
         self.assertEqual(real["ingredientes"], ["Feijão"])
 
+
+    def test_preco_atual_nao_e_exibido_como_custo_real_historico(self):
+        with sqlite3.connect(self.db) as c:
+            c.execute("UPDATE Mobile_Movimentos SET valor_unitario_snapshot=NULL,custo_snapshot=NULL "
+                      "WHERE data='2026-11-20' AND id_mobile=101")
+        ga.salvar_preparacoes_dia(self.db, "2026-11-20", "almoco", [
+            {"nome": "Feijão cozido", "porcoes_previstas": 100}
+        ])
+        prep = ga.listar_preparacoes_dia(self.db, "2026-11-20", "almoco")[0]
+        ga.salvar_alocacoes_retirada(self.db, "2026-11-20", 101, [{
+            "tipo_destino": "preparacao", "id_preparacao_dia": prep["id_preparacao_dia"], "quantidade": 4
+        }])
+        ga.salvar_registro_producao(
+            self.db, prep["id_preparacao_dia"], "2026-11-20", "almoco",
+            porcoes_planejadas=100, porcoes_produzidas=80
+        )
+        real = ga.resumo_consumo_observado(self.db, "2026-11-20", "2026-11-20")["custo_real_por_preparacao"][0]
+        self.assertEqual(real["origem_custo"], "estimado")
+        self.assertIsNone(real["custo_por_porcao_real"])
+        self.assertIsNotNone(real["custo_por_porcao_estimado"])
+
     def test_ficha_vinculada_impede_alocar_produto_que_nao_e_ingrediente(self):
         ga.sincronizar_produtos_almox(self.db, [
             {"id": 1, "nome": "Feijão", "unidade": "kg", "preco_unitario": 8.0, "qtd": 10},
