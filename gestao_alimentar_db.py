@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS {TABELA_FICHAS} (
     id_ficha INTEGER PRIMARY KEY AUTOINCREMENT,
     nome TEXT NOT NULL,
     categoria TEXT,
+    publico TEXT NOT NULL DEFAULT 'paciente_sem_sal' CHECK(publico IN ('paciente_sem_sal','funcionario_normal')),
     porcoes REAL NOT NULL DEFAULT 1 CHECK(porcoes > 0),
     descricao TEXT,
     modo_preparo TEXT,
@@ -201,6 +202,8 @@ def inicializar(db_path):
         colunas_fichas = {r[1] for r in conn.execute(f"PRAGMA table_info({TABELA_FICHAS})")}
         if "modo_preparo" not in colunas_fichas:
             conn.execute(f"ALTER TABLE {TABELA_FICHAS} ADD COLUMN modo_preparo TEXT")
+        if "publico" not in colunas_fichas:
+            conn.execute(f"ALTER TABLE {TABELA_FICHAS} ADD COLUMN publico TEXT NOT NULL DEFAULT 'paciente_sem_sal'")
         colunas_ingredientes = {r[1] for r in conn.execute(f"PRAGMA table_info({TABELA_INGREDIENTES})")}
         if "preco_unitario_manual" not in colunas_ingredientes:
             conn.execute(f"ALTER TABLE {TABELA_INGREDIENTES} ADD COLUMN preco_unitario_manual REAL")
@@ -523,7 +526,8 @@ def obter_imagem_ficha(db_path, id_ficha, tipo):
         return dict(row) if row else None
 
 
-def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", id_ficha=None):
+def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", id_ficha=None,
+                 publico="paciente_sem_sal"):
     nome = str(nome or "").strip()
     porcoes = _numero(porcoes)
     if not nome:
@@ -532,6 +536,9 @@ def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", 
         raise ValueError("O número de porções precisa ser maior que zero.")
     if not ingredientes:
         raise ValueError("Adicione pelo menos um ingrediente à ficha.")
+    publico = str(publico or "paciente_sem_sal").strip().lower()
+    if publico not in {"paciente_sem_sal", "funcionario_normal"}:
+        raise ValueError("Classificação da ficha inválida. Use paciente_sem_sal ou funcionario_normal.")
     preparados = []
     for ordem, item in enumerate(ingredientes, 1):
         nome_item = str(item.get("nome") or "").strip()
@@ -556,14 +563,14 @@ def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", 
         try:
             if id_ficha is None:
                 cur = conn.execute(
-                    f"INSERT INTO {TABELA_FICHAS}(nome,categoria,porcoes,descricao,criado_em,atualizado_em) VALUES(?,?,?,?,?,?)",
-                    (nome, categoria, porcoes, descricao, agora, agora)
+                    f"INSERT INTO {TABELA_FICHAS}(nome,categoria,publico,porcoes,descricao,criado_em,atualizado_em) VALUES(?,?,?,?,?,?,?)",
+                    (nome, categoria, publico, porcoes, descricao, agora, agora)
                 )
                 id_ficha = cur.lastrowid
             else:
                 cur = conn.execute(
-                    f"UPDATE {TABELA_FICHAS} SET nome=?,categoria=?,porcoes=?,descricao=?,atualizado_em=? WHERE id_ficha=? AND ativa=1",
-                    (nome, categoria, porcoes, descricao, agora, int(id_ficha))
+                    f"UPDATE {TABELA_FICHAS} SET nome=?,categoria=?,publico=?,porcoes=?,descricao=?,atualizado_em=? WHERE id_ficha=? AND ativa=1",
+                    (nome, categoria, publico, porcoes, descricao, agora, int(id_ficha))
                 )
                 if cur.rowcount != 1:
                     raise ValueError("Ficha não encontrada ou inativa.")
@@ -714,6 +721,58 @@ def calcular_ficha(db_path, id_ficha):
         "nutrientes_total": {n: v * porcoes for n, v in totais_nutri.items()},
         "nutrientes_faltantes": nutrientes_faltantes,
     }
+
+
+def calcular_adequacao_oral(db_path, fichas_consumidas, meta_kcal, meta_proteina):
+    """Soma a alimentação oral por ficha/porções e calcula o complemento que cabe à suplementação.
+
+    fichas_consumidas: sequência de {id_ficha, porcoes}. Cada porção corresponde a uma porção
+    individual da ficha técnica. Não estima nutrientes quando algum ingrediente está sem TBCA,
+    sem densidade necessária ou sem composição do nutriente solicitado.
+    """
+    meta_kcal = _numero(meta_kcal)
+    meta_proteina = _numero(meta_proteina)
+    if meta_kcal is None or meta_kcal <= 0 or meta_proteina is None or meta_proteina <= 0:
+        raise ValueError("Informe metas energética e proteica positivas.")
+    if not isinstance(fichas_consumidas, (list, tuple)):
+        raise ValueError("Informe a lista de fichas consumidas.")
+    totais = {"kcal": 0.0, "proteina": 0.0}
+    faltantes = {"kcal": 0, "proteina": 0}
+    detalhes = []
+    for item in fichas_consumidas:
+        if not isinstance(item, dict):
+            raise ValueError("Cada ficha consumida precisa informar id_ficha e porções.")
+        quantidade = _numero(item.get("porcoes", 1))
+        if quantidade is None or quantidade < 0:
+            raise ValueError("A quantidade de porções não pode ser negativa.")
+        if quantidade == 0:
+            continue
+        calculo = calcular_ficha(db_path, item.get("id_ficha"))
+        nutr = calculo["nutrientes_per_capita"]
+        ausentes = calculo["nutrientes_faltantes"]
+        for chave in ("kcal", "proteina"):
+            if ausentes.get(chave, 0):
+                faltantes[chave] += ausentes[chave]
+            else:
+                totais[chave] += float(nutr[chave]) * quantidade
+        detalhes.append({"id_ficha": int(item["id_ficha"]), "nome": calculo["ficha"]["nome"],
+                         "porcoes": quantidade, "kcal": nutr["kcal"], "proteina": nutr["proteina"]})
+    resultado = {}
+    for chave, meta in (("kcal", meta_kcal), ("proteina", meta_proteina)):
+        valor = totais[chave] if faltantes[chave] == 0 else None
+        resultado[chave] = {
+            "oferta_alimentacao": valor,
+            "percentual_meta": (valor / meta * 100.0) if valor is not None else None,
+            "meta_restante_suplementacao": max(0.0, meta - valor) if valor is not None else None,
+            "excedente_alimentacao": max(0.0, valor - meta) if valor is not None else None,
+            "completo": faltantes[chave] == 0,
+            "ingredientes_sem_composicao": faltantes[chave],
+        }
+    return {"energia": resultado["kcal"], "proteina": resultado["proteina"],
+            "fichas": detalhes, "observacao": (
+                "O complemento da suplementação é calculado sobre a meta após contabilizar a alimentação oral. "
+                "Quando faltar composição TBCA ou conversão de unidade, a adequação fica indisponível; não há estimativa."
+            )}
 
 
 # --------------------------------------------------------- consumo observado
