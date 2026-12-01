@@ -310,7 +310,7 @@ class TestConsumoCozinha(unittest.TestCase):
             "nome": "Feijão com temperos", "porcoes_previstas": 100, "id_ficha": ficha
         }])
         prep = ga.listar_preparacoes_dia(self.db, "2026-11-20", "almoco")[0]
-        with self.assertRaisesRegex(ValueError, "ingrediente\(s\) sem vínculo válido"):
+        with self.assertRaisesRegex(ValueError, r"ingrediente\(s\) sem vínculo válido"):
             ga.salvar_alocacoes_retirada(self.db, "2026-11-20", 101, [{
                 "tipo_destino": "preparacao", "id_preparacao_dia": prep["id_preparacao_dia"], "quantidade": 1
             }])
