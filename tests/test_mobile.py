@@ -432,8 +432,9 @@ class MobileTest(unittest.TestCase):
         salvo = linha["visita"]
         self.assertEqual((salvo["aj_cm"], salvo["peso_kg"], salvo["meta_kcal"]), (54.5, 64.5, 1935.0))
         self.assertEqual(salvo["nrs2002_classificacao"], "2 pontos — Sem risco nutricional")
-        self.assertEqual(salvo["escalas_visita_json"]["aceitacao"], "75%")
-        self.assertEqual(salvo["escalas_visita_json"]["bristol"], "4 — Suave e macia (ideal)")
+        escalas_salvas = json.loads(salvo["escalas_visita_json"])
+        self.assertEqual(escalas_salvas["aceitacao"], "75%")
+        self.assertEqual(escalas_salvas["bristol"], "4 — Suave e macia (ideal)")
 
     def test_copa_nao_consegue_alterar_visita_clinica_de_admin(self):
         sid, lid = self._criar_leito_visita_teste("Visita protegida")
