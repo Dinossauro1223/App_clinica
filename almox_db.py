@@ -117,10 +117,11 @@ def salvar_item(db,d):
     old=c.execute("SELECT * FROM Almox_Itens WHERE id_item=?",(int(iid),)).fetchone()
     if not old:raise ValueError("Item não encontrado.")
     anterior=old["valor_unitario"]
+    tbca_id = (str(d.get("tbca_id") or "").strip() or None) if "tbca_id" in d else old["tbca_id"]
     validade=str(d.get("validade") or "").strip() or None
     if validade is not None: validade=_data(validade)
     c.execute("UPDATE Almox_Itens SET nome=?,unidade=?,categoria=?,validade=?,valor_unitario=?,estoque_minimo=?,embalagem_qtd=?,embalagem_un=?,tbca_id=?,observacao=?,atualizado_em=? WHERE id_item=?",
-      (nome,un,cat,validade,_f(p),_f(mn),_f(embalagem_qtd),embalagem_un,str(d.get("tbca_id") or "").strip() or None,str(d.get("observacao") or "").strip(),now,int(iid)))
+      (nome,un,cat,validade,_f(p),_f(mn),_f(embalagem_qtd),embalagem_un,tbca_id,str(d.get("observacao") or "").strip(),now,int(iid)))
     iid=int(iid)
    else:
     validade=str(d.get("validade") or "").strip() or None
