@@ -17,8 +17,11 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn('agendar = getattr(self, "after", None)', self.form)
         self.assertIn("self._autosave_timer = agendar(500, self._salvar_automaticamente)", self.form)
         self.assertIn("if not callable(agendar):", self.form)
-        self.assertIn('w.bind("<FocusOut>"', self.form)
-        self.assertIn('w.bind("<ButtonRelease-1>"', self.form)
+        # O registro é feito em loop porque alguns widgets do CustomTkinter,
+        # como CTkSegmentedButton, não implementam bind() e lançam NotImplementedError.
+        self.assertIn('for sequencia in ("<FocusOut>", "<ButtonRelease-1>"):', self.form)
+        self.assertIn("w.bind(sequencia,", self.form)
+        self.assertIn("NotImplementedError", self.form)
 
     def test_escala_salva_antes_de_abrir_imagem(self):
         bloco = self.form.split("def _mostrar_escala", 1)[1].split("def _fi_mudou", 1)[0]
