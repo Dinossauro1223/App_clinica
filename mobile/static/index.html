@@ -807,63 +807,57 @@ function opcoesRadio(nome,opcoes,atual){
 function visitaHtml(l){
  if(!ehAdminMobile())return '';
  const d=l.visita||{},escala=jsonMobile(d.escalas_visita_json),nrs=jsonMobile(d.nrs2002_json);
- const respostas=nrs.respostas||{};
- const razaoMeta=(Number(d.meta_kcal)||0)/(Number(d.peso_kg)||1);
- const fatorMeta=[25,30,35].reduce((best,x)=>Math.abs(x-razaoMeta)<Math.abs(best-razaoMeta)?x:best,25);
- const fatorSelecionado=[25,30,35].includes(fatorMeta)&&Math.abs(fatorMeta-razaoMeta)<=0.6?fatorMeta:null;
- const pergunta=(codigo,texto)=>`<div class=f><b>${texto}</b><select class="nrs-${codigo}" onchange="recalcularNrsMobile(this)"><option value="—">— selecione —</option><option value="Não" ${respostas[codigo]===false?'selected':''}>Não</option><option value="Sim" ${respostas[codigo]===true?'selected':''}>Sim</option></select></div>`;
- const estado=[0,1,2,3].map(i=>`<option value="${i}" ${nrs.estado!==null&&nrs.estado!==undefined&&Number(nrs.estado)===i?'selected':''}>${i} — ${['Normal','Leve','Moderado','Grave'][i]}</option>`).join('');
- const gravidade=[0,1,2,3].map(i=>`<option value="${i}" ${nrs.gravidade!==null&&nrs.gravidade!==undefined&&Number(nrs.gravidade)===i?'selected':''}>${i} — ${['Normal','Leve','Moderada','Grave'][i]}</option>`).join('');
+ const respostas=nrs.respostas||{},pesoBase=Number(d.peso_kg)||0;
+ const fatorKcal=Number(d.meta_kcal_kg)||(Number(d.meta_kcal)>0&&pesoBase>0?Number(d.meta_kcal)/pesoBase:0);
+ const fatorPtn=Number(d.meta_proteina_g_kg)||(Number(d.meta_proteina_g)>0&&pesoBase>0?Number(d.meta_proteina_g)/pesoBase:0);
+ const pergunta=(codigo,texto)=>'<div class=f><b>'+texto+'</b><select class="nrs-'+codigo+'" onchange="recalcularNrsMobile(this)"><option value="—">— selecione —</option><option value="Não" '+(respostas[codigo]===false?'selected':'')+'>Não</option><option value="Sim" '+(respostas[codigo]===true?'selected':'')+'>Sim</option></select></div>';
+ const estado=[0,1,2,3].map(i=>'<option value="'+i+'" '+(nrs.estado!==null&&nrs.estado!==undefined&&Number(nrs.estado)===i?'selected':'')+'>'+i+' — '+['Normal','Leve','Moderado','Grave'][i]+'</option>').join('');
+ const gravidade=[0,1,2,3].map(i=>'<option value="'+i+'" '+(nrs.gravidade!==null&&nrs.gravidade!==undefined&&Number(nrs.gravidade)===i?'selected':'')+'>'+i+' — '+['Normal','Leve','Moderada','Grave'][i]+'</option>').join('');
  const bristol=['1 — Muito dura','2 — Dura e encostada','3 — Como salsicha','4 — Suave e macia (ideal)','5 — Pequenas bolas com bordas','6 — Paposa','7 — Totalmente líquida'];
  const urina=['1 — Muito clara','2 — Clara','3 — Amarelo claro','4 — Amarelo','5 — Amarelo escuro','6 — Âmbar','7 — Âmbar escuro','8 — Marrom'];
- const origem=(valor)=>`<option value="E" ${valor==='E'?'selected':''}>Estimada</option><option value="R" ${valor==='R'?'selected':''}>Aferida/real</option>`;
- return `<section class="cartao visita-clinica" style="margin-top:12px">
- <h3>Visita clínica — administrador</h3>
- <h4>Escala de aceitação alimentar</h4>
- <img src="/static/escala_aceitacao_alimentar.jpeg" alt="Escala ilustrada de aceitação alimentar" loading=lazy style="width:100%;max-height:230px;object-fit:contain;border-radius:8px">
- <p class=mini>Selecione o percentual de aceitação relatado/observado.</p>
- ${opcoesRadio('aceitacao',['0%','25%','50%','75%','100%'].map(x=>[x,x]),escala.aceitacao)}
- <h4>Escala de Bristol</h4>
- <img src="/static/escala_bristol.jpeg" alt="Imagem da escala de Bristol" loading=lazy style="width:100%;max-height:250px;object-fit:contain;border-radius:8px">
- <p class=mini>Selecione o tipo correspondente às fezes.</p>
- ${opcoesRadio('bristol',bristol.map(x=>[x,x]),escala.bristol)}
- <h4>Escala de coloração da urina</h4>
- <img src="/static/escala_urina_armstrong.png" alt="Escala de coloração da urina" loading=lazy style="width:100%;max-height:250px;object-fit:contain;border-radius:8px">
- <p class=mini>Selecione a coloração mais semelhante à observada.</p>
- ${opcoesRadio('urina',urina.map(x=>[x,x]),escala.urina)}
- <h3>Antropometria</h3>
- <div class=filtros><label class=f>Sexo<select class=v-sexo><option value="">—</option><option value="H" ${d.sexo==='H'?'selected':''}>Masculino</option><option value="M" ${d.sexo==='M'?'selected':''}>Feminino</option></select></label>
- <label class=f>AJ — altura do joelho (cm)<input class=v-aj type=number min=0 step=0.1 value="${v(d.aj_cm)}"></label>
- <label class=f>PP — panturrilha (cm)<input class=v-pp type=number min=0 step=0.1 value="${v(d.pp_cm)}"></label>
- <label class=f>PB — braço (cm)<input class=v-pb type=number min=0 step=0.1 value="${v(d.pb_cm)}"></label></div>
- <div class=filtros><label class=f>Altura (cm)<input class=v-altura type=number min=0 step=0.1 value="${v(d.altura_cm)}"></label>
- <label class=f>Origem da altura<select class=v-altura-origem onchange="atualizaOrigemAntropometria(this)"><option value="">—</option>${origem(d.altura_origem)}</select></label>
- <label class=f>Peso (kg)<input class=v-peso type=number min=0 step=0.1 value="${v(d.peso_kg)}" oninput="atualizaMetaKcal(this)"></label>
- <label class=f>Origem do peso<select class=v-peso-origem onchange="atualizaOrigemAntropometria(this)"><option value="">—</option>${origem(d.peso_origem)}</select></label></div>
- <div class=filtros><label class=f>Meta energética<select class=v-meta-kcal-kg onchange="atualizaMetaKcal(this)"><option value="">— kcal/kg/dia —</option><option value="25" ${fatorSelecionado===25?'selected':''}>25 kcal/kg/dia</option><option value="30" ${fatorSelecionado===30?'selected':''}>30 kcal/kg/dia</option><option value="35" ${fatorSelecionado===35?'selected':''}>35 kcal/kg/dia</option></select></label>
- <label class=f>Meta energética total (kcal/dia)<input class=v-meta-kcal type=number min=0 step=0.1 value="${v(d.meta_kcal)}" oninput="atualizaAporteSuplementos(this)"></label>
- <label class=f>Meta proteica (g/dia)<input class=v-meta-ptn type=number min=0 step=0.1 value="${v(d.meta_proteina_g)}" oninput="atualizaAporteSuplementos(this)"></label></div>
- <div class=filtros><label class=f>Data de reavaliação<input class=v-data-reavaliacao type=date value="${esc(d.data_reavaliacao||'')}"></label>
- <label class=f>Tipo de dieta<input class=v-tipo-dieta type=text value="${esc(d.tipo_dieta||'')}"></label>
- <label class=f>Condições relatadas<input class=v-condicoes type=text value="${esc(d.condicoes||'')}"></label></div>
- <div class=filtros><label class=f>Evacuação<select class=v-fi-estado><option value="">—</option><option value="P" ${d.fi_estado==='P'?'selected':''}>Presente</option><option value="A" ${d.fi_estado==='A'?'selected':''}>Ausente</option></select></label>
- <label class=f>Frequência (vezes/dia)<input class=v-fi-freq type=number min=0 step=0.1 value="${v(d.fi_freq)}"></label>
- <label class=f>Dias sem evacuar<input class=v-fi-dias type=number min=0 step=1 value="${v(d.fi_dias_ausente)}"></label></div>
- <h3>Triagem nutricional — NRS-2002</h3>
- <p class=mini>Etapa inicial: responda às quatro perguntas. Se alguma resposta for “Sim”, complete estado nutricional e gravidade da doença.</p>
- ${pergunta('imc','IMC abaixo de 20,5 kg/m²?')}
- ${pergunta('perda','Perdeu peso nos últimos 3 meses?')}
- ${pergunta('ingestao','Ingestão alimentar reduzida na última semana?')}
- ${pergunta('grave','Paciente gravemente doente?')}
- <div class=filtros><label class=f>Estado nutricional<select class=nrs-estado><option value="">—</option>${estado}</select></label>
- <label class=f>Gravidade da doença<select class=nrs-gravidade><option value="">—</option>${gravidade}</select></label></div>
- <p class=mini nrs-status>Classificação NRS-2002: ${esc(nrs.rotulo||'preenchimento pendente')}</p>
- <h3>Curvas de crescimento da OMS</h3>
- <div class=filtros><label class=f>Indicador<select class=v-oms-indicador><option value="imc_idade">IMC por idade</option><option value="peso_idade">Peso por idade</option><option value="estatura_idade">Estatura por idade</option></select></label>
- <button type=button class="btn sec" onclick="abrirCurvasOms(this)">Ver curvas OMS</button></div>
- <div class=oms-curva></div>
- <div class=mini v-sup-totais>Os aportes dos suplementos serão calculados conforme o volume e as metas informadas.</div>
- </section>`;
+ const origem=(valor)=>'<option value="E" '+(valor==='E'?'selected':'')+'>Estimada</option><option value="R" '+(valor==='R'?'selected':'')+'>Aferida/real</option>';
+ return '<section class="cartao visita-clinica" data-meta-kcal="'+v(d.meta_kcal)+'" data-meta-ptn="'+v(d.meta_proteina_g)+'" data-meta-kcal-kg="'+(fatorKcal||'')+'" data-meta-ptn-kg="'+(fatorPtn||'')+'" data-peso-base="'+v(d.peso_kg)+'" style="margin-top:12px">'+
+  '<h3>Visita clínica — administrador</h3>'+
+  '<h4>Função intestinal</h4>'+
+  '<label class=f>Evacuação nas últimas 24 horas<select class=v-fi-estado onchange="atualizaFuncaoIntestinal(this)"><option value="">— selecione —</option><option value="P" '+(d.fi_estado==='P'?'selected':'')+'>Presente</option><option value="A" '+(d.fi_estado==='A'?'selected':'')+'>Ausente</option></select></label>'+
+  '<div class=filtros data-fi-presente style="display:'+(d.fi_estado==='P'?'':'none')+'"><label class=f>Frequência (vezes por dia)<input class=v-fi-freq type=number min=0 step=0.1 value="'+v(d.fi_freq)+'" oninput="atualizaFuncaoIntestinal(this)"></label></div>'+
+  '<div class=filtros data-fi-ausente style="display:'+(d.fi_estado==='A'?'':'none')+'"><label class=f>Dias sem evacuar<input class=v-fi-dias type=number min=0 step=1 value="'+v(d.fi_dias_ausente)+'" oninput="atualizaFuncaoIntestinal(this)"></label></div>'+
+  '<label class=tg data-fi-diarreicas style="display:'+(d.fi_estado==='P'?'':'none')+'"><input type=checkbox class=v-fi-diarreica '+(d.fi_diarreica?'checked':'')+' onchange="atualizaFuncaoIntestinal(this)"> Fezes diarreicas</label>'+
+  '<p class=mini>Mais de 3 evacuações por dia ou fezes diarreicas: marcação automática de dieta constipante. Quatro dias ou mais sem evacuar: marcação automática de dieta laxativa.</p>'+
+  '<h4>Escala de aceitação alimentar</h4>'+
+  '<img src="/static/escala_aceitacao_alimentar.jpeg" alt="Escala ilustrada de aceitação alimentar" loading=lazy style="width:100%;max-height:230px;object-fit:contain;border-radius:8px">'+
+  '<p class=mini>Selecione o percentual de aceitação relatado/observado.</p>'+opcoesRadio('aceitacao',['0%','25%','50%','75%','100%'].map(x=>[x,x]),escala.aceitacao)+
+  '<h4>Escala de Bristol</h4>'+
+  '<img src="/static/escala_bristol.jpeg" alt="Imagem da escala de Bristol" loading=lazy style="width:100%;max-height:250px;object-fit:contain;border-radius:8px">'+
+  '<p class=mini>Selecione o tipo correspondente às fezes.</p>'+opcoesRadio('bristol',bristol.map(x=>[x,x]),escala.bristol)+
+  '<h4>Escala de coloração da urina</h4>'+
+  '<img src="/static/escala_urina_armstrong.png" alt="Escala de coloração da urina" loading=lazy style="width:100%;max-height:250px;object-fit:contain;border-radius:8px">'+
+  '<p class=mini>Selecione a coloração mais semelhante à observada.</p>'+opcoesRadio('urina',urina.map(x=>[x,x]),escala.urina)+
+  '<h3>Antropometria</h3>'+
+  '<div class=filtros><label class=f>Sexo<select class=v-sexo><option value="">—</option><option value="H" '+(d.sexo==='H'?'selected':'')+'>Masculino</option><option value="M" '+(d.sexo==='M'?'selected':'')+'>Feminino</option></select></label>'+
+  '<label class=f>AJ — altura do joelho (cm)<input class=v-aj type=number min=0 step=0.1 value="'+v(d.aj_cm)+'"></label>'+
+  '<label class=f>PP — panturrilha (cm)<input class=v-pp type=number min=0 step=0.1 value="'+v(d.pp_cm)+'"></label>'+
+  '<label class=f>PB — braço (cm)<input class=v-pb type=number min=0 step=0.1 value="'+v(d.pb_cm)+'"></label></div>'+
+  '<div class=filtros><label class=f>Altura (cm)<input class=v-altura type=number min=0 step=0.1 value="'+v(d.altura_cm)+'"></label>'+
+  '<label class=f>Origem da altura<select class=v-altura-origem onchange="atualizaOrigemAntropometria(this)"><option value="">—</option>'+origem(d.altura_origem)+'</select></label>'+
+  '<label class=f>Peso (kg)<input class=v-peso type=number min=0 step=0.1 value="'+v(d.peso_kg)+'" oninput="atualizaMetaKcal(this)"></label>'+
+  '<label class=f>Origem do peso<select class=v-peso-origem onchange="atualizaOrigemAntropometria(this)"><option value="">—</option>'+origem(d.peso_origem)+'</select></label></div>'+
+  '<div class=mini v-metas-estimadas>Metas importadas da evolução nutricional: '+(d.meta_kcal?fmtMl(d.meta_kcal)+' kcal/dia':'energia não disponível')+' · '+(d.meta_proteina_g?fmtMl(d.meta_proteina_g)+' g de proteínas/dia':'proteína não disponível')+'.</div>'+
+  '<div class=filtros><label class=f>Data de reavaliação<input class=v-data-reavaliacao type=date value="'+esc(d.data_reavaliacao||'')+'"></label>'+
+  '<label class=f>Tipo de dieta<input class=v-tipo-dieta type=text value="'+esc(d.tipo_dieta||'')+'"></label>'+
+  '<label class=f>Condições relatadas<input class=v-condicoes type=text value="'+esc(d.condicoes||'')+'"></label></div>'+
+  '<h3>Triagem nutricional — NRS-2002</h3>'+
+  '<p class=mini>Etapa inicial: responda às quatro perguntas. Se alguma resposta for “Sim”, complete estado nutricional e gravidade da doença.</p>'+
+  pergunta('imc','IMC abaixo de 20,5 kg/m²?')+pergunta('perda','Perdeu peso nos últimos 3 meses?')+pergunta('ingestao','Ingestão alimentar reduzida na última semana?')+pergunta('grave','Paciente gravemente doente?')+
+  '<div class=filtros><label class=f>Estado nutricional<select class=nrs-estado><option value="">—</option>'+estado+'</select></label>'+
+  '<label class=f>Gravidade da doença<select class=nrs-gravidade><option value="">—</option>'+gravidade+'</select></label></div>'+
+  '<p class=mini nrs-status>Classificação NRS-2002: '+esc(nrs.rotulo||'preenchimento pendente')+'</p>'+
+  '<h3>Curvas de crescimento da OMS</h3>'+
+  '<div class=filtros><label class=f>Indicador<select class=v-oms-indicador><option value="imc_idade">IMC por idade</option><option value="peso_idade">Peso por idade</option><option value="estatura_idade">Estatura por idade</option></select></label>'+
+  '<button type=button class="btn sec" onclick="abrirCurvasOms(this)">Ver curvas OMS</button></div>'+
+  '<div class=oms-curva></div>'+
+  '<div class=mini v-sup-totais>Os aportes serão calculados automaticamente a partir dos volumes ofertados e das metas da evolução clínica.</div>'+
+  '</section>';
 }
 function atualizaOrigemAntropometria(el){
  const card=el.closest('details.leito');if(!card)return;
