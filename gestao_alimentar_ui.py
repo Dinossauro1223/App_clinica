@@ -218,9 +218,15 @@ class GestaoAlimentarUI:
         frame, self.fichas_tree = _tree(esquerda, [("nome", "Preparação", 220, "w"),
                                                   ("porcoes", "Porções", 65, "center")], altura=18)
         frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        self.fichas_tree.tag_configure("paciente_sem_sal", background="#e8f3eb", foreground="#174b2b")
-        self.fichas_tree.tag_configure("funcionario_normal", background="#e8eef8", foreground="#203f70")
-        self.fichas_tree.tag_configure("revisar_publico", background="#fff3d6", foreground="#76520a")
+        self.fichas_tree.tag_configure("paciente_sem_sal",
+                                       background=tema.cor_atual(tema.VERDE_CLARO),
+                                       foreground=tema.cor_atual(tema.VERDE_ESC))
+        self.fichas_tree.tag_configure("funcionario_normal",
+                                       background=tema.cor_atual(tema.AZUL),
+                                       foreground=tema.cor_atual(tema.BRANCO))
+        self.fichas_tree.tag_configure("revisar_publico",
+                                       background=tema.cor_atual(tema.LARANJA_CLARO),
+                                       foreground=tema.cor_atual(tema.LARANJA_TEXTO))
         self.fichas_tree.bind("<<TreeviewSelect>>", self._selecionar_ficha)
         ctk.CTkLabel(direita, text="Composição e resultado", font=ctk.CTkFont(size=14, weight="bold"),
                      text_color=VERDE_ESC).pack(anchor="w", padx=10, pady=(9, 2))
