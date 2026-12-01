@@ -1315,6 +1315,18 @@ def salvar_alocacoes_retirada(db_path, data, id_movimento_mobile, alocacoes, usu
                     if not prep:
                         raise ValueError("A preparação selecionada não existe ou foi inativada.")
                     if prep["id_ficha"] is not None:
+                        pendentes_ficha = conn.execute(
+                            f"SELECT COUNT(*) FROM {TABELA_INGREDIENTES} i "
+                            f"LEFT JOIN {TABELA_PRODUTOS} p ON p.id_mobile=i.id_produto_mobile AND p.ativo=1 "
+                            "WHERE i.id_ficha=? AND (i.id_produto_mobile IS NULL OR p.id_mobile IS NULL "
+                            "OR (i.tbca_id IS NOT NULL AND p.tbca_id IS NOT i.tbca_id))",
+                            (int(prep["id_ficha"]),)
+                        ).fetchone()[0]
+                        if pendentes_ficha:
+                            raise ValueError(
+                                f"A ficha técnica possui {int(pendentes_ficha)} ingrediente(s) sem vínculo válido "
+                                "com o Almoxarifado. Vincule todos os ingredientes antes de alocar retiradas."
+                            )
                         id_item_vinculado = id_item
                         if id_item_vinculado is None:
                             candidatos = conn.execute(
@@ -1638,10 +1650,13 @@ def resumo_consumo_observado(db_path, inicio, fim):
             "id_preparacao_dia":r["id_preparacao_dia"],"data_preparacao":r["data_preparacao"],"refeicao_snapshot":r["refeicao_snapshot"],
             "preparacao_nome_snapshot":r["preparacao_nome_snapshot"],"id_item_mobile":r["id_item_mobile"],
             "unidade":r["unidade"],"quantidade":0.0,"custo":0.0,"custos_faltantes":0,
+            "custos_estimados":0,"custos_historicos":0,
             "porcoes_previstas":r["porcoes_previstas"],"nome_item":r["nome_item"]
         })
         destino["quantidade"] += quantidade
         destino["custos_faltantes"] += int(r["custos_faltantes"] or 0)
+        destino["custos_estimados"] += int(r["custos_estimados"] or 0)
+        destino["custos_historicos"] += int(r["custos_historicos"] or 0)
         if r["custo"] is not None:
             destino["custo"] += float(r["custo"])
         if r["porcoes_previstas"] not in (None, 0):
