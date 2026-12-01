@@ -2040,6 +2040,7 @@ class FormRegistro(_Janela):
         self._resultado_avaliacao = {}
         self._resultado_pediatria = {}
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
+        self._imagens_escala = []
         self._nrs_auto_respostas = {}
         self._data_reav_auto = None
         self._autosave_timer = None
@@ -2471,6 +2472,7 @@ class FormRegistro(_Janela):
         # Escalas ilustradas para avaliação durante a visita; respostas ficam no registro do dia.
         q = self._secao("Escalas de apoio à visita — mostrar ao paciente")
         l = self._linha(q)
+        self._adicionar_previa_escala(q, "bristol")
         ctk.CTkLabel(l, text="Escala de Bristol").pack(side="left", padx=(0, 6))
         self.cb_bristol = self._reg(ctk.CTkComboBox(
             l, values=["—"] + [f"{i} — {rot}" for i, rot in enumerate((
@@ -2481,6 +2483,7 @@ class FormRegistro(_Janela):
         self.cb_bristol.pack(side="left", padx=(0, 8))
         _btn(l, "Mostrar escala", lambda: self._mostrar_escala("bristol"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
         l = self._linha(q)
+        self._adicionar_previa_escala(q, "urina")
         ctk.CTkLabel(l, text="Coloração da urina").pack(side="left", padx=(0, 6))
         self.cb_urina = self._reg(ctk.CTkComboBox(
             l, values=["—"] + [f"{i} — {rot}" for i, rot in enumerate((
@@ -2491,6 +2494,7 @@ class FormRegistro(_Janela):
         self.cb_urina.pack(side="left", padx=(0, 8))
         _btn(l, "Mostrar escala", lambda: self._mostrar_escala("urina"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
         l = self._linha(q)
+        self._adicionar_previa_escala(q, "aceitacao")
         ctk.CTkLabel(l, text="Aceitação alimentar").pack(side="left", padx=(0, 6))
         self.cb_aceitacao = self._reg(ctk.CTkComboBox(
             l, values=["—", "0%", "25%", "50%", "75%", "100%"], width=130, state="readonly"))
@@ -2633,26 +2637,61 @@ class FormRegistro(_Janela):
             return
         DialogAdministracaoEnteral(self, self.ui.db, self._id_paciente, self.reg.get("id_registro"))
 
-    def _mostrar_escala(self, tipo):
-        """Salva antes de abrir a escala para que fechar o painel não descarte a edição."""
-        if not self.somente_leitura:
-            self._cancelar_salvamento_automatico()
-            self._salvar_automaticamente()
+    def _caminho_imagem_escala(self, tipo):
         arquivos = {
-            "bristol": ("bristol", "Escala de Bristol", ("escala_bristol.webp", "escala_bristol.jpeg")),
-            "urina": ("urina", "Escala de coloração da urina", ("escala_urina_armstrong.webp", "escala_urina_armstrong.png")),
-            "aceitacao": ("aceitacao", "Escala de aceitação alimentar", ("escala_aceitacao_alimentar.webp", "escala_aceitacao_alimentar.jpeg")),
+            "bristol": ("bristol", ("escala_bristol.webp", "escala_bristol.jpeg")),
+            "urina": ("urina", ("escala_urina_armstrong.webp", "escala_urina_armstrong.png")),
+            "aceitacao": ("aceitacao", ("escala_aceitacao_alimentar.webp", "escala_aceitacao_alimentar.jpeg")),
         }
         if tipo not in arquivos:
-            return
-        chave, titulo, padroes = arquivos[tipo]
+            return None
+        chave, padroes = arquivos[tipo]
         personalizada = midias_usuario.resolver_imagem("escalas", chave)
-        caminho = personalizada or next(
+        return personalizada or next(
             (os.path.join(self.ui.base_dir, "assets", "escalas_visita", nome)
              for nome in padroes
              if os.path.isfile(os.path.join(self.ui.base_dir, "assets", "escalas_visita", nome))),
             None
         )
+
+    def _adicionar_previa_escala(self, quadro, tipo):
+        """Exibe a escala diretamente no formulário lateral, antes das opções de resposta."""
+        caminho = self._caminho_imagem_escala(tipo)
+        if not caminho or not os.path.isfile(caminho):
+            ctk.CTkLabel(
+                quadro, text="Imagem da escala não encontrada; confira Configurações > Imagens das escalas.",
+                text_color=tema.SUAVE, anchor="w", justify="left",
+            ).pack(anchor="w", padx=12, pady=(2, 6))
+            return
+        try:
+            from PIL import Image
+            imagem = Image.open(caminho).convert("RGB")
+            imagem.thumbnail((660, 155), Image.Resampling.LANCZOS)
+            foto = ctk.CTkImage(light_image=imagem, dark_image=imagem, size=imagem.size)
+            self._imagens_escala.append(foto)
+            ctk.CTkLabel(quadro, text="", image=foto).pack(
+                anchor="center", padx=10, pady=(3, 6)
+            )
+        except Exception as erro:
+            ctk.CTkLabel(
+                quadro, text="Não foi possível exibir a imagem da escala: %s" % erro,
+                text_color=tema.SUAVE, anchor="w", justify="left",
+            ).pack(anchor="w", padx=12, pady=(2, 6))
+
+    def _mostrar_escala(self, tipo):
+        """Salva antes de abrir a escala para que fechar o painel não descarte a edição."""
+        if not self.somente_leitura:
+            self._cancelar_salvamento_automatico()
+            self._salvar_automaticamente()
+        titulos = {
+            "bristol": "Escala de Bristol",
+            "urina": "Escala de coloração da urina",
+            "aceitacao": "Escala de aceitação alimentar",
+        }
+        if tipo not in titulos:
+            return
+        titulo = titulos[tipo]
+        caminho = self._caminho_imagem_escala(tipo)
         if not caminho or not os.path.isfile(caminho):
             messagebox.showerror("Escala indisponível",
                 "Adicione uma imagem em Configurações > Imagens das escalas e orientações.", parent=self)
