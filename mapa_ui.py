@@ -2299,9 +2299,8 @@ class FormRegistro(_Janela):
             self._corpo_form, background=tema.FUNDO, borderwidth=0,
             highlightthickness=0, relief="flat"
         )
-        self._barra_rolagem_form = ctk.CTkScrollbar(
-            self._corpo_form, orientation="vertical", command=self._canvas_form.yview,
-            button_color=VERDE, button_hover_color=VERDE_HOVER
+        self._barra_rolagem_form = ttk.Scrollbar(
+            self._corpo_form, orient="vertical", command=self._canvas_form.yview
         )
         self._canvas_form.configure(yscrollcommand=self._barra_rolagem_form.set)
         self._canvas_form.pack(side="left", fill="both", expand=True)
