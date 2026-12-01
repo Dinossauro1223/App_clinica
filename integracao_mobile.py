@@ -241,7 +241,7 @@ def sincronizar_catalogo_almox_desktop(db, mobile_db):
                             erros.append({"id_item": item["id_item"], "erro": "Já existe produto com o mesmo nome e unidade diferente no mobile; revise o cadastro antes de sincronizar."})
                             continue
                     tbca_id = str(item.get("tbca_id") or "").strip() or None
-                    if tbca_id is None and existente is not None:
+                    if tbca_id is None and existente is not None and not bool(item.get("tbca_vinculo_definido", 0)):
                         tbca_id = str(existente["tbca_id"] or "").strip() or None
                         if tbca_id:
                             tbca_preservados.append((int(item["id_item"]), tbca_id))
