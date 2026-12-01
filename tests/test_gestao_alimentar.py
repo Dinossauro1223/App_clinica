@@ -63,12 +63,26 @@ class TestGestaoAlimentar(unittest.TestCase):
         self.assertEqual(item["vitamina_a_re"], 9)
         self.assertEqual(item["vitamina_b12"], 0)
 
+
+    def test_nao_permite_vincular_ingrediente_a_produto_com_outro_id_tbca(self):
+        ga.importar_tbca_excel(self.db, self.planilha_tbca())
+        ga.sincronizar_produtos_almox(self.db, [{
+            "id_item": 8, "nome": "Produto com TBCA diferente", "unidade": "pacote",
+            "preco_unitario": 10, "embalagem_qtd": 1000, "embalagem_un": "g",
+            "tbca_id": "OUTRO",
+        }])
+        with self.assertRaisesRegex(ValueError, "mesmo ID TBCA"):
+            ga.salvar_ficha(self.db, "Ficha divergente", "Acompanhamento", 1, [{
+                "nome": "Alimento teste", "tbca_id": "T001", "id_produto_mobile": 8,
+                "unidade": "g", "qtd_per_capita": 100,
+            }])
+
     def test_calcula_fc_custo_por_porcao_e_nutrientes(self):
         ga.importar_tbca_excel(self.db, self.planilha_tbca())
         ga.sincronizar_produtos_almox(self.db, [{
             "id_item": 7, "nome": "Pacote alimento", "unidade": "pacote",
             "preco_unitario": 10.0, "embalagem_qtd": 1000, "embalagem_un": "g",
-            "qtd": 3, "data_base": "2026-11-22",
+            "tbca_id": "T001", "qtd": 3, "data_base": "2026-11-22",
         }])
         ficha_id = ga.salvar_ficha(self.db, "Preparação teste", "Acompanhamento", 2, [{
             "nome": "Alimento teste", "tbca_id": "T001", "id_produto_mobile": 7,
