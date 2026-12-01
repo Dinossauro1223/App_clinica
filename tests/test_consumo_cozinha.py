@@ -236,6 +236,43 @@ class TestConsumoCozinha(unittest.TestCase):
         self.assertEqual(len(todas),3)
         self.assertEqual(sum(x["ativa"] for x in todas),1)
 
+
+    def test_custo_real_por_porcao_usa_porcoes_efetivamente_produzidas(self):
+        ga.salvar_preparacoes_dia(self.db, "2026-11-20", "almoco", [
+            {"nome": "Feijão cozido", "porcoes_previstas": 100}
+        ])
+        prep = ga.listar_preparacoes_dia(self.db, "2026-11-20", "almoco")[0]
+        ga.salvar_alocacoes_retirada(self.db, "2026-11-20", 101, [{
+            "tipo_destino": "preparacao", "id_preparacao_dia": prep["id_preparacao_dia"], "quantidade": 4
+        }])
+        ga.salvar_registro_producao(
+            self.db, prep["id_preparacao_dia"], "2026-11-20", "almoco",
+            porcoes_planejadas=100, porcoes_produzidas=80
+        )
+        resumo = ga.resumo_consumo_observado(self.db, "2026-11-20", "2026-11-20")
+        real = resumo["custo_real_por_preparacao"][0]
+        self.assertEqual(real["porcoes_produzidas"], 80)
+        self.assertAlmostEqual(real["custo_total"], 28.8)
+        self.assertAlmostEqual(real["custo_por_porcao_real"], 0.36)
+        self.assertEqual(real["ingredientes"], ["Feijão"])
+
+    def test_ficha_vinculada_impede_alocar_produto_que_nao_e_ingrediente(self):
+        ga.sincronizar_produtos_almox(self.db, [
+            {"id": 1, "nome": "Feijão", "unidade": "kg", "preco_unitario": 8.0, "qtd": 10},
+            {"id": 2, "nome": "Óleo", "unidade": "un", "preco_unitario": 7.5, "qtd": 10},
+        ])
+        ficha = ga.salvar_ficha(self.db, "Feijão teste", "Acompanhamento", 50, [
+            {"nome": "Óleo", "id_produto_mobile": 2, "unidade": "ml", "qtd_per_capita": 2}
+        ])
+        ga.salvar_preparacoes_dia(self.db, "2026-11-20", "almoco", [{
+            "nome": "Feijão teste", "porcoes_previstas": 100, "id_ficha": ficha
+        }])
+        prep = ga.listar_preparacoes_dia(self.db, "2026-11-20", "almoco")[0]
+        with self.assertRaisesRegex(ValueError, "não está vinculado à ficha técnica"):
+            ga.salvar_alocacoes_retirada(self.db, "2026-11-20", 101, [{
+                "tipo_destino": "preparacao", "id_preparacao_dia": prep["id_preparacao_dia"], "quantidade": 1
+            }])
+
     def test_nao_permite_alocar_mais_que_a_retirada(self):
         ga.salvar_preparacoes_dia(self.db,"2026-11-20","almoco",["Feijão"])
         prep=ga.listar_preparacoes_dia(self.db,"2026-11-20","almoco")[0]
