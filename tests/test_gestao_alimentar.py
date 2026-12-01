@@ -213,6 +213,25 @@ class TestGestaoAlimentar(unittest.TestCase):
         self.assertAlmostEqual(resultado["proteina"]["percentual_meta"], 17.5)
         self.assertAlmostEqual(resultado["proteina"]["meta_restante_suplementacao"], 33)
 
+
+    def test_adequacao_oral_fica_indisponivel_se_o_produto_de_almox_divergir_da_tbca(self):
+        ga.importar_tbca_excel(self.db, self.planilha_tbca())
+        ga.sincronizar_produtos_almox(self.db, [{
+            "id_item": 7, "nome": "Produto correto", "unidade": "pacote",
+            "preco_unitario": 10, "embalagem_qtd": 1000, "embalagem_un": "g", "tbca_id": "T001",
+        }])
+        ficha = ga.salvar_ficha(self.db, "Ficha teste", "Acompanhamento", 1, [{
+            "nome": "Alimento teste", "tbca_id": "T001", "id_produto_mobile": 7,
+            "unidade": "g", "qtd_per_capita": 100,
+        }])
+        with sqlite3.connect(self.db) as c:
+            c.execute("UPDATE GA_Produtos_Almox SET tbca_id='OUTRO' WHERE id_mobile=7")
+        resultado = ga.calcular_adequacao_oral(self.db, [{"id_ficha": ficha, "porcoes": 1}],
+                                               meta_kcal=1000, meta_proteina=50)
+        self.assertIsNone(resultado["energia"]["oferta_alimentacao"])
+        self.assertFalse(resultado["energia"]["completo"])
+        self.assertEqual(resultado["fichas"][0]["vinculos_tbca_incompativeis"], 1)
+
     def test_adequacao_oral_nao_inventa_composicao_ausente(self):
         ficha = ga.salvar_ficha(self.db, "Preparação sem TBCA", "Acompanhamento", 1, [
             {"nome": "Ingrediente sem composição", "unidade": "g", "qtd_per_capita": 100}
