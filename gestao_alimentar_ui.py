@@ -343,6 +343,12 @@ class GestaoAlimentarUI:
         custo = _fmt_brl(resultado["custo_total"])
         if resultado["custo_total"] is None:
             custo = "incompleto — parcial: " + _fmt_brl(resultado["custo_parcial_total"])
+        elif resultado.get("origem_custo_ficha") == "manual":
+            custo = "estimado (preço manual): " + custo
+        elif resultado.get("origem_custo_ficha") == "misto":
+            custo = "estimado (Almox + manual): " + custo
+        elif resultado.get("origem_custo_ficha") == "almoxarifado":
+            custo = "preço atual do Almoxarifado: " + custo
         alertas = []
         if resultado["custos_faltantes"]:
             alertas.append(f"{resultado['custos_faltantes']} ingrediente(s) sem preço/conteúdo compatível")
@@ -1194,7 +1200,7 @@ class FichaDialog:
         _btn(barra, "＋ Adicionar ingrediente", self.adicionar_linha, 175).pack(side="right")
         ctk.CTkLabel(area, text="Selecione o alimento da TBCA para preencher nome e referência nutricional. O vínculo com o Almoxarifado é separado; quando há um único produto com o mesmo ID TBCA, ele é associado automaticamente. Para pacientes, a ficha deve representar o preparo sem sal adicionado.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=1250).pack(anchor="w", padx=17, pady=(0, 2))
-        ctk.CTkLabel(area, text="Preço manual: R$ por unidade da medida escolhida (g, kg, ml, L ou un). Quando preenchido, prevalece sobre o preço do Almoxarifado.",
+        ctk.CTkLabel(area, text="Preço manual: R$ por unidade da medida escolhida (g, kg, ml, L ou un). É usado apenas quando não há preço compatível no Almoxarifado; se o estoque tiver preço válido, ele prevalece.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=1250).pack(anchor="w", padx=17, pady=(0, 2))
         ctk.CTkLabel(area, text="Campos por ingrediente: nome · quantidade per capita · unidade · fator de correção · alimento TBCA · medida caseira · NPU · densidade · vínculo Almoxarifado.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=1100).pack(anchor="w", padx=17, pady=(0, 2))
