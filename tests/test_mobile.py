@@ -504,6 +504,19 @@ class MobileTest(unittest.TestCase):
         item["incremento_diario_ml"] = 40
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-28"), 112.5)
 
+    def test_curvas_oms_oficiais_disponiveis_para_admin(self):
+        codigo, dados = self.chamar(
+            self.adm, "GET", "/api/oms/curvas?sexo=H&indicador=imc_idade"
+        )
+        self.assertEqual(codigo, 200, dados)
+        self.assertEqual((dados["sexo"], dados["indicador"]), ("H", "imc_idade"))
+        self.assertTrue({"-3", "-2", "-1", "0", "1", "2", "3"}.issubset(dados["curvas"]))
+        self.assertGreater(len(dados["curvas"]["0"]), 10)
+        self.assertEqual(
+            self.chamar(self.t["cop"], "GET", "/api/oms/curvas?sexo=H&indicador=imc_idade")[0],
+            403,
+        )
+
     def test_suplemento_exige_ao_menos_uma_refeicao(self):
         linha = {"id_leito": 5, "nome": "Paciente Teste", "suplementos": [
             {"id_suplemento": 903, "nome": "Suplemento", "ml_oferta": 100, "refeicoes": []}]}
