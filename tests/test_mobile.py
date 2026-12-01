@@ -503,6 +503,27 @@ class MobileTest(unittest.TestCase):
         self.assertTrue(por_id[lid3]["visita"]["fi_diarreica"])
 
 
+    def test_limites_automaticos_intestinais_nao_disparam_antes_dos_limites(self):
+        sid, lid1 = self._criar_leito_visita_teste("Limites intestinais")
+        with closing(sv.conectar(self.db)) as c:
+            lid2 = c.execute("INSERT INTO leitos(id_setor,codigo) VALUES(?,?)", (sid, "V02")).lastrowid
+            c.commit()
+        dia = sv.hoje()
+        linhas = [
+            {"id_leito": lid1, "nome": "Três evacuações", "atualizado_em": sv.agora(),
+             "visita": {"fi_estado": "P", "fi_freq": 3}},
+            {"id_leito": lid2, "nome": "Três dias sem evacuar", "atualizado_em": sv.agora(),
+             "visita": {"fi_estado": "A", "fi_dias_ausente": 3}},
+        ]
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": sid, "data": dia, "completo": True, "linhas": linhas
+        })
+        self.assertEqual(codigo, 200, resposta)
+        mapa = self.chamar(self.adm, "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]["linhas"]
+        por_id = {x["id_leito"]: x for x in mapa}
+        self.assertEqual(por_id[lid1]["constipante"], 0)
+        self.assertEqual(por_id[lid2]["laxativa"], 0)
+
     def test_copa_nao_consegue_alterar_visita_clinica_de_admin(self):
         sid, lid = self._criar_leito_visita_teste("Visita protegida")
         dia = sv.hoje()
