@@ -3291,14 +3291,27 @@ class FormRegistro(_Janela):
             menu = ga.listar_preparacoes_dia(self.ui.db, self.data_iso)
             catalogo_fichas = {int(f["id_ficha"]): f for f in ga.listar_fichas(self.ui.db)}
             fichas = []
+            pendencias_fichas = []
             for preparacao in menu:
                 id_ficha = preparacao.get("id_ficha")
                 if not id_ficha:
+                    pendencias_fichas.append(f"{preparacao.get('nome') or 'Preparação'} sem ficha técnica")
                     continue
                 ficha = catalogo_fichas.get(int(id_ficha))
-                if ficha and ficha.get("publico", "paciente_sem_sal") == "paciente_sem_sal":
+                if not ficha:
+                    pendencias_fichas.append(f"{preparacao.get('nome') or 'Preparação'} com ficha ausente/inativa")
+                    continue
+                publico_ficha = ficha.get("publico", "revisar")
+                if publico_ficha == "paciente_sem_sal":
                     # Uma porção individual de cada preparação do cardápio é a oferta por paciente.
                     fichas.append({"id_ficha": int(id_ficha), "porcoes": 1})
+                elif publico_ficha == "revisar":
+                    pendencias_fichas.append(f"{ficha.get('nome') or 'Ficha'} sem classificação de público")
+                # Fichas funcionário/acompanhante são intencionalmente excluídas do aporte do paciente.
+            if pendencias_fichas:
+                self.lbl_alimentacao_oral.configure(
+                    text=f"Alimentação oral ({self.data_iso}): cálculo pendente. Corrija: " + "; ".join(pendencias_fichas[:5]))
+                return None, None
             if not fichas:
                 self.lbl_alimentacao_oral.configure(
                     text=f"Alimentação oral ({self.data_iso}): não há fichas técnicas de pacientes (sem sal) vinculadas ao cardápio. "
