@@ -2306,7 +2306,7 @@ class FormRegistro(_Janela):
         self._corpo_form = ctk.CTkFrame(self, fg_color="transparent")
         self._corpo_form.pack(fill="both", expand=True, padx=6, pady=(2, 0))
         self._canvas_form = tk.Canvas(
-            self._corpo_form, background=tema.FUNDO, borderwidth=0,
+            self._corpo_form, background=tema.cor_atual(tema.FUNDO), borderwidth=0,
             highlightthickness=0, relief="flat"
         )
         self._rolagem_canvas_nativa = callable(getattr(self._canvas_form, "create_window", None))
