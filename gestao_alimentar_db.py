@@ -576,7 +576,7 @@ def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", 
                     raise ValueError("Ficha não encontrada ou inativa.")
                 conn.execute(f"DELETE FROM {TABELA_INGREDIENTES} WHERE id_ficha=?", (int(id_ficha),))
             for linha in preparados:
-                tbca_id, _ordem, _tbca, _nome, id_produto, *_resto = linha
+                _ordem, tbca_id, _nome, id_produto, *_resto = linha
                 if tbca_id and id_produto is not None:
                     produto = conn.execute(
                         f"SELECT tbca_id FROM {TABELA_PRODUTOS} WHERE id_mobile=?", (int(id_produto),)
