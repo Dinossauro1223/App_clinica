@@ -2076,11 +2076,14 @@ class FormRegistro(_Janela):
     # ----------------------------------------------------------------- construção
     def _reg(self, w):
         self._widgets.append(w)
-        try:
-            w.bind("<FocusOut>", lambda _e: self._agendar_salvamento_automatico(), add="+")
-            w.bind("<ButtonRelease-1>", lambda _e: self._agendar_salvamento_automatico(), add="+")
-        except (tk.TclError, AttributeError):
-            pass
+        # Alguns widgets do CustomTkinter (ex.: CTkSegmentedButton)
+        # sobrescrevem bind() e lançam NotImplementedError. O salvamento
+        # desses controles já é acionado pelo próprio command do widget.
+        for sequencia in ("<FocusOut>", "<ButtonRelease-1>"):
+            try:
+                w.bind(sequencia, lambda _e: self._agendar_salvamento_automatico(), add="+")
+            except (tk.TclError, AttributeError, NotImplementedError):
+                continue
         return w
 
     def _agendar_salvamento_automatico(self, _evento=None):
