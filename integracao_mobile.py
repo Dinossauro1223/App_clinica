@@ -853,6 +853,10 @@ def _linha_mobile(reg, vivo):
     # ao alterar o peso no mobile, as metas totais são recalculadas sem campos manuais.
     visita["meta_kcal_kg"] = metas_pep.get("kcal_kg") or visita_mobile.get("meta_kcal_kg")
     visita["meta_proteina_g_kg"] = metas_pep.get("proteina_g_kg") or visita_mobile.get("meta_proteina_g_kg")
+    if visita.get("meta_kcal") in (None, "") and metas_pep.get("kcal_dia") is not None:
+        visita["meta_kcal"] = metas_pep["kcal_dia"]
+    if visita.get("meta_proteina_g") in (None, "") and metas_pep.get("proteina_g_dia") is not None:
+        visita["meta_proteina_g"] = metas_pep["proteina_g_dia"]
     # O checkbox de fezes diarreicas é um dado da visita administrativa mobile.
     # Como o mapa desktop ainda não possui coluna própria, preserva o valor já salvo no servidor.
     visita["fi_diarreica"] = (reg.get("fi_diarreica") if reg.get("fi_diarreica") is not None
