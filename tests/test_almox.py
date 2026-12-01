@@ -170,6 +170,28 @@ class TestMigracaoAlmox(unittest.TestCase):
             self.assertEqual(tuple(item), ("Arroz", None))
             self.assertEqual(versao, 13)
 
+
+    def test_migracao_14_distingue_vinculo_tbca_nao_informado(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = str(Path(td) / "clinica.db")
+            c = sqlite3.connect(path)
+            c.execute("CREATE TABLE Pacientes(id INTEGER PRIMARY KEY)")
+            c.execute("CREATE TABLE Consultas(id INTEGER PRIMARY KEY)")
+            c.commit(); c.close()
+            db_migracoes.aplicar_migracoes(path, alvo=13, backup=False)
+            c = sqlite3.connect(path)
+            c.execute("""INSERT INTO Almox_Itens(
+                nome,unidade,categoria,ativo,observacao,criado_em,atualizado_em,tbca_id
+            ) VALUES('Arroz','kg','Gêneros alimentícios',1,'','2026-01-01','2026-01-01','T001')""")
+            c.commit(); c.close()
+            db_migracoes.aplicar_migracoes(path, alvo=14, backup=False)
+            c = sqlite3.connect(path)
+            row = c.execute("SELECT tbca_id,tbca_vinculo_definido FROM Almox_Itens").fetchone()
+            versao = c.execute("SELECT MAX(versao) FROM schema_migrations").fetchone()[0]
+            c.close()
+            self.assertEqual(tuple(row), ("T001", 0))
+            self.assertEqual(versao, 14)
+
     def test_v2_cria_tabelas_e_tem_reversao(self):
         with tempfile.TemporaryDirectory() as td:
             path = str(Path(td) / "clinica.db")
