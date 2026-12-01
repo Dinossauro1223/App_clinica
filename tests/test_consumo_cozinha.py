@@ -258,6 +258,9 @@ class TestConsumoCozinha(unittest.TestCase):
 
 
     def test_preco_atual_nao_e_exibido_como_custo_real_historico(self):
+        ga.sincronizar_produtos_almox(self.db, [{
+            "id": 1, "nome": "Feijão", "unidade": "kg", "preco_unitario": 8.0, "qtd": 10,
+        }])
         with sqlite3.connect(self.db) as c:
             c.execute("UPDATE Mobile_Movimentos SET valor_unitario_snapshot=NULL,custo_snapshot=NULL "
                       "WHERE data='2026-11-20' AND id_mobile=101")
