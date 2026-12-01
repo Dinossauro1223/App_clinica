@@ -686,25 +686,60 @@ const semSetor='<div class=cartao>Nenhum setor definido para este usuário. Peç
 const idade=l=>l.idade_anos==null?'':l.idade_anos+'a'+(l.idade_meses?' '+l.idade_meses+'m':'');
 const REFS_SUP=['desjejum','colacao','almoco','lanche','jantar','ceia'];
 const selectOpts=(vals,atual)=>vals.map(x=>`<option value="${esc(x)}" ${x===atual?'selected':''}>${esc(x==='Líq/Past'?'Líquida pastosa':(x||'— selecione —'))}</option>`).join('');
+function fmtMl(valor){return (Number(valor)||0).toLocaleString('pt-BR',{maximumFractionDigits:2});}
 function suplementoHtml(s={},idx=0){
-  const id=String(s.id_suplemento||''),refs=s.refeicoes||[];
+  const id=String(s.id_suplemento||''),refs=s.refeicoes||[],inicial=s.volume_inicial_ml??s.ml_oferta??'';
+  const atual=s.volume_atual_ml??inicial,meta=s.meta_ml_oferta??inicial;
+  const incremento=String(s.incremento_diario_ml||30),inicio=s.data_inicio_evolucao||S.data;
+  const originalDaily=Number(s.qtd_dia??(Number(atual||0)*refs.length))||0;
   const catalogo=S.suplementos.map(x=>`<option value="${x.id_suplemento}" ${String(x.id_suplemento)===id?'selected':''}>${esc(x.nome)}${x.modulo?' · '+esc(x.modulo):''}</option>`).join('');
-  return `<div class="cartao sup-linha" data-sup="${idx}" style="margin:8px 0;background:#f7f9fa">
-    <label class=f>Suplemento<select class=sp-id><option value="">Selecione</option>${catalogo}</select></label>
-    <div class=filtros><label class=f>mL por oferta<input class=sp-ml type=number min=0 step=1 inputmode=decimal value="${v(s.ml_oferta)}" oninput="atualizaSup(this)"></label>
-    <label class=f>Água adicionada (mL)<input class=sp-agua type=number min=0 step=1 inputmode=decimal value="${v(s.agua_ml)}"></label></div>
+  return `<div class="cartao sup-linha" data-sup="${idx}" data-original-id="${id}" data-original-daily="${originalDaily}" style="margin:8px 0;background:#f7f9fa">
+    <label class=f>Suplemento<select class=sp-id onchange="atualizaSup(this)"><option value="">Selecione</option>${catalogo}</select></label>
+    <div class=filtros><label class=f>Volume inicial por oferta (mL)<input class=sp-ml type=number min=0 step=0.1 inputmode=decimal value="${v(inicial)}" oninput="atualizaSup(this)"></label>
+    <label class=f>Meta por oferta (mL)<input class=sp-meta type=number min=0 step=0.1 inputmode=decimal value="${v(meta)}" oninput="atualizaSup(this)"></label></div>
+    <div class=filtros><label class=f>Data inicial da evolução<input class=sp-inicio type=date value="${esc(inicio)}" onchange="atualizaSup(this)"></label>
+    <label class=f>Acréscimo diário<select class=sp-incremento onchange="atualizaSup(this)"><option value="30" ${incremento==='30'?'selected':''}>30 mL/dia</option><option value="40" ${incremento==='40'?'selected':''}>40 mL/dia</option></select></label></div>
+    <p class=mini>Volume atual calculado por oferta: <b class=sp-atual>${fmtMl(atual)} mL</b>. O acréscimo é calculado pelos dias decorridos e para ao atingir a meta.</p>
+    <div class=filtros><label class=f>Água adicionada (mL)<input class=sp-agua type=number min=0 step=0.1 inputmode=decimal value="${v(s.agua_ml)}"></label></div>
     <div class=f><b>Refeições em que será oferecido</b><div class=filtros>${REFS_SUP.map(r=>`<label class=tg><input class=sp-ref type=checkbox value="${r}" ${refs.includes(r)?'checked':''} onchange="atualizaSup(this)">${REF[r]}</label>`).join('')}</div></div>
     <label class=tg><input class=sp-fruta type=checkbox ${s.batido_fruta?'checked':''}>Batido com fruta?</label>
-    <p class=mini>Volume diário do suplemento: <b class=sp-total>${Number(s.ml_oferta||0)*refs.length} mL</b> · Água adicional não incluída nesse total.</p>
+    <p class=mini>Volume diário planejado: <b class=sp-total>${fmtMl(Number(atual||0)*refs.length)} mL</b> · Água adicional não incluída nesse total.</p>
+    <div class="mini sp-estoque">Calculando saldo e duração no almoxarifado…</div>
+    <div class="mini sp-aporte"></div>
     <button type=button class="btn sec peq" onclick="removeSup(this)">Remover suplemento</button>
   </div>`;
 }
+function calcularVolumeSup(c){
+  const inicial=Number(c.querySelector('.sp-ml').value)||0,meta=Number(c.querySelector('.sp-meta').value)||inicial;
+  const incremento=Number(c.querySelector('.sp-incremento').value)||30,inicio=c.querySelector('.sp-inicio').value||S.data;
+  const inicioMs=Date.parse(inicio+'T00:00:00'),hojeMs=Date.parse((S.hoje||S.data)+'T00:00:00');
+  const dias=Number.isFinite(inicioMs)&&Number.isFinite(hojeMs)?Math.max(0,Math.floor((hojeMs-inicioMs)/86400000)):0;
+  return Math.max(0,Math.min(meta,inicial+dias*incremento));
+}
 function atualizaSup(el){
-  const c=el.closest('[data-sup]'),ml=Number(c.querySelector('.sp-ml').value)||0,n=c.querySelectorAll('.sp-ref:checked').length;
-  c.querySelector('.sp-total').textContent=(ml*n)+' mL';
+  const c=el.closest('[data-sup]'),id=Number(c.querySelector('.sp-id').value),produto=S.suplementos.find(x=>x.id_suplemento===id);
+  const ml=calcularVolumeSup(c),n=c.querySelectorAll('.sp-ref:checked').length,diario=ml*n;
+  c.querySelector('.sp-atual').textContent=fmtMl(ml)+' mL';
+  c.querySelector('.sp-total').textContent=fmtMl(diario)+' mL';
+  const stock=(window._estoqueSuplementos||[]).find(x=>Number(x.id_suplemento)===id);
+  const base=(Number(c.dataset.originalId)===id)?(Number(c.dataset.originalDaily)||0):0;
+  if(stock&&stock.estoque_total_ml!=null){
+    const consumo=Math.max(0,Number(stock.consumo_ml_dia||0)-base+diario);
+    const duracao=consumo>0?Number(stock.estoque_total_ml)/consumo:null;
+    c.querySelector('.sp-estoque').textContent='Estoque disponível: '+fmtMl(stock.estoque_total_l)+' L ('+fmtMl(stock.estoque_total_ml)+' mL) · consumo estimado: '+fmtMl(consumo)+' mL/dia · '+(duracao==null?'sem consumo diário calculável':'duração estimada: '+fmtMl(duracao)+' dias')+'.';
+  }else{
+    c.querySelector('.sp-estoque').textContent=stock?'Estoque não vinculado a uma unidade em mL/L no almoxarifado.':'Produto não localizado no cadastro de estoque do almoxarifado.';
+  }
+  const card=c.closest('details.leito');
+  if(produto){
+    const metaKcal=Number(card.querySelector('.v-meta-kcal')?.value)||0,metaPtn=Number(card.querySelector('.v-meta-ptn')?.value)||0;
+    const kcal=Number(produto.kcal_100)||0,ptn=Number(produto.ptn_100)||0;
+    const aporteKcal=kcal*diario/100,aportePtn=ptn*diario/100;
+    c.querySelector('.sp-aporte').textContent='Aporte previsto: '+fmtMl(aporteKcal)+' kcal/dia'+(metaKcal?' · '+fmtMl(aporteKcal/metaKcal*100)+'% da meta energética':' · meta energética não informada')+' · '+fmtMl(aportePtn)+' g proteína/dia'+(metaPtn?' · '+fmtMl(aportePtn/metaPtn*100)+'% da meta proteica':' · meta proteica não informada')+'.';
+  }else c.querySelector('.sp-aporte').textContent='Selecione um suplemento cadastrado para calcular o aporte.';
 }
 function removeSup(el){el.closest('[data-sup]').remove()}
-function adicionaSup(el){const c=el.closest('details'),box=c.querySelector('.lista-sup'),n=box.querySelectorAll('[data-sup]').length;box.insertAdjacentHTML('beforeend',suplementoHtml({},n))}
+function adicionaSup(el){const c=el.closest('details'),box=c.querySelector('.lista-sup'),n=box.querySelectorAll('[data-sup]').length;box.insertAdjacentHTML('beforeend',suplementoHtml({},n));const novo=box.lastElementChild;if(novo)atualizaSup(novo.querySelector('.sp-id'))}
 const leito=(l,P)=>`<details class="cartao leito" data-id=${l.id_leito} data-paciente-id="${l.id_paciente??''}" data-ocupacao-id="${esc(l.id_ocupacao||'')}"><summary><b class=cod>${esc(l.codigo)}</b>${l.nome?esc(l.nome)+(idade(l)?', '+idade(l):''):'<i class=mini>livre</i>'} <span class=mini>${esc(l.dieta)}</span><br>${chips(l,l.id_leito,P)}<br><span class=mini>${l.atualizado_em?'Atualizado por '+esc(l.por_nome||'usuário')+' · '+esc(l.por_perfil||'')+' · '+esc(l.atualizado_em.replace('T',' ').slice(0,16)):'Sem atualização registrada'}</span></summary>
  <label class=f>Paciente (nome)<input type=text class=nm value="${esc(l.nome)}"></label>
  <div class=filtros><label class=f>Idade (anos)<input type=number inputmode=numeric min=0 max=130 class=ia value="${v(l.idade_anos)}"></label><label class=f>Meses<input type=number inputmode=numeric min=0 max=11 class=im value="${v(l.idade_meses)}"></label></div>
