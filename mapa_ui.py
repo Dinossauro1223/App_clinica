@@ -3289,12 +3289,13 @@ class FormRegistro(_Janela):
                 ga.inicializar(self.ui.db)
                 self._ga_menu_inicializado = True
             menu = ga.listar_preparacoes_dia(self.ui.db, self.data_iso)
+            catalogo_fichas = {int(f["id_ficha"]): f for f in ga.listar_fichas(self.ui.db)}
             fichas = []
             for preparacao in menu:
                 id_ficha = preparacao.get("id_ficha")
                 if not id_ficha:
                     continue
-                ficha = ga.obter_ficha(self.ui.db, id_ficha)
+                ficha = catalogo_fichas.get(int(id_ficha))
                 if ficha and ficha.get("publico", "paciente_sem_sal") == "paciente_sem_sal":
                     # Uma porção individual de cada preparação do cardápio é a oferta por paciente.
                     fichas.append({"id_ficha": int(id_ficha), "porcoes": 1})
@@ -3311,7 +3312,9 @@ class FormRegistro(_Janela):
             texto = (f"Oferta prevista de alimentação oral ({self.data_iso}, fichas sem sal; uma porção por preparação): "
                      f"{valor(e, 'oferta_alimentacao', 'kcal')} ({valor(e, 'percentual_meta', '%')} da meta); "
                      f"proteína {valor(p, 'oferta_alimentacao', 'g')} ({valor(p, 'percentual_meta', '%')} da meta).")
-            if not e["completo"] or not p["completo"]:
+            if any(x.get("vinculos_tbca_incompativeis") for x in resultado.get("fichas", [])):
+                texto += " Há vínculo TBCA/Almoxarifado divergente; o aporte e o saldo não serão estimados."
+            elif not e["completo"] or not p["completo"]:
                 texto += " Há ingredientes sem composição/conversão suficiente na TBCA; o saldo correspondente não será estimado."
             self.lbl_alimentacao_oral.configure(text=texto)
             return e["meta_restante_suplementacao"], p["meta_restante_suplementacao"]
