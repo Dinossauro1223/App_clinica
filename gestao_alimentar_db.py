@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS {TABELA_FICHAS} (
     id_ficha INTEGER PRIMARY KEY AUTOINCREMENT,
     nome TEXT NOT NULL,
     categoria TEXT,
-    publico TEXT NOT NULL DEFAULT 'paciente_sem_sal' CHECK(publico IN ('paciente_sem_sal','funcionario_normal')),
+    publico TEXT NOT NULL DEFAULT 'revisar' CHECK(publico IN ('paciente_sem_sal','funcionario_normal','revisar')),
     porcoes REAL NOT NULL DEFAULT 1 CHECK(porcoes > 0),
     descricao TEXT,
     modo_preparo TEXT,
@@ -203,7 +203,7 @@ def inicializar(db_path):
         if "modo_preparo" not in colunas_fichas:
             conn.execute(f"ALTER TABLE {TABELA_FICHAS} ADD COLUMN modo_preparo TEXT")
         if "publico" not in colunas_fichas:
-            conn.execute(f"ALTER TABLE {TABELA_FICHAS} ADD COLUMN publico TEXT NOT NULL DEFAULT 'paciente_sem_sal'")
+            conn.execute(f"ALTER TABLE {TABELA_FICHAS} ADD COLUMN publico TEXT NOT NULL DEFAULT 'revisar' CHECK(publico IN ('paciente_sem_sal','funcionario_normal','revisar'))")
         colunas_ingredientes = {r[1] for r in conn.execute(f"PRAGMA table_info({TABELA_INGREDIENTES})")}
         if "preco_unitario_manual" not in colunas_ingredientes:
             conn.execute(f"ALTER TABLE {TABELA_INGREDIENTES} ADD COLUMN preco_unitario_manual REAL")
