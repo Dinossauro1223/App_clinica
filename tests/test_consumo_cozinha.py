@@ -254,7 +254,7 @@ class TestConsumoCozinha(unittest.TestCase):
         self.assertEqual(real["porcoes_produzidas"], 80)
         self.assertAlmostEqual(real["custo_total"], 28.8)
         self.assertAlmostEqual(real["custo_por_porcao_real"], 0.36)
-        self.assertEqual(real["ingredientes"], ["Feijão"])
+        self.assertEqual(real["ingredientes"], ["Feijão cozido"])
 
 
     def test_preco_atual_nao_e_exibido_como_custo_real_historico(self):
