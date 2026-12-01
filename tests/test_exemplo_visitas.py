@@ -3,6 +3,11 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import mapa_db as mdb
 from exemplo_visitas.importar_exemplo import importar, ler_exemplo
