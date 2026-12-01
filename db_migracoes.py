@@ -596,6 +596,16 @@ def _almox_tbca_up(conn):
 _ALMOX_TBCA_UP = (_almox_tbca_up,)
 
 
+# --- v14: diferencia TBCA não informado de remoção explícita do vínculo ----------
+def _almox_tbca_intencao_up(conn):
+    colunas = {r[1] for r in conn.execute("PRAGMA table_info(Almox_Itens)")}
+    if "tbca_vinculo_definido" not in colunas:
+        conn.execute("ALTER TABLE Almox_Itens ADD COLUMN tbca_vinculo_definido INTEGER NOT NULL DEFAULT 0")
+
+
+_ALMOX_TBCA_INTENCAO_UP = (_almox_tbca_intencao_up,)
+
+
 MIGRACOES = (
     Migracao(versao=1, nome="baseline_esquema_legado", up=(), down=None, baseline=True),
     Migracao(versao=2, nome="condutas_alta", up=_CONDUTAS_ALTA_UP, down=_CONDUTAS_ALTA_DOWN),
@@ -612,6 +622,7 @@ MIGRACOES = (
     Migracao(versao=11, nome="monitoramento_pressao_e_troca_suplemento", up=_MONITORAMENTO_PRESSAO_UP, down=_MONITORAMENTO_PRESSAO_DOWN),
     Migracao(versao=12, nome="referencias_personalizadas_resultados_exames", up=_RESULTADOS_EXAMES_REFERENCIAS_UP, down=_RESULTADOS_EXAMES_REFERENCIAS_DOWN),
     Migracao(versao=13, nome="almox_itens_vinculo_tbca", up=_ALMOX_TBCA_UP, down=None),
+    Migracao(versao=14, nome="almox_itens_intencao_vinculo_tbca", up=_ALMOX_TBCA_INTENCAO_UP, down=None),
 )
 
 
