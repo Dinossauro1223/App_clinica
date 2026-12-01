@@ -992,7 +992,17 @@ const leito=(l,P)=>`<details class="cartao leito" data-id=${l.id_leito} data-pac
  <div class=filtros><label class=f>Consistência<select class=cons>${selectOpts(['','Livre','Branda','Pastosa','Líq/Past','Líquida'],l.consistencia||'')}</select></label>
  <label class=f>Via de alimentação<select class=via>${selectOpts(['','Oral','Enteral','Zero'],l.via||'')}</select></label></div>
  <div class=f><b>Características da dieta</b><div class=filtros>
- ${[['dm','Diabética'],['has','Hipertensão'],['laxativa','Laxativa'],['constipante','Constipante'],['drc','Renal']].map(([k,t])=>`<label class=tg><input type=checkbox class="car-${k}" ${l[k]?'checked':''} ${k==='laxativa'||k==='constipante'?'data-auto="0" data-manual="'+(l[k]?'1':'0')+'" onchange="marcaCaracteristicaManual(this)"':''}>${t}</label>`).join('')}</div></div>
+ ${[['dm','Diabética'],['has','Hipertensão'],['laxativa','Laxativa'],['constipante','Constipante'],['drc','Renal']].map(([k,t])=>{
+   const visita=l.visita||{};
+   const autoAtivo=k==='constipante'
+     ?!!(visita.fi_diarreica||(visita.fi_estado==='P'&&Number(visita.fi_freq)>3))
+     :k==='laxativa'&&visita.fi_estado==='A'&&Number(visita.fi_dias_ausente)>=4;
+   const marcadoAutomaticamente=!!l[k]&&autoAtivo;
+   const marcadoManualmente=!!l[k]&&!autoAtivo;
+   const atributos=k==='laxativa'||k==='constipante'
+     ?'data-auto="'+(marcadoAutomaticamente?'1':'0')+'" data-manual="'+(marcadoManualmente?'1':'0')+'" onchange="marcaCaracteristicaManual(this)"':'';
+   return `<label class=tg><input type=checkbox class="car-${k}" ${l[k]?'checked':''} ${atributos}>${t}</label>`;
+  }).join('')}</div></div>
  <label class=f>Diagnóstico (opcional)<input type=text class=dg value="${esc(l.diagnostico)}"></label>
  <label class=f>Preferências: gosta (opcional)<input type=text class=ps value="${esc(l.pref_sim)}"></label>
  <label class=f>Preferências: não aceita (opcional)<input type=text class=pn value="${esc(l.pref_nao)}"></label>
