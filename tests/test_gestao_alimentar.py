@@ -197,6 +197,19 @@ class TestGestaoAlimentar(unittest.TestCase):
         ficha = ga.obter_ficha(banco_antigo, 1)
         self.assertEqual(ficha["publico"], "revisar")
 
+
+    def test_ficha_de_paciente_sem_sal_rejeita_sal_adicionado(self):
+        with self.assertRaisesRegex(ValueError, "não pode conter sal adicionado"):
+            ga.salvar_ficha(self.db, "Arroz com sal", "Acompanhamento", 10, [
+                {"nome": "Arroz", "unidade": "g", "qtd_per_capita": 50},
+                {"nome": "Sal, refinado", "unidade": "g", "qtd_per_capita": 0.3},
+            ], publico="paciente_sem_sal")
+        ficha = ga.salvar_ficha(self.db, "Arroz normal", "Acompanhamento", 10, [
+            {"nome": "Arroz", "unidade": "g", "qtd_per_capita": 50},
+            {"nome": "Sal, refinado", "unidade": "g", "qtd_per_capita": 0.3},
+        ], publico="funcionario_normal")
+        self.assertEqual(ga.obter_ficha(self.db, ficha)["publico"], "funcionario_normal")
+
     def test_classificacao_publico_da_ficha_e_persistida(self):
         ficha = ga.salvar_ficha(self.db, "Arroz sem sal", "Acompanhamento", 10, [
             {"nome": "Arroz", "unidade": "g", "qtd_per_capita": 50}
