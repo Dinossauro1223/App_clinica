@@ -9,7 +9,7 @@ import os
 import json
 import sqlite3
 from contextlib import closing
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 
 import nutri_calculos as nc
 
@@ -1156,6 +1156,31 @@ def historico_paciente(db_path, id_paciente=None, nome=None):
             rows = _rows(c.execute(_SEL_REG + "WHERE LOWER(R.nome_paciente)=LOWER(?) "
                                    "ORDER BY R.data DESC, R.id_registro DESC", ((nome or "").strip(),)))
         return _anexar_evolucao(c, _anexar_suplementos(c, rows))
+
+
+def historico_pesos_recentes(db_path, data_referencia, id_paciente=None, nome=None, dias=90):
+    """Retorna somente data/peso recentes para a sugestão de perda ponderal da NRS.
+
+    Evita carregar suplementos e evoluções de todo o histórico a cada recálculo da sidebar.
+    """
+    try:
+        referencia = date.fromisoformat(str(data_referencia)[:10])
+    except (TypeError, ValueError):
+        referencia = date.today()
+    inicio = (referencia - timedelta(days=max(1, int(dias)))).isoformat()
+    fim = referencia.isoformat()
+    filtro = "R.id_paciente=?" if id_paciente else "LOWER(R.nome_paciente)=LOWER(?)"
+    valor = id_paciente if id_paciente else (nome or "").strip()
+    if not valor:
+        return []
+    with closing(conectar(db_path)) as c:
+        rows = c.execute(
+            "SELECT R.data, R.peso_kg FROM Mapa_Registros R "
+            f"WHERE {filtro} AND R.data>=? AND R.data<? "
+            "ORDER BY R.data DESC, R.id_registro DESC",
+            (valor, inicio, fim),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def registros_do_mes(db_path, ano, mes, id_setor=None):

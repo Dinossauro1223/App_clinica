@@ -2058,6 +2058,10 @@ class FormRegistro(_Janela):
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
         self._imagens_escala = []
         self._nrs_auto_respostas = {}
+        # Histórico resumido para a NRS: evita reconstruir histórico clínico completo
+        # (suplementos/evoluções) a cada atualização do formulário.
+        self._historico_pesos_nrs = None
+        self._historico_pesos_nrs_chave = None
         self._data_reav_auto = None
         self._autosave_timer = None
         self._autosave_ativo = False
@@ -2723,28 +2727,39 @@ class FormRegistro(_Janela):
         )
 
     def _adicionar_previa_escala(self, quadro, tipo):
-        """Exibe a escala diretamente no formulário lateral, antes das opções de resposta."""
-        caminho = self._caminho_imagem_escala(tipo)
-        if not caminho or not os.path.isfile(caminho):
-            ctk.CTkLabel(
-                quadro, text="Imagem da escala não encontrada; confira Configurações > Imagens das escalas.",
-                text_color=tema.SUAVE, anchor="w", justify="left",
-            ).pack(anchor="w", padx=12, pady=(2, 6))
-            return
+        """Reserva o espaço e carrega a miniatura depois que o painel já abriu."""
+        placeholder = ctk.CTkLabel(
+            quadro, text="Carregando prévia da escala…", text_color=tema.SUAVE,
+            anchor="center", justify="center", height=28,
+        )
+        placeholder.pack(anchor="center", padx=10, pady=(3, 6))
+        # Distribui a leitura e a decodificação das três imagens em ciclos separados.
+        ordem = {"bristol": 120, "urina": 320, "aceitacao": 520}.get(tipo, 120)
+        self.after(ordem, self._carregar_previa_escala, quadro, tipo, placeholder)
+
+    def _carregar_previa_escala(self, quadro, tipo, placeholder):
+        """Decodifica miniaturas sob demanda, sem bloquear a construção dos campos."""
         try:
+            if not quadro.winfo_exists() or not placeholder.winfo_exists():
+                return
+            caminho = self._caminho_imagem_escala(tipo)
+            if not caminho or not os.path.isfile(caminho):
+                placeholder.configure(
+                    text="Imagem não encontrada; confira Configurações > Imagens das escalas."
+                )
+                return
             from PIL import Image
-            imagem = Image.open(caminho).convert("RGB")
-            imagem.thumbnail((660, 155), Image.Resampling.LANCZOS)
+            with Image.open(caminho) as origem:
+                imagem = origem.convert("RGB")
+                imagem.thumbnail((480, 112), Image.Resampling.LANCZOS)
             foto = ctk.CTkImage(light_image=imagem, dark_image=imagem, size=imagem.size)
             self._imagens_escala.append(foto)
-            ctk.CTkLabel(quadro, text="", image=foto).pack(
-                anchor="center", padx=10, pady=(3, 6)
-            )
-        except Exception as erro:
-            ctk.CTkLabel(
-                quadro, text="Não foi possível exibir a imagem da escala: %s" % erro,
-                text_color=tema.SUAVE, anchor="w", justify="left",
-            ).pack(anchor="w", padx=12, pady=(2, 6))
+            placeholder.configure(text="", image=foto, height=0)
+        except (OSError, ValueError, tk.TclError, RuntimeError) as erro:
+            try:
+                placeholder.configure(text="Prévia indisponível: %s" % erro, image=None)
+            except tk.TclError:
+                pass
 
     def _mostrar_escala(self, tipo):
         """Salva antes de abrir a escala para que fechar o painel não descarte a edição."""
@@ -3031,13 +3046,17 @@ class FormRegistro(_Janela):
         peso_atual = nc.parse_num(self.e_peso.get())
         if peso_atual is not None and peso_atual > 0:
             try:
-                historico = mdb.historico_paciente(
-                    self.ui.db, self._id_paciente or None,
-                    None if self._id_paciente else self.e_nome.get().strip()
-                )
+                nome = self.e_nome.get().strip()
+                chave = (self._id_paciente or None, "" if self._id_paciente else nome.casefold())
+                if self._historico_pesos_nrs_chave != chave:
+                    self._historico_pesos_nrs = mdb.historico_pesos_recentes(
+                        self.ui.db, self.data_iso, self._id_paciente or None,
+                        None if self._id_paciente else nome, dias=90
+                    ) if (self._id_paciente or nome) else []
+                    self._historico_pesos_nrs_chave = chave
                 anteriores = []
                 data_atual = date.fromisoformat(self.data_iso)
-                for registro in historico:
+                for registro in self._historico_pesos_nrs or []:
                     try:
                         data_reg = date.fromisoformat(str(registro.get("data", ""))[:10])
                         peso = nc.parse_num(registro.get("peso_kg"))

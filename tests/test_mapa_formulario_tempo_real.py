@@ -88,8 +88,22 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
     def test_nrs_preenche_imc_e_perda_com_dados_disponiveis(self):
         self.assertIn("def _preencher_nrs_automaticamente", self.form)
         self.assertIn('sugestoes["imc"] = imc < 20.5', self.form)
-        self.assertIn("mdb.historico_paciente", self.form)
+        # A NRS usa somente data/peso dos últimos 90 dias e reutiliza o
+        # resultado durante os recálculos do mesmo paciente.
+        self.assertIn("mdb.historico_pesos_recentes", self.form)
+        self.assertIn("self._historico_pesos_nrs_chave != chave", self.form)
+        self.assertIn("dias=90", self.form)
         self.assertIn('sugestoes["perda"] = peso_atual < peso_anterior - 0.05', self.form)
+
+    def test_consulta_resumida_da_nrs_nao_carrega_historico_clinico_completo(self):
+        banco = (ROOT / "mapa_db.py").read_text(encoding="utf-8")
+        inicio = banco.index("def historico_pesos_recentes")
+        fim = banco.index("\ndef registros_do_mes", inicio)
+        consulta = banco[inicio:fim]
+        self.assertIn("SELECT R.data, R.peso_kg FROM Mapa_Registros R", consulta)
+        self.assertIn("R.data>=? AND R.data<?", consulta)
+        self.assertNotIn("_anexar_suplementos", consulta)
+        self.assertNotIn("_anexar_evolucao", consulta)
 
     def test_reavaliacao_fica_apos_nrs_e_e_calculada_pelo_escore(self):
         self.assertLess(self.form.index('self._secao("Triagem nutricional — NRS-2002")'),
