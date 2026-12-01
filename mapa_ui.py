@@ -2075,6 +2075,7 @@ class FormRegistro(_Janela):
         try:
             self.update_idletasks()
             canvas = self.corpo._parent_canvas
+            self._atualizar_rolagem_formulario()
             caixa = canvas.bbox("all")
             if not caixa:
                 return
@@ -2084,6 +2085,17 @@ class FormRegistro(_Janela):
             destino = max(0.0, min(1.0, (float(quadro.winfo_y()) - topo) / rolavel))
             canvas.yview_moveto(destino)
         except (AttributeError, tk.TclError, TypeError, ValueError, ZeroDivisionError):
+            return
+
+    def _atualizar_rolagem_formulario(self):
+        """Recalcula a região rolável depois que todas as seções do formulário foram montadas."""
+        try:
+            canvas = self.corpo._parent_canvas
+            self.update_idletasks()
+            caixa = canvas.bbox("all")
+            if caixa:
+                canvas.configure(scrollregion=caixa)
+        except (AttributeError, tk.TclError):
             return
 
     def _linha(self, quadro):
@@ -2155,6 +2167,15 @@ class FormRegistro(_Janela):
             scrollbar_button_hover_color=VERDE_HOVER
         )
         self.corpo.pack(fill="both", expand=True, padx=6, pady=(2, 0))
+        # O painel de edição é um frame lateral compartilhado. Em algumas combinações
+        # de largura/altura do PanedWindow, o CTkScrollableFrame pode calcular a
+        # região rolável antes de todas as seções terminarem de ser montadas.
+        # Recalcular explicitamente após o layout garante acesso ao formulário inteiro.
+        agendar = getattr(self.corpo, "after_idle", None)
+        if not callable(agendar):
+            agendar = getattr(self.app, "after_idle", None)
+        if callable(agendar):
+            agendar(self._atualizar_rolagem_formulario)
 
         q = self._secao(f"Identificação  -  Leito {self.leito['codigo']}")
         l = self._linha(q)
