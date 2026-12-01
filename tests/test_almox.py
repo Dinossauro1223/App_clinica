@@ -114,6 +114,8 @@ class TestAlmoxarifado(unittest.TestCase):
         ui = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
         self.assertIn("def _filtrar_itens_movimento", ui)
         self.assertIn("cb_filtro_categoria", ui)
+        self.assertIn("def _selecionar_tbca_item", ui)
+        self.assertIn("Vincular alimento TBCA", ui)
 
     def test_unidades_nao_sao_convertidas_implicitamente(self):
         kg = self.item("4", "Farinha", "kg")
