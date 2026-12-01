@@ -27,7 +27,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
 
     def test_formulario_reconstroi_area_rolavel_sem_atributos_privados_ctk(self):
         self.assertIn("self._canvas_form = tk.Canvas(", self.form)
-        self.assertIn("self._barra_rolagem_form = ctk.CTkScrollbar(", self.form)
+        self.assertIn("self._barra_rolagem_form = ttk.Scrollbar(", self.form)
         self.assertIn("self._janela_corpo_form = self._canvas_form.create_window(", self.form)
         self.assertIn("def _ajustar_largura_canvas_form", self.form)
         self.assertIn("def _rolar_canvas_formulario", self.form)
