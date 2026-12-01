@@ -208,6 +208,19 @@ class MobileTest(unittest.TestCase):
         self.assertIn("visita.dataset[chave]=''", html)
         self.assertIn("atualizaResumoSuplementacao(card);", html)
 
+    def test_mobile_atualiza_caracteristicas_intestinais_sem_apagar_marcacoes_manuais(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("function marcaCaracteristicaAutomatica(card,chave,necessaria)", html)
+        self.assertIn("campo.dataset.auto==='1'&&campo.dataset.manual!=='1'", html)
+        self.assertIn("function marcaCaracteristicaManual(campo)", html)
+        self.assertIn("const marcadoAutomaticamente=!!l[k]&&autoAtivo", html)
+        self.assertIn("class=v-fi-freq", html)
+        self.assertIn("class=v-fi-dias", html)
+        self.assertIn("if(estado!=='P')", html)
+        self.assertIn("if(estado!=='A'&&campoDias)", html)
+        self.assertIn("visita.dataset[chave]=''", html)
+        self.assertIn("atualizaResumoSuplementacao(card);", html)
+
     def test_mobile_restringe_aporte_e_adequacao_ao_administrador_e_remove_metas_editaveis(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn("${ehAdminMobile()?'<div class=\"mini sp-aporte\"></div>':''}", html)
