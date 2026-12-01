@@ -38,8 +38,9 @@ class TestMapaNutricionalEditor(unittest.TestCase):
 
     def test_mapa_ui_desconta_cardapio_sem_sal_antes_de_calcular_suplementos(self):
         self.assertIn("def _metas_para_suplementacao", self.source)
-        self.assertIn('self.seg_cons.get() != "Livre"', self.source)
-        self.assertIn('ficha.get("publico", "paciente_sem_sal") == "paciente_sem_sal"', self.source)
+        self.assertIn('consistencia != "Livre"', self.source)
+        self.assertIn('publico_ficha == "paciente_sem_sal"', self.source)
+        self.assertIn('if pendencias_fichas:', self.source)
         self.assertIn("ga.calcular_adequacao_oral", self.source)
         self.assertIn("meta_kcal=meta_kcal_suplementar", self.source)
         self.assertIn("meta_proteina_g=meta_ptn_suplementar", self.source)
