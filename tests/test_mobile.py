@@ -196,6 +196,19 @@ class MobileTest(unittest.TestCase):
         self.assertIn("Sobras e desperdício por cuba (kg)", html)
         self.assertIn("estoque_cozinha'].includes(S.u.perfil)", html)
 
+    def test_mobile_restringe_aporte_e_adequacao_ao_administrador_e_remove_metas_editaveis(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("${ehAdminMobile()?'<div class=\"mini sp-aporte\"></div>':''}", html)
+        self.assertIn("if(aporte&&ehAdminMobile())", html)
+        self.assertIn("function atualizaResumoSuplementacao(card)", html)
+        self.assertNotIn("class=v-meta-kcal type=number", html)
+        self.assertNotIn("class=v-meta-ptn type=number", html)
+        self.assertIn("meta_proteina_g_kg:meta('metaPtnKg')", html)
+        self.assertIn("function atualizaFuncaoIntestinal(el)", html)
+        self.assertLess(html.index("<h4>Função intestinal</h4>"),
+                        html.index("<h4>Escala de aceitação alimentar</h4>"))
+        self.assertIn("class=v-fi-diarreica", html)
+
     def test_menu_dia_publicado_disponivel_aos_perfis_operacionais_e_bloqueado_ao_almox(self):
         dia = "2026-11-26"
         snapshot = {"esquema": 1, "data": dia, "refeicao": "almoco",
@@ -435,6 +448,35 @@ class MobileTest(unittest.TestCase):
         escalas_salvas = json.loads(salvo["escalas_visita_json"])
         self.assertEqual(escalas_salvas["aceitacao"], "75%")
         self.assertEqual(escalas_salvas["bristol"], "4 — Suave e macia (ideal)")
+        self.assertEqual(salvo["meta_kcal_kg"], 30.0)
+        self.assertEqual(salvo["meta_proteina_g_kg"], 1.4)
+
+    def test_admin_aplica_regras_automaticas_da_funcao_intestinal(self):
+        sid, lid1 = self._criar_leito_visita_teste("Regras intestinais")
+        with closing(sv.conectar(self.db)) as c:
+            lid2 = c.execute("INSERT INTO leitos(id_setor,codigo) VALUES(?,?)", (sid, "V02")).lastrowid
+            lid3 = c.execute("INSERT INTO leitos(id_setor,codigo) VALUES(?,?)", (sid, "V03")).lastrowid
+            c.commit()
+        dia = sv.hoje()
+        linhas = [
+            {"id_leito": lid1, "nome": "Evacuação frequente", "atualizado_em": sv.agora(),
+             "visita": {"fi_estado": "P", "fi_freq": 4}},
+            {"id_leito": lid2, "nome": "Ausência prolongada", "atualizado_em": sv.agora(),
+             "visita": {"fi_estado": "A", "fi_dias_ausente": 4}},
+            {"id_leito": lid3, "nome": "Fezes diarreicas", "atualizado_em": sv.agora(),
+             "visita": {"fi_estado": "P", "fi_freq": 1, "fi_diarreica": True}},
+        ]
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": sid, "data": dia, "completo": True, "linhas": linhas
+        })
+        self.assertEqual(codigo, 200, resposta)
+        mapa = self.chamar(self.adm, "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]["linhas"]
+        por_id = {x["id_leito"]: x for x in mapa}
+        self.assertEqual(por_id[lid1]["constipante"], 1)
+        self.assertEqual(por_id[lid2]["laxativa"], 1)
+        self.assertEqual(por_id[lid3]["constipante"], 1)
+        self.assertTrue(por_id[lid3]["visita"]["fi_diarreica"])
+
 
     def test_copa_nao_consegue_alterar_visita_clinica_de_admin(self):
         sid, lid = self._criar_leito_visita_teste("Visita protegida")
