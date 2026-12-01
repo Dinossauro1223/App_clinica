@@ -895,10 +895,10 @@ function recalcularNrsMobile(el){
 function atualizaMetaKcal(el){
  const card=el.closest('details.leito'),visita=card?.querySelector('.visita-clinica');
  const peso=Number(card?.querySelector('.v-peso')?.value)||0;
- if(visita&&peso>0){
+ if(visita){
   const fatorKcal=Number(visita.dataset.metaKcalKg)||0,fatorPtn=Number(visita.dataset.metaPtnKg)||0;
-  if(fatorKcal>0)visita.dataset.metaKcal=(fatorKcal*peso).toFixed(1);
-  if(fatorPtn>0)visita.dataset.metaPtn=(fatorPtn*peso).toFixed(1);
+  visita.dataset.metaKcal=peso>0&&fatorKcal>0?(fatorKcal*peso).toFixed(1):'';
+  visita.dataset.metaPtn=peso>0&&fatorPtn>0?(fatorPtn*peso).toFixed(1):'';
   const alvo=visita.querySelector('.v-metas-estimadas');
   if(alvo)alvo.textContent='Metas calculadas automaticamente com o peso atual e os fatores da evolução clínica: '+
    (Number(visita.dataset.metaKcal)>0?fmtMl(visita.dataset.metaKcal)+' kcal/dia':'energia não disponível')+' · '+
