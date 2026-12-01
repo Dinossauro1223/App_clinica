@@ -34,6 +34,18 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("self._configurar_rolagem_formulario()", self.form)
         self.assertIn("height=560", self.form)
 
+    def test_imagens_das_tres_escalas_aparecem_no_formulario_lateral(self):
+        bloco = self.form.split('self._secao("Escalas de apoio à visita — mostrar ao paciente")', 1)[1]
+        for tipo, campo in (("bristol", "self.cb_bristol"),
+                            ("urina", "self.cb_urina"),
+                            ("aceitacao", "self.cb_aceitacao")):
+            chamada = f'self._adicionar_previa_escala(q, "{tipo}")'
+            self.assertIn(chamada, bloco)
+            self.assertLess(bloco.index(chamada), bloco.index(campo))
+        self.assertIn("def _caminho_imagem_escala", self.form)
+        self.assertIn("def _adicionar_previa_escala", self.form)
+        self.assertIn("Image.Resampling.LANCZOS", self.form)
+
     def test_formulario_mantem_todas_as_secoes_e_rodape_de_acoes(self):
         secoes = (
             "Identificação  -  Leito",
