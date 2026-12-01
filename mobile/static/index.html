@@ -897,8 +897,12 @@ function atualizaMetaKcal(el){
  const peso=Number(card?.querySelector('.v-peso')?.value)||0;
  if(visita){
   const fatorKcal=Number(visita.dataset.metaKcalKg)||0,fatorPtn=Number(visita.dataset.metaPtnKg)||0;
-  visita.dataset.metaKcal=peso>0&&fatorKcal>0?(fatorKcal*peso).toFixed(1):'';
-  visita.dataset.metaPtn=peso>0&&fatorPtn>0?(fatorPtn*peso).toFixed(1):'';
+  if(peso<=0){
+   visita.dataset.metaKcal='';visita.dataset.metaPtn='';
+  }else{
+   if(fatorKcal>0)visita.dataset.metaKcal=(fatorKcal*peso).toFixed(1);
+   if(fatorPtn>0)visita.dataset.metaPtn=(fatorPtn*peso).toFixed(1);
+  }
   const alvo=visita.querySelector('.v-metas-estimadas');
   if(alvo)alvo.textContent='Metas calculadas automaticamente com o peso atual e os fatores da evolução clínica: '+
    (Number(visita.dataset.metaKcal)>0?fmtMl(visita.dataset.metaKcal)+' kcal/dia':'energia não disponível')+' · '+
@@ -1134,6 +1138,7 @@ async function vMapa(){
   j.linhas.map(l=>leito(l,j.pendentes)).join('')+(j.linhas.length?barra('salvaMapa',st?'Salvar rascunho':'Salvar mapa de '+br(j.data)):'<div class=cartao>Este setor ainda não tem leitos.</div>');
   document.querySelectorAll('#vista details.leito .v-peso-origem').forEach(el=>atualizaOrigemAntropometria(el));
   document.querySelectorAll('#vista details.leito .v-fi-estado').forEach(el=>atualizaFuncaoIntestinal(el));
+  document.querySelectorAll('#vista details.leito .v-peso').forEach(el=>atualizaMetaKcal(el));
   document.querySelectorAll('#vista [data-sup] .sp-id').forEach(el=>atualizaSup(el));
 }
 const salvaMapa=tenta(async()=>{
