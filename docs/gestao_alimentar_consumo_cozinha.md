@@ -49,7 +49,7 @@ A ficha técnica oficial continua sendo mantida no editor existente (`GA_Fichas`
 ## Fichas técnicas, TBCA e público
 
 - A planilha TBCA é importada para a tabela local `GA_TBCA_Alimentos`; depois da importação, as consultas usam a base interna do NutriLab, sem precisar abrir a planilha a cada preparação.
-- Cada ingrediente selecionado da TBCA pode ser associado a um produto do Almoxarifado pelo ID TBCA. Se houver uma única correspondência, o editor pode preenchê-la automaticamente; se houver mais de uma apresentação, a escolha não é automática.
+- O item do Almoxarifado desktop guarda seu código TBCA no cadastro. Ao usar **Sincronizar catálogo mobile**, o código é publicado no catálogo mobile e no espelho local da Gestão Alimentar; os saldos e movimentos continuam em livros separados. Cada ingrediente da ficha é então associado ao produto pelo ID TBCA. Se houver uma única correspondência, o editor preenche o vínculo automaticamente; se houver mais de uma apresentação, a escolha é manual.
 - Ao salvar, o sistema rejeita a associação de um ingrediente TBCA a um produto com código TBCA diferente. A ficha também mostra custo total e custo por porção a partir dos preços e conteúdos de embalagem cadastrados no estoque.
 - As fichas são classificadas por público: **paciente — sem sal** ou **funcionário/acompanhante — normal**. A lista usa cores, sem criar uma coluna extra. Fichas antigas sem classificação precisam ser revisadas antes de serem usadas.
 - O botão **Gerar exemplos de almoço** cria modelos de arroz branco, feijão carioca, frango ensopado, abóbora refogada e salada, cada um com versão sem sal e versão normal. O botão só cria fichas quando encontra todos os alimentos na TBCA e um produto único correspondente no Almoxarifado.
@@ -63,7 +63,7 @@ Se faltar ficha técnica, classificação, composição TBCA ou houver divergên
 
 ## Custo por porção produzida
 
-O relatório de consumo observado separa preços históricos gravados no movimento de preços atuais usados apenas como estimativa. O custo por porção é considerado histórico somente quando todas as alocações têm preço histórico e existe registro de porções efetivamente produzidas. Se algum preço vier do cadastro atual, o valor por porção aparece como estimativa; se faltar preço ou produção, fica indisponível.
+O relatório de consumo observado usa as retiradas registradas no estoque mobile e alocadas às preparações. Ele separa preços históricos gravados nesses movimentos de preços atuais usados apenas como estimativa. A sincronização de catálogo não replica saldos nem movimentos entre o Almoxarifado desktop e o estoque mobile. O custo por porção é considerado histórico somente quando todas as alocações têm preço histórico e existe registro de porções efetivamente produzidas. Se algum preço vier do cadastro atual, o valor por porção aparece como estimativa; se faltar preço ou produção, fica indisponível.
 
 A destinação de retiradas e o registro de produção melhoram a apuração, mas ainda não provam consumo físico integral: ingredientes podem permanecer no estoque da cozinha, retornar ao almoxarifado ou virar perda. Para afirmar consumo efetivo, continua necessária a conciliação de estoque físico inicial/final e das perdas/devoluções.
 
