@@ -199,6 +199,7 @@ class GestaoAlimentarUI:
         _btn(barra, "＋ Nova ficha", self.nova_ficha, 125).pack(side="left")
         _btn(barra, "Editar selecionada", self.editar_ficha, 150, cor=CINZA, hover=tema.SUAVE).pack(side="left", padx=6)
         _btn(barra, "Inativar", self.inativar_ficha, 95, cor=LARANJA, hover=tema.LARANJA).pack(side="left")
+        _btn(barra, "Gerar exemplos de almoço", self.criar_modelos_almoco, 185, cor=tema.AZUL).pack(side="left", padx=6)
         ctk.CTkLabel(barra, text="Selecione uma ficha para ver cálculo, custo e estoque.",
                      font=ctk.CTkFont(size=11), text_color=tema.SUAVE).pack(side="left", padx=12)
 
@@ -216,6 +217,8 @@ class GestaoAlimentarUI:
         frame, self.fichas_tree = _tree(esquerda, [("nome", "Preparação", 220, "w"),
                                                   ("porcoes", "Porções", 65, "center")], altura=18)
         frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        self.fichas_tree.tag_configure("paciente_sem_sal", background="#e8f3eb", foreground="#174b2b")
+        self.fichas_tree.tag_configure("funcionario_normal", background="#e8eef8", foreground="#203f70")
         self.fichas_tree.tag_configure("paciente_sem_sal", background="#e8f3eb", foreground="#174b2b")
         self.fichas_tree.tag_configure("funcionario_normal", background="#e8eef8", foreground="#203f70")
         self.fichas_tree.bind("<<TreeviewSelect>>", self._selecionar_ficha)
@@ -302,6 +305,24 @@ class GestaoAlimentarUI:
             for iid in self.ingredientes_tree.get_children():
                 self.ingredientes_tree.delete(iid)
             self.lbl_nutrientes.configure(text="")
+
+    def criar_modelos_almoco(self):
+        """Gera versões demonstrativas sem sal/normal apenas com vínculos TBCA e estoque completos."""
+        try:
+            resultado = ga.criar_fichas_modelo_almoco(self.db)
+        except Exception as exc:
+            messagebox.showerror("Exemplos de almoço", str(exc), parent=self.app)
+            return
+        self.carregar_fichas()
+        if resultado["criados"]:
+            texto = f"{resultado['criados']} ficha(s) demonstrativa(s) criada(s). Revise quantidades, FC, rendimento e modo de preparo antes de utilizar."
+        else:
+            texto = "Nenhuma ficha foi criada: é necessário importar a TBCA e vincular cada ingrediente ao item correspondente do Almoxarifado."
+        if resultado["pendencias_vinculo"]:
+            texto += "\nPendências: " + ", ".join(resultado["pendencias_vinculo"])
+        if resultado["ignoradas_existentes"]:
+            texto += f"\n{len(resultado['ignoradas_existentes'])} ficha(s) já existiam e foram preservadas."
+        messagebox.showinfo("Exemplos de almoço", texto, parent=self.app)
 
     def _selecionar_ficha(self, _event=None):
         selecionados = self.fichas_tree.selection()
