@@ -241,11 +241,12 @@ def sincronizar_catalogo_almox_desktop(db, mobile_db):
                             continue
                     valores = (nome, unidade, item.get("valor_unitario"), item.get("embalagem_qtd"),
                                item.get("embalagem_un"), int(bool(item.get("ativo", 1))),
-                               item.get("categoria") or "Gêneros alimentícios", item.get("validade"))
+                               item.get("categoria") or "Gêneros alimentícios", item.get("validade"),
+                               str(item.get("tbca_id") or "").strip() or None)
                     if mobile_id is None:
                         try:
                             cur = mobile.execute(
-                                "INSERT INTO itens(nome,unidade,preco_unitario,embalagem_qtd,embalagem_un,ativo,categoria,validade) VALUES(?,?,?,?,?,?,?,?)",
+                                "INSERT INTO itens(nome,unidade,preco_unitario,embalagem_qtd,embalagem_un,ativo,categoria,validade,tbca_id) VALUES(?,?,?,?,?,?,?,?,?)",
                                 valores)
                         except sqlite3.IntegrityError:
                             erros.append({"id_item": item["id_item"], "erro": "Conflito de nome no catálogo mobile; nenhum item foi duplicado."})
@@ -254,7 +255,7 @@ def sincronizar_catalogo_almox_desktop(db, mobile_db):
                         criados += 1
                     else:
                         mobile.execute(
-                            "UPDATE itens SET nome=?,unidade=?,preco_unitario=?,embalagem_qtd=?,embalagem_un=?,ativo=?,categoria=?,validade=? WHERE id=?",
+                            "UPDATE itens SET nome=?,unidade=?,preco_unitario=?,embalagem_qtd=?,embalagem_un=?,ativo=?,categoria=?,validade=?,tbca_id=? WHERE id=?",
                             (*valores, mobile_id))
                         atualizados += 1
                     sincronizados.append((int(item["id_item"]), mobile_id))
