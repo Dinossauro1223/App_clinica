@@ -3276,22 +3276,31 @@ class FormRegistro(_Janela):
         """Para dieta oral livre, desconta primeiro a alimentação prevista nas fichas sem sal."""
         meta_kcal = nc.parse_num(self.e_meta_kcal.get())
         meta_ptn = nc.parse_num(self.e_meta_ptn.get())
-        if self.seg_via.get() != "Oral" or self.seg_cons.get() != "Livre":
+        via, consistencia = self.seg_via.get(), self.seg_cons.get()
+        chave_cache = (self.data_iso, meta_kcal, meta_ptn, via, consistencia)
+        cache = getattr(self, "_cache_metas_suplementacao", None)
+        if cache and cache[0] == chave_cache:
+            return cache[1], cache[2]
+
+        def concluir(kcal, proteina):
+            self._cache_metas_suplementacao = (chave_cache, kcal, proteina)
+            return kcal, proteina
+
+        if via != "Oral" or consistencia != "Livre":
             self.lbl_alimentacao_oral.configure(
                 text="Alimentação oral por fichas: cálculo automático aplicado somente à via oral com consistência livre.")
-            return meta_kcal, meta_ptn
+            return concluir(meta_kcal, meta_ptn)
         if meta_kcal is None or meta_ptn is None or meta_kcal <= 0 or meta_ptn <= 0:
             self.lbl_alimentacao_oral.configure(
                 text="Alimentação oral: informe metas energética e proteica válidas para calcular a adequação.")
-            return None, None
+            return concluir(None, None)
         try:
             if not getattr(self, "_ga_menu_inicializado", False):
                 ga.inicializar(self.ui.db)
                 self._ga_menu_inicializado = True
             menu = ga.listar_preparacoes_dia(self.ui.db, self.data_iso)
             catalogo_fichas = {int(f["id_ficha"]): f for f in ga.listar_fichas(self.ui.db)}
-            fichas = []
-            pendencias_fichas = []
+            fichas, pendencias_fichas = [], []
             for preparacao in menu:
                 id_ficha = preparacao.get("id_ficha")
                 if not id_ficha:
@@ -3311,17 +3320,19 @@ class FormRegistro(_Janela):
             if pendencias_fichas:
                 self.lbl_alimentacao_oral.configure(
                     text=f"Alimentação oral ({self.data_iso}): cálculo pendente. Corrija: " + "; ".join(pendencias_fichas[:5]))
-                return None, None
+                return concluir(None, None)
             if not fichas:
                 self.lbl_alimentacao_oral.configure(
                     text=f"Alimentação oral ({self.data_iso}): não há fichas técnicas de pacientes (sem sal) vinculadas ao cardápio. "
                          "A adequação da alimentação e o saldo para suplementação ficam pendentes.")
-                return None, None
+                return concluir(None, None)
             resultado = ga.calcular_adequacao_oral(self.ui.db, fichas, meta_kcal, meta_ptn)
             e, p = resultado["energia"], resultado["proteina"]
+
             def valor(chave, campo, unidade):
                 v = chave.get(campo)
                 return "não calculável" if v is None else f"{v:.1f} {unidade}"
+
             texto = (f"Oferta prevista de alimentação oral ({self.data_iso}, fichas sem sal; uma porção por preparação): "
                      f"{valor(e, 'oferta_alimentacao', 'kcal')} ({valor(e, 'percentual_meta', '%')} da meta); "
                      f"proteína {valor(p, 'oferta_alimentacao', 'g')} ({valor(p, 'percentual_meta', '%')} da meta).")
@@ -3330,10 +3341,10 @@ class FormRegistro(_Janela):
             elif not e["completo"] or not p["completo"]:
                 texto += " Há ingredientes sem composição/conversão suficiente na TBCA; o saldo correspondente não será estimado."
             self.lbl_alimentacao_oral.configure(text=texto)
-            return e["meta_restante_suplementacao"], p["meta_restante_suplementacao"]
+            return concluir(e["meta_restante_suplementacao"], p["meta_restante_suplementacao"])
         except Exception as exc:
             self.lbl_alimentacao_oral.configure(text=f"Alimentação oral: não foi possível calcular as fichas do cardápio ({exc}).")
-            return None, None
+            return concluir(None, None)
 
     def _atualizar_sup(self):
         self.tree_sup.delete(*self.tree_sup.get_children())
