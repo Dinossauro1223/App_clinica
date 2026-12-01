@@ -35,6 +35,15 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertIn("if qtd is None or qtd <= 0:", self.source)
         self.assertIn('if unidade not in ("ml", "g"):', self.source)
 
+
+    def test_mapa_ui_desconta_cardapio_sem_sal_antes_de_calcular_suplementos(self):
+        self.assertIn("def _metas_para_suplementacao", self.source)
+        self.assertIn('self.seg_cons.get() != "Livre"', self.source)
+        self.assertIn('ficha.get("publico", "paciente_sem_sal") == "paciente_sem_sal"', self.source)
+        self.assertIn("ga.calcular_adequacao_oral", self.source)
+        self.assertIn("meta_kcal=meta_kcal_suplementar", self.source)
+        self.assertIn("meta_proteina_g=meta_ptn_suplementar", self.source)
+
     def test_individual_supplement_contribution_is_calculated_against_both_goals(self):
         result = sc.calcular_oferta(
             [{"nome": "Fórmula", "qtd_dia": 200, "unidade": "ml",
