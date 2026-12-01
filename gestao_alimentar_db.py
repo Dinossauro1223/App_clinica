@@ -846,11 +846,12 @@ def criar_fichas_modelo_almoco(db_path):
                 break
         por_alias[chave] = escolhido
     produtos = listar_produtos_almox(db_path)
-    produto_por_tbca = {}
-    for alimento in alimentos:
-        vinculados = [p for p in produtos if str(p.get("tbca_id") or "") == str(alimento.get("id_tbca"))]
-        if len(vinculados) == 1:
-            produto_por_tbca[str(alimento["id_tbca"])] = vinculados[0]
+    produtos_por_tbca = {}
+    for produto in produtos:
+        codigo = str(produto.get("tbca_id") or "").strip()
+        if codigo:
+            produtos_por_tbca.setdefault(codigo, []).append(produto)
+    produto_por_tbca = {codigo: itens[0] for codigo, itens in produtos_por_tbca.items() if len(itens) == 1}
 
     receitas = [
         ("Arroz branco", "Acompanhamento",
