@@ -44,6 +44,7 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertIn("ga.calcular_adequacao_oral", self.source)
         self.assertIn("meta_kcal=meta_kcal_suplementar", self.source)
         self.assertIn("meta_proteina_g=meta_ptn_suplementar", self.source)
+        self.assertIn("Total alimentação + suplementação", self.source)
 
     def test_individual_supplement_contribution_is_calculated_against_both_goals(self):
         result = sc.calcular_oferta(
