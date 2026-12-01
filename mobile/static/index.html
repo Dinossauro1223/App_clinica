@@ -743,15 +743,16 @@ function adicionaSup(el){const c=el.closest('details'),box=c.querySelector('.lis
 function ehAdminMobile(){return !!(S.u&&S.u.perfil==='admin');}
 function jsonMobile(valor){try{return typeof valor==='string'?JSON.parse(valor||'{}'):(valor||{});}catch(_e){return {};}}
 function opcoesRadio(nome,opcoes,atual){
- return `<div class="filtros">${opcoes.map(([valor,rotulo])=>`<label class=tg><input type=radio class="v-${nome}" name="v-${nome}-${Math.random().toString(36).slice(2,7)}" value="${esc(valor)}" ${String(atual??'')===String(valor)?'checked':''} onchange="recalcularNrsMobile(this)">${esc(rotulo)}</label>`).join('')}</div>`;
+ const grupo='v-'+nome+'-'+Math.random().toString(36).slice(2,7);
+ return `<div class="filtros">${opcoes.map(([valor,rotulo])=>`<label class=tg><input type=radio class="v-${nome}" name="${grupo}" value="${esc(valor)}" ${String(atual??'')===String(valor)?'checked':''} onchange="recalcularNrsMobile(this)">${esc(rotulo)}</label>`).join('')}</div>`;
 }
 function visitaHtml(l){
  if(!ehAdminMobile())return '';
  const d=l.visita||{},escala=jsonMobile(d.escalas_visita_json),nrs=jsonMobile(d.nrs2002_json);
  const respostas=nrs.respostas||{};
  const pergunta=(codigo,texto)=>`<div class=f><b>${texto}</b><select class="nrs-${codigo}" onchange="recalcularNrsMobile(this)"><option value="—">— selecione —</option><option value="Não" ${respostas[codigo]===false?'selected':''}>Não</option><option value="Sim" ${respostas[codigo]===true?'selected':''}>Sim</option></select></div>`;
- const estado=[0,1,2,3].map(i=>`<option value="${i}" ${Number(nrs.estado)===i?'selected':''}>${i} — ${['Normal','Leve','Moderado','Grave'][i]}</option>`).join('');
- const gravidade=[0,1,2,3].map(i=>`<option value="${i}" ${Number(nrs.gravidade)===i?'selected':''}>${i} — ${['Normal','Leve','Moderada','Grave'][i]}</option>`).join('');
+ const estado=[0,1,2,3].map(i=>`<option value="${i}" ${nrs.estado!==null&&nrs.estado!==undefined&&Number(nrs.estado)===i?'selected':''}>${i} — ${['Normal','Leve','Moderado','Grave'][i]}</option>`).join('');
+ const gravidade=[0,1,2,3].map(i=>`<option value="${i}" ${nrs.gravidade!==null&&nrs.gravidade!==undefined&&Number(nrs.gravidade)===i?'selected':''}>${i} — ${['Normal','Leve','Moderada','Grave'][i]}</option>`).join('');
  const bristol=['1 — Muito dura','2 — Dura e encostada','3 — Como salsicha','4 — Suave e macia (ideal)','5 — Pequenas bolas com bordas','6 — Paposa','7 — Totalmente líquida'];
  const urina=['1 — Muito clara','2 — Clara','3 — Amarelo claro','4 — Amarelo','5 — Amarelo escuro','6 — Âmbar','7 — Âmbar escuro','8 — Marrom'];
  const origem=(valor)=>`<option value="E" ${valor==='E'?'selected':''}>Estimada</option><option value="R" ${valor==='R'?'selected':''}>Aferida/real</option>`;
@@ -894,7 +895,9 @@ const coleta=()=>[...document.querySelectorAll('details.leito[data-id]')].map(e=
   const id=Number(c.querySelector('.sp-id').value),item=S.suplementos.find(x=>x.id_suplemento===id);
   const refeicoes=[...c.querySelectorAll('.sp-ref:checked')].map(x=>x.value);
   if(!id)return null;
-  return {id_suplemento:id,nome:item?.nome||'',modulo:item?.modulo||'',ml_oferta:c.querySelector('.sp-ml').value,
+  return {id_suplemento:id,nome:item?.nome||'',modulo:item?.modulo||'',ml_oferta:calcularVolumeSup(c),
+   volume_inicial_ml:c.querySelector('.sp-ml').value,meta_ml_oferta:c.querySelector('.sp-meta').value,
+   incremento_diario_ml:c.querySelector('.sp-incremento').value,data_inicio_evolucao:c.querySelector('.sp-inicio').value||S.data,
    agua_ml:c.querySelector('.sp-agua').value,refeicoes,batido_fruta:c.querySelector('.sp-fruta').checked};
  }).filter(Boolean);
  return {id_leito:+e.dataset.id,id_paciente:e.dataset.pacienteId?Number(e.dataset.pacienteId):null,
@@ -978,6 +981,10 @@ async function salvarProducaoMobile(ev,id,ref){
 }
 async function vMapa(){
   if(!S.setor){$('#vista').innerHTML=filtros('setor')+semSetor;return}
+  if(ehAdminMobile()){
+    try{window._estoqueSuplementos=(await api('/api/suplementos/estoque?data='+encodeURIComponent(S.data))).suplementos||[];}
+    catch(_e){window._estoqueSuplementos=[];}
+  }else window._estoqueSuplementos=[];
   const j=await api(`/api/mapa?setor=${S.setor}&data=${S.data}`),st=ehStaff(),n=j.linhas.filter(l=>l.rascunho).length;
   $('#vista').innerHTML=filtros('setor')+'<button class="btn sec peq" onclick="vMapa()">Atualizar mapa agora</button>'+`<datalist id=dietas>${['Geral','Branda','Pastosa','Líquida','Hipossódica','Hipoglicídica','Zero','Enteral','Jejum'].map(d=>`<option>${d}</option>`).join('')}</datalist>`+
   (st?`<div class="cartao ${n?'alerta':''}"><b>${n?n+' leito(s) com mudanças ainda não publicadas para a copa':'Nenhuma mudança pendente de publicação'}</b>
@@ -985,6 +992,7 @@ async function vMapa(){
     <input type=text id=pt placeholder="Recado opcional junto com o aviso"><button class=btn style="width:100%;margin-top:8px" onclick="publica()">Salvar e publicar para a copa</button></div>`
    :'<p class=mini>Começa com o último mapa salvo; mexa só no que mudou. Dieta, diagnóstico e preferências são opcionais e a nutrição atualiza para você.</p>')+
   j.linhas.map(l=>leito(l,j.pendentes)).join('')+(j.linhas.length?barra('salvaMapa',st?'Salvar rascunho':'Salvar mapa de '+br(j.data)):'<div class=cartao>Este setor ainda não tem leitos.</div>');
+  document.querySelectorAll('#vista [data-sup] .sp-id').forEach(el=>atualizaSup(el));
 }
 const salvaMapa=tenta(async()=>{
   const linhas=coleta();
