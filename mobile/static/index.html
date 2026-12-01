@@ -750,6 +750,9 @@ function visitaHtml(l){
  if(!ehAdminMobile())return '';
  const d=l.visita||{},escala=jsonMobile(d.escalas_visita_json),nrs=jsonMobile(d.nrs2002_json);
  const respostas=nrs.respostas||{};
+ const razaoMeta=(Number(d.meta_kcal)||0)/(Number(d.peso_kg)||1);
+ const fatorMeta=[25,30,35].reduce((best,x)=>Math.abs(x-razaoMeta)<Math.abs(best-razaoMeta)?x:best,25);
+ const fatorSelecionado=[25,30,35].includes(fatorMeta)&&Math.abs(fatorMeta-razaoMeta)<=0.6?fatorMeta:null;
  const pergunta=(codigo,texto)=>`<div class=f><b>${texto}</b><select class="nrs-${codigo}" onchange="recalcularNrsMobile(this)"><option value="—">— selecione —</option><option value="Não" ${respostas[codigo]===false?'selected':''}>Não</option><option value="Sim" ${respostas[codigo]===true?'selected':''}>Sim</option></select></div>`;
  const estado=[0,1,2,3].map(i=>`<option value="${i}" ${nrs.estado!==null&&nrs.estado!==undefined&&Number(nrs.estado)===i?'selected':''}>${i} — ${['Normal','Leve','Moderado','Grave'][i]}</option>`).join('');
  const gravidade=[0,1,2,3].map(i=>`<option value="${i}" ${nrs.gravidade!==null&&nrs.gravidade!==undefined&&Number(nrs.gravidade)===i?'selected':''}>${i} — ${['Normal','Leve','Moderada','Grave'][i]}</option>`).join('');
@@ -776,10 +779,10 @@ function visitaHtml(l){
  <label class=f>PP — panturrilha (cm)<input class=v-pp type=number min=0 step=0.1 value="${v(d.pp_cm)}"></label>
  <label class=f>PB — braço (cm)<input class=v-pb type=number min=0 step=0.1 value="${v(d.pb_cm)}"></label></div>
  <div class=filtros><label class=f>Altura (cm)<input class=v-altura type=number min=0 step=0.1 value="${v(d.altura_cm)}"></label>
- <label class=f>Origem da altura<select class=v-altura-origem><option value="">—</option>${origem(d.altura_origem)}</select></label>
+ <label class=f>Origem da altura<select class=v-altura-origem onchange="atualizaOrigemAntropometria(this)"><option value="">—</option>${origem(d.altura_origem)}</select></label>
  <label class=f>Peso (kg)<input class=v-peso type=number min=0 step=0.1 value="${v(d.peso_kg)}" oninput="atualizaMetaKcal(this)"></label>
- <label class=f>Origem do peso<select class=v-peso-origem><option value="">—</option>${origem(d.peso_origem)}</select></label></div>
- <div class=filtros><label class=f>Meta energética<select class=v-meta-kcal-kg onchange="atualizaMetaKcal(this)"><option value="">— kcal/kg/dia —</option><option value="25">25 kcal/kg/dia</option><option value="30">30 kcal/kg/dia</option><option value="35">35 kcal/kg/dia</option></select></label>
+ <label class=f>Origem do peso<select class=v-peso-origem onchange="atualizaOrigemAntropometria(this)"><option value="">—</option>${origem(d.peso_origem)}</select></label></div>
+ <div class=filtros><label class=f>Meta energética<select class=v-meta-kcal-kg onchange="atualizaMetaKcal(this)"><option value="">— kcal/kg/dia —</option><option value="25" ${fatorSelecionado===25?'selected':''}>25 kcal/kg/dia</option><option value="30" ${fatorSelecionado===30?'selected':''}>30 kcal/kg/dia</option><option value="35" ${fatorSelecionado===35?'selected':''}>35 kcal/kg/dia</option></select></label>
  <label class=f>Meta energética total (kcal/dia)<input class=v-meta-kcal type=number min=0 step=0.1 value="${v(d.meta_kcal)}" oninput="atualizaAporteSuplementos(this)"></label>
  <label class=f>Meta proteica (g/dia)<input class=v-meta-ptn type=number min=0 step=0.1 value="${v(d.meta_proteina_g)}" oninput="atualizaAporteSuplementos(this)"></label></div>
  <div class=filtros><label class=f>Data de reavaliação<input class=v-data-reavaliacao type=date value="${esc(d.data_reavaliacao||'')}"></label>
@@ -803,6 +806,17 @@ function visitaHtml(l){
  <div class=oms-curva></div>
  <div class=mini v-sup-totais>Os aportes dos suplementos serão calculados conforme o volume e as metas informadas.</div>
  </section>`;
+}
+function atualizaOrigemAntropometria(el){
+ const card=el.closest('details.leito');if(!card)return;
+ const peso=card.querySelector('.v-peso-origem'),altura=card.querySelector('.v-altura-origem');
+ if(peso?.value==='R'&&altura&&altura.value!=='R')altura.value='R';
+ const ambasAferidas=peso?.value==='R'&&altura?.value==='R';
+ for(const seletor of ['.v-aj','.v-pp','.v-pb']){
+  const campo=card.querySelector(seletor);
+  const rotulo=campo?.closest('label.f');
+  if(rotulo)rotulo.style.display=ambasAferidas?'none':'';
+ }
 }
 function recalcularNrsMobile(el){
  const card=el.closest('details.leito');if(!card)return;
@@ -873,7 +887,7 @@ async function abrirCurvasOms(btn){
 }
 const leito=(l,P)=>`<details class="cartao leito" data-id=${l.id_leito} data-paciente-id="${l.id_paciente??''}" data-ocupacao-id="${esc(l.id_ocupacao||'')}"><summary><b class=cod>${esc(l.codigo)}</b>${l.nome?esc(l.nome)+(idade(l)?', '+idade(l):''):'<i class=mini>livre</i>'} <span class=mini>${esc(l.dieta)}</span><br>${chips(l,l.id_leito,P)}<br><span class=mini>${l.atualizado_em?'Atualizado por '+esc(l.por_nome||'usuário')+' · '+esc(l.por_perfil||'')+' · '+esc(l.atualizado_em.replace('T',' ').slice(0,16)):'Sem atualização registrada'}</span></summary>
  <label class=f>Paciente (nome)<input type=text class=nm value="${esc(l.nome)}"></label>
- <div class=filtros><label class=f>Idade (anos)<input type=number inputmode=numeric min=0 max=130 class=ia value="${v(l.idade_anos)}"></label><label class=f>Meses<input type=number inputmode=numeric min=0 max=11 class=im value="${v(l.idade_meses)}"></label></div>
+ <div class=filtros><label class=f>Idade (anos)<input type=number inputmode=numeric min=0 max=130 class=ia value="${v(l.idade_anos)}" ${ehAdminMobile()?'oninput="recalcularNrsMobile(this)"':''}></label><label class=f>Meses<input type=number inputmode=numeric min=0 max=11 class=im value="${v(l.idade_meses)}" ${ehAdminMobile()?'oninput="recalcularNrsMobile(this)"':''}></label></div>
  <label class=f>Cor<select class=cor>${[['','— selecione —'],['B','Branco'],['N','Negro']].map(([val,label])=>`<option value="${val}" ${String(l.cor||'')===val?'selected':''}>${label}</option>`).join('')}</select></label>
  <label class=f>Tipo de dieta (opcional)<input type=text class=di list=dietas value="${esc(l.dieta)}"></label>
  <div class=filtros><label class=f>Consistência<select class=cons>${selectOpts(['','Livre','Branda','Pastosa','Líq/Past','Líquida'],l.consistencia||'')}</select></label>
@@ -992,6 +1006,7 @@ async function vMapa(){
     <input type=text id=pt placeholder="Recado opcional junto com o aviso"><button class=btn style="width:100%;margin-top:8px" onclick="publica()">Salvar e publicar para a copa</button></div>`
    :'<p class=mini>Começa com o último mapa salvo; mexa só no que mudou. Dieta, diagnóstico e preferências são opcionais e a nutrição atualiza para você.</p>')+
   j.linhas.map(l=>leito(l,j.pendentes)).join('')+(j.linhas.length?barra('salvaMapa',st?'Salvar rascunho':'Salvar mapa de '+br(j.data)):'<div class=cartao>Este setor ainda não tem leitos.</div>');
+  document.querySelectorAll('#vista details.leito .v-peso-origem').forEach(el=>atualizaOrigemAntropometria(el));
   document.querySelectorAll('#vista [data-sup] .sp-id').forEach(el=>atualizaSup(el));
 }
 const salvaMapa=tenta(async()=>{
