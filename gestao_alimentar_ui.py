@@ -220,7 +220,7 @@ class GestaoAlimentarUI:
         frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         self.fichas_tree.tag_configure("paciente_sem_sal",
                                        background=tema.cor_atual(tema.VERDE_CLARO),
-                                       foreground=tema.cor_atual(tema.VERDE_ESC))
+                                       foreground=tema.cor_atual(tema.TEXTO))
         self.fichas_tree.tag_configure("funcionario_normal",
                                        background=tema.cor_atual(tema.AZUL),
                                        foreground=tema.cor_atual(tema.BRANCO))
