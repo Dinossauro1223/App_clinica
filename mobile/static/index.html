@@ -716,20 +716,41 @@ function calcularVolumeSup(c){
   const dias=Number.isFinite(inicioMs)&&Number.isFinite(hojeMs)?Math.max(0,Math.floor((hojeMs-inicioMs)/86400000)):0;
   return Math.max(0,Math.min(meta,inicial+dias*incremento));
 }
+function consumoProjetadoSup(id,stock){
+  let base=0,atual=0,removido=0;
+  document.querySelectorAll('#vista [data-sup]').forEach(c=>{
+    const originalId=Number(c.dataset.originalId||0);
+    if(originalId===id)base+=Number(c.dataset.originalDaily||0);
+    const selecionado=Number(c.querySelector('.sp-id')?.value||0);
+    if(selecionado===id)atual+=calcularVolumeSup(c)*c.querySelectorAll('.sp-ref:checked').length;
+  });
+  for(const item of (window._suplementosRemovidos||[]))if(Number(item.id)===id)removido+=Number(item.qtd)||0;
+  return Math.max(0,Number(stock.consumo_ml_dia||0)-base-removido+atual);
+}
+function atualizarEstoqueSupCard(c){
+  const id=Number(c.querySelector('.sp-id')?.value||0),alvo=c.querySelector('.sp-estoque');
+  if(!alvo)return;
+  const stock=(window._estoqueSuplementos||[]).find(x=>Number(x.id_suplemento)===id);
+  if(stock&&stock.estoque_total_ml!=null){
+    const consumo=consumoProjetadoSup(id,stock);
+    const duracao=consumo>0?Number(stock.estoque_total_ml)/consumo:null;
+    alvo.textContent='Estoque disponível: '+fmtMl(stock.estoque_total_l)+' L ('+fmtMl(stock.estoque_total_ml)+' mL) · consumo projetado de todos os leitos: '+fmtMl(consumo)+' mL/dia · '+(duracao==null?'sem consumo diário calculável':'duração estimada: '+fmtMl(duracao)+' dias')+'.';
+  }else{
+    alvo.textContent=stock?'Estoque não vinculado a uma unidade em mL/L no almoxarifado.':'Produto não localizado no cadastro de estoque do almoxarifado.';
+  }
+}
+function atualizarEstoquesRelacionados(ids){
+  const alvo=new Set(ids.filter(x=>Number(x)>0).map(Number));
+  document.querySelectorAll('#vista [data-sup]').forEach(c=>{
+    const atual=Number(c.querySelector('.sp-id')?.value||0),original=Number(c.dataset.originalId||0);
+    if(alvo.has(atual)||alvo.has(original))atualizarEstoqueSupCard(c);
+  });
+}
 function atualizaSup(el){
-  const c=el.closest('[data-sup]'),id=Number(c.querySelector('.sp-id').value),produto=S.suplementos.find(x=>x.id_suplemento===id);
+  const c=el.closest('[data-sup]'),id=Number(c.querySelector('.sp-id').value),produto=S.suplementos.find(x=>Number(x.id_suplemento)===id);
   const ml=calcularVolumeSup(c),n=c.querySelectorAll('.sp-ref:checked').length,diario=ml*n;
   c.querySelector('.sp-atual').textContent=fmtMl(ml)+' mL';
   c.querySelector('.sp-total').textContent=fmtMl(diario)+' mL';
-  const stock=(window._estoqueSuplementos||[]).find(x=>Number(x.id_suplemento)===id);
-  const base=(Number(c.dataset.originalId)===id)?(Number(c.dataset.originalDaily)||0):0;
-  if(stock&&stock.estoque_total_ml!=null){
-    const consumo=Math.max(0,Number(stock.consumo_ml_dia||0)-base+diario);
-    const duracao=consumo>0?Number(stock.estoque_total_ml)/consumo:null;
-    c.querySelector('.sp-estoque').textContent='Estoque disponível: '+fmtMl(stock.estoque_total_l)+' L ('+fmtMl(stock.estoque_total_ml)+' mL) · consumo estimado: '+fmtMl(consumo)+' mL/dia · '+(duracao==null?'sem consumo diário calculável':'duração estimada: '+fmtMl(duracao)+' dias')+'.';
-  }else{
-    c.querySelector('.sp-estoque').textContent=stock?'Estoque não vinculado a uma unidade em mL/L no almoxarifado.':'Produto não localizado no cadastro de estoque do almoxarifado.';
-  }
   const card=c.closest('details.leito');
   if(produto){
     const metaKcal=Number(card.querySelector('.v-meta-kcal')?.value)||0,metaPtn=Number(card.querySelector('.v-meta-ptn')?.value)||0;
@@ -737,8 +758,18 @@ function atualizaSup(el){
     const aporteKcal=kcal*diario/100,aportePtn=ptn*diario/100;
     c.querySelector('.sp-aporte').textContent='Aporte previsto: '+fmtMl(aporteKcal)+' kcal/dia'+(metaKcal?' · '+fmtMl(aporteKcal/metaKcal*100)+'% da meta energética':' · meta energética não informada')+' · '+fmtMl(aportePtn)+' g proteína/dia'+(metaPtn?' · '+fmtMl(aportePtn/metaPtn*100)+'% da meta proteica':' · meta proteica não informada')+'.';
   }else c.querySelector('.sp-aporte').textContent='Selecione um suplemento cadastrado para calcular o aporte.';
+  atualizarEstoquesRelacionados([id,Number(c.dataset.originalId||0)]);
 }
-function removeSup(el){el.closest('[data-sup]').remove()}
+function removeSup(el){
+  const c=el.closest('[data-sup]'),originalId=Number(c.dataset.originalId||0);
+  if(originalId>0){
+    window._suplementosRemovidos=window._suplementosRemovidos||[];
+    window._suplementosRemovidos.push({id:originalId,qtd:Number(c.dataset.originalDaily||0)});
+  }
+  const atual=Number(c.querySelector('.sp-id')?.value||0);
+  c.remove();
+  atualizarEstoquesRelacionados([originalId,atual]);
+}
 function adicionaSup(el){const c=el.closest('details'),box=c.querySelector('.lista-sup'),n=box.querySelectorAll('[data-sup]').length;box.insertAdjacentHTML('beforeend',suplementoHtml({},n));const novo=box.lastElementChild;if(novo)atualizaSup(novo.querySelector('.sp-id'))}
 function ehAdminMobile(){return !!(S.u&&S.u.perfil==='admin');}
 function jsonMobile(valor){try{return typeof valor==='string'?JSON.parse(valor||'{}'):(valor||{});}catch(_e){return {};}}
@@ -995,6 +1026,7 @@ async function salvarProducaoMobile(ev,id,ref){
 }
 async function vMapa(){
   if(!S.setor){$('#vista').innerHTML=filtros('setor')+semSetor;return}
+  window._suplementosRemovidos=[];
   if(ehAdminMobile()){
     try{window._estoqueSuplementos=(await api('/api/suplementos/estoque?data='+encodeURIComponent(S.data))).suplementos||[];}
     catch(_e){window._estoqueSuplementos=[];}
