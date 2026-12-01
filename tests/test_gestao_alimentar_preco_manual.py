@@ -38,7 +38,7 @@ class TestPrecoManualFicha(unittest.TestCase):
         self.assertAlmostEqual(resultado["custo_total"], 2.0)
         self.assertAlmostEqual(resultado["custo_por_porcao"], 2.0)
 
-    def test_preco_manual_prevalece_sobre_preco_sincronizado_do_almoxarifado(self):
+    def test_preco_do_almoxarifado_prevalece_sobre_preco_manual(self):
         ga.sincronizar_produtos_almox(self.db, [{
             "id_item": 7, "nome": "Arroz", "unidade": "g",
             "preco_unitario": 5, "embalagem_qtd": 1000,
@@ -50,8 +50,9 @@ class TestPrecoManualFicha(unittest.TestCase):
             "preco_unitario_manual": 0.02,
         }])
         resultado = ga.calcular_ficha(self.db, ficha)
-        self.assertAlmostEqual(resultado["custo_total"], 2.0)
+        self.assertAlmostEqual(resultado["custo_total"], 0.5)
         self.assertEqual(resultado["custos_faltantes"], 0)
+        self.assertEqual(resultado["origem_custo_ficha"], "almoxarifado")
 
     def test_preco_manual_negativo_e_rejeitado(self):
         with self.assertRaisesRegex(ValueError, "não pode ser negativo"):
