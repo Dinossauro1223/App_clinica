@@ -2,6 +2,7 @@
 """Testes da Gestão alimentar (Fichas). Só usa bases e planilhas sintéticas."""
 import io
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -180,6 +181,21 @@ class TestGestaoAlimentar(unittest.TestCase):
         self.assertEqual(ga.listar_fichas(self.db), [])
         self.assertEqual(ga.listar_fichas(self.db, incluir_inativas=True)[0]["id_ficha"], ficha_id)
 
+
+
+    def test_migracao_marca_fichas_antigas_com_publico_pendente(self):
+        banco_antigo = str(self.dir / "banco_antigo.db")
+        with sqlite3.connect(banco_antigo) as c:
+            c.execute("""CREATE TABLE GA_Fichas (
+                id_ficha INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, categoria TEXT,
+                porcoes REAL NOT NULL DEFAULT 1, descricao TEXT, ativa INTEGER NOT NULL DEFAULT 1,
+                criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL
+            )""")
+            c.execute("INSERT INTO GA_Fichas(nome,categoria,porcoes,criado_em,atualizado_em) "
+                      "VALUES('Ficha antiga','Acompanhamento',1,'2026-01-01','2026-01-01')")
+        ga.inicializar(banco_antigo)
+        ficha = ga.obter_ficha(banco_antigo, 1)
+        self.assertEqual(ficha["publico"], "revisar")
 
     def test_classificacao_publico_da_ficha_e_persistida(self):
         ficha = ga.salvar_ficha(self.db, "Arroz sem sal", "Acompanhamento", 10, [
