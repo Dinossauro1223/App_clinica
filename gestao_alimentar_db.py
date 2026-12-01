@@ -626,6 +626,8 @@ def calcular_ficha(db_path, id_ficha):
     estoque_faltante = 0
     estoque_incompleto = 0
     vinculos_tbca_incompativeis = 0
+    custos_almox = 0
+    custos_manuais = 0
 
     for item in ficha["ingredientes"]:
         qtd_pc = float(item["qtd_per_capita"])
@@ -675,6 +677,7 @@ def calcular_ficha(db_path, id_ficha):
             produto = None
 
         custo_linha = None
+        origem_custo_linha = None
         estoque_disp_base = None
         status_estoque = None
         preco_manual = _numero(item.get("preco_unitario_manual"))
@@ -682,7 +685,6 @@ def calcular_ficha(db_path, id_ficha):
             if produto.get("embalagem_qtd") not in (None, 0):
                 dimensao_emb, conteudo_base = _para_base(produto["embalagem_qtd"], produto.get("embalagem_un"))
                 if dimensao_emb == dimensao_item and conteudo_base:
-                    # Estoque continua sendo calculado pelo vínculo, independentemente da origem do preço.
                     if produto.get("estoque_qtd") is not None:
                         estoque_disp_base = float(produto["estoque_qtd"]) * conteudo_base
                         status_estoque = estoque_disp_base + 1e-9 >= qtd_bruta_base
@@ -694,24 +696,29 @@ def calcular_ficha(db_path, id_ficha):
                     estoque_incompleto += 1
             else:
                 estoque_incompleto += 1
-            # Preço manual por unidade da medida selecionada prevalece; sem ele, usa o preço sincronizado.
-            if preco_manual is not None:
-                custo_linha = qtd_bruta_total * preco_manual
-            elif (produto.get("embalagem_qtd") not in (None, 0)
-                  and produto.get("preco_unitario") is not None):
+            # Quando há preço sincronizado, ele prevalece para manter a ficha ligada ao custo do estoque.
+            if (produto.get("embalagem_qtd") not in (None, 0)
+                    and produto.get("preco_unitario") is not None):
                 dimensao_emb, conteudo_base = _para_base(produto["embalagem_qtd"], produto.get("embalagem_un"))
                 if dimensao_emb == dimensao_item and conteudo_base:
                     custo_linha = (qtd_bruta_base / conteudo_base) * float(produto["preco_unitario"])
-                else:
-                    custos_faltantes += 1
-            else:
+                    origem_custo_linha = "almoxarifado"
+            if custo_linha is None and preco_manual is not None:
+                custo_linha = qtd_bruta_total * preco_manual
+                origem_custo_linha = "manual"
+            if custo_linha is None:
                 custos_faltantes += 1
         else:
             estoque_incompleto += 1
             if preco_manual is not None:
                 custo_linha = qtd_bruta_total * preco_manual
+                origem_custo_linha = "manual"
             else:
                 custos_faltantes += 1
+        if origem_custo_linha == "almoxarifado":
+            custos_almox += 1
+        elif origem_custo_linha == "manual":
+            custos_manuais += 1
         if custo_linha is not None:
             custo_parcial += custo_linha
 
@@ -721,6 +728,7 @@ def calcular_ficha(db_path, id_ficha):
             "custo_per_capita": (custo_linha / porcoes) if custo_linha is not None else None,
             "estoque_disponivel_base": estoque_disp_base, "estoque_suficiente": status_estoque,
             "vinculo_tbca_compativel": vinculo_tbca_compativel,
+            "origem_custo_linha": origem_custo_linha,
             "nutrientes_per_capita": dados_linha,
         })
 
@@ -733,6 +741,9 @@ def calcular_ficha(db_path, id_ficha):
         "estoque_insuficiente": estoque_faltante,
         "estoque_incompleto": estoque_incompleto,
         "vinculos_tbca_incompativeis": vinculos_tbca_incompativeis,
+        "custos_almox": custos_almox, "custos_manuais": custos_manuais,
+        "origem_custo_ficha": ("incompleto" if custos_faltantes else "misto" if custos_almox and custos_manuais
+                               else "almoxarifado" if custos_almox else "manual" if custos_manuais else "sem preço"),
         "nutrientes_per_capita": totais_nutri,
         "nutrientes_total": {n: v * porcoes for n, v in totais_nutri.items()},
         "nutrientes_faltantes": nutrientes_faltantes,
