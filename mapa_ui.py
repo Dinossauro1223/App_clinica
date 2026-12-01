@@ -3285,7 +3285,9 @@ class FormRegistro(_Janela):
                 text="Alimentação oral: informe metas energética e proteica válidas para calcular a adequação.")
             return None, None
         try:
-            ga.inicializar(self.ui.db)
+            if not getattr(self, "_ga_menu_inicializado", False):
+                ga.inicializar(self.ui.db)
+                self._ga_menu_inicializado = True
             menu = ga.listar_preparacoes_dia(self.ui.db, self.data_iso)
             fichas = []
             for preparacao in menu:
