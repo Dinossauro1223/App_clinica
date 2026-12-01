@@ -460,6 +460,9 @@ class MobileTest(unittest.TestCase):
 
     def test_estoque_suplemento_converte_embalagem_e_calcula_duracao_por_leitos(self):
         sid, lid = self._criar_leito_visita_teste("Consumo suplemento")
+        with closing(sv.conectar(self.db)) as c:
+            lid2 = c.execute("INSERT INTO leitos(id_setor,codigo) VALUES(?,?)", (sid, "V02")).lastrowid
+            c.commit()
         dia = sv.hoje()
         item_id, sup_id = 99001, 9901
         with closing(sv.conectar(self.db)) as c:
@@ -483,6 +486,14 @@ class MobileTest(unittest.TestCase):
                     "incremento_diario_ml": 30, "data_inicio_evolucao": dia,
                     "refeicoes": ["desjejum", "ceia"]
                 }]
+            }, {
+                "id_leito": lid2, "nome": "Paciente Suplemento 2", "atualizado_em": sv.agora(),
+                "suplementos": [{
+                    "id_suplemento": sup_id, "nome": "Suplemento Projeção Teste",
+                    "ml_oferta": 150, "volume_inicial_ml": 150, "meta_ml_oferta": 150,
+                    "incremento_diario_ml": 30, "data_inicio_evolucao": dia,
+                    "refeicoes": ["almoco"]
+                }]
             }]
         })
         self.assertEqual(codigo, 200, resposta)
@@ -491,8 +502,9 @@ class MobileTest(unittest.TestCase):
         produto = next(x for x in dados["suplementos"] if x["id_suplemento"] == sup_id)
         self.assertEqual(produto["estoque_total_ml"], 50000)
         self.assertEqual(produto["estoque_total_l"], 50)
-        self.assertEqual(produto["consumo_ml_dia"], 200)
-        self.assertEqual(produto["duracao_dias"], 250)
+        self.assertEqual(produto["consumo_ml_dia"], 350)
+        self.assertEqual(produto["pacientes_utilizando"], 2)
+        self.assertEqual(produto["duracao_dias"], 142.9)
         self.assertEqual(self.chamar(self.t["cop"], "GET", "/api/suplementos/estoque")[0], 403)
 
     def test_evolucao_de_volume_mantem_decimal_e_limita_meta(self):
