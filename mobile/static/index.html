@@ -892,30 +892,61 @@ function recalcularNrsMobile(el){
   gravidade:card.querySelector('.nrs-gravidade').value===''?null:Number(card.querySelector('.nrs-gravidade').value),idade:Number(card.querySelector('.ia')?.value)||null,...resultado};
 }
 function atualizaMetaKcal(el){
- const card=el.closest('details.leito'),fator=Number(card.querySelector('.v-meta-kcal-kg').value),peso=Number(card.querySelector('.v-peso').value);
- if(fator>0&&peso>0)card.querySelector('.v-meta-kcal').value=(fator*peso).toFixed(1);
+ const card=el.closest('details.leito'),visita=card?.querySelector('.visita-clinica');
+ const peso=Number(card?.querySelector('.v-peso')?.value)||0;
+ if(visita&&peso>0){
+  const fatorKcal=Number(visita.dataset.metaKcalKg)||0,fatorPtn=Number(visita.dataset.metaPtnKg)||0;
+  if(fatorKcal>0)visita.dataset.metaKcal=(fatorKcal*peso).toFixed(1);
+  if(fatorPtn>0)visita.dataset.metaPtn=(fatorPtn*peso).toFixed(1);
+  const alvo=visita.querySelector('.v-metas-estimadas');
+  if(alvo)alvo.textContent='Metas calculadas automaticamente com o peso atual e os fatores da evolução clínica: '+
+   (Number(visita.dataset.metaKcal)>0?fmtMl(visita.dataset.metaKcal)+' kcal/dia':'energia não disponível')+' · '+
+   (Number(visita.dataset.metaPtn)>0?fmtMl(visita.dataset.metaPtn)+' g de proteínas/dia':'proteína não disponível')+'.';
+ }
  atualizaAporteSuplementos(el);
 }
 function atualizaAporteSuplementos(el){
  const card=el.closest('details.leito');if(!card)return;
  card.querySelectorAll('[data-sup]').forEach(c=>atualizaSup(c.querySelector('.sp-id')));
 }
+function marcaCaracteristicaAutomatica(card,chave,necessaria){
+ const campo=card.querySelector('.car-'+chave);if(!campo)return;
+ if(necessaria)campo.checked=true;
+}
+function atualizaFuncaoIntestinal(el){
+ const card=el.closest('details.leito');if(!card)return;
+ const visita=card.querySelector('.visita-clinica');if(!visita)return;
+ const estado=visita.querySelector('.v-fi-estado')?.value||'';
+ const presente=visita.querySelector('[data-fi-presente]'),ausente=visita.querySelector('[data-fi-ausente]'),diarreicas=visita.querySelector('[data-fi-diarreicas]');
+ if(presente)presente.style.display=estado==='P'?'':'none';
+ if(ausente)ausente.style.display=estado==='A'?'':'none';
+ if(diarreicas)diarreicas.style.display=estado==='P'?'':'none';
+ const frequencia=Number(visita.querySelector('.v-fi-freq')?.value)||0;
+ const diasAusente=Number(visita.querySelector('.v-fi-dias')?.value)||0;
+ const temDiarreia=!!visita.querySelector('.v-fi-diarreica')?.checked;
+ marcaCaracteristicaAutomatica(card,'constipante',temDiarreia||(estado==='P'&&frequencia>3));
+ marcaCaracteristicaAutomatica(card,'laxativa',estado==='A'&&diasAusente>=4);
+ atualizaAporteSuplementos(el);
+}
 function coletaVisita(card){
  if(!ehAdminMobile())return {};
  const num=(sel)=>{const x=card.querySelector(sel)?.value;return x===''||x==null?null:Number(String(x).replace(',','.'));};
  const texto=(sel)=>card.querySelector(sel)?.value||'';
  const marcado=(nome)=>card.querySelector('.v-'+nome+':checked')?.value||'';
- const nrs=recalcularNrsMobile(card),escalas={aceitacao:marcado('aceitacao'),bristol:marcado('bristol'),urina:marcado('urina')};
- const visitas={
+ const visita=card.querySelector('.visita-clinica'),nrs=recalcularNrsMobile(card);
+ const escalas={aceitacao:marcado('aceitacao'),bristol:marcado('bristol'),urina:marcado('urina')};
+ const meta=(campo)=>{const x=Number(visita?.dataset[campo]);return Number.isFinite(x)&&x>0?x:null;};
+ return {
   sexo:texto('.v-sexo'),aj_cm:num('.v-aj'),pp_cm:num('.v-pp'),pb_cm:num('.v-pb'),altura_cm:num('.v-altura'),
   altura_origem:texto('.v-altura-origem'),peso_kg:num('.v-peso'),peso_origem:texto('.v-peso-origem'),
-  meta_kcal:num('.v-meta-kcal'),meta_proteina_g:num('.v-meta-ptn'),data_reavaliacao:texto('.v-data-reavaliacao'),
-  tipo_dieta:texto('.v-tipo-dieta'),condicoes:texto('.v-condicoes'),fi_estado:texto('.v-fi-estado'),
-  fi_freq:num('.v-fi-freq'),fi_dias_ausente:num('.v-fi-dias'),
+  meta_kcal:meta('metaKcal'),meta_proteina_g:meta('metaPtn'),
+  meta_kcal_kg:meta('metaKcalKg'),meta_proteina_g_kg:meta('metaPtnKg'),
+  data_reavaliacao:texto('.v-data-reavaliacao'),tipo_dieta:texto('.v-tipo-dieta'),condicoes:texto('.v-condicoes'),
+  fi_estado:texto('.v-fi-estado'),fi_freq:num('.v-fi-freq'),fi_dias_ausente:num('.v-fi-dias'),
+  fi_diarreica:!!visita?.querySelector('.v-fi-diarreica')?.checked,
   nrs2002_json:JSON.stringify(nrs),nrs2002_classificacao:nrs.rotulo||'',
   escalas_visita_json:JSON.stringify(escalas)
  };
- return visitas;
 }
 async function abrirCurvasOms(btn){
  const card=btn.closest('details.leito'),sexo=card.querySelector('.v-sexo').value;
