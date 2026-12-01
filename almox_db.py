@@ -16,7 +16,7 @@ DDL = """
 CREATE TABLE IF NOT EXISTS Almox_Itens(
  id_item INTEGER PRIMARY KEY AUTOINCREMENT,nome TEXT NOT NULL,unidade TEXT NOT NULL,
  categoria TEXT NOT NULL DEFAULT 'Gêneros alimentícios',validade TEXT,valor_unitario REAL,estoque_minimo REAL,
- embalagem_qtd REAL,embalagem_un TEXT,
+ embalagem_qtd REAL,embalagem_un TEXT,tbca_id TEXT,tbca_vinculo_definido INTEGER NOT NULL DEFAULT 0,
  ativo INTEGER NOT NULL DEFAULT 1,observacao TEXT,criado_em TEXT NOT NULL,atualizado_em TEXT NOT NULL,
  UNIQUE(nome COLLATE NOCASE,unidade COLLATE NOCASE));
 CREATE TABLE IF NOT EXISTS Almox_Historico_Preco(
@@ -86,6 +86,9 @@ def inicializar(db):
   if "embalagem_qtd" not in colunas:c.execute("ALTER TABLE Almox_Itens ADD COLUMN embalagem_qtd REAL")
   if "embalagem_un" not in colunas:c.execute("ALTER TABLE Almox_Itens ADD COLUMN embalagem_un TEXT")
   if "validade" not in colunas:c.execute("ALTER TABLE Almox_Itens ADD COLUMN validade TEXT")
+  if "tbca_id" not in colunas:c.execute("ALTER TABLE Almox_Itens ADD COLUMN tbca_id TEXT")
+  if "tbca_vinculo_definido" not in colunas:c.execute("ALTER TABLE Almox_Itens ADD COLUMN tbca_vinculo_definido INTEGER NOT NULL DEFAULT 0")
+  c.execute("CREATE INDEX IF NOT EXISTS ix_almox_itens_tbca ON Almox_Itens(tbca_id)")
   c.commit()
 
 def _saldo(c,iid):
@@ -115,16 +118,25 @@ def salvar_item(db,d):
     old=c.execute("SELECT * FROM Almox_Itens WHERE id_item=?",(int(iid),)).fetchone()
     if not old:raise ValueError("Item não encontrado.")
     anterior=old["valor_unitario"]
+    tbca_id = (str(d.get("tbca_id") or "").strip() or None) if "tbca_id" in d else old["tbca_id"]
+    if "tbca_vinculo_definido" in d:
+     tbca_vinculo_definido = 1 if d.get("tbca_vinculo_definido") else 0
+    elif "tbca_id" in d:
+     tbca_vinculo_definido = 1
+    else:
+     tbca_vinculo_definido = int(old["tbca_vinculo_definido"] or 0)
     validade=str(d.get("validade") or "").strip() or None
     if validade is not None: validade=_data(validade)
-    c.execute("UPDATE Almox_Itens SET nome=?,unidade=?,categoria=?,validade=?,valor_unitario=?,estoque_minimo=?,embalagem_qtd=?,embalagem_un=?,observacao=?,atualizado_em=? WHERE id_item=?",
-      (nome,un,cat,validade,_f(p),_f(mn),_f(embalagem_qtd),embalagem_un,str(d.get("observacao") or "").strip(),now,int(iid)))
+    c.execute("UPDATE Almox_Itens SET nome=?,unidade=?,categoria=?,validade=?,valor_unitario=?,estoque_minimo=?,embalagem_qtd=?,embalagem_un=?,tbca_id=?,tbca_vinculo_definido=?,observacao=?,atualizado_em=? WHERE id_item=?",
+      (nome,un,cat,validade,_f(p),_f(mn),_f(embalagem_qtd),embalagem_un,tbca_id,tbca_vinculo_definido,str(d.get("observacao") or "").strip(),now,int(iid)))
     iid=int(iid)
    else:
     validade=str(d.get("validade") or "").strip() or None
     if validade is not None: validade=_data(validade)
-    cur=c.execute("INSERT INTO Almox_Itens(nome,unidade,categoria,validade,valor_unitario,estoque_minimo,embalagem_qtd,embalagem_un,observacao,criado_em,atualizado_em) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-      (nome,un,cat,validade,_f(p),_f(mn),_f(embalagem_qtd),embalagem_un,str(d.get("observacao") or "").strip(),now,now))
+    tbca_id = (str(d.get("tbca_id") or "").strip() or None) if "tbca_id" in d else None
+    tbca_vinculo_definido = (1 if d.get("tbca_vinculo_definido") else 0) if "tbca_vinculo_definido" in d else (1 if "tbca_id" in d else 0)
+    cur=c.execute("INSERT INTO Almox_Itens(nome,unidade,categoria,validade,valor_unitario,estoque_minimo,embalagem_qtd,embalagem_un,tbca_id,tbca_vinculo_definido,observacao,criado_em,atualizado_em) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      (nome,un,cat,validade,_f(p),_f(mn),_f(embalagem_qtd),embalagem_un,tbca_id,tbca_vinculo_definido,str(d.get("observacao") or "").strip(),now,now))
     iid=cur.lastrowid;anterior=None
   except sqlite3.IntegrityError as e:c.rollback();raise ValueError("Já existe um item com esse nome e unidade.") from e
   if p is not None and (anterior is None or round(float(anterior),8)!=float(p)):

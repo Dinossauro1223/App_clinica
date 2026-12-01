@@ -24,6 +24,24 @@ class TestAlmoxarifado(unittest.TestCase):
             "valor_unitario": preco,
         })
 
+
+    def test_item_persiste_codigo_tbca(self):
+        iid = db.salvar_item(self.path, {
+            "nome": "Farinha de aveia", "unidade": "kg", "categoria": "Gêneros alimentícios",
+            "valor_unitario": "12,00", "tbca_id": "T123",
+        })
+        self.assertEqual(db.obter_item(self.path, iid)["tbca_id"], "T123")
+        db.salvar_item(self.path, {
+            "id_item": iid, "nome": "Farinha de aveia", "unidade": "kg",
+            "categoria": "Gêneros alimentícios", "valor_unitario": "12,00", "tbca_id": "T124",
+        })
+        self.assertEqual(db.obter_item(self.path, iid)["tbca_id"], "T124")
+        db.salvar_item(self.path, {
+            "id_item": iid, "nome": "Farinha de aveia", "unidade": "kg",
+            "categoria": "Gêneros alimentícios", "valor_unitario": "12,00",
+        })
+        self.assertEqual(db.obter_item(self.path, iid)["tbca_id"], "T124")
+
     def test_preco_brasileiro_e_historico(self):
         iid = self.item("1.234,56")
         self.assertEqual(db.obter_item(self.path, iid)["valor_unitario"], 1234.56)
@@ -101,6 +119,8 @@ class TestAlmoxarifado(unittest.TestCase):
         ui = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
         self.assertIn("def _filtrar_itens_movimento", ui)
         self.assertIn("cb_filtro_categoria", ui)
+        self.assertIn("def _selecionar_tbca_item", ui)
+        self.assertIn("Vincular alimento TBCA", ui)
 
     def test_unidades_nao_sao_convertidas_implicitamente(self):
         kg = self.item("4", "Farinha", "kg")
@@ -125,6 +145,52 @@ class TestMigracaoAlmox(unittest.TestCase):
             c.close()
             self.assertIn("validade", colunas)
             self.assertEqual(versao, 9)
+
+
+    def test_migracao_13_adiciona_tbca_sem_perder_itens_existentes(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = str(Path(td) / "clinica.db")
+            c = sqlite3.connect(path)
+            c.execute("CREATE TABLE Pacientes(id INTEGER PRIMARY KEY)")
+            c.execute("CREATE TABLE Consultas(id INTEGER PRIMARY KEY)")
+            c.commit(); c.close()
+            db_migracoes.aplicar_migracoes(path, alvo=12, backup=False)
+            c = sqlite3.connect(path)
+            c.execute("""INSERT INTO Almox_Itens(
+                nome,unidade,categoria,ativo,observacao,criado_em,atualizado_em
+            ) VALUES('Arroz','kg','Gêneros alimentícios',1,'','2026-01-01','2026-01-01')""")
+            c.commit(); c.close()
+            db_migracoes.aplicar_migracoes(path, alvo=13, backup=False)
+            c = sqlite3.connect(path)
+            colunas = {r[1] for r in c.execute("PRAGMA table_info(Almox_Itens)")}
+            item = c.execute("SELECT nome,tbca_id FROM Almox_Itens").fetchone()
+            versao = c.execute("SELECT MAX(versao) FROM schema_migrations").fetchone()[0]
+            c.close()
+            self.assertIn("tbca_id", colunas)
+            self.assertEqual(tuple(item), ("Arroz", None))
+            self.assertEqual(versao, 13)
+
+
+    def test_migracao_14_distingue_vinculo_tbca_nao_informado(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = str(Path(td) / "clinica.db")
+            c = sqlite3.connect(path)
+            c.execute("CREATE TABLE Pacientes(id INTEGER PRIMARY KEY)")
+            c.execute("CREATE TABLE Consultas(id INTEGER PRIMARY KEY)")
+            c.commit(); c.close()
+            db_migracoes.aplicar_migracoes(path, alvo=13, backup=False)
+            c = sqlite3.connect(path)
+            c.execute("""INSERT INTO Almox_Itens(
+                nome,unidade,categoria,ativo,observacao,criado_em,atualizado_em,tbca_id
+            ) VALUES('Arroz','kg','Gêneros alimentícios',1,'','2026-01-01','2026-01-01','T001')""")
+            c.commit(); c.close()
+            db_migracoes.aplicar_migracoes(path, alvo=14, backup=False)
+            c = sqlite3.connect(path)
+            row = c.execute("SELECT tbca_id,tbca_vinculo_definido FROM Almox_Itens").fetchone()
+            versao = c.execute("SELECT MAX(versao) FROM schema_migrations").fetchone()[0]
+            c.close()
+            self.assertEqual(tuple(row), ("T001", 0))
+            self.assertEqual(versao, 14)
 
     def test_v2_cria_tabelas_e_tem_reversao(self):
         with tempfile.TemporaryDirectory() as td:

@@ -203,6 +203,7 @@ def sincronizar_catalogo_almox_desktop(db, mobile_db):
 
     sv, mobile = _abrir_mobile(mobile_db)
     sincronizados, criados, atualizados, erros = [], 0, 0, []
+    tbca_preservados = []
     try:
         with sv.LOCK:
             mobile.execute("BEGIN IMMEDIATE")
@@ -221,13 +222,13 @@ def sincronizar_catalogo_almox_desktop(db, mobile_db):
                     finally:
                         vinculo.close()
                     mobile_id = int(link["id_item_mobile"]) if link else None
-                    existente = mobile.execute("SELECT id,nome,unidade FROM itens WHERE id=?", (mobile_id,)).fetchone() if mobile_id else None
+                    existente = mobile.execute("SELECT id,nome,unidade,tbca_id FROM itens WHERE id=?", (mobile_id,)).fetchone() if mobile_id else None
                     if mobile_id and not existente:
                         mobile_id = None
                     if mobile_id is None:
                         normalizar = lambda v: "".join(ch for ch in unicodedata.normalize("NFKD", str(v or "").casefold())
                                                        if not unicodedata.combining(ch)).strip()
-                        iguais = mobile.execute("SELECT id,nome,unidade FROM itens WHERE lower(trim(nome))=lower(trim(?))",
+                        iguais = mobile.execute("SELECT id,nome,unidade,tbca_id FROM itens WHERE lower(trim(nome))=lower(trim(?))",
                                                  (nome,)).fetchall()
                         correspondentes = [r for r in iguais if normalizar(r["unidade"]) == normalizar(unidade)]
                         if len(correspondentes) > 1:
@@ -239,13 +240,18 @@ def sincronizar_catalogo_almox_desktop(db, mobile_db):
                         elif iguais:
                             erros.append({"id_item": item["id_item"], "erro": "Já existe produto com o mesmo nome e unidade diferente no mobile; revise o cadastro antes de sincronizar."})
                             continue
+                    tbca_id = str(item.get("tbca_id") or "").strip() or None
+                    if tbca_id is None and existente is not None and not bool(item.get("tbca_vinculo_definido", 0)):
+                        tbca_id = str(existente["tbca_id"] or "").strip() or None
+                        if tbca_id:
+                            tbca_preservados.append((int(item["id_item"]), tbca_id))
                     valores = (nome, unidade, item.get("valor_unitario"), item.get("embalagem_qtd"),
                                item.get("embalagem_un"), int(bool(item.get("ativo", 1))),
-                               item.get("categoria") or "Gêneros alimentícios", item.get("validade"))
+                               item.get("categoria") or "Gêneros alimentícios", item.get("validade"), tbca_id)
                     if mobile_id is None:
                         try:
                             cur = mobile.execute(
-                                "INSERT INTO itens(nome,unidade,preco_unitario,embalagem_qtd,embalagem_un,ativo,categoria,validade) VALUES(?,?,?,?,?,?,?,?)",
+                                "INSERT INTO itens(nome,unidade,preco_unitario,embalagem_qtd,embalagem_un,ativo,categoria,validade,tbca_id) VALUES(?,?,?,?,?,?,?,?,?)",
                                 valores)
                         except sqlite3.IntegrityError:
                             erros.append({"id_item": item["id_item"], "erro": "Conflito de nome no catálogo mobile; nenhum item foi duplicado."})
@@ -254,7 +260,7 @@ def sincronizar_catalogo_almox_desktop(db, mobile_db):
                         criados += 1
                     else:
                         mobile.execute(
-                            "UPDATE itens SET nome=?,unidade=?,preco_unitario=?,embalagem_qtd=?,embalagem_un=?,ativo=?,categoria=?,validade=? WHERE id=?",
+                            "UPDATE itens SET nome=?,unidade=?,preco_unitario=?,embalagem_qtd=?,embalagem_un=?,ativo=?,categoria=?,validade=?,tbca_id=? WHERE id=?",
                             (*valores, mobile_id))
                         atualizados += 1
                     sincronizados.append((int(item["id_item"]), mobile_id))
@@ -267,6 +273,10 @@ def sincronizar_catalogo_almox_desktop(db, mobile_db):
 
     agora = _agora()
     with closing(mdb.conectar(db)) as local:
+        if tbca_preservados:
+            local.executemany(
+                "UPDATE Almox_Itens SET tbca_id=?,atualizado_em=? WHERE id_item=? AND (tbca_id IS NULL OR trim(tbca_id)='')",
+                [(codigo, agora, iid) for iid, codigo in tbca_preservados])
         local.executemany(
             "INSERT INTO Almox_Mobile_Vinculos(id_item_desktop,id_item_mobile,sincronizado_em) VALUES(?,?,?) "
             "ON CONFLICT(id_item_desktop) DO UPDATE SET id_item_mobile=excluded.id_item_mobile,sincronizado_em=excluded.sincronizado_em",

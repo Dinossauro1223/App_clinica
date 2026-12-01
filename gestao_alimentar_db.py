@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS {TABELA_FICHAS} (
     id_ficha INTEGER PRIMARY KEY AUTOINCREMENT,
     nome TEXT NOT NULL,
     categoria TEXT,
+    publico TEXT NOT NULL DEFAULT 'revisar' CHECK(publico IN ('paciente_sem_sal','funcionario_normal','revisar')),
     porcoes REAL NOT NULL DEFAULT 1 CHECK(porcoes > 0),
     descricao TEXT,
     modo_preparo TEXT,
@@ -201,6 +202,8 @@ def inicializar(db_path):
         colunas_fichas = {r[1] for r in conn.execute(f"PRAGMA table_info({TABELA_FICHAS})")}
         if "modo_preparo" not in colunas_fichas:
             conn.execute(f"ALTER TABLE {TABELA_FICHAS} ADD COLUMN modo_preparo TEXT")
+        if "publico" not in colunas_fichas:
+            conn.execute(f"ALTER TABLE {TABELA_FICHAS} ADD COLUMN publico TEXT NOT NULL DEFAULT 'revisar' CHECK(publico IN ('paciente_sem_sal','funcionario_normal','revisar'))")
         colunas_ingredientes = {r[1] for r in conn.execute(f"PRAGMA table_info({TABELA_INGREDIENTES})")}
         if "preco_unitario_manual" not in colunas_ingredientes:
             conn.execute(f"ALTER TABLE {TABELA_INGREDIENTES} ADD COLUMN preco_unitario_manual REAL")
@@ -523,7 +526,17 @@ def obter_imagem_ficha(db_path, id_ficha, tipo):
         return dict(row) if row else None
 
 
-def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", id_ficha=None):
+def _eh_sal_adicionado(valor):
+    chave = _chave_alimento_demo(valor)
+    return chave in {
+        "sal", "salrefinado", "saliodado", "saldecozinha", "saldegrosso",
+        "salmarinho", "salrosa", "sallight", "salrefinadoiodado", "cloretodesodio",
+        "saldegema", "saldeflor",
+    }
+
+
+def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", id_ficha=None,
+                 publico="paciente_sem_sal"):
     nome = str(nome or "").strip()
     porcoes = _numero(porcoes)
     if not nome:
@@ -532,6 +545,9 @@ def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", 
         raise ValueError("O número de porções precisa ser maior que zero.")
     if not ingredientes:
         raise ValueError("Adicione pelo menos um ingrediente à ficha.")
+    publico = str(publico or "paciente_sem_sal").strip().lower()
+    if publico not in {"paciente_sem_sal", "funcionario_normal"}:
+        raise ValueError("Classificação da ficha inválida. Use paciente_sem_sal ou funcionario_normal.")
     preparados = []
     for ordem, item in enumerate(ingredientes, 1):
         nome_item = str(item.get("nome") or "").strip()
@@ -556,18 +572,42 @@ def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", 
         try:
             if id_ficha is None:
                 cur = conn.execute(
-                    f"INSERT INTO {TABELA_FICHAS}(nome,categoria,porcoes,descricao,criado_em,atualizado_em) VALUES(?,?,?,?,?,?)",
-                    (nome, categoria, porcoes, descricao, agora, agora)
+                    f"INSERT INTO {TABELA_FICHAS}(nome,categoria,publico,porcoes,descricao,criado_em,atualizado_em) VALUES(?,?,?,?,?,?,?)",
+                    (nome, categoria, publico, porcoes, descricao, agora, agora)
                 )
                 id_ficha = cur.lastrowid
             else:
                 cur = conn.execute(
-                    f"UPDATE {TABELA_FICHAS} SET nome=?,categoria=?,porcoes=?,descricao=?,atualizado_em=? WHERE id_ficha=? AND ativa=1",
-                    (nome, categoria, porcoes, descricao, agora, int(id_ficha))
+                    f"UPDATE {TABELA_FICHAS} SET nome=?,categoria=?,publico=?,porcoes=?,descricao=?,atualizado_em=? WHERE id_ficha=? AND ativa=1",
+                    (nome, categoria, publico, porcoes, descricao, agora, int(id_ficha))
                 )
                 if cur.rowcount != 1:
                     raise ValueError("Ficha não encontrada ou inativa.")
                 conn.execute(f"DELETE FROM {TABELA_INGREDIENTES} WHERE id_ficha=?", (int(id_ficha),))
+            for linha in preparados:
+                _ordem, tbca_id, nome_ingrediente, id_produto, *_resto = linha
+                if publico == "paciente_sem_sal":
+                    nomes_verificar = [nome_ingrediente]
+                    if tbca_id:
+                        alimento_tbca = conn.execute(
+                            f"SELECT alimento FROM {TABELA_TBCA} WHERE id_tbca=?", (str(tbca_id),)
+                        ).fetchone()
+                        if alimento_tbca:
+                            nomes_verificar.append(alimento_tbca["alimento"])
+                    if id_produto is not None:
+                        produto_nome = conn.execute(
+                            f"SELECT nome FROM {TABELA_PRODUTOS} WHERE id_mobile=?", (int(id_produto),)
+                        ).fetchone()
+                        if produto_nome:
+                            nomes_verificar.append(produto_nome["nome"])
+                    if any(_eh_sal_adicionado(nome) for nome in nomes_verificar):
+                        raise ValueError("Ficha de paciente (sem sal) não pode conter sal adicionado como ingrediente.")
+                if tbca_id and id_produto is not None:
+                    produto = conn.execute(
+                        f"SELECT tbca_id FROM {TABELA_PRODUTOS} WHERE id_mobile=?", (int(id_produto),)
+                    ).fetchone()
+                    if not produto or str(produto["tbca_id"] or "") != str(tbca_id):
+                        raise ValueError("O produto do Almoxarifado não está vinculado ao mesmo ID TBCA selecionado para o ingrediente.")
             conn.executemany(
                 f"INSERT INTO {TABELA_INGREDIENTES}(id_ficha,ordem,tbca_id,nome,id_produto_mobile,unidade,qtd_per_capita,fator_correcao,medida_caseira,densidade_g_ml,npu,preco_unitario_manual,observacao) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -610,6 +650,9 @@ def calcular_ficha(db_path, id_ficha):
     custos_faltantes = 0
     estoque_faltante = 0
     estoque_incompleto = 0
+    vinculos_tbca_incompativeis = 0
+    custos_almox = 0
+    custos_manuais = 0
 
     for item in ficha["ingredientes"]:
         qtd_pc = float(item["qtd_per_capita"])
@@ -652,8 +695,14 @@ def calcular_ficha(db_path, id_ficha):
             with _conexao(db_path) as conn:
                 produto = conn.execute(f"SELECT * FROM {TABELA_PRODUTOS} WHERE id_mobile=?", (item["id_produto_mobile"],)).fetchone()
             produto = dict(produto) if produto else None
+        vinculo_tbca_compativel = True
+        if produto and item.get("tbca_id") and str(produto.get("tbca_id") or "") != str(item.get("tbca_id")):
+            vinculo_tbca_compativel = False
+            vinculos_tbca_incompativeis += 1
+            produto = None
 
         custo_linha = None
+        origem_custo_linha = None
         estoque_disp_base = None
         status_estoque = None
         preco_manual = _numero(item.get("preco_unitario_manual"))
@@ -661,7 +710,6 @@ def calcular_ficha(db_path, id_ficha):
             if produto.get("embalagem_qtd") not in (None, 0):
                 dimensao_emb, conteudo_base = _para_base(produto["embalagem_qtd"], produto.get("embalagem_un"))
                 if dimensao_emb == dimensao_item and conteudo_base:
-                    # Estoque continua sendo calculado pelo vínculo, independentemente da origem do preço.
                     if produto.get("estoque_qtd") is not None:
                         estoque_disp_base = float(produto["estoque_qtd"]) * conteudo_base
                         status_estoque = estoque_disp_base + 1e-9 >= qtd_bruta_base
@@ -673,24 +721,29 @@ def calcular_ficha(db_path, id_ficha):
                     estoque_incompleto += 1
             else:
                 estoque_incompleto += 1
-            # Preço manual por unidade da medida selecionada prevalece; sem ele, usa o preço sincronizado.
-            if preco_manual is not None:
-                custo_linha = qtd_bruta_total * preco_manual
-            elif (produto.get("embalagem_qtd") not in (None, 0)
-                  and produto.get("preco_unitario") is not None):
+            # Quando há preço sincronizado, ele prevalece para manter a ficha ligada ao custo do estoque.
+            if (produto.get("embalagem_qtd") not in (None, 0)
+                    and produto.get("preco_unitario") is not None):
                 dimensao_emb, conteudo_base = _para_base(produto["embalagem_qtd"], produto.get("embalagem_un"))
                 if dimensao_emb == dimensao_item and conteudo_base:
                     custo_linha = (qtd_bruta_base / conteudo_base) * float(produto["preco_unitario"])
-                else:
-                    custos_faltantes += 1
-            else:
+                    origem_custo_linha = "almoxarifado"
+            if custo_linha is None and preco_manual is not None:
+                custo_linha = qtd_bruta_total * preco_manual
+                origem_custo_linha = "manual"
+            if custo_linha is None:
                 custos_faltantes += 1
         else:
             estoque_incompleto += 1
             if preco_manual is not None:
                 custo_linha = qtd_bruta_total * preco_manual
+                origem_custo_linha = "manual"
             else:
                 custos_faltantes += 1
+        if origem_custo_linha == "almoxarifado":
+            custos_almox += 1
+        elif origem_custo_linha == "manual":
+            custos_manuais += 1
         if custo_linha is not None:
             custo_parcial += custo_linha
 
@@ -699,6 +752,8 @@ def calcular_ficha(db_path, id_ficha):
             "qtd_bruta_base": qtd_bruta_base, "custo_total": custo_linha,
             "custo_per_capita": (custo_linha / porcoes) if custo_linha is not None else None,
             "estoque_disponivel_base": estoque_disp_base, "estoque_suficiente": status_estoque,
+            "vinculo_tbca_compativel": vinculo_tbca_compativel,
+            "origem_custo_linha": origem_custo_linha,
             "nutrientes_per_capita": dados_linha,
         })
 
@@ -710,10 +765,181 @@ def calcular_ficha(db_path, id_ficha):
         "custos_faltantes": custos_faltantes,
         "estoque_insuficiente": estoque_faltante,
         "estoque_incompleto": estoque_incompleto,
+        "vinculos_tbca_incompativeis": vinculos_tbca_incompativeis,
+        "custos_almox": custos_almox, "custos_manuais": custos_manuais,
+        "origem_custo_ficha": ("incompleto" if custos_faltantes else "misto" if custos_almox and custos_manuais
+                               else "almoxarifado" if custos_almox else "manual" if custos_manuais else "sem preço"),
         "nutrientes_per_capita": totais_nutri,
         "nutrientes_total": {n: v * porcoes for n, v in totais_nutri.items()},
         "nutrientes_faltantes": nutrientes_faltantes,
     }
+
+
+def calcular_adequacao_oral(db_path, fichas_consumidas, meta_kcal, meta_proteina):
+    """Soma a alimentação oral por ficha/porções e calcula o complemento que cabe à suplementação.
+
+    fichas_consumidas: sequência de {id_ficha, porcoes}. Cada porção corresponde a uma porção
+    individual da ficha técnica. Não estima nutrientes quando algum ingrediente está sem TBCA,
+    sem densidade necessária ou sem composição do nutriente solicitado.
+    """
+    meta_kcal = _numero(meta_kcal)
+    meta_proteina = _numero(meta_proteina)
+    if meta_kcal is None or meta_kcal <= 0 or meta_proteina is None or meta_proteina <= 0:
+        raise ValueError("Informe metas energética e proteica positivas.")
+    if not isinstance(fichas_consumidas, (list, tuple)):
+        raise ValueError("Informe a lista de fichas consumidas.")
+    totais = {"kcal": 0.0, "proteina": 0.0}
+    faltantes = {"kcal": 0, "proteina": 0}
+    detalhes = []
+    for item in fichas_consumidas:
+        if not isinstance(item, dict):
+            raise ValueError("Cada ficha consumida precisa informar id_ficha e porções.")
+        quantidade = _numero(item.get("porcoes", 1))
+        if quantidade is None or quantidade < 0:
+            raise ValueError("A quantidade de porções não pode ser negativa.")
+        if quantidade == 0:
+            continue
+        calculo = calcular_ficha(db_path, item.get("id_ficha"))
+        nutr = calculo["nutrientes_per_capita"]
+        ausentes = dict(calculo["nutrientes_faltantes"])
+        vinculos_incompativeis = sum(1 for linha in calculo["linhas"]
+                                     if not linha.get("vinculo_tbca_compativel", True))
+        if vinculos_incompativeis:
+            for chave in ("kcal", "proteina"):
+                ausentes[chave] = int(ausentes.get(chave, 0)) + vinculos_incompativeis
+        for chave in ("kcal", "proteina"):
+            if ausentes.get(chave, 0):
+                faltantes[chave] += ausentes[chave]
+            else:
+                totais[chave] += float(nutr[chave]) * quantidade
+        detalhes.append({"id_ficha": int(item["id_ficha"]), "nome": calculo["ficha"]["nome"],
+                         "porcoes": quantidade, "kcal": nutr["kcal"], "proteina": nutr["proteina"],
+                         "vinculos_tbca_incompativeis": vinculos_incompativeis})
+    resultado = {}
+    for chave, meta in (("kcal", meta_kcal), ("proteina", meta_proteina)):
+        valor = totais[chave] if faltantes[chave] == 0 else None
+        resultado[chave] = {
+            "oferta_alimentacao": valor,
+            "percentual_meta": (valor / meta * 100.0) if valor is not None else None,
+            "meta_restante_suplementacao": max(0.0, meta - valor) if valor is not None else None,
+            "excedente_alimentacao": max(0.0, valor - meta) if valor is not None else None,
+            "completo": faltantes[chave] == 0,
+            "ingredientes_sem_composicao": faltantes[chave],
+        }
+    return {"energia": resultado["kcal"], "proteina": resultado["proteina"],
+            "fichas": detalhes, "observacao": (
+                "O complemento da suplementação é calculado sobre a meta após contabilizar a alimentação oral. "
+                "Quando faltar composição TBCA ou conversão de unidade, a adequação fica indisponível; não há estimativa."
+            )}
+
+
+def _chave_alimento_demo(valor):
+    texto = unicodedata.normalize("NFKD", str(valor or "").casefold())
+    return "".join(ch for ch in texto if not unicodedata.combining(ch) and ch.isalnum())
+
+
+def criar_fichas_modelo_almoco(db_path):
+    """Cria fichas demonstrativas de almoço apenas quando TBCA e almoxarifado estão vinculados.
+
+    As quantidades são exemplos editáveis por porção, para homologação da rotina. Não são
+    prescrição nem ficha oficial do hospital: a descrição deixa essa ressalva explícita.
+    Cada versão de paciente omite sal; a versão de funcionário/acompanhante inclui sal.
+    """
+    aliases = {
+        "arroz": ("arroz tipo 1 cru", "arroz polido cru", "arroz branco cru"),
+        "feijao": ("feijao carioca cru", "feijao carioca tipo 1 cru"),
+        "frango": ("frango peito sem pele cru", "peito de frango sem pele cru"),
+        "abobora": ("abobora cabotia crua", "abobora cabotia"),
+        "alface": ("alface crespa crua", "alface lisa crua"),
+        "tomate": ("tomate com semente cru", "tomate cru"),
+        "cebola": ("cebola crua",),
+        "alho": ("alho cru",),
+        "oleo": ("oleo de soja", "oleo soja"),
+        "sal": ("sal refinado", "sal de cozinha"),
+    }
+    alimentos = listar_alimentos(db_path, limite=10000)
+    por_alias = {}
+    for chave, opcoes in aliases.items():
+        escolhido = None
+        for opcao in opcoes:  # A ordem da lista define a preferência; nomes duplicados continuam ambíguos.
+            alvo = _chave_alimento_demo(opcao)
+            encontrados = [a for a in alimentos if _chave_alimento_demo(a.get("alimento")) == alvo]
+            if len(encontrados) == 1:
+                escolhido = encontrados[0]
+                break
+            if len(encontrados) > 1:
+                break
+        por_alias[chave] = escolhido
+    produtos = listar_produtos_almox(db_path)
+    produtos_por_tbca = {}
+    for produto in produtos:
+        codigo = str(produto.get("tbca_id") or "").strip()
+        if codigo:
+            produtos_por_tbca.setdefault(codigo, []).append(produto)
+    produto_por_tbca = {codigo: itens[0] for codigo, itens in produtos_por_tbca.items() if len(itens) == 1}
+
+    receitas = [
+        ("Arroz branco", "Acompanhamento",
+         [("arroz", 60), ("alho", 1), ("oleo", 3), ("sal", 0.3)],
+         "Lavar o arroz; refogar alho no óleo, acrescentar o arroz e água; cozinhar até ficar macio."),
+        ("Feijão carioca", "Acompanhamento",
+         [("feijao", 45), ("alho", 1), ("cebola", 5), ("oleo", 2), ("sal", 0.3)],
+         "Selecionar e lavar o feijão; cozinhar em água; preparar o refogado e incorporar ao feijão."),
+        ("Frango ensopado", "Prato principal",
+         [("frango", 100), ("tomate", 20), ("cebola", 10), ("alho", 1), ("oleo", 3), ("sal", 0.3)],
+         "Higienizar e porcionar o frango; refogar os temperos; cozinhar até atingir cocção completa."),
+        ("Abóbora refogada", "Guarnição",
+         [("abobora", 80), ("cebola", 5), ("oleo", 2), ("sal", 0.2)],
+         "Higienizar e cortar a abóbora; refogar a cebola e cozinhar até obter textura macia."),
+        ("Salada de alface e tomate", "Salada",
+         [("alface", 30), ("tomate", 30), ("sal", 0.1)],
+         "Higienizar, sanitizar conforme protocolo institucional, escorrer e cortar os vegetais."),
+    ]
+    existentes = {str(f["nome"]).casefold() for f in listar_fichas(db_path)}
+    criadas, pendencias, ignoradas = [], set(), []
+    variantes = (("Paciente — sem sal", "paciente_sem_sal"),
+                 ("Funcionário/acompanhante — normal", "funcionario_normal"))
+    for nome_base, categoria, itens_base, preparo in receitas:
+        for sufixo, publico in variantes:
+            nome_ficha = f"{nome_base} ({sufixo})"
+            if nome_ficha.casefold() in existentes:
+                ignoradas.append(nome_ficha)
+                continue
+            itens = [(k, qtd) for k, qtd in itens_base if not (k == "sal" and publico == "paciente_sem_sal")]
+            ingredientes, faltantes = [], []
+            for chave, qtd in itens:
+                alimento = por_alias.get(chave)
+                if not alimento:
+                    faltantes.append("TBCA: " + chave)
+                    continue
+                produto = produto_por_tbca.get(str(alimento["id_tbca"]))
+                if not produto:
+                    faltantes.append("Almoxarifado: " + str(alimento["alimento"]))
+                    continue
+                ingredientes.append({
+                    "nome": alimento["alimento"], "tbca_id": alimento["id_tbca"],
+                    "id_produto_mobile": produto["id_mobile"], "unidade": "g",
+                    "qtd_per_capita": qtd, "fator_correcao": alimento.get("fc_referencia") or 1,
+                    "npu": alimento.get("npu"),
+                })
+            if faltantes:
+                pendencias.update(faltantes)
+                continue
+            descricao = (
+                "MODELO DEMONSTRATIVO PARA HOMOLOGAÇÃO. Quantidades per capita iniciais e modo de preparo "
+                "devem ser revisados pela Nutrição conforme padrão do hospital, rendimento, FC, porcionamento "
+                "e compras locais. Não utilizar como ficha oficial sem validação."
+            )
+            ficha_id = salvar_ficha(db_path, nome_ficha, categoria, 50, ingredientes,
+                                    descricao=descricao, publico=publico)
+            salvar_conteudo_visual_ficha(
+                db_path, ficha_id, modo_preparo=preparo,
+                etapas=[preparo, "Conferir rendimento real, peso da porção e custo após a produção."]
+            )
+            criadas.append(nome_ficha)
+            existentes.add(nome_ficha.casefold())
+    return {"criados": len(criadas), "fichas": criadas,
+            "ignoradas_existentes": ignoradas, "pendencias_vinculo": sorted(pendencias)}
 
 
 # --------------------------------------------------------- consumo observado
@@ -1088,6 +1314,39 @@ def salvar_alocacoes_retirada(db_path, data, id_movimento_mobile, alocacoes, usu
                     ).fetchone()
                     if not prep:
                         raise ValueError("A preparação selecionada não existe ou foi inativada.")
+                    if prep["id_ficha"] is not None:
+                        pendentes_ficha = conn.execute(
+                            f"SELECT COUNT(*) FROM {TABELA_INGREDIENTES} i "
+                            f"LEFT JOIN {TABELA_PRODUTOS} p ON p.id_mobile=i.id_produto_mobile "
+                            "WHERE i.id_ficha=? AND (i.id_produto_mobile IS NULL OR p.id_mobile IS NULL "
+                            "OR (i.tbca_id IS NOT NULL AND p.tbca_id IS NOT i.tbca_id))",
+                            (int(prep["id_ficha"]),)
+                        ).fetchone()[0]
+                        if pendentes_ficha:
+                            raise ValueError(
+                                f"A ficha técnica possui {int(pendentes_ficha)} ingrediente(s) sem vínculo válido "
+                                "com o Almoxarifado. Vincule todos os ingredientes antes de alocar retiradas."
+                            )
+                        id_item_vinculado = id_item
+                        if id_item_vinculado is None:
+                            candidatos = conn.execute(
+                                f"SELECT id_mobile FROM {TABELA_PRODUTOS} WHERE lower(nome)=lower(?) "
+                                "AND lower(COALESCE(unidade_estoque,''))=lower(COALESCE(?,''))",
+                                (mov["item"], mov["unidade"])
+                            ).fetchall()
+                            if len(candidatos) == 1:
+                                id_item_vinculado = candidatos[0]["id_mobile"]
+                        if id_item_vinculado is None or not conn.execute(
+                            f"SELECT 1 FROM {TABELA_INGREDIENTES} i JOIN {TABELA_PRODUTOS} p "
+                            "ON p.id_mobile=i.id_produto_mobile WHERE i.id_ficha=? AND i.id_produto_mobile=? "
+                            "AND (i.tbca_id IS NULL OR p.tbca_id=i.tbca_id) LIMIT 1",
+                            (int(prep["id_ficha"]), int(id_item_vinculado))
+                        ).fetchone():
+                            raise ValueError(
+                                "O ingrediente retirado não está vinculado à ficha técnica desta preparação. "
+                                "Vincule o alimento TBCA ao produto correto do Almoxarifado antes de alocar o consumo."
+                            )
+                        id_item = id_item_vinculado
                     nome, data_prep, refeicao, porcoes = (
                         prep["nome"], prep["data"], prep["refeicao"], prep["porcoes_previstas"]
                     )
@@ -1338,18 +1597,20 @@ def resumo_consumo_observado(db_path, inicio, fim):
     # mais recente daquela retirada antes de agregar por preparação.
     execucoes = {}
     with _conexao(db_path) as conn:
-        rows_raw = conn.execute("""SELECT a.data_movimento,a.id_movimento_mobile,
+        rows_raw = conn.execute("""SELECT a.data_movimento,a.id_movimento_mobile,a.id_preparacao_dia,
                     a.data_preparacao,a.refeicao_snapshot,a.preparacao_nome_snapshot,
                     a.id_item_mobile,a.unidade,SUM(a.quantidade) AS quantidade,
                     SUM(a.custo_snapshot) AS custo,
                     SUM(CASE WHEN a.custo_snapshot IS NULL THEN 1 ELSE 0 END) AS custos_faltantes,
+                    SUM(CASE WHEN a.origem_preco_snapshot='atual_estimado' THEN 1 ELSE 0 END) AS custos_estimados,
+                    SUM(CASE WHEN a.origem_preco_snapshot='historico' THEN 1 ELSE 0 END) AS custos_historicos,
                     MAX(a.porcoes_previstas_snapshot) AS porcoes_previstas,
                     COALESCE(p.nome, MAX(a.preparacao_nome_snapshot)) AS nome_item
                 FROM GA_Consumo_Alocacoes a
                 LEFT JOIN GA_Produtos_Almox p ON p.id_mobile=a.id_item_mobile
                 WHERE a.ativa=1 AND a.tipo_destino='preparacao'
                   AND a.data_movimento BETWEEN ? AND ?
-                GROUP BY a.data_movimento,a.id_movimento_mobile,a.data_preparacao,
+                GROUP BY a.data_movimento,a.id_movimento_mobile,a.id_preparacao_dia,a.data_preparacao,
                          a.refeicao_snapshot,a.preparacao_nome_snapshot,a.id_item_mobile,a.unidade
                 ORDER BY a.data_preparacao,a.refeicao_snapshot,a.preparacao_nome_snapshot,nome_item""",
             (inicio, fim)).fetchall()
@@ -1383,16 +1644,19 @@ def resumo_consumo_observado(db_path, inicio, fim):
         quantidade = float(r["quantidade"] or 0)
         if quantidade <= 1e-8:
             continue
-        chave = (r["data_preparacao"],r["refeicao_snapshot"],r["preparacao_nome_snapshot"],
+        chave = (r["id_preparacao_dia"],r["data_preparacao"],r["refeicao_snapshot"],r["preparacao_nome_snapshot"],
                  r["id_item_mobile"],r["unidade"])
         destino = agrupadas.setdefault(chave, {
-            "data_preparacao":r["data_preparacao"],"refeicao_snapshot":r["refeicao_snapshot"],
+            "id_preparacao_dia":r["id_preparacao_dia"],"data_preparacao":r["data_preparacao"],"refeicao_snapshot":r["refeicao_snapshot"],
             "preparacao_nome_snapshot":r["preparacao_nome_snapshot"],"id_item_mobile":r["id_item_mobile"],
             "unidade":r["unidade"],"quantidade":0.0,"custo":0.0,"custos_faltantes":0,
+            "custos_estimados":0,"custos_historicos":0,
             "porcoes_previstas":r["porcoes_previstas"],"nome_item":r["nome_item"]
         })
         destino["quantidade"] += quantidade
         destino["custos_faltantes"] += int(r["custos_faltantes"] or 0)
+        destino["custos_estimados"] += int(r["custos_estimados"] or 0)
+        destino["custos_historicos"] += int(r["custos_historicos"] or 0)
         if r["custo"] is not None:
             destino["custo"] += float(r["custo"])
         if r["porcoes_previstas"] not in (None, 0):
@@ -1407,11 +1671,13 @@ def resumo_consumo_observado(db_path, inicio, fim):
         exec_key = (r["data_preparacao"],r["refeicao_snapshot"],r["preparacao_nome_snapshot"],
                     r["id_item_mobile"],r["unidade"])
         por_execucao.append({
-            "data":r["data_preparacao"],"refeicao":r["refeicao_snapshot"],
+            "id_preparacao_dia":r["id_preparacao_dia"],"data":r["data_preparacao"],"refeicao":r["refeicao_snapshot"],
             "preparacao":r["preparacao_nome_snapshot"],
             "id_item_mobile":r["id_item_mobile"],"item":r["nome_item"] or ("Item #%s" % r["id_item_mobile"]),
             "quantidade":q,"unidade":r["unidade"],
             "custo":None if r["custos_faltantes"] else float(r["custo"] or 0),
+            "custos_estimados":int(r.get("custos_estimados") or 0),
+            "custos_historicos":int(r.get("custos_historicos") or 0),
             "porcoes_previstas":float(r["porcoes_previstas"]) if r["porcoes_previstas"] else None
         })
         key=(r["refeicao_snapshot"],r["preparacao_nome_snapshot"],r["id_item_mobile"],r["unidade"])
@@ -1446,6 +1712,61 @@ def resumo_consumo_observado(db_path, inicio, fim):
             "datas":sorted(set(a["datas"]))
         })
     por_preparacao.sort(key=lambda x:(x["preparacao"].casefold(),x["refeicao"] or "",x["item"].casefold()))
+    with _conexao(db_path) as conn:
+        producoes = [dict(r) for r in conn.execute(
+            "SELECT id_preparacao_dia,data,refeicao,id_ficha,nome_preparacao_snapshot,porcoes_planejadas,porcoes_produzidas "
+            "FROM GA_Producao_Preparacao WHERE data BETWEEN ? AND ?", (inicio, fim))]
+    with _conexao(db_path) as conn:
+        pendencias_por_ficha = {int(r["id_ficha"]): int(r["pendentes"]) for r in conn.execute(
+            f"SELECT i.id_ficha,COUNT(*) AS pendentes FROM {TABELA_INGREDIENTES} i "
+            f"LEFT JOIN {TABELA_PRODUTOS} p ON p.id_mobile=i.id_produto_mobile "
+            "AND (i.tbca_id IS NULL OR p.tbca_id=i.tbca_id) "
+            "WHERE i.id_ficha IN (SELECT DISTINCT id_ficha FROM GA_Producao_Preparacao "
+            "WHERE data BETWEEN ? AND ? AND id_ficha IS NOT NULL) AND p.id_mobile IS NULL "
+            "GROUP BY i.id_ficha", (inicio, fim)) }
+    custo_execucoes = {}
+    for p in producoes:
+        chave = (int(p["id_preparacao_dia"]), p["data"])
+        pendentes = pendencias_por_ficha.get(int(p["id_ficha"]), 0) if p["id_ficha"] is not None else 0
+        custo_execucoes[chave] = {"id_preparacao_dia": int(p["id_preparacao_dia"]), "data": p["data"],
+            "refeicao": p["refeicao"], "preparacao": p["nome_preparacao_snapshot"], "id_ficha": p["id_ficha"],
+            "porcoes_planejadas": p["porcoes_planejadas"], "porcoes_produzidas": p["porcoes_produzidas"],
+            "custo_total": 0.0, "custo_completo": pendentes == 0, "linhas_alocadas": 0, "ingredientes": set(),
+            "precos_estimados": 0, "precos_historicos": 0, "ingredientes_sem_vinculo": pendentes}
+    for linha in por_execucao:
+        pid = linha.get("id_preparacao_dia")
+        chave = (int(pid), linha["data"]) if pid is not None else (None, linha["data"], linha["refeicao"], linha["preparacao"])
+        execucao = custo_execucoes.setdefault(chave, {"id_preparacao_dia": pid, "data": linha["data"],
+            "refeicao": linha["refeicao"], "preparacao": linha["preparacao"], "id_ficha": None,
+            "porcoes_planejadas": linha.get("porcoes_previstas"), "porcoes_produzidas": None,
+            "custo_total": 0.0, "custo_completo": True, "linhas_alocadas": 0, "ingredientes": set(),
+            "precos_estimados": 0, "precos_historicos": 0, "ingredientes_sem_vinculo": 0})
+        execucao["linhas_alocadas"] += 1
+        execucao["ingredientes"].add(linha["item"])
+        execucao["precos_estimados"] += int(linha.get("custos_estimados") or 0)
+        execucao["precos_historicos"] += int(linha.get("custos_historicos") or 0)
+        if linha["custo"] is None:
+            execucao["custo_completo"] = False
+        else:
+            execucao["custo_total"] += float(linha["custo"])
+    custo_real_por_preparacao = []
+    for e in custo_execucoes.values():
+        custo = e["custo_total"] if e["linhas_alocadas"] and e["custo_completo"] else None
+        produzidas = _numero(e["porcoes_produzidas"])
+        estimados = int(e["precos_estimados"] or 0)
+        historicos = int(e["precos_historicos"] or 0)
+        origem_custo = ("incompleto" if custo is None else "misto" if estimados and historicos
+                        else "estimado" if estimados else "histórico" if historicos else "sem snapshot")
+        custo_por_porcao = (custo / produzidas) if custo is not None and produzidas and produzidas > 0 else None
+        custo_real_por_preparacao.append({**{k:v for k,v in e.items() if k not in {"custo_completo","ingredientes"}},
+            "custo_total": custo, "origem_custo": origem_custo,
+            "custo_por_porcao_real": custo_por_porcao if origem_custo == "histórico" else None,
+            "custo_por_porcao_estimado": custo_por_porcao if origem_custo in {"estimado","misto"} else None,
+            "quantidade_ingredientes_alocados": len(e["ingredientes"]),
+            "ingredientes_sem_vinculo": int(e.get("ingredientes_sem_vinculo") or 0),
+            "ingredientes": sorted(e["ingredientes"], key=str.casefold)})
+    custo_real_por_preparacao.sort(key=lambda x:(x["data"],x["refeicao"],x["preparacao"].casefold()))
     return {"inicio":inicio,"fim":fim,"dias_periodo":dias_periodo,"itens":itens,
-            "por_preparacao":por_preparacao,"por_execucao":por_execucao,"movimentos":len(movimentos),
+            "por_preparacao":por_preparacao,"por_execucao":por_execucao,
+            "custo_real_por_preparacao":custo_real_por_preparacao,"movimentos":len(movimentos),
             "movimentos_pendentes":sum(1 for m in movimentos if m["qtd_disponivel_para_alocar"]>1e-8)}
