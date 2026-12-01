@@ -23,7 +23,6 @@ CREATE TABLE IF NOT EXISTS Almox_Historico_Preco(
  id_preco INTEGER PRIMARY KEY AUTOINCREMENT,id_item INTEGER NOT NULL,valor_unitario REAL NOT NULL,
  origem TEXT NOT NULL,fonte TEXT,registrado_em TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_almox_preco_item ON Almox_Historico_Preco(id_item,registrado_em);
-CREATE INDEX IF NOT EXISTS ix_almox_itens_tbca ON Almox_Itens(tbca_id);
 CREATE TABLE IF NOT EXISTS Almox_Movimentos(
  id_movimento INTEGER PRIMARY KEY AUTOINCREMENT,data TEXT NOT NULL,hora TEXT NOT NULL,id_item INTEGER NOT NULL,
  operacao TEXT NOT NULL CHECK(operacao IN('entrada','saida')),
