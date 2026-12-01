@@ -13,6 +13,7 @@ import hmac
 import ipaddress
 import json
 import mimetypes
+import math
 import os
 import re
 import secrets
@@ -43,7 +44,7 @@ EST_PERFIL = {"copa": "copa", "estoque_cozinha": "cozinha", "estoque_almox": "al
 # Hierarquia de abastecimento: de quem cada estoque pode receber.
 ORIGENS = {"almox": ["externo", "cozinha"], "cozinha": ["almox"], "copa": ["cozinha", "almox"]}
 CAMPOS = ["id_paciente", "id_ocupacao", "nome", "idade_anos", "idade_meses", "dieta", "diagnostico", "pref_sim", "pref_nao",
-          "acompanhante", "cor", "consistencia", "via", "dm", "has", "laxativa", "constipante", "drc", "suplementos_json"]
+          "acompanhante", "cor", "consistencia", "via", "dm", "has", "laxativa", "constipante", "drc", "suplementos_json", "visita_json"]
 # Refeições conferidas hoje: almoço e jantar. As demais ficam desligadas até o administrador habilitar (com horário).
 CFG_INICIAL = [("desjejum", 0, None, None), ("colacao", 0, None, None), ("almoco", 1, "09:00", "16:00"),
                ("lanche", 0, None, None), ("jantar", 1, "16:00", "22:00"), ("ceia", 0, None, None)]
@@ -148,7 +149,7 @@ CREATE TABLE IF NOT EXISTS mapa_dia(data TEXT, id_leito INTEGER, id_paciente INT
   idade_anos INTEGER, idade_meses INTEGER, diagnostico TEXT, pref_sim TEXT, pref_nao TEXT,
   cor TEXT, consistencia TEXT, via TEXT, dm INTEGER DEFAULT 0, has INTEGER DEFAULT 0, laxativa INTEGER DEFAULT 0,
   constipante INTEGER DEFAULT 0, drc INTEGER DEFAULT 0, suplementos_json TEXT DEFAULT '[]',
-  por_usuario INTEGER, por_perfil TEXT, atualizado_em TEXT, PRIMARY KEY(data, id_leito));
+  visita_json TEXT DEFAULT '{}', por_usuario INTEGER, por_perfil TEXT, atualizado_em TEXT, PRIMARY KEY(data, id_leito));
 CREATE TABLE IF NOT EXISTS suplementos_catalogo(
   id_suplemento INTEGER PRIMARY KEY, nome TEXT NOT NULL, modulo TEXT, emb_qtd REAL, emb_un TEXT,
   kcal_100 REAL, ptn_100 REAL, lip_100 REAL, carb_100 REAL, sod_100 REAL, ativo INTEGER DEFAULT 1);
@@ -343,7 +344,8 @@ def migrar(c):
                       ("cor", "TEXT"), ("consistencia", "TEXT"), ("via", "TEXT"),
                       ("dm", "INTEGER DEFAULT 0"), ("has", "INTEGER DEFAULT 0"),
                       ("laxativa", "INTEGER DEFAULT 0"), ("constipante", "INTEGER DEFAULT 0"),
-                      ("drc", "INTEGER DEFAULT 0"), ("suplementos_json", "TEXT")):
+                      ("drc", "INTEGER DEFAULT 0"), ("suplementos_json", "TEXT"),
+                      ("visita_json", "TEXT DEFAULT '{}'")):
         if col not in cols("mapa_dia"):
             c.execute("ALTER TABLE mapa_dia ADD COLUMN %s %s" % (col, tipo))
     # Imagens de orientação são armazenadas no banco compartilhado e preservadas nas atualizações.
@@ -573,6 +575,92 @@ def dia_alvo(u, pedido):
 
 
 # --------------------------------------------- mapa: normalização e gravação
+def _normalizar_visita(raw):
+    """Valida e serializa os dados clínicos complementares registrados pelo administrador."""
+    if raw in (None, ""):
+        return {}
+    if not isinstance(raw, dict):
+        raise Erro("Os dados da visita clínica precisam formar um objeto.")
+    numericos = {
+        "aj_cm": (0, 100), "pp_cm": (0, 100), "pb_cm": (0, 100),
+        "altura_cm": (0, 250), "peso_kg": (0, 500),
+        "meta_kcal": (0, 10000), "meta_proteina_g": (0, 1000),
+        "meta_fibras_g": (0, 500), "fi_freq": (0, 30), "fi_dias_ausente": (0, 365),
+    }
+    textos = {
+        "sexo": 1, "altura_origem": 1, "altura_metodo": 240,
+        "peso_origem": 1, "peso_metodo": 240, "peso_medido_em": 32,
+        "data_reavaliacao": 10, "tipo_dieta": 120, "condicoes": 200,
+        "fi_estado": 1, "nrs2002_classificacao": 300,
+        "avaliacao_classificacao": 300,
+    }
+    json_campos = ("nrs2002_json", "avaliacao_json", "pediatria_oms_json", "escalas_visita_json")
+    saida = {}
+    for campo, (minimo, maximo) in numericos.items():
+        valor = raw.get(campo)
+        if valor in (None, ""):
+            saida[campo] = None
+            continue
+        try:
+            numero = float(str(valor).replace(",", "."))
+        except (TypeError, ValueError):
+            raise Erro("Valor numérico inválido em %s." % campo)
+        if not math.isfinite(numero) or numero < minimo or numero > maximo:
+            raise Erro("Valor fora do limite em %s." % campo)
+        saida[campo] = numero
+    for campo, limite in textos.items():
+        valor = str(raw.get(campo) or "").strip()
+        if len(valor) > limite:
+            raise Erro("Texto muito longo em %s." % campo)
+        saida[campo] = valor or None
+    if saida.get("sexo") not in (None, "H", "M"):
+        raise Erro("Sexo inválido na visita.")
+    if saida.get("altura_origem") not in (None, "E", "R"):
+        raise Erro("Origem da altura inválida.")
+    if saida.get("peso_origem") not in (None, "E", "R"):
+        raise Erro("Origem do peso inválida.")
+    if saida.get("fi_estado") not in (None, "P", "A"):
+        raise Erro("Estado intestinal inválido.")
+    for campo in json_campos:
+        valor = raw.get(campo)
+        if valor in (None, ""):
+            saida[campo] = None
+            continue
+        if isinstance(valor, str):
+            try:
+                objeto = json.loads(valor)
+            except (TypeError, ValueError):
+                raise Erro("JSON clínico inválido em %s." % campo)
+        else:
+            objeto = valor
+        if not isinstance(objeto, (dict, list)):
+            raise Erro("Estrutura clínica inválida em %s." % campo)
+        try:
+            serializado = json.dumps(objeto, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        except (TypeError, ValueError):
+            raise Erro("Estrutura clínica inválida em %s." % campo)
+        if len(serializado) > 30000:
+            raise Erro("Dados clínicos excedem o limite permitido.")
+        saida[campo] = serializado
+    return saida
+
+
+def _volume_suplemento_atual(item, data_referencia):
+    """Calcula o volume por oferta pela evolução diária, sem arredondamento inteiro."""
+    try:
+        inicial = float(item.get("volume_inicial_ml") or item.get("ml_oferta") or 0)
+        meta = float(item.get("meta_ml_oferta") or inicial)
+        incremento = float(item.get("incremento_diario_ml") or 30)
+        inicio = date.fromisoformat(str(item.get("data_inicio_evolucao") or data_referencia)[:10])
+        referencia = date.fromisoformat(str(data_referencia)[:10])
+    except (TypeError, ValueError):
+        return float(item.get("ml_oferta") or 0)
+    if incremento not in (30.0, 40.0) or meta < inicial or inicial < 0:
+        return inicial
+    dias = max(0, (referencia - inicio).days)
+    return round(min(meta, inicial + dias * incremento), 2)
+
+
 def norm(l):
     """Normaliza o mapa da Copa e os detalhes estruturados da dieta e suplementação."""
     def t(k, n=120):
@@ -624,11 +712,27 @@ def norm(l):
         refs = list(dict.fromkeys(str(x) for x in (s.get("refeicoes") or []) if str(x) in refeicoes_validas))
         if not refs:
             raise Erro("Selecione ao menos uma refeição para cada suplemento.")
+        inicial = float(s.get("volume_inicial_ml") or ml)
+        meta = float(s.get("meta_ml_oferta") or inicial)
+        incremento = float(s.get("incremento_diario_ml") or 30)
+        inicio = str(s.get("data_inicio_evolucao") or hoje())[:10]
+        try:
+            date.fromisoformat(inicio)
+        except ValueError:
+            raise Erro("Data inicial da evolução do suplemento inválida.")
+        if inicial <= 0 or meta < inicial or meta > 5000 or incremento not in (30, 40):
+            raise Erro("Confira o volume inicial, a meta e o acréscimo diário (30 ou 40 mL).")
+        volume_atual = _volume_suplemento_atual({
+            "volume_inicial_ml": inicial, "meta_ml_oferta": meta,
+            "incremento_diario_ml": incremento, "data_inicio_evolucao": inicio
+        }, hoje())
         sup_norm.append({
             "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
             "modulo": str(s.get("modulo") or "").strip()[:80],
-            "ml_oferta": ml, "agua_ml": agua, "refeicoes": refs,
-            "ofertas_dia": len(refs), "qtd_dia": ml * len(refs),
+            "ml_oferta": ml, "volume_inicial_ml": inicial, "volume_atual_ml": volume_atual,
+            "meta_ml_oferta": meta, "incremento_diario_ml": incremento,
+            "data_inicio_evolucao": inicio, "agua_ml": agua, "refeicoes": refs,
+            "ofertas_dia": len(refs), "qtd_dia": volume_atual * len(refs),
             "batido_fruta": bool(s.get("batido_fruta")), "unidade": "ml"
         })
 
@@ -647,11 +751,13 @@ def norm(l):
          "acompanhante": int(bool(l.get("acompanhante"))), "cor": cor,
          "consistencia": consistencia, "via": via, "dm": flag("dm"), "has": flag("has"),
          "laxativa": flag("laxativa"), "constipante": flag("constipante"), "drc": flag("drc"),
-         "suplementos": sup_norm, "suplementos_json": json.dumps(sup_norm, ensure_ascii=False)}
+         "suplementos": sup_norm, "suplementos_json": json.dumps(sup_norm, ensure_ascii=False),
+         "visita": _normalizar_visita(l.get("visita")),
+         "visita_json": json.dumps(_normalizar_visita(l.get("visita")), ensure_ascii=False)}
     if not n["nome"]:
         n.update(id_paciente=None, id_ocupacao=None, idade_anos=None, idade_meses=None, dieta="", diagnostico="", pref_sim="", pref_nao="",
                  acompanhante=0, cor="", consistencia="", via="", dm=0, has=0, laxativa=0,
-                 constipante=0, drc=0, suplementos=[], suplementos_json="[]")
+                 constipante=0, drc=0, suplementos=[], suplementos_json="[]", visita={}, visita_json="{}")
     n["ocupado"] = int(bool(n["nome"]))
     return n
 
@@ -681,7 +787,7 @@ def atual(c, tipo, data, chave):
                       "COALESCE(cor,'') cor,COALESCE(consistencia,'') consistencia,COALESCE(via,'') via,"
                       "COALESCE(dm,0) dm,COALESCE(has,0) has,COALESCE(laxativa,0) laxativa,"
                       "COALESCE(constipante,0) constipante,COALESCE(drc,0) drc,"
-                      "COALESCE(suplementos_json,'[]') suplementos_json,por_perfil "
+                      "COALESCE(suplementos_json,'[]') suplementos_json,COALESCE(visita_json,'{}') visita_json,por_perfil "
                       "FROM mapa_dia WHERE data=? AND id_leito=?", (data, int(chave)))
     elif tipo == "refeicao":
         sid, ref = chave.split("|")
@@ -752,19 +858,19 @@ def gravar(c, tipo, data, chave, v, uid, perfil, origem="mobile"):
                              "id_ocupacao": id_ocupacao}, ensure_ascii=False)),
             )
         c.execute("INSERT INTO mapa_dia(data,id_leito,id_paciente,id_ocupacao,ocupado,acompanhante,dieta,nome,idade_anos,idade_meses,diagnostico,pref_sim,pref_nao,"
-                  "cor,consistencia,via,dm,has,laxativa,constipante,drc,suplementos_json,por_usuario,por_perfil,atualizado_em) "
-                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(data,id_leito) DO UPDATE SET "
+                  "cor,consistencia,via,dm,has,laxativa,constipante,drc,suplementos_json,visita_json,por_usuario,por_perfil,atualizado_em) "
+                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(data,id_leito) DO UPDATE SET "
                   "id_paciente=excluded.id_paciente,id_ocupacao=excluded.id_ocupacao,ocupado=excluded.ocupado,acompanhante=excluded.acompanhante,dieta=excluded.dieta,nome=excluded.nome,"
                   "idade_anos=excluded.idade_anos,idade_meses=excluded.idade_meses,diagnostico=excluded.diagnostico,"
                   "pref_sim=excluded.pref_sim,pref_nao=excluded.pref_nao,cor=excluded.cor,consistencia=excluded.consistencia,"
                   "via=excluded.via,dm=excluded.dm,has=excluded.has,laxativa=excluded.laxativa,"
                   "constipante=excluded.constipante,drc=excluded.drc,suplementos_json=excluded.suplementos_json,"
-                  "por_usuario=excluded.por_usuario,por_perfil=excluded.por_perfil,atualizado_em=excluded.atualizado_em",
+                  "visita_json=excluded.visita_json,por_usuario=excluded.por_usuario,por_perfil=excluded.por_perfil,atualizado_em=excluded.atualizado_em",
                   (data, int(chave), v.get("id_paciente"), id_ocupacao, v["ocupado"], v.get("acompanhante", 0), v.get("dieta", ""), v.get("nome", ""),
                    v.get("idade_anos"), v.get("idade_meses"), v.get("diagnostico", ""), v.get("pref_sim", ""),
                    v.get("pref_nao", ""), v.get("cor", ""), v.get("consistencia", ""), v.get("via", ""),
                    v.get("dm", 0), v.get("has", 0), v.get("laxativa", 0), v.get("constipante", 0), v.get("drc", 0),
-                   v.get("suplementos_json", "[]"), uid, perfil, t))
+                   v.get("suplementos_json", "[]"), v.get("visita_json", "{}"), uid, perfil, t))
     else:
         tab, cols = ("refeicoes_dia", "id_setor,refeicao") if tipo == "refeicao" else ("estoque_dia", "estoque,id_item")
         a, b = chave.split("|")
@@ -813,6 +919,13 @@ def linhas_mapa(c, sid, d, rascunho=False):
             item["suplementos"] = json.loads(item.get("suplementos_json", "[]") or "[]")
         except (TypeError, ValueError):
             item["suplementos"] = []
+        try:
+            item["visita"] = json.loads(item.get("visita_json") or "{}")
+        except (TypeError, ValueError):
+            item["visita"] = {}
+        for sup in item["suplementos"]:
+            sup["volume_atual_ml"] = _volume_suplemento_atual(sup, d)
+            sup["qtd_dia"] = round(sup["volume_atual_ml"] * len(sup.get("refeicoes") or []), 2)
         item.update(herdado=item["data_base"] not in (None, d), rascunho=False)
         out.append(item)
     if rascunho:  # visão da nutrição: o que está salvo + o que ainda não foi publicado para a copa
