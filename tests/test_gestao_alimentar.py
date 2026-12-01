@@ -207,7 +207,7 @@ class TestGestaoAlimentar(unittest.TestCase):
                                                meta_kcal=1000, meta_proteina=50)
         self.assertIsNone(resultado["energia"]["oferta_alimentacao"])
         self.assertIsNone(resultado["energia"]["meta_restante_suplementacao"])
-        self.assertFalse(resultado["energia"]["completo")
+        self.assertFalse(resultado["energia"]["completo"])
 
     def criar_movimento_mobile(self, hora="12:00", qtd=2):
         with ga._conexao(self.db) as conn:
