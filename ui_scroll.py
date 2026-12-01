@@ -39,6 +39,25 @@ def unidades_rolagem_mouse(delta=0, plataforma=None, numero=None, fator=FATOR_RO
     return -unidades_base
 
 
+def unidades_rolagem_canvas_nativo(delta=0, numero=None, fator=FATOR_ROLAGEM_MOUSE):
+    """Amplia a rolagem do Canvas nativo do formulário do leito em três vezes."""
+    try:
+        fator = max(1, int(fator))
+        delta = int(delta or 0)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    if numero == 4:
+        return -fator
+    if numero == 5:
+        return fator
+    if not delta:
+        return 0
+    unidades = int(-delta * fator / 120)
+    if unidades == 0:
+        unidades = -1 if delta > 0 else 1
+    return unidades
+
+
 def _evento_em_scrollable_aninhado(widget, scrollable_atual, canvas_atual, classe_scrollable):
     """Evita que o bind_all de um scrollable externo capture a roda de uma lista interna."""
     atual = widget
