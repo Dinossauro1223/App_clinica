@@ -1039,9 +1039,10 @@ def curvas_oms_mobile(sexo, indicador):
                     continue
                 for z in niveis:
                     base = 1.0 + l_val * variacao * z
+                    if l_val and base <= 0:
+                        continue
                     valor = mediana * (base ** (1.0 / l_val)) if l_val else mediana * math.exp(variacao * z)
-                    if base > 0 if l_val else True:
-                        curvas[str(z)].append([round(idade, 3), round(valor, 3)])
+                    curvas[str(z)].append([round(idade, 3), round(valor, 3)])
     except (OSError, ValueError, KeyError, OverflowError) as exc:
         raise Erro("Não foi possível carregar as curvas OMS: %s" % exc, 500)
     pontos = {k: v for k, v in curvas.items() if len(v) >= 2}
