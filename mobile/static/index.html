@@ -843,7 +843,7 @@ function visitaHtml(l){
   '<label class=f>Origem da altura<select class=v-altura-origem onchange="atualizaOrigemAntropometria(this)"><option value="">—</option>'+origem(d.altura_origem)+'</select></label>'+
   '<label class=f>Peso (kg)<input class=v-peso type=number min=0 step=0.1 value="'+v(d.peso_kg)+'" oninput="atualizaMetaKcal(this)"></label>'+
   '<label class=f>Origem do peso<select class=v-peso-origem onchange="atualizaOrigemAntropometria(this)"><option value="">—</option>'+origem(d.peso_origem)+'</select></label></div>'+
-  '<div class=mini v-metas-estimadas>Metas importadas da evolução nutricional: '+(d.meta_kcal?fmtMl(d.meta_kcal)+' kcal/dia':'energia não disponível')+' · '+(d.meta_proteina_g?fmtMl(d.meta_proteina_g)+' g de proteínas/dia':'proteína não disponível')+'.</div>'+
+  '<div class="mini v-metas-estimadas">Metas importadas da evolução nutricional: '+(d.meta_kcal?fmtMl(d.meta_kcal)+' kcal/dia':'energia não disponível')+' · '+(d.meta_proteina_g?fmtMl(d.meta_proteina_g)+' g de proteínas/dia':'proteína não disponível')+'.</div>'+
   '<div class=filtros><label class=f>Data de reavaliação<input class=v-data-reavaliacao type=date value="'+esc(d.data_reavaliacao||'')+'"></label>'+
   '<label class=f>Tipo de dieta<input class=v-tipo-dieta type=text value="'+esc(d.tipo_dieta||'')+'"></label>'+
   '<label class=f>Condições relatadas<input class=v-condicoes type=text value="'+esc(d.condicoes||'')+'"></label></div>'+
@@ -857,7 +857,7 @@ function visitaHtml(l){
   '<div class=filtros><label class=f>Indicador<select class=v-oms-indicador><option value="imc_idade">IMC por idade</option><option value="peso_idade">Peso por idade</option><option value="estatura_idade">Estatura por idade</option></select></label>'+
   '<button type=button class="btn sec" onclick="abrirCurvasOms(this)">Ver curvas OMS</button></div>'+
   '<div class=oms-curva></div>'+
-  '<div class=mini v-sup-totais>Os aportes serão calculados automaticamente a partir dos volumes ofertados e das metas da evolução clínica.</div>'+
+  '<div class="mini v-sup-totais">Os aportes serão calculados automaticamente a partir dos volumes ofertados e das metas da evolução clínica.</div>'+
   '</section>';
 }
 function atualizaOrigemAntropometria(el){
