@@ -29,6 +29,7 @@ import tema
 import pediatria_oms as oms
 import monitoramento_enteral as monitoramento_enteral
 import gestao_alimentar_db as ga
+from ui_scroll import unidades_rolagem_canvas_nativo
 
 VERDE_ESC, VERDE, VERDE_HOVER, FUNDO = tema.VERDE_ESC, tema.VERDE, tema.VERDE_HOVER, tema.FUNDO
 CINZA_BTN, CINZA_HOVER = tema.SUAVE, tema.SUAVE
@@ -2218,13 +2219,12 @@ class FormRegistro(_Janela):
         if not self._rolagem_canvas_nativa:
             return None
         try:
-            delta = int(getattr(evento, "delta", 0) or 0)
-            if delta:
-                unidades = int(-delta / 120)
-                if unidades == 0:
-                    unidades = -1 if delta > 0 else 1
-            else:
-                unidades = -1 if getattr(evento, "num", None) == 4 else 1
+            unidades = unidades_rolagem_canvas_nativo(
+                getattr(evento, "delta", 0),
+                numero=getattr(evento, "num", None),
+            )
+            if not unidades:
+                return None
             self._canvas_form.yview_scroll(unidades, "units")
             return "break"
         except (AttributeError, tk.TclError, TypeError, ValueError):
