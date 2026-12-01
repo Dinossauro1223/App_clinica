@@ -765,14 +765,20 @@ def calcular_adequacao_oral(db_path, fichas_consumidas, meta_kcal, meta_proteina
             continue
         calculo = calcular_ficha(db_path, item.get("id_ficha"))
         nutr = calculo["nutrientes_per_capita"]
-        ausentes = calculo["nutrientes_faltantes"]
+        ausentes = dict(calculo["nutrientes_faltantes"])
+        vinculos_incompativeis = sum(1 for linha in calculo["linhas"]
+                                     if not linha.get("vinculo_tbca_compativel", True))
+        if vinculos_incompativeis:
+            for chave in ("kcal", "proteina"):
+                ausentes[chave] = int(ausentes.get(chave, 0)) + vinculos_incompativeis
         for chave in ("kcal", "proteina"):
             if ausentes.get(chave, 0):
                 faltantes[chave] += ausentes[chave]
             else:
                 totais[chave] += float(nutr[chave]) * quantidade
         detalhes.append({"id_ficha": int(item["id_ficha"]), "nome": calculo["ficha"]["nome"],
-                         "porcoes": quantidade, "kcal": nutr["kcal"], "proteina": nutr["proteina"]})
+                         "porcoes": quantidade, "kcal": nutr["kcal"], "proteina": nutr["proteina"],
+                         "vinculos_tbca_incompativeis": vinculos_incompativeis})
     resultado = {}
     for chave, meta in (("kcal", meta_kcal), ("proteina", meta_proteina)):
         valor = totais[chave] if faltantes[chave] == 0 else None
