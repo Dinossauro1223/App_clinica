@@ -705,7 +705,7 @@ function suplementoHtml(s={},idx=0){
     <label class=tg><input class=sp-fruta type=checkbox ${s.batido_fruta?'checked':''}>Batido com fruta?</label>
     <p class=mini>Volume diário planejado: <b class=sp-total>${fmtMl(Number(atual||0)*refs.length)} mL</b> · Água adicional não incluída nesse total.</p>
     <div class="mini sp-estoque">Calculando saldo e duração no almoxarifado…</div>
-    <div class="mini sp-aporte"></div>
+    ${ehAdminMobile()?'<div class="mini sp-aporte"></div>':''}
     <button type=button class="btn sec peq" onclick="removeSup(this)">Remover suplemento</button>
   </div>`;
 }
@@ -746,19 +746,46 @@ function atualizarEstoquesRelacionados(ids){
     if(alvo.has(atual)||alvo.has(original))atualizarEstoqueSupCard(c);
   });
 }
+function atualizaResumoSuplementacao(card){
+  if(!ehAdminMobile())return;
+  const visita=card.querySelector('.visita-clinica'),alvo=visita?.querySelector('.v-sup-totais');
+  if(!alvo)return;
+  let kcalTotal=0,ptnTotal=0,semComposicao=false;
+  card.querySelectorAll('[data-sup]').forEach(c=>{
+    const id=Number(c.querySelector('.sp-id')?.value||0);
+    const produto=S.suplementos.find(x=>Number(x.id_suplemento)===id);
+    if(!produto)return;
+    const diario=calcularVolumeSup(c)*c.querySelectorAll('.sp-ref:checked').length;
+    if(produto.kcal_100==null||produto.ptn_100==null)semComposicao=true;
+    kcalTotal+=(Number(produto.kcal_100)||0)*diario/100;
+    ptnTotal+=(Number(produto.ptn_100)||0)*diario/100;
+  });
+  const metaKcal=Number(visita.dataset.metaKcal)||0,metaPtn=Number(visita.dataset.metaPtn)||0;
+  const partes=['Aporte total dos suplementos: '+fmtMl(kcalTotal)+' kcal/dia e '+fmtMl(ptnTotal)+' g de proteínas/dia'];
+  if(metaKcal>0)partes.push('adequação energética: '+fmtMl(kcalTotal/metaKcal*100)+'%');
+  else partes.push('meta energética ainda não disponível na evolução clínica');
+  if(metaPtn>0)partes.push('adequação proteica: '+fmtMl(ptnTotal/metaPtn*100)+'%');
+  else partes.push('meta proteica ainda não disponível na evolução clínica');
+  if(semComposicao)partes.push('há suplemento sem composição nutricional cadastrada');
+  alvo.textContent=partes.join(' · ')+'.';
+}
 function atualizaSup(el){
   const c=el.closest('[data-sup]'),id=Number(c.querySelector('.sp-id').value),produto=S.suplementos.find(x=>Number(x.id_suplemento)===id);
   const ml=calcularVolumeSup(c),n=c.querySelectorAll('.sp-ref:checked').length,diario=ml*n;
   c.querySelector('.sp-atual').textContent=fmtMl(ml)+' mL';
   c.querySelector('.sp-total').textContent=fmtMl(diario)+' mL';
-  const card=c.closest('details.leito');
-  if(produto){
-    const metaKcal=Number(card.querySelector('.v-meta-kcal')?.value)||0,metaPtn=Number(card.querySelector('.v-meta-ptn')?.value)||0;
-    const kcal=Number(produto.kcal_100)||0,ptn=Number(produto.ptn_100)||0;
-    const aporteKcal=kcal*diario/100,aportePtn=ptn*diario/100;
-    c.querySelector('.sp-aporte').textContent='Aporte previsto: '+fmtMl(aporteKcal)+' kcal/dia'+(metaKcal?' · '+fmtMl(aporteKcal/metaKcal*100)+'% da meta energética':' · meta energética não informada')+' · '+fmtMl(aportePtn)+' g proteína/dia'+(metaPtn?' · '+fmtMl(aportePtn/metaPtn*100)+'% da meta proteica':' · meta proteica não informada')+'.';
-  }else c.querySelector('.sp-aporte').textContent='Selecione um suplemento cadastrado para calcular o aporte.';
+  const card=c.closest('details.leito'),aporte=c.querySelector('.sp-aporte');
+  if(aporte&&ehAdminMobile()){
+    if(produto){
+      const visita=card.querySelector('.visita-clinica');
+      const metaKcal=Number(visita?.dataset.metaKcal)||0,metaPtn=Number(visita?.dataset.metaPtn)||0;
+      const kcal=Number(produto.kcal_100)||0,ptn=Number(produto.ptn_100)||0;
+      const aporteKcal=kcal*diario/100,aportePtn=ptn*diario/100;
+      aporte.textContent='Aporte previsto: '+fmtMl(aporteKcal)+' kcal/dia'+(metaKcal?' · '+fmtMl(aporteKcal/metaKcal*100)+'% da meta energética':' · meta energética indisponível')+' · '+fmtMl(aportePtn)+' g proteína/dia'+(metaPtn?' · '+fmtMl(aportePtn/metaPtn*100)+'% da meta proteica':' · meta proteica indisponível')+'.';
+    }else aporte.textContent='Selecione um suplemento cadastrado para calcular o aporte.';
+  }
   atualizarEstoquesRelacionados([id,Number(c.dataset.originalId||0)]);
+  atualizaResumoSuplementacao(card);
 }
 function removeSup(el){
   const c=el.closest('[data-sup]'),originalId=Number(c.dataset.originalId||0);
