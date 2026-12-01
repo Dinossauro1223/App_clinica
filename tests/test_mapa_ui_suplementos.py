@@ -13,8 +13,8 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         cls.source = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
 
     def test_editor_uses_wide_panel_and_keeps_patient_identification_direct(self):
-        self.assertIn("def __init__(self, ui, titulo, geometria, largura=520):", self.source)
-        self.assertIn("super().__init__(ui, titulo, \"860x780\", largura=760)", self.source)
+        self.assertIn("def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False):", self.source)
+        self.assertIn("super().__init__(ui, titulo, \"860x780\", largura=760, painel_ja_aberto=painel_ja_aberto)", self.source)
         self.assertIn('placeholder_text="Nome completo do paciente"', self.source)
         self.assertIn('_btn(l, "Buscar cadastrado"', self.source)
         self.assertNotIn("Confirmar nome", self.source)
@@ -57,10 +57,11 @@ class TestMapaFormularioCompleto(unittest.TestCase):
             self.assertIn(f'self._secao("{secao}")', codigo)
         self.assertIn('text="Ir para seção:"', codigo)
         self.assertIn('command=self._ir_para_secao', codigo)
-        self.assertIn('canvas.bbox("all")', codigo)
-        self.assertIn('canvas.winfo_height()', codigo)
-        self.assertIn('canvas.yview_moveto(destino)', codigo)
-        self.assertIn('scrollbar_button_color=VERDE', codigo)
+        self.assertIn("self._canvas_form.bbox(self._janela_corpo_form)", codigo)
+        self.assertIn("self._canvas_form.yview_moveto(destino)", codigo)
+        self.assertIn('self._canvas_form.yview_scroll(unidades, "units")', codigo)
+        self.assertIn("ttk.Scrollbar(", codigo)
+        self.assertIn("self._barra_rolagem_form.set", codigo)
 
 
 if __name__ == "__main__":

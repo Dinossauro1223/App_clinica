@@ -85,6 +85,20 @@ class TestMapeamento(unittest.TestCase):
             "Enteral · Formula 180mL/etapa x6=1080mL/d")
         self.assertEqual(im.diagnostico_para_mobile({"dm": 1, "has": 0, "drc": 1}), "DM, DRC")
 
+    def test_linha_desktop_mobile_usa_metas_pep_e_preserva_diarreia(self):
+        reg = {
+            "nome_paciente": "Paciente Metas", "meta_kcal": None, "meta_proteina_g": None,
+            "evolucao": {"metas": {"kcal_kg": 30, "proteina_g_kg": 1.4,
+                                    "kcal_dia": 1800, "proteina_g_dia": 84}},
+        }
+        vivo = {"visita": {"fi_diarreica": True}}
+        linha = im._linha_mobile(reg, vivo)
+        self.assertEqual(linha["visita"]["meta_kcal_kg"], 30)
+        self.assertEqual(linha["visita"]["meta_proteina_g_kg"], 1.4)
+        self.assertEqual(linha["visita"]["meta_kcal"], 1800)
+        self.assertEqual(linha["visita"]["meta_proteina_g"], 84)
+        self.assertTrue(linha["visita"]["fi_diarreica"])
+
     def test_servidor_antigo_da_erro_claro(self):
         antigo = types.SimpleNamespace(ESQUEMA="", conectar=lambda *_: None)  # como o servidor da 1ª versão: sem migrar/publicar
         with mock.patch.object(im, "_servidor", return_value=antigo):

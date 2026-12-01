@@ -826,7 +826,7 @@ def resumo(db, data_iso):
 
 # ------------------------------------------------------------- enviar: mapa
 def _linha_mobile(reg, vivo):
-    """Registro do desktop -> linha do mapa do mobile. Dieta/diagnóstico que o desktop não tem não apagam o do mobile."""
+    """Registro do desktop -> linha do mapa do mobile; preserva campos clínicos próprios do mobile."""
     suplementos = []
     for s in reg.get("suplementos") or []:
         suplementos.append({
@@ -839,6 +839,28 @@ def _linha_mobile(reg, vivo):
             "refeicoes": s.get("refeicoes") or [], "qtd_dia": s.get("qtd_dia"),
             "batido_fruta": bool(s.get("batido_fruta")), "unidade": s.get("unidade") or "ml"
         })
+    visita_mobile = vivo.get("visita") or {}
+    evolucao_pep = reg.get("evolucao") or {}
+    metas_pep = evolucao_pep.get("metas") or {}
+    visita = {k: reg.get(k) for k in (
+        "sexo", "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
+        "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
+        "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
+        "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
+        "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao",
+        "pediatria_oms_json", "escalas_visita_json")}
+    # Reutiliza os fatores por kg calculados e salvos na evolução PEP. Assim,
+    # ao alterar o peso no mobile, as metas totais são recalculadas sem campos manuais.
+    visita["meta_kcal_kg"] = metas_pep.get("kcal_kg") or visita_mobile.get("meta_kcal_kg")
+    visita["meta_proteina_g_kg"] = metas_pep.get("proteina_g_kg") or visita_mobile.get("meta_proteina_g_kg")
+    if visita.get("meta_kcal") in (None, "") and metas_pep.get("kcal_dia") is not None:
+        visita["meta_kcal"] = metas_pep["kcal_dia"]
+    if visita.get("meta_proteina_g") in (None, "") and metas_pep.get("proteina_g_dia") is not None:
+        visita["meta_proteina_g"] = metas_pep["proteina_g_dia"]
+    # O checkbox de fezes diarreicas é um dado da visita administrativa mobile.
+    # Como o mapa desktop ainda não possui coluna própria, preserva o valor já salvo no servidor.
+    visita["fi_diarreica"] = (reg.get("fi_diarreica") if reg.get("fi_diarreica") is not None
+                               else visita_mobile.get("fi_diarreica", False))
     return {"id_paciente": reg.get("id_paciente"), "nome": reg["nome_paciente"],
             "idade_anos": reg.get("idade_anos"), "idade_meses": reg.get("idade_meses"),
             "acompanhante": bool(reg.get("acompanhante")), "pref_sim": reg.get("obs_sim") or "", "pref_nao": reg.get("obs_nao") or "",
@@ -848,13 +870,7 @@ def _linha_mobile(reg, vivo):
             "suplementos": suplementos,
             "dieta": dieta_para_mobile(reg) or vivo.get("dieta", ""),
             "diagnostico": diagnostico_para_mobile(reg) or vivo.get("diagnostico", ""),
-            "visita": {k: reg.get(k) for k in (
-                "sexo", "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
-                "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
-                "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
-                "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
-                "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao",
-                "pediatria_oms_json", "escalas_visita_json")},
+            "visita": visita,
             "atualizado_em": reg.get("atualizado_em"),
             "alta_em": reg.get("alta_em")}
 

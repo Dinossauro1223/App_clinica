@@ -603,7 +603,16 @@ class MapaUI:
                    if id_leito is not None and str(linha["leito"]["id_leito"]) == str(id_leito)), None)
         if it is None:
             it = self._selecionado()
-        if it:
+        if not it:
+            return
+        titulo = f"Leito {it['leito']['codigo']} — {mdb.iso_para_br(self.data.isoformat())}"
+        abrir = getattr(self.app, "abrir_painel_lateral", None)
+        if callable(abrir):
+            # O callback do próprio host constrói o formulário no frame final.
+            # Assim, erros de montagem são capturados pelo mesmo mecanismo das
+            # demais sidebars do programa e não deixam um painel vazio.
+            abrir(titulo, lambda: FormRegistro(self, it, painel_ja_aberto=True), largura=760)
+        else:
             FormRegistro(self, it)
 
     def _atalho_editar(self, _evento=None):
@@ -1030,18 +1039,25 @@ class MapaUI:
 class _Janela(ctk.CTkFrame):
     """Conteúdo de uma guia lateral; não cria janela Toplevel nem captura o foco."""
 
-    def __init__(self, ui, titulo, geometria, largura=520):
+    def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False):
         self.ui = ui
         self.app = getattr(ui, "app", None)
         if self.app is None and hasattr(ui, "ui"):
             self.app = getattr(ui.ui, "app", None)
-        self._painel_externo = bool(self.app and hasattr(self.app, "abrir_painel_lateral"))
-        if self._painel_externo:
-            self._painel_frame = self.app.abrir_painel_lateral(titulo, lambda: None, largura=largura)
-            pai = self._painel_frame
+        if painel_ja_aberto and self.app is not None:
+            # O host já criou o painel e está executando este construtor dentro
+            # do callback protegido. Não abra um segundo painel aninhado.
+            self._painel_frame = getattr(self.app, "_painel_edicao_frame", None)
+            self._painel_externo = self._painel_frame is not None
+            pai = self._painel_frame or self.app
         else:
-            self._painel_frame = None
-            pai = self.app or ui
+            self._painel_externo = bool(self.app and hasattr(self.app, "abrir_painel_lateral"))
+            if self._painel_externo:
+                self._painel_frame = self.app.abrir_painel_lateral(titulo, lambda: None, largura=largura)
+                pai = self._painel_frame
+            else:
+                self._painel_frame = None
+                pai = self.app or ui
         super().__init__(pai, fg_color="transparent")
         self.pack(fill="both", expand=True)
 
@@ -2009,9 +2025,9 @@ class DialogHistorico(_Janela):
 class FormRegistro(_Janela):
     """Registro de um leito num dia (a anamnese do mapa num só lugar)."""
 
-    def __init__(self, ui, item, somente_leitura=False, data_iso=None):
+    def __init__(self, ui, item, somente_leitura=False, data_iso=None, painel_ja_aberto=False):
         titulo = f"Leito {item['leito']['codigo']} — {mdb.iso_para_br(data_iso or ui.data.isoformat())}"
-        super().__init__(ui, titulo, "860x780", largura=760)
+        super().__init__(ui, titulo, "860x780", largura=760, painel_ja_aberto=painel_ja_aberto)
         self.ui = ui
         self.leito = item["leito"]
         self.reg = item["registro"] or {}
@@ -2119,84 +2135,105 @@ class FormRegistro(_Janela):
         return quadro
 
     def _ir_para_secao(self, titulo):
-        """Leva o formulário até a seção escolhida dentro da área realmente rolável."""
+        """Navega até a seção escolhida dentro da área rolável."""
         quadro = next((q for nome, q in self._secoes if nome == titulo), None)
-        if quadro is None:
+        if quadro is None or not self._rolagem_canvas_nativa:
             return
         try:
             self.update_idletasks()
-            canvas = self.corpo._parent_canvas
             self._atualizar_rolagem_formulario()
-            caixa = canvas.bbox("all")
-            if not caixa:
-                return
-            topo, fundo = float(caixa[1]), float(caixa[3])
-            viewport = max(1.0, float(canvas.winfo_height()))
-            rolavel = max(1.0, fundo - topo - viewport)
-            destino = max(0.0, min(1.0, (float(quadro.winfo_y()) - topo) / rolavel))
-            canvas.yview_moveto(destino)
+            altura = max(1, int(self.corpo.winfo_reqheight()))
+            destino = max(0.0, min(1.0, float(quadro.winfo_y()) / altura))
+            self._canvas_form.yview_moveto(destino)
         except (AttributeError, tk.TclError, TypeError, ValueError, ZeroDivisionError):
             return
 
     def _agendar_rolagem_formulario(self, _evento=None):
-        """Recalcula a área rolável quando o frame interno ou o painel mudam de tamanho."""
-        if getattr(self, "_rolagem_agendada", False):
+        """Agenda a medição do conteúdo sem depender de atributos privados do CustomTkinter."""
+        if not self._rolagem_canvas_nativa:
             return
-        agendar = getattr(self, "after", None)
-        if not callable(agendar):
-            self._atualizar_rolagem_formulario()
+        if getattr(self, "_rolagem_agendada", False):
             return
         self._rolagem_agendada = True
         try:
-            agendar(80, self._executar_atualizacao_rolagem)
+            self.after(60, self._executar_atualizacao_rolagem)
         except (tk.TclError, AttributeError):
             self._rolagem_agendada = False
+            self._atualizar_rolagem_formulario()
 
     def _executar_atualizacao_rolagem(self):
         self._rolagem_agendada = False
         self._atualizar_rolagem_formulario()
 
+    def _ajustar_largura_canvas_form(self, evento=None):
+        """Faz o conteúdo acompanhar a largura útil do painel lateral."""
+        if not self._rolagem_canvas_nativa:
+            return
+        try:
+            largura = int(getattr(evento, "width", 0) or self._canvas_form.winfo_width())
+            self._canvas_form.itemconfigure(self._janela_corpo_form, width=max(1, largura))
+            self._agendar_rolagem_formulario()
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
+
+    def _rolar_canvas_formulario(self, evento):
+        """Suporta roda do mouse no Windows/macOS e botões 4/5 no Linux."""
+        if not self._rolagem_canvas_nativa:
+            return None
+        try:
+            delta = int(getattr(evento, "delta", 0) or 0)
+            if delta:
+                unidades = int(-delta / 120)
+                if unidades == 0:
+                    unidades = -1 if delta > 0 else 1
+            else:
+                unidades = -1 if getattr(evento, "num", None) == 4 else 1
+            self._canvas_form.yview_scroll(unidades, "units")
+            return "break"
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return None
+
     def _configurar_rolagem_formulario(self):
-        """Liga a rolagem ao conteúdo interno e ao viewport, não apenas ao primeiro idle."""
-        canvas = getattr(self.corpo, "_parent_canvas", None)
-        interior = getattr(self.corpo, "_parent_frame", None)
-        for widget in (self.corpo, canvas, interior):
-            if widget is None:
-                continue
-            try:
-                widget.bind("<Configure>", self._agendar_rolagem_formulario, add="+")
-            except (tk.TclError, AttributeError):
-                pass
-        # O primeiro cálculo ocorre depois da montagem de TODAS as seções.
-        self._atualizar_rolagem_formulario()
-        agendar = getattr(self, "after", None)
-        if callable(agendar):
+        """Configura uma área rolável independente, sem acessar widgets internos do CTk."""
+        if not self._rolagem_canvas_nativa:
+            return
+        try:
+            self._canvas_form.configure(yscrollcommand=self._barra_rolagem_form.set)
+            self._barra_rolagem_form.configure(command=self._canvas_form.yview)
+            self._corpo_form.bind("<Configure>", self._agendar_rolagem_formulario, add="+")
+            self._canvas_form.bind("<Configure>", self._ajustar_largura_canvas_form, add="+")
+            # A roda do mouse continua funcionando mesmo quando o ponteiro está sobre
+            # um campo, checkbox ou seletor dentro do formulário.
+            pilha = [self._canvas_form, self.corpo]
+            while pilha:
+                widget = pilha.pop()
+                for evento in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                    widget.bind(evento, self._rolar_canvas_formulario, add="+")
+                try:
+                    pilha.extend(widget.winfo_children())
+                except (AttributeError, tk.TclError):
+                    pass
+            self._ajustar_largura_canvas_form()
+            self._atualizar_rolagem_formulario()
             for atraso in (120, 350, 800):
                 try:
-                    agendar(atraso, self._atualizar_rolagem_formulario)
+                    self.after(atraso, self._atualizar_rolagem_formulario)
                 except (tk.TclError, AttributeError):
                     break
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
 
     def _atualizar_rolagem_formulario(self):
-        """Usa a altura requisitada pelo frame interno, inclusive quando bbox ainda está incompleto."""
+        """Atualiza a altura total rolável depois da construção ou redimensionamento."""
+        if not self._rolagem_canvas_nativa:
+            return
         try:
             self.update_idletasks()
-            canvas = getattr(self.corpo, "_parent_canvas", None)
-            if canvas is None:
-                return
-            interior = getattr(self.corpo, "_parent_frame", None)
-            caixa = canvas.bbox("all")
-            largura_canvas = max(1, int(canvas.winfo_width()))
-            if interior is not None:
-                largura = max(largura_canvas, int(interior.winfo_reqwidth()), int(interior.winfo_width()))
-                altura = max(int(interior.winfo_reqheight()), int(interior.winfo_height()))
-                altura = max(1, altura)
-                janela = getattr(self.corpo, "_create_window_id", None)
-                if janela is not None:
-                    canvas.itemconfigure(janela, width=largura_canvas)
-                canvas.configure(scrollregion=(0, 0, largura, altura))
-            elif caixa:
-                canvas.configure(scrollregion=caixa)
+            largura = max(1, int(self._canvas_form.winfo_width()))
+            self._canvas_form.itemconfigure(self._janela_corpo_form, width=largura)
+            caixa = self._canvas_form.bbox(self._janela_corpo_form)
+            if caixa:
+                self._canvas_form.configure(scrollregion=caixa)
         except (AttributeError, tk.TclError, TypeError, ValueError):
             return
 
@@ -2264,12 +2301,40 @@ class FormRegistro(_Janela):
         )
         self.cb_secao.pack(side="left", fill="x", expand=True)
         self.cb_secao.set("Selecione uma seção")
-        self.corpo = ctk.CTkScrollableFrame(
-            self, fg_color=FUNDO, scrollbar_button_color=VERDE,
-            scrollbar_button_hover_color=VERDE_HOVER, height=560
+        # A sidebar do mapa usa Canvas/Scrollbar nativos. Isso evita depender de
+        # atributos internos do CTkScrollableFrame, cuja geometria varia entre versões.
+        self._corpo_form = ctk.CTkFrame(self, fg_color="transparent")
+        self._corpo_form.pack(fill="both", expand=True, padx=6, pady=(2, 0))
+        self._canvas_form = tk.Canvas(
+            self._corpo_form, background=tema.FUNDO, borderwidth=0,
+            highlightthickness=0, relief="flat"
         )
-        self.corpo.pack(fill="both", expand=True, padx=6, pady=(2, 0))
-        # A região rolável só será vinculada depois que todas as seções forem montadas.
+        self._rolagem_canvas_nativa = callable(getattr(self._canvas_form, "create_window", None))
+        self._janela_corpo_form = None
+        if self._rolagem_canvas_nativa:
+            self._barra_rolagem_form = ttk.Scrollbar(
+                self._corpo_form, orient="vertical", command=self._canvas_form.yview
+            )
+            self._canvas_form.configure(yscrollcommand=self._barra_rolagem_form.set)
+            self._canvas_form.pack(side="left", fill="both", expand=True)
+            self._barra_rolagem_form.pack(side="right", fill="y", padx=(3, 0))
+            self.corpo = ctk.CTkFrame(self._canvas_form, fg_color=FUNDO, corner_radius=0)
+            self._janela_corpo_form = self._canvas_form.create_window(
+                (0, 0), window=self.corpo, anchor="nw"
+            )
+        else:
+            # Alguns hosts de teste encapsulam Canvas sem suporte a create_window.
+            # Neles, mantém a construção funcional com o scrollable frame público
+            # do CustomTkinter; a execução normal utiliza o Canvas nativo acima.
+            self._canvas_form.destroy()
+            self._corpo_form.destroy()
+            self.corpo = ctk.CTkScrollableFrame(
+                self, fg_color=FUNDO, scrollbar_button_color=VERDE,
+                scrollbar_button_hover_color=VERDE_HOVER, height=560
+            )
+            self.corpo.pack(fill="both", expand=True, padx=6, pady=(2, 0))
+            self._barra_rolagem_form = None
+        # A medição é atualizada após construir todas as seções e a cada resize.
 
         q = self._secao(f"Identificação  -  Leito {self.leito['codigo']}")
         l = self._linha(q)
