@@ -3308,7 +3308,7 @@ class FormRegistro(_Janela):
             def valor(chave, campo, unidade):
                 v = chave.get(campo)
                 return "não calculável" if v is None else f"{v:.1f} {unidade}"
-            texto = (f"Alimentação oral do cardápio ({self.data_iso}, fichas sem sal): "
+            texto = (f"Oferta prevista de alimentação oral ({self.data_iso}, fichas sem sal; uma porção por preparação): "
                      f"{valor(e, 'oferta_alimentacao', 'kcal')} ({valor(e, 'percentual_meta', '%')} da meta); "
                      f"proteína {valor(p, 'oferta_alimentacao', 'g')} ({valor(p, 'percentual_meta', '%')} da meta).")
             if not e["completo"] or not p["completo"]:
