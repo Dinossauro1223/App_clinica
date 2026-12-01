@@ -233,6 +233,9 @@ class MobileTest(unittest.TestCase):
         self.assertLess(html.index("<h4>Função intestinal</h4>"),
                         html.index("<h4>Escala de aceitação alimentar</h4>"))
         self.assertIn("class=v-fi-diarreica", html)
+        self.assertIn('class="mini v-metas-estimadas"', html)
+        self.assertIn('class="mini v-sup-totais"', html)
+        self.assertIn('class="mini nrs-status"', html)
 
     def test_menu_dia_publicado_disponivel_aos_perfis_operacionais_e_bloqueado_ao_almox(self):
         dia = "2026-11-26"
