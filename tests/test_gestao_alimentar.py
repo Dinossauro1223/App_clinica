@@ -167,6 +167,48 @@ class TestGestaoAlimentar(unittest.TestCase):
         self.assertEqual(ga.listar_fichas(self.db, incluir_inativas=True)[0]["id_ficha"], ficha_id)
 
 
+    def test_classificacao_publico_da_ficha_e_persistida(self):
+        ficha = ga.salvar_ficha(self.db, "Arroz sem sal", "Acompanhamento", 10, [
+            {"nome": "Arroz", "unidade": "g", "qtd_per_capita": 50}
+        ], publico="paciente_sem_sal")
+        normal = ga.salvar_ficha(self.db, "Arroz normal", "Acompanhamento", 10, [
+            {"nome": "Arroz", "unidade": "g", "qtd_per_capita": 50}
+        ], publico="funcionario_normal")
+        self.assertEqual(ga.obter_ficha(self.db, ficha)["publico"], "paciente_sem_sal")
+        self.assertEqual(ga.obter_ficha(self.db, normal)["publico"], "funcionario_normal")
+        ga.salvar_ficha(self.db, "Arroz revisado", "Acompanhamento", 8, [
+            {"nome": "Arroz", "unidade": "g", "qtd_per_capita": 55}
+        ], id_ficha=ficha, publico="funcionario_normal")
+        self.assertEqual(ga.obter_ficha(self.db, ficha)["publico"], "funcionario_normal")
+        with self.assertRaisesRegex(ValueError, "Classificação"):
+            ga.salvar_ficha(self.db, "Inválida", "Acompanhamento", 1, [
+                {"nome": "Arroz", "unidade": "g", "qtd_per_capita": 50}
+            ], publico="ambos")
+
+    def test_adequacao_oral_desconta_alimentacao_da_meta_de_suplementacao(self):
+        ga.importar_tbca_excel(self.db, self.planilha_tbca())
+        ficha = ga.salvar_ficha(self.db, "Arroz do almoço", "Acompanhamento", 1, [
+            {"nome": "Alimento teste", "tbca_id": "T001", "unidade": "g", "qtd_per_capita": 50}
+        ])
+        resultado = ga.calcular_adequacao_oral(self.db, [{"id_ficha": ficha, "porcoes": 2}],
+                                               meta_kcal=1000, meta_proteina=40)
+        self.assertAlmostEqual(resultado["energia"]["oferta_alimentacao"], 350)
+        self.assertAlmostEqual(resultado["energia"]["percentual_meta"], 35)
+        self.assertAlmostEqual(resultado["energia"]["meta_restante_suplementacao"], 650)
+        self.assertAlmostEqual(resultado["proteina"]["oferta_alimentacao"], 7)
+        self.assertAlmostEqual(resultado["proteina"]["percentual_meta"], 17.5)
+        self.assertAlmostEqual(resultado["proteina"]["meta_restante_suplementacao"], 33)
+
+    def test_adequacao_oral_nao_inventa_composicao_ausente(self):
+        ficha = ga.salvar_ficha(self.db, "Preparação sem TBCA", "Acompanhamento", 1, [
+            {"nome": "Ingrediente sem composição", "unidade": "g", "qtd_per_capita": 100}
+        ])
+        resultado = ga.calcular_adequacao_oral(self.db, [{"id_ficha": ficha, "porcoes": 1}],
+                                               meta_kcal=1000, meta_proteina=50)
+        self.assertIsNone(resultado["energia"]["oferta_alimentacao"])
+        self.assertIsNone(resultado["energia"]["meta_restante_suplementacao"])
+        self.assertFalse(resultado["energia"]["completo")
+
     def criar_movimento_mobile(self, hora="12:00", qtd=2):
         with ga._conexao(self.db) as conn:
             conn.execute("""CREATE TABLE IF NOT EXISTS Mobile_Movimentos(
