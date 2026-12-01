@@ -153,6 +153,7 @@ class GestaoAlimentarUI:
         self.tree_movimentos = None
         self.tree_medias_consumo = None
         self.tree_preparacoes_consumo = None
+        self.tree_custo_real = None
         self.lbl_consumo_status = None
         self._sincronizando = False
         self._importando_tbca = False
@@ -740,9 +741,17 @@ class GestaoAlimentarUI:
             ("refeicao","Refeição",90,"center"),("preparacao","Preparação",180,"w"),
             ("item","Ingrediente",175,"w"),("media","Média/execução",110,"e"),
             ("porcao","Quantidade/porção prevista",145,"e"),("execucoes","Execuções",75,"center"),
-            ("custo","Custo observado",110,"e")],altura=16)
-        frame.pack(fill="both",expand=True,padx=6,pady=6)
-        ctk.CTkLabel(tab_prep,text="As quantidades associadas são observacionais. Porção média só aparece quando as porções previstas foram informadas em todas as execuções contabilizadas.",
+            ("custo","Custo observado",110,"e")],altura=8)
+        frame.pack(fill="both",expand=True,padx=6,pady=(6,2))
+        ctk.CTkLabel(tab_prep,text="Custo real por execução: soma das retiradas vinculadas aos ingredientes da ficha dividida pelas porções efetivamente produzidas. Sem preço ou registro de produção, o custo por porção fica indisponível.",
+                     text_color=tema.SUAVE,font=ctk.CTkFont(size=10),wraplength=850,justify="left").pack(anchor="w",padx=9,pady=(2,4))
+        frame,self.tree_custo_real = _tree(tab_prep,[
+            ("data","Data",90,"center"),("refeicao","Refeição",90,"center"),
+            ("preparacao","Preparação",190,"w"),("produzidas","Porções produzidas",115,"e"),
+            ("custo","Custo alocado",105,"e"),("porcao","Custo/porção real",120,"e"),
+            ("ingredientes","Ingredientes",220,"w")],altura=7)
+        frame.pack(fill="both",expand=True,padx=6,pady=(2,6))
+        ctk.CTkLabel(tab_prep,text="As quantidades associadas são observacionais. Porção média prevista aparece apenas quando as porções foram informadas em todas as execuções contabilizadas.",
                      text_color=tema.SUAVE,font=ctk.CTkFont(size=10),wraplength=850,justify="left").pack(anchor="w",padx=9,pady=(0,8))
 
 
@@ -833,7 +842,7 @@ class GestaoAlimentarUI:
             movimentos = ga.listar_movimentos_cozinha(self.db, inicio, fim)
             resumo = ga.resumo_consumo_observado(self.db, inicio, fim)
             self._movimentos_cache = {(m["data"],int(m["id_mobile"])):m for m in movimentos}
-            for tree in (self.tree_movimentos,self.tree_medias_consumo,self.tree_preparacoes_consumo):
+            for tree in (self.tree_movimentos,self.tree_medias_consumo,self.tree_preparacoes_consumo,self.tree_custo_real):
                 for iid in tree.get_children():
                     tree.delete(iid)
             for indice, m in enumerate(movimentos):
@@ -862,6 +871,11 @@ class GestaoAlimentarUI:
                 self.tree_preparacoes_consumo.insert("", "end",
                     values=(refeicao,p["preparacao"],p["item"],_fmt_num(p["media_por_execucao"]),
                             _fmt_num(p["media_por_porcao_prevista"]),p["execucoes"],_fmt_brl(p.get("custo_total"))),
+                    tags=("linha_par" if indice % 2 == 0 else "linha_impar",))
+            for indice, p in enumerate(resumo.get("custo_real_por_preparacao", [])):
+                self.tree_custo_real.insert("", "end", values=(p["data"], p["refeicao"], p["preparacao"],
+                    _fmt_num(p.get("porcoes_produzidas")), _fmt_brl(p.get("custo_total")),
+                    _fmt_brl(p.get("custo_por_porcao_real")), ", ".join(p.get("ingredientes") or []) or "Sem destinação"),
                     tags=("linha_par" if indice % 2 == 0 else "linha_impar",))
             pendentes = resumo["movimentos_pendentes"]
             self.lbl_consumo_status.configure(
