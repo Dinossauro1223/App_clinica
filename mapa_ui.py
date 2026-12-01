@@ -9,6 +9,7 @@ importados na hora de usar (openpyxl, fpdf e matplotlib não atrasam a abertura 
 import os
 import json
 import sqlite3
+import importlib.util
 from datetime import date, datetime, timedelta
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
@@ -210,6 +211,8 @@ class MapaUI:
         ctk.CTkLabel(cab_tabela, text="Duplo clique em um leito para abrir o preenchimento",
                      font=ctk.CTkFont(size=10), text_color=tema.SUAVE).pack(side="right")
         _btn(cab_tabela, "Colunas", self._menu_colunas, 82, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
+        _btn(cab_tabela, "Carregar demonstração", self._importar_exemplo_visitas,
+             170, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
         area_tabela = ctk.CTkFrame(quadro, fg_color="transparent")
         area_tabela.pack(fill="both", expand=True, padx=10, pady=(2, 0))
         self.colunas_mapa = [("leito", "Leito", 60, "center"), ("grupo", "Grupo", 85, "center"),
@@ -540,6 +543,53 @@ class MapaUI:
         if r.get("fi_estado") == "A":
             return f"Ausente ({r.get('fi_dias_ausente') if r.get('fi_dias_ausente') is not None else '?'} d)"
         return ""
+
+    def _importar_exemplo_visitas(self):
+        """Carrega seis leitos fictícios em setor separado, sem tocar nos setores assistenciais."""
+        arquivo = os.path.join(self.base_dir, "exemplo_visitas", "importar_exemplo.py")
+        if not os.path.isfile(arquivo):
+            messagebox.showerror(
+                "Demonstração indisponível",
+                "A pasta exemplo_visitas não foi encontrada nesta instalação. Reinstale o pacote atualizado.",
+                parent=getattr(self.app, "area_principal", None),
+            )
+            return
+        confirma = messagebox.askyesno(
+            "Carregar leitos demonstrativos",
+            "Serão criados/atualizados seis leitos com nomes fictícios em um setor separado: "
+            "'DEMONSTRAÇÃO — NÃO UTILIZAR EM ATENDIMENTO'.\n\n"
+            "Nenhum setor assistencial ou registro real será substituído. "
+            "Os dados são apenas exemplos de interface e não representam condutas clínicas.\n\n"
+            "Deseja carregar a demonstração na data selecionada?",
+            parent=getattr(self.app, "area_principal", None),
+        )
+        if not confirma:
+            return
+        try:
+            spec = importlib.util.spec_from_file_location("_nutrilab_importador_visitas_demo", arquivo)
+            if spec is None or spec.loader is None:
+                raise RuntimeError("Não foi possível carregar o importador demonstrativo.")
+            modulo = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(modulo)
+            setor_nome, registros = modulo.importar(self.db, self.data)
+            setor = next((x for x in mdb.listar_setores(self.db, apenas_ativos=False)
+                          if x["nome"] == setor_nome), None)
+            if not setor:
+                raise RuntimeError("O setor demonstrativo não foi encontrado após a importação.")
+            self.id_setor = setor["id_setor"]
+            self.mostrar_mapa()
+            messagebox.showinfo(
+                "Demonstração carregada",
+                f"{len(registros)} leitos fictícios foram carregados no setor demonstrativo. "
+                "Selecione os leitos EX-01 a EX-06 para abrir os formulários preenchidos.",
+                parent=getattr(self.app, "area_principal", None),
+            )
+        except Exception as erro:
+            messagebox.showerror(
+                "Falha ao carregar demonstração",
+                f"Não foi possível importar os leitos fictícios.\n\n{type(erro).__name__}: {erro}",
+                parent=getattr(self.app, "area_principal", None),
+            )
 
     def _selecionado(self):
         sel = self.tree.selection()
@@ -1990,6 +2040,7 @@ class FormRegistro(_Janela):
         self._resultado_avaliacao = {}
         self._resultado_pediatria = {}
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
+        self._imagens_escala = []
         self._nrs_auto_respostas = {}
         self._data_reav_auto = None
         self._autosave_timer = None
@@ -2087,15 +2138,66 @@ class FormRegistro(_Janela):
         except (AttributeError, tk.TclError, TypeError, ValueError, ZeroDivisionError):
             return
 
-    def _atualizar_rolagem_formulario(self):
-        """Recalcula a região rolável depois que todas as seções do formulário foram montadas."""
+    def _agendar_rolagem_formulario(self, _evento=None):
+        """Recalcula a área rolável quando o frame interno ou o painel mudam de tamanho."""
+        if getattr(self, "_rolagem_agendada", False):
+            return
+        agendar = getattr(self, "after", None)
+        if not callable(agendar):
+            self._atualizar_rolagem_formulario()
+            return
+        self._rolagem_agendada = True
         try:
-            canvas = self.corpo._parent_canvas
+            agendar(80, self._executar_atualizacao_rolagem)
+        except (tk.TclError, AttributeError):
+            self._rolagem_agendada = False
+
+    def _executar_atualizacao_rolagem(self):
+        self._rolagem_agendada = False
+        self._atualizar_rolagem_formulario()
+
+    def _configurar_rolagem_formulario(self):
+        """Liga a rolagem ao conteúdo interno e ao viewport, não apenas ao primeiro idle."""
+        canvas = getattr(self.corpo, "_parent_canvas", None)
+        interior = getattr(self.corpo, "_parent_frame", None)
+        for widget in (self.corpo, canvas, interior):
+            if widget is None:
+                continue
+            try:
+                widget.bind("<Configure>", self._agendar_rolagem_formulario, add="+")
+            except (tk.TclError, AttributeError):
+                pass
+        # O primeiro cálculo ocorre depois da montagem de TODAS as seções.
+        self._atualizar_rolagem_formulario()
+        agendar = getattr(self, "after", None)
+        if callable(agendar):
+            for atraso in (120, 350, 800):
+                try:
+                    agendar(atraso, self._atualizar_rolagem_formulario)
+                except (tk.TclError, AttributeError):
+                    break
+
+    def _atualizar_rolagem_formulario(self):
+        """Usa a altura requisitada pelo frame interno, inclusive quando bbox ainda está incompleto."""
+        try:
             self.update_idletasks()
+            canvas = getattr(self.corpo, "_parent_canvas", None)
+            if canvas is None:
+                return
+            interior = getattr(self.corpo, "_parent_frame", None)
             caixa = canvas.bbox("all")
-            if caixa:
+            largura_canvas = max(1, int(canvas.winfo_width()))
+            if interior is not None:
+                largura = max(largura_canvas, int(interior.winfo_reqwidth()), int(interior.winfo_width()))
+                altura = max(int(interior.winfo_reqheight()), int(interior.winfo_height()))
+                altura = max(1, altura)
+                janela = getattr(self.corpo, "_create_window_id", None)
+                if janela is not None:
+                    canvas.itemconfigure(janela, width=largura_canvas)
+                canvas.configure(scrollregion=(0, 0, largura, altura))
+            elif caixa:
                 canvas.configure(scrollregion=caixa)
-        except (AttributeError, tk.TclError):
+        except (AttributeError, tk.TclError, TypeError, ValueError):
             return
 
     def _linha(self, quadro):
@@ -2164,18 +2266,10 @@ class FormRegistro(_Janela):
         self.cb_secao.set("Selecione uma seção")
         self.corpo = ctk.CTkScrollableFrame(
             self, fg_color=FUNDO, scrollbar_button_color=VERDE,
-            scrollbar_button_hover_color=VERDE_HOVER
+            scrollbar_button_hover_color=VERDE_HOVER, height=560
         )
         self.corpo.pack(fill="both", expand=True, padx=6, pady=(2, 0))
-        # O painel de edição é um frame lateral compartilhado. Em algumas combinações
-        # de largura/altura do PanedWindow, o CTkScrollableFrame pode calcular a
-        # região rolável antes de todas as seções terminarem de ser montadas.
-        # Recalcular explicitamente após o layout garante acesso ao formulário inteiro.
-        agendar = getattr(self.corpo, "after_idle", None)
-        if not callable(agendar):
-            agendar = getattr(self.app, "after_idle", None)
-        if callable(agendar):
-            agendar(self._atualizar_rolagem_formulario)
+        # A região rolável só será vinculada depois que todas as seções forem montadas.
 
         q = self._secao(f"Identificação  -  Leito {self.leito['codigo']}")
         l = self._linha(q)
@@ -2378,6 +2472,7 @@ class FormRegistro(_Janela):
         # Escalas ilustradas para avaliação durante a visita; respostas ficam no registro do dia.
         q = self._secao("Escalas de apoio à visita — mostrar ao paciente")
         l = self._linha(q)
+        self._adicionar_previa_escala(q, "bristol")
         ctk.CTkLabel(l, text="Escala de Bristol").pack(side="left", padx=(0, 6))
         self.cb_bristol = self._reg(ctk.CTkComboBox(
             l, values=["—"] + [f"{i} — {rot}" for i, rot in enumerate((
@@ -2388,6 +2483,7 @@ class FormRegistro(_Janela):
         self.cb_bristol.pack(side="left", padx=(0, 8))
         _btn(l, "Mostrar escala", lambda: self._mostrar_escala("bristol"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
         l = self._linha(q)
+        self._adicionar_previa_escala(q, "urina")
         ctk.CTkLabel(l, text="Coloração da urina").pack(side="left", padx=(0, 6))
         self.cb_urina = self._reg(ctk.CTkComboBox(
             l, values=["—"] + [f"{i} — {rot}" for i, rot in enumerate((
@@ -2398,6 +2494,7 @@ class FormRegistro(_Janela):
         self.cb_urina.pack(side="left", padx=(0, 8))
         _btn(l, "Mostrar escala", lambda: self._mostrar_escala("urina"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
         l = self._linha(q)
+        self._adicionar_previa_escala(q, "aceitacao")
         ctk.CTkLabel(l, text="Aceitação alimentar").pack(side="left", padx=(0, 6))
         self.cb_aceitacao = self._reg(ctk.CTkComboBox(
             l, values=["—", "0%", "25%", "50%", "75%", "100%"], width=130, state="readonly"))
@@ -2453,6 +2550,7 @@ class FormRegistro(_Janela):
             self.b_salvar.pack_forget()
             self.b_alta.pack_forget()
             self.b_evolucao.pack_forget()
+        self._configurar_rolagem_formulario()
 
     # ------------------------------------------------------------- preencher/coletar
     def _preencher(self):
@@ -2539,26 +2637,61 @@ class FormRegistro(_Janela):
             return
         DialogAdministracaoEnteral(self, self.ui.db, self._id_paciente, self.reg.get("id_registro"))
 
-    def _mostrar_escala(self, tipo):
-        """Salva antes de abrir a escala para que fechar o painel não descarte a edição."""
-        if not self.somente_leitura:
-            self._cancelar_salvamento_automatico()
-            self._salvar_automaticamente()
+    def _caminho_imagem_escala(self, tipo):
         arquivos = {
-            "bristol": ("bristol", "Escala de Bristol", ("escala_bristol.webp", "escala_bristol.jpeg")),
-            "urina": ("urina", "Escala de coloração da urina", ("escala_urina_armstrong.webp", "escala_urina_armstrong.png")),
-            "aceitacao": ("aceitacao", "Escala de aceitação alimentar", ("escala_aceitacao_alimentar.webp", "escala_aceitacao_alimentar.jpeg")),
+            "bristol": ("bristol", ("escala_bristol.webp", "escala_bristol.jpeg")),
+            "urina": ("urina", ("escala_urina_armstrong.webp", "escala_urina_armstrong.png")),
+            "aceitacao": ("aceitacao", ("escala_aceitacao_alimentar.webp", "escala_aceitacao_alimentar.jpeg")),
         }
         if tipo not in arquivos:
-            return
-        chave, titulo, padroes = arquivos[tipo]
+            return None
+        chave, padroes = arquivos[tipo]
         personalizada = midias_usuario.resolver_imagem("escalas", chave)
-        caminho = personalizada or next(
+        return personalizada or next(
             (os.path.join(self.ui.base_dir, "assets", "escalas_visita", nome)
              for nome in padroes
              if os.path.isfile(os.path.join(self.ui.base_dir, "assets", "escalas_visita", nome))),
             None
         )
+
+    def _adicionar_previa_escala(self, quadro, tipo):
+        """Exibe a escala diretamente no formulário lateral, antes das opções de resposta."""
+        caminho = self._caminho_imagem_escala(tipo)
+        if not caminho or not os.path.isfile(caminho):
+            ctk.CTkLabel(
+                quadro, text="Imagem da escala não encontrada; confira Configurações > Imagens das escalas.",
+                text_color=tema.SUAVE, anchor="w", justify="left",
+            ).pack(anchor="w", padx=12, pady=(2, 6))
+            return
+        try:
+            from PIL import Image
+            imagem = Image.open(caminho).convert("RGB")
+            imagem.thumbnail((660, 155), Image.Resampling.LANCZOS)
+            foto = ctk.CTkImage(light_image=imagem, dark_image=imagem, size=imagem.size)
+            self._imagens_escala.append(foto)
+            ctk.CTkLabel(quadro, text="", image=foto).pack(
+                anchor="center", padx=10, pady=(3, 6)
+            )
+        except Exception as erro:
+            ctk.CTkLabel(
+                quadro, text="Não foi possível exibir a imagem da escala: %s" % erro,
+                text_color=tema.SUAVE, anchor="w", justify="left",
+            ).pack(anchor="w", padx=12, pady=(2, 6))
+
+    def _mostrar_escala(self, tipo):
+        """Salva antes de abrir a escala para que fechar o painel não descarte a edição."""
+        if not self.somente_leitura:
+            self._cancelar_salvamento_automatico()
+            self._salvar_automaticamente()
+        titulos = {
+            "bristol": "Escala de Bristol",
+            "urina": "Escala de coloração da urina",
+            "aceitacao": "Escala de aceitação alimentar",
+        }
+        if tipo not in titulos:
+            return
+        titulo = titulos[tipo]
+        caminho = self._caminho_imagem_escala(tipo)
         if not caminho or not os.path.isfile(caminho):
             messagebox.showerror("Escala indisponível",
                 "Adicione uma imagem em Configurações > Imagens das escalas e orientações.", parent=self)

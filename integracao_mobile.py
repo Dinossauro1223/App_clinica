@@ -474,13 +474,32 @@ def _mapear(row):
             suplementos = json.loads(row["suplementos_json"])
         except (TypeError, ValueError):
             suplementos = []
+    visita = row.get("visita")
+    if visita is None and row.get("visita_json"):
+        try:
+            visita = json.loads(row["visita_json"])
+        except (TypeError, ValueError):
+            visita = {}
+    visita = visita if isinstance(visita, dict) else {}
+    suplementos = [dict(x) for x in (suplementos or []) if isinstance(x, dict)]
+    for item in suplementos:
+        item["ml_oferta"] = item.get("volume_atual_ml", item.get("ml_oferta"))
+        item["qtd_dia"] = item.get("qtd_dia", item.get("ml_oferta"))
+    campos_visita = (
+        "sexo", "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
+        "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
+        "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
+        "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
+        "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao",
+        "pediatria_oms_json", "escalas_visita_json")
     m = {"nome_paciente": _t(row.get("nome")), "idade_anos": _n(row.get("idade_anos")), "idade_meses": _n(row.get("idade_meses")),
          "acompanhante": int(bool(row.get("acompanhante"))), "obs_sim": _t(row.get("pref_sim")),
          "obs_nao": _t(row.get("pref_nao")), "cor": _t(row.get("cor")),
          "via": _t(row.get("via")), "consistencia": _t(row.get("consistencia")),
          "dm": int(bool(row.get("dm"))), "has": int(bool(row.get("has"))),
          "laxativa": int(bool(row.get("laxativa"))), "constipante": int(bool(row.get("constipante"))),
-         "drc": int(bool(row.get("drc"))), "suplementos": list(suplementos or [])}
+         "drc": int(bool(row.get("drc"))), "suplementos": suplementos}
+    m.update({campo: visita.get(campo) for campo in campos_visita})
     if not m["via"] and not m["consistencia"]:
         m.update(dieta_para_desktop(row.get("dieta")))
     return m
@@ -493,7 +512,8 @@ def _cmp(campo, v):
     if campo == "idade_anos":
         return _n(v)
     if campo == "suplementos":
-        campos = ("id_suplemento", "nome", "modulo", "ml_oferta", "agua_ml", "refeicoes", "qtd_dia", "batido_fruta", "unidade")
+        campos = ("id_suplemento", "nome", "modulo", "ml_oferta", "volume_inicial_ml", "meta_ml_oferta",
+                  "incremento_diario_ml", "data_inicio_evolucao", "agua_ml", "refeicoes", "qtd_dia", "batido_fruta", "unidade")
         itens = []
         for s in (v or []):
             if not isinstance(s, dict):
@@ -812,6 +832,10 @@ def _linha_mobile(reg, vivo):
         suplementos.append({
             "id_suplemento": s.get("id_suplemento"), "nome": s.get("nome"), "modulo": s.get("modulo"),
             "ml_oferta": s.get("ml_oferta"), "agua_ml": s.get("agua_ml"),
+            "volume_inicial_ml": s.get("volume_inicial_ml", s.get("ml_oferta")),
+            "meta_ml_oferta": s.get("meta_ml_oferta", s.get("ml_oferta")),
+            "incremento_diario_ml": s.get("incremento_diario_ml", 30),
+            "data_inicio_evolucao": s.get("data_inicio_evolucao") or reg.get("data"),
             "refeicoes": s.get("refeicoes") or [], "qtd_dia": s.get("qtd_dia"),
             "batido_fruta": bool(s.get("batido_fruta")), "unidade": s.get("unidade") or "ml"
         })
@@ -824,6 +848,13 @@ def _linha_mobile(reg, vivo):
             "suplementos": suplementos,
             "dieta": dieta_para_mobile(reg) or vivo.get("dieta", ""),
             "diagnostico": diagnostico_para_mobile(reg) or vivo.get("diagnostico", ""),
+            "visita": {k: reg.get(k) for k in (
+                "sexo", "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
+                "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
+                "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
+                "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
+                "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao",
+                "pediatria_oms_json", "escalas_visita_json")},
             "atualizado_em": reg.get("atualizado_em"),
             "alta_em": reg.get("alta_em")}
 

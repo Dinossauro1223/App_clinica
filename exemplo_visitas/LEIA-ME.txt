@@ -1,0 +1,27 @@
+PACOTE DE DEMONSTRAÇÃO — MAPA NUTRICIONAL
+
+Conteúdo:
+- leitos_demonstracao.json: seis registros totalmente fictícios.
+- importar_exemplo.py: cria um setor separado e preenche os leitos.
+
+COMO IMPORTAR
+
+1. Feche o NutriLab no PC antes de alterar diretamente o banco.
+2. Abra o Prompt de Comando na pasta raiz do projeto NutriLab.
+3. Faça primeiro uma pré-visualização:
+   python exemplo_visitas/importar_exemplo.py --db "CAMINHO\clinica.db"
+4. Para gravar:
+   python exemplo_visitas/importar_exemplo.py --db "CAMINHO\clinica.db" --confirmar
+5. Abra o NutriLab e entre no Mapa Nutricional. Selecione o setor:
+   DEMONSTRAÇÃO — NÃO UTILIZAR EM ATENDIMENTO
+
+O dia utilizado por padrão é a data atual. Para outra data, use:
+   --data AAAA-MM-DD
+
+SEGURANÇA DOS DADOS
+
+- Os seis pacientes são fictícios e os nomes começam com DEMONSTRAÇÃO.
+- O importador cria um setor separado; não altera os setores assistenciais.
+- Se algum leito demonstrativo já tiver registro com nome que não começa por DEMONSTRAÇÃO, o importador interrompe a operação em vez de sobrescrevê-lo.
+- Faça backup do banco antes de executar qualquer importação.
+- Os dados nutricionais e os valores de composição são exemplos de interface, não recomendações clínicas.

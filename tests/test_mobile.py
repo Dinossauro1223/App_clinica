@@ -402,6 +402,134 @@ class MobileTest(unittest.TestCase):
                          (300.0, 2, 30.0, True))
         self.assertEqual(salvo["suplementos"][1]["qtd_dia"], 50.0)
 
+    def _criar_leito_visita_teste(self, nome):
+        with closing(sv.conectar(self.db)) as c:
+            sid = c.execute("INSERT INTO setores(nome) VALUES(?)", (nome,)).lastrowid
+            lid = c.execute("INSERT INTO leitos(id_setor,codigo) VALUES(?,?)", (sid, "V01")).lastrowid
+            c.commit()
+        return sid, lid
+
+    def test_admin_registra_escalas_antropometria_meta_e_nrs_no_mobile(self):
+        sid, lid = self._criar_leito_visita_teste("Visita clínica completa")
+        dia = sv.hoje()
+        visita = {
+            "sexo": "H", "aj_cm": 54.5, "pp_cm": 31.2, "pb_cm": 25.5,
+            "altura_cm": 168.0, "altura_origem": "R", "peso_kg": 64.5, "peso_origem": "R",
+            "meta_kcal": 1935, "meta_proteina_g": 90, "fi_estado": "P", "fi_freq": 1,
+            "nrs2002_json": {"respostas": {"imc": False, "perda": True, "ingestao": True, "grave": False},
+                             "estado": 1, "gravidade": 1, "escore": 2, "grau": "sem_risco"},
+            "nrs2002_classificacao": "2 pontos — Sem risco nutricional",
+            "escalas_visita_json": {"aceitacao": "75%", "bristol": "4 — Suave e macia (ideal)",
+                                    "urina": "3 — Amarelo claro"}
+        }
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": sid, "data": dia, "completo": True,
+            "linhas": [{"id_leito": lid, "nome": "Paciente Visita", "atualizado_em": sv.agora(),
+                        "visita": visita}]
+        })
+        self.assertEqual(codigo, 200, resposta)
+        linha = self.chamar(self.adm, "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]["linhas"][0]
+        salvo = linha["visita"]
+        self.assertEqual((salvo["aj_cm"], salvo["peso_kg"], salvo["meta_kcal"]), (54.5, 64.5, 1935.0))
+        self.assertEqual(salvo["nrs2002_classificacao"], "2 pontos — Sem risco nutricional")
+        escalas_salvas = json.loads(salvo["escalas_visita_json"])
+        self.assertEqual(escalas_salvas["aceitacao"], "75%")
+        self.assertEqual(escalas_salvas["bristol"], "4 — Suave e macia (ideal)")
+
+    def test_copa_nao_consegue_alterar_visita_clinica_de_admin(self):
+        sid, lid = self._criar_leito_visita_teste("Visita protegida")
+        dia = sv.hoje()
+        base = {"setor": sid, "data": dia, "completo": True, "linhas": [
+            {"id_leito": lid, "nome": "Paciente Protegido", "atualizado_em": sv.agora(),
+             "visita": {"peso_kg": 70, "peso_origem": "R", "meta_kcal": 2100}}
+        ]}
+        self.assertEqual(self.chamar(self.adm, "POST", "/api/mapa", base)[0], 200)
+        tentativa = self.chamar(self.t["cop"], "POST", "/api/mapa", {
+            "setor": sid, "data": dia,
+            "linhas": [{"id_leito": lid, "nome": "Paciente Protegido",
+                        "visita": {"peso_kg": 1, "peso_origem": "R"}}]
+        })
+        self.assertEqual(tentativa[0], 403)
+        # Mesmo uma gravação operacional normal não apaga os campos do administrador.
+        operacional = self.chamar(self.t["cop"], "POST", "/api/mapa", {
+            "setor": sid, "data": dia,
+            "linhas": [{"id_leito": lid, "nome": "Paciente Protegido", "idade_anos": 42}]
+        })
+        self.assertEqual(operacional[0], 200, operacional[1])
+        leitura = self.chamar(self.adm, "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]["linhas"][0]
+        self.assertEqual((leitura["visita"]["peso_kg"], leitura["visita"]["meta_kcal"]), (70.0, 2100.0))
+
+    def test_estoque_suplemento_converte_embalagem_e_calcula_duracao_por_leitos(self):
+        sid, lid = self._criar_leito_visita_teste("Consumo suplemento")
+        with closing(sv.conectar(self.db)) as c:
+            lid2 = c.execute("INSERT INTO leitos(id_setor,codigo) VALUES(?,?)", (sid, "V02")).lastrowid
+            c.commit()
+        dia = sv.hoje()
+        item_id, sup_id = 99001, 9901
+        with closing(sv.conectar(self.db)) as c:
+            c.execute("INSERT INTO suplementos_catalogo(id_suplemento,nome,modulo,emb_qtd,emb_un,kcal_100,ptn_100,ativo) "
+                      "VALUES(?,?,?,?,?,?,?,1)",
+                      (sup_id, "Suplemento Projeção Teste", "Fórmula completa", 1000, "ml", 100, 5))
+            c.execute("INSERT INTO itens(id,nome,unidade,embalagem_qtd,embalagem_un,categoria) "
+                      "VALUES(?,?,?,?,?,?)",
+                      (item_id, "Suplemento Projeção Teste", "un", 1000, "ml", "Suplementos"))
+            admin_id = c.execute("SELECT id FROM usuarios WHERE perfil='admin' ORDER BY id LIMIT 1").fetchone()["id"]
+            c.execute("INSERT INTO estoque_dia(data,estoque,id_item,qtd,por_usuario,por_perfil,atualizado_em) "
+                      "VALUES(?,?,?,?,?,?,?)",
+                      (dia, "almox", item_id, 50, admin_id, "admin", sv.agora()))
+            c.commit()
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": sid, "data": dia, "completo": True, "linhas": [{
+                "id_leito": lid, "nome": "Paciente Suplemento", "atualizado_em": sv.agora(),
+                "suplementos": [{
+                    "id_suplemento": sup_id, "nome": "Suplemento Projeção Teste",
+                    "ml_oferta": 100, "volume_inicial_ml": 100, "meta_ml_oferta": 160,
+                    "incremento_diario_ml": 30, "data_inicio_evolucao": dia,
+                    "refeicoes": ["desjejum", "ceia"]
+                }]
+            }, {
+                "id_leito": lid2, "nome": "Paciente Suplemento 2", "atualizado_em": sv.agora(),
+                "suplementos": [{
+                    "id_suplemento": sup_id, "nome": "Suplemento Projeção Teste",
+                    "ml_oferta": 150, "volume_inicial_ml": 150, "meta_ml_oferta": 150,
+                    "incremento_diario_ml": 30, "data_inicio_evolucao": dia,
+                    "refeicoes": ["almoco"]
+                }]
+            }]
+        })
+        self.assertEqual(codigo, 200, resposta)
+        codigo, dados = self.chamar(self.adm, "GET", "/api/suplementos/estoque?data=" + dia)
+        self.assertEqual(codigo, 200, dados)
+        produto = next(x for x in dados["suplementos"] if x["id_suplemento"] == sup_id)
+        self.assertEqual(produto["estoque_total_ml"], 50000)
+        self.assertEqual(produto["estoque_total_l"], 50)
+        self.assertEqual(produto["consumo_ml_dia"], 350)
+        self.assertEqual(produto["pacientes_utilizando"], 2)
+        self.assertEqual(produto["duracao_dias"], 142.9)
+        self.assertEqual(self.chamar(self.t["cop"], "GET", "/api/suplementos/estoque")[0], 403)
+
+    def test_evolucao_de_volume_mantem_decimal_e_limita_meta(self):
+        item = {"volume_inicial_ml": 72.5, "meta_ml_oferta": 162.5,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": "2026-11-27"}
+        self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-28"), 102.5)
+        self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-29"), 132.5)
+        self.assertEqual(sv._volume_suplemento_atual(item, "2026-12-01"), 162.5)
+        item["incremento_diario_ml"] = 40
+        self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-28"), 112.5)
+
+    def test_curvas_oms_oficiais_disponiveis_para_admin(self):
+        codigo, dados = self.chamar(
+            self.adm, "GET", "/api/oms/curvas?sexo=H&indicador=imc_idade"
+        )
+        self.assertEqual(codigo, 200, dados)
+        self.assertEqual((dados["sexo"], dados["indicador"]), ("H", "imc_idade"))
+        self.assertTrue({"-3", "-2", "-1", "0", "1", "2", "3"}.issubset(dados["curvas"]))
+        self.assertGreater(len(dados["curvas"]["0"]), 10)
+        self.assertEqual(
+            self.chamar(self.t["cop"], "GET", "/api/oms/curvas?sexo=H&indicador=imc_idade")[0],
+            403,
+        )
+
     def test_suplemento_exige_ao_menos_uma_refeicao(self):
         linha = {"id_leito": 5, "nome": "Paciente Teste", "suplementos": [
             {"id_suplemento": 903, "nome": "Suplemento", "ml_oferta": 100, "refeicoes": []}]}

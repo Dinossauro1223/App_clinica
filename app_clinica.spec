@@ -38,6 +38,7 @@ ARQUIVOS_DATA = [
     (os.path.join(SPECPATH, 'mobile', 'servidor.py'), 'mobile'),
     (os.path.join(SPECPATH, 'mobile', 'version.properties'), 'mobile'),
     (os.path.join(SPECPATH, 'mobile', 'static'), 'mobile/static'),
+    (os.path.join(SPECPATH, 'exemplo_visitas'), 'exemplo_visitas'),
     (MODELO_BANCO, 'modelo_banco'),
     ('regras_exames_complementares.json', '.'),
     ('exames_internos', 'exames_internos'),

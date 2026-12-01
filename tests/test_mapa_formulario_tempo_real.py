@@ -25,14 +25,26 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("self._cancelar_salvamento_automatico()", bloco)
         self.assertIn("self._salvar_automaticamente()", bloco)
 
-    def test_formulario_recalcula_explicitamente_a_regiao_rolavel(self):
-        self.assertIn("def _atualizar_rolagem_formulario", self.form)
-        self.assertIn('agendar = getattr(self.corpo, "after_idle", None)', self.form)
-        self.assertIn('agendar = getattr(self.app, "after_idle", None)', self.form)
-        self.assertIn("if callable(agendar):", self.form)
-        self.assertIn("agendar(self._atualizar_rolagem_formulario)", self.form)
-        self.assertIn('canvas.configure(scrollregion=caixa)', self.form)
-        self.assertIn("self._atualizar_rolagem_formulario()", self.form)
+    def test_formulario_recalcula_regiao_rolavel_apos_montagem_e_resize(self):
+        self.assertIn("def _configurar_rolagem_formulario", self.form)
+        self.assertIn("def _agendar_rolagem_formulario", self.form)
+        self.assertIn('widget.bind("<Configure>", self._agendar_rolagem_formulario, add="+")', self.form)
+        self.assertIn("winfo_reqheight", self.form)
+        self.assertIn("canvas.configure(scrollregion=(0, 0, largura, altura))", self.form)
+        self.assertIn("self._configurar_rolagem_formulario()", self.form)
+        self.assertIn("height=560", self.form)
+
+    def test_imagens_das_tres_escalas_aparecem_no_formulario_lateral(self):
+        bloco = self.form.split('self._secao("Escalas de apoio à visita — mostrar ao paciente")', 1)[1]
+        for tipo, campo in (("bristol", "self.cb_bristol"),
+                            ("urina", "self.cb_urina"),
+                            ("aceitacao", "self.cb_aceitacao")):
+            chamada = f'self._adicionar_previa_escala(q, "{tipo}")'
+            self.assertIn(chamada, bloco)
+            self.assertLess(bloco.index(chamada), bloco.index(campo))
+        self.assertIn("def _caminho_imagem_escala", self.form)
+        self.assertIn("def _adicionar_previa_escala", self.form)
+        self.assertIn("Image.Resampling.LANCZOS", self.form)
 
     def test_formulario_mantem_todas_as_secoes_e_rodape_de_acoes(self):
         secoes = (
