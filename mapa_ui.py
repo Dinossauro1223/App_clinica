@@ -28,6 +28,7 @@ import graficos_layout as gl
 import tema
 import pediatria_oms as oms
 import monitoramento_enteral as monitoramento_enteral
+import gestao_alimentar_db as ga
 
 VERDE_ESC, VERDE, VERDE_HOVER, FUNDO = tema.VERDE_ESC, tema.VERDE, tema.VERDE_HOVER, tema.FUNDO
 CINZA_BTN, CINZA_HOVER = tema.SUAVE, tema.SUAVE
@@ -2420,7 +2421,8 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(l, text="(com as marcações acima, escolhem as condutas de alta)", text_color=tema.SUAVE,
                      font=ctk.CTkFont(size=11)).pack(side="left", padx=8)
         l = self._linha(q)
-        self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS)
+        self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS,
+                                  cmd=lambda _v: self._recalcular_oferta())
         l = self._linha(q)
         ctk.CTkLabel(l, text="Meta energética:").pack(side="left", padx=(0, 5))
         self.cb_meta_kcal_kg = self._reg(ctk.CTkComboBox(
@@ -2440,6 +2442,10 @@ class FormRegistro(_Janela):
         self.lbl_sup_tipo = ctk.CTkLabel(q, text="Suplementação oral: complemento da alimentação por via oral",
                                          text_color=tema.SUAVE, wraplength=760, justify="left")
         self.lbl_sup_tipo.pack(anchor="w", padx=12, pady=(0, 4))
+        self.lbl_alimentacao_oral = ctk.CTkLabel(
+            q, text="Alimentação oral: o aporte será calculado a partir das fichas do cardápio diário para pacientes (sem sal).",
+            text_color=tema.SUAVE, wraplength=760, justify="left")
+        self.lbl_alimentacao_oral.pack(anchor="w", padx=12, pady=(0, 5))
         l = self._linha(q)
         self.cb_mod = self._reg(ctk.CTkComboBox(l, values=["Todos os módulos"] + mdb.listar_modulos(self.ui.db), width=210,
                                                 state="readonly", command=lambda v: self._filtrar_sup()))
@@ -2984,8 +2990,8 @@ class FormRegistro(_Janela):
         # ou anteriormente salva; não inventa um alvo energético.
 
     def _recalcular(self):
-        self._recalcular_oferta()
         self._atualizar_meta_energetica()
+        self._recalcular_oferta()
         peso, alt = nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get())
         medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
         if peso is not None and not self.seg_peso.get():
@@ -3266,12 +3272,56 @@ class FormRegistro(_Janela):
         DialogSubstituirSuplemento(self, indice, self._suplementos[indice])
 
 
+    def _metas_para_suplementacao(self):
+        """Para dieta oral livre, desconta primeiro a alimentação prevista nas fichas sem sal."""
+        meta_kcal = nc.parse_num(self.e_meta_kcal.get())
+        meta_ptn = nc.parse_num(self.e_meta_ptn.get())
+        if self.seg_via.get() != "Oral" or self.seg_cons.get() != "Livre":
+            self.lbl_alimentacao_oral.configure(
+                text="Alimentação oral por fichas: cálculo automático aplicado somente à via oral com consistência livre.")
+            return meta_kcal, meta_ptn
+        if meta_kcal is None or meta_ptn is None or meta_kcal <= 0 or meta_ptn <= 0:
+            self.lbl_alimentacao_oral.configure(
+                text="Alimentação oral: informe metas energética e proteica válidas para calcular a adequação.")
+            return None, None
+        try:
+            ga.inicializar(self.ui.db)
+            menu = ga.listar_preparacoes_dia(self.ui.db, self.data_iso)
+            fichas = []
+            for preparacao in menu:
+                id_ficha = preparacao.get("id_ficha")
+                if not id_ficha:
+                    continue
+                ficha = ga.obter_ficha(self.ui.db, id_ficha)
+                if ficha and ficha.get("publico", "paciente_sem_sal") == "paciente_sem_sal":
+                    # Uma porção individual de cada preparação do cardápio é a oferta por paciente.
+                    fichas.append({"id_ficha": int(id_ficha), "porcoes": 1})
+            if not fichas:
+                self.lbl_alimentacao_oral.configure(
+                    text=f"Alimentação oral ({self.data_iso}): não há fichas técnicas de pacientes (sem sal) vinculadas ao cardápio. "
+                         "A adequação da alimentação e o saldo para suplementação ficam pendentes.")
+                return None, None
+            resultado = ga.calcular_adequacao_oral(self.ui.db, fichas, meta_kcal, meta_ptn)
+            e, p = resultado["energia"], resultado["proteina"]
+            def valor(chave, campo, unidade):
+                v = chave.get(campo)
+                return "não calculável" if v is None else f"{v:.1f} {unidade}"
+            texto = (f"Alimentação oral do cardápio ({self.data_iso}, fichas sem sal): "
+                     f"{valor(e, 'oferta_alimentacao', 'kcal')} ({valor(e, 'percentual_meta', '%')} da meta); "
+                     f"proteína {valor(p, 'oferta_alimentacao', 'g')} ({valor(p, 'percentual_meta', '%')} da meta).")
+            if not e["completo"] or not p["completo"]:
+                texto += " Há ingredientes sem composição/conversão suficiente na TBCA; o saldo correspondente não será estimado."
+            self.lbl_alimentacao_oral.configure(text=texto)
+            return e["meta_restante_suplementacao"], p["meta_restante_suplementacao"]
+        except Exception as exc:
+            self.lbl_alimentacao_oral.configure(text=f"Alimentação oral: não foi possível calcular as fichas do cardápio ({exc}).")
+            return None, None
+
     def _atualizar_sup(self):
         self.tree_sup.delete(*self.tree_sup.get_children())
         por_id = {s["id_suplemento"]: s for s in self._catalogo}
         peso = nc.parse_num(self.e_peso.get())
-        meta_kcal = nc.parse_num(self.e_meta_kcal.get())
-        meta_ptn = nc.parse_num(self.e_meta_ptn.get())
+        meta_kcal, meta_ptn = self._metas_para_suplementacao()
         for i, item in enumerate(self._suplementos):
             s = {**por_id.get(item.get("id_suplemento"), {}), **item}
             qtd = (f"{_fmt(s.get('qtd_dia')).replace(',0', '')} {s.get('unidade') or ''}".strip()
@@ -3296,10 +3346,11 @@ class FormRegistro(_Janela):
         self._atualizar_sup()
         por_id = {s["id_suplemento"]: s for s in self._catalogo}
         itens = [{**por_id.get(item.get("id_suplemento"), {}), **item} for item in self._suplementos]
+        meta_kcal_suplementar, meta_ptn_suplementar = self._metas_para_suplementacao()
         resultado = sc.calcular_oferta(
             itens, peso_kg=nc.parse_num(self.e_peso.get()),
-            meta_kcal=nc.parse_num(self.e_meta_kcal.get()),
-            meta_proteina_g=nc.parse_num(self.e_meta_ptn.get()),
+            meta_kcal=meta_kcal_suplementar,
+            meta_proteina_g=meta_ptn_suplementar,
             meta_fibras_g=nc.parse_num(self.e_meta_fibras.get()))
         t = resultado["totais"]
         partes = []
@@ -3350,7 +3401,8 @@ class FormRegistro(_Janela):
                 diluicoes.append(f"{item['nome']}: água recomendada pela ficha {item['agua_recomendada_ml']:g} mL")
         if diluicoes:
             partes.append("Diluição: " + "; ".join(diluicoes))
-        self.lbl_oferta.configure(text="Aporte calculado: " + " · ".join(partes))
+        origem_meta = "do saldo após alimentação oral" if self.seg_via.get() == "Oral" and self.seg_cons.get() == "Livre" else "da meta total"
+        self.lbl_oferta.configure(text="Aporte da suplementação (" + origem_meta + "): " + " · ".join(partes))
 
     # ----------------------------------------------------------------- paciente
     def _buscar_paciente(self):
