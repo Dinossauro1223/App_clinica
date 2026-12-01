@@ -575,6 +575,14 @@ def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", 
                 if cur.rowcount != 1:
                     raise ValueError("Ficha não encontrada ou inativa.")
                 conn.execute(f"DELETE FROM {TABELA_INGREDIENTES} WHERE id_ficha=?", (int(id_ficha),))
+            for linha in preparados:
+                tbca_id, _ordem, _tbca, _nome, id_produto, *_resto = linha
+                if tbca_id and id_produto is not None:
+                    produto = conn.execute(
+                        f"SELECT tbca_id FROM {TABELA_PRODUTOS} WHERE id_mobile=?", (int(id_produto),)
+                    ).fetchone()
+                    if not produto or str(produto["tbca_id"] or "") != str(tbca_id):
+                        raise ValueError("O produto do Almoxarifado não está vinculado ao mesmo ID TBCA selecionado para o ingrediente.")
             conn.executemany(
                 f"INSERT INTO {TABELA_INGREDIENTES}(id_ficha,ordem,tbca_id,nome,id_produto_mobile,unidade,qtd_per_capita,fator_correcao,medida_caseira,densidade_g_ml,npu,preco_unitario_manual,observacao) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -617,6 +625,7 @@ def calcular_ficha(db_path, id_ficha):
     custos_faltantes = 0
     estoque_faltante = 0
     estoque_incompleto = 0
+    vinculos_tbca_incompativeis = 0
 
     for item in ficha["ingredientes"]:
         qtd_pc = float(item["qtd_per_capita"])
@@ -659,6 +668,11 @@ def calcular_ficha(db_path, id_ficha):
             with _conexao(db_path) as conn:
                 produto = conn.execute(f"SELECT * FROM {TABELA_PRODUTOS} WHERE id_mobile=?", (item["id_produto_mobile"],)).fetchone()
             produto = dict(produto) if produto else None
+        vinculo_tbca_compativel = True
+        if produto and item.get("tbca_id") and str(produto.get("tbca_id") or "") != str(item.get("tbca_id")):
+            vinculo_tbca_compativel = False
+            vinculos_tbca_incompativeis += 1
+            produto = None
 
         custo_linha = None
         estoque_disp_base = None
@@ -706,6 +720,7 @@ def calcular_ficha(db_path, id_ficha):
             "qtd_bruta_base": qtd_bruta_base, "custo_total": custo_linha,
             "custo_per_capita": (custo_linha / porcoes) if custo_linha is not None else None,
             "estoque_disponivel_base": estoque_disp_base, "estoque_suficiente": status_estoque,
+            "vinculo_tbca_compativel": vinculo_tbca_compativel,
             "nutrientes_per_capita": dados_linha,
         })
 
@@ -717,6 +732,7 @@ def calcular_ficha(db_path, id_ficha):
         "custos_faltantes": custos_faltantes,
         "estoque_insuficiente": estoque_faltante,
         "estoque_incompleto": estoque_incompleto,
+        "vinculos_tbca_incompativeis": vinculos_tbca_incompativeis,
         "nutrientes_per_capita": totais_nutri,
         "nutrientes_total": {n: v * porcoes for n, v in totais_nutri.items()},
         "nutrientes_faltantes": nutrientes_faltantes,
@@ -1259,7 +1275,9 @@ def salvar_alocacoes_retirada(db_path, data, id_movimento_mobile, alocacoes, usu
                             if len(candidatos) == 1:
                                 id_item_vinculado = candidatos[0]["id_mobile"]
                         if id_item_vinculado is None or not conn.execute(
-                            f"SELECT 1 FROM {TABELA_INGREDIENTES} WHERE id_ficha=? AND id_produto_mobile=? LIMIT 1",
+                            f"SELECT 1 FROM {TABELA_INGREDIENTES} i JOIN {TABELA_PRODUTOS} p "
+                            "ON p.id_mobile=i.id_produto_mobile WHERE i.id_ficha=? AND i.id_produto_mobile=? "
+                            "AND (i.tbca_id IS NULL OR p.tbca_id=i.tbca_id) LIMIT 1",
                             (int(prep["id_ficha"]), int(id_item_vinculado))
                         ).fetchone():
                             raise ValueError(
