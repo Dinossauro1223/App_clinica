@@ -523,7 +523,7 @@ class TestCatalogoAlmoxDesktopMobile(unittest.TestCase):
         iid = self.item(tbca_id="T001")
         res = im.sincronizar_catalogo_almox_desktop(self.db, self.mdb)
         self.assertEqual((res["sincronizados"], res["criados"], res["erros"]), (1, 1, []))
-        mobile = self.mobile("SELECT id,nome,unidade,preco_unitario FROM itens")
+        mobile = self.mobile("SELECT id,nome,unidade,preco_unitario,tbca_id FROM itens")
         self.assertEqual(len(mobile), 1)
         self.assertEqual((mobile[0]["nome"], mobile[0]["unidade"], mobile[0]["preco_unitario"], mobile[0]["tbca_id"]),
                          ("Arroz", "kg", 5.5, "T001"))
@@ -535,6 +535,23 @@ class TestCatalogoAlmoxDesktopMobile(unittest.TestCase):
             vinculo = c.execute("SELECT id_item_mobile FROM Almox_Mobile_Vinculos WHERE id_item_desktop=?",
                                 (iid,)).fetchone()
         self.assertEqual(vinculo["id_item_mobile"], mobile[0]["id"])
+
+
+    def test_preserva_tbca_existente_no_mobile_quando_item_desktop_nao_tem_vinculo(self):
+        iid = self.item()
+        im.sincronizar_catalogo_almox_desktop(self.db, self.mdb)
+        mobile_id = self.mobile("SELECT id FROM itens")[0]["id"]
+        c = sv.conectar(self.mdb)
+        try:
+            c.execute("UPDATE itens SET tbca_id='T777' WHERE id=?", (mobile_id,))
+            c.commit()
+        finally:
+            c.close()
+        im.sincronizar_catalogo_almox_desktop(self.db, self.mdb)
+        item_desktop = self.adb.obter_item(self.db, iid)
+        item_mobile = self.mobile("SELECT tbca_id FROM itens WHERE id=?", (mobile_id,))[0]
+        self.assertEqual(item_desktop["tbca_id"], "T777")
+        self.assertEqual(item_mobile["tbca_id"], "T777")
 
     def test_importa_categoria_e_validade_editadas_no_mobile(self):
         iid = self.item()
@@ -560,7 +577,7 @@ class TestCatalogoAlmoxDesktopMobile(unittest.TestCase):
             "categoria": "Gêneros alimentícios", "valor_unitario": "6,25", "tbca_id": "T002"
         })
         res = im.sincronizar_catalogo_almox_desktop(self.db, self.mdb)
-        rows = self.mobile("SELECT id,nome,preco_unitario FROM itens")
+        rows = self.mobile("SELECT id,nome,preco_unitario,tbca_id FROM itens")
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]["nome"], rows[0]["preco_unitario"], rows[0]["tbca_id"]), ("Arroz integral", 6.25, "T002"))
         self.assertEqual(res["criados"], 0)
