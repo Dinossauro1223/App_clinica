@@ -220,8 +220,7 @@ class GestaoAlimentarUI:
         frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         self.fichas_tree.tag_configure("paciente_sem_sal", background="#e8f3eb", foreground="#174b2b")
         self.fichas_tree.tag_configure("funcionario_normal", background="#e8eef8", foreground="#203f70")
-        self.fichas_tree.tag_configure("paciente_sem_sal", background="#e8f3eb", foreground="#174b2b")
-        self.fichas_tree.tag_configure("funcionario_normal", background="#e8eef8", foreground="#203f70")
+        self.fichas_tree.tag_configure("revisar_publico", background="#fff3d6", foreground="#76520a")
         self.fichas_tree.bind("<<TreeviewSelect>>", self._selecionar_ficha)
         ctk.CTkLabel(direita, text="Composição e resultado", font=ctk.CTkFont(size=14, weight="bold"),
                      text_color=VERDE_ESC).pack(anchor="w", padx=10, pady=(9, 2))
@@ -292,8 +291,10 @@ class GestaoAlimentarUI:
             iid = str(ficha["id_ficha"])
             self.fichas_tree.insert(
                 "", "end", iid=iid, values=(ficha["nome"], _fmt_num(ficha["porcoes"], 0)),
-                tags=(ficha.get("publico") if ficha.get("publico") in {"paciente_sem_sal", "funcionario_normal"}
-                      else ("linha_par" if indice % 2 == 0 else "linha_impar"),)
+                tags=("paciente_sem_sal" if ficha.get("publico") == "paciente_sem_sal" else
+                      "funcionario_normal" if ficha.get("publico") == "funcionario_normal" else
+                      "revisar_publico" if ficha.get("publico") == "revisar" else
+                      ("linha_par" if indice % 2 == 0 else "linha_impar"),)
             )
         if self.fichas_tree.get_children() and not self.fichas_tree.selection():
             primeiro = self.fichas_tree.get_children()[0]
@@ -351,7 +352,9 @@ class GestaoAlimentarUI:
             alertas.append(f"{resultado['estoque_incompleto']} ingrediente(s) sem estoque/cadastro completo")
         if resultado.get("vinculos_tbca_incompativeis"):
             alertas.append(f"{resultado['vinculos_tbca_incompativeis']} ingrediente(s) com código TBCA diferente do produto do Almoxarifado")
-        publico_rotulo = "Paciente — sem sal" if ficha.get("publico") == "paciente_sem_sal" else "Funcionário/acompanhante — normal"
+        publico_rotulo = ("Paciente — sem sal" if ficha.get("publico") == "paciente_sem_sal" else
+                          "Funcionário/acompanhante — normal" if ficha.get("publico") == "funcionario_normal" else
+                          "CLASSIFICAÇÃO PENDENTE — selecione o público antes de usar")
         texto = (f"{ficha['nome']}  ·  {ficha.get('categoria') or 'Sem categoria'}  ·  {publico_rotulo}  ·  {int(ficha['porcoes']) if float(ficha['porcoes']).is_integer() else ficha['porcoes']} porção(ões)\n"
                  f"Custo total: {custo}  ·  Custo por porção: {_fmt_brl(resultado['custo_por_porcao'])}\n"
                  f"Descrição: {ficha.get('descricao') or '—'}")
@@ -1179,7 +1182,7 @@ class FichaDialog:
         self.porcoes = ctk.CTkEntry(cab, width=75)
         self.porcoes.grid(row=0, column=5, sticky="w", padx=3, pady=4)
         ctk.CTkLabel(cab, text="Público").grid(row=1, column=0, sticky="w", padx=3, pady=4)
-        self.publico = ctk.CTkComboBox(cab, width=300, values=["Paciente — sem sal", "Funcionário/acompanhante — normal"])
+        self.publico = ctk.CTkComboBox(cab, width=300, values=["Paciente — sem sal", "Funcionário/acompanhante — normal", "— Classificação pendente —"])
         self.publico.grid(row=1, column=1, columnspan=3, sticky="w", padx=3, pady=4)
         ctk.CTkLabel(area, text="Descrição da preparação (opcional)", font=ctk.CTkFont(size=11)).pack(anchor="w", padx=17, pady=(5, 0))
         self.descricao = ctk.CTkTextbox(area, height=42)
@@ -1209,7 +1212,9 @@ class FichaDialog:
             self.nome.insert(0, self.ficha["nome"])
             self.categoria.set(self.ficha.get("categoria") or "")
             self.porcoes.insert(0, str(self.ficha["porcoes"]))
-            self.publico.set("Funcionário/acompanhante — normal" if self.ficha.get("publico") == "funcionario_normal" else "Paciente — sem sal")
+            self.publico.set("Funcionário/acompanhante — normal" if self.ficha.get("publico") == "funcionario_normal" else
+                             "Paciente — sem sal" if self.ficha.get("publico") == "paciente_sem_sal" else
+                             "— Classificação pendente —")
             self.descricao.insert("1.0", self.ficha.get("descricao") or "")
             self.modo_preparo.insert("1.0", self.ficha.get("modo_preparo") or "")
             self.etapas_preparo.insert("1.0", "\n".join(e.get("instrucao", "") for e in self.ficha.get("etapas_preparo", [])))
@@ -1440,6 +1445,10 @@ class FichaDialog:
             self.rows.remove(registro)
 
     def salvar(self):
+        publico_ui = self.publico.get()
+        if not publico_ui.startswith("Paciente") and not publico_ui.startswith("Funcionário"):
+            messagebox.showwarning("Ficha técnica", "Classifique a ficha como paciente (sem sal) ou funcionário/acompanhante (normal).", parent=self.janela)
+            return
         ingredientes = []
         for linha in self.rows:
             produto_txt = linha["produto"].get()
@@ -1464,7 +1473,7 @@ class FichaDialog:
                 self.tela.db, self.nome.get(), self.categoria.get(), self.porcoes.get(), ingredientes,
                 descricao=self.descricao.get("1.0", "end").strip(),
                 id_ficha=self.ficha["id_ficha"] if self.ficha else None,
-                publico=("funcionario_normal" if self.publico.get().startswith("Funcionário") else "paciente_sem_sal"))
+                publico=("funcionario_normal" if publico_ui.startswith("Funcionário") else "paciente_sem_sal"))
             etapas = [linha.strip() for linha in self.etapas_preparo.get("1.0", "end").splitlines()
                       if linha.strip()]
             imagens = dict(self._imagens_pendentes)
@@ -1511,7 +1520,7 @@ class PreparacoesDiaDialog:
         self.e_nome.pack(side="left",padx=6,pady=8)
         self.e_porcoes=ctk.CTkEntry(bloco,width=85,placeholder_text="Porções")
         self.e_porcoes.pack(side="left",padx=4,pady=8)
-        op=["— sem ficha —"]+[f"{x['id_ficha']} | {'[SEM SAL]' if x.get('publico') == 'paciente_sem_sal' else '[NORMAL]'} {x['nome']}" for x in self.fichas]
+        op=["— sem ficha —"]+[f"{x['id_ficha']} | {'[SEM SAL]' if x.get('publico') == 'paciente_sem_sal' else '[NORMAL]' if x.get('publico') == 'funcionario_normal' else '[REVISAR PÚBLICO]'} {x['nome']}" for x in self.fichas]
         self.cb_ficha=ctk.CTkComboBox(bloco,width=205,values=op)
         self.cb_ficha.set(op[0]);self.cb_ficha.pack(side="left",padx=4,pady=8)
         self.cb_categoria=ctk.CTkComboBox(bloco,width=150,values=[])
