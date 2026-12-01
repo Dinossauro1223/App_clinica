@@ -209,6 +209,47 @@ class TestGestaoAlimentar(unittest.TestCase):
         self.assertIsNone(resultado["energia"]["meta_restante_suplementacao"])
         self.assertFalse(resultado["energia"]["completo"])
 
+    def test_cria_fichas_demo_almoco_com_duas_classificacoes_e_vinculos_tbca_almox(self):
+        caminho = self.dir / "tbca_almoco.xlsx"
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "TBCA (2024)"
+        ws.append([
+            "ID", "TIPO", "NPU", "Fator de correção (FC) - Alimentos Per Capita (1997)",
+            "FC - menucontrol.com", "Medida caseira (MD)", "PER CAPITA", "ALIMENTO",
+            "Kcal", "Proteína", "Carboidrato", "Lipídio",
+        ])
+        nomes = [
+            "Arroz, tipo 1, cru", "Feijão, carioca, cru", "Frango, peito, sem pele, cru",
+            "Abóbora, cabotiá, crua", "Alface, crespa, crua", "Tomate, com semente, cru",
+            "Cebola, crua", "Alho, cru", "Óleo de soja", "Sal, refinado",
+        ]
+        for i, nome in enumerate(nomes, 1):
+            ws.append([f"TB{i:03d}", "Alimento", 70, 1.0, 1.0, "", 100, nome, 100, 10, 10, 2])
+        wb.save(caminho)
+        ga.importar_tbca_excel(self.db, str(caminho))
+        ga.sincronizar_produtos_almox(self.db, [{
+            "id_item": i, "nome": nome, "unidade": "pacote", "preco_unitario": 10.0,
+            "embalagem_qtd": 1000, "embalagem_un": "g", "tbca_id": f"TB{i:03d}",
+            "qtd": 10, "data_base": "2026-12-01",
+        } for i, nome in enumerate(nomes, 1)])
+        resultado = ga.criar_fichas_modelo_almoco(self.db)
+        self.assertEqual(resultado["criados"], 10)
+        fichas = ga.listar_fichas(self.db)
+        paciente = ga.obter_ficha(self.db, next(f["id_ficha"] for f in fichas
+            if f["nome"] == "Arroz branco (Paciente — sem sal)"))
+        normal = ga.obter_ficha(self.db, next(f["id_ficha"] for f in fichas
+            if f["nome"] == "Arroz branco (Funcionário/acompanhante — normal)"))
+        self.assertEqual(paciente["publico"], "paciente_sem_sal")
+        self.assertEqual(normal["publico"], "funcionario_normal")
+        self.assertFalse(any("Sal" in x["nome"] for x in paciente["ingredientes"]))
+        self.assertTrue(any("Sal" in x["nome"] for x in normal["ingredientes"]))
+        self.assertTrue(all(x["id_produto_mobile"] is not None for x in paciente["ingredientes"] + normal["ingredientes"]))
+        segunda = ga.criar_fichas_modelo_almoco(self.db)
+        self.assertEqual(segunda["criados"], 0)
+        self.assertEqual(len(segunda["ignoradas_existentes"]), 10)
+
+
     def criar_movimento_mobile(self, hora="12:00", qtd=2):
         with ga._conexao(self.db) as conn:
             conn.execute("""CREATE TABLE IF NOT EXISTS Mobile_Movimentos(
