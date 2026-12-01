@@ -216,6 +216,8 @@ class GestaoAlimentarUI:
         frame, self.fichas_tree = _tree(esquerda, [("nome", "Preparação", 220, "w"),
                                                   ("porcoes", "Porções", 65, "center")], altura=18)
         frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        self.fichas_tree.tag_configure("paciente_sem_sal", background="#e8f3eb", foreground="#174b2b")
+        self.fichas_tree.tag_configure("funcionario_normal", background="#e8eef8", foreground="#203f70")
         self.fichas_tree.bind("<<TreeviewSelect>>", self._selecionar_ficha)
         ctk.CTkLabel(direita, text="Composição e resultado", font=ctk.CTkFont(size=14, weight="bold"),
                      text_color=VERDE_ESC).pack(anchor="w", padx=10, pady=(9, 2))
@@ -286,7 +288,8 @@ class GestaoAlimentarUI:
             iid = str(ficha["id_ficha"])
             self.fichas_tree.insert(
                 "", "end", iid=iid, values=(ficha["nome"], _fmt_num(ficha["porcoes"], 0)),
-                tags=("linha_par" if indice % 2 == 0 else "linha_impar",)
+                tags=(ficha.get("publico") if ficha.get("publico") in {"paciente_sem_sal", "funcionario_normal"}
+                      else ("linha_par" if indice % 2 == 0 else "linha_impar"),)
             )
         if self.fichas_tree.get_children() and not self.fichas_tree.selection():
             primeiro = self.fichas_tree.get_children()[0]
@@ -1135,6 +1138,9 @@ class FichaDialog:
         ctk.CTkLabel(cab, text="Porções *").grid(row=0, column=4, sticky="w", padx=3, pady=4)
         self.porcoes = ctk.CTkEntry(cab, width=75)
         self.porcoes.grid(row=0, column=5, sticky="w", padx=3, pady=4)
+        ctk.CTkLabel(cab, text="Público").grid(row=1, column=0, sticky="w", padx=3, pady=4)
+        self.publico = ctk.CTkComboBox(cab, width=300, values=["Paciente — sem sal", "Funcionário/acompanhante — normal"])
+        self.publico.grid(row=1, column=1, columnspan=3, sticky="w", padx=3, pady=4)
         ctk.CTkLabel(area, text="Descrição da preparação (opcional)", font=ctk.CTkFont(size=11)).pack(anchor="w", padx=17, pady=(5, 0))
         self.descricao = ctk.CTkTextbox(area, height=42)
         self.descricao.pack(fill="x", padx=16, pady=(2, 3))
@@ -1163,6 +1169,7 @@ class FichaDialog:
             self.nome.insert(0, self.ficha["nome"])
             self.categoria.set(self.ficha.get("categoria") or "")
             self.porcoes.insert(0, str(self.ficha["porcoes"]))
+            self.publico.set("Funcionário/acompanhante — normal" if self.ficha.get("publico") == "funcionario_normal" else "Paciente — sem sal")
             self.descricao.insert("1.0", self.ficha.get("descricao") or "")
             self.modo_preparo.insert("1.0", self.ficha.get("modo_preparo") or "")
             self.etapas_preparo.insert("1.0", "\n".join(e.get("instrucao", "") for e in self.ficha.get("etapas_preparo", [])))
@@ -1171,6 +1178,7 @@ class FichaDialog:
                 self.adicionar_linha(item)
         else:
             self.categoria.set(CATEGORIAS[0])
+            self.publico.set("Paciente — sem sal")
             self.porcoes.insert(0, "1")
             self.adicionar_linha()
 
@@ -1367,6 +1375,12 @@ class FichaDialog:
         if alimento.get("npu") is not None:
             registro["npu"].delete(0, "end")
             registro["npu"].insert(0, str(alimento["npu"]))
+        # Se houver um único produto do estoque associado a este ID TBCA, vincula-o
+        # automaticamente. Havendo mais de uma apresentação, exige escolha humana.
+        correspondentes = [p for p in self.produtos if str(p.get("tbca_id") or "") == str(alimento["id_tbca"])]
+        if len(correspondentes) == 1:
+            produto = correspondentes[0]
+            registro["produto"].set(f"{produto['id_mobile']} | {produto['nome']}")
 
 
     def _selecionar_produto(self, registro, valor):
@@ -1409,7 +1423,8 @@ class FichaDialog:
             id_ficha = ga.salvar_ficha(
                 self.tela.db, self.nome.get(), self.categoria.get(), self.porcoes.get(), ingredientes,
                 descricao=self.descricao.get("1.0", "end").strip(),
-                id_ficha=self.ficha["id_ficha"] if self.ficha else None)
+                id_ficha=self.ficha["id_ficha"] if self.ficha else None,
+                publico=("funcionario_normal" if self.publico.get().startswith("Funcionário") else "paciente_sem_sal"))
             etapas = [linha.strip() for linha in self.etapas_preparo.get("1.0", "end").splitlines()
                       if linha.strip()]
             imagens = dict(self._imagens_pendentes)
