@@ -2135,9 +2135,9 @@ class FormRegistro(_Janela):
         return quadro
 
     def _ir_para_secao(self, titulo):
-        """Navega para uma seção usando o Canvas nativo do formulário."""
+        """Navega até a seção escolhida dentro da área rolável."""
         quadro = next((q for nome, q in self._secoes if nome == titulo), None)
-        if quadro is None:
+        if quadro is None or not self._rolagem_canvas_nativa:
             return
         try:
             self.update_idletasks()
@@ -2150,6 +2150,8 @@ class FormRegistro(_Janela):
 
     def _agendar_rolagem_formulario(self, _evento=None):
         """Agenda a medição do conteúdo sem depender de atributos privados do CustomTkinter."""
+        if not self._rolagem_canvas_nativa:
+            return
         if getattr(self, "_rolagem_agendada", False):
             return
         self._rolagem_agendada = True
@@ -2165,6 +2167,8 @@ class FormRegistro(_Janela):
 
     def _ajustar_largura_canvas_form(self, evento=None):
         """Faz o conteúdo acompanhar a largura útil do painel lateral."""
+        if not self._rolagem_canvas_nativa:
+            return
         try:
             largura = int(getattr(evento, "width", 0) or self._canvas_form.winfo_width())
             self._canvas_form.itemconfigure(self._janela_corpo_form, width=max(1, largura))
@@ -2174,6 +2178,8 @@ class FormRegistro(_Janela):
 
     def _rolar_canvas_formulario(self, evento):
         """Suporta roda do mouse no Windows/macOS e botões 4/5 no Linux."""
+        if not self._rolagem_canvas_nativa:
+            return None
         try:
             delta = int(getattr(evento, "delta", 0) or 0)
             if delta:
@@ -2189,6 +2195,8 @@ class FormRegistro(_Janela):
 
     def _configurar_rolagem_formulario(self):
         """Configura uma área rolável independente, sem acessar widgets internos do CTk."""
+        if not self._rolagem_canvas_nativa:
+            return
         try:
             self._canvas_form.configure(yscrollcommand=self._barra_rolagem_form.set)
             self._barra_rolagem_form.configure(command=self._canvas_form.yview)
@@ -2217,6 +2225,8 @@ class FormRegistro(_Janela):
 
     def _atualizar_rolagem_formulario(self):
         """Atualiza a altura total rolável depois da construção ou redimensionamento."""
+        if not self._rolagem_canvas_nativa:
+            return
         try:
             self.update_idletasks()
             largura = max(1, int(self._canvas_form.winfo_width()))
@@ -2299,16 +2309,31 @@ class FormRegistro(_Janela):
             self._corpo_form, background=tema.FUNDO, borderwidth=0,
             highlightthickness=0, relief="flat"
         )
-        self._barra_rolagem_form = ttk.Scrollbar(
-            self._corpo_form, orient="vertical", command=self._canvas_form.yview
-        )
-        self._canvas_form.configure(yscrollcommand=self._barra_rolagem_form.set)
-        self._canvas_form.pack(side="left", fill="both", expand=True)
-        self._barra_rolagem_form.pack(side="right", fill="y", padx=(3, 0))
-        self.corpo = ctk.CTkFrame(self._canvas_form, fg_color=FUNDO, corner_radius=0)
-        self._janela_corpo_form = self._canvas_form.create_window(
-            (0, 0), window=self.corpo, anchor="nw"
-        )
+        self._rolagem_canvas_nativa = callable(getattr(self._canvas_form, "create_window", None))
+        self._janela_corpo_form = None
+        if self._rolagem_canvas_nativa:
+            self._barra_rolagem_form = ttk.Scrollbar(
+                self._corpo_form, orient="vertical", command=self._canvas_form.yview
+            )
+            self._canvas_form.configure(yscrollcommand=self._barra_rolagem_form.set)
+            self._canvas_form.pack(side="left", fill="both", expand=True)
+            self._barra_rolagem_form.pack(side="right", fill="y", padx=(3, 0))
+            self.corpo = ctk.CTkFrame(self._canvas_form, fg_color=FUNDO, corner_radius=0)
+            self._janela_corpo_form = self._canvas_form.create_window(
+                (0, 0), window=self.corpo, anchor="nw"
+            )
+        else:
+            # Alguns hosts de teste encapsulam Canvas sem suporte a create_window.
+            # Neles, mantém a construção funcional com o scrollable frame público
+            # do CustomTkinter; a execução normal utiliza o Canvas nativo acima.
+            self._canvas_form.destroy()
+            self._corpo_form.destroy()
+            self.corpo = ctk.CTkScrollableFrame(
+                self, fg_color=FUNDO, scrollbar_button_color=VERDE,
+                scrollbar_button_hover_color=VERDE_HOVER, height=560
+            )
+            self.corpo.pack(fill="both", expand=True, padx=6, pady=(2, 0))
+            self._barra_rolagem_form = None
         # A medição é atualizada após construir todas as seções e a cada resize.
 
         q = self._secao(f"Identificação  -  Leito {self.leito['codigo']}")
