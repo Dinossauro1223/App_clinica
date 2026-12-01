@@ -297,6 +297,24 @@ class TestConsumoCozinha(unittest.TestCase):
                 "tipo_destino": "preparacao", "id_preparacao_dia": prep["id_preparacao_dia"], "quantidade": 1
             }])
 
+
+    def test_nao_aloca_consumo_se_a_ficha_tiver_outro_ingrediente_sem_vinculo(self):
+        ga.sincronizar_produtos_almox(self.db, [
+            {"id": 1, "nome": "Feijão", "unidade": "kg", "preco_unitario": 8.0, "qtd": 10},
+        ])
+        ficha = ga.salvar_ficha(self.db, "Feijão com temperos", "Acompanhamento", 50, [
+            {"nome": "Feijão", "id_produto_mobile": 1, "unidade": "kg", "qtd_per_capita": 0.05},
+            {"nome": "Alho", "unidade": "g", "qtd_per_capita": 1},
+        ])
+        ga.salvar_preparacoes_dia(self.db, "2026-11-20", "almoco", [{
+            "nome": "Feijão com temperos", "porcoes_previstas": 100, "id_ficha": ficha
+        }])
+        prep = ga.listar_preparacoes_dia(self.db, "2026-11-20", "almoco")[0]
+        with self.assertRaisesRegex(ValueError, "ingrediente\(s\) sem vínculo válido"):
+            ga.salvar_alocacoes_retirada(self.db, "2026-11-20", 101, [{
+                "tipo_destino": "preparacao", "id_preparacao_dia": prep["id_preparacao_dia"], "quantidade": 1
+            }])
+
     def test_nao_permite_alocar_mais_que_a_retirada(self):
         ga.salvar_preparacoes_dia(self.db,"2026-11-20","almoco",["Feijão"])
         prep=ga.listar_preparacoes_dia(self.db,"2026-11-20","almoco")[0]
