@@ -25,14 +25,16 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("self._cancelar_salvamento_automatico()", bloco)
         self.assertIn("self._salvar_automaticamente()", bloco)
 
-    def test_formulario_recalcula_regiao_rolavel_apos_montagem_e_resize(self):
-        self.assertIn("def _configurar_rolagem_formulario", self.form)
-        self.assertIn("def _agendar_rolagem_formulario", self.form)
-        self.assertIn('widget.bind("<Configure>", self._agendar_rolagem_formulario, add="+")', self.form)
-        self.assertIn("winfo_reqheight", self.form)
-        self.assertIn("canvas.configure(scrollregion=(0, 0, largura, altura))", self.form)
-        self.assertIn("self._configurar_rolagem_formulario()", self.form)
-        self.assertIn("height=560", self.form)
+    def test_formulario_reconstroi_area_rolavel_sem_atributos_privados_ctk(self):
+        self.assertIn("self._canvas_form = tk.Canvas(", self.form)
+        self.assertIn("self._barra_rolagem_form = ctk.CTkScrollbar(", self.form)
+        self.assertIn("self._janela_corpo_form = self._canvas_form.create_window(", self.form)
+        self.assertIn("def _ajustar_largura_canvas_form", self.form)
+        self.assertIn("def _rolar_canvas_formulario", self.form)
+        self.assertIn("self._canvas_form.itemconfigure(self._janela_corpo_form, width=largura)", self.form)
+        self.assertIn("self._canvas_form.configure(scrollregion=caixa)", self.form)
+        self.assertNotIn("_parent_canvas", self.form)
+        self.assertNotIn("_parent_frame", self.form)
 
     def test_imagens_das_tres_escalas_aparecem_no_formulario_lateral(self):
         bloco = self.form.split('self._secao("Escalas de apoio à visita — mostrar ao paciente")', 1)[1]
@@ -45,6 +47,12 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("def _caminho_imagem_escala", self.form)
         self.assertIn("def _adicionar_previa_escala", self.form)
         self.assertIn("Image.Resampling.LANCZOS", self.form)
+
+    def test_edicao_do_mapa_abre_o_formulario_dentro_do_callback_protegido(self):
+        editar = self.source.split("def _editar(self, id_leito=None):", 1)[1].split("def _atalho_editar", 1)[0]
+        self.assertIn("abrir(titulo, lambda: FormRegistro(self, it, painel_ja_aberto=True), largura=760)", editar)
+        self.assertIn("painel_ja_aberto=False", self.source)
+        self.assertIn("if painel_ja_aberto and self.app is not None:", self.source)
 
     def test_formulario_mantem_todas_as_secoes_e_rodape_de_acoes(self):
         secoes = (
