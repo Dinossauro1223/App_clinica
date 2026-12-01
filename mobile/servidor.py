@@ -586,6 +586,7 @@ def _normalizar_visita(raw):
         "aj_cm": (0, 100), "pp_cm": (0, 100), "pb_cm": (0, 100),
         "altura_cm": (0, 250), "peso_kg": (0, 500),
         "meta_kcal": (0, 10000), "meta_proteina_g": (0, 1000),
+        "meta_kcal_kg": (0, 100), "meta_proteina_g_kg": (0, 10),
         "meta_fibras_g": (0, 500), "fi_freq": (0, 30), "fi_dias_ausente": (0, 365),
     }
     textos = {
@@ -622,6 +623,10 @@ def _normalizar_visita(raw):
         raise Erro("Origem do peso inválida.")
     if saida.get("fi_estado") not in (None, "P", "A"):
         raise Erro("Estado intestinal inválido.")
+    diar = raw.get("fi_diarreica", False)
+    if diar not in (None, "", True, False, 0, 1, "0", "1"):
+        raise Erro("Marcação de fezes diarreicas inválida.")
+    saida["fi_diarreica"] = diar is True or diar == 1 or diar == "1"
     for campo in json_campos:
         valor = raw.get(campo)
         if valor in (None, ""):
@@ -1105,6 +1110,17 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             raise Erro("Leito de outro setor.", 403)
         n = norm(l)
         n.pop("suplementos", None)
+        # Regras intestinais são aplicadas também no servidor, para que não
+        # dependam apenas dos eventos da interface ou da conexão móvel.
+        if u["perfil"] == "admin":
+            visita = n.get("visita") or {}
+            frequencia = visita.get("fi_freq")
+            dias_ausente = visita.get("fi_dias_ausente")
+            if visita.get("fi_diarreica") or (
+                    visita.get("fi_estado") == "P" and frequencia is not None and frequencia > 3):
+                n["constipante"] = 1
+            if visita.get("fi_estado") == "A" and dias_ausente is not None and dias_ausente >= 4:
+                n["laxativa"] = 1
         n["_origem_desktop"] = bool(origem_desktop)
         atual_l = vivo.get(lid) or {}
         if u["perfil"] != "admin":
