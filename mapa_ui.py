@@ -9,6 +9,7 @@ importados na hora de usar (openpyxl, fpdf e matplotlib não atrasam a abertura 
 import os
 import json
 import sqlite3
+import importlib.util
 from datetime import date, datetime, timedelta
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
@@ -210,6 +211,8 @@ class MapaUI:
         ctk.CTkLabel(cab_tabela, text="Duplo clique em um leito para abrir o preenchimento",
                      font=ctk.CTkFont(size=10), text_color=tema.SUAVE).pack(side="right")
         _btn(cab_tabela, "Colunas", self._menu_colunas, 82, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
+        _btn(cab_tabela, "Carregar demonstração", self._importar_exemplo_visitas,
+             170, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
         area_tabela = ctk.CTkFrame(quadro, fg_color="transparent")
         area_tabela.pack(fill="both", expand=True, padx=10, pady=(2, 0))
         self.colunas_mapa = [("leito", "Leito", 60, "center"), ("grupo", "Grupo", 85, "center"),
@@ -540,6 +543,53 @@ class MapaUI:
         if r.get("fi_estado") == "A":
             return f"Ausente ({r.get('fi_dias_ausente') if r.get('fi_dias_ausente') is not None else '?'} d)"
         return ""
+
+    def _importar_exemplo_visitas(self):
+        """Carrega seis leitos fictícios em setor separado, sem tocar nos setores assistenciais."""
+        arquivo = os.path.join(self.base_dir, "exemplo_visitas", "importar_exemplo.py")
+        if not os.path.isfile(arquivo):
+            messagebox.showerror(
+                "Demonstração indisponível",
+                "A pasta exemplo_visitas não foi encontrada nesta instalação. Reinstale o pacote atualizado.",
+                parent=getattr(self.app, "area_principal", None),
+            )
+            return
+        confirma = messagebox.askyesno(
+            "Carregar leitos demonstrativos",
+            "Serão criados/atualizados seis leitos com nomes fictícios em um setor separado: "
+            "'DEMONSTRAÇÃO — NÃO UTILIZAR EM ATENDIMENTO'.\n\n"
+            "Nenhum setor assistencial ou registro real será substituído. "
+            "Os dados são apenas exemplos de interface e não representam condutas clínicas.\n\n"
+            "Deseja carregar a demonstração na data selecionada?",
+            parent=getattr(self.app, "area_principal", None),
+        )
+        if not confirma:
+            return
+        try:
+            spec = importlib.util.spec_from_file_location("_nutrilab_importador_visitas_demo", arquivo)
+            if spec is None or spec.loader is None:
+                raise RuntimeError("Não foi possível carregar o importador demonstrativo.")
+            modulo = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(modulo)
+            setor_nome, registros = modulo.importar(self.db, self.data)
+            setor = next((x for x in mdb.listar_setores(self.db, apenas_ativos=False)
+                          if x["nome"] == setor_nome), None)
+            if not setor:
+                raise RuntimeError("O setor demonstrativo não foi encontrado após a importação.")
+            self.id_setor = setor["id_setor"]
+            self.mostrar_mapa()
+            messagebox.showinfo(
+                "Demonstração carregada",
+                f"{len(registros)} leitos fictícios foram carregados no setor demonstrativo. "
+                "Selecione os leitos EX-01 a EX-06 para abrir os formulários preenchidos.",
+                parent=getattr(self.app, "area_principal", None),
+            )
+        except Exception as erro:
+            messagebox.showerror(
+                "Falha ao carregar demonstração",
+                f"Não foi possível importar os leitos fictícios.\n\n{type(erro).__name__}: {erro}",
+                parent=getattr(self.app, "area_principal", None),
+            )
 
     def _selecionado(self):
         sel = self.tree.selection()
