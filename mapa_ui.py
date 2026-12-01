@@ -2087,15 +2087,66 @@ class FormRegistro(_Janela):
         except (AttributeError, tk.TclError, TypeError, ValueError, ZeroDivisionError):
             return
 
-    def _atualizar_rolagem_formulario(self):
-        """Recalcula a região rolável depois que todas as seções do formulário foram montadas."""
+    def _agendar_rolagem_formulario(self, _evento=None):
+        """Recalcula a área rolável quando o frame interno ou o painel mudam de tamanho."""
+        if getattr(self, "_rolagem_agendada", False):
+            return
+        agendar = getattr(self, "after", None)
+        if not callable(agendar):
+            self._atualizar_rolagem_formulario()
+            return
+        self._rolagem_agendada = True
         try:
-            canvas = self.corpo._parent_canvas
+            agendar(80, self._executar_atualizacao_rolagem)
+        except (tk.TclError, AttributeError):
+            self._rolagem_agendada = False
+
+    def _executar_atualizacao_rolagem(self):
+        self._rolagem_agendada = False
+        self._atualizar_rolagem_formulario()
+
+    def _configurar_rolagem_formulario(self):
+        """Liga a rolagem ao conteúdo interno e ao viewport, não apenas ao primeiro idle."""
+        canvas = getattr(self.corpo, "_parent_canvas", None)
+        interior = getattr(self.corpo, "_parent_frame", None)
+        for widget in (self.corpo, canvas, interior):
+            if widget is None:
+                continue
+            try:
+                widget.bind("<Configure>", self._agendar_rolagem_formulario, add="+")
+            except (tk.TclError, AttributeError):
+                pass
+        # O primeiro cálculo ocorre depois da montagem de TODAS as seções.
+        self._atualizar_rolagem_formulario()
+        agendar = getattr(self, "after", None)
+        if callable(agendar):
+            for atraso in (120, 350, 800):
+                try:
+                    agendar(atraso, self._atualizar_rolagem_formulario)
+                except (tk.TclError, AttributeError):
+                    break
+
+    def _atualizar_rolagem_formulario(self):
+        """Usa a altura requisitada pelo frame interno, inclusive quando bbox ainda está incompleto."""
+        try:
             self.update_idletasks()
+            canvas = getattr(self.corpo, "_parent_canvas", None)
+            if canvas is None:
+                return
+            interior = getattr(self.corpo, "_parent_frame", None)
             caixa = canvas.bbox("all")
-            if caixa:
+            largura_canvas = max(1, int(canvas.winfo_width()))
+            if interior is not None:
+                largura = max(largura_canvas, int(interior.winfo_reqwidth()), int(interior.winfo_width()))
+                altura = max(int(interior.winfo_reqheight()), int(interior.winfo_height()))
+                altura = max(1, altura)
+                janela = getattr(self.corpo, "_create_window_id", None)
+                if janela is not None:
+                    canvas.itemconfigure(janela, width=largura_canvas)
+                canvas.configure(scrollregion=(0, 0, largura, altura))
+            elif caixa:
                 canvas.configure(scrollregion=caixa)
-        except (AttributeError, tk.TclError):
+        except (AttributeError, tk.TclError, TypeError, ValueError):
             return
 
     def _linha(self, quadro):
@@ -2164,18 +2215,10 @@ class FormRegistro(_Janela):
         self.cb_secao.set("Selecione uma seção")
         self.corpo = ctk.CTkScrollableFrame(
             self, fg_color=FUNDO, scrollbar_button_color=VERDE,
-            scrollbar_button_hover_color=VERDE_HOVER
+            scrollbar_button_hover_color=VERDE_HOVER, height=560
         )
         self.corpo.pack(fill="both", expand=True, padx=6, pady=(2, 0))
-        # O painel de edição é um frame lateral compartilhado. Em algumas combinações
-        # de largura/altura do PanedWindow, o CTkScrollableFrame pode calcular a
-        # região rolável antes de todas as seções terminarem de ser montadas.
-        # Recalcular explicitamente após o layout garante acesso ao formulário inteiro.
-        agendar = getattr(self.corpo, "after_idle", None)
-        if not callable(agendar):
-            agendar = getattr(self.app, "after_idle", None)
-        if callable(agendar):
-            agendar(self._atualizar_rolagem_formulario)
+        # A região rolável só será vinculada depois que todas as seções forem montadas.
 
         q = self._secao(f"Identificação  -  Leito {self.leito['codigo']}")
         l = self._linha(q)
@@ -2453,6 +2496,7 @@ class FormRegistro(_Janela):
             self.b_salvar.pack_forget()
             self.b_alta.pack_forget()
             self.b_evolucao.pack_forget()
+        self._configurar_rolagem_formulario()
 
     # ------------------------------------------------------------- preencher/coletar
     def _preencher(self):
