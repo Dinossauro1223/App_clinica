@@ -456,7 +456,8 @@ class MobileTest(unittest.TestCase):
         visita = {
             "sexo": "H", "aj_cm": 54.5, "pp_cm": 31.2, "pb_cm": 25.5,
             "altura_cm": 168.0, "altura_origem": "R", "peso_kg": 64.5, "peso_origem": "R",
-            "meta_kcal": 1935, "meta_proteina_g": 90, "fi_estado": "P", "fi_freq": 1,
+            "meta_kcal": 1935, "meta_proteina_g": 90,
+            "meta_kcal_kg": 30, "meta_proteina_g_kg": 1.4, "fi_estado": "P", "fi_freq": 1,
             "nrs2002_json": {"respostas": {"imc": False, "perda": True, "ingestao": True, "grave": False},
                              "estado": 1, "gravidade": 1, "escore": 2, "grau": "sem_risco"},
             "nrs2002_classificacao": "2 pontos — Sem risco nutricional",
