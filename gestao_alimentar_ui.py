@@ -745,13 +745,13 @@ class GestaoAlimentarUI:
             ("porcao","Quantidade/porção prevista",145,"e"),("execucoes","Execuções",75,"center"),
             ("custo","Custo observado",110,"e")],altura=8)
         frame.pack(fill="both",expand=True,padx=6,pady=(6,2))
-        ctk.CTkLabel(tab_prep,text="Custo real por execução: soma das retiradas vinculadas aos ingredientes da ficha dividida pelas porções efetivamente produzidas. Sem preço ou registro de produção, o custo por porção fica indisponível.",
+        ctk.CTkLabel(tab_prep,text="Custo por execução: soma das retiradas vinculadas aos ingredientes da ficha dividida pelas porções efetivamente produzidas. O relatório separa preços históricos registrados no movimento de estimativas pelo preço atual do estoque.",
                      text_color=tema.SUAVE,font=ctk.CTkFont(size=10),wraplength=850,justify="left").pack(anchor="w",padx=9,pady=(2,4))
         frame,self.tree_custo_real = _tree(tab_prep,[
             ("data","Data",90,"center"),("refeicao","Refeição",90,"center"),
             ("preparacao","Preparação",190,"w"),("produzidas","Porções produzidas",115,"e"),
-            ("custo","Custo alocado",105,"e"),("porcao","Custo/porção real",120,"e"),
-            ("ingredientes","Ingredientes",220,"w")],altura=7)
+            ("custo","Custo alocado",105,"e"),("porcao","Custo/porção",120,"e"),
+            ("origem","Origem do preço",100,"center"),("ingredientes","Ingredientes",220,"w")],altura=7)
         frame.pack(fill="both",expand=True,padx=6,pady=(2,6))
         ctk.CTkLabel(tab_prep,text="As quantidades associadas são observacionais. Porção média prevista aparece apenas quando as porções foram informadas em todas as execuções contabilizadas.",
                      text_color=tema.SUAVE,font=ctk.CTkFont(size=10),wraplength=850,justify="left").pack(anchor="w",padx=9,pady=(0,8))
@@ -877,7 +877,9 @@ class GestaoAlimentarUI:
             for indice, p in enumerate(resumo.get("custo_real_por_preparacao", [])):
                 self.tree_custo_real.insert("", "end", values=(p["data"], p["refeicao"], p["preparacao"],
                     _fmt_num(p.get("porcoes_produzidas")), _fmt_brl(p.get("custo_total")),
-                    _fmt_brl(p.get("custo_por_porcao_real")), ", ".join(p.get("ingredientes") or []) or "Sem destinação"),
+                    (_fmt_brl(p.get("custo_por_porcao_real")) if p.get("custo_por_porcao_real") is not None
+                     else ("≈ " + _fmt_brl(p.get("custo_por_porcao_estimado")) if p.get("custo_por_porcao_estimado") is not None else "—")),
+                    p.get("origem_custo") or "—", ", ".join(p.get("ingredientes") or []) or "Sem destinação"),
                     tags=("linha_par" if indice % 2 == 0 else "linha_impar",))
             pendentes = resumo["movimentos_pendentes"]
             self.lbl_consumo_status.configure(
