@@ -90,7 +90,7 @@ def construir_registro(exemplo, id_leito, dia, catalogo):
         "cor": exemplo.get("cor"),
         "idade_anos": idade,
         "idade_meses": int(exemplo.get("idade_meses") or 0),
-        "aj_cm": exemplo.get("aj_cm"),
+        "aj_cm": exemplo.get("aj_cm") if float(exemplo.get("aj_cm") or 0) > 0 else None,
         "pp_cm": exemplo.get("pp_cm"),
         "pb_cm": exemplo.get("pb_cm"),
         "altura_cm": exemplo.get("altura_cm"),
