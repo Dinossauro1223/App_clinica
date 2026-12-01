@@ -90,6 +90,7 @@ class AlmoxUI:
         self.e_un=ctk.CTkEntry(form,placeholder_text="Unidade (kg, g, L, un)",width=140);self.e_un.pack(side="left",padx=3)
         self.cb_cat=ctk.CTkComboBox(form,values=list(adb.CATEGORIAS),width=175);self.cb_cat.pack(side="left",padx=3);self.cb_cat.set(adb.CATEGORIAS[0])
         self.tbca_id_item=None
+        self.tbca_vinculo_definido=False
         tbca=ctk.CTkFrame(self.conteudo,fg_color="transparent");tbca.pack(fill="x",pady=(2,4))
         ctk.CTkLabel(tbca,text="Ingrediente TBCA:").pack(side="left",padx=3)
         self.lbl_tbca_item=ctk.CTkLabel(tbca,text="Sem vínculo TBCA",text_color=CINZA)
@@ -145,11 +146,12 @@ class AlmoxUI:
         i=next(x for x in self.itens if x["id_item"]==int(sel[0]));self.item_atual=i["id_item"]
         _set(self.e_nome,i["nome"]);_set(self.e_un,i["unidade"]);self.cb_cat.set(i["categoria"]);_set(self.e_preco,i["valor_unitario"]);_set(self.e_min,i["estoque_minimo"]);_set(self.e_emb_qtd,i.get("embalagem_qtd"));self.cb_emb_un.set(i.get("embalagem_un") or "g");_set(self.e_obs,i["observacao"]);_set(self.e_validade,i.get("validade"))
         self.tbca_id_item=i.get("tbca_id")
+        self.tbca_vinculo_definido=bool(i.get("tbca_vinculo_definido", 0))
         self._atualizar_rotulo_tbca()
     def _limpar_item(self):
         self.item_atual=None
         for e in (self.e_nome,self.e_un,self.e_preco,self.e_min,self.e_emb_qtd,self.e_obs,self.e_validade):_set(e,"")
-        self.cb_cat.set(adb.CATEGORIAS[0]);self.tbca_id_item=None;self._atualizar_rotulo_tbca();self.t_itens.selection_remove(self.t_itens.selection())
+        self.cb_cat.set(adb.CATEGORIAS[0]);self.tbca_id_item=None;self.tbca_vinculo_definido=False;self._atualizar_rotulo_tbca();self.t_itens.selection_remove(self.t_itens.selection())
     def _atualizar_rotulo_tbca(self):
         if not hasattr(self, "lbl_tbca_item"):
             return
@@ -166,6 +168,7 @@ class AlmoxUI:
 
     def _limpar_vinculo_tbca(self):
         self.tbca_id_item = None
+        self.tbca_vinculo_definido = True
         self._atualizar_rotulo_tbca()
 
     def _selecionar_tbca_item(self):
@@ -230,6 +233,7 @@ class AlmoxUI:
             if not alimento:
                 return
             self.tbca_id_item = str(alimento["id_tbca"])
+            self.tbca_vinculo_definido = True
             self._atualizar_rotulo_tbca()
             janela.destroy()
 
@@ -244,7 +248,7 @@ class AlmoxUI:
 
     def _salvar_item(self):
         try:
-            d={"id_item":self.item_atual,"nome":self.e_nome.get(),"unidade":self.e_un.get(),"categoria":self.cb_cat.get(),"valor_unitario":self.e_preco.get(),"estoque_minimo":self.e_min.get(),"embalagem_qtd":self.e_emb_qtd.get(),"embalagem_un":self.cb_emb_un.get(),"observacao":self.e_obs.get(),"validade":self.e_validade.get(),"tbca_id":self.tbca_id_item}
+            d={"id_item":self.item_atual,"nome":self.e_nome.get(),"unidade":self.e_un.get(),"categoria":self.cb_cat.get(),"valor_unitario":self.e_preco.get(),"estoque_minimo":self.e_min.get(),"embalagem_qtd":self.e_emb_qtd.get(),"embalagem_un":self.cb_emb_un.get(),"observacao":self.e_obs.get(),"validade":self.e_validade.get(),"tbca_id":self.tbca_id_item,"tbca_vinculo_definido":self.tbca_vinculo_definido}
             adb.salvar_item(self.db,d);self._carregar_itens();self._atualizar_combos();messagebox.showinfo("Almoxarifado","Item salvo. Para refletir o vínculo TBCA na Gestão Alimentar e no mobile, use 'Sincronizar catálogo mobile'.")
         except Exception as e:messagebox.showwarning("Item",str(e))
     def _sincronizar_catalogo_mobile(self):
