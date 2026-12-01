@@ -1676,14 +1676,23 @@ def resumo_consumo_observado(db_path, inicio, fim):
         producoes = [dict(r) for r in conn.execute(
             "SELECT id_preparacao_dia,data,refeicao,id_ficha,nome_preparacao_snapshot,porcoes_planejadas,porcoes_produzidas "
             "FROM GA_Producao_Preparacao WHERE data BETWEEN ? AND ?", (inicio, fim))]
+    with _conexao(db_path) as conn:
+        pendencias_por_ficha = {int(r["id_ficha"]): int(r["pendentes"]) for r in conn.execute(
+            f"SELECT i.id_ficha,COUNT(*) AS pendentes FROM {TABELA_INGREDIENTES} i "
+            f"LEFT JOIN {TABELA_PRODUTOS} p ON p.id_mobile=i.id_produto_mobile "
+            "AND (i.tbca_id IS NULL OR p.tbca_id=i.tbca_id) "
+            "WHERE i.id_ficha IN (SELECT DISTINCT id_ficha FROM GA_Producao_Preparacao "
+            "WHERE data BETWEEN ? AND ? AND id_ficha IS NOT NULL) AND p.id_mobile IS NULL "
+            "GROUP BY i.id_ficha", (inicio, fim)) }
     custo_execucoes = {}
     for p in producoes:
         chave = (int(p["id_preparacao_dia"]), p["data"])
+        pendentes = pendencias_por_ficha.get(int(p["id_ficha"]), 0) if p["id_ficha"] is not None else 0
         custo_execucoes[chave] = {"id_preparacao_dia": int(p["id_preparacao_dia"]), "data": p["data"],
             "refeicao": p["refeicao"], "preparacao": p["nome_preparacao_snapshot"], "id_ficha": p["id_ficha"],
             "porcoes_planejadas": p["porcoes_planejadas"], "porcoes_produzidas": p["porcoes_produzidas"],
-            "custo_total": 0.0, "custo_completo": True, "linhas_alocadas": 0, "ingredientes": set(),
-            "precos_estimados": 0, "precos_historicos": 0}
+            "custo_total": 0.0, "custo_completo": pendentes == 0, "linhas_alocadas": 0, "ingredientes": set(),
+            "precos_estimados": 0, "precos_historicos": 0, "ingredientes_sem_vinculo": pendentes}
     for linha in por_execucao:
         pid = linha.get("id_preparacao_dia")
         chave = (int(pid), linha["data"]) if pid is not None else (None, linha["data"], linha["refeicao"], linha["preparacao"])
@@ -1691,7 +1700,7 @@ def resumo_consumo_observado(db_path, inicio, fim):
             "refeicao": linha["refeicao"], "preparacao": linha["preparacao"], "id_ficha": None,
             "porcoes_planejadas": linha.get("porcoes_previstas"), "porcoes_produzidas": None,
             "custo_total": 0.0, "custo_completo": True, "linhas_alocadas": 0, "ingredientes": set(),
-            "precos_estimados": 0, "precos_historicos": 0})
+            "precos_estimados": 0, "precos_historicos": 0, "ingredientes_sem_vinculo": 0})
         execucao["linhas_alocadas"] += 1
         execucao["ingredientes"].add(linha["item"])
         execucao["precos_estimados"] += int(linha.get("custos_estimados") or 0)
@@ -1714,6 +1723,7 @@ def resumo_consumo_observado(db_path, inicio, fim):
             "custo_por_porcao_real": custo_por_porcao if origem_custo == "histórico" else None,
             "custo_por_porcao_estimado": custo_por_porcao if origem_custo in {"estimado","misto"} else None,
             "quantidade_ingredientes_alocados": len(e["ingredientes"]),
+            "ingredientes_sem_vinculo": int(e.get("ingredientes_sem_vinculo") or 0),
             "ingredientes": sorted(e["ingredientes"], key=str.casefold)})
     custo_real_por_preparacao.sort(key=lambda x:(x["data"],x["refeicao"],x["preparacao"].casefold()))
     return {"inicio":inicio,"fim":fim,"dias_periodo":dias_periodo,"itens":itens,
