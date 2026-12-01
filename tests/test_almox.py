@@ -36,6 +36,11 @@ class TestAlmoxarifado(unittest.TestCase):
             "categoria": "Gêneros alimentícios", "valor_unitario": "12,00", "tbca_id": "T124",
         })
         self.assertEqual(db.obter_item(self.path, iid)["tbca_id"], "T124")
+        db.salvar_item(self.path, {
+            "id_item": iid, "nome": "Farinha de aveia", "unidade": "kg",
+            "categoria": "Gêneros alimentícios", "valor_unitario": "12,00",
+        })
+        self.assertEqual(db.obter_item(self.path, iid)["tbca_id"], "T124")
 
     def test_preco_brasileiro_e_historico(self):
         iid = self.item("1.234,56")
