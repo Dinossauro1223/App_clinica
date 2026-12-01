@@ -60,6 +60,35 @@ def _fmt(v, casas=1):
     return nc.fmt_num(v, casas, vazio="")
 
 
+def _vincular_rolagem_arvore(raizes, callback):
+    """Vincula a roda do mouse aos widgets compatíveis, sem interromper a montagem.
+
+    Alguns controles do CustomTkinter (notadamente CTkSegmentedButton 5.2.2)
+    implementam bind() lançando NotImplementedError. Os filhos internos desses
+    controles continuam sendo percorridos e recebem o evento quando suportado.
+    """
+    pilha = list(raizes)
+    visitados = set()
+    sequencias = ("<MouseWheel>", "<Button-4>", "<Button-5>")
+    while pilha:
+        widget = pilha.pop()
+        identidade = id(widget)
+        if identidade in visitados:
+            continue
+        visitados.add(identidade)
+
+        for sequencia in sequencias:
+            try:
+                widget.bind(sequencia, callback, add="+")
+            except (AttributeError, NotImplementedError, tk.TclError):
+                continue
+
+        try:
+            pilha.extend(widget.winfo_children())
+        except (AttributeError, tk.TclError):
+            continue
+
+
 def _tornar_modal(janela):
     try:
         janela.lift()
@@ -2211,16 +2240,12 @@ class FormRegistro(_Janela):
             self._corpo_form.bind("<Configure>", self._agendar_rolagem_formulario, add="+")
             self._canvas_form.bind("<Configure>", self._ajustar_largura_canvas_form, add="+")
             # A roda do mouse continua funcionando mesmo quando o ponteiro está sobre
-            # um campo, checkbox ou seletor dentro do formulário.
-            pilha = [self._canvas_form, self.corpo]
-            while pilha:
-                widget = pilha.pop()
-                for evento in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-                    widget.bind(evento, self._rolar_canvas_formulario, add="+")
-                try:
-                    pilha.extend(widget.winfo_children())
-                except (AttributeError, tk.TclError):
-                    pass
+            # um campo, checkbox ou seletor dentro do formulário. Controles cujo bind()
+            # não é implementado são ignorados individualmente; seus filhos ainda são
+            # percorridos, evitando que um CTkSegmentedButton interrompa a abertura.
+            _vincular_rolagem_arvore(
+                (self._canvas_form, self.corpo), self._rolar_canvas_formulario
+            )
             self._ajustar_largura_canvas_form()
             self._atualizar_rolagem_formulario()
             for atraso in (120, 350, 800):
