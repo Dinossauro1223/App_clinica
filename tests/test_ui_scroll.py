@@ -31,6 +31,15 @@ class TestVelocidadeRolagemMouse(unittest.TestCase):
         self.assertEqual(unidades_rolagem_mouse(0, plataforma="win32"), 0)
         self.assertEqual(unidades_rolagem_mouse("inválido", plataforma="win32"), 0)
 
+    def test_canvas_nativo_da_sidebar_tambem_fica_tres_vezes_mais_rapido(self):
+        from ui_scroll import unidades_rolagem_canvas_nativo
+
+        self.assertEqual(unidades_rolagem_canvas_nativo(120), -3)
+        self.assertEqual(unidades_rolagem_canvas_nativo(-120), 3)
+        self.assertEqual(unidades_rolagem_canvas_nativo(numero=4), -3)
+        self.assertEqual(unidades_rolagem_canvas_nativo(numero=5), 3)
+        self.assertEqual(unidades_rolagem_canvas_nativo(0), 0)
+
 
 class TestRodaEmScrollablesAninhados(unittest.TestCase):
     def test_roda_sobre_lista_interna_nao_deve_mover_o_painel_externo(self):
