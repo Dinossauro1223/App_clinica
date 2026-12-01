@@ -1540,6 +1540,8 @@ def resumo_consumo_observado(db_path, inicio, fim):
                     a.id_item_mobile,a.unidade,SUM(a.quantidade) AS quantidade,
                     SUM(a.custo_snapshot) AS custo,
                     SUM(CASE WHEN a.custo_snapshot IS NULL THEN 1 ELSE 0 END) AS custos_faltantes,
+                    SUM(CASE WHEN a.origem_preco_snapshot='atual_estimado' THEN 1 ELSE 0 END) AS custos_estimados,
+                    SUM(CASE WHEN a.origem_preco_snapshot='historico' THEN 1 ELSE 0 END) AS custos_historicos,
                     MAX(a.porcoes_previstas_snapshot) AS porcoes_previstas,
                     COALESCE(p.nome, MAX(a.preparacao_nome_snapshot)) AS nome_item
                 FROM GA_Consumo_Alocacoes a
@@ -1609,6 +1611,8 @@ def resumo_consumo_observado(db_path, inicio, fim):
             "id_item_mobile":r["id_item_mobile"],"item":r["nome_item"] or ("Item #%s" % r["id_item_mobile"]),
             "quantidade":q,"unidade":r["unidade"],
             "custo":None if r["custos_faltantes"] else float(r["custo"] or 0),
+            "custos_estimados":int(r.get("custos_estimados") or 0),
+            "custos_historicos":int(r.get("custos_historicos") or 0),
             "porcoes_previstas":float(r["porcoes_previstas"]) if r["porcoes_previstas"] else None
         })
         key=(r["refeicao_snapshot"],r["preparacao_nome_snapshot"],r["id_item_mobile"],r["unidade"])
@@ -1653,16 +1657,20 @@ def resumo_consumo_observado(db_path, inicio, fim):
         custo_execucoes[chave] = {"id_preparacao_dia": int(p["id_preparacao_dia"]), "data": p["data"],
             "refeicao": p["refeicao"], "preparacao": p["nome_preparacao_snapshot"], "id_ficha": p["id_ficha"],
             "porcoes_planejadas": p["porcoes_planejadas"], "porcoes_produzidas": p["porcoes_produzidas"],
-            "custo_total": 0.0, "custo_completo": True, "linhas_alocadas": 0, "ingredientes": set()}
+            "custo_total": 0.0, "custo_completo": True, "linhas_alocadas": 0, "ingredientes": set(),
+            "precos_estimados": 0, "precos_historicos": 0}
     for linha in por_execucao:
         pid = linha.get("id_preparacao_dia")
         chave = (int(pid), linha["data"]) if pid is not None else (None, linha["data"], linha["refeicao"], linha["preparacao"])
         execucao = custo_execucoes.setdefault(chave, {"id_preparacao_dia": pid, "data": linha["data"],
             "refeicao": linha["refeicao"], "preparacao": linha["preparacao"], "id_ficha": None,
             "porcoes_planejadas": linha.get("porcoes_previstas"), "porcoes_produzidas": None,
-            "custo_total": 0.0, "custo_completo": True, "linhas_alocadas": 0, "ingredientes": set()})
+            "custo_total": 0.0, "custo_completo": True, "linhas_alocadas": 0, "ingredientes": set(),
+            "precos_estimados": 0, "precos_historicos": 0})
         execucao["linhas_alocadas"] += 1
         execucao["ingredientes"].add(linha["item"])
+        execucao["precos_estimados"] += int(linha.get("custos_estimados") or 0)
+        execucao["precos_historicos"] += int(linha.get("custos_historicos") or 0)
         if linha["custo"] is None:
             execucao["custo_completo"] = False
         else:
@@ -1671,9 +1679,15 @@ def resumo_consumo_observado(db_path, inicio, fim):
     for e in custo_execucoes.values():
         custo = e["custo_total"] if e["linhas_alocadas"] and e["custo_completo"] else None
         produzidas = _numero(e["porcoes_produzidas"])
+        estimados = int(e["precos_estimados"] or 0)
+        historicos = int(e["precos_historicos"] or 0)
+        origem_custo = ("incompleto" if custo is None else "misto" if estimados and historicos
+                        else "estimado" if estimados else "histórico" if historicos else "sem snapshot")
+        custo_por_porcao = (custo / produzidas) if custo is not None and produzidas and produzidas > 0 else None
         custo_real_por_preparacao.append({**{k:v for k,v in e.items() if k not in {"custo_completo","ingredientes"}},
-            "custo_total": custo,
-            "custo_por_porcao_real": (custo / produzidas) if custo is not None and produzidas and produzidas > 0 else None,
+            "custo_total": custo, "origem_custo": origem_custo,
+            "custo_por_porcao_real": custo_por_porcao if origem_custo == "histórico" else None,
+            "custo_por_porcao_estimado": custo_por_porcao if origem_custo in {"estimado","misto"} else None,
             "quantidade_ingredientes_alocados": len(e["ingredientes"]),
             "ingredientes": sorted(e["ingredientes"], key=str.casefold)})
     custo_real_por_preparacao.sort(key=lambda x:(x["data"],x["refeicao"],x["preparacao"].casefold()))
