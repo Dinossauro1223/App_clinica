@@ -1198,7 +1198,7 @@ class FichaDialog:
         barra.pack(fill="x", padx=16, pady=(4, 2))
         ctk.CTkLabel(barra, text="Ingredientes", font=ctk.CTkFont(size=15, weight="bold"), text_color=VERDE_ESC).pack(side="left")
         _btn(barra, "＋ Adicionar ingrediente", self.adicionar_linha, 175).pack(side="right")
-        ctk.CTkLabel(area, text="Selecione o alimento da TBCA para preencher nome e referência nutricional. O vínculo com o Almoxarifado é separado; quando há um único produto com o mesmo ID TBCA, ele é associado automaticamente. Para pacientes, a ficha deve representar o preparo sem sal adicionado.",
+        ctk.CTkLabel(area, text="Selecione o alimento da TBCA e vincule ao produto correspondente do Almoxarifado: o mesmo ID TBCA é obrigatório para conciliar custo, estoque e produção. Havendo uma única correspondência, o vínculo é automático; se houver várias apresentações, selecione a correta. Para pacientes, a ficha deve representar o preparo sem sal adicionado.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=1250).pack(anchor="w", padx=17, pady=(0, 2))
         ctk.CTkLabel(area, text="Preço manual: R$ por unidade da medida escolhida (g, kg, ml, L ou un). É usado apenas quando não há preço compatível no Almoxarifado; se o estoque tiver preço válido, ele prevalece.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=1250).pack(anchor="w", padx=17, pady=(0, 2))
