@@ -1317,7 +1317,7 @@ def salvar_alocacoes_retirada(db_path, data, id_movimento_mobile, alocacoes, usu
                     if prep["id_ficha"] is not None:
                         pendentes_ficha = conn.execute(
                             f"SELECT COUNT(*) FROM {TABELA_INGREDIENTES} i "
-                            f"LEFT JOIN {TABELA_PRODUTOS} p ON p.id_mobile=i.id_produto_mobile AND p.ativo=1 "
+                            f"LEFT JOIN {TABELA_PRODUTOS} p ON p.id_mobile=i.id_produto_mobile "
                             "WHERE i.id_ficha=? AND (i.id_produto_mobile IS NULL OR p.id_mobile IS NULL "
                             "OR (i.tbca_id IS NOT NULL AND p.tbca_id IS NOT i.tbca_id))",
                             (int(prep["id_ficha"]),)
