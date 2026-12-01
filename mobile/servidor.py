@@ -941,6 +941,67 @@ def linhas_mapa(c, sid, d, rascunho=False):
     return out
 
 
+def resumo_estoque_suplementos(c, data_referencia=None):
+    """Saldo do Almoxarifado convertido para mL e consumo diário dos leitos ativos."""
+    data_referencia = dia_valido(data_referencia or hoje())
+    catalogo = [dict(r) for r in c.execute(
+        "SELECT id_suplemento,nome,modulo,emb_qtd,emb_un FROM suplementos_catalogo WHERE ativo=1 ORDER BY nome"
+    )]
+    itens = [dict(r) for r in c.execute(
+        """SELECT i.id,i.nome,i.unidade,i.embalagem_qtd,i.embalagem_un,
+                  COALESCE((SELECT e.qtd FROM estoque_dia e WHERE e.id_item=i.id AND e.estoque='almox'
+                            AND e.data=(SELECT MAX(e2.data) FROM estoque_dia e2
+                                        WHERE e2.id_item=i.id AND e2.estoque='almox')),0) saldo
+             FROM itens i ORDER BY i.nome"""
+    )]
+    por_nome = {str(i.get("nome") or "").strip().casefold(): i for i in itens}
+    consumo = {}
+    pacientes = {}
+    for setor in c.execute("SELECT id,nome FROM setores"):
+        for leito in linhas_mapa(c, setor["id"], data_referencia):
+            if not leito.get("ocupado") or not str(leito.get("nome") or "").strip():
+                continue
+            for sup in leito.get("suplementos") or []:
+                sid = int(sup.get("id_suplemento") or 0)
+                if not sid:
+                    continue
+                volume = _volume_suplemento_atual(sup, data_referencia)
+                refeicoes = sup.get("refeicoes") or []
+                diario = max(0.0, volume) * len(refeicoes)
+                consumo[sid] = consumo.get(sid, 0.0) + diario
+                pacientes.setdefault(sid, set()).add((int(leito["id_leito"]), str(leito["nome"])))
+    resultado = []
+    for sup in catalogo:
+        item = por_nome.get(str(sup.get("nome") or "").strip().casefold())
+        saldo_ml = None
+        nome_item = None
+        if item:
+            nome_item = item["nome"]
+            saldo = float(item.get("saldo") or 0)
+            embalagem = item.get("embalagem_qtd")
+            unidade_emb = str(item.get("embalagem_un") or "").strip().lower()
+            unidade_item = str(item.get("unidade") or "").strip().lower()
+            if embalagem not in (None, "") and unidade_emb in ("ml", "l"):
+                fator = 1000.0 if unidade_emb == "l" else 1.0
+                saldo_ml = saldo * float(embalagem) * fator
+            elif unidade_item in ("ml", "mililitro", "mililitros"):
+                saldo_ml = saldo
+            elif unidade_item in ("l", "lt", "litro", "litros"):
+                saldo_ml = saldo * 1000.0
+        total = consumo.get(int(sup["id_suplemento"]), 0.0)
+        dias = (saldo_ml / total) if saldo_ml is not None and total > 0 else None
+        resultado.append({
+            "id_suplemento": int(sup["id_suplemento"]), "nome": sup["nome"],
+            "item_estoque_nome": nome_item, "estoque_vinculado": bool(item and saldo_ml is not None),
+            "estoque_total_ml": round(saldo_ml, 2) if saldo_ml is not None else None,
+            "estoque_total_l": round(saldo_ml / 1000.0, 3) if saldo_ml is not None else None,
+            "consumo_ml_dia": round(total, 2),
+            "pacientes_utilizando": len(pacientes.get(int(sup["id_suplemento"]), set())),
+            "duracao_dias": round(dias, 1) if dias is not None else None,
+        })
+    return {"data": data_referencia, "suplementos": resultado}
+
+
 def cfg_refeicoes(c):
     return {r["refeicao"]: dict(r) for r in c.execute("SELECT * FROM refeicoes_cfg")}
 
@@ -1476,6 +1537,10 @@ def _rotear(c, ip, m, p, q, b, auth):
         return {"suplementos": [dict(r) for r in c.execute(
             "SELECT id_suplemento,nome,modulo,emb_qtd,emb_un,kcal_100,ptn_100,lip_100,carb_100,sod_100 "
             "FROM suplementos_catalogo WHERE ativo=1 ORDER BY nome")]}
+    if (m, p) == ("GET", "/api/suplementos/estoque"):
+        if not adm:
+            raise Erro("Somente o administrador pode consultar a projeção de estoque dos suplementos.", 403)
+        return resumo_estoque_suplementos(c, q.get("data") or hoje())
     if (m, p) == ("GET", "/api/setores"):
         todos = adm or (perfil in ("nutricionista", "copa") and not u["id_setor"])
         sql = "SELECT s.id,s.nome,(SELECT COUNT(*) FROM leitos WHERE id_setor=s.id) leitos FROM setores s %s ORDER BY s.nome"
