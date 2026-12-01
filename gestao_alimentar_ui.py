@@ -349,6 +349,8 @@ class GestaoAlimentarUI:
             alertas.append(f"{resultado['estoque_insuficiente']} ingrediente(s) com saldo insuficiente")
         if resultado["estoque_incompleto"]:
             alertas.append(f"{resultado['estoque_incompleto']} ingrediente(s) sem estoque/cadastro completo")
+        if resultado.get("vinculos_tbca_incompativeis"):
+            alertas.append(f"{resultado['vinculos_tbca_incompativeis']} ingrediente(s) com código TBCA diferente do produto do Almoxarifado")
         publico_rotulo = "Paciente — sem sal" if ficha.get("publico") == "paciente_sem_sal" else "Funcionário/acompanhante — normal"
         texto = (f"{ficha['nome']}  ·  {ficha.get('categoria') or 'Sem categoria'}  ·  {publico_rotulo}  ·  {int(ficha['porcoes']) if float(ficha['porcoes']).is_integer() else ficha['porcoes']} porção(ões)\n"
                  f"Custo total: {custo}  ·  Custo por porção: {_fmt_brl(resultado['custo_por_porcao'])}\n"
