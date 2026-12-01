@@ -852,7 +852,7 @@ function visitaHtml(l){
   pergunta('imc','IMC abaixo de 20,5 kg/m²?')+pergunta('perda','Perdeu peso nos últimos 3 meses?')+pergunta('ingestao','Ingestão alimentar reduzida na última semana?')+pergunta('grave','Paciente gravemente doente?')+
   '<div class=filtros><label class=f>Estado nutricional<select class=nrs-estado><option value="">—</option>'+estado+'</select></label>'+
   '<label class=f>Gravidade da doença<select class=nrs-gravidade><option value="">—</option>'+gravidade+'</select></label></div>'+
-  '<p class=mini nrs-status>Classificação NRS-2002: '+esc(nrs.rotulo||'preenchimento pendente')+'</p>'+
+  '<p class="mini nrs-status">Classificação NRS-2002: '+esc(nrs.rotulo||'preenchimento pendente')+'</p>'+
   '<h3>Curvas de crescimento da OMS</h3>'+
   '<div class=filtros><label class=f>Indicador<select class=v-oms-indicador><option value="imc_idade">IMC por idade</option><option value="peso_idade">Peso por idade</option><option value="estatura_idade">Estatura por idade</option></select></label>'+
   '<button type=button class="btn sec" onclick="abrirCurvasOms(this)">Ver curvas OMS</button></div>'+
