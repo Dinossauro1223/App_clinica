@@ -7,6 +7,7 @@ Uso:  python mobile/servidor.py [--porta 8765] [--db CAMINHO] [--redefinir-admin
 import argparse
 import base64
 import binascii
+import csv
 import hashlib
 import errno
 import hmac
@@ -1002,6 +1003,55 @@ def resumo_estoque_suplementos(c, data_referencia=None):
     return {"data": data_referencia, "suplementos": resultado}
 
 
+def curvas_oms_mobile(sexo, indicador):
+    """Devolve as curvas LMS OMS oficiais em meses, sem extrapolar a tabela publicada."""
+    if sexo not in ("H", "M") or indicador not in ("imc_idade", "peso_idade", "estatura_idade"):
+        raise Erro("Selecione sexo e indicador OMS válidos.")
+    caminho = AQUI / "static" / "oms_lms_pediatricos.csv"
+    if not caminho.is_file():
+        raise Erro("Tabela LMS OMS não encontrada no pacote mobile.", 404)
+    niveis = (-3, -2, -1, 0, 1, 2, 3)
+    curvas = {str(z): [] for z in niveis}
+    try:
+        with caminho.open("r", encoding="utf-8-sig", newline="") as arquivo:
+            leitor = csv.DictReader(arquivo)
+            for linha in leitor:
+                if str(linha.get("indicador") or "").strip().lower() != indicador:
+                    continue
+                if str(linha.get("sexo") or "").strip().upper() != sexo:
+                    continue
+                referencia = str(linha.get("referencia") or "").strip().lower()
+                idade_dias = linha.get("idade_dias")
+                idade_meses = linha.get("idade_meses")
+                if idade_dias not in (None, ""):
+                    idade = float(idade_dias) / 30.4375
+                    if idade > 60.0:
+                        continue
+                elif idade_meses not in (None, ""):
+                    idade = float(idade_meses)
+                    if referencia == "oms_2007" and idade < 60.0:
+                        continue
+                else:
+                    continue
+                lms = [float(linha[chave]) for chave in ("L", "M", "S")]
+                l_val, mediana, variacao = lms
+                if mediana <= 0 or variacao <= 0:
+                    continue
+                for z in niveis:
+                    base = 1.0 + l_val * variacao * z
+                    valor = mediana * (base ** (1.0 / l_val)) if l_val else mediana * math.exp(variacao * z)
+                    if base > 0 if l_val else True:
+                        curvas[str(z)].append([round(idade, 3), round(valor, 3)])
+    except (OSError, ValueError, KeyError, OverflowError) as exc:
+        raise Erro("Não foi possível carregar as curvas OMS: %s" % exc, 500)
+    pontos = {k: v for k, v in curvas.items() if len(v) >= 2}
+    if not pontos:
+        raise Erro("Não há curvas OMS para o indicador e sexo selecionados.", 404)
+    return {"sexo": sexo, "indicador": indicador, "curvas": pontos,
+            "limites": {"idade_min_meses": min(p[0] for v in pontos.values() for p in v),
+                        "idade_max_meses": max(p[0] for v in pontos.values() for p in v)}}
+
+
 def cfg_refeicoes(c):
     return {r["refeicao"]: dict(r) for r in c.execute("SELECT * FROM refeicoes_cfg")}
 
@@ -1541,6 +1591,10 @@ def _rotear(c, ip, m, p, q, b, auth):
         if not adm:
             raise Erro("Somente o administrador pode consultar a projeção de estoque dos suplementos.", 403)
         return resumo_estoque_suplementos(c, q.get("data") or hoje())
+    if (m, p) == ("GET", "/api/oms/curvas"):
+        if not adm:
+            raise Erro("Somente o administrador pode consultar as curvas OMS por esta tela.", 403)
+        return curvas_oms_mobile(str(q.get("sexo") or "").upper(), str(q.get("indicador") or ""))
     if (m, p) == ("GET", "/api/setores"):
         todos = adm or (perfil in ("nutricionista", "copa") and not u["id_setor"])
         sql = "SELECT s.id,s.nome,(SELECT COUNT(*) FROM leitos WHERE id_setor=s.id) leitos FROM setores s %s ORDER BY s.nome"
