@@ -526,6 +526,15 @@ def obter_imagem_ficha(db_path, id_ficha, tipo):
         return dict(row) if row else None
 
 
+def _eh_sal_adicionado(valor):
+    chave = _chave_alimento_demo(valor)
+    return chave in {
+        "sal", "salrefinado", "saliodado", "saldecozinha", "saldegrosso",
+        "salmarinho", "salrosa", "sallight", "salrefinadoiodado", "cloretodesodio",
+        "saldegema", "saldeflor",
+    }
+
+
 def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", id_ficha=None,
                  publico="paciente_sem_sal"):
     nome = str(nome or "").strip()
@@ -576,7 +585,23 @@ def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", 
                     raise ValueError("Ficha não encontrada ou inativa.")
                 conn.execute(f"DELETE FROM {TABELA_INGREDIENTES} WHERE id_ficha=?", (int(id_ficha),))
             for linha in preparados:
-                _ordem, tbca_id, _nome, id_produto, *_resto = linha
+                _ordem, tbca_id, nome_ingrediente, id_produto, *_resto = linha
+                if publico == "paciente_sem_sal":
+                    nomes_verificar = [nome_ingrediente]
+                    if tbca_id:
+                        alimento_tbca = conn.execute(
+                            f"SELECT alimento FROM {TABELA_TBCA} WHERE id_tbca=?", (str(tbca_id),)
+                        ).fetchone()
+                        if alimento_tbca:
+                            nomes_verificar.append(alimento_tbca["alimento"])
+                    if id_produto is not None:
+                        produto_nome = conn.execute(
+                            f"SELECT nome FROM {TABELA_PRODUTOS} WHERE id_mobile=?", (int(id_produto),)
+                        ).fetchone()
+                        if produto_nome:
+                            nomes_verificar.append(produto_nome["nome"])
+                    if any(_eh_sal_adicionado(nome) for nome in nomes_verificar):
+                        raise ValueError("Ficha de paciente (sem sal) não pode conter sal adicionado como ingrediente.")
                 if tbca_id and id_produto is not None:
                     produto = conn.execute(
                         f"SELECT tbca_id FROM {TABELA_PRODUTOS} WHERE id_mobile=?", (int(id_produto),)
