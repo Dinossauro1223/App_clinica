@@ -1105,9 +1105,15 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
         n = norm(l)
         n.pop("suplementos", None)
         n["_origem_desktop"] = bool(origem_desktop)
+        atual_l = vivo.get(lid) or {}
+        if u["perfil"] != "admin":
+            if l.get("visita"):
+                raise Erro("Antropometria, metas, NRS-2002 e escalas clínicas só podem ser alterados pelo administrador.", 403)
+            # Perfis operacionais não apagam nem sobrescrevem dados clínicos já registrados pelo administrador.
+            n["visita_json"] = atual_l.get("visita_json") or "{}"
+            n["visita"] = atual_l.get("visita") or {}
         if completo:
             n["_atualizado_em"] = l.get("atualizado_em")
-            atual_l = vivo.get(lid) or {}
             if not n["_atualizado_em"] and not n.get("ocupado"):
                 res["ignorados"] += 1
                 continue
