@@ -11,6 +11,7 @@ import os
 import math
 import sqlite3
 import unicodedata
+import unicodedata
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -773,6 +774,107 @@ def calcular_adequacao_oral(db_path, fichas_consumidas, meta_kcal, meta_proteina
                 "O complemento da suplementação é calculado sobre a meta após contabilizar a alimentação oral. "
                 "Quando faltar composição TBCA ou conversão de unidade, a adequação fica indisponível; não há estimativa."
             )}
+
+
+def _chave_alimento_demo(valor):
+    texto = unicodedata.normalize("NFKD", str(valor or "").casefold())
+    return "".join(ch for ch in texto if not unicodedata.combining(ch) and ch.isalnum())
+
+
+def criar_fichas_modelo_almoco(db_path):
+    """Cria fichas demonstrativas de almoço apenas quando TBCA e almoxarifado estão vinculados.
+
+    As quantidades são exemplos editáveis por porção, para homologação da rotina. Não são
+    prescrição nem ficha oficial do hospital: a descrição deixa essa ressalva explícita.
+    Cada versão de paciente omite sal; a versão de funcionário/acompanhante inclui sal.
+    """
+    aliases = {
+        "arroz": ("arroz tipo 1 cru", "arroz polido cru", "arroz branco cru"),
+        "feijao": ("feijao carioca cru", "feijao carioca tipo 1 cru"),
+        "frango": ("frango peito sem pele cru", "peito de frango sem pele cru"),
+        "abobora": ("abobora cabotia crua", "abobora cabotia"),
+        "alface": ("alface crespa crua", "alface lisa crua"),
+        "tomate": ("tomate com semente cru", "tomate cru"),
+        "cebola": ("cebola crua",),
+        "alho": ("alho cru",),
+        "oleo": ("oleo de soja", "oleo soja"),
+        "sal": ("sal refinado", "sal de cozinha"),
+    }
+    alimentos = listar_alimentos(db_path, limite=10000)
+    por_alias = {}
+    for chave, opcoes in aliases.items():
+        aceitos = {_chave_alimento_demo(x) for x in opcoes}
+        encontrados = [a for a in alimentos if _chave_alimento_demo(a.get("alimento")) in aceitos]
+        por_alias[chave] = encontrados[0] if len(encontrados) == 1 else None
+    produtos = listar_produtos_almox(db_path)
+    produto_por_tbca = {}
+    for alimento in alimentos:
+        vinculados = [p for p in produtos if str(p.get("tbca_id") or "") == str(alimento.get("id_tbca"))]
+        if len(vinculados) == 1:
+            produto_por_tbca[str(alimento["id_tbca"])] = vinculados[0]
+
+    receitas = [
+        ("Arroz branco", "Acompanhamento",
+         [("arroz", 60), ("alho", 1), ("oleo", 3), ("sal", 0.3)],
+         "Lavar o arroz; refogar alho no óleo, acrescentar o arroz e água; cozinhar até ficar macio."),
+        ("Feijão carioca", "Acompanhamento",
+         [("feijao", 45), ("alho", 1), ("cebola", 5), ("oleo", 2), ("sal", 0.3)],
+         "Selecionar e lavar o feijão; cozinhar em água; preparar o refogado e incorporar ao feijão."),
+        ("Frango ensopado", "Prato principal",
+         [("frango", 100), ("tomate", 20), ("cebola", 10), ("alho", 1), ("oleo", 3), ("sal", 0.3)],
+         "Higienizar e porcionar o frango; refogar os temperos; cozinhar até atingir cocção completa."),
+        ("Abóbora refogada", "Guarnição",
+         [("abobora", 80), ("cebola", 5), ("oleo", 2), ("sal", 0.2)],
+         "Higienizar e cortar a abóbora; refogar a cebola e cozinhar até obter textura macia."),
+        ("Salada de alface e tomate", "Salada",
+         [("alface", 30), ("tomate", 30), ("sal", 0.1)],
+         "Higienizar, sanitizar conforme protocolo institucional, escorrer e cortar os vegetais."),
+    ]
+    existentes = {str(f["nome"]).casefold() for f in listar_fichas(db_path)}
+    criadas, pendencias, ignoradas = [], set(), []
+    variantes = (("Paciente — sem sal", "paciente_sem_sal"),
+                 ("Funcionário/acompanhante — normal", "funcionario_normal"))
+    for nome_base, categoria, itens_base, preparo in receitas:
+        for sufixo, publico in variantes:
+            nome_ficha = f"{nome_base} ({sufixo})"
+            if nome_ficha.casefold() in existentes:
+                ignoradas.append(nome_ficha)
+                continue
+            itens = [(k, qtd) for k, qtd in itens_base if not (k == "sal" and publico == "paciente_sem_sal")]
+            ingredientes, faltantes = [], []
+            for chave, qtd in itens:
+                alimento = por_alias.get(chave)
+                if not alimento:
+                    faltantes.append("TBCA: " + chave)
+                    continue
+                produto = produto_por_tbca.get(str(alimento["id_tbca"]))
+                if not produto:
+                    faltantes.append("Almoxarifado: " + str(alimento["alimento"]))
+                    continue
+                ingredientes.append({
+                    "nome": alimento["alimento"], "tbca_id": alimento["id_tbca"],
+                    "id_produto_mobile": produto["id_mobile"], "unidade": "g",
+                    "qtd_per_capita": qtd, "fator_correcao": alimento.get("fc_referencia") or 1,
+                    "npu": alimento.get("npu"),
+                })
+            if faltantes:
+                pendencias.update(faltantes)
+                continue
+            descricao = (
+                "MODELO DEMONSTRATIVO PARA HOMOLOGAÇÃO. Quantidades per capita iniciais e modo de preparo "
+                "devem ser revisados pela Nutrição conforme padrão do hospital, rendimento, FC, porcionamento "
+                "e compras locais. Não utilizar como ficha oficial sem validação."
+            )
+            ficha_id = salvar_ficha(db_path, nome_ficha, categoria, 50, ingredientes,
+                                    descricao=descricao, publico=publico)
+            salvar_conteudo_visual_ficha(
+                db_path, ficha_id, modo_preparo=preparo,
+                etapas=[preparo, "Conferir rendimento real, peso da porção e custo após a produção."]
+            )
+            criadas.append(nome_ficha)
+            existentes.add(nome_ficha.casefold())
+    return {"criados": len(criadas), "fichas": criadas,
+            "ignoradas_existentes": ignoradas, "pendencias_vinculo": sorted(pendencias)}
 
 
 # --------------------------------------------------------- consumo observado
