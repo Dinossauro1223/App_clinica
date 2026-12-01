@@ -2322,6 +2322,15 @@ class ServidorHTTP(ThreadingHTTPServer):
     daemon_threads = True
     block_on_close = False
 
+    def handle_error(self, request, client_address):
+        """Ignora desconexões TCP abruptas do cliente, sem ocultar falhas reais."""
+        erro = sys.exc_info()[1]
+        if isinstance(erro, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
+            # Clientes móveis podem encerrar a conexão antes de enviar/receber
+            # toda a requisição. Isso não deve gerar traceback no log do servidor.
+            return
+        super().handle_error(request, client_address)
+
     def server_bind(self):
         exclusivo = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
         if exclusivo is not None:
