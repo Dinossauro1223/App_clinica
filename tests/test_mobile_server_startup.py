@@ -249,6 +249,27 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
 
 
 class TestServidorHTTPWindows(unittest.TestCase):
+    def test_servidor_http_silencia_desconexoes_abruptas_sem_ocultar_erros_reais(self):
+        from unittest import mock
+        import socketserver
+
+        http = object.__new__(servidor.ServidorHTTP)
+        endereco = ("127.0.0.1", 12345)
+        with mock.patch.object(socketserver.BaseServer, "handle_error") as fallback:
+            for tipo in (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+                with self.subTest(tipo=tipo.__name__):
+                    try:
+                        raise tipo("cliente encerrou a conexão")
+                    except tipo:
+                        http.handle_error(None, endereco)
+            fallback.assert_not_called()
+
+            try:
+                raise RuntimeError("falha interna do handler")
+            except RuntimeError:
+                http.handle_error(None, endereco)
+            fallback.assert_called_once()
+
     def test_servidor_mobile_windows_e_iniciado_em_processo_separado(self):
         caminho_main = Path(__file__).resolve().parents[1] / "main.py"
         conteudo = caminho_main.read_text(encoding="utf-8")
