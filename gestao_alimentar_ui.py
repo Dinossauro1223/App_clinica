@@ -348,7 +348,8 @@ class GestaoAlimentarUI:
             alertas.append(f"{resultado['estoque_insuficiente']} ingrediente(s) com saldo insuficiente")
         if resultado["estoque_incompleto"]:
             alertas.append(f"{resultado['estoque_incompleto']} ingrediente(s) sem estoque/cadastro completo")
-        texto = (f"{ficha['nome']}  ·  {ficha.get('categoria') or 'Sem categoria'}  ·  {int(ficha['porcoes']) if float(ficha['porcoes']).is_integer() else ficha['porcoes']} porção(ões)\n"
+        publico_rotulo = "Paciente — sem sal" if ficha.get("publico") == "paciente_sem_sal" else "Funcionário/acompanhante — normal"
+        texto = (f"{ficha['nome']}  ·  {ficha.get('categoria') or 'Sem categoria'}  ·  {publico_rotulo}  ·  {int(ficha['porcoes']) if float(ficha['porcoes']).is_integer() else ficha['porcoes']} porção(ões)\n"
                  f"Custo total: {custo}  ·  Custo por porção: {_fmt_brl(resultado['custo_por_porcao'])}\n"
                  f"Descrição: {ficha.get('descricao') or '—'}")
         if alertas:
@@ -1170,7 +1171,7 @@ class FichaDialog:
         barra.pack(fill="x", padx=16, pady=(4, 2))
         ctk.CTkLabel(barra, text="Ingredientes", font=ctk.CTkFont(size=15, weight="bold"), text_color=VERDE_ESC).pack(side="left")
         _btn(barra, "＋ Adicionar ingrediente", self.adicionar_linha, 175).pack(side="right")
-        ctk.CTkLabel(area, text="Selecione o alimento da TBCA para preencher nome e referência nutricional. O vínculo com o Almoxarifado é separado e opcional: associa o ingrediente ao item do estoque e usa seu preço/estoque sincronizados.",
+        ctk.CTkLabel(area, text="Selecione o alimento da TBCA para preencher nome e referência nutricional. O vínculo com o Almoxarifado é separado; quando há um único produto com o mesmo ID TBCA, ele é associado automaticamente. Para pacientes, a ficha deve representar o preparo sem sal adicionado.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=1250).pack(anchor="w", padx=17, pady=(0, 2))
         ctk.CTkLabel(area, text="Preço manual: R$ por unidade da medida escolhida (g, kg, ml, L ou un). Quando preenchido, prevalece sobre o preço do Almoxarifado.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=1250).pack(anchor="w", padx=17, pady=(0, 2))
@@ -1492,7 +1493,7 @@ class PreparacoesDiaDialog:
         self.e_nome.pack(side="left",padx=6,pady=8)
         self.e_porcoes=ctk.CTkEntry(bloco,width=85,placeholder_text="Porções")
         self.e_porcoes.pack(side="left",padx=4,pady=8)
-        op=["— sem ficha —"]+[f"{x['id_ficha']} | {x['nome']}" for x in self.fichas]
+        op=["— sem ficha —"]+[f"{x['id_ficha']} | {'[SEM SAL]' if x.get('publico') == 'paciente_sem_sal' else '[NORMAL]'} {x['nome']}" for x in self.fichas]
         self.cb_ficha=ctk.CTkComboBox(bloco,width=205,values=op)
         self.cb_ficha.set(op[0]);self.cb_ficha.pack(side="left",padx=4,pady=8)
         self.cb_categoria=ctk.CTkComboBox(bloco,width=150,values=[])
