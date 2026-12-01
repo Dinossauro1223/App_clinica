@@ -506,10 +506,11 @@ class TestCatalogoAlmoxDesktopMobile(unittest.TestCase):
         sv.preparar_banco(self.mdb)
 
     def item(self, nome="Arroz", unidade="kg", preco="5,50", tbca_id=None):
-        return self.adb.salvar_item(self.db, {
-            "nome": nome, "unidade": unidade, "categoria": "Gêneros alimentícios",
-            "valor_unitario": preco, "tbca_id": tbca_id
-        })
+        dados = {"nome": nome, "unidade": unidade, "categoria": "Gêneros alimentícios",
+                 "valor_unitario": preco}
+        if tbca_id is not None:
+            dados["tbca_id"] = tbca_id
+        return self.adb.salvar_item(self.db, dados)
 
     def mobile(self, sql, args=()):
         c = sv.conectar(self.mdb)
@@ -552,6 +553,21 @@ class TestCatalogoAlmoxDesktopMobile(unittest.TestCase):
         item_mobile = self.mobile("SELECT tbca_id FROM itens WHERE id=?", (mobile_id,))[0]
         self.assertEqual(item_desktop["tbca_id"], "T777")
         self.assertEqual(item_mobile["tbca_id"], "T777")
+
+
+    def test_remocao_explicita_do_tbca_no_desktop_limpa_o_mobile(self):
+        iid = self.item(tbca_id="T777")
+        im.sincronizar_catalogo_almox_desktop(self.db, self.mdb)
+        mobile_id = self.mobile("SELECT id FROM itens")[0]["id"]
+        self.adb.salvar_item(self.db, {
+            "id_item": iid, "nome": "Arroz", "unidade": "kg",
+            "categoria": "Gêneros alimentícios", "valor_unitario": "5,50",
+            "tbca_id": None, "tbca_vinculo_definido": True,
+        })
+        im.sincronizar_catalogo_almox_desktop(self.db, self.mdb)
+        item_mobile = self.mobile("SELECT tbca_id FROM itens WHERE id=?", (mobile_id,))[0]
+        self.assertIsNone(item_mobile["tbca_id"])
+        self.assertIsNone(self.adb.obter_item(self.db, iid)["tbca_id"])
 
     def test_importa_categoria_e_validade_editadas_no_mobile(self):
         iid = self.item()
