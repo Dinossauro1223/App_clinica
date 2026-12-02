@@ -678,8 +678,12 @@ async function entrar(){
       const raw=window.NLOffline&&NLOffline.get?NLOffline.get('user'):'';
       const local=JSON.parse(raw||'{}');
       if(local.usuario&&validarCredencialOffline(login,senhaDigitada)){
-        S.tok=null;
-        try{sessionStorage.removeItem('tok');if(window.NLOffline)NLOffline.remove('token')}catch(_e){}
+        // Preserva o último token local protegido: se ainda estiver válido,
+        // a fila poderá sincronizar automaticamente assim que a rede autorizada voltar.
+        try{
+          const tokenLocal=(window.NLOffline&&NLOffline.get('token'))||sessionStorage.getItem('tok')||'';
+          S.tok=tokenLocal||null;
+        }catch(_e){S.tok=null}
         await abrir(local.usuario,local.hoje||new Date().toISOString().slice(0,10));
         aviso('Modo offline autorizado neste aparelho. Os dados e operações ficarão locais até o servidor voltar; a sincronização ocorrerá quando a conexão for restabelecida.',0);
         return;
