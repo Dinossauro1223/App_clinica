@@ -126,12 +126,15 @@ O mobile consulta `GET /api/menu-dia?data=AAAA-MM-DD`. A aba Menu do Dia está d
 O APK inclui uma cópia local de `mobile/static/index.html`. Se o servidor não responder, a interface é carregada dessa cópia usando a URL do servidor como origem, para manter as mesmas rotas `/api`.
 
 - Respostas GET bem-sucedidas são armazenadas localmente.
-- No Android, cache, perfil e fila são cifrados com AES-GCM usando uma chave do Android Keystore.
-- POSTs que falham por ausência de conexão entram numa fila local; a tela continua usando o último mapa disponível.
-- Ao detectar o servidor novamente, o aplicativo oferece enviar as alterações, adiar ou descartar a cópia local e recarregar o servidor.
-- Antes do envio, o aplicativo compara o mapa atual do servidor com a base local salva para indicar possíveis conflitos. O servidor continua aplicando suas regras de correção/aprovação.
+- No Android, cache, perfil, credencial offline e fila são cifrados com AES-GCM usando uma chave do Android Keystore.
+- Depois do primeiro login online, o APK guarda um verificador local PBKDF2 com salt; não guarda a senha em texto. Sem rede, o login exige a mesma conta e senha já validadas naquele aparelho. O cadastro de outro usuário ou de outro servidor exige conexão.
+- Respostas de autenticação negadas pelo servidor (por exemplo, senha incorreta ou conta desativada) não liberam o modo offline: o fallback é restrito a falha real de conexão.
+- POSTs que falham por ausência de conexão entram numa fila local; a tela continua usando os snapshots anteriores e atualiza localmente o mapa e os saldos de estoque que forem alterados por operações pendentes.
+- Recebimentos e entradas de produtos no almoxarifado ficam visíveis no saldo local e marcados como pendentes. Novos pacientes podem ser registrados em leitos já existentes no mapa armazenado no aparelho; o envio ao servidor ocorre quando a rede autorizada volta.
+- Ao detectar o servidor novamente, o aplicativo oferece enviar as alterações, adiar ou descartar a cópia local e recarregar o servidor. Quando o último token ainda estiver válido, a sincronização pode começar automaticamente; se a sessão tiver expirado, é necessário autenticar online novamente.
+- Antes do envio, o aplicativo compara o mapa atual do servidor com a base local salva para indicar possíveis conflitos. O servidor continua aplicando suas regras de autorização e correção/aprovação.
 
-**Limites:** o primeiro acesso e login precisam ocorrer online para preencher a cópia local; depois, a sincronização depende de uma sessão válida no servidor; se a sessão expirar, é necessário entrar novamente. O modo offline ainda precisa de validação prática no APK instalado, em diferentes aparelhos e condições de rede. O cache local contém dados clínicos e deve ser usado apenas em aparelho institucional protegido por bloqueio de tela; o APK desativa backup Android (`allowBackup=false`).
+**Limites e segurança:** o primeiro acesso a cada servidor e a vinculação de um novo usuário exigem conexão. A credencial offline só permite abrir os dados locais já armazenados naquele aparelho; não cria sessão no servidor nem permite enviar alterações por conta própria. Se o token expirar, a fila permanece guardada até um novo login online da mesma conta. O modo offline deve ser validado no APK instalado, em diferentes aparelhos e condições de rede. O cache local contém dados clínicos e deve ser usado apenas em aparelho institucional protegido por bloqueio de tela; o APK desativa backup Android (`allowBackup=false`).
 
 
 ## 12. Movimentações para análise de consumo e custo
