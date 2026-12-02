@@ -213,7 +213,7 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
       if(body.origem&&body.origem!=='externo')atualizarCacheEstoque(body.origem,data,id,-qtd);
       return;
     }
-    const match=path.match(/^\\/api\\/admin\\/almox\\/pedidos\\/(\\d+)\\/receber$/);
+    const match=path.match(/^\/api\/admin\/almox\/pedidos\/(\d+)\/receber$/);
     if(!match)return;
     try{
       const pedidos=JSON.parse(read('GET:/api/admin/almox/pedidos')||'{}').pedidos||[];
