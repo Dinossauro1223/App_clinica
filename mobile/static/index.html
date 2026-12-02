@@ -421,7 +421,9 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
     await enviarAutomaticamente(q);
   }
   window.NLOffline={get:read,set:write,remove,clearData,ready,pendentes:()=>queue().length,
-    sincronizando:()=>sincronizando,erro:()=>ultimoErro,temPendente:path=>queue().some(x=>x.path===path)};
+    sincronizando:()=>sincronizando,erro:()=>ultimoErro,temPendente:path=>queue().some(x=>x.path===path),
+    temPendenteMapa:(setor,data)=>queue().some(x=>x.path==='/api/mapa'&&String(x.body.setor)===String(setor)&&String(x.body.data)===String(data)),
+    temPendenteEstoque:()=>queue().some(x=>x.path==='/api/estoque/reposicao'||x.path.startsWith('/api/admin/almox/pedidos/'))};
 const lerTemaMobile=()=>{try{return (window.NLOffline&&NLOffline.get('aparencia'))||localStorage.getItem('nl:aparencia')||'sistema'}catch(e){return 'sistema'}};
 function aplicaTemaMobile(valor,salvar=true){const tema=['sistema','claro','escuro'].includes(valor)?valor:'sistema';document.documentElement.dataset.tema=tema;if(salvar){try{if(window.NLOffline&&NLOffline.set)NLOffline.set('aparencia',tema);else localStorage.setItem('nl:aparencia',tema)}catch(e){}}document.querySelectorAll('.tema-controle').forEach(sel=>{if(sel.value!==tema)sel.value=tema});}
 function lerEscalaTextoMobile(){try{return Math.max(50,Math.min(200,Math.round((Number((window.NLOffline&&NLOffline.get('escalaTexto'))||localStorage.getItem('nl:escalaTexto')||100)||100)/10)*10))}catch(e){return 100}}
@@ -440,7 +442,7 @@ aplicaEscalaTextoMobile(lerEscalaTextoMobile(),false);
 </script>
 <script>
 const $=s=>document.querySelector(s),esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),v=x=>x==null?'':x;
-const S={tok:null,u:null,hoje:'',aba:'',setor:'',est:'almox',data:'',setores:[],itens:[],suplementos:[],timer:null,statusTimer:null};
+const S={tok:null,u:null,hoje:'',aba:'',setor:'',est:'almox',data:'',setores:[],itens:[],suplementos:[],timer:null,statusTimer:null,servidorOnline:false};
 try{S.tok=(window.NLOffline&&NLOffline.get('token'))||sessionStorage.getItem('tok');if(window.NLOffline)NLOffline.remove('senha_lembrada')}catch(e){}
 const NOME={admin:'Administrador',nutricionista:'Nutrição',copa:'Copa',estoque_cozinha:'Cozinha',estoque_almox:'Almoxarifado'};
 const COR={admin:'#0f4c5c',nutricionista:'#2f7d4f',copa:'#a85f00',estoque_cozinha:'#b5391f',estoque_almox:'#4b3f8f'};
@@ -468,6 +470,17 @@ async function atualizarConexao(){
   try{
     const j=await api('/api/status');
     if(j.__offline)throw new Error('cache');
+    const servidorReconectou=!!S.u&&!S.servidorOnline;
+    S.servidorOnline=true;
+    if(servidorReconectou){
+      const usuarioReconectado=S.u,dataReconectada=S.data,setoresReconectados=(S.setores||[]).map(x=>({...x}));
+      setTimeout(async()=>{
+        try{
+          if(window.NLOffline)await NLOffline.ready();
+          if(S.u)await prepararCacheOffline(usuarioReconectado,dataReconectada,setoresReconectados);
+        }catch(_e){}
+      },500);
+    }
     if(S.u&&S.u.perfil==='admin'&&j.ip_lan&&j.ip_lan!==j.ip_registrado&&
        !(window.NLOffline&&NLOffline.temPendente('/api/admin/rede/registrar'))){
       try{const salvo=await api('/api/admin/rede/registrar',{});if(!salvo.queued)j.ip_registrado=j.ip_lan}catch(e){}
@@ -482,6 +495,7 @@ async function atualizarConexao(){
       el.className='';el.innerHTML='<span>● Conectado ao servidor da clínica</span><small>'+(pendentes?pendentes+' pendente(s) · IP: ':'IP: ')+esc(j.ip_lan||'detectado')+remoto+'</small>';
     }
   }catch(e){
+    S.servidorOnline=false;
     el.className='off';el.innerHTML='<span>● Desconectado — modo local</span><small>'+(pendentes?pendentes+' alteração(ões) aguardando envio':'Alterações ficam salvas neste aparelho')+'</small>';
     if(window.Android&&typeof Android.descobrirServidorAutomaticamente==='function')Android.descobrirServidorAutomaticamente();
   }
@@ -702,14 +716,16 @@ async function prepararCacheOffline(usuario, data, setores){
   for(const setor of (setores||[])){
     if(!setor||!setor.id)continue;
     const url='/api/mapa?setor='+encodeURIComponent(setor.id)+'&data='+encodeURIComponent(data||'');
-    tarefas.push(()=>api(url).catch(()=>null));
+    const mapaPendente=window.NLOffline&&NLOffline.temPendenteMapa&&NLOffline.temPendenteMapa(setor.id,data);
+    if(!mapaPendente)tarefas.push(()=>api(url).catch(()=>null));
   }
   // A equipe do almoxarifado precisa ter catálogo e saldo local antes da queda de rede.
-  if(usuario&&['admin','estoque_almox'].includes(usuario.perfil)){
+  const estoquePendente=window.NLOffline&&NLOffline.temPendenteEstoque&&NLOffline.temPendenteEstoque();
+  if(usuario&&['admin','estoque_almox'].includes(usuario.perfil)&&!estoquePendente){
     tarefas.push(()=>api('/api/estoque?estoque=almox&data='+encodeURIComponent(data||'')).catch(()=>null));
   }
   // Só administradores podem consultar os pedidos de compra e os prazos médios.
-  if(usuario&&usuario.perfil==='admin'){
+  if(usuario&&usuario.perfil==='admin'&&!estoquePendente){
     tarefas.push(()=>api('/api/admin/almox/pedidos').catch(()=>null));
     tarefas.push(()=>api('/api/admin/almox/prazos').catch(()=>null));
   }
@@ -721,7 +737,7 @@ async function prepararCacheOffline(usuario, data, setores){
 
 async function abrir(u,hoje){
   document.documentElement.style.setProperty('--cor',COR[u.perfil]);
-  S.u=u;S.hoje=hoje;S.data=hoje;
+  S.u=u;S.hoje=hoje;S.data=hoje;S.servidorOnline=false;
   try{if(window.NLOffline)NLOffline.set('user',JSON.stringify({usuario:u,hoje}))}catch(e){}
   document.body.className=ehStaff()?'adm':'';
   aplicaTemaMobile(lerTemaMobile(),false);
@@ -754,9 +770,6 @@ async function abrir(u,hoje){
   atualizarConexao();
   S.statusTimer=setInterval(()=>{atualizarConexao();if(S.u&&window.NLOffline)NLOffline.ready()},15000);
   if(window.NLOffline)setTimeout(()=>NLOffline.ready(),500);
-  // Pré-carrega as bases acessíveis após a primeira pintura; não bloqueia o login.
-  const setoresCache=(S.setores||[]).map(s=>({...s}));
-  setTimeout(()=>prepararCacheOffline(u,hoje,setoresCache).catch(()=>{}),700);
 }
 
 const ir=tenta(async aba=>{
