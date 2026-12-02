@@ -10,7 +10,7 @@ import sys
 import tkinter as tk
 
 
-PIXELS_POR_ENTALHE = 32
+PIXELS_POR_ENTALHE = 20
 _PIXELS_TRACKPAD_MAC = 10
 _INSTALADO = False
 
