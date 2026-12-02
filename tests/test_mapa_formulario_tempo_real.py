@@ -79,11 +79,12 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("wraplength=210", self.form)
 
     def test_meta_energetica_depende_de_faixa_kcal_por_kg(self):
-        self.assertIn('values=["—", "25", "30", "35"]', self.form)
+        self.assertIn('values=["25", "30", "35"]', self.form)
+        self.assertIn('values=["Manual", "Fórmula de bolso", "DRI 2023 (EER)"]', self.form)
         self.assertIn("def _atualizar_meta_energetica", self.form)
-        self.assertIn("peso = getattr(self, \"_peso_ajustado_calculo\", None)", self.form)
-        self.assertIn("peso * float(fator_txt)", self.form)
-        self.assertIn("Meta energética:", self.form)
+        self.assertIn('peso = getattr(self, "_peso_ajustado_calculo", None)', self.form)
+        self.assertIn("amb.calcular_formula_bolso(peso, fator)", self.form)
+        self.assertIn("Método energético:", self.form)
 
     def test_nrs_preenche_imc_e_perda_com_dados_disponiveis(self):
         self.assertIn("def _preencher_nrs_automaticamente", self.form)
