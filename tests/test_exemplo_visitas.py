@@ -41,7 +41,7 @@ class TestExemploVisitas(unittest.TestCase):
         setor_demo, importados, resumo = importar(self.db, date(2026, 12, 1))
         self.assertEqual(len(importados), 6)
         self.assertEqual(resumo["dias"], 5)
-        self.assertEqual(resumo["registros_diarios"], 25)
+        self.assertEqual(resumo["registros_diarios"], 23)
         self.assertEqual(setor_demo, "DEMONSTRAÇÃO — NÃO UTILIZAR EM ATENDIMENTO")
 
         setores = mdb.listar_setores(self.db, apenas_ativos=False)
@@ -61,14 +61,14 @@ class TestExemploVisitas(unittest.TestCase):
         setor_demo, importados, resumo = importar(self.db, date(2026, 12, 1), dias=5)
         self.assertEqual(len(importados), 6)
         self.assertEqual(resumo["registros_diarios"], 25)
-        self.assertEqual(resumo["altas"], [("EX-02", "2026-12-04"), ("EX-04", "2026-12-03")])
+        self.assertEqual(resumo["altas"], [("EX-02", "2026-12-03"), ("EX-04", "2026-12-02")])
 
         setores = mdb.listar_setores(self.db, apenas_ativos=False)
         id_setor = next(x["id_setor"] for x in setores if x["nome"] == setor_demo)
         leitos = {x["codigo"]: x["id_leito"] for x in mdb.listar_leitos(self.db, id_setor, apenas_ativos=False)}
         with closing(sqlite3.connect(self.db)) as conn:
             for codigo, total_dias, dia_alta in (
-                ("EX-01", 5, None), ("EX-02", 3, "2026-12-04"), ("EX-04", 2, "2026-12-03")
+                ("EX-01", 5, None), ("EX-02", 2, "2026-12-03"), ("EX-04", 1, "2026-12-02")
             ):
                 rows = conn.execute(
                     "SELECT data,id_paciente,alta_em FROM Mapa_Registros WHERE id_leito=? ORDER BY data",
@@ -80,18 +80,21 @@ class TestExemploVisitas(unittest.TestCase):
                     self.assertTrue(rows[-1][2].startswith(dia_alta))
 
         mapa_dia_2 = mdb.mapa_do_dia(self.db, "2026-12-02", id_setor)
-        self.assertEqual(sum(1 for x in mapa_dia_2 if x["registro"]), 6)
+        self.assertEqual(sum(1 for x in mapa_dia_2 if x["registro"]), 5)
+        self.assertNotIn("EX-04", {x["leito"]["codigo"] for x in mapa_dia_2 if x["registro"]})
         mapa_dia_3 = mdb.mapa_do_dia(self.db, "2026-12-03", id_setor)
         ativos_dia_3 = {x["leito"]["codigo"] for x in mapa_dia_3 if x["registro"]}
         self.assertNotIn("EX-04", ativos_dia_3)
-        self.assertIn("EX-02", ativos_dia_3)
+        self.assertNotIn("EX-02", ativos_dia_3)
+        self.assertEqual(len(ativos_dia_3), 4)
         mapa_dia_4 = mdb.mapa_do_dia(self.db, "2026-12-04", id_setor)
         ativos_dia_4 = {x["leito"]["codigo"] for x in mapa_dia_4 if x["registro"]}
         self.assertNotIn("EX-02", ativos_dia_4)
+        self.assertNotIn("EX-04", ativos_dia_4)
         self.assertIn("EX-01", ativos_dia_4)
         altas = mdb.resumo_altas(self.db, 2026, 12, id_setor)
         self.assertEqual([(x["data"], x["total"]) for x in altas],
-                         [("2026-12-03", 1), ("2026-12-04", 1)])
+                         [("2026-12-02", 1), ("2026-12-03", 1)])
 
     def test_preflight_impede_importacao_parcial_ao_encontrar_registro_real(self):
         setor_demo, _, _ = importar(self.db, date(2026, 12, 1), dias=5)
