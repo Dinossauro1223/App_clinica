@@ -641,7 +641,7 @@ class MapaUI:
         return ""
 
     def _importar_exemplo_visitas(self):
-        """Carrega seis leitos fictícios em setor separado, sem tocar nos setores assistenciais."""
+        """Importa seis leitos fictícios em setor separado, sem tocar nos setores assistenciais."""
         arquivo = os.path.join(self.base_dir, "exemplo_visitas", "importar_exemplo.py")
         if not os.path.isfile(arquivo):
             messagebox.showerror(
@@ -651,7 +651,7 @@ class MapaUI:
             )
             return
         confirma = messagebox.askyesno(
-            "Carregar leitos demonstrativos",
+            "Importar dados de teste",
             "Serão criados/atualizados seis leitos com nomes fictícios em um setor separado: "
             "'DEMONSTRAÇÃO — NÃO UTILIZAR EM ATENDIMENTO'.\n\n"
             "Nenhum setor assistencial ou registro real será substituído. "
@@ -675,8 +675,8 @@ class MapaUI:
             self.id_setor = setor["id_setor"]
             self.mostrar_mapa()
             messagebox.showinfo(
-                "Demonstração carregada",
-                f"{len(registros)} leitos fictícios foram carregados no setor demonstrativo. "
+                "Dados de teste importados",
+                f"{len(registros)} leitos fictícios foram importados para o setor demonstrativo. "
                 "Selecione os leitos EX-01 a EX-06 para abrir os formulários preenchidos.",
                 parent=getattr(self.app, "area_principal", None),
             )
