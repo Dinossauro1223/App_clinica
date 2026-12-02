@@ -186,7 +186,7 @@ def calcular_dri_2023_ciclo_vida(
     if 7 <= meses <= 12 and tipo == "parcial":
         return base + 380.0
     raise ErroAmbulatorial(
-        "A DRI 2023 publicada cobre amamentação exclusiva de 0–6 meses ou parcial de 7–12 meses. "
+        "A DRI 2023 não cobre essa combinação de período e padrão de amamentação. "
         "Para outra combinação, individualize a meta sem extrapolar a equação."
     )
 
