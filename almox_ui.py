@@ -234,14 +234,24 @@ class AlmoxUI:
             raise ValueError("Importe primeiro a planilha TBCA 2024 nesta aba.")
         todos = adb.listar_itens(self.db, False)
         criados_almox = []
-        faltantes_tbca = []
         prefixo = "DEMONSTRAÇÃO — "
+        # Pré-valida todos os códigos TBCA antes de criar qualquer item de estoque.
+        alimentos_por_codigo = {}
+        faltantes_tbca = []
         for codigo in gadb.CODIGOS_FICHAS_MODELO_DIETA_ORAL_TBCA:
             alimento = next((x for x in gadb.listar_alimentos(self.db, codigo, limite=5)
                              if str(x.get("id_tbca")) == codigo), None)
             if not alimento:
                 faltantes_tbca.append(codigo)
-                continue
+            else:
+                alimentos_por_codigo[codigo] = alimento
+        if faltantes_tbca:
+            raise ValueError(
+                "Códigos ausentes na TBCA importada: " + ", ".join(faltantes_tbca)
+                + ". Nenhum produto de demonstração foi criado."
+            )
+        for codigo in gadb.CODIGOS_FICHAS_MODELO_DIETA_ORAL_TBCA:
+            alimento = alimentos_por_codigo[codigo]
             existentes = [x for x in todos if str(x.get("nome") or "").startswith(prefixo)
                           and str(x.get("tbca_id") or "") == codigo]
             if len(existentes) > 1:
@@ -265,8 +275,6 @@ class AlmoxUI:
                 "tbca_vinculo_definido": True,
             })
             criados_almox.append(id_item)
-        if faltantes_tbca:
-            raise ValueError("Códigos ausentes na planilha importada: " + ", ".join(faltantes_tbca))
         resultado_sync = im.sincronizar_catalogo_almox_desktop(self.db, self._tbca_base_mobile())
         fichas = gadb.criar_fichas_modelo_dieta_oral_tbca(self.db)
         if fichas.get("pendencias_vinculo"):
