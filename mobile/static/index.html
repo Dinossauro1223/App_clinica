@@ -192,6 +192,41 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
   }
   // END OFFLINE MAP CONFLICT HELPERS
 
+  function atualizarCacheEstoque(est, data, idItem, delta){
+    if(!est||!data||!idItem||!Number.isFinite(Number(delta)))return;
+    const url='/api/estoque?estoque='+encodeURIComponent(est)+'&data='+encodeURIComponent(data);
+    try{
+      const bruto=read('GET:'+url);if(!bruto)return;
+      const resposta=JSON.parse(bruto),linha=(resposta.linhas||[]).find(x=>String(x.id_item)===String(idItem));
+      if(!linha)return;
+      linha.qtd=Math.max(0,Number(linha.qtd||0)+Number(delta));
+      linha.data_base=data;linha.herdado=false;linha.offline_pendente=true;
+      write('GET:'+url,JSON.stringify(resposta));
+    }catch(e){}
+  }
+  function aplicarRecebimentoLocal(path,body){
+    const data=String(body.data||'').trim();
+    if(path==='/api/estoque/reposicao'){
+      const est=String(body.estoque||''),id=Number(body.id_item),qtd=Number(body.qtd);
+      if(!data||!est||!id||!Number.isFinite(qtd)||qtd<=0)return;
+      atualizarCacheEstoque(est,data,id,qtd);
+      if(body.origem&&body.origem!=='externo')atualizarCacheEstoque(body.origem,data,id,-qtd);
+      return;
+    }
+    const match=path.match(/^\\/api\\/admin\\/almox\\/pedidos\\/(\\d+)\\/receber$/);
+    if(!match)return;
+    try{
+      const pedidos=JSON.parse(read('GET:/api/admin/almox/pedidos')||'{}').pedidos||[];
+      const pedido=pedidos.find(x=>String(x.id)===String(match[1])&&x.status==='pendente');
+      if(!pedido||!data)return;
+      atualizarCacheEstoque('almox',data,Number(pedido.id_item),Number(pedido.qtd));
+      pedido.status='recebido_offline_pendente';
+      pedido.recebido_em=data;
+      pedido.recebido_nome='Recebimento neste aparelho (pendente de sincronização)';
+      write('GET:/api/admin/almox/pedidos',JSON.stringify({pedidos}));
+    }catch(e){}
+  }
+
   function guardarFila(path,body){
     const q=queue(),key=path+'|'+(body.setor||'')+'|'+(body.data||'');
     let base=null;
@@ -244,6 +279,8 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
           write('GET:'+servUrl,JSON.stringify(serv));
         }catch(e){}
       }catch(e){}
+    }else if(path==='/api/estoque/reposicao'||/^\\/api\\/admin\\/almox\\/pedidos\\/\\d+\\/receber$/.test(path.split('?')[0])){
+      aplicarRecebimentoLocal(path.split('?')[0],body);
     }
   }
   window.fetch=async function(input,init){
@@ -472,7 +509,7 @@ async function registrarRedeLocal(){
   }catch(e){aviso(e.message,1)}
 }
 const tenta=f=>async(...a)=>{try{await f(...a)}catch(e){aviso(e.message,1)}};
-function sair(){clearInterval(S.timer);clearInterval(S.statusTimer);S.tok=null;S.u=null;try{sessionStorage.removeItem('tok');if(window.NLOffline){NLOffline.remove('token');NLOffline.remove('user')}}catch(e){}telaLogin()}
+function sair(){clearInterval(S.timer);clearInterval(S.statusTimer);S.tok=null;S.u=null;try{sessionStorage.removeItem('tok');if(window.NLOffline)NLOffline.remove('token')}catch(e){}telaLogin()}
 function telaLogin(msg){
   document.documentElement.style.setProperty('--cor','#0f4c5c');document.body.className='';
   $('#app').innerHTML=`<div id=entrada><h1>NutriLab</h1><p class=mini>Serviço de Nutrição — acesso da equipe</p>
@@ -492,9 +529,8 @@ function telaLogin(msg){
   </section></div><footer class=creditos><div class=creditos-acoes><span>Créditos: Thiago S. Santos e Neis B. Alencar · NutriLab 2026</span><button class="btn sec peq" onclick="abrirReferencias()">Referências utilizadas</button></div></footer>`;
   try{
     const loginSalvo=(window.NLOffline&&NLOffline.get('login_lembrado'))||'';
-    const senhaSalva=(window.NLOffline&&NLOffline.get('senha_lembrada'))||'';
     if(loginSalvo)$('#lg').value=loginSalvo;
-    if(senhaSalva)$('#sn').value=senhaSalva;
+    if(window.NLOffline)NLOffline.remove('senha_lembrada');
   }catch(e){}
   $('#sn').onkeydown=e=>{if(e.key==='Enter')entrar()};
   atualizarConexao();clearInterval(S.statusTimer);S.statusTimer=setInterval(atualizarConexao,15000);
@@ -601,31 +637,57 @@ function lerImagemQR(input){
   imagem.src=url;
  }catch(e){$('#qrAviso').textContent='Não foi possível ler a imagem do QR code.'}
 }
+function erroDeConexaoMobile(erro){
+  return /Failed to fetch|NetworkError|Load failed|fetch failed|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_UNREACHABLE|ERR_CONNECTION|offline/i
+    .test(String(erro&&erro.message||erro||''));
+}
+function validarCredencialOffline(login,senha){
+  try{
+    if(!window.Android||typeof Android.verificarVerificadorOffline!=='function'||!window.NLOffline)return false;
+    const verificador=NLOffline.get('offline_verificador');
+    if(!verificador)return false;
+    return Android.verificarVerificadorOffline(String(login||'').trim(),String(senha||''),verificador)===true;
+  }catch(e){return false}
+}
 async function entrar(){
+  const login=String($('#lg').value||'').trim(),senhaDigitada=String($('#sn').value||'');
   try{
     try{if(window.isSecureContext&&window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
-    const j=await api('/api/login',{login:$('#lg').value,senha:$('#sn').value});
+    const j=await api('/api/login',{login,senha:senhaDigitada});
     S.tok=j.token;
     try{
       if(window.NLOffline){
         NLOffline.set('token',j.token);
-        NLOffline.set('login_lembrado',$('#lg').value.trim());
-        NLOffline.set('senha_lembrada',$('#sn').value);
+        NLOffline.set('login_lembrado',login);
+        NLOffline.remove('senha_lembrada');
+        let verificador='';
+        try{
+          if(window.Android&&typeof Android.criarVerificadorOffline==='function')
+            verificador=Android.criarVerificadorOffline(login,senhaDigitada)||'';
+        }catch(_e){}
+        if(verificador)NLOffline.set('offline_verificador',verificador);
+        else NLOffline.remove('offline_verificador');
       }
       sessionStorage.setItem('tok',j.token);
     }catch(e){}
     await abrir(j.usuario,j.hoje);
   }catch(e){
+    // Respostas 401/403 do servidor nunca viram login offline: só queda real de rede.
+    if(!erroDeConexaoMobile(e)){telaLogin(e.message);return}
     try{
       const raw=window.NLOffline&&NLOffline.get?NLOffline.get('user'):'';
       const local=JSON.parse(raw||'{}');
-      if(local.usuario){
+      if(local.usuario&&validarCredencialOffline(login,senhaDigitada)){
+        S.tok=null;
+        try{sessionStorage.removeItem('tok');if(window.NLOffline)NLOffline.remove('token')}catch(_e){}
         await abrir(local.usuario,local.hoje||new Date().toISOString().slice(0,10));
-        aviso('Modo offline: alterações ficarão salvas neste aparelho e serão sincronizadas quando a conexão voltar.',0);
+        aviso('Modo offline autorizado neste aparelho. Os dados e operações ficarão locais até o servidor voltar; a sincronização ocorrerá quando a conexão for restabelecida.',0);
         return;
       }
-    }catch(_offline){}
-    telaLogin(e.message);
+      telaLogin('Sem conexão. Para entrar offline, use a mesma conta e senha do último acesso validado neste aparelho.');
+    }catch(_offline){
+      telaLogin('Sem conexão. Não foi possível validar o acesso offline neste aparelho.');
+    }
   }
 }
 
@@ -1373,7 +1435,7 @@ const salvaEst=tenta(async()=>{
 });
 const repor=tenta(async()=>{
   const o=document.querySelector('input[name=or]:checked');if(!o)throw new Error('Escolha de quem você pegou.');
-  const r=await api('/api/estoque/reposicao',{estoque:S.est,id_item:+$('#ri').value,qtd:$('#rq').value,origem:o.value,observacao:$('#robs')?.value||''});
+  const r=await api('/api/estoque/reposicao',{estoque:S.est,data:S.data,id_item:+$('#ri').value,qtd:$('#rq').value,origem:o.value,observacao:$('#robs')?.value||''});
   await vEstoque();aviso('Reposição registrada. Novo saldo: '+r.saldo+(r.divergente?' · atenção: o saldo da origem estava menor que o retirado; o administrador será avisado.':''),0);
 });
 /* ---------- Orientações para cozinha e copa ---------- */
@@ -1594,7 +1656,7 @@ const novoPedidoMobile=tenta(async()=>{
 });
 const receberPedidoMobile=tenta(async id=>{
  if(!confirm('Confirmar que o pedido chegou? A quantidade será adicionada ao estoque do almoxarifado.'))return;
- await api('/api/admin/almox/pedidos/'+id+'/receber',{});
+ await api('/api/admin/almox/pedidos/'+id+'/receber',{data:S.data});
  await carregaPrazos();await recarregaBase();aviso('Recebimento registrado e estoque atualizado.',0);
 });
 const novoUsuario=tenta(async()=>{
@@ -1645,7 +1707,7 @@ const novoItem=tenta(async()=>{
       telaLogin('Não foi possível conectar ao servidor. Confira se o computador está ligado, no mesmo Wi-Fi e com o servidor NutriLab ativo.');
     }else{
       S.tok=null;
-      try{if(window.NLOffline){NLOffline.remove('token');NLOffline.remove('user')}sessionStorage.removeItem('tok')}catch(_e){}
+      try{if(window.NLOffline)NLOffline.remove('token');sessionStorage.removeItem('tok')}catch(_e){}
       telaLogin('Sua sessão expirou. Entre novamente para continuar.');
     }
   }
