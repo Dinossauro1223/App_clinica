@@ -3397,25 +3397,31 @@ class FormRegistro(_Janela):
             area_esquerda, self.ui.tabela_oms, sexo, meses_decimais,
             peso_calculo, nc.parse_num(self.e_altura.get()), imc)
 
-    def _sexo_mudou(self, valor):
-        """Homens não usam os campos reprodutivos; mulheres precisam escolher a condição."""
+    def _atualizar_campos_dri_reprodutivos(self):
+        """Mostra campos complementares apenas para a fase reprodutiva escolhida."""
         if not hasattr(self, "cb_dri_condicao"):
             return
-        if valor == "Homem":
+        sexo = self.seg_sexo.get() if hasattr(self, "seg_sexo") else ""
+        condicao = self.cb_dri_condicao.get()
+        if sexo == "Homem":
             self.cb_dri_condicao.set("Não se aplica")
             self.cb_dri_condicao.configure(state="disabled")
-            self.e_dri_semanas.configure(state="disabled")
-            self.cb_dri_imc_pre.configure(state="disabled")
-            self.e_dri_meses_posparto.configure(state="disabled")
-            self.cb_dri_amamentacao.configure(state="disabled")
-        else:
+            gestacao, lactacao = "disabled", "disabled"
+        elif sexo == "Mulher":
             self.cb_dri_condicao.configure(state="readonly")
-            if self.cb_dri_condicao.get() == "Não se aplica":
-                self.cb_dri_condicao.set("Selecione")
-            self.e_dri_semanas.configure(state="normal")
-            self.cb_dri_imc_pre.configure(state="readonly")
-            self.e_dri_meses_posparto.configure(state="normal")
-            self.cb_dri_amamentacao.configure(state="readonly")
+            gestacao = "normal" if condicao == "Gestante" else "disabled"
+            lactacao = "normal" if condicao == "Lactante" else "disabled"
+        else:
+            self.cb_dri_condicao.configure(state="disabled")
+            gestacao = lactacao = "disabled"
+        self.e_dri_semanas.configure(state=gestacao)
+        self.cb_dri_imc_pre.configure(state="readonly" if gestacao == "normal" else "disabled")
+        self.e_dri_meses_posparto.configure(state=lactacao)
+        self.cb_dri_amamentacao.configure(state="readonly" if lactacao == "normal" else "disabled")
+
+    def _sexo_mudou(self, _valor):
+        """Recalcula a elegibilidade reprodutiva ao trocar o sexo cadastrado."""
+        self._atualizar_campos_dri_reprodutivos()
         self._atualizar_meta_energetica()
 
     @staticmethod
@@ -3430,6 +3436,7 @@ class FormRegistro(_Janela):
         """Atualiza meta selecionada com o peso corrigido e os dados exigidos pela equação."""
         if not hasattr(self, "e_meta_kcal"):
             return None
+        self._atualizar_campos_dri_reprodutivos()
         metodo = self.cb_meta_kcal_metodo.get() if hasattr(self, "cb_meta_kcal_metodo") else "Manual"
         codigo = self._metodo_energetico_codigo(metodo)
         self._meta_kcal_metodo_codigo = codigo
@@ -3511,7 +3518,6 @@ class FormRegistro(_Janela):
                 tipo_amamentacao=amamentacao,
             )
             _set_entry(self.e_meta_kcal, str(round(total)))
-            condicao_txt = self.cb_dri_condicao.get() if sexo == "M" or self.cb_dri_condicao.get() else "Não informada"
             componentes = [f"DRI 2023 (EER): {total:.0f} kcal/dia", f"PAL {self.cb_dri_pal.get()}"]
             if condicao == "gestante":
                 componentes.append(f"gestação: {semanas:g} semanas")
