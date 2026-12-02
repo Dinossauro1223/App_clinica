@@ -35,6 +35,8 @@ class TestLoginMobileETema(unittest.TestCase):
         self.assertIn("Android.verificarVerificadorOffline(String(login||'').trim()", html)
         self.assertIn("NLOffline.get('offline_verificador')", html)
         self.assertIn("if(!erroDeConexaoMobile(e))", html)
+        self.assertIn("if(j.usuario&&j.__offline)", html)
+        self.assertIn("a senha local precisa ser validada pelo verificador", html)
         self.assertNotIn("NLOffline.set('senha_lembrada'", html)
         self.assertNotIn("NLOffline.get('senha_lembrada')", html)
         self.assertIn("PBKDF2WithHmacSHA256", java)
