@@ -30,6 +30,8 @@ import tema
 import pediatria_oms as oms
 import monitoramento_enteral as monitoramento_enteral
 import gestao_alimentar_db as ga
+import ambulatorial as amb
+import evolucao_nutricional as evolucao
 from ui_scroll import pixels_rolagem_mouse, rolar_canvas_em_pixels
 
 VERDE_ESC, VERDE, VERDE_HOVER, FUNDO = tema.VERDE_ESC, tema.VERDE, tema.VERDE_HOVER, tema.FUNDO
@@ -2591,15 +2593,73 @@ class FormRegistro(_Janela):
         self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS,
                                   cmd=lambda _v: self._recalcular_oferta())
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Meta energética:").pack(side="left", padx=(0, 5))
-        self.cb_meta_kcal_kg = self._reg(ctk.CTkComboBox(
-            l, values=["—", "25", "30", "35"], width=82, state="readonly",
-            command=lambda _v: self._recalcular()
+        ctk.CTkLabel(l, text="Método energético:").pack(side="left", padx=(0, 5))
+        self.cb_meta_kcal_metodo = self._reg(ctk.CTkComboBox(
+            l, values=["Manual", "Fórmula de bolso", "DRI 2023 (EER)"],
+            width=190, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
         ))
-        self.cb_meta_kcal_kg.set("—")
+        self.cb_meta_kcal_metodo.set("Manual")
+        self.cb_meta_kcal_metodo.pack(side="left", padx=(0, 8))
+        self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 100)
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Fórmula de bolso:").pack(side="left", padx=(0, 5))
+        self.cb_meta_kcal_kg = self._reg(ctk.CTkComboBox(
+            l, values=["25", "30", "35"], width=76, state="readonly",
+            command=lambda _v: self._atualizar_meta_energetica()
+        ))
+        self.cb_meta_kcal_kg.set("25")
         self.cb_meta_kcal_kg.pack(side="left", padx=(0, 5))
         ctk.CTkLabel(l, text="kcal/kg/dia").pack(side="left", padx=(0, 8))
-        self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 100)
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="DRI 2023 — PAL:").pack(side="left", padx=(0, 5))
+        self.cb_dri_pal = self._reg(ctk.CTkComboBox(
+            l, values=["Inativo", "Pouco ativo", "Ativo", "Muito ativo"],
+            width=150, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
+        ))
+        self.cb_dri_pal.set("Inativo")
+        self.cb_dri_pal.pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(l, text="atividade física habitual").pack(side="left")
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Condição reprodutiva:").pack(side="left", padx=(0, 5))
+        self.cb_dri_condicao = self._reg(ctk.CTkComboBox(
+            l, values=["Selecione", "Não se aplica", "Gestante", "Lactante"],
+            width=170, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
+        ))
+        self.cb_dri_condicao.set("Selecione")
+        self.cb_dri_condicao.pack(side="left")
+
+        l = self._linha(q)
+        self.e_dri_semanas = self._reg(ctk.CTkEntry(l, width=95, placeholder_text="Semanas"))
+        self.e_dri_semanas.pack(side="left", padx=(0, 6))
+        self.e_dri_semanas.bind("<KeyRelease>", lambda _e: self._atualizar_meta_energetica(), add="+")
+        ctk.CTkLabel(l, text="Gestação; no 2º/3º trimestre, categoria do IMC pré-gestacional:").pack(side="left", padx=(0, 5))
+        self.cb_dri_imc_pre = self._reg(ctk.CTkComboBox(
+            l, values=["—", "Baixo peso", "Eutrofia", "Sobrepeso", "Obesidade"],
+            width=130, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
+        ))
+        self.cb_dri_imc_pre.set("—")
+        self.cb_dri_imc_pre.pack(side="left")
+
+        l = self._linha(q)
+        self.e_dri_meses_posparto = self._reg(ctk.CTkEntry(l, width=95, placeholder_text="Meses"))
+        self.e_dri_meses_posparto.pack(side="left", padx=(0, 6))
+        self.e_dri_meses_posparto.bind("<KeyRelease>", lambda _e: self._atualizar_meta_energetica(), add="+")
+        ctk.CTkLabel(l, text="Pós-parto; padrão de amamentação:").pack(side="left", padx=(0, 5))
+        self.cb_dri_amamentacao = self._reg(ctk.CTkComboBox(
+            l, values=["—", "Exclusiva", "Parcial"], width=115, state="readonly",
+            command=lambda _v: self._atualizar_meta_energetica()
+        ))
+        self.cb_dri_amamentacao.set("—")
+        self.cb_dri_amamentacao.pack(side="left")
+
+        self.lbl_dri_resultado = ctk.CTkLabel(
+            q, text="Selecione o método energético. DRI 2023 exige PAL e condição reprodutiva quando aplicável.",
+            text_color=tema.SUAVE, wraplength=760, justify="left", font=ctk.CTkFont(size=11)
+        )
+        self.lbl_dri_resultado.pack(anchor="w", padx=12, pady=(0, 4))
 
         l = self._linha(q)
         ctk.CTkLabel(l, text="Meta proteica:").pack(side="left", padx=(0, 5))
@@ -2612,8 +2672,13 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(l, text="g/kg/dia").pack(side="left", padx=(0, 8))
         self.e_meta_ptn = self._entrada(l, "Total (g/dia)", 100)
         self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 100)
-        ctk.CTkLabel(q, text="Meta definida pelo nutricionista conforme avaliação clínica; não há ajuste automático apenas pela presença de constipação ou diarreia.",
-                     text_color=tema.SUAVE, wraplength=760, justify="left").pack(anchor="w", padx=12, pady=(0, 5))
+        ctk.CTkLabel(
+            q,
+            text=("A fórmula DRI 2023 estima a EER por idade, sexo, peso, altura e PAL. "
+                  "Gestação e lactação exigem dados específicos; condições de doença aguda, edema e estado clínico "
+                  "devem ser interpretados pelo nutricionista. A estimativa não substitui avaliação individual."),
+            text_color=tema.SUAVE, wraplength=760, justify="left"
+        ).pack(anchor="w", padx=12, pady=(0, 5))
 
         q = self._secao("Suplementação oral / dieta enteral")
         self.lbl_sup_tipo = ctk.CTkLabel(q, text="Suplementação oral: complemento da alimentação por via oral",
