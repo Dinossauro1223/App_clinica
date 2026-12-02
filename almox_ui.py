@@ -3,7 +3,7 @@
 import calendar
 from datetime import date, timedelta
 import customtkinter as ctk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 import almox_db as adb
 import almox_reposicao as arep
 import tema
@@ -38,13 +38,13 @@ class AlmoxUI:
         ctk.CTkLabel(area,text="Controle de estoque, preços, gastos realizados e programação por refeição.",text_color=CINZA).pack(anchor="w",padx=22,pady=(0,8))
         nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=4)
         self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=8)
-        for p in ("Resumo e custos","Itens","Reposição","Movimentações","Programação"):
+        for p in ("Resumo e custos","Itens","TBCA","Reposição","Movimentações","Programação"):
             ctk.CTkButton(nav,text=p,width=150,command=lambda x=p:self.ir(x),fg_color=VERDE if p==self.pagina else tema.SUAVE).pack(side="left",padx=3)
         self.ir(self.pagina)
     def ir(self,p):
         self.pagina=p
         for w in self.conteudo.winfo_children():w.destroy()
-        {"Resumo e custos":self._resumo,"Itens":self._itens_ui,"Reposição":self._reposicao,"Movimentações":self._movimentos,"Programação":self._programacao}[p]()
+        {"Resumo e custos":self._resumo,"Itens":self._itens_ui,"TBCA":self._tbca_ui,"Reposição":self._reposicao,"Movimentações":self._movimentos,"Programação":self._programacao}[p]()
     def _tree(self,parent,cols,widths=None,height=9):
         box=ctk.CTkFrame(parent,fg_color=tema.BRANCO);box.pack(fill="both",expand=True,pady=6)
         t=ttk.Treeview(box,columns=cols,show="headings",height=height)
@@ -54,6 +54,266 @@ class AlmoxUI:
         sy=ttk.Scrollbar(box,orient="vertical",command=t.yview);t.configure(yscrollcommand=sy.set)
         t.pack(side="left",fill="both",expand=True,padx=4,pady=4);sy.pack(side="right",fill="y")
         return t
+    def _tbca_ui(self):
+        """Catálogo TBCA local, pesquisa de alimentos e vínculo com produtos do estoque."""
+        gadb.inicializar(self.db)
+        topo = ctk.CTkFrame(self.conteudo, fg_color="transparent")
+        topo.pack(fill="x", pady=(2, 5))
+        ctk.CTkLabel(topo, text="Tabela Brasileira de Composição de Alimentos — TBCA 2024",
+                     font=ctk.CTkFont(size=17, weight="bold"), text_color=VERDE).pack(side="left")
+        ctk.CTkButton(topo, text="Importar planilha TBCA 2024",
+                      command=self._tbca_importar, width=210).pack(side="right", padx=3)
+        self.lbl_tbca_status = ctk.CTkLabel(
+            self.conteudo,
+            text=f"Alimentos importados neste banco: {gadb.contar_alimentos(self.db):,}".replace(",", "."),
+            text_color=CINZA, anchor="w"
+        )
+        self.lbl_tbca_status.pack(fill="x", padx=5, pady=(0, 5))
+        aviso = (
+            "A planilha é importada para o banco local do NutriLab e fica disponível offline. "
+            "O aplicativo não inclui uma cópia redistribuída da base TBCA; selecione o arquivo que você recebeu."
+        )
+        ctk.CTkLabel(self.conteudo, text=aviso, text_color=CINZA,
+                     justify="left", anchor="w", wraplength=1000).pack(fill="x", padx=5, pady=(0, 7))
+        busca = ctk.CTkFrame(self.conteudo, fg_color="transparent")
+        busca.pack(fill="x", pady=3)
+        self.e_tbca_busca = ctk.CTkEntry(
+            busca, placeholder_text="Buscar por início do nome do alimento ou código TBCA", width=420
+        )
+        self.e_tbca_busca.pack(side="left", padx=3)
+        self.e_tbca_busca.bind("<Return>", lambda _e: self._tbca_buscar())
+        ctk.CTkButton(busca, text="Pesquisar", command=self._tbca_buscar, width=100).pack(side="left", padx=3)
+        ctk.CTkButton(busca, text="Limpar", command=self._tbca_limpar_busca,
+                      width=80, fg_color=tema.SUAVE).pack(side="left", padx=3)
+        self.t_tbca = self._tree(
+            self.conteudo,
+            ("Código TBCA", "Alimento", "kcal/100g", "Proteína/100g", "Carboidrato/100g", "Lipídio/100g"),
+            (115, 430, 95, 110, 120, 95), 10
+        )
+        self.t_tbca.bind("<<TreeviewSelect>>", self._tbca_selecionar)
+        vinculo = ctk.CTkFrame(self.conteudo, fg_color="transparent")
+        vinculo.pack(fill="x", pady=(4, 2))
+        ctk.CTkLabel(vinculo, text="Produto do Almoxarifado:").pack(side="left", padx=3)
+        self.cb_tbca_produto = ctk.CTkComboBox(vinculo, values=[], width=360)
+        self.cb_tbca_produto.pack(side="left", padx=3)
+        ctk.CTkButton(vinculo, text="Vincular produto selecionado",
+                      command=self._tbca_vincular_produto, width=205).pack(side="left", padx=3)
+        ctk.CTkButton(vinculo, text="Atualizar produtos",
+                      command=self._tbca_atualizar_produtos, width=125,
+                      fg_color=tema.SUAVE).pack(side="left", padx=3)
+        demo = ctk.CTkFrame(self.conteudo, fg_color="transparent")
+        demo.pack(fill="x", pady=(8, 2))
+        ctk.CTkButton(demo, text="Criar fichas técnicas demonstrativas",
+                      command=self._tbca_criar_fichas_demo, width=260).pack(side="left", padx=3)
+        ctk.CTkLabel(demo, text="Data do cardápio:").pack(side="left", padx=(14, 3))
+        self.e_tbca_data = ctk.CTkEntry(demo, width=125, placeholder_text="AAAA-MM-DD")
+        self.e_tbca_data.pack(side="left", padx=3)
+        _set(self.e_tbca_data, adb.hoje())
+        ctk.CTkButton(demo, text="Montar cardápio oral de teste",
+                      command=self._tbca_criar_cardapio_demo, width=230).pack(side="left", padx=3)
+        ctk.CTkLabel(
+            self.conteudo,
+            text=("Os itens criados automaticamente para demonstração aparecem com o prefixo "
+                  "'DEMONSTRAÇÃO —' e sem entrada de estoque/custo. Eles servem para validar vínculos "
+                  "e cálculos nutricionais; cadastre compras reais separadamente."),
+            text_color=CINZA, justify="left", anchor="w", wraplength=1000
+        ).pack(fill="x", padx=5, pady=(5, 2))
+        self._tbca_atualizar_produtos()
+        self._tbca_buscar()
+
+    def _tbca_importar(self):
+        caminho = filedialog.askopenfilename(
+            title="Selecione a planilha TBCA 2024",
+            filetypes=[("Planilhas Excel", "*.xlsx"), ("Todos os arquivos", "*.*")]
+        )
+        if not caminho:
+            return
+        try:
+            total = gadb.importar_tbca_excel(self.db, caminho, nome_aba="TBCA (2024)")
+            self._tbca_buscar()
+            self.lbl_tbca_status.configure(
+                text=f"Importação concluída. Linhas importadas/atualizadas: {total:,} · alimentos no banco: {gadb.contar_alimentos(self.db):,}".replace(",", ".")
+            )
+            messagebox.showinfo(
+                "TBCA 2024",
+                f"{total:,} alimento(s) importado(s)/atualizado(s) no banco local. "
+                "A tabela estará disponível offline neste computador.".replace(",", "."),
+                parent=self.app
+            )
+        except Exception as exc:
+            messagebox.showerror("Importação TBCA 2024", str(exc), parent=self.app)
+
+    def _tbca_buscar(self):
+        if not hasattr(self, "t_tbca"):
+            return
+        termo = self.e_tbca_busca.get().strip()
+        try:
+            itens = gadb.listar_alimentos(self.db, termo=termo, limite=500)
+        except Exception as exc:
+            self.lbl_tbca_status.configure(text=f"Não foi possível consultar a TBCA: {exc}")
+            return
+        self.t_tbca.delete(*self.t_tbca.get_children())
+        for item in itens:
+            self.t_tbca.insert(
+                "", "end", iid=str(item["id_tbca"]),
+                values=(item["id_tbca"], item["alimento"],
+                        _num(item.get("kcal")), _num(item.get("proteina")),
+                        _num(item.get("carboidrato")), _num(item.get("lipidio")))
+            )
+        total = gadb.contar_alimentos(self.db)
+        self.lbl_tbca_status.configure(
+            text=f"Exibindo {len(itens):,} resultado(s) · alimentos importados: {total:,}".replace(",", ".")
+        )
+
+    def _tbca_limpar_busca(self):
+        _set(self.e_tbca_busca, "")
+        self._tbca_buscar()
+
+    def _tbca_selecionar(self, _evento=None):
+        selecao = self.t_tbca.selection() if hasattr(self, "t_tbca") else ()
+        if selecao:
+            self.lbl_tbca_status.configure(text=f"Alimento selecionado: {selecao[0]}")
+
+    def _tbca_atualizar_produtos(self):
+        itens = adb.listar_itens(self.db, True)
+        valores = [f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in itens]
+        if hasattr(self, "cb_tbca_produto"):
+            self.cb_tbca_produto.configure(values=valores)
+            if valores and self.cb_tbca_produto.get() not in valores:
+                self.cb_tbca_produto.set(valores[0])
+        self.itens = itens
+        return itens
+
+    def _tbca_base_mobile(self):
+        base = self.base_dir
+        if not base:
+            import main
+            base = main.get_base_path()
+        return im.caminho_mobile_db(self.db, base)
+
+    def _tbca_vincular_produto(self):
+        selecao = self.t_tbca.selection()
+        if not selecao:
+            messagebox.showinfo("Vínculo TBCA", "Selecione um alimento da tabela.", parent=self.app)
+            return
+        try:
+            id_item = int(self.cb_tbca_produto.get().split("—", 1)[0].strip())
+            item = adb.obter_item(self.db, id_item)
+            if not item:
+                raise ValueError("Produto do Almoxarifado não encontrado.")
+            codigo = str(selecao[0])
+            dados = {
+                "id_item": id_item, "nome": item["nome"], "unidade": item["unidade"],
+                "categoria": item["categoria"], "validade": item.get("validade"),
+                "valor_unitario": item.get("valor_unitario"),
+                "estoque_minimo": item.get("estoque_minimo"),
+                "embalagem_qtd": item.get("embalagem_qtd"),
+                "embalagem_un": item.get("embalagem_un"),
+                "observacao": item.get("observacao"),
+                "tbca_id": codigo, "tbca_vinculo_definido": True,
+            }
+            adb.salvar_item(self.db, dados)
+            resultado = im.sincronizar_catalogo_almox_desktop(self.db, self._tbca_base_mobile())
+            self._tbca_atualizar_produtos()
+            alimento = next((x for x in gadb.listar_alimentos(self.db, codigo, limite=2)
+                             if str(x.get("id_tbca")) == codigo), None)
+            nome = alimento["alimento"] if alimento else codigo
+            messagebox.showinfo(
+                "Vínculo TBCA",
+                f"Produto '{item['nome']}' vinculado a {codigo} — {nome}.\n"
+                f"Sincronização do catálogo: {resultado['sincronizados']} produto(s).",
+                parent=self.app
+            )
+        except Exception as exc:
+            messagebox.showerror("Vínculo TBCA", str(exc), parent=self.app)
+
+    def _tbca_garantir_fichas_demo(self):
+        """Cria produtos de demonstração sem saldo e gera fichas com vínculo de ID."""
+        total_tbca = gadb.contar_alimentos(self.db)
+        if not total_tbca:
+            raise ValueError("Importe primeiro a planilha TBCA 2024 nesta aba.")
+        todos = adb.listar_itens(self.db, False)
+        criados_almox = []
+        faltantes_tbca = []
+        prefixo = "DEMONSTRAÇÃO — "
+        for codigo in gadb.CODIGOS_FICHAS_MODELO_DIETA_ORAL_TBCA:
+            alimento = next((x for x in gadb.listar_alimentos(self.db, codigo, limite=5)
+                             if str(x.get("id_tbca")) == codigo), None)
+            if not alimento:
+                faltantes_tbca.append(codigo)
+                continue
+            existentes = [x for x in todos if str(x.get("nome") or "").startswith(prefixo)
+                          and str(x.get("tbca_id") or "") == codigo]
+            if len(existentes) > 1:
+                raise ValueError(f"Há mais de um item de demonstração vinculado ao código TBCA {codigo}. Revise o cadastro no Almoxarifado.")
+            if existentes:
+                continue
+            unidade_conteudo = "ml" if codigo in {"C0021L", "C0145H", "C0044G", "C0038C"} else "g"
+            id_item = adb.salvar_item(self.db, {
+                "nome": prefixo + alimento["alimento"],
+                "unidade": "un",
+                "categoria": adb.CATEGORIAS[0],
+                "valor_unitario": None,
+                "estoque_minimo": 0,
+                "embalagem_qtd": 1000,
+                "embalagem_un": unidade_conteudo,
+                "observacao": "Item de catálogo para homologação TBCA 2024. Não representa estoque físico, compra nem custo real.",
+                "tbca_id": codigo,
+                "tbca_vinculo_definido": True,
+            })
+            criados_almox.append(id_item)
+        if faltantes_tbca:
+            raise ValueError("Códigos ausentes na planilha importada: " + ", ".join(faltantes_tbca))
+        resultado_sync = im.sincronizar_catalogo_almox_desktop(self.db, self._tbca_base_mobile())
+        fichas = gadb.criar_fichas_modelo_dieta_oral_tbca(self.db)
+        if fichas.get("pendencias_vinculo"):
+            raise ValueError("Não foi possível montar todas as fichas. Pendências: "
+                             + ", ".join(fichas["pendencias_vinculo"]))
+        return {
+            **fichas,
+            "itens_almox_criados": len(criados_almox),
+            "produtos_sincronizados": resultado_sync.get("sincronizados", 0),
+        }
+
+    def _tbca_criar_fichas_demo(self):
+        try:
+            resultado = self._tbca_garantir_fichas_demo()
+            self._tbca_atualizar_produtos()
+            messagebox.showinfo(
+                "Fichas técnicas demonstrativas",
+                f"Fichas criadas: {resultado['criados']}\n"
+                f"Fichas já existentes: {len(resultado['ignoradas_existentes'])}\n"
+                f"Itens de catálogo demonstrativos criados: {resultado['itens_almox_criados']}\n"
+                f"Produtos sincronizados: {resultado['produtos_sincronizados']}\n\n"
+                "As fichas recalculam os nutrientes usando os códigos da TBCA importada. "
+                "Os produtos DEMONSTRAÇÃO não possuem saldo, preço nem movimento de estoque.",
+                parent=self.app
+            )
+        except Exception as exc:
+            messagebox.showerror("Fichas técnicas demonstrativas", str(exc), parent=self.app)
+
+    def _tbca_criar_cardapio_demo(self):
+        try:
+            self._tbca_garantir_fichas_demo()
+            resultado = gadb.criar_cardapio_modelo_dieta_oral_tbca(
+                self.db, self.e_tbca_data.get().strip()
+            )
+            if not resultado.get("cardapio_salvo"):
+                raise ValueError("Cardápio não criado. Pendências: "
+                                 + ", ".join(resultado.get("pendencias_vinculo") or []))
+            messagebox.showinfo(
+                "Cardápio oral demonstrativo",
+                f"Cardápio de teste salvo para {resultado['data']}.\n"
+                f"Preparações distribuídas entre desjejum, colação, almoço, lanche, jantar e ceia: "
+                f"{resultado['preparacoes']}.\n\n"
+                "Abra o Mapa Nutricional nessa data e um leito de dieta oral com consistência Livre. "
+                "A tela calculará a oferta energética/proteica pelas fichas sem sal vinculadas ao cardápio. "
+                "Revise as preparações antes de qualquer uso assistencial.",
+                parent=self.app
+            )
+        except Exception as exc:
+            messagebox.showerror("Cardápio oral demonstrativo", str(exc), parent=self.app)
+
     def _resumo(self):
         top=ctk.CTkFrame(self.conteudo,fg_color="transparent");top.pack(fill="x")
         self.e_mes=ctk.CTkEntry(top,width=120,placeholder_text="AAAA-MM");self.e_mes.pack(side="left",padx=4)
