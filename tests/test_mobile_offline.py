@@ -132,14 +132,17 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
  await fetch(estoque);await fetch(pedidos);
  NLOffline.set('user',JSON.stringify({usuario:{id:4,nome:'Almox'},hoje:'2026-12-02'}));
  online=false;
- let r=await fetch('/api/estoque/reposicao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({estoque:'almox',data:'2026-12-02',id_item:7,qtd:3,origem:'externo'})});
+ let r=await fetch('/api/estoque',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({estoque:'almox',data:'2026-12-02',linhas:[{id_item:7,qtd:9}]})});
  assert.equal((await r.json()).queued,true);
- r=await fetch(estoque);let atual=await r.json();assert.equal(atual.linhas[0].qtd,8);
+ r=await fetch(estoque);let atual=await r.json();assert.equal(atual.linhas[0].qtd,9);
+ r=await fetch('/api/estoque/reposicao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({estoque:'almox',data:'2026-12-02',id_item:7,qtd:3,origem:'externo'})});
+ assert.equal((await r.json()).queued,true);
+ r=await fetch(estoque);atual=await r.json();assert.equal(atual.linhas[0].qtd,12);
  r=await fetch('/api/admin/almox/pedidos/11/receber',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:'2026-12-02'})});
  assert.equal((await r.json()).queued,true);
- r=await fetch(estoque);atual=await r.json();assert.equal(atual.linhas[0].qtd,20);
+ r=await fetch(estoque);atual=await r.json();assert.equal(atual.linhas[0].qtd,24);
  r=await fetch(pedidos);const lista=await r.json();assert.equal(lista.pedidos[0].status,'recebido_offline_pendente');
- assert.equal(NLOffline.pendentes(),2);
+ assert.equal(NLOffline.pendentes(),3);
  console.log('OK');
 })().catch(e=>{console.error(e);process.exit(1)});
 """
@@ -159,14 +162,13 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("if(servidorReconectou)", html)
         self.assertIn("await prepararCacheOffline(usuarioReconectado,dataReconectada,setoresReconectados)", html)
         self.assertIn("if(S.aba==='mapa'||S.aba==='estoque')await ir(S.aba)", html)
-        self.assertIn("refresh:async()=>{await ir(S.aba||'mapa')", html)
+        self.assertIn("refresh:async()=>{await ir(S.aba||'mapa');if(S.u)await prepararCacheOffline", html)
         self.assertIn("temPendenteMapa:(setor,data)=>queue().some", html)
         self.assertIn("temPendenteEstoque:()=>queue().some", html)
         self.assertIn("if(!mapaPendente)tarefas.push", html)
         self.assertIn("!estoquePendente", html)
         self.assertIn("if(servidorReconectou)", html)
         self.assertIn("await NLOffline.ready()", html)
-        self.assertIn("refresh:async()=>{await ir('mapa');if(S.u)await prepararCacheOffline", html)
         self.assertIn("for(let i=0;i<tarefas.length;i+=4)", html)
 
     def test_menu_do_dia_nao_depende_do_cache_de_producao_para_abrir_offline(self):
