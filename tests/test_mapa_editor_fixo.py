@@ -96,6 +96,27 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertEqual(nc.parse_num(formulario.e_meta_kcal.get()), round(esperado * 30))
         self.assertAlmostEqual(nc.parse_num(formulario.e_meta_ptn.get()), esperado * 1.4, places=1)
 
+    def test_imc_do_mapa_usa_o_peso_corrigido_salvo_na_avaliacao(self):
+        import avaliacao_nutri as av
+        dados = {
+            "sexo": "Homem", "cor": "Branco", "idade": 50, "peso": 70,
+            "altura": 175, "edema": "++ joelho (3,5 kg)",
+            "ascite": "Moderada (6 kg)",
+            "amputacoes": {"Antebraço + mão": 1, "Perna abaixo do joelho": 1},
+        }
+        resultado = av.calcular(dados)
+        registro = {
+            "peso_kg": 70, "altura_cm": 175, "idade_anos": 50, "sexo": "H",
+            "avaliacao_json": json.dumps({
+                "dados": dados, "peso_ajustado": resultado["ajustado"],
+                "resultado": resultado,
+            }),
+        }
+        mdb.completar_registro(registro)
+        imc_esperado = resultado["ajustado"] / (1.75 ** 2)
+        self.assertEqual(registro["imc"], round(imc_esperado, 1))
+        self.assertEqual(registro["peso_kg"], 70, "o peso original deve ser preservado para auditoria")
+
     def test_editor_de_leito_usa_modo_fixo_e_nao_recalcula_linhas(self):
         fonte_main = Path(__file__).resolve().parents[1].joinpath("main.py").read_text(encoding="utf-8")
         fonte_mapa = Path(__file__).resolve().parents[1].joinpath("mapa_ui.py").read_text(encoding="utf-8")
