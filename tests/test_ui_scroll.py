@@ -43,17 +43,17 @@ class CanvasFalso:
 
 class TestVelocidadeRolagemSuave(unittest.TestCase):
     def test_windows_converte_entales_em_deslocamentos_curto_em_pixels(self):
-        self.assertEqual(pixels_rolagem_mouse(120, plataforma="win32"), -32)
-        self.assertEqual(pixels_rolagem_mouse(-120, plataforma="win32"), 32)
-        self.assertEqual(pixels_rolagem_mouse(60, plataforma="win32"), -16)
+        self.assertEqual(pixels_rolagem_mouse(120, plataforma="win32"), -20)
+        self.assertEqual(pixels_rolagem_mouse(-120, plataforma="win32"), 20)
+        self.assertEqual(pixels_rolagem_mouse(60, plataforma="win32"), -10)
 
     def test_trackpad_mac_preserva_deltas_pequenos(self):
         self.assertEqual(pixels_rolagem_mouse(1, plataforma="darwin"), -10)
         self.assertEqual(pixels_rolagem_mouse(-2, plataforma="darwin"), 20)
 
     def test_botoes_de_roda_x11_movem_um_deslocamento_curto(self):
-        self.assertEqual(pixels_rolagem_mouse(numero=4, plataforma="linux"), -32)
-        self.assertEqual(pixels_rolagem_mouse(numero=5, plataforma="linux"), 32)
+        self.assertEqual(pixels_rolagem_mouse(numero=4, plataforma="linux"), -20)
+        self.assertEqual(pixels_rolagem_mouse(numero=5, plataforma="linux"), 20)
 
     def test_delta_zero_ou_invalido_nao_move_o_canvas(self):
         self.assertEqual(pixels_rolagem_mouse(0, plataforma="win32"), 0)
