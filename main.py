@@ -1076,10 +1076,8 @@ class AppClinica(ctk.CTk):
             return None
         return frame
 
-    def abrir_painel_lateral(self, titulo, comando, _preservar_pai=False, largura=None, modo_editor_mapa=False):
+    def abrir_painel_lateral(self, titulo, comando, _preservar_pai=False, largura=None):
         """Abre um editor no painel direito compartilhado; o editor de leito usa o layout fixo 50/50."""
-        if modo_editor_mapa:
-            self._entrar_modo_editor_mapa()
         if not _preservar_pai:
             self._descartar_paineis_edicao()
         if largura is not None:
