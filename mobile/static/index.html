@@ -1769,7 +1769,8 @@ const novoItem=tenta(async()=>{
     }
   }
 })();
-window.NL={token:()=>S.tok,userId:()=>S.u&&S.u.id,isStaff:()=>ehStaff(),refresh:()=>ir('mapa'),
+window.NL={token:()=>S.tok,userId:()=>S.u&&S.u.id,isStaff:()=>ehStaff(),
+  refresh:async()=>{await ir('mapa');if(S.u)await prepararCacheOffline(S.u,S.data,(S.setores||[]).map(x=>({...x})))},
   aviso:(t,erro)=>aviso(t,erro),expired:()=>{sair();telaLogin('Sessão expirada. Entre novamente para sincronizar as alterações pendentes.')}};
 </script>
 </body>
