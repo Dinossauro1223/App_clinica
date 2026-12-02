@@ -75,58 +75,5 @@ class TestMapaFormularioCompleto(unittest.TestCase):
         self.assertIn("self._barra_rolagem_form.set", codigo)
 
 
-class TestVinculoRolagemFormulario(unittest.TestCase):
-    def test_widget_sem_bind_nao_interrompe_e_filhos_continuam_recebendo_scroll(self):
-        from mapa_ui import _vincular_rolagem_arvore
-
-        class WidgetFalso:
-            def __init__(self, filhos=(), bind_indisponivel=False):
-                self.filhos = list(filhos)
-                self.bind_indisponivel = bind_indisponivel
-                self.eventos = []
-
-            def bind(self, sequencia, callback, add=None):
-                if self.bind_indisponivel:
-                    raise NotImplementedError("bind não implementado por este controle")
-                self.eventos.append((sequencia, callback, add))
-
-            def winfo_children(self):
-                return list(self.filhos)
-
-        callback = object()
-        filho_interno = WidgetFalso()
-        segmented = WidgetFalso([filho_interno], bind_indisponivel=True)
-        raiz = WidgetFalso([segmented])
-
-        _vincular_rolagem_arvore((raiz,), callback)
-
-        eventos = ("<MouseWheel>", "<Button-4>", "<Button-5>")
-        self.assertEqual([x[0] for x in raiz.eventos], list(eventos))
-        self.assertEqual(segmented.eventos, [])
-        self.assertEqual([x[0] for x in filho_interno.eventos], list(eventos))
-        self.assertTrue(all(x[1] is callback and x[2] == "+" for x in filho_interno.eventos))
-
-    def test_raizes_sobrepostas_nao_instalam_bindings_duplicados(self):
-        from mapa_ui import _vincular_rolagem_arvore
-
-        class WidgetFalso:
-            def __init__(self, filhos=()):
-                self.filhos = list(filhos)
-                self.eventos = []
-
-            def bind(self, sequencia, callback, add=None):
-                self.eventos.append(sequencia)
-
-            def winfo_children(self):
-                return list(self.filhos)
-
-        filho = WidgetFalso()
-        raiz = WidgetFalso([filho])
-
-        _vincular_rolagem_arvore((raiz, filho), lambda _e: None)
-
-        self.assertEqual(len(filho.eventos), 3)
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

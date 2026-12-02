@@ -10,6 +10,7 @@ import os
 import json
 import sqlite3
 import importlib.util
+import weakref
 from datetime import date, datetime, timedelta
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
@@ -61,33 +62,65 @@ def _fmt(v, casas=1):
     return nc.fmt_num(v, casas, vazio="")
 
 
-def _vincular_rolagem_arvore(raizes, callback):
-    """Vincula a roda do mouse aos widgets compatíveis, sem interromper a montagem.
+# Um único despacho global atende a roda do mouse nas sidebars ativas.
+# Isso evita centenas de chamadas bind() síncronas em cada widget interno do CTk.
+_FORMULARIOS_ROLAGEM = weakref.WeakSet()
+_RAIZES_ROLAGEM_REGISTRADAS = weakref.WeakKeyDictionary()
 
-    Alguns controles do CustomTkinter (notadamente CTkSegmentedButton 5.2.2)
-    implementam bind() lançando NotImplementedError. Os filhos internos desses
-    controles continuam sendo percorridos e recebem o evento quando suportado.
-    """
-    pilha = list(raizes)
-    visitados = set()
-    sequencias = ("<MouseWheel>", "<Button-4>", "<Button-5>")
-    while pilha:
-        widget = pilha.pop()
-        identidade = id(widget)
-        if identidade in visitados:
-            continue
-        visitados.add(identidade)
 
-        for sequencia in sequencias:
-            try:
-                widget.bind(sequencia, callback, add="+")
-            except (AttributeError, NotImplementedError, tk.TclError):
-                continue
+def _widget_descende_de(widget, raiz):
+    atual = widget
+    while atual is not None:
+        if atual is raiz:
+            return True
+        atual = getattr(atual, "master", None)
+    return False
 
+
+def _widget_tem_scrollable_ancestral(widget, raiz_formulario):
+    atual = widget
+    while atual is not None and atual is not raiz_formulario:
+        if isinstance(atual, ctk.CTkScrollableFrame):
+            return True
+        atual = getattr(atual, "master", None)
+    return False
+
+
+def _despachar_rolagem_formularios(evento):
+    """Encaminha a roda somente ao formulário sob o ponteiro do mouse."""
+    alvo = getattr(evento, "widget", None)
+    if alvo is None:
+        return None
+    for formulario in tuple(_FORMULARIOS_ROLAGEM):
         try:
-            pilha.extend(widget.winfo_children())
-        except (AttributeError, tk.TclError):
+            if not formulario.winfo_exists():
+                continue
+            corpo = formulario.corpo
+            canvas = formulario._canvas_form
+            if not (_widget_descende_de(alvo, corpo) or _widget_descende_de(alvo, canvas)):
+                continue
+            # Listas internas mantêm a prioridade de rolagem do próprio componente.
+            if _widget_tem_scrollable_ancestral(alvo, corpo):
+                return None
+            return formulario._rolar_canvas_formulario(evento)
+        except (AttributeError, tk.TclError, TypeError):
             continue
+    return None
+
+
+def _registrar_rolagem_formulario(formulario):
+    """Registra o formulário sem percorrer nem vincular individualmente seus filhos."""
+    try:
+        raiz = formulario._root()
+        if raiz not in _RAIZES_ROLAGEM_REGISTRADAS:
+            for sequencia in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                raiz.bind_all(sequencia, _despachar_rolagem_formularios, add="+")
+            _RAIZES_ROLAGEM_REGISTRADAS[raiz] = True
+        _FORMULARIOS_ROLAGEM.add(formulario)
+        return True
+    except (AttributeError, NotImplementedError, tk.TclError, TypeError):
+        _FORMULARIOS_ROLAGEM.discard(formulario)
+        return False
 
 
 def _tornar_modal(janela):
@@ -228,8 +261,12 @@ class MapaUI:
                                          font=ctk.CTkFont(size=11, weight="bold"), anchor="w", justify="left")
         self.lbl_condutas.pack(fill="x", anchor="w")
         self.lbl_inicio = ctk.CTkLabel(
-            area, text="Selecione um leito vazio e clique em 'Preencher leito' para iniciar.",
-            text_color=tema.SUAVE, anchor="w", justify="left")
+            area,
+            text=("Para testar: clique em 'Importar dados de teste' (seis registros fictícios, "
+                  "em setor separado). Para dados reais: use '+ Preencher leito' ou dê duplo clique "
+                  "em um leito e escolha 'Buscar cadastrado'. Importação de planilhas externas "
+                  "ainda não está disponível; Excel e PDF são apenas relatórios."),
+            text_color=tema.SUAVE, anchor="w", justify="left", wraplength=940)
         self.lbl_inicio.pack(fill="x", padx=28, pady=(2, 0), anchor="w")
 
         quadro = ctk.CTkFrame(area, fg_color=tema.BRANCO, corner_radius=12,
@@ -242,8 +279,8 @@ class MapaUI:
         ctk.CTkLabel(cab_tabela, text="Duplo clique em um leito para abrir o preenchimento",
                      font=ctk.CTkFont(size=10), text_color=tema.SUAVE).pack(side="right")
         _btn(cab_tabela, "Colunas", self._menu_colunas, 82, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
-        _btn(cab_tabela, "Carregar demonstração", self._importar_exemplo_visitas,
-             170, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
+        _btn(cab_tabela, "Importar dados de teste", self._importar_exemplo_visitas,
+             184, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
         area_tabela = ctk.CTkFrame(quadro, fg_color="transparent")
         area_tabela.pack(fill="both", expand=True, padx=10, pady=(2, 0))
         self.colunas_mapa = [("leito", "Leito", 60, "center"), ("grupo", "Grupo", 85, "center"),
@@ -576,7 +613,7 @@ class MapaUI:
         return ""
 
     def _importar_exemplo_visitas(self):
-        """Carrega seis leitos fictícios em setor separado, sem tocar nos setores assistenciais."""
+        """Importa seis leitos fictícios em setor separado, sem tocar nos setores assistenciais."""
         arquivo = os.path.join(self.base_dir, "exemplo_visitas", "importar_exemplo.py")
         if not os.path.isfile(arquivo):
             messagebox.showerror(
@@ -586,7 +623,7 @@ class MapaUI:
             )
             return
         confirma = messagebox.askyesno(
-            "Carregar leitos demonstrativos",
+            "Importar dados de teste",
             "Serão criados/atualizados seis leitos com nomes fictícios em um setor separado: "
             "'DEMONSTRAÇÃO — NÃO UTILIZAR EM ATENDIMENTO'.\n\n"
             "Nenhum setor assistencial ou registro real será substituído. "
@@ -610,8 +647,8 @@ class MapaUI:
             self.id_setor = setor["id_setor"]
             self.mostrar_mapa()
             messagebox.showinfo(
-                "Demonstração carregada",
-                f"{len(registros)} leitos fictícios foram carregados no setor demonstrativo. "
+                "Dados de teste importados",
+                f"{len(registros)} leitos fictícios foram importados para o setor demonstrativo. "
                 "Selecione os leitos EX-01 a EX-06 para abrir os formulários preenchidos.",
                 parent=getattr(self.app, "area_principal", None),
             )
@@ -2239,13 +2276,9 @@ class FormRegistro(_Janela):
             self._barra_rolagem_form.configure(command=self._canvas_form.yview)
             self._corpo_form.bind("<Configure>", self._agendar_rolagem_formulario, add="+")
             self._canvas_form.bind("<Configure>", self._ajustar_largura_canvas_form, add="+")
-            # A roda do mouse continua funcionando mesmo quando o ponteiro está sobre
-            # um campo, checkbox ou seletor dentro do formulário. Controles cujo bind()
-            # não é implementado são ignorados individualmente; seus filhos ainda são
-            # percorridos, evitando que um CTkSegmentedButton interrompa a abertura.
-            _vincular_rolagem_arvore(
-                (self._canvas_form, self.corpo), self._rolar_canvas_formulario
-            )
+            # Um único bind_all roteia os eventos pelo widget sob o ponteiro.
+            # Evita centenas de bind() na montagem e preserva listas internas roláveis.
+            _registrar_rolagem_formulario(self)
             self._ajustar_largura_canvas_form()
             self._atualizar_rolagem_formulario()
             for atraso in (120, 350, 800):
