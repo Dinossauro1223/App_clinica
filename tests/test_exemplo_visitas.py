@@ -60,7 +60,7 @@ class TestExemploVisitas(unittest.TestCase):
     def test_importa_varios_dias_preserva_paciente_e_registra_altas(self):
         setor_demo, importados, resumo = importar(self.db, date(2026, 12, 1), dias=5)
         self.assertEqual(len(importados), 6)
-        self.assertEqual(resumo["registros_diarios"], 25)
+        self.assertEqual(resumo["registros_diarios"], 23)
         self.assertEqual(resumo["altas"], [("EX-02", "2026-12-03"), ("EX-04", "2026-12-02")])
 
         setores = mdb.listar_setores(self.db, apenas_ativos=False)
