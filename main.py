@@ -923,13 +923,22 @@ class AppClinica(ctk.CTk):
         except (AttributeError, tk.TclError):
             pass
 
+    @staticmethod
+    def _layout_contem_painel(layout, painel):
+        """Compara painéis Tk pelo caminho Tcl, sem depender do tipo retornado por panes()."""
+        try:
+            caminho = str(painel)
+            return any(str(item) == caminho for item in layout.panes())
+        except (tk.TclError, AttributeError, TypeError):
+            return False
+
     def _fixar_divisao_editor_mapa(self):
         """Mantém o editor do mapa em duas metades após abrir, restaurar ou maximizar a janela."""
         if not getattr(self, "_modo_editor_mapa", False):
             return
         try:
             layout = self._layout_principal
-            if str(self._painel_edicao_host) not in layout.panes():
+            if not self._layout_contem_painel(layout, self._painel_edicao_host):
                 return
             total = int(layout.winfo_width())
             if total <= 1:
@@ -1010,7 +1019,7 @@ class AppClinica(ctk.CTk):
             else:
                 layout.paneconfigure(painel, minsize=minimo, stretch=expansao)
             if modo_mapa:
-                if str(self._pagina_host) in layout.panes():
+                if self._layout_contem_painel(layout, self._pagina_host):
                     layout.paneconfigure(self._pagina_host, minsize=1, stretch="always")
                 layout.paneconfigure(painel, minsize=1, stretch="always")
                 self.update_idletasks()
@@ -1030,7 +1039,7 @@ class AppClinica(ctk.CTk):
                 except (tk.TclError, AttributeError):
                     pass
         except tk.TclError:
-            if str(painel) not in layout.panes():
+            if not self._layout_contem_painel(layout, painel):
                 layout.add(
                     painel,
                     minsize=1 if modo_mapa else 320,
