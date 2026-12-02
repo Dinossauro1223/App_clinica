@@ -696,9 +696,27 @@ def nomes_condicoes(valor):
 
 
 def completar_registro(reg, criterio_idoso="lipschitz", lms=None):
-    """Calcula IMC e classificação; respeita resultado OMS pediátrico quando fornecido."""
+    """Calcula IMC e classificação usando o peso corrigido quando a avaliação o fornece."""
     reg["condicoes"] = normalizar_condicoes(reg.get("condicoes"))
-    imc = nc.calcular_imc(reg.get("peso_kg"), reg.get("altura_cm"))
+    peso_para_imc = reg.get("peso_kg")
+    try:
+        avaliacao_salva = reg.get("avaliacao_json") or {}
+        if isinstance(avaliacao_salva, str):
+            avaliacao_salva = json.loads(avaliacao_salva or "{}")
+        if isinstance(avaliacao_salva, dict):
+            resultado_avaliacao = avaliacao_salva.get("resultado") or {}
+            if isinstance(resultado_avaliacao, dict):
+                if resultado_avaliacao.get("amputacao_valida") is False:
+                    peso_para_imc = None
+                else:
+                    peso_corrigido = nc.parse_num(resultado_avaliacao.get("ajustado"))
+                    if peso_corrigido is None:
+                        peso_corrigido = nc.parse_num(avaliacao_salva.get("peso_ajustado"))
+                    if peso_corrigido is not None and peso_corrigido > 0:
+                        peso_para_imc = peso_corrigido
+    except (TypeError, ValueError, AttributeError):
+        pass
+    imc = nc.calcular_imc(peso_para_imc, reg.get("altura_cm"))
     reg["imc"] = round(imc, 1) if imc is not None else None
     if imc is None or reg.get("idade_anos") is None:
         reg["imc_class"] = ""
