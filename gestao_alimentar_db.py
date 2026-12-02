@@ -801,6 +801,11 @@ def calcular_adequacao_oral(db_path, fichas_consumidas, meta_kcal, meta_proteina
         if quantidade == 0:
             continue
         calculo = calcular_ficha(db_path, item.get("id_ficha"))
+        if calculo["ficha"].get("publico") != "paciente_sem_sal":
+            raise ValueError(
+                f"A ficha '{calculo['ficha']['nome']}' não está classificada como paciente (sem sal); "
+                "revise o público e os ingredientes antes de calcular a adequação oral."
+            )
         nutr = calculo["nutrientes_per_capita"]
         ausentes = dict(calculo["nutrientes_faltantes"])
         vinculos_incompativeis = sum(1 for linha in calculo["linhas"]
