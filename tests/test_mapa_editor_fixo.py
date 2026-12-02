@@ -140,7 +140,7 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertIn("def _entrar_modo_editor_mapa", fonte_main)
         self.assertIn("def _fixar_divisao_editor_mapa", fonte_main)
         self.assertIn("layout.sash_place(0, int(metade), 0)", fonte_main)
-        self.assertIn('self.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")', fonte_main)
+        self.assertIn('self._layout_principal.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")', fonte_main)
         self.assertIn("_ultimo_tamanho_janela_editor", fonte_main)
         self.assertIn("sashwidth=0", fonte_main)
         self.assertIn('stretch="never"', fonte_main)
