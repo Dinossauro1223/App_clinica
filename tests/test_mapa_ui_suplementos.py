@@ -64,13 +64,20 @@ class TestMapaFormularioCompleto(unittest.TestCase):
         codigo = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
         for secao in ("Antropometria", "Dieta", "Suplementação oral / dieta enteral",
                       "Observações", "Função intestinal", "Triagem nutricional — NRS-2002",
-                      "Avaliação nutricional"):
+                      ):
             self.assertIn(f'self._secao("{secao}")', codigo)
         self.assertIn('text="Ir para seção:"', codigo)
         self.assertIn('command=self._ir_para_secao', codigo)
+        antropometria = codigo.split('q = self._secao("Antropometria")', 1)[1].split('q = self._secao("Dieta")', 1)[0]
+        self.assertIn('text="Edema:"', antropometria)
+        self.assertIn('text="Ascite:"', antropometria)
+        self.assertIn('text="Membros amputados:"', antropometria)
         self.assertIn("self._canvas_form.bbox(self._janela_corpo_form)", codigo)
-        self.assertIn("self._canvas_form.yview_moveto(destino)", codigo)
-        self.assertIn('self._canvas_form.yview_scroll(unidades, "units")', codigo)
+        self.assertIn('rolar_canvas_em_pixels(self._canvas_form, pixels, eixo="y")', codigo)
+        self.assertIn("pixels_rolagem_mouse(", codigo)
+        scroll = (ROOT / "ui_scroll.py").read_text(encoding="utf-8")
+        self.assertIn("canvas.yview_moveto(destino)", scroll)
+        self.assertNotIn('yview_scroll(unidades, "units")', codigo)
         self.assertIn("ttk.Scrollbar(", codigo)
         self.assertIn("self._barra_rolagem_form.set", codigo)
 
