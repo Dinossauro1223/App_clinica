@@ -702,20 +702,20 @@ async function prepararCacheOffline(usuario, data, setores){
   for(const setor of (setores||[])){
     if(!setor||!setor.id)continue;
     const url='/api/mapa?setor='+encodeURIComponent(setor.id)+'&data='+encodeURIComponent(data||'');
-    tarefas.push(api(url).catch(()=>null));
+    tarefas.push(()=>api(url).catch(()=>null));
   }
   // A equipe do almoxarifado precisa ter catálogo e saldo local antes da queda de rede.
   if(usuario&&['admin','estoque_almox'].includes(usuario.perfil)){
-    tarefas.push(api('/api/estoque?estoque=almox&data='+encodeURIComponent(data||'')).catch(()=>null));
+    tarefas.push(()=>api('/api/estoque?estoque=almox&data='+encodeURIComponent(data||'')).catch(()=>null));
   }
   // Só administradores podem consultar os pedidos de compra e os prazos médios.
   if(usuario&&usuario.perfil==='admin'){
-    tarefas.push(api('/api/admin/almox/pedidos').catch(()=>null));
-    tarefas.push(api('/api/admin/almox/prazos').catch(()=>null));
+    tarefas.push(()=>api('/api/admin/almox/pedidos').catch(()=>null));
+    tarefas.push(()=>api('/api/admin/almox/prazos').catch(()=>null));
   }
   // Limita a concorrência para não sobrecarregar o servidor da clínica.
   for(let i=0;i<tarefas.length;i+=4){
-    await Promise.all(tarefas.slice(i,i+4));
+    await Promise.all(tarefas.slice(i,i+4).map(tarefa=>tarefa()));
   }
 }
 
