@@ -62,35 +62,6 @@ def _fmt(v, casas=1):
     return nc.fmt_num(v, casas, vazio="")
 
 
-def _vincular_rolagem_arvore(raizes, callback):
-    """Vincula a roda do mouse aos widgets compatíveis, sem interromper a montagem.
-
-    Alguns controles do CustomTkinter (notadamente CTkSegmentedButton 5.2.2)
-    implementam bind() lançando NotImplementedError. Os filhos internos desses
-    controles continuam sendo percorridos e recebem o evento quando suportado.
-    """
-    pilha = list(raizes)
-    visitados = set()
-    sequencias = ("<MouseWheel>", "<Button-4>", "<Button-5>")
-    while pilha:
-        widget = pilha.pop()
-        identidade = id(widget)
-        if identidade in visitados:
-            continue
-        visitados.add(identidade)
-
-        for sequencia in sequencias:
-            try:
-                widget.bind(sequencia, callback, add="+")
-            except (AttributeError, NotImplementedError, tk.TclError):
-                continue
-
-        try:
-            pilha.extend(widget.winfo_children())
-        except (AttributeError, tk.TclError):
-            continue
-
-
 # Um único despacho global atende a roda do mouse nas sidebars ativas.
 # Isso evita centenas de chamadas bind() síncronas em cada widget interno do CTk.
 _FORMULARIOS_ROLAGEM = weakref.WeakSet()
