@@ -3419,8 +3419,10 @@ class FormRegistro(_Janela):
         self.e_dri_meses_posparto.configure(state=lactacao)
         self.cb_dri_amamentacao.configure(state="readonly" if lactacao == "normal" else "disabled")
 
-    def _sexo_mudou(self, _valor):
+    def _sexo_mudou(self, valor):
         """Recalcula a elegibilidade reprodutiva ao trocar o sexo cadastrado."""
+        if valor == "Mulher" and self.cb_dri_condicao.get() == "Não se aplica":
+            self.cb_dri_condicao.set("Selecione")
         self._atualizar_campos_dri_reprodutivos()
         self._atualizar_meta_energetica()
 
