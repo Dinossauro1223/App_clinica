@@ -78,7 +78,7 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertIn("Coloração da urina: 1", texto)
         self.assertIn("Triagem NRS-2002: Risco nutricional", texto)
         self.assertIn("Suplementação", texto)
-        self.assertIn("30,0 g/etapa × 2 etapas", texto)
+        self.assertIn("30 g/etapa × 2 etapas", texto)
         self.assertIn("Revisar e confirmar", texto)
         self.assertNotIn("**", texto)
         self.assertNotIn("DVA:", texto)
@@ -90,7 +90,7 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
             registro, peso_corrigido=62, imc_class="Eutrofia",
             metodo_energetico="DRI 2023 (EER)",
         )
-        self.assertIn("Meta energética prescrita: 1800 kcal/dia", texto)
+        self.assertIn("Meta energética prescrita: 1.800 kcal/dia", texto)
         self.assertNotIn("PTN/dia: 0", texto)
         self.assertNotIn("Meta proteica prescrita", texto)
 
