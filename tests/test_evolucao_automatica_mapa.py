@@ -54,6 +54,7 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         texto = ev.gerar_evolucao_mapa(
             self._registro(),
             data_iso="2026-12-02",
+            leito_codigo="EX-01",
             peso_corrigido=62,
             imc_class="Eutrofia",
             metodo_energetico="DRI 2023 (EER)",
