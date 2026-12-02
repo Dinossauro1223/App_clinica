@@ -13,7 +13,7 @@ import importlib.util
 import weakref
 from datetime import date, datetime, timedelta
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox, filedialog, simpledialog
 
 import customtkinter as ctk
 
@@ -613,23 +613,33 @@ class MapaUI:
         return ""
 
     def _importar_exemplo_visitas(self):
-        """Importa seis leitos fictícios em setor separado, sem tocar nos setores assistenciais."""
+        """Importa uma linha do tempo de pacientes fictícios em setor separado."""
         arquivo = os.path.join(self.base_dir, "exemplo_visitas", "importar_exemplo.py")
+        pai = getattr(self.app, "area_principal", None)
         if not os.path.isfile(arquivo):
             messagebox.showerror(
                 "Demonstração indisponível",
                 "A pasta exemplo_visitas não foi encontrada nesta instalação. Reinstale o pacote atualizado.",
-                parent=getattr(self.app, "area_principal", None),
+                parent=pai,
             )
+            return
+        dias = simpledialog.askinteger(
+            "Duração da demonstração",
+            "Quantos dias consecutivos deseja preencher?\n\n"
+            "Padrão: 5 dias. Dois pacientes recebem alta durante a linha do tempo.",
+            initialvalue=5, minvalue=2, maxvalue=60, parent=pai,
+        )
+        if dias is None:
             return
         confirma = messagebox.askyesno(
             "Importar dados de teste",
-            "Serão criados/atualizados seis leitos com nomes fictícios em um setor separado: "
-            "'DEMONSTRAÇÃO — NÃO UTILIZAR EM ATENDIMENTO'.\n\n"
-            "Nenhum setor assistencial ou registro real será substituído. "
-            "Os dados são apenas exemplos de interface e não representam condutas clínicas.\n\n"
-            "Deseja carregar a demonstração na data selecionada?",
-            parent=getattr(self.app, "area_principal", None),
+            f"Serão criados/atualizados seis leitos fictícios no setor separado "
+            "'DEMONSTRAÇÃO — NÃO UTILIZAR EM ATENDIMENTO', por {dias} dias consecutivos "
+            "a partir da data selecionada.\n\n"
+            "Dois pacientes terão alta durante o período. Os registros anteriores permanecem "
+            "no histórico; a partir da data da alta, o paciente deixa de aparecer no mapa.\n\n"
+            "Nenhum setor assistencial ou registro real será substituído. Deseja continuar?",
+            parent=pai,
         )
         if not confirma:
             return
@@ -639,24 +649,29 @@ class MapaUI:
                 raise RuntimeError("Não foi possível carregar o importador demonstrativo.")
             modulo = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(modulo)
-            setor_nome, registros = modulo.importar(self.db, self.data)
+            setor_nome, registros, resumo = modulo.importar(self.db, self.data, dias=dias)
             setor = next((x for x in mdb.listar_setores(self.db, apenas_ativos=False)
                           if x["nome"] == setor_nome), None)
             if not setor:
                 raise RuntimeError("O setor demonstrativo não foi encontrado após a importação.")
             self.id_setor = setor["id_setor"]
             self.mostrar_mapa()
+            altas = ", ".join(f"{leito}: {data}" for leito, data in resumo.get("altas", [])) or "Nenhuma"
             messagebox.showinfo(
                 "Dados de teste importados",
-                f"{len(registros)} leitos fictícios foram importados para o setor demonstrativo. "
-                "Selecione os leitos EX-01 a EX-06 para abrir os formulários preenchidos.",
-                parent=getattr(self.app, "area_principal", None),
+                f"{len(registros)} pacientes/leitos fictícios preparados.\n"
+                f"Período: {resumo['data_inicio']} a {resumo['data_fim']} "
+                f"({resumo['dias']} dias).\n"
+                f"Registros diários: {resumo['registros_diarios']}.\n"
+                f"Altas: {altas}.\n\n"
+                "Use os controles de data do Mapa Nutricional para navegar pelos dias da internação.",
+                parent=pai,
             )
         except Exception as erro:
             messagebox.showerror(
                 "Falha ao carregar demonstração",
                 f"Não foi possível importar os leitos fictícios.\n\n{type(erro).__name__}: {erro}",
-                parent=getattr(self.app, "area_principal", None),
+                parent=pai,
             )
 
     def _selecionado(self):
