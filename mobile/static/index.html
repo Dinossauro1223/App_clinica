@@ -1703,7 +1703,13 @@ const novoItem=tenta(async()=>{
   if(!S.tok){telaLogin();return}
   try{
     const j=await api('/api/eu');
-    if(j.usuario)return await abrir(j.usuario,j.hoje);
+    if(j.usuario&&!j.__offline)return await abrir(j.usuario,j.hoje);
+    if(j.usuario&&j.__offline){
+      // A cópia do usuário permite montar a tela de login, não autenticar automaticamente.
+      // Ao reabrir o APK sem rede, a senha local precisa ser validada pelo verificador.
+      telaLogin('Sem conexão. Entre com a conta e a senha já validadas neste aparelho para continuar offline.');
+      return;
+    }
     throw new Error('Resposta de sessão inválida.');
   }catch(e){
     const msg=String(e&&e.message||e);
