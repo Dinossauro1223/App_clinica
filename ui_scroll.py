@@ -1,8 +1,8 @@
-"""Ajustes de rolagem para os widgets roláveis do NutriLab.
+"""Rolagem por pixels, com deslocamentos curtos e proporcionais à roda do mouse.
 
-O CustomTkinter 5.2.2 move 20 unidades por entalhe no Windows (delta/6).
-O NutriLab usa três vezes esse deslocamento, respeitando a área sob o ponteiro
-e evitando que uma lista rolável interna mova também o painel externo.
+A rolagem usa o tamanho real da região visível do Canvas. Assim, um entalhe
+não vira dezenas de unidades de Canvas (que podem representar uma fração grande
+da tela) e listas roláveis internas continuam independentes.
 """
 from __future__ import annotations
 
@@ -10,56 +10,91 @@ import sys
 import tkinter as tk
 
 
-FATOR_ROLAGEM_MOUSE = 3
+PIXELS_POR_ENTALHE = 32
+_PIXELS_TRACKPAD_MAC = 10
 _INSTALADO = False
 
 
-def unidades_rolagem_mouse(delta=0, plataforma=None, numero=None, fator=FATOR_ROLAGEM_MOUSE):
-    """Converte um evento da roda em unidades de Canvas com o fator solicitado."""
+def pixels_rolagem_mouse(delta=0, plataforma=None, numero=None,
+                         pixels_por_entalhe=PIXELS_POR_ENTALHE):
+    """Converte roda/trackpad em pixels; positivo significa mover o conteúdo para cima."""
     plataforma = (plataforma or sys.platform).lower()
-    if numero == 4:
-        return -int(fator)
-    if numero == 5:
-        return int(fator)
-
     try:
-        delta = int(delta or 0)
-        fator = max(1, int(fator))
+        delta = float(delta or 0)
+        pixels_por_entalhe = max(1, int(pixels_por_entalhe))
     except (TypeError, ValueError, OverflowError):
         return 0
+
+    if numero == 4:
+        return -pixels_por_entalhe
+    if numero == 5:
+        return pixels_por_entalhe
     if not delta:
         return 0
 
-    if plataforma.startswith("win"):
-        unidades_base = int(delta * fator / 6)
+    if plataforma.startswith("darwin"):
+        pixels = -delta * _PIXELS_TRACKPAD_MAC
     else:
-        unidades_base = int(delta * fator)
-    if unidades_base == 0:
-        unidades_base = 1 if delta > 0 else -1
-    return -unidades_base
+        # Windows e a maioria dos dispositivos Linux enviam 120 unidades por entalhe.
+        pixels = -(delta / 120.0) * pixels_por_entalhe
+
+    resultado = int(round(pixels))
+    if resultado == 0:
+        resultado = -1 if pixels > 0 else 1
+    return resultado
 
 
-def unidades_rolagem_canvas_nativo(delta=0, numero=None, fator=FATOR_ROLAGEM_MOUSE):
-    """Amplia a rolagem do Canvas nativo do formulário do leito em três vezes."""
+def _regiao_canvas(canvas, eixo):
+    """Retorna extensão e tamanho visível da região rolável no eixo escolhido."""
+    indice_inicio, indice_fim = (0, 2) if eixo == "x" else (1, 3)
     try:
-        fator = max(1, int(fator))
-        delta = int(delta or 0)
-    except (TypeError, ValueError, OverflowError):
-        return 0
-    if numero == 4:
-        return -fator
-    if numero == 5:
-        return fator
-    if not delta:
-        return 0
-    unidades = int(-delta * fator / 120)
-    if unidades == 0:
-        unidades = -1 if delta > 0 else 1
-    return unidades
+        regiao = canvas.cget("scrollregion")
+        if isinstance(regiao, str):
+            coordenadas = tuple(float(v) for v in regiao.split())
+        else:
+            coordenadas = tuple(float(v) for v in regiao)
+        if len(coordenadas) != 4:
+            raise ValueError("scrollregion inválida")
+    except (AttributeError, TypeError, ValueError, tk.TclError):
+        try:
+            coordenadas = canvas.bbox("all")
+            if not coordenadas:
+                return 0.0, 0.0
+            coordenadas = tuple(float(v) for v in coordenadas)
+        except (AttributeError, TypeError, tk.TclError):
+            return 0.0, 0.0
+
+    extensao = coordenadas[indice_fim] - coordenadas[indice_inicio]
+    visivel = canvas.winfo_width() if eixo == "x" else canvas.winfo_height()
+    return max(0.0, extensao), max(0.0, float(visivel))
+
+
+def rolar_canvas_em_pixels(canvas, pixels, eixo="y"):
+    """Move o Canvas pela quantidade exata de pixels, sem saltos de unidades/pages."""
+    try:
+        pixels = float(pixels)
+        if not pixels or eixo not in ("x", "y"):
+            return False
+        extensao, visivel = _regiao_canvas(canvas, eixo)
+        if extensao <= visivel or extensao <= 0 or visivel <= 0:
+            return False
+
+        vista = canvas.xview() if eixo == "x" else canvas.yview()
+        if not vista:
+            return False
+        limite = max(0.0, 1.0 - visivel / extensao)
+        destino = min(limite, max(0.0, float(vista[0]) + pixels / extensao))
+        if eixo == "x":
+            canvas.xview_moveto(destino)
+        else:
+            canvas.yview_moveto(destino)
+        return True
+    except (AttributeError, TypeError, ValueError, tk.TclError):
+        return False
 
 
 def _evento_em_scrollable_aninhado(widget, scrollable_atual, canvas_atual, classe_scrollable):
-    """Evita que o bind_all de um scrollable externo capture a roda de uma lista interna."""
+    """Evita que um scrollable externo capture a roda de uma lista interna."""
     atual = widget
     while atual is not None:
         if atual is canvas_atual:
@@ -70,36 +105,30 @@ def _evento_em_scrollable_aninhado(widget, scrollable_atual, canvas_atual, class
     return False
 
 
-def _mouse_wheel_3x(scrollable, evento, classe_scrollable):
+def _mouse_wheel_suave(scrollable, evento, classe_scrollable):
     try:
         if not scrollable.check_if_master_is_canvas(evento.widget):
-            return
+            return None
+        canvas = scrollable._parent_canvas
         if _evento_em_scrollable_aninhado(
-            evento.widget, scrollable, scrollable._parent_canvas, classe_scrollable
+            evento.widget, scrollable, canvas, classe_scrollable
         ):
-            return
+            return None
 
-        unidades = unidades_rolagem_mouse(
-            getattr(evento, "delta", 0),
-            numero=getattr(evento, "num", None),
+        pixels = pixels_rolagem_mouse(
+            getattr(evento, "delta", 0), numero=getattr(evento, "num", None)
         )
-        if not unidades:
-            return
-
-        if getattr(scrollable, "_shift_pressed", False):
-            if scrollable._parent_canvas.xview() == (0.0, 1.0):
-                return
-            scrollable._parent_canvas.xview("scroll", unidades, "units")
-        else:
-            if scrollable._parent_canvas.yview() == (0.0, 1.0):
-                return
-            scrollable._parent_canvas.yview("scroll", unidades, "units")
+        if not pixels:
+            return None
+        eixo = "x" if getattr(scrollable, "_shift_pressed", False) else "y"
+        rolar_canvas_em_pixels(canvas, pixels, eixo=eixo)
+        return "break"
     except (AttributeError, TypeError, ValueError, tk.TclError):
-        return
+        return None
 
 
-def instalar_rolagem_mouse_3x():
-    """Instala uma única vez a rolagem acelerada em CTkScrollableFrame."""
+def instalar_rolagem_mouse_suave():
+    """Instala uma única vez a rolagem curta por pixels nos CTkScrollableFrame."""
     global _INSTALADO
     if _INSTALADO:
         return False
@@ -108,18 +137,17 @@ def instalar_rolagem_mouse_3x():
 
     classe = ctk.CTkScrollableFrame
     metodo_atual = getattr(classe, "_mouse_wheel_all", None)
-    if getattr(metodo_atual, "_nutrilab_3x", False):
+    if getattr(metodo_atual, "_nutrilab_suave", False):
         _INSTALADO = True
         return False
 
     def mouse_wheel_all(self, evento):
-        return _mouse_wheel_3x(self, evento, ctk.CTkScrollableFrame)
+        return _mouse_wheel_suave(self, evento, ctk.CTkScrollableFrame)
 
-    mouse_wheel_all._nutrilab_3x = True
+    mouse_wheel_all._nutrilab_suave = True
     classe._mouse_wheel_all = mouse_wheel_all
 
-    # O CustomTkinter 5.2.2 registra somente <MouseWheel>. Em Linux/X11 a roda
-    # pode chegar como Button-4/Button-5, portanto também registramos esses eventos.
+    # No Linux/X11 a roda pode chegar como Button-4/Button-5.
     if sys.platform.startswith("linux"):
         init_original = classe.__init__
         if not getattr(init_original, "_nutrilab_x11_wheel", False):
@@ -133,3 +161,7 @@ def instalar_rolagem_mouse_3x():
 
     _INSTALADO = True
     return True
+
+
+# Compatibilidade com telas/plug-ins antigos que ainda importem o nome anterior.
+instalar_rolagem_mouse_3x = instalar_rolagem_mouse_suave
