@@ -264,7 +264,8 @@ class MapaUI:
             area,
             text=("Para testar: clique em 'Importar dados de teste' (seis registros fictícios, "
                   "em setor separado). Para dados reais: use '+ Preencher leito' ou dê duplo clique "
-                  "em um leito e escolha 'Buscar cadastrado'. Excel e PDF são apenas relatórios."),
+                  "em um leito e escolha 'Buscar cadastrado'. Importação de planilhas externas "
+                  "ainda não está disponível; Excel e PDF são apenas relatórios."),
             text_color=tema.SUAVE, anchor="w", justify="left", wraplength=940)
         self.lbl_inicio.pack(fill="x", padx=28, pady=(2, 0), anchor="w")
 
