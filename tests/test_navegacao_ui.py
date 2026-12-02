@@ -211,8 +211,9 @@ leito = app.abrir_painel_lateral(
     largura=520,
 )
 app.update()
-assert str(app._painel_edicao_host) in app._layout_principal.panes()
-assert app._layout_principal.panes()[-1] == str(app._painel_edicao_host)
+paineis = tuple(app._layout_principal.panes())
+assert str(app._pagina_host) in paineis and str(app._painel_edicao_host) in paineis, paineis
+assert len(paineis) == 2, paineis
 assert app._painel_edicao_host.winfo_width() >= 320
 assert leito.winfo_ismapped()
 assert leito.winfo_children(), "o conteúdo do formulário do leito não foi montado"
@@ -452,7 +453,7 @@ app.destroy()
         self.assertIn("largura = min(largura_disponivel, imagem_original.width)", previa)
         self.assertIn("largura * imagem_original.height / max(1, imagem_original.width)", previa)
         self.assertIn("imagem_original.copy()", previa)
-        self.assertIn("imagem.thumbnail(tamanho, Image.Resampling.LANCZOS)", previa)
+        self.assertIn("miniatura.thumbnail(tamanho, Image.Resampling.LANCZOS)", previa)
         self.assertNotIn("tamanho = (min(480, largura), 112)", previa)
 
         # A classe OMS é um overlay na área esquerda; o método de abertura apenas a instancia.
