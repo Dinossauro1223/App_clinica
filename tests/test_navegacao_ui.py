@@ -222,12 +222,20 @@ assert leito.winfo_children(), "o conteúdo do formulário do leito não foi mon
 
 # A divisão acompanha o tamanho após restaurar/maximizar e o arraste é realmente opaco.
 app._modo_editor_mapa = True
-app.update_idletasks()
-app._fixar_divisao_editor_mapa()
+# Simula o evento de entrada no modo mapa: o ajuste deve ocorrer depois da
+# atualização de geometria, sem depender de chamar o posicionamento diretamente.
+app._ultimo_tamanho_janela_editor = None
+app._agendar_ajuste_editor_mapa()
 app.update()
 largura_total = app._layout_principal.winfo_width()
 posicao = app._layout_principal.sash_coord(0)[0]
-assert abs(posicao - (largura_total - int(app._layout_principal.cget("sashwidth"))) // 2) <= 5, (largura_total, posicao)
+esperado = (largura_total - int(app._layout_principal.cget("sashwidth"))) // 2
+assert abs(posicao - esperado) <= 5, (largura_total, posicao, esperado)
+# Um callback de largura fixa que já estivesse na fila não pode desfazer o 50/50.
+app._ajustar_sash_painel_edicao()
+app.update_idletasks()
+posicao = app._layout_principal.sash_coord(0)[0]
+assert abs(posicao - esperado) <= 5, (largura_total, posicao, esperado)
 app.geometry("1600x900")
 app.update()
 app.update_idletasks()
