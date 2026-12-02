@@ -204,6 +204,22 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
       write('GET:'+url,JSON.stringify(resposta));
     }catch(e){}
   }
+  function aplicarContagemLocalEstoque(body){
+    const est=String(body.estoque||''),data=String(body.data||'').trim();
+    if(!est||!data||!Array.isArray(body.linhas))return;
+    const url='/api/estoque?estoque='+encodeURIComponent(est)+'&data='+encodeURIComponent(data);
+    try{
+      const bruto=read('GET:'+url);if(!bruto)return;
+      const resposta=JSON.parse(bruto);
+      for(const item of body.linhas){
+        const linha=(resposta.linhas||[]).find(x=>String(x.id_item)===String(item.id_item));
+        const qtd=Number(item.qtd);
+        if(!linha||!Number.isFinite(qtd))continue;
+        linha.qtd=qtd;linha.data_base=data;linha.herdado=false;linha.offline_pendente=true;
+      }
+      write('GET:'+url,JSON.stringify(resposta));
+    }catch(e){}
+  }
   function aplicarRecebimentoLocal(path,body){
     const data=String(body.data||'').trim();
     if(path==='/api/estoque/reposicao'){
@@ -279,6 +295,8 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
           write('GET:'+servUrl,JSON.stringify(serv));
         }catch(e){}
       }catch(e){}
+    }else if(path==='/api/estoque'){
+      aplicarContagemLocalEstoque(body);
     }else if(path==='/api/estoque/reposicao'||(path.startsWith('/api/admin/almox/pedidos/')&&path.endsWith('/receber'))){
       aplicarRecebimentoLocal(path.split('?')[0],body);
     }
@@ -423,7 +441,7 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
   window.NLOffline={get:read,set:write,remove,clearData,ready,pendentes:()=>queue().length,
     sincronizando:()=>sincronizando,erro:()=>ultimoErro,temPendente:path=>queue().some(x=>x.path===path),
     temPendenteMapa:(setor,data)=>queue().some(x=>x.path==='/api/mapa'&&String(x.body.setor)===String(setor)&&String(x.body.data)===String(data)),
-    temPendenteEstoque:()=>queue().some(x=>x.path==='/api/estoque/reposicao'||x.path.startsWith('/api/admin/almox/pedidos/'))};
+    temPendenteEstoque:()=>queue().some(x=>x.path==='/api/estoque'||x.path==='/api/estoque/reposicao'||x.path.startsWith('/api/admin/almox/pedidos/'))};
 const lerTemaMobile=()=>{try{return (window.NLOffline&&NLOffline.get('aparencia'))||localStorage.getItem('nl:aparencia')||'sistema'}catch(e){return 'sistema'}};
 function aplicaTemaMobile(valor,salvar=true){const tema=['sistema','claro','escuro'].includes(valor)?valor:'sistema';document.documentElement.dataset.tema=tema;if(salvar){try{if(window.NLOffline&&NLOffline.set)NLOffline.set('aparencia',tema);else localStorage.setItem('nl:aparencia',tema)}catch(e){}}document.querySelectorAll('.tema-controle').forEach(sel=>{if(sel.value!==tema)sel.value=tema});}
 function lerEscalaTextoMobile(){try{return Math.max(50,Math.min(200,Math.round((Number((window.NLOffline&&NLOffline.get('escalaTexto'))||localStorage.getItem('nl:escalaTexto')||100)||100)/10)*10))}catch(e){return 100}}
