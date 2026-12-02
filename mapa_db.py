@@ -703,15 +703,16 @@ def completar_registro(reg, criterio_idoso="lipschitz", lms=None):
         avaliacao_salva = reg.get("avaliacao_json") or {}
         if isinstance(avaliacao_salva, str):
             avaliacao_salva = json.loads(avaliacao_salva or "{}")
-        resultado_avaliacao = (
-            avaliacao_salva.get("resultado") or avaliacao_salva
-            if isinstance(avaliacao_salva, dict) else {}
-        )
-        peso_corrigido = nc.parse_num(
-            resultado_avaliacao.get("ajustado", avaliacao_salva.get("peso_ajustado"))
-        )
-        if peso_corrigido is not None and peso_corrigido > 0:
-            peso_para_imc = peso_corrigido
+        if isinstance(avaliacao_salva, dict):
+            resultado_avaliacao = avaliacao_salva.get("resultado") or {}
+            peso_corrigido = (
+                nc.parse_num(resultado_avaliacao.get("ajustado"))
+                if isinstance(resultado_avaliacao, dict) else None
+            )
+            if peso_corrigido is None:
+                peso_corrigido = nc.parse_num(avaliacao_salva.get("peso_ajustado"))
+            if peso_corrigido is not None and peso_corrigido > 0:
+                peso_para_imc = peso_corrigido
     except (TypeError, ValueError, AttributeError):
         pass
     imc = nc.calcular_imc(peso_para_imc, reg.get("altura_cm"))
