@@ -157,6 +157,7 @@ from ambulatorial_ui import DialogoAssociacoesExames
 
 class AppPainelTeste(ctk.CTk):
     _descartar_paineis_edicao = main.AppClinica._descartar_paineis_edicao
+    _layout_contem_painel = staticmethod(main.AppClinica._layout_contem_painel)
     _garantir_painel_edicao_visivel = main.AppClinica._garantir_painel_edicao_visivel
     _ajustar_sash_painel_edicao = main.AppClinica._ajustar_sash_painel_edicao
     _fixar_divisao_editor_mapa = main.AppClinica._fixar_divisao_editor_mapa
