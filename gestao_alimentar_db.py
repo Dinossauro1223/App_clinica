@@ -543,11 +543,12 @@ def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", 
         raise ValueError("Informe o nome da preparação.")
     if porcoes is None or porcoes <= 0:
         raise ValueError("O número de porções precisa ser maior que zero.")
-    if not ingredientes:
+    publico = str(publico or "revisar").strip().lower()
+    if publico not in {"paciente_sem_sal", "funcionario_normal", "revisar"}:
+        raise ValueError("Classificação da ficha inválida.")
+    if not ingredientes and publico != "revisar":
         raise ValueError("Adicione pelo menos um ingrediente à ficha.")
-    publico = str(publico or "paciente_sem_sal").strip().lower()
-    if publico not in {"paciente_sem_sal", "funcionario_normal"}:
-        raise ValueError("Classificação da ficha inválida. Use paciente_sem_sal ou funcionario_normal.")
+    ingredientes = ingredientes or []
     preparados = []
     for ordem, item in enumerate(ingredientes, 1):
         nome_item = str(item.get("nome") or "").strip()
