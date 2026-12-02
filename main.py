@@ -1014,7 +1014,7 @@ class AppClinica(ctk.CTk):
             panes = tuple(layout.panes())
             minimo = 1 if modo_mapa else 320
             expansao = "always" if modo_mapa else "never"
-            if str(painel) not in panes:
+            if not self._layout_contem_painel(layout, painel):
                 layout.add(painel, minsize=minimo, stretch=expansao)
             else:
                 layout.paneconfigure(painel, minsize=minimo, stretch=expansao)
@@ -1026,7 +1026,7 @@ class AppClinica(ctk.CTk):
                 self._fixar_divisao_editor_mapa()
                 self._agendar_ajuste_editor_mapa()
             else:
-                if str(self._pagina_host) in layout.panes():
+                if self._layout_contem_painel(layout, self._pagina_host):
                     layout.paneconfigure(self._pagina_host, minsize=320, stretch="always")
                 try:
                     painel.configure(width=int(self._largura_painel_edicao))
@@ -1050,7 +1050,7 @@ class AppClinica(ctk.CTk):
         """Dimensiona painéis comuns sem esmagar a página principal."""
         try:
             layout = self._layout_principal
-            if str(self._painel_edicao_host) not in layout.panes():
+            if not self._layout_contem_painel(layout, self._painel_edicao_host):
                 return
             total = int(layout.winfo_width())
             if total <= 1:
