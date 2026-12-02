@@ -3117,7 +3117,7 @@ class FormRegistro(_Janela):
         tabela = self.ui.tabela_oms
         medidas = {
             "imc_idade": imc,
-            "peso_idade": nc.parse_num(self.e_peso.get()),
+            "peso_idade": getattr(self, "_peso_ajustado_calculo", None),
             "estatura_idade": nc.parse_num(self.e_altura.get()),
         }
         resultados = {
@@ -3174,7 +3174,8 @@ class FormRegistro(_Janela):
         if sexo is None:
             messagebox.showinfo("Curvas OMS", "Informe o sexo para selecionar a referência correta.", parent=self)
             return
-        imc = nc.calcular_imc(nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get()))
+        peso_calculo = getattr(self, "_peso_ajustado_calculo", None)
+        imc = nc.calcular_imc(peso_calculo, nc.parse_num(self.e_altura.get()))
         app = getattr(self.ui, "app", None)
         area_esquerda = getattr(app, "_pagina_host", None)
         if area_esquerda is None:
@@ -3186,7 +3187,7 @@ class FormRegistro(_Janela):
         # do leito permanece aberto à direita, permitindo comparação simultânea.
         DialogCurvasOMS(
             area_esquerda, self.ui.tabela_oms, sexo, meses_decimais,
-            nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get()), imc)
+            peso_calculo, nc.parse_num(self.e_altura.get()), imc)
 
     def _atualizar_meta_energetica(self):
         fator_txt = self.cb_meta_kcal_kg.get() if hasattr(self, "cb_meta_kcal_kg") else "—"
@@ -3262,11 +3263,11 @@ class FormRegistro(_Janela):
 
     def _preencher_nrs_automaticamente(self):
         """Sugere IMC e perda ponderal quando há dados confiáveis; mantém edição manual."""
-        imc = nc.calcular_imc(nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get()))
+        peso_atual = getattr(self, "_peso_ajustado_calculo", None)
+        imc = nc.calcular_imc(peso_atual, nc.parse_num(self.e_altura.get()))
         sugestoes = {}
         if imc is not None:
             sugestoes["imc"] = imc < 20.5
-        peso_atual = nc.parse_num(self.e_peso.get())
         if peso_atual is not None and peso_atual > 0:
             try:
                 nome = self.e_nome.get().strip()
@@ -3633,7 +3634,7 @@ class FormRegistro(_Janela):
         itens = [{**por_id.get(item.get("id_suplemento"), {}), **item} for item in self._suplementos]
         meta_kcal_suplementar, meta_ptn_suplementar = self._metas_para_suplementacao()
         resultado = sc.calcular_oferta(
-            itens, peso_kg=nc.parse_num(self.e_peso.get()),
+            itens, peso_kg=getattr(self, "_peso_ajustado_calculo", None),
             meta_kcal=meta_kcal_suplementar,
             meta_proteina_g=meta_ptn_suplementar,
             meta_fibras_g=nc.parse_num(self.e_meta_fibras.get()))
