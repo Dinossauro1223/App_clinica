@@ -445,6 +445,10 @@ app.destroy()
         self.assertIn("DialogCurvasOMS(", viewer)
         self.assertNotIn("class DialogCurvasOMS(ctk.CTkToplevel)", viewer)
         self.assertIn("imagem.thumbnail(tamanho, Image.Resampling.LANCZOS)", viewer)
+        self.assertIn("largura_disponivel = int(quadro.winfo_width()) - 32", viewer)
+        self.assertIn("largura = min(largura_disponivel, imagem_original.width)", viewer)
+        self.assertIn("largura * imagem_original.height / max(1, imagem_original.width)", viewer)
+        self.assertNotIn("tamanho = (min(480, largura), 112)", viewer)
 
 
 if __name__ == "__main__":
