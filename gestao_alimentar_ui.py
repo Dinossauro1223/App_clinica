@@ -1194,7 +1194,7 @@ class FichaDialog:
         self.porcoes = ctk.CTkEntry(cab, width=75)
         self.porcoes.grid(row=0, column=5, sticky="w", padx=3, pady=4)
         ctk.CTkLabel(cab, text="Público").grid(row=1, column=0, sticky="w", padx=3, pady=4)
-        self.publico = ctk.CTkComboBox(cab, width=300, values=["Paciente — sem sal", "Funcionário/acompanhante — normal", "— Classificação pendente —"])
+        self.publico = ctk.CTkComboBox(cab, width=300, values=["Paciente — sem sal", "Funcionário/acompanhante — normal", "Revisar — dados pendentes"])
         self.publico.grid(row=1, column=1, columnspan=3, sticky="w", padx=3, pady=4)
         ctk.CTkLabel(area, text="Descrição da preparação (opcional)", font=ctk.CTkFont(size=11)).pack(anchor="w", padx=17, pady=(5, 0))
         self.descricao = ctk.CTkTextbox(area, height=42)
@@ -1226,7 +1226,7 @@ class FichaDialog:
             self.porcoes.insert(0, str(self.ficha["porcoes"]))
             self.publico.set("Funcionário/acompanhante — normal" if self.ficha.get("publico") == "funcionario_normal" else
                              "Paciente — sem sal" if self.ficha.get("publico") == "paciente_sem_sal" else
-                             "— Classificação pendente —")
+                             "Revisar — dados pendentes")
             self.descricao.insert("1.0", self.ficha.get("descricao") or "")
             self.modo_preparo.insert("1.0", self.ficha.get("modo_preparo") or "")
             self.etapas_preparo.insert("1.0", "\n".join(e.get("instrucao", "") for e in self.ficha.get("etapas_preparo", [])))
@@ -1458,8 +1458,16 @@ class FichaDialog:
 
     def salvar(self):
         publico_ui = self.publico.get()
-        if not publico_ui.startswith("Paciente") and not publico_ui.startswith("Funcionário"):
-            messagebox.showwarning("Ficha técnica", "Classifique a ficha como paciente (sem sal) ou funcionário/acompanhante (normal).", parent=self.janela)
+        publico = (
+            "paciente_sem_sal" if publico_ui.startswith("Paciente") else
+            "funcionario_normal" if publico_ui.startswith("Funcionário") else
+            "revisar" if publico_ui.startswith("Revisar") else None
+        )
+        if publico is None:
+            messagebox.showwarning(
+                "Ficha técnica", "Selecione o público ou marque a ficha como pendente de revisão.",
+                parent=self.janela
+            )
             return
         ingredientes = []
         for linha in self.rows:
@@ -1485,7 +1493,7 @@ class FichaDialog:
                 self.tela.db, self.nome.get(), self.categoria.get(), self.porcoes.get(), ingredientes,
                 descricao=self.descricao.get("1.0", "end").strip(),
                 id_ficha=self.ficha["id_ficha"] if self.ficha else None,
-                publico=("funcionario_normal" if publico_ui.startswith("Funcionário") else "paciente_sem_sal"))
+                publico=publico)
             etapas = [linha.strip() for linha in self.etapas_preparo.get("1.0", "end").splitlines()
                       if linha.strip()]
             imagens = dict(self._imagens_pendentes)
