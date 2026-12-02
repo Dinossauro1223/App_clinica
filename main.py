@@ -1,5 +1,67 @@
 # Copyright (c) 2026 Thiago da Silva Santos e Neis Bila de Alencar. Todos os direitos reservados.
 import sys
+import os
+import threading
+import traceback
+from datetime import datetime
+
+# Log de diagnóstico do programa.
+# Fica fora de _internal/_MEIPASS para sobreviver a atualizações do executável.
+def _diretorio_logs():
+    if getattr(sys, "frozen", False):
+        base = os.path.dirname(os.path.abspath(sys.executable))
+    else:
+        base = os.path.dirname(os.path.abspath(__file__))
+    pasta = os.path.join(base, "logs")
+    try:
+        os.makedirs(pasta, exist_ok=True)
+    except OSError:
+        import tempfile
+        pasta = os.path.join(tempfile.gettempdir(), "NutriLab", "logs")
+        os.makedirs(pasta, exist_ok=True)
+    return pasta
+
+
+_PASTA_LOGS = _diretorio_logs()
+_LOG_ERROS = os.path.join(_PASTA_LOGS, "erros_programa.log")
+_LOG_FAULT = os.path.join(_PASTA_LOGS, "crash_nativo.log")
+
+
+def _registrar_erro_global(tipo, valor, tb, origem="excecao_nao_tratada"):
+    try:
+        with open(_LOG_ERROS, "a", encoding="utf-8") as arquivo:
+            arquivo.write("\n" + "=" * 90 + "\n")
+            arquivo.write(f"[{datetime.now().isoformat(timespec='seconds')}] {origem}\n")
+            arquivo.write(f"Tipo: {getattr(tipo, '__name__', tipo)}\n")
+            arquivo.write(f"Erro: {valor!r}\n")
+            traceback.print_exception(tipo, valor, tb, file=arquivo)
+            arquivo.flush()
+    except Exception:
+        pass
+
+
+def _excecao_global(tipo, valor, tb):
+    _registrar_erro_global(tipo, valor, tb, "excecao_nao_tratada")
+
+
+def _excecao_thread(args):
+    _registrar_erro_global(
+        args.exc_type, args.exc_value, args.exc_traceback,
+        f"excecao_nao_tratada_na_thread:{args.thread.name}",
+    )
+
+
+sys.excepthook = _excecao_global
+threading.excepthook = _excecao_thread
+
+# Captura também falhas nativas/segmentation faults quando possível.
+_falha_nativa_handle = None
+try:
+    import faulthandler
+    _falha_nativa_handle = open(_LOG_FAULT, "a", encoding="utf-8")
+    faulthandler.enable(file=_falha_nativa_handle, all_threads=True)
+except Exception:
+    _falha_nativa_handle = None
 
 # O executável pode iniciar somente o servidor mobile em processo separado.
 # Este desvio precisa ocorrer antes de importar/instanciar qualquer interface Tk.
@@ -20,7 +82,6 @@ from tkinter import ttk, filedialog, messagebox
 import sqlite3
 import os
 import math
-import threading
 import queue
 import socket
 import json
@@ -31,8 +92,6 @@ import re
 import mobile_server_health
 import urllib.request
 import traceback
-from datetime import datetime
-import faulthandler
 from fpdf import FPDF
 from PIL import Image
 import mapa_db
@@ -154,6 +213,13 @@ def _criar_tabview_compat(master, fonte_abas=None, **kwargs):
 
 
 class AppClinica(ctk.CTk):
+    def report_callback_exception(self, exc, val, tb):
+        _registrar_erro_global(exc, val, tb, "callback_tkinter")
+        try:
+            super().report_callback_exception(exc, val, tb)
+        except Exception:
+            pass
+
     def __init__(self):
         super().__init__()
         tema.aplicar_tema_ttk(self)
