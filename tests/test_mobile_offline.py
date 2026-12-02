@@ -162,6 +162,9 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("temPendenteEstoque:()=>queue().some", html)
         self.assertIn("if(!mapaPendente)tarefas.push", html)
         self.assertIn("!estoquePendente", html)
+        self.assertIn("if(servidorReconectou)", html)
+        self.assertIn("await NLOffline.ready()", html)
+        self.assertIn("refresh:async()=>{await ir('mapa');if(S.u)await prepararCacheOffline", html)
         self.assertIn("for(let i=0;i<tarefas.length;i+=4)", html)
 
     def test_menu_do_dia_nao_depende_do_cache_de_producao_para_abrir_offline(self):
