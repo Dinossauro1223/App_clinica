@@ -3190,23 +3190,33 @@ class FormRegistro(_Janela):
 
     def _atualizar_meta_energetica(self):
         fator_txt = self.cb_meta_kcal_kg.get() if hasattr(self, "cb_meta_kcal_kg") else "—"
-        peso = nc.parse_num(self.e_peso.get())
+        peso = getattr(self, "_peso_ajustado_calculo", None)
         if fator_txt in ("25", "30", "35") and peso is not None and peso > 0:
-            total = peso * float(fator_txt)
-            _set_entry(self.e_meta_kcal, str(round(total)))
-        # Sem uma faixa selecionada, preserva eventual meta informada manualmente
-        # ou anteriormente salva; não inventa um alvo energético.
+            _set_entry(self.e_meta_kcal, str(round(peso * float(fator_txt))))
+        # Sem uma faixa selecionada, preserva a meta manual/salva.
+
+    def _atualizar_meta_proteica(self):
+        fator_txt = self.cb_meta_ptn_kg.get() if hasattr(self, "cb_meta_ptn_kg") else "—"
+        peso = getattr(self, "_peso_ajustado_calculo", None)
+        fator = nc.parse_num(fator_txt)
+        if fator is not None and peso is not None and peso > 0:
+            _set_entry(self.e_meta_ptn, nc.fmt_num(peso * fator, 1))
 
     def _recalcular(self):
-        self._atualizar_meta_energetica()
-        self._recalcular_oferta()
-        peso, alt = nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get())
+        peso_informado = nc.parse_num(self.e_peso.get())
         medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
-        if peso is not None and not self.seg_peso.get():
-            # Define a origem automaticamente apenas no primeiro preenchimento.
-            # Uma escolha explícita do profissional (Real/Estimado) deve prevalecer
-            # mesmo quando AJ, PP ou PB estão preenchidos.
+        if peso_informado is not None and not self.seg_peso.get():
             self.seg_peso.set("Estimado" if medidas_auxiliares else "Real")
+
+        # A correção é calculada primeiro; todos os indicadores subsequentes usam
+        # a mesma massa corporal considerada (peso informado - fluidos, ajustado
+        # para amputações), sem sobrescrever o valor original no campo Peso.
+        self._recalcular_avaliacao()
+        peso = self._peso_ajustado_calculo
+        alt = nc.parse_num(self.e_altura.get())
+        self._atualizar_meta_energetica()
+        self._atualizar_meta_proteica()
+        self._recalcular_oferta()
         idade = nc.parse_num(self.e_idade.get())
         imc = nc.calcular_imc(peso, alt)
         self.lbl_imc.configure(text=nc.fmt_num(imc, 1) if imc is not None else "-")
@@ -3229,7 +3239,6 @@ class FormRegistro(_Janela):
                 txt = nc.texto_classificacao(cl)
                 self.lbl_class.configure(text=f"({txt})" if txt else "")
         self._recalcular_nrs()
-        self._recalcular_avaliacao()
 
     def _recalcular_nrs(self):
         self._preencher_nrs_automaticamente()
@@ -3323,6 +3332,7 @@ class FormRegistro(_Janela):
         )
 
     def _recalcular_avaliacao(self):
+        """Calcula o peso seco/íntegro e o compartilha com IMC, metas e oferta."""
         dados = {
             "sexo": self.seg_sexo.get(), "cor": self.seg_cor.get(),
             "idade": self.e_idade.get(), "peso": self.e_peso.get(),
@@ -3330,19 +3340,50 @@ class FormRegistro(_Janela):
             "edema": self.cb_av_edema.get(), "ascite": self.cb_av_ascite.get(),
             "amputacoes": {nivel: int(cb.get() or 0) for nivel, cb in self.av_amputacoes.items()},
         }
+        self._peso_ajustado_calculo = None
         try:
             resultado = avaliacao.calcular(dados, self.ui.lms, self.ui.criterio_idoso)
             classe = resultado.get("classe") or ""
             rotulo = classe if classe else "Dados insuficientes para classificar"
+            self._peso_ajustado_calculo = resultado.get("ajustado")
+            fatores_metas = {
+                "kcal": self.cb_meta_kcal_kg.get(),
+                "proteina_g_kg": self.cb_meta_ptn_kg.get(),
+            }
             self._resultado_avaliacao = {
                 "dados": dados, "classe": classe, "imc": resultado.get("imc"),
                 "peso_ajustado": resultado.get("ajustado"), "avisos": resultado.get("avisos", []),
-                "resultado": resultado,
+                "fatores_metas": fatores_metas, "resultado": resultado,
             }
+
+            peso_base = resultado.get("peso")
+            peso_corrigido = resultado.get("ajustado")
+            if peso_corrigido is None:
+                texto_peso = "Peso para IMC e metas: não calculado; confira as medidas e os ajustes informados."
+            else:
+                tipo = "estimado" if (
+                    self.seg_peso.get() == "Estimado" or resultado.get("tipo_peso") == "Estimado"
+                ) else "aferido/informado"
+                detalhes = []
+                fluidos = resultado.get("fluidos") or 0
+                amputacao = resultado.get("amput_pct") or 0
+                if fluidos:
+                    detalhes.append(f"desconto de {nc.fmt_num(fluidos, 1)} kg por edema/ascite")
+                if amputacao:
+                    detalhes.append(f"correção de {nc.fmt_num(amputacao, 1)}% por amputação")
+                complemento = " · " + "; ".join(detalhes) if detalhes else ""
+                texto_peso = (
+                    f"Peso considerado no IMC e nas metas: {nc.fmt_num(peso_corrigido, 1)} kg "
+                    f"({tipo}{complemento})."
+                )
         except (ValueError, TypeError) as exc:
             rotulo = f"Não foi possível classificar: {exc}"
+            texto_peso = "Peso para IMC e metas: não calculado; revise os dados antropométricos."
+            self._peso_ajustado_calculo = None
             self._resultado_avaliacao = {"dados": dados, "classe": "", "erro": str(exc)}
-        self.lbl_avaliacao_classificacao.configure(text=f"Classificação da avaliação: {rotulo}")
+
+        self.lbl_avaliacao_classificacao.configure(text=f"Classificação antropométrica: {rotulo}")
+        self.lbl_peso_corrigido.configure(text=texto_peso)
 
     def _estimar_altura(self):
         try:
