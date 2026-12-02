@@ -954,8 +954,8 @@ class AppClinica(ctk.CTk):
         except (tk.TclError, ValueError, AttributeError, TypeError):
             return
 
-    def _agendar_ajuste_editor_mapa(self, _evento=None):
-        """Recalcula 50/50 somente quando a janela principal realmente muda de tamanho."""
+    def _agendar_ajuste_editor_mapa(self, _evento=None, *, forcar=False):
+        """Recalcula 50/50 após mudanças da janela ou montagem do painel."""
         if not getattr(self, "_modo_editor_mapa", False):
             return
         try:
@@ -964,7 +964,7 @@ class AppClinica(ctk.CTk):
             return
         if tamanho[0] <= 1 or tamanho[1] <= 1:
             return
-        if tamanho == getattr(self, "_ultimo_tamanho_janela_editor", None):
+        if not forcar and tamanho == getattr(self, "_ultimo_tamanho_janela_editor", None):
             return
         self._ultimo_tamanho_janela_editor = tamanho
         if getattr(self, "_ajuste_editor_mapa_pendente", False):
@@ -1024,7 +1024,9 @@ class AppClinica(ctk.CTk):
                 layout.paneconfigure(painel, minsize=1, stretch="always")
                 self.update_idletasks()
                 self._fixar_divisao_editor_mapa()
-                self._agendar_ajuste_editor_mapa()
+                # O painel pode ter acabado de ser montado sem mudança no tamanho
+                # externo da janela; ainda assim, o sash precisa ser corrigido após o layout.
+                self._agendar_ajuste_editor_mapa(forcar=True)
             else:
                 if self._layout_contem_painel(layout, self._pagina_host):
                     layout.paneconfigure(self._pagina_host, minsize=320, stretch="always")
