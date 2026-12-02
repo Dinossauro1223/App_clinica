@@ -438,8 +438,12 @@ app.destroy()
         self.assertIn("vertical = requerida > max(1, largura - 8)", fonte)
         self.assertIn("self.after_idle(self._executar_ajustes_linhas_responsivas)", fonte)
         viewer = fonte[fonte.index("    def _mostrar_escala(self, tipo):"):fonte.index("    def _fi_mudou(self, valor):")]
-        self.assertIn("abrir_painel_modal", viewer)
-        self.assertIn('janela.bind("<Configure>", ajustar_imagem, add="+")', viewer)
+        self.assertIn("DialogCurvasOMS(ctk.CTkFrame)", viewer)
+        self.assertIn('self.place(relx=0, rely=0, relwidth=1, relheight=1)', viewer)
+        self.assertIn('self._canvas = canvas', viewer)
+        self.assertIn('area_esquerda = getattr(app, "_pagina_host", None)', viewer)
+        self.assertIn("DialogCurvasOMS(", viewer)
+        self.assertNotIn("class DialogCurvasOMS(ctk.CTkToplevel)", viewer)
         self.assertIn("imagem.thumbnail(tamanho, Image.Resampling.LANCZOS)", viewer)
 
 
