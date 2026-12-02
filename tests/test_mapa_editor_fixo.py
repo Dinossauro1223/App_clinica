@@ -40,6 +40,62 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertEqual(registro["evolucao"]["versao"], 2)
         self.assertEqual(registro["evolucao"]["conduta"], "Conduta final do dia")
 
+    def test_edema_ascite_e_amputacoes_ficam_junto_da_antropometria(self):
+        fonte = Path(__file__).resolve().parents[1].joinpath("mapa_ui.py").read_text(encoding="utf-8")
+        antropometria = fonte.split('q = self._secao("Antropometria")', 1)[1].split('q = self._secao("Dieta")', 1)[0]
+        self.assertIn('text="Edema:"', antropometria)
+        self.assertIn('text="Ascite:"', antropometria)
+        self.assertIn('text="Membros amputados:"', antropometria)
+        self.assertIn('values=["0", "1", "2"]', antropometria)
+        self.assertNotIn('self._secao("Avaliação nutricional")', fonte)
+        self.assertIn("self._peso_ajustado_calculo", antropometria)
+        self.assertIn("self.cb_meta_ptn_kg", fonte)
+
+    def test_peso_corrigido_alimenta_imc_e_fatores_de_meta(self):
+        from types import SimpleNamespace
+        from mapa_ui import FormRegistro
+        import nutri_calculos as nc
+
+        class Valor:
+            def __init__(self, valor):
+                self.valor = valor
+            def get(self):
+                return self.valor
+
+        class Entrada(Valor):
+            def delete(self, *_args):
+                self.valor = ""
+            def insert(self, _indice, valor):
+                self.valor = str(valor)
+
+        class Rotulo:
+            def configure(self, **kwargs):
+                self.config = kwargs
+
+        formulario = SimpleNamespace(
+            seg_sexo=Valor("Homem"), seg_cor=Valor("Branco"), e_idade=Valor("50"),
+            e_peso=Valor("70"), e_altura=Valor("175"), e_aj=Valor(""), e_pb=Valor("25"),
+            cb_av_edema=Valor("++ joelho (3,5 kg)"), cb_av_ascite=Valor("Moderada (6 kg)"),
+            av_amputacoes={
+                "Mão": Valor("0"), "Antebraço + mão": Valor("1"), "Braço inteiro": Valor("0"),
+                "Pé": Valor("0"), "Perna abaixo do joelho": Valor("1"), "Perna inteira": Valor("0"),
+            },
+            cb_meta_kcal_kg=Valor("30"), cb_meta_ptn_kg=Valor("1,4"),
+            e_meta_kcal=Entrada(""), e_meta_ptn=Entrada(""),
+            lbl_avaliacao_classificacao=Rotulo(), lbl_peso_corrigido=Rotulo(),
+            ui=SimpleNamespace(lms=None, criterio_idoso="lipschitz"),
+        )
+
+        FormRegistro._recalcular_avaliacao(formulario)
+        esperado = (70 - 3.5 - 6) / (1 - 0.082)
+        self.assertAlmostEqual(formulario._peso_ajustado_calculo, esperado, places=5)
+        self.assertIn("Peso considerado no IMC e nas metas", formulario.lbl_peso_corrigido.config["text"])
+
+        FormRegistro._atualizar_meta_energetica(formulario)
+        FormRegistro._atualizar_meta_proteica(formulario)
+        self.assertEqual(nc.parse_num(formulario.e_meta_kcal.get()), round(esperado * 30))
+        self.assertAlmostEqual(nc.parse_num(formulario.e_meta_ptn.get()), esperado * 1.4, places=1)
+
     def test_editor_de_leito_usa_modo_fixo_e_nao_recalcula_linhas(self):
         fonte_main = Path(__file__).resolve().parents[1].joinpath("main.py").read_text(encoding="utf-8")
         fonte_mapa = Path(__file__).resolve().parents[1].joinpath("mapa_ui.py").read_text(encoding="utf-8")
