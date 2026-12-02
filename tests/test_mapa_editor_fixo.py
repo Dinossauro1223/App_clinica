@@ -117,6 +117,23 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertEqual(registro["imc"], round(imc_esperado, 1))
         self.assertEqual(registro["peso_kg"], 70, "o peso original deve ser preservado para auditoria")
 
+    def test_imc_fica_pendente_com_amputacao_invalida_sem_usar_peso_bruto(self):
+        import avaliacao_nutri as av
+        dados = {
+            "sexo": "Homem", "cor": "Branca", "idade": 50, "peso": 70,
+            "altura": 175,
+            "amputacoes": {"Mão": 1, "Antebraço + mão": 1, "Braço inteiro": 1},
+        }
+        resultado = av.calcular(dados)
+        registro = {
+            "peso_kg": 70, "altura_cm": 175, "idade_anos": 50, "sexo": "H",
+            "avaliacao_json": json.dumps({"dados": dados, "resultado": resultado}),
+        }
+        mdb.completar_registro(registro)
+        self.assertFalse(resultado["amputacao_valida"])
+        self.assertIsNone(registro["imc"])
+        self.assertEqual(registro["peso_kg"], 70)
+
     def test_editor_de_leito_usa_modo_fixo_e_nao_recalcula_linhas(self):
         fonte_main = Path(__file__).resolve().parents[1].joinpath("main.py").read_text(encoding="utf-8")
         fonte_mapa = Path(__file__).resolve().parents[1].joinpath("mapa_ui.py").read_text(encoding="utf-8")
