@@ -3452,15 +3452,28 @@ class FormRegistro(_Janela):
         atualizar_campos = getattr(self, "_atualizar_campos_dri_reprodutivos", None)
         if callable(atualizar_campos):
             atualizar_campos()
-        metodo = self.cb_meta_kcal_metodo.get() if hasattr(self, "cb_meta_kcal_metodo") else "Manual"
-        codigo = self._metodo_energetico_codigo(metodo)
+        if hasattr(self, "cb_meta_kcal_metodo"):
+            metodo = self.cb_meta_kcal_metodo.get()
+        elif hasattr(self, "cb_meta_kcal_kg"):
+            # Compatibilidade com integrações/testes construídos antes do seletor
+            # de método: a presença do fator kcal/kg representa a fórmula de bolso.
+            metodo = "Fórmula de bolso"
+        else:
+            metodo = "Manual"
+        tradutor = getattr(self, "_metodo_energetico_codigo", None)
+        codigo = (
+            tradutor(metodo) if callable(tradutor) else
+            {"Manual": "manual", "Fórmula de bolso": "bolso", "DRI 2023 (EER)": "dri2023"}.get(metodo, "manual")
+        )
         self._meta_kcal_metodo_codigo = codigo
         self._descricao_metodo_energetico = ""
+        rotulo_dri = getattr(self, "lbl_dri_resultado", None)
         if metodo == "Manual":
-            self.lbl_dri_resultado.configure(
-                text="Meta energética manual: o valor digitado pelo nutricionista será preservado.",
-                text_color=tema.SUAVE,
-            )
+            if rotulo_dri is not None:
+                rotulo_dri.configure(
+                    text="Meta energética manual: o valor digitado pelo nutricionista será preservado.",
+                    text_color=tema.SUAVE,
+                )
             return nc.parse_num(self.e_meta_kcal.get())
 
         peso = getattr(self, "_peso_ajustado_calculo", None)
@@ -3474,20 +3487,22 @@ class FormRegistro(_Janela):
             fator = nc.parse_num(self.cb_meta_kcal_kg.get())
             if fator is None:
                 _set_entry(self.e_meta_kcal, "")
-                self.lbl_dri_resultado.configure(
-                    text="Selecione 25, 30 ou 35 kcal/kg/dia.", text_color=tema.LARANJA_TEXTO
-                )
+                if rotulo_dri is not None:
+                    rotulo_dri.configure(
+                        text="Selecione 25, 30 ou 35 kcal/kg/dia.", text_color=tema.LARANJA_TEXTO
+                    )
                 return None
             total = amb.calcular_formula_bolso(peso, fator)
             _set_entry(self.e_meta_kcal, str(round(total)))
             self._descricao_metodo_energetico = (
                 f"Fórmula de bolso: {fator:g} kcal/kg/dia × {peso:.1f} kg de peso considerado."
             )
-            self.lbl_dri_resultado.configure(
-                text=f"Meta pela fórmula de bolso: {total:.0f} kcal/dia ({fator:g} kcal/kg/dia; "
-                     f"peso considerado {peso:.1f} kg).",
-                text_color=tema.TEXTO,
-            )
+            if rotulo_dri is not None:
+                rotulo_dri.configure(
+                    text=f"Meta pela fórmula de bolso: {total:.0f} kcal/dia ({fator:g} kcal/kg/dia; "
+                         f"peso considerado {peso:.1f} kg).",
+                    text_color=tema.TEXTO,
+                )
             return total
 
         try:
@@ -3544,18 +3559,20 @@ class FormRegistro(_Janela):
             else:
                 componentes.append("condição reprodutiva: não se aplica")
             self._descricao_metodo_energetico = "; ".join(componentes) + "."
-            self.lbl_dri_resultado.configure(
-                text=self._descricao_metodo_energetico,
-                text_color=tema.TEXTO,
-            )
+            if rotulo_dri is not None:
+                rotulo_dri.configure(
+                    text=self._descricao_metodo_energetico,
+                    text_color=tema.TEXTO,
+                )
             return total
         except (ValueError, TypeError) as exc:
             _set_entry(self.e_meta_kcal, "")
             self._descricao_metodo_energetico = ""
-            self.lbl_dri_resultado.configure(
-                text=f"DRI 2023 pendente: {exc}",
-                text_color=tema.LARANJA_TEXTO,
-            )
+            if rotulo_dri is not None:
+                rotulo_dri.configure(
+                    text=f"DRI 2023 pendente: {exc}",
+                    text_color=tema.LARANJA_TEXTO,
+                )
             return None
 
 
