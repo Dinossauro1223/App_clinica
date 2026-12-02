@@ -279,7 +279,7 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
           write('GET:'+servUrl,JSON.stringify(serv));
         }catch(e){}
       }catch(e){}
-    }else if(path==='/api/estoque/reposicao'||/^\\/api\\/admin\\/almox\\/pedidos\\/\\d+\\/receber$/.test(path.split('?')[0])){
+    }else if(path==='/api/estoque/reposicao'||(path.startsWith('/api/admin/almox/pedidos/')&&path.endsWith('/receber'))){
       aplicarRecebimentoLocal(path.split('?')[0],body);
     }
   }
