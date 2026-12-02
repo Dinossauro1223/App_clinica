@@ -3291,8 +3291,16 @@ class FormRegistro(_Janela):
 
     def _preencher_nrs_automaticamente(self):
         """Sugere IMC e perda ponderal quando há dados confiáveis; mantém edição manual."""
-        peso_atual = getattr(self, "_peso_ajustado_calculo", None)
-        imc = nc.calcular_imc(peso_atual, nc.parse_num(self.e_altura.get()))
+        # O IMC considera o peso corrigido por fluidos/amputação. Já a perda
+        # ponderal compara pesos brutos sucessivos, mantendo a mesma base histórica
+        # armazenada no mapa.
+        peso_corrigido = getattr(self, "_peso_ajustado_calculo", None)
+        imc = nc.calcular_imc(peso_corrigido, nc.parse_num(self.e_altura.get()))
+        peso_atual = nc.parse_num(self.e_peso.get())
+        if peso_atual is None:
+            peso_atual = nc.parse_num(
+                (getattr(self, "_resultado_avaliacao", {}).get("resultado") or {}).get("peso")
+            )
         sugestoes = {}
         if imc is not None:
             sugestoes["imc"] = imc < 20.5
