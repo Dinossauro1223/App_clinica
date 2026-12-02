@@ -2665,7 +2665,7 @@ class FormRegistro(_Janela):
 
         self.lbl_dri_resultado = ctk.CTkLabel(
             q, text="Selecione o método energético. DRI 2023 exige PAL e condição reprodutiva quando aplicável.",
-            text_color=tema.SUAVE, wraplength=760, justify="left", font=ctk.CTkFont(size=11)
+            text_color=tema.SUAVE, wraplength=520, justify="left", font=ctk.CTkFont(size=11)
         )
         self.lbl_dri_resultado.pack(anchor="w", padx=12, pady=(0, 4))
 
@@ -2686,7 +2686,7 @@ class FormRegistro(_Janela):
                   "peso corrigido, altura e PAL. Para mulheres, selecione explicitamente gestante, lactante ou não se aplica. "
                   "Gestação/lactação exigem os campos complementares. Em doença aguda, edema e instabilidade clínica, "
                   "a estimativa deve ser julgada pelo nutricionista e não substitui a avaliação individual."),
-            text_color=tema.SUAVE, wraplength=760, justify="left"
+            text_color=tema.SUAVE, wraplength=520, justify="left"
         ).pack(anchor="w", padx=12, pady=(0, 5))
 
         q = self._secao("Suplementação oral / dieta enteral")
@@ -2837,7 +2837,7 @@ class FormRegistro(_Janela):
         q = self._secao("Evolução nutricional automática — revisar e copiar")
         self.lbl_evolucao_status = ctk.CTkLabel(
             q, text="O resumo será atualizado conforme os campos do leito.",
-            text_color=tema.SUAVE, wraplength=740, justify="left",
+            text_color=tema.SUAVE, wraplength=520, justify="left",
             font=ctk.CTkFont(size=11)
         )
         self.lbl_evolucao_status.pack(anchor="w", padx=12, pady=(2, 4))
@@ -2859,7 +2859,7 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(
             q, text="O texto é uma síntese dos dados registrados, não uma assinatura ou validação clínica. "
                    "Revise antes de inserir no sistema utilizado pelo hospital.",
-            text_color=tema.SUAVE, wraplength=740, justify="left",
+            text_color=tema.SUAVE, wraplength=520, justify="left",
             font=ctk.CTkFont(size=10)
         ).pack(anchor="w", padx=12, pady=(0, 6))
 
