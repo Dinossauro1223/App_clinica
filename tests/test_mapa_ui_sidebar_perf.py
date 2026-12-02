@@ -76,6 +76,24 @@ class TestSidebarScrollRegistration(unittest.TestCase):
         self.assertIsNone(self.mod._despachar_rolagem_formularios(event_outside))
         self.assertEqual(form.roladas, [event_inside])
 
+    def test_nested_scrollable_keeps_priority_over_outer_form(self):
+        from unittest.mock import patch
+
+        root = _FakeRoot()
+        form = _FakeForm(root)
+        self.forms.append(form)
+        self.mod._registrar_rolagem_formulario(form)
+
+        class _FakeScrollable(_FakeWidget):
+            pass
+
+        with patch.object(self.mod.ctk, "CTkScrollableFrame", _FakeScrollable):
+            nested = _FakeScrollable(master=form.corpo)
+            inside = _FakeWidget(master=nested)
+            event = type("Event", (), {"widget": inside})()
+            self.assertIsNone(self.mod._despachar_rolagem_formularios(event))
+        self.assertEqual(form.roladas, [])
+
     def test_descendant_check_does_not_walk_widget_tree(self):
         root = _FakeWidget()
         child = _FakeWidget(master=root)
