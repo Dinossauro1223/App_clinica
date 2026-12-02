@@ -2884,6 +2884,9 @@ class FormRegistro(_Janela):
         _set_entry(self.e_meses, r.get("idade_meses"))
         if r.get("sexo"):
             self.seg_sexo.set({"H": "Homem", "M": "Mulher"}[r["sexo"]])
+            self._sexo_mudou(self.seg_sexo.get())
+        else:
+            self.cb_dri_condicao.configure(state="readonly")
         if r.get("sexo") == "H":
             self.cb_dri_condicao.set("Não se aplica")
         else:
@@ -3395,13 +3398,24 @@ class FormRegistro(_Janela):
             peso_calculo, nc.parse_num(self.e_altura.get()), imc)
 
     def _sexo_mudou(self, valor):
-        """Define o padrão reprodutivo sem assumir condição para mulheres."""
+        """Homens não usam os campos reprodutivos; mulheres precisam escolher a condição."""
         if not hasattr(self, "cb_dri_condicao"):
             return
         if valor == "Homem":
             self.cb_dri_condicao.set("Não se aplica")
-        elif valor == "Mulher" and self.cb_dri_condicao.get() == "Não se aplica":
-            self.cb_dri_condicao.set("Selecione")
+            self.cb_dri_condicao.configure(state="disabled")
+            self.e_dri_semanas.configure(state="disabled")
+            self.cb_dri_imc_pre.configure(state="disabled")
+            self.e_dri_meses_posparto.configure(state="disabled")
+            self.cb_dri_amamentacao.configure(state="disabled")
+        else:
+            self.cb_dri_condicao.configure(state="readonly")
+            if self.cb_dri_condicao.get() == "Não se aplica":
+                self.cb_dri_condicao.set("Selecione")
+            self.e_dri_semanas.configure(state="normal")
+            self.cb_dri_imc_pre.configure(state="readonly")
+            self.e_dri_meses_posparto.configure(state="normal")
+            self.cb_dri_amamentacao.configure(state="readonly")
         self._atualizar_meta_energetica()
 
     @staticmethod
