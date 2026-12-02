@@ -435,6 +435,7 @@ app.destroy()
         self.assertLess(nova_linha, sexo)
         self.assertLess(sexo, cor)
         self.assertIn("self._linhas_responsivas.add(f)", fonte)
+        self.assertIn("vertical = requerida > max(1, largura - 8)", fonte)
         self.assertIn("self.after_idle(self._executar_ajustes_linhas_responsivas)", fonte)
         viewer = fonte[fonte.index("    def _mostrar_escala(self, tipo):"):fonte.index("    def _fi_mudou(self, valor):")]
         self.assertIn("abrir_painel_modal", viewer)
