@@ -194,7 +194,7 @@ class AppPainelTeste(ctk.CTk):
         self._largura_painel_edicao = 520
         self._modo_editor_mapa = False
         self._ajuste_editor_mapa_pendente = False
-        self.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")
+        self._layout_principal.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")
         self._layout_principal.bind("<ButtonRelease-1>", self._guardar_largura_painel_edicao, add="+")
         self._pagina_base = ctk.CTkFrame(self._pagina_host)
         self._pagina_base.pack(fill="both", expand=True)
