@@ -26,6 +26,7 @@ class TestCalculosNutri(unittest.TestCase):
             },
         })
         self.assertFalse(r["amputacao_valida"])
+        self.assertTrue(r["ajustou"])
         self.assertIsNone(r["ajustado"])
         self.assertTrue(any("mais de dois membros" in aviso.lower() or
                             "mais de dois" in aviso.lower() for aviso in r["avisos"]))
