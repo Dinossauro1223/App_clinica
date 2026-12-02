@@ -1,0 +1,21 @@
+ARQUIVOS DE DIAGNOSTICO DO NUTRILAB
+
+A pasta e criada automaticamente pelo programa.
+
+erros_programa.log
+- Excecoes nao tratadas.
+- Erros de callbacks do Tkinter.
+- Excecoes nao tratadas em threads.
+- Contem o traceback completo.
+
+crash_nativo.log
+- Falhas nativas capturadas pelo faulthandler, quando disponivel.
+- Pode ajudar em travamentos/segmentation faults sem traceback Python.
+
+Para enviar um erro:
+1. Feche o programa.
+2. Abra esta pasta "logs", ao lado do executavel.
+3. Envie "erros_programa.log" e, se houver informacao relevante, "crash_nativo.log".
+4. Nao e necessario enviar o banco de dados.
+
+Os logs sao gravados fora de "_internal" para nao serem apagados quando o executavel for atualizado.

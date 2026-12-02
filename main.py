@@ -1,5 +1,67 @@
 # Copyright (c) 2026 Thiago da Silva Santos e Neis Bila de Alencar. Todos os direitos reservados.
 import sys
+import os
+import threading
+import traceback
+from datetime import datetime
+
+# Log de diagnóstico do programa.
+# Fica fora de _internal/_MEIPASS para sobreviver a atualizações do executável.
+def _diretorio_logs():
+    if getattr(sys, "frozen", False):
+        base = os.path.dirname(os.path.abspath(sys.executable))
+    else:
+        base = os.path.dirname(os.path.abspath(__file__))
+    pasta = os.path.join(base, "logs")
+    try:
+        os.makedirs(pasta, exist_ok=True)
+    except OSError:
+        import tempfile
+        pasta = os.path.join(tempfile.gettempdir(), "NutriLab", "logs")
+        os.makedirs(pasta, exist_ok=True)
+    return pasta
+
+
+_PASTA_LOGS = _diretorio_logs()
+_LOG_ERROS = os.path.join(_PASTA_LOGS, "erros_programa.log")
+_LOG_FAULT = os.path.join(_PASTA_LOGS, "crash_nativo.log")
+
+
+def _registrar_erro_global(tipo, valor, tb, origem="excecao_nao_tratada"):
+    try:
+        with open(_LOG_ERROS, "a", encoding="utf-8") as arquivo:
+            arquivo.write("\n" + "=" * 90 + "\n")
+            arquivo.write(f"[{datetime.now().isoformat(timespec='seconds')}] {origem}\n")
+            arquivo.write(f"Tipo: {getattr(tipo, '__name__', tipo)}\n")
+            arquivo.write(f"Erro: {valor!r}\n")
+            traceback.print_exception(tipo, valor, tb, file=arquivo)
+            arquivo.flush()
+    except Exception:
+        pass
+
+
+def _excecao_global(tipo, valor, tb):
+    _registrar_erro_global(tipo, valor, tb, "excecao_nao_tratada")
+
+
+def _excecao_thread(args):
+    _registrar_erro_global(
+        args.exc_type, args.exc_value, args.exc_traceback,
+        f"excecao_nao_tratada_na_thread:{args.thread.name}",
+    )
+
+
+sys.excepthook = _excecao_global
+threading.excepthook = _excecao_thread
+
+# Captura também falhas nativas/segmentation faults quando possível.
+_falha_nativa_handle = None
+try:
+    import faulthandler
+    _falha_nativa_handle = open(_LOG_FAULT, "a", encoding="utf-8")
+    faulthandler.enable(file=_falha_nativa_handle, all_threads=True)
+except Exception:
+    _falha_nativa_handle = None
 
 # O executável pode iniciar somente o servidor mobile em processo separado.
 # Este desvio precisa ocorrer antes de importar/instanciar qualquer interface Tk.
@@ -20,7 +82,6 @@ from tkinter import ttk, filedialog, messagebox
 import sqlite3
 import os
 import math
-import threading
 import queue
 import socket
 import json
@@ -31,8 +92,6 @@ import re
 import mobile_server_health
 import urllib.request
 import traceback
-from datetime import datetime
-import faulthandler
 from fpdf import FPDF
 from PIL import Image
 import mapa_db
@@ -154,6 +213,13 @@ def _criar_tabview_compat(master, fonte_abas=None, **kwargs):
 
 
 class AppClinica(ctk.CTk):
+    def report_callback_exception(self, exc, val, tb):
+        _registrar_erro_global(exc, val, tb, "callback_tkinter")
+        try:
+            super().report_callback_exception(exc, val, tb)
+        except Exception:
+            pass
+
     def __init__(self):
         super().__init__()
         tema.aplicar_tema_ttk(self)
@@ -226,6 +292,8 @@ class AppClinica(ctk.CTk):
         self._painel_edicao_shell = None
         self._painel_edicao_pilha = []
         self._largura_painel_edicao = 520
+        self._modo_editor_mapa = False
+        self._menu_lateral_antes_editor_mapa = None
         self._layout_principal.bind("<ButtonRelease-1>", self._guardar_largura_painel_edicao, add="+")
         self.area_principal = self._pilha_abas_laterais.pagina_atual
 
@@ -814,6 +882,73 @@ class AppClinica(ctk.CTk):
         """Fixa ou solta a barra lateral v4."""
         return self.menu_lateral.alternar()
 
+    def _entrar_modo_editor_mapa(self):
+        """Coloca o mapa em seu único estado de edição: mapa à esquerda e editor em 50% à direita."""
+        if getattr(self, "_modo_editor_mapa", False):
+            return
+        self._modo_editor_mapa = True
+        self._menu_lateral_antes_editor_mapa = bool(getattr(self.menu_lateral, "fixa", False))
+        try:
+            self.menu_lateral.place_forget()
+        except tk.TclError:
+            pass
+        # Enquanto o leito está sendo editado, a navegação de módulos deixa de ocupar
+        # espaço e não participa da geometria do mapa.
+        self.grid_columnconfigure(0, weight=1, minsize=0)
+        self.grid_columnconfigure(1, weight=0, minsize=0)
+        self.area_principal_host.grid_configure(
+            row=0, column=0, padx=0, pady=0, sticky="nsew"
+        )
+        self.area_principal_host.configure(corner_radius=0)
+        try:
+            self._barra_status_conexao.place_configure(x=0)
+        except (AttributeError, tk.TclError):
+            pass
+
+    def _fixar_divisao_editor_mapa(self):
+        """Mantém o editor do mapa exatamente em metade da área útil, sem largura escolhida pelo usuário."""
+        if not getattr(self, "_modo_editor_mapa", False):
+            return
+        try:
+            layout = self._layout_principal
+            if str(self._painel_edicao_host) not in layout.panes():
+                return
+            total = int(layout.winfo_width())
+            if total <= 1:
+                total = int(self.area_principal_host.winfo_width())
+            if total <= 1:
+                return
+            metade = max(1, total // 2)
+            layout.pane(self._pagina_host, minsize=1, weight=1)
+            layout.pane(self._painel_edicao_host, minsize=1, weight=1)
+            layout.sashpos(0, metade)
+            self._largura_painel_edicao = metade
+        except (tk.TclError, ValueError, AttributeError):
+            return
+
+    def _sair_modo_editor_mapa(self):
+        """Restaura o único estado normal do mapa e devolve a navegação esquerda."""
+        if not getattr(self, "_modo_editor_mapa", False):
+            return
+        self._modo_editor_mapa = False
+        try:
+            self._layout_principal.forget(self._painel_edicao_host)
+        except tk.TclError:
+            pass
+        try:
+            self.area_principal_host.grid_configure(
+                row=0, column=1, padx=20, pady=20, sticky="nsew"
+            )
+            self.area_principal_host.configure(corner_radius=10)
+            self.grid_columnconfigure(0, weight=0, minsize=self.menu_lateral.EXPANDIDA if self.menu_lateral.fixa else self.menu_lateral.RECOLHIDA)
+            self.grid_columnconfigure(1, weight=1, minsize=0)
+            self.menu_lateral.place(x=0, y=0, relheight=1.0)
+            self.menu_lateral._abrir(bool(self._menu_lateral_antes_editor_mapa))
+            self._barra_status_conexao.place_configure(x=58)
+        except (tk.TclError, AttributeError):
+            pass
+        self._menu_lateral_antes_editor_mapa = None
+
     def _garantir_painel_edicao_visivel(self):
         """Registra o editor como painel direito do layout compartilhado por todas as áreas."""
         layout = self._layout_principal
@@ -824,20 +959,27 @@ class AppClinica(ctk.CTk):
                 layout.add(painel, minsize=320, weight=0)
             else:
                 layout.pane(painel, minsize=320, weight=0)
-            # Mantém a página principal à esquerda e reserva o espaço do editor à direita.
-            if str(self._pagina_host) in layout.panes():
-                layout.pane(self._pagina_host, minsize=320, weight=1)
-            try:
-                painel.configure(width=int(self._largura_painel_edicao))
-            except (tk.TclError, ValueError):
-                pass
-            self.update_idletasks()
-            self._ajustar_sash_painel_edicao()
-            # Em janelas que ainda estão concluindo o layout, aplica novamente após o mapeamento.
-            try:
-                self.after_idle(self._ajustar_sash_painel_edicao)
-            except (tk.TclError, AttributeError):
-                pass
+            if getattr(self, "_modo_editor_mapa", False):
+                # O editor de leito tem somente um tamanho: 50% da área útil.
+                if str(self._pagina_host) in layout.panes():
+                    layout.pane(self._pagina_host, minsize=1, weight=1)
+                layout.pane(painel, minsize=1, weight=1)
+                self.update_idletasks()
+                self._fixar_divisao_editor_mapa()
+            else:
+                # Demais telas continuam usando o painel compartilhado existente.
+                if str(self._pagina_host) in layout.panes():
+                    layout.pane(self._pagina_host, minsize=320, weight=1)
+                try:
+                    painel.configure(width=int(self._largura_painel_edicao))
+                except (tk.TclError, ValueError):
+                    pass
+                self.update_idletasks()
+                self._ajustar_sash_painel_edicao()
+                try:
+                    self.after_idle(self._ajustar_sash_painel_edicao)
+                except (tk.TclError, AttributeError):
+                    pass
         except tk.TclError:
             # O painel pode já estar adicionado durante um callback de fechamento.
             if str(painel) not in layout.panes():
@@ -870,7 +1012,10 @@ class AppClinica(ctk.CTk):
             return
 
     def _guardar_largura_painel_edicao(self, _evento=None):
-        """Guarda a largura escolhida ao arrastar a divisória do painel."""
+        """Guarda a largura de painéis comuns; o editor de leito nunca aceita redimensionamento manual."""
+        if getattr(self, "_modo_editor_mapa", False):
+            self._fixar_divisao_editor_mapa()
+            return
         try:
             if self._painel_edicao_frame is not None:
                 largura_pagina = int(self._layout_principal.sashpos(0))
@@ -932,7 +1077,7 @@ class AppClinica(ctk.CTk):
         return frame
 
     def abrir_painel_lateral(self, titulo, comando, _preservar_pai=False, largura=None):
-        """Abre um editor no mesmo painel direito, compartilhado por clínica, nutrição e gestão alimentar."""
+        """Abre um editor no painel direito compartilhado; o editor de leito usa o layout fixo 50/50."""
         if not _preservar_pai:
             self._descartar_paineis_edicao()
         if largura is not None:
@@ -1012,6 +1157,8 @@ class AppClinica(ctk.CTk):
             self._largura_painel_edicao = largura
             anterior.pack(fill="both", expand=True)
             self._garantir_painel_edicao_visivel()
+        elif getattr(self, "_modo_editor_mapa", False):
+            self._sair_modo_editor_mapa()
         return self.area_principal
 
     def _fechar_ultima_aba_lateral(self, event=None):

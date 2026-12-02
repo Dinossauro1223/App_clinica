@@ -142,7 +142,11 @@ def classificar_caminho(caminho: str) -> list:
     if "arquivos_pacientes" in norm:
         achados.append((BLOQUEIO, "pasta-de-pacientes"))
     if len(norm) > 1 and norm[0] in PASTAS_RAIZ_BLOQUEADAS:
-        achados.append((BLOQUEIO, "pasta-de-dados-locais"))
+        # logs/ contém documentação segura e .gitkeep versionados; apenas
+        # arquivos de log/dados reais devem ser tratados como conteúdo local.
+        log_documentacao = (norm[0] == "logs" and base in {".gitkeep", "leia-me.txt", "readme.txt"})
+        if not log_documentacao:
+            achados.append((BLOQUEIO, "pasta-de-dados-locais"))
     if (base == ".env" or (base.startswith(".env.") and base not in MODELOS_ENV)
             or ext in EXT_SEGREDO or base in NOMES_CHAVE_SSH):
         achados.append((BLOQUEIO, "segredo"))

@@ -894,7 +894,13 @@ def _anexar_evolucao(c, registros):
 
 
 def salvar_dados_evolucao(db_path, id_registro, dados):
-    """Persiste dados da evolução vinculados ao registro clínico do mapa."""
+    """Persiste somente a versão vigente da evolução daquele registro/data do mapa.
+
+    Mapa_Evolucao_Dados usa id_registro como chave primária; portanto, uma nova
+    evolução no mesmo leito e dia substitui a anterior no mapa do dia, sem criar
+    uma segunda evolução visível naquele dia. O histórico clínico PEP permanece
+    separado para auditoria e histórico longitudinal.
+    """
     if isinstance(id_registro, bool) or not isinstance(id_registro, int) or id_registro < 1:
         raise ValueError("Registro clínico inválido.")
     if not isinstance(dados, dict):
