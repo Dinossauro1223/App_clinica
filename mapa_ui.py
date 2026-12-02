@@ -2147,6 +2147,10 @@ class FormRegistro(_Janela):
         self._resultado_nrs = {}
         self._resultado_avaliacao = {}
         self._resultado_pediatria = {}
+        # A avaliação antropométrica também é executada durante _preencher(),
+        # antes da primeira atualização dos controles de meta energética.
+        self._meta_kcal_metodo_codigo = "manual"
+        self._descricao_metodo_energetico = ""
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
         self._imagens_escala = []
         self._linhas_responsivas = set()
@@ -3713,9 +3717,14 @@ class FormRegistro(_Janela):
             classe = resultado.get("classe") or ""
             rotulo = classe if classe else "Dados insuficientes para classificar"
             self._peso_ajustado_calculo = resultado.get("ajustado")
+            seletor_metodo = getattr(self, "cb_meta_kcal_metodo", None)
+            metodo_atual = (
+                seletor_metodo.get() if seletor_metodo is not None
+                else getattr(self, "_meta_kcal_metodo_codigo", "manual")
+            )
             fatores_metas = {
-                "kcal": self.cb_meta_kcal_kg.get() if self.cb_meta_kcal_metodo.get() == "Fórmula de bolso" else "—",
-                "kcal_metodo": self._meta_kcal_metodo_codigo,
+                "kcal": self.cb_meta_kcal_kg.get() if metodo_atual == "Fórmula de bolso" else "—",
+                "kcal_metodo": getattr(self, "_meta_kcal_metodo_codigo", "manual"),
                 "proteina_g_kg": self.cb_meta_ptn_kg.get(),
             }
             self._resultado_avaliacao = {
