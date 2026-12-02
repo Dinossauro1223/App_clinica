@@ -71,10 +71,12 @@ def calcular(d, lms=None, criterio_idoso="lipschitz"):
     sexo, cor, idade = nc.norm_sexo(d.get("sexo")), nc.norm_cor(d.get("cor")), P(d.get("idade"))
     peso, alt_cm, aj, pb = P(d.get("peso")), P(d.get("altura")), P(d.get("aj")), P(d.get("pb"))
     fluidos = EDEMA.get(d.get("edema"), 0) + ASCITE.get(d.get("ascite"), 0)
+    amputacao_valida = True
     try:
         pct = pct_amputacao(d.get("amputacoes") or {})
     except ValueError as erro:
         pct = 0.0
+        amputacao_valida = False
         avisos.append(str(erro))
     if aj is None and pct and alt_cm and idade is not None and sexo:
         aj, alertas = aj_da_altura(alt_cm, idade, sexo)
@@ -97,7 +99,7 @@ def calcular(d, lms=None, criterio_idoso="lipschitz"):
         except nc.EstimativaIndisponivel as erro:
             avisos.append(f"Altura: {erro}")
     ajustado = None
-    if peso is not None:
+    if peso is not None and amputacao_valida:
         try:
             ajustado = peso_ajustado(peso, fluidos, pct)
         except ValueError as erro:
@@ -115,7 +117,8 @@ def calcular(d, lms=None, criterio_idoso="lipschitz"):
             avisos.append("Criança/adolescente: a DRI não classifica o peso; use o escore z (IMC/idade).")
     classe = nc.texto_classificacao(nc.classificar_imc(imc, idade, sexo, 0, criterio_idoso, lms)) if imc and idade is not None else ""
     return {"peso": peso, "tipo_peso": tipo_peso, "altura_m": altura_m, "tipo_alt": tipo_alt,
-            "ajustado": ajustado, "ajustou": bool(fluidos or pct), "fluidos": fluidos, "amput_pct": pct,
+            "ajustado": ajustado, "ajustou": bool(fluidos or pct),
+            "amputacao_valida": amputacao_valida, "fluidos": fluidos, "amput_pct": pct,
             "imc": imc, "classe": classe, "kk": kk, "gk": gk, "kcal": kcal,
             "ptn": ajustado * gk if ajustado and gk else None, "dri": dri,
             "dif_dri_pct": (kcal - dri) / dri * 100 if kcal and dri else None, "avisos": avisos}
