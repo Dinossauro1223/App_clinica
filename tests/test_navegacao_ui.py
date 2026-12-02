@@ -212,7 +212,7 @@ leito = app.abrir_painel_lateral(
 )
 app.update()
 paineis = tuple(app._layout_principal.panes())
-assert str(app._pagina_host) in paineis and str(app._painel_edicao_host) in paineis, paineis
+assert app._pagina_host in paineis and app._painel_edicao_host in paineis, paineis
 assert len(paineis) == 2, paineis
 assert app._painel_edicao_host.winfo_width() >= 320
 assert leito.winfo_ismapped()
