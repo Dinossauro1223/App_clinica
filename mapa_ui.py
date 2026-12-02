@@ -1107,15 +1107,11 @@ class MapaUI:
 class _Janela(ctk.CTkFrame):
     """Conteúdo de uma guia lateral; não cria janela Toplevel nem captura o foco."""
 
-    def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False, modo_editor_mapa=False):
+    def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False):
         self.ui = ui
         self.app = getattr(ui, "app", None)
         if self.app is None and hasattr(ui, "ui"):
             self.app = getattr(ui.ui, "app", None)
-        if modo_editor_mapa and self.app is not None:
-            entrar_editor = getattr(self.app, "_entrar_modo_editor_mapa", None)
-            if callable(entrar_editor):
-                entrar_editor()
         if painel_ja_aberto and self.app is not None:
             # O host já criou o painel e está executando este construtor dentro
             # do callback protegido. Não abra um segundo painel aninhado.
@@ -2101,11 +2097,12 @@ class FormRegistro(_Janela):
 
     def __init__(self, ui, item, somente_leitura=False, data_iso=None, painel_ja_aberto=False):
         titulo = f"Leito {item['leito']['codigo']} — {mdb.iso_para_br(data_iso or ui.data.isoformat())}"
-        super().__init__(
-            ui, titulo, "860x780", largura=760,
-            painel_ja_aberto=painel_ja_aberto,
-            modo_editor_mapa=not somente_leitura,
-        )
+        if not somente_leitura:
+            app = getattr(ui, "app", None)
+            entrar_editor = getattr(app, "_entrar_modo_editor_mapa", None)
+            if callable(entrar_editor):
+                entrar_editor()
+        super().__init__(ui, titulo, "860x780", largura=760, painel_ja_aberto=painel_ja_aberto)
         self.ui = ui
         self.leito = item["leito"]
         self.reg = item["registro"] or {}
