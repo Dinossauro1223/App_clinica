@@ -24,7 +24,9 @@ __pycache__/
 Thumbs.db
 
 # Dados locais e artefatos que nunca devem entrar no repositório
-/logs/
+/logs/*
+!/logs/.gitkeep
+
 /backups/
 /dados_locais/
 /exports/
