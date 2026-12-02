@@ -2867,10 +2867,16 @@ class FormRegistro(_Janela):
                 try:
                     if not quadro.winfo_exists() or not placeholder.winfo_exists():
                         return
-                    largura = max(1, int(quadro.winfo_width()) - 32)
-                    if largura <= 1:
+                    largura_disponivel = int(quadro.winfo_width()) - 32
+                    if largura_disponivel <= 1:
                         return
-                    tamanho = (min(480, largura), 112)
+                    # Usa toda a largura interna disponível, sem ampliar além da
+                    # resolução original e sem impor altura fixa que esconda detalhes.
+                    largura = min(largura_disponivel, imagem_original.width)
+                    altura = max(1, int(round(
+                        largura * imagem_original.height / max(1, imagem_original.width)
+                    )))
+                    tamanho = (largura, altura)
                     if tamanho == ultimo_tamanho["valor"]:
                         return
                     miniatura = imagem_original.copy()
