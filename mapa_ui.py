@@ -3449,7 +3449,9 @@ class FormRegistro(_Janela):
         """Atualiza meta selecionada com o peso corrigido e os dados exigidos pela equação."""
         if not hasattr(self, "e_meta_kcal"):
             return None
-        self._atualizar_campos_dri_reprodutivos()
+        atualizar_campos = getattr(self, "_atualizar_campos_dri_reprodutivos", None)
+        if callable(atualizar_campos):
+            atualizar_campos()
         metodo = self.cb_meta_kcal_metodo.get() if hasattr(self, "cb_meta_kcal_metodo") else "Manual"
         codigo = self._metodo_energetico_codigo(metodo)
         self._meta_kcal_metodo_codigo = codigo
