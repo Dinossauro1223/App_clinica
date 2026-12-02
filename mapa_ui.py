@@ -1107,7 +1107,7 @@ class MapaUI:
 class _Janela(ctk.CTkFrame):
     """Conteúdo de uma guia lateral; não cria janela Toplevel nem captura o foco."""
 
-    def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False):
+    def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False, modo_editor_mapa=False):
         self.ui = ui
         self.app = getattr(ui, "app", None)
         if self.app is None and hasattr(ui, "ui"):
@@ -1121,7 +1121,9 @@ class _Janela(ctk.CTkFrame):
         else:
             self._painel_externo = bool(self.app and hasattr(self.app, "abrir_painel_lateral"))
             if self._painel_externo:
-                self._painel_frame = self.app.abrir_painel_lateral(titulo, lambda: None, largura=largura)
+                self._painel_frame = self.app.abrir_painel_lateral(
+                    titulo, lambda: None, largura=largura, modo_editor_mapa=modo_editor_mapa
+                )
                 pai = self._painel_frame
             else:
                 self._painel_frame = None
@@ -2095,7 +2097,10 @@ class FormRegistro(_Janela):
 
     def __init__(self, ui, item, somente_leitura=False, data_iso=None, painel_ja_aberto=False):
         titulo = f"Leito {item['leito']['codigo']} — {mdb.iso_para_br(data_iso or ui.data.isoformat())}"
-        super().__init__(ui, titulo, "860x780", largura=760, painel_ja_aberto=painel_ja_aberto)
+        super().__init__(
+            ui, titulo, "860x780", largura=760, painel_ja_aberto=painel_ja_aberto,
+            modo_editor_mapa=not somente_leitura
+        )
         self.ui = ui
         self.leito = item["leito"]
         self.reg = item["registro"] or {}
@@ -2281,11 +2286,9 @@ class FormRegistro(_Janela):
             _registrar_rolagem_formulario(self)
             self._ajustar_largura_canvas_form()
             self._atualizar_rolagem_formulario()
-            for atraso in (120, 350, 800):
-                try:
-                    self.after(atraso, self._atualizar_rolagem_formulario)
-                except (tk.TclError, AttributeError):
-                    break
+            # O editor de leito tem largura fixa de 50%; uma medição após a montagem
+            # é suficiente. Repetir medições em 120/350/800 ms causava churn de geometria
+            # justamente durante a abertura da sidebar.
         except (AttributeError, tk.TclError, TypeError, ValueError):
             return
 
@@ -2307,7 +2310,10 @@ class FormRegistro(_Janela):
         f = ctk.CTkFrame(quadro, fg_color="transparent")
         f.pack(fill="x", padx=10, pady=4)
         f._layout_vertical = False
-        f.bind("<Configure>", lambda _e, row=f: self._ajustar_linha_responsiva(row), add="+")
+        # No editor de leito a largura é fixa (50%); não instalar um bind de Configure
+        # em cada linha. Isso elimina uma cascata de recálculos durante a construção.
+        if not getattr(self.app, "_modo_editor_mapa", False):
+            f.bind("<Configure>", lambda _e, row=f: self._ajustar_linha_responsiva(row), add="+")
         return f
 
     def _ajustar_linha_responsiva(self, linha):
@@ -2674,10 +2680,10 @@ class FormRegistro(_Janela):
 
         rodape = ctk.CTkFrame(self, fg_color="transparent")
         rodape.pack(fill="x", padx=10, pady=8)
-        self.b_evolucao = _btn(rodape, "Evolução nutricional", self._abrir_evolucao, 170, tema.VERDE_ESC, tema.VERDE_HOVER)
-        self.b_evolucao.pack(side="left", padx=(0, 8))
         self.b_alta = _btn(rodape, "Dar alta", self._dar_alta, 120, VERMELHO, VERMELHO_HOVER)
-        self.b_alta.pack(side="left")
+        self.b_alta.pack(side="left", padx=(0, 8))
+        self.b_evolucao = _btn(rodape, "Gerar evolução nutricional", self._abrir_evolucao, 210, tema.VERDE_ESC, tema.VERDE_HOVER)
+        self.b_evolucao.pack(side="right")
         self.b_salvar = _btn(rodape, "Salvar", self._salvar, 130)
         self.b_salvar.pack(side="right")
         _btn(rodape, "Fechar" if self.somente_leitura else "Cancelar", self.destroy, 110, CINZA_BTN, CINZA_HOVER
