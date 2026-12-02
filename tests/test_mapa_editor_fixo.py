@@ -46,7 +46,9 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertIn("def _entrar_modo_editor_mapa", fonte_main)
         self.assertIn("def _fixar_divisao_editor_mapa", fonte_main)
         self.assertIn("layout.sashpos(0, metade)", fonte_main)
-        self.assertIn("modo_editor_mapa=not somente_leitura", fonte_mapa)
+        self.assertIn("if not somente_leitura:", fonte_mapa)
+        self.assertIn('getattr(ui, "app", None)', fonte_mapa)
+        self.assertIn("entrar_editor()", fonte_mapa)
         self.assertIn('if not getattr(self.app, "_modo_editor_mapa", False):', fonte_mapa)
         self.assertNotIn("for atraso in (120, 350, 800)", fonte_mapa)
 
