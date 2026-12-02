@@ -2477,7 +2477,7 @@ class FormRegistro(_Janela):
         self.e_idade = self._entrada(l, "Idade (anos)", 60)
         self.e_meses = self._entrada(l, "+ meses", 45)
         l = self._linha(q)
-        self.seg_sexo = self._seg(l, "Sexo", ["Homem", "Mulher"])
+        self.seg_sexo = self._seg(l, "Sexo", ["Homem", "Mulher"], cmd=self._sexo_mudou)
         self.seg_cor = self._seg(l, "Cor", ["Branco", "Negro"])
 
         q = self._secao("Antropometria")
@@ -2823,6 +2823,36 @@ class FormRegistro(_Janela):
         _btn(l, "Mostrar escala", lambda: self._mostrar_escala("aceitacao"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
         ctk.CTkLabel(q, text="Selecione a resposta indicada pelo paciente. As imagens podem ser ampliadas durante a conversa.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 8))
+
+        # Resumo final pronto para revisão e cópia para o prontuário/SUS.
+        q = self._secao("Evolução nutricional automática — revisar e copiar")
+        self.lbl_evolucao_status = ctk.CTkLabel(
+            q, text="O resumo será atualizado conforme os campos do leito.",
+            text_color=tema.SUAVE, wraplength=740, justify="left",
+            font=ctk.CTkFont(size=11)
+        )
+        self.lbl_evolucao_status.pack(anchor="w", padx=12, pady=(2, 4))
+        self.txt_evolucao_auto = self._reg(ctk.CTkTextbox(
+            q, height=190, wrap="word", font=ctk.CTkFont(size=11),
+            fg_color=tema.BRANCO, text_color=tema.TEXTO,
+            border_width=1, border_color=tema.BORDA
+        ))
+        self.txt_evolucao_auto.pack(fill="x", expand=False, padx=10, pady=(2, 5))
+        acoes_evolucao = self._linha(q)
+        self._reg(_btn(
+            acoes_evolucao, "Atualizar resumo", self._atualizar_evolucao_automatica,
+            145, CINZA_BTN, CINZA_HOVER, 28
+        )).pack(side="left", padx=(0, 6))
+        self._reg(_btn(
+            acoes_evolucao, "Copiar evolução", self._copiar_evolucao_automatica,
+            145, VERDE_ESC, tema.VERDE_HOVER, 28
+        )).pack(side="left")
+        ctk.CTkLabel(
+            q, text="O texto é uma síntese dos dados registrados, não uma assinatura ou validação clínica. "
+                   "Revise antes de inserir no sistema utilizado pelo hospital.",
+            text_color=tema.SUAVE, wraplength=740, justify="left",
+            font=ctk.CTkFont(size=10)
+        ).pack(anchor="w", padx=12, pady=(0, 6))
 
         self.cb_secao.configure(values=[nome for nome, _ in self._secoes])
 
@@ -3297,12 +3327,135 @@ class FormRegistro(_Janela):
             area_esquerda, self.ui.tabela_oms, sexo, meses_decimais,
             peso_calculo, nc.parse_num(self.e_altura.get()), imc)
 
+    def _sexo_mudou(self, valor):
+        """Define o padrão reprodutivo sem assumir condição para mulheres."""
+        if not hasattr(self, "cb_dri_condicao"):
+            return
+        if valor == "Homem":
+            self.cb_dri_condicao.set("Não se aplica")
+        elif valor == "Mulher" and self.cb_dri_condicao.get() == "Não se aplica":
+            self.cb_dri_condicao.set("Selecione")
+        self._atualizar_meta_energetica()
+
+    @staticmethod
+    def _metodo_energetico_codigo(rotulo):
+        return {
+            "Manual": "manual",
+            "Fórmula de bolso": "bolso",
+            "DRI 2023 (EER)": "dri2023",
+        }.get(str(rotulo or ""), "manual")
+
     def _atualizar_meta_energetica(self):
-        fator_txt = self.cb_meta_kcal_kg.get() if hasattr(self, "cb_meta_kcal_kg") else "—"
+        """Atualiza meta selecionada com o peso corrigido e os dados exigidos pela equação."""
+        if not hasattr(self, "e_meta_kcal"):
+            return None
+        metodo = self.cb_meta_kcal_metodo.get() if hasattr(self, "cb_meta_kcal_metodo") else "Manual"
+        codigo = self._metodo_energetico_codigo(metodo)
+        self._meta_kcal_metodo_codigo = codigo
+        self._descricao_metodo_energetico = ""
+        if metodo == "Manual":
+            self.lbl_dri_resultado.configure(
+                text="Meta energética manual: o valor digitado pelo nutricionista será preservado.",
+                text_color=tema.SUAVE,
+            )
+            return nc.parse_num(self.e_meta_kcal.get())
+
         peso = getattr(self, "_peso_ajustado_calculo", None)
-        if fator_txt in ("25", "30", "35") and peso is not None and peso > 0:
-            _set_entry(self.e_meta_kcal, str(round(peso * float(fator_txt))))
-        # Sem uma faixa selecionada, preserva a meta manual/salva.
+        if peso is None or peso <= 0:
+            _set_entry(self.e_meta_kcal, "")
+            mensagem = "Informe peso e antropometria válida; o cálculo usa o peso corrigido por edema, ascite e amputação."
+            self.lbl_dri_resultado.configure(text=mensagem, text_color=tema.LARANJA_TEXTO)
+            return None
+
+        if metodo == "Fórmula de bolso":
+            fator = nc.parse_num(self.cb_meta_kcal_kg.get())
+            if fator is None:
+                _set_entry(self.e_meta_kcal, "")
+                self.lbl_dri_resultado.configure(
+                    text="Selecione 25, 30 ou 35 kcal/kg/dia.", text_color=tema.LARANJA_TEXTO
+                )
+                return None
+            total = amb.calcular_formula_bolso(peso, fator)
+            _set_entry(self.e_meta_kcal, str(round(total)))
+            self._descricao_metodo_energetico = (
+                f"Fórmula de bolso: {fator:g} kcal/kg/dia × {peso:.1f} kg de peso considerado."
+            )
+            self.lbl_dri_resultado.configure(
+                text=f"Meta pela fórmula de bolso: {total:.0f} kcal/dia ({fator:g} kcal/kg/dia; "
+                     f"peso considerado {peso:.1f} kg).",
+                text_color=tema.TEXTO,
+            )
+            return total
+
+        try:
+            idade_meses, _, _, erro_idade = self._idade_para_oms()
+            if idade_meses is None:
+                raise amb.ErroAmbulatorial(erro_idade or "Informe a idade.")
+            idade = int(idade_meses // 12)
+            altura_cm = nc.parse_num(self.e_altura.get())
+            if altura_cm is None or altura_cm <= 0:
+                raise amb.ErroAmbulatorial("Informe uma altura válida.")
+            sexo = {"Homem": "H", "Mulher": "M"}.get(self.seg_sexo.get())
+            if sexo is None:
+                raise amb.ErroAmbulatorial("Informe o sexo do paciente.")
+            pal = {
+                "Inativo": "inativo", "Pouco ativo": "pouco_ativo",
+                "Ativo": "ativo", "Muito ativo": "muito_ativo",
+            }.get(self.cb_dri_pal.get())
+            condicao = {
+                "Não se aplica": "nao_se_aplica",
+                "Gestante": "gestante", "Lactante": "lactante",
+            }.get(self.cb_dri_condicao.get())
+            if sexo == "M":
+                condicao = "nao_se_aplica"
+            elif condicao is None:
+                raise amb.ErroAmbulatorial(
+                    "Para mulheres, selecione a condição reprodutiva: gestante, lactante ou não se aplica."
+                )
+            semanas = nc.parse_num(self.e_dri_semanas.get())
+            imc_pre = {
+                "Baixo peso": "baixo_peso", "Eutrofia": "eutrofia",
+                "Sobrepeso": "sobrepeso", "Obesidade": "obesidade",
+            }.get(self.cb_dri_imc_pre.get())
+            meses_posparto = nc.parse_num(self.e_dri_meses_posparto.get())
+            amamentacao = {
+                "Exclusiva": "exclusiva", "Parcial": "parcial",
+            }.get(self.cb_dri_amamentacao.get())
+            total = amb.calcular_dri_2023_ciclo_vida(
+                idade, sexo, peso, altura_cm, pal,
+                condicao_reprodutiva=condicao,
+                semanas_gestacao=semanas,
+                imc_pre_gestacional=imc_pre,
+                meses_posparto=meses_posparto,
+                tipo_amamentacao=amamentacao,
+            )
+            _set_entry(self.e_meta_kcal, str(round(total)))
+            condicao_txt = self.cb_dri_condicao.get() if sexo == "M" or self.cb_dri_condicao.get() else "Não informada"
+            componentes = [f"DRI 2023 (EER): {total:.0f} kcal/dia", f"PAL {self.cb_dri_pal.get()}"]
+            if condicao == "gestante":
+                componentes.append(f"gestação: {semanas:g} semanas")
+                if semanas >= 14:
+                    componentes.append("IMC pré-gestacional: " + self.cb_dri_imc_pre.get())
+            elif condicao == "lactante":
+                componentes.append(f"lactação: {meses_posparto:g} mês(es) pós-parto")
+                componentes.append("amamentação " + self.cb_dri_amamentacao.get().lower())
+            else:
+                componentes.append("condição reprodutiva: não se aplica")
+            self._descricao_metodo_energetico = "; ".join(componentes) + "."
+            self.lbl_dri_resultado.configure(
+                text=self._descricao_metodo_energetico,
+                text_color=tema.TEXTO,
+            )
+            return total
+        except (ValueError, TypeError) as exc:
+            _set_entry(self.e_meta_kcal, "")
+            self._descricao_metodo_energetico = ""
+            self.lbl_dri_resultado.configure(
+                text=f"DRI 2023 pendente: {exc}",
+                text_color=tema.LARANJA_TEXTO,
+            )
+            return None
+
 
     def _atualizar_meta_proteica(self):
         fator_txt = self.cb_meta_ptn_kg.get() if hasattr(self, "cb_meta_ptn_kg") else "—"
