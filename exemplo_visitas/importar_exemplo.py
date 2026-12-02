@@ -171,9 +171,11 @@ def importar(db_path: str, dia: date, dias=None):
         codigo = str(exemplo["leito"])
         alta_dia = exemplo.get("alta_dia")
         alta_offset = int(alta_dia) if alta_dia not in (None, "") else None
-        if alta_offset is not None and not 1 <= alta_offset <= quantidade_dias:
-            raise ValueError(f"Dia de alta inválido para o leito {codigo}.")
-        dias_ativos = alta_offset if alta_offset is not None else quantidade_dias
+        if alta_offset is not None and not 2 <= alta_offset <= quantidade_dias:
+            raise ValueError(f"Dia de alta inválido para o leito {codigo}; a alta deve ocorrer do 2º dia em diante.")
+        # alta_dia é o dia em que o paciente já não deve aparecer no mapa.
+        # O último registro clínico é o do dia anterior à alta.
+        dias_ativos = (alta_offset - 1) if alta_offset is not None else quantidade_dias
         plano.append((exemplo, codigo, dias_ativos, alta_offset))
         leito = existentes.get(codigo)
         if leito:
@@ -217,7 +219,7 @@ def importar(db_path: str, dia: date, dias=None):
             id_paciente = ultimo_registro["id_paciente"]
             total_dias_gravados += 1
         if alta_offset is not None:
-            data_alta = dia + timedelta(days=alta_offset)
+            data_alta = dia + timedelta(days=alta_offset - 1)
             quando = data_alta.isoformat() + " 10:00:00"
             mdb.registrar_alta(
                 str(banco), ultimo_registro,
@@ -255,7 +257,7 @@ def main():
         print("Período: %s a %s (%d dias)" % (dia.isoformat(), fim.isoformat(), quantidade_dias))
         for exemplo in dados["leitos"]:
             alta = exemplo.get("alta_dia")
-            data_alta = dia + timedelta(days=int(alta)) if alta not in (None, "") else None
+            data_alta = dia + timedelta(days=int(alta) - 1) if alta not in (None, "") else None
             print("Leito %s: %s%s" % (
                 exemplo["leito"], exemplo["nome_paciente"],
                 (" — alta em " + data_alta.isoformat()) if data_alta else " — permanece internado no período",
