@@ -27,12 +27,20 @@ class TestLoginMobileETema(unittest.TestCase):
         self.assertIn('onchange="aplicaTemaMobile(this.value)"', html)
         self.assertIn("sessionStorage.setItem('tok',j.token)", html)
 
-    def test_login_lembra_usuario_e_senha_no_cache_do_mobile(self):
+    def test_login_offline_usa_verificador_local_e_nao_armazena_senha(self):
         html = HTML.read_text(encoding="utf-8")
-        self.assertIn("NLOffline.set('login_lembrado',$('#lg').value.trim())", html)
-        self.assertIn("NLOffline.set('senha_lembrada',$('#sn').value)", html)
-        self.assertIn("NLOffline.get('login_lembrado')", html)
-        self.assertIn("NLOffline.get('senha_lembrada')", html)
+        java = (ROOT / "mobile" / "apk" / "app" / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java").read_text(encoding="utf-8")
+        self.assertIn("NLOffline.set('login_lembrado',login)", html)
+        self.assertIn("Android.criarVerificadorOffline(login,senhaDigitada)", html)
+        self.assertIn("Android.verificarVerificadorOffline(String(login||'').trim()", html)
+        self.assertIn("NLOffline.get('offline_verificador')", html)
+        self.assertIn("if(!erroDeConexaoMobile(e))", html)
+        self.assertNotIn("NLOffline.set('senha_lembrada'", html)
+        self.assertNotIn("NLOffline.get('senha_lembrada')", html)
+        self.assertIn("PBKDF2WithHmacSHA256", java)
+        self.assertIn("MessageDigest.isEqual(esperado, calculado)", java)
+        self.assertIn("offline_verificador", html)
+
 
     def test_conta_copa_eh_global_e_nao_depende_de_setor(self):
         servidor = (ROOT / "mobile" / "servidor.py").read_text(encoding="utf-8")
