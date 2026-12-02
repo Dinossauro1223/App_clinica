@@ -477,7 +477,10 @@ async function atualizarConexao(){
       setTimeout(async()=>{
         try{
           if(window.NLOffline)await NLOffline.ready();
-          if(S.u)await prepararCacheOffline(usuarioReconectado,dataReconectada,setoresReconectados);
+          if(S.u){
+            await prepararCacheOffline(usuarioReconectado,dataReconectada,setoresReconectados);
+            if(S.aba==='mapa'||S.aba==='estoque')await ir(S.aba);
+          }
         }catch(_e){}
       },500);
     }
@@ -1770,7 +1773,7 @@ const novoItem=tenta(async()=>{
   }
 })();
 window.NL={token:()=>S.tok,userId:()=>S.u&&S.u.id,isStaff:()=>ehStaff(),
-  refresh:async()=>{await ir('mapa');if(S.u)await prepararCacheOffline(S.u,S.data,(S.setores||[]).map(x=>({...x})))},
+  refresh:async()=>{await ir(S.aba||'mapa');if(S.u)await prepararCacheOffline(S.u,S.data,(S.setores||[]).map(x=>({...x})))},
   aviso:(t,erro)=>aviso(t,erro),expired:()=>{sair();telaLogin('Sessão expirada. Entre novamente para sincronizar as alterações pendentes.')}};
 </script>
 </body>
