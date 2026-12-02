@@ -612,7 +612,7 @@ def gerar_evolucao(dados):
 
 
 
-def gerar_evolucao_mapa(registro, *, data_iso=None, peso_corrigido=None,
+def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corrigido=None,
                         imc_class=None, metodo_energetico=None, descricao_metodo=None,
                         condicoes_nomes=None):
     """Monta resumo automático do registro do Mapa para revisão/cópia no prontuário.
@@ -684,18 +684,36 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, peso_corrigido=None,
             )
 
     via = str(r.get("via") or "")
+    data_formatada = antropometria["data"]
+    caracteristicas = [str(x) for x in (condicoes_nomes or []) if x]
+    caracteristicas_mapa = (
+        ("dm", "Diabetes mellitus"), ("has", "Hipertensão arterial"),
+        ("laxativa", "Dieta laxativa"), ("constipante", "Dieta constipante"),
+        ("drc", "Doença renal crônica"),
+    )
+    for campo, rotulo in caracteristicas_mapa:
+        if r.get(campo):
+            caracteristicas.append(rotulo)
     dieta_oral = {
         "consistencia": r.get("consistencia"),
-        "caracteristicas": [str(x) for x in (condicoes_nomes or []) if x],
+        "caracteristicas": caracteristicas,
     }
     escalas = carregar_json("escalas_visita_json")
     avaliacao = carregar_json("avaliacao_json")
     dados_av = avaliacao.get("dados") or {}
     achados = []
+    identificacao = []
+    if r.get("nome_paciente"):
+        identificacao.append("Paciente: " + str(r["nome_paciente"]))
+    if leito_codigo not in (None, ""):
+        identificacao.append("Leito: " + str(leito_codigo))
+    identificacao.append("Data: " + data_formatada)
     if r.get("tipo_dieta"):
         achados.append("Tipo de dieta: " + str(r["tipo_dieta"]))
-    if r.get("condicoes"):
-        achados.append("Condições/restrições: " + (", ".join(condicoes_nomes) if condicoes_nomes else str(r["condicoes"])))
+    if caracteristicas:
+        achados.append("Características/restrições: " + ", ".join(dict.fromkeys(caracteristicas)))
+    if r.get("condicoes") and not condicoes_nomes:
+        achados.append("Outras condições: " + str(r["condicoes"]))
     if dados_av.get("edema"):
         achados.append("Edema: " + str(dados_av["edema"]))
     if dados_av.get("ascite"):
@@ -751,7 +769,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, peso_corrigido=None,
     if r.get("meta_fibras_g") not in (None, ""):
         linhas_extra.append("Meta de fibras: " + formatar_numero_pt(r["meta_fibras_g"], 1) + " g/dia")
 
-    texto = gerar_evolucao({
+    texto = "\n".join(identificacao) + "\n\n" + gerar_evolucao({
         "antropometria": antropometria,
         "metas": metas,
         "via": via,
