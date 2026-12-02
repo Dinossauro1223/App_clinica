@@ -30,7 +30,7 @@ import tema
 import pediatria_oms as oms
 import monitoramento_enteral as monitoramento_enteral
 import gestao_alimentar_db as ga
-from ui_scroll import unidades_rolagem_canvas_nativo
+from ui_scroll import pixels_rolagem_mouse, rolar_canvas_em_pixels
 
 VERDE_ESC, VERDE, VERDE_HOVER, FUNDO = tema.VERDE_ESC, tema.VERDE, tema.VERDE_HOVER, tema.FUNDO
 CINZA_BTN, CINZA_HOVER = tema.SUAVE, tema.SUAVE
@@ -2132,6 +2132,9 @@ class FormRegistro(_Janela):
         self._resultado_pediatria = {}
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
         self._imagens_escala = []
+        self._linhas_responsivas = set()
+        self._linhas_responsivas_pendentes = set()
+        self._ajuste_linhas_responsivas_agendado = False
         self._nrs_auto_respostas = {}
         # Histórico resumido para a NRS: evita reconstruir histórico clínico completo
         # (suplementos/evoluções) a cada atualização do formulário.
@@ -2259,17 +2262,17 @@ class FormRegistro(_Janela):
             return
 
     def _rolar_canvas_formulario(self, evento):
-        """Suporta roda do mouse no Windows/macOS e botões 4/5 no Linux."""
+        """Move o formulário em pequenos deslocamentos de pixels, sem saltos de tela."""
         if not self._rolagem_canvas_nativa:
             return None
         try:
-            unidades = unidades_rolagem_canvas_nativo(
+            pixels = pixels_rolagem_mouse(
                 getattr(evento, "delta", 0),
                 numero=getattr(evento, "num", None),
             )
-            if not unidades:
+            if not pixels:
                 return None
-            self._canvas_form.yview_scroll(unidades, "units")
+            rolar_canvas_em_pixels(self._canvas_form, pixels, eixo="y")
             return "break"
         except (AttributeError, tk.TclError, TypeError, ValueError):
             return None
@@ -2312,36 +2315,70 @@ class FormRegistro(_Janela):
         f = ctk.CTkFrame(quadro, fg_color="transparent")
         f.pack(fill="x", padx=10, pady=4)
         f._layout_vertical = False
-        # No editor de leito a largura é fixa (50%); não instalar um bind de Configure
-        # em cada linha. Isso elimina uma cascata de recálculos durante a construção.
-        if not getattr(self.app, "_modo_editor_mapa", False):
-            f.bind("<Configure>", lambda _e, row=f: self._ajustar_linha_responsiva(row), add="+")
+        self._linhas_responsivas.add(f)
+        # Um único callback after_idle agrupa Configure events de todas as linhas,
+        # inclusive durante o redimensionamento da sidebar do editor de leito.
+        f.bind(
+            "<Configure>",
+            lambda _evento, linha=f: self._agendar_ajuste_linha_responsiva(linha),
+            add="+",
+        )
         return f
 
-    def _ajustar_linha_responsiva(self, linha):
-        """Empilha os campos quando a largura não comporta a linha horizontal."""
-        if not linha.winfo_exists():
+    def _agendar_ajuste_linha_responsiva(self, linha):
+        try:
+            if not linha.winfo_exists():
+                return
+            self._linhas_responsivas_pendentes.add(linha)
+        except (AttributeError, tk.TclError, TypeError):
             return
-        filhos = linha.winfo_children()
-        if not filhos:
+        if self._ajuste_linhas_responsivas_agendado:
             return
-        largura = linha.winfo_width()
-        if largura <= 1:
-            return
-        requerida = sum(max(1, w.winfo_reqwidth()) for w in filhos) + max(0, len(filhos) - 1) * 10
-        vertical = requerida > max(300, largura - 8)
-        if vertical == linha._layout_vertical:
-            return
-        linha._layout_vertical = vertical
-        for widget in filhos:
+        self._ajuste_linhas_responsivas_agendado = True
+        try:
+            self.after_idle(self._executar_ajustes_linhas_responsivas)
+        except (tk.TclError, AttributeError):
+            self._ajuste_linhas_responsivas_agendado = False
+            self._executar_ajustes_linhas_responsivas()
+
+    def _executar_ajustes_linhas_responsivas(self):
+        self._ajuste_linhas_responsivas_agendado = False
+        pendentes = tuple(self._linhas_responsivas_pendentes)
+        self._linhas_responsivas_pendentes.clear()
+        for linha in pendentes:
             try:
-                widget.pack_forget()
-            except tk.TclError:
+                if linha.winfo_exists():
+                    self._ajustar_linha_responsiva(linha)
+            except (AttributeError, tk.TclError, TypeError):
                 continue
-            if vertical:
-                widget.pack(side="top", anchor="w", fill="x", padx=(0, 8), pady=2)
-            else:
-                widget.pack(side="left", padx=(0, 12), pady=0)
+
+    def _ajustar_linha_responsiva(self, linha):
+        """Empilha os controles quando a largura real da sidebar não comporta a linha."""
+        try:
+            if not linha.winfo_exists():
+                return
+            filhos = linha.winfo_children()
+            if not filhos:
+                return
+            largura = int(linha.winfo_width())
+            if largura <= 1:
+                return
+            requerida = sum(max(1, w.winfo_reqwidth()) for w in filhos) + max(0, len(filhos) - 1) * 10
+            vertical = requerida > max(1, largura - 8)
+            if vertical == linha._layout_vertical:
+                return
+            linha._layout_vertical = vertical
+            for widget in filhos:
+                try:
+                    widget.pack_forget()
+                except tk.TclError:
+                    continue
+                if vertical:
+                    widget.pack(side="top", anchor="w", fill="x", padx=(0, 8), pady=2)
+                else:
+                    widget.pack(side="left", padx=(0, 12), pady=0)
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
 
     def _entrada(self, pai, rotulo, largura=80, **kw):
         ctk.CTkLabel(
@@ -2422,6 +2459,7 @@ class FormRegistro(_Janela):
         self.seg_acomp = self._seg(l, "Acompanhante?", ["Sim", "Não"])
         self.e_idade = self._entrada(l, "Idade (anos)", 60)
         self.e_meses = self._entrada(l, "+ meses", 45)
+        l = self._linha(q)
         self.seg_sexo = self._seg(l, "Sexo", ["Homem", "Mulher"])
         self.seg_cor = self._seg(l, "Cor", ["Branco", "Negro"])
 
@@ -2440,6 +2478,54 @@ class FormRegistro(_Janela):
         self.seg_peso = self._seg(l, "", ["Estimado", "Real"])
         self.b_peso = self._reg(_btn(l, "Estimar por AJ + PB", self._estimar_peso, 150, CINZA_BTN, CINZA_HOVER, 28))
         self.b_peso.pack(side="left")
+
+        # Edema, ascite e amputações integram a antropometria porque alteram o peso
+        # utilizado no IMC e no cálculo das metas por kg.
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Edema:").pack(side="left", padx=(0, 4))
+        self.cb_av_edema = self._reg(ctk.CTkComboBox(
+            l, values=list(avaliacao.EDEMA), width=190, state="readonly",
+            command=lambda _v: self._recalcular()))
+        self.cb_av_edema.set("Ausente")
+        self.cb_av_edema.pack(side="left", padx=(0, 14))
+        ctk.CTkLabel(l, text="Ascite:").pack(side="left", padx=(0, 4))
+        self.cb_av_ascite = self._reg(ctk.CTkComboBox(
+            l, values=list(avaliacao.ASCITE), width=180, state="readonly",
+            command=lambda _v: self._recalcular()))
+        self.cb_av_ascite.set("Ausente")
+        self.cb_av_ascite.pack(side="left")
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Membros amputados:", font=ctk.CTkFont(weight="bold")).pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(
+            l, text="Quantidade por nível: 0 = nenhum; 1 = um membro; 2 = bilateral",
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=10)
+        ).pack(side="left")
+        self.av_amputacoes = {}
+        niveis_amputacao = list(avaliacao.AMPUTACOES)
+        for indice, nivel in enumerate(niveis_amputacao):
+            if indice == 3:
+                l = self._linha(q)
+            ctk.CTkLabel(l, text=nivel, width=125, anchor="w").pack(side="left", padx=(0, 3))
+            cb = self._reg(ctk.CTkComboBox(
+                l, values=["0", "1", "2"], width=55, state="readonly",
+                command=lambda _v: self._recalcular()))
+            cb.set("0")
+            cb.pack(side="left", padx=(0, 8))
+            self.av_amputacoes[nivel] = cb
+
+        self.lbl_peso_corrigido = ctk.CTkLabel(
+            q, text="Peso considerado nos cálculos: informe o peso ou as medidas necessárias à estimativa.",
+            text_color=tema.SUAVE, wraplength=760, justify="left",
+            font=ctk.CTkFont(size=11, weight="bold")
+        )
+        self.lbl_peso_corrigido.pack(anchor="w", padx=12, pady=(2, 2))
+        self.lbl_avaliacao_classificacao = ctk.CTkLabel(
+            q, text="Classificação antropométrica: informe os dados necessários.",
+            font=ctk.CTkFont(size=12, weight="bold"), text_color=VERDE_ESC, anchor="w"
+        )
+        self.lbl_avaliacao_classificacao.pack(anchor="w", padx=12, pady=(0, 6))
+
         l = self._linha(q)
         ctk.CTkLabel(l, text="Horário da pesagem real (HH:MM; opcional):").pack(side="left", padx=(0, 8))
         self.e_hora_peso = self._entrada(l, "HH:MM", 75)
@@ -2493,14 +2579,24 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(l, text="Meta energética:").pack(side="left", padx=(0, 5))
         self.cb_meta_kcal_kg = self._reg(ctk.CTkComboBox(
             l, values=["—", "25", "30", "35"], width=82, state="readonly",
-            command=lambda _v: self._atualizar_meta_energetica()
+            command=lambda _v: self._recalcular()
         ))
         self.cb_meta_kcal_kg.set("—")
         self.cb_meta_kcal_kg.pack(side="left", padx=(0, 5))
         ctk.CTkLabel(l, text="kcal/kg/dia").pack(side="left", padx=(0, 8))
-        self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 85)
-        self.e_meta_ptn = self._entrada(l, "Meta proteica (g/dia)", 85)
-        self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 85)
+        self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 100)
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Meta proteica:").pack(side="left", padx=(0, 5))
+        self.cb_meta_ptn_kg = self._reg(ctk.CTkComboBox(
+            l, values=["—", "0,8", "1,0", "1,2", "1,4", "1,6", "1,8", "2,0", "2,2"],
+            width=82, state="readonly", command=lambda _v: self._recalcular()
+        ))
+        self.cb_meta_ptn_kg.set("—")
+        self.cb_meta_ptn_kg.pack(side="left", padx=(0, 5))
+        ctk.CTkLabel(l, text="g/kg/dia").pack(side="left", padx=(0, 8))
+        self.e_meta_ptn = self._entrada(l, "Total (g/dia)", 100)
+        self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 100)
         ctk.CTkLabel(q, text="Meta definida pelo nutricionista conforme avaliação clínica; não há ajuste automático apenas pela presença de constipação ou diarreia.",
                      text_color=tema.SUAVE, wraplength=760, justify="left").pack(anchor="w", padx=12, pady=(0, 5))
 
@@ -2648,36 +2744,6 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(q, text="Selecione a resposta indicada pelo paciente. As imagens podem ser ampliadas durante a conversa.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 8))
 
-        # Avaliação nutricional: reaproveita o núcleo validado e exibe apenas a classificação final.
-        q = self._secao("Avaliação nutricional")
-        l = self._linha(q)
-        ctk.CTkLabel(l, text="Edema").pack(side="left", padx=(0, 4))
-        self.cb_av_edema = self._reg(ctk.CTkComboBox(
-            l, values=list(avaliacao.EDEMA), width=190, state="readonly",
-            command=lambda _v: self._recalcular_avaliacao()))
-        self.cb_av_edema.set("Ausente")
-        self.cb_av_edema.pack(side="left", padx=(0, 12))
-        ctk.CTkLabel(l, text="Ascite").pack(side="left", padx=(0, 4))
-        self.cb_av_ascite = self._reg(ctk.CTkComboBox(
-            l, values=list(avaliacao.ASCITE), width=180, state="readonly",
-            command=lambda _v: self._recalcular_avaliacao()))
-        self.cb_av_ascite.set("Ausente")
-        self.cb_av_ascite.pack(side="left")
-        l = self._linha(q)
-        self.av_amputacoes = {}
-        for nivel in avaliacao.AMPUTACOES:
-            ctk.CTkLabel(l, text=nivel, width=145, anchor="w").pack(side="left", padx=(0, 3))
-            cb = self._reg(ctk.CTkComboBox(
-                l, values=["0", "1", "2"], width=55, state="readonly",
-                command=lambda _v: self._recalcular_avaliacao()))
-            cb.set("0")
-            cb.pack(side="left", padx=(0, 8))
-            self.av_amputacoes[nivel] = cb
-        self.lbl_avaliacao_classificacao = ctk.CTkLabel(
-            q, text="Classificação da avaliação: informe os dados antropométricos.",
-            font=ctk.CTkFont(size=13, weight="bold"), text_color=VERDE_ESC, anchor="w")
-        self.lbl_avaliacao_classificacao.pack(anchor="w", padx=12, pady=(2, 10))
-
         self.cb_secao.configure(values=[nome for nome, _ in self._secoes])
 
         rodape = ctk.CTkFrame(self, fg_color="transparent")
@@ -2724,14 +2790,6 @@ class FormRegistro(_Janela):
             self.seg_via.set(r["via"])
         self.e_tipo_dieta.set(r.get("tipo_dieta") or "")
         _set_entry(self.e_meta_kcal, _fmt(r.get("meta_kcal")).replace(",0", "") if r.get("meta_kcal") is not None else "")
-        peso_meta = nc.parse_num(self.e_peso.get())
-        meta_salva = nc.parse_num(r.get("meta_kcal"))
-        if peso_meta and meta_salva:
-            fator = meta_salva / peso_meta
-            opcao = min((25, 30, 35), key=lambda x: abs(x - fator))
-            if abs(opcao - fator) <= 0.6:
-                self.cb_meta_kcal_kg.set(str(opcao))
-        self._atualizar_meta_energetica()
         _set_entry(self.e_meta_ptn, _fmt(r.get("meta_proteina_g")).replace(",0", "") if r.get("meta_proteina_g") is not None else "")
         _set_entry(self.e_meta_fibras, _fmt(r.get("meta_fibras_g")).replace(",0", "") if r.get("meta_fibras_g") is not None else "")
         self._via_mudou(r.get("via") or "Oral", preservar=True)
@@ -2749,6 +2807,7 @@ class FormRegistro(_Janela):
         _set_entry(self.e_fi_freq, _fmt(r.get("fi_freq")).replace(",0", "") if r.get("fi_freq") else "")
         _set_entry(self.e_fi_dias, r.get("fi_dias_ausente"))
         self._atualizar_sup()
+        salvo_av = {}
         try:
             salvo_escalas = json.loads(r.get("escalas_visita_json") or "{}")
             self.cb_bristol.set(salvo_escalas.get("bristol") or "—")
@@ -2772,6 +2831,41 @@ class FormRegistro(_Janela):
                 cb.set(str((dados_av.get("amputacoes") or {}).get(nivel, 0)))
         except (TypeError, ValueError, KeyError):
             pass
+
+        # Primeiro recupera os ajustes de peso. Só depois identifica os fatores
+        # originalmente usados nas metas, tomando como base o peso sem correção.
+        self._recalcular_avaliacao()
+        fatores_salvos = salvo_av.get("fatores_metas") or {}
+        fator_kcal_salvo = fatores_salvos.get("kcal")
+        fator_ptn_salvo = fatores_salvos.get("proteina_g_kg")
+        if fator_kcal_salvo not in (None, "", "—"):
+            self.cb_meta_kcal_kg.set(str(fator_kcal_salvo))
+        else:
+            peso_original = nc.parse_num(self.e_peso.get())
+            if peso_original is None:
+                peso_original = nc.parse_num((salvo_av.get("resultado") or {}).get("peso"))
+            meta_kcal_salva = nc.parse_num(r.get("meta_kcal"))
+            if peso_original and meta_kcal_salva:
+                fator = meta_kcal_salva / peso_original
+                opcao = min((25, 30, 35), key=lambda x: abs(x - fator))
+                if abs(opcao - fator) <= 0.6:
+                    self.cb_meta_kcal_kg.set(str(opcao))
+
+        if fator_ptn_salvo not in (None, "", "—"):
+            fator_num = nc.parse_num(fator_ptn_salvo)
+            if fator_num is not None:
+                self.cb_meta_ptn_kg.set(nc.fmt_num(fator_num, 1))
+        else:
+            peso_original = nc.parse_num(self.e_peso.get())
+            if peso_original is None:
+                peso_original = nc.parse_num((salvo_av.get("resultado") or {}).get("peso"))
+            meta_ptn_salva = nc.parse_num(r.get("meta_proteina_g"))
+            fatores_ptn = (0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2)
+            if peso_original and meta_ptn_salva:
+                fator = meta_ptn_salva / peso_original
+                opcao = min(fatores_ptn, key=lambda x: abs(x - fator))
+                if abs(opcao - fator) <= 0.08:
+                    self.cb_meta_ptn_kg.set(nc.fmt_num(opcao, 1))
 
     def _abrir_administracao_enteral(self):
         if not self._id_paciente:
@@ -2804,13 +2898,13 @@ class FormRegistro(_Janela):
             quadro, text="Carregando prévia da escala…", text_color=tema.SUAVE,
             anchor="center", justify="center", height=28,
         )
-        placeholder.pack(anchor="center", padx=10, pady=(3, 6))
+        placeholder.pack(fill="x", padx=10, pady=(3, 6))
         # Distribui a leitura e a decodificação das três imagens em ciclos separados.
         ordem = {"bristol": 120, "urina": 320, "aceitacao": 520}.get(tipo, 120)
         self.after(ordem, self._carregar_previa_escala, quadro, tipo, placeholder)
 
     def _carregar_previa_escala(self, quadro, tipo, placeholder):
-        """Decodifica miniaturas sob demanda, sem bloquear a construção dos campos."""
+        """Carrega e redimensiona a miniatura conforme a largura interna da sidebar."""
         try:
             if not quadro.winfo_exists() or not placeholder.winfo_exists():
                 return
@@ -2822,19 +2916,48 @@ class FormRegistro(_Janela):
                 return
             from PIL import Image
             with Image.open(caminho) as origem:
-                imagem = origem.convert("RGB")
-                imagem.thumbnail((480, 112), Image.Resampling.LANCZOS)
-            foto = ctk.CTkImage(light_image=imagem, dark_image=imagem, size=imagem.size)
-            self._imagens_escala.append(foto)
-            placeholder.configure(text="", image=foto, height=0)
-        except (OSError, ValueError, tk.TclError, RuntimeError) as erro:
+                imagem_original = origem.convert("RGB")
+            ultimo_tamanho = {"valor": None}
+
+            def ajustar_previa(_evento=None):
+                try:
+                    if not quadro.winfo_exists() or not placeholder.winfo_exists():
+                        return
+                    largura_disponivel = int(quadro.winfo_width()) - 32
+                    if largura_disponivel <= 1:
+                        return
+                    # Usa toda a largura interna disponível, sem ampliar além da
+                    # resolução original e sem impor altura fixa que esconda detalhes.
+                    largura = min(largura_disponivel, imagem_original.width)
+                    altura = max(1, int(round(
+                        largura * imagem_original.height / max(1, imagem_original.width)
+                    )))
+                    tamanho = (largura, altura)
+                    if tamanho == ultimo_tamanho["valor"]:
+                        return
+                    miniatura = imagem_original.copy()
+                    miniatura.thumbnail(tamanho, Image.Resampling.LANCZOS)
+                    foto = ctk.CTkImage(
+                        light_image=miniatura,
+                        dark_image=miniatura,
+                        size=miniatura.size,
+                    )
+                    placeholder.configure(text="", image=foto, height=0)
+                    placeholder._foto_escala = foto
+                    ultimo_tamanho["valor"] = tamanho
+                except (AttributeError, OSError, tk.TclError, RuntimeError, ValueError):
+                    return
+
+            placeholder.bind("<Configure>", ajustar_previa, add="+")
+            self.after_idle(ajustar_previa)
+        except (OSError, ValueError, tk.TclError, RuntimeError, AttributeError) as erro:
             try:
                 placeholder.configure(text="Prévia indisponível: %s" % erro, image=None)
             except tk.TclError:
                 pass
 
     def _mostrar_escala(self, tipo):
-        """Salva antes de abrir a escala para que fechar o painel não descarte a edição."""
+        """Abre a escala em uma subguia e ajusta a imagem ao espaço disponível da sidebar."""
         if not self.somente_leitura:
             self._cancelar_salvamento_automatico()
             self._salvar_automaticamente()
@@ -2848,19 +2971,57 @@ class FormRegistro(_Janela):
         titulo = titulos[tipo]
         caminho = self._caminho_imagem_escala(tipo)
         if not caminho or not os.path.isfile(caminho):
-            messagebox.showerror("Escala indisponível",
-                "Adicione uma imagem em Configurações > Imagens das escalas e orientações.", parent=self)
+            messagebox.showerror(
+                "Escala indisponível",
+                "Adicione uma imagem em Configurações > Imagens das escalas e orientações.",
+                parent=self,
+            )
             return
         try:
             from PIL import Image
-            janela = _Janela(self, titulo, "1000x760")
-            imagem = Image.open(caminho).convert("RGB")
-            imagem.thumbnail((1200, 850), Image.Resampling.LANCZOS)
-            foto = ctk.CTkImage(light_image=imagem, dark_image=imagem, size=imagem.size)
-            lbl = ctk.CTkLabel(janela, text="", image=foto)
-            lbl.image = foto
-            lbl.pack(fill="both", expand=True, padx=16, pady=16)
+            with Image.open(caminho) as origem:
+                imagem_original = origem.convert("RGB")
+
+            if self._painel_externo and callable(getattr(self.app, "abrir_painel_modal", None)):
+                self.app.abrir_painel_modal(titulo, lambda: None, largura=760)
+                janela = _Janela(
+                    self, titulo, "1000x760", largura=760, painel_ja_aberto=True
+                )
+            else:
+                janela = _Janela(self, titulo, "1000x760", largura=760)
+
+            lbl = ctk.CTkLabel(janela, text="", anchor="center")
+            lbl.pack(fill="both", expand=True, padx=16, pady=(16, 8))
             _btn(janela, "Fechar", janela.destroy, 100).pack(pady=(0, 14))
+            ultimo_tamanho = {"valor": None}
+
+            def ajustar_imagem(_evento=None):
+                try:
+                    if not janela.winfo_exists() or not lbl.winfo_exists():
+                        return
+                    largura = int(janela.winfo_width()) - 32
+                    altura = int(janela.winfo_height()) - 96
+                    if largura <= 1 or altura <= 1:
+                        return
+                    tamanho = (largura, altura)
+                    if tamanho == ultimo_tamanho["valor"]:
+                        return
+                    imagem = imagem_original.copy()
+                    imagem.thumbnail(tamanho, Image.Resampling.LANCZOS)
+                    foto = ctk.CTkImage(
+                        light_image=imagem,
+                        dark_image=imagem,
+                        size=imagem.size,
+                    )
+                    lbl.configure(image=foto, text="")
+                    lbl.image = foto
+                    janela._foto_escala = foto
+                    ultimo_tamanho["valor"] = tamanho
+                except (AttributeError, OSError, tk.TclError, RuntimeError, ValueError):
+                    return
+
+            janela.bind("<Configure>", ajustar_imagem, add="+")
+            janela.after_idle(ajustar_imagem)
         except Exception as erro:
             messagebox.showerror("Erro ao abrir escala", str(erro), parent=self)
 
@@ -2984,7 +3145,7 @@ class FormRegistro(_Janela):
         tabela = self.ui.tabela_oms
         medidas = {
             "imc_idade": imc,
-            "peso_idade": nc.parse_num(self.e_peso.get()),
+            "peso_idade": getattr(self, "_peso_ajustado_calculo", None),
             "estatura_idade": nc.parse_num(self.e_altura.get()),
         }
         resultados = {
@@ -3041,30 +3202,50 @@ class FormRegistro(_Janela):
         if sexo is None:
             messagebox.showinfo("Curvas OMS", "Informe o sexo para selecionar a referência correta.", parent=self)
             return
-        imc = nc.calcular_imc(nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get()))
+        peso_calculo = getattr(self, "_peso_ajustado_calculo", None)
+        imc = nc.calcular_imc(peso_calculo, nc.parse_num(self.e_altura.get()))
+        app = getattr(self.ui, "app", None)
+        area_esquerda = getattr(app, "_pagina_host", None)
+        if area_esquerda is None:
+            messagebox.showerror(
+                "Curvas OMS", "Não foi possível localizar a área esquerda do mapa.",
+                parent=self)
+            return
+        # A curva ocupa somente a área esquerda, por cima do mapa/leitos. O editor
+        # do leito permanece aberto à direita, permitindo comparação simultânea.
         DialogCurvasOMS(
-            self, self.ui.tabela_oms, sexo, meses_decimais,
-            nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get()), imc)
+            area_esquerda, self.ui.tabela_oms, sexo, meses_decimais,
+            peso_calculo, nc.parse_num(self.e_altura.get()), imc)
 
     def _atualizar_meta_energetica(self):
         fator_txt = self.cb_meta_kcal_kg.get() if hasattr(self, "cb_meta_kcal_kg") else "—"
-        peso = nc.parse_num(self.e_peso.get())
+        peso = getattr(self, "_peso_ajustado_calculo", None)
         if fator_txt in ("25", "30", "35") and peso is not None and peso > 0:
-            total = peso * float(fator_txt)
-            _set_entry(self.e_meta_kcal, str(round(total)))
-        # Sem uma faixa selecionada, preserva eventual meta informada manualmente
-        # ou anteriormente salva; não inventa um alvo energético.
+            _set_entry(self.e_meta_kcal, str(round(peso * float(fator_txt))))
+        # Sem uma faixa selecionada, preserva a meta manual/salva.
+
+    def _atualizar_meta_proteica(self):
+        fator_txt = self.cb_meta_ptn_kg.get() if hasattr(self, "cb_meta_ptn_kg") else "—"
+        peso = getattr(self, "_peso_ajustado_calculo", None)
+        fator = nc.parse_num(fator_txt)
+        if fator is not None and peso is not None and peso > 0:
+            _set_entry(self.e_meta_ptn, nc.fmt_num(peso * fator, 1))
 
     def _recalcular(self):
-        self._atualizar_meta_energetica()
-        self._recalcular_oferta()
-        peso, alt = nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get())
+        peso_informado = nc.parse_num(self.e_peso.get())
         medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
-        if peso is not None and not self.seg_peso.get():
-            # Define a origem automaticamente apenas no primeiro preenchimento.
-            # Uma escolha explícita do profissional (Real/Estimado) deve prevalecer
-            # mesmo quando AJ, PP ou PB estão preenchidos.
+        if peso_informado is not None and not self.seg_peso.get():
             self.seg_peso.set("Estimado" if medidas_auxiliares else "Real")
+
+        # A correção é calculada primeiro; todos os indicadores subsequentes usam
+        # a mesma massa corporal considerada (peso informado - fluidos, ajustado
+        # para amputações), sem sobrescrever o valor original no campo Peso.
+        self._recalcular_avaliacao()
+        peso = self._peso_ajustado_calculo
+        alt = nc.parse_num(self.e_altura.get())
+        self._atualizar_meta_energetica()
+        self._atualizar_meta_proteica()
+        self._recalcular_oferta()
         idade = nc.parse_num(self.e_idade.get())
         imc = nc.calcular_imc(peso, alt)
         self.lbl_imc.configure(text=nc.fmt_num(imc, 1) if imc is not None else "-")
@@ -3087,7 +3268,6 @@ class FormRegistro(_Janela):
                 txt = nc.texto_classificacao(cl)
                 self.lbl_class.configure(text=f"({txt})" if txt else "")
         self._recalcular_nrs()
-        self._recalcular_avaliacao()
 
     def _recalcular_nrs(self):
         self._preencher_nrs_automaticamente()
@@ -3111,11 +3291,19 @@ class FormRegistro(_Janela):
 
     def _preencher_nrs_automaticamente(self):
         """Sugere IMC e perda ponderal quando há dados confiáveis; mantém edição manual."""
-        imc = nc.calcular_imc(nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get()))
+        # O IMC considera o peso corrigido por fluidos/amputação. Já a perda
+        # ponderal compara pesos brutos sucessivos, mantendo a mesma base histórica
+        # armazenada no mapa.
+        peso_corrigido = getattr(self, "_peso_ajustado_calculo", None)
+        imc = nc.calcular_imc(peso_corrigido, nc.parse_num(self.e_altura.get()))
+        peso_atual = nc.parse_num(self.e_peso.get())
+        if peso_atual is None:
+            peso_atual = nc.parse_num(
+                (getattr(self, "_resultado_avaliacao", {}).get("resultado") or {}).get("peso")
+            )
         sugestoes = {}
         if imc is not None:
             sugestoes["imc"] = imc < 20.5
-        peso_atual = nc.parse_num(self.e_peso.get())
         if peso_atual is not None and peso_atual > 0:
             try:
                 nome = self.e_nome.get().strip()
@@ -3181,6 +3369,7 @@ class FormRegistro(_Janela):
         )
 
     def _recalcular_avaliacao(self):
+        """Calcula o peso seco/íntegro e o compartilha com IMC, metas e oferta."""
         dados = {
             "sexo": self.seg_sexo.get(), "cor": self.seg_cor.get(),
             "idade": self.e_idade.get(), "peso": self.e_peso.get(),
@@ -3188,19 +3377,53 @@ class FormRegistro(_Janela):
             "edema": self.cb_av_edema.get(), "ascite": self.cb_av_ascite.get(),
             "amputacoes": {nivel: int(cb.get() or 0) for nivel, cb in self.av_amputacoes.items()},
         }
+        self._peso_ajustado_calculo = None
         try:
             resultado = avaliacao.calcular(dados, self.ui.lms, self.ui.criterio_idoso)
             classe = resultado.get("classe") or ""
             rotulo = classe if classe else "Dados insuficientes para classificar"
+            self._peso_ajustado_calculo = resultado.get("ajustado")
+            fatores_metas = {
+                "kcal": self.cb_meta_kcal_kg.get(),
+                "proteina_g_kg": self.cb_meta_ptn_kg.get(),
+            }
             self._resultado_avaliacao = {
                 "dados": dados, "classe": classe, "imc": resultado.get("imc"),
                 "peso_ajustado": resultado.get("ajustado"), "avisos": resultado.get("avisos", []),
-                "resultado": resultado,
+                "fatores_metas": fatores_metas, "resultado": resultado,
             }
+
+            peso_base = resultado.get("peso")
+            peso_corrigido = resultado.get("ajustado")
+            if peso_corrigido is None:
+                texto_peso = "Peso para IMC e metas: não calculado; confira as medidas e os ajustes informados."
+            else:
+                tipo = "estimado" if (
+                    self.seg_peso.get() == "Estimado" or resultado.get("tipo_peso") == "Estimado"
+                ) else "aferido/informado"
+                detalhes = []
+                fluidos = resultado.get("fluidos") or 0
+                amputacao = resultado.get("amput_pct") or 0
+                if fluidos:
+                    detalhes.append(f"desconto de {nc.fmt_num(fluidos, 1)} kg por edema/ascite")
+                if amputacao:
+                    detalhes.append(f"correção de {nc.fmt_num(amputacao, 1)}% por amputação")
+                complemento = " · " + "; ".join(detalhes) if detalhes else ""
+                texto_peso = (
+                    f"Peso considerado no IMC e nas metas: {nc.fmt_num(peso_corrigido, 1)} kg "
+                    f"({tipo}{complemento})."
+                )
+            avisos = resultado.get("avisos") or []
+            if avisos:
+                texto_peso += " Observações: " + " ".join(str(aviso) for aviso in avisos)
         except (ValueError, TypeError) as exc:
             rotulo = f"Não foi possível classificar: {exc}"
+            texto_peso = "Peso para IMC e metas: não calculado; revise os dados antropométricos."
+            self._peso_ajustado_calculo = None
             self._resultado_avaliacao = {"dados": dados, "classe": "", "erro": str(exc)}
-        self.lbl_avaliacao_classificacao.configure(text=f"Classificação da avaliação: {rotulo}")
+
+        self.lbl_avaliacao_classificacao.configure(text=f"Classificação antropométrica: {rotulo}")
+        self.lbl_peso_corrigido.configure(text=texto_peso)
 
     def _estimar_altura(self):
         try:
@@ -3450,7 +3673,7 @@ class FormRegistro(_Janela):
         itens = [{**por_id.get(item.get("id_suplemento"), {}), **item} for item in self._suplementos]
         meta_kcal_suplementar, meta_ptn_suplementar = self._metas_para_suplementacao()
         resultado = sc.calcular_oferta(
-            itens, peso_kg=nc.parse_num(self.e_peso.get()),
+            itens, peso_kg=getattr(self, "_peso_ajustado_calculo", None),
             meta_kcal=meta_kcal_suplementar,
             meta_proteina_g=meta_ptn_suplementar,
             meta_fibras_g=nc.parse_num(self.e_meta_fibras.get()))
@@ -3661,32 +3884,53 @@ class FormRegistro(_Janela):
             except (tk.TclError, ValueError, AttributeError):
                 pass
 
-class DialogCurvasOMS(ctk.CTkToplevel):
-    """Exibe curvas LMS oficiais OMS 2006/2007 e posiciona as medidas do paciente."""
+class DialogCurvasOMS(ctk.CTkFrame):
+    """Curvas OMS exibidas sobre a área esquerda, sem abrir uma nova janela."""
 
     def __init__(self, parent, tabela, sexo, idade_meses, peso, altura, imc):
-        super().__init__(parent)
-        self.title("Curvas de crescimento — OMS")
-        self.geometry("1100x800")
-        self.minsize(900, 650)
+        super().__init__(
+            parent, fg_color=tema.FUNDO, corner_radius=0,
+            border_width=1, border_color=tema.BORDA
+        )
+        self.place(relx=0, rely=0, relwidth=1, relheight=1)
+        self.lift()
+        self._canvas = None
+        self._figura = None
+
+        cabecalho = ctk.CTkFrame(self, fg_color="transparent")
+        cabecalho.pack(fill="x", padx=12, pady=(8, 2))
         ctk.CTkLabel(
-            self, text="CURVAS DE CRESCIMENTO OMS · 0–19 ANOS",
-            font=ctk.CTkFont(size=18, weight="bold"), text_color=VERDE_ESC
-        ).pack(anchor="w", padx=16, pady=(12, 2))
+            cabecalho,
+            text="CURVAS DE CRESCIMENTO OMS · 0–19 ANOS",
+            font=ctk.CTkFont(size=17, weight="bold"),
+            text_color=VERDE_ESC,
+        ).pack(side="left", anchor="w")
+        _btn(
+            cabecalho, "Fechar curvas", self.destroy, 120,
+            CINZA_BTN, CINZA_HOVER, 30
+        ).pack(side="right")
+
         ctk.CTkLabel(
             self,
-            text="Peso/idade está disponível somente até 10 anos. Medir comprimento deitado antes de 24 meses "
-                 "e estatura em pé a partir de 24 meses.",
-            text_color=tema.SUAVE, wraplength=980, justify="left"
-        ).pack(anchor="w", padx=16, pady=(0, 6))
+            text=(
+                "Peso/idade está disponível somente até 10 anos. "
+                "Comprimento deitado antes de 24 meses e estatura em pé a partir de 24 meses."
+            ),
+            text_color=tema.SUAVE, wraplength=900, justify="left"
+        ).pack(fill="x", padx=12, pady=(0, 4))
+
         try:
             from matplotlib.figure import Figure
             from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
         except ImportError as exc:
-            ctk.CTkLabel(self, text=f"Biblioteca de gráficos indisponível: {exc}",
-                         text_color=tema.ERRO).pack(padx=16, pady=20)
+            ctk.CTkLabel(
+                self, text=f"Biblioteca de gráficos indisponível: {exc}",
+                text_color=tema.ERRO
+            ).pack(padx=16, pady=20)
             return
-        figura = Figure(figsize=(10, 8), dpi=100)
+
+        figura = Figure(figsize=(8, 7), dpi=100)
+        self._figura = figura
         eixos = figura.subplots(3, 1)
         configuracoes = (
             ("imc_idade", "IMC/idade", "IMC (kg/m²)", imc),
@@ -3711,8 +3955,11 @@ class DialogCurvasOMS(ctk.CTkToplevel):
                     continue
                 xs = []
                 for ponto in pontos:
-                    x_meses = (ponto["idade"] / 30.4375 if referencia == "oms_2006"
-                               else ponto["idade"])
+                    x_meses = (
+                        ponto["idade"] / 30.4375
+                        if referencia == "oms_2006"
+                        else ponto["idade"]
+                    )
                     if referencia == "oms_2006" and x_meses >= 60:
                         continue
                     if referencia == "oms_2007" and x_meses < 60:
@@ -3724,8 +3971,11 @@ class DialogCurvasOMS(ctk.CTkToplevel):
                 for chave, rotulo, estilo in curvas_z:
                     ys = []
                     for ponto in pontos:
-                        x_meses = (ponto["idade"] / 30.4375 if referencia == "oms_2006"
-                                   else ponto["idade"])
+                        x_meses = (
+                            ponto["idade"] / 30.4375
+                            if referencia == "oms_2006"
+                            else ponto["idade"]
+                        )
                         if referencia == "oms_2006" and x_meses >= 60:
                             continue
                         if referencia == "oms_2007" and x_meses < 60:
@@ -3734,21 +3984,56 @@ class DialogCurvasOMS(ctk.CTkToplevel):
                         if referencia == "oms_2007" and x_meses > limite_meses:
                             continue
                         ys.append(ponto[chave])
-                    ax.plot(xs, ys, linestyle=estilo, linewidth=1.0 if chave != "z_zero" else 1.8,
-                            label=rotulo if referencia == "oms_2006" else None)
+                    ax.plot(
+                        xs, ys, linestyle=estilo,
+                        linewidth=1.0 if chave != "z_zero" else 1.8,
+                        label=rotulo if referencia == "oms_2006" else None
+                    )
             limite_medida = 120 if indicador == "peso_idade" else 228
-            if medida_paciente is not None and idade_meses is not None and 0 <= idade_meses <= limite_medida:
-                ax.scatter([idade_meses / 12.0], [medida_paciente], marker="o", s=42,
-                           edgecolors="black", linewidths=0.6, zorder=5, label="Paciente")
-            elif indicador == "peso_idade" and idade_meses is not None and idade_meses > 120:
-                ax.text(0.02, 0.95, "Peso/idade não aplicável após 10 anos",
-                        transform=ax.transAxes, va="top", fontsize=8)
+            if (
+                medida_paciente is not None
+                and idade_meses is not None
+                and 0 <= idade_meses <= limite_medida
+            ):
+                ax.scatter(
+                    [idade_meses / 12.0], [medida_paciente],
+                    marker="o", s=42, edgecolors="black",
+                    linewidths=0.6, zorder=5, label="Paciente"
+                )
+            elif (
+                indicador == "peso_idade"
+                and idade_meses is not None
+                and idade_meses > 120
+            ):
+                ax.text(
+                    0.02, 0.95, "Peso/idade não aplicável após 10 anos",
+                    transform=ax.transAxes, va="top", fontsize=8
+                )
             ax.set_xlim(0, 19)
             if indicador == "peso_idade":
                 ax.axvline(10, linestyle="--", linewidth=0.8, alpha=0.5)
+
         eixos[0].legend(loc="best", ncol=6, fontsize=8)
-        figura.tight_layout(pad=2.0)
+        figura.tight_layout(pad=1.2)
         canvas = FigureCanvasTkAgg(figura, master=self)
         canvas.draw()
-        canvas.get_tk_widget().pack(fill="both", expand=True, padx=12, pady=8)
+        self._canvas = canvas
+        canvas.get_tk_widget().pack(fill="both", expand=True, padx=8, pady=(2, 8))
 
+    def destroy(self):
+        canvas = getattr(self, "_canvas", None)
+        try:
+            if canvas is not None:
+                canvas.get_tk_widget().destroy()
+        except (tk.TclError, AttributeError):
+            pass
+        figura = getattr(self, "_figura", None)
+        if figura is not None:
+            try:
+                import matplotlib.pyplot as plt
+                plt.close(figura)
+            except (ImportError, RuntimeError, AttributeError):
+                pass
+        self._canvas = None
+        self._figura = None
+        return super().destroy()
