@@ -145,7 +145,6 @@ root.destroy()
         codigo = r"""
 import os, sqlite3, tempfile
 import tkinter as tk
-from tkinter import ttk
 import customtkinter as ctk
 from types import SimpleNamespace
 import main
@@ -157,6 +156,10 @@ class AppPainelTeste(ctk.CTk):
     _descartar_paineis_edicao = main.AppClinica._descartar_paineis_edicao
     _garantir_painel_edicao_visivel = main.AppClinica._garantir_painel_edicao_visivel
     _ajustar_sash_painel_edicao = main.AppClinica._ajustar_sash_painel_edicao
+    _fixar_divisao_editor_mapa = main.AppClinica._fixar_divisao_editor_mapa
+    _agendar_ajuste_editor_mapa = main.AppClinica._agendar_ajuste_editor_mapa
+    _executar_ajuste_editor_mapa = main.AppClinica._executar_ajuste_editor_mapa
+    _guardar_largura_painel_edicao = main.AppClinica._guardar_largura_painel_edicao
     abrir_painel_lateral = main.AppClinica.abrir_painel_lateral
     abrir_painel_modal = main.AppClinica.abrir_painel_modal
     fechar_painel_lateral = main.AppClinica.fechar_painel_lateral
@@ -166,17 +169,29 @@ class AppPainelTeste(ctk.CTk):
         self.geometry("1280x800")
         self.area_principal_host = ctk.CTkFrame(self)
         self.area_principal_host.pack(fill="both", expand=True)
-        self._layout_principal = ttk.Panedwindow(self.area_principal_host, orient=tk.HORIZONTAL)
+        self._layout_principal = tk.PanedWindow(
+            self.area_principal_host,
+            orient=tk.HORIZONTAL,
+            opaqueresize=True,
+            sashwidth=8,
+            sashrelief=tk.FLAT,
+            borderwidth=0,
+            relief=tk.FLAT,
+        )
         self._layout_principal.pack(fill="both", expand=True)
         self._pagina_host = ctk.CTkFrame(self._layout_principal)
         self._pagina_host.pack_propagate(False)
         self._painel_edicao_host = ctk.CTkFrame(self._layout_principal, width=520)
         self._painel_edicao_host.pack_propagate(False)
-        self._layout_principal.add(self._pagina_host, weight=1)
+        self._layout_principal.add(self._pagina_host, minsize=320, stretch="always")
         self._painel_edicao_frame = None
         self._painel_edicao_shell = None
         self._painel_edicao_pilha = []
         self._largura_painel_edicao = 520
+        self._modo_editor_mapa = False
+        self._ajuste_editor_mapa_pendente = False
+        self._layout_principal.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")
+        self._layout_principal.bind("<ButtonRelease-1>", self._guardar_largura_painel_edicao, add="+")
         self._pagina_base = ctk.CTkFrame(self._pagina_host)
         self._pagina_base.pack(fill="both", expand=True)
         self.area_principal = self._pagina_base
@@ -198,6 +213,28 @@ assert app._layout_principal.panes()[-1] == str(app._painel_edicao_host)
 assert app._painel_edicao_host.winfo_width() >= 320
 assert leito.winfo_ismapped()
 assert leito.winfo_children(), "o conteúdo do formulário do leito não foi montado"
+
+# A divisão acompanha o tamanho após restaurar/maximizar e o arraste é realmente opaco.
+app._modo_editor_mapa = True
+app.update_idletasks()
+app._fixar_divisao_editor_mapa()
+app.update()
+largura_total = app._layout_principal.winfo_width()
+posicao = app._layout_principal.sash_coord(0)[0]
+assert abs(posicao - (largura_total - int(app._layout_principal.cget("sashwidth"))) // 2) <= 5, (largura_total, posicao)
+app.geometry("1600x900")
+app.update()
+app.update_idletasks()
+app.update()
+largura_total = app._layout_principal.winfo_width()
+posicao = app._layout_principal.sash_coord(0)[0]
+assert abs(posicao - (largura_total - int(app._layout_principal.cget("sashwidth"))) // 2) <= 5, (largura_total, posicao)
+assert int(app._layout_principal.cget("opaqueresize")) == 1
+posicao_manual = int(largura_total * 0.60)
+app._layout_principal.sash_place(0, posicao_manual, 0)
+app._guardar_largura_painel_edicao()
+assert abs(app._layout_principal.sash_coord(0)[0] - posicao_manual) <= 5
+app._modo_editor_mapa = False
 
 # A ficha da gestão alimentar abre no mesmo host e uma edição modal restaura o painel anterior.
 modal = app.abrir_painel_modal(
@@ -374,11 +411,36 @@ app.destroy()
         from pathlib import Path
         raiz = Path(__file__).resolve().parents[1]
         fonte = (raiz / "main.py").read_text(encoding="utf-8")
-        self.assertIn("ttk.Panedwindow", fonte)
+        self.assertIn("tk.PanedWindow(", fonte)
+        self.assertIn("opaqueresize=True", fonte)
+        self.assertIn("sash_place(", fonte)
         self.assertIn("minsize=320", fonte)
         self.assertIn("def abrir_painel_modal", fonte)
         self.assertIn("self._painel_edicao_pilha.append", fonte)
         self.assertIn("anterior.pack(fill=\"both\", expand=True)", fonte)
+
+    def test_formulario_leito_reorganiza_controles_e_imagens_na_sidebar(self):
+        from pathlib import Path
+
+        raiz = Path(__file__).resolve().parents[1]
+        fonte = (raiz / "mapa_ui.py").read_text(encoding="utf-8")
+        inicio = fonte.index('self.seg_acomp = self._seg(l, "Acompanhante?"')
+        fim = fonte.index('q = self._secao("Antropometria")', inicio)
+        identificacao = fonte[inicio:fim]
+        idade = identificacao.index('self.e_meses = self._entrada(l, "+ meses", 45)')
+        nova_linha = identificacao.index("l = self._linha(q)", idade)
+        sexo = identificacao.index('self.seg_sexo = self._seg(l, "Sexo"', nova_linha)
+        cor = identificacao.index('self.seg_cor = self._seg(l, "Cor"', sexo)
+        self.assertLess(idade, nova_linha)
+        self.assertLess(nova_linha, sexo)
+        self.assertLess(sexo, cor)
+        self.assertIn("self._linhas_responsivas.add(f)", fonte)
+        self.assertIn("self.after_idle(self._executar_ajustes_linhas_responsivas)", fonte)
+        viewer = fonte[fonte.index("    def _mostrar_escala(self, tipo):"):fonte.index("    def _fi_mudou(self, valor):")]
+        self.assertIn("abrir_painel_modal", viewer)
+        self.assertIn('janela.bind("<Configure>", ajustar_imagem, add="+")', viewer)
+        self.assertIn("imagem.thumbnail(tamanho, Image.Resampling.LANCZOS)", viewer)
+
 
 if __name__ == "__main__":
     unittest.main()
