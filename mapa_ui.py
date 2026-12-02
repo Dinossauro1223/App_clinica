@@ -2634,10 +2634,13 @@ class FormRegistro(_Janela):
         self.cb_dri_condicao.pack(side="left")
 
         l = self._linha(q)
+        ctk.CTkLabel(l, text="Semanas de gestação:").pack(side="left", padx=(0, 6))
         self.e_dri_semanas = self._reg(ctk.CTkEntry(l, width=95, placeholder_text="Semanas"))
         self.e_dri_semanas.pack(side="left", padx=(0, 6))
         self.e_dri_semanas.bind("<KeyRelease>", lambda _e: self._atualizar_meta_energetica(), add="+")
-        ctk.CTkLabel(l, text="Gestação; no 2º/3º trimestre, categoria do IMC pré-gestacional:").pack(side="left", padx=(0, 5))
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="IMC pré-gestacional (2º/3º trimestre):").pack(side="left", padx=(0, 6))
         self.cb_dri_imc_pre = self._reg(ctk.CTkComboBox(
             l, values=["—", "Baixo peso", "Eutrofia", "Sobrepeso", "Obesidade"],
             width=130, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
@@ -2646,10 +2649,13 @@ class FormRegistro(_Janela):
         self.cb_dri_imc_pre.pack(side="left")
 
         l = self._linha(q)
+        ctk.CTkLabel(l, text="Meses pós-parto:").pack(side="left", padx=(0, 6))
         self.e_dri_meses_posparto = self._reg(ctk.CTkEntry(l, width=95, placeholder_text="Meses"))
-        self.e_dri_meses_posparto.pack(side="left", padx=(0, 6))
+        self.e_dri_meses_posparto.pack(side="left")
         self.e_dri_meses_posparto.bind("<KeyRelease>", lambda _e: self._atualizar_meta_energetica(), add="+")
-        ctk.CTkLabel(l, text="Pós-parto; padrão de amamentação:").pack(side="left", padx=(0, 5))
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Padrão de amamentação:").pack(side="left", padx=(0, 6))
         self.cb_dri_amamentacao = self._reg(ctk.CTkComboBox(
             l, values=["—", "Exclusiva", "Parcial"], width=115, state="readonly",
             command=lambda _v: self._atualizar_meta_energetica()
@@ -2676,9 +2682,10 @@ class FormRegistro(_Janela):
         self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 100)
         ctk.CTkLabel(
             q,
-            text=("A fórmula DRI 2023 estima a EER por idade, sexo, peso, altura e PAL. "
-                  "Gestação e lactação exigem dados específicos; condições de doença aguda, edema e estado clínico "
-                  "devem ser interpretados pelo nutricionista. A estimativa não substitui avaliação individual."),
+            text=("A DRI 2023 (EER) nesta tela está implementada para adultos a partir de 19 anos e usa idade, sexo, "
+                  "peso corrigido, altura e PAL. Para mulheres, selecione explicitamente gestante, lactante ou não se aplica. "
+                  "Gestação/lactação exigem os campos complementares. Em doença aguda, edema e instabilidade clínica, "
+                  "a estimativa deve ser julgada pelo nutricionista e não substitui a avaliação individual."),
             text_color=tema.SUAVE, wraplength=760, justify="left"
         ).pack(anchor="w", padx=12, pady=(0, 5))
 
