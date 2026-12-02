@@ -4,6 +4,7 @@ name: CI
 # Não usa segredos nem dados reais. Executa em Windows (alvo do produto) e Linux.
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, "feat/**", "feature/**", "fix/**", "docs/**"]
   pull_request:
