@@ -304,7 +304,10 @@ class AppClinica(ctk.CTk):
         self._modo_editor_mapa = False
         self._menu_lateral_antes_editor_mapa = None
         self._ajuste_editor_mapa_pendente = False
-        self._layout_principal.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")
+        self._ultimo_tamanho_janela_editor = None
+        # O sash também gera eventos <Configure>. Por isso o 50/50 é recalculado
+        # somente quando a janela principal muda de tamanho, nunca durante o arraste.
+        self.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")
         self._layout_principal.bind("<ButtonRelease-1>", self._guardar_largura_painel_edicao, add="+")
         self.area_principal = self._pilha_abas_laterais.pagina_atual
 
@@ -898,6 +901,10 @@ class AppClinica(ctk.CTk):
         if getattr(self, "_modo_editor_mapa", False):
             return
         self._modo_editor_mapa = True
+        try:
+            self._ultimo_tamanho_janela_editor = (int(self.winfo_width()), int(self.winfo_height()))
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            self._ultimo_tamanho_janela_editor = None
         self._menu_lateral_antes_editor_mapa = bool(getattr(self.menu_lateral, "fixa", False))
         try:
             self.menu_lateral.place_forget()
@@ -939,9 +946,18 @@ class AppClinica(ctk.CTk):
             return
 
     def _agendar_ajuste_editor_mapa(self, _evento=None):
-        """Agrupa Configure events e reaplica 50/50 quando a área útil muda."""
+        """Recalcula 50/50 somente quando a janela principal realmente muda de tamanho."""
         if not getattr(self, "_modo_editor_mapa", False):
             return
+        try:
+            tamanho = (int(self.winfo_width()), int(self.winfo_height()))
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
+        if tamanho[0] <= 1 or tamanho[1] <= 1:
+            return
+        if tamanho == getattr(self, "_ultimo_tamanho_janela_editor", None):
+            return
+        self._ultimo_tamanho_janela_editor = tamanho
         if getattr(self, "_ajuste_editor_mapa_pendente", False):
             return
         self._ajuste_editor_mapa_pendente = True
@@ -961,6 +977,7 @@ class AppClinica(ctk.CTk):
         if not getattr(self, "_modo_editor_mapa", False):
             return
         self._modo_editor_mapa = False
+        self._ultimo_tamanho_janela_editor = None
         try:
             self._layout_principal.forget(self._painel_edicao_host)
         except tk.TclError:
