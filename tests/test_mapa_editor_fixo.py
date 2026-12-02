@@ -48,8 +48,8 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertIn('text="Membros amputados:"', antropometria)
         self.assertIn('values=["0", "1", "2"]', antropometria)
         self.assertNotIn('self._secao("Avaliação nutricional")', fonte)
-        self.assertIn("self._peso_ajustado_calculo", antropometria)
-        self.assertIn("self.cb_meta_ptn_kg", fonte)
+        self.assertIn("self._peso_ajustado_calculo", fonte)
+        self.assertIn("self.cb_meta_ptn_kg", antropometria)
 
     def test_peso_corrigido_alimenta_imc_e_fatores_de_meta(self):
         from types import SimpleNamespace
