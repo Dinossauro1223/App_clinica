@@ -25,6 +25,8 @@ class TestExemploVisitas(unittest.TestCase):
     def test_arquivo_tem_seis_pacientes_identificados_como_demo(self):
         dados = ler_exemplo()
         self.assertEqual(len(dados["leitos"]), 6)
+        self.assertEqual(dados["duracao_dias"], 5)
+        self.assertEqual(sum(1 for x in dados["leitos"] if x.get("alta_dia")), 2)
         self.assertTrue(all(
             str(x["nome_paciente"]).startswith("DEMONSTRAÇÃO")
             for x in dados["leitos"]
@@ -34,7 +36,7 @@ class TestExemploVisitas(unittest.TestCase):
     def test_importador_cria_setor_isolado_sem_substituir_setores_reais(self):
         setor_real = mdb.criar_setor(self.db, "Clínica real preservada")
         leito_real = mdb.criar_leito(self.db, setor_real, "01")
-        setor_demo, importados = importar(self.db, date(2026, 12, 1))
+        setor_demo, importados, _resumo = importar(self.db, date(2026, 12, 1))
         self.assertEqual(len(importados), 6)
         self.assertEqual(setor_demo, "DEMONSTRAÇÃO — NÃO UTILIZAR EM ATENDIMENTO")
 
