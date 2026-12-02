@@ -901,6 +901,11 @@ class AppClinica(ctk.CTk):
         if getattr(self, "_modo_editor_mapa", False):
             return
         self._modo_editor_mapa = True
+        # Na edição de mapas não existe ajuste manual: o divisor fica oculto.
+        try:
+            self._layout_principal.configure(sashwidth=0)
+        except tk.TclError:
+            pass
         try:
             self._ultimo_tamanho_janela_editor = (int(self.winfo_width()), int(self.winfo_height()))
         except (AttributeError, tk.TclError, TypeError, ValueError):
@@ -947,8 +952,10 @@ class AppClinica(ctk.CTk):
                 return
             largura_sash = max(0, int(layout.cget("sashwidth")))
             metade = max(1, (total - largura_sash) // 2)
-            layout.paneconfigure(self._pagina_host, minsize=1, stretch="always")
-            layout.paneconfigure(self._painel_edicao_host, minsize=1, stretch="always")
+            # Sem stretch automático: a posição é definida exclusivamente pelo
+            # cálculo 50/50 em cada Configure da janela, sem sash arrastável.
+            layout.paneconfigure(self._pagina_host, minsize=1, stretch="never")
+            layout.paneconfigure(self._painel_edicao_host, minsize=1, stretch="never")
             layout.sash_place(0, int(metade), 0)
             self._largura_painel_edicao = max(1, total - metade - largura_sash)
         except (tk.TclError, ValueError, AttributeError, TypeError):
@@ -988,6 +995,12 @@ class AppClinica(ctk.CTk):
         self._modo_editor_mapa = False
         self._ultimo_tamanho_janela_editor = None
         try:
+            self._layout_principal.configure(sashwidth=8)
+            self._layout_principal.paneconfigure(self._pagina_host, stretch="always")
+            self._layout_principal.paneconfigure(self._painel_edicao_host, stretch="never")
+        except tk.TclError:
+            pass
+        try:
             self._layout_principal.forget(self._painel_edicao_host)
         except tk.TclError:
             pass
@@ -1020,8 +1033,8 @@ class AppClinica(ctk.CTk):
                 layout.paneconfigure(painel, minsize=minimo, stretch=expansao)
             if modo_mapa:
                 if self._layout_contem_painel(layout, self._pagina_host):
-                    layout.paneconfigure(self._pagina_host, minsize=1, stretch="always")
-                layout.paneconfigure(painel, minsize=1, stretch="always")
+                    layout.paneconfigure(self._pagina_host, minsize=1, stretch="never")
+                layout.paneconfigure(painel, minsize=1, stretch="never")
                 self.update_idletasks()
                 self._fixar_divisao_editor_mapa()
                 # O painel pode ter acabado de ser montado sem mudança no tamanho
