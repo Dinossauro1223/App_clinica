@@ -1048,6 +1048,11 @@ class AppClinica(ctk.CTk):
 
     def _ajustar_sash_painel_edicao(self):
         """Dimensiona painéis comuns sem esmagar a página principal."""
+        # Pode existir um after_idle deste ajuste agendado antes de entrar no modo mapa.
+        # Nesse caso, a divisão 50/50 tem prioridade e não pode ser sobrescrita pela largura fixa.
+        if getattr(self, "_modo_editor_mapa", False):
+            self._fixar_divisao_editor_mapa()
+            return
         try:
             layout = self._layout_principal
             if not self._layout_contem_painel(layout, self._painel_edicao_host):
