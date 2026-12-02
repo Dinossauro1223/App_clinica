@@ -696,7 +696,6 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             caracteristicas.append(rotulo)
     dieta_oral = {
         "consistencia": r.get("consistencia"),
-        "caracteristicas": caracteristicas,
     }
     escalas = carregar_json("escalas_visita_json")
     avaliacao = carregar_json("avaliacao_json")
@@ -784,7 +783,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "\n\nResumo gerado automaticamente a partir dos campos preenchidos no Mapa Nutricional. "
         "Revisar e confirmar os achados, metas e conduta antes de copiar para o prontuário/SUS."
     )
-    return texto
+    return texto.replace("**", "")
 
 def _data_iso(valor):
     for formato in ("%Y-%m-%d", "%d/%m/%Y"):
