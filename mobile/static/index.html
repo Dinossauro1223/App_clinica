@@ -1439,8 +1439,15 @@ const salvaEst=tenta(async()=>{
 });
 const repor=tenta(async()=>{
   const o=document.querySelector('input[name=or]:checked');if(!o)throw new Error('Escolha de quem você pegou.');
-  const r=await api('/api/estoque/reposicao',{estoque:S.est,data:S.data,id_item:+$('#ri').value,qtd:$('#rq').value,origem:o.value,observacao:$('#robs')?.value||''});
-  await vEstoque();aviso('Reposição registrada. Novo saldo: '+r.saldo+(r.divergente?' · atenção: o saldo da origem estava menor que o retirado; o administrador será avisado.':''),0);
+  const idItem=+$('#ri').value;
+  const r=await api('/api/estoque/reposicao',{estoque:S.est,data:S.data,id_item:idItem,qtd:$('#rq').value,origem:o.value,observacao:$('#robs')?.value||''});
+  await vEstoque();
+  if(r.queued||r.offline){
+    const linha=(EST?.linhas||[]).find(x=>Number(x.id_item)===idItem);
+    aviso('Entrada registrada neste aparelho. Saldo local provisório: '+(linha?fmtMl(linha.qtd):'não disponível')+'. A operação será enviada ao servidor quando a rede autorizada voltar.',0);
+    return;
+  }
+  aviso('Reposição registrada. Novo saldo: '+r.saldo+(r.divergente?' · atenção: o saldo da origem estava menor que o retirado; o administrador será avisado.':''),0);
 });
 /* ---------- Orientações para cozinha e copa ---------- */
 /* Valores da TBCA/USP: alimentos in natura, parte comestível, por 100 g.
