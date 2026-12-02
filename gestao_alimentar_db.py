@@ -943,6 +943,15 @@ def criar_fichas_modelo_almoco(db_path):
 
 
 
+CODIGOS_FICHAS_MODELO_DIETA_ORAL_TBCA = (
+    "C0007B", "C0020B", "C0015B", "C0021L", "C0002D", "C0018A", "C0030D",
+    "C0001T", "C0084F", "C0165B", "C0018B", "C0010B", "C0775B", "C0145H",
+    "C0116A", "C0098F", "C0100B", "C0035B", "C0779B", "C0075B", "C0059G",
+    "C0087B", "C0011D", "C0053D", "C0062K", "C0044G", "C0038C", "C0007K",
+    "C0078G",
+)
+
+
 def criar_fichas_modelo_dieta_oral_tbca(db_path):
     """Cria fichas-modelo baseadas na planilha TBCA 2024 e vinculadas ao estoque demo.
 
@@ -1046,10 +1055,14 @@ def criar_fichas_modelo_dieta_oral_tbca(db_path):
         },
     ]
 
-    codigos = sorted({item[0] for receita in receitas for item in receita["itens"]})
+    codigos = sorted(CODIGOS_FICHAS_MODELO_DIETA_ORAL_TBCA)
+    codigos_das_receitas = {item[0] for receita in receitas for item in receita["itens"]}
+    if codigos_das_receitas != set(codigos):
+        raise RuntimeError("A lista de códigos TBCA da demonstração diverge das fichas técnicas.")
     alimentos = {}
     produtos = {}
     pendencias = []
+    produtos_almox = listar_produtos_almox(db_path)
     for codigo in codigos:
         encontrados = [x for x in listar_alimentos(db_path, codigo, limite=5)
                        if str(x.get("id_tbca")) == codigo]
@@ -1057,7 +1070,7 @@ def criar_fichas_modelo_dieta_oral_tbca(db_path):
             pendencias.append("TBCA: " + codigo)
         else:
             alimentos[codigo] = encontrados[0]
-        candidatos = [x for x in listar_produtos_almox(db_path)
+        candidatos = [x for x in produtos_almox
                       if str(x.get("tbca_id") or "") == codigo
                       and str(x.get("nome") or "").startswith("DEMONSTRAÇÃO — ")]
         if len(candidatos) != 1:
