@@ -39,11 +39,15 @@ import java.net.InetAddress;
 import java.net.SocketTimeoutException;
 import java.security.KeyStore;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
+import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.PBEKeySpec;
 
 import org.json.JSONObject;
 
@@ -882,6 +886,65 @@ public class MainActivity extends Activity {
                 }
             }
             editor.apply();
+        }
+
+        /*
+         * A credencial offline nunca armazena a senha. O APK guarda somente um
+         * verificador PBKDF2, dentro do cache AES-GCM protegido pelo Android Keystore.
+         * O verificador é local ao aparelho e serve apenas para liberar a cópia offline;
+         * ao reconectar, o servidor ainda precisa validar a sessão antes de sincronizar.
+         */
+        private static final int OFFLINE_PASSWORD_ITERATIONS = 200000;
+
+        private byte[] derivarSenhaOffline(String senha, byte[] salt, int iteracoes) throws Exception {
+            PBEKeySpec spec = new PBEKeySpec(senha.toCharArray(), salt, iteracoes, 256);
+            try {
+                return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                        .generateSecret(spec).getEncoded();
+            } finally {
+                spec.clearPassword();
+            }
+        }
+
+        @JavascriptInterface
+        public String criarVerificadorOffline(String login, String senha) {
+            try {
+                String usuario = login == null ? "" : login.trim().toLowerCase(Locale.ROOT);
+                if (usuario.isEmpty() || senha == null || senha.isEmpty()) return "";
+                byte[] salt = new byte[16];
+                new SecureRandom().nextBytes(salt);
+                byte[] hash = derivarSenhaOffline(senha, salt, OFFLINE_PASSWORD_ITERATIONS);
+                JSONObject verificador = new JSONObject();
+                verificador.put("versao", 1);
+                verificador.put("login", usuario);
+                verificador.put("iteracoes", OFFLINE_PASSWORD_ITERATIONS);
+                verificador.put("salt", Base64.encodeToString(salt, Base64.NO_WRAP));
+                verificador.put("hash", Base64.encodeToString(hash, Base64.NO_WRAP));
+                return verificador.toString();
+            } catch (Exception e) {
+                android.util.Log.e("NutriLabOffline", "Não foi possível preparar a autenticação offline.", e);
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean verificarVerificadorOffline(String login, String senha, String dados) {
+            try {
+                if (login == null || senha == null || dados == null || dados.isEmpty()) return false;
+                JSONObject verificador = new JSONObject(dados);
+                String usuario = login.trim().toLowerCase(Locale.ROOT);
+                if (!usuario.equals(verificador.optString("login", ""))) return false;
+                if (verificador.optInt("versao", 0) != 1) return false;
+                int iteracoes = verificador.optInt("iteracoes", 0);
+                if (iteracoes < 100000 || iteracoes > 500000) return false;
+                byte[] salt = Base64.decode(verificador.getString("salt"), Base64.NO_WRAP);
+                byte[] esperado = Base64.decode(verificador.getString("hash"), Base64.NO_WRAP);
+                byte[] calculado = derivarSenhaOffline(senha, salt, iteracoes);
+                return MessageDigest.isEqual(esperado, calculado);
+            } catch (Exception e) {
+                android.util.Log.e("NutriLabOffline", "Falha ao validar a credencial offline.", e);
+                return false;
+            }
         }
 
         @JavascriptInterface

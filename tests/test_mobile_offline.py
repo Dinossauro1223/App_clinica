@@ -104,6 +104,73 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>1};
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("OK", r.stdout)
 
+    def test_recebimento_almoxarifado_atualiza_saldo_local_e_fica_na_fila(self):
+        node = self.node()
+        prelude = r"""
+const assert=require('assert');
+global.window=global;global.addEventListener=()=>{};
+global.location={href:'http://127.0.0.1:8765/'};
+const store=new Map();
+global.localStorage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+global.document={addEventListener(){},documentElement:{dataset:{},style:{setProperty(){}}},body:{appendChild(){},style:{}},querySelectorAll(){return []},createElement(){return {style:{},className:'',innerHTML:'',querySelector(){return {onclick:null,textContent:''}},remove(){}}}};
+let online=true;
+global.fetch=async (input,init={})=>{
+ if(!online)throw new TypeError('offline');
+ const u=new URL(typeof input==='string'?input:input.url,location.href);
+ if(u.pathname==='/api/estoque'&&(!init.method||init.method==='GET'))
+  return new Response(JSON.stringify({linhas:[{id_item:7,nome:'Arroz',qtd:5}],estoque:'almox'}),{status:200});
+ if(u.pathname==='/api/admin/almox/pedidos')
+  return new Response(JSON.stringify({pedidos:[{id:11,id_item:7,qtd:12,status:'pendente'}]}),{status:200});
+ return new Response(JSON.stringify({ok:true}),{status:200});
+};
+window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
+"""
+        verificacao = r"""
+(async()=>{
+ const estoque='/api/estoque?estoque=almox&data=2026-12-02';
+ const pedidos='/api/admin/almox/pedidos';
+ await fetch(estoque);await fetch(pedidos);
+ NLOffline.set('user',JSON.stringify({usuario:{id:4,nome:'Almox'},hoje:'2026-12-02'}));
+ online=false;
+ let r=await fetch('/api/estoque',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({estoque:'almox',data:'2026-12-02',linhas:[{id_item:7,qtd:9}]})});
+ assert.equal((await r.json()).queued,true);
+ r=await fetch(estoque);let atual=await r.json();assert.equal(atual.linhas[0].qtd,9);
+ r=await fetch('/api/estoque/reposicao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({estoque:'almox',data:'2026-12-02',id_item:7,qtd:3,origem:'externo'})});
+ assert.equal((await r.json()).queued,true);
+ r=await fetch(estoque);atual=await r.json();assert.equal(atual.linhas[0].qtd,12);
+ r=await fetch('/api/admin/almox/pedidos/11/receber',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:'2026-12-02'})});
+ assert.equal((await r.json()).queued,true);
+ r=await fetch(estoque);atual=await r.json();assert.equal(atual.linhas[0].qtd,24);
+ r=await fetch(pedidos);const lista=await r.json();assert.equal(lista.pedidos[0].status,'recebido_offline_pendente');
+ assert.equal(NLOffline.pendentes(),3);
+ console.log('OK');
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            js = Path(tmp) / "estoque_offline.js"
+            js.write_text(prelude + self.offline_js + verificacao, encoding="utf-8")
+            resultado = subprocess.run([node, str(js)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(resultado.returncode, 0, resultado.stderr)
+        self.assertIn("OK", resultado.stdout)
+
+    def test_precarrega_mapas_dos_setores_acessiveis_e_saldo_almox(self):
+        html = self.html
+        self.assertIn("async function prepararCacheOffline(usuario, data, setores)", html)
+        self.assertIn("'/api/mapa?setor='+encodeURIComponent(setor.id)", html)
+        self.assertIn("api('/api/estoque?estoque=almox&data='+encodeURIComponent(data||''))", html)
+        self.assertIn("api('/api/admin/almox/pedidos')", html)
+        self.assertIn("if(servidorReconectou)", html)
+        self.assertIn("await prepararCacheOffline(usuarioReconectado,dataReconectada,setoresReconectados)", html)
+        self.assertIn("if(S.aba==='mapa'||S.aba==='estoque')await ir(S.aba)", html)
+        self.assertIn("refresh:async()=>{await ir(S.aba||'mapa');if(S.u)await prepararCacheOffline", html)
+        self.assertIn("temPendenteMapa:(setor,data)=>queue().some", html)
+        self.assertIn("temPendenteEstoque:()=>queue().some", html)
+        self.assertIn("if(!mapaPendente)tarefas.push", html)
+        self.assertIn("!estoquePendente", html)
+        self.assertIn("if(servidorReconectou)", html)
+        self.assertIn("await NLOffline.ready()", html)
+        self.assertIn("for(let i=0;i<tarefas.length;i+=4)", html)
+
     def test_menu_do_dia_nao_depende_do_cache_de_producao_para_abrir_offline(self):
         self.assertIn("resposta.queued", self.html)
         self.assertIn("let registros=[];", self.html)

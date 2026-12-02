@@ -192,6 +192,57 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
   }
   // END OFFLINE MAP CONFLICT HELPERS
 
+  function atualizarCacheEstoque(est, data, idItem, delta){
+    if(!est||!data||!idItem||!Number.isFinite(Number(delta)))return;
+    const url='/api/estoque?estoque='+encodeURIComponent(est)+'&data='+encodeURIComponent(data);
+    try{
+      const bruto=read('GET:'+url);if(!bruto)return;
+      const resposta=JSON.parse(bruto),linha=(resposta.linhas||[]).find(x=>String(x.id_item)===String(idItem));
+      if(!linha)return;
+      linha.qtd=Math.max(0,Number(linha.qtd||0)+Number(delta));
+      linha.data_base=data;linha.herdado=false;linha.offline_pendente=true;
+      write('GET:'+url,JSON.stringify(resposta));
+    }catch(e){}
+  }
+  function aplicarContagemLocalEstoque(body){
+    const est=String(body.estoque||''),data=String(body.data||'').trim();
+    if(!est||!data||!Array.isArray(body.linhas))return;
+    const url='/api/estoque?estoque='+encodeURIComponent(est)+'&data='+encodeURIComponent(data);
+    try{
+      const bruto=read('GET:'+url);if(!bruto)return;
+      const resposta=JSON.parse(bruto);
+      for(const item of body.linhas){
+        const linha=(resposta.linhas||[]).find(x=>String(x.id_item)===String(item.id_item));
+        const qtd=Number(item.qtd);
+        if(!linha||!Number.isFinite(qtd))continue;
+        linha.qtd=qtd;linha.data_base=data;linha.herdado=false;linha.offline_pendente=true;
+      }
+      write('GET:'+url,JSON.stringify(resposta));
+    }catch(e){}
+  }
+  function aplicarRecebimentoLocal(path,body){
+    const data=String(body.data||'').trim();
+    if(path==='/api/estoque/reposicao'){
+      const est=String(body.estoque||''),id=Number(body.id_item),qtd=Number(body.qtd);
+      if(!data||!est||!id||!Number.isFinite(qtd)||qtd<=0)return;
+      atualizarCacheEstoque(est,data,id,qtd);
+      if(body.origem&&body.origem!=='externo')atualizarCacheEstoque(body.origem,data,id,-qtd);
+      return;
+    }
+    const match=path.match(/^\/api\/admin\/almox\/pedidos\/(\d+)\/receber$/);
+    if(!match)return;
+    try{
+      const pedidos=JSON.parse(read('GET:/api/admin/almox/pedidos')||'{}').pedidos||[];
+      const pedido=pedidos.find(x=>String(x.id)===String(match[1])&&x.status==='pendente');
+      if(!pedido||!data)return;
+      atualizarCacheEstoque('almox',data,Number(pedido.id_item),Number(pedido.qtd));
+      pedido.status='recebido_offline_pendente';
+      pedido.recebido_em=data;
+      pedido.recebido_nome='Recebimento neste aparelho (pendente de sincronização)';
+      write('GET:/api/admin/almox/pedidos',JSON.stringify({pedidos}));
+    }catch(e){}
+  }
+
   function guardarFila(path,body){
     const q=queue(),key=path+'|'+(body.setor||'')+'|'+(body.data||'');
     let base=null;
@@ -244,6 +295,10 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
           write('GET:'+servUrl,JSON.stringify(serv));
         }catch(e){}
       }catch(e){}
+    }else if(path==='/api/estoque'){
+      aplicarContagemLocalEstoque(body);
+    }else if(path==='/api/estoque/reposicao'||(path.startsWith('/api/admin/almox/pedidos/')&&path.endsWith('/receber'))){
+      aplicarRecebimentoLocal(path.split('?')[0],body);
     }
   }
   window.fetch=async function(input,init){
@@ -384,7 +439,9 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
     await enviarAutomaticamente(q);
   }
   window.NLOffline={get:read,set:write,remove,clearData,ready,pendentes:()=>queue().length,
-    sincronizando:()=>sincronizando,erro:()=>ultimoErro,temPendente:path=>queue().some(x=>x.path===path)};
+    sincronizando:()=>sincronizando,erro:()=>ultimoErro,temPendente:path=>queue().some(x=>x.path===path),
+    temPendenteMapa:(setor,data)=>queue().some(x=>x.path==='/api/mapa'&&String(x.body.setor)===String(setor)&&String(x.body.data)===String(data)),
+    temPendenteEstoque:()=>queue().some(x=>x.path==='/api/estoque'||x.path==='/api/estoque/reposicao'||x.path.startsWith('/api/admin/almox/pedidos/'))};
 const lerTemaMobile=()=>{try{return (window.NLOffline&&NLOffline.get('aparencia'))||localStorage.getItem('nl:aparencia')||'sistema'}catch(e){return 'sistema'}};
 function aplicaTemaMobile(valor,salvar=true){const tema=['sistema','claro','escuro'].includes(valor)?valor:'sistema';document.documentElement.dataset.tema=tema;if(salvar){try{if(window.NLOffline&&NLOffline.set)NLOffline.set('aparencia',tema);else localStorage.setItem('nl:aparencia',tema)}catch(e){}}document.querySelectorAll('.tema-controle').forEach(sel=>{if(sel.value!==tema)sel.value=tema});}
 function lerEscalaTextoMobile(){try{return Math.max(50,Math.min(200,Math.round((Number((window.NLOffline&&NLOffline.get('escalaTexto'))||localStorage.getItem('nl:escalaTexto')||100)||100)/10)*10))}catch(e){return 100}}
@@ -403,8 +460,8 @@ aplicaEscalaTextoMobile(lerEscalaTextoMobile(),false);
 </script>
 <script>
 const $=s=>document.querySelector(s),esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),v=x=>x==null?'':x;
-const S={tok:null,u:null,hoje:'',aba:'',setor:'',est:'almox',data:'',setores:[],itens:[],suplementos:[],timer:null,statusTimer:null};
-try{S.tok=(window.NLOffline&&NLOffline.get('token'))||sessionStorage.getItem('tok')}catch(e){}
+const S={tok:null,u:null,hoje:'',aba:'',setor:'',est:'almox',data:'',setores:[],itens:[],suplementos:[],timer:null,statusTimer:null,servidorOnline:false};
+try{S.tok=(window.NLOffline&&NLOffline.get('token'))||sessionStorage.getItem('tok');if(window.NLOffline)NLOffline.remove('senha_lembrada')}catch(e){}
 const NOME={admin:'Administrador',nutricionista:'Nutrição',copa:'Copa',estoque_cozinha:'Cozinha',estoque_almox:'Almoxarifado'};
 const COR={admin:'#0f4c5c',nutricionista:'#2f7d4f',copa:'#a85f00',estoque_cozinha:'#b5391f',estoque_almox:'#4b3f8f'};
 const REF={desjejum:'Desjejum',colacao:'Lanche da manhã',almoco:'Almoço',lanche:'Lanche da tarde',jantar:'Jantar',ceia:'Ceia'};
@@ -431,6 +488,20 @@ async function atualizarConexao(){
   try{
     const j=await api('/api/status');
     if(j.__offline)throw new Error('cache');
+    const servidorReconectou=!!S.u&&!S.servidorOnline;
+    S.servidorOnline=true;
+    if(servidorReconectou){
+      const usuarioReconectado=S.u,dataReconectada=S.data,setoresReconectados=(S.setores||[]).map(x=>({...x}));
+      setTimeout(async()=>{
+        try{
+          if(window.NLOffline)await NLOffline.ready();
+          if(S.u){
+            await prepararCacheOffline(usuarioReconectado,dataReconectada,setoresReconectados);
+            if(S.aba==='mapa'||S.aba==='estoque')await ir(S.aba);
+          }
+        }catch(_e){}
+      },500);
+    }
     if(S.u&&S.u.perfil==='admin'&&j.ip_lan&&j.ip_lan!==j.ip_registrado&&
        !(window.NLOffline&&NLOffline.temPendente('/api/admin/rede/registrar'))){
       try{const salvo=await api('/api/admin/rede/registrar',{});if(!salvo.queued)j.ip_registrado=j.ip_lan}catch(e){}
@@ -445,6 +516,7 @@ async function atualizarConexao(){
       el.className='';el.innerHTML='<span>● Conectado ao servidor da clínica</span><small>'+(pendentes?pendentes+' pendente(s) · IP: ':'IP: ')+esc(j.ip_lan||'detectado')+remoto+'</small>';
     }
   }catch(e){
+    S.servidorOnline=false;
     el.className='off';el.innerHTML='<span>● Desconectado — modo local</span><small>'+(pendentes?pendentes+' alteração(ões) aguardando envio':'Alterações ficam salvas neste aparelho')+'</small>';
     if(window.Android&&typeof Android.descobrirServidorAutomaticamente==='function')Android.descobrirServidorAutomaticamente();
   }
@@ -472,7 +544,7 @@ async function registrarRedeLocal(){
   }catch(e){aviso(e.message,1)}
 }
 const tenta=f=>async(...a)=>{try{await f(...a)}catch(e){aviso(e.message,1)}};
-function sair(){clearInterval(S.timer);clearInterval(S.statusTimer);S.tok=null;S.u=null;try{sessionStorage.removeItem('tok');if(window.NLOffline){NLOffline.remove('token');NLOffline.remove('user')}}catch(e){}telaLogin()}
+function sair(){clearInterval(S.timer);clearInterval(S.statusTimer);S.tok=null;S.u=null;try{sessionStorage.removeItem('tok');if(window.NLOffline)NLOffline.remove('token')}catch(e){}telaLogin()}
 function telaLogin(msg){
   document.documentElement.style.setProperty('--cor','#0f4c5c');document.body.className='';
   $('#app').innerHTML=`<div id=entrada><h1>NutriLab</h1><p class=mini>Serviço de Nutrição — acesso da equipe</p>
@@ -492,9 +564,8 @@ function telaLogin(msg){
   </section></div><footer class=creditos><div class=creditos-acoes><span>Créditos: Thiago S. Santos e Neis B. Alencar · NutriLab 2026</span><button class="btn sec peq" onclick="abrirReferencias()">Referências utilizadas</button></div></footer>`;
   try{
     const loginSalvo=(window.NLOffline&&NLOffline.get('login_lembrado'))||'';
-    const senhaSalva=(window.NLOffline&&NLOffline.get('senha_lembrada'))||'';
     if(loginSalvo)$('#lg').value=loginSalvo;
-    if(senhaSalva)$('#sn').value=senhaSalva;
+    if(window.NLOffline)NLOffline.remove('senha_lembrada');
   }catch(e){}
   $('#sn').onkeydown=e=>{if(e.key==='Enter')entrar()};
   atualizarConexao();clearInterval(S.statusTimer);S.statusTimer=setInterval(atualizarConexao,15000);
@@ -601,37 +672,93 @@ function lerImagemQR(input){
   imagem.src=url;
  }catch(e){$('#qrAviso').textContent='Não foi possível ler a imagem do QR code.'}
 }
+function erroDeConexaoMobile(erro){
+  return /Failed to fetch|NetworkError|Load failed|fetch failed|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_UNREACHABLE|ERR_CONNECTION|offline/i
+    .test(String(erro&&erro.message||erro||''));
+}
+function validarCredencialOffline(login,senha){
+  try{
+    if(!window.Android||typeof Android.verificarVerificadorOffline!=='function'||!window.NLOffline)return false;
+    const verificador=NLOffline.get('offline_verificador');
+    if(!verificador)return false;
+    return Android.verificarVerificadorOffline(String(login||'').trim(),String(senha||''),verificador)===true;
+  }catch(e){return false}
+}
 async function entrar(){
+  const login=String($('#lg').value||'').trim(),senhaDigitada=String($('#sn').value||'');
   try{
     try{if(window.isSecureContext&&window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
-    const j=await api('/api/login',{login:$('#lg').value,senha:$('#sn').value});
+    const j=await api('/api/login',{login,senha:senhaDigitada});
     S.tok=j.token;
     try{
       if(window.NLOffline){
         NLOffline.set('token',j.token);
-        NLOffline.set('login_lembrado',$('#lg').value.trim());
-        NLOffline.set('senha_lembrada',$('#sn').value);
+        NLOffline.set('login_lembrado',login);
+        NLOffline.remove('senha_lembrada');
+        let verificador='';
+        try{
+          if(window.Android&&typeof Android.criarVerificadorOffline==='function')
+            verificador=Android.criarVerificadorOffline(login,senhaDigitada)||'';
+        }catch(_e){}
+        if(verificador)NLOffline.set('offline_verificador',verificador);
+        else NLOffline.remove('offline_verificador');
       }
       sessionStorage.setItem('tok',j.token);
     }catch(e){}
     await abrir(j.usuario,j.hoje);
   }catch(e){
+    // Respostas 401/403 do servidor nunca viram login offline: só queda real de rede.
+    if(!erroDeConexaoMobile(e)){telaLogin(e.message);return}
     try{
       const raw=window.NLOffline&&NLOffline.get?NLOffline.get('user'):'';
       const local=JSON.parse(raw||'{}');
-      if(local.usuario){
+      if(local.usuario&&validarCredencialOffline(login,senhaDigitada)){
+        // Preserva o último token local protegido: se ainda estiver válido,
+        // a fila poderá sincronizar automaticamente assim que a rede autorizada voltar.
+        try{
+          const tokenLocal=(window.NLOffline&&NLOffline.get('token'))||sessionStorage.getItem('tok')||'';
+          S.tok=tokenLocal||null;
+        }catch(_e){S.tok=null}
         await abrir(local.usuario,local.hoje||new Date().toISOString().slice(0,10));
-        aviso('Modo offline: alterações ficarão salvas neste aparelho e serão sincronizadas quando a conexão voltar.',0);
+        aviso('Modo offline autorizado neste aparelho. Os dados e operações ficarão locais até o servidor voltar; a sincronização ocorrerá quando a conexão for restabelecida.',0);
         return;
       }
-    }catch(_offline){}
-    telaLogin(e.message);
+      telaLogin('Sem conexão. Para entrar offline, use a mesma conta e senha do último acesso validado neste aparelho.');
+    }catch(_offline){
+      telaLogin('Sem conexão. Não foi possível validar o acesso offline neste aparelho.');
+    }
+  }
+}
+
+async function prepararCacheOffline(usuario, data, setores){
+  // Guarda o mapa diário de todos os setores que a conta pode acessar.
+  // Assim, um leito vazio já conhecido pode receber um paciente mesmo sem Wi-Fi.
+  const tarefas=[];
+  for(const setor of (setores||[])){
+    if(!setor||!setor.id)continue;
+    const url='/api/mapa?setor='+encodeURIComponent(setor.id)+'&data='+encodeURIComponent(data||'');
+    const mapaPendente=window.NLOffline&&NLOffline.temPendenteMapa&&NLOffline.temPendenteMapa(setor.id,data);
+    if(!mapaPendente)tarefas.push(()=>api(url).catch(()=>null));
+  }
+  // A equipe do almoxarifado precisa ter catálogo e saldo local antes da queda de rede.
+  const estoquePendente=window.NLOffline&&NLOffline.temPendenteEstoque&&NLOffline.temPendenteEstoque();
+  if(usuario&&['admin','estoque_almox'].includes(usuario.perfil)&&!estoquePendente){
+    tarefas.push(()=>api('/api/estoque?estoque=almox&data='+encodeURIComponent(data||'')).catch(()=>null));
+  }
+  // Só administradores podem consultar os pedidos de compra e os prazos médios.
+  if(usuario&&usuario.perfil==='admin'&&!estoquePendente){
+    tarefas.push(()=>api('/api/admin/almox/pedidos').catch(()=>null));
+    tarefas.push(()=>api('/api/admin/almox/prazos').catch(()=>null));
+  }
+  // Limita a concorrência para não sobrecarregar o servidor da clínica.
+  for(let i=0;i<tarefas.length;i+=4){
+    await Promise.all(tarefas.slice(i,i+4).map(tarefa=>tarefa()));
   }
 }
 
 async function abrir(u,hoje){
   document.documentElement.style.setProperty('--cor',COR[u.perfil]);
-  S.u=u;S.hoje=hoje;S.data=hoje;
+  S.u=u;S.hoje=hoje;S.data=hoje;S.servidorOnline=false;
   try{if(window.NLOffline)NLOffline.set('user',JSON.stringify({usuario:u,hoje}))}catch(e){}
   document.body.className=ehStaff()?'adm':'';
   aplicaTemaMobile(lerTemaMobile(),false);
@@ -1373,8 +1500,15 @@ const salvaEst=tenta(async()=>{
 });
 const repor=tenta(async()=>{
   const o=document.querySelector('input[name=or]:checked');if(!o)throw new Error('Escolha de quem você pegou.');
-  const r=await api('/api/estoque/reposicao',{estoque:S.est,id_item:+$('#ri').value,qtd:$('#rq').value,origem:o.value,observacao:$('#robs')?.value||''});
-  await vEstoque();aviso('Reposição registrada. Novo saldo: '+r.saldo+(r.divergente?' · atenção: o saldo da origem estava menor que o retirado; o administrador será avisado.':''),0);
+  const idItem=+$('#ri').value;
+  const r=await api('/api/estoque/reposicao',{estoque:S.est,data:S.data,id_item:idItem,qtd:$('#rq').value,origem:o.value,observacao:$('#robs')?.value||''});
+  await vEstoque();
+  if(r.queued||r.offline){
+    const linha=(EST?.linhas||[]).find(x=>Number(x.id_item)===idItem);
+    aviso('Entrada registrada neste aparelho. Saldo local provisório: '+(linha?fmtMl(linha.qtd):'não disponível')+'. A operação será enviada ao servidor quando a rede autorizada voltar.',0);
+    return;
+  }
+  aviso('Reposição registrada. Novo saldo: '+r.saldo+(r.divergente?' · atenção: o saldo da origem estava menor que o retirado; o administrador será avisado.':''),0);
 });
 /* ---------- Orientações para cozinha e copa ---------- */
 /* Valores da TBCA/USP: alimentos in natura, parte comestível, por 100 g.
@@ -1594,7 +1728,7 @@ const novoPedidoMobile=tenta(async()=>{
 });
 const receberPedidoMobile=tenta(async id=>{
  if(!confirm('Confirmar que o pedido chegou? A quantidade será adicionada ao estoque do almoxarifado.'))return;
- await api('/api/admin/almox/pedidos/'+id+'/receber',{});
+ await api('/api/admin/almox/pedidos/'+id+'/receber',{data:S.data});
  await carregaPrazos();await recarregaBase();aviso('Recebimento registrado e estoque atualizado.',0);
 });
 const novoUsuario=tenta(async()=>{
@@ -1637,7 +1771,13 @@ const novoItem=tenta(async()=>{
   if(!S.tok){telaLogin();return}
   try{
     const j=await api('/api/eu');
-    if(j.usuario)return await abrir(j.usuario,j.hoje);
+    if(j.usuario&&!j.__offline)return await abrir(j.usuario,j.hoje);
+    if(j.usuario&&j.__offline){
+      // A cópia do usuário permite montar a tela de login, não autenticar automaticamente.
+      // Ao reabrir o APK sem rede, a senha local precisa ser validada pelo verificador.
+      telaLogin('Sem conexão. Entre com a conta e a senha já validadas neste aparelho para continuar offline.');
+      return;
+    }
     throw new Error('Resposta de sessão inválida.');
   }catch(e){
     const msg=String(e&&e.message||e);
@@ -1645,12 +1785,13 @@ const novoItem=tenta(async()=>{
       telaLogin('Não foi possível conectar ao servidor. Confira se o computador está ligado, no mesmo Wi-Fi e com o servidor NutriLab ativo.');
     }else{
       S.tok=null;
-      try{if(window.NLOffline){NLOffline.remove('token');NLOffline.remove('user')}sessionStorage.removeItem('tok')}catch(_e){}
+      try{if(window.NLOffline)NLOffline.remove('token');sessionStorage.removeItem('tok')}catch(_e){}
       telaLogin('Sua sessão expirou. Entre novamente para continuar.');
     }
   }
 })();
-window.NL={token:()=>S.tok,userId:()=>S.u&&S.u.id,isStaff:()=>ehStaff(),refresh:()=>ir('mapa'),
+window.NL={token:()=>S.tok,userId:()=>S.u&&S.u.id,isStaff:()=>ehStaff(),
+  refresh:async()=>{await ir(S.aba||'mapa');if(S.u)await prepararCacheOffline(S.u,S.data,(S.setores||[]).map(x=>({...x})))},
   aviso:(t,erro)=>aviso(t,erro),expired:()=>{sair();telaLogin('Sessão expirada. Entre novamente para sincronizar as alterações pendentes.')}};
 </script>
 </body>
