@@ -28,9 +28,12 @@ class TestFluxoClinicoUI(unittest.TestCase):
 
     def test_nrs_e_avaliacao_estao_no_formulario_do_mapa(self):
         self.assertIn('self._secao("Triagem nutricional — NRS-2002")', self.mapa)
-        self.assertIn('self._secao("Avaliação nutricional")', self.mapa)
+        antropometria = self.mapa.split('q = self._secao("Antropometria")', 1)[1].split('q = self._secao("Dieta")', 1)[0]
+        self.assertIn('text="Edema:"', antropometria)
+        self.assertIn('text="Ascite:"', antropometria)
+        self.assertIn('text="Membros amputados:"', antropometria)
+        self.assertIn('text="Classificação antropométrica:', self.mapa)
         self.assertIn('text=f"Classificação NRS-2002:', self.mapa)
-        self.assertIn('text=f"Classificação da avaliação:', self.mapa)
         coletar = self.mapa.split("    def _coletar(self):", 1)[1].split(
             "    def _recalcular(self):", 1
         )[0]
