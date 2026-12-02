@@ -1107,7 +1107,7 @@ class MapaUI:
 class _Janela(ctk.CTkFrame):
     """Conteúdo de uma guia lateral; não cria janela Toplevel nem captura o foco."""
 
-    def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False, modo_editor_mapa=False):
+    def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False):
         self.ui = ui
         self.app = getattr(ui, "app", None)
         if self.app is None and hasattr(ui, "ui"):
@@ -1122,7 +1122,7 @@ class _Janela(ctk.CTkFrame):
             self._painel_externo = bool(self.app and hasattr(self.app, "abrir_painel_lateral"))
             if self._painel_externo:
                 self._painel_frame = self.app.abrir_painel_lateral(
-                    titulo, lambda: None, largura=largura, modo_editor_mapa=modo_editor_mapa
+                    titulo, lambda: None, largura=largura
                 )
                 pai = self._painel_frame
             else:
@@ -2097,10 +2097,9 @@ class FormRegistro(_Janela):
 
     def __init__(self, ui, item, somente_leitura=False, data_iso=None, painel_ja_aberto=False):
         titulo = f"Leito {item['leito']['codigo']} — {mdb.iso_para_br(data_iso or ui.data.isoformat())}"
-        super().__init__(
-            ui, titulo, "860x780", largura=760, painel_ja_aberto=painel_ja_aberto,
-            modo_editor_mapa=not somente_leitura
-        )
+        if not somente_leitura and hasattr(self.app, "_entrar_modo_editor_mapa"):
+            self.app._entrar_modo_editor_mapa()
+        super().__init__(ui, titulo, "860x780", largura=760, painel_ja_aberto=painel_ja_aberto)
         self.ui = ui
         self.leito = item["leito"]
         self.reg = item["registro"] or {}
