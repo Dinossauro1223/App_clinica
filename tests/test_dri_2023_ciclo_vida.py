@@ -12,6 +12,11 @@ class TestDRI2023CicloVida(unittest.TestCase):
         with self.assertRaisesRegex(amb.ErroAmbulatorial, "gestante, lactante"):
             amb.calcular_dri_2023_ciclo_vida(30, "M", 65, 165, "inativo", "")
 
+
+    def test_mulher_nao_recebe_padrao_nao_se_aplica_sem_escolha_explicita(self):
+        with self.assertRaisesRegex(amb.ErroAmbulatorial, "gestante, lactante"):
+            amb.calcular_dri_2023_ciclo_vida(30, "M", 65, 165, "inativo")
+
     def test_nao_se_aplica_usa_eer_adulta_feminina(self):
         resultado = amb.calcular_dri_2023_ciclo_vida(
             30, "M", 65, 165, "pouco_ativo", "não se aplica"
