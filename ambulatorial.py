@@ -92,6 +92,103 @@ def calcular_dri_2023_adulto(idade_anos, sexo, peso_kg, altura_cm, nivel_ativida
     return eer
 
 
+def calcular_dri_2023_ciclo_vida(
+    idade_anos, sexo, peso_kg, altura_cm, nivel_atividade="inativo",
+    condicao_reprodutiva="nao_se_aplica", semanas_gestacao=None,
+    imc_pre_gestacional=None, meses_posparto=None, tipo_amamentacao=None,
+):
+    """Calcula EER DRI 2023 para adultos e fases reprodutivas com equações publicadas.
+
+    Gestação:
+      - até 13 semanas: equação feminina adulta não gestante;
+      - 14–42 semanas: TEE específico por PAL + deposição energética conforme
+        categoria de IMC pré-gestacional.
+
+    Lactação:
+      - 0–6 meses: amamentação exclusiva, +540 kcal de produção de leite
+        menos 140 kcal de mobilização energética (net +400 kcal/d);
+      - 7–12 meses: amamentação parcial, +380 kcal/d.
+
+    Padrões de lactação fora dessas janelas não são extrapolados.
+    """
+    sexo_norm = normalizar_sexo(sexo)
+    condicao = str(condicao_reprodutiva or "").strip().casefold()
+    aliases = {
+        "não se aplica": "nao_se_aplica", "nao se aplica": "nao_se_aplica",
+        "nao_se_aplica": "nao_se_aplica", "não gestante/não lactante": "nao_se_aplica",
+        "nao gestante/nao lactante": "nao_se_aplica",
+        "gestante": "gestante", "lactante": "lactante",
+    }
+    condicao = aliases.get(condicao, condicao)
+    if condicao not in {"nao_se_aplica", "gestante", "lactante"}:
+        raise ErroAmbulatorial("Selecione se a paciente é gestante, lactante ou se não se aplica.")
+    if sexo_norm == "H" and condicao != "nao_se_aplica":
+        raise ErroAmbulatorial("Gestação e lactação só podem ser selecionadas para pacientes do sexo feminino.")
+    if condicao == "nao_se_aplica":
+        return calcular_dri_2023_adulto(idade_anos, sexo_norm, peso_kg, altura_cm, nivel_atividade)
+
+    idade = numero(idade_anos, "idade")
+    if not 19 <= idade <= 120:
+        raise ErroAmbulatorial(
+            "Esta implementação da EER por fase reprodutiva está habilitada para mulheres adultas a partir de 19 anos."
+        )
+    peso = numero(peso_kg, "peso em kg")
+    altura = numero(altura_cm, "altura em cm")
+    if not 1 <= peso <= 500 or not 30 <= altura <= 270:
+        raise ErroAmbulatorial("Peso ou altura fora da faixa plausível.")
+    pal = str(nivel_atividade or "").strip().casefold()
+    if pal not in DRI_2023_ADULTOS["M"]:
+        raise ErroAmbulatorial("Selecione Inativo, Pouco ativo, Ativo ou Muito ativo.")
+
+    base = calcular_dri_2023_adulto(idade, "M", peso, altura, pal)
+    if condicao == "gestante":
+        semanas = numero(semanas_gestacao, "semanas de gestação")
+        if not 1 <= semanas <= 42:
+            raise ErroAmbulatorial("Informe semanas de gestação entre 1 e 42.")
+        if semanas <= 13:
+            return base
+        categoria = str(imc_pre_gestacional or "").strip().casefold()
+        aliases_imc = {
+            "baixo peso": "baixo_peso", "baixo_peso": "baixo_peso", "underweight": "baixo_peso",
+            "eutrofia": "eutrofia", "normal": "eutrofia", "normal weight": "eutrofia",
+            "sobrepeso": "sobrepeso", "overweight": "sobrepeso",
+            "obesidade": "obesidade", "obese": "obesidade",
+        }
+        categoria = aliases_imc.get(categoria, categoria)
+        deposito = {"baixo_peso": 300.0, "eutrofia": 200.0,
+                    "sobrepeso": 150.0, "obesidade": -50.0}.get(categoria)
+        if deposito is None:
+            raise ErroAmbulatorial(
+                "Para o 2º/3º trimestre, informe a categoria do IMC pré-gestacional."
+            )
+        coeficientes = {
+            "inativo": (1131.20, -2.04, 0.34, 12.15),
+            "pouco_ativo": (693.35, -2.04, 5.73, 10.20),
+            "ativo": (-223.84, -2.04, 13.23, 8.15),
+            "muito_ativo": (-779.72, -2.04, 18.45, 8.73),
+        }
+        a, b, c, d = coeficientes[pal]
+        eer = a + b * idade + c * altura + d * peso + 9.16 * semanas + deposito
+        if not math.isfinite(eer) or eer <= 0:
+            raise ErroAmbulatorial("Resultado DRI para gestação inválido. Confira os dados informados.")
+        return eer
+
+    meses = numero(meses_posparto, "meses pós-parto")
+    if meses < 0 or meses > 12 or not float(meses).is_integer():
+        raise ErroAmbulatorial("Informe meses pós-parto como número inteiro entre 0 e 12.")
+    tipo = str(tipo_amamentacao or "").strip().casefold()
+    if tipo not in {"exclusiva", "parcial"}:
+        raise ErroAmbulatorial("Selecione amamentação exclusiva ou parcial.")
+    if meses <= 6 and tipo == "exclusiva":
+        return base + 400.0
+    if 7 <= meses <= 12 and tipo == "parcial":
+        return base + 380.0
+    raise ErroAmbulatorial(
+        "A DRI 2023 publicada cobre amamentação exclusiva de 0–6 meses ou parcial de 7–12 meses. "
+        "Para outra combinação, individualize a meta sem extrapolar a equação."
+    )
+
+
 def calcular_formula_bolso(peso_kg, fator_kcal_kg=25):
     peso = numero(peso_kg, "peso em kg")
     fator = numero(fator_kcal_kg, "fator kcal/kg")
