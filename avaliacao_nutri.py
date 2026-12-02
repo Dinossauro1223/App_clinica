@@ -117,7 +117,7 @@ def calcular(d, lms=None, criterio_idoso="lipschitz"):
             avisos.append("Criança/adolescente: a DRI não classifica o peso; use o escore z (IMC/idade).")
     classe = nc.texto_classificacao(nc.classificar_imc(imc, idade, sexo, 0, criterio_idoso, lms)) if imc and idade is not None else ""
     return {"peso": peso, "tipo_peso": tipo_peso, "altura_m": altura_m, "tipo_alt": tipo_alt,
-            "ajustado": ajustado, "ajustou": bool(fluidos or pct),
+            "ajustado": ajustado, "ajustou": bool(fluidos or pct or not amputacao_valida),
             "amputacao_valida": amputacao_valida, "fluidos": fluidos, "amput_pct": pct,
             "imc": imc, "classe": classe, "kk": kk, "gk": gk, "kcal": kcal,
             "ptn": ajustado * gk if ajustado and gk else None, "dri": dri,
