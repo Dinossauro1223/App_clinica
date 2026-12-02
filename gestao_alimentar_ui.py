@@ -1471,7 +1471,16 @@ class FichaDialog:
             return
         ingredientes = []
         for linha in self.rows:
+            nome_ingrediente = linha["nome"].get().strip()
+            quantidade = linha["qtd"].get().strip()
+            codigo_tbca = _extrair_id_tbca(linha["tbca"].get())
             produto_txt = linha["produto"].get()
+            # Ignora apenas a linha totalmente vazia que o editor mantém por padrão.
+            # Linhas parcialmente preenchidas continuam sujeitas à validação do banco.
+            if not nome_ingrediente and not quantidade and not codigo_tbca and (
+                produto_txt in ("", "— sem vínculo com Almoxarifado —")
+            ):
+                continue
             id_produto = None
             if produto_txt != "— sem vínculo com Almoxarifado —" and " | " in produto_txt:
                 try:
@@ -1479,10 +1488,10 @@ class FichaDialog:
                 except ValueError:
                     id_produto = None
             ingredientes.append({
-                "nome": linha["nome"].get().strip(), "qtd_per_capita": linha["qtd"].get(),
+                "nome": nome_ingrediente, "qtd_per_capita": quantidade,
                 "unidade": linha["unidade"].get(), "fator_correcao": linha["fc"].get() or 1,
                 "medida_caseira": linha["medida"].get().strip() or None,
-                "tbca_id": _extrair_id_tbca(linha["tbca"].get()),
+                "tbca_id": codigo_tbca,
                 "npu": linha["npu"].get().strip() or None,
                 "densidade_g_ml": linha["dens"].get().strip() or None,
                 "preco_unitario_manual": linha["preco"].get().strip() or None,
