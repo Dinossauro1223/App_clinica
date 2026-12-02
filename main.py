@@ -71,10 +71,10 @@ if len(sys.argv) > 1 and sys.argv[1] == "--nutrilab-mobile-server":
     raise SystemExit(0)
 
 import customtkinter as ctk
-from ui_scroll import instalar_rolagem_mouse_3x
+from ui_scroll import instalar_rolagem_mouse_suave
 
 # O ganho de rolagem é aplicado antes de construir qualquer tela rolável.
-instalar_rolagem_mouse_3x()
+instalar_rolagem_mouse_suave()
 from importlib import import_module
 import types
 import tkinter as tk
