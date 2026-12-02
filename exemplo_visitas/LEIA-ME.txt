@@ -1,27 +1,31 @@
 PACOTE DE DEMONSTRAÇÃO — MAPA NUTRICIONAL
 
 Conteúdo:
-- leitos_demonstracao.json: seis registros totalmente fictícios.
-- importar_exemplo.py: cria um setor separado e preenche os leitos.
+- leitos_demonstracao.json: seis pacientes totalmente fictícios.
+- importar_exemplo.py: cria um setor separado e preenche vários dias de internação, com altas registradas.
 
 COMO IMPORTAR
 
 1. Feche o NutriLab no PC antes de alterar diretamente o banco.
 2. Abra o Prompt de Comando na pasta raiz do projeto NutriLab.
-3. Faça primeiro uma pré-visualização:
-   python exemplo_visitas/importar_exemplo.py --db "CAMINHO\clinica.db"
+3. Faça uma pré-visualização do período padrão de cinco dias:
+   python exemplo_visitas/importar_exemplo.py --db "CAMINHO\\clinica.db"
 4. Para gravar:
-   python exemplo_visitas/importar_exemplo.py --db "CAMINHO\clinica.db" --confirmar
-5. Abra o NutriLab e entre no Mapa Nutricional. Selecione o setor:
+   python exemplo_visitas/importar_exemplo.py --db "CAMINHO\\clinica.db" --confirmar
+5. Abra o NutriLab, entre no Mapa Nutricional e selecione:
    DEMONSTRAÇÃO — NÃO UTILIZAR EM ATENDIMENTO
 
-O dia utilizado por padrão é a data atual. Para outra data, use:
-   --data AAAA-MM-DD
+Datas e duração:
+- O período padrão tem cinco dias consecutivos, começando na data atual.
+- Para escolher outra data e duração: --data AAAA-MM-DD --dias 7.
+- Dois pacientes recebem alta durante o período. A partir da data da alta, deixam de aparecer no mapa daquele dia, mas seus registros anteriores e a data/motivo da alta permanecem no histórico.
+- O mesmo ID de paciente é preservado entre os dias, permitindo testar o histórico longitudinal do leito.
 
 SEGURANÇA DOS DADOS
 
 - Os seis pacientes são fictícios e os nomes começam com DEMONSTRAÇÃO.
 - O importador cria um setor separado; não altera os setores assistenciais.
-- Se algum leito demonstrativo já tiver registro com nome que não começa por DEMONSTRAÇÃO, o importador interrompe a operação em vez de sobrescrevê-lo.
+- Antes de gravar, valida todas as datas/leitos do período. Se encontrar qualquer paciente que não seja demonstrativo, cancela a operação inteira, sem sobrescrever registros reais nem deixar uma importação parcial.
+- Reimportar o mesmo período atualiza os registros demonstrativos sem duplicar os pacientes.
 - Faça backup do banco antes de executar qualquer importação.
-- Os dados nutricionais e os valores de composição são exemplos de interface, não recomendações clínicas.
+- Os dados clínicos e nutricionais são exemplos de interface, não recomendações nem prescrições.
