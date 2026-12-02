@@ -942,6 +942,221 @@ def criar_fichas_modelo_almoco(db_path):
             "ignoradas_existentes": ignoradas, "pendencias_vinculo": sorted(pendencias)}
 
 
+
+def criar_fichas_modelo_dieta_oral_tbca(db_path):
+    """Cria fichas-modelo baseadas na planilha TBCA 2024 e vinculadas ao estoque demo.
+
+    Requer um produto Almoxarifado sincronizado para cada ID TBCA. Os produtos usados
+    pela demonstração devem começar com 'DEMONSTRAÇÃO —'; não são lançadas entradas
+    nem quantidades físicas de estoque por esta função.
+    """
+    receitas = [
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Salada crua de acelga, cenoura e beterraba",
+            "categoria": "Salada",
+            "itens": [
+                ("C0007B", 25.0, "g", 1.33, None),
+                ("C0020B", 25.0, "g", 1.18, None),
+                ("C0015B", 20.0, "g", 1.42, None),
+                ("C0021L", 5.0, "ml", 1.20, 1.00),
+                ("C0002D", 8.0, "g", 1.00, None),
+            ],
+            "preparo": "Higienizar e sanitizar os vegetais; descascar e ralar cenoura e beterraba; cortar a acelga em tiras finas; misturar vinagre e azeite e adicionar à salada imediatamente antes de servir.",
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Arroz branco com cenoura e feijão carioca com charque",
+            "categoria": "Acompanhamento",
+            "itens": [
+                ("C0018A", 50.0, "g", 1.00, None),
+                ("C0020B", 17.86, "g", 1.18, None),
+                ("C0030D", 4.0, "g", 1.00, None),
+                ("C0001T", 50.0, "g", 1.09, None),
+                ("C0084F", 10.0, "g", 1.00, None),
+                ("C0165B", 14.29, "g", 1.35, None),
+                ("C0018B", 3.57, "g", 1.08, None),
+                ("C0010B", 1.79, "g", 1.18, None),
+                ("C0775B", 1.07, "g", 1.35, None),
+                ("C0145H", 150.0, "ml", 1.00, 1.00),
+            ],
+            "preparo": "Preparar o arroz com cenoura; aquecer o feijão com abóbora, cebola, alho, coentro e a porção demonstrativa de charque dessalgado; ajustar a consistência com água. A ficha original nomeia charque, mas não o discriminava na lista de ingredientes; a porção de 10 g foi incluída separadamente como hipótese de teste e deve ser revisada.",
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Lasanha de frango",
+            "categoria": "Prato principal",
+            "itens": [
+                ("C0116A", 24.29, "g", 1.00, None),
+                ("C0098F", 128.21, "g", 1.00, None),
+                ("C0100B", 6.43, "g", 1.00, None),
+                ("C0035B", 42.86, "g", 1.33, None),
+                ("C0779B", 0.54, "g", 1.00, None),
+                ("C0075B", 0.54, "g", 1.52, None),
+                ("C0030D", 0.71, "g", 1.00, None),
+                ("C0145H", 26.79, "ml", 1.00, 1.00),
+                ("C0018B", 10.35, "g", 1.08, None),
+                ("C0010B", 1.00, "g", 1.18, None),
+                ("C0059G", 30.0, "g", 1.00, None),
+            ],
+            "preparo": "Preparar o molho de tomate com cebola, alho, ervas e frango; montar camadas com a massa cozida e a muçarela; finalizar a cocção até aquecer completamente e atingir textura segura para o público-alvo.",
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Farofa d'água",
+            "categoria": "Guarnição",
+            "itens": [
+                ("C0087B", 28.57, "g", 1.00, None),
+                ("C0018B", 2.14, "g", 1.08, None),
+                ("C0011D", 0.36, "g", 1.00, None),
+                ("C0010B", 0.30, "g", 1.18, None),
+                ("C0030D", 0.15, "g", 1.00, None),
+                ("C0775B", 0.36, "g", 1.35, None),
+                ("C0053D", 1.79, "g", 1.00, None),
+                ("C0145H", 14.29, "ml", 1.00, 1.00),
+                ("C0021L", 0.11, "ml", 1.20, 1.00),
+            ],
+            "preparo": "Refogar cebola e alho na margarina e nos óleos; adicionar a farinha aos poucos, umedecer com água e vinagre e finalizar com coentro.",
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Mousse de limão",
+            "categoria": "Sobremesa",
+            "itens": [
+                ("C0062K", 14.57, "g", 1.00, None),
+                ("C0044G", 54.50, "ml", 1.00, 1.03),
+            ],
+            "preparo": "Misturar o preparado para mousse ao leite integral UHT e seguir as instruções do fabricante; manter sob refrigeração.",
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Suco de laranja",
+            "categoria": "Suco",
+            "itens": [
+                ("C0038C", 60.0, "ml", 1.00, 1.04),
+                ("C0007K", 12.0, "g", 1.00, None),
+            ],
+            "preparo": "Misturar o suco de laranja sem açúcar à porção de açúcar indicada na ficha de referência. A versão adoçada não deve ser usada sem avaliação em pacientes com restrição de açúcar.",
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Leite integral do desjejum/ceia",
+            "categoria": "Bebida",
+            "itens": [("C0044G", 200.0, "ml", 1.00, 1.03)],
+            "preparo": "Servir leite integral UHT na porção individual definida para a demonstração.",
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Vitamina de abacate sem açúcar",
+            "categoria": "Preparação para lanche",
+            "itens": [("C0078G", 200.0, "g", 1.00, None)],
+            "preparo": "Utilizar o registro de preparação pronta da TBCA 2024 para vitamina de leite integral com abacate sem açúcar. A composição é vinculada como alimento preparado, sem decomposição dos ingredientes da receita.",
+        },
+    ]
+
+    codigos = sorted({item[0] for receita in receitas for item in receita["itens"]})
+    alimentos = {}
+    produtos = {}
+    pendencias = []
+    for codigo in codigos:
+        encontrados = [x for x in listar_alimentos(db_path, codigo, limite=5)
+                       if str(x.get("id_tbca")) == codigo]
+        if len(encontrados) != 1:
+            pendencias.append("TBCA: " + codigo)
+        else:
+            alimentos[codigo] = encontrados[0]
+        candidatos = [x for x in listar_produtos_almox(db_path)
+                      if str(x.get("tbca_id") or "") == codigo
+                      and str(x.get("nome") or "").startswith("DEMONSTRAÇÃO — ")]
+        if len(candidatos) != 1:
+            pendencias.append("Almoxarifado demo: " + codigo)
+        else:
+            produtos[codigo] = candidatos[0]
+    if pendencias:
+        return {"criados": 0, "fichas": [], "ignoradas_existentes": [],
+                "pendencias_vinculo": sorted(set(pendencias))}
+
+    existentes = {str(f["nome"]).casefold(): f for f in listar_fichas(db_path)}
+    criadas, ignoradas, resultado_fichas = [], [], []
+    for receita in receitas:
+        nome = receita["nome"]
+        existente = existentes.get(nome.casefold())
+        if existente:
+            ficha_id = int(existente["id_ficha"])
+            ignoradas.append(nome)
+        else:
+            ingredientes = []
+            for codigo, quantidade, unidade, fc, densidade in receita["itens"]:
+                alimento = alimentos[codigo]
+                produto = produtos[codigo]
+                ingredientes.append({
+                    "nome": alimento["alimento"],
+                    "tbca_id": codigo,
+                    "id_produto_mobile": int(produto["id_mobile"]),
+                    "unidade": unidade,
+                    "qtd_per_capita": quantidade,
+                    "fator_correcao": fc,
+                    "npu": alimento.get("npu"),
+                    "medida_caseira": alimento.get("medida_caseira"),
+                    "densidade_g_ml": densidade,
+                    "observacao": ("Quantidade inicial de demonstração; conferir porcionamento e rendimento."
+                                   if codigo == "C0084F" else None),
+                })
+            descricao = (
+                "MODELO DEMONSTRATIVO DE HOMOLOGAÇÃO, baseado nas preparações da planilha enviada "
+                "'TBCA 2024 (1).xlsx'. Rendimento de referência: 140 porções. As quantidades per capita "
+                "foram transcritas/normalizadas a partir das linhas legíveis da planilha; algumas células "
+                "tinham fórmulas sem resultado calculado. O NutriLab recalcula os nutrientes diretamente "
+                "pelos códigos TBCA importados. Revisar FC, densidades, porcionamento, preparo e adequação "
+                "clínica antes de qualquer uso assistencial. Não é ficha oficial do HUAB."
+            )
+            ficha_id = salvar_ficha(
+                db_path, nome, receita["categoria"], 140, ingredientes,
+                descricao=descricao, publico="paciente_sem_sal",
+            )
+            salvar_conteudo_visual_ficha(
+                db_path, ficha_id, modo_preparo=receita["preparo"],
+                etapas=[receita["preparo"],
+                        "Conferir o rendimento e o peso final da porção produzida.",
+                        "Revisar os vínculos entre o produto de estoque e o código TBCA antes de homologar."],
+            )
+            criadas.append(nome)
+        resultado_fichas.append({"id_ficha": ficha_id, "nome": nome, "categoria": receita["categoria"]})
+    return {"criados": len(criadas), "fichas": resultado_fichas,
+            "ignoradas_existentes": ignoradas, "pendencias_vinculo": []}
+
+
+def criar_cardapio_modelo_dieta_oral_tbca(db_path, data):
+    """Vincula as fichas-modelo a todas as refeições para testar o cálculo de adequação oral."""
+    resultado = criar_fichas_modelo_dieta_oral_tbca(db_path)
+    if resultado["pendencias_vinculo"]:
+        return {**resultado, "cardapio_salvo": False, "data": str(data)}
+    por_nome = {x["nome"]: int(x["id_ficha"]) for x in resultado["fichas"]}
+    nomes = {
+        "salada": "DEMONSTRAÇÃO TBCA 2024 — Salada crua de acelga, cenoura e beterraba",
+        "acompanhamento": "DEMONSTRAÇÃO TBCA 2024 — Arroz branco com cenoura e feijão carioca com charque",
+        "principal": "DEMONSTRAÇÃO TBCA 2024 — Lasanha de frango",
+        "guarnicao": "DEMONSTRAÇÃO TBCA 2024 — Farofa d'água",
+        "sobremesa": "DEMONSTRAÇÃO TBCA 2024 — Mousse de limão",
+        "suco": "DEMONSTRAÇÃO TBCA 2024 — Suco de laranja",
+        "leite": "DEMONSTRAÇÃO TBCA 2024 — Leite integral do desjejum/ceia",
+        "vitamina": "DEMONSTRAÇÃO TBCA 2024 — Vitamina de abacate sem açúcar",
+    }
+    # Cada preparação corresponde a uma porção individual ofertada ao paciente.
+    cardapios = {
+        "desjejum": [("leite", "geral")],
+        "colacao": [("suco", "geral")],
+        "almoco": [("salada", "salada"), ("acompanhamento", "acompanhamento"),
+                   ("principal", "prato_principal"), ("guarnicao", "acompanhamento"),
+                   ("sobremesa", "sobremesa"), ("suco", "suco_fruta")],
+        "lanche": [("vitamina", "geral")],
+        "jantar": [("salada", "salada"), ("acompanhamento", "acompanhamento"),
+                   ("principal", "prato_principal"), ("guarnicao", "acompanhamento"),
+                   ("suco", "suco_fruta")],
+        "ceia": [("leite", "geral")],
+    }
+    total = 0
+    for refeicao, itens in cardapios.items():
+        preparacoes = [
+            {"nome": nomes[chave], "id_ficha": por_nome[nomes[chave]],
+             "categoria": categoria, "porcoes_previstas": 1}
+            for chave, categoria in itens
+        ]
+        total += salvar_preparacoes_dia(db_path, data, refeicao, preparacoes)
+    return {**resultado, "cardapio_salvo": True, "data": _data_iso(data), "preparacoes": total}
+
 # --------------------------------------------------------- consumo observado
 _REFEICOES_CONSUMO = {"desjejum", "colacao", "almoco", "lanche", "jantar", "ceia"}
 _CATEGORIAS_REFEICOES_PRINCIPAIS = {"salada", "entrada", "prato_principal", "acompanhamento", "sobremesa", "suco_fruta"}
