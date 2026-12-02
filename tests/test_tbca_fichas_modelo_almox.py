@@ -142,10 +142,11 @@ class TestFichasDemoTbcaAlmox(unittest.TestCase):
             x for x in resultado["fichas"]
             if x["nome"].endswith("Salada crua de acelga, cenoura e beterraba")
         )
-        with self.assertRaisesRegex(ValueError, "não existe ou está inativa"):
-            ga.salvar_preparacoes_dia(self.db, "2026-12-02", "almoco", [{
-                "nome": salada["nome"], "id_ficha": salada["id_ficha"], "categoria": "salada"
-            }])
+        with self.assertRaisesRegex(ValueError, "não está classificada como paciente"):
+            ga.calcular_adequacao_oral(
+                self.db, [{"id_ficha": salada["id_ficha"], "porcoes": 1}],
+                meta_kcal=2000, meta_proteina=80
+            )
 
 
 if __name__ == "__main__":
