@@ -148,6 +148,9 @@ import tkinter as tk
 import customtkinter as ctk
 from types import SimpleNamespace
 import main
+import sys
+# Neste subprocesso de teste, deixe exceções visíveis no stderr do processo pai.
+sys.excepthook = sys.__excepthook__
 from mapa_ui import _Janela
 from gestao_alimentar_ui import _PainelJanela
 from ambulatorial_ui import DialogoAssociacoesExames
@@ -190,7 +193,7 @@ class AppPainelTeste(ctk.CTk):
         self._largura_painel_edicao = 520
         self._modo_editor_mapa = False
         self._ajuste_editor_mapa_pendente = False
-        self._layout_principal.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")
+        self.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")
         self._layout_principal.bind("<ButtonRelease-1>", self._guardar_largura_painel_edicao, add="+")
         self._pagina_base = ctk.CTkFrame(self._pagina_host)
         self._pagina_base.pack(fill="both", expand=True)
@@ -323,10 +326,10 @@ app.destroy()
             fonte = (raiz / nome).read_text(encoding="utf-8")
             if nome == "mapa_ui.py":
                 # Janelas modais previstas: preparação, substituição e curvas OMS.
-                self.assertEqual(fonte.count("ctk.CTkToplevel"), 3)
+                self.assertEqual(fonte.count("ctk.CTkToplevel"), 2)
                 self.assertIn("class DialogPreparacoesSuplemento(ctk.CTkToplevel)", fonte)
                 self.assertIn("class DialogSubstituirSuplemento(ctk.CTkToplevel)", fonte)
-                self.assertIn("class DialogCurvasOMS(ctk.CTkToplevel)", fonte)
+                self.assertIn("class DialogCurvasOMS(ctk.CTkFrame)", fonte)
             else:
                 self.assertNotIn("CTkToplevel", fonte, f"{nome} ainda abre janela secundária")
 
@@ -437,18 +440,28 @@ app.destroy()
         self.assertIn("self._linhas_responsivas.add(f)", fonte)
         self.assertIn("vertical = requerida > max(1, largura - 8)", fonte)
         self.assertIn("self.after_idle(self._executar_ajustes_linhas_responsivas)", fonte)
+        # O visualizador ampliado pertence à subguia e preserva a proporção original.
         viewer = fonte[fonte.index("    def _mostrar_escala(self, tipo):"):fonte.index("    def _fi_mudou(self, valor):")]
-        self.assertIn("DialogCurvasOMS(ctk.CTkFrame)", viewer)
-        self.assertIn('self.place(relx=0, rely=0, relwidth=1, relheight=1)', viewer)
-        self.assertIn('self._canvas = canvas', viewer)
-        self.assertIn('area_esquerda = getattr(app, "_pagina_host", None)', viewer)
-        self.assertIn("DialogCurvasOMS(", viewer)
-        self.assertNotIn("class DialogCurvasOMS(ctk.CTkToplevel)", viewer)
         self.assertIn("imagem.thumbnail(tamanho, Image.Resampling.LANCZOS)", viewer)
-        self.assertIn("largura_disponivel = int(quadro.winfo_width()) - 32", viewer)
-        self.assertIn("largura = min(largura_disponivel, imagem_original.width)", viewer)
-        self.assertIn("largura * imagem_original.height / max(1, imagem_original.width)", viewer)
-        self.assertNotIn("tamanho = (min(480, largura), 112)", viewer)
+        self.assertIn("class DialogCurvasOMS(ctk.CTkFrame)", fonte)
+        self.assertNotIn("class DialogCurvasOMS(ctk.CTkToplevel)", fonte)
+
+        # As prévias são recalculadas pela largura efetiva do formulário, sem altura fixa.
+        previa = fonte[fonte.index("    def _carregar_previa_escala(self, quadro, tipo, placeholder):"):fonte.index("    def _mostrar_escala(self, tipo):")]
+        self.assertIn("largura_disponivel = int(quadro.winfo_width()) - 32", previa)
+        self.assertIn("largura = min(largura_disponivel, imagem_original.width)", previa)
+        self.assertIn("largura * imagem_original.height / max(1, imagem_original.width)", previa)
+        self.assertIn("imagem_original.copy()", previa)
+        self.assertIn("imagem.thumbnail(tamanho, Image.Resampling.LANCZOS)", previa)
+        self.assertNotIn("tamanho = (min(480, largura), 112)", previa)
+
+        # A classe OMS é um overlay na área esquerda; o método de abertura apenas a instancia.
+        curvas = fonte[fonte.index("class DialogCurvasOMS(ctk.CTkFrame)"):]
+        self.assertIn('self.place(relx=0, rely=0, relwidth=1, relheight=1)', curvas)
+        self.assertIn("self._canvas = canvas", curvas)
+        abrir_curvas = fonte[fonte.index("    def _abrir_curvas_oms(self):"):fonte.index("    def _atualizar_meta_energetica", fonte.index("    def _abrir_curvas_oms(self):"))]
+        self.assertIn('area_esquerda = getattr(app, "_pagina_host", None)', abrir_curvas)
+        self.assertIn("DialogCurvasOMS(", abrir_curvas)
 
 
 if __name__ == "__main__":
