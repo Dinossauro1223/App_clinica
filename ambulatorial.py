@@ -94,7 +94,7 @@ def calcular_dri_2023_adulto(idade_anos, sexo, peso_kg, altura_cm, nivel_ativida
 
 def calcular_dri_2023_ciclo_vida(
     idade_anos, sexo, peso_kg, altura_cm, nivel_atividade="inativo",
-    condicao_reprodutiva="nao_se_aplica", semanas_gestacao=None,
+    condicao_reprodutiva=None, semanas_gestacao=None,
     imc_pre_gestacional=None, meses_posparto=None, tipo_amamentacao=None,
 ):
     """Calcula EER DRI 2023 para adultos e fases reprodutivas com equações publicadas.
@@ -120,6 +120,8 @@ def calcular_dri_2023_ciclo_vida(
         "gestante": "gestante", "lactante": "lactante",
     }
     condicao = aliases.get(condicao, condicao)
+    if sexo_norm == "H" and condicao in (None, ""):
+        condicao = "nao_se_aplica"
     if condicao not in {"nao_se_aplica", "gestante", "lactante"}:
         raise ErroAmbulatorial("Selecione se a paciente é gestante, lactante ou se não se aplica.")
     if sexo_norm == "H" and condicao != "nao_se_aplica":
