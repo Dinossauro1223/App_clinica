@@ -2132,6 +2132,9 @@ class FormRegistro(_Janela):
         self._resultado_pediatria = {}
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
         self._imagens_escala = []
+        self._linhas_responsivas = set()
+        self._linhas_responsivas_pendentes = set()
+        self._ajuste_linhas_responsivas_agendado = False
         self._nrs_auto_respostas = {}
         # Histórico resumido para a NRS: evita reconstruir histórico clínico completo
         # (suplementos/evoluções) a cada atualização do formulário.
@@ -2312,36 +2315,70 @@ class FormRegistro(_Janela):
         f = ctk.CTkFrame(quadro, fg_color="transparent")
         f.pack(fill="x", padx=10, pady=4)
         f._layout_vertical = False
-        # No editor de leito a largura é fixa (50%); não instalar um bind de Configure
-        # em cada linha. Isso elimina uma cascata de recálculos durante a construção.
-        if not getattr(self.app, "_modo_editor_mapa", False):
-            f.bind("<Configure>", lambda _e, row=f: self._ajustar_linha_responsiva(row), add="+")
+        self._linhas_responsivas.add(f)
+        # Um único callback after_idle agrupa Configure events de todas as linhas,
+        # inclusive durante o redimensionamento da sidebar do editor de leito.
+        f.bind(
+            "<Configure>",
+            lambda _evento, linha=f: self._agendar_ajuste_linha_responsiva(linha),
+            add="+",
+        )
         return f
 
-    def _ajustar_linha_responsiva(self, linha):
-        """Empilha os campos quando a largura não comporta a linha horizontal."""
-        if not linha.winfo_exists():
+    def _agendar_ajuste_linha_responsiva(self, linha):
+        try:
+            if not linha.winfo_exists():
+                return
+            self._linhas_responsivas_pendentes.add(linha)
+        except (AttributeError, tk.TclError, TypeError):
             return
-        filhos = linha.winfo_children()
-        if not filhos:
+        if self._ajuste_linhas_responsivas_agendado:
             return
-        largura = linha.winfo_width()
-        if largura <= 1:
-            return
-        requerida = sum(max(1, w.winfo_reqwidth()) for w in filhos) + max(0, len(filhos) - 1) * 10
-        vertical = requerida > max(300, largura - 8)
-        if vertical == linha._layout_vertical:
-            return
-        linha._layout_vertical = vertical
-        for widget in filhos:
+        self._ajuste_linhas_responsivas_agendado = True
+        try:
+            self.after_idle(self._executar_ajustes_linhas_responsivas)
+        except (tk.TclError, AttributeError):
+            self._ajuste_linhas_responsivas_agendado = False
+            self._executar_ajustes_linhas_responsivas()
+
+    def _executar_ajustes_linhas_responsivas(self):
+        self._ajuste_linhas_responsivas_agendado = False
+        pendentes = tuple(self._linhas_responsivas_pendentes)
+        self._linhas_responsivas_pendentes.clear()
+        for linha in pendentes:
             try:
-                widget.pack_forget()
-            except tk.TclError:
+                if linha.winfo_exists():
+                    self._ajustar_linha_responsiva(linha)
+            except (AttributeError, tk.TclError, TypeError):
                 continue
-            if vertical:
-                widget.pack(side="top", anchor="w", fill="x", padx=(0, 8), pady=2)
-            else:
-                widget.pack(side="left", padx=(0, 12), pady=0)
+
+    def _ajustar_linha_responsiva(self, linha):
+        """Empilha os controles quando a largura real da sidebar não comporta a linha."""
+        try:
+            if not linha.winfo_exists():
+                return
+            filhos = linha.winfo_children()
+            if not filhos:
+                return
+            largura = int(linha.winfo_width())
+            if largura <= 1:
+                return
+            requerida = sum(max(1, w.winfo_reqwidth()) for w in filhos) + max(0, len(filhos) - 1) * 10
+            vertical = requerida > max(300, largura - 8)
+            if vertical == linha._layout_vertical:
+                return
+            linha._layout_vertical = vertical
+            for widget in filhos:
+                try:
+                    widget.pack_forget()
+                except tk.TclError:
+                    continue
+                if vertical:
+                    widget.pack(side="top", anchor="w", fill="x", padx=(0, 8), pady=2)
+                else:
+                    widget.pack(side="left", padx=(0, 12), pady=0)
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
 
     def _entrada(self, pai, rotulo, largura=80, **kw):
         ctk.CTkLabel(
@@ -2422,6 +2459,7 @@ class FormRegistro(_Janela):
         self.seg_acomp = self._seg(l, "Acompanhante?", ["Sim", "Não"])
         self.e_idade = self._entrada(l, "Idade (anos)", 60)
         self.e_meses = self._entrada(l, "+ meses", 45)
+        l = self._linha(q)
         self.seg_sexo = self._seg(l, "Sexo", ["Homem", "Mulher"])
         self.seg_cor = self._seg(l, "Cor", ["Branco", "Negro"])
 
@@ -2804,13 +2842,13 @@ class FormRegistro(_Janela):
             quadro, text="Carregando prévia da escala…", text_color=tema.SUAVE,
             anchor="center", justify="center", height=28,
         )
-        placeholder.pack(anchor="center", padx=10, pady=(3, 6))
+        placeholder.pack(fill="x", padx=10, pady=(3, 6))
         # Distribui a leitura e a decodificação das três imagens em ciclos separados.
         ordem = {"bristol": 120, "urina": 320, "aceitacao": 520}.get(tipo, 120)
         self.after(ordem, self._carregar_previa_escala, quadro, tipo, placeholder)
 
     def _carregar_previa_escala(self, quadro, tipo, placeholder):
-        """Decodifica miniaturas sob demanda, sem bloquear a construção dos campos."""
+        """Carrega e redimensiona a miniatura conforme a largura interna da sidebar."""
         try:
             if not quadro.winfo_exists() or not placeholder.winfo_exists():
                 return
@@ -2822,19 +2860,42 @@ class FormRegistro(_Janela):
                 return
             from PIL import Image
             with Image.open(caminho) as origem:
-                imagem = origem.convert("RGB")
-                imagem.thumbnail((480, 112), Image.Resampling.LANCZOS)
-            foto = ctk.CTkImage(light_image=imagem, dark_image=imagem, size=imagem.size)
-            self._imagens_escala.append(foto)
-            placeholder.configure(text="", image=foto, height=0)
-        except (OSError, ValueError, tk.TclError, RuntimeError) as erro:
+                imagem_original = origem.convert("RGB")
+            ultimo_tamanho = {"valor": None}
+
+            def ajustar_previa(_evento=None):
+                try:
+                    if not quadro.winfo_exists() or not placeholder.winfo_exists():
+                        return
+                    largura = max(1, int(quadro.winfo_width()) - 32)
+                    if largura <= 1:
+                        return
+                    tamanho = (min(480, largura), 112)
+                    if tamanho == ultimo_tamanho["valor"]:
+                        return
+                    miniatura = imagem_original.copy()
+                    miniatura.thumbnail(tamanho, Image.Resampling.LANCZOS)
+                    foto = ctk.CTkImage(
+                        light_image=miniatura,
+                        dark_image=miniatura,
+                        size=miniatura.size,
+                    )
+                    placeholder.configure(text="", image=foto, height=0)
+                    placeholder._foto_escala = foto
+                    ultimo_tamanho["valor"] = tamanho
+                except (AttributeError, OSError, tk.TclError, RuntimeError, ValueError):
+                    return
+
+            placeholder.bind("<Configure>", ajustar_previa, add="+")
+            self.after_idle(ajustar_previa)
+        except (OSError, ValueError, tk.TclError, RuntimeError, AttributeError) as erro:
             try:
                 placeholder.configure(text="Prévia indisponível: %s" % erro, image=None)
             except tk.TclError:
                 pass
 
     def _mostrar_escala(self, tipo):
-        """Salva antes de abrir a escala para que fechar o painel não descarte a edição."""
+        """Abre a escala em uma subguia e ajusta a imagem ao espaço disponível da sidebar."""
         if not self.somente_leitura:
             self._cancelar_salvamento_automatico()
             self._salvar_automaticamente()
@@ -2848,19 +2909,57 @@ class FormRegistro(_Janela):
         titulo = titulos[tipo]
         caminho = self._caminho_imagem_escala(tipo)
         if not caminho or not os.path.isfile(caminho):
-            messagebox.showerror("Escala indisponível",
-                "Adicione uma imagem em Configurações > Imagens das escalas e orientações.", parent=self)
+            messagebox.showerror(
+                "Escala indisponível",
+                "Adicione uma imagem em Configurações > Imagens das escalas e orientações.",
+                parent=self,
+            )
             return
         try:
             from PIL import Image
-            janela = _Janela(self, titulo, "1000x760")
-            imagem = Image.open(caminho).convert("RGB")
-            imagem.thumbnail((1200, 850), Image.Resampling.LANCZOS)
-            foto = ctk.CTkImage(light_image=imagem, dark_image=imagem, size=imagem.size)
-            lbl = ctk.CTkLabel(janela, text="", image=foto)
-            lbl.image = foto
-            lbl.pack(fill="both", expand=True, padx=16, pady=16)
+            with Image.open(caminho) as origem:
+                imagem_original = origem.convert("RGB")
+
+            if self._painel_externo and callable(getattr(self.app, "abrir_painel_modal", None)):
+                self.app.abrir_painel_modal(titulo, lambda: None, largura=760)
+                janela = _Janela(
+                    self, titulo, "1000x760", largura=760, painel_ja_aberto=True
+                )
+            else:
+                janela = _Janela(self, titulo, "1000x760", largura=760)
+
+            lbl = ctk.CTkLabel(janela, text="", anchor="center")
+            lbl.pack(fill="both", expand=True, padx=16, pady=(16, 8))
             _btn(janela, "Fechar", janela.destroy, 100).pack(pady=(0, 14))
+            ultimo_tamanho = {"valor": None}
+
+            def ajustar_imagem(_evento=None):
+                try:
+                    if not janela.winfo_exists() or not lbl.winfo_exists():
+                        return
+                    largura = int(janela.winfo_width()) - 32
+                    altura = int(janela.winfo_height()) - 96
+                    if largura <= 1 or altura <= 1:
+                        return
+                    tamanho = (largura, altura)
+                    if tamanho == ultimo_tamanho["valor"]:
+                        return
+                    imagem = imagem_original.copy()
+                    imagem.thumbnail(tamanho, Image.Resampling.LANCZOS)
+                    foto = ctk.CTkImage(
+                        light_image=imagem,
+                        dark_image=imagem,
+                        size=imagem.size,
+                    )
+                    lbl.configure(image=foto, text="")
+                    lbl.image = foto
+                    janela._foto_escala = foto
+                    ultimo_tamanho["valor"] = tamanho
+                except (AttributeError, OSError, tk.TclError, RuntimeError, ValueError):
+                    return
+
+            janela.bind("<Configure>", ajustar_imagem, add="+")
+            janela.after_idle(ajustar_imagem)
         except Exception as erro:
             messagebox.showerror("Erro ao abrir escala", str(erro), parent=self)
 
