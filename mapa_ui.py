@@ -2790,14 +2790,6 @@ class FormRegistro(_Janela):
             self.seg_via.set(r["via"])
         self.e_tipo_dieta.set(r.get("tipo_dieta") or "")
         _set_entry(self.e_meta_kcal, _fmt(r.get("meta_kcal")).replace(",0", "") if r.get("meta_kcal") is not None else "")
-        peso_meta = nc.parse_num(self.e_peso.get())
-        meta_salva = nc.parse_num(r.get("meta_kcal"))
-        if peso_meta and meta_salva:
-            fator = meta_salva / peso_meta
-            opcao = min((25, 30, 35), key=lambda x: abs(x - fator))
-            if abs(opcao - fator) <= 0.6:
-                self.cb_meta_kcal_kg.set(str(opcao))
-        self._atualizar_meta_energetica()
         _set_entry(self.e_meta_ptn, _fmt(r.get("meta_proteina_g")).replace(",0", "") if r.get("meta_proteina_g") is not None else "")
         _set_entry(self.e_meta_fibras, _fmt(r.get("meta_fibras_g")).replace(",0", "") if r.get("meta_fibras_g") is not None else "")
         self._via_mudou(r.get("via") or "Oral", preservar=True)
@@ -2815,6 +2807,7 @@ class FormRegistro(_Janela):
         _set_entry(self.e_fi_freq, _fmt(r.get("fi_freq")).replace(",0", "") if r.get("fi_freq") else "")
         _set_entry(self.e_fi_dias, r.get("fi_dias_ausente"))
         self._atualizar_sup()
+        salvo_av = {}
         try:
             salvo_escalas = json.loads(r.get("escalas_visita_json") or "{}")
             self.cb_bristol.set(salvo_escalas.get("bristol") or "—")
@@ -2838,6 +2831,41 @@ class FormRegistro(_Janela):
                 cb.set(str((dados_av.get("amputacoes") or {}).get(nivel, 0)))
         except (TypeError, ValueError, KeyError):
             pass
+
+        # Primeiro recupera os ajustes de peso. Só depois identifica os fatores
+        # originalmente usados nas metas, tomando como base o peso sem correção.
+        self._recalcular_avaliacao()
+        fatores_salvos = salvo_av.get("fatores_metas") or {}
+        fator_kcal_salvo = fatores_salvos.get("kcal")
+        fator_ptn_salvo = fatores_salvos.get("proteina_g_kg")
+        if fator_kcal_salvo not in (None, "", "—"):
+            self.cb_meta_kcal_kg.set(str(fator_kcal_salvo))
+        else:
+            peso_original = nc.parse_num(self.e_peso.get())
+            if peso_original is None:
+                peso_original = nc.parse_num((salvo_av.get("resultado") or {}).get("peso"))
+            meta_kcal_salva = nc.parse_num(r.get("meta_kcal"))
+            if peso_original and meta_kcal_salva:
+                fator = meta_kcal_salva / peso_original
+                opcao = min((25, 30, 35), key=lambda x: abs(x - fator))
+                if abs(opcao - fator) <= 0.6:
+                    self.cb_meta_kcal_kg.set(str(opcao))
+
+        if fator_ptn_salvo not in (None, "", "—"):
+            fator_num = nc.parse_num(fator_ptn_salvo)
+            if fator_num is not None:
+                self.cb_meta_ptn_kg.set(nc.fmt_num(fator_num, 1))
+        else:
+            peso_original = nc.parse_num(self.e_peso.get())
+            if peso_original is None:
+                peso_original = nc.parse_num((salvo_av.get("resultado") or {}).get("peso"))
+            meta_ptn_salva = nc.parse_num(r.get("meta_proteina_g"))
+            fatores_ptn = (0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2)
+            if peso_original and meta_ptn_salva:
+                fator = meta_ptn_salva / peso_original
+                opcao = min(fatores_ptn, key=lambda x: abs(x - fator))
+                if abs(opcao - fator) <= 0.08:
+                    self.cb_meta_ptn_kg.set(nc.fmt_num(opcao, 1))
 
     def _abrir_administracao_enteral(self):
         if not self._id_paciente:
