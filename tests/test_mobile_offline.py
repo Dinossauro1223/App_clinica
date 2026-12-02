@@ -158,6 +158,8 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("api('/api/admin/almox/pedidos')", html)
         self.assertIn("if(servidorReconectou)", html)
         self.assertIn("await prepararCacheOffline(usuarioReconectado,dataReconectada,setoresReconectados)", html)
+        self.assertIn("if(S.aba==='mapa'||S.aba==='estoque')await ir(S.aba)", html)
+        self.assertIn("refresh:async()=>{await ir(S.aba||'mapa')", html)
         self.assertIn("temPendenteMapa:(setor,data)=>queue().some", html)
         self.assertIn("temPendenteEstoque:()=>queue().some", html)
         self.assertIn("if(!mapaPendente)tarefas.push", html)
