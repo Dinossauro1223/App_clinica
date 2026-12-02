@@ -652,21 +652,36 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, peso_corrigido=None,
         "imc_class": imc_class or r.get("imc_class") or "",
     }
     metas = None
+    linhas_extra = []
     kcal = r.get("meta_kcal")
     proteina = r.get("meta_proteina_g")
-    if kcal not in (None, "") or proteina not in (None, ""):
-        peso_ref = _numero(peso, "Peso considerado nas metas", minimo=0.000001) if peso not in (None, "") else None
-        kcal_num = _numero(kcal, "Meta energética", minimo=0.000001) if kcal not in (None, "") else None
-        ptn_num = _numero(proteina, "Meta proteica", minimo=0.000001) if proteina not in (None, "") else None
-        if peso_ref is not None and (kcal_num is not None or ptn_num is not None):
-            metas = {
-                "kcal_dia": kcal_num if kcal_num is not None else 0,
-                "kcal_kg": kcal_num / peso_ref if kcal_num is not None else 0,
-                "proteina_g_dia": ptn_num if ptn_num is not None else 0,
-                "proteina_g_kg": ptn_num / peso_ref if ptn_num is not None else 0,
-                "metodo": metodo_energetico or r.get("meta_kcal_metodo") or "Meta manual",
-                "descricao_metodo": descricao_metodo or "",
-            }
+    kcal_num = _numero(kcal, "Meta energética", minimo=0.000001) if kcal not in (None, "") else None
+    ptn_num = _numero(proteina, "Meta proteica", minimo=0.000001) if proteina not in (None, "") else None
+    peso_ref = _numero(peso, "Peso considerado nas metas", minimo=0.000001) if peso not in (None, "") else None
+    if peso_ref is not None and kcal_num is not None and ptn_num is not None:
+        metas = {
+            "kcal_dia": kcal_num,
+            "kcal_kg": kcal_num / peso_ref,
+            "proteina_g_dia": ptn_num,
+            "proteina_g_kg": ptn_num / peso_ref,
+            "metodo": metodo_energetico or r.get("meta_kcal_metodo") or "Meta manual",
+            "descricao_metodo": descricao_metodo or "",
+        }
+    else:
+        if kcal_num is not None:
+            linhas_extra.append(
+                f"Meta energética prescrita: {formatar_numero_pt(kcal_num)} kcal/dia"
+                + (f" ({formatar_numero_pt(kcal_num / peso_ref, 1)} kcal/kg)" if peso_ref else "")
+            )
+            if metodo_energetico or r.get("meta_kcal_metodo"):
+                linhas_extra.append("Método energético: " + str(metodo_energetico or r.get("meta_kcal_metodo")))
+            if descricao_metodo:
+                linhas_extra.append(str(descricao_metodo))
+        if ptn_num is not None:
+            linhas_extra.append(
+                f"Meta proteica prescrita: {formatar_numero_pt(ptn_num, 1)} g/dia"
+                + (f" ({formatar_numero_pt(ptn_num / peso_ref, 1)} g/kg)" if peso_ref else "")
+            )
 
     via = str(r.get("via") or "")
     dieta_oral = {
@@ -727,7 +742,6 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, peso_corrigido=None,
         })
 
     nrs = carregar_json("nrs2002_json")
-    linhas_extra = []
     if nrs.get("rotulo") or r.get("nrs2002_classificacao"):
         linhas_extra.append("Triagem NRS-2002: " + str(nrs.get("rotulo") or r.get("nrs2002_classificacao")))
     if avaliacao.get("classe"):
