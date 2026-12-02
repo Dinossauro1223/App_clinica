@@ -4123,6 +4123,7 @@ class FormRegistro(_Janela):
             texto = evolucao.gerar_evolucao_mapa(
                 reg,
                 data_iso=self.data_iso,
+                leito_codigo=self.leito.get("codigo"),
                 peso_corrigido=getattr(self, "_peso_ajustado_calculo", None),
                 imc_class=classificacao,
                 metodo_energetico=self.cb_meta_kcal_metodo.get(),
