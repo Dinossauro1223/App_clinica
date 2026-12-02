@@ -222,10 +222,10 @@ assert leito.winfo_children(), "o conteúdo do formulário do leito não foi mon
 
 # A divisão acompanha o tamanho após restaurar/maximizar e o arraste é realmente opaco.
 app._modo_editor_mapa = True
-# Simula o evento de entrada no modo mapa: o ajuste deve ocorrer depois da
-# atualização de geometria, sem depender de chamar o posicionamento diretamente.
-app._ultimo_tamanho_janela_editor = None
-app._agendar_ajuste_editor_mapa()
+# Simula a entrada no modo mapa depois de a janela salvar seu tamanho atual.
+# Montar o painel deve forçar um ajuste posterior, mesmo sem redimensionar a janela.
+app._ultimo_tamanho_janela_editor = (app.winfo_width(), app.winfo_height())
+app._garantir_painel_edicao_visivel()
 app.update()
 largura_total = app._layout_principal.winfo_width()
 posicao = app._layout_principal.sash_coord(0)[0]
