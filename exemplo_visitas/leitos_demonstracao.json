@@ -11,11 +11,11 @@
       "acompanhante": 0,
       "peso_kg": 64.5,
       "peso_origem": "R",
-      "altura_cm": 168.0,
+      "altura_cm": 168,
       "altura_origem": "R",
-      "aj_cm": 52.0,
+      "aj_cm": 52,
       "pp_cm": 31.5,
-      "pb_cm": 26.0,
+      "pb_cm": 26,
       "via": "Oral",
       "tipo_dieta": "Hipossódica",
       "consistencia": "Branda",
@@ -29,7 +29,12 @@
       "fi_estado": "P",
       "fi_freq": 1,
       "nrs": {
-        "respostas": {"imc": false, "perda": false, "ingestao": true, "grave": false},
+        "respostas": {
+          "imc": false,
+          "perda": false,
+          "ingestao": true,
+          "grave": false
+        },
         "estado": 1,
         "gravidade": 0,
         "idade": 69,
@@ -39,10 +44,37 @@
         "grau": "sem_risco",
         "rotulo": "1 ponto — Sem risco nutricional"
       },
-      "escalas": {"aceitacao": "75%", "bristol": "4 — Suave e macia (ideal)", "urina": "3 — Amarelo claro"},
+      "escalas": {
+        "aceitacao": "75%",
+        "bristol": "4 — Suave e macia (ideal)",
+        "urina": "3 — Amarelo claro"
+      },
       "meta_kcal": 1935,
       "meta_proteina_g": 90,
-      "suplemento": {"volume_inicial_ml": 70, "meta_ml_oferta": 160, "incremento_diario_ml": 30, "dias_evolucao": 2, "refeicoes": ["desjejum", "ceia"]}
+      "suplemento": {
+        "volume_inicial_ml": 70,
+        "meta_ml_oferta": 160,
+        "incremento_diario_ml": 30,
+        "dias_evolucao": 2,
+        "refeicoes": [
+          "desjejum",
+          "ceia"
+        ]
+      },
+      "observacoes_por_dia": [
+        "Demonstração: ingestão acompanhada no desjejum.",
+        "Demonstração: refeição principal aceita parcialmente.",
+        "Demonstração: aceitação mantida.",
+        "Demonstração: suplemento mantido conforme programação fictícia.",
+        "Demonstração: avaliação de encerramento do período."
+      ],
+      "aceitacao_por_dia": [
+        "75%",
+        "50%",
+        "75%",
+        "100%",
+        "100%"
+      ]
     },
     {
       "leito": "EX-02",
@@ -54,11 +86,11 @@
       "acompanhante": 1,
       "peso_kg": 58.2,
       "peso_origem": "E",
-      "altura_cm": 165.0,
+      "altura_cm": 165,
       "altura_origem": "E",
-      "aj_cm": 53.0,
-      "pp_cm": 29.0,
-      "pb_cm": 23.0,
+      "aj_cm": 53,
+      "pp_cm": 29,
+      "pb_cm": 23,
       "via": "Oral",
       "tipo_dieta": "Hiperproteica",
       "consistencia": "Pastosa",
@@ -72,7 +104,12 @@
       "fi_estado": "A",
       "fi_dias_ausente": 2,
       "nrs": {
-        "respostas": {"imc": false, "perda": true, "ingestao": true, "grave": false},
+        "respostas": {
+          "imc": false,
+          "perda": true,
+          "ingestao": true,
+          "grave": false
+        },
         "estado": 2,
         "gravidade": 1,
         "idade": 77,
@@ -82,10 +119,35 @@
         "grau": "risco",
         "rotulo": "4 pontos — Risco nutricional"
       },
-      "escalas": {"aceitacao": "50%", "bristol": "2 — Dura e encostada", "urina": "5 — Amarelo escuro"},
+      "escalas": {
+        "aceitacao": "50%",
+        "bristol": "2 — Dura e encostada",
+        "urina": "5 — Amarelo escuro"
+      },
       "meta_kcal": 1746,
       "meta_proteina_g": 87,
-      "suplemento": {"volume_inicial_ml": 90, "meta_ml_oferta": 180, "incremento_diario_ml": 40, "dias_evolucao": 1, "refeicoes": ["desjejum", "lanche", "ceia"]}
+      "suplemento": {
+        "volume_inicial_ml": 90,
+        "meta_ml_oferta": 180,
+        "incremento_diario_ml": 40,
+        "dias_evolucao": 1,
+        "refeicoes": [
+          "desjejum",
+          "lanche",
+          "ceia"
+        ]
+      },
+      "alta_dia": 3,
+      "observacoes_por_dia": [
+        "Demonstração: aceitação parcial na manhã.",
+        "Demonstração: aceitação melhor após ajuste de consistência.",
+        "Demonstração: ingestão oral reavaliada antes da alta."
+      ],
+      "aceitacao_por_dia": [
+        "50%",
+        "75%",
+        "75%"
+      ]
     },
     {
       "leito": "EX-03",
@@ -95,13 +157,13 @@
       "sexo": "M",
       "cor": "B",
       "acompanhante": 0,
-      "peso_kg": 92.0,
+      "peso_kg": 92,
       "peso_origem": "R",
-      "altura_cm": 164.0,
+      "altura_cm": 164,
       "altura_origem": "R",
-      "aj_cm": 48.0,
-      "pp_cm": 37.0,
-      "pb_cm": 34.0,
+      "aj_cm": 48,
+      "pp_cm": 37,
+      "pb_cm": 34,
       "via": "Oral",
       "tipo_dieta": "Diabética",
       "consistencia": "Livre",
@@ -115,7 +177,12 @@
       "fi_estado": "P",
       "fi_freq": 2,
       "nrs": {
-        "respostas": {"imc": false, "perda": false, "ingestao": false, "grave": false},
+        "respostas": {
+          "imc": false,
+          "perda": false,
+          "ingestao": false,
+          "grave": false
+        },
         "estado": null,
         "gravidade": null,
         "idade": 48,
@@ -125,7 +192,11 @@
         "grau": "triagem_negativa",
         "rotulo": "Triagem inicial negativa (4 respostas 'não')"
       },
-      "escalas": {"aceitacao": "100%", "bristol": "3 — Como salsicha", "urina": "2 — Clara"},
+      "escalas": {
+        "aceitacao": "100%",
+        "bristol": "3 — Como salsicha",
+        "urina": "2 — Clara"
+      },
       "meta_kcal": 2760,
       "meta_proteina_g": 110
     },
@@ -137,13 +208,13 @@
       "sexo": "H",
       "cor": "B",
       "acompanhante": 0,
-      "peso_kg": 83.0,
+      "peso_kg": 83,
       "peso_origem": "R",
-      "altura_cm": 174.0,
+      "altura_cm": 174,
       "altura_origem": "R",
-      "aj_cm": 54.0,
-      "pp_cm": 35.0,
-      "pb_cm": 30.0,
+      "aj_cm": 54,
+      "pp_cm": 35,
+      "pb_cm": 30,
       "via": "Enteral",
       "tipo_dieta": "Enteral",
       "consistencia": "Líquida",
@@ -157,7 +228,12 @@
       "fi_estado": "P",
       "fi_freq": 1,
       "nrs": {
-        "respostas": {"imc": false, "perda": true, "ingestao": true, "grave": true},
+        "respostas": {
+          "imc": false,
+          "perda": true,
+          "ingestao": true,
+          "grave": true
+        },
         "estado": 2,
         "gravidade": 2,
         "idade": 55,
@@ -167,10 +243,30 @@
         "grau": "risco",
         "rotulo": "4 pontos — Risco nutricional"
       },
-      "escalas": {"aceitacao": "0%", "bristol": "6 — Paposa", "urina": "6 — Âmbar"},
+      "escalas": {
+        "aceitacao": "0%",
+        "bristol": "6 — Paposa",
+        "urina": "6 — Âmbar"
+      },
       "meta_kcal": 2490,
       "meta_proteina_g": 124.5,
-      "suplemento": {"volume_inicial_ml": 100, "meta_ml_oferta": 200, "incremento_diario_ml": 30, "dias_evolucao": 0, "refeicoes": ["desjejum", "almoco", "jantar", "ceia"]}
+      "suplemento": {
+        "volume_inicial_ml": 100,
+        "meta_ml_oferta": 200,
+        "incremento_diario_ml": 30,
+        "dias_evolucao": 0,
+        "refeicoes": [
+          "desjejum",
+          "almoco",
+          "jantar",
+          "ceia"
+        ]
+      },
+      "alta_dia": 2,
+      "observacoes_por_dia": [
+        "Demonstração: progressão de volume enteral em observação.",
+        "Demonstração: tolerância reavaliada antes da alta."
+      ]
     },
     {
       "leito": "EX-05",
@@ -182,11 +278,11 @@
       "acompanhante": 1,
       "peso_kg": 28.5,
       "peso_origem": "R",
-      "altura_cm": 130.0,
+      "altura_cm": 130,
       "altura_origem": "R",
       "aj_cm": 0,
-      "pp_cm": 24.0,
-      "pb_cm": 18.0,
+      "pp_cm": 24,
+      "pb_cm": 18,
       "via": "Oral",
       "tipo_dieta": "Geral",
       "consistencia": "Livre",
@@ -200,7 +296,12 @@
       "fi_estado": "P",
       "fi_freq": 1,
       "nrs": {
-        "respostas": {"imc": false, "perda": false, "ingestao": false, "grave": false},
+        "respostas": {
+          "imc": false,
+          "perda": false,
+          "ingestao": false,
+          "grave": false
+        },
         "estado": null,
         "gravidade": null,
         "idade": 8,
@@ -210,7 +311,11 @@
         "grau": "triagem_negativa",
         "rotulo": "Triagem inicial negativa (4 respostas 'não')"
       },
-      "escalas": {"aceitacao": "75%", "bristol": "5 — Pequenas bolas com bordas", "urina": "4 — Amarelo"},
+      "escalas": {
+        "aceitacao": "75%",
+        "bristol": "5 — Pequenas bolas com bordas",
+        "urina": "4 — Amarelo"
+      },
       "meta_kcal": 855,
       "meta_proteina_g": 35
     },
@@ -224,7 +329,7 @@
       "acompanhante": 1,
       "peso_kg": 14.2,
       "peso_origem": "R",
-      "altura_cm": 96.0,
+      "altura_cm": 96,
       "altura_origem": "R",
       "aj_cm": 0,
       "pp_cm": 18.5,
@@ -242,7 +347,12 @@
       "fi_estado": "P",
       "fi_freq": 1,
       "nrs": {
-        "respostas": {"imc": false, "perda": false, "ingestao": true, "grave": false},
+        "respostas": {
+          "imc": false,
+          "perda": false,
+          "ingestao": true,
+          "grave": false
+        },
         "estado": 1,
         "gravidade": 0,
         "idade": 3,
@@ -252,9 +362,14 @@
         "grau": "sem_risco",
         "rotulo": "1 ponto — Sem risco nutricional"
       },
-      "escalas": {"aceitacao": "25%", "bristol": "4 — Suave e macia (ideal)", "urina": "3 — Amarelo claro"},
+      "escalas": {
+        "aceitacao": "25%",
+        "bristol": "4 — Suave e macia (ideal)",
+        "urina": "3 — Amarelo claro"
+      },
       "meta_kcal": 426,
       "meta_proteina_g": 21
     }
-  ]
+  ],
+  "duracao_dias": 5
 }
