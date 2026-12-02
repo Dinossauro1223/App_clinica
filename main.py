@@ -305,9 +305,9 @@ class AppClinica(ctk.CTk):
         self._menu_lateral_antes_editor_mapa = None
         self._ajuste_editor_mapa_pendente = False
         self._ultimo_tamanho_janela_editor = None
-        # O sash também gera eventos <Configure>. Por isso o 50/50 é recalculado
-        # somente quando a janela principal muda de tamanho, nunca durante o arraste.
-        self.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")
+        # O ajuste acompanha a geometria real disponível no PanedWindow, não
+        # a geometria externa da raiz (que pode atualizar antes dos painéis).
+        self._layout_principal.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")
         self._layout_principal.bind("<ButtonRelease-1>", self._guardar_largura_painel_edicao, add="+")
         self.area_principal = self._pilha_abas_laterais.pagina_atual
 
@@ -966,7 +966,11 @@ class AppClinica(ctk.CTk):
         if not getattr(self, "_modo_editor_mapa", False):
             return
         try:
-            tamanho = (int(self.winfo_width()), int(self.winfo_height()))
+            # A largura do container já reflete a área útil após a mudança da janela.
+            tamanho = (
+                int(self._layout_principal.winfo_width()),
+                int(self._layout_principal.winfo_height()),
+            )
         except (AttributeError, tk.TclError, TypeError, ValueError):
             return
         if tamanho[0] <= 1 or tamanho[1] <= 1:
