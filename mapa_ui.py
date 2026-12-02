@@ -2478,6 +2478,54 @@ class FormRegistro(_Janela):
         self.seg_peso = self._seg(l, "", ["Estimado", "Real"])
         self.b_peso = self._reg(_btn(l, "Estimar por AJ + PB", self._estimar_peso, 150, CINZA_BTN, CINZA_HOVER, 28))
         self.b_peso.pack(side="left")
+
+        # Edema, ascite e amputações integram a antropometria porque alteram o peso
+        # utilizado no IMC e no cálculo das metas por kg.
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Edema:").pack(side="left", padx=(0, 4))
+        self.cb_av_edema = self._reg(ctk.CTkComboBox(
+            l, values=list(avaliacao.EDEMA), width=190, state="readonly",
+            command=lambda _v: self._recalcular()))
+        self.cb_av_edema.set("Ausente")
+        self.cb_av_edema.pack(side="left", padx=(0, 14))
+        ctk.CTkLabel(l, text="Ascite:").pack(side="left", padx=(0, 4))
+        self.cb_av_ascite = self._reg(ctk.CTkComboBox(
+            l, values=list(avaliacao.ASCITE), width=180, state="readonly",
+            command=lambda _v: self._recalcular()))
+        self.cb_av_ascite.set("Ausente")
+        self.cb_av_ascite.pack(side="left")
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Membros amputados:", font=ctk.CTkFont(weight="bold")).pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(
+            l, text="Quantidade por nível: 0 = nenhum; 1 = um membro; 2 = bilateral",
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=10)
+        ).pack(side="left")
+        self.av_amputacoes = {}
+        niveis_amputacao = list(avaliacao.AMPUTACOES)
+        for indice, nivel in enumerate(niveis_amputacao):
+            if indice == 3:
+                l = self._linha(q)
+            ctk.CTkLabel(l, text=nivel, width=125, anchor="w").pack(side="left", padx=(0, 3))
+            cb = self._reg(ctk.CTkComboBox(
+                l, values=["0", "1", "2"], width=55, state="readonly",
+                command=lambda _v: self._recalcular()))
+            cb.set("0")
+            cb.pack(side="left", padx=(0, 8))
+            self.av_amputacoes[nivel] = cb
+
+        self.lbl_peso_corrigido = ctk.CTkLabel(
+            q, text="Peso considerado nos cálculos: informe o peso ou as medidas necessárias à estimativa.",
+            text_color=tema.SUAVE, wraplength=760, justify="left",
+            font=ctk.CTkFont(size=11, weight="bold")
+        )
+        self.lbl_peso_corrigido.pack(anchor="w", padx=12, pady=(2, 2))
+        self.lbl_avaliacao_classificacao = ctk.CTkLabel(
+            q, text="Classificação antropométrica: informe os dados necessários.",
+            font=ctk.CTkFont(size=12, weight="bold"), text_color=VERDE_ESC, anchor="w"
+        )
+        self.lbl_avaliacao_classificacao.pack(anchor="w", padx=12, pady=(0, 6))
+
         l = self._linha(q)
         ctk.CTkLabel(l, text="Horário da pesagem real (HH:MM; opcional):").pack(side="left", padx=(0, 8))
         self.e_hora_peso = self._entrada(l, "HH:MM", 75)
@@ -2531,14 +2579,24 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(l, text="Meta energética:").pack(side="left", padx=(0, 5))
         self.cb_meta_kcal_kg = self._reg(ctk.CTkComboBox(
             l, values=["—", "25", "30", "35"], width=82, state="readonly",
-            command=lambda _v: self._atualizar_meta_energetica()
+            command=lambda _v: self._recalcular()
         ))
         self.cb_meta_kcal_kg.set("—")
         self.cb_meta_kcal_kg.pack(side="left", padx=(0, 5))
         ctk.CTkLabel(l, text="kcal/kg/dia").pack(side="left", padx=(0, 8))
-        self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 85)
-        self.e_meta_ptn = self._entrada(l, "Meta proteica (g/dia)", 85)
-        self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 85)
+        self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 100)
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Meta proteica:").pack(side="left", padx=(0, 5))
+        self.cb_meta_ptn_kg = self._reg(ctk.CTkComboBox(
+            l, values=["—", "0,8", "1,0", "1,2", "1,4", "1,6", "1,8", "2,0", "2,2"],
+            width=82, state="readonly", command=lambda _v: self._recalcular()
+        ))
+        self.cb_meta_ptn_kg.set("—")
+        self.cb_meta_ptn_kg.pack(side="left", padx=(0, 5))
+        ctk.CTkLabel(l, text="g/kg/dia").pack(side="left", padx=(0, 8))
+        self.e_meta_ptn = self._entrada(l, "Total (g/dia)", 100)
+        self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 100)
         ctk.CTkLabel(q, text="Meta definida pelo nutricionista conforme avaliação clínica; não há ajuste automático apenas pela presença de constipação ou diarreia.",
                      text_color=tema.SUAVE, wraplength=760, justify="left").pack(anchor="w", padx=12, pady=(0, 5))
 
@@ -2685,36 +2743,6 @@ class FormRegistro(_Janela):
         _btn(l, "Mostrar escala", lambda: self._mostrar_escala("aceitacao"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
         ctk.CTkLabel(q, text="Selecione a resposta indicada pelo paciente. As imagens podem ser ampliadas durante a conversa.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 8))
-
-        # Avaliação nutricional: reaproveita o núcleo validado e exibe apenas a classificação final.
-        q = self._secao("Avaliação nutricional")
-        l = self._linha(q)
-        ctk.CTkLabel(l, text="Edema").pack(side="left", padx=(0, 4))
-        self.cb_av_edema = self._reg(ctk.CTkComboBox(
-            l, values=list(avaliacao.EDEMA), width=190, state="readonly",
-            command=lambda _v: self._recalcular_avaliacao()))
-        self.cb_av_edema.set("Ausente")
-        self.cb_av_edema.pack(side="left", padx=(0, 12))
-        ctk.CTkLabel(l, text="Ascite").pack(side="left", padx=(0, 4))
-        self.cb_av_ascite = self._reg(ctk.CTkComboBox(
-            l, values=list(avaliacao.ASCITE), width=180, state="readonly",
-            command=lambda _v: self._recalcular_avaliacao()))
-        self.cb_av_ascite.set("Ausente")
-        self.cb_av_ascite.pack(side="left")
-        l = self._linha(q)
-        self.av_amputacoes = {}
-        for nivel in avaliacao.AMPUTACOES:
-            ctk.CTkLabel(l, text=nivel, width=145, anchor="w").pack(side="left", padx=(0, 3))
-            cb = self._reg(ctk.CTkComboBox(
-                l, values=["0", "1", "2"], width=55, state="readonly",
-                command=lambda _v: self._recalcular_avaliacao()))
-            cb.set("0")
-            cb.pack(side="left", padx=(0, 8))
-            self.av_amputacoes[nivel] = cb
-        self.lbl_avaliacao_classificacao = ctk.CTkLabel(
-            q, text="Classificação da avaliação: informe os dados antropométricos.",
-            font=ctk.CTkFont(size=13, weight="bold"), text_color=VERDE_ESC, anchor="w")
-        self.lbl_avaliacao_classificacao.pack(anchor="w", padx=12, pady=(2, 10))
 
         self.cb_secao.configure(values=[nome for nome, _ in self._secoes])
 
