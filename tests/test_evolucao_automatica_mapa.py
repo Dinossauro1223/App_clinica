@@ -17,6 +17,8 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
             "peso_origem": "R",
             "meta_kcal": 1800,
             "meta_kcal_metodo": "dri2023",
+            "dm": 1,
+            "has": 1,
             "meta_proteina_g": 80,
             "via": "Oral",
             "tipo_dieta": "Geral",
@@ -58,6 +60,11 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
             descricao_metodo="PAL Inativo; condição reprodutiva não se aplica.",
             condicoes_nomes=["Diabetes mellitus", "HAS"],
         )
+        self.assertIn("Paciente: DEMONSTRAÇÃO — Paciente Exemplo", texto)
+        self.assertIn("Leito: EX-01", texto)
+        self.assertIn("Data: 02/12/2026", texto)
+        self.assertIn("Diabetes mellitus", texto)
+        self.assertIn("Hipertensão arterial", texto)
         self.assertIn("Antropometria 02/12/2026", texto)
         self.assertIn("PESO: 62 kg (A; corrigido)", texto)
         self.assertIn("ALT: 1,65 m (A)", texto)
