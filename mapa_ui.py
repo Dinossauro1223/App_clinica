@@ -2364,7 +2364,7 @@ class FormRegistro(_Janela):
             if largura <= 1:
                 return
             requerida = sum(max(1, w.winfo_reqwidth()) for w in filhos) + max(0, len(filhos) - 1) * 10
-            vertical = requerida > max(300, largura - 8)
+            vertical = requerida > max(1, largura - 8)
             if vertical == linha._layout_vertical:
                 return
             linha._layout_vertical = vertical
