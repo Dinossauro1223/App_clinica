@@ -55,9 +55,8 @@ class TestDRI2023CicloVida(unittest.TestCase):
             30, "M", 65, 165, "inativo", "lactante",
             meses_posparto=6, tipo_amamentacao="exclusiva",
         )
-        self.assertAlmostEqual(resultado, self.base.__class__(
-            amb.calcular_dri_2023_adulto(30, "M", 65, 165, "inativo") + 400
-        ))
+        base = amb.calcular_dri_2023_adulto(30, "M", 65, 165, "inativo")
+        self.assertAlmostEqual(resultado, base + 400)
 
     def test_lactacao_parcial_sete_a_doze_meses_acrescenta_380(self):
         base = amb.calcular_dri_2023_adulto(30, "M", 65, 165, "ativo")
