@@ -695,6 +695,30 @@ async function entrar(){
   }
 }
 
+async function prepararCacheOffline(usuario, data, setores){
+  // Guarda o mapa diário de todos os setores que a conta pode acessar.
+  // Assim, um leito vazio já conhecido pode receber um paciente mesmo sem Wi-Fi.
+  const tarefas=[];
+  for(const setor of (setores||[])){
+    if(!setor||!setor.id)continue;
+    const url='/api/mapa?setor='+encodeURIComponent(setor.id)+'&data='+encodeURIComponent(data||'');
+    tarefas.push(api(url).catch(()=>null));
+  }
+  // A equipe do almoxarifado precisa ter catálogo e saldo local antes da queda de rede.
+  if(usuario&&['admin','estoque_almox'].includes(usuario.perfil)){
+    tarefas.push(api('/api/estoque?estoque=almox&data='+encodeURIComponent(data||'')).catch(()=>null));
+  }
+  // Só administradores podem consultar os pedidos de compra e os prazos médios.
+  if(usuario&&usuario.perfil==='admin'){
+    tarefas.push(api('/api/admin/almox/pedidos').catch(()=>null));
+    tarefas.push(api('/api/admin/almox/prazos').catch(()=>null));
+  }
+  // Limita a concorrência para não sobrecarregar o servidor da clínica.
+  for(let i=0;i<tarefas.length;i+=4){
+    await Promise.all(tarefas.slice(i,i+4));
+  }
+}
+
 async function abrir(u,hoje){
   document.documentElement.style.setProperty('--cor',COR[u.perfil]);
   S.u=u;S.hoje=hoje;S.data=hoje;
@@ -730,6 +754,9 @@ async function abrir(u,hoje){
   atualizarConexao();
   S.statusTimer=setInterval(()=>{atualizarConexao();if(S.u&&window.NLOffline)NLOffline.ready()},15000);
   if(window.NLOffline)setTimeout(()=>NLOffline.ready(),500);
+  // Pré-carrega as bases acessíveis após a primeira pintura; não bloqueia o login.
+  const setoresCache=(S.setores||[]).map(s=>({...s}));
+  setTimeout(()=>prepararCacheOffline(u,hoje,setoresCache).catch(()=>{}),700);
 }
 
 const ir=tenta(async aba=>{
