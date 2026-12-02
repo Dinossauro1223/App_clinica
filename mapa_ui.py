@@ -3415,7 +3415,7 @@ class FormRegistro(_Janela):
                 )
             avisos = resultado.get("avisos") or []
             if avisos:
-                texto_peso += " Atenção: " + " ".join(str(aviso) for aviso in avisos)
+                texto_peso += " Observações: " + " ".join(str(aviso) for aviso in avisos)
         except (ValueError, TypeError) as exc:
             rotulo = f"Não foi possível classificar: {exc}"
             texto_peso = "Peso para IMC e metas: não calculado; revise os dados antropométricos."
