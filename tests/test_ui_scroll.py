@@ -1,44 +1,77 @@
-"""Testes da rolagem acelerada dos painéis CustomTkinter."""
+"""Testes da rolagem por pixels dos painéis e formulários."""
 import unittest
 
 from ui_scroll import (
     _evento_em_scrollable_aninhado,
-    unidades_rolagem_mouse,
+    pixels_rolagem_mouse,
+    rolar_canvas_em_pixels,
 )
 
 
-class TestVelocidadeRolagemMouse(unittest.TestCase):
-    def test_windows_usa_tres_vezes_o_deslocamento_padrao_do_customtkinter(self):
-        # CustomTkinter 5.2.2 usa delta / 6 no Windows: 120 -> 20 unidades.
-        self.assertEqual(unidades_rolagem_mouse(120, plataforma="win32", fator=1), -20)
-        self.assertEqual(unidades_rolagem_mouse(120, plataforma="win32"), -60)
-        self.assertEqual(unidades_rolagem_mouse(-120, plataforma="win32"), 60)
+class CanvasFalso:
+    def __init__(self, scrollregion="0 0 300 1000", largura=300, altura=200, vista=(0.2, 0.4)):
+        self._scrollregion = scrollregion
+        self._largura = largura
+        self._altura = altura
+        self._vista = vista
+        self.destino = None
 
-    def test_macos_e_linux_multiplicam_o_delta_por_tres(self):
-        self.assertEqual(unidades_rolagem_mouse(1, plataforma="darwin"), -3)
-        self.assertEqual(unidades_rolagem_mouse(-1, plataforma="linux"), 3)
-        self.assertEqual(unidades_rolagem_mouse(120, plataforma="linux"), -360)
+    def cget(self, chave):
+        if chave == "scrollregion":
+            return self._scrollregion
+        raise KeyError(chave)
 
-    def test_botoes_de_roda_x11_movem_tres_unidades(self):
-        self.assertEqual(unidades_rolagem_mouse(numero=4, plataforma="linux"), -3)
-        self.assertEqual(unidades_rolagem_mouse(numero=5, plataforma="linux"), 3)
+    def winfo_width(self):
+        return self._largura
 
-    def test_delta_pequeno_nao_fica_sem_resposta(self):
-        self.assertEqual(unidades_rolagem_mouse(1, plataforma="win32"), -1)
-        self.assertEqual(unidades_rolagem_mouse(-1, plataforma="win32"), 1)
+    def winfo_height(self):
+        return self._altura
 
-    def test_delta_ausente_ou_invalido_nao_move_o_canvas(self):
-        self.assertEqual(unidades_rolagem_mouse(0, plataforma="win32"), 0)
-        self.assertEqual(unidades_rolagem_mouse("inválido", plataforma="win32"), 0)
+    def yview(self):
+        return self._vista
 
-    def test_canvas_nativo_da_sidebar_tambem_fica_tres_vezes_mais_rapido(self):
-        from ui_scroll import unidades_rolagem_canvas_nativo
+    def xview(self):
+        return self._vista
 
-        self.assertEqual(unidades_rolagem_canvas_nativo(120), -3)
-        self.assertEqual(unidades_rolagem_canvas_nativo(-120), 3)
-        self.assertEqual(unidades_rolagem_canvas_nativo(numero=4), -3)
-        self.assertEqual(unidades_rolagem_canvas_nativo(numero=5), 3)
-        self.assertEqual(unidades_rolagem_canvas_nativo(0), 0)
+    def yview_moveto(self, destino):
+        self.destino = destino
+        self._vista = (destino, destino + self._altura / 1000)
+
+    def xview_moveto(self, destino):
+        self.destino = destino
+
+
+class TestVelocidadeRolagemSuave(unittest.TestCase):
+    def test_windows_converte_entales_em_deslocamentos_curto_em_pixels(self):
+        self.assertEqual(pixels_rolagem_mouse(120, plataforma="win32"), -32)
+        self.assertEqual(pixels_rolagem_mouse(-120, plataforma="win32"), 32)
+        self.assertEqual(pixels_rolagem_mouse(60, plataforma="win32"), -16)
+
+    def test_trackpad_mac_preserva_deltas_pequenos(self):
+        self.assertEqual(pixels_rolagem_mouse(1, plataforma="darwin"), -10)
+        self.assertEqual(pixels_rolagem_mouse(-2, plataforma="darwin"), 20)
+
+    def test_botoes_de_roda_x11_movem_um_deslocamento_curto(self):
+        self.assertEqual(pixels_rolagem_mouse(numero=4, plataforma="linux"), -32)
+        self.assertEqual(pixels_rolagem_mouse(numero=5, plataforma="linux"), 32)
+
+    def test_delta_zero_ou_invalido_nao_move_o_canvas(self):
+        self.assertEqual(pixels_rolagem_mouse(0, plataforma="win32"), 0)
+        self.assertEqual(pixels_rolagem_mouse("inválido", plataforma="win32"), 0)
+
+    def test_canvas_move_exatamente_os_pixels_solicitados(self):
+        canvas = CanvasFalso(vista=(0.2, 0.4))
+        self.assertTrue(rolar_canvas_em_pixels(canvas, 32))
+        self.assertAlmostEqual(canvas.destino, 0.232)
+
+    def test_canvas_nao_ultrapassa_o_fim_da_regiao(self):
+        canvas = CanvasFalso(vista=(0.79, 0.99))
+        self.assertTrue(rolar_canvas_em_pixels(canvas, 1000))
+        self.assertAlmostEqual(canvas.destino, 0.8)
+
+    def test_canvas_sem_conteudo_extra_nao_tenta_rolar(self):
+        canvas = CanvasFalso(scrollregion="0 0 300 200", altura=200, vista=(0.0, 1.0))
+        self.assertFalse(rolar_canvas_em_pixels(canvas, 32))
 
 
 class TestRodaEmScrollablesAninhados(unittest.TestCase):
