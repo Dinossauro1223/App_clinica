@@ -248,7 +248,10 @@ class AlmoxUI:
                 raise ValueError(f"Há mais de um item de demonstração vinculado ao código TBCA {codigo}. Revise o cadastro no Almoxarifado.")
             if existentes:
                 continue
-            unidade_conteudo = "ml" if codigo in {"C0021L", "C0145H", "C0044G", "C0038C"} else "g"
+            # A coluna per capita da planilha é expressa em gramas; para líquidos,
+            # a ficha TBCA fornece a composição por 100 g e o código fica vinculado
+            # sem presumir conversão volumétrica/densidade.
+            unidade_conteudo = "g"
             id_item = adb.salvar_item(self.db, {
                 "nome": prefixo + alimento["alimento"],
                 "unidade": "un",
@@ -284,8 +287,11 @@ class AlmoxUI:
                 f"Fichas criadas: {resultado['criados']}\n"
                 f"Fichas já existentes: {len(resultado['ignoradas_existentes'])}\n"
                 f"Itens de catálogo demonstrativos criados: {resultado['itens_almox_criados']}\n"
-                f"Produtos sincronizados: {resultado['produtos_sincronizados']}\n\n"
-                "As fichas recalculam os nutrientes usando os códigos da TBCA importada. "
+                f"Produtos sincronizados: {resultado['produtos_sincronizados']}\n"
+                f"Fichas com dados pendentes para revisão: {len(resultado.get('pendencias_revisao') or [])}\n\n"
+                "Fichas prontas para testar kcal/proteína: lasanha, farofa, mousse e modelos complementares de refeição. "
+                "Salada, acompanhamento com charque e suco ficam marcados como Revisar e não entram no cálculo "
+                "até que as quantidades/ingredientes ausentes sejam informados. "
                 "Os produtos DEMONSTRAÇÃO não possuem saldo, preço nem movimento de estoque.",
                 parent=self.app
             )
@@ -304,11 +310,13 @@ class AlmoxUI:
             messagebox.showinfo(
                 "Cardápio oral demonstrativo",
                 f"Cardápio de teste salvo para {resultado['data']}.\n"
-                f"Preparações distribuídas entre desjejum, colação, almoço, lanche, jantar e ceia: "
-                f"{resultado['preparacoes']}.\n\n"
+                f"Preparações distribuídas entre as seis refeições: {resultado['preparacoes']}.\n"
+                "O cardápio é um cenário de homologação, não um cardápio clínico: as porções dos modelos "
+                "de desjejum/colação/lanche/ceia são premissas editáveis, e jantar repete itens do almoço "
+                "porque a planilha não contém ficha específica para jantar.\n\n"
                 "Abra o Mapa Nutricional nessa data e um leito de dieta oral com consistência Livre. "
-                "A tela calculará a oferta energética/proteica pelas fichas sem sal vinculadas ao cardápio. "
-                "Revise as preparações antes de qualquer uso assistencial.",
+                "A tela calculará a oferta energética/proteica a partir das fichas sem sal vinculadas. "
+                "As fichas marcadas como Revisar não são consideradas. Revise as premissas antes de qualquer uso assistencial.",
                 parent=self.app
             )
         except Exception as exc:
