@@ -3769,32 +3769,53 @@ class FormRegistro(_Janela):
             except (tk.TclError, ValueError, AttributeError):
                 pass
 
-class DialogCurvasOMS(ctk.CTkToplevel):
-    """Exibe curvas LMS oficiais OMS 2006/2007 e posiciona as medidas do paciente."""
+class DialogCurvasOMS(ctk.CTkFrame):
+    """Curvas OMS exibidas sobre a área esquerda, sem abrir uma nova janela."""
 
     def __init__(self, parent, tabela, sexo, idade_meses, peso, altura, imc):
-        super().__init__(parent)
-        self.title("Curvas de crescimento — OMS")
-        self.geometry("1100x800")
-        self.minsize(900, 650)
+        super().__init__(
+            parent, fg_color=tema.FUNDO, corner_radius=0,
+            border_width=1, border_color=tema.BORDA
+        )
+        self.place(relx=0, rely=0, relwidth=1, relheight=1)
+        self.lift()
+        self._canvas = None
+        self._figura = None
+
+        cabecalho = ctk.CTkFrame(self, fg_color="transparent")
+        cabecalho.pack(fill="x", padx=12, pady=(8, 2))
         ctk.CTkLabel(
-            self, text="CURVAS DE CRESCIMENTO OMS · 0–19 ANOS",
-            font=ctk.CTkFont(size=18, weight="bold"), text_color=VERDE_ESC
-        ).pack(anchor="w", padx=16, pady=(12, 2))
+            cabecalho,
+            text="CURVAS DE CRESCIMENTO OMS · 0–19 ANOS",
+            font=ctk.CTkFont(size=17, weight="bold"),
+            text_color=VERDE_ESC,
+        ).pack(side="left", anchor="w")
+        _btn(
+            cabecalho, "Fechar curvas", self.destroy, 120,
+            CINZA_BTN, CINZA_HOVER, 30
+        ).pack(side="right")
+
         ctk.CTkLabel(
             self,
-            text="Peso/idade está disponível somente até 10 anos. Medir comprimento deitado antes de 24 meses "
-                 "e estatura em pé a partir de 24 meses.",
-            text_color=tema.SUAVE, wraplength=980, justify="left"
-        ).pack(anchor="w", padx=16, pady=(0, 6))
+            text=(
+                "Peso/idade está disponível somente até 10 anos. "
+                "Comprimento deitado antes de 24 meses e estatura em pé a partir de 24 meses."
+            ),
+            text_color=tema.SUAVE, wraplength=900, justify="left"
+        ).pack(fill="x", padx=12, pady=(0, 4))
+
         try:
             from matplotlib.figure import Figure
             from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
         except ImportError as exc:
-            ctk.CTkLabel(self, text=f"Biblioteca de gráficos indisponível: {exc}",
-                         text_color=tema.ERRO).pack(padx=16, pady=20)
+            ctk.CTkLabel(
+                self, text=f"Biblioteca de gráficos indisponível: {exc}",
+                text_color=tema.ERRO
+            ).pack(padx=16, pady=20)
             return
-        figura = Figure(figsize=(10, 8), dpi=100)
+
+        figura = Figure(figsize=(8, 7), dpi=100)
+        self._figura = figura
         eixos = figura.subplots(3, 1)
         configuracoes = (
             ("imc_idade", "IMC/idade", "IMC (kg/m²)", imc),
@@ -3819,8 +3840,11 @@ class DialogCurvasOMS(ctk.CTkToplevel):
                     continue
                 xs = []
                 for ponto in pontos:
-                    x_meses = (ponto["idade"] / 30.4375 if referencia == "oms_2006"
-                               else ponto["idade"])
+                    x_meses = (
+                        ponto["idade"] / 30.4375
+                        if referencia == "oms_2006"
+                        else ponto["idade"]
+                    )
                     if referencia == "oms_2006" and x_meses >= 60:
                         continue
                     if referencia == "oms_2007" and x_meses < 60:
@@ -3832,8 +3856,11 @@ class DialogCurvasOMS(ctk.CTkToplevel):
                 for chave, rotulo, estilo in curvas_z:
                     ys = []
                     for ponto in pontos:
-                        x_meses = (ponto["idade"] / 30.4375 if referencia == "oms_2006"
-                                   else ponto["idade"])
+                        x_meses = (
+                            ponto["idade"] / 30.4375
+                            if referencia == "oms_2006"
+                            else ponto["idade"]
+                        )
                         if referencia == "oms_2006" and x_meses >= 60:
                             continue
                         if referencia == "oms_2007" and x_meses < 60:
@@ -3842,21 +3869,56 @@ class DialogCurvasOMS(ctk.CTkToplevel):
                         if referencia == "oms_2007" and x_meses > limite_meses:
                             continue
                         ys.append(ponto[chave])
-                    ax.plot(xs, ys, linestyle=estilo, linewidth=1.0 if chave != "z_zero" else 1.8,
-                            label=rotulo if referencia == "oms_2006" else None)
+                    ax.plot(
+                        xs, ys, linestyle=estilo,
+                        linewidth=1.0 if chave != "z_zero" else 1.8,
+                        label=rotulo if referencia == "oms_2006" else None
+                    )
             limite_medida = 120 if indicador == "peso_idade" else 228
-            if medida_paciente is not None and idade_meses is not None and 0 <= idade_meses <= limite_medida:
-                ax.scatter([idade_meses / 12.0], [medida_paciente], marker="o", s=42,
-                           edgecolors="black", linewidths=0.6, zorder=5, label="Paciente")
-            elif indicador == "peso_idade" and idade_meses is not None and idade_meses > 120:
-                ax.text(0.02, 0.95, "Peso/idade não aplicável após 10 anos",
-                        transform=ax.transAxes, va="top", fontsize=8)
+            if (
+                medida_paciente is not None
+                and idade_meses is not None
+                and 0 <= idade_meses <= limite_medida
+            ):
+                ax.scatter(
+                    [idade_meses / 12.0], [medida_paciente],
+                    marker="o", s=42, edgecolors="black",
+                    linewidths=0.6, zorder=5, label="Paciente"
+                )
+            elif (
+                indicador == "peso_idade"
+                and idade_meses is not None
+                and idade_meses > 120
+            ):
+                ax.text(
+                    0.02, 0.95, "Peso/idade não aplicável após 10 anos",
+                    transform=ax.transAxes, va="top", fontsize=8
+                )
             ax.set_xlim(0, 19)
             if indicador == "peso_idade":
                 ax.axvline(10, linestyle="--", linewidth=0.8, alpha=0.5)
+
         eixos[0].legend(loc="best", ncol=6, fontsize=8)
-        figura.tight_layout(pad=2.0)
+        figura.tight_layout(pad=1.2)
         canvas = FigureCanvasTkAgg(figura, master=self)
         canvas.draw()
-        canvas.get_tk_widget().pack(fill="both", expand=True, padx=12, pady=8)
+        self._canvas = canvas
+        canvas.get_tk_widget().pack(fill="both", expand=True, padx=8, pady=(2, 8))
 
+    def destroy(self):
+        canvas = getattr(self, "_canvas", None)
+        try:
+            if canvas is not None:
+                canvas.get_tk_widget().destroy()
+        except (tk.TclError, AttributeError):
+            pass
+        figura = getattr(self, "_figura", None)
+        if figura is not None:
+            try:
+                import matplotlib.pyplot as plt
+                plt.close(figura)
+            except (ImportError, RuntimeError, AttributeError):
+                pass
+        self._canvas = None
+        self._figura = None
+        return super().destroy()
