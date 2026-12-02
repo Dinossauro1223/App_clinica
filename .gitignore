@@ -24,7 +24,10 @@ __pycache__/
 Thumbs.db
 
 # Dados locais e artefatos que nunca devem entrar no repositório
-/logs/
+/logs/*
+!/logs/.gitkeep
+!/logs/LEIA-ME.txt
+
 /backups/
 /dados_locais/
 /exports/
@@ -41,3 +44,10 @@ Thumbs.db
 
 # fotos da tela geradas por tools/capturar_graficos_tk.py (só servem para conferir, não vão para o Git)
 capturas/
+
+# Arquivos hospitalares e chaves locais: nunca versionar
+/CONTROLE DE FICHAS*.xlsx
+/CONTROLE DE REFEIÇÕES*.xlsx
+/Controle da Nutrição*.xlsx
+/Mapa_externo*.xlsx
+*.pem
