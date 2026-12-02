@@ -71,10 +71,10 @@ if len(sys.argv) > 1 and sys.argv[1] == "--nutrilab-mobile-server":
     raise SystemExit(0)
 
 import customtkinter as ctk
-from ui_scroll import instalar_rolagem_mouse_3x
+from ui_scroll import instalar_rolagem_mouse_suave
 
 # O ganho de rolagem é aplicado antes de construir qualquer tela rolável.
-instalar_rolagem_mouse_3x()
+instalar_rolagem_mouse_suave()
 from importlib import import_module
 import types
 import tkinter as tk
@@ -280,20 +280,34 @@ class AppClinica(ctk.CTk):
         # --- NAVEGAÇÃO PRINCIPAL + PAINEL DE EDIÇÃO REDIMENSIONÁVEL ---
         self.area_principal_host = ctk.CTkFrame(self, corner_radius=10, fg_color=tema.FUNDO)
         self.area_principal_host.grid(row=0, column=1, padx=20, pady=(34, 20), sticky="nsew")
-        self._layout_principal = ttk.Panedwindow(self.area_principal_host, orient=tk.HORIZONTAL)
+        self._layout_principal = tk.PanedWindow(
+            self.area_principal_host,
+            orient=tk.HORIZONTAL,
+            opaqueresize=True,
+            background=tema.cor_atual(tema.FUNDO),
+            borderwidth=0,
+            relief=tk.FLAT,
+            sashwidth=8,
+            sashrelief=tk.FLAT,
+        )
         self._layout_principal.pack(fill="both", expand=True)
         self._pagina_host = ctk.CTkFrame(self._layout_principal, fg_color="transparent")
         self._painel_edicao_host = ctk.CTkFrame(self._layout_principal, fg_color=tema.FUNDO, width=520)
         self._painel_edicao_host.pack_propagate(False)
         self._pilha_abas_laterais = PilhaAbasLaterais(self._pagina_host)
         self._pilha_abas_laterais.pack(fill="both", expand=True)
-        self._layout_principal.add(self._pagina_host, weight=1)
+        self._layout_principal.add(self._pagina_host, minsize=320, stretch="always")
         self._painel_edicao_frame = None
         self._painel_edicao_shell = None
         self._painel_edicao_pilha = []
         self._largura_painel_edicao = 520
         self._modo_editor_mapa = False
         self._menu_lateral_antes_editor_mapa = None
+        self._ajuste_editor_mapa_pendente = False
+        self._ultimo_tamanho_janela_editor = None
+        # O ajuste acompanha a geometria real disponível no PanedWindow, não
+        # a geometria externa da raiz (que pode atualizar antes dos painéis).
+        self._layout_principal.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")
         self._layout_principal.bind("<ButtonRelease-1>", self._guardar_largura_painel_edicao, add="+")
         self.area_principal = self._pilha_abas_laterais.pagina_atual
 
@@ -887,6 +901,15 @@ class AppClinica(ctk.CTk):
         if getattr(self, "_modo_editor_mapa", False):
             return
         self._modo_editor_mapa = True
+        # Na edição de mapas não existe ajuste manual: o divisor fica oculto.
+        try:
+            self._layout_principal.configure(sashwidth=0)
+        except tk.TclError:
+            pass
+        try:
+            self._ultimo_tamanho_janela_editor = (int(self.winfo_width()), int(self.winfo_height()))
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            self._ultimo_tamanho_janela_editor = None
         self._menu_lateral_antes_editor_mapa = bool(getattr(self.menu_lateral, "fixa", False))
         try:
             self.menu_lateral.place_forget()
@@ -905,32 +928,82 @@ class AppClinica(ctk.CTk):
         except (AttributeError, tk.TclError):
             pass
 
+    @staticmethod
+    def _layout_contem_painel(layout, painel):
+        """Compara painéis Tk pelo caminho Tcl, sem depender do tipo retornado por panes()."""
+        try:
+            caminho = str(painel)
+            return any(str(item) == caminho for item in layout.panes())
+        except (tk.TclError, AttributeError, TypeError):
+            return False
+
     def _fixar_divisao_editor_mapa(self):
-        """Mantém o editor do mapa exatamente em metade da área útil, sem largura escolhida pelo usuário."""
+        """Mantém o editor do mapa em duas metades após abrir, restaurar ou maximizar a janela."""
         if not getattr(self, "_modo_editor_mapa", False):
             return
         try:
             layout = self._layout_principal
-            if str(self._painel_edicao_host) not in layout.panes():
+            if not self._layout_contem_painel(layout, self._painel_edicao_host):
                 return
             total = int(layout.winfo_width())
             if total <= 1:
                 total = int(self.area_principal_host.winfo_width())
             if total <= 1:
                 return
-            metade = max(1, total // 2)
-            layout.pane(self._pagina_host, minsize=1, weight=1)
-            layout.pane(self._painel_edicao_host, minsize=1, weight=1)
-            layout.sashpos(0, metade)
-            self._largura_painel_edicao = metade
-        except (tk.TclError, ValueError, AttributeError):
+            largura_sash = max(0, int(layout.cget("sashwidth")))
+            metade = max(1, (total - largura_sash) // 2)
+            # Sem stretch automático: a posição é definida exclusivamente pelo
+            # cálculo 50/50 em cada Configure da janela, sem sash arrastável.
+            layout.paneconfigure(self._pagina_host, minsize=1, stretch="never")
+            layout.paneconfigure(self._painel_edicao_host, minsize=1, stretch="never")
+            layout.sash_place(0, int(metade), 0)
+            self._largura_painel_edicao = max(1, total - metade - largura_sash)
+        except (tk.TclError, ValueError, AttributeError, TypeError):
             return
+
+    def _agendar_ajuste_editor_mapa(self, _evento=None, *, forcar=False):
+        """Recalcula 50/50 após mudanças da janela ou montagem do painel."""
+        if not getattr(self, "_modo_editor_mapa", False):
+            return
+        try:
+            # A largura do container já reflete a área útil após a mudança da janela.
+            tamanho = (
+                int(self._layout_principal.winfo_width()),
+                int(self._layout_principal.winfo_height()),
+            )
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
+        if tamanho[0] <= 1 or tamanho[1] <= 1:
+            return
+        if not forcar and tamanho == getattr(self, "_ultimo_tamanho_janela_editor", None):
+            return
+        self._ultimo_tamanho_janela_editor = tamanho
+        if getattr(self, "_ajuste_editor_mapa_pendente", False):
+            return
+        self._ajuste_editor_mapa_pendente = True
+        try:
+            self.after_idle(self._executar_ajuste_editor_mapa)
+        except (tk.TclError, AttributeError):
+            self._ajuste_editor_mapa_pendente = False
+            self._fixar_divisao_editor_mapa()
+
+    def _executar_ajuste_editor_mapa(self):
+        self._ajuste_editor_mapa_pendente = False
+        if getattr(self, "_modo_editor_mapa", False):
+            self._fixar_divisao_editor_mapa()
 
     def _sair_modo_editor_mapa(self):
         """Restaura o único estado normal do mapa e devolve a navegação esquerda."""
         if not getattr(self, "_modo_editor_mapa", False):
             return
         self._modo_editor_mapa = False
+        self._ultimo_tamanho_janela_editor = None
+        try:
+            self._layout_principal.configure(sashwidth=8)
+            self._layout_principal.paneconfigure(self._pagina_host, stretch="always")
+            self._layout_principal.paneconfigure(self._painel_edicao_host, stretch="never")
+        except tk.TclError:
+            pass
         try:
             self._layout_principal.forget(self._painel_edicao_host)
         except tk.TclError:
@@ -950,26 +1023,30 @@ class AppClinica(ctk.CTk):
         self._menu_lateral_antes_editor_mapa = None
 
     def _garantir_painel_edicao_visivel(self):
-        """Registra o editor como painel direito do layout compartilhado por todas as áreas."""
+        """Registra o editor no painel direito compartilhado por todas as áreas."""
         layout = self._layout_principal
         painel = self._painel_edicao_host
+        modo_mapa = bool(getattr(self, "_modo_editor_mapa", False))
         try:
             panes = tuple(layout.panes())
-            if str(painel) not in panes:
-                layout.add(painel, minsize=320, weight=0)
+            minimo = 1 if modo_mapa else 320
+            expansao = "always" if modo_mapa else "never"
+            if not self._layout_contem_painel(layout, painel):
+                layout.add(painel, minsize=minimo, stretch=expansao)
             else:
-                layout.pane(painel, minsize=320, weight=0)
-            if getattr(self, "_modo_editor_mapa", False):
-                # O editor de leito tem somente um tamanho: 50% da área útil.
-                if str(self._pagina_host) in layout.panes():
-                    layout.pane(self._pagina_host, minsize=1, weight=1)
-                layout.pane(painel, minsize=1, weight=1)
+                layout.paneconfigure(painel, minsize=minimo, stretch=expansao)
+            if modo_mapa:
+                if self._layout_contem_painel(layout, self._pagina_host):
+                    layout.paneconfigure(self._pagina_host, minsize=1, stretch="never")
+                layout.paneconfigure(painel, minsize=1, stretch="never")
                 self.update_idletasks()
                 self._fixar_divisao_editor_mapa()
+                # O painel pode ter acabado de ser montado sem mudança no tamanho
+                # externo da janela; ainda assim, o sash precisa ser corrigido após o layout.
+                self._agendar_ajuste_editor_mapa(forcar=True)
             else:
-                # Demais telas continuam usando o painel compartilhado existente.
-                if str(self._pagina_host) in layout.panes():
-                    layout.pane(self._pagina_host, minsize=320, weight=1)
+                if self._layout_contem_painel(layout, self._pagina_host):
+                    layout.paneconfigure(self._pagina_host, minsize=320, stretch="always")
                 try:
                     painel.configure(width=int(self._largura_painel_edicao))
                 except (tk.TclError, ValueError):
@@ -981,49 +1058,65 @@ class AppClinica(ctk.CTk):
                 except (tk.TclError, AttributeError):
                     pass
         except tk.TclError:
-            # O painel pode já estar adicionado durante um callback de fechamento.
-            if str(painel) not in layout.panes():
-                layout.add(painel, weight=0)
+            if not self._layout_contem_painel(layout, painel):
+                layout.add(
+                    painel,
+                    minsize=1 if modo_mapa else 320,
+                    stretch="always" if modo_mapa else "never",
+                )
 
     def _ajustar_sash_painel_edicao(self):
-        """Dimensiona o painel lateral sem esmagar a página principal."""
+        """Dimensiona painéis comuns sem esmagar a página principal."""
+        # Pode existir um after_idle deste ajuste agendado antes de entrar no modo mapa.
+        # Nesse caso, a divisão 50/50 tem prioridade e não pode ser sobrescrita pela largura fixa.
+        if getattr(self, "_modo_editor_mapa", False):
+            self._fixar_divisao_editor_mapa()
+            return
         try:
             layout = self._layout_principal
-            if str(self._painel_edicao_host) not in layout.panes():
+            if not self._layout_contem_painel(layout, self._painel_edicao_host):
                 return
             total = int(layout.winfo_width())
             if total <= 1:
                 total = int(self.area_principal_host.winfo_width())
             if total <= 1:
                 return
+            largura_sash = max(0, int(layout.cget("sashwidth")))
             largura_minima_pagina = min(420, max(240, int(total * 0.40)))
-            largura_minima_painel = min(340, max(220, total - largura_minima_pagina))
-            largura_maxima_painel = max(largura_minima_painel, total - largura_minima_pagina)
+            largura_minima_painel = min(340, max(220, total - largura_minima_pagina - largura_sash))
+            largura_maxima_painel = max(largura_minima_painel, total - largura_minima_pagina - largura_sash)
             largura = min(
                 max(largura_minima_painel, int(self._largura_painel_edicao)),
                 largura_maxima_painel,
             )
-            posicao = max(largura_minima_pagina, total - largura)
-            posicao = min(posicao, total - largura_minima_painel)
-            self._largura_painel_edicao = int(total - posicao)
+            posicao = max(largura_minima_pagina, total - largura - largura_sash)
+            posicao = min(posicao, total - largura_minima_painel - largura_sash)
+            self._largura_painel_edicao = max(1, total - posicao - largura_sash)
             self._painel_edicao_host.configure(width=self._largura_painel_edicao)
-            layout.sashpos(0, int(posicao))
-        except (tk.TclError, ValueError, AttributeError):
+            layout.sash_place(0, int(posicao), 0)
+        except (tk.TclError, ValueError, AttributeError, TypeError):
             return
 
     def _guardar_largura_painel_edicao(self, _evento=None):
-        """Guarda a largura de painéis comuns; o editor de leito nunca aceita redimensionamento manual."""
-        if getattr(self, "_modo_editor_mapa", False):
-            self._fixar_divisao_editor_mapa()
-            return
+        """Guarda a largura após o arraste sem desfazer a divisão escolhida."""
         try:
-            if self._painel_edicao_frame is not None:
-                largura_pagina = int(self._layout_principal.sashpos(0))
-                largura_total = int(self._layout_principal.winfo_width())
-                largura_painel = largura_total - largura_pagina
-                if largura_painel >= 320:
-                    self._largura_painel_edicao = min(760, largura_painel)
-        except (tk.TclError, ValueError, AttributeError):
+            layout = self._layout_principal
+            if self._painel_edicao_frame is None:
+                return
+            largura_total = int(layout.winfo_width())
+            if largura_total <= 1:
+                return
+            posicao = int(layout.sash_coord(0)[0])
+            largura_sash = max(0, int(layout.cget("sashwidth")))
+            largura_painel = largura_total - posicao - largura_sash
+            if largura_painel <= 0:
+                return
+            if getattr(self, "_modo_editor_mapa", False):
+                self._largura_painel_edicao = largura_painel
+                return
+            if largura_painel >= 320:
+                self._largura_painel_edicao = min(760, largura_painel)
+        except (tk.TclError, ValueError, AttributeError, TypeError):
             pass
 
     def _descartar_paineis_edicao(self):
