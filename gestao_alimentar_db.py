@@ -1248,15 +1248,16 @@ def criar_fichas_modelo_dieta_oral_tbca(db_path):
                 ],
             )
             criadas.append(nome)
+        ficha_persistida = obter_ficha(db_path, ficha_id)
         resumo = {
             "id_ficha": ficha_id,
             "nome": nome,
-            "categoria": receita["categoria"],
-            "publico": receita["publico"],
-            "itens": len(receita["itens"]),
+            "categoria": ficha_persistida.get("categoria") or receita["categoria"],
+            "publico": ficha_persistida.get("publico") or receita["publico"],
+            "itens": len(ficha_persistida.get("ingredientes") or []),
         }
         resultado_fichas.append(resumo)
-        if receita["publico"] == "revisar":
+        if resumo["publico"] == "revisar":
             pendencias_revisao.append(f"{nome}: {receita.get('pendencias') or 'conferir ficha'}")
     return {
         "criados": len(criadas),
