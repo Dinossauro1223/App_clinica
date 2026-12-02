@@ -45,11 +45,15 @@ class TestMapaEditorFixo(unittest.TestCase):
         fonte_mapa = Path(__file__).resolve().parents[1].joinpath("mapa_ui.py").read_text(encoding="utf-8")
         self.assertIn("def _entrar_modo_editor_mapa", fonte_main)
         self.assertIn("def _fixar_divisao_editor_mapa", fonte_main)
-        self.assertIn("layout.sashpos(0, metade)", fonte_main)
+        self.assertIn("layout.sash_place(0, int(metade), 0)", fonte_main)
+        self.assertIn('self.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")', fonte_main)
+        self.assertIn("_ultimo_tamanho_janela_editor", fonte_main)
+        self.assertIn("opaqueresize=True", fonte_main)
         self.assertIn("if not somente_leitura:", fonte_mapa)
         self.assertIn('getattr(ui, "app", None)', fonte_mapa)
         self.assertIn("entrar_editor()", fonte_mapa)
-        self.assertIn('if not getattr(self.app, "_modo_editor_mapa", False):', fonte_mapa)
+        self.assertIn("self._linhas_responsivas.add(f)", fonte_mapa)
+        self.assertIn("self.after_idle(self._executar_ajustes_linhas_responsivas)", fonte_mapa)
         self.assertNotIn("for atraso in (120, 350, 800)", fonte_mapa)
 
 
