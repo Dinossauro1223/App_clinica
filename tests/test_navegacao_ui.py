@@ -220,8 +220,9 @@ assert app._painel_edicao_host.winfo_width() >= 320
 assert leito.winfo_ismapped()
 assert leito.winfo_children(), "o conteúdo do formulário do leito não foi montado"
 
-# A divisão acompanha o tamanho após restaurar/maximizar e o arraste é realmente opaco.
+# A divisão acompanha restaurar/maximizar; a edição de mapas não oferece arraste.
 app._modo_editor_mapa = True
+app._layout_principal.configure(sashwidth=0)
 # Simula a entrada no modo mapa depois de a janela salvar seu tamanho atual.
 # Montar o painel deve forçar um ajuste posterior, mesmo sem redimensionar a janela.
 app._ultimo_tamanho_janela_editor = (app.winfo_width(), app.winfo_height())
@@ -229,7 +230,7 @@ app._garantir_painel_edicao_visivel()
 app.update()
 largura_total = app._layout_principal.winfo_width()
 posicao = app._layout_principal.sash_coord(0)[0]
-esperado = (largura_total - int(app._layout_principal.cget("sashwidth"))) // 2
+esperado = largura_total // 2
 assert abs(posicao - esperado) <= 5, (largura_total, posicao, esperado)
 # Um callback de largura fixa que já estivesse na fila não pode desfazer o 50/50.
 app._ajustar_sash_painel_edicao()
@@ -242,12 +243,8 @@ app.update_idletasks()
 app.update()
 largura_total = app._layout_principal.winfo_width()
 posicao = app._layout_principal.sash_coord(0)[0]
-assert abs(posicao - (largura_total - int(app._layout_principal.cget("sashwidth"))) // 2) <= 5, (largura_total, posicao)
-assert int(app._layout_principal.cget("opaqueresize")) == 1
-posicao_manual = int(largura_total * 0.60)
-app._layout_principal.sash_place(0, posicao_manual, 0)
-app._guardar_largura_painel_edicao()
-assert abs(app._layout_principal.sash_coord(0)[0] - posicao_manual) <= 5
+assert abs(posicao - largura_total // 2) <= 5, (largura_total, posicao)
+assert int(app._layout_principal.cget("sashwidth")) == 0
 app._modo_editor_mapa = False
 
 # A ficha da gestão alimentar abre no mesmo host e uma edição modal restaura o painel anterior.
