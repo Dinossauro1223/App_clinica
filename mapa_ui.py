@@ -30,7 +30,7 @@ import tema
 import pediatria_oms as oms
 import monitoramento_enteral as monitoramento_enteral
 import gestao_alimentar_db as ga
-from ui_scroll import unidades_rolagem_canvas_nativo
+from ui_scroll import pixels_rolagem_mouse, rolar_canvas_em_pixels
 
 VERDE_ESC, VERDE, VERDE_HOVER, FUNDO = tema.VERDE_ESC, tema.VERDE, tema.VERDE_HOVER, tema.FUNDO
 CINZA_BTN, CINZA_HOVER = tema.SUAVE, tema.SUAVE
@@ -2262,17 +2262,17 @@ class FormRegistro(_Janela):
             return
 
     def _rolar_canvas_formulario(self, evento):
-        """Suporta roda do mouse no Windows/macOS e botões 4/5 no Linux."""
+        """Move o formulário em pequenos deslocamentos de pixels, sem saltos de tela."""
         if not self._rolagem_canvas_nativa:
             return None
         try:
-            unidades = unidades_rolagem_canvas_nativo(
+            pixels = pixels_rolagem_mouse(
                 getattr(evento, "delta", 0),
                 numero=getattr(evento, "num", None),
             )
-            if not unidades:
+            if not pixels:
                 return None
-            self._canvas_form.yview_scroll(unidades, "units")
+            rolar_canvas_em_pixels(self._canvas_form, pixels, eixo="y")
             return "break"
         except (AttributeError, tk.TclError, TypeError, ValueError):
             return None
