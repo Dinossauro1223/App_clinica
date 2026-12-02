@@ -3141,8 +3141,17 @@ class FormRegistro(_Janela):
             messagebox.showinfo("Curvas OMS", "Informe o sexo para selecionar a referência correta.", parent=self)
             return
         imc = nc.calcular_imc(nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get()))
+        app = getattr(self.ui, "app", None)
+        area_esquerda = getattr(app, "_pagina_host", None)
+        if area_esquerda is None:
+            messagebox.showerror(
+                "Curvas OMS", "Não foi possível localizar a área esquerda do mapa.",
+                parent=self)
+            return
+        # A curva ocupa somente a área esquerda, por cima do mapa/leitos. O editor
+        # do leito permanece aberto à direita, permitindo comparação simultânea.
         DialogCurvasOMS(
-            self, self.ui.tabela_oms, sexo, meses_decimais,
+            area_esquerda, self.ui.tabela_oms, sexo, meses_decimais,
             nc.parse_num(self.e_peso.get()), nc.parse_num(self.e_altura.get()), imc)
 
     def _atualizar_meta_energetica(self):
