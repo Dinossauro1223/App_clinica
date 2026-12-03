@@ -1360,8 +1360,8 @@ class FichaDialog:
                     messagebox.showwarning("Ficha técnica",
                         f"Selecione uma unidade válida para o ingrediente {numero}.", parent=self.janela)
                     return False
-            if not linhas_validas:
-                messagebox.showwarning("Ficha técnica", "Adicione pelo menos um ingrediente.", parent=self.janela)
+            if not linhas_validas and not self.publico.get().startswith("Revisar"):
+                messagebox.showwarning("Ficha técnica", "Adicione pelo menos um ingrediente ou marque a ficha como pendente de revisão.", parent=self.janela)
                 return False
         return True
 
@@ -1686,8 +1686,8 @@ class FichaDialog:
                 "preco_unitario_manual": linha["preco"].get().strip() or None,
                 "id_produto_mobile": id_produto,
             })
-        if not ingredientes:
-            messagebox.showwarning("Ficha técnica", "Adicione pelo menos um ingrediente antes de salvar.", parent=self.janela)
+        if not ingredientes and publico != "revisar":
+            messagebox.showwarning("Ficha técnica", "Adicione pelo menos um ingrediente ou marque a ficha como pendente de revisão.", parent=self.janela)
             return
         try:
             id_ficha = ga.salvar_ficha(
