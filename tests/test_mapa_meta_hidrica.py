@@ -76,6 +76,41 @@ class TestCalculoMetaHidrica(unittest.TestCase):
                     )
 
 
+    def test_meta_automatica_usa_faixa_por_idade_e_peso_corrigido(self):
+        casos = ((45, 35, 2450), (55, 30, 2100), (75, 30, 2100), (76, 25, 1750))
+        for idade, fator, total in casos:
+            with self.subTest(idade=idade):
+                resultado = av.calcular_meta_hidrica_automatica(70, idade)
+                self.assertEqual(resultado["fator_ml_kg"], fator)
+                self.assertEqual(resultado["meta_ml_dia"], total)
+
+    def test_meta_automatica_nao_aplica_tabela_adulta_a_menor_de_18(self):
+        resultado = av.calcular_meta_hidrica_automatica(60, 17)
+        self.assertIsNone(resultado["meta_ml_dia"])
+        self.assertIn("menores de 18", resultado["referencia"])
+
+    def test_drc_aguarda_diurese_e_calcula_500_mais_diurese(self):
+        pendente = av.calcular_meta_hidrica_automatica(70, 65, drc=True)
+        self.assertIsNone(pendente["meta_ml_dia"])
+        completo = av.calcular_meta_hidrica_automatica(
+            70, 65, drc=True, diurese_24h_ml=400
+        )
+        self.assertEqual(completo["meta_ml_dia"], 900)
+        self.assertEqual(completo["diurese_24h_ml"], 400)
+        anurico = av.calcular_meta_hidrica_automatica(
+            70, 65, drc=True, diurese_24h_ml=0
+        )
+        self.assertEqual(anurico["meta_ml_dia"], 500)
+
+    def test_drc_rejeita_diurese_negativa_ou_inverossimil(self):
+        for diurese in (-1, 20001):
+            with self.subTest(diurese=diurese):
+                with self.assertRaises(ValueError):
+                    av.calcular_meta_hidrica_automatica(
+                        70, 65, drc=True, diurese_24h_ml=diurese
+                    )
+
+
 class TestPersistenciaMetaHidrica(unittest.TestCase):
     def setUp(self):
         fd, self.db = tempfile.mkstemp(suffix=".db")
@@ -155,17 +190,26 @@ class TestFluxoGuiadoLeitoUI(unittest.TestCase):
         ):
             self.assertIn(f'"{nome}"', self.ui)
 
-    def test_meta_hidrica_usa_peso_corrigido_e_drc_nao_implica_restricao_automatica(self):
-        self.assertIn("peso_kg=self._peso_ajustado_calculo", self.ui)
-        self.assertIn("drc and hemodialise", self.ui)
-        self.assertIn("500 mL/dia não é limite universal para toda DRC", self.ui)
-        self.assertIn("METODO_META_HIDRICA_HEMODIALISE", self.ui)
-        self.assertIn("diurese_24h_ml=nc.parse_num(self.e_diurese_24h.get())", self.ui)
+    def test_meta_hidrica_e_automatica_por_idade_e_peso_corrigido(self):
+        self.assertIn("peso_kg=peso", (Path(__file__).resolve().parents[1] / "avaliacao_nutri.py").read_text(encoding="utf-8"))
+        self.assertIn("idade_anos=idade_anos", self.ui)
+        self.assertIn("peso = getattr(self, \"_peso_ajustado_calculo\", None)", self.ui)
+        self.assertIn("calcular_meta_hidrica_automatica(", self.ui)
+        self.assertIn("self._meta_hidrica_ml = calculo.get(\"meta_ml_dia\")", self.ui)
 
-    def test_meta_hidrica_e_salva_e_recarregada_com_metodo(self):
-        self.assertIn('"meta_hidrica_ml": n(self.e_meta_hidrica)', self.ui)
+    def test_diurese_aparece_somente_quando_drc_esta_marcada(self):
+        self.assertIn("self.linha_diurese.pack_forget()", self.ui)
+        self.assertIn("self.linha_diurese.pack(fill=\"x\", padx=10, pady=4)", self.ui)
+        self.assertIn('text="Diurese das últimas 24 horas (mL):"', self.ui)
+        self.assertIn("DRC marcada: 500 mL + diurese é uma referência descrita para hemodiálise", self.ui)
+        self.assertIn("não um limite universal para toda DRC", self.ui)
+
+    def test_meta_hidrica_automatica_e_diurese_sao_persistidas(self):
+        self.assertIn('"meta_hidrica_ml": getattr(self, "_meta_hidrica_ml", None)', self.ui)
         self.assertIn('"meta_hidrica": self._dados_meta_hidrica()', self.ui)
-        self.assertIn('self.cb_meta_hidrica.set(metodo_hidrico)', self.ui)
+        self.assertIn('"diurese_24h_ml": nc.parse_num(self.e_diurese_24h.get())', self.ui)
+        self.assertNotIn("self.cb_meta_hidrica", self.ui)
+        self.assertNotIn("self.e_fator_hidrico", self.ui)
         self.assertIn('("meta_hidrica_ml", "REAL")', self.db)
         self.assertIn('"meta_hidrica_ml",', self.db)
 
