@@ -2285,11 +2285,13 @@ class FormRegistro(_Janela):
             return
 
         drc = bool(self.var_carac.get("drc") and self.var_carac["drc"].get())
-        if drc:
-            if not self.linha_diurese.winfo_manager():
-                self.linha_diurese.pack(fill="x", padx=10, pady=4)
-        else:
-            self.linha_diurese.pack_forget()
+        if drc and not self._linha_diurese_visivel:
+            self.linha_diurese.pack(fill="x", padx=10, pady=4)
+            self._linha_diurese_visivel = True
+        elif not drc:
+            if self._linha_diurese_visivel:
+                self.linha_diurese.pack_forget()
+                self._linha_diurese_visivel = False
             _set_entry(self.e_diurese_24h, "")
 
         idade_meses, _dias, _meses_decimais, erro_idade = self._idade_para_oms()
@@ -2771,6 +2773,9 @@ class FormRegistro(_Janela):
             add="+"
         )
         self.linha_diurese.pack_forget()
+        self._linha_diurese_visivel = False
+        self._meta_hidrica_ml = None
+        self._resultado_meta_hidrica = {}
 
         self.lbl_meta_hidrica_aviso = ctk.CTkLabel(
             q, text="", text_color=tema.LARANJA_TEXTO, wraplength=740, justify="left",
