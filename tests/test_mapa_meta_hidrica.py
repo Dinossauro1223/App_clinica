@@ -3,6 +3,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 import avaliacao_nutri as av
@@ -155,10 +156,12 @@ class TestPersistenciaMetaHidrica(unittest.TestCase):
             schema_antigo = mdb._SCHEMA.replace(
                 ", meta_hidrica_ml REAL", ""
             )
-            with sqlite3.connect(banco_antigo) as conn:
+            # O context manager sqlite3 controla transações, mas não fecha a conexão.
+            # No Windows, os descritores abertos impedem que o banco temporário seja removido.
+            with closing(sqlite3.connect(banco_antigo)) as conn:
                 conn.executescript(schema_antigo)
             mdb.inicializar(banco_antigo)
-            with sqlite3.connect(banco_antigo) as conn:
+            with closing(sqlite3.connect(banco_antigo)) as conn:
                 colunas = {
                     linha[1] for linha in conn.execute(
                         "PRAGMA table_info(Mapa_Registros)"
