@@ -57,6 +57,8 @@ class TestFluxoGuiadoCozinhaUI(unittest.TestCase):
         self.assertIn('"revisar" if publico_ui.startswith("Revisar") else None', salvar)
         self.assertIn("_linha_ingrediente_vazia", metodos_ficha)
         self.assertIn("if self._linha_ingrediente_vazia(linha):", salvar)
+        self.assertIn('if not linhas_validas and not self.publico.get().startswith("Revisar"):', validar)
+        self.assertIn('if not ingredientes and publico != "revisar":', salvar)
 
     def test_cardapio_diario_tem_tres_etapas_e_legenda(self):
         metodos_menu = metodos(classe("PreparacoesDiaDialog"))
