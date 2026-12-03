@@ -13,6 +13,7 @@ set "COMPARTILHAR=%SAIDA%\_internal\compartilhamento"
 set "LOGDIR=%~dp0logs"
 set "LOG=%LOGDIR%\compilacao_local.log"
 set "PY_CMD="
+set "PYTHON_USER_DIR=%LOCALAPPDATA%\Programs\Python\Python312"
 
 rem Atualizacao automatica ocorre dentro do executavel por runtime hook.
 rem Este launcher e usado para primeira instalacao, recompilacao e pos-atualizacao.
@@ -139,6 +140,15 @@ if exist "%EXE%" goto INICIAR
 goto COMPILAR
 
 :LOCALIZAR_PYTHON
+rem Primeiro procura a instalacao por usuario em caminho conhecido, pois o PATH
+rem do processo atual nao e atualizado pelo instalador recem-executado.
+if exist "%PYTHON_USER_DIR%\python.exe" (
+    "%PYTHON_USER_DIR%\python.exe" -c "import sys; raise SystemExit(0 if sys.version_info >= (3,12) and sys.version_info < (3,15) else 1)" >nul 2>&1
+    if not errorlevel 1 (
+        set "PY_CMD="%PYTHON_USER_DIR%\python.exe""
+        exit /b 0
+    )
+)
 where py >nul 2>&1
 if not errorlevel 1 (
     py -3.12 --version >nul 2>&1
@@ -168,6 +178,7 @@ echo Python compativel nao encontrado. Baixando Python 3.12.10 oficial...
 echo A versao 3.12.10 e a ultima 3.12 com instalador Windows oficial.
 set "PYTHON_VERSION=3.12.10"
 set "PYTHON_INSTALLER=%TEMP%\python-%PYTHON_VERSION%-amd64.exe"
+if not exist "%LOGDIR%" mkdir "%LOGDIR%"
 set "PYTHON_URL=https://www.python.org/ftp/python/%PYTHON_VERSION%/python-%PYTHON_VERSION%-amd64.exe"
 set "PYTHON_SHA256=67B5635E80EA51072B87941312D00EC8927C4DB9BA18938F7AD2D27B328B95FB"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; Invoke-WebRequest -UseBasicParsing -Uri '%PYTHON_URL%' -OutFile '%PYTHON_INSTALLER%'" >> "%LOG%" 2>&1
@@ -175,10 +186,13 @@ if errorlevel 1 goto ERRO_PYTHON_DOWNLOAD
 for /f "tokens=1" %%H in ('powershell -NoProfile -ExecutionPolicy Bypass -Command "(Get-FileHash -LiteralPath '%PYTHON_INSTALLER%' -Algorithm SHA256).Hash"') do set "PYTHON_HASH=%%H"
 if /I not "%PYTHON_HASH%"=="%PYTHON_SHA256%" goto ERRO_PYTHON_HASH
 echo Instalando Python 3.12.10 somente para o usuario atual...
-start /wait "" "%PYTHON_INSTALLER%" /quiet InstallAllUsers=0 PrependPath=1 Include_test=0 Include_launcher=1
+start /wait "" "%PYTHON_INSTALLER%" /quiet InstallAllUsers=0 TargetDir="%PYTHON_USER_DIR%" PrependPath=1 Include_test=0 Include_launcher=1
 if errorlevel 1 goto ERRO_PYTHON_INSTALL
 del /q "%PYTHON_INSTALLER%" >nul 2>&1
-call :LOCALIZAR_PYTHON
+if not exist "%PYTHON_USER_DIR%\python.exe" goto ERRO_PYTHON_INSTALL
+set "PY_CMD="%PYTHON_USER_DIR%\python.exe""
+call %PY_CMD% --version >nul 2>&1
+if errorlevel 1 goto ERRO_PYTHON_INSTALL
 exit /b 0
 
 :REGISTRAR_VERSAO
