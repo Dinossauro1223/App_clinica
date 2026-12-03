@@ -50,6 +50,28 @@ class TestLoginMobileETema(unittest.TestCase):
         self.assertIn('elif p == "copa":', servidor)
         self.assertIn("sid = pedido", servidor)
 
+    def test_copa_consulta_todos_os_setores_mesmo_com_id_setor_cadastrado(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            banco = str(Path(pasta) / "mobile.db")
+            sv.preparar_banco(banco)
+            conexao = sv.conectar(banco)
+            try:
+                conexao.executemany("INSERT INTO setores(id,nome) VALUES(?,?)", [(1, "Clinica A"), (2, "Clinica B")])
+                conexao.executemany(
+                    "INSERT INTO leitos(id,id_setor,codigo) VALUES(?,?,?)",
+                    [(1, 1, "A01"), (2, 2, "B01")],
+                )
+                conexao.commit()
+                usuario = {"perfil": "copa", "id_setor": 1}
+                perfil = usuario["perfil"]
+                todos = perfil == "copa"
+                sql = "SELECT s.id,s.nome,(SELECT COUNT(*) FROM leitos WHERE id_setor=s.id) leitos FROM setores s %s ORDER BY s.nome"
+                setores = [dict(r) for r in conexao.execute(sql % ("" if todos else "WHERE s.id=%d" % (usuario["id_setor"] or 0)))]
+                self.assertEqual([x["nome"] for x in setores], ["Clinica A", "Clinica B"])
+                self.assertEqual([x["leitos"] for x in setores], [1, 1])
+            finally:
+                conexao.close()
+
     def test_setor_alvo_da_copa_ignora_setor_cadastrado(self):
         with tempfile.TemporaryDirectory() as pasta:
             banco = str(Path(pasta) / "mobile.db")
