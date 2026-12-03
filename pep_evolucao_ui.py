@@ -525,8 +525,11 @@ class FormEvolucaoUI(ctk.CTkFrame):
 
         meta_hidrica = self.reg.get("meta_hidrica_ml")
         if meta_hidrica in (None, ""):
-            metas_salvas = (self.dados_existentes or {}).get("metas") or {}
-            meta_hidrica = metas_salvas.get("hidrica_ml_dia")
+            dados_evolucao = self.dados_existentes or {}
+            meta_hidrica = dados_evolucao.get("meta_hidrica_ml_dia")
+            if meta_hidrica in (None, ""):
+                metas_salvas = dados_evolucao.get("metas") or {}
+                meta_hidrica = metas_salvas.get("hidrica_ml_dia")
         try:
             meta_hidrica = float(str(meta_hidrica).replace(",", ".")) if meta_hidrica not in (None, "") else None
         except (TypeError, ValueError):
@@ -629,8 +632,11 @@ class FormEvolucaoUI(ctk.CTkFrame):
             raise ValueError("Informe os parâmetros energéticos e proteicos antes do fechamento.")
         meta_hidrica = self.reg.get("meta_hidrica_ml")
         if meta_hidrica in (None, ""):
-            metas_existentes = (self.dados_existentes or {}).get("metas") or {}
-            meta_hidrica = metas_existentes.get("hidrica_ml_dia")
+            dados_evolucao = self.dados_existentes or {}
+            meta_hidrica = dados_evolucao.get("meta_hidrica_ml_dia")
+            if meta_hidrica in (None, ""):
+                metas_existentes = dados_evolucao.get("metas") or {}
+                meta_hidrica = metas_existentes.get("hidrica_ml_dia")
         if metas is not None and meta_hidrica not in (None, ""):
             metas["hidrica_ml_dia"] = float(str(meta_hidrica).replace(",", "."))
         via = str(self.reg.get("via") or "").casefold()
