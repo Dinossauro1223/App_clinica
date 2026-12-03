@@ -77,7 +77,7 @@ class TestCalculoMetaHidrica(unittest.TestCase):
 
 
     def test_meta_automatica_usa_faixa_por_idade_e_peso_corrigido(self):
-        casos = ((45, 35, 2450), (55, 30, 2100), (75, 30, 2100), (76, 25, 1750))
+        casos = ((45, 35, 2450), (55, 35, 2450), (56, 30, 2100), (75, 30, 2100), (76, 25, 1750))
         for idade, fator, total in casos:
             with self.subTest(idade=idade):
                 resultado = av.calcular_meta_hidrica_automatica(70, idade)
