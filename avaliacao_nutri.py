@@ -15,6 +15,62 @@ _PA = {"ad": {"H": (1, 1.11, 1.25, 1.48), "M": (1, 1.12, 1.27, 1.45)},
        "so": {"H": (1, 1.12, 1.29, 1.59), "M": (1, 1.16, 1.27, 1.44)},
        "cr": {"H": (1, 1.13, 1.26, 1.42), "M": (1, 1.16, 1.31, 1.56)}}
 
+# Referência de necessidade hídrica do protocolo PRT.EMTN.001 (HU-UFGD/EBSERH, 2024),
+# adaptado de Waitzberg (2009). São valores orientadores, não prescrição universal.
+FAIXAS_META_HIDRICA = {
+    "40 mL/kg/dia — jovem": 40.0,
+    "35 mL/kg/dia — adulto": 35.0,
+    "30 mL/kg/dia — 55 a 75 anos": 30.0,
+    "25 mL/kg/dia — acima de 75 anos": 25.0,
+}
+METODO_META_HIDRICA_KCAL = "1 mL/kcal/dia"
+METODO_META_HIDRICA_PERSONALIZADA = "Personalizada (mL/kg/dia)"
+METODO_META_HIDRICA_HEMODIALISE = "Hemodiálise: 500 mL + diurese de 24h"
+REFERENCIA_META_HIDRICA = (
+    "HU-UFGD/EBSERH. PRT.EMTN.001 — Indicação e acompanhamento nutricional em paciente "
+    "adulto/idoso em uso de terapia nutricional enteral. Versão 02, 15 ago. 2024, p. 6. "
+    "Tabela adaptada de Waitzberg (2009)."
+)
+REFERENCIA_RESTRICAO_DRC = (
+    "National Kidney Foundation. Patient Education Handbook. Fluid management for "
+    "hemodialysis: approximately 500 mL plus measured urine output."
+)
+
+
+def calcular_meta_hidrica(peso_kg, metodo, meta_kcal=None, personalizada_ml_kg=None,
+                          hemodialise=False, diurese_24h_ml=None):
+    """Calcula uma referência de volume hídrico total diário, sem prescrever restrição renal."""
+    metodo = str(metodo or "").strip()
+    if metodo in FAIXAS_META_HIDRICA:
+        peso = nc.parse_num(peso_kg)
+        if peso is None or peso <= 0:
+            raise ValueError("Informe um peso válido para calcular mL/kg/dia.")
+        fator = FAIXAS_META_HIDRICA[metodo]
+        return {"meta_ml_dia": int(round(peso * fator)), "fator_ml_kg": fator,
+                "metodo": metodo, "referencia": REFERENCIA_META_HIDRICA}
+    if metodo == METODO_META_HIDRICA_KCAL:
+        kcal = nc.parse_num(meta_kcal)
+        if kcal is None or kcal <= 0:
+            raise ValueError("Informe uma meta energética válida para calcular 1 mL/kcal/dia.")
+        return {"meta_ml_dia": int(round(kcal)), "fator_ml_kg": None,
+                "metodo": metodo, "referencia": REFERENCIA_META_HIDRICA}
+    if metodo == METODO_META_HIDRICA_PERSONALIZADA:
+        peso = nc.parse_num(peso_kg)
+        fator = nc.parse_num(personalizada_ml_kg)
+        if peso is None or peso <= 0 or fator is None or fator <= 0:
+            raise ValueError("Informe peso e fator personalizado positivos em mL/kg/dia.")
+        return {"meta_ml_dia": int(round(peso * fator)), "fator_ml_kg": fator,
+                "metodo": metodo, "referencia": "Fator individualizado informado pelo nutricionista."}
+    if metodo == METODO_META_HIDRICA_HEMODIALISE:
+        if not hemodialise:
+            raise ValueError("A fórmula 500 mL + diurese só pode ser usada após confirmar hemodiálise e prescrição da equipe.")
+        diurese = nc.parse_num(diurese_24h_ml)
+        if diurese is None or diurese < 0:
+            raise ValueError("Informe a diurese medida nas últimas 24 horas (mL), inclusive zero quando anúrico.")
+        return {"meta_ml_dia": int(round(500.0 + diurese)), "fator_ml_kg": None,
+                "metodo": metodo, "referencia": REFERENCIA_RESTRICAO_DRC}
+    raise ValueError("Selecione uma referência hídrica ou informe uma meta manual.")
+
 def pct_amputacao(qtd):
     """Percentual de peso correspondente às amputações informadas."""
     membros, pct = {"sup": 0, "inf": 0}, 0.0
