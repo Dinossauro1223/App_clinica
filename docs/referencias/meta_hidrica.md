@@ -8,8 +8,8 @@ Para pacientes adultos sem DRC, a faixa é selecionada pela idade:
 
 | Idade | Referência usada automaticamente |
 |---|---:|
-| 18 a 54 anos | 35 mL/kg/dia |
-| 55 a 75 anos | 30 mL/kg/dia |
+| 18 a 55 anos | 35 mL/kg/dia |
+| 56 a 75 anos | 30 mL/kg/dia |
 | Acima de 75 anos | 25 mL/kg/dia |
 
 Exemplo: adulto de 65 anos com peso corrigido de 70 kg → 30 × 70 = 2.100 mL/dia.
