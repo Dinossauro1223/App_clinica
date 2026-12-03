@@ -104,8 +104,8 @@ def calcular_meta_hidrica_automatica(peso_kg, idade_anos, drc=False,
                 "fator_ml_kg": None, "diurese_24h_ml": None,
                 "referencia": REFERENCIA_RESTRICAO_DRC,
             }
-        if diurese < 0 or diurese > 20000:
-            raise ValueError("A diurese de 24 horas deve estar entre 0 e 20.000 mL.")
+        if diurese < 0 or diurese > 19500:
+            raise ValueError("A diurese de 24 horas deve estar entre 0 e 19.500 mL.")
         return {
             "meta_ml_dia": int(round(500.0 + diurese)),
             "metodo": "DRC — 500 mL + diurese de 24 h",
