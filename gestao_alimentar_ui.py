@@ -1244,9 +1244,9 @@ class FichaDialog:
                   "As versões devem permanecer separadas."),
             text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=1000,
             justify="left", anchor="w").pack(fill="x", padx=5, pady=(1, 3))
-        frame, self.tree = _tree(area=self._telas[1], definicoes=[
-            ("categoria", "Grupo", 105, "w"), ("nome", "Preparação", 190, "w"),
-            ("porcoes", "Porções previstas", 105, "e"), ("ficha", "Ficha / público", 260, "w")
+        frame, self.tree = _tree(self._telas[1], [
+            ("categoria","Grupo",125,"w"), ("nome","Preparação",235,"w"),
+            ("porcoes","Porções previstas",115,"e"), ("ficha","Ficha vinculada",220,"w")
         ], altura=10)
         self.tree.configure(show="tree headings")
         self.tree.heading("#0", text="")
