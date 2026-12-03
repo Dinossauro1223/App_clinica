@@ -2271,67 +2271,70 @@ class FormRegistro(_Janela):
             self._mostrar_etapa(self._etapa_atual + 1)
 
     def _dados_meta_hidrica(self):
+        calculo = getattr(self, "_resultado_meta_hidrica", {}) or {}
         return {
-            "metodo": self.cb_meta_hidrica.get().strip(),
-            "fator_personalizado_ml_kg": nc.parse_num(self.e_fator_hidrico.get()),
-            "hemodialise": self.seg_hemodialise.get() == "Sim",
+            "metodo": calculo.get("metodo"),
+            "fator_ml_kg": calculo.get("fator_ml_kg"),
             "diurese_24h_ml": nc.parse_num(self.e_diurese_24h.get()),
+            "referencia": calculo.get("referencia"),
+            "drc": bool(self.var_carac.get("drc") and self.var_carac["drc"].get()),
         }
 
-    def _definir_meta_hidrica_manual(self, _evento=None):
-        if self.cb_meta_hidrica.get() != "Manual (mL/dia)":
-            self.cb_meta_hidrica.set("Manual (mL/dia)")
-        self.lbl_meta_hidrica_resultado.configure(
-            text="Meta informada manualmente. Confira a prescrição e o balanço hídrico."
-        )
-        self._agendar_salvamento_automatico()
-
     def _atualizar_meta_hidrica(self, *_args):
-        if not hasattr(self, "cb_meta_hidrica"):
+        if not hasattr(self, "e_diurese_24h"):
             return
-        metodo = self.cb_meta_hidrica.get().strip()
+
         drc = bool(self.var_carac.get("drc") and self.var_carac["drc"].get())
-        hemodialise = self.seg_hemodialise.get() == "Sim"
-        aviso = ""
         if drc:
-            aviso = (
-                "DRC marcada: 500 mL/dia não é limite universal para toda DRC. "
-                "Individualize pela diurese, estágio, edema, balanço hídrico e orientação nefrológica."
-            )
-            if hemodialise:
-                aviso += " Em hemodiálise, use 500 mL + diurese de 24 h somente quando prescrito."
-        self.lbl_meta_hidrica_aviso.configure(text=aviso)
-        if metodo in ("", "— Selecionar referência —"):
-            return
-        if metodo == "Manual (mL/dia)":
-            self.lbl_meta_hidrica_resultado.configure(
-                text="Informe o total diário manualmente, em mL/dia."
-            )
-            return
-        if metodo == avaliacao.METODO_META_HIDRICA_HEMODIALISE and not (drc and hemodialise):
-            self.lbl_meta_hidrica_resultado.configure(
-                text="Para este cálculo, marque DRC e confirme hemodiálise. Informe a diurese medida nas últimas 24 horas."
-            )
-            return
+            if not self.linha_diurese.winfo_manager():
+                self.linha_diurese.pack(fill="x", padx=10, pady=4)
+        else:
+            self.linha_diurese.pack_forget()
+            _set_entry(self.e_diurese_24h, "")
+
+        idade_meses, _dias, _meses_decimais, erro_idade = self._idade_para_oms()
+        idade_anos = (idade_meses / 12.0) if idade_meses is not None else None
+        peso = getattr(self, "_peso_ajustado_calculo", None)
+        diurese = nc.parse_num(self.e_diurese_24h.get()) if drc else None
+
         try:
-            calculo = avaliacao.calcular_meta_hidrica(
-                peso_kg=self._peso_ajustado_calculo,
-                metodo=metodo,
-                meta_kcal=nc.parse_num(self.e_meta_kcal.get()),
-                personalizada_ml_kg=nc.parse_num(self.e_fator_hidrico.get()),
-                hemodialise=hemodialise,
-                diurese_24h_ml=nc.parse_num(self.e_diurese_24h.get()),
-            )
-            _set_entry(self.e_meta_hidrica, str(calculo["meta_ml_dia"]))
-            peso = getattr(self, "_peso_ajustado_calculo", None)
-            fator = calculo.get("fator_ml_kg")
-            detalhes = f"{nc.fmt_num(fator, 1)} mL/kg/dia" if fator is not None else calculo["metodo"]
-            base = f"Peso corrigido: {nc.fmt_num(peso, 1)} kg. " if fator is not None and peso else ""
-            self.lbl_meta_hidrica_resultado.configure(
-                text=f"{base}{detalhes} → {calculo['meta_ml_dia']} mL/dia. {calculo.get('referencia') or ''}"
+            calculo = avaliacao.calcular_meta_hidrica_automatica(
+                peso_kg=peso, idade_anos=idade_anos, drc=drc,
+                diurese_24h_ml=diurese,
             )
         except ValueError as exc:
-            self.lbl_meta_hidrica_resultado.configure(text=str(exc))
+            calculo = {"meta_ml_dia": None, "metodo": "Pendente", "erro": str(exc)}
+
+        self._resultado_meta_hidrica = calculo
+        self._meta_hidrica_ml = calculo.get("meta_ml_dia")
+
+        if drc:
+            if diurese is None:
+                texto = "Informe a diurese medida nas últimas 24 horas para estimar o volume hídrico."
+            else:
+                texto = (
+                    f"Meta hídrica estimada: {self._meta_hidrica_ml} mL/dia "
+                    f"(500 mL + {diurese:g} mL de diurese)."
+                )
+            aviso = (
+                "DRC marcada: 500 mL + diurese é uma referência descrita para hemodiálise, "
+                "não um limite universal para toda DRC. Confirme a meta com a nefrologia, "
+                "considerando diurese residual, edema, perdas e balanço hídrico."
+            )
+        elif self._meta_hidrica_ml is None:
+            texto = "Meta hídrica pendente. " + (
+                calculo.get("referencia") or erro_idade or "Informe idade e peso antropométrico."
+            )
+            aviso = ""
+        else:
+            fator = calculo.get("fator_ml_kg")
+            texto = (
+                f"Meta hídrica estimada: {self._meta_hidrica_ml} mL/dia "
+                f"({fator:g} mL/kg/dia × {nc.fmt_num(peso, 1)} kg; peso corrigido)."
+            )
+            aviso = ""
+        self.lbl_meta_hidrica_resultado.configure(text=texto)
+        self.lbl_meta_hidrica_aviso.configure(text=aviso)
 
 
 
@@ -2705,7 +2708,9 @@ class FormRegistro(_Janela):
         self.var_carac = {}
         for campo, sigla, nome in mdb.CARACTERISTICAS:
             self.var_carac[campo] = tk.IntVar(value=0)
-            comando = self._atualizar_meta_hidrica if campo == "drc" else None
+            comando = (
+                lambda: (self._atualizar_meta_hidrica(), self._agendar_salvamento_automatico())
+            ) if campo == "drc" else None
             self._reg(ctk.CTkCheckBox(
                 l, text=nome, variable=self.var_carac[campo], width=20, command=comando
             )).pack(side="left", padx=6)
@@ -2743,54 +2748,30 @@ class FormRegistro(_Janela):
         self.e_meta_ptn = self._entrada(l, "Total (g/dia)", 100)
         self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 100)
 
-        l = self._linha(q)
-        ctk.CTkLabel(l, text="Meta hídrica — referência:").pack(side="left", padx=(0, 5))
-        opcoes_hidricas = [
-            "— Selecionar referência —",
-            "40 mL/kg/dia — jovem",
-            "35 mL/kg/dia — adulto",
-            "30 mL/kg/dia — 55 a 75 anos",
-            "25 mL/kg/dia — acima de 75 anos",
-            avaliacao.METODO_META_HIDRICA_KCAL,
-            avaliacao.METODO_META_HIDRICA_PERSONALIZADA,
-            avaliacao.METODO_META_HIDRICA_HEMODIALISE,
-            "Manual (mL/dia)",
-        ]
-        self.cb_meta_hidrica = self._reg(ctk.CTkComboBox(
-            l, values=opcoes_hidricas, width=260, state="readonly",
-            command=lambda _v: (self._atualizar_meta_hidrica(), self._agendar_salvamento_automatico())
-        ))
-        self.cb_meta_hidrica.set("— Selecionar referência —")
-        self.cb_meta_hidrica.pack(side="left", padx=(0, 8))
-        self.e_fator_hidrico = self._reg(ctk.CTkEntry(l, width=100, placeholder_text="mL/kg/dia"))
-        self.e_fator_hidrico.pack(side="left", padx=(0, 8))
-        self.e_fator_hidrico.bind(
-            "<KeyRelease>", lambda _e: self._atualizar_meta_hidrica(), add="+"
+        self.lbl_meta_hidrica_resultado = ctk.CTkLabel(
+            q, text="A meta será calculada automaticamente após informar idade e peso.",
+            text_color=tema.VERDE_ESC, wraplength=740, justify="left",
+            font=ctk.CTkFont(size=12, weight="bold")
         )
+        self.lbl_meta_hidrica_resultado.pack(anchor="w", padx=12, pady=(5, 3))
 
-        l = self._linha(q)
-        self.seg_hemodialise = self._seg(
-            l, "Em hemodiálise?", ["Não", "Sim"],
-            cmd=lambda _v: self._atualizar_meta_hidrica()
-        )
-        self.seg_hemodialise.set("Não")
-        self.e_diurese_24h = self._reg(ctk.CTkEntry(l, width=105, placeholder_text="mL/24 h"))
-        ctk.CTkLabel(l, text="Diurese medida").pack(side="left", padx=(0, 4))
+        # A única informação adicional é a diurese das últimas 24 horas,
+        # exibida somente quando a condição DRC está marcada.
+        self.linha_diurese = self._linha(q)
+        ctk.CTkLabel(
+            self.linha_diurese, text="Diurese das últimas 24 horas (mL):"
+        ).pack(side="left", padx=(0, 6))
+        self.e_diurese_24h = self._reg(ctk.CTkEntry(
+            self.linha_diurese, width=125, placeholder_text="Ex.: 400"
+        ))
         self.e_diurese_24h.pack(side="left", padx=(0, 8))
         self.e_diurese_24h.bind(
-            "<KeyRelease>", lambda _e: self._atualizar_meta_hidrica(), add="+"
+            "<KeyRelease>",
+            lambda _e: (self._atualizar_meta_hidrica(), self._agendar_salvamento_automatico()),
+            add="+"
         )
+        self.linha_diurese.pack_forget()
 
-        l = self._linha(q)
-        ctk.CTkLabel(l, text="Meta hídrica total (mL/dia):").pack(side="left", padx=(0, 5))
-        self.e_meta_hidrica = self._reg(ctk.CTkEntry(l, width=120, placeholder_text="mL/dia"))
-        self.e_meta_hidrica.pack(side="left", padx=(0, 8))
-        self.e_meta_hidrica.bind("<KeyRelease>", self._definir_meta_hidrica_manual, add="+")
-        self.lbl_meta_hidrica_resultado = ctk.CTkLabel(
-            q, text="Selecione uma referência ou informe o total manualmente.",
-            text_color=tema.SUAVE, wraplength=740, justify="left", font=ctk.CTkFont(size=11)
-        )
-        self.lbl_meta_hidrica_resultado.pack(anchor="w", padx=12, pady=(0, 3))
         self.lbl_meta_hidrica_aviso = ctk.CTkLabel(
             q, text="", text_color=tema.LARANJA_TEXTO, wraplength=740, justify="left",
             font=ctk.CTkFont(size=11, weight="bold")
@@ -2798,15 +2779,17 @@ class FormRegistro(_Janela):
         self.lbl_meta_hidrica_aviso.pack(anchor="w", padx=12, pady=(0, 5))
         ctk.CTkLabel(
             q,
-            text=("Referências do protocolo HU-UFGD/EBSERH (2024): jovem 40; adulto 35; "
-                  "55–75 anos 30; acima de 75 anos 25 mL/kg/dia. Alternativa: 1 mL/kcal/dia. "
-                  "Considere água da dieta enteral, lavagens de sonda, soros e outras fontes. "
-                  "O cálculo por kg usa o peso corrigido quando edema, ascite ou amputação alterarem a massa de cálculo."),
+            text=("Cálculo automático para adultos: 18–54 anos = 35; 55–75 anos = 30; "
+                  "acima de 75 anos = 25 mL/kg/dia. Utiliza o peso corrigido por edema, ascite e amputações. "
+                  "O protocolo também cita 40 mL/kg/dia para 'jovem', mas não esclarece o corte etário; "
+                  "por isso essa faixa não é escolhida automaticamente. Para menores de 18 anos, "
+                  "individualize pela referência pediátrica. A meta total inclui água da dieta, lavagens e soros."),
             text_color=tema.SUAVE, wraplength=740, justify="left", font=ctk.CTkFont(size=10)
         ).pack(anchor="w", padx=12, pady=(0, 5))
         ctk.CTkLabel(
-            q, text="Meta definida pelo nutricionista conforme avaliação clínica; não há ajuste automático apenas pela presença de constipação ou diarreia.",
-            text_color=tema.SUAVE, wraplength=760, justify="left").pack(anchor="w", padx=12, pady=(0, 5))
+            q, text="Referência: protocolo HU-UFGD/EBSERH, PRT.EMTN.001, versão 2 (2024), p. 6; Waitzberg (2009).",
+            text_color=tema.SUAVE, wraplength=740, justify="left", font=ctk.CTkFont(size=10)
+        ).pack(anchor="w", padx=12, pady=(0, 5))
 
         self._etapa_montagem = 4
         self._etapa_container = self._etapas_containers[4]
@@ -3031,7 +3014,6 @@ class FormRegistro(_Janela):
         _set_entry(self.e_meta_kcal, _fmt(r.get("meta_kcal")).replace(",0", "") if r.get("meta_kcal") is not None else "")
         _set_entry(self.e_meta_ptn, _fmt(r.get("meta_proteina_g")).replace(",0", "") if r.get("meta_proteina_g") is not None else "")
         _set_entry(self.e_meta_fibras, _fmt(r.get("meta_fibras_g")).replace(",0", "") if r.get("meta_fibras_g") is not None else "")
-        _set_entry(self.e_meta_hidrica, _fmt(r.get("meta_hidrica_ml")).replace(",0", "") if r.get("meta_hidrica_ml") is not None else "")
         self._via_mudou(r.get("via") or "Oral", preservar=True)
         for campo, var in self.var_carac.items():
             var.set(1 if r.get(campo) else 0)
@@ -3064,14 +3046,7 @@ class FormRegistro(_Janela):
             salvo_av = json.loads(r.get("avaliacao_json") or "{}")
             dados_av = salvo_av.get("dados") or {}
             dados_hidrica = salvo_av.get("meta_hidrica") or {}
-            metodo_hidrico = dados_hidrica.get("metodo")
-            if metodo_hidrico in self.cb_meta_hidrica.cget("values"):
-                self.cb_meta_hidrica.set(metodo_hidrico)
-            elif r.get("meta_hidrica_ml") not in (None, ""):
-                self.cb_meta_hidrica.set("Manual (mL/dia)")
-            _set_entry(self.e_fator_hidrico, dados_hidrica.get("fator_personalizado_ml_kg"))
             _set_entry(self.e_diurese_24h, dados_hidrica.get("diurese_24h_ml"))
-            self.seg_hemodialise.set("Sim" if dados_hidrica.get("hemodialise") else "Não")
             if dados_av.get("edema") in avaliacao.EDEMA:
                 self.cb_av_edema.set(dados_av["edema"])
             if dados_av.get("ascite") in avaliacao.ASCITE:
@@ -3299,7 +3274,6 @@ class FormRegistro(_Janela):
                            (self.e_peso, "Peso"), (self.e_idade, "Idade"), (self.e_fi_freq, "Frequência"),
                            (self.e_fi_dias, "Dias"), (self.e_meta_kcal, "Meta energética"),
                            (self.e_meta_ptn, "Meta proteica"), (self.e_meta_fibras, "Meta de fibras"),
-                           (self.e_meta_hidrica, "Meta hídrica"), (self.e_fator_hidrico, "Fator hídrico"),
                            (self.e_diurese_24h, "Diurese de 24 horas")):
             if g(campo) and nc.parse_num(g(campo)) is None:
                 raise ValueError(f"Valor inválido em {rot}.")
@@ -3334,7 +3308,7 @@ class FormRegistro(_Janela):
             "data_reavaliacao": reav, "via": self.seg_via.get() or None,
             "tipo_dieta": self.e_tipo_dieta.get().strip() or None,
             "meta_kcal": n(self.e_meta_kcal), "meta_proteina_g": n(self.e_meta_ptn),
-            "meta_fibras_g": n(self.e_meta_fibras), "meta_hidrica_ml": n(self.e_meta_hidrica),
+            "meta_fibras_g": n(self.e_meta_fibras), "meta_hidrica_ml": getattr(self, "_meta_hidrica_ml", None),
             **{campo: var.get() for campo, var in self.var_carac.items()},
             "condicoes": ",".join(c for c, var in self.var_cond.items() if var.get()) or None,
             "consistencia": self.seg_cons.get() or None,
