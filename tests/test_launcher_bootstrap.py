@@ -21,6 +21,16 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertIn("python-%PYTHON_VERSION%-amd64.exe", texto)
         self.assertIn("PYTHON_SHA256=", texto)
         self.assertIn("Get-FileHash", texto)
+        self.assertIn("TargetDir=\"%PYTHON_USER_DIR%\" ", texto)
+        self.assertIn("%LOCALAPPDATA%\\Programs\\Python\\Python312", texto)
+
+    def test_launcher_valida_python_recem_instalado_sem_depender_do_path_atual(self):
+        texto = self.launcher
+        self.assertIn('if exist "%PYTHON_USER_DIR%\\python.exe"', texto)
+        self.assertIn('set "PY_CMD=\"%PYTHON_USER_DIR%\\python.exe\""', texto)
+        self.assertIn('if not exist "%PYTHON_USER_DIR%\\python.exe" goto ERRO_PYTHON_INSTALL', texto)
+        self.assertIn('call %PY_CMD% --version', texto)
+        self.assertLess(texto.index('if exist "%PYTHON_USER_DIR%\\python.exe"'), texto.index("where py"))
 
     def test_saida_e_exatamente_a_pasta_solicitada(self):
         self.assertIn('set "SAIDA=%~dp0Executavel do programa"', self.launcher)
