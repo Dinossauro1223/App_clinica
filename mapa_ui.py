@@ -2235,26 +2235,134 @@ class FormRegistro(_Janela):
             self._autosave_timer = None
 
     def _secao(self, titulo):
-        ctk.CTkLabel(self.corpo, text=titulo, font=ctk.CTkFont(size=14, weight="bold"), text_color=VERDE_ESC
+        destino = getattr(self, "_etapa_container", self.corpo)
+        ctk.CTkLabel(destino, text=titulo, font=ctk.CTkFont(size=14, weight="bold"), text_color=VERDE_ESC
                      ).pack(anchor="w", padx=14, pady=(12, 2))
-        quadro = ctk.CTkFrame(self.corpo, fg_color=tema.BRANCO, corner_radius=8)
+        quadro = ctk.CTkFrame(destino, fg_color=tema.BRANCO, corner_radius=8)
         quadro.pack(fill="x", padx=10, pady=2)
         self._secoes.append((titulo, quadro))
+        self._etapas_secoes.setdefault(getattr(self, "_etapa_montagem", 0), []).append((titulo, quadro))
         return quadro
 
     def _ir_para_secao(self, titulo):
-        """Navega até a seção escolhida dentro da área rolável."""
-        quadro = next((q for nome, q in self._secoes if nome == titulo), None)
-        if quadro is None or not self._rolagem_canvas_nativa:
-            return
+        """Seleciona uma etapa; mantém compatibilidade com chamadas pelo nome de seção."""
         try:
-            self.update_idletasks()
-            self._atualizar_rolagem_formulario()
-            altura = max(1, int(self.corpo.winfo_reqheight()))
-            destino = max(0.0, min(1.0, float(quadro.winfo_y()) / altura))
-            self._canvas_form.yview_moveto(destino)
-        except (AttributeError, tk.TclError, TypeError, ValueError, ZeroDivisionError):
+            indice = self._nomes_etapas.index(titulo)
+        except (AttributeError, ValueError):
+            secao = next((q for nome, q in self._secoes if nome == titulo), None)
+            indice = next(
+                (i for i, container in enumerate(self._etapas_containers)
+                 if secao is not None and secao.master is container),
+                None
+            )
+        if indice is not None:
+            self._mostrar_etapa(indice)
+
+    def _mostrar_etapa(self, indice):
+        indice = max(0, min(int(indice), len(self._etapas_containers) - 1))
+        self._etapa_atual = indice
+        for container in self._etapas_containers:
+            container.pack_forget()
+        self._etapas_containers[indice].pack(fill="both", expand=True)
+        titulo = self._nomes_etapas[indice]
+        self.lbl_etapa_atual.configure(
+            text=f"Etapa {indice + 1} de {len(self._nomes_etapas)} — {titulo}"
+        )
+        self.progresso_etapas.set((indice + 1) / len(self._nomes_etapas))
+        self.cb_secao.set(titulo)
+        self.lbl_orientacao_etapa.configure(text=self._orientacoes_etapas[indice])
+        self.btn_etapa_anterior.configure(state="normal" if indice > 0 else "disabled")
+        self.btn_etapa_proxima.configure(
+            state="disabled" if indice == len(self._etapas_containers) - 1 else "normal"
+        )
+        self._agendar_rolagem_formulario()
+
+    def _etapa_anterior(self):
+        if self._etapa_atual > 0:
+            self._mostrar_etapa(self._etapa_atual - 1)
+
+    def _proxima_etapa(self):
+        if self._etapa_atual == 0 and not self.e_nome.get().strip():
+            messagebox.showwarning(
+                "Identificação do paciente",
+                "Informe o nome do paciente ou vincule um cadastro antes de avançar.",
+                parent=self
+            )
+            self.e_nome.focus_set()
             return
+        if self._etapa_atual < len(self._etapas_containers) - 1:
+            self._mostrar_etapa(self._etapa_atual + 1)
+
+    def _dados_meta_hidrica(self):
+        calculo = getattr(self, "_resultado_meta_hidrica", {}) or {}
+        return {
+            "metodo": calculo.get("metodo"),
+            "fator_ml_kg": calculo.get("fator_ml_kg"),
+            "diurese_24h_ml": nc.parse_num(self.e_diurese_24h.get()),
+            "referencia": calculo.get("referencia"),
+            "drc": bool(self.var_carac.get("drc") and self.var_carac["drc"].get()),
+        }
+
+    def _atualizar_meta_hidrica(self, *_args):
+        if not hasattr(self, "e_diurese_24h"):
+            return
+
+        drc = bool(self.var_carac.get("drc") and self.var_carac["drc"].get())
+        if drc and not self._linha_diurese_visivel:
+            self.linha_diurese.pack(fill="x", padx=10, pady=4)
+            self._linha_diurese_visivel = True
+        elif not drc:
+            if self._linha_diurese_visivel:
+                self.linha_diurese.pack_forget()
+                self._linha_diurese_visivel = False
+            _set_entry(self.e_diurese_24h, "")
+
+        idade_meses, _dias, _meses_decimais, erro_idade = self._idade_para_oms()
+        idade_anos = (idade_meses / 12.0) if idade_meses is not None else None
+        peso = getattr(self, "_peso_ajustado_calculo", None)
+        diurese = nc.parse_num(self.e_diurese_24h.get()) if drc else None
+
+        try:
+            calculo = avaliacao.calcular_meta_hidrica_automatica(
+                peso_kg=peso, idade_anos=idade_anos, drc=drc,
+                diurese_24h_ml=diurese,
+            )
+        except ValueError as exc:
+            calculo = {"meta_ml_dia": None, "metodo": "Pendente", "erro": str(exc)}
+
+        self._resultado_meta_hidrica = calculo
+        self._meta_hidrica_ml = calculo.get("meta_ml_dia")
+
+        if drc:
+            if diurese is None:
+                texto = "Informe a diurese medida nas últimas 24 horas para estimar o volume hídrico."
+            else:
+                texto = (
+                    f"Meta hídrica estimada: {self._meta_hidrica_ml} mL/dia "
+                    f"(500 mL + {diurese:g} mL de diurese)."
+                )
+            aviso = (
+                "DRC marcada: 500 mL + diurese é uma referência descrita para hemodiálise, "
+                "não um limite universal para toda DRC. Confirme a meta com a nefrologia, "
+                "considerando diurese residual, edema, perdas e balanço hídrico."
+            )
+        elif self._meta_hidrica_ml is None:
+            texto = "Meta hídrica pendente. " + (
+                calculo.get("referencia") or erro_idade or "Informe idade e peso antropométrico."
+            )
+            aviso = ""
+        else:
+            fator = calculo.get("fator_ml_kg")
+            texto = (
+                f"Meta hídrica estimada: {self._meta_hidrica_ml} mL/dia "
+                f"({fator:g} mL/kg/dia × {nc.fmt_num(peso, 1)} kg; peso corrigido)."
+            )
+            aviso = ""
+        self.lbl_meta_hidrica_resultado.configure(text=texto)
+        self.lbl_meta_hidrica_aviso.configure(text=aviso)
+
+
+
 
     def _agendar_rolagem_formulario(self, _evento=None):
         """Agenda a medição do conteúdo sem depender de atributos privados do CustomTkinter."""
@@ -2422,19 +2530,45 @@ class FormRegistro(_Janela):
         return s
 
     def _montar(self):
-        # Navegação compacta: mantém acesso direto às seções sem substituir
-        # o formulário contínuo, que permanece inteiramente rolável.
+        self._nomes_etapas = [
+            "Identificação",
+            "Antropometria",
+            "Triagem nutricional — NRS-2002",
+            "Dieta e metas",
+            "Suplementação / dieta enteral",
+            "Acompanhamento e escalas",
+        ]
+        self._orientacoes_etapas = [
+            ("Confirme o nome do paciente e, quando possível, use Buscar cadastrado para vincular o histórico correto. "
+             "Informe idade, sexo, cor e se há acompanhante."),
+            ("Registre as medidas disponíveis e indique se peso e altura são aferidos ou estimados. "
+             "Edema, ascite e amputações pertencem à antropometria porque corrigem o peso utilizado no IMC e nas metas."),
+            ("Responda à NRS-2002 após conferir a antropometria. Revise estado nutricional e gravidade da doença "
+             "para concluir a classificação e a data de reavaliação."),
+            ("Defina via, dieta, consistência e metas energética, proteica, de fibras e hídrica. "
+             "Escolha uma referência hídrica ou informe um total manual. Em DRC, não aplique 500 mL/dia automaticamente."),
+            ("Cadastre suplementos ou fórmula enteral, dose diária, diluição, água e horários/preparações. "
+             "Confira o aporte energético, proteico e de fibras."),
+            ("Registre observações, funcionamento intestinal e as escalas de Bristol, urina e aceitação. "
+             "Use as imagens de apoio e finalize salvando o registro."),
+        ]
         barra_secoes = ctk.CTkFrame(self, fg_color="transparent")
         barra_secoes.pack(fill="x", padx=10, pady=(5, 1))
-        ctk.CTkLabel(
-            barra_secoes, text="Ir para seção:", text_color=tema.SUAVE
-        ).pack(side="left", padx=(2, 8))
+        self.lbl_etapa_atual = ctk.CTkLabel(
+            barra_secoes, text="", font=ctk.CTkFont(size=12, weight="bold"), text_color=VERDE_ESC
+        )
+        self.lbl_etapa_atual.pack(anchor="w", padx=2, pady=(0, 2))
+        self.progresso_etapas = ctk.CTkProgressBar(barra_secoes, height=7)
+        self.progresso_etapas.pack(fill="x", padx=2, pady=(0, 4))
+        ctk.CTkLabel(barra_secoes, text="Ir para etapa:", text_color=tema.SUAVE).pack(
+            side="left", padx=(2, 8)
+        )
         self.cb_secao = ctk.CTkComboBox(
-            barra_secoes, values=[], width=260, state="readonly",
+            barra_secoes, values=self._nomes_etapas, width=260, state="readonly",
             command=self._ir_para_secao
         )
         self.cb_secao.pack(side="left", fill="x", expand=True)
-        self.cb_secao.set("Selecione uma seção")
+        self.cb_secao.set(self._nomes_etapas[0])
         # A sidebar do mapa usa Canvas/Scrollbar nativos. Isso evita depender de
         # atributos internos do CTkScrollableFrame, cuja geometria varia entre versões.
         self._corpo_form = ctk.CTkFrame(self, fg_color="transparent")
@@ -2468,6 +2602,15 @@ class FormRegistro(_Janela):
             )
             self.corpo.pack(fill="both", expand=True, padx=6, pady=(2, 0))
             self._barra_rolagem_form = None
+        # Uma página por etapa evita mostrar todos os campos de uma só vez.
+        self._etapas_containers = [
+            ctk.CTkFrame(self.corpo, fg_color="transparent") for _ in self._nomes_etapas
+        ]
+        self._etapas_secoes = {i: [] for i in range(len(self._nomes_etapas))}
+        self._etapa_atual = 0
+        self._etapa_montagem = 0
+        self._etapa_container = self._etapas_containers[0]
+
         # A medição é atualizada após construir todas as seções e a cada resize.
 
         q = self._secao(f"Identificação  -  Leito {self.leito['codigo']}")
@@ -2486,6 +2629,8 @@ class FormRegistro(_Janela):
         self.seg_sexo = self._seg(l, "Sexo", ["Homem", "Mulher"], cmd=self._sexo_mudou)
         self.seg_cor = self._seg(l, "Cor", ["Branco", "Negro"])
 
+        self._etapa_montagem = 1
+        self._etapa_container = self._etapas_containers[1]
         q = self._secao("Antropometria")
         l = self._linha(q)
         self.e_aj = self._entrada(l, "AJ - altura do joelho (cm)", 70)
@@ -2574,6 +2719,8 @@ class FormRegistro(_Janela):
                                             130, CINZA_BTN, CINZA_HOVER, 28))
         self.b_curvas_oms.pack(side="left")
 
+        self._etapa_montagem = 3
+        self._etapa_container = self._etapas_containers[3]
         q = self._secao("Dieta")
         l = self._linha(q)
         self.seg_via = self._seg(l, "Via", mdb.VIAS, cmd=self._via_mudou)
@@ -2586,7 +2733,12 @@ class FormRegistro(_Janela):
         self.var_carac = {}
         for campo, sigla, nome in mdb.CARACTERISTICAS:
             self.var_carac[campo] = tk.IntVar(value=0)
-            self._reg(ctk.CTkCheckBox(l, text=nome, variable=self.var_carac[campo], width=20)).pack(side="left", padx=6)
+            comando = (
+                lambda: (self._atualizar_meta_hidrica(), self._agendar_salvamento_automatico())
+            ) if campo == "drc" else None
+            self._reg(ctk.CTkCheckBox(
+                l, text=nome, variable=self.var_carac[campo], width=20, command=comando
+            )).pack(side="left", padx=6)
         l = self._linha(q)
         ctk.CTkLabel(l, text="Outras doenças relatadas:").pack(side="left", padx=(0, 6))
         self.var_cond = {}
@@ -2693,6 +2845,54 @@ class FormRegistro(_Janela):
             text_color=tema.SUAVE, wraplength=520, justify="left"
         ).pack(anchor="w", padx=12, pady=(0, 5))
 
+        self.lbl_meta_hidrica_resultado = ctk.CTkLabel(
+            q, text="A meta será calculada automaticamente após informar idade e peso.",
+            text_color=tema.VERDE_ESC, wraplength=740, justify="left",
+            font=ctk.CTkFont(size=12, weight="bold")
+        )
+        self.lbl_meta_hidrica_resultado.pack(anchor="w", padx=12, pady=(5, 3))
+
+        # A única informação adicional é a diurese das últimas 24 horas,
+        # exibida somente quando a condição DRC está marcada.
+        self.linha_diurese = self._linha(q)
+        ctk.CTkLabel(
+            self.linha_diurese, text="Diurese das últimas 24 horas (mL):"
+        ).pack(side="left", padx=(0, 6))
+        self.e_diurese_24h = self._reg(ctk.CTkEntry(
+            self.linha_diurese, width=125, placeholder_text="Ex.: 400"
+        ))
+        self.e_diurese_24h.pack(side="left", padx=(0, 8))
+        self.e_diurese_24h.bind(
+            "<KeyRelease>",
+            lambda _e: (self._atualizar_meta_hidrica(), self._agendar_salvamento_automatico()),
+            add="+"
+        )
+        self.linha_diurese.pack_forget()
+        self._linha_diurese_visivel = False
+        self._meta_hidrica_ml = None
+        self._resultado_meta_hidrica = {}
+
+        self.lbl_meta_hidrica_aviso = ctk.CTkLabel(
+            q, text="", text_color=tema.LARANJA_TEXTO, wraplength=740, justify="left",
+            font=ctk.CTkFont(size=11, weight="bold")
+        )
+        self.lbl_meta_hidrica_aviso.pack(anchor="w", padx=12, pady=(0, 5))
+        ctk.CTkLabel(
+            q,
+            text=("Cálculo automático para adultos: 18–54 anos = 35; 55–75 anos = 30; "
+                  "acima de 75 anos = 25 mL/kg/dia. Utiliza o peso corrigido por edema, ascite e amputações. "
+                  "O protocolo também cita 40 mL/kg/dia para 'jovem ativo'. Como o formulário não coleta nível de atividade física, "
+                  "por isso essa faixa não é escolhida automaticamente. Para menores de 18 anos, "
+                  "individualize pela referência pediátrica. A meta total inclui água da dieta, lavagens e soros."),
+            text_color=tema.SUAVE, wraplength=740, justify="left", font=ctk.CTkFont(size=10)
+        ).pack(anchor="w", padx=12, pady=(0, 5))
+        ctk.CTkLabel(
+            q, text="Referências: HUPAA/UFAL, POP.UMULTI.NUT.003 (2023); HU-UFGD/EBSERH, PRT.EMTN.001, v. 2 (2024), p. 6.",
+            text_color=tema.SUAVE, wraplength=740, justify="left", font=ctk.CTkFont(size=10)
+        ).pack(anchor="w", padx=12, pady=(0, 5))
+
+        self._etapa_montagem = 4
+        self._etapa_container = self._etapas_containers[4]
         q = self._secao("Suplementação oral / dieta enteral")
         self.lbl_sup_tipo = ctk.CTkLabel(q, text="Suplementação oral: complemento da alimentação por via oral",
                                          text_color=tema.SUAVE, wraplength=760, justify="left")
@@ -2742,6 +2942,8 @@ class FormRegistro(_Janela):
         self._reg(_btn(q, "Registrar administração enteral real", self._abrir_administracao_enteral,
                        230, VERDE, VERDE_HOVER, 28)).pack(anchor="w", padx=10, pady=(0, 8))
 
+        self._etapa_montagem = 5
+        self._etapa_container = self._etapas_containers[5]
         q = self._secao("Observações")
         for attr, rot in (("t_sim", "Sim: (alimentos que consome)"), ("t_nao", "Não: (alimentos que não consome)")):
             l = self._linha(q)
@@ -2760,7 +2962,9 @@ class FormRegistro(_Janela):
         self.e_fi_dias.pack(side="left", padx=(0, 4))
         ctk.CTkLabel(l, text="dias sem evacuar (se ausente)").pack(side="left")
 
-        # Triagem NRS-2002 integrada ao mapa; o algoritmo oficial permanece em nrs2002.py.
+        # Triagem NRS-2002 integra a terceira etapa, após a antropometria.
+        self._etapa_montagem = 2
+        self._etapa_container = self._etapas_containers[2]
         q = self._secao("Triagem nutricional — NRS-2002")
         self.nrs_respostas = {}
         for codigo, pergunta in nrs.PERGUNTAS:
@@ -2802,6 +3006,9 @@ class FormRegistro(_Janela):
         )
         self.lbl_reav_info.pack(anchor="w", padx=12, pady=(0, 8))
 
+        # As escalas retornam à etapa final de acompanhamento.
+        self._etapa_montagem = 5
+        self._etapa_container = self._etapas_containers[5]
         # Escalas ilustradas para avaliação durante a visita; respostas ficam no registro do dia.
         q = self._secao("Escalas de apoio à visita — mostrar ao paciente")
         l = self._linha(q)
@@ -2867,10 +3074,31 @@ class FormRegistro(_Janela):
             font=ctk.CTkFont(size=10)
         ).pack(anchor="w", padx=12, pady=(0, 6))
 
-        self.cb_secao.configure(values=[nome for nome, _ in self._secoes])
-
-        rodape = ctk.CTkFrame(self, fg_color="transparent")
-        rodape.pack(fill="x", padx=10, pady=8)
+        rodape_etapas = ctk.CTkFrame(self, fg_color="transparent")
+        rodape_etapas.pack(fill="x", side="bottom", padx=10, pady=(2, 6))
+        legenda = ctk.CTkFrame(rodape_etapas, fg_color=tema.FUNDO, corner_radius=7)
+        legenda.pack(fill="x", pady=(0, 5))
+        ctk.CTkLabel(
+            legenda, text="O que fazer nesta etapa",
+            font=ctk.CTkFont(size=10, weight="bold"), text_color=VERDE_ESC
+        ).pack(anchor="w", padx=9, pady=(4, 0))
+        self.lbl_orientacao_etapa = ctk.CTkLabel(
+            legenda, text="", justify="left", anchor="w", wraplength=740,
+            font=ctk.CTkFont(size=10)
+        )
+        self.lbl_orientacao_etapa.pack(fill="x", padx=9, pady=(1, 5))
+        navegacao = ctk.CTkFrame(rodape_etapas, fg_color="transparent")
+        navegacao.pack(fill="x", pady=(0, 5))
+        self.btn_etapa_anterior = _btn(
+            navegacao, "Etapa anterior", self._etapa_anterior, 125, CINZA_BTN, CINZA_HOVER
+        )
+        self.btn_etapa_anterior.pack(side="left")
+        self.btn_etapa_proxima = _btn(
+            navegacao, "Próxima etapa", self._proxima_etapa, 125
+        )
+        self.btn_etapa_proxima.pack(side="right")
+        rodape = ctk.CTkFrame(rodape_etapas, fg_color="transparent")
+        rodape.pack(fill="x")
         self.b_alta = _btn(rodape, "Dar alta", self._dar_alta, 120, VERMELHO, VERMELHO_HOVER)
         self.b_alta.pack(side="left", padx=(0, 8))
         self.b_evolucao = _btn(rodape, "Gerar evolução nutricional", self._abrir_evolucao, 210, tema.VERDE_ESC, tema.VERDE_HOVER)
@@ -2883,6 +3111,7 @@ class FormRegistro(_Janela):
             self.b_salvar.pack_forget()
             self.b_alta.pack_forget()
             self.b_evolucao.pack_forget()
+        self._mostrar_etapa(0)
         self._configurar_rolagem_formulario()
 
     # ------------------------------------------------------------- preencher/coletar
@@ -2983,6 +3212,8 @@ class FormRegistro(_Janela):
                 self.cb_nrs_gravidade.set(nrs.GRAVIDADE[int(salvo_nrs["gravidade"])])
             salvo_av = json.loads(r.get("avaliacao_json") or "{}")
             dados_av = salvo_av.get("dados") or {}
+            dados_hidrica = salvo_av.get("meta_hidrica") or {}
+            _set_entry(self.e_diurese_24h, dados_hidrica.get("diurese_24h_ml"))
             if dados_av.get("edema") in avaliacao.EDEMA:
                 self.cb_av_edema.set(dados_av["edema"])
             if dados_av.get("ascite") in avaliacao.ASCITE:
@@ -3222,9 +3453,15 @@ class FormRegistro(_Janela):
         for campo, rot in ((self.e_aj, "AJ"), (self.e_pp, "PP"), (self.e_pb, "PB"), (self.e_altura, "Altura"),
                            (self.e_peso, "Peso"), (self.e_idade, "Idade"), (self.e_fi_freq, "Frequência"),
                            (self.e_fi_dias, "Dias"), (self.e_meta_kcal, "Meta energética"),
-                           (self.e_meta_ptn, "Meta proteica"), (self.e_meta_fibras, "Meta de fibras")):
+                           (self.e_meta_ptn, "Meta proteica"), (self.e_meta_fibras, "Meta de fibras"),
+                           (self.e_diurese_24h, "Diurese de 24 horas")):
             if g(campo) and nc.parse_num(g(campo)) is None:
                 raise ValueError(f"Valor inválido em {rot}.")
+        if self.var_carac.get("drc") and self.var_carac["drc"].get():
+            diurese_24h = n(self.e_diurese_24h)
+            if diurese_24h is not None and not 0 <= diurese_24h <= 19500:
+                raise ValueError("A diurese de 24 horas deve estar entre 0 e 19.500 mL.")
+
         origem_a = {"Estimada": "E", "Real": "R"}.get(self.seg_alt.get())
         origem_p = {"Estimado": "E", "Real": "R"}.get(self.seg_peso.get())
         fi = {"Presente": "P", "Ausente": "A"}.get(self.seg_fi.get())
@@ -3273,7 +3510,9 @@ class FormRegistro(_Janela):
             "dri_tipo_amamentacao": {
                 "Exclusiva": "exclusiva", "Parcial": "parcial",
             }.get(self.cb_dri_amamentacao.get()),
-            "meta_proteina_g": n(self.e_meta_ptn), "meta_fibras_g": n(self.e_meta_fibras),
+            "meta_proteina_g": n(self.e_meta_ptn),
+            "meta_fibras_g": n(self.e_meta_fibras),
+            "meta_hidrica_ml": getattr(self, "_meta_hidrica_ml", None),
             **{campo: var.get() for campo, var in self.var_carac.items()},
             "condicoes": ",".join(c for c, var in self.var_cond.items() if var.get()) or None,
             "consistencia": self.seg_cons.get() or None,
@@ -3283,7 +3522,10 @@ class FormRegistro(_Janela):
             "suplementos": list(self._suplementos),
             "nrs2002_json": json.dumps(self._resultado_nrs, ensure_ascii=False),
             "nrs2002_classificacao": self._resultado_nrs.get("rotulo", ""),
-            "avaliacao_json": json.dumps(self._resultado_avaliacao, ensure_ascii=False),
+            "avaliacao_json": json.dumps(
+                {**self._resultado_avaliacao, "meta_hidrica": self._dados_meta_hidrica()},
+                ensure_ascii=False
+            ),
             "avaliacao_classificacao": self._resultado_avaliacao.get("classe", ""),
             "pediatria_oms_json": json.dumps(self._resultado_pediatria, ensure_ascii=False),
             "escalas_visita_json": json.dumps({
@@ -3597,6 +3839,7 @@ class FormRegistro(_Janela):
         alt = nc.parse_num(self.e_altura.get())
         self._atualizar_meta_energetica()
         self._atualizar_meta_proteica()
+        self._atualizar_meta_hidrica()
         self._recalcular_oferta()
         idade = nc.parse_num(self.e_idade.get())
         imc = nc.calcular_imc(peso, alt)
