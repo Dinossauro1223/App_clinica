@@ -191,7 +191,7 @@ class TestFluxoGuiadoLeitoUI(unittest.TestCase):
             self.assertIn(f'"{nome}"', self.ui)
 
     def test_meta_hidrica_e_automatica_por_idade_e_peso_corrigido(self):
-        self.assertIn("peso_kg=peso", (Path(__file__).resolve().parents[1] / "avaliacao_nutri.py").read_text(encoding="utf-8"))
+        self.assertIn("peso_kg=peso", self.ui)
         self.assertIn("idade_anos=idade_anos", self.ui)
         self.assertIn("peso = getattr(self, \"_peso_ajustado_calculo\", None)", self.ui)
         self.assertIn("calcular_meta_hidrica_automatica(", self.ui)
