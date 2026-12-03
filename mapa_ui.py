@@ -13,7 +13,7 @@ import importlib.util
 import weakref
 from datetime import date, datetime, timedelta
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox, filedialog, simpledialog
 
 import customtkinter as ctk
 
@@ -30,6 +30,8 @@ import tema
 import pediatria_oms as oms
 import monitoramento_enteral as monitoramento_enteral
 import gestao_alimentar_db as ga
+import ambulatorial as amb
+import evolucao_nutricional as evolucao
 from ui_scroll import pixels_rolagem_mouse, rolar_canvas_em_pixels
 
 VERDE_ESC, VERDE, VERDE_HOVER, FUNDO = tema.VERDE_ESC, tema.VERDE, tema.VERDE_HOVER, tema.FUNDO
@@ -613,23 +615,33 @@ class MapaUI:
         return ""
 
     def _importar_exemplo_visitas(self):
-        """Importa seis leitos fictícios em setor separado, sem tocar nos setores assistenciais."""
+        """Importa uma linha do tempo de pacientes fictícios em setor separado."""
         arquivo = os.path.join(self.base_dir, "exemplo_visitas", "importar_exemplo.py")
+        pai = getattr(self.app, "area_principal", None)
         if not os.path.isfile(arquivo):
             messagebox.showerror(
                 "Demonstração indisponível",
                 "A pasta exemplo_visitas não foi encontrada nesta instalação. Reinstale o pacote atualizado.",
-                parent=getattr(self.app, "area_principal", None),
+                parent=pai,
             )
+            return
+        dias = simpledialog.askinteger(
+            "Duração da demonstração",
+            "Quantos dias consecutivos deseja preencher?\n\n"
+            "Padrão: 5 dias. Dois pacientes recebem alta durante a linha do tempo.",
+            initialvalue=5, minvalue=2, maxvalue=60, parent=pai,
+        )
+        if dias is None:
             return
         confirma = messagebox.askyesno(
             "Importar dados de teste",
-            "Serão criados/atualizados seis leitos com nomes fictícios em um setor separado: "
-            "'DEMONSTRAÇÃO — NÃO UTILIZAR EM ATENDIMENTO'.\n\n"
-            "Nenhum setor assistencial ou registro real será substituído. "
-            "Os dados são apenas exemplos de interface e não representam condutas clínicas.\n\n"
-            "Deseja carregar a demonstração na data selecionada?",
-            parent=getattr(self.app, "area_principal", None),
+            f"Serão criados/atualizados seis leitos fictícios no setor separado "
+            "'DEMONSTRAÇÃO — NÃO UTILIZAR EM ATENDIMENTO', por {dias} dias consecutivos "
+            "a partir da data selecionada.\n\n"
+            "Dois pacientes terão alta durante o período. Os registros anteriores permanecem "
+            "no histórico; a partir da data da alta, o paciente deixa de aparecer no mapa.\n\n"
+            "Nenhum setor assistencial ou registro real será substituído. Deseja continuar?",
+            parent=pai,
         )
         if not confirma:
             return
@@ -639,24 +651,29 @@ class MapaUI:
                 raise RuntimeError("Não foi possível carregar o importador demonstrativo.")
             modulo = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(modulo)
-            setor_nome, registros = modulo.importar(self.db, self.data)
+            setor_nome, registros, resumo = modulo.importar(self.db, self.data, dias=dias)
             setor = next((x for x in mdb.listar_setores(self.db, apenas_ativos=False)
                           if x["nome"] == setor_nome), None)
             if not setor:
                 raise RuntimeError("O setor demonstrativo não foi encontrado após a importação.")
             self.id_setor = setor["id_setor"]
             self.mostrar_mapa()
+            altas = ", ".join(f"{leito}: {data}" for leito, data in resumo.get("altas", [])) or "Nenhuma"
             messagebox.showinfo(
                 "Dados de teste importados",
-                f"{len(registros)} leitos fictícios foram importados para o setor demonstrativo. "
-                "Selecione os leitos EX-01 a EX-06 para abrir os formulários preenchidos.",
-                parent=getattr(self.app, "area_principal", None),
+                f"{len(registros)} pacientes/leitos fictícios preparados.\n"
+                f"Período: {resumo['data_inicio']} a {resumo['data_fim']} "
+                f"({resumo['dias']} dias).\n"
+                f"Registros diários: {resumo['registros_diarios']}.\n"
+                f"Altas: {altas}.\n\n"
+                "Use os controles de data do Mapa Nutricional para navegar pelos dias da internação.",
+                parent=pai,
             )
         except Exception as erro:
             messagebox.showerror(
                 "Falha ao carregar demonstração",
                 f"Não foi possível importar os leitos fictícios.\n\n{type(erro).__name__}: {erro}",
-                parent=getattr(self.app, "area_principal", None),
+                parent=pai,
             )
 
     def _selecionado(self):
@@ -2130,6 +2147,10 @@ class FormRegistro(_Janela):
         self._resultado_nrs = {}
         self._resultado_avaliacao = {}
         self._resultado_pediatria = {}
+        # A avaliação antropométrica também é executada durante _preencher(),
+        # antes da primeira atualização dos controles de meta energética.
+        self._meta_kcal_metodo_codigo = "manual"
+        self._descricao_metodo_energetico = ""
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
         self._imagens_escala = []
         self._linhas_responsivas = set()
@@ -2149,6 +2170,7 @@ class FormRegistro(_Janela):
         self.bind("<Escape>", self._atalho_fechar)
         self._preencher()
         self._recalcular()
+        self._atualizar_evolucao_automatica()
         self._autosave_ativo = not somente_leitura
         self.protocol("WM_DELETE_WINDOW", self._fechar_com_salvamento)
         if somente_leitura:
@@ -2197,6 +2219,7 @@ class FormRegistro(_Janela):
             self.reg = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"]) or reg
             self._id_paciente = self.reg.get("id_paciente")
             self._nome_original = self.reg.get("nome_paciente") or self._nome_original
+            self._atualizar_evolucao_automatica()
             self.ui._recarregar()
         except (ValueError, sqlite3.Error, tk.TclError):
             return
@@ -2603,7 +2626,7 @@ class FormRegistro(_Janela):
         self.e_idade = self._entrada(l, "Idade (anos)", 60)
         self.e_meses = self._entrada(l, "+ meses", 45)
         l = self._linha(q)
-        self.seg_sexo = self._seg(l, "Sexo", ["Homem", "Mulher"])
+        self.seg_sexo = self._seg(l, "Sexo", ["Homem", "Mulher"], cmd=self._sexo_mudou)
         self.seg_cor = self._seg(l, "Cor", ["Branco", "Negro"])
 
         self._etapa_montagem = 1
@@ -2728,15 +2751,79 @@ class FormRegistro(_Janela):
         self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS,
                                   cmd=lambda _v: self._recalcular_oferta())
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Meta energética:").pack(side="left", padx=(0, 5))
-        self.cb_meta_kcal_kg = self._reg(ctk.CTkComboBox(
-            l, values=["—", "25", "30", "35"], width=82, state="readonly",
-            command=lambda _v: self._recalcular()
+        ctk.CTkLabel(l, text="Método energético:").pack(side="left", padx=(0, 5))
+        self.cb_meta_kcal_metodo = self._reg(ctk.CTkComboBox(
+            l, values=["Manual", "Fórmula de bolso", "DRI 2023 (EER)"],
+            width=190, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
         ))
-        self.cb_meta_kcal_kg.set("—")
+        self.cb_meta_kcal_metodo.set("Manual")
+        self.cb_meta_kcal_metodo.pack(side="left", padx=(0, 8))
+        self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 100)
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Fórmula de bolso:").pack(side="left", padx=(0, 5))
+        self.cb_meta_kcal_kg = self._reg(ctk.CTkComboBox(
+            l, values=["25", "30", "35"], width=76, state="readonly",
+            command=lambda _v: self._atualizar_meta_energetica()
+        ))
+        self.cb_meta_kcal_kg.set("25")
         self.cb_meta_kcal_kg.pack(side="left", padx=(0, 5))
         ctk.CTkLabel(l, text="kcal/kg/dia").pack(side="left", padx=(0, 8))
-        self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 100)
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="DRI 2023 — PAL:").pack(side="left", padx=(0, 5))
+        self.cb_dri_pal = self._reg(ctk.CTkComboBox(
+            l, values=["Inativo", "Pouco ativo", "Ativo", "Muito ativo"],
+            width=150, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
+        ))
+        self.cb_dri_pal.set("Inativo")
+        self.cb_dri_pal.pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(l, text="atividade física habitual").pack(side="left")
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Condição reprodutiva:").pack(side="left", padx=(0, 5))
+        self.cb_dri_condicao = self._reg(ctk.CTkComboBox(
+            l, values=["Selecione", "Não se aplica", "Gestante", "Lactante"],
+            width=170, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
+        ))
+        self.cb_dri_condicao.set("Selecione")
+        self.cb_dri_condicao.pack(side="left")
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Semanas de gestação:").pack(side="left", padx=(0, 6))
+        self.e_dri_semanas = self._reg(ctk.CTkEntry(l, width=95, placeholder_text="Semanas"))
+        self.e_dri_semanas.pack(side="left", padx=(0, 6))
+        self.e_dri_semanas.bind("<KeyRelease>", lambda _e: self._atualizar_meta_energetica(), add="+")
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="IMC pré-gestacional (2º/3º trimestre):").pack(side="left", padx=(0, 6))
+        self.cb_dri_imc_pre = self._reg(ctk.CTkComboBox(
+            l, values=["—", "Baixo peso", "Eutrofia", "Sobrepeso", "Obesidade"],
+            width=130, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
+        ))
+        self.cb_dri_imc_pre.set("—")
+        self.cb_dri_imc_pre.pack(side="left")
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Meses pós-parto:").pack(side="left", padx=(0, 6))
+        self.e_dri_meses_posparto = self._reg(ctk.CTkEntry(l, width=95, placeholder_text="Meses"))
+        self.e_dri_meses_posparto.pack(side="left")
+        self.e_dri_meses_posparto.bind("<KeyRelease>", lambda _e: self._atualizar_meta_energetica(), add="+")
+
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Padrão de amamentação:").pack(side="left", padx=(0, 6))
+        self.cb_dri_amamentacao = self._reg(ctk.CTkComboBox(
+            l, values=["—", "Exclusiva", "Parcial"], width=115, state="readonly",
+            command=lambda _v: self._atualizar_meta_energetica()
+        ))
+        self.cb_dri_amamentacao.set("—")
+        self.cb_dri_amamentacao.pack(side="left")
+
+        self.lbl_dri_resultado = ctk.CTkLabel(
+            q, text="Selecione o método energético. DRI 2023 exige PAL e condição reprodutiva quando aplicável.",
+            text_color=tema.SUAVE, wraplength=520, justify="left", font=ctk.CTkFont(size=11)
+        )
+        self.lbl_dri_resultado.pack(anchor="w", padx=12, pady=(0, 4))
 
         l = self._linha(q)
         ctk.CTkLabel(l, text="Meta proteica:").pack(side="left", padx=(0, 5))
@@ -2749,6 +2836,14 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(l, text="g/kg/dia").pack(side="left", padx=(0, 8))
         self.e_meta_ptn = self._entrada(l, "Total (g/dia)", 100)
         self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 100)
+        ctk.CTkLabel(
+            q,
+            text=("A DRI 2023 (EER) nesta tela está implementada para adultos a partir de 19 anos e usa idade, sexo, "
+                  "peso corrigido, altura e PAL. Para mulheres, selecione explicitamente gestante, lactante ou não se aplica. "
+                  "Gestação/lactação exigem os campos complementares. Em doença aguda, edema e instabilidade clínica, "
+                  "a estimativa deve ser julgada pelo nutricionista e não substitui a avaliação individual."),
+            text_color=tema.SUAVE, wraplength=520, justify="left"
+        ).pack(anchor="w", padx=12, pady=(0, 5))
 
         self.lbl_meta_hidrica_resultado = ctk.CTkLabel(
             q, text="A meta será calculada automaticamente após informar idade e peso.",
@@ -2949,6 +3044,36 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(q, text="Selecione a resposta indicada pelo paciente. As imagens podem ser ampliadas durante a conversa.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 8))
 
+        # Resumo final pronto para revisão e cópia para o prontuário/SUS.
+        q = self._secao("Evolução nutricional automática — revisar e copiar")
+        self.lbl_evolucao_status = ctk.CTkLabel(
+            q, text="O resumo será atualizado conforme os campos do leito.",
+            text_color=tema.SUAVE, wraplength=520, justify="left",
+            font=ctk.CTkFont(size=11)
+        )
+        self.lbl_evolucao_status.pack(anchor="w", padx=12, pady=(2, 4))
+        self.txt_evolucao_auto = self._reg(ctk.CTkTextbox(
+            q, height=190, wrap="word", font=ctk.CTkFont(size=11),
+            fg_color=tema.BRANCO, text_color=tema.TEXTO,
+            border_width=1, border_color=tema.BORDA
+        ))
+        self.txt_evolucao_auto.pack(fill="x", expand=False, padx=10, pady=(2, 5))
+        acoes_evolucao = self._linha(q)
+        self._reg(_btn(
+            acoes_evolucao, "Atualizar resumo", self._atualizar_evolucao_automatica,
+            145, CINZA_BTN, CINZA_HOVER, 28
+        )).pack(side="left", padx=(0, 6))
+        self._reg(_btn(
+            acoes_evolucao, "Copiar evolução", self._copiar_evolucao_automatica,
+            145, VERDE_ESC, tema.VERDE_HOVER, 28
+        )).pack(side="left")
+        ctk.CTkLabel(
+            q, text="O texto é uma síntese dos dados registrados, não uma assinatura ou validação clínica. "
+                   "Revise antes de inserir no sistema utilizado pelo hospital.",
+            text_color=tema.SUAVE, wraplength=520, justify="left",
+            font=ctk.CTkFont(size=10)
+        ).pack(anchor="w", padx=12, pady=(0, 6))
+
         rodape_etapas = ctk.CTkFrame(self, fg_color="transparent")
         rodape_etapas.pack(fill="x", side="bottom", padx=10, pady=(2, 6))
         legenda = ctk.CTkFrame(rodape_etapas, fg_color=tema.FUNDO, corner_radius=7)
@@ -2999,6 +3124,13 @@ class FormRegistro(_Janela):
         _set_entry(self.e_meses, r.get("idade_meses"))
         if r.get("sexo"):
             self.seg_sexo.set({"H": "Homem", "M": "Mulher"}[r["sexo"]])
+            self._sexo_mudou(self.seg_sexo.get())
+        else:
+            self.cb_dri_condicao.configure(state="readonly")
+        if r.get("sexo") == "H":
+            self.cb_dri_condicao.set("Não se aplica")
+        else:
+            self.cb_dri_condicao.set("Selecione")
         if r.get("cor"):
             self.seg_cor.set({"B": "Branco", "N": "Negro"}[r["cor"]])
         for chave, campo in (("aj_cm", self.e_aj), ("pp_cm", self.e_pp), ("pb_cm", self.e_pb),
@@ -3017,6 +3149,36 @@ class FormRegistro(_Janela):
             self.seg_via.set(r["via"])
         self.e_tipo_dieta.set(r.get("tipo_dieta") or "")
         _set_entry(self.e_meta_kcal, _fmt(r.get("meta_kcal")).replace(",0", "") if r.get("meta_kcal") is not None else "")
+        metodo_salvo = {
+            "manual": "Manual", "bolso": "Fórmula de bolso", "dri2023": "DRI 2023 (EER)"
+        }.get(r.get("meta_kcal_metodo") or "", "Manual")
+        self.cb_meta_kcal_metodo.set(metodo_salvo)
+        pal_salvo = {
+            "inativo": "Inativo", "pouco_ativo": "Pouco ativo",
+            "ativo": "Ativo", "muito_ativo": "Muito ativo",
+        }.get(r.get("dri_pal") or "")
+        if pal_salvo:
+            self.cb_dri_pal.set(pal_salvo)
+        cond_salva = {
+            "nao_se_aplica": "Não se aplica", "gestante": "Gestante", "lactante": "Lactante",
+        }.get(r.get("dri_condicao_reprodutiva") or "")
+        if cond_salva:
+            self.cb_dri_condicao.set(cond_salva)
+        if r.get("dri_semanas_gestacao") is not None:
+            _set_entry(self.e_dri_semanas, r.get("dri_semanas_gestacao"))
+        imc_pre_salvo = {
+            "baixo_peso": "Baixo peso", "eutrofia": "Eutrofia",
+            "sobrepeso": "Sobrepeso", "obesidade": "Obesidade",
+        }.get(r.get("dri_imc_pre_gestacional") or "")
+        if imc_pre_salvo:
+            self.cb_dri_imc_pre.set(imc_pre_salvo)
+        if r.get("dri_meses_posparto") is not None:
+            _set_entry(self.e_dri_meses_posparto, r.get("dri_meses_posparto"))
+        amamentacao_salva = {"exclusiva": "Exclusiva", "parcial": "Parcial"}.get(
+            r.get("dri_tipo_amamentacao") or ""
+        )
+        if amamentacao_salva:
+            self.cb_dri_amamentacao.set(amamentacao_salva)
         _set_entry(self.e_meta_ptn, _fmt(r.get("meta_proteina_g")).replace(",0", "") if r.get("meta_proteina_g") is not None else "")
         _set_entry(self.e_meta_fibras, _fmt(r.get("meta_fibras_g")).replace(",0", "") if r.get("meta_fibras_g") is not None else "")
         self._via_mudou(r.get("via") or "Oral", preservar=True)
@@ -3069,7 +3231,11 @@ class FormRegistro(_Janela):
         fator_ptn_salvo = fatores_salvos.get("proteina_g_kg")
         if fator_kcal_salvo not in (None, "", "—"):
             self.cb_meta_kcal_kg.set(str(fator_kcal_salvo))
-        else:
+            if not r.get("meta_kcal_metodo"):
+                self.cb_meta_kcal_metodo.set("Fórmula de bolso")
+        elif not r.get("meta_kcal_metodo"):
+            # Compatibilidade com registros antigos sem o campo do método:
+            # só classifica como fórmula de bolso quando a proporção é inequívoca.
             peso_original = nc.parse_num(self.e_peso.get())
             if peso_original is None:
                 peso_original = nc.parse_num((salvo_av.get("resultado") or {}).get("peso"))
@@ -3079,6 +3245,7 @@ class FormRegistro(_Janela):
                 opcao = min((25, 30, 35), key=lambda x: abs(x - fator))
                 if abs(opcao - fator) <= 0.6:
                     self.cb_meta_kcal_kg.set(str(opcao))
+                    self.cb_meta_kcal_metodo.set("Fórmula de bolso")
 
         if fator_ptn_salvo not in (None, "", "—"):
             fator_num = nc.parse_num(fator_ptn_salvo)
@@ -3095,6 +3262,7 @@ class FormRegistro(_Janela):
                 opcao = min(fatores_ptn, key=lambda x: abs(x - fator))
                 if abs(opcao - fator) <= 0.08:
                     self.cb_meta_ptn_kg.set(nc.fmt_num(opcao, 1))
+        self._atualizar_meta_energetica()
 
     def _abrir_administracao_enteral(self):
         if not self._id_paciente:
@@ -3259,6 +3427,13 @@ class FormRegistro(_Janela):
             _set_entry(self.e_fi_freq, "1")
 
     def _coletar(self):
+        if self.cb_meta_kcal_metodo.get() != "Manual":
+            total_energetico = self._atualizar_meta_energetica()
+            if total_energetico is None or nc.parse_num(self.e_meta_kcal.get()) is None:
+                raise ValueError(
+                    self.lbl_dri_resultado.cget("text")
+                    or "Não foi possível calcular a meta energética pelo método selecionado."
+                )
         g = lambda e: e.get().strip()
         n = lambda e: nc.parse_num(g(e))
         idade, meses = n(self.e_idade), n(self.e_meses)
@@ -3317,8 +3492,27 @@ class FormRegistro(_Janela):
             "peso_medido_em": peso_medido_em,
             "data_reavaliacao": reav, "via": self.seg_via.get() or None,
             "tipo_dieta": self.e_tipo_dieta.get().strip() or None,
-            "meta_kcal": n(self.e_meta_kcal), "meta_proteina_g": n(self.e_meta_ptn),
-            "meta_fibras_g": n(self.e_meta_fibras), "meta_hidrica_ml": getattr(self, "_meta_hidrica_ml", None),
+            "meta_kcal": n(self.e_meta_kcal),
+            "meta_kcal_metodo": self._meta_kcal_metodo_codigo,
+            "dri_pal": {
+                "Inativo": "inativo", "Pouco ativo": "pouco_ativo",
+                "Ativo": "ativo", "Muito ativo": "muito_ativo",
+            }.get(self.cb_dri_pal.get()),
+            "dri_condicao_reprodutiva": {
+                "Não se aplica": "nao_se_aplica", "Gestante": "gestante", "Lactante": "lactante",
+            }.get(self.cb_dri_condicao.get()),
+            "dri_semanas_gestacao": n(self.e_dri_semanas),
+            "dri_imc_pre_gestacional": {
+                "Baixo peso": "baixo_peso", "Eutrofia": "eutrofia",
+                "Sobrepeso": "sobrepeso", "Obesidade": "obesidade",
+            }.get(self.cb_dri_imc_pre.get()),
+            "dri_meses_posparto": int(n(self.e_dri_meses_posparto)) if n(self.e_dri_meses_posparto) is not None else None,
+            "dri_tipo_amamentacao": {
+                "Exclusiva": "exclusiva", "Parcial": "parcial",
+            }.get(self.cb_dri_amamentacao.get()),
+            "meta_proteina_g": n(self.e_meta_ptn),
+            "meta_fibras_g": n(self.e_meta_fibras),
+            "meta_hidrica_ml": getattr(self, "_meta_hidrica_ml", None),
             **{campo: var.get() for campo, var in self.var_carac.items()},
             "condicoes": ",".join(c for c, var in self.var_cond.items() if var.get()) or None,
             "consistencia": self.seg_cons.get() or None,
@@ -3456,12 +3650,173 @@ class FormRegistro(_Janela):
             area_esquerda, self.ui.tabela_oms, sexo, meses_decimais,
             peso_calculo, nc.parse_num(self.e_altura.get()), imc)
 
+    def _atualizar_campos_dri_reprodutivos(self):
+        """Mostra campos complementares apenas para a fase reprodutiva escolhida."""
+        if not hasattr(self, "cb_dri_condicao"):
+            return
+        sexo = self.seg_sexo.get() if hasattr(self, "seg_sexo") else ""
+        condicao = self.cb_dri_condicao.get()
+        if sexo == "Homem":
+            self.cb_dri_condicao.set("Não se aplica")
+            self.cb_dri_condicao.configure(state="disabled")
+            gestacao, lactacao = "disabled", "disabled"
+        elif sexo == "Mulher":
+            self.cb_dri_condicao.configure(state="readonly")
+            gestacao = "normal" if condicao == "Gestante" else "disabled"
+            lactacao = "normal" if condicao == "Lactante" else "disabled"
+        else:
+            self.cb_dri_condicao.configure(state="disabled")
+            gestacao = lactacao = "disabled"
+        self.e_dri_semanas.configure(state=gestacao)
+        self.cb_dri_imc_pre.configure(state="readonly" if gestacao == "normal" else "disabled")
+        self.e_dri_meses_posparto.configure(state=lactacao)
+        self.cb_dri_amamentacao.configure(state="readonly" if lactacao == "normal" else "disabled")
+
+    def _sexo_mudou(self, valor):
+        """Recalcula a elegibilidade reprodutiva ao trocar o sexo cadastrado."""
+        if valor == "Mulher" and self.cb_dri_condicao.get() == "Não se aplica":
+            self.cb_dri_condicao.set("Selecione")
+        self._atualizar_campos_dri_reprodutivos()
+        self._atualizar_meta_energetica()
+
+    @staticmethod
+    def _metodo_energetico_codigo(rotulo):
+        return {
+            "Manual": "manual",
+            "Fórmula de bolso": "bolso",
+            "DRI 2023 (EER)": "dri2023",
+        }.get(str(rotulo or ""), "manual")
+
     def _atualizar_meta_energetica(self):
-        fator_txt = self.cb_meta_kcal_kg.get() if hasattr(self, "cb_meta_kcal_kg") else "—"
+        """Atualiza meta selecionada com o peso corrigido e os dados exigidos pela equação."""
+        if not hasattr(self, "e_meta_kcal"):
+            return None
+        atualizar_campos = getattr(self, "_atualizar_campos_dri_reprodutivos", None)
+        if callable(atualizar_campos):
+            atualizar_campos()
+        if hasattr(self, "cb_meta_kcal_metodo"):
+            metodo = self.cb_meta_kcal_metodo.get()
+        elif hasattr(self, "cb_meta_kcal_kg"):
+            # Compatibilidade com integrações/testes construídos antes do seletor
+            # de método: a presença do fator kcal/kg representa a fórmula de bolso.
+            metodo = "Fórmula de bolso"
+        else:
+            metodo = "Manual"
+        tradutor = getattr(self, "_metodo_energetico_codigo", None)
+        codigo = (
+            tradutor(metodo) if callable(tradutor) else
+            {"Manual": "manual", "Fórmula de bolso": "bolso", "DRI 2023 (EER)": "dri2023"}.get(metodo, "manual")
+        )
+        self._meta_kcal_metodo_codigo = codigo
+        self._descricao_metodo_energetico = ""
+        rotulo_dri = getattr(self, "lbl_dri_resultado", None)
+        if metodo == "Manual":
+            if rotulo_dri is not None:
+                rotulo_dri.configure(
+                    text="Meta energética manual: o valor digitado pelo nutricionista será preservado.",
+                    text_color=tema.SUAVE,
+                )
+            return nc.parse_num(self.e_meta_kcal.get())
+
         peso = getattr(self, "_peso_ajustado_calculo", None)
-        if fator_txt in ("25", "30", "35") and peso is not None and peso > 0:
-            _set_entry(self.e_meta_kcal, str(round(peso * float(fator_txt))))
-        # Sem uma faixa selecionada, preserva a meta manual/salva.
+        if peso is None or peso <= 0:
+            _set_entry(self.e_meta_kcal, "")
+            mensagem = "Informe peso e antropometria válida; o cálculo usa o peso corrigido por edema, ascite e amputação."
+            self.lbl_dri_resultado.configure(text=mensagem, text_color=tema.LARANJA_TEXTO)
+            return None
+
+        if metodo == "Fórmula de bolso":
+            fator = nc.parse_num(self.cb_meta_kcal_kg.get())
+            if fator is None:
+                _set_entry(self.e_meta_kcal, "")
+                if rotulo_dri is not None:
+                    rotulo_dri.configure(
+                        text="Selecione 25, 30 ou 35 kcal/kg/dia.", text_color=tema.LARANJA_TEXTO
+                    )
+                return None
+            total = amb.calcular_formula_bolso(peso, fator)
+            _set_entry(self.e_meta_kcal, str(round(total)))
+            self._descricao_metodo_energetico = (
+                f"Fórmula de bolso: {fator:g} kcal/kg/dia × {peso:.1f} kg de peso considerado."
+            )
+            if rotulo_dri is not None:
+                rotulo_dri.configure(
+                    text=f"Meta pela fórmula de bolso: {total:.0f} kcal/dia ({fator:g} kcal/kg/dia; "
+                         f"peso considerado {peso:.1f} kg).",
+                    text_color=tema.TEXTO,
+                )
+            return total
+
+        try:
+            idade_meses, _, _, erro_idade = self._idade_para_oms()
+            if idade_meses is None:
+                raise amb.ErroAmbulatorial(erro_idade or "Informe a idade.")
+            idade = int(idade_meses // 12)
+            altura_cm = nc.parse_num(self.e_altura.get())
+            if altura_cm is None or altura_cm <= 0:
+                raise amb.ErroAmbulatorial("Informe uma altura válida.")
+            sexo = {"Homem": "H", "Mulher": "M"}.get(self.seg_sexo.get())
+            if sexo is None:
+                raise amb.ErroAmbulatorial("Informe o sexo do paciente.")
+            pal = {
+                "Inativo": "inativo", "Pouco ativo": "pouco_ativo",
+                "Ativo": "ativo", "Muito ativo": "muito_ativo",
+            }.get(self.cb_dri_pal.get())
+            condicao = {
+                "Não se aplica": "nao_se_aplica",
+                "Gestante": "gestante", "Lactante": "lactante",
+            }.get(self.cb_dri_condicao.get())
+            if sexo == "M":
+                condicao = "nao_se_aplica"
+            elif condicao is None:
+                raise amb.ErroAmbulatorial(
+                    "Para mulheres, selecione a condição reprodutiva: gestante, lactante ou não se aplica."
+                )
+            semanas = nc.parse_num(self.e_dri_semanas.get())
+            imc_pre = {
+                "Baixo peso": "baixo_peso", "Eutrofia": "eutrofia",
+                "Sobrepeso": "sobrepeso", "Obesidade": "obesidade",
+            }.get(self.cb_dri_imc_pre.get())
+            meses_posparto = nc.parse_num(self.e_dri_meses_posparto.get())
+            amamentacao = {
+                "Exclusiva": "exclusiva", "Parcial": "parcial",
+            }.get(self.cb_dri_amamentacao.get())
+            total = amb.calcular_dri_2023_ciclo_vida(
+                idade, sexo, peso, altura_cm, pal,
+                condicao_reprodutiva=condicao,
+                semanas_gestacao=semanas,
+                imc_pre_gestacional=imc_pre,
+                meses_posparto=meses_posparto,
+                tipo_amamentacao=amamentacao,
+            )
+            _set_entry(self.e_meta_kcal, str(round(total)))
+            componentes = [f"DRI 2023 (EER): {total:.0f} kcal/dia", f"PAL {self.cb_dri_pal.get()}"]
+            if condicao == "gestante":
+                componentes.append(f"gestação: {semanas:g} semanas")
+                if semanas >= 14:
+                    componentes.append("IMC pré-gestacional: " + self.cb_dri_imc_pre.get())
+            elif condicao == "lactante":
+                componentes.append(f"lactação: {meses_posparto:g} mês(es) pós-parto")
+                componentes.append("amamentação " + self.cb_dri_amamentacao.get().lower())
+            else:
+                componentes.append("condição reprodutiva: não se aplica")
+            self._descricao_metodo_energetico = "; ".join(componentes) + "."
+            if rotulo_dri is not None:
+                rotulo_dri.configure(
+                    text=self._descricao_metodo_energetico,
+                    text_color=tema.TEXTO,
+                )
+            return total
+        except (ValueError, TypeError) as exc:
+            _set_entry(self.e_meta_kcal, "")
+            self._descricao_metodo_energetico = ""
+            if rotulo_dri is not None:
+                rotulo_dri.configure(
+                    text=f"DRI 2023 pendente: {exc}",
+                    text_color=tema.LARANJA_TEXTO,
+                )
+            return None
+
 
     def _atualizar_meta_proteica(self):
         fator_txt = self.cb_meta_ptn_kg.get() if hasattr(self, "cb_meta_ptn_kg") else "—"
@@ -3508,6 +3863,7 @@ class FormRegistro(_Janela):
                 txt = nc.texto_classificacao(cl)
                 self.lbl_class.configure(text=f"({txt})" if txt else "")
         self._recalcular_nrs()
+        self._atualizar_evolucao_automatica()
 
     def _recalcular_nrs(self):
         self._preencher_nrs_automaticamente()
@@ -3623,8 +3979,14 @@ class FormRegistro(_Janela):
             classe = resultado.get("classe") or ""
             rotulo = classe if classe else "Dados insuficientes para classificar"
             self._peso_ajustado_calculo = resultado.get("ajustado")
+            seletor_metodo = getattr(self, "cb_meta_kcal_metodo", None)
+            metodo_atual = (
+                seletor_metodo.get() if seletor_metodo is not None
+                else getattr(self, "_meta_kcal_metodo_codigo", "manual")
+            )
             fatores_metas = {
-                "kcal": self.cb_meta_kcal_kg.get(),
+                "kcal": self.cb_meta_kcal_kg.get() if metodo_atual == "Fórmula de bolso" else "—",
+                "kcal_metodo": getattr(self, "_meta_kcal_metodo_codigo", "manual"),
                 "proteina_g_kg": self.cb_meta_ptn_kg.get(),
             }
             self._resultado_avaliacao = {
@@ -4025,6 +4387,69 @@ class FormRegistro(_Janela):
             self._salvar_automaticamente()
         self.destroy()
 
+    def _atualizar_evolucao_automatica(self):
+        """Atualiza a síntese final a partir dos dados do formulário, sem inventar achados."""
+        if not hasattr(self, "txt_evolucao_auto"):
+            return ""
+        try:
+            reg = self._coletar()
+            condicoes = [
+                nome for codigo, nome in mdb.CONDICOES
+                if self.var_cond.get(codigo) is not None and self.var_cond[codigo].get()
+            ]
+            classificacao = str(self.lbl_class.cget("text") or "").strip().strip("()")
+            texto = evolucao.gerar_evolucao_mapa(
+                reg,
+                data_iso=self.data_iso,
+                leito_codigo=self.leito.get("codigo"),
+                peso_corrigido=getattr(self, "_peso_ajustado_calculo", None),
+                imc_class=classificacao,
+                metodo_energetico=self.cb_meta_kcal_metodo.get(),
+                descricao_metodo=getattr(self, "_descricao_metodo_energetico", ""),
+                condicoes_nomes=condicoes,
+            ).replace("**", "")
+            status = "Resumo atualizado com os campos atuais. Revise antes de copiar."
+            cor = tema.SUAVE
+        except (ValueError, TypeError, KeyError, sqlite3.Error) as exc:
+            texto = (
+                "EVOLUÇÃO PENDENTE\n\n"
+                f"{exc}\n\n"
+                "Preencha ou corrija os campos indicados e atualize o resumo."
+            )
+            status = "O resumo ainda não pode ser gerado."
+            cor = tema.LARANJA_TEXTO
+        except Exception as exc:
+            texto = f"EVOLUÇÃO PENDENTE\n\nNão foi possível montar o resumo: {exc}"
+            status = "O resumo ainda não pode ser gerado."
+            cor = tema.LARANJA_TEXTO
+        try:
+            self.txt_evolucao_auto.configure(state="normal")
+            self.txt_evolucao_auto.delete("1.0", "end")
+            self.txt_evolucao_auto.insert("1.0", texto)
+            self.txt_evolucao_auto.configure(state="disabled")
+            self.lbl_evolucao_status.configure(text=status, text_color=cor)
+        except tk.TclError:
+            return texto
+        return texto
+
+    def _copiar_evolucao_automatica(self):
+        texto = self._atualizar_evolucao_automatica()
+        if not texto or texto.startswith("EVOLUÇÃO PENDENTE"):
+            messagebox.showwarning(
+                "Evolução nutricional", "Corrija os dados pendentes antes de copiar o resumo.", parent=self
+            )
+            return
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(texto)
+            self.update_idletasks()
+            self.lbl_evolucao_status.configure(
+                text="Evolução copiada. Revise o conteúdo antes de inserir no prontuário.",
+                text_color=VERDE_ESC,
+            )
+        except tk.TclError as exc:
+            messagebox.showerror("Evolução nutricional", f"Não foi possível copiar o texto: {exc}", parent=self)
+
     def _abrir_evolucao(self):
         if self.somente_leitura:
             return
@@ -4086,6 +4511,8 @@ class FormRegistro(_Janela):
         self._nome_original = self.reg.get("nome_paciente") or nome
         if not manter_aberto:
             self.destroy()
+        else:
+            self._atualizar_evolucao_automatica()
         return True
 
     def _dar_alta(self):

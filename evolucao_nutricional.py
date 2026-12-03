@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from math import ceil, isfinite
+import json
 
 
 TNO_PERCENTUAIS = {"Ruim": 25, "Baixa": 50, "Regular": 75, "Boa": 100, "Ótima": 100}
@@ -420,9 +421,17 @@ def gerar_evolucao(dados):
     linhas = [formatar_antropometria(dados["antropometria"])]
     metas = dados.get("metas")
     if metas:
-        linhas.append("**Metas nutricionais:** " +
-            f"Kcal/dia: {formatar_numero_pt(metas['kcal_dia'])} kcal ({formatar_numero_pt(metas['kcal_kg'], 1)} kcal/kg); " +
-            f"PTN/dia: {formatar_numero_pt(metas['proteina_g_dia'], 1)} g ({formatar_numero_pt(metas['proteina_g_kg'], 1)} g/kg).")
+        texto_metas = (
+            f"Kcal/dia: {formatar_numero_pt(metas['kcal_dia'])} kcal "
+            f"({formatar_numero_pt(metas['kcal_kg'], 1)} kcal/kg); "
+            f"PTN/dia: {formatar_numero_pt(metas['proteina_g_dia'], 1)} g "
+            f"({formatar_numero_pt(metas['proteina_g_kg'], 1)} g/kg)."
+        )
+        if metas.get("metodo"):
+            texto_metas += " Método energético: " + str(metas["metodo"]) + "."
+        if metas.get("descricao_metodo"):
+            texto_metas += " " + str(metas["descricao_metodo"])
+        linhas.append("**Metas nutricionais:** " + texto_metas)
 
     renal = dados.get("avaliacao_renal") or {}
     if renal:
@@ -505,7 +514,8 @@ def gerar_evolucao(dados):
                 "ou atravessando a meia-noite; o sistema não distribui esse volume entre dias automaticamente."
             )
 
-    linhas.append(f"**DVA:** {'Sim' if dados.get('dva') else 'Não'}.")
+    if "dva" in dados:
+        linhas.append(f"**DVA:** {'Sim' if dados.get('dva') else 'Não'}.")
     linhas.append(f"**Via de alimentação:** {'Enteral' if enteral else 'Oral' if via == 'oral' else dados.get('via') or 'não informada'}.")
     if enteral:
         tne, selecionados = classificar_tne(dados.get("tne_motivos") or [])
@@ -600,6 +610,180 @@ def gerar_evolucao(dados):
         linhas.append("**Nutricionista responsável:** " + "; ".join(str(x) for x in nomes) + ".")
     return "\n\n".join(linhas)
 
+
+
+def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corrigido=None,
+                        imc_class=None, metodo_energetico=None, descricao_metodo=None,
+                        condicoes_nomes=None):
+    """Monta resumo automático do registro do Mapa para revisão/cópia no prontuário.
+
+    Não infere diagnóstico, DVA, administração real ou conduta clínica que não
+    estejam registrados. O texto gerado deve ser revisado pelo nutricionista.
+    """
+    r = dict(registro or {})
+
+    def carregar_json(chave):
+        valor = r.get(chave)
+        if isinstance(valor, dict):
+            return valor
+        try:
+            return json.loads(valor or "{}") if isinstance(valor, str) else {}
+        except (TypeError, ValueError):
+            return {}
+
+    peso_original = r.get("peso_kg")
+    peso = peso_corrigido if peso_corrigido not in (None, "") else peso_original
+    altura_cm = r.get("altura_cm")
+    antropometria = {
+        "data": datetime.strptime(str(data_iso or r.get("data") or date.today().isoformat())[:10],
+                                  "%Y-%m-%d").strftime("%d/%m/%Y"),
+        "idade_anos": r.get("idade_anos"),
+        "peso_kg": peso,
+        "peso_origem": r.get("peso_origem"),
+        "peso_corrigido": (
+            peso is not None and peso_original is not None
+            and abs(float(peso) - float(peso_original)) > 0.01
+        ),
+        "altura_cm": altura_cm,
+        "altura_origem": r.get("altura_origem"),
+        "aj_cm": r.get("aj_cm"),
+        "pp_cm": r.get("pp_cm"),
+        "pb_cm": r.get("pb_cm"),
+        "imc_class": imc_class or r.get("imc_class") or "",
+    }
+    metas = None
+    linhas_extra = []
+    kcal = r.get("meta_kcal")
+    proteina = r.get("meta_proteina_g")
+    kcal_num = _numero(kcal, "Meta energética", minimo=0.000001) if kcal not in (None, "") else None
+    ptn_num = _numero(proteina, "Meta proteica", minimo=0.000001) if proteina not in (None, "") else None
+    peso_ref = _numero(peso, "Peso considerado nas metas", minimo=0.000001) if peso not in (None, "") else None
+    if peso_ref is not None and kcal_num is not None and ptn_num is not None:
+        metas = {
+            "kcal_dia": kcal_num,
+            "kcal_kg": kcal_num / peso_ref,
+            "proteina_g_dia": ptn_num,
+            "proteina_g_kg": ptn_num / peso_ref,
+            "metodo": metodo_energetico or r.get("meta_kcal_metodo") or "Meta manual",
+            "descricao_metodo": descricao_metodo or "",
+        }
+    else:
+        if kcal_num is not None:
+            linhas_extra.append(
+                f"Meta energética prescrita: {formatar_numero_pt(kcal_num)} kcal/dia"
+                + (f" ({formatar_numero_pt(kcal_num / peso_ref, 1)} kcal/kg)" if peso_ref else "")
+            )
+            if metodo_energetico or r.get("meta_kcal_metodo"):
+                linhas_extra.append("Método energético: " + str(metodo_energetico or r.get("meta_kcal_metodo")))
+            if descricao_metodo:
+                linhas_extra.append(str(descricao_metodo))
+        if ptn_num is not None:
+            linhas_extra.append(
+                f"Meta proteica prescrita: {formatar_numero_pt(ptn_num, 1)} g/dia"
+                + (f" ({formatar_numero_pt(ptn_num / peso_ref, 1)} g/kg)" if peso_ref else "")
+            )
+
+    via = str(r.get("via") or "")
+    data_formatada = antropometria["data"]
+    caracteristicas = [str(x) for x in (condicoes_nomes or []) if x]
+    caracteristicas_mapa = (
+        ("dm", "Diabetes mellitus"), ("has", "Hipertensão arterial"),
+        ("laxativa", "Dieta laxativa"), ("constipante", "Dieta constipante"),
+        ("drc", "Doença renal crônica"),
+    )
+    for campo, rotulo in caracteristicas_mapa:
+        if r.get(campo):
+            caracteristicas.append(rotulo)
+    dieta_oral = {
+        "consistencia": r.get("consistencia"),
+    }
+    escalas = carregar_json("escalas_visita_json")
+    avaliacao = carregar_json("avaliacao_json")
+    dados_av = avaliacao.get("dados") or {}
+    achados = []
+    identificacao = []
+    if r.get("nome_paciente"):
+        identificacao.append("Paciente: " + str(r["nome_paciente"]))
+    if leito_codigo not in (None, ""):
+        identificacao.append("Leito: " + str(leito_codigo))
+    identificacao.append("Data: " + data_formatada)
+    if r.get("tipo_dieta"):
+        achados.append("Tipo de dieta: " + str(r["tipo_dieta"]))
+    if caracteristicas:
+        achados.append("Características/restrições: " + ", ".join(dict.fromkeys(caracteristicas)))
+    if r.get("condicoes") and not condicoes_nomes:
+        achados.append("Outras condições: " + str(r["condicoes"]))
+    if dados_av.get("edema"):
+        achados.append("Edema: " + str(dados_av["edema"]))
+    if dados_av.get("ascite"):
+        achados.append("Ascite: " + str(dados_av["ascite"]))
+    amputacoes = dados_av.get("amputacoes") or {}
+    amputacoes_ativas = [f"{k}: {v}" for k, v in amputacoes.items() if str(v) not in ("0", "", "None")]
+    if amputacoes_ativas:
+        achados.append("Amputação (quantidade por nível): " + "; ".join(amputacoes_ativas))
+    if r.get("fi_estado") == "P":
+        achados.append(
+            "Função intestinal: presente"
+            + (f", {formatar_numero_pt(r.get('fi_freq'))}x/dia" if r.get("fi_freq") not in (None, "") else "")
+        )
+    elif r.get("fi_estado") == "A":
+        achados.append(
+            "Função intestinal: ausente"
+            + (f" há {r.get('fi_dias_ausente')} dia(s)" if r.get("fi_dias_ausente") not in (None, "") else "")
+        )
+    if r.get("obs_sim"):
+        achados.append("Aceita: " + str(r["obs_sim"]).strip())
+    if r.get("obs_nao"):
+        achados.append("Não aceita: " + str(r["obs_nao"]).strip())
+    if escalas.get("aceitacao"):
+        achados.append("Aceitação alimentar observada: " + str(escalas["aceitacao"]))
+    if escalas.get("bristol"):
+        achados.append("Escala de Bristol: " + str(escalas["bristol"]))
+    if escalas.get("urina"):
+        achados.append("Coloração da urina: " + str(escalas["urina"]))
+
+    suplementos = []
+    for item in r.get("suplementos") or []:
+        refeicoes = item.get("refeicoes") or []
+        preparacoes = item.get("preparacoes") or []
+        etapas = len(preparacoes) or len(refeicoes) or 1
+        qtd_dia = item.get("qtd_dia")
+        qtd_etapa = (float(qtd_dia) / etapas) if qtd_dia not in (None, "") else None
+        if qtd_etapa is None:
+            continue
+        suplementos.append({
+            "nome": item.get("nome") or "Suplemento não identificado",
+            "quantidade": qtd_etapa,
+            "etapas": etapas,
+            "unidade": item.get("unidade") or "unidade",
+        })
+
+    nrs = carregar_json("nrs2002_json")
+    if nrs.get("rotulo") or r.get("nrs2002_classificacao"):
+        linhas_extra.append("Triagem NRS-2002: " + str(nrs.get("rotulo") or r.get("nrs2002_classificacao")))
+    if avaliacao.get("classe"):
+        linhas_extra.append("Avaliação antropométrica: " + str(avaliacao["classe"]))
+    if r.get("data_reavaliacao"):
+        linhas_extra.append("Próxima reavaliação: " + str(r["data_reavaliacao"]))
+    if r.get("meta_fibras_g") not in (None, ""):
+        linhas_extra.append("Meta de fibras: " + formatar_numero_pt(r["meta_fibras_g"], 1) + " g/dia")
+
+    texto = "\n".join(identificacao) + "\n\n" + gerar_evolucao({
+        "antropometria": antropometria,
+        "metas": metas,
+        "via": via,
+        "dieta_oral": dieta_oral,
+        "suplementacao": suplementos,
+        "observacoes": " ".join(achados) if achados else None,
+        "conduta": None,
+    })
+    if linhas_extra:
+        texto += "\n\n" + "\n".join(linhas_extra)
+    texto += (
+        "\n\nResumo gerado automaticamente a partir dos campos preenchidos no Mapa Nutricional. "
+        "Revisar e confirmar os achados, metas e conduta antes de copiar para o prontuário/SUS."
+    )
+    return texto.replace("**", "")
 
 def _data_iso(valor):
     for formato in ("%Y-%m-%d", "%d/%m/%Y"):

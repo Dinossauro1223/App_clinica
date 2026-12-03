@@ -49,6 +49,17 @@ class TestFluxoGuiadoCozinhaUI(unittest.TestCase):
         self.assertIn("fc <= 0", validar)
         self.assertIn("ga.salvar_ficha", ast.get_source_segment(FONTE, metodos_ficha["salvar"]))
 
+    def test_ficha_tecnica_permite_classificacao_pendente_sem_linha_vazia(self):
+        metodos_ficha = metodos(classe("FichaDialog"))
+        validar = ast.get_source_segment(FONTE, metodos_ficha["_validar_etapa"])
+        salvar = ast.get_source_segment(FONTE, metodos_ficha["salvar"])
+        self.assertIn('"Revisar"', validar)
+        self.assertIn('"revisar" if publico_ui.startswith("Revisar") else None', salvar)
+        self.assertIn("_linha_ingrediente_vazia", metodos_ficha)
+        self.assertIn("if self._linha_ingrediente_vazia(linha):", salvar)
+        self.assertIn('if not linhas_validas and not self.publico.get().startswith("Revisar"):', validar)
+        self.assertIn('if not ingredientes and publico != "revisar":', salvar)
+
     def test_cardapio_diario_tem_tres_etapas_e_legenda(self):
         metodos_menu = metodos(classe("PreparacoesDiaDialog"))
         for nome in ("_mostrar_etapa", "_avancar_etapa", "_voltar_etapa", "_atualizar_revisao"):

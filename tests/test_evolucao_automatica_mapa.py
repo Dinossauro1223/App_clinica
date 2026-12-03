@@ -1,0 +1,110 @@
+"""Valida o texto automático do mapa e o acesso à cópia no formulário de leito."""
+import json
+import unittest
+
+import evolucao_nutricional as ev
+
+
+class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
+    def _registro(self):
+        return {
+            "data": "2026-12-02",
+            "nome_paciente": "DEMONSTRAÇÃO — Paciente Exemplo",
+            "idade_anos": 72,
+            "altura_cm": 165,
+            "altura_origem": "R",
+            "peso_kg": 70,
+            "peso_origem": "R",
+            "meta_kcal": 1800,
+            "meta_kcal_metodo": "dri2023",
+            "dm": 1,
+            "has": 1,
+            "meta_proteina_g": 80,
+            "via": "Oral",
+            "tipo_dieta": "Geral",
+            "consistencia": "Livre",
+            "obs_sim": "Aceita almoço parcialmente.",
+            "obs_nao": "Recusou o jantar.",
+            "fi_estado": "P",
+            "fi_freq": 3,
+            "escalas_visita_json": json.dumps({
+                "aceitacao": "75%", "bristol": "4", "urina": "1"
+            }),
+            "avaliacao_json": json.dumps({
+                "classe": "Eutrofia",
+                "dados": {
+                    "edema": "Ausente",
+                    "ascite": "Ausente",
+                    "amputacoes": {"perna": 1}
+                }
+            }),
+            "nrs2002_json": json.dumps({"rotulo": "Risco nutricional"}),
+            "nrs2002_classificacao": "Risco nutricional",
+            "data_reavaliacao": "2026-12-09",
+            "suplementos": [{
+                "nome": "Módulo proteico demonstrativo",
+                "qtd_dia": 60,
+                "unidade": "g",
+                "refeicoes": ["Desjejum", "Ceia"],
+                "preparacoes": [],
+            }],
+        }
+
+    def test_resumo_traz_antropometria_corrigida_metodo_e_achados_registrados(self):
+        texto = ev.gerar_evolucao_mapa(
+            self._registro(),
+            data_iso="2026-12-02",
+            leito_codigo="EX-01",
+            peso_corrigido=62,
+            imc_class="Eutrofia",
+            metodo_energetico="DRI 2023 (EER)",
+            descricao_metodo="PAL Inativo; condição reprodutiva não se aplica.",
+            condicoes_nomes=["Diabetes mellitus", "HAS"],
+        )
+        self.assertIn("Paciente: DEMONSTRAÇÃO — Paciente Exemplo", texto)
+        self.assertIn("Leito: EX-01", texto)
+        self.assertIn("Data: 02/12/2026", texto)
+        self.assertIn("Diabetes mellitus", texto)
+        self.assertIn("Hipertensão arterial", texto)
+        self.assertIn("Antropometria 02/12/2026", texto)
+        self.assertIn("PESO: 62 kg (A; corrigido)", texto)
+        self.assertIn("ALT: 1,65 m (A)", texto)
+        self.assertIn("Metas nutricionais", texto)
+        self.assertIn("DRI 2023 (EER)", texto)
+        self.assertIn("PAL Inativo", texto)
+        self.assertIn("Função intestinal: presente, 3x/dia", texto)
+        self.assertIn("Aceitação alimentar observada: 75%", texto)
+        self.assertIn("Escala de Bristol: 4", texto)
+        self.assertIn("Coloração da urina: 1", texto)
+        self.assertIn("Triagem NRS-2002: Risco nutricional", texto)
+        self.assertIn("Suplementação", texto)
+        self.assertIn("30 g/etapa × 2 etapas", texto)
+        self.assertIn("Revisar e confirmar", texto)
+        self.assertNotIn("**", texto)
+        self.assertNotIn("DVA:", texto)
+
+    def test_meta_parcial_nao_inventa_meta_proteica_igual_a_zero(self):
+        registro = self._registro()
+        registro["meta_proteina_g"] = None
+        texto = ev.gerar_evolucao_mapa(
+            registro, peso_corrigido=62, imc_class="Eutrofia",
+            metodo_energetico="DRI 2023 (EER)",
+        )
+        self.assertIn("Meta energética prescrita: 1.800 kcal/dia", texto)
+        self.assertNotIn("PTN/dia: 0", texto)
+        self.assertNotIn("Meta proteica prescrita", texto)
+
+
+class TestContratoUIEvolucaoMapa(unittest.TestCase):
+    def test_formulario_tem_secao_final_e_botao_de_copia(self):
+        from pathlib import Path
+        fonte = (Path(__file__).resolve().parents[1] / "mapa_ui.py").read_text(encoding="utf-8")
+        self.assertIn("Evolução nutricional automática — revisar e copiar", fonte)
+        self.assertIn("def _atualizar_evolucao_automatica(self):", fonte)
+        self.assertIn("def _copiar_evolucao_automatica(self):", fonte)
+        self.assertIn("self.clipboard_append(texto)", fonte)
+        self.assertIn("evolucao.gerar_evolucao_mapa(", fonte)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

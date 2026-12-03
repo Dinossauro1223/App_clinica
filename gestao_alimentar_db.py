@@ -543,11 +543,12 @@ def salvar_ficha(db_path, nome, categoria, porcoes, ingredientes, descricao="", 
         raise ValueError("Informe o nome da preparação.")
     if porcoes is None or porcoes <= 0:
         raise ValueError("O número de porções precisa ser maior que zero.")
-    if not ingredientes:
+    publico = str(publico or "revisar").strip().lower()
+    if publico not in {"paciente_sem_sal", "funcionario_normal", "revisar"}:
+        raise ValueError("Classificação da ficha inválida.")
+    if not ingredientes and publico != "revisar":
         raise ValueError("Adicione pelo menos um ingrediente à ficha.")
-    publico = str(publico or "paciente_sem_sal").strip().lower()
-    if publico not in {"paciente_sem_sal", "funcionario_normal"}:
-        raise ValueError("Classificação da ficha inválida. Use paciente_sem_sal ou funcionario_normal.")
+    ingredientes = ingredientes or []
     preparados = []
     for ordem, item in enumerate(ingredientes, 1):
         nome_item = str(item.get("nome") or "").strip()
@@ -800,6 +801,11 @@ def calcular_adequacao_oral(db_path, fichas_consumidas, meta_kcal, meta_proteina
         if quantidade == 0:
             continue
         calculo = calcular_ficha(db_path, item.get("id_ficha"))
+        if calculo["ficha"].get("publico") != "paciente_sem_sal":
+            raise ValueError(
+                f"A ficha '{calculo['ficha']['nome']}' não está classificada como paciente (sem sal); "
+                "revise o público e os ingredientes antes de calcular a adequação oral."
+            )
         nutr = calculo["nutrientes_per_capita"]
         ausentes = dict(calculo["nutrientes_faltantes"])
         vinculos_incompativeis = sum(1 for linha in calculo["linhas"]
@@ -940,6 +946,382 @@ def criar_fichas_modelo_almoco(db_path):
             existentes.add(nome_ficha.casefold())
     return {"criados": len(criadas), "fichas": criadas,
             "ignoradas_existentes": ignoradas, "pendencias_vinculo": sorted(pendencias)}
+
+
+
+CODIGOS_FICHAS_MODELO_DIETA_ORAL_TBCA = (
+    # Seis preparações identificadas na aba "Construção da ficha" do Excel enviado.
+    "C0007B", "C0020B", "C0015B", "C0020L", "C0021L", "C0002D",
+    "C0018A", "C0030D", "C0001T", "C0165B", "C0018B", "C0010B",
+    "C0145H", "C0775B", "C0116A", "C0098F", "C0100B", "C0035B",
+    "C0779B", "C0075B", "C0059G", "C0054G", "C0087B", "C0011D",
+    "C0053D", "C0062K", "C0044G", "C0038C", "C0007K",
+    # Registros compostos da própria TBCA usados apenas nos modelos de outras refeições.
+    "C0055L", "C0006C", "C0110G",
+)
+
+
+def criar_fichas_modelo_dieta_oral_tbca(db_path):
+    """Cria fichas rastreáveis à planilha TBCA 2024 e a itens homônimos do Almoxarifado.
+
+    As quantidades são usadas somente quando a coluna "Manual / per capita" da
+    planilha contém um número. Preparações sem quantidade ou com ingredientes
+    ausentes são cadastradas como "revisar" e nunca entram no cálculo automático
+    do aporte oral. Modelos extras usam registros preparados da TBCA e porções
+    explicitamente hipotéticas, para testar as seis refeições no software.
+    """
+    receitas = [
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Salada crua de acelga, cenoura e beterraba",
+            "categoria": "Salada",
+            "publico": "revisar",
+            "porcoes": 140,
+            "itens": [],
+            "pendencias": (
+                "A coluna de quantidade per capita não tem valores numéricos para acelga, cenoura, "
+                "beterraba, sal e azeite/vinagre. Não preencher por estimativa automática. "
+                "A ficha ficará fora do cálculo até que o nutricionista informe as quantidades."
+            ),
+            "preparo": (
+                "Higienizar e sanitizar folhosos e raízes; descascar e ralar cenoura e beterraba; "
+                "cortar acelga em tiras finas; preparar o molho e montar pouco antes da distribuição. "
+                "Etapas resumidas da planilha enviada; confirmar tempos, sanitizante e temperatura segundo o POP vigente."
+            ),
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Arroz branco com cenoura e feijão carioca com charque",
+            "categoria": "Acompanhamento",
+            "publico": "revisar",
+            "porcoes": 140,
+            "itens": [
+                ("C0018A", 50.0, 1.00, 0.6, None),
+                ("C0020B", 17.8571428571, 1.18, 0.6, None),
+                ("C0001T", 50.0, 1.09, 0.6, None),
+                ("C0165B", 14.2857142857, 1.35, 0.6, None),
+                ("C0018B", 3.5714285714, 1.08, 0.6, "FC 1,08 copiado da coluna de referência; o valor isolado da planilha está ausente."),
+                ("C0010B", 1.7857142857, 1.18, 0.6, None),
+                ("C0020L", 0.7142857143, 1.00, 0.0, None),
+                ("C0145H", 150.0, 1.00, 0.6, None),
+                ("C0775B", 1.0714285714, 1.35, 0.6, None),
+            ],
+            "pendencias": (
+                "A planilha não informa quantidade per capita para o óleo de soja. O charque é mencionado "
+                "no nome e no modo de preparo, mas não existe linha de ingrediente nem ID TBCA para ele. "
+                "Não foi criada quantidade fictícia nem vínculo para charque. O sal está mantido nesta ficha "
+                "de revisão, que não é elegível para paciente sem sal."
+            ),
+            "preparo": (
+                "Preparar o arroz com cenoura; cozinhar o feijão com abóbora, cebola, alho e coentro. "
+                "A planilha menciona charque, porém omite o ingrediente na lista: completar a ficha antes de homologar."
+            ),
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Lasanha de frango",
+            "categoria": "Prato principal",
+            "publico": "paciente_sem_sal",
+            "porcoes": 140,
+            "itens": [
+                ("C0116A", 24.2857142857, 1.00, 0.6, None),
+                ("C0098F", 128.2142857143, 1.00, 0.75,
+                 "A planilha informa que não encontrou FC no livro e usa 1,00 no campo isolado; revisar para custo/estoque."),
+                ("C0100B", 6.4285714286, 1.00, 0.5,
+                 "FC manual igual a 1,00 conforme campo isolado; revisar FC e a origem do produto industrializado."),
+                ("C0035B", 42.8571428571, 1.33, 0.5, None),
+                ("C0779B", 0.5357142857, 1.00, 0.5, None),
+                ("C0075B", 0.5357142857, 1.52, 0.5, None),
+                ("C0030D", 0.7142857143, 1.00, 0.0, None),
+                ("C0145H", 26.7857142857, 1.00, 0.0, None),
+                ("C0018B", 10.35, 1.08, 0.5,
+                 "FC 1,08 copiado da coluna de referência; o valor isolado da planilha está ausente."),
+                ("C0010B", 1.00, 1.18, 0.5, None),
+                ("C0059G", 30.0, 1.00, 0.75, None),
+                ("C0054G", 2.4285714286, 1.00, None,
+                 "FC/NPU foram definidos como manuais na planilha; FC 1,00 é provisório para não inventar perdas."),
+                ("C0145H", 1.4285714286, 1.00, 0.0, None),
+            ],
+            "pendencias": (
+                "Modelo sem sal adicionado: as duas linhas de sal da planilha foram omitidas desta versão para paciente. "
+                "As quantidades per capita numéricas foram preservadas. FC/NPU manuais ou ausentes estão anotados "
+                "no ingrediente; podem alterar custo, estoque e NPU, mas o cálculo de kcal/proteína usa a composição TBCA."
+            ),
+            "preparo": (
+                "Preparar o molho com tomate, frango, cebola, alho e ervas; montar camadas com massa e muçarela; "
+                "usar o mingau de amido de milho indicado na ficha. Não adicionar sal na versão para paciente sem sal. "
+                "Conferir rendimento e porcionamento final."
+            ),
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Farofa d'água",
+            "categoria": "Guarnição",
+            "publico": "paciente_sem_sal",
+            "porcoes": 140,
+            "itens": [
+                ("C0087B", 28.5714285714, 1.00, 0.5, None),
+                ("C0018B", 2.1428571429, 1.08, 0.5, None),
+                ("C0011D", 0.3571428571, 1.00, None,
+                 "FC e NPU foram definidos como manuais na planilha; FC 1,00 provisório, revisar perdas."),
+                ("C0010B", 0.3047857143, 1.18, 0.5, None),
+                ("C0030D", 0.1523571429, 1.00, 0.0, None),
+                ("C0775B", 0.3571428571, 1.35, 0.5, None),
+                ("C0053D", 1.7857142857, 1.00, 0.0, None),
+                ("C0145H", 14.2857142857, 1.00, 0.0, None),
+                ("C0021L", 0.1142857143, 1.20, 0.0, None),
+            ],
+            "pendencias": (
+                "Versão demonstrativa sem sal adicionado: a linha de sal refinado da planilha foi omitida. "
+                "O FC/NPU da margarina está manual/sem valor válido; FC 1,00 é provisório e deve ser revisado "
+                "antes de usar custo ou quantitativo de compra."
+            ),
+            "preparo": (
+                "Refogar cebola e alho na margarina e nos óleos; adicionar a farinha aos poucos, umedecer com água "
+                "e vinagre e finalizar com coentro. Não adicionar sal na versão para paciente sem sal."
+            ),
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Mousse de limão",
+            "categoria": "Sobremesa",
+            "publico": "paciente_sem_sal",
+            "porcoes": 140,
+            "itens": [
+                ("C0062K", 14.5714285714, 1.00, None,
+                 "Preparação TBCA pronta; o NPU/FC foi definido como manual na planilha."),
+                ("C0044G", 54.5, 1.00, 0.75, None),
+            ],
+            "pendencias": (
+                "As quantidades per capita numéricas foram preservadas. O registro TBCA da mistura de mousse "
+                "é uma preparação pronta; seus ingredientes internos não estão discriminados na planilha."
+            ),
+            "preparo": "Preparar a mistura de mousse com leite integral UHT e manter sob refrigeração, seguindo o fabricante.",
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Suco de laranja",
+            "categoria": "Suco",
+            "publico": "revisar",
+            "porcoes": 140,
+            "itens": [
+                ("C0038C", 60.0, 2.48, 0.0,
+                 "FC 2,48 está no campo isolado da planilha; revisar pois é divergente do FC de referência."),
+                ("C0007K", 12.0, 1.00, 0.0, None),
+            ],
+            "pendencias": (
+                "A planilha não informa a quantidade de água (linha 'restante'). Esta ficha fica em revisão "
+                "e não entra na adequação diária até que o volume de água seja definido."
+            ),
+            "preparo": "Diluir o suco de laranja em água e açúcar conforme ficha original; a quantidade de água está pendente.",
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Desjejum: lanche brasileiro com leite e pão francês",
+            "categoria": "Desjejum",
+            "publico": "paciente_sem_sal",
+            "porcoes": 140,
+            "itens": [("C0055L", 100.0, 1.00, None,
+                       "Registro composto TBCA pronto; 100 g é porção hipotética de teste, não está na planilha de fichas.")],
+            "pendencias": "Modelo complementar, não presente como ficha na planilha enviada. Porção de 100 g apenas para homologação do cálculo.",
+            "preparo": "Servir a preparação composta da TBCA na porção definida para o teste. Confirmar porcionamento local antes do uso.",
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Colação: banana",
+            "categoria": "Colação",
+            "publico": "paciente_sem_sal",
+            "porcoes": 140,
+            "itens": [("C0006C", 80.0, 1.00, 0.5,
+                       "Porção de 80 g adotada como hipótese de teste; revisar FC e porção real.")],
+            "pendencias": "Modelo complementar, não presente como ficha na planilha enviada. Porção de 80 g é uma hipótese de teste.",
+            "preparo": "Higienizar e servir banana in natura na porção de teste.",
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Lanche: iogurte natural com aveia",
+            "categoria": "Lanche",
+            "publico": "paciente_sem_sal",
+            "porcoes": 140,
+            "itens": [("C0110G", 100.0, 1.00, None,
+                       "Registro composto TBCA pronto; 100 g é porção hipotética de teste, não está na planilha de fichas.")],
+            "pendencias": "Modelo complementar, não presente como ficha na planilha enviada. Porção de 100 g é uma hipótese de teste.",
+            "preparo": "Servir a preparação composta da TBCA na porção de teste. Confirmar porcionamento local antes do uso.",
+        },
+        {
+            "nome": "DEMONSTRAÇÃO TBCA 2024 — Ceia: leite integral UHT",
+            "categoria": "Ceia",
+            "publico": "paciente_sem_sal",
+            "porcoes": 140,
+            "itens": [("C0044G", 200.0, 1.00, 0.75,
+                       "Porção de 200 g adotada como hipótese de teste; confirmar porcionamento local.")],
+            "pendencias": "Modelo complementar, não presente como ficha na planilha enviada. Porção de 200 g é uma hipótese de teste.",
+            "preparo": "Servir leite integral UHT na porção individual definida para a demonstração.",
+        },
+    ]
+
+    # O jantar reutiliza fichas completas do almoço somente para exercitar o fluxo
+    # por refeição; a planilha original não fornece uma ficha separada de jantar.
+    jantar_lasanha = dict(receitas[2])
+    jantar_lasanha["nome"] = "DEMONSTRAÇÃO TBCA 2024 — Jantar: lasanha de frango (modelo repetido)"
+    jantar_lasanha["descricao_extra"] = (
+        "Repetição hipotética da ficha de lasanha do almoço para teste do fluxo jantar; "
+        "a planilha enviada não contém uma ficha separada de jantar."
+    )
+    jantar_farofa = dict(receitas[3])
+    jantar_farofa["nome"] = "DEMONSTRAÇÃO TBCA 2024 — Jantar: farofa d'água (modelo repetido)"
+    jantar_farofa["descricao_extra"] = (
+        "Repetição hipotética da ficha de farofa do almoço para teste do fluxo jantar; "
+        "a planilha enviada não contém uma ficha separada de jantar."
+    )
+    receitas.extend((jantar_lasanha, jantar_farofa))
+
+    codigos = sorted(CODIGOS_FICHAS_MODELO_DIETA_ORAL_TBCA)
+    codigos_das_receitas = {
+        item[0] for receita in receitas for item in receita["itens"]
+    }
+    if not codigos_das_receitas.issubset(set(codigos)):
+        raise RuntimeError("A lista de códigos TBCA da demonstração diverge das fichas técnicas.")
+
+    alimentos = {}
+    produtos = {}
+    pendencias_vinculo = []
+    produtos_almox = listar_produtos_almox(db_path)
+    for codigo in codigos:
+        encontrados = [
+            x for x in listar_alimentos(db_path, codigo, limite=5)
+            if str(x.get("id_tbca")) == codigo
+        ]
+        if len(encontrados) != 1:
+            pendencias_vinculo.append("TBCA: " + codigo)
+        else:
+            alimentos[codigo] = encontrados[0]
+        candidatos = [
+            x for x in produtos_almox
+            if str(x.get("tbca_id") or "") == codigo
+            and str(x.get("nome") or "").startswith("DEMONSTRAÇÃO — ")
+        ]
+        if len(candidatos) != 1:
+            pendencias_vinculo.append("Almoxarifado demo: " + codigo)
+        else:
+            produtos[codigo] = candidatos[0]
+    if pendencias_vinculo:
+        return {
+            "criados": 0, "fichas": [], "ignoradas_existentes": [],
+            "pendencias_vinculo": sorted(set(pendencias_vinculo)),
+            "pendencias_revisao": [],
+        }
+
+    existentes = {str(f["nome"]).casefold(): f for f in listar_fichas(db_path)}
+    criadas, ignoradas, resultado_fichas, pendencias_revisao = [], [], [], []
+    for receita in receitas:
+        nome = receita["nome"]
+        existente = existentes.get(nome.casefold())
+        if existente:
+            ficha_id = int(existente["id_ficha"])
+            ignoradas.append(nome)
+        else:
+            ingredientes = []
+            for codigo, quantidade, fc, npu, observacao in receita["itens"]:
+                alimento = alimentos[codigo]
+                produto = produtos[codigo]
+                ingredientes.append({
+                    "nome": alimento["alimento"],
+                    "tbca_id": codigo,
+                    "id_produto_mobile": int(produto["id_mobile"]),
+                    "unidade": "g",
+                    "qtd_per_capita": quantidade,
+                    "fator_correcao": fc,
+                    "npu": npu if npu is not None else _numero(alimento.get("npu")),
+                    "medida_caseira": alimento.get("medida_caseira"),
+                    "densidade_g_ml": None,
+                    "observacao": observacao,
+                })
+            descricao_partes = [
+                "Modelo demonstrativo baseado na planilha TBCA 2024 enviada pelo usuário. "
+                "Os nutrientes são recalculados pelo NutriLab a partir dos códigos TBCA vinculados.",
+                receita.get("pendencias") or "",
+                receita.get("descricao_extra") or "",
+            ]
+            descricao = " ".join(x for x in descricao_partes if x)
+            ficha_id = salvar_ficha(
+                db_path, nome, receita["categoria"], receita["porcoes"], ingredientes,
+                descricao=descricao, publico=receita["publico"],
+            )
+            salvar_conteudo_visual_ficha(
+                db_path, ficha_id, modo_preparo=receita["preparo"],
+                etapas=[
+                    receita["preparo"],
+                    "Conferir rendimento, peso final da porção e fatores de correção.",
+                    "Revisar os vínculos entre o produto do Almoxarifado e o código TBCA antes da homologação.",
+                ],
+            )
+            criadas.append(nome)
+        ficha_persistida = obter_ficha(db_path, ficha_id)
+        resumo = {
+            "id_ficha": ficha_id,
+            "nome": nome,
+            "categoria": ficha_persistida.get("categoria") or receita["categoria"],
+            "publico": ficha_persistida.get("publico") or receita["publico"],
+            "itens": len(ficha_persistida.get("ingredientes") or []),
+        }
+        resultado_fichas.append(resumo)
+        if resumo["publico"] == "revisar":
+            pendencias_revisao.append(f"{nome}: {receita.get('pendencias') or 'conferir ficha'}")
+    return {
+        "criados": len(criadas),
+        "fichas": resultado_fichas,
+        "ignoradas_existentes": ignoradas,
+        "pendencias_vinculo": [],
+        "pendencias_revisao": pendencias_revisao,
+    }
+
+
+def criar_cardapio_modelo_dieta_oral_tbca(db_path, data):
+    """Cria cardápio de homologação nas seis refeições com porções assumidas declaradas."""
+    resultado = criar_fichas_modelo_dieta_oral_tbca(db_path)
+    if resultado["pendencias_vinculo"]:
+        return {**resultado, "cardapio_salvo": False, "data": str(data)}
+    por_nome = {x["nome"]: x for x in resultado["fichas"]}
+    nomes = {
+        "desjejum": "DEMONSTRAÇÃO TBCA 2024 — Desjejum: lanche brasileiro com leite e pão francês",
+        "colacao": "DEMONSTRAÇÃO TBCA 2024 — Colação: banana",
+        "lasanha": "DEMONSTRAÇÃO TBCA 2024 — Lasanha de frango",
+        "farofa": "DEMONSTRAÇÃO TBCA 2024 — Farofa d'água",
+        "mousse": "DEMONSTRAÇÃO TBCA 2024 — Mousse de limão",
+        "lanche": "DEMONSTRAÇÃO TBCA 2024 — Lanche: iogurte natural com aveia",
+        "jantar_lasanha": "DEMONSTRAÇÃO TBCA 2024 — Jantar: lasanha de frango (modelo repetido)",
+        "jantar_farofa": "DEMONSTRAÇÃO TBCA 2024 — Jantar: farofa d'água (modelo repetido)",
+        "ceia": "DEMONSTRAÇÃO TBCA 2024 — Ceia: leite integral UHT",
+    }
+    porcoes_por_refeicao = {
+        "desjejum": [("desjejum", "geral")],
+        "colacao": [("colacao", "geral")],
+        "almoco": [("lasanha", "prato_principal"), ("farofa", "acompanhamento"),
+                   ("mousse", "sobremesa")],
+        "lanche": [("lanche", "geral")],
+        "jantar": [("jantar_lasanha", "prato_principal"), ("jantar_farofa", "acompanhamento")],
+        "ceia": [("ceia", "geral")],
+    }
+    preparacoes_total = 0
+    for refeicao, itens in porcoes_por_refeicao.items():
+        preparacoes = []
+        for chave, categoria in itens:
+            resumo = por_nome[nomes[chave]]
+            if resumo["publico"] != "paciente_sem_sal":
+                raise ValueError(
+                    f"A preparação {resumo['nome']} está classificada como revisão e não pode entrar no cardápio de pacientes."
+                )
+            preparacoes.append({
+                "nome": resumo["nome"],
+                "id_ficha": int(resumo["id_ficha"]),
+                "categoria": categoria,
+                "porcoes_previstas": 1,
+            })
+        preparacoes_total += salvar_preparacoes_dia(db_path, data, refeicao, preparacoes)
+    return {
+        **resultado,
+        "cardapio_salvo": True,
+        "data": _data_iso(data),
+        "preparacoes": preparacoes_total,
+        "refeicoes": list(porcoes_por_refeicao),
+        "premissas": [
+            "Desjejum, colação, lanche e ceia usam registros preparados/frutas da TBCA com porções de demonstração editáveis.",
+            "O jantar repete lasanha e farofa do almoço apenas para testar o fluxo; a planilha original não traz ficha própria de jantar.",
+            "Salada, acompanhamento com charque e suco ficam fora do cardápio até resolver quantidades/ingredientes ausentes.",
+        ],
+    }
 
 
 # --------------------------------------------------------- consumo observado

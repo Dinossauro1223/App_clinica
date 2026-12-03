@@ -1215,7 +1215,7 @@ class FichaDialog:
         ctk.CTkLabel(cab, text="Preparação destinada a *").grid(row=2, column=0, sticky="w", padx=3, pady=6)
         self.publico = ctk.CTkComboBox(
             cab, width=330,
-            values=["Paciente — sem sal", "Funcionário/acompanhante — normal", "— Classificação pendente —"])
+            values=["Paciente — sem sal", "Funcionário/acompanhante — normal", "Revisar — dados pendentes"])
         self.publico.grid(row=2, column=1, columnspan=3, sticky="ew", padx=3, pady=6)
         ctk.CTkLabel(tela, text="Descrição ou observação (opcional)",
                      font=ctk.CTkFont(size=11, weight="bold")).pack(anchor="w", padx=6, pady=(12, 2))
@@ -1312,6 +1312,19 @@ class FichaDialog:
             self._atualizar_resumo()
             self.btn_salvar.pack(side="right")
 
+    def _linha_ingrediente_vazia(self, linha):
+        """Identifica o cartão inicial ainda não preenchido sem ignorar linhas parciais."""
+        return (
+            not linha["nome"].get().strip()
+            and not linha["qtd"].get().strip()
+            and not _extrair_id_tbca(linha["tbca"].get())
+            and linha["produto"].get() in ("", "— sem vínculo com Almoxarifado —")
+            and not linha["medida"].get().strip()
+            and not linha["npu"].get().strip()
+            and not linha["dens"].get().strip()
+            and not linha["preco"].get().strip()
+        )
+
     def _validar_etapa(self, indice):
         if indice == 0:
             if not self.nome.get().strip():
@@ -1321,15 +1334,16 @@ class FichaDialog:
             if porcoes is None or porcoes <= 0:
                 messagebox.showwarning("Ficha técnica", "Informe um rendimento maior que zero.", parent=self.janela)
                 return False
-            if not self.publico.get().startswith(("Paciente", "Funcionário")):
-                messagebox.showwarning("Ficha técnica", "Escolha se a ficha é para paciente ou funcionário/acompanhante.", parent=self.janela)
+            if not self.publico.get().startswith(("Paciente", "Funcionário", "Revisar")):
+                messagebox.showwarning("Ficha técnica", "Escolha o público ou marque a ficha como pendente de revisão.", parent=self.janela)
                 return False
         elif indice == 1:
-            if not self.rows:
-                messagebox.showwarning("Ficha técnica", "Adicione pelo menos um ingrediente.", parent=self.janela)
-                return False
             unidades_validas = {u.lower() for u in UNIDADES}
+            linhas_validas = 0
             for numero, linha in enumerate(self.rows, 1):
+                if self._linha_ingrediente_vazia(linha):
+                    continue
+                linhas_validas += 1
                 qtd = ga._numero(linha["qtd"].get())
                 fc = ga._numero(linha["fc"].get() or "1")
                 if not linha["nome"].get().strip() or qtd is None or qtd <= 0:
@@ -1346,6 +1360,9 @@ class FichaDialog:
                     messagebox.showwarning("Ficha técnica",
                         f"Selecione uma unidade válida para o ingrediente {numero}.", parent=self.janela)
                     return False
+            if not linhas_validas and not self.publico.get().startswith("Revisar"):
+                messagebox.showwarning("Ficha técnica", "Adicione pelo menos um ingrediente ou marque a ficha como pendente de revisão.", parent=self.janela)
+                return False
         return True
 
     def _avancar_etapa(self):
@@ -1402,7 +1419,7 @@ class FichaDialog:
             self.porcoes.insert(0, str(self.ficha["porcoes"]))
             self.publico.set("Funcionário/acompanhante — normal" if self.ficha.get("publico") == "funcionario_normal" else
                              "Paciente — sem sal" if self.ficha.get("publico") == "paciente_sem_sal" else
-                             "— Classificação pendente —")
+                             "Revisar — dados pendentes")
             self.descricao.insert("1.0", self.ficha.get("descricao") or "")
             self.modo_preparo.insert("1.0", self.ficha.get("modo_preparo") or "")
             self.etapas_preparo.insert("1.0", "\n".join(e.get("instrucao", "") for e in self.ficha.get("etapas_preparo", [])))
@@ -1634,11 +1651,24 @@ class FichaDialog:
 
     def salvar(self):
         publico_ui = self.publico.get()
-        if not publico_ui.startswith("Paciente") and not publico_ui.startswith("Funcionário"):
-            messagebox.showwarning("Ficha técnica", "Classifique a ficha como paciente (sem sal) ou funcionário/acompanhante (normal).", parent=self.janela)
+        publico = (
+            "paciente_sem_sal" if publico_ui.startswith("Paciente") else
+            "funcionario_normal" if publico_ui.startswith("Funcionário") else
+            "revisar" if publico_ui.startswith("Revisar") else None
+        )
+        if publico is None:
+            messagebox.showwarning(
+                "Ficha técnica", "Selecione o público ou marque a ficha como pendente de revisão.",
+                parent=self.janela
+            )
             return
         ingredientes = []
         for linha in self.rows:
+            if self._linha_ingrediente_vazia(linha):
+                continue
+            nome_ingrediente = linha["nome"].get().strip()
+            quantidade = linha["qtd"].get().strip()
+            codigo_tbca = _extrair_id_tbca(linha["tbca"].get())
             produto_txt = linha["produto"].get()
             id_produto = None
             if produto_txt != "— sem vínculo com Almoxarifado —" and " | " in produto_txt:
@@ -1647,21 +1677,24 @@ class FichaDialog:
                 except ValueError:
                     id_produto = None
             ingredientes.append({
-                "nome": linha["nome"].get().strip(), "qtd_per_capita": linha["qtd"].get(),
+                "nome": nome_ingrediente, "qtd_per_capita": quantidade,
                 "unidade": linha["unidade"].get(), "fator_correcao": linha["fc"].get() or 1,
                 "medida_caseira": linha["medida"].get().strip() or None,
-                "tbca_id": _extrair_id_tbca(linha["tbca"].get()),
+                "tbca_id": codigo_tbca,
                 "npu": linha["npu"].get().strip() or None,
                 "densidade_g_ml": linha["dens"].get().strip() or None,
                 "preco_unitario_manual": linha["preco"].get().strip() or None,
                 "id_produto_mobile": id_produto,
             })
+        if not ingredientes and publico != "revisar":
+            messagebox.showwarning("Ficha técnica", "Adicione pelo menos um ingrediente ou marque a ficha como pendente de revisão.", parent=self.janela)
+            return
         try:
             id_ficha = ga.salvar_ficha(
                 self.tela.db, self.nome.get(), self.categoria.get(), self.porcoes.get(), ingredientes,
                 descricao=self.descricao.get("1.0", "end").strip(),
                 id_ficha=self.ficha["id_ficha"] if self.ficha else None,
-                publico=("funcionario_normal" if publico_ui.startswith("Funcionário") else "paciente_sem_sal"))
+                publico=publico)
             etapas = [linha.strip() for linha in self.etapas_preparo.get("1.0", "end").splitlines()
                       if linha.strip()]
             imagens = dict(self._imagens_pendentes)

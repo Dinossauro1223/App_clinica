@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Importa leitos fictícios para demonstração visual do Mapa Nutricional.
+"""Importa uma linha do tempo fictícia de internações para homologação do Mapa.
 
 Uso:
     python exemplo_visitas/importar_exemplo.py --db "CAMINHO\\clinica.db" --confirmar
-    python exemplo_visitas/importar_exemplo.py --db "CAMINHO\\clinica.db" --data 2026-12-01 --confirmar
+    python exemplo_visitas/importar_exemplo.py --db "CAMINHO\\clinica.db" --data 2026-12-01 --dias 5 --confirmar
 
-Sem --confirmar, o script apenas mostra o que seria criado e não altera o banco.
-Os registros são identificados como DEMONSTRAÇÃO e ficam em um setor separado.
+O importador usa um setor isolado, preserva a identidade longitudinal de cada
+paciente e grava altas sem apagar registros anteriores.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import json
 import sqlite3
 import sys
 from contextlib import closing
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +27,7 @@ import mapa_db as mdb
 
 PASTA = Path(__file__).resolve().parent
 ARQUIVO = PASTA / "leitos_demonstracao.json"
+PREFIXO_DEMO = "DEMONSTRAÇÃO"
 
 
 def ler_exemplo():
@@ -70,20 +71,32 @@ def construir_suplemento(exemplo, catalogo, dia):
     }]
 
 
-def construir_registro(exemplo, id_leito, dia, catalogo):
+def construir_registro(exemplo, id_leito, dia, catalogo, id_paciente=None, numero_dia=1):
+    """Monta um registro diário, mantendo o ID longitudinal do mesmo paciente."""
     nrs = dict(exemplo.get("nrs") or {})
     escalas = dict(exemplo.get("escalas") or {})
     idade = int(exemplo.get("idade_anos") or 0)
     data_reavaliacao = dia + timedelta(days=7 if nrs.get("grau") in ("risco", "alto_risco") else 30)
     peso_origem = exemplo.get("peso_origem") or "R"
     altura_origem = exemplo.get("altura_origem") or peso_origem
-    # Dados de demonstração mantêm a coerência entre peso e altura aferidos.
     if peso_origem == "R":
         altura_origem = "R"
     suplementos = construir_suplemento(exemplo, catalogo, dia)
+    observacoes = str(exemplo.get("obs_sim") or "")
+    observacoes_dia = (exemplo.get("observacoes_por_dia") or [])
+    if numero_dia - 1 < len(observacoes_dia):
+        complemento = str(observacoes_dia[numero_dia - 1]).strip()
+    else:
+        complemento = f"Acompanhamento fictício — dia {numero_dia} da demonstração."
+    if complemento:
+        observacoes = (observacoes + "\n" + complemento).strip()
+    sequencia_aceitacao = exemplo.get("aceitacao_por_dia") or []
+    if sequencia_aceitacao and numero_dia - 1 < len(sequencia_aceitacao):
+        escalas["aceitacao"] = str(sequencia_aceitacao[numero_dia - 1])
     return {
         "data": dia.isoformat(),
         "id_leito": id_leito,
+        "id_paciente": id_paciente,
         "nome_paciente": exemplo["nome_paciente"],
         "acompanhante": int(bool(exemplo.get("acompanhante"))),
         "sexo": exemplo.get("sexo"),
@@ -108,7 +121,7 @@ def construir_registro(exemplo, id_leito, dia, catalogo):
         "laxativa": int(bool(exemplo.get("laxativa"))),
         "constipante": int(bool(exemplo.get("constipante"))),
         "drc": int(bool(exemplo.get("drc"))),
-        "obs_sim": exemplo.get("obs_sim") or "",
+        "obs_sim": observacoes,
         "obs_nao": exemplo.get("obs_nao") or "",
         "fi_estado": exemplo.get("fi_estado"),
         "fi_freq": exemplo.get("fi_freq"),
@@ -130,53 +143,134 @@ def construir_registro(exemplo, id_leito, dia, catalogo):
     }
 
 
-def importar(db_path: str, dia: date):
+def importar(db_path: str, dia: date, dias=None):
+    """Importa de 2 a 60 dias, com preflight integral antes de gravar qualquer registro."""
     banco = Path(db_path).expanduser().resolve()
     if not banco.is_file():
         raise FileNotFoundError("Banco de dados não encontrado: %s" % banco)
     dados = ler_exemplo()
+    quantidade_dias = int(dias if dias is not None else dados.get("duracao_dias", 5))
+    if not 2 <= quantidade_dias <= 60:
+        raise ValueError("A demonstração precisa conter entre 2 e 60 dias.")
     mdb.inicializar(str(banco))
     setor_nome = dados["setor"]
     setores = mdb.listar_setores(str(banco), apenas_ativos=False)
     setor = next((x for x in setores if x["nome"] == setor_nome), None)
-    id_setor = setor["id_setor"] if setor else mdb.criar_setor(str(banco), setor_nome)
-    existentes = {str(x["codigo"]): x for x in mdb.listar_leitos(str(banco), id_setor, apenas_ativos=False)}
-    catalogo = mdb.listar_suplementos(str(banco), apenas_ativos=True)
-    registros = []
+    id_setor_existente = setor["id_setor"] if setor else None
+    existentes = {
+        str(x["codigo"]): x
+        for x in (mdb.listar_leitos(str(banco), id_setor_existente, apenas_ativos=False)
+                  if id_setor_existente else [])
+    }
+
+    # Pré-valida todas as combinações que serão gravadas. Assim, uma colisão no
+    # último dia não deixa metade do mapa de demonstração atualizado.
+    conflitos = []
+    plano = []
     for exemplo in dados["leitos"]:
         codigo = str(exemplo["leito"])
+        alta_dia = exemplo.get("alta_dia")
+        alta_offset = int(alta_dia) if alta_dia not in (None, "") else None
+        if alta_offset is not None and not 2 <= alta_offset <= quantidade_dias:
+            raise ValueError(f"Dia de alta inválido para o leito {codigo}; a alta deve ocorrer do 2º dia em diante.")
+        # alta_dia é o dia em que o paciente já não deve aparecer no mapa.
+        # O último registro clínico é o do dia anterior à alta.
+        dias_ativos = (alta_offset - 1) if alta_offset is not None else quantidade_dias
+        plano.append((exemplo, codigo, dias_ativos, alta_offset))
+        leito = existentes.get(codigo)
+        if leito:
+            for indice in range(dias_ativos):
+                data_dia = (dia + timedelta(days=indice)).isoformat()
+                atual = mdb.obter_registro(str(banco), data_dia, leito["id_leito"])
+                if atual and not str(atual.get("nome_paciente") or "").startswith(PREFIXO_DEMO):
+                    conflitos.append(f"{codigo} em {data_dia}")
+    if conflitos:
+        raise ValueError(
+            "A demonstração foi cancelada sem gravar registros porque estes leitos/dias "
+            "já possuem pacientes que não são demonstrativos: " + ", ".join(conflitos)
+        )
+
+    id_setor = id_setor_existente or mdb.criar_setor(str(banco), setor_nome)
+    catalogo = mdb.listar_suplementos(str(banco), apenas_ativos=True)
+    registros = []
+    total_dias_gravados = 0
+    altas = []
+    for exemplo, codigo, dias_ativos, alta_offset in plano:
         leito = existentes.get(codigo)
         id_leito = leito["id_leito"] if leito else mdb.criar_leito(str(banco), id_setor, codigo)
-        atual = mdb.obter_registro(str(banco), dia.isoformat(), id_leito)
-        if atual and not str(atual.get("nome_paciente") or "").startswith("DEMONSTRAÇÃO"):
-            raise ValueError("O leito %s já contém um registro que não é demonstrativo. Nenhum dado foi substituído." % codigo)
-        registro = construir_registro(exemplo, id_leito, dia, catalogo)
-        mdb.salvar_registro(str(banco), registro)
-        registros.append((codigo, registro["nome_paciente"]))
-    return setor_nome, registros
+        # Reutiliza o paciente já cadastrado na linha do tempo quando o importador
+        # é executado novamente; caso contrário, o primeiro dia cria o vínculo.
+        with closing(sqlite3.connect(str(banco))) as conn:
+            existente_paciente = conn.execute(
+                "SELECT id_paciente FROM Mapa_Registros WHERE id_leito=? AND nome_paciente=? "
+                "ORDER BY data LIMIT 1",
+                (id_leito, exemplo["nome_paciente"]),
+            ).fetchone()
+        id_paciente = existente_paciente[0] if existente_paciente else None
+        ultimo_registro = None
+        for indice in range(dias_ativos):
+            data_dia = dia + timedelta(days=indice)
+            registro = construir_registro(
+                exemplo, id_leito, data_dia, catalogo,
+                id_paciente=id_paciente, numero_dia=indice + 1,
+            )
+            id_registro = mdb.salvar_registro(str(banco), registro)
+            ultimo_registro = mdb.obter_registro(str(banco), data_dia.isoformat(), id_leito)
+            id_paciente = ultimo_registro["id_paciente"]
+            total_dias_gravados += 1
+        if alta_offset is not None:
+            data_alta = dia + timedelta(days=alta_offset - 1)
+            quando = data_alta.isoformat() + " 10:00:00"
+            mdb.registrar_alta(
+                str(banco), ultimo_registro,
+                por="NutriLab — Demonstração",
+                motivo="Alta fictícia para testar histórico e liberação do leito.",
+                quando=quando,
+            )
+            altas.append((codigo, data_alta.isoformat()))
+        registros.append((codigo, exemplo["nome_paciente"]))
+    return setor_nome, registros, {
+        "dias": quantidade_dias,
+        "registros_diarios": total_dias_gravados,
+        "altas": altas,
+        "data_inicio": dia.isoformat(),
+        "data_fim": (dia + timedelta(days=quantidade_dias - 1)).isoformat(),
+    }
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Preenche um setor separado com pacientes fictícios para visualização.")
+    parser = argparse.ArgumentParser(description="Preenche um setor separado com pacientes fictícios em vários dias.")
     parser.add_argument("--db", required=True, help="Caminho do banco clinica.db utilizado pelo NutriLab.")
-    parser.add_argument("--data", default=date.today().isoformat(), help="Data dos registros no formato AAAA-MM-DD.")
+    parser.add_argument("--data", default=date.today().isoformat(), help="Primeiro dia no formato AAAA-MM-DD.")
+    parser.add_argument("--dias", type=int, default=None, help="Duração da demonstração (2 a 60 dias; padrão do JSON: 5).")
     parser.add_argument("--confirmar", action="store_true", help="Confirma a gravação dos leitos demonstrativos.")
     args = parser.parse_args()
     dia = date.fromisoformat(args.data)
     dados = ler_exemplo()
+    quantidade_dias = int(args.dias if args.dias is not None else dados.get("duracao_dias", 5))
+    if not 2 <= quantidade_dias <= 60:
+        raise ValueError("A demonstração precisa conter entre 2 e 60 dias.")
+    fim = dia + timedelta(days=quantidade_dias - 1)
     if not args.confirmar:
         print("Pré-visualização — nenhuma alteração foi feita.")
         print("Setor: %s" % dados["setor"])
-        print("Data: %s" % dia.isoformat())
-        print("Leitos: %s" % ", ".join(x["leito"] for x in dados["leitos"]))
+        print("Período: %s a %s (%d dias)" % (dia.isoformat(), fim.isoformat(), quantidade_dias))
+        for exemplo in dados["leitos"]:
+            alta = exemplo.get("alta_dia")
+            data_alta = dia + timedelta(days=int(alta) - 1) if alta not in (None, "") else None
+            print("Leito %s: %s%s" % (
+                exemplo["leito"], exemplo["nome_paciente"],
+                (" — alta em " + data_alta.isoformat()) if data_alta else " — permanece internado no período",
+            ))
         print("Execute novamente com --confirmar para gravar os dados fictícios.")
         return 0
-    setor, registros = importar(args.db, dia)
+    setor, registros, resumo = importar(args.db, dia, quantidade_dias)
     print("Demonstração importada com sucesso.")
     print("Setor: %s" % setor)
-    print("Data: %s" % dia.isoformat())
-    print("Leitos preenchidos: %d" % len(registros))
-    print("Todos os nomes estão marcados como DEMONSTRAÇÃO; não utilizar em atendimento real.")
+    print("Período: %s a %s (%d dias)" % (resumo["data_inicio"], resumo["data_fim"], resumo["dias"]))
+    print("Leitos/pacientes: %d · registros diários: %d" % (len(registros), resumo["registros_diarios"]))
+    print("Altas fictícias: %s" % (", ".join(f"{c}: {d}" for c, d in resumo["altas"]) or "nenhuma"))
+    print("Todos os nomes são fictícios e marcados como DEMONSTRAÇÃO; não utilizar em atendimento real.")
     return 0
 
 
