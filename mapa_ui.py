@@ -2786,7 +2786,7 @@ class FormRegistro(_Janela):
             q,
             text=("Cálculo automático para adultos: 18–54 anos = 35; 55–75 anos = 30; "
                   "acima de 75 anos = 25 mL/kg/dia. Utiliza o peso corrigido por edema, ascite e amputações. "
-                  "O protocolo também cita 40 mL/kg/dia para 'jovem', mas não esclarece o corte etário; "
+                  "O protocolo também cita 40 mL/kg/dia para 'jovem ativo'. Como o formulário não coleta nível de atividade física, "
                   "por isso essa faixa não é escolhida automaticamente. Para menores de 18 anos, "
                   "individualize pela referência pediátrica. A meta total inclui água da dieta, lavagens e soros."),
             text_color=tema.SUAVE, wraplength=740, justify="left", font=ctk.CTkFont(size=10)
