@@ -36,6 +36,10 @@ O protocolo PRT.EMTN.001 do Hospital Universitário da UFGD/EBSERH, versão 2, d
 
 Fonte: [HU-UFGD/EBSERH — PRT.EMTN.001, Indicação e acompanhamento nutricional em paciente adulto/idoso em uso de terapia nutricional enteral (PDF)](https://www.gov.br/hubrasil/pt-br/hospitais-universitarios/regiao-centro-oeste/hu-ufgd/acesso-a-informacao/pops-protocolos-e-processos/gad/prt-emtn-001-indicacao-e-acompanhamento-nutricional-em-paciente-adulto_idoso-em-uso-de-terapia-nutricional-enteral-v-2.pdf).
 
+Para tornar explícitos os cortes etários usados, o POP.UMULTI.NUT.003 do HUPAA/UFAL (22/11/2023, v. 3) apresenta: jovem ativo 40 mL/kg/dia; adulto de 18 a 55 anos, 35; idoso até 75 anos, 30; e acima de 75 anos, 25. Como o Mapa não registra nível de atividade física, a faixa “jovem ativo” permanece sem atribuição automática.
+
+Fonte complementar: [HUPAA/UFAL — POP.UMULTI.NUT.003 v. 3, Estimativa das necessidades nutricionais de pacientes (PDF)](https://www.gov.br/ebserh-/pt-br/hospitais-universitarios/regiao-nordeste/hupaa-ufal/acesso-a-informacao/procedimento-operacional-padrao/unidade-multiprofissional/nutricao/pop-umulti-nut-003-v-3-2023-2013-estimativa-das-necessidades-nutricionais-de-pacientes.pdf).
+
 ## Total hídrico diário
 
 O valor apresentado é a **meta hídrica total do dia**, não somente o volume de água livre a oferecer. Na conferência da prescrição, contabilize água dos alimentos e fórmulas, diluições, lavagens de sonda, soros e demais soluções intravenosas. O cálculo automático é uma referência inicial e não substitui a avaliação clínica do nutricionista e da equipe assistencial.
