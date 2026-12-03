@@ -1,0 +1,86 @@
+"""Regressões do fluxo guiado de preenchimento da cozinha no desktop."""
+import ast
+import unittest
+from pathlib import Path
+
+
+FONTE = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
+ARVORE = ast.parse(FONTE)
+
+
+def classe(nome):
+    return next(no for no in ARVORE.body if isinstance(no, ast.ClassDef) and no.name == nome)
+
+
+def metodos(no_classe):
+    return {
+        no.name: no
+        for no in no_classe.body
+        if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+
+class TestFluxoGuiadoCozinhaUI(unittest.TestCase):
+    def test_ficha_tecnica_tem_quatro_etapas_e_navegacao(self):
+        metodos_ficha = metodos(classe("FichaDialog"))
+        for nome in ("_mostrar_etapa", "_validar_etapa", "_avancar_etapa",
+                     "_voltar_etapa", "_atualizar_resumo", "salvar"):
+            self.assertIn(nome, metodos_ficha)
+        self.assertIn("for _ in range(4)", FONTE)
+        self.assertIn("Etapa {self._etapa_atual + 1} de 4", FONTE)
+
+    def test_ficha_tecnica_exibe_legenda_inferior_por_etapa(self):
+        self.assertIn('text="O que fazer nesta etapa"', FONTE)
+        self.assertIn("self.lbl_orientacao.configure(text=orientacoes[self._etapa_atual])", FONTE)
+        for instrucao in (
+            "quantas porções a receita rende",
+            "quantidade por pessoa",
+            "cada ação em uma linha",
+            "oferta oral do paciente",
+        ):
+            self.assertIn(instrucao, FONTE)
+
+    def test_ficha_tecnica_separa_publico_e_valida_ingredientes(self):
+        metodos_ficha = metodos(classe("FichaDialog"))
+        validar = ast.get_source_segment(FONTE, metodos_ficha["_validar_etapa"])
+        self.assertIn("Paciente", validar)
+        self.assertIn("Funcionário", validar)
+        self.assertIn("qtd <= 0", validar)
+        self.assertIn("fc <= 0", validar)
+        self.assertIn("ga.salvar_ficha", ast.get_source_segment(FONTE, metodos_ficha["salvar"]))
+
+    def test_ficha_tecnica_permite_classificacao_pendente_sem_linha_vazia(self):
+        metodos_ficha = metodos(classe("FichaDialog"))
+        validar = ast.get_source_segment(FONTE, metodos_ficha["_validar_etapa"])
+        salvar = ast.get_source_segment(FONTE, metodos_ficha["salvar"])
+        self.assertIn('"Revisar"', validar)
+        self.assertIn('"revisar" if publico_ui.startswith("Revisar") else None', salvar)
+        self.assertIn("_linha_ingrediente_vazia", metodos_ficha)
+        self.assertIn("if self._linha_ingrediente_vazia(linha):", salvar)
+
+    def test_cardapio_diario_tem_tres_etapas_e_legenda(self):
+        metodos_menu = metodos(classe("PreparacoesDiaDialog"))
+        for nome in ("_mostrar_etapa", "_avancar_etapa", "_voltar_etapa", "_atualizar_revisao"):
+            self.assertIn(nome, metodos_menu)
+        self.assertIn("for _ in range(3)", FONTE)
+        self.assertIn("Etapa {self._etapa_atual + 1} de 3", FONTE)
+        self.assertIn("self.lbl_orientacao.configure(text=orientacoes[self._etapa_atual])", FONTE)
+
+    def test_cardapio_identifica_publico_da_ficha_na_lista_e_revisao(self):
+        self.assertIn("[PACIENTE — SEM SAL]", FONTE)
+        self.assertIn("[FUNCIONÁRIO/ACOMPANHANTE — NORMAL]", FONTE)
+        self.assertIn("Público pendente — revisar", FONTE)
+        self.assertIn("Não entram no cálculo da oferta oral", FONTE)
+        self.assertIn("ga.salvar_preparacoes_dia(self.db,self.e_data.get().strip(),self.cb_ref.get(),self.rows)", FONTE)
+
+    def test_render_da_lista_atualiza_conferencia_sem_apagar_contrato(self):
+        inicio = FONTE.index("class PreparacoesDiaDialog:")
+        fim = FONTE.index("class AlocarRetiradaDialog:", inicio)
+        trecho = FONTE[inicio:fim]
+        self.assertIn('("categoria","Grupo",125,"w")', trecho)
+        self.assertIn('("ficha","Ficha vinculada",220,"w")', trecho)
+        self.assertIn("self._render_iniciado=True\n        self._atualizar_revisao()", trecho)
+
+
+if __name__ == "__main__":
+    unittest.main()
