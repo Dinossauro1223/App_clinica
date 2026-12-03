@@ -14,15 +14,13 @@ Para pacientes adultos sem DRC, a faixa é selecionada pela idade:
 
 Exemplo: adulto de 65 anos com peso corrigido de 70 kg → 30 × 70 = 2.100 mL/dia.
 
-O protocolo HU-UFGD/EBSERH também cita 40 mL/kg/dia para a categoria “jovem”, mas não deixa suficientemente claro o corte etário dessa categoria. Por isso o sistema não escolhe automaticamente essa faixa. Para menores de 18 anos, a tabela de adultos/idosos não é aplicada; a meta deve ser individualizada por referência pediátrica.
+O protocolo HU-UFGD/EBSERH também cita 40 mL/kg/dia para “jovem ativo”. Como o formulário do leito não coleta nível de atividade física, o programa não atribui essa faixa automaticamente. Para menores de 18 anos, a tabela de adultos/idosos não é aplicada; a meta deve ser individualizada por referência pediátrica.
 
 ## Quando DRC está marcada
 
 A marcação de DRC faz aparecer o único campo adicional: **diurese das últimas 24 horas (mL)**. Depois de informar esse volume, o programa apresenta a estimativa:
 
-[
-\text{Meta hídrica} = 500\text{ mL} + \text{diurese medida em 24 h}
-]
+**Meta hídrica sugerida = 500 mL + diurese medida nas últimas 24 horas.**
 
 Exemplo: diurese de 400 mL/24 h → estimativa de 900 mL/dia. Diurese zero é aceita para pacientes anúricos.
 
