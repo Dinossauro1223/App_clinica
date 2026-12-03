@@ -203,6 +203,7 @@ class TestFluxoGuiadoLeitoUI(unittest.TestCase):
         self.assertIn('text="Diurese das últimas 24 horas (mL):"', self.ui)
         self.assertIn("DRC marcada: 500 mL + diurese é uma referência descrita para hemodiálise", self.ui)
         self.assertIn("não um limite universal para toda DRC", self.ui)
+        self.assertIn("not 0 <= diurese_24h <= 19500", self.ui)
 
     def test_meta_hidrica_automatica_e_diurese_sao_persistidas(self):
         self.assertIn('"meta_hidrica_ml": getattr(self, "_meta_hidrica_ml", None)', self.ui)
