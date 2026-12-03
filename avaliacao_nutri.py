@@ -71,6 +71,73 @@ def calcular_meta_hidrica(peso_kg, metodo, meta_kcal=None, personalizada_ml_kg=N
                 "metodo": metodo, "referencia": REFERENCIA_RESTRICAO_DRC}
     raise ValueError("Selecione uma referência hídrica ou informe uma meta manual.")
 
+def metodo_hidrico_automatico_por_idade(idade_anos):
+    """Escolhe a faixa aplicável do protocolo adulto/idoso HU-UFGD/EBSERH."""
+    idade = nc.parse_num(idade_anos)
+    if idade is None or idade < 0:
+        return None
+    # O protocolo consultado é voltado a adultos/idosos e não define corte
+    # etário para a categoria "jovem". Não aplicar esta tabela automaticamente
+    # a menores de 18 anos nem presumir atividade física.
+    if idade < 18:
+        return None
+    if idade < 55:
+        return "35 mL/kg/dia — adulto"
+    if idade <= 75:
+        return "30 mL/kg/dia — 55 a 75 anos"
+    return "25 mL/kg/dia — acima de 75 anos"
+
+
+def calcular_meta_hidrica_automatica(peso_kg, idade_anos, drc=False,
+                                     diurese_24h_ml=None):
+    """Sugere o total diário pela idade/peso ou, em DRC, por 500 mL + diurese.
+
+    A fórmula 500 mL + diurese é uma referência publicada para hemodiálise.
+    Quando o campo DRC está marcado, o resultado é apresentado como sugestão
+    para revisão clínica, não como restrição universal de toda DRC.
+    """
+    if drc:
+        diurese = nc.parse_num(diurese_24h_ml)
+        if diurese is None:
+            return {
+                "meta_ml_dia": None, "metodo": "DRC — 500 mL + diurese de 24 h",
+                "fator_ml_kg": None, "diurese_24h_ml": None,
+                "referencia": REFERENCIA_RESTRICAO_DRC,
+            }
+        if diurese < 0 or diurese > 20000:
+            raise ValueError("A diurese de 24 horas deve estar entre 0 e 20.000 mL.")
+        return {
+            "meta_ml_dia": int(round(500.0 + diurese)),
+            "metodo": "DRC — 500 mL + diurese de 24 h",
+            "fator_ml_kg": None, "diurese_24h_ml": diurese,
+            "referencia": REFERENCIA_RESTRICAO_DRC,
+        }
+
+    peso = nc.parse_num(peso_kg)
+    metodo = metodo_hidrico_automatico_por_idade(idade_anos)
+    if metodo is None:
+        return {
+            "meta_ml_dia": None, "metodo": "Pediatria — individualizar",
+            "fator_ml_kg": None, "diurese_24h_ml": None,
+            "referencia": "A tabela HU-UFGD/EBSERH é para adultos/idosos; não aplicar automaticamente a menores de 18 anos.",
+        }
+    if peso is None or peso <= 0:
+        return {
+            "meta_ml_dia": None, "metodo": metodo, "fator_ml_kg": None,
+            "diurese_24h_ml": None, "referencia": "Informe o peso corrigido para calcular a meta hídrica.",
+        }
+    fator = {
+        "35 mL/kg/dia — adulto": 35.0,
+        "30 mL/kg/dia — 55 a 75 anos": 30.0,
+        "25 mL/kg/dia — acima de 75 anos": 25.0,
+    }[metodo]
+    return {
+        "meta_ml_dia": int(round(peso * fator)), "metodo": metodo,
+        "fator_ml_kg": fator, "diurese_24h_ml": None,
+        "referencia": REFERENCIA_META_HIDRICA,
+    }
+
+
 def pct_amputacao(qtd):
     """Percentual de peso correspondente às amputações informadas."""
     membros, pct = {"sup": 0, "inf": 0}, 0.0
