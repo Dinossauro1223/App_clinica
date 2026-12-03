@@ -2792,7 +2792,7 @@ class FormRegistro(_Janela):
             text_color=tema.SUAVE, wraplength=740, justify="left", font=ctk.CTkFont(size=10)
         ).pack(anchor="w", padx=12, pady=(0, 5))
         ctk.CTkLabel(
-            q, text="Referência: protocolo HU-UFGD/EBSERH, PRT.EMTN.001, versão 2 (2024), p. 6; Waitzberg (2009).",
+            q, text="Referências: HUPAA/UFAL, POP.UMULTI.NUT.003 (2023); HU-UFGD/EBSERH, PRT.EMTN.001, v. 2 (2024), p. 6.",
             text_color=tema.SUAVE, wraplength=740, justify="left", font=ctk.CTkFont(size=10)
         ).pack(anchor="w", padx=12, pady=(0, 5))
 
