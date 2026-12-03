@@ -2,6 +2,7 @@
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 import mapa_db as mdb
@@ -28,7 +29,10 @@ class TestMapaDRIEnergetica(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta:
             db = str(Path(pasta) / "clinica.db")
             mdb.inicializar(db)
-            with sqlite3.connect(db) as conn:
+            # O context manager nativo do sqlite3 confirma/descarta transações,
+            # mas não fecha o descritor. Fechar explicitamente é necessário no
+            # Windows antes que TemporaryDirectory remova o arquivo.
+            with closing(sqlite3.connect(db)) as conn:
                 colunas = {x[1] for x in conn.execute("PRAGMA table_info(Mapa_Registros)")}
             esperadas = {
                 "meta_kcal_metodo", "dri_pal", "dri_condicao_reprodutiva",
