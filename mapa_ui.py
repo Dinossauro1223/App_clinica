@@ -3282,6 +3282,11 @@ class FormRegistro(_Janela):
                            (self.e_diurese_24h, "Diurese de 24 horas")):
             if g(campo) and nc.parse_num(g(campo)) is None:
                 raise ValueError(f"Valor inválido em {rot}.")
+        if self.var_carac.get("drc") and self.var_carac["drc"].get():
+            diurese_24h = n(self.e_diurese_24h)
+            if diurese_24h is not None and not 0 <= diurese_24h <= 19500:
+                raise ValueError("A diurese de 24 horas deve estar entre 0 e 19.500 mL.")
+
         origem_a = {"Estimada": "E", "Real": "R"}.get(self.seg_alt.get())
         origem_p = {"Estimado": "E", "Real": "R"}.get(self.seg_peso.get())
         fi = {"Presente": "P", "Ausente": "A"}.get(self.seg_fi.get())
