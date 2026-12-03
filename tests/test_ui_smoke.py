@@ -326,6 +326,12 @@ def instalar_falsos():
     ctk = types.ModuleType("customtkinter")
     for n in ("CTkFrame", "CTkLabel", "CTkButton", "CTkCheckBox", "CTkScrollableFrame", "CTkToplevel"):
         setattr(ctk, n, type(n, (W,), {}))
+
+    class ProgressBarFalsa(W):
+        def set(self, valor):
+            self.valor = float(valor)
+
+    ctk.CTkProgressBar = ProgressBarFalsa
     ctk.CTkEntry, ctk.CTkComboBox, ctk.CTkSegmentedButton, ctk.CTkTextbox = Entry, Combo, Seg, Textbox
     ctk.CTkFont = lambda **kw: ("font", kw)
     ctk.CTkImage = Image
