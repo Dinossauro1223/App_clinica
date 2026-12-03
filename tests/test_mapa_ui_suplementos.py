@@ -66,8 +66,11 @@ class TestMapaFormularioCompleto(unittest.TestCase):
                       "Observações", "Função intestinal", "Triagem nutricional — NRS-2002",
                       ):
             self.assertIn(f'self._secao("{secao}")', codigo)
-        self.assertIn('text="Ir para seção:"', codigo)
+        self.assertIn('text="Ir para etapa:"', codigo)
         self.assertIn('command=self._ir_para_secao', codigo)
+        self.assertIn("self._nomes_etapas = [", codigo)
+        self.assertIn('text="O que fazer nesta etapa"', codigo)
+        self.assertIn("self.progresso_etapas.set(", codigo)
         antropometria = codigo.split('q = self._secao("Antropometria")', 1)[1].split('q = self._secao("Dieta")', 1)[0]
         self.assertIn('text="Edema:"', antropometria)
         self.assertIn('text="Ascite:"', antropometria)

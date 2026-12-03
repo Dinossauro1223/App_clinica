@@ -511,14 +511,33 @@ class FormEvolucaoUI(ctk.CTkFrame):
             self.lbl_renal.configure(text=str(exc), text_color=tema.ERRO)
 
     def _atualizar_metas(self):
+        partes = []
         try:
             peso = self._peso_nutricional()
             kcalkg = float(self.e_kcal_kg.get().replace(",", "."))
             ptnkg = float(self.e_ptn_kg.get().replace(",", "."))
-            self.lbl_metas.configure(
-                text=f"Meta: {peso * kcalkg:.0f} kcal/dia · {peso * ptnkg:.1f} g PTN/dia")
+            partes.append(
+                f"Meta energética: {peso * kcalkg:.0f} kcal/dia · "
+                f"Meta proteica: {peso * ptnkg:.1f} g PTN/dia"
+            )
         except (TypeError, ValueError):
-            self.lbl_metas.configure(text="Informe kcal/kg e g proteína/kg para calcular as metas.")
+            partes.append("Informe kcal/kg e g proteína/kg para calcular as metas energéticas e proteicas.")
+
+        meta_hidrica = self.reg.get("meta_hidrica_ml")
+        if meta_hidrica in (None, ""):
+            dados_evolucao = self.dados_existentes or {}
+            meta_hidrica = dados_evolucao.get("meta_hidrica_ml_dia")
+            if meta_hidrica in (None, ""):
+                metas_salvas = dados_evolucao.get("metas") or {}
+                meta_hidrica = metas_salvas.get("hidrica_ml_dia")
+        try:
+            meta_hidrica = float(str(meta_hidrica).replace(",", ".")) if meta_hidrica not in (None, "") else None
+        except (TypeError, ValueError):
+            meta_hidrica = None
+        if meta_hidrica is not None and meta_hidrica > 0:
+            partes.append(f"Meta hídrica: {meta_hidrica:.0f} mL/dia")
+
+        self.lbl_metas.configure(text=" · ".join(partes))
 
     def _peso_nutricional(self):
         try:
@@ -611,11 +630,24 @@ class FormEvolucaoUI(ctk.CTkFrame):
             metas = regras.calcular_metas(peso, txt_kcal, txt_ptn)
         elif para_fechamento:
             raise ValueError("Informe os parâmetros energéticos e proteicos antes do fechamento.")
+        meta_hidrica = self.reg.get("meta_hidrica_ml")
+        if meta_hidrica in (None, ""):
+            dados_evolucao = self.dados_existentes or {}
+            meta_hidrica = dados_evolucao.get("meta_hidrica_ml_dia")
+            if meta_hidrica in (None, ""):
+                metas_existentes = dados_evolucao.get("metas") or {}
+                meta_hidrica = metas_existentes.get("hidrica_ml_dia")
+        if metas is not None and meta_hidrica not in (None, ""):
+            metas["hidrica_ml_dia"] = float(str(meta_hidrica).replace(",", "."))
         via = str(self.reg.get("via") or "").casefold()
         dados = {
             "data_evolucao": self.reg.get("data"),
             "antropometria": antropometria,
             "metas": metas,
+            "meta_hidrica_ml_dia": (
+                float(str(meta_hidrica).replace(",", "."))
+                if meta_hidrica not in (None, "") else None
+            ),
             "via": self.reg.get("via"),
             "dva": True if self.seg_dva.get() == "Sim" else False if self.seg_dva.get() == "Não" else None,
             "tno": self.cb_tno.get() if via == "oral" and self.cb_tno.get() != "—" else None,
