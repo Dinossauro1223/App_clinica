@@ -103,7 +103,7 @@ class TestCalculoMetaHidrica(unittest.TestCase):
         self.assertEqual(anurico["meta_ml_dia"], 500)
 
     def test_drc_rejeita_diurese_negativa_ou_inverossimil(self):
-        for diurese in (-1, 20001):
+        for diurese in (-1, 19501):
             with self.subTest(diurese=diurese):
                 with self.assertRaises(ValueError):
                     av.calcular_meta_hidrica_automatica(
