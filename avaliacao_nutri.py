@@ -81,7 +81,7 @@ def metodo_hidrico_automatico_por_idade(idade_anos):
     # a menores de 18 anos nem presumir atividade física.
     if idade < 18:
         return None
-    if idade < 55:
+    if idade <= 55:
         return "35 mL/kg/dia — adulto"
     if idade <= 75:
         return "30 mL/kg/dia — 55 a 75 anos"
