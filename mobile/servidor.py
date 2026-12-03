@@ -1619,7 +1619,7 @@ def _rotear(c, ip, m, p, q, b, auth):
             raise Erro("Somente o administrador pode consultar as curvas OMS por esta tela.", 403)
         return curvas_oms_mobile(str(q.get("sexo") or "").upper(), str(q.get("indicador") or ""))
     if (m, p) == ("GET", "/api/setores"):
-        todos = adm or (perfil in ("nutricionista", "copa") and not u["id_setor"])
+        # Contas Copa são globais: o id_setor cadastrado não restringe a visualização nem a operação do mapa.\n        # Nutricionista sem setor também vê todos; com setor, permanece limitado ao setor configurado.\n        todos = adm or perfil == "copa" or (perfil == "nutricionista" and not u["id_setor"])
         sql = "SELECT s.id,s.nome,(SELECT COUNT(*) FROM leitos WHERE id_setor=s.id) leitos FROM setores s %s ORDER BY s.nome"
         return {"setores": [dict(r) for r in c.execute(sql % ("" if todos else "WHERE s.id=%d" % (u["id_setor"] or 0)))]}
     if (m, p) == ("GET", "/api/avisos"):
