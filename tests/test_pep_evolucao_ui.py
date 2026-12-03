@@ -51,6 +51,18 @@ class TestPepEvolucaoUIImport(unittest.TestCase):
         pep_evolucao_ui.FormEvolucaoUI._atualizar_metas(tela)
         self.assertIn("1800 mL/dia", tela.lbl_metas.config["text"])
 
+    def test_meta_hidrica_e_recuperada_do_rascunho_antigo(self):
+        tela = SimpleNamespace(
+            reg={},
+            dados_existentes={"meta_hidrica_ml_dia": 1700},
+            e_kcal_kg=Campo(""),
+            e_ptn_kg=Campo(""),
+            lbl_metas=Rotulo(),
+            _peso_nutricional=lambda: 70,
+        )
+        pep_evolucao_ui.FormEvolucaoUI._atualizar_metas(tela)
+        self.assertIn("1700 mL/dia", tela.lbl_metas.config["text"])
+
     def test_evolucao_persiste_meta_hidrica_no_objeto_e_no_grupo_de_metas(self):
         raiz = Path(__file__).resolve().parents[1]
         fonte = (raiz / "pep_evolucao_ui.py").read_text(encoding="utf-8")
