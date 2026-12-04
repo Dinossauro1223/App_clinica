@@ -11,6 +11,9 @@ class TestLayoutTelaInicial(unittest.TestCase):
         codigo = r"""
 import tkinter as tk
 import customtkinter as ctk
+import faulthandler
+faulthandler.enable()
+print("TEST_LAYOUT: import main", flush=True)
 import main
 from navegacao_ui import BarraLateral, PilhaAbasLaterais
 
@@ -62,9 +65,11 @@ class AppTeste(ctk.CTk):
         self._confirmar_saida_inicial = lambda evento=None: None
 
 app = AppTeste()
+print("TEST_LAYOUT: app criado", flush=True)
 try:
     # Tela inicial: faixa na linha 0 e conteúdo expandido na linha 1.
     app.tela_inicial()
+    print("TEST_LAYOUT: tela inicial montada", flush=True)
     app.update_idletasks()
     app.update()
     info = app.area_principal_host.grid_info()
@@ -80,6 +85,7 @@ try:
 
     # Maximizar/restaurar ou alterar tamanho não pode reintroduzir a sobreposição.
     app.geometry("1180x860")
+    print("TEST_LAYOUT: geometria redimensionada", flush=True)
     app.update_idletasks()
     app.update()
     assert app._barra_status_conexao.winfo_y() == 0
@@ -88,6 +94,7 @@ try:
 
     # Ao entrar em um módulo, a navegação também começa abaixo da faixa.
     app._entrar_na_area_inicial("clinica")
+    print("TEST_LAYOUT: modulo ativado", flush=True)
     app.update_idletasks()
     app.update()
     info = app.area_principal_host.grid_info()
@@ -99,19 +106,24 @@ try:
     assert app.menu_lateral.winfo_y() == 24
     assert app.menu_lateral.winfo_y() + app.menu_lateral.winfo_height() <= app.winfo_height()
 finally:
+    print("TEST_LAYOUT: destruindo janela", flush=True)
     app.destroy()
     main.TelaBoasVindas = tela_original
 """
         raiz = Path(__file__).resolve().parents[1]
         resultado = subprocess.run(
-            [sys.executable, "-c", codigo],
+            [sys.executable, "-X", "faulthandler", "-u", "-c", codigo],
             cwd=raiz,
             env={**os.environ, "PYTHONPATH": str(raiz), "NUTRILAB_MODO_TESTE": "1"},
             capture_output=True,
             text=True,
             timeout=45,
         )
-        self.assertEqual(resultado.returncode, 0, resultado.stdout + resultado.stderr)
+        self.assertEqual(
+            resultado.returncode, 0,
+            f"Subprocesso de layout terminou com código {resultado.returncode}.\\n"
+            f"STDOUT:\\n{resultado.stdout}\\nSTDERR:\\n{resultado.stderr}"
+        )
 
 
 if __name__ == "__main__":
