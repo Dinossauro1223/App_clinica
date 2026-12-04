@@ -366,7 +366,7 @@ class MobileTest(unittest.TestCase):
             with urllib.request.urlopen(self.base + caminho) as r:
                 self.assertEqual(r.status, 200)
                 self.assertIn("image/png", r.headers.get("Content-Type", ""))
-                self.assertTrue(r.read(8).startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
+                self.assertTrue(r.read(8) == bytes((137, 80, 78, 71, 13, 10, 26, 10)))
         pagina = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('src="/static/diluicao.svg"', pagina)
         for caminho in ("/static/orientacoes/etapa-1-agua.png",
@@ -382,7 +382,7 @@ class MobileTest(unittest.TestCase):
                                     "Potássio: menor", "k:173", "f:4.03"):
             self.assertNotIn(conteudo_individual, pagina)
         # O gráfico deve usar valores TBCA por 100 g, sem transformar a comparação em
-        # liberação/proibição clínica. Os desenhos precisam comunicar copo, balança e mistura.
+        # liberação/proibição clínica. A sequência visual usa os três PNGs existentes.
         for trecho in ("potassio:83.62", "potassio:346.00", "potassio:160.42",
                        "Potássio nas frutas", "por 100 g", "não libera nem proíbe"):
             self.assertIn(trecho, pagina)
