@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS Mobile_Movimentos (data TEXT, id_mobile INTEGER, hora
 """
 
 # Campos do registro do desktop que o mobile conhece (o resto do registro nunca é tocado).
-_BASE_NOVO = {"acompanhante": 0, "dm": 0, "has": 0, "laxativa": 0, "constipante": 0, "drc": 0}
+_BASE_NOVO = {"acompanhante": 0, "sexo": "", "dm": 0, "has": 0, "laxativa": 0, "constipante": 0, "drc": 0}
 _CONSISTENCIAS = {"geral": "Livre", "livre": "Livre", "branda": "Branda", "pastosa": "Pastosa", "líquida": "Líquida",
                   "liquida": "Líquida", "líq/past": "Líq/Past", "liq/past": "Líq/Past"}
 
@@ -854,7 +854,7 @@ def _linha_mobile(reg, vivo):
     evolucao_pep = reg.get("evolucao") or {}
     metas_pep = evolucao_pep.get("metas") or {}
     visita = {k: reg.get(k) for k in (
-        "sexo", "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
+        "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
         "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
@@ -874,7 +874,7 @@ def _linha_mobile(reg, vivo):
                                else visita_mobile.get("fi_diarreica", False))
     return {"id_paciente": reg.get("id_paciente"), "nome": reg["nome_paciente"],
             "idade_anos": reg.get("idade_anos"), "idade_meses": reg.get("idade_meses"),
-            "acompanhante": bool(reg.get("acompanhante")), "pref_sim": reg.get("obs_sim") or "", "pref_nao": reg.get("obs_nao") or "",
+            "sexo": reg.get("sexo") or "", "acompanhante": bool(reg.get("acompanhante")), "pref_sim": reg.get("obs_sim") or "", "pref_nao": reg.get("obs_nao") or "",
             "cor": reg.get("cor") or "", "via": reg.get("via") or "", "consistencia": reg.get("consistencia") or "",
             "dm": bool(reg.get("dm")), "has": bool(reg.get("has")), "laxativa": bool(reg.get("laxativa")),
             "constipante": bool(reg.get("constipante")), "drc": bool(reg.get("drc")),
