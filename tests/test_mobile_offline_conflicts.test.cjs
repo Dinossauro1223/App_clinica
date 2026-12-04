@@ -37,3 +37,14 @@ test('base offline incompleta nunca autoriza envio automático', () => {
   assert.equal(helpers.baseCompletaMapa({linhas: Object.values(base)}, null), false);
   assert.equal(helpers.baseCompletaMapa({linhas: Object.values(base)}, base), true);
 });
+
+test('GET da API usa cache no-store para receber imediatamente mapas publicados no computador', () => {
+  assert.match(html, /const getInit=\{\.\.\.init,cache:'no-store'/);
+  assert.match(html, /'Cache-Control':'no-cache'/);
+});
+
+test('botões do mobile têm animação de clique e vibração curta', () => {
+  assert.match(html, /\.btn\.nutrilab-click\{/);
+  assert.match(html, /navigator\.vibrate\(18\)/);
+  assert.match(html, /pointerdown/);
+});
