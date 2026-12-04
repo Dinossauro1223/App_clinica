@@ -734,7 +734,8 @@ def norm(l):
     vias = ("Oral", "Enteral", "Zero")
     sexo = t("sexo", 1)
     if not sexo:
-        sexo = str((l.get("visita") or {}).get("sexo") or "").strip()[:1]
+        visita_legada = l.get("visita") if isinstance(l.get("visita"), dict) else {}
+        sexo = str(visita_legada.get("sexo") or "").strip()[:1]
     if sexo and sexo not in ("H", "M"):
         raise Erro("Sexo inválido. Selecione Masculino ou Feminino.")
     cor = t("cor", 4)
