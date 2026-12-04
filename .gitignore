@@ -54,3 +54,7 @@ capturas/
 
 # Catálogo TBCA derivado de fonte com restrição de redistribuição; manter local.
 /dados/tbca_2024.csv.gz
+
+# Planilha TBCA fornecida para instalação local; não redistribuir no repositório público.
+/dados/TBCA 2024.xlsx
+/dados/tbca_2024.xlsx
