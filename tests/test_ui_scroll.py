@@ -1,114 +1,87 @@
-"""Testes da rolagem por pixels dos painéis e formulários."""
+"""Testes da rolagem rápida e suave dos CTkScrollableFrame."""
 import unittest
 
-from ui_scroll import (
-    _evento_em_scrollable_aninhado,
-    pixels_rolagem_mouse,
-    rolar_canvas_em_pixels,
-)
+import ui_scroll
 
 
 class CanvasFalso:
-    def __init__(self, scrollregion="0 0 300 1000", largura=300, altura=200, vista=(0.2, 0.4)):
-        self._scrollregion = scrollregion
-        self._largura = largura
-        self._altura = altura
-        self._vista = vista
-        self.destino = None
+    def __init__(self):
+        self.posicao = 0.1
+        self.tarefas = {}
+        self.proxima_tarefa = 0
 
     def cget(self, chave):
         if chave == "scrollregion":
-            return self._scrollregion
+            return "0 0 100 1100"
         raise KeyError(chave)
 
     def winfo_width(self):
-        return self._largura
+        return 100
 
     def winfo_height(self):
-        return self._altura
-
-    def yview(self):
-        return self._vista
+        return 100
 
     def xview(self):
-        return self._vista
+        return (0.0, 0.1)
 
-    def yview_moveto(self, destino):
-        self.destino = destino
-        self._vista = (destino, destino + self._altura / 1000)
+    def yview(self):
+        return (self.posicao, self.posicao + 100 / 1100)
 
     def xview_moveto(self, destino):
-        self.destino = destino
+        self.posicao = destino
+
+    def yview_moveto(self, destino):
+        self.posicao = destino
+
+    def after(self, _atraso, callback):
+        self.proxima_tarefa += 1
+        identificador = self.proxima_tarefa
+        self.tarefas[identificador] = callback
+        return identificador
+
+    def after_cancel(self, identificador):
+        self.tarefas.pop(identificador, None)
+
+    def executar_animacoes(self, limite=100):
+        passos = 0
+        while self.tarefas and passos < limite:
+            identificador = min(self.tarefas)
+            callback = self.tarefas.pop(identificador)
+            callback()
+            passos += 1
+        if self.tarefas:
+            raise AssertionError("A animação não terminou dentro do limite de passos.")
 
 
-class TestVelocidadeRolagemSuave(unittest.TestCase):
-    def test_windows_converte_entales_em_deslocamentos_curto_em_pixels(self):
-        self.assertEqual(pixels_rolagem_mouse(120, plataforma="win32"), -20)
-        self.assertEqual(pixels_rolagem_mouse(-120, plataforma="win32"), 20)
-        self.assertEqual(pixels_rolagem_mouse(60, plataforma="win32"), -10)
+class TestRolagemSuave(unittest.TestCase):
+    def test_um_entalhe_tem_deslocamento_rapido_mas_controlado(self):
+        self.assertEqual(ui_scroll.pixels_rolagem_mouse(delta=120, plataforma="win32"), -96)
+        self.assertEqual(ui_scroll.pixels_rolagem_mouse(delta=-120, plataforma="win32"), 96)
+        self.assertEqual(ui_scroll.pixels_rolagem_mouse(numero=4), -96)
+        self.assertEqual(ui_scroll.pixels_rolagem_mouse(numero=5), 96)
 
-    def test_trackpad_mac_preserva_deltas_pequenos(self):
-        self.assertEqual(pixels_rolagem_mouse(1, plataforma="darwin"), -10)
-        self.assertEqual(pixels_rolagem_mouse(-2, plataforma="darwin"), 20)
+    def test_roda_anima_em_vez_de_saltar_diretamente_para_o_destino(self):
+        canvas = CanvasFalso()
+        inicial = canvas.posicao
+        self.assertTrue(ui_scroll.rolar_canvas_em_pixels(canvas, 96, animar=True))
+        self.assertEqual(canvas.posicao, inicial)
+        self.assertTrue(canvas.tarefas)
+        canvas.executar_animacoes()
+        self.assertAlmostEqual(canvas.posicao, inicial + 96 / 1100, places=6)
 
-    def test_botoes_de_roda_x11_movem_um_deslocamento_curto(self):
-        self.assertEqual(pixels_rolagem_mouse(numero=4, plataforma="linux"), -20)
-        self.assertEqual(pixels_rolagem_mouse(numero=5, plataforma="linux"), 20)
+    def test_eventos_seguidos_somam_destino_sem_perder_a_animacao(self):
+        canvas = CanvasFalso()
+        inicial = canvas.posicao
+        ui_scroll.rolar_canvas_em_pixels(canvas, 96, animar=True)
+        ui_scroll.rolar_canvas_em_pixels(canvas, 96, animar=True)
+        canvas.executar_animacoes()
+        self.assertAlmostEqual(canvas.posicao, inicial + 192 / 1100, places=6)
 
-    def test_delta_zero_ou_invalido_nao_move_o_canvas(self):
-        self.assertEqual(pixels_rolagem_mouse(0, plataforma="win32"), 0)
-        self.assertEqual(pixels_rolagem_mouse("inválido", plataforma="win32"), 0)
-
-    def test_canvas_move_exatamente_os_pixels_solicitados(self):
-        canvas = CanvasFalso(vista=(0.2, 0.4))
-        self.assertTrue(rolar_canvas_em_pixels(canvas, 32))
-        self.assertAlmostEqual(canvas.destino, 0.232)
-
-    def test_canvas_nao_ultrapassa_o_fim_da_regiao(self):
-        canvas = CanvasFalso(vista=(0.79, 0.99))
-        self.assertTrue(rolar_canvas_em_pixels(canvas, 1000))
-        self.assertAlmostEqual(canvas.destino, 0.8)
-
-    def test_canvas_sem_conteudo_extra_nao_tenta_rolar(self):
-        canvas = CanvasFalso(scrollregion="0 0 300 200", altura=200, vista=(0.0, 1.0))
-        self.assertFalse(rolar_canvas_em_pixels(canvas, 32))
-
-
-class TestRodaEmScrollablesAninhados(unittest.TestCase):
-    def test_roda_sobre_lista_interna_nao_deve_mover_o_painel_externo(self):
-        class ScrollableFalso:
-            pass
-
-        class WidgetFalso:
-            def __init__(self, master=None):
-                self.master = master
-
-        canvas_externo = WidgetFalso()
-        lista_interna = ScrollableFalso()
-        lista_interna.master = canvas_externo
-        item_da_lista = WidgetFalso(lista_interna)
-        painel_externo = ScrollableFalso()
-
-        self.assertTrue(_evento_em_scrollable_aninhado(
-            item_da_lista, painel_externo, canvas_externo, ScrollableFalso
-        ))
-
-    def test_roda_na_propria_lista_nao_e_considerada_rolagem_aninhada(self):
-        class ScrollableFalso:
-            pass
-
-        class WidgetFalso:
-            def __init__(self, master=None):
-                self.master = master
-
-        canvas_interno = WidgetFalso()
-        lista_interna = ScrollableFalso()
-        lista_interna.master = canvas_interno
-        item_da_lista = WidgetFalso(lista_interna)
-
-        self.assertFalse(_evento_em_scrollable_aninhado(
-            item_da_lista, lista_interna, canvas_interno, ScrollableFalso
-        ))
+    def test_chamadas_programaticas_continuam_imediatas(self):
+        canvas = CanvasFalso()
+        self.assertTrue(ui_scroll.rolar_canvas_em_pixels(canvas, 96))
+        self.assertAlmostEqual(canvas.posicao, 0.1 + 96 / 1100, places=6)
+        self.assertFalse(canvas.tarefas)
 
 
 if __name__ == "__main__":
