@@ -351,6 +351,16 @@ def migrar(c):
                       ("visita_json", "TEXT DEFAULT '{}'")):
         if col not in cols("mapa_dia"):
             c.execute("ALTER TABLE mapa_dia ADD COLUMN %s %s" % (col, tipo))
+    # Migra o sexo que versões anteriores guardavam somente dentro de visita_json.
+    for row in c.execute("SELECT data,id_leito,visita_json FROM mapa_dia WHERE (sexo IS NULL OR sexo='') AND visita_json IS NOT NULL").fetchall():
+        try:
+            visita_legada = json.loads(row["visita_json"] or "{}")
+        except (TypeError, ValueError):
+            visita_legada = {}
+        sexo_legado = visita_legada.get("sexo") if isinstance(visita_legada, dict) else None
+        if sexo_legado in ("H", "M"):
+            c.execute("UPDATE mapa_dia SET sexo=? WHERE data=? AND id_leito=?",
+                      (sexo_legado, row["data"], row["id_leito"]))
     # Imagens de orientação são armazenadas no banco compartilhado e preservadas nas atualizações.
     for col, tipo in (("imagem_data", "TEXT"), ("imagem_tipo", "TEXT")):
         if col not in cols("orientacoes"):
@@ -732,8 +742,9 @@ def norm(l):
 
     consistencias = ("Livre", "Branda", "Pastosa", "Líq/Past", "Líquida")
     vias = ("Oral", "Enteral", "Zero")
-    sexo = t("sexo", 1)
-    if not sexo:
+    if "sexo" in l:
+        sexo = t("sexo", 1)
+    else:  # compatibilidade com APKs antigos que enviavam o sexo dentro de visita
         visita_legada = l.get("visita") if isinstance(l.get("visita"), dict) else {}
         sexo = str(visita_legada.get("sexo") or "").strip()[:1]
     if sexo and sexo not in ("H", "M"):
@@ -978,9 +989,6 @@ def linhas_mapa(c, sid, d, rascunho=False):
             item["visita"] = json.loads(item.get("visita_json") or "{}")
         except (TypeError, ValueError):
             item["visita"] = {}
-        # Bancos antigos guardavam o sexo somente dentro da avaliação clínica.
-        if not item.get("sexo"):
-            item["sexo"] = item["visita"].get("sexo") or ""
         for sup in item["suplementos"]:
             sup["volume_atual_ml"] = _volume_suplemento_atual(sup, d)
             sup["qtd_dia"] = round(sup["volume_atual_ml"] * len(sup.get("refeicoes") or []), 2)
