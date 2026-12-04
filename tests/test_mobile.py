@@ -376,6 +376,30 @@ class MobileTest(unittest.TestCase):
         self.assertTrue(any(x["titulo"] == "Preparo revisado" for x in atual))
         self.assertTrue(any(x["titulo"] == "Aviso local" for x in atual))
 
+    def test_orientacoes_novas_filtradas_por_setor_e_imagem_admin(self):
+        codigo, criado = self.chamar(self.adm, "POST", "/api/admin/orientacoes", {
+            "titulo": "Higienização da copa - teste", "texto": "Orientação exclusiva da copa.",
+            "setores": ["copa"]})
+        self.assertEqual(codigo, 200, criado)
+        copa = self.chamar(self.t["cop"], "GET", "/api/orientacoes")[1]["orientacoes"]
+        almox = self.chamar(self.t["alm"], "GET", "/api/orientacoes")[1]["orientacoes"]
+        cozinha = self.chamar(self.t["coz"], "GET", "/api/orientacoes")[1]["orientacoes"]
+        self.assertTrue(any(o["titulo"] == "Higienização da copa - teste" for o in copa))
+        self.assertFalse(any(o["titulo"] == "Higienização da copa - teste" for o in almox))
+        self.assertFalse(any(o["titulo"] == "Higienização da copa - teste" for o in cozinha))
+        nova = next(o for o in copa if o["titulo"] == "Higienização da copa - teste")
+        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pZ8AAAAASUVORK5CYII="
+        self.assertEqual(self.chamar(self.t["cop"], "POST", "/api/admin/orientacoes/imagem",
+                                     {"id": nova["id"], "tipo": "image/png", "imagem_data": png})[0], 403)
+        self.assertEqual(self.chamar(self.adm, "POST", "/api/admin/orientacoes/imagem",
+                                     {"id": nova["id"], "tipo": "image/png", "imagem_data": png})[0], 200)
+        atualizada = next(o for o in self.chamar(self.t["cop"], "GET", "/api/orientacoes")[1]["orientacoes"]
+                          if o["id"] == nova["id"])
+        self.assertEqual((atualizada["imagem_tipo"], atualizada["imagem_data"]), ("image/png", png))
+        self.assertEqual(atualizada["setores"], ["copa"])
+        self.assertEqual(self.chamar(self.adm, "POST", "/api/admin/orientacoes", {
+            "titulo": "Sem setor", "texto": "Não deve ser salvo.", "setores": []})[0], 400)
+
     def test_arquivos_ilustrativos_e_creditos_mobile(self):
         for caminho, tipo in (("/static/diluicao.svg", "image/svg+xml"),
                               ("/static/frutas.svg", "image/svg+xml")):

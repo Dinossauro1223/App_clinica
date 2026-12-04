@@ -362,7 +362,7 @@ class TestComServidor(_Base):
         with closing(sv.conectar(self.mdb)) as c:
             self.assertTrue(c.execute("SELECT 1 FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
                                       (s["id_suplemento"],)).fetchone())
-        # A atualização feita pela Copa deve voltar com os mesmos detalhes ao desktop.
+        # A Copa não pode alterar a prescrição: o servidor preserva os valores do Administrador.
         self.copa_salva({"A03": {"nome": "Paciente Completo", "cor": "B", "via": "Oral",
                                   "consistencia": "Pastosa", "dm": 1, "has": 1, "laxativa": 1,
                                   "constipante": 0, "drc": 1,
@@ -370,11 +370,10 @@ class TestComServidor(_Base):
                                                    "modulo": s.get("modulo"), "ml_oferta": 130, "agua_ml": 30,
                                                    "refeicoes": ["desjejum", "ceia"], "batido_fruta": False}]}})
         propostas = im.propostas_mapa(self.db, im.ler_mobile(self.mdb, DIA))
-        proposta = next(p for p in propostas if p["leito"] == "A03")
-        im.aplicar_mapa(self.db, [proposta], self.mdb)
+        self.assertFalse(any("suplementos" in p.get("campos", []) for p in propostas))
         atualizado = self.reg("A03")["suplementos"][0]
         self.assertEqual((atualizado["ml_oferta"], atualizado["agua_ml"], atualizado["refeicoes"],
-                          atualizado["batido_fruta"]), (130.0, 30.0, ["desjejum", "ceia"], 0))
+                          atualizado["batido_fruta"]), (120.0, 25.0, ["desjejum", "ceia"], True))
 
     def test_correcao_recusada_no_desktop(self):
         im.enviar_mapa(self.db, self.mdb, DIA)
