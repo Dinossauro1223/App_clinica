@@ -1172,6 +1172,15 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             # Perfis operacionais não apagam nem sobrescrevem dados clínicos já registrados pelo administrador.
             n["visita_json"] = atual_l.get("visita_json") or "{}"
             n["visita"] = atual_l.get("visita") or {}
+            # Suplementação e dieta enteral são configuradas exclusivamente pelo administrador.
+            # Os demais perfis preservam a configuração publicada; ao liberar/trocar o paciente,
+            # a prescrição anterior não é transferida para a nova ocupação.
+            mesma_ocupacao = bool(atual_l.get("id_ocupacao") and n.get("id_ocupacao") == atual_l.get("id_ocupacao"))
+            mesmo_nome = bool(n.get("nome") and n.get("nome") == atual_l.get("nome"))
+            if n.get("ocupado") and (mesma_ocupacao or mesmo_nome):
+                n["suplementos_json"] = atual_l.get("suplementos_json") or "[]"
+            else:
+                n["suplementos_json"] = "[]"
         if completo:
             n["_atualizado_em"] = l.get("atualizado_em")
             if not n["_atualizado_em"] and not n.get("ocupado"):
