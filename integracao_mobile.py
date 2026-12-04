@@ -502,9 +502,10 @@ def _mapear(row):
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
         "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao",
         "pediatria_oms_json", "escalas_visita_json")
+    sexo_mobile = row.get("sexo") if "sexo" in row else visita.get("sexo")
     m = {"nome_paciente": _t(row.get("nome")), "idade_anos": _n(row.get("idade_anos")), "idade_meses": _n(row.get("idade_meses")),
          "acompanhante": int(bool(row.get("acompanhante"))),
-         "sexo": _t(row.get("sexo") or visita.get("sexo")), "obs_sim": _t(row.get("pref_sim")),
+         "sexo": _t(sexo_mobile), "obs_sim": _t(row.get("pref_sim")),
          "obs_nao": _t(row.get("pref_nao")), "cor": _t(row.get("cor")),
          "via": _t(row.get("via")), "consistencia": _t(row.get("consistencia")),
          "dm": int(bool(row.get("dm"))), "has": int(bool(row.get("has"))),
