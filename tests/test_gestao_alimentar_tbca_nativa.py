@@ -42,6 +42,25 @@ class TestTBCANativa(unittest.TestCase):
             escritor.writerows(linhas)
         os.environ[self.chave_env] = str(self.asset)
 
+
+    def test_planilha_excel_local_e_importada_automaticamente_e_com_checksum(self):
+        from openpyxl import Workbook
+        arquivo = self.raiz / "TBCA 2024.xlsx"
+        livro = Workbook()
+        aba = livro.active
+        aba.title = "TBCA (2024)"
+        aba.append(["ID", "TIPO", "ALIMENTO", "Kcal", "Proteína", "Carboidrato", "Lipídio"])
+        aba.append(["X001", "Alimento", "Arroz de teste", 128, 2.5, 28.1, 0.2])
+        livro.save(arquivo)
+        os.environ["NUTRILAB_TBCA_XLSX"] = str(arquivo)
+
+        ga.inicializar(self.db)
+        self.assertEqual(ga.contar_alimentos(self.db), 1)
+        item = ga.listar_alimentos(self.db, "X001")[0]
+        self.assertEqual(item["alimento"], "Arroz de teste")
+        self.assertEqual(item["kcal"], 128)
+        self.assertEqual(ga.carregar_tbca_excel_local(self.db), 0)
+
     def test_inicializacao_carrega_catalogo_local_sem_planilha_excel(self):
         self._criar_asset()
         ga.inicializar(self.db)
