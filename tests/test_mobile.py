@@ -360,7 +360,21 @@ class MobileTest(unittest.TestCase):
                 self.assertEqual(r.status, 200)
                 self.assertIn(tipo, r.headers.get("Content-Type", ""))
                 self.assertIn(b"<svg", r.read(300))
+        for caminho in ("/static/orientacoes/etapa-1-agua.png",
+                        "/static/orientacoes/etapa-2-adicionar-suplemento.png",
+                        "/static/orientacoes/etapa-3-misturar.png"):
+            with urllib.request.urlopen(self.base + caminho) as r:
+                self.assertEqual(r.status, 200)
+                self.assertIn("image/png", r.headers.get("Content-Type", ""))
+                self.assertTrue(r.read(8).startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
         pagina = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn('src="/static/diluicao.svg"', pagina)
+        for caminho in ("/static/orientacoes/etapa-1-agua.png",
+                        "/static/orientacoes/etapa-2-adicionar-suplemento.png",
+                        "/static/orientacoes/etapa-3-misturar.png"):
+            self.assertIn(caminho, pagina)
+        self.assertIn(".passos-preparo{display:grid;grid-template-columns:minmax(0,1fr)", pagina)
+        self.assertIn("@media(min-width:650px){.passos-preparo{grid-template-columns:repeat(3", pagina)
         for texto in ("Orientações", "Thiago S. Santos", "Neis B. Alencar", "NutriLab 2026",
                       "https://www.tbca.net.br/base-dados/", "Reconheça as frutas"):
             self.assertIn(texto, pagina)
@@ -372,10 +386,6 @@ class MobileTest(unittest.TestCase):
         for trecho in ("potassio:83.62", "potassio:346.00", "potassio:160.42",
                        "Potássio nas frutas", "por 100 g", "não libera nem proíbe"):
             self.assertIn(trecho, pagina)
-        desenho_preparo = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "diluicao.svg").read_text(encoding="utf-8")
-        for termo in ("COPO DOSADOR", "BALANÇA", "VOLUME MAIOR", "mL", "gramas"):
-            self.assertIn(termo, desenho_preparo)
-        self.assertNotIn("fumaça", desenho_preparo.lower())
         desenho_frutas = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "frutas.svg").read_text(encoding="utf-8")
         for termo in ("melancia", "uva", "mamão"):
             self.assertIn(termo, desenho_frutas.lower())
