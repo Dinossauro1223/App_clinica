@@ -179,6 +179,21 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("if(tipo==='setor'&&escolheSetor())", self.html)
         self.assertIn("S.setores.map(s=>", self.html)
 
+
+    def test_copa_apenas_visualiza_suplementos_e_opcoes_admin_ficam_ocultas(self):
+        html = self.html
+        self.assertIn("const DIETAS_MAPA=[", html)
+        self.assertIn("<select class=di>", html)
+        self.assertNotIn("<datalist id=dietas>", html)
+        self.assertIn("if(!ehAdminMobile()){", html)
+        self.assertIn("Água adicionada:", html)
+        self.assertIn("Refeições de oferta:", html)
+        self.assertIn("if(!ehAdminMobile())return;", html)
+        self.assertIn("${ehAdminMobile()?'<button type=button class=", html)
+        self.assertIn("data-sup-json=", html)
+        self.assertIn("ehAdminMobile()? [...e.querySelectorAll('[data-sup]')]", html)
+        self.assertIn("suplementosDoSnapshot(e)", html)
+
     def test_menu_do_dia_nao_depende_do_cache_de_producao_para_abrir_offline(self):
         self.assertIn("resposta.queued", self.html)
         self.assertIn("let registros=[];", self.html)
