@@ -35,7 +35,11 @@ if defined NUTRILAB_ANDROID_SDK (
     set "SDK=%FERR%\sdk"
 )
 set "DL=%FERR%\downloads"
-set "KS=%FERR%\nutrilab.keystore"
+if not defined NUTRILAB_ANDROID_KEYSTORE set "NUTRILAB_ANDROID_KEYSTORE=%FERR%\nutrilab.keystore"
+set "KS=%NUTRILAB_ANDROID_KEYSTORE%"
+if not defined NUTRILAB_ANDROID_KEY_ALIAS set "NUTRILAB_ANDROID_KEY_ALIAS=nutrilab"
+if not defined NUTRILAB_ANDROID_KEYSTORE_PASSWORD set "NUTRILAB_ANDROID_KEYSTORE_PASSWORD=android"
+if not defined NUTRILAB_ANDROID_KEY_PASSWORD set "NUTRILAB_ANDROID_KEY_PASSWORD=android"
 set "ZXING=%DL%\zxing-core-3.4.1.jar"
 set "ZXINGURL=https://maven-central.storage-download.googleapis.com/maven2/com/google/zxing/core/3.4.1/core-3.4.1.jar"
 set "W=%FERR%\work"
@@ -111,8 +115,9 @@ if errorlevel 1 goto :falha_download
 :zxing_ok
 for %%F in ("%ZXING%") do if %%~zF LSS 500000 goto :falha
 if exist "%KS%" goto :ks_ok
+if /I "%NUTRILAB_ANDROID_REQUIRE_EXISTING_KEY%"=="1" goto :keystore_missing
 echo       Criando a chave de assinatura do app, uma vez so...
-"%JAVA_HOME%\bin\keytool.exe" -genkeypair -keystore "%KS%" -alias nutrilab -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=NutriLab, OU=Nutricao, O=NutriLab, C=BR" >nul 2>&1
+"%JAVA_HOME%\bin\keytool.exe" -genkeypair -keystore "%KS%" -alias "%NUTRILAB_ANDROID_KEY_ALIAS%" -keyalg RSA -keysize 2048 -validity 10000 -storepass "%NUTRILAB_ANDROID_KEYSTORE_PASSWORD%" -keypass "%NUTRILAB_ANDROID_KEY_PASSWORD%" -dname "CN=NutriLab, OU=Nutricao, O=NutriLab, C=BR" >nul 2>&1
 if not exist "%KS%" goto :falha
 :ks_ok
 echo       OK
@@ -178,7 +183,7 @@ set "PASSO=zipalign - alinhar o APK"
 "%BT%\zipalign.exe" -f -p 4 "%OBJ%\base.apk" "%OBJ%\alinhado.apk" >>"%LOG%" 2>&1
 if errorlevel 1 goto :falha_build
 set "PASSO=apksigner - assinar o APK"
-call "%BT%\apksigner.bat" sign --ks "%KS%" --ks-pass pass:android --key-pass pass:android --out "%OBJ%\NutriLab-Mobile.apk" "%OBJ%\alinhado.apk" >>"%LOG%" 2>&1
+call "%BT%\apksigner.bat" sign --ks "%KS%" --ks-pass env:NUTRILAB_ANDROID_KEYSTORE_PASSWORD --key-pass env:NUTRILAB_ANDROID_KEY_PASSWORD --ks-key-alias "%NUTRILAB_ANDROID_KEY_ALIAS%" --out "%OBJ%\NutriLab-Mobile.apk" "%OBJ%\alinhado.apk" >>"%LOG%" 2>&1
 if errorlevel 1 goto :falha_build
 if not exist "%OBJ%\NutriLab-Mobile.apk" goto :falha_build
 set "PASSO=copiar o APK para a pasta saida"
@@ -210,6 +215,11 @@ python "%~dp0servir_apk.py"
 goto :fim
 :fim_integrado
 exit /b 0
+
+:keystore_missing
+echo ERRO: a keystore oficial configurada para atualizacao nao foi encontrada: "%KS%".
+echo O APK nao sera assinado com uma chave temporaria.
+goto :falha
 
 :versao_invalida
 echo ERRO: mobile\version.properties precisa conter versionName e versionCode validos.
