@@ -198,6 +198,7 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("sexo:e.querySelector('.sexo').value", html)
         self.assertIn("sexo=card.querySelector('.sexo').value", html)
         self.assertNotIn("class=v-sexo", html)
+        self.assertNotIn("l.visita?.sexo", html)
         somente_leitura = html.split("if(!ehAdminMobile()){", 1)[1].split("const catalogo=", 1)[0]
         for campo in ("sp-id", "sp-meta", "sp-incremento", "sp-inicio", "sp-agua", "sp-ref", "sp-fruta"):
             self.assertNotIn(campo, somente_leitura)
