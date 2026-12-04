@@ -96,7 +96,13 @@ class MobileTest(unittest.TestCase):
             c.close()
 
     def test_contas_copa_veem_todos_os_setores_e_nutricionista_respeita_setor(self):
-        ids_esperados = {1, 2}
+        # O banco preparado pode conter setores institucionais além dos dois
+        # criados especificamente por este teste. A Copa deve ver todos eles.
+        codigo_admin, setores_admin = self.chamar(self.adm, "GET", "/api/setores")
+        self.assertEqual(codigo_admin, 200, setores_admin)
+        ids_esperados = {int(item["id"]) for item in setores_admin["setores"]}
+        self.assertTrue({1, 2}.issubset(ids_esperados))
+
         for login in ("cop", "cop2"):
             codigo, resposta = self.chamar(self.t[login], "GET", "/api/setores")
             self.assertEqual(codigo, 200, resposta)
