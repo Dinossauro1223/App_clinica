@@ -502,10 +502,12 @@ class MobileTest(unittest.TestCase):
         preservados = self.leito(self.adm, 6)["suplementos"]
         self.assertEqual(len(preservados), 2)
         self.assertEqual(
-            [(s["id_suplemento"], s["agua_ml"], s["refeicoes"], s["batido_fruta"],
-              s["meta_ml_oferta"], s["incremento_diario_ml"]) for s in preservados],
-            [(901, 30.0, ["desjejum", "ceia"], True, 300.0, 40.0),
-             (902, 5.0, ["almoco"], False, 80.0, 30.0)]
+            [(s["id_suplemento"], s["ml_oferta"], s["volume_inicial_ml"],
+              s["agua_ml"], s["refeicoes"], s["batido_fruta"],
+              s["meta_ml_oferta"], s["incremento_diario_ml"], s["data_inicio_evolucao"])
+             for s in preservados],
+            [(901, 150.0, 150.0, 30.0, ["desjejum", "ceia"], True, 300.0, 40.0, dia),
+             (902, 50.0, 50.0, 5.0, ["almoco"], False, 80.0, 30.0, dia)]
         )
 
     def _criar_leito_visita_teste(self, nome):
