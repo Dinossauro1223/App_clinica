@@ -89,7 +89,9 @@ body.zoom-texto{zoom:1}
 .potassio-valor{font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
 .potassio-legenda{font-size:.8rem;color:var(--suave);line-height:1.5}
 @media(max-width:360px){.potassio-linha{grid-template-columns:90px minmax(55px,1fr) 52px;gap:5px;font-size:.76rem}}
-.passos-preparo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.passos-preparo{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:12px 0}
+.img-etapa-preparo{display:block;width:100%;height:auto;max-height:260px;object-fit:contain;margin:0 auto 8px}
+@media(min-width:650px){.passos-preparo{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}}
 .passo-preparo{border:1px solid var(--linha);border-radius:8px;background:#fff;padding:9px;font-size:.82rem}
 .passo-preparo b{display:block;margin-bottom:4px}
 .frutas-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -128,7 +130,7 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
 .editor-orientacao textarea{min-height:140px}
 .orientacao-fonte{font-size:.78rem;color:var(--suave)}
 @media(min-width:650px){.frutas-grade{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:360px){.passos-preparo{grid-template-columns:1fr}}
+@media(max-width:360px){.passos-preparo{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -1558,12 +1560,12 @@ function textoOrientacao(o){
 }
 async function vOrientacoes(){
  const j=await api('/api/orientacoes'),os=j.orientacoes||[],by=Object.fromEntries(os.map(o=>[o.slug,o]));
- const dil='<div class=cartao><h2 style="margin-top:0">Como preparar: medir, pesar e misturar</h2><p class=mini>Veja a ordem das etapas. Os números de mL e g devem ser os da prescrição ou da ficha técnica.</p>' +
-  '<img class=img-diluicao src="/static/diluicao.svg" alt="Três etapas: medir o líquido em copo dosador graduado, pesar o pó em balança e misturar até dissolver; o volume final fica maior">' +
-  '<div class=passos-preparo><div class=passo-preparo><b>1. Meça o líquido</b>Use o copo dosador e confira os mL na escala.</div>' +
-  '<div class=passo-preparo><b>2. Pese o pó</b>Coloque o recipiente na balança, zere (tara) e confira os gramas (g).</div>' +
-  '<div class=passo-preparo><b>3. Misture</b>Acrescente o pó ao líquido e mexa. O volume pode aumentar.</div></div>' +
-  '<div class=orientacao-nota><b>Atenção:</b> se a prescrição pedir volume final, ajuste até a marca somente depois de misturar. Se indicar volume de líquido inicial, não complete por conta própria. Nunca estime a quantidade de pó.</div></div>' + textoOrientacao(by.diluicao);
+ const dil='<div class=cartao><h2 style="margin-top:0">Como preparar: medir, pesar e misturar</h2><p class=mini>Veja as três etapas na sequência. Os números de mL e g devem ser os da prescrição ou da ficha técnica.</p>' +
+  '<div class=passos-preparo>' +
+  '<article class=passo-preparo><img class=img-etapa-preparo src="/static/orientacoes/etapa-1-agua.png" alt="Etapa 1: medir a quantidade prescrita de água em copo dosador graduado"><b>1. Meça a água</b>Use o copo dosador e confira os mL na escala.</article>' +
+  '<article class=passo-preparo><img class=img-etapa-preparo src="/static/orientacoes/etapa-2-adicionar-suplemento.png" alt="Etapa 2: adicionar a quantidade prescrita de suplemento em pó à água"><b>2. Adicione o suplemento</b>Confira a quantidade em gramas (g) e acrescente o pó conforme a prescrição ou ficha técnica.</article>' +
+  '<article class=passo-preparo><img class=img-etapa-preparo src="/static/orientacoes/etapa-3-misturar.png" alt="Etapa 3: misturar até dissolver; o volume final aumenta após acrescentar o pó"><b>3. Misture</b>Mexa até dissolver e ficar uniforme. O volume final aumenta após a adição do pó.</article>' +
+  '</div><div class=orientacao-nota><b>Atenção:</b> se a prescrição pedir volume final, ajuste até a marca somente depois de misturar. Se indicar volume de líquido inicial, não complete por conta própria. Nunca estime a quantidade de pó.</div></div>' + textoOrientacao(by.diluicao);
  const cards='<div class=cartao><h2 style="margin-top:0">Reconheça as frutas</h2>' +
   '<p class=mini>As ilustrações são referências visuais. A aparência real pode variar conforme a variedade e o amadurecimento.</p>' +
   '<div class=frutas-grade>' + FRUTAS.map(f=>'<article class=fruta-card><div class=fruta-topo>' + frutaFig(f) + '<b>' + esc(f.nome) + '</b></div></article>').join('') + '</div>' +
