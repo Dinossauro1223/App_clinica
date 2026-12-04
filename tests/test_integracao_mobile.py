@@ -85,6 +85,24 @@ class TestMapeamento(unittest.TestCase):
             "Enteral · Formula 180mL/etapa x6=1080mL/d")
         self.assertEqual(im.diagnostico_para_mobile({"dm": 1, "has": 0, "drc": 1}), "DM, DRC")
 
+    def test_comparacao_suplementos_ignora_tipos_equivalentes_e_detecta_alteracao_real(self):
+        desktop = [{
+            "id_suplemento": 1, "nome": "Fórmula X", "modulo": None,
+            "ml_oferta": 120, "agua_ml": 25, "refeicoes": ["desjejum", "ceia"],
+            "qtd_dia": 240, "batido_fruta": True, "unidade": "ml",
+        }]
+        mobile = [{
+            "id_suplemento": "1", "nome": "Fórmula X", "modulo": "",
+            "ml_oferta": 120.0, "volume_inicial_ml": 120.0, "meta_ml_oferta": 120.0,
+            "incremento_diario_ml": 30.0, "agua_ml": 25.0,
+            "refeicoes": ["desjejum", "ceia"], "qtd_dia": 240.0,
+            "batido_fruta": True, "unidade": "ml",
+        }]
+        self.assertEqual(im._cmp("suplementos", desktop), im._cmp("suplementos", mobile))
+
+        alterado = [dict(mobile[0], agua_ml=30.0)]
+        self.assertNotEqual(im._cmp("suplementos", desktop), im._cmp("suplementos", alterado))
+
     def test_linha_desktop_mobile_usa_metas_pep_e_preserva_diarreia(self):
         reg = {
             "nome_paciente": "Paciente Metas", "sexo": "M",

@@ -533,6 +533,18 @@ def _cmp(campo, v):
     if campo == "suplementos":
         campos = ("id_suplemento", "nome", "modulo", "ml_oferta", "volume_inicial_ml", "meta_ml_oferta",
                   "incremento_diario_ml", "data_inicio_evolucao", "agua_ml", "refeicoes", "qtd_dia", "batido_fruta", "unidade")
+        numericos = {"ml_oferta", "volume_inicial_ml", "meta_ml_oferta",
+                     "incremento_diario_ml", "agua_ml", "qtd_dia"}
+
+        def numero_equivalente(valor):
+            if valor in (None, ""):
+                return None
+            try:
+                numero = round(float(valor), 2)
+                return int(numero) if numero == int(numero) else numero
+            except (TypeError, ValueError, OverflowError):
+                return valor
+
         itens = []
         for s in (v or []):
             if not isinstance(s, dict):
@@ -552,9 +564,30 @@ def _cmp(campo, v):
                     if k == "volume_inicial_ml":
                         valor = s.get("ml_oferta")
                     elif k == "meta_ml_oferta":
-                        valor = s.get("volume_inicial_ml", s.get("ml_oferta"))
+                        valor = s.get("volume_inicial_ml")
+                        if valor in (None, ""):
+                            valor = s.get("ml_oferta")
                     elif k == "incremento_diario_ml":
                         valor = 30
+
+                # SQLite/JSON pode representar o mesmo volume como 120 ou
+                # 120.0. A comparação deve ignorar somente a diferença de tipo,
+                # não diferenças reais de prescrição.
+                if k == "id_suplemento" and valor not in (None, ""):
+                    try:
+                        valor = int(valor)
+                    except (TypeError, ValueError, OverflowError):
+                        pass
+                elif k in numericos:
+                    valor = numero_equivalente(valor)
+                elif k in ("nome", "modulo", "unidade"):
+                    valor = str(valor or "").strip()
+                elif k == "batido_fruta":
+                    valor = bool(valor)
+                elif k == "refeicoes":
+                    valor = [str(x).strip() for x in (valor or [])]
+                elif k == "data_inicio_evolucao":
+                    valor = str(valor or "").strip()[:10] or None
                 normalizado[k] = valor
             itens.append(normalizado)
         return json.dumps(itens, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
