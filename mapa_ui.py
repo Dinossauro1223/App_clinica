@@ -2954,13 +2954,21 @@ class FormRegistro(_Janela):
 
         q = self._secao("Função intestinal")
         l = self._linha(q)
-        self.seg_fi = self._seg(l, "", ["Presente", "Ausente"], cmd=self._fi_mudou)
-        self.e_fi_freq = self._reg(ctk.CTkEntry(l, width=60))
-        self.e_fi_freq.pack(side="left", padx=(0, 4))
-        ctk.CTkLabel(l, text="x por dia (se presente)").pack(side="left", padx=(0, 14))
-        self.e_fi_dias = self._reg(ctk.CTkEntry(l, width=60))
-        self.e_fi_dias.pack(side="left", padx=(0, 4))
-        ctk.CTkLabel(l, text="dias sem evacuar (se ausente)").pack(side="left")
+        ctk.CTkLabel(
+            l, text="Evacuação nas últimas 24 horas:",
+            font=ctk.CTkFont(size=12, weight="bold"), width=220, anchor="w"
+        ).pack(side="left", padx=(0, 6))
+        self.seg_fi = self._seg(l, "Estado:", ["Presente", "Ausente"], cmd=self._fi_mudou)
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Frequência de evacuações:", width=220, anchor="w").pack(side="left")
+        self.e_fi_freq = self._reg(ctk.CTkEntry(l, width=70))
+        self.e_fi_freq.pack(side="left", padx=(0, 6))
+        ctk.CTkLabel(l, text="vezes por dia (quando presente)").pack(side="left")
+        l = self._linha(q)
+        ctk.CTkLabel(l, text="Tempo sem evacuar:", width=220, anchor="w").pack(side="left")
+        self.e_fi_dias = self._reg(ctk.CTkEntry(l, width=70))
+        self.e_fi_dias.pack(side="left", padx=(0, 6))
+        ctk.CTkLabel(l, text="dias (quando ausente)").pack(side="left")
 
         # Triagem NRS-2002 integra a terceira etapa, após a antropometria.
         self._etapa_montagem = 2
@@ -3320,15 +3328,24 @@ class FormRegistro(_Janela):
                 try:
                     if not quadro.winfo_exists() or not placeholder.winfo_exists():
                         return
-                    largura_disponivel = int(quadro.winfo_width()) - 32
+                    # Mede a própria área da prévia (não a largura externa do
+                    # quadro) e limita também a altura. Assim, escalas panorâmicas
+                    # e verticais cabem integralmente sem recorte ou deformação.
+                    largura_disponivel = int(placeholder.winfo_width()) - 20
+                    if largura_disponivel <= 1:
+                        largura_disponivel = int(quadro.winfo_width()) - 48
+                    altura_disponivel = 210
                     if largura_disponivel <= 1:
                         return
-                    # Usa toda a largura interna disponível, sem ampliar além da
-                    # resolução original e sem impor altura fixa que esconda detalhes.
                     largura = min(largura_disponivel, imagem_original.width)
-                    altura = max(1, int(round(
-                        largura * imagem_original.height / max(1, imagem_original.width)
-                    )))
+                    altura = min(
+                        altura_disponivel,
+                        max(1, int(round(
+                            largura * imagem_original.height / max(1, imagem_original.width)
+                        ))),
+                    )
+                    # thumbnail respeita simultaneamente largura e altura,
+                    # mantendo a proporção original e sem ampliar a imagem.
                     tamanho = (largura, altura)
                     if tamanho == ultimo_tamanho["valor"]:
                         return
