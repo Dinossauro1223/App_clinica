@@ -101,6 +101,11 @@ class MobileTest(unittest.TestCase):
             codigo, resposta = self.chamar(self.t[login], "GET", "/api/setores")
             self.assertEqual(codigo, 200, resposta)
             self.assertEqual({int(item["id"]) for item in resposta["setores"]}, ids_esperados)
+            codigo_mapa, mapa = self.chamar(
+                self.t[login], "GET", "/api/mapa?setor=2"
+            )
+            self.assertEqual(codigo_mapa, 200, mapa)
+            self.assertEqual(int(mapa["setor"]["id"]), 2)
 
         for login, id_setor in (("nut", 1), ("nut2", 2)):
             codigo, resposta = self.chamar(self.t[login], "GET", "/api/setores")
