@@ -1953,16 +1953,18 @@ def _rotear(c, ip, m, p, q, b, auth):
                 raise Erro("Selecione pelo menos um setor válido: Copa, Almoxarifado ou Cozinha.")
             setores_json = json.dumps(setores, ensure_ascii=False)
             if b.get("id") not in (None, ""):
+                oid = int(b["id"])
                 cur = c.execute("UPDATE orientacoes SET titulo=?,texto=?,setores_json=?,atualizado_por=?,atualizado_em=? WHERE id=?",
-                                (titulo, texto, setores_json, u["id"], agora(), int(b["id"])))
+                                (titulo, texto, setores_json, u["id"], agora(), oid))
                 if not cur.rowcount:
                     raise Erro("Tópico não encontrado.", 404)
             else:
                 ordem = c.execute("SELECT COALESCE(MAX(ordem),0)+10 FROM orientacoes").fetchone()[0]
                 slug = "extra-" + secrets.token_hex(8)
-                c.execute("INSERT INTO orientacoes(slug,titulo,texto,ordem,atualizado_por,atualizado_em,setores_json) VALUES(?,?,?,?,?,?,?)",
-                          (slug, titulo, texto, ordem, u["id"], agora(), setores_json))
-            return {"ok": True}
+                cur = c.execute("INSERT INTO orientacoes(slug,titulo,texto,ordem,atualizado_por,atualizado_em,setores_json) VALUES(?,?,?,?,?,?,?)",
+                                (slug, titulo, texto, ordem, u["id"], agora(), setores_json))
+                oid = cur.lastrowid
+            return {"ok": True, "id": oid}
         if (m == "GET" and p == "/api/admin/mapa/atividade"):
             periodo = str(q.get("periodo") or "mes")
             ano = int(q.get("ano") or hoje()[:4])
