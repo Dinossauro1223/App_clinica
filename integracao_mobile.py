@@ -647,7 +647,7 @@ def _montar_registro(p, reg, id_leito):
     else:
         novo = dict(_BASE_NOVO, suplementos=[])  # leito novo ou outro paciente: começa limpo
     for k, v in p["mobile"].items():  # campos vazios do mobile não apagam o que o desktop já tem
-        if p["tipo"] in ("novo", "troca") or k == "acompanhante" or not _vazio(k, v):
+        if p["tipo"] in ("novo", "troca") or k in ("acompanhante", "sexo") or not _vazio(k, v):
             novo[k] = v
     novo["data"], novo["id_leito"] = p["data"], id_leito
     return novo
