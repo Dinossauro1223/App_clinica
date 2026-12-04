@@ -1,8 +1,8 @@
 """Rolagem por pixels, com deslocamentos curtos e proporcionais à roda do mouse.
 
-A rolagem usa o tamanho real da região visível do Canvas. Assim, um entalhe
-não vira dezenas de unidades de Canvas (que podem representar uma fração grande
-da tela) e listas roláveis internas continuam independentes.
+A roda move aproximadamente 96 px por entalhe e usa uma animação curta com
+saída suavizada. A distância é calculada pela região real do Canvas, e listas
+roláveis internas continuam independentes.
 """
 from __future__ import annotations
 
@@ -10,8 +10,10 @@ import sys
 import tkinter as tk
 
 
-PIXELS_POR_ENTALHE = 20
-_PIXELS_TRACKPAD_MAC = 10
+PIXELS_POR_ENTALHE = 96
+_PIXELS_TRACKPAD_MAC = 12
+_DURACAO_ANIMACAO_MS = 96
+_INTERVALO_ANIMACAO_MS = 8
 _INSTALADO = False
 
 
@@ -69,8 +71,61 @@ def _regiao_canvas(canvas, eixo):
     return max(0.0, extensao), max(0.0, float(visivel))
 
 
-def rolar_canvas_em_pixels(canvas, pixels, eixo="y"):
-    """Move o Canvas pela quantidade exata de pixels, sem saltos de unidades/pages."""
+def _animar_canvas_para(canvas, eixo, inicio, destino):
+    """Interpola a posição do Canvas em ~96 ms, cancelando/reapontando animações antigas."""
+    try:
+        agendar = getattr(canvas, "after", None)
+        if not callable(agendar):
+            (canvas.xview_moveto if eixo == "x" else canvas.yview_moveto)(destino)
+            return True
+
+        animacoes = getattr(canvas, "_nutrilab_rolagem_animacoes", None)
+        if not isinstance(animacoes, dict):
+            animacoes = {}
+            canvas._nutrilab_rolagem_animacoes = animacoes
+
+        anterior = animacoes.get(eixo)
+        if anterior:
+            cancelar = getattr(canvas, "after_cancel", None)
+            if callable(cancelar) and anterior.get("after_id") is not None:
+                try:
+                    cancelar(anterior["after_id"])
+                except tk.TclError:
+                    pass
+
+        animacao = {"destino": destino, "passo": 0, "after_id": None}
+        animacoes[eixo] = animacao
+        total_passos = max(1, _DURACAO_ANIMACAO_MS // _INTERVALO_ANIMACAO_MS)
+
+        def atualizar():
+            if animacoes.get(eixo) is not animacao:
+                return
+            animacao["passo"] += 1
+            progresso = min(1.0, animacao["passo"] / total_passos)
+            suavizado = 1.0 - (1.0 - progresso) ** 3
+            posicao = inicio + (destino - inicio) * suavizado
+            try:
+                (canvas.xview_moveto if eixo == "x" else canvas.yview_moveto)(posicao)
+            except (AttributeError, tk.TclError):
+                animacoes.pop(eixo, None)
+                return
+            if progresso >= 1.0:
+                animacoes.pop(eixo, None)
+            else:
+                animacao["after_id"] = canvas.after(_INTERVALO_ANIMACAO_MS, atualizar)
+
+        animacao["after_id"] = canvas.after(0, atualizar)
+        return True
+    except (AttributeError, TypeError, ValueError, tk.TclError):
+        try:
+            (canvas.xview_moveto if eixo == "x" else canvas.yview_moveto)(destino)
+            return True
+        except (AttributeError, tk.TclError):
+            return False
+
+
+def rolar_canvas_em_pixels(canvas, pixels, eixo="y", animar=False):
+    """Move o Canvas em pixels; a roda usa easing curto e mantém chamadas programáticas imediatas."""
     try:
         pixels = float(pixels)
         if not pixels or eixo not in ("x", "y"):
@@ -82,8 +137,15 @@ def rolar_canvas_em_pixels(canvas, pixels, eixo="y"):
         vista = canvas.xview() if eixo == "x" else canvas.yview()
         if not vista:
             return False
+
+        animacoes = getattr(canvas, "_nutrilab_rolagem_animacoes", {})
+        anterior = animacoes.get(eixo) if animar and isinstance(animacoes, dict) else None
+        base = anterior["destino"] if anterior else float(vista[0])
         limite = max(0.0, 1.0 - visivel / extensao)
-        destino = min(limite, max(0.0, float(vista[0]) + pixels / extensao))
+        destino = min(limite, max(0.0, base + pixels / extensao))
+        if animar:
+            return _animar_canvas_para(canvas, eixo, float(vista[0]), destino)
+
         if eixo == "x":
             canvas.xview_moveto(destino)
         else:
@@ -121,7 +183,7 @@ def _mouse_wheel_suave(scrollable, evento, classe_scrollable):
         if not pixels:
             return None
         eixo = "x" if getattr(scrollable, "_shift_pressed", False) else "y"
-        rolar_canvas_em_pixels(canvas, pixels, eixo=eixo)
+        rolar_canvas_em_pixels(canvas, pixels, eixo=eixo, animar=True)
         return "break"
     except (AttributeError, TypeError, ValueError, tk.TclError):
         return None
