@@ -2143,11 +2143,13 @@ class Manipulador(BaseHTTPRequestHandler):
         if request_id:
             self.send_header("X-Request-ID", request_id)
         self.end_headers()
-        self.wfile.write(corpo)
+        # Registrar assim que os cabeçalhos/status forem enviados. A escrita do
+        # corpo pode falhar se o cliente fechar a conexão após receber os headers.
         inicio = getattr(_HTTP_CONTEXT, "inicio", time.monotonic())
         _registrar_log_http("status=%s duracao_ms=%d" % (
             cod, int((time.monotonic() - inicio) * 1000)
         ))
+        self.wfile.write(corpo)
 
     def _enviar_apk(self, arquivo):
         """Entrega o APK em blocos e aceita Range para retomar downloads interrompidos."""
