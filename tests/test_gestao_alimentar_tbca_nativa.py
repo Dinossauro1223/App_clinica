@@ -20,13 +20,19 @@ class TestTBCANativa(unittest.TestCase):
         self.asset = self.raiz / "tbca_2024.csv.gz"
         self.chave_env = ga.VAR_TBCA_NATIVA
         self.valor_env_anterior = os.environ.get(self.chave_env)
+        self.valor_excel_env_anterior = os.environ.get("NUTRILAB_TBCA_XLSX")
         os.environ.pop(self.chave_env, None)
+        os.environ.pop("NUTRILAB_TBCA_XLSX", None)
 
     def tearDown(self):
         if self.valor_env_anterior is None:
             os.environ.pop(self.chave_env, None)
         else:
             os.environ[self.chave_env] = self.valor_env_anterior
+        if self.valor_excel_env_anterior is None:
+            os.environ.pop("NUTRILAB_TBCA_XLSX", None)
+        else:
+            os.environ["NUTRILAB_TBCA_XLSX"] = self.valor_excel_env_anterior
 
     def _criar_asset(self, linhas=None, cabecalhos=None):
         cabecalhos = cabecalhos or ["id_tbca", "tipo", "alimento", "kcal", "proteina"]
