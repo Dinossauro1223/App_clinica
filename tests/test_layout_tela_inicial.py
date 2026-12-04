@@ -13,8 +13,9 @@ import tkinter as tk
 import customtkinter as ctk
 import faulthandler
 faulthandler.enable()
-print("TEST_LAYOUT: import main", flush=True)
 import main
+import sys
+sys.excepthook = sys.__excepthook__
 from navegacao_ui import BarraLateral, PilhaAbasLaterais
 
 class TelaBoasVindasTeste:
@@ -62,14 +63,15 @@ class AppTeste(ctk.CTk):
         self._descartar_paineis_edicao = lambda: None
         self.limpar_area_principal = lambda: None
         self.abrir_pagina_principal = lambda titulo, comando: None
+        self.tela_pacientes = lambda: None
+        self.tela_mapa = lambda: None
+        self.tela_almoxarifado = lambda: None
         self._confirmar_saida_inicial = lambda evento=None: None
 
 app = AppTeste()
-print("TEST_LAYOUT: app criado", flush=True)
 try:
     # Tela inicial: faixa na linha 0 e conteúdo expandido na linha 1.
     app.tela_inicial()
-    print("TEST_LAYOUT: tela inicial montada", flush=True)
     app.update_idletasks()
     app.update()
     info = app.area_principal_host.grid_info()
@@ -85,7 +87,6 @@ try:
 
     # Maximizar/restaurar ou alterar tamanho não pode reintroduzir a sobreposição.
     app.geometry("1180x860")
-    print("TEST_LAYOUT: geometria redimensionada", flush=True)
     app.update_idletasks()
     app.update()
     assert app._barra_status_conexao.winfo_y() == 0
@@ -93,13 +94,7 @@ try:
     assert app._tela_boas_vindas.canvas.winfo_height() >= app.winfo_height() - 60
 
     # Ao entrar em um módulo, a navegação também começa abaixo da faixa.
-    try:
-        app._entrar_na_area_inicial("clinica")
-    except BaseException:
-        import traceback
-        traceback.print_exc()
-        raise
-    print("TEST_LAYOUT: modulo ativado", flush=True)
+    app._entrar_na_area_inicial("clinica")
     app.update_idletasks()
     app.update()
     info = app.area_principal_host.grid_info()
@@ -111,7 +106,6 @@ try:
     assert app.menu_lateral.winfo_y() == 24
     assert app.menu_lateral.winfo_y() + app.menu_lateral.winfo_height() <= app.winfo_height()
 finally:
-    print("TEST_LAYOUT: destruindo janela", flush=True)
     app.destroy()
     main.TelaBoasVindas = tela_original
 """
