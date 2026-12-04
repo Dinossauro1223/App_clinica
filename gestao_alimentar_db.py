@@ -1,18 +1,23 @@
 # -*- coding: utf-8 -*-
 """Persistência e regras de negócio da Gestão alimentar (Fichas técnicas).
 
-A base TBCA é importada do arquivo fornecido pelo usuário; produtos/preços/saldos
-são sincronizados do banco do Almoxarifado mobile. O módulo não altera o banco
-mobile nem presume conversão entre unidades incompatíveis.
+A tabela TBCA é abastecida automaticamente quando o pacote local contém o catálogo
+autorizado em dados/tbca_2024.csv.gz. A importação de planilha permanece disponível
+para atualização manual. Produtos/preços/saldos são sincronizados do banco mobile.
 """
 from __future__ import annotations
 
 import os
+import csv
+import gzip
+import hashlib
 import math
 import sqlite3
+import sys
 import unicodedata
 from contextlib import contextmanager
 from datetime import datetime
+from pathlib import Path
 
 TABELA_TBCA = "GA_TBCA_Alimentos"
 TABELA_PRODUTOS = "GA_Produtos_Almox"
@@ -216,6 +221,9 @@ def inicializar(db_path):
         colunas_producao = {r[1] for r in conn.execute("PRAGMA table_info(GA_Producao_Preparacao)")}
         if "categoria_snapshot" not in colunas_producao:
             conn.execute("ALTER TABLE GA_Producao_Preparacao ADD COLUMN categoria_snapshot TEXT")
+    # Carrega o catálogo local sem depender de importação manual. A rotina só inclui
+    # IDs ausentes e mantém correções/importações já existentes no banco.
+    carregar_tbca_nativa(db_path)
 
 
 def _normalizar_cabecalho(valor):
@@ -265,6 +273,120 @@ _CABECALHOS_TBCA = {
     "calcio": "calcio", "vitaminaare": "vitamina_a_re",
     "vitaminaarae": "vitamina_a_rae", "vitaminab12": "vitamina_b12",
 }
+
+
+# Catálogo autorizado instalado localmente. O arquivo não é versionado no repositório
+# público; o instalador/compilação o inclui quando estiver presente no diretório dados.
+ARQUIVO_TBCA_NATIVA = "tbca_2024.csv.gz"
+VAR_TBCA_NATIVA = "NUTRILAB_TBCA_PATH"
+_CAMPOS_TBCA_NATIVA = [
+    "id_tbca", "tipo", "npu", "fc_referencia", "fc_menucontrol",
+    "medida_caseira", "per_capita", "alimento", *NUTRIENTES,
+]
+_CAMPOS_TBCA_TEXTO = {
+    "id_tbca", "tipo", "fc_menucontrol", "medida_caseira", "per_capita", "alimento",
+}
+
+
+def _localizar_tbca_nativa(caminho_arquivo=None):
+    """Localiza primeiro um caminho explícito e depois o asset do pacote."""
+    if caminho_arquivo:
+        return Path(caminho_arquivo).expanduser()
+    configurado = os.environ.get(VAR_TBCA_NATIVA)
+    if configurado:
+        return Path(configurado).expanduser()
+
+    candidatos = []
+    # Desenvolvimento: <raiz>/dados/tbca_2024.csv.gz.
+    candidatos.append(Path(__file__).resolve().parent / "dados" / ARQUIVO_TBCA_NATIVA)
+
+    # PyInstaller onedir: o conteúdo de datas fica dentro de _MEIPASS/_internal.
+    pasta_interna = getattr(sys, "_MEIPASS", None)
+    if pasta_interna:
+        candidatos.append(Path(pasta_interna) / "dados" / ARQUIVO_TBCA_NATIVA)
+
+    # Compatibilidade com pacotes que mantenham a pasta dados ao lado do executável.
+    candidatos.append(Path(sys.executable).resolve().parent / "dados" / ARQUIVO_TBCA_NATIVA)
+    for candidato in candidatos:
+        if candidato.is_file():
+            return candidato
+    return None
+
+
+def carregar_tbca_nativa(db_path, caminho_arquivo=None):
+    """Importa o CSV local comprimido sem sobrescrever IDs já cadastrados.
+
+    O checksum evita reler o catálogo a cada abertura. Se o arquivo for atualizado,
+    apenas IDs ainda ausentes são acrescentados; a importação manual Excel continua
+    sendo a forma explícita de atualizar registros existentes.
+    """
+    arquivo = _localizar_tbca_nativa(caminho_arquivo)
+    if arquivo is None or not arquivo.is_file():
+        return 0
+
+    digest = hashlib.sha256()
+    with arquivo.open("rb") as bruto:
+        for bloco in iter(lambda: bruto.read(1024 * 1024), b""):
+            digest.update(bloco)
+    checksum = digest.hexdigest()
+
+    with _conexao(db_path) as conn:
+        metadado = conn.execute(
+            "SELECT valor FROM GA_TBCA_Metadata WHERE chave='asset_sha256'"
+        ).fetchone()
+        total_atual = int(conn.execute(f"SELECT COUNT(*) FROM {TABELA_TBCA}").fetchone()[0])
+        if metadado and metadado["valor"] == checksum and total_atual:
+            return 0
+
+        abre = gzip.open if arquivo.suffix.lower() == ".gz" else open
+        with abre(arquivo, "rt", encoding="utf-8-sig", newline="") as fonte:
+            leitor = csv.DictReader(fonte)
+            cabecalhos = set(leitor.fieldnames or ())
+            if not {"id_tbca", "alimento"}.issubset(cabecalhos):
+                raise ValueError(
+                    "O catálogo TBCA nativo precisa conter as colunas id_tbca e alimento."
+                )
+
+            colunas = ",".join(_CAMPOS_TBCA_NATIVA) + ",fonte,importado_em"
+            placeholders = ",".join("?" for _ in range(len(_CAMPOS_TBCA_NATIVA) + 2))
+            sql = (
+                f"INSERT OR IGNORE INTO {TABELA_TBCA} ({colunas}) "
+                f"VALUES ({placeholders})"
+            )
+            importado_em = datetime.now().astimezone().isoformat(timespec="seconds")
+            lote = []
+            for linha in leitor:
+                identificador = str(linha.get("id_tbca") or "").strip()
+                alimento = str(linha.get("alimento") or "").strip()
+                if not identificador or not alimento:
+                    continue
+                valores = []
+                for campo in _CAMPOS_TBCA_NATIVA:
+                    bruto = linha.get(campo)
+                    if campo in _CAMPOS_TBCA_TEXTO:
+                        valores.append(str(bruto).strip() if bruto not in (None, "") else None)
+                    else:
+                        valores.append(_numero(bruto))
+                lote.append(tuple(valores) + ("TBCA (2024)", importado_em))
+                if len(lote) >= 500:
+                    conn.executemany(sql, lote)
+                    lote.clear()
+            if lote:
+                conn.executemany(sql, lote)
+
+        depois = int(conn.execute(f"SELECT COUNT(*) FROM {TABELA_TBCA}").fetchone()[0])
+        novos = depois - total_atual
+        conn.execute(
+            "INSERT INTO GA_TBCA_Metadata(chave,valor,atualizado_em) VALUES('asset_sha256',?,?) "
+            "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor,atualizado_em=excluded.atualizado_em",
+            (checksum, importado_em),
+        )
+        conn.execute(
+            "INSERT INTO GA_TBCA_Metadata(chave,valor,atualizado_em) VALUES('asset_registros_novos',?,?) "
+            "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor,atualizado_em=excluded.atualizado_em",
+            (str(novos), importado_em),
+        )
+        return novos
 
 
 def importar_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):

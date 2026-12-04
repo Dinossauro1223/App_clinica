@@ -30,6 +30,8 @@ class TestBancoModelo(unittest.TestCase):
         self.assertGreater(resumo["exames_catalogo"], 0)
         self.assertGreater(resumo["mapa_modulos"], 0)
         self.assertGreater(resumo["mapa_suplementos"], 0)
+        self.assertIn("tbca_alimentos", resumo)
+        self.assertGreaterEqual(resumo["tbca_alimentos"], 0)
 
     def test_tabelas_clinicas_ficam_vazias(self):
         gm.gerar(self.destino)
@@ -51,6 +53,7 @@ class TestBancoModelo(unittest.TestCase):
             self.assertIn("Mapa_Registros", tabelas)
             self.assertIn("Exames_Catalogo", tabelas)
             self.assertIn("schema_migrations", tabelas)
+            self.assertIn("GA_TBCA_Alimentos", tabelas)
             self.assertGreater(conn.execute("SELECT COUNT(*) FROM Exames_Catalogo").fetchone()[0], 0)
             self.assertGreater(conn.execute("SELECT COUNT(*) FROM Mapa_Suplementos").fetchone()[0], 0)
             self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
@@ -79,6 +82,9 @@ class TestBancoModelo(unittest.TestCase):
         self.assertIn("customtkinter.__file__", spec)
         self.assertIn("(MODELO_BANCO, 'modelo_banco')", spec)
         self.assertNotIn("('clinica.db', '.')", spec)
+        self.assertIn("ARQUIVO_TBCA_NATIVA", spec)
+        ignorado = (RAIZ / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("/dados/tbca_2024.csv.gz", ignorado)
 
     def test_launcher_procura_exe_antes_de_compilar_e_gera_banco_sem_origem(self):
         launcher = (RAIZ / "Gerar_e_Abrir_NutriLab.bat").read_text(encoding="utf-8")
