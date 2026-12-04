@@ -212,7 +212,7 @@ Os arquivos de cada catálogo serão movidos integralmente, preservando seus nom
 | `mobile/iniciar_servidor.bat` | `scripts/mobile/iniciar_servidor.bat` |
 | `mobile/apk/Gerar_APK.bat` | `scripts/build/mobile/Gerar_APK.bat` |
 | `mobile/apk/app/` e todo o seu conteúdo Android | `mobile/android/app/` |
-| `mobile/apk/version.properties` se existir no projeto de build, ou `mobile/version.properties` atual | `mobile/android/version.properties` |
+| `mobile/version.properties` | `mobile/android/version.properties` |
 | `mobile/apk/.gitignore` | `mobile/android/.gitignore` |
 | `mobile/apk/LEIA-ME.txt` | `mobile/android/README.md` |
 | `mobile/apk/servir_apk.py` | `tools/mobile/servir_apk.py` |
