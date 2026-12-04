@@ -107,7 +107,7 @@ testes (8, dados sintéticos) e este arquivo.
 
 O registro diário mobile preserva, além dos campos legados:
 
-- `cor` (`B` = Branco; `N` = Negro), `consistencia` e `via`;
+- `sexo` (`H` = Masculino; `M` = Feminino), `cor` (`B` = Branco; `N` = Negro), `consistencia` e `via`;
 - características booleanas `dm`, `has`, `laxativa`, `constipante` e `drc`;
 - `suplementos_json`, com uma lista de suplementos por paciente/leito.
 
