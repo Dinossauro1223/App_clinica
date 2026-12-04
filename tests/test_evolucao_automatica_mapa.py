@@ -79,7 +79,8 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertIn("Triagem NRS-2002: Risco nutricional", texto)
         self.assertIn("Suplementação", texto)
         self.assertIn("30 g/etapa × 2 etapas", texto)
-        self.assertIn("Revisar e confirmar", texto)
+        self.assertNotIn("Resumo gerado automaticamente", texto)
+        self.assertNotIn("Revisar e confirmar os achados, metas e conduta", texto)
         self.assertNotIn("**", texto)
         self.assertNotIn("DVA:", texto)
 
@@ -99,10 +100,14 @@ class TestContratoUIEvolucaoMapa(unittest.TestCase):
     def test_formulario_tem_secao_final_e_botao_de_copia(self):
         from pathlib import Path
         fonte = (Path(__file__).resolve().parents[1] / "mapa_ui.py").read_text(encoding="utf-8")
+        fonte_editor = (Path(__file__).resolve().parents[1] / "pep_evolucao_ui.py").read_text(encoding="utf-8")
         self.assertIn("Evolução nutricional automática — revisar e copiar", fonte)
         self.assertIn("def _atualizar_evolucao_automatica(self):", fonte)
         self.assertIn("def _copiar_evolucao_automatica(self):", fonte)
         self.assertIn("self.clipboard_append(texto)", fonte)
+        self.assertIn('text="Copiar conduta", command=self._copiar_conduta', fonte_editor)
+        self.assertIn("def _copiar_conduta(self):", fonte_editor)
+        self.assertIn('self.t_conduta.get("1.0", "end-1c").strip()', fonte_editor)
         self.assertIn("evolucao.gerar_evolucao_mapa(", fonte)
 
 
