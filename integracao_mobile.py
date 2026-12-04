@@ -496,14 +496,15 @@ def _mapear(row):
         item["ml_oferta"] = item.get("volume_atual_ml", item.get("ml_oferta"))
         item["qtd_dia"] = item.get("qtd_dia", item.get("ml_oferta"))
     campos_visita = (
-        "sexo", "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
+        "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
         "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
         "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao",
         "pediatria_oms_json", "escalas_visita_json")
     m = {"nome_paciente": _t(row.get("nome")), "idade_anos": _n(row.get("idade_anos")), "idade_meses": _n(row.get("idade_meses")),
-         "acompanhante": int(bool(row.get("acompanhante"))), "obs_sim": _t(row.get("pref_sim")),
+         "acompanhante": int(bool(row.get("acompanhante"))),
+         "sexo": _t(row.get("sexo") or visita.get("sexo")), "obs_sim": _t(row.get("pref_sim")),
          "obs_nao": _t(row.get("pref_nao")), "cor": _t(row.get("cor")),
          "via": _t(row.get("via")), "consistencia": _t(row.get("consistencia")),
          "dm": int(bool(row.get("dm"))), "has": int(bool(row.get("has"))),
