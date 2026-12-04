@@ -85,19 +85,46 @@ class TestMapeamento(unittest.TestCase):
             "Enteral · Formula 180mL/etapa x6=1080mL/d")
         self.assertEqual(im.diagnostico_para_mobile({"dm": 1, "has": 0, "drc": 1}), "DM, DRC")
 
+    def test_comparacao_suplementos_ignora_tipos_equivalentes_e_detecta_alteracao_real(self):
+        desktop = [{
+            "id_suplemento": 1, "nome": "Fórmula X", "modulo": None,
+            "ml_oferta": 120, "agua_ml": 25, "refeicoes": ["desjejum", "ceia"],
+            "qtd_dia": 240, "batido_fruta": True, "unidade": "ml",
+        }]
+        mobile = [{
+            "id_suplemento": "1", "nome": "Fórmula X", "modulo": "",
+            "ml_oferta": 120.0, "volume_inicial_ml": 120.0, "meta_ml_oferta": 120.0,
+            "incremento_diario_ml": 30.0, "agua_ml": 25.0,
+            "refeicoes": ["desjejum", "ceia"], "qtd_dia": 240.0,
+            "batido_fruta": True, "unidade": "ml",
+        }]
+        self.assertEqual(im._cmp("suplementos", desktop), im._cmp("suplementos", mobile))
+
+        alterado = [dict(mobile[0], agua_ml=30.0)]
+        self.assertNotEqual(im._cmp("suplementos", desktop), im._cmp("suplementos", alterado))
+
     def test_linha_desktop_mobile_usa_metas_pep_e_preserva_diarreia(self):
         reg = {
-            "nome_paciente": "Paciente Metas", "meta_kcal": None, "meta_proteina_g": None,
+            "nome_paciente": "Paciente Metas", "sexo": "M",
+            "meta_kcal": None, "meta_proteina_g": None,
             "evolucao": {"metas": {"kcal_kg": 30, "proteina_g_kg": 1.4,
                                     "kcal_dia": 1800, "proteina_g_dia": 84}},
         }
         vivo = {"visita": {"fi_diarreica": True}}
         linha = im._linha_mobile(reg, vivo)
+        self.assertEqual(linha["sexo"], "M")
+        self.assertNotIn("sexo", linha["visita"])
         self.assertEqual(linha["visita"]["meta_kcal_kg"], 30)
         self.assertEqual(linha["visita"]["meta_proteina_g_kg"], 1.4)
         self.assertEqual(linha["visita"]["meta_kcal"], 1800)
         self.assertEqual(linha["visita"]["meta_proteina_g"], 84)
         self.assertTrue(linha["visita"]["fi_diarreica"])
+
+    def test_sexo_cadastral_vazio_do_mobile_remove_valor_antigo_do_desktop(self):
+        registro = {"sexo": "M", "nome_paciente": "Paciente"}
+        proposta = {"tipo": "alterado", "mobile": {"sexo": ""}, "data": DIA}
+        atualizado = im._montar_registro(proposta, registro, 1)
+        self.assertEqual(atualizado["sexo"], "")
 
     def test_servidor_antigo_da_erro_claro(self):
         antigo = types.SimpleNamespace(ESQUEMA="", conectar=lambda *_: None)  # como o servidor da 1ª versão: sem migrar/publicar
@@ -353,7 +380,7 @@ class TestComServidor(_Base):
         with closing(sv.conectar(self.mdb)) as c:
             self.assertTrue(c.execute("SELECT 1 FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
                                       (s["id_suplemento"],)).fetchone())
-        # A atualização feita pela Copa deve voltar com os mesmos detalhes ao desktop.
+        # A Copa não pode alterar a prescrição: o servidor preserva os valores do Administrador.
         self.copa_salva({"A03": {"nome": "Paciente Completo", "cor": "B", "via": "Oral",
                                   "consistencia": "Pastosa", "dm": 1, "has": 1, "laxativa": 1,
                                   "constipante": 0, "drc": 1,
@@ -361,11 +388,10 @@ class TestComServidor(_Base):
                                                    "modulo": s.get("modulo"), "ml_oferta": 130, "agua_ml": 30,
                                                    "refeicoes": ["desjejum", "ceia"], "batido_fruta": False}]}})
         propostas = im.propostas_mapa(self.db, im.ler_mobile(self.mdb, DIA))
-        proposta = next(p for p in propostas if p["leito"] == "A03")
-        im.aplicar_mapa(self.db, [proposta], self.mdb)
+        self.assertFalse(any("suplementos" in p.get("campos", []) for p in propostas))
         atualizado = self.reg("A03")["suplementos"][0]
         self.assertEqual((atualizado["ml_oferta"], atualizado["agua_ml"], atualizado["refeicoes"],
-                          atualizado["batido_fruta"]), (130.0, 30.0, ["desjejum", "ceia"], 0))
+                          atualizado["batido_fruta"]), (120.0, 25.0, ["desjejum", "ceia"], True))
 
     def test_correcao_recusada_no_desktop(self):
         im.enviar_mapa(self.db, self.mdb, DIA)

@@ -107,11 +107,13 @@ testes (8, dados sintéticos) e este arquivo.
 
 O registro diário mobile preserva, além dos campos legados:
 
-- `cor` (`B` = Branco; `N` = Negro), `consistencia` e `via`;
+- `sexo` (`H` = Masculino; `M` = Feminino), `cor` (`B` = Branco; `N` = Negro), `consistencia` e `via`;
 - características booleanas `dm`, `has`, `laxativa`, `constipante` e `drc`;
 - `suplementos_json`, com uma lista de suplementos por paciente/leito.
 
 Cada suplemento contém `id_suplemento`, `nome`, `modulo`, `ml_oferta`, `agua_ml`, `refeicoes`, `ofertas_dia`, `qtd_dia`, `batido_fruta` e `unidade`. O volume diário é calculado como `ml_oferta × quantidade de refeições selecionadas`; a água adicional fica separada desse total.
+
+**Permissões da suplementação:** somente o perfil `admin` pode cadastrar ou alterar fórmula, volume inicial, meta por oferta, data de início, acréscimo diário, água adicionada, refeições de oferta e opção de fruta. Copa e Nutrição recebem os dados publicados em modo de consulta; a Copa visualiza nome, volume atual, água adicionada, refeições e opção de fruta, mas não recebe controles de edição. O servidor ignora tentativas de alteração desses dados por perfis diferentes de `admin` e preserva a prescrição do mesmo paciente; ao liberar o leito ou registrar outro paciente, a prescrição anterior não é transferida.
 
 O endpoint autenticado `GET /api/suplementos` fornece o catálogo ativo do banco mobile. O painel de integração do desktop sincroniza esse catálogo com `Mapa_Suplementos` ao ser aberto e antes de enviar o mapa à Copa.
 

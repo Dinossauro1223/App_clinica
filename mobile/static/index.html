@@ -506,7 +506,7 @@ const ABAS={admin:[['painel','Painel'],['menu','Menu do Dia'],['mapa','Mapa'],['
  copa:[['menu','Menu do Dia'],['mapa','Mapa'],['refeicoes','Refeições'],['estoque','Estoque'],['orientacoes','Orientações']],
  estoque_cozinha:[['menu','Menu do Dia'],['estoque','Estoque'],['orientacoes','Orientações']],estoque_almox:[['estoque','Estoque'],['orientacoes','Orientações']]};
 const ehStaff=()=>S.u.perfil==='admin'||S.u.perfil==='nutricionista';
-const escolheSetor=()=>S.u.perfil==='admin'||((S.u.perfil==='nutricionista'||S.u.perfil==='copa')&&!S.u.id_setor);
+const escolheSetor=()=>S.u.perfil==='admin'||S.u.perfil==='copa'||(S.u.perfil==='nutricionista'&&!S.u.id_setor);
 const br=i=>i?i.slice(8,10)+'/'+i.slice(5,7):'';
 async function api(p,b){
   const r=await fetch(p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json',...(S.tok?{Authorization:'Bearer '+S.tok}:{})},body:b?JSON.stringify(b):undefined});
@@ -845,8 +845,9 @@ const ir=tenta(async aba=>{
   await({painel:vPainel,menu:vMenuDia,mapa:vMapa,refeicoes:vRef,estoque:vEstoque,avisos:vAvisos,cadastros:vCad,orientacoes:vOrientacoes})[aba]();
 });
 function filtros(tipo){
-  if(!ehStaff())return '';
-  let h=`<div class="cartao filtros"><label class=f>Dia<input type=date value="${S.data}" onchange="S.data=this.value||S.hoje;ir(S.aba)"></label>`;
+  const copa=S.u?.perfil==='copa';
+  if(!ehStaff()&&!copa)return '';
+  let h=ehStaff()?`<div class="cartao filtros"><label class=f>Dia<input type=date value="${S.data}" onchange="S.data=this.value||S.hoje;ir(S.aba)"></label>`:'<div class="cartao filtros">';
   if(tipo==='setor'&&escolheSetor())h+=`<label class=f>Setor<select onchange="S.setor=this.value;ir(S.aba)">${S.setores.map(s=>`<option value=${s.id} ${s.id==S.setor?'selected':''}>${esc(s.nome)}</option>`).join('')}</select></label>`;
   if(tipo==='estoque'&&S.u.perfil==='admin')h+=`<label class=f>Estoque<select onchange="S.est=this.value;ir(S.aba)">${['almox','cozinha','copa'].map(e=>`<option value=${e} ${e==S.est?'selected':''}>${NOME[e==='almox'?'estoque_almox':e==='cozinha'?'estoque_cozinha':'copa']}</option>`).join('')}</select></label>`;
   return h+'</div>';
@@ -859,12 +860,33 @@ const semSetor='<div class=cartao>Nenhum setor definido para este usuário. Peç
 const idade=l=>l.idade_anos==null?'':l.idade_anos+'a'+(l.idade_meses?' '+l.idade_meses+'m':'');
 const REFS_SUP=['desjejum','colacao','almoco','lanche','jantar','ceia'];
 const selectOpts=(vals,atual)=>vals.map(x=>`<option value="${esc(x)}" ${x===atual?'selected':''}>${esc(x==='Líq/Past'?'Líquida pastosa':(x||'— selecione —'))}</option>`).join('');
+const DIETAS_MAPA=['Geral','Branda','Pastosa','Líquida','Líquida completa','Líquida restrita','Hipossódica','Hipoglicídica','Diabética','Hipogordurosa','Hipercalórica','Hiperproteica','Enteral','Zero','Jejum','Outra'];
+const selectDieta=atual=>{
+  const opcoes=['',...DIETAS_MAPA];
+  if(atual&&!opcoes.includes(atual))opcoes.push(atual);
+  return selectOpts(opcoes,atual||'');
+};
 function fmtMl(valor){return (Number(valor)||0).toLocaleString('pt-BR',{maximumFractionDigits:2});}
 function suplementoHtml(s={},idx=0){
   const id=String(s.id_suplemento||''),refs=s.refeicoes||[],inicial=s.volume_inicial_ml??s.ml_oferta??'';
   const atual=s.volume_atual_ml??inicial,meta=s.meta_ml_oferta??inicial;
   const incremento=String(s.incremento_diario_ml||30),inicio=s.data_inicio_evolucao||S.data;
   const originalDaily=Number(s.qtd_dia??(Number(atual||0)*refs.length))||0;
+  const produto=S.suplementos.find(x=>Number(x.id_suplemento)===Number(id));
+  if(!ehAdminMobile()){
+    const nome=s.nome||produto?.nome||'Suplemento';
+    const volumeAtual=Number(s.volume_atual_ml??s.ml_oferta??atual??0);
+    const volumeDiario=Number(s.qtd_dia??(volumeAtual*refs.length))||0;
+    const refeicoes=refs.length?refs.map(r=>REF[r]||r).join(', '):'Não definidas';
+    return `<div class="cartao sup-linha sup-visualizacao" style="margin:8px 0">
+      <b>${esc(nome)}</b>
+      <p class=mini>Volume atual por oferta: <b>${fmtMl(volumeAtual)} mL</b></p>
+      <p class=mini>Água adicionada: <b>${fmtMl(s.agua_ml)} mL</b></p>
+      <p class=mini>Refeições de oferta: <b>${esc(refeicoes)}</b></p>
+      <p class=mini>Batido com fruta: <b>${s.batido_fruta?'Sim':'Não'}</b></p>
+      <p class=mini>Volume diário planejado: <b>${fmtMl(volumeDiario)} mL</b></p>
+    </div>`;
+  }
   const catalogo=S.suplementos.map(x=>`<option value="${x.id_suplemento}" ${String(x.id_suplemento)===id?'selected':''}>${esc(x.nome)}${x.modulo?' · '+esc(x.modulo):''}</option>`).join('');
   return `<div class="cartao sup-linha" data-sup="${idx}" data-original-id="${id}" data-original-daily="${originalDaily}" style="margin:8px 0;background:#f7f9fa">
     <label class=f>Suplemento<select class=sp-id onchange="atualizaSup(this)"><option value="">Selecione</option>${catalogo}</select></label>
@@ -943,6 +965,7 @@ function atualizaResumoSuplementacao(card){
   alvo.textContent=partes.join(' · ')+'.';
 }
 function atualizaSup(el){
+  if(!ehAdminMobile())return;
   const c=el.closest('[data-sup]'),id=Number(c.querySelector('.sp-id').value),produto=S.suplementos.find(x=>Number(x.id_suplemento)===id);
   const ml=calcularVolumeSup(c),n=c.querySelectorAll('.sp-ref:checked').length,diario=ml*n;
   c.querySelector('.sp-atual').textContent=fmtMl(ml)+' mL';
@@ -961,6 +984,7 @@ function atualizaSup(el){
   atualizaResumoSuplementacao(card);
 }
 function removeSup(el){
+  if(!ehAdminMobile())return;
   const c=el.closest('[data-sup]'),card=c.closest('details.leito'),originalId=Number(c.dataset.originalId||0);
   if(originalId>0){
     window._suplementosRemovidos=window._suplementosRemovidos||[];
@@ -971,7 +995,7 @@ function removeSup(el){
   atualizarEstoquesRelacionados([originalId,atual]);
   atualizaResumoSuplementacao(card);
 }
-function adicionaSup(el){const c=el.closest('details'),box=c.querySelector('.lista-sup'),n=box.querySelectorAll('[data-sup]').length;box.insertAdjacentHTML('beforeend',suplementoHtml({},n));const novo=box.lastElementChild;if(novo)atualizaSup(novo.querySelector('.sp-id'))}
+function adicionaSup(el){if(!ehAdminMobile())return;const c=el.closest('details'),box=c.querySelector('.lista-sup'),n=box.querySelectorAll('[data-sup]').length;box.insertAdjacentHTML('beforeend',suplementoHtml({},n));const novo=box.lastElementChild;if(novo)atualizaSup(novo.querySelector('.sp-id'))}
 function ehAdminMobile(){return !!(S.u&&S.u.perfil==='admin');}
 function jsonMobile(valor){try{return typeof valor==='string'?JSON.parse(valor||'{}'):(valor||{});}catch(_e){return {};}}
 function opcoesRadio(nome,opcoes,atual){
@@ -1008,8 +1032,7 @@ function visitaHtml(l){
   '<img src="/static/escala_urina_armstrong.png" alt="Escala de coloração da urina" loading=lazy style="width:100%;max-height:250px;object-fit:contain;border-radius:8px">'+
   '<p class=mini>Selecione a coloração mais semelhante à observada.</p>'+opcoesRadio('urina',urina.map(x=>[x,x]),escala.urina)+
   '<h3>Antropometria</h3>'+
-  '<div class=filtros><label class=f>Sexo<select class=v-sexo><option value="">—</option><option value="H" '+(d.sexo==='H'?'selected':'')+'>Masculino</option><option value="M" '+(d.sexo==='M'?'selected':'')+'>Feminino</option></select></label>'+
-  '<label class=f>AJ — altura do joelho (cm)<input class=v-aj type=number min=0 step=0.1 value="'+v(d.aj_cm)+'"></label>'+
+  '<div class=filtros><label class=f>AJ — altura do joelho (cm)<input class=v-aj type=number min=0 step=0.1 value="'+v(d.aj_cm)+'"></label>'+
   '<label class=f>PP — panturrilha (cm)<input class=v-pp type=number min=0 step=0.1 value="'+v(d.pp_cm)+'"></label>'+
   '<label class=f>PB — braço (cm)<input class=v-pb type=number min=0 step=0.1 value="'+v(d.pb_cm)+'"></label></div>'+
   '<div class=filtros><label class=f>Altura (cm)<input class=v-altura type=number min=0 step=0.1 value="'+v(d.altura_cm)+'"></label>'+
@@ -1018,7 +1041,7 @@ function visitaHtml(l){
   '<label class=f>Origem do peso<select class=v-peso-origem onchange="atualizaOrigemAntropometria(this)"><option value="">—</option>'+origem(d.peso_origem)+'</select></label></div>'+
   '<div class="mini v-metas-estimadas">Metas importadas da evolução nutricional: '+(d.meta_kcal?fmtMl(d.meta_kcal)+' kcal/dia':'energia não disponível')+' · '+(d.meta_proteina_g?fmtMl(d.meta_proteina_g)+' g de proteínas/dia':'proteína não disponível')+'.</div>'+
   '<div class=filtros><label class=f>Data de reavaliação<input class=v-data-reavaliacao type=date value="'+esc(d.data_reavaliacao||'')+'"></label>'+
-  '<label class=f>Tipo de dieta<input class=v-tipo-dieta type=text value="'+esc(d.tipo_dieta||'')+'"></label>'+
+  '<label class=f>Tipo de dieta<select class=v-tipo-dieta>'+selectDieta(d.tipo_dieta)+'</select></label>'+
   '<label class=f>Condições relatadas<input class=v-condicoes type=text value="'+esc(d.condicoes||'')+'"></label></div>'+
   '<h3>Triagem nutricional — NRS-2002</h3>'+
   '<p class=mini>Etapa inicial: responda às quatro perguntas. Se alguma resposta for “Sim”, complete estado nutricional e gravidade da doença.</p>'+
@@ -1130,7 +1153,7 @@ function coletaVisita(card){
  const escalas={aceitacao:marcado('aceitacao'),bristol:marcado('bristol'),urina:marcado('urina')};
  const meta=(campo)=>{const x=Number(visita?.dataset[campo]);return Number.isFinite(x)&&x>0?x:null;};
  return {
-  sexo:texto('.v-sexo'),aj_cm:num('.v-aj'),pp_cm:num('.v-pp'),pb_cm:num('.v-pb'),altura_cm:num('.v-altura'),
+  aj_cm:num('.v-aj'),pp_cm:num('.v-pp'),pb_cm:num('.v-pb'),altura_cm:num('.v-altura'),
   altura_origem:texto('.v-altura-origem'),peso_kg:num('.v-peso'),peso_origem:texto('.v-peso-origem'),
   meta_kcal:meta('metaKcal'),meta_proteina_g:meta('metaPtn'),
   meta_kcal_kg:meta('metaKcalKg'),meta_proteina_g_kg:meta('metaPtnKg'),
@@ -1142,7 +1165,7 @@ function coletaVisita(card){
  };
 }
 async function abrirCurvasOms(btn){
- const card=btn.closest('details.leito'),sexo=card.querySelector('.v-sexo').value;
+ const card=btn.closest('details.leito'),sexo=card.querySelector('.sexo').value;
  const indicador=card.querySelector('.v-oms-indicador').value,alvo=card.querySelector('.oms-curva');
  if(!sexo){alvo.textContent='Informe o sexo na antropometria para selecionar a referência OMS.';return;}
  alvo.textContent='Carregando curvas OMS oficiais…';
@@ -1161,11 +1184,12 @@ async function abrirCurvasOms(btn){
   alvo.innerHTML='<div class=cartao><b>'+esc(indicador.replace('_',' / '))+' — OMS</b><svg viewBox="0 0 '+W+' '+H+'" role=img aria-label="Curvas de crescimento OMS">'+paths+marca+'<path d="M'+L+' '+(H-B)+'H'+(W-R)+' M'+L+' '+T+'V'+(H-B)+'" stroke="currentColor" fill=none stroke-width=1/><text x="'+L+'" y="'+(H-7)+'" font-size=9>Idade (meses)</text></svg><div class=mini>'+legenda+'</div><p class=mini>Curvas LMS oficiais. O ponto vermelho representa o paciente quando idade e medida estão preenchidas. A classificação é apresentada na avaliação antropométrica.</p></div>';
  }catch(e){alvo.textContent=e.message||'Não foi possível carregar as curvas OMS.';}
 }
-const leito=(l,P)=>`<details class="cartao leito" data-id=${l.id_leito} data-paciente-id="${l.id_paciente??''}" data-ocupacao-id="${esc(l.id_ocupacao||'')}"><summary><b class=cod>${esc(l.codigo)}</b>${l.nome?esc(l.nome)+(idade(l)?', '+idade(l):''):'<i class=mini>livre</i>'} <span class=mini>${esc(l.dieta)}</span><br>${chips(l,l.id_leito,P)}<br><span class=mini>${l.atualizado_em?'Atualizado por '+esc(l.por_nome||'usuário')+' · '+esc(l.por_perfil||'')+' · '+esc(l.atualizado_em.replace('T',' ').slice(0,16)):'Sem atualização registrada'}</span></summary>
+const leito=(l,P)=>`<details class="cartao leito" data-id=${l.id_leito} data-paciente-id="${l.id_paciente??''}" data-ocupacao-id="${esc(l.id_ocupacao||'')}" data-sup-json="${esc(JSON.stringify(l.suplementos||[]))}"><summary><b class=cod>${esc(l.codigo)}</b>${l.nome?esc(l.nome)+(idade(l)?', '+idade(l):''):'<i class=mini>livre</i>'} <span class=mini>${esc(l.dieta)}</span><br>${chips(l,l.id_leito,P)}<br><span class=mini>${l.atualizado_em?'Atualizado por '+esc(l.por_nome||'usuário')+' · '+esc(l.por_perfil||'')+' · '+esc(l.atualizado_em.replace('T',' ').slice(0,16)):'Sem atualização registrada'}</span></summary>
  <label class=f>Paciente (nome)<input type=text class=nm value="${esc(l.nome)}"></label>
  <div class=filtros><label class=f>Idade (anos)<input type=number inputmode=numeric min=0 max=130 class=ia value="${v(l.idade_anos)}" ${ehAdminMobile()?'oninput="recalcularNrsMobile(this)"':''}></label><label class=f>Meses<input type=number inputmode=numeric min=0 max=11 class=im value="${v(l.idade_meses)}" ${ehAdminMobile()?'oninput="recalcularNrsMobile(this)"':''}></label></div>
+ <label class=f>Sexo<select class=sexo><option value="">— selecione —</option><option value="H" ${(l.sexo)==='H'?'selected':''}>Masculino</option><option value="M" ${(l.sexo)==='M'?'selected':''}>Feminino</option></select></label>
  <label class=f>Cor<select class=cor>${[['','— selecione —'],['B','Branco'],['N','Negro']].map(([val,label])=>`<option value="${val}" ${String(l.cor||'')===val?'selected':''}>${label}</option>`).join('')}</select></label>
- <label class=f>Tipo de dieta (opcional)<input type=text class=di list=dietas value="${esc(l.dieta)}"></label>
+ <label class=f>Tipo de dieta (opcional)<select class=di>${selectDieta(l.dieta)}</select></label>
  <div class=filtros><label class=f>Consistência<select class=cons>${selectOpts(['','Livre','Branda','Pastosa','Líq/Past','Líquida'],l.consistencia||'')}</select></label>
  <label class=f>Via de alimentação<select class=via>${selectOpts(['','Oral','Enteral','Zero'],l.via||'')}</select></label></div>
  <div class=f><b>Características da dieta</b><div class=filtros>
@@ -1186,8 +1210,7 @@ const leito=(l,P)=>`<details class="cartao leito" data-id=${l.id_leito} data-pac
  <label class=tg><input type=checkbox class=ac ${l.acompanhante?'checked':''}>Acompanhante</label>
  ${visitaHtml(l)}
  <h3>Suplementação</h3><div class=lista-sup>${(l.suplementos||[]).map((s,i)=>suplementoHtml(s,i)).join('')}</div>
- <button type=button class="btn sec peq" onclick="adicionaSup(this)">Adicionar outro suplemento</button>
- <p class=mini>O volume diário é calculado pelo volume por oferta multiplicado pelas refeições selecionadas.</p>
+ ${ehAdminMobile()?'<button type=button class="btn sec peq" onclick="adicionaSup(this)">Adicionar outro suplemento</button><p class=mini>O volume diário é calculado pelo volume por oferta multiplicado pelas refeições selecionadas.</p>':'<p class=mini>Informações publicadas pelo administrador. A conta da Copa pode apenas consultar os volumes, a água e as refeições de oferta.</p>'}
  <button class="btn sec peq" onclick="libera(this)">Liberar leito</button></details>`;
 function libera(b){
  const c=b.closest('details'),visita=c.querySelector('.visita-clinica');
@@ -1206,8 +1229,11 @@ function libera(b){
  }
  atualizaFuncaoIntestinal(b);
 }
+function suplementosDoSnapshot(e){
+ try{const dados=JSON.parse(e.dataset.supJson||'[]');return Array.isArray(dados)?dados:[];}catch(_e){return [];}
+}
 const coleta=()=>[...document.querySelectorAll('details.leito[data-id]')].map(e=>{
- const suplementos=[...e.querySelectorAll('[data-sup]')].map(c=>{
+ const suplementos=ehAdminMobile()?[...e.querySelectorAll('[data-sup]')].map(c=>{
   const id=Number(c.querySelector('.sp-id').value),item=S.suplementos.find(x=>x.id_suplemento===id);
   const refeicoes=[...c.querySelectorAll('.sp-ref:checked')].map(x=>x.value);
   if(!id)return null;
@@ -1215,10 +1241,10 @@ const coleta=()=>[...document.querySelectorAll('details.leito[data-id]')].map(e=
    volume_inicial_ml:c.querySelector('.sp-ml').value,meta_ml_oferta:c.querySelector('.sp-meta').value,
    incremento_diario_ml:c.querySelector('.sp-incremento').value,data_inicio_evolucao:c.querySelector('.sp-inicio').value||S.data,
    agua_ml:c.querySelector('.sp-agua').value,refeicoes,batido_fruta:c.querySelector('.sp-fruta').checked};
- }).filter(Boolean);
+ }).filter(Boolean):suplementosDoSnapshot(e);
  return {id_leito:+e.dataset.id,id_paciente:e.dataset.pacienteId?Number(e.dataset.pacienteId):null,
   id_ocupacao:e.dataset.ocupacaoId||null,nome:e.querySelector('.nm').value,idade_anos:e.querySelector('.ia').value,
-  idade_meses:e.querySelector('.im').value,cor:e.querySelector('.cor').value,dieta:e.querySelector('.di').value,
+  idade_meses:e.querySelector('.im').value,sexo:e.querySelector('.sexo').value,cor:e.querySelector('.cor').value,dieta:e.querySelector('.di').value,
   consistencia:e.querySelector('.cons').value,via:e.querySelector('.via').value,
   dm:e.querySelector('.car-dm').checked,has:e.querySelector('.car-has').checked,
   laxativa:e.querySelector('.car-laxativa').checked,constipante:e.querySelector('.car-constipante').checked,
@@ -1303,7 +1329,7 @@ async function vMapa(){
     catch(_e){window._estoqueSuplementos=[];}
   }else window._estoqueSuplementos=[];
   const j=await api(`/api/mapa?setor=${S.setor}&data=${S.data}`),st=ehStaff(),n=j.linhas.filter(l=>l.rascunho).length;
-  $('#vista').innerHTML=filtros('setor')+'<button class="btn sec peq" onclick="vMapa()">Atualizar mapa agora</button>'+`<datalist id=dietas>${['Geral','Branda','Pastosa','Líquida','Hipossódica','Hipoglicídica','Zero','Enteral','Jejum'].map(d=>`<option>${d}</option>`).join('')}</datalist>`+
+  $('#vista').innerHTML=filtros('setor')+'<button class="btn sec peq" onclick="vMapa()">Atualizar mapa agora</button>'+
   (st?`<div class="cartao ${n?'alerta':''}"><b>${n?n+' leito(s) com mudanças ainda não publicadas para a copa':'Nenhuma mudança pendente de publicação'}</b>
     <p class=mini>O que você salva aqui fica em rascunho. A copa só recebe os dados (e o aviso com os leitos alterados) quando você publicar.</p>
     <input type=text id=pt placeholder="Recado opcional junto com o aviso"><button class=btn style="width:100%;margin-top:8px" onclick="publica()">Salvar e publicar para a copa</button></div>`

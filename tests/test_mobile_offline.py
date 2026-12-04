@@ -171,6 +171,41 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("await NLOffline.ready()", html)
         self.assertIn("for(let i=0;i<tarefas.length;i+=4)", html)
 
+    def test_copa_com_setor_cadastrado_pode_escolher_todos_os_setores(self):
+        # A Copa tem seletor próprio de setor, mesmo sem permissões de nutrição/admin.
+        self.assertIn("S.u.perfil==='copa'||(S.u.perfil==='nutricionista'&&!S.u.id_setor)", self.html)
+        self.assertIn("const copa=S.u?.perfil==='copa';", self.html)
+        self.assertIn("if(!ehStaff()&&!copa)return '';", self.html)
+        self.assertIn("if(tipo==='setor'&&escolheSetor())", self.html)
+        self.assertIn("S.setores.map(s=>", self.html)
+
+
+    def test_copa_apenas_visualiza_suplementos_e_opcoes_admin_ficam_ocultas(self):
+        html = self.html
+        self.assertIn("const DIETAS_MAPA=[", html)
+        self.assertIn("<select class=di>", html)
+        self.assertNotIn("<datalist id=dietas>", html)
+        self.assertIn("if(!ehAdminMobile()){", html)
+        self.assertIn("Água adicionada:", html)
+        self.assertIn("Refeições de oferta:", html)
+        self.assertIn("if(!ehAdminMobile())return;", html)
+        self.assertIn("${ehAdminMobile()?'<button type=button class=", html)
+        self.assertIn("data-sup-json=", html)
+        self.assertIn("ehAdminMobile()?[...e.querySelectorAll('[data-sup]')]", html)
+        self.assertIn("<select class=v-tipo-dieta>", html)
+        self.assertIn("suplementosDoSnapshot(e)", html)
+        self.assertIn("<label class=f>Sexo<select class=sexo>", html)
+        self.assertIn("sexo:e.querySelector('.sexo').value", html)
+        self.assertIn("sexo=card.querySelector('.sexo').value", html)
+        self.assertNotIn("class=v-sexo", html)
+        self.assertNotIn("l.visita?.sexo", html)
+        somente_leitura = html.split("if(!ehAdminMobile()){", 1)[1].split("const catalogo=", 1)[0]
+        for campo in ("sp-id", "sp-meta", "sp-incremento", "sp-inicio", "sp-agua", "sp-ref", "sp-fruta"):
+            self.assertNotIn(campo, somente_leitura)
+        self.assertNotIn("<button", somente_leitura)
+        self.assertNotIn("<input", somente_leitura)
+        self.assertNotIn("<select", somente_leitura)
+
     def test_menu_do_dia_nao_depende_do_cache_de_producao_para_abrir_offline(self):
         self.assertIn("resposta.queued", self.html)
         self.assertIn("let registros=[];", self.html)

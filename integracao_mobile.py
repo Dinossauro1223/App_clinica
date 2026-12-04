@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS Mobile_Movimentos (data TEXT, id_mobile INTEGER, hora
 """
 
 # Campos do registro do desktop que o mobile conhece (o resto do registro nunca é tocado).
-_BASE_NOVO = {"acompanhante": 0, "dm": 0, "has": 0, "laxativa": 0, "constipante": 0, "drc": 0}
+_BASE_NOVO = {"acompanhante": 0, "sexo": "", "dm": 0, "has": 0, "laxativa": 0, "constipante": 0, "drc": 0}
 _CONSISTENCIAS = {"geral": "Livre", "livre": "Livre", "branda": "Branda", "pastosa": "Pastosa", "líquida": "Líquida",
                   "liquida": "Líquida", "líq/past": "Líq/Past", "liq/past": "Líq/Past"}
 
@@ -492,18 +492,27 @@ def _mapear(row):
             visita = {}
     visita = visita if isinstance(visita, dict) else {}
     suplementos = [dict(x) for x in (suplementos or []) if isinstance(x, dict)]
+    data_base = str(row.get("data_base") or row.get("data") or "").strip()[:10]
     for item in suplementos:
         item["ml_oferta"] = item.get("volume_atual_ml", item.get("ml_oferta"))
         item["qtd_dia"] = item.get("qtd_dia", item.get("ml_oferta"))
+        # Na versão anterior do desktop, a data de início não era persistida.
+        # O mobile preenche esse campo com a data-base do registro; isso é um
+        # padrão de migração, não uma alteração de prescrição feita pela Copa.
+        inicio = str(item.get("data_inicio_evolucao") or "").strip()[:10]
+        if inicio and data_base and inicio == data_base:
+            item["data_inicio_evolucao"] = None
     campos_visita = (
-        "sexo", "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
+        "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
         "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
         "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao",
         "pediatria_oms_json", "escalas_visita_json")
+    sexo_mobile = row.get("sexo") if "sexo" in row else visita.get("sexo")
     m = {"nome_paciente": _t(row.get("nome")), "idade_anos": _n(row.get("idade_anos")), "idade_meses": _n(row.get("idade_meses")),
-         "acompanhante": int(bool(row.get("acompanhante"))), "obs_sim": _t(row.get("pref_sim")),
+         "acompanhante": int(bool(row.get("acompanhante"))),
+         "sexo": _t(sexo_mobile), "obs_sim": _t(row.get("pref_sim")),
          "obs_nao": _t(row.get("pref_nao")), "cor": _t(row.get("cor")),
          "via": _t(row.get("via")), "consistencia": _t(row.get("consistencia")),
          "dm": int(bool(row.get("dm"))), "has": int(bool(row.get("has"))),
@@ -524,6 +533,18 @@ def _cmp(campo, v):
     if campo == "suplementos":
         campos = ("id_suplemento", "nome", "modulo", "ml_oferta", "volume_inicial_ml", "meta_ml_oferta",
                   "incremento_diario_ml", "data_inicio_evolucao", "agua_ml", "refeicoes", "qtd_dia", "batido_fruta", "unidade")
+        numericos = {"ml_oferta", "volume_inicial_ml", "meta_ml_oferta",
+                     "incremento_diario_ml", "agua_ml", "qtd_dia"}
+
+        def numero_equivalente(valor):
+            if valor in (None, ""):
+                return None
+            try:
+                numero = round(float(valor), 2)
+                return int(numero) if numero == int(numero) else numero
+            except (TypeError, ValueError, OverflowError):
+                return valor
+
         itens = []
         for s in (v or []):
             if not isinstance(s, dict):
@@ -534,7 +555,41 @@ def _cmp(campo, v):
                     refeicoes = json.loads(s.get("refeicoes_json") or "[]")
                 except (TypeError, ValueError):
                     refeicoes = []
-            itens.append({k: (refeicoes if k == "refeicoes" else s.get(k)) for k in campos})
+            normalizado = {}
+            for k in campos:
+                valor = refeicoes if k == "refeicoes" else s.get(k)
+                # Campos administrativos aditivos usam padrões equivalentes
+                # nos registros antigos do desktop e nos snapshots do mobile.
+                if valor in (None, ""):
+                    if k == "volume_inicial_ml":
+                        valor = s.get("ml_oferta")
+                    elif k == "meta_ml_oferta":
+                        valor = s.get("volume_inicial_ml")
+                        if valor in (None, ""):
+                            valor = s.get("ml_oferta")
+                    elif k == "incremento_diario_ml":
+                        valor = 30
+
+                # SQLite/JSON pode representar o mesmo volume como 120 ou
+                # 120.0. A comparação deve ignorar somente a diferença de tipo,
+                # não diferenças reais de prescrição.
+                if k == "id_suplemento" and valor not in (None, ""):
+                    try:
+                        valor = int(valor)
+                    except (TypeError, ValueError, OverflowError):
+                        pass
+                elif k in numericos:
+                    valor = numero_equivalente(valor)
+                elif k in ("nome", "modulo", "unidade"):
+                    valor = str(valor or "").strip()
+                elif k == "batido_fruta":
+                    valor = bool(valor)
+                elif k == "refeicoes":
+                    valor = [str(x).strip() for x in (valor or [])]
+                elif k == "data_inicio_evolucao":
+                    valor = str(valor or "").strip()[:10] or None
+                normalizado[k] = valor
+            itens.append(normalizado)
         return json.dumps(itens, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return _t(v).casefold()
 
@@ -645,7 +700,7 @@ def _montar_registro(p, reg, id_leito):
     else:
         novo = dict(_BASE_NOVO, suplementos=[])  # leito novo ou outro paciente: começa limpo
     for k, v in p["mobile"].items():  # campos vazios do mobile não apagam o que o desktop já tem
-        if p["tipo"] in ("novo", "troca") or k == "acompanhante" or not _vazio(k, v):
+        if p["tipo"] in ("novo", "troca") or k in ("acompanhante", "sexo") or not _vazio(k, v):
             novo[k] = v
     novo["data"], novo["id_leito"] = p["data"], id_leito
     return novo
@@ -853,7 +908,7 @@ def _linha_mobile(reg, vivo):
     evolucao_pep = reg.get("evolucao") or {}
     metas_pep = evolucao_pep.get("metas") or {}
     visita = {k: reg.get(k) for k in (
-        "sexo", "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
+        "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
         "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
@@ -873,7 +928,7 @@ def _linha_mobile(reg, vivo):
                                else visita_mobile.get("fi_diarreica", False))
     return {"id_paciente": reg.get("id_paciente"), "nome": reg["nome_paciente"],
             "idade_anos": reg.get("idade_anos"), "idade_meses": reg.get("idade_meses"),
-            "acompanhante": bool(reg.get("acompanhante")), "pref_sim": reg.get("obs_sim") or "", "pref_nao": reg.get("obs_nao") or "",
+            "sexo": reg.get("sexo") or "", "acompanhante": bool(reg.get("acompanhante")), "pref_sim": reg.get("obs_sim") or "", "pref_nao": reg.get("obs_nao") or "",
             "cor": reg.get("cor") or "", "via": reg.get("via") or "", "consistencia": reg.get("consistencia") or "",
             "dm": bool(reg.get("dm")), "has": bool(reg.get("has")), "laxativa": bool(reg.get("laxativa")),
             "constipante": bool(reg.get("constipante")), "drc": bool(reg.get("drc")),
