@@ -49,6 +49,12 @@ ARQUIVOS_DATA = [
     (ARQUIVO_LMS_OMS, 'dados'),
     (ARQUIVO_CLASSIFICACOES_OMS, 'dados'),
 ]
+# A base completa é fornecida/instalada localmente sob as condições da fonte.
+# O arquivo é ignorado pelo Git para evitar redistribuição não autorizada.
+ARQUIVO_TBCA_NATIVA = os.path.join('dados', 'tbca_2024.csv.gz')
+if os.path.isfile(os.path.join(SPECPATH, ARQUIVO_TBCA_NATIVA)):
+    ARQUIVOS_DATA.append((ARQUIVO_TBCA_NATIVA, 'dados'))
+
 DATAS = [
     (origem, destino)
     for origem, destino in ARQUIVOS_DATA

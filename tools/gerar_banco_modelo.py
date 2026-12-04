@@ -34,6 +34,7 @@ def _gerar_em(caminho: Path) -> dict:
     import db_migracoes
     import mapa_db
     import db_esquema_legado
+    import gestao_alimentar_db as ga
 
     # Cria o esquema-base em banco novo e aplica exatamente as migrações do aplicativo.
     db_migracoes.aplicar_migracoes(
@@ -43,6 +44,9 @@ def _gerar_em(caminho: Path) -> dict:
     )
     # O Mapa possui tabelas e catálogos próprios, inicializados na primeira abertura do programa.
     mapa_db.inicializar(str(caminho))
+    # Cria a tabela TBCA e carrega o asset privado local, caso esteja instalado.
+    # O arquivo de dados não é incluído no repositório público.
+    ga.inicializar(str(caminho))
 
     conn = sqlite3.connect(str(caminho))
     try:
@@ -56,7 +60,7 @@ def _gerar_em(caminho: Path) -> dict:
             )
         }
         ausentes = [nome for nome in ("Pacientes", "Consultas", "Exames_Catalogo", "Mapa_Registros",
-                                      "schema_migrations") if nome not in tabelas]
+                                      "schema_migrations", "GA_TBCA_Alimentos") if nome not in tabelas]
         if ausentes:
             raise ErroModelo("esquema incompleto; tabela(s) ausente(s): " + ", ".join(ausentes))
 
@@ -73,6 +77,7 @@ def _gerar_em(caminho: Path) -> dict:
         resumo["exames_catalogo"] = conn.execute("SELECT COUNT(*) FROM Exames_Catalogo").fetchone()[0]
         resumo["mapa_modulos"] = conn.execute("SELECT COUNT(*) FROM Mapa_Modulos").fetchone()[0]
         resumo["mapa_suplementos"] = conn.execute("SELECT COUNT(*) FROM Mapa_Suplementos").fetchone()[0]
+        resumo["tbca_alimentos"] = conn.execute("SELECT COUNT(*) FROM GA_TBCA_Alimentos").fetchone()[0]
         return resumo
     finally:
         conn.close()
@@ -125,6 +130,7 @@ def main_cli(argv=None) -> int:
     print(f"Versão das migrações: {resumo['versao_migracoes']}")
     print(f"Exames do catálogo: {resumo['exames_catalogo']}")
     print(f"Módulos do Mapa: {resumo['mapa_modulos']}; suplementos iniciais: {resumo['mapa_suplementos']}")
+    print(f"Alimentos TBCA nativos encontrados: {resumo['tbca_alimentos']}")
     print("Verificado: integrity_check OK; tabelas de pacientes e registros clínicos vazias.")
     return 0
 

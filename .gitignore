@@ -51,3 +51,6 @@ capturas/
 /Controle da Nutrição*.xlsx
 /Mapa_externo*.xlsx
 *.pem
+
+# Catálogo TBCA derivado de fonte com restrição de redistribuição; manter local.
+/dados/tbca_2024.csv.gz

@@ -265,7 +265,7 @@ class GestaoAlimentarUI:
     def _montar_tab_tbca(self):
         topo = ctk.CTkFrame(self.tab_tbca, fg_color="transparent")
         topo.pack(fill="x", padx=8, pady=(8, 5))
-        _btn(topo, "Importar TBCA do Excel", self.importar_tbca, 175).pack(side="left")
+        _btn(topo, "Atualizar por Excel (opcional)", self.importar_tbca, 175).pack(side="left")
         self.lbl_tbca_count = ctk.CTkLabel(topo, text="Alimentos na base: 0", font=ctk.CTkFont(size=12, weight="bold"),
                                            text_color=VERDE_ESC)
         self.lbl_tbca_count.pack(side="left", padx=12)
@@ -275,7 +275,7 @@ class GestaoAlimentarUI:
         busca.bind("<KeyRelease>", lambda _e: self.buscar_tbca())
         _btn(topo, "Buscar", self.buscar_tbca, 85, cor=CINZA, hover=tema.SUAVE).pack(side="right")
         ctk.CTkLabel(self.tab_tbca,
-                     text="Importa a aba ‘TBCA (2024)’ do arquivo de referência. As demais abas de fórmulas da planilha não são executadas pelo aplicativo; a ficha aplica seus próprios cálculos validados.",
+                     text="O catálogo nativo é carregado automaticamente quando o pacote local contém o arquivo de dados autorizado. A planilha Excel pode ser importada opcionalmente para atualizar os registros.",
                      font=ctk.CTkFont(size=11), text_color=tema.SUAVE, anchor="w", justify="left", wraplength=930).pack(fill="x", padx=10, pady=3)
         frame, self.tbca_tree = _tree(self.tab_tbca, [
             ("id", "ID", 90, "center"), ("alimento", "Alimento", 330, "w"),
@@ -972,7 +972,7 @@ class GestaoAlimentarUI:
         self.lbl_tbca_count.configure(text=f"Alimentos na base: {total:,}".replace(",", "."))
 
     def importar_tbca(self):
-        caminho = filedialog.askopenfilename(title="Selecione a planilha TBCA 2024",
+        caminho = filedialog.askopenfilename(title="Atualizar o catálogo TBCA 2024",
             filetypes=[("Planilhas Excel", "*.xlsx"), ("Todos os arquivos", "*.*")])
         if not caminho or self._importando_tbca:
             return
