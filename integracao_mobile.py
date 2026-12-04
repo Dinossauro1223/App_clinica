@@ -492,9 +492,16 @@ def _mapear(row):
             visita = {}
     visita = visita if isinstance(visita, dict) else {}
     suplementos = [dict(x) for x in (suplementos or []) if isinstance(x, dict)]
+    data_base = str(row.get("data_base") or row.get("data") or "").strip()[:10]
     for item in suplementos:
         item["ml_oferta"] = item.get("volume_atual_ml", item.get("ml_oferta"))
         item["qtd_dia"] = item.get("qtd_dia", item.get("ml_oferta"))
+        # Na versão anterior do desktop, a data de início não era persistida.
+        # O mobile preenche esse campo com a data-base do registro; isso é um
+        # padrão de migração, não uma alteração de prescrição feita pela Copa.
+        inicio = str(item.get("data_inicio_evolucao") or "").strip()[:10]
+        if inicio and data_base and inicio == data_base:
+            item["data_inicio_evolucao"] = None
     campos_visita = (
         "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
@@ -536,7 +543,20 @@ def _cmp(campo, v):
                     refeicoes = json.loads(s.get("refeicoes_json") or "[]")
                 except (TypeError, ValueError):
                     refeicoes = []
-            itens.append({k: (refeicoes if k == "refeicoes" else s.get(k)) for k in campos})
+            normalizado = {}
+            for k in campos:
+                valor = refeicoes if k == "refeicoes" else s.get(k)
+                # Campos administrativos aditivos usam padrões equivalentes
+                # nos registros antigos do desktop e nos snapshots do mobile.
+                if valor in (None, ""):
+                    if k == "volume_inicial_ml":
+                        valor = s.get("ml_oferta")
+                    elif k == "meta_ml_oferta":
+                        valor = s.get("volume_inicial_ml", s.get("ml_oferta"))
+                    elif k == "incremento_diario_ml":
+                        valor = 30
+                normalizado[k] = valor
+            itens.append(normalizado)
         return json.dumps(itens, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return _t(v).casefold()
 

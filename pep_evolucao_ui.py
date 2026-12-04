@@ -269,11 +269,15 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.t_observacoes = ctk.CTkTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
         self.t_observacoes.pack(fill="x", padx=12, pady=(0, 8))
         self.t_conduta = ctk.CTkTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
-        self.t_conduta.pack(fill="x", padx=12, pady=(0, 10))
+        self.t_conduta.pack(fill="x", padx=12, pady=(0, 6))
         ctk.CTkLabel(q, text="Observações clínicas", font=tema.fonte(11, "bold"),
                      text_color=tema.SUAVE).place(x=16, y=30)
         ctk.CTkLabel(q, text="Conduta nutricional", font=tema.fonte(11, "bold"),
                      text_color=tema.SUAVE).place(x=16, y=115)
+        ctk.CTkButton(
+            q, text="Copiar conduta", command=self._copiar_conduta,
+            width=145, height=30, fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+        ).pack(anchor="e", padx=12, pady=(0, 10))
 
         q = self._secao(raiz, "Equipe responsável")
         ctk.CTkLabel(q, text="Elaborador principal (estagiário ou nutricionista):",
@@ -753,6 +757,29 @@ class FormEvolucaoUI(ctk.CTkFrame):
         if membro["id_membro"] not in ids:
             ids.append(membro["id_membro"])
         return membro["id_membro"], ids
+
+    def _copiar_conduta(self):
+        """Copia somente o texto digitado no campo Conduta nutricional."""
+        texto = self.t_conduta.get("1.0", "end-1c").strip()
+        if not texto:
+            messagebox.showinfo(
+                "Copiar conduta", "Escreva a conduta nutricional antes de copiá-la.",
+                parent=self.app,
+            )
+            return
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(texto)
+            self.update_idletasks()
+            self.lbl_status.configure(
+                text="Conduta copiada para a área de transferência.",
+                text_color=tema.VERDE,
+            )
+        except tk.TclError as exc:
+            messagebox.showerror(
+                "Copiar conduta", f"Não foi possível copiar a conduta: {exc}",
+                parent=self.app,
+            )
 
     def _salvar_rascunho(self):
         try:

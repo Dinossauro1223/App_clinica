@@ -779,10 +779,6 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     })
     if linhas_extra:
         texto += "\n\n" + "\n".join(linhas_extra)
-    texto += (
-        "\n\nResumo gerado automaticamente a partir dos campos preenchidos no Mapa Nutricional. "
-        "Revisar e confirmar os achados, metas e conduta antes de copiar para o prontuário/SUS."
-    )
     return texto.replace("**", "")
 
 def _data_iso(valor):
