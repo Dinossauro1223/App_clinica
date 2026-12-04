@@ -45,6 +45,11 @@ class TestTBCANativa(unittest.TestCase):
         self._criar_asset()
         ga.inicializar(self.db)
 
+        with sqlite3.connect(self.db) as conn:
+            metadados = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='GA_TBCA_Metadata'"
+            ).fetchone()
+        self.assertIsNotNone(metadados)
         self.assertEqual(ga.contar_alimentos(self.db), 2)
         arroz = ga.listar_alimentos(self.db, "A001")[0]
         self.assertEqual(arroz["alimento"], "Arroz branco cozido")

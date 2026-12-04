@@ -204,6 +204,15 @@ def inicializar(db_path):
     os.makedirs(os.path.dirname(os.path.abspath(str(db_path))), exist_ok=True)
     with _conexao(db_path) as conn:
         conn.executescript(_SCHEMA)
+        # Metadados do catálogo ficam no mesmo banco e são sempre criados,
+        # inclusive quando o arquivo TBCA nativo não estiver instalado.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS GA_TBCA_Metadata (
+                chave TEXT PRIMARY KEY,
+                valor TEXT NOT NULL,
+                atualizado_em TEXT NOT NULL
+            )
+        """)
         colunas_fichas = {r[1] for r in conn.execute(f"PRAGMA table_info({TABELA_FICHAS})")}
         if "modo_preparo" not in colunas_fichas:
             conn.execute(f"ALTER TABLE {TABELA_FICHAS} ADD COLUMN modo_preparo TEXT")
