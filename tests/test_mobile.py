@@ -510,6 +510,31 @@ class MobileTest(unittest.TestCase):
              (902, 50.0, 50.0, 5.0, ["almoco"], False, 80.0, 30.0, dia)]
         )
 
+    def test_copa_pode_informar_sexo_do_paciente_no_mapa(self):
+        sid, lid = self._criar_leito_visita_teste("Sexo cadastral da Copa")
+        corpo = {
+            "setor": sid,
+            "linhas": [{"id_leito": lid, "nome": "Paciente com sexo informado", "sexo": "H"}]
+        }
+        codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/mapa", corpo)
+        self.assertEqual(codigo, 200, resposta)
+
+        leitura = self.chamar(self.t["cop"], "GET", "/api/mapa?setor=%s" % sid)[1]
+        linha = next(x for x in leitura["linhas"] if x["id_leito"] == lid)
+        self.assertEqual(linha["sexo"], "H")
+        self.assertEqual(linha["visita"], {})
+
+        corpo["linhas"][0]["sexo"] = "M"
+        codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/mapa", corpo)
+        self.assertEqual(codigo, 200, resposta)
+        leitura = self.chamar(self.t["cop"], "GET", "/api/mapa?setor=%s" % sid)[1]
+        linha = next(x for x in leitura["linhas"] if x["id_leito"] == lid)
+        self.assertEqual(linha["sexo"], "M")
+
+        corpo["linhas"][0]["sexo"] = "F"  # códigos internos aceitos: H e M
+        codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/mapa", corpo)
+        self.assertEqual(codigo, 400, resposta)
+
     def _criar_leito_visita_teste(self, nome):
         with closing(sv.conectar(self.db)) as c:
             sid = c.execute("INSERT INTO setores(nome) VALUES(?)", (nome,)).lastrowid
@@ -539,6 +564,7 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(codigo, 200, resposta)
         linha = self.chamar(self.adm, "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]["linhas"][0]
         salvo = linha["visita"]
+        self.assertEqual(linha["sexo"], "H")  # compatibilidade com o sexo legado salvo na visita
         self.assertEqual((salvo["aj_cm"], salvo["peso_kg"], salvo["meta_kcal"]), (54.5, 64.5, 1935.0))
         self.assertEqual(salvo["nrs2002_classificacao"], "2 pontos — Sem risco nutricional")
         escalas_salvas = json.loads(salvo["escalas_visita_json"])
