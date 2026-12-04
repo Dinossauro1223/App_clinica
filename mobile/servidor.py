@@ -196,7 +196,8 @@ CREATE TABLE IF NOT EXISTS avisos(id INTEGER PRIMARY KEY, criado_em TEXT, por_us
   titulo TEXT, texto TEXT, leitos TEXT);
 CREATE TABLE IF NOT EXISTS avisos_lidos(id_aviso INTEGER, id_usuario INTEGER, lido_em TEXT, PRIMARY KEY(id_aviso, id_usuario));
 CREATE TABLE IF NOT EXISTS orientacoes(id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, titulo TEXT NOT NULL,
-  texto TEXT NOT NULL, ordem INTEGER NOT NULL DEFAULT 0, atualizado_por INTEGER, atualizado_em TEXT NOT NULL);
+  texto TEXT NOT NULL, ordem INTEGER NOT NULL DEFAULT 0, atualizado_por INTEGER, atualizado_em TEXT NOT NULL,
+  setores_json TEXT NOT NULL DEFAULT '["copa","almox","cozinha"]');
 """
 
 
@@ -351,8 +352,9 @@ def migrar(c):
                       ("visita_json", "TEXT DEFAULT '{}'")):
         if col not in cols("mapa_dia"):
             c.execute("ALTER TABLE mapa_dia ADD COLUMN %s %s" % (col, tipo))
-    # Imagens de orientação são armazenadas no banco compartilhado e preservadas nas atualizações.
-    for col, tipo in (("imagem_data", "TEXT"), ("imagem_tipo", "TEXT")):
+    # Imagens e público-alvo ficam no banco compartilhado; os registros antigos seguem visíveis aos três setores.
+    for col, tipo in (("imagem_data", "TEXT"), ("imagem_tipo", "TEXT"),
+                      ("setores_json", "TEXT NOT NULL DEFAULT '[\"copa\",\"almox\",\"cozinha\"]'")):
         if col not in cols("orientacoes"):
             c.execute("ALTER TABLE orientacoes ADD COLUMN %s %s" % (col, tipo))
     # Metadados comerciais e snapshots de custo são aditivos: bancos antigos mantêm todo o histórico.
@@ -1647,8 +1649,21 @@ def _rotear(c, ip, m, p, q, b, auth):
         return {"itens": [dict(r) for r in c.execute(
             "SELECT id,nome,unidade,preco_unitario,embalagem_qtd,embalagem_un,categoria,validade FROM itens ORDER BY CASE WHEN validade IS NULL OR validade='' THEN 1 ELSE 0 END,validade,categoria COLLATE NOCASE,nome COLLATE NOCASE")]}
     if (m, p) == ("GET", "/api/orientacoes"):
-        return {"orientacoes": [dict(r) for r in c.execute(
-            "SELECT id,slug,titulo,texto,ordem,atualizado_em,imagem_data,imagem_tipo FROM orientacoes ORDER BY ordem,id")]}
+        linhas = [dict(r) for r in c.execute(
+            "SELECT id,slug,titulo,texto,ordem,atualizado_em,imagem_data,imagem_tipo,setores_json "
+            "FROM orientacoes ORDER BY ordem,id")]
+        setor_usuario = EST_PERFIL.get(perfil)
+        visiveis = []
+        for item in linhas:
+            try:
+                setores_item = json.loads(item.get("setores_json") or '["copa","almox","cozinha"]')
+            except (TypeError, ValueError):
+                setores_item = ["copa", "almox", "cozinha"]
+            item["setores"] = [s for s in setores_item if s in ("copa", "almox", "cozinha")]
+            item.pop("setores_json", None)
+            if adm or perfil == "nutricionista" or setor_usuario in item["setores"]:
+                visiveis.append(item)
+        return {"orientacoes": visiveis}
     if (m, p) == ("GET", "/api/suplementos"):
         return {"suplementos": [dict(r) for r in c.execute(
             "SELECT id_suplemento,nome,modulo,emb_qtd,emb_un,kcal_100,ptn_100,lip_100,carb_100,sod_100 "
@@ -1922,16 +1937,31 @@ def _rotear(c, ip, m, p, q, b, auth):
                 raise Erro("Informe um título com até 120 caracteres.")
             if not texto or len(texto) > 8000:
                 raise Erro("Informe o texto (máximo de 8.000 caracteres).")
+            setores_validos = {"copa", "almox", "cozinha"}
+            setores_recebidos = b.get("setores")
+            if setores_recebidos is None:
+                if b.get("id") not in (None, ""):
+                    existente = c.execute("SELECT setores_json FROM orientacoes WHERE id=?", (int(b["id"]),)).fetchone()
+                    setores = json.loads(existente["setores_json"] or '["copa","almox","cozinha"]') if existente else []
+                else:
+                    setores = ["copa", "almox", "cozinha"]
+            else:
+                if not isinstance(setores_recebidos, list):
+                    raise Erro("Selecione pelo menos um setor.")
+                setores = list(dict.fromkeys(str(s).strip().lower() for s in setores_recebidos))
+            if not setores or any(s not in setores_validos for s in setores):
+                raise Erro("Selecione pelo menos um setor válido: Copa, Almoxarifado ou Cozinha.")
+            setores_json = json.dumps(setores, ensure_ascii=False)
             if b.get("id") not in (None, ""):
-                cur = c.execute("UPDATE orientacoes SET titulo=?,texto=?,atualizado_por=?,atualizado_em=? WHERE id=?",
-                                (titulo, texto, u["id"], agora(), int(b["id"])))
+                cur = c.execute("UPDATE orientacoes SET titulo=?,texto=?,setores_json=?,atualizado_por=?,atualizado_em=? WHERE id=?",
+                                (titulo, texto, setores_json, u["id"], agora(), int(b["id"])))
                 if not cur.rowcount:
                     raise Erro("Tópico não encontrado.", 404)
             else:
                 ordem = c.execute("SELECT COALESCE(MAX(ordem),0)+10 FROM orientacoes").fetchone()[0]
                 slug = "extra-" + secrets.token_hex(8)
-                c.execute("INSERT INTO orientacoes(slug,titulo,texto,ordem,atualizado_por,atualizado_em) VALUES(?,?,?,?,?,?)",
-                          (slug, titulo, texto, ordem, u["id"], agora()))
+                c.execute("INSERT INTO orientacoes(slug,titulo,texto,ordem,atualizado_por,atualizado_em,setores_json) VALUES(?,?,?,?,?,?,?)",
+                          (slug, titulo, texto, ordem, u["id"], agora(), setores_json))
             return {"ok": True}
         if (m == "GET" and p == "/api/admin/mapa/atividade"):
             periodo = str(q.get("periodo") or "mes")
