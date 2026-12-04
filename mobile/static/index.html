@@ -36,6 +36,11 @@ details.leito[open] summary{margin-bottom:10px;padding-bottom:8px;border-bottom:
 .tg{margin-right:14px;white-space:nowrap}
 .tg input{width:22px;height:22px;vertical-align:-5px;margin-right:4px;accent-color:var(--cor)}
 input[type=text],input[type=number],input[type=password],input[type=date],input[type=time],select,textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--linha);border-radius:6px;background:#fff;font:inherit}
+.campo-senha{position:relative;width:100%}.campo-senha input{padding-right:50px!important}
+.botao-ver-senha{position:absolute;right:3px;top:3px;width:40px;height:38px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--suave);cursor:pointer;touch-action:manipulation}
+.botao-ver-senha:focus-visible{outline:2px solid var(--cor);outline-offset:1px}
+.botao-ver-senha svg{width:21px;height:21px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.botao-ver-senha[aria-pressed=true]{color:var(--cor)}
 input[type=number]{font-variant-numeric:tabular-nums}
 label.f{display:block;font-size:.85rem;color:var(--suave);margin-bottom:8px}
 .filtros{display:flex;gap:10px;flex-wrap:wrap}.filtros label{flex:1;min-width:120px}
@@ -574,12 +579,23 @@ async function registrarRedeLocal(){
 }
 const tenta=f=>async(...a)=>{try{await f(...a)}catch(e){aviso(e.message,1)}};
 function sair(){clearInterval(S.timer);clearInterval(S.statusTimer);S.tok=null;S.u=null;try{sessionStorage.removeItem('tok');if(window.NLOffline)NLOffline.remove('token')}catch(e){}telaLogin()}
+function alternarVisibilidadeSenha(){
+  const campo=$('#sn'),botao=$('#alternarSenha');if(!campo||!botao)return;
+  const mostrar=campo.type==='password';
+  campo.type=mostrar?'text':'password';
+  botao.setAttribute('aria-pressed',String(mostrar));
+  botao.setAttribute('aria-label',mostrar?'Ocultar senha':'Mostrar senha');
+  botao.title=mostrar?'Ocultar senha':'Mostrar senha';
+  botao.innerHTML=mostrar
+    ?'<svg viewBox="0 0 24 24" aria-hidden=true><path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8"/><path d="M9.9 5.2A10.8 10.8 0 0112 5c6.4 0 10 7 10 7a16 16 0 01-3.1 3.8M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1.1 0 2.1-.2 3-.5"/></svg>'
+    :'<svg viewBox="0 0 24 24" aria-hidden=true><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx=12 cy=12 r=3/></svg>';
+}
 function telaLogin(msg){
   document.documentElement.style.setProperty('--cor','#0f4c5c');document.body.className='';
   $('#app').innerHTML=`<div id=entrada><h1>NutriLab</h1><p class=mini>Serviço de Nutrição — acesso da equipe</p>
   <div id=conexao class=wait><span>● Verificando conexão…</span><small> </small></div>${msg?`<div class="aviso erro">${esc(msg)}</div>`:''}
   <label class=f>Login<input type=text id=lg autocapitalize=none autocomplete=username></label>
-  <label class=f>Senha<input type=password id=sn autocomplete=current-password></label>
+  <label class=f>Senha<div class=campo-senha><input type=password id=sn autocomplete=current-password><button class=botao-ver-senha type=button id=alternarSenha aria-label="Mostrar senha" aria-pressed=false onclick="alternarVisibilidadeSenha()" title="Mostrar senha"><svg viewBox="0 0 24 24" aria-hidden=true><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx=12 cy=12 r=3/></svg></button></div></label>
   <p class=mini>O último login utilizado neste aparelho será preenchido automaticamente.</p>
   <button class=btn style="width:100%" onclick="entrar()">Entrar</button>
   <button class="btn sec scan-qr" onclick="abrirLeitorQR()">Escanear QR code</button>
@@ -597,6 +613,7 @@ function telaLogin(msg){
     if(window.NLOffline)NLOffline.remove('senha_lembrada');
   }catch(e){}
   $('#sn').onkeydown=e=>{if(e.key==='Enter')entrar()};
+  $('#sn').addEventListener('input',()=>{if($('#sn').type==='password')$('#sn').setAttribute('autocomplete','current-password')});
   atualizarConexao();clearInterval(S.statusTimer);S.statusTimer=setInterval(atualizarConexao,15000);
 }
 
