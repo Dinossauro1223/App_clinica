@@ -171,6 +171,14 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("await NLOffline.ready()", html)
         self.assertIn("for(let i=0;i<tarefas.length;i+=4)", html)
 
+    def test_copa_com_setor_cadastrado_pode_escolher_todos_os_setores(self):
+        # A Copa tem seletor próprio de setor, mesmo sem permissões de nutrição/admin.
+        self.assertIn("S.u.perfil==='copa'||(S.u.perfil==='nutricionista'&&!S.u.id_setor)", self.html)
+        self.assertIn("const copa=S.u?.perfil==='copa';", self.html)
+        self.assertIn("if(!ehStaff()&&!copa)return '';", self.html)
+        self.assertIn("if(tipo==='setor'&&escolheSetor())", self.html)
+        self.assertIn("S.setores.map(s=>", self.html)
+
     def test_menu_do_dia_nao_depende_do_cache_de_producao_para_abrir_offline(self):
         self.assertIn("resposta.queued", self.html)
         self.assertIn("let registros=[];", self.html)
