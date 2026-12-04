@@ -3,6 +3,7 @@
 import json
 import tempfile
 import threading
+from datetime import timedelta
 import urllib.error
 import urllib.request
 import unittest
@@ -88,12 +89,37 @@ class TestMobileHttpAteDesktop(unittest.TestCase):
         )
         self.assertEqual(codigo, 200, mapa)
         leito = next(x for x in mapa["linhas"] if x["codigo"] == "E01")
-        corpo = {
-            "setor": self.id_setor,
-            "data": dia,
+        suplemento_admin = {
+            "id_suplemento": 9901, "nome": "Suplemento E2E",
+            "modulo": "Fórmula completa", "ml_oferta": 150,
+            "volume_inicial_ml": 150, "meta_ml_oferta": 250,
+            "incremento_diario_ml": 30, "data_inicio_evolucao": dia,
+            "agua_ml": 25, "refeicoes": ["desjejum", "ceia"],
+            "batido_fruta": True
+        }
+        # A prescrição é cadastrada pelo Administrador antes de ser consultada
+        # pela Copa e sincronizada com a base clínica do desktop.
+        self._post("/api/mapa", {
+            "setor": self.id_setor, "data": dia, "completo": True,
             "linhas": [{
                 "id_leito": leito["id_leito"],
                 "nome": "Paciente Sintético E2E",
+                "idade_anos": 42, "idade_meses": 3, "cor": "B",
+                "via": "Oral", "consistencia": "Pastosa",
+                "dm": True, "has": False, "laxativa": False,
+                "constipante": True, "drc": False,
+                "suplementos": [suplemento_admin],
+                "atualizado_em": sv.agora()
+            }]
+        }, self.admin)
+        corpo = {
+            "setor": self.id_setor,
+            "data": dia,
+            "completo": True,
+            "linhas": [{
+                "id_leito": leito["id_leito"],
+                "nome": "Paciente Sintético E2E",
+                "atualizado_em": (sv.agora_dt() + timedelta(seconds=5)).isoformat(),
                 "idade_anos": 42,
                 "idade_meses": 3,
                 "cor": "B",
@@ -104,15 +130,7 @@ class TestMobileHttpAteDesktop(unittest.TestCase):
                 "laxativa": False,
                 "constipante": True,
                 "drc": False,
-                "suplementos": [{
-                    "id_suplemento": 9901,
-                    "nome": "Suplemento E2E",
-                    "modulo": "Fórmula completa",
-                    "ml_oferta": 150,
-                    "agua_ml": 25,
-                    "refeicoes": ["desjejum", "ceia"],
-                    "batido_fruta": True
-                }]
+                "suplementos": [suplemento_admin]
             }]
         }
         codigo, recebido = self._chamar("POST", "/api/mapa", corpo, self.copa)
