@@ -375,7 +375,9 @@ class AppClinica(ctk.CTk):
     def _posicionar_menu_lateral_abaixo_status(self):
         """Mantém a navegação abaixo da faixa superior, sem encobri-la nem cobrir o conteúdo."""
         try:
-            self.menu_lateral.place(
+            # CTkFrame.place() proíbe width/height; place_configure() aplica
+            # a geometria do Tk, inclusive a altura negativa usada como margem inferior.
+            self.menu_lateral.place_configure(
                 x=0,
                 y=ALTURA_BARRA_STATUS_CONEXAO,
                 relheight=1.0,
