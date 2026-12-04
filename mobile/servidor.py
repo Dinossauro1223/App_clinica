@@ -44,7 +44,7 @@ STAFF = ("admin", "nutricionista")  # escolhem o dia; o que gravam só muda com 
 EST_PERFIL = {"copa": "copa", "estoque_cozinha": "cozinha", "estoque_almox": "almox"}
 # Hierarquia de abastecimento: de quem cada estoque pode receber.
 ORIGENS = {"almox": ["externo", "cozinha"], "cozinha": ["almox"], "copa": ["cozinha", "almox"]}
-CAMPOS = ["id_paciente", "id_ocupacao", "nome", "idade_anos", "idade_meses", "dieta", "diagnostico", "pref_sim", "pref_nao",
+CAMPOS = ["id_paciente", "id_ocupacao", "nome", "idade_anos", "idade_meses", "sexo", "dieta", "diagnostico", "pref_sim", "pref_nao",
           "acompanhante", "cor", "consistencia", "via", "dm", "has", "laxativa", "constipante", "drc", "suplementos_json", "visita_json"]
 # Refeições conferidas hoje: almoço e jantar. As demais ficam desligadas até o administrador habilitar (com horário).
 CFG_INICIAL = [("desjejum", 0, None, None), ("colacao", 0, None, None), ("almoco", 1, "09:00", "16:00"),
@@ -149,7 +149,7 @@ CREATE TABLE IF NOT EXISTS itens(id INTEGER PRIMARY KEY, nome TEXT UNIQUE NOT NU
   preco_unitario REAL, embalagem_qtd REAL, embalagem_un TEXT, tbca_id TEXT,
   categoria TEXT NOT NULL DEFAULT 'Gêneros alimentícios', validade TEXT);
 CREATE TABLE IF NOT EXISTS mapa_dia(data TEXT, id_leito INTEGER, id_paciente INTEGER, id_ocupacao TEXT, ocupado INTEGER, acompanhante INTEGER, dieta TEXT, nome TEXT,
-  idade_anos INTEGER, idade_meses INTEGER, diagnostico TEXT, pref_sim TEXT, pref_nao TEXT,
+  idade_anos INTEGER, idade_meses INTEGER, sexo TEXT, diagnostico TEXT, pref_sim TEXT, pref_nao TEXT,
   cor TEXT, consistencia TEXT, via TEXT, dm INTEGER DEFAULT 0, has INTEGER DEFAULT 0, laxativa INTEGER DEFAULT 0,
   constipante INTEGER DEFAULT 0, drc INTEGER DEFAULT 0, suplementos_json TEXT DEFAULT '[]',
   visita_json TEXT DEFAULT '{}', por_usuario INTEGER, por_perfil TEXT, atualizado_em TEXT, PRIMARY KEY(data, id_leito));
@@ -343,7 +343,7 @@ def migrar(c):
             c.execute("UPDATE mapa_dia SET id_ocupacao=? WHERE data=? AND id_leito=?",
                       (identificador, row["data"], lid))
     for col, tipo in (("nome", "TEXT"), ("idade_anos", "INTEGER"), ("idade_meses", "INTEGER"),
-                      ("diagnostico", "TEXT"), ("pref_sim", "TEXT"), ("pref_nao", "TEXT"),
+                      ("sexo", "TEXT"), ("diagnostico", "TEXT"), ("pref_sim", "TEXT"), ("pref_nao", "TEXT"),
                       ("cor", "TEXT"), ("consistencia", "TEXT"), ("via", "TEXT"),
                       ("dm", "INTEGER DEFAULT 0"), ("has", "INTEGER DEFAULT 0"),
                       ("laxativa", "INTEGER DEFAULT 0"), ("constipante", "INTEGER DEFAULT 0"),
@@ -732,6 +732,11 @@ def norm(l):
 
     consistencias = ("Livre", "Branda", "Pastosa", "Líq/Past", "Líquida")
     vias = ("Oral", "Enteral", "Zero")
+    sexo = t("sexo", 1)
+    if not sexo:
+        sexo = str((l.get("visita") or {}).get("sexo") or "").strip()[:1]
+    if sexo and sexo not in ("H", "M"):
+        raise Erro("Sexo inválido. Selecione Masculino ou Feminino.")
     cor = t("cor", 4)
     if cor and cor not in ("B", "N"):
         raise Erro("Cor inválida.")
@@ -795,7 +800,7 @@ def norm(l):
     if id_ocupacao and not id_ocupacao.startswith(("offline:", "paciente:")):
         id_ocupacao = None
     n = {"id_paciente": id_paciente, "id_ocupacao": id_ocupacao, "nome": t("nome"), "idade_anos": i("idade_anos", 130), "idade_meses": i("idade_meses", 11),
-         "dieta": t("dieta", 60), "diagnostico": t("diagnostico", 200),
+         "sexo": sexo, "dieta": t("dieta", 60), "diagnostico": t("diagnostico", 200),
          "pref_sim": t("pref_sim", 200), "pref_nao": t("pref_nao", 200),
          "acompanhante": int(bool(l.get("acompanhante"))), "cor": cor,
          "consistencia": consistencia, "via": via, "dm": flag("dm"), "has": flag("has"),
@@ -805,7 +810,7 @@ def norm(l):
          "visita_json": json.dumps(_normalizar_visita(l.get("visita")), ensure_ascii=False)}
     if not n["nome"]:
         n.update(id_paciente=None, id_ocupacao=None, idade_anos=None, idade_meses=None, dieta="", diagnostico="", pref_sim="", pref_nao="",
-                 acompanhante=0, cor="", consistencia="", via="", dm=0, has=0, laxativa=0,
+                 sexo="", acompanhante=0, cor="", consistencia="", via="", dm=0, has=0, laxativa=0,
                  constipante=0, drc=0, suplementos=[], suplementos_json="[]", visita={}, visita_json="{}")
     n["ocupado"] = int(bool(n["nome"]))
     return n
@@ -831,7 +836,7 @@ def timestamp_novo(novo, atual):
 
 def atual(c, tipo, data, chave):
     if tipo == "mapa":
-        r = c.execute("SELECT id_paciente,id_ocupacao,ocupado,acompanhante,COALESCE(dieta,'') dieta,COALESCE(nome,'') nome,idade_anos,idade_meses,"
+        r = c.execute("SELECT id_paciente,id_ocupacao,ocupado,acompanhante,COALESCE(dieta,'') dieta,COALESCE(nome,'') nome,idade_anos,idade_meses,COALESCE(sexo,'') sexo,"
                       "COALESCE(diagnostico,'') diagnostico,COALESCE(pref_sim,'') pref_sim,COALESCE(pref_nao,'') pref_nao,"
                       "COALESCE(cor,'') cor,COALESCE(consistencia,'') consistencia,COALESCE(via,'') via,"
                       "COALESCE(dm,0) dm,COALESCE(has,0) has,COALESCE(laxativa,0) laxativa,"
@@ -906,17 +911,17 @@ def gravar(c, tipo, data, chave, v, uid, perfil, origem="mobile"):
                  json.dumps({**{k: v.get(k) for k in CAMPOS}, "ocupado": v.get("ocupado"),
                              "id_ocupacao": id_ocupacao}, ensure_ascii=False)),
             )
-        c.execute("INSERT INTO mapa_dia(data,id_leito,id_paciente,id_ocupacao,ocupado,acompanhante,dieta,nome,idade_anos,idade_meses,diagnostico,pref_sim,pref_nao,"
+        c.execute("INSERT INTO mapa_dia(data,id_leito,id_paciente,id_ocupacao,ocupado,acompanhante,dieta,nome,idade_anos,idade_meses,sexo,diagnostico,pref_sim,pref_nao,"
                   "cor,consistencia,via,dm,has,laxativa,constipante,drc,suplementos_json,visita_json,por_usuario,por_perfil,atualizado_em) "
-                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(data,id_leito) DO UPDATE SET "
+                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(data,id_leito) DO UPDATE SET "
                   "id_paciente=excluded.id_paciente,id_ocupacao=excluded.id_ocupacao,ocupado=excluded.ocupado,acompanhante=excluded.acompanhante,dieta=excluded.dieta,nome=excluded.nome,"
-                  "idade_anos=excluded.idade_anos,idade_meses=excluded.idade_meses,diagnostico=excluded.diagnostico,"
+                  "idade_anos=excluded.idade_anos,idade_meses=excluded.idade_meses,sexo=excluded.sexo,diagnostico=excluded.diagnostico,"
                   "pref_sim=excluded.pref_sim,pref_nao=excluded.pref_nao,cor=excluded.cor,consistencia=excluded.consistencia,"
                   "via=excluded.via,dm=excluded.dm,has=excluded.has,laxativa=excluded.laxativa,"
                   "constipante=excluded.constipante,drc=excluded.drc,suplementos_json=excluded.suplementos_json,"
                   "visita_json=excluded.visita_json,por_usuario=excluded.por_usuario,por_perfil=excluded.por_perfil,atualizado_em=excluded.atualizado_em",
                   (data, int(chave), v.get("id_paciente"), id_ocupacao, v["ocupado"], v.get("acompanhante", 0), v.get("dieta", ""), v.get("nome", ""),
-                   v.get("idade_anos"), v.get("idade_meses"), v.get("diagnostico", ""), v.get("pref_sim", ""),
+                   v.get("idade_anos"), v.get("idade_meses"), v.get("sexo", ""), v.get("diagnostico", ""), v.get("pref_sim", ""),
                    v.get("pref_nao", ""), v.get("cor", ""), v.get("consistencia", ""), v.get("via", ""),
                    v.get("dm", 0), v.get("has", 0), v.get("laxativa", 0), v.get("constipante", 0), v.get("drc", 0),
                    v.get("suplementos_json", "[]"), v.get("visita_json", "{}"), uid, perfil, t))
@@ -955,7 +960,7 @@ def pendentes(c, tipo, data):
 # ----------------------------------------- leituras (já com a base do dia anterior)
 def linhas_mapa(c, sid, d, rascunho=False):
     sql = ("SELECT l.id id_leito,l.codigo,h.id_paciente,h.id_ocupacao,COALESCE(h.ocupado,0) ocupado,COALESCE(h.acompanhante,0) acompanhante,COALESCE(h.dieta,'') dieta,"
-           "COALESCE(h.nome,'') nome,h.idade_anos,h.idade_meses,COALESCE(h.diagnostico,'') diagnostico,COALESCE(h.pref_sim,'') pref_sim,"
+           "COALESCE(h.nome,'') nome,h.idade_anos,h.idade_meses,COALESCE(h.sexo,'') sexo,COALESCE(h.diagnostico,'') diagnostico,COALESCE(h.pref_sim,'') pref_sim,"
            "COALESCE(h.pref_nao,'') pref_nao,COALESCE(h.cor,'') cor,COALESCE(h.consistencia,'') consistencia,COALESCE(h.via,'') via,COALESCE(h.dm,0) dm,COALESCE(h.has,0) has,COALESCE(h.laxativa,0) laxativa,COALESCE(h.constipante,0) constipante,COALESCE(h.drc,0) drc,COALESCE(h.suplementos_json,'[]') suplementos_json,COALESCE(h.visita_json,'{}') visita_json,h.data data_base,h.por_perfil,h.atualizado_em FROM leitos l "
            "LEFT JOIN mapa_dia h ON h.id_leito=l.id AND h.data=(SELECT MAX(data) FROM mapa_dia WHERE id_leito=l.id AND data<=?) "
            "WHERE l.id_setor=? ORDER BY l.codigo")
@@ -972,6 +977,9 @@ def linhas_mapa(c, sid, d, rascunho=False):
             item["visita"] = json.loads(item.get("visita_json") or "{}")
         except (TypeError, ValueError):
             item["visita"] = {}
+        # Bancos antigos guardavam o sexo somente dentro da avaliação clínica.
+        if not item.get("sexo"):
+            item["sexo"] = item["visita"].get("sexo") or ""
         for sup in item["suplementos"]:
             sup["volume_atual_ml"] = _volume_suplemento_atual(sup, d)
             sup["qtd_dia"] = round(sup["volume_atual_ml"] * len(sup.get("refeicoes") or []), 2)
