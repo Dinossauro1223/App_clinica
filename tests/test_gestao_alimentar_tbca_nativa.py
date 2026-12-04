@@ -1,5 +1,6 @@
 """Testes da instalação automática do catálogo TBCA local e opcional."""
 import csv
+from contextlib import closing
 import gzip
 import os
 import sqlite3
@@ -45,7 +46,7 @@ class TestTBCANativa(unittest.TestCase):
         self._criar_asset()
         ga.inicializar(self.db)
 
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             metadados = conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='GA_TBCA_Metadata'"
             ).fetchone()
@@ -59,7 +60,7 @@ class TestTBCANativa(unittest.TestCase):
     def test_carregamento_e_idempotente_e_preserva_registro_local(self):
         self._criar_asset()
         ga.inicializar(self.db)
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.execute(
                 "UPDATE GA_TBCA_Alimentos SET alimento=?, kcal=? WHERE id_tbca=?",
                 ("Arroz corrigido localmente", 999, "A001"),
@@ -83,7 +84,7 @@ class TestTBCANativa(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "id_tbca e alimento"):
             ga.inicializar(self.db)
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             total = conn.execute("SELECT COUNT(*) FROM GA_TBCA_Alimentos").fetchone()[0]
         self.assertEqual(total, 0)
 
