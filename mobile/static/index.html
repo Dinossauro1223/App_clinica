@@ -1517,10 +1517,10 @@ function origens(){
     return `<label class="${bloq?'off':''}"><input type=radio name=or value=${o} ${bloq?'disabled':''} ${ck?'checked':''}>${ORI[o]}${s!=null?` <span class=mini>— disponível lá: ${s}</span>`:''}${bloq?' <span class=mini>(a cozinha ainda tem; pegue lá primeiro)</span>':''}</label>`;
   }).join('');
 }
-async function enviarImagemOrientacao(id,input){
- const arquivo=input.files&&input.files[0];
+async function enviarImagemOrientacao(id,input,arquivoForcado){
+ const arquivo=arquivoForcado||(input&&input.files&&input.files[0]);
  if(!arquivo)return;
- if(!['image/jpeg','image/png','image/webp'].includes(arquivo.type)){aviso('Use uma imagem JPEG, PNG ou WebP.',1);input.value='';return;}
+ if(!['image/jpeg','image/png','image/webp'].includes(arquivo.type)){aviso('Use uma imagem JPEG, PNG ou WebP.',1);if(input)input.value='';return;}
  try{
   const imagem=await new Promise((resolve,reject)=>{
    const url=URL.createObjectURL(arquivo),img=new Image();
@@ -1538,7 +1538,7 @@ async function enviarImagemOrientacao(id,input){
   await api('/api/admin/orientacoes/imagem',{id,tipo:'image/jpeg',imagem_data:dataUrl.split(',')[1]});
   await vOrientacoes();aviso('Imagem da orientação atualizada para todos os celulares.',0);
  }catch(e){aviso(e.message||'Não foi possível salvar a imagem.',1);}
- finally{input.value='';}
+ finally{if(input)input.value='';}
 }
 const salvaEst=tenta(async()=>{
   const linhas=[...document.querySelectorAll('[data-i]')].map(e=>({id_item:+e.dataset.i,qtd:e.querySelector('input').value||0}));
@@ -1622,12 +1622,9 @@ const novaOrientacao=tenta(async()=>{
  const arquivo=$('#novoOimagem').files&&$('#novoOimagem').files[0];
  const titulo=$('#novoOtitulo').value.trim();
  const setores=setoresMarcados(formulario);
- await api('/api/admin/orientacoes',{titulo,texto:$('#novoOtexto').value,setores});
+ const criada=await api('/api/admin/orientacoes',{titulo,texto:$('#novoOtexto').value,setores});
  if(arquivo){
-  await vOrientacoes();
-  const nova=(await api('/api/orientacoes')).orientacoes.find(o=>o.titulo===titulo);
-  if(!nova)throw new Error('Orientação criada, mas não foi possível localizar o registro para anexar a imagem.');
-  await enviarImagemOrientacao(nova.id,$('#novoOimagem'));
+  await enviarImagemOrientacao(criada.id,null,arquivo);
  }else{await vOrientacoes();aviso('Nova orientação criada e publicada.',0);}
 });
 
