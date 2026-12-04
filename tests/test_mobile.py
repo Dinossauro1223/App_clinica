@@ -95,6 +95,29 @@ class MobileTest(unittest.TestCase):
         finally:
             c.close()
 
+    def test_contas_copa_veem_todos_os_setores_e_nutricionista_respeita_setor(self):
+        # O banco preparado pode conter setores institucionais além dos dois
+        # criados especificamente por este teste. A Copa deve ver todos eles.
+        codigo_admin, setores_admin = self.chamar(self.adm, "GET", "/api/setores")
+        self.assertEqual(codigo_admin, 200, setores_admin)
+        ids_esperados = {int(item["id"]) for item in setores_admin["setores"]}
+        self.assertTrue({1, 2}.issubset(ids_esperados))
+
+        for login in ("cop", "cop2"):
+            codigo, resposta = self.chamar(self.t[login], "GET", "/api/setores")
+            self.assertEqual(codigo, 200, resposta)
+            self.assertEqual({int(item["id"]) for item in resposta["setores"]}, ids_esperados)
+            codigo_mapa, mapa = self.chamar(
+                self.t[login], "GET", "/api/mapa?setor=2"
+            )
+            self.assertEqual(codigo_mapa, 200, mapa)
+            self.assertEqual(int(mapa["setor"]["id"]), 2)
+
+        for login, id_setor in (("nut", 1), ("nut2", 2)):
+            codigo, resposta = self.chamar(self.t[login], "GET", "/api/setores")
+            self.assertEqual(codigo, 200, resposta)
+            self.assertEqual({int(item["id"]) for item in resposta["setores"]}, {id_setor})
+
     # ------------------------------------------------------------------ testes
     def test_cozinha_registra_producao_por_preparacao_e_cuba_sem_alterar_estoque(self):
         dia = "2026-11-27"

@@ -57,6 +57,24 @@ class TestTBCANativa(unittest.TestCase):
         self.assertEqual(arroz["kcal"], 128)
         self.assertAlmostEqual(arroz["proteina"], 2.5)
 
+    def test_catalogo_nativo_com_mais_de_cinco_mil_registros_fica_listavel(self):
+        linhas = [
+            {
+                "id_tbca": f"TB{i:05d}",
+                "tipo": "Alimento",
+                "alimento": f"Alimento sintetico {i:05d}",
+                "kcal": "100",
+                "proteina": "2,5",
+            }
+            for i in range(5321)
+        ]
+        self._criar_asset(linhas=linhas)
+        ga.inicializar(self.db)
+
+        self.assertTrue(ga.caminho_tbca_nativa())
+        self.assertEqual(ga.contar_alimentos(self.db), 5321)
+        self.assertEqual(len(ga.listar_alimentos(self.db, limite=10000)), 5321)
+
     def test_carregamento_e_idempotente_e_preserva_registro_local(self):
         self._criar_asset()
         ga.inicializar(self.db)

@@ -322,6 +322,12 @@ def _localizar_tbca_nativa(caminho_arquivo=None):
     return None
 
 
+def caminho_tbca_nativa(caminho_arquivo=None):
+    """Retorna o caminho do catálogo local instalado, ou None quando ausente."""
+    arquivo = _localizar_tbca_nativa(caminho_arquivo)
+    return str(arquivo) if arquivo is not None and arquivo.is_file() else None
+
+
 def carregar_tbca_nativa(db_path, caminho_arquivo=None):
     """Importa o CSV local comprimido sem sobrescrever IDs já cadastrados.
 
@@ -479,7 +485,7 @@ def listar_alimentos(db_path, termo="", limite=60):
         else:
             rows = conn.execute(
                 f"SELECT id_tbca,tipo,npu,fc_referencia,medida_caseira,per_capita,alimento,{','.join(NUTRIENTES)} "
-                f"FROM {TABELA_TBCA} ORDER BY alimento LIMIT ?", (max(1, min(int(limite), 500)),)
+                f"FROM {TABELA_TBCA} ORDER BY alimento LIMIT ?", (max(1, min(int(limite), 10000)),)
             ).fetchall()
         return [dict(r) for r in rows]
 

@@ -61,17 +61,20 @@ class AlmoxUI:
         topo.pack(fill="x", pady=(2, 5))
         ctk.CTkLabel(topo, text="Tabela Brasileira de Composição de Alimentos — TBCA 2024",
                      font=ctk.CTkFont(size=17, weight="bold"), text_color=VERDE).pack(side="left")
-        ctk.CTkButton(topo, text="Importar planilha TBCA 2024",
-                      command=self._tbca_importar, width=210).pack(side="right", padx=3)
+        ctk.CTkButton(topo, text="Importar/atualizar via Excel",
+                      command=self._tbca_importar, width=190).pack(side="right", padx=3)
+        ctk.CTkButton(topo, text="Recarregar catálogo local",
+                      command=self._tbca_carregar_nativo, width=180,
+                      fg_color=tema.SUAVE).pack(side="right", padx=3)
         self.lbl_tbca_status = ctk.CTkLabel(
-            self.conteudo,
-            text=f"Alimentos importados neste banco: {gadb.contar_alimentos(self.db):,}".replace(",", "."),
-            text_color=CINZA, anchor="w"
+            self.conteudo, text="", text_color=CINZA, anchor="w"
         )
         self.lbl_tbca_status.pack(fill="x", padx=5, pady=(0, 5))
+        self._tbca_atualizar_status()
         aviso = (
-            "A planilha é importada para o banco local do NutriLab e fica disponível offline. "
-            "O aplicativo não inclui uma cópia redistribuída da base TBCA; selecione o arquivo que você recebeu."
+            "O NutriLab carrega automaticamente a cópia autorizada instalada em "
+            "dados/tbca_2024.csv.gz e mantém os registros disponíveis offline. "
+            "A planilha Excel é opcional e serve para atualização manual."
         )
         ctk.CTkLabel(self.conteudo, text=aviso, text_color=CINZA,
                      justify="left", anchor="w", wraplength=1000).pack(fill="x", padx=5, pady=(0, 7))
@@ -121,6 +124,50 @@ class AlmoxUI:
         self._tbca_atualizar_produtos()
         self._tbca_buscar()
 
+    def _tbca_atualizar_status(self):
+        total = gadb.contar_alimentos(self.db)
+        arquivo = gadb.caminho_tbca_nativa()
+        if arquivo:
+            texto = (
+                f"Catálogo nativo localizado · {total:,} alimento(s) no banco local · "
+                f"arquivo: {arquivo}"
+            )
+        elif total:
+            texto = (
+                f"{total:,} alimento(s) disponíveis offline no banco local. "
+                "Arquivo nativo não localizado; os dados atuais vieram de uma importação anterior."
+            )
+        else:
+            texto = (
+                "Catálogo TBCA vazio: não foi encontrado dados/tbca_2024.csv.gz. "
+                "Instale uma cópia autorizada nesse caminho antes de compilar para incluir "
+                "automaticamente os mais de 5.000 alimentos."
+            )
+        self.lbl_tbca_status.configure(text=texto.replace(",", "."))
+
+    def _tbca_carregar_nativo(self):
+        try:
+            novos = gadb.carregar_tbca_nativa(self.db)
+            self._tbca_atualizar_status()
+            self._tbca_buscar()
+            total = gadb.contar_alimentos(self.db)
+            if total:
+                messagebox.showinfo(
+                    "Catálogo TBCA",
+                    f"Catálogo local atualizado. Novos registros: {novos:,}. "
+                    f"Total disponível offline: {total:,}.".replace(",", "."),
+                    parent=self.app
+                )
+            else:
+                messagebox.showwarning(
+                    "Catálogo TBCA",
+                    "Nenhum alimento foi carregado. Verifique se o arquivo autorizado "
+                    "dados/tbca_2024.csv.gz está instalado na pasta do programa.",
+                    parent=self.app
+                )
+        except Exception as exc:
+            messagebox.showerror("Catálogo TBCA", str(exc), parent=self.app)
+
     def _tbca_importar(self):
         caminho = filedialog.askopenfilename(
             title="Selecione a planilha TBCA 2024",
@@ -130,9 +177,11 @@ class AlmoxUI:
             return
         try:
             total = gadb.importar_tbca_excel(self.db, caminho, nome_aba="TBCA (2024)")
+            self._tbca_atualizar_status()
             self._tbca_buscar()
             self.lbl_tbca_status.configure(
-                text=f"Importação concluída. Linhas importadas/atualizadas: {total:,} · alimentos no banco: {gadb.contar_alimentos(self.db):,}".replace(",", ".")
+                text=f"Importação via Excel concluída: {total:,} linha(s) importada(s)/atualizada(s) · "
+                     f"total no banco: {gadb.contar_alimentos(self.db):,}".replace(",", ".")
             )
             messagebox.showinfo(
                 "TBCA 2024",
@@ -148,7 +197,7 @@ class AlmoxUI:
             return
         termo = self.e_tbca_busca.get().strip()
         try:
-            itens = gadb.listar_alimentos(self.db, termo=termo, limite=500)
+            itens = gadb.listar_alimentos(self.db, termo=termo, limite=10000)
         except Exception as exc:
             self.lbl_tbca_status.configure(text=f"Não foi possível consultar a TBCA: {exc}")
             return
@@ -161,8 +210,9 @@ class AlmoxUI:
                         _num(item.get("carboidrato")), _num(item.get("lipidio")))
             )
         total = gadb.contar_alimentos(self.db)
+        origem = "nativo" if gadb.caminho_tbca_nativa() else "banco local"
         self.lbl_tbca_status.configure(
-            text=f"Exibindo {len(itens):,} resultado(s) · alimentos importados: {total:,}".replace(",", ".")
+            text=f"Exibindo {len(itens):,} resultado(s) · total disponível: {total:,} · origem: {origem}".replace(",", ".")
         )
 
     def _tbca_limpar_busca(self):

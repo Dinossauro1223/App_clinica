@@ -43,17 +43,17 @@ class CanvasFalso:
 
 class TestVelocidadeRolagemSuave(unittest.TestCase):
     def test_windows_converte_entales_em_deslocamentos_curto_em_pixels(self):
-        self.assertEqual(pixels_rolagem_mouse(120, plataforma="win32"), -20)
-        self.assertEqual(pixels_rolagem_mouse(-120, plataforma="win32"), 20)
-        self.assertEqual(pixels_rolagem_mouse(60, plataforma="win32"), -10)
+        self.assertEqual(pixels_rolagem_mouse(120, plataforma="win32"), -96)
+        self.assertEqual(pixels_rolagem_mouse(-120, plataforma="win32"), 96)
+        self.assertEqual(pixels_rolagem_mouse(60, plataforma="win32"), -48)
 
     def test_trackpad_mac_preserva_deltas_pequenos(self):
-        self.assertEqual(pixels_rolagem_mouse(1, plataforma="darwin"), -10)
-        self.assertEqual(pixels_rolagem_mouse(-2, plataforma="darwin"), 20)
+        self.assertEqual(pixels_rolagem_mouse(1, plataforma="darwin"), -12)
+        self.assertEqual(pixels_rolagem_mouse(-2, plataforma="darwin"), 24)
 
     def test_botoes_de_roda_x11_movem_um_deslocamento_curto(self):
-        self.assertEqual(pixels_rolagem_mouse(numero=4, plataforma="linux"), -20)
-        self.assertEqual(pixels_rolagem_mouse(numero=5, plataforma="linux"), 20)
+        self.assertEqual(pixels_rolagem_mouse(numero=4, plataforma="linux"), -96)
+        self.assertEqual(pixels_rolagem_mouse(numero=5, plataforma="linux"), 96)
 
     def test_delta_zero_ou_invalido_nao_move_o_canvas(self):
         self.assertEqual(pixels_rolagem_mouse(0, plataforma="win32"), 0)
@@ -109,6 +109,80 @@ class TestRodaEmScrollablesAninhados(unittest.TestCase):
         self.assertFalse(_evento_em_scrollable_aninhado(
             item_da_lista, lista_interna, canvas_interno, ScrollableFalso
         ))
+
+
+class CanvasAnimadoFalso:
+    def __init__(self):
+        self.posicao = 0.1
+        self.tarefas = {}
+        self.proxima_tarefa = 0
+
+    def cget(self, chave):
+        if chave == "scrollregion":
+            return "0 0 100 1100"
+        raise KeyError(chave)
+
+    def winfo_width(self):
+        return 100
+
+    def winfo_height(self):
+        return 100
+
+    def xview(self):
+        return (0.0, 0.1)
+
+    def yview(self):
+        return (self.posicao, self.posicao + 100 / 1100)
+
+    def xview_moveto(self, destino):
+        self.posicao = destino
+
+    def yview_moveto(self, destino):
+        self.posicao = destino
+
+    def after(self, _atraso, callback):
+        self.proxima_tarefa += 1
+        identificador = self.proxima_tarefa
+        self.tarefas[identificador] = callback
+        return identificador
+
+    def after_cancel(self, identificador):
+        self.tarefas.pop(identificador, None)
+
+    def executar_animacoes(self, limite=100):
+        passos = 0
+        while self.tarefas and passos < limite:
+            identificador = min(self.tarefas)
+            callback = self.tarefas.pop(identificador)
+            callback()
+            passos += 1
+        if self.tarefas:
+            raise AssertionError("A animação não terminou dentro do limite de passos.")
+
+
+class TestAnimacaoRolagem(unittest.TestCase):
+    def test_roda_anima_com_desaceleracao_em_vez_de_saltar(self):
+        canvas = CanvasAnimadoFalso()
+        inicial = canvas.posicao
+        self.assertTrue(rolar_canvas_em_pixels(canvas, 96, animar=True))
+        self.assertEqual(canvas.posicao, inicial)
+        self.assertTrue(canvas.tarefas)
+        canvas.executar_animacoes()
+        self.assertAlmostEqual(canvas.posicao, inicial + 96 / 1100, places=6)
+
+    def test_movimentos_rapidos_somam_deslocamento_e_substituem_animacao_anterior(self):
+        canvas = CanvasAnimadoFalso()
+        inicial = canvas.posicao
+        rolar_canvas_em_pixels(canvas, 96, animar=True)
+        rolar_canvas_em_pixels(canvas, 96, animar=True)
+        canvas.executar_animacoes()
+        self.assertAlmostEqual(canvas.posicao, inicial + 192 / 1100, places=6)
+
+    def test_chamadas_programaticas_mantem_movimento_imediato(self):
+        canvas = CanvasAnimadoFalso()
+        self.assertTrue(rolar_canvas_em_pixels(canvas, 96))
+        self.assertAlmostEqual(canvas.posicao, 0.1 + 96 / 1100, places=6)
+        self.assertFalse(canvas.tarefas)
 
 
 if __name__ == "__main__":
