@@ -199,3 +199,5 @@ jobs:
             Distribuicao/*
           if-no-files-found: error
           retention-days: 7
+
+# Validacao integrada tambem executada apos sincronizar esta PR com a main.
