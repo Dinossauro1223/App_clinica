@@ -122,6 +122,7 @@ class TestMobileHttpAteDesktop(unittest.TestCase):
                 "atualizado_em": (sv.agora_dt() + timedelta(seconds=5)).isoformat(),
                 "idade_anos": 42,
                 "idade_meses": 3,
+                "sexo": "H",
                 "cor": "B",
                 "via": "Oral",
                 "consistencia": "Pastosa",
@@ -155,9 +156,9 @@ class TestMobileHttpAteDesktop(unittest.TestCase):
         )
         self.assertEqual(
             (registro["nome_paciente"], registro["idade_anos"], registro["idade_meses"],
-             registro["cor"], registro["via"], registro["consistencia"], registro["dm"],
+             registro["sexo"], registro["cor"], registro["via"], registro["consistencia"], registro["dm"],
              registro["constipante"]),
-            ("Paciente Sintético E2E", 42, 3, "B", "Oral", "Pastosa", 1, 1)
+            ("Paciente Sintético E2E", 42, 3, "H", "B", "Oral", "Pastosa", 1, 1)
         )
         suplemento = registro["suplementos"][0]
         self.assertEqual(
