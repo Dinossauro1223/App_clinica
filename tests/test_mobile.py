@@ -531,6 +531,13 @@ class MobileTest(unittest.TestCase):
         linha = next(x for x in leitura["linhas"] if x["id_leito"] == lid)
         self.assertEqual(linha["sexo"], "M")
 
+        corpo["linhas"][0]["sexo"] = ""
+        codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/mapa", corpo)
+        self.assertEqual(codigo, 200, resposta)
+        leitura = self.chamar(self.t["cop"], "GET", "/api/mapa?setor=%s" % sid)[1]
+        linha = next(x for x in leitura["linhas"] if x["id_leito"] == lid)
+        self.assertEqual(linha["sexo"], "")
+
         corpo["linhas"][0]["sexo"] = "F"  # códigos internos aceitos: H e M
         codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/mapa", corpo)
         self.assertEqual(codigo, 400, resposta)
