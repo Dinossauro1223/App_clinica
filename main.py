@@ -239,7 +239,8 @@ class AppClinica(ctk.CTk):
         self.attributes("-fullscreen", False)
         self.protocol("WM_DELETE_WINDOW", self._ao_fechar)
 
-        self.grid_rowconfigure(0, weight=1)
+        self.grid_rowconfigure(0, weight=0)
+        self.grid_rowconfigure(1, weight=1)
         self.grid_columnconfigure(1, weight=1)
 
         self.configurar_banco_dados()
@@ -279,7 +280,7 @@ class AppClinica(ctk.CTk):
 
         # --- NAVEGAÇÃO PRINCIPAL + PAINEL DE EDIÇÃO REDIMENSIONÁVEL ---
         self.area_principal_host = ctk.CTkFrame(self, corner_radius=10, fg_color=tema.FUNDO)
-        self.area_principal_host.grid(row=0, column=1, padx=20, pady=(34, 20), sticky="nsew")
+        self.area_principal_host.grid(row=1, column=1, padx=20, pady=(8, 20), sticky="nsew")
         self._layout_principal = tk.PanedWindow(
             self.area_principal_host,
             orient=tk.HORIZONTAL,
@@ -344,7 +345,8 @@ class AppClinica(ctk.CTk):
             self, height=26, corner_radius=0, fg_color=tema.BRANCO,
             border_width=1, border_color=tema.BORDA
         )
-        self._barra_status_conexao.place(x=58, y=0, relwidth=1)
+        self._barra_status_conexao.grid(row=0, column=1, sticky="ew")
+        self._barra_status_conexao.grid_propagate(False)
         self._lbl_status_conexao = ctk.CTkLabel(
             self._barra_status_conexao, text="● Verificando servidor da clínica…",
             font=tema.fonte(11, "bold"), text_color=tema.SUAVE, anchor="w"
@@ -920,11 +922,11 @@ class AppClinica(ctk.CTk):
         self.grid_columnconfigure(0, weight=1, minsize=0)
         self.grid_columnconfigure(1, weight=0, minsize=0)
         self.area_principal_host.grid_configure(
-            row=0, column=0, padx=0, pady=0, sticky="nsew"
+            row=1, column=0, padx=0, pady=0, sticky="nsew"
         )
         self.area_principal_host.configure(corner_radius=0)
         try:
-            self._barra_status_conexao.place_configure(x=0)
+            self._barra_status_conexao.grid_configure(row=0, column=0, columnspan=2, sticky="ew")
         except (AttributeError, tk.TclError):
             pass
 
@@ -1010,14 +1012,14 @@ class AppClinica(ctk.CTk):
             pass
         try:
             self.area_principal_host.grid_configure(
-                row=0, column=1, padx=20, pady=20, sticky="nsew"
+                row=1, column=1, padx=20, pady=20, sticky="nsew"
             )
             self.area_principal_host.configure(corner_radius=10)
             self.grid_columnconfigure(0, weight=0, minsize=self.menu_lateral.EXPANDIDA if self.menu_lateral.fixa else self.menu_lateral.RECOLHIDA)
             self.grid_columnconfigure(1, weight=1, minsize=0)
             self.menu_lateral.place(x=0, y=0, relheight=1.0)
             self.menu_lateral._abrir(bool(self._menu_lateral_antes_editor_mapa))
-            self._barra_status_conexao.place_configure(x=58)
+            self._barra_status_conexao.grid_configure(row=0, column=1, columnspan=1, sticky="ew")
         except (tk.TclError, AttributeError):
             pass
         self._menu_lateral_antes_editor_mapa = None
