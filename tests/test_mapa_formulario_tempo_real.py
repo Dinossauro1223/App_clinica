@@ -50,6 +50,9 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("def _caminho_imagem_escala", self.form)
         self.assertIn("def _adicionar_previa_escala", self.form)
         self.assertIn("Image.Resampling.LANCZOS", self.form)
+        self.assertIn("altura_disponivel = 210", self.form)
+        self.assertIn("placeholder.winfo_width()", self.form)
+        self.assertIn("mantendo a proporção original", self.form)
 
     def test_edicao_do_mapa_abre_o_formulario_dentro_do_callback_protegido(self):
         editar = self.source.split("def _editar(self, id_leito=None):", 1)[1].split("def _atalho_editar", 1)[0]
