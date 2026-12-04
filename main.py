@@ -1329,7 +1329,11 @@ class AppClinica(ctk.CTk):
         self.limpar_area_principal()
         self._tela_inicial_ativa = True
         self.menu_lateral.place_forget()
-        self.area_principal_host.grid_configure(row=0, column=0, padx=0, pady=0, sticky="nsew")
+        # A faixa de status permanece isolada na linha 0. A tela inicial ocupa
+        # a linha 1 e as duas colunas, sem dividir ou deslocar a faixa.
+        self.area_principal_host.grid_configure(
+            row=1, column=0, columnspan=2, padx=0, pady=0, sticky="nsew"
+        )
         self.area_principal_host.configure(corner_radius=0)
         self.grid_columnconfigure(0, weight=1, minsize=0)
         self.grid_columnconfigure(1, weight=0, minsize=0)
@@ -1353,8 +1357,11 @@ class AppClinica(ctk.CTk):
             self._tela_boas_vindas.frame.destroy()
             self._tela_boas_vindas = None
 
-        self.menu_lateral.place(x=0, y=0, relheight=1.0)
-        self.area_principal_host.grid_configure(row=0, column=1, padx=20, pady=20, sticky="nsew")
+        # Reativa a navegação abaixo da faixa de status, sem voltar a cobri-la.
+        self._posicionar_menu_lateral_abaixo_status()
+        self.area_principal_host.grid_configure(
+            row=1, column=1, columnspan=1, padx=20, pady=20, sticky="nsew"
+        )
         self.area_principal_host.configure(corner_radius=10)
         self.grid_columnconfigure(
             0, weight=0,
