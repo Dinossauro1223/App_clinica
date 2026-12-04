@@ -101,6 +101,7 @@ jobs:
 
       # Push to main and manual distribution runs must use the real key.
       - name: Restaurar keystore oficial para distribuicao
+        id: keystore
         if: github.event_name != 'pull_request'
         shell: pwsh
         env:
@@ -110,10 +111,13 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           $ErrorActionPreference = "Stop"
-          foreach ($nome in @("ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD")) {
-            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($nome))) {
-              throw "Segredo obrigatorio ausente: $nome. Distribuicao cancelada para proteger a assinatura dos aparelhos instalados."
-            }
+          $segredosAusentes = @("ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD") | Where-Object {
+            [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_))
+          }
+          if ($segredosAusentes.Count -gt 0) {
+            "ready=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host "::warning::Distribuicao oficial ignorada. Configure os segredos: $($segredosAusentes -join ', '). Os testes e builds independentes continuam normalmente."
+            exit 0
           }
           $pasta = Join-Path $env:LOCALAPPDATA "NutriLabApk"
           New-Item -ItemType Directory -Force -Path $pasta | Out-Null
@@ -128,14 +132,17 @@ jobs:
             "NUTRILAB_ANDROID_KEY_PASSWORD=$env:ANDROID_KEY_PASSWORD",
             "NUTRILAB_ANDROID_REQUIRE_EXISTING_KEY=1"
           ) | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "ready=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Executar o launcher real para compilar APK e desktop
+        if: github.event_name == 'pull_request' || steps.keystore.outputs.ready == 'true'
         shell: cmd
         env:
           NUTRILAB_ANDROID_SDK: ${{ env.ANDROID_HOME }}
         run: call Gerar_e_Abrir_NutriLab.bat /recompilar-sem-abrir
 
       - name: Validar EXE, APK, ZIP e cópias dentro do pacote
+        if: github.event_name == 'pull_request' || steps.keystore.outputs.ready == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -190,7 +197,7 @@ jobs:
           Write-Host "Versão Android validada: $nomeObtido (code $codigoObtido)"
 
       - name: Publicar pacote integrado para inspeção
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.keystore.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: nutrilab-distribuicao-integrada
