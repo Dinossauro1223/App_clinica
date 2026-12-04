@@ -102,6 +102,12 @@ class TestMapeamento(unittest.TestCase):
         self.assertEqual(linha["visita"]["meta_proteina_g"], 84)
         self.assertTrue(linha["visita"]["fi_diarreica"])
 
+    def test_sexo_cadastral_vazio_do_mobile_remove_valor_antigo_do_desktop(self):
+        registro = {"sexo": "M", "nome_paciente": "Paciente"}
+        proposta = {"tipo": "alterado", "mobile": {"sexo": ""}, "data": DIA}
+        atualizado = im._montar_registro(proposta, registro, 1)
+        self.assertEqual(atualizado["sexo"], "")
+
     def test_servidor_antigo_da_erro_claro(self):
         antigo = types.SimpleNamespace(ESQUEMA="", conectar=lambda *_: None)  # como o servidor da 1ª versão: sem migrar/publicar
         with mock.patch.object(im, "_servidor", return_value=antigo):
