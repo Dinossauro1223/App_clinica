@@ -191,7 +191,8 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("if(!ehAdminMobile())return;", html)
         self.assertIn("${ehAdminMobile()?'<button type=button class=", html)
         self.assertIn("data-sup-json=", html)
-        self.assertIn("ehAdminMobile()? [...e.querySelectorAll('[data-sup]')]", html)
+        self.assertIn("ehAdminMobile()?[...e.querySelectorAll('[data-sup]')]", html)
+        self.assertIn("<select class=v-tipo-dieta>", html)
         self.assertIn("suplementosDoSnapshot(e)", html)
 
     def test_menu_do_dia_nao_depende_do_cache_de_producao_para_abrir_offline(self):
