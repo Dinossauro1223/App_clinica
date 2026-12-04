@@ -52,6 +52,8 @@ CFG_INICIAL = [("desjejum", 0, None, None), ("colacao", 0, None, None), ("almoco
 LOCK = threading.Lock()
 SESSOES, FALHAS = {}, {}
 SENHA_ADMIN_INICIAL = "123456789"
+_HTTP_CONTEXT = threading.local()
+_HTTP_LOG_PATH = None  # caminho alternativo usado nos testes
 
 
 # O Tailscale atribui IPv4 no intervalo CGNAT 100.64.0.0/10 (RFC 6598).
@@ -387,6 +389,40 @@ def migrar(c):
                   (titulo, texto, agora(), slug))
 
 
+def _registrar_log_http(evento, erro=False):
+    """Registra diagnóstico HTTP sem corpo, credenciais, cookies ou cabeçalhos."""
+    try:
+        caminho = _HTTP_LOG_PATH
+        if caminho is None:
+            base = (Path(os.path.dirname(os.path.abspath(sys.executable)))
+                    if getattr(sys, "frozen", False) else AQUI.parent)
+            caminho = base / "logs" / "servidor_mobile.log"
+        caminho = Path(caminho)
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        if caminho.exists() and caminho.stat().st_size > 2 * 1024 * 1024:
+            antigo = caminho.with_name(caminho.name + ".1")
+            try:
+                antigo.unlink()
+            except FileNotFoundError:
+                pass
+            caminho.replace(antigo)
+        ctx = _HTTP_CONTEXT
+        linha = "[%s] http request_id=%s metodo=%s rota=%s origem=%s %s" % (
+            datetime.now().isoformat(timespec="seconds"),
+            getattr(ctx, "request_id", "-"), getattr(ctx, "metodo", "-"),
+            getattr(ctx, "rota", "-"), getattr(ctx, "origem", "-"), evento
+        )
+        with caminho.open("a", encoding="utf-8") as log:
+            log.write(linha + chr(10))
+            if erro:
+                log.write(traceback.format_exc())
+                if not traceback.format_exc().endswith(chr(10)):
+                    log.write(chr(10))
+    except OSError:
+        # Diagnóstico nunca pode derrubar o atendimento HTTP.
+        pass
+
+
 def _registrar_log_preparo(etapa):
     """Registra etapas técnicas do primeiro preparo empacotado, sem dados clínicos."""
     if not getattr(sys, "frozen", False):
@@ -517,15 +553,22 @@ def pub(u):
 
 # --------------------------------------------------------------- autenticação
 def login(c, ip, b):
+    # Marcadores estáticos; não registrar login, senha, hash ou token.
+    _registrar_log_http("login etapa=validar_tentativas")
     falhas = [t for t in FALHAS.get(ip, []) if t > time.time() - 300]
     if len(falhas) >= 8:
+        _registrar_log_http("login resultado=bloqueio_tentativas")
         raise Erro("Muitas tentativas. Aguarde alguns minutos.", 429)
+    _registrar_log_http("login etapa=consultar_usuario")
     r = c.execute("SELECT * FROM usuarios WHERE login=? AND ativo=1", (str(b.get("login", "")).strip().lower(),)).fetchone()
+    _registrar_log_http("login etapa=verificar_credencial")
     if not r or not hmac.compare_digest(r["senha"], hash_senha(str(b.get("senha", "")), r["salt"])):
         FALHAS[ip] = falhas + [time.time()]
+        _registrar_log_http("login resultado=credencial_rejeitada")
         raise Erro("Login ou senha incorretos.", 401)
     tok = secrets.token_urlsafe(24)
     SESSOES[tok] = (r["id"], time.time() + 12 * 3600)
+    _registrar_log_http("login resultado=autenticacao_concluida")
     return {"token": tok, "usuario": pub(dict(r)), "hoje": hoje()}
 
 
@@ -2093,10 +2136,19 @@ class Manipulador(BaseHTTPRequestHandler):
         if not isinstance(corpo, bytes):
             corpo = json.dumps(corpo, ensure_ascii=False).encode("utf-8")
         self.send_response(cod)
+        request_id = getattr(_HTTP_CONTEXT, "request_id", None)
         for k, v in (("Content-Type", tipo), ("Content-Length", str(len(corpo))), ("Cache-Control", "no-store"),
                      ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY")):
             self.send_header(k, v)
+        if request_id:
+            self.send_header("X-Request-ID", request_id)
         self.end_headers()
+        # Registrar assim que os cabeçalhos/status forem enviados. A escrita do
+        # corpo pode falhar se o cliente fechar a conexão após receber os headers.
+        inicio = getattr(_HTTP_CONTEXT, "inicio", time.monotonic())
+        _registrar_log_http("status=%s duracao_ms=%d" % (
+            cod, int((time.monotonic() - inicio) * 1000)
+        ))
         self.wfile.write(corpo)
 
     def _enviar_apk(self, arquivo):
@@ -2182,6 +2234,11 @@ class Manipulador(BaseHTTPRequestHandler):
         }
 
     def _tratar(self, m):
+        _HTTP_CONTEXT.request_id = secrets.token_hex(8)
+        _HTTP_CONTEXT.metodo = m
+        _HTTP_CONTEXT.rota = urlparse(self.path).path
+        _HTTP_CONTEXT.origem = self.client_address[0]
+        _HTTP_CONTEXT.inicio = time.monotonic()
         try:
             destino = self.connection.getsockname()[0]
             ip_origem = self.client_address[0]
@@ -2245,8 +2302,12 @@ class Manipulador(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError) as e:
             self._enviar(400, {"erro": "Dados inválidos (%s)." % e})
         except Exception:
-            traceback.print_exc()
+            _registrar_log_http("excecao_na_requisicao", erro=True)
             self._enviar(500, {"erro": "Erro interno do servidor."})
+        finally:
+            for atributo in ("request_id", "metodo", "rota", "origem", "inicio"):
+                if hasattr(_HTTP_CONTEXT, atributo):
+                    delattr(_HTTP_CONTEXT, atributo)
 
     def do_GET(self):
         # Health-check local é uma rota mínima e independente da descoberta Tailscale
