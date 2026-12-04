@@ -3,15 +3,19 @@ name: Build integrado desktop + Android (launcher real)
 on:
   push:
     branches:
+      - main
       - feat/build-apk-integrado-2026-11-24
   pull_request:
     branches: [main]
     paths:
+      - .github/workflows/build-integrated-distribution.yml
       - Gerar_e_Abrir_NutriLab.bat
+      - mobile/version.properties
       - mobile/apk/Gerar_APK.bat
       - app_clinica.spec
       - requirements-build.txt
       - tests/test_launcher_bootstrap.py
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -62,6 +66,11 @@ jobs:
           name: identidade-visual-gerada
           path: assets/identidade
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
@@ -69,6 +78,56 @@ jobs:
             platform-tools
             platforms;android-34
             build-tools;34.0.0
+
+      # Pull requests use an isolated validation key only. Their APK is never
+      # published as an update, because it cannot update installations signed
+      # with the official production certificate.
+      - name: Gerar chave descartavel exclusiva para validacao da PR
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $keytool = Join-Path $env:JAVA_HOME "bin\keytool.exe"
+          $keystore = Join-Path $env:RUNNER_TEMP "nutrilab-pr-validation.keystore"
+          & $keytool -genkeypair -noprompt -keystore $keystore -storepass "validation-only" -alias "nutrilab-validation" -keypass "validation-only" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=NutriLab PR Validation, OU=CI, O=NutriLab, C=BR"
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $keystore)) { throw "Nao foi possivel criar a chave descartavel de validacao." }
+          @(
+            "NUTRILAB_ANDROID_KEYSTORE=$keystore",
+            "NUTRILAB_ANDROID_KEYSTORE_PASSWORD=validation-only",
+            "NUTRILAB_ANDROID_KEY_ALIAS=nutrilab-validation",
+            "NUTRILAB_ANDROID_KEY_PASSWORD=validation-only",
+            "NUTRILAB_ANDROID_REQUIRE_EXISTING_KEY=1"
+          ) | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # Push to main and manual distribution runs must use the real key.
+      - name: Restaurar keystore oficial para distribuicao
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($nome in @("ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD")) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($nome))) {
+              throw "Segredo obrigatorio ausente: $nome. Distribuicao cancelada para proteger a assinatura dos aparelhos instalados."
+            }
+          }
+          $pasta = Join-Path $env:LOCALAPPDATA "NutriLabApk"
+          New-Item -ItemType Directory -Force -Path $pasta | Out-Null
+          $keystore = Join-Path $pasta "nutrilab.keystore"
+          $bytes = [Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64)
+          if ($bytes.Length -lt 1000) { throw "A keystore oficial decodificada parece incompleta." }
+          [System.IO.File]::WriteAllBytes($keystore, $bytes)
+          @(
+            "NUTRILAB_ANDROID_KEYSTORE=$keystore",
+            "NUTRILAB_ANDROID_KEYSTORE_PASSWORD=$env:ANDROID_KEYSTORE_PASSWORD",
+            "NUTRILAB_ANDROID_KEY_ALIAS=$env:ANDROID_KEY_ALIAS",
+            "NUTRILAB_ANDROID_KEY_PASSWORD=$env:ANDROID_KEY_PASSWORD",
+            "NUTRILAB_ANDROID_REQUIRE_EXISTING_KEY=1"
+          ) | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Executar o launcher real para compilar APK e desktop
         shell: cmd
@@ -131,6 +190,7 @@ jobs:
           Write-Host "Versão Android validada: $nomeObtido (code $codigoObtido)"
 
       - name: Publicar pacote integrado para inspeção
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: nutrilab-distribuicao-integrada
@@ -139,3 +199,5 @@ jobs:
             Distribuicao/*
           if-no-files-found: error
           retention-days: 7
+
+# Validacao integrada tambem executada apos sincronizar esta PR com a main.
