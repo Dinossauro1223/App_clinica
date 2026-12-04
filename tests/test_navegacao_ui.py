@@ -73,7 +73,11 @@ barra = BarraLateral(
     ("⚙️", "Configurações", lambda: None), persistir=False
 )
 # A navegação deve começar abaixo da faixa e terminar antes do limite inferior.
-barra.place_configure(x=0, y=24, relheight=1.0, height=-24)
+# Exercita o mesmo método usado na inicialização real do NutriLab.
+import main
+from types import SimpleNamespace
+app_teste = SimpleNamespace(menu_lateral=barra)
+main.AppClinica._posicionar_menu_lateral_abaixo_status(app_teste)
 root.update()
 assert status_bar.winfo_y() == 0
 assert status_bar.winfo_height() == 24
