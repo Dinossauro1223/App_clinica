@@ -268,7 +268,7 @@ class TelaBoasVindas:
         self.canvas.itemconfigure(esc["item"], anchor="sw")
         self._texto(
             "copyright", 1515, 872,
-            "© 2026 Thiago da Silva Santos e Neis Bila de Alencar. Todos os direitos reservados.",
+            "© Thiago da Silva Santos & Neis Bila de Alencar, 2026. Todos os direitos reservados.",
             10, tema.SUAVE, "normal", 8
         )
         copy_item = self._textos["copyright"]["item"]

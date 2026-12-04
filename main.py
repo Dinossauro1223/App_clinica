@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Thiago da Silva Santos e Neis Bila de Alencar. Todos os direitos reservados.
+# Copyright (c) Thiago da Silva Santos & Neis Bila de Alencar, 2026. Todos os direitos reservados.
 import sys
 import os
 import threading
@@ -340,7 +340,7 @@ class AppClinica(ctk.CTk):
         self.menu_lateral = BarraLateral(
             self, secoes=secoes_menu,
             config=("⚙️", "Configurações", lambda: self.abrir_pagina_principal("Configurações", self.tela_configuracoes)),
-            rodape="© 2026 Neis Bila de Alencar. Todos os direitos reservados.",
+            rodape="© Thiago da Silva Santos & Neis Bila de Alencar, 2026. Todos os direitos reservados.",
             referencias_comando=lambda: JanelaReferencias(self)
         )
         # Faixa persistente: o funcionário identifica o estado do servidor sem abrir Configurações.
