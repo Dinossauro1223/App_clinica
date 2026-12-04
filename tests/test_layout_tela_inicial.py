@@ -93,7 +93,12 @@ try:
     assert app._tela_boas_vindas.canvas.winfo_height() >= app.winfo_height() - 60
 
     # Ao entrar em um módulo, a navegação também começa abaixo da faixa.
-    app._entrar_na_area_inicial("clinica")
+    try:
+        app._entrar_na_area_inicial("clinica")
+    except BaseException:
+        import traceback
+        traceback.print_exc()
+        raise
     print("TEST_LAYOUT: modulo ativado", flush=True)
     app.update_idletasks()
     app.update()
