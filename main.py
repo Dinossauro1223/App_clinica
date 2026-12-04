@@ -180,6 +180,9 @@ def caminho_do_banco():
 
 tema.configurar_ctk()
 
+# A barra de conexão ocupa uma linha real no topo; a navegação começa abaixo dela.
+ALTURA_BARRA_STATUS_CONEXAO = 24
+
 def banco_interno_com_dados(destino):
     """Executável: devolve o caminho de OUTRO banco (em `_MEIPASS`/`_internal`) que contenha pacientes, ou None.
 
@@ -342,16 +345,19 @@ class AppClinica(ctk.CTk):
         )
         # Faixa persistente: o funcionário identifica o estado do servidor sem abrir Configurações.
         self._barra_status_conexao = ctk.CTkFrame(
-            self, height=26, corner_radius=0, fg_color=tema.BRANCO,
+            self, height=ALTURA_BARRA_STATUS_CONEXAO, corner_radius=0, fg_color=tema.BRANCO,
             border_width=1, border_color=tema.BORDA
         )
-        self._barra_status_conexao.grid(row=0, column=1, sticky="ew")
+        # Colspan mantém a faixa sobre toda a largura do programa, inclusive sobre a
+        # área visual normalmente ocupada pela navegação lateral.
+        self._barra_status_conexao.grid(row=0, column=0, columnspan=2, sticky="ew")
         self._barra_status_conexao.grid_propagate(False)
         self._lbl_status_conexao = ctk.CTkLabel(
             self._barra_status_conexao, text="● Verificando servidor da clínica…",
             font=tema.fonte(11, "bold"), text_color=tema.SUAVE, anchor="w"
         )
-        self._lbl_status_conexao.pack(fill="both", expand=True, padx=12)
+        self._lbl_status_conexao.pack(fill="both", expand=True, padx=10)
+        self._posicionar_menu_lateral_abaixo_status()
         self.bind("<Escape>", self._fechar_ultima_aba_lateral, add="+")
         self.tela_inicial()
         self._iniciar_backups()
@@ -365,6 +371,18 @@ class AppClinica(ctk.CTk):
             # Consulta GitHub em segundo plano; indisponibilidade não bloqueia a abertura nem altera dados.
             self.after(1200, lambda: atualizador.iniciar_verificacao(self, self._resultado_atualizacao))
 
+
+    def _posicionar_menu_lateral_abaixo_status(self):
+        """Mantém a navegação abaixo da faixa superior, sem encobri-la nem cobrir o conteúdo."""
+        try:
+            self.menu_lateral.place(
+                x=0,
+                y=ALTURA_BARRA_STATUS_CONEXAO,
+                relheight=1.0,
+                height=-ALTURA_BARRA_STATUS_CONEXAO,
+            )
+        except (AttributeError, tk.TclError):
+            pass
 
     def _atualizar_status_conexao(self):
         """Mostra continuamente se o servidor central local está acessível aos dispositivos."""
@@ -1017,9 +1035,9 @@ class AppClinica(ctk.CTk):
             self.area_principal_host.configure(corner_radius=10)
             self.grid_columnconfigure(0, weight=0, minsize=self.menu_lateral.EXPANDIDA if self.menu_lateral.fixa else self.menu_lateral.RECOLHIDA)
             self.grid_columnconfigure(1, weight=1, minsize=0)
-            self.menu_lateral.place(x=0, y=0, relheight=1.0)
+            self._barra_status_conexao.grid_configure(row=0, column=0, columnspan=2, sticky="ew")
+            self._posicionar_menu_lateral_abaixo_status()
             self.menu_lateral._abrir(bool(self._menu_lateral_antes_editor_mapa))
-            self._barra_status_conexao.grid_configure(row=0, column=1, columnspan=1, sticky="ew")
         except (tk.TclError, AttributeError):
             pass
         self._menu_lateral_antes_editor_mapa = None

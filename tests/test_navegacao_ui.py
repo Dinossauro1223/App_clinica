@@ -53,9 +53,14 @@ from navegacao_ui import BarraLateral, PilhaAbasLaterais
 
 root = ctk.CTk()
 root.geometry("900x600")
+root.grid_rowconfigure(0, weight=0)
+root.grid_rowconfigure(1, weight=1)
 root.grid_columnconfigure(1, weight=1)
+status_bar = ctk.CTkFrame(root, height=24, corner_radius=0)
+status_bar.grid(row=0, column=0, columnspan=2, sticky="ew")
+status_bar.grid_propagate(False)
 host = ctk.CTkFrame(root)
-host.grid(row=0, column=1, sticky="nsew")
+host.grid(row=1, column=1, sticky="nsew")
 pilha = PilhaAbasLaterais(host)
 pilha.pack(fill="both", expand=True)
 base = pilha.pagina_atual
@@ -67,7 +72,14 @@ barra = BarraLateral(
     root, [("CLÍNICA", [("👥", "Pacientes", lambda: None)])],
     ("⚙️", "Configurações", lambda: None), persistir=False
 )
+# A navegação deve começar abaixo da faixa e terminar antes do limite inferior.
+barra.place_configure(x=0, y=24, relheight=1.0, height=-24)
 root.update()
+assert status_bar.winfo_y() == 0
+assert status_bar.winfo_height() == 24
+assert status_bar.winfo_width() == root.winfo_width()
+assert barra.winfo_y() >= status_bar.winfo_height()
+assert barra.winfo_y() + barra.winfo_height() <= root.winfo_height()
 barra.definir_fixa(True)
 root.update()
 assert int(barra.cget("width")) == 250
@@ -77,6 +89,7 @@ assert int(barra.cget("width")) == 58
 assert not barra.rolagem._scrollbar.grid_info(), "scrollbar deveria liberar a largura no modo recolhido"
 barra._abrir(True)
 root.update()
+assert barra.winfo_y() >= status_bar.winfo_height(), "menu expandido não pode cobrir a faixa superior"
 assert barra.rolagem._scrollbar.grid_info(), "scrollbar deveria reaparecer no modo expandido"
 barra._abrir(False)
 root.update()
