@@ -1244,7 +1244,7 @@ const coleta=()=>[...document.querySelectorAll('details.leito[data-id]')].map(e=
  }).filter(Boolean):suplementosDoSnapshot(e);
  return {id_leito:+e.dataset.id,id_paciente:e.dataset.pacienteId?Number(e.dataset.pacienteId):null,
   id_ocupacao:e.dataset.ocupacaoId||null,nome:e.querySelector('.nm').value,idade_anos:e.querySelector('.ia').value,
-  idade_meses:e.querySelector('.im').value,cor:e.querySelector('.cor').value,dieta:e.querySelector('.di').value,
+  idade_meses:e.querySelector('.im').value,sexo:e.querySelector('.sexo').value,cor:e.querySelector('.cor').value,dieta:e.querySelector('.di').value,
   consistencia:e.querySelector('.cons').value,via:e.querySelector('.via').value,
   dm:e.querySelector('.car-dm').checked,has:e.querySelector('.car-has').checked,
   laxativa:e.querySelector('.car-laxativa').checked,constipante:e.querySelector('.car-constipante').checked,
