@@ -473,7 +473,9 @@ app.destroy()
 
         # As prévias são recalculadas pela largura efetiva do formulário, sem altura fixa.
         previa = fonte[fonte.index("    def _carregar_previa_escala(self, quadro, tipo, placeholder):"):fonte.index("    def _mostrar_escala(self, tipo):")]
-        self.assertIn("largura_disponivel = int(quadro.winfo_width()) - 32", previa)
+        self.assertIn("largura_disponivel = int(placeholder.winfo_width()) - 20", previa)
+        self.assertIn("altura_disponivel = 210", previa)
+        self.assertIn('placeholder.bind("<Configure>", ajustar_previa, add="+")', previa)
         self.assertIn("largura = min(largura_disponivel, imagem_original.width)", previa)
         self.assertIn("largura * imagem_original.height / max(1, imagem_original.width)", previa)
         self.assertIn("imagem_original.copy()", previa)

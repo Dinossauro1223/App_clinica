@@ -42,3 +42,14 @@ O catálogo deve manter a identificação da fonte TBCA (2024). Confira as condi
 de uso e atribuição diretamente na fonte oficial antes de distribuir qualquer versão do
 programa que contenha os dados. Esta documentação não concede autorização para
 redistribuição da base.
+
+
+## Instalação automática a partir da planilha Excel local
+
+Também é possível manter a planilha original autorizada em `dados/TBCA 2024.xlsx`
+(ou `dados/tbca_2024.xlsx`). Na ausência do CSV nativo, a inicialização importa
+automaticamente a aba `TBCA (2024)` para o banco local. O checksum evita reimportar
+a mesma versão a cada abertura e detecta alterações posteriores. Como alternativa,
+configure `NUTRILAB_TBCA_XLSX` com o caminho completo da planilha. A planilha permanece
+fora do controle de versão; a instalação/distribuição deve respeitar as condições de uso
+da TBCA.

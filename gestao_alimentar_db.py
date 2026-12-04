@@ -233,6 +233,8 @@ def inicializar(db_path):
     # Carrega o catálogo local sem depender de importação manual. A rotina só inclui
     # IDs ausentes e mantém correções/importações já existentes no banco.
     carregar_tbca_nativa(db_path)
+    # Se o pacote não trouxer o CSV nativo, usa a planilha Excel local autorizada.
+    carregar_tbca_excel_local(db_path)
 
 
 def _normalizar_cabecalho(valor):
@@ -402,6 +404,66 @@ def carregar_tbca_nativa(db_path, caminho_arquivo=None):
             (str(novos), importado_em),
         )
         return novos
+
+
+
+def _localizar_tbca_excel(caminho_arquivo=None):
+    """Localiza a planilha TBCA instalada localmente, sem embuti-la no repositório."""
+    if caminho_arquivo:
+        return Path(caminho_arquivo).expanduser()
+    configurado = os.environ.get("NUTRILAB_TBCA_XLSX")
+    if configurado:
+        return Path(configurado).expanduser()
+    candidatos = [
+        Path(__file__).resolve().parent / "dados" / "TBCA 2024.xlsx",
+        Path(__file__).resolve().parent / "dados" / "tbca_2024.xlsx",
+    ]
+    pasta_interna = getattr(sys, "_MEIPASS", None)
+    if pasta_interna:
+        candidatos.extend([
+            Path(pasta_interna) / "dados" / "TBCA 2024.xlsx",
+            Path(pasta_interna) / "dados" / "tbca_2024.xlsx",
+        ])
+    candidatos.extend([
+        Path(sys.executable).resolve().parent / "dados" / "TBCA 2024.xlsx",
+        Path(sys.executable).resolve().parent / "dados" / "tbca_2024.xlsx",
+    ])
+    return next((p for p in candidatos if p.is_file()), None)
+
+
+def carregar_tbca_excel_local(db_path, caminho_arquivo=None):
+    """Importa automaticamente a planilha local uma vez por versão do arquivo.
+
+    A planilha não é distribuída pelo repositório público. Quando instalada em
+    dados/TBCA 2024.xlsx (ou indicada por NUTRILAB_TBCA_XLSX), alimenta a TBCA
+    na primeira inicialização; alterações posteriores são detectadas por SHA-256.
+    O CSV nativo autorizado tem prioridade quando está presente.
+    """
+    if caminho_tbca_nativa():
+        return 0
+    arquivo = _localizar_tbca_excel(caminho_arquivo)
+    if arquivo is None or not arquivo.is_file():
+        return 0
+    digest = hashlib.sha256()
+    with arquivo.open("rb") as bruto:
+        for bloco in iter(lambda: bruto.read(1024 * 1024), b""):
+            digest.update(bloco)
+    checksum = digest.hexdigest()
+    with _conexao(db_path) as conn:
+        metadado = conn.execute(
+            "SELECT valor FROM GA_TBCA_Metadata WHERE chave='excel_sha256'"
+        ).fetchone()
+        total = int(conn.execute(f"SELECT COUNT(*) FROM {TABELA_TBCA}").fetchone()[0])
+        if metadado and metadado["valor"] == checksum and total:
+            return 0
+    importados = importar_tbca_excel(db_path, str(arquivo), nome_aba="TBCA (2024)")
+    with _conexao(db_path) as conn:
+        conn.execute(
+            "INSERT INTO GA_TBCA_Metadata(chave,valor,atualizado_em) VALUES('excel_sha256',?,?) "
+            "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor,atualizado_em=excluded.atualizado_em",
+            (checksum, _agora()),
+        )
+    return importados
 
 
 def importar_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):

@@ -1517,10 +1517,10 @@ function origens(){
     return `<label class="${bloq?'off':''}"><input type=radio name=or value=${o} ${bloq?'disabled':''} ${ck?'checked':''}>${ORI[o]}${s!=null?` <span class=mini>— disponível lá: ${s}</span>`:''}${bloq?' <span class=mini>(a cozinha ainda tem; pegue lá primeiro)</span>':''}</label>`;
   }).join('');
 }
-async function enviarImagemOrientacao(id,input){
- const arquivo=input.files&&input.files[0];
+async function enviarImagemOrientacao(id,input,arquivoForcado){
+ const arquivo=arquivoForcado||(input&&input.files&&input.files[0]);
  if(!arquivo)return;
- if(!['image/jpeg','image/png','image/webp'].includes(arquivo.type)){aviso('Use uma imagem JPEG, PNG ou WebP.',1);input.value='';return;}
+ if(!['image/jpeg','image/png','image/webp'].includes(arquivo.type)){aviso('Use uma imagem JPEG, PNG ou WebP.',1);if(input)input.value='';return;}
  try{
   const imagem=await new Promise((resolve,reject)=>{
    const url=URL.createObjectURL(arquivo),img=new Image();
@@ -1538,7 +1538,7 @@ async function enviarImagemOrientacao(id,input){
   await api('/api/admin/orientacoes/imagem',{id,tipo:'image/jpeg',imagem_data:dataUrl.split(',')[1]});
   await vOrientacoes();aviso('Imagem da orientação atualizada para todos os celulares.',0);
  }catch(e){aviso(e.message||'Não foi possível salvar a imagem.',1);}
- finally{input.value='';}
+ finally{if(input)input.value='';}
 }
 const salvaEst=tenta(async()=>{
   const linhas=[...document.querySelectorAll('[data-i]')].map(e=>({id_item:+e.dataset.i,qtd:e.querySelector('input').value||0}));
@@ -1573,7 +1573,9 @@ const FRUTAS=[
 ];
 function frutaFig(f){ return '<span class="fruta-fig f-' + f.id + '" role=img aria-label="Ilustração de ' + esc(f.nome) + '"></span>'; }
 function textoOrientacao(o){
- return o ? '<div class=cartao><h2 style="margin-top:0">' + esc(o.titulo) + '</h2><div class=orientacao-texto>' + esc(o.texto).split('\\n').join('<br>') + '</div></div>' : '';
+ if(!o)return '';
+ const imagem=o.imagem_data?'<img class=img-diluicao src="data:'+esc(o.imagem_tipo||'image/jpeg')+';base64,'+o.imagem_data+'" alt="Imagem da orientação: '+esc(o.titulo)+'">':'';
+ return '<div class=cartao><h2 style="margin-top:0">'+esc(o.titulo)+'</h2>'+imagem+'<div class=orientacao-texto>'+esc(o.texto).split('\\n').join('<br>')+'</div></div>';
 }
 async function vOrientacoes(){
  const j=await api('/api/orientacoes'),os=j.orientacoes||[],by=Object.fromEntries(os.map(o=>[o.slug,o]));
@@ -1593,25 +1595,37 @@ async function vOrientacoes(){
   '</div><p class=potassio-legenda><b>Como ler:</b> quanto menor a barra, menor o potássio por 100 g nesta comparação. Maçã e melancia aparecem entre os menores valores; banana apresenta valor bem mais alto. Uva fica em faixa intermediária — não é “neutra” nem isenta de potássio.</p>' +
   '<p class=potassio-legenda><b>Importante para doença renal:</b> este gráfico não libera nem proíbe alimentos. A quantidade permitida depende dos exames, da função renal, dos medicamentos, da porção e do plano individual. Confirme a escolha com a Nutrição.</p>' +
   '<p class=orientacao-fonte>Fontes TBCA/USP: maçã Fuji (busca por componente); melancia BRC0027C; mamão Papaia BRC0044C; abacaxi BRC0002C; uva BRC0033C; laranja Pera BRC0020C; melão BRC0028C; abacate BRC0001C; banana média BRC0006C. <a href="https://www.tbca.net.br/base-dados/busca_componente.php?cmb_grupo=67&amp;cmb_tipo_alimento=65&amp;componente=mg%7CPOT%C3%81SSIO" target="_blank" rel="noopener">Consultar busca oficial de potássio na TBCA</a>.</p></div>';
- const editor=S.u.perfil==='admin'&&os.length ? '<div class=cartao><h2 style="margin-top:0">Editor de orientações</h2><p class=mini>Edite os textos abaixo ou acrescente um tópico. As alterações ficam salvas para todos os celulares.</p>' +
-  os.map(o=>'<div class=editor-orientacao data-oid=' + o.id + '><label class=f>Título<input type=text class=otitulo maxlength=120 value="' + esc(o.titulo) + '"></label>' +
-  '<label class=f>Texto<textarea class=otexto maxlength=8000 rows=5>' + esc(o.texto) + '</textarea></label>' +
-  '<button class="btn sec peq" onclick="salvaOrientacao(' + o.id + ',this)">Salvar texto</button></div>').join('') +
-  '<div class=editor-orientacao><h3>Novo tópico</h3><label class=f>Título<input id=novoOtitulo type=text maxlength=120></label>' +
-  '<label class=f>Texto<textarea id=novoOtexto rows=5 maxlength=8000 placeholder="Digite a orientação adicional"></textarea></label>' +
-  '<button class=btn onclick="novaOrientacao()">Adicionar tópico</button></div></div>' : '';
+ const rotulosSetor={copa:'Copa',almox:'Almoxarifado',cozinha:'Cozinha'};
+ const camposSetores=selecionados=>'<fieldset class=editor-orientacao><legend>Publicar para</legend>'+Object.entries(rotulosSetor).map(([s,n])=>'<label class=tg><input type=checkbox class=osetor value='+s+' '+(selecionados.includes(s)?'checked':'')+'> '+n+'</label>').join(' ')+'</fieldset>';
+ const editor=S.u.perfil==='admin' ? '<div class=cartao><h2 style="margin-top:0">Gerenciar orientações</h2><p class=mini>Crie e edite materiais para os setores selecionados. Somente o administrador pode alterar textos e imagens. As atualizações são compartilhadas pelo servidor com os celulares.</p>' +
+  os.map(o=>'<div class=editor-orientacao data-oid='+o.id+'><h3>'+esc(o.titulo)+'</h3><label class=f>Título<input type=text class=otitulo maxlength=120 value="'+esc(o.titulo)+'"></label>' +
+  '<label class=f>Texto<textarea class=otexto maxlength=8000 rows=5>'+esc(o.texto)+'</textarea></label>'+camposSetores(o.setores||['copa','almox','cozinha'])+
+  (o.imagem_data?'<img class=img-diluicao src="data:'+esc(o.imagem_tipo||'image/jpeg')+';base64,'+o.imagem_data+'" alt="Imagem atual da orientação">':'')+
+  '<label class=f>Adicionar ou substituir imagem<input type=file accept="image/jpeg,image/png,image/webp" onchange="enviarImagemOrientacao('+o.id+',this)"></label>'+
+  '<button class="btn sec peq" onclick="salvaOrientacao('+o.id+',this)">Salvar orientação</button></div>').join('') +
+  '<div class=editor-orientacao><h3>Nova orientação</h3><label class=f>Título<input id=novoOtitulo type=text maxlength=120></label>' +
+  '<label class=f>Texto<textarea id=novoOtexto rows=5 maxlength=8000 placeholder="Digite a orientação adicional"></textarea></label>'+camposSetores([])+
+  '<label class=f>Imagem de apoio<input id=novoOimagem type=file accept="image/jpeg,image/png,image/webp"></label>'+
+  '<button class=btn onclick="novaOrientacao()">Criar orientação</button></div></div>' : '';
  $('#vista').innerHTML=editor+dil+'<h2>Frutas: intestino, potássio e diabetes</h2>' + textoOrientacao(by.intestino) +
   '<div class=orientacao-nota><b>Importante:</b> não existe uma classificação universal de frutas constipantes. A resposta depende da porção, variedade, maturação, preparo, hidratação, tolerância e condição clínica. Em dietas com restrição de fibras, potássio ou carboidratos, siga a prescrição e consulte a ficha exata do alimento na TBCA/USP; não faça substituições por iniciativa própria.</div>' +
   cards + textoOrientacao(by.potassio) + textoOrientacao(by.diabetes) + os.filter(o=>o.slug.startsWith('extra-')).map(textoOrientacao).join('');
 }
+const setoresMarcados=e=>[...e.querySelectorAll('.osetor:checked')].map(x=>x.value);
 const salvaOrientacao=tenta(async(id,b)=>{
  const e=b.closest('[data-oid]');
- await api('/api/admin/orientacoes',{id,titulo:e.querySelector('.otitulo').value,texto:e.querySelector('.otexto').value});
- await vOrientacoes();aviso('Orientação atualizada.',0);
+ await api('/api/admin/orientacoes',{id,titulo:e.querySelector('.otitulo').value,texto:e.querySelector('.otexto').value,setores:setoresMarcados(e)});
+ await vOrientacoes();aviso('Orientação atualizada para os setores selecionados.',0);
 });
 const novaOrientacao=tenta(async()=>{
- await api('/api/admin/orientacoes',{titulo:$('#novoOtitulo').value,texto:$('#novoOtexto').value});
- await vOrientacoes();aviso('Novo tópico adicionado.',0);
+ const formulario=$('#novoOimagem').closest('.editor-orientacao');
+ const arquivo=$('#novoOimagem').files&&$('#novoOimagem').files[0];
+ const titulo=$('#novoOtitulo').value.trim();
+ const setores=setoresMarcados(formulario);
+ const criada=await api('/api/admin/orientacoes',{titulo,texto:$('#novoOtexto').value,setores});
+ if(arquivo){
+  await enviarImagemOrientacao(criada.id,null,arquivo);
+ }else{await vOrientacoes();aviso('Nova orientação criada e publicada.',0);}
 });
 
 /* ---------- Painel (admin e nutrição) ---------- */
