@@ -194,6 +194,12 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("ehAdminMobile()?[...e.querySelectorAll('[data-sup]')]", html)
         self.assertIn("<select class=v-tipo-dieta>", html)
         self.assertIn("suplementosDoSnapshot(e)", html)
+        somente_leitura = html.split("if(!ehAdminMobile()){", 1)[1].split("const catalogo=", 1)[0]
+        for campo in ("sp-id", "sp-meta", "sp-incremento", "sp-inicio", "sp-agua", "sp-ref", "sp-fruta"):
+            self.assertNotIn(campo, somente_leitura)
+        self.assertNotIn("<button", somente_leitura)
+        self.assertNotIn("<input", somente_leitura)
+        self.assertNotIn("<select", somente_leitura)
 
     def test_menu_do_dia_nao_depende_do_cache_de_producao_para_abrir_offline(self):
         self.assertIn("resposta.queued", self.html)
