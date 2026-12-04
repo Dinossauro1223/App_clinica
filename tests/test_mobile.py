@@ -95,6 +95,18 @@ class MobileTest(unittest.TestCase):
         finally:
             c.close()
 
+    def test_contas_copa_veem_todos_os_setores_e_nutricionista_respeita_setor(self):
+        ids_esperados = {1, 2}
+        for login in ("cop", "cop2"):
+            codigo, resposta = self.chamar(self.t[login], "GET", "/api/setores")
+            self.assertEqual(codigo, 200, resposta)
+            self.assertEqual({int(item["id"]) for item in resposta["setores"]}, ids_esperados)
+
+        for login, id_setor in (("nut", 1), ("nut2", 2)):
+            codigo, resposta = self.chamar(self.t[login], "GET", "/api/setores")
+            self.assertEqual(codigo, 200, resposta)
+            self.assertEqual({int(item["id"]) for item in resposta["setores"]}, {id_setor})
+
     # ------------------------------------------------------------------ testes
     def test_cozinha_registra_producao_por_preparacao_e_cuba_sem_alterar_estoque(self):
         dia = "2026-11-27"
