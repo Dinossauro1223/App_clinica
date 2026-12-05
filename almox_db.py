@@ -13,8 +13,11 @@ REFEICOES = (("desjejum","Desjejum"),("colacao","Lanche da manhã"),("almoco","A
 REFEICOES_LABEL = dict(REFEICOES)
 CATEGORIAS = ("Gêneros alimentícios","Grãos e cereais","Hortifrúti","Carnes e proteínas","Laticínios","Temperos e condimentos","Dietas enterais","Suplementos","Materiais","Limpeza","Outros")
 NUTRIENTES_ROTULO = (
- "kcal","carboidrato","proteina","lipidio","saturados","trans",
- "fibra","sodio","colesterol","ferro","calcio","potassio",
+ "kcal","carboidrato","proteina","lipidio","saturados","polinsaturados",
+ "monoinsaturados","trans","colesterol","fibra","sodio","ferro","vitamina_c",
+ "folato","umidade","selenio","cobre","potassio","fosforo","magnesio",
+ "vitamina_d","tiamina","riboflavina","niacina","vitamina_b6","vitamina_e",
+ "zinco","calcio","vitamina_a_re","vitamina_a_rae","vitamina_b12",
 )
 DDL = """
 CREATE TABLE IF NOT EXISTS Almox_Itens(
@@ -30,8 +33,11 @@ CREATE TABLE IF NOT EXISTS Almox_Composicao_Nutricional(
  marca TEXT,fonte TEXT NOT NULL DEFAULT 'Rótulo da embalagem',
  porcao_qtd REAL NOT NULL CHECK(porcao_qtd>0),
  porcao_un TEXT NOT NULL CHECK(porcao_un IN('g','ml')),
- kcal REAL,carboidrato REAL,proteina REAL,lipidio REAL,saturados REAL,trans REAL,
- fibra REAL,sodio REAL,colesterol REAL,ferro REAL,calcio REAL,potassio REAL,
+ kcal REAL,carboidrato REAL,proteina REAL,lipidio REAL,saturados REAL,polinsaturados REAL,
+ monoinsaturados REAL,trans REAL,colesterol REAL,fibra REAL,sodio REAL,ferro REAL,vitamina_c REAL,
+ folato REAL,umidade REAL,selenio REAL,cobre REAL,potassio REAL,fosforo REAL,magnesio REAL,
+ vitamina_d REAL,tiamina REAL,riboflavina REAL,niacina REAL,vitamina_b6 REAL,vitamina_e REAL,
+ zinco REAL,calcio REAL,vitamina_a_re REAL,vitamina_a_rae REAL,vitamina_b12 REAL,
  atualizado_em TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS Almox_Historico_Preco(

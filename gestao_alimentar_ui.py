@@ -1713,6 +1713,8 @@ class FichaDialog:
                 self._selecionar_tbca(registro, rotulo)
         elif produto.get("rotulo_porcao_qtd") is not None:
             registro["tbca"].set("— usar rótulo da embalagem —")
+        else:
+            registro["tbca"].set("— selecionar alimento da TBCA —")
 
     def _remover_linha(self, registro):
         registro["frame"].destroy()
