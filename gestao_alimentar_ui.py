@@ -1421,17 +1421,29 @@ class FichaDialog:
             "", f"INGREDIENTES ({len(self.rows)})"
         ]
         sem_tbca = com_rotulo = sem_composicao = sem_densidade = sem_estoque = 0
+        rotulo_incompativel = rotulo_incompleto = 0
         for numero, linha in enumerate(self.rows, 1):
             alimento = linha["tbca"].get()
             produto = linha["produto"].get()
             produto_info=self._produtos_por_rotulo.get(produto)
             tem_tbca=bool(_extrair_id_tbca(alimento))
-            tem_rotulo=bool(produto_info and produto_info.get("rotulo_porcao_qtd") is not None)
+            unidade_item=linha["unidade"].get().strip().lower()
+            unidade_rotulo=str((produto_info or {}).get("rotulo_porcao_un") or "").strip().lower()
+            dimensao_item="massa" if unidade_item in {"g","kg","mg"} else "volume" if unidade_item in {"ml","l"} else None
+            dimensao_rotulo="massa" if unidade_rotulo in {"g","kg","mg"} else "volume" if unidade_rotulo in {"ml","l"} else None
+            rotulo_cadastrado=bool(produto_info and produto_info.get("rotulo_porcao_qtd") is not None)
+            tem_rotulo=bool(rotulo_cadastrado and dimensao_item and dimensao_item==dimensao_rotulo)
             if tem_tbca:
                 fonte="TBCA"
             elif tem_rotulo:
                 fonte="Rótulo da embalagem"
                 com_rotulo += 1
+                if produto_info.get("rotulo_kcal") is None or produto_info.get("rotulo_proteina") is None:
+                    rotulo_incompleto += 1
+            elif rotulo_cadastrado:
+                fonte="Rótulo — unidade incompatível"
+                rotulo_incompativel += 1
+                sem_tbca += 1
             else:
                 fonte="Sem composição nutricional"
                 sem_tbca += 1
@@ -1452,11 +1464,15 @@ class FichaDialog:
             linhas.append(f"• {com_rotulo} ingrediente(s) usarão a tabela nutricional própria da embalagem, conforme a porção e unidade cadastradas.")
         if sem_tbca:
             linhas.append(f"• {sem_composicao} ingrediente(s) sem TBCA ou rótulo válido: kcal e proteína ficarão incompletas.")
+        if rotulo_incompativel:
+            linhas.append(f"• {rotulo_incompativel} rótulo(s) usam uma unidade diferente da quantidade do ingrediente. Ajuste a unidade para g ou mL compatível; o sistema não fará conversão implícita.")
+        if rotulo_incompleto:
+            linhas.append(f"• {rotulo_incompleto} rótulo(s) não informam kcal e/ou proteína por porção; esses nutrientes continuarão indisponíveis.")
         if sem_densidade:
             linhas.append(f"• {sem_densidade} ingrediente(s) em mL/L sem densidade: a TBCA não poderá converter volume em gramas.")
         if sem_estoque:
             linhas.append(f"• {sem_estoque} ingrediente(s) sem vínculo com Almoxarifado: custo e saldo podem ficar incompletos.")
-        if not (sem_tbca or sem_densidade or sem_estoque):
+        if not (sem_tbca or sem_densidade or sem_estoque or rotulo_incompativel or rotulo_incompleto):
             linhas.append("Todas as linhas têm fonte nutricional e vínculo de estoque para conferência.")
         linhas.extend(["", "Para preparações prontas, vincule o produto acabado como ingrediente e use sua porção efetivamente servida.",
                        "As fichas de paciente e de funcionário/acompanhante são cadastradas separadamente."])
