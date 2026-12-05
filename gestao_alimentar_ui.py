@@ -178,11 +178,15 @@ class GestaoAlimentarUI:
                                   segmented_button_unselected_hover_color=tema.SUAVE)
         self.tabs.pack(fill="both", expand=True, padx=14, pady=(2, 12))
         self.tab_fichas = self.tabs.add("Fichas técnicas")
+        self.tab_cardapios = self.tabs.add("Cardápios")
+        self.tab_programacao = self.tabs.add("Programação")
         self.tab_almox = self.tabs.add("Almoxarifado")
         self.tab_tbca = self.tabs.add("Base TBCA")
         self.tab_consumo = self.tabs.add("Consumo observado")
         self.tab_refeicoes = self.tabs.add("Refeições servidas")
         self._montar_tab_fichas()
+        self._montar_tab_cardapios()
+        self._montar_tab_programacao()
         self._montar_tab_almox()
         self._montar_tab_tbca()
         self._montar_tab_consumo()
@@ -210,18 +214,32 @@ class GestaoAlimentarUI:
                      font=ctk.CTkFont(size=11,weight="bold"),text_color=VERDE_ESC).pack(anchor="w",padx=10,pady=(6,2))
         etapas=ctk.CTkFrame(guia,fg_color="transparent")
         etapas.pack(fill="x",padx=6,pady=(0,6))
-        for numero,titulo,descricao in (
-            ("1","Identificação","Nome, categoria, público e rendimento"),
-            ("2","Ingredientes","Per capita, FC, TBCA ou rótulo e estoque"),
-            ("3","Preparo e fotos","Etapas, porção individual e cuba"),
-            ("4","Revisão","Conferir nutrientes, custo e disponibilidade"),
-        ):
-            cartao=ctk.CTkFrame(etapas,fg_color=tema.BRANCO,corner_radius=6)
+        etapas_configuradas = (
+            ("1","Identificação","Nome da preparação\\nCategoria e público\\nRendimento total"),
+            ("2","Ingredientes","Quantidade por pessoa\\nUnidade e fator de correção\\nVínculo TBCA ou rótulo"),
+            ("3","Preparo e fotos","Modo de preparo em sequência\\nFoto da porção individual\\nFoto da cuba pronta"),
+            ("4","Revisão","Conferir kcal e proteína\\nConferir custo e estoque\\nCorrigir pendências"),
+        )
+        for indice,(numero,titulo,descricao) in enumerate(etapas_configuradas):
+            cartao=ctk.CTkFrame(etapas,fg_color=tema.BRANCO,corner_radius=7,border_width=1,
+                                border_color=tema.cor_atual(tema.VERDE_CLARO))
             cartao.pack(side="left",fill="both",expand=True,padx=3)
-            ctk.CTkLabel(cartao,text=f"{numero}. {titulo}",font=ctk.CTkFont(size=11,weight="bold"),
-                         text_color=VERDE_ESC).pack(anchor="w",padx=7,pady=(5,1))
+            cab=ctk.CTkFrame(cartao,fg_color="transparent")
+            cab.pack(fill="x",padx=7,pady=(7,3))
+            ctk.CTkLabel(cab,text=numero,width=25,height=25,corner_radius=13,
+                         fg_color=VERDE_ESC,text_color=tema.BRANCO,
+                         font=ctk.CTkFont(size=11,weight="bold")).pack(side="left",padx=(0,6))
+            ctk.CTkLabel(cab,text=titulo,font=ctk.CTkFont(size=11,weight="bold"),
+                         text_color=VERDE_ESC).pack(side="left")
             ctk.CTkLabel(cartao,text=descricao,font=ctk.CTkFont(size=9),text_color=tema.SUAVE,
-                         wraplength=230,justify="left").pack(anchor="w",padx=7,pady=(0,5))
+                         wraplength=230,justify="left").pack(anchor="w",padx=9,pady=(0,7))
+            if indice < len(etapas_configuradas)-1:
+                ctk.CTkLabel(etapas,text="→",font=ctk.CTkFont(size=16,weight="bold"),
+                             text_color=VERDE_ESC).pack(side="left",padx=1)
+        ctk.CTkLabel(guia,
+            text="Antes de salvar: confira se o rendimento corresponde ao número de porções e se cada ingrediente tem unidade, quantidade e fonte nutricional identificadas.",
+            font=ctk.CTkFont(size=10),text_color=tema.SUAVE,anchor="w",justify="left",
+            wraplength=1100).pack(fill="x",padx=10,pady=(0,7))
         corpo = ctk.CTkFrame(self.tab_fichas, fg_color="transparent")
         corpo.pack(fill="both", expand=True, padx=7, pady=(3, 6))
         corpo.grid_columnconfigure(0, weight=1, minsize=280)
@@ -259,6 +277,192 @@ class GestaoAlimentarUI:
         self.lbl_nutrientes = ctk.CTkLabel(direita, text="", anchor="w", justify="left", wraplength=720,
                                           font=ctk.CTkFont(size=11), text_color=tema.SUAVE)
         self.lbl_nutrientes.pack(fill="x", padx=10, pady=(0, 10))
+
+    # -------------------------------------------------------------- cardápios
+    def _montar_tab_cardapios(self):
+        topo = ctk.CTkFrame(self.tab_cardapios, fg_color="transparent")
+        topo.pack(fill="x", padx=10, pady=(10, 5))
+        ctk.CTkLabel(topo, text="Montagem dos cardápios por data e refeição",
+                     font=ctk.CTkFont(size=15, weight="bold"), text_color=VERDE_ESC).pack(side="left")
+        self.e_cardapio_data = ctk.CTkEntry(topo, width=125, placeholder_text="AAAA-MM-DD")
+        self.e_cardapio_data.pack(side="left", padx=(14, 4))
+        self.e_cardapio_data.insert(0, __import__("datetime").date.today().isoformat())
+        self.cb_cardapio_ref = ctk.CTkComboBox(
+            topo, values=["desjejum", "colacao", "almoco", "lanche", "jantar", "ceia"], width=145)
+        self.cb_cardapio_ref.pack(side="left", padx=4)
+        self.cb_cardapio_ref.set("almoco")
+        _btn(topo, "Montar / editar cardápio", self._abrir_cardapio_selecionado,
+             190, cor=VERDE).pack(side="left", padx=5)
+        _btn(topo, "Atualizar lista", self._atualizar_cardapios, 120,
+             cor=CINZA, hover=tema.SUAVE).pack(side="left", padx=3)
+        self.lbl_cardapio_status = ctk.CTkLabel(
+            self.tab_cardapios,
+            text="Cadastre primeiro as fichas técnicas. Depois, selecione o dia e a refeição para montar o cardápio.",
+            anchor="w", justify="left", text_color=tema.SUAVE, font=ctk.CTkFont(size=11))
+        self.lbl_cardapio_status.pack(fill="x", padx=12, pady=(2, 7))
+        frame, self.tree_cardapios = _tree(self.tab_cardapios, [
+            ("data", "Data", 95, "center"), ("refeicao", "Refeição", 115, "w"),
+            ("preparacao", "Preparação", 220, "w"), ("ficha", "Ficha técnica", 200, "w"),
+            ("porcoes", "Porções previstas", 115, "e"), ("categoria", "Categoria", 130, "w")
+        ], altura=15)
+        frame.pack(fill="both", expand=True, padx=9, pady=(0, 8))
+        self._atualizar_cardapios()
+
+    def _abrir_cardapio_selecionado(self):
+        try:
+            data = ga._data_iso(self.e_cardapio_data.get().strip())
+            refeicao = self.cb_cardapio_ref.get().strip().lower()
+            if refeicao not in {"desjejum", "colacao", "almoco", "lanche", "jantar", "ceia"}:
+                raise ValueError("Selecione uma refeição válida.")
+            dialogo = PreparacoesDiaDialog(
+                self.app, self.db, data,
+                lambda: (self._atualizar_cardapios(), self._carregar_programacao_cardapio()))
+            dialogo.cb_ref.set(refeicao)
+            dialogo._mudar_refeicao(refeicao)
+        except Exception as exc:
+            messagebox.showerror("Cardápios", str(exc), parent=self.tab_cardapios)
+
+    def _atualizar_cardapios(self):
+        if not hasattr(self, "tree_cardapios"):
+            return
+        try:
+            data = ga._data_iso(self.e_cardapio_data.get().strip())
+            linhas = ga.listar_preparacoes_dia(self.db, data)
+            self.tree_cardapios.delete(*self.tree_cardapios.get_children())
+            nomes_ref = {"desjejum":"Desjejum","colacao":"Colação","almoco":"Almoço",
+                         "lanche":"Lanche da tarde","jantar":"Jantar","ceia":"Ceia"}
+            for indice, item in enumerate(linhas):
+                self.tree_cardapios.insert("", "end", iid=str(indice), values=(
+                    data, nomes_ref.get(item.get("refeicao"), item.get("refeicao")),
+                    item.get("nome"), item.get("nome_ficha") or "Sem ficha vinculada",
+                    _fmt_num(item.get("porcoes_previstas")),
+                    _rotulo_categoria_menu(item.get("refeicao"), item.get("categoria"))
+                ))
+            self.lbl_cardapio_status.configure(
+                text=f"{len(linhas)} preparação(ões) cadastrada(s) para {data}. "
+                     "Preparações sem ficha ou sem porções definidas não entram na previsão de insumos.")
+        except Exception as exc:
+            self.lbl_cardapio_status.configure(text=f"Não foi possível carregar o cardápio: {exc}")
+
+    # ---------------------------------------------------------- programação
+    def _montar_tab_programacao(self):
+        topo = ctk.CTkFrame(self.tab_programacao, fg_color="transparent")
+        topo.pack(fill="x", padx=10, pady=(10, 5))
+        ctk.CTkLabel(topo, text="Previsão de insumos a partir dos cardápios",
+                     font=ctk.CTkFont(size=15, weight="bold"), text_color=VERDE_ESC).pack(side="left")
+        self.e_programacao_data = ctk.CTkEntry(topo, width=125, placeholder_text="AAAA-MM-DD")
+        self.e_programacao_data.pack(side="left", padx=(14, 4))
+        self.e_programacao_data.insert(0, __import__("datetime").date.today().isoformat())
+        _btn(topo, "Calcular necessidades", self._carregar_programacao_cardapio,
+             175, cor=VERDE).pack(side="left", padx=4)
+        self.lbl_programacao_status = ctk.CTkLabel(
+            self.tab_programacao,
+            text="A programação é gerada automaticamente a partir das fichas técnicas vinculadas ao cardápio. "
+                 "Monte primeiro as fichas e o cardápio; nenhum saldo será baixado nesta etapa.",
+            anchor="w", justify="left", text_color=tema.SUAVE, font=ctk.CTkFont(size=11),
+            wraplength=1050)
+        self.lbl_programacao_status.pack(fill="x", padx=12, pady=(2, 6))
+        ctk.CTkLabel(self.tab_programacao, text="Preparações do cardápio",
+                     font=ctk.CTkFont(size=12, weight="bold"), anchor="w").pack(fill="x", padx=10)
+        frame, self.tree_programacao_preparacoes = _tree(self.tab_programacao, [
+            ("refeicao", "Refeição", 105, "w"), ("preparacao", "Preparação", 210, "w"),
+            ("porcoes", "Porções", 85, "e"), ("ficha", "Ficha vinculada", 190, "w"),
+            ("situacao", "Situação", 170, "w")
+        ], altura=7)
+        frame.pack(fill="x", padx=9, pady=(2, 7))
+        ctk.CTkLabel(self.tab_programacao, text="Necessidade consolidada de ingredientes",
+                     font=ctk.CTkFont(size=12, weight="bold"), anchor="w").pack(fill="x", padx=10)
+        frame, self.tree_programacao_insumos = _tree(self.tab_programacao, [
+            ("item", "Insumo", 190, "w"), ("unidade", "Unidade base", 85, "center"),
+            ("necessario", "Necessário", 105, "e"), ("estoque", "Disponível", 105, "e"),
+            ("deficit", "Déficit previsto", 110, "e"), ("custo", "Custo estimado", 115, "e"),
+            ("fonte", "Composição", 125, "w")
+        ], altura=9)
+        frame.pack(fill="both", expand=True, padx=9, pady=(2, 8))
+        self._carregar_programacao_cardapio()
+
+    def _carregar_programacao_cardapio(self):
+        if not hasattr(self, "tree_programacao_preparacoes"):
+            return
+        try:
+            data = ga._data_iso(self.e_programacao_data.get().strip())
+            cardapio = ga.listar_preparacoes_dia(self.db, data)
+            self.tree_programacao_preparacoes.delete(*self.tree_programacao_preparacoes.get_children())
+            self.tree_programacao_insumos.delete(*self.tree_programacao_insumos.get_children())
+            nomes_ref = {"desjejum":"Desjejum","colacao":"Colação","almoco":"Almoço",
+                         "lanche":"Lanche da tarde","jantar":"Jantar","ceia":"Ceia"}
+            agregados = {}
+            pendencias = []
+            preparacoes_validas = 0
+            for indice, preparo in enumerate(cardapio):
+                ficha_id = preparo.get("id_ficha")
+                porcoes = preparo.get("porcoes_previstas")
+                situacao = "Pronto para calcular"
+                if not ficha_id:
+                    situacao = "Sem ficha técnica"
+                    pendencias.append(f"{preparo['nome']}: vincule uma ficha técnica")
+                elif porcoes in (None, "") or float(porcoes) <= 0:
+                    situacao = "Porções não informadas"
+                    pendencias.append(f"{preparo['nome']}: informe as porções previstas")
+                else:
+                    try:
+                        calculo = ga.calcular_ficha(self.db, int(ficha_id))
+                        escala = float(porcoes) / float(calculo["porcoes"])
+                        for linha in calculo["linhas"]:
+                            unidade_original = str(linha.get("unidade") or "").strip().lower()
+                            unidade_base = ("g" if unidade_original in {"g","kg","mg"} else
+                                            "ml" if unidade_original in {"ml","l"} else "un")
+                            chave_produto = linha.get("id_produto_mobile")
+                            chave = ("produto", int(chave_produto)) if chave_produto is not None else (
+                                "sem-vinculo", str(linha.get("nome") or "").casefold(), unidade_base)
+                            qtd = float(linha.get("qtd_bruta_base") or 0) * escala
+                            custo = linha.get("custo_total")
+                            custo = float(custo) * escala if custo is not None else None
+                            item = agregados.setdefault(chave, {
+                                "nome": linha.get("nome_produto") or linha.get("nome") or "Ingrediente sem nome",
+                                "unidade": unidade_base, "necessario": 0.0,
+                                "estoque": linha.get("estoque_disponivel_base"),
+                                "custo": 0.0, "custo_completo": True,
+                                "origens": set(), "sem_vinculo": chave_produto is None
+                            })
+                            item["necessario"] += qtd
+                            if item["estoque"] is None and linha.get("estoque_disponivel_base") is not None:
+                                item["estoque"] = linha.get("estoque_disponivel_base")
+                            if custo is None:
+                                item["custo_completo"] = False
+                            else:
+                                item["custo"] += custo
+                            if linha.get("origem_composicao"):
+                                item["origens"].add(linha["origem_composicao"])
+                        situacao = "Calculado"
+                        preparacoes_validas += 1
+                    except Exception as exc:
+                        situacao = "Erro no cálculo"
+                        pendencias.append(f"{preparo['nome']}: {exc}")
+                self.tree_programacao_preparacoes.insert("", "end", iid=str(indice), values=(
+                    nomes_ref.get(preparo.get("refeicao"), preparo.get("refeicao")),
+                    preparo.get("nome"), _fmt_num(porcoes), preparo.get("nome_ficha") or "—", situacao
+                ))
+            for indice, item in enumerate(sorted(agregados.values(), key=lambda x: x["nome"].casefold())):
+                deficit = max(0.0, item["necessario"] - float(item["estoque"])) if item["estoque"] is not None else None
+                custo = item["custo"] if item["custo_completo"] else None
+                origem = ", ".join(sorted(item["origens"])) or ("Sem vínculo" if item["sem_vinculo"] else "Indisponível")
+                self.tree_programacao_insumos.insert("", "end", iid=str(indice), values=(
+                    item["nome"], item["unidade"], _fmt_num(item["necessario"]),
+                    _fmt_num(item["estoque"]), _fmt_num(deficit), _fmt_brl(custo), origem
+                ))
+            if not cardapio:
+                mensagem = f"Nenhum cardápio cadastrado para {data}. Monte primeiro as fichas técnicas e o cardápio na aba Cardápios."
+            else:
+                mensagem = (f"{len(cardapio)} preparação(ões) no cardápio; {preparacoes_validas} com ficha e porções calculadas; "
+                            f"{len(agregados)} insumo(s) consolidado(s). "
+                            "A previsão não baixa estoque nem registra consumo.")
+            if pendencias:
+                mensagem += " Pendências: " + " | ".join(pendencias[:5])
+            self.lbl_programacao_status.configure(text=mensagem)
+        except Exception as exc:
+            self.lbl_programacao_status.configure(text=f"Não foi possível calcular a programação: {exc}")
+
 
     def _montar_tab_almox(self):
         topo = ctk.CTkFrame(self.tab_almox, fg_color="transparent")

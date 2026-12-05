@@ -29,22 +29,21 @@ class AlmoxUI:
         arep.inicializar(self.db)
         self.pagina="Resumo e custos"
         self.item_atual=None
-        self.prog_atual=None
         self.itens=[]
     def mostrar(self):
         self.app.limpar_area_principal()
         area=self.app.area_principal
         ctk.CTkLabel(area,text="Almoxarifado",font=ctk.CTkFont(size=24,weight="bold"),text_color=VERDE).pack(anchor="w",padx=20,pady=(15,4))
-        ctk.CTkLabel(area,text="Controle de estoque, preços, gastos realizados e programação por refeição.",text_color=CINZA).pack(anchor="w",padx=22,pady=(0,8))
+        ctk.CTkLabel(area,text="Cadastro de insumos, composição nutricional, estoque e reposição.",text_color=CINZA).pack(anchor="w",padx=22,pady=(0,8))
         nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=4)
         self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=8)
-        for p in ("Resumo e custos","Itens","TBCA","Movimentações","Reposição","Programação"):
+        for p in ("Resumo e custos","Itens","TBCA","Movimentações","Reposição"):
             ctk.CTkButton(nav,text=p,width=150,command=lambda x=p:self.ir(x),fg_color=VERDE if p==self.pagina else tema.SUAVE).pack(side="left",padx=3)
         self.ir(self.pagina)
     def ir(self,p):
         self.pagina=p
         for w in self.conteudo.winfo_children():w.destroy()
-        {"Resumo e custos":self._resumo,"Itens":self._itens_ui,"TBCA":self._tbca_ui,"Reposição":self._reposicao,"Movimentações":self._movimentos,"Programação":self._programacao}[p]()
+        {"Resumo e custos":self._resumo,"Itens":self._itens_ui,"TBCA":self._tbca_ui,"Reposição":self._reposicao,"Movimentações":self._movimentos}[p]()
     def _tree(self,parent,cols,widths=None,height=9):
         box=ctk.CTkFrame(parent,fg_color=tema.BRANCO);box.pack(fill="both",expand=True,pady=6)
         t=ttk.Treeview(box,columns=cols,show="headings",height=height)
@@ -458,7 +457,7 @@ class AlmoxUI:
         ctk.CTkButton(bar,text="Sincronizar catálogo mobile",command=self._sincronizar_catalogo_mobile).pack(side="left",padx=3)
         ctk.CTkButton(bar,text="Importar categoria/validade do mobile",command=self._importar_classificacao_mobile).pack(side="left",padx=3)
         legenda=ctk.CTkFrame(self.conteudo,fg_color=tema.FUNDO,corner_radius=7)
-        legenda.pack(fill="x",pady=(4,2))
+        legenda.pack(side="bottom",fill="x",pady=(4,2))
         ctk.CTkLabel(legenda,text="Legenda nutricional:",font=ctk.CTkFont(size=10,weight="bold")).pack(side="left",padx=(8,5))
         for texto,cor in (("TBCA",tema.VERDE),("Rótulo",tema.AZUL),("Pendente",tema.LARANJA),("Sem composição",tema.ERRO)):
             ctk.CTkLabel(legenda,text="● "+texto,text_color=cor,font=ctk.CTkFont(size=10,weight="bold")).pack(side="left",padx=7,pady=4)
@@ -917,52 +916,3 @@ class AlmoxUI:
         if motivo is None:return
         try:adb.estornar_movimento(self.db,int(sel[0]),justificativa=motivo);self._carregar_movimentos();messagebox.showinfo("Estorno","Estorno registrado.")
         except Exception as e:messagebox.showwarning("Estorno",str(e))
-    def _programacao(self):
-        self._atualizar_combos()
-        f=ctk.CTkFrame(self.conteudo,fg_color="transparent");f.pack(fill="x")
-        self.e_prog_data=ctk.CTkEntry(f,width=120);self.e_prog_data.pack(side="left",padx=3);_set(self.e_prog_data,adb.hoje())
-        self.cb_prog_ref=ctk.CTkComboBox(f,values=[v for _,v in adb.REFEICOES],width=170);self.cb_prog_ref.pack(side="left",padx=3);self.cb_prog_ref.set("Almoço")
-        self.e_prog_porcoes=ctk.CTkEntry(f,width=100,placeholder_text="Porções");self.e_prog_porcoes.pack(side="left",padx=3)
-        ctk.CTkButton(f,text="Criar programação",command=self._criar_programacao).pack(side="left",padx=3)
-        g=ctk.CTkFrame(self.conteudo,fg_color="transparent");g.pack(fill="x")
-        self.cb_prog_item=ctk.CTkComboBox(g,values=[f"{x['id_item']} — {x['nome']}" for x in self.itens],width=250);self.cb_prog_item.pack(side="left",padx=3)
-        self.e_prog_qpp=ctk.CTkEntry(g,width=130,placeholder_text="Qtd. por porção");self.e_prog_qpp.pack(side="left",padx=3)
-        ctk.CTkButton(g,text="Adicionar insumo",command=self._add_prog).pack(side="left",padx=3)
-        self.t_prog=self._tree(self.conteudo,("Data","Refeição","Porções","Estado","Custo estimado"),(120,160,100,120,140),7)
-        self.t_prog_itens=self._tree(self.conteudo,("Item","Unidade","Qtd./porção","Qtd. total","Preço unitário","Custo"),(180,80,110,110,120,120),6)
-        bar=ctk.CTkFrame(self.conteudo,fg_color="transparent");bar.pack(fill="x")
-        for label,cmd in (("Atualizar",self._carregar_programacoes),("Confirmar",self._confirmar_programacao),("Realizar e lançar consumo",self._realizar_programacao),("Cancelar",self._cancelar_programacao)):
-            ctk.CTkButton(bar,text=label,command=cmd).pack(side="left",padx=3)
-        self._carregar_programacoes()
-        self.t_prog.bind("<<TreeviewSelect>>",self._selecionar_programacao)
-    def _criar_programacao(self):
-        try:
-            ref=next(k for k,v in adb.REFEICOES if v==self.cb_prog_ref.get())
-            self.prog_atual=adb.criar_programacao(self.db,self.e_prog_data.get(),ref,self.e_prog_porcoes.get())
-            self._carregar_programacoes()
-        except Exception as e:messagebox.showwarning("Programação",str(e))
-    def _carregar_programacoes(self):
-        self.progs=adb.listar_programacoes(self.db);self.t_prog.delete(*self.t_prog.get_children())
-        for p in self.progs:self.t_prog.insert("","end",iid=str(p["id_programacao"]),values=(p["data"],adb.REFEICOES_LABEL[p["refeicao"]],_num(p["porcoes"]),p["status"],_br(p["custo_estimado"])))
-    def _selecionar_programacao(self,_=None):
-        sel=self.t_prog.selection()
-        if not sel:return
-        self.prog_atual=int(sel[0]);self.t_prog_itens.delete(*self.t_prog_itens.get_children())
-        for x in adb.itens_programacao(self.db,self.prog_atual):self.t_prog_itens.insert("","end",values=(x["item"],x["unidade"],_num(x["quantidade_por_porcao"]),_num(x["quantidade_total"]),_br(x["valor_unitario"]),_br(x["valor_total"])))
-    def _add_prog(self):
-        if not self.prog_atual:messagebox.showinfo("Programação","Crie ou selecione uma programação.");return
-        try:iid=int(self.cb_prog_item.get().split("—",1)[0].strip());adb.adicionar_item_programacao(self.db,self.prog_atual,iid,self.e_prog_qpp.get());_set(self.e_prog_qpp,"");self._carregar_programacoes();self.t_prog.selection_set(str(self.prog_atual));self._selecionar_programacao()
-        except Exception as e:messagebox.showwarning("Programação",str(e))
-    def _confirmar_programacao(self):
-        if not self.prog_atual:return
-        try:adb.alterar_status_programacao(self.db,self.prog_atual,"confirmada");self._carregar_programacoes()
-        except Exception as e:messagebox.showwarning("Programação",str(e))
-    def _realizar_programacao(self):
-        if not self.prog_atual:return
-        if not messagebox.askyesno("Realizar","Registrar a saída real dos insumos e atribuir o custo à refeição?"):return
-        try:adb.realizar_programacao(self.db,self.prog_atual);self._carregar_programacoes();messagebox.showinfo("Programação","Consumo real registrado.")
-        except Exception as e:messagebox.showwarning("Programação",str(e))
-    def _cancelar_programacao(self):
-        if not self.prog_atual:return
-        try:adb.alterar_status_programacao(self.db,self.prog_atual,"cancelada");self._carregar_programacoes()
-        except Exception as e:messagebox.showwarning("Programação",str(e))

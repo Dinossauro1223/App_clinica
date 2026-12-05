@@ -1,19 +1,28 @@
 # -*- coding: utf-8 -*-
-"""Verificações de montagem da guia do Almoxarifado sem abrir uma janela real."""
+"""Verificações estruturais da navegação do Almoxarifado."""
 import unittest
 from pathlib import Path
 
 
 class TestAlmoxUI(unittest.TestCase):
-    def test_guia_tem_as_quatro_areas_operacionais(self):
+    def test_almoxarifado_fica_com_cadastro_estoque_e_reposicao(self):
         raiz = Path(__file__).resolve().parents[1]
         fonte = (raiz / "almox_ui.py").read_text(encoding="utf-8")
-        for nome in ("Resumo e custos", "Itens", "Movimentações", "Programação"):
+        for nome in ("Resumo e custos", "Itens", "TBCA", "Movimentações", "Reposição"):
             self.assertIn(nome, fonte)
-        for metodo in ("def _resumo(", "def _itens_ui(", "def _movimentos(", "def _programacao("):
-            self.assertIn(metodo, fonte)
-        self.assertIn("def _atualizar_resumo(", fonte)
-        self.assertIn("def _realizar_programacao(", fonte)
+        self.assertNotIn('"Programação":self._programacao', fonte)
+        self.assertNotIn('text="Criar programação"', fonte)
+
+    def test_legenda_nutricional_fica_no_rodape_da_lista(self):
+        raiz = Path(__file__).resolve().parents[1]
+        fonte = (raiz / "almox_ui.py").read_text(encoding="utf-8")
+        self.assertIn('legenda.pack(side="bottom",fill="x"', fonte)
+        for termo in ("TBCA", "Rótulo", "Pendente", "Sem composição"):
+            self.assertIn(termo, fonte)
+
+    def test_classificacao_nutricional_e_rotulo_permanecem_disponiveis(self):
+        raiz = Path(__file__).resolve().parents[1]
+        fonte = (raiz / "almox_ui.py").read_text(encoding="utf-8")
         for termo in ("Não vinculados à TBCA", "Com rótulo nutricional",
                       "Sem composição nutricional", "Preparações prontas",
                       "Tabela nutricional da embalagem", "nutri_tbca", "nutri_rotulo"):
