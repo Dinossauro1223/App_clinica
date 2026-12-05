@@ -25,7 +25,7 @@ def classificar_abc(itens):
     for item in ordenados:
         custo = float(item.get("custo_total") or 0)
         anterior = acumulado / total if total else 0.0
-        classe = "A" if anterior < 0.80 else "B" if anterior < 0.95 else "C"
+        classe = ("C" if total <= 0 else "A" if anterior < 0.80 else "B" if anterior < 0.95 else "C")
         acumulado += custo
         saida.append({**item, "custo_total": custo, "participacao": custo / total * 100 if total else 0,
                       "acumulado": acumulado / total * 100 if total else 0, "classe_abc": classe})
@@ -112,6 +112,7 @@ def _resumo(pdf, mes_label, movimentos, abc, por_dia, ano, mes, dias):
         if indice % 2 == 0 or indice == dias - 1:
             _texto(pdf, x - 0.2, y0 + 5, str(indice + 1), 5)
     _texto(pdf, 12, 162, f"Total no período: {_dinheiro(total)}   |   Dias com retirada: {sum(1 for v in valores if v > 0)}", 7, True)
+    _texto(pdf, 12, 168, "Critério ABC: A = até 80% do custo acumulado; B = 80% a 95%; C = acima de 95%.", 5.5)
 
     _texto(pdf, 12, 173, "ITENS RETIRADOS — CLASSIFICAÇÃO ABC POR CUSTO", 9, True)
     cab = [("ABC", 12), ("ITEM", 78), ("QTD. TOTAL", 111), ("CUSTO", 139), ("% ITEM", 164), ("% ACUM.", 181)]
