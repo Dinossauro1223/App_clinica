@@ -446,7 +446,7 @@ class AlmoxUI:
         self.e_busca=ctk.CTkEntry(filtro,placeholder_text="Buscar produto pelo nome...",width=320);self.e_busca.pack(side="left",padx=3);self.e_busca.bind("<KeyRelease>",lambda _e:self._carregar_itens())
         self.cb_filtro_categoria=ctk.CTkComboBox(filtro,values=["Todas as categorias"]+list(adb.CATEGORIAS),width=210,command=lambda _v:self._carregar_itens());self.cb_filtro_categoria.pack(side="left",padx=3);self.cb_filtro_categoria.set("Todas as categorias")
         self.cb_filtro_nutricao=ctk.CTkComboBox(
-            filtro,values=["Todos os estados","Pendentes de vínculo TBCA","Vinculados à TBCA",
+            filtro,values=["Todos os estados","Não vinculados à TBCA","Aguardando decisão TBCA","Vinculados à TBCA",
                            "Com rótulo nutricional","Sem composição nutricional","Preparações prontas"],
             width=235,command=lambda _v:self._carregar_itens())
         self.cb_filtro_nutricao.pack(side="left",padx=3);self.cb_filtro_nutricao.set("Todos os estados")
@@ -502,7 +502,9 @@ class AlmoxUI:
             if categoria!="Todas as categorias" and item["categoria"]!=categoria:
                 continue
             estado,_tag=self._estado_nutricional_item(item)
-            if filtro=="Pendentes de vínculo TBCA" and estado!="Pendente":
+            if filtro=="Não vinculados à TBCA" and item.get("tbca_id"):
+                continue
+            if filtro=="Aguardando decisão TBCA" and estado!="Pendente":
                 continue
             if filtro=="Vinculados à TBCA" and estado!="TBCA":
                 continue
