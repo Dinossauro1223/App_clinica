@@ -279,21 +279,20 @@ def listar_movimentos(db,inicio=None,fim=None,id_item=None,limite=500):
  with closing(conectar(db)) as c:return [dict(x) for x in c.execute(sql,args)]
 
 def listar_retiradas_periodo(db, inicio, fim):
- """Lista saídas efetivas do período, excluindo estornos e movimentos já estornados."""
+ """Lista retiradas originais e informa estornos associados, preservando a trilha histórica."""
  ini, end = _data(inicio), _data(fim)
- sql = """SELECT m.*, i.nome AS item, i.unidade
+ sql = """SELECT m.*, i.nome AS item, i.unidade,
+   (SELECT MIN(e.data) FROM Almox_Movimentos e WHERE e.id_estorno_de=m.id_movimento) AS estornado_em,
+   (SELECT MIN(e.id_movimento) FROM Almox_Movimentos e WHERE e.id_estorno_de=m.id_movimento) AS id_movimento_estorno
  FROM Almox_Movimentos m
  JOIN Almox_Itens i ON i.id_item=m.id_item
  WHERE m.data BETWEEN ? AND ?
    AND m.operacao='saida'
    AND m.motivo IN ('consumo','perda','ajuste')
-   AND NOT EXISTS (
-       SELECT 1 FROM Almox_Movimentos e
-       WHERE e.id_estorno_de=m.id_movimento
-   )
  ORDER BY m.data, m.hora, m.id_movimento"""
  with closing(conectar(db)) as c:
   return [dict(row) for row in c.execute(sql, (ini, end))]
+
 def historico_precos(db,iid):
  with closing(conectar(db)) as c:return [dict(x) for x in c.execute("SELECT * FROM Almox_Historico_Preco WHERE id_item=? ORDER BY registrado_em DESC,id_preco DESC",(int(iid),))]
 def criar_programacao(db,data,refeicao,porcoes,observacao=""):
