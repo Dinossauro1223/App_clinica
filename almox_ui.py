@@ -4,7 +4,7 @@ import calendar
 from datetime import date, timedelta
 import customtkinter as ctk
 from tkinter import ttk, messagebox, filedialog
-import almox_db as adb
+import almox_db as adb\nimport almox_export as aexp
 import almox_reposicao as arep
 import tema
 import integracao_mobile as im
@@ -884,11 +884,16 @@ class AlmoxUI:
         self.e_mov_preco=ctk.CTkEntry(f,width=140,placeholder_text="Preço unitário (R$)");self.e_mov_preco.pack(side="left",padx=3)
         g=ctk.CTkFrame(self.conteudo,fg_color="transparent");g.pack(fill="x")
         self.cb_mov_ref=ctk.CTkComboBox(g,values=["— sem refeição —"]+[v for _,v in adb.REFEICOES],width=180);self.cb_mov_ref.pack(side="left",padx=3);self.cb_mov_ref.set("— sem refeição —")
-        self.e_mov_obs=ctk.CTkEntry(g,placeholder_text="Observação / documento de compra",width=360);self.e_mov_obs.pack(side="left",padx=3)
+        self.e_mov_obs=ctk.CTkEntry(g,placeholder_text="Observação / documento de compra",width=260);self.e_mov_obs.pack(side="left",padx=3)
+        self.e_mov_responsavel=ctk.CTkEntry(g,placeholder_text="Responsável pela retirada",width=210);self.e_mov_responsavel.pack(side="left",padx=3)
         ctk.CTkButton(g,text="Registrar movimento",command=self._registrar).pack(side="left",padx=3)
         self.t_mov=self._tree(self.conteudo,("Data","Item","Tipo","Quantidade","Preço unitário","Total","Refeição","Observação"),(100,150,90,90,105,105,120,230),12)
         bar=ctk.CTkFrame(self.conteudo,fg_color="transparent");bar.pack(fill="x")
         ctk.CTkButton(bar,text="Estornar movimento selecionado",command=self._estornar,fg_color=tema.ERRO).pack(side="left",padx=4)
+        self.e_relatorio_mes=ctk.CTkEntry(bar,width=105,placeholder_text="AAAA-MM");self.e_relatorio_mes.pack(side="left",padx=(16,3))
+        _set(self.e_relatorio_mes,adb.hoje()[:7])
+        ctk.CTkButton(bar,text="Baixar PDF das retiradas do mês",command=self._exportar_retiradas_pdf,
+                      fg_color=VERDE).pack(side="left",padx=4)
         self._carregar_movimentos()
     def _filtrar_itens_movimento(self):
         termo=self.e_mov_busca.get().strip()
@@ -902,12 +907,37 @@ class AlmoxUI:
         try:
             escolha=self.cb_mov_item.get();iid=int(escolha.split("—",1)[0].strip())
             tipo=self.cb_tipo.get();ref=next((k for k,v in adb.REFEICOES if v==self.cb_mov_ref.get()),None)
-            adb.registrar_movimento(self.db,self.e_mov_data.get(),iid,tipo,self.e_mov_qtd.get(),self.e_mov_preco.get() or None,ref,self.e_mov_obs.get())
+            responsavel=self.e_mov_responsavel.get().strip()
+            if tipo in ("consumo","perda","ajuste_saida") and not responsavel:
+                raise ValueError("Informe o responsável pela retirada para identificar a equipe.")
+            adb.registrar_movimento(self.db,self.e_mov_data.get(),iid,tipo,self.e_mov_qtd.get(),
+                self.e_mov_preco.get() or None,ref,self.e_mov_obs.get(),
+                usuario=responsavel or None)
+            self.e_mov_responsavel.delete(0,"end")
             self._carregar_movimentos();self._atualizar_combos();messagebox.showinfo("Estoque","Movimento registrado.")
         except Exception as e:messagebox.showwarning("Movimento",str(e))
     def _carregar_movimentos(self):
         self.movs=adb.listar_movimentos(self.db);self.t_mov.delete(*self.t_mov.get_children())
         for x in self.movs:self.t_mov.insert("","end",iid=str(x["id_movimento"]),values=(x["data"],x["item"],x["motivo"],_num(x["quantidade"]),_br(x["valor_unitario"]),_br(x["valor_total"]),adb.REFEICOES_LABEL.get(x["refeicao"],"—"),x.get("observacao") or "—"))
+    def _exportar_retiradas_pdf(self):
+        mes=self.e_relatorio_mes.get().strip()
+        try:
+            if len(mes)!=7 or mes[4]!="-":
+                raise ValueError("Informe o mês no formato AAAA-MM.")
+            ano,numero=(int(x) for x in mes.split("-"))
+            if ano<2000 or numero<1 or numero>12:
+                raise ValueError("Mês inválido. Use AAAA-MM.")
+            destino=filedialog.asksaveasfilename(
+                parent=self.conteudo, title="Salvar relatório mensal de retiradas",
+                defaultextension=".pdf", initialfile=f"Retiradas_Almoxarifado_{mes}.pdf",
+                filetypes=[("Documento PDF","*.pdf")])
+            if not destino:
+                return
+            aexp.exportar_relatorio_retiradas_pdf(self.db,destino,ano,numero)
+            messagebox.showinfo("Relatório de retiradas",f"PDF gerado com sucesso:\\n{destino}")
+        except Exception as exc:
+            messagebox.showerror("Relatório de retiradas",str(exc))
+
     def _estornar(self):
         sel=self.t_mov.selection()
         if not sel:messagebox.showinfo("Estorno","Selecione um movimento.");return
