@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 import gestao_alimentar_db as ga
+import almox_db as adb
 from PIL import Image
 
 try:
@@ -529,6 +530,43 @@ class TestGestaoAlimentar(unittest.TestCase):
         self.assertEqual(produto["tbca_id"], "T001")
         self.assertEqual(produto["tbca_alimento"], "Alimento teste")
 
+    def test_calcula_composicao_por_porção_do_rotulo_sem_vinculo_tbca(self):
+        adb.inicializar(self.db)
+        id_desktop = adb.salvar_item(self.db, {
+            "nome": "Lasanha pronta", "unidade": "un", "categoria": "Gêneros alimentícios",
+            "tipo_item": "preparacao_pronta", "valor_unitario": "10,00",
+            "embalagem_qtd": "500", "embalagem_un": "g",
+            "tbca_vinculo_definido": True,
+        })
+        adb.salvar_composicao_embalagem(
+            self.db, id_desktop, "100", "g",
+            {"kcal": "180", "carboidrato": "22", "proteina": "6",
+             "lipidio": "7", "saturados": "2", "trans": "0",
+             "fibra": "1", "sodio": "400"},
+            marca="Marca teste",
+        )
+        ga.sincronizar_produtos_almox(self.db, [{
+            "id_item": 91, "id_item_desktop": id_desktop, "nome": "Lasanha pronta",
+            "unidade": "un", "preco_unitario": 10, "embalagem_qtd": 500,
+            "embalagem_un": "g", "tipo_item": "preparacao_pronta",
+            "qtd": 3, "data_base": "2026-12-05",
+        }])
+        produto = ga.listar_produtos_almox(self.db)[0]
+        self.assertEqual(produto["id_item_desktop"], id_desktop)
+        self.assertEqual(produto["tipo_item"], "preparacao_pronta")
+        self.assertEqual(produto["rotulo_porcao_qtd"], 100)
+        ficha_id = ga.salvar_ficha(self.db, "Porção de lasanha pronta", "Prato principal", 1, [{
+            "nome": "Lasanha pronta", "id_produto_mobile": 91,
+            "unidade": "g", "qtd_per_capita": 50, "fator_correcao": 1,
+        }])
+        ficha = ga.obter_ficha(self.db, ficha_id)
+        self.assertTrue(ficha["ingredientes"][0]["produto_com_rotulo"])
+        self.assertEqual(ficha["ingredientes"][0]["tipo_produto"], "preparacao_pronta")
+        calculo = ga.calcular_ficha(self.db, ficha_id)
+        self.assertEqual(calculo["linhas"][0]["origem_composicao"], "Rótulo da embalagem")
+        self.assertAlmostEqual(calculo["nutrientes_per_capita"]["kcal"], 90)
+        self.assertAlmostEqual(calculo["nutrientes_per_capita"]["proteina"], 3)
+        self.assertAlmostEqual(calculo["custo_total"], 1)
 
 if __name__ == "__main__":
     unittest.main()

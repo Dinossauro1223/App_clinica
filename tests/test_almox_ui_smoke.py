@@ -14,6 +14,12 @@ class TestAlmoxUI(unittest.TestCase):
             self.assertIn(metodo, fonte)
         self.assertIn("def _atualizar_resumo(", fonte)
         self.assertIn("def _realizar_programacao(", fonte)
+        for termo in ("Pendentes de vínculo TBCA", "Com rótulo nutricional",
+                      "Sem composição nutricional", "Preparações prontas",
+                      "Tabela nutricional da embalagem", "nutri_tbca", "nutri_rotulo"):
+            self.assertIn(termo, fonte)
+        self.assertIn("def _editar_composicao_embalagem(", fonte)
+        self.assertIn("def _estado_nutricional_item(", fonte)
 
 
 if __name__ == "__main__":

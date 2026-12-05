@@ -37,6 +37,9 @@ class TestFluxoGuiadoCozinhaUI(unittest.TestCase):
             "quantidade por pessoa",
             "cada ação em uma linha",
             "oferta oral do paciente",
+            "rótulo nutricional do produto",
+            "porção individual",
+            "PREPARAÇÃO PRONTA",
         ):
             self.assertIn(instrucao, FONTE)
 

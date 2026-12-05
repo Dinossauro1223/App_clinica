@@ -129,6 +129,50 @@ class TestAlmoxarifado(unittest.TestCase):
         self.assertEqual(db.obter_item(self.path, kg)["saldo"], 1)
         self.assertEqual(db.obter_item(self.path, g)["saldo"], 0)
 
+    def test_composicao_do_rotulo_e_tipo_pronto_preservam_estoque_e_historico(self):
+        iid = db.salvar_item(self.path, {
+            "nome": "Lasanha pronta", "unidade": "un", "categoria": "Gêneros alimentícios",
+            "tipo_item": "preparacao_pronta", "valor_unitario": "12,00",
+            "embalagem_qtd": "500", "embalagem_un": "g",
+            "tbca_vinculo_definido": True,
+        })
+        db.registrar_movimento(self.path, "2026-12-05", iid, "entrada", 3, "12,00")
+        saldo_antes = db.obter_item(self.path, iid)["saldo"]
+        historico_antes = db.historico_precos(self.path, iid)
+
+        composicao = db.salvar_composicao_embalagem(
+            self.path, iid, "100", "g",
+            {"kcal": "180", "carboidrato": "22", "proteina": "6",
+             "lipidio": "7", "saturados": "2", "trans": "0",
+             "fibra": "1,5", "sodio": "410"},
+            marca="Marca teste", fonte="Rótulo da embalagem",
+        )
+        item = db.obter_item(self.path, iid)
+        self.assertEqual(item["tipo_item"], "preparacao_pronta")
+        self.assertTrue(item["tem_rotulo_nutricional"])
+        self.assertEqual(composicao["porcao_qtd"], 100)
+        self.assertEqual(composicao["porcao_un"], "g")
+        self.assertEqual(composicao["kcal"], 180)
+        self.assertEqual(db.obter_item(self.path, iid)["saldo"], saldo_antes)
+        self.assertEqual(db.historico_precos(self.path, iid), historico_antes)
+
+        db.salvar_item(self.path, {
+            "id_item": iid, "nome": "Lasanha pronta", "unidade": "un",
+            "categoria": "Gêneros alimentícios", "valor_unitario": "12,00",
+        })
+        self.assertEqual(db.obter_item(self.path, iid)["tipo_item"], "preparacao_pronta")
+        self.assertTrue(db.remover_composicao_embalagem(self.path, iid))
+        self.assertFalse(db.obter_item(self.path, iid)["tem_rotulo_nutricional"])
+
+    def test_rotulo_rejeita_porcoes_ou_unidades_invalidas(self):
+        iid = self.item(nome="Produto embalado", unidade="un")
+        with self.assertRaisesRegex(ValueError, "porção"):
+            db.salvar_composicao_embalagem(self.path, iid, "0", "g", {"kcal": "100"})
+        with self.assertRaisesRegex(ValueError, "g ou ml"):
+            db.salvar_composicao_embalagem(self.path, iid, "30", "un", {"kcal": "100"})
+        with self.assertRaisesRegex(ValueError, "ao menos um nutriente"):
+            db.salvar_composicao_embalagem(self.path, iid, "30", "g", {})
+
 
 class TestMigracaoAlmox(unittest.TestCase):
     def test_migracao_9_adiciona_validade_sem_recriar_almox(self):
