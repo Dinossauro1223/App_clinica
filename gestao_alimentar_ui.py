@@ -1462,7 +1462,7 @@ class FichaDialog:
         linhas.extend(["", "PONTOS PARA CONFERIR"])
         if com_rotulo:
             linhas.append(f"• {com_rotulo} ingrediente(s) usarão a tabela nutricional própria da embalagem, conforme a porção e unidade cadastradas.")
-        if sem_tbca:
+        if sem_composicao:
             linhas.append(f"• {sem_composicao} ingrediente(s) sem TBCA ou rótulo válido: kcal e proteína ficarão incompletas.")
         if rotulo_incompativel:
             linhas.append(f"• {rotulo_incompativel} rótulo(s) usam uma unidade diferente da quantidade do ingrediente. Ajuste a unidade para g ou mL compatível; o sistema não fará conversão implícita.")
