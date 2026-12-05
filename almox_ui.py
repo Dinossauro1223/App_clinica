@@ -887,7 +887,7 @@ class AlmoxUI:
         self.e_mov_obs=ctk.CTkEntry(g,placeholder_text="Observação / documento de compra",width=260);self.e_mov_obs.pack(side="left",padx=3)
         self.e_mov_responsavel=ctk.CTkEntry(g,placeholder_text="Responsável pela retirada",width=210);self.e_mov_responsavel.pack(side="left",padx=3)
         ctk.CTkButton(g,text="Registrar movimento",command=self._registrar).pack(side="left",padx=3)
-        self.t_mov=self._tree(self.conteudo,("Data","Item","Tipo","Quantidade","Preço unitário","Total","Refeição","Observação"),(100,150,90,90,105,105,120,230),12)
+        self.t_mov=self._tree(self.conteudo,("Data","Item","Tipo","Quantidade","Preço unitário","Total","Refeição","Responsável","Observação"),(100,150,90,90,105,105,120,140,230),12)
         bar=ctk.CTkFrame(self.conteudo,fg_color="transparent");bar.pack(fill="x")
         ctk.CTkButton(bar,text="Estornar movimento selecionado",command=self._estornar,fg_color=tema.ERRO).pack(side="left",padx=4)
         self.e_relatorio_mes=ctk.CTkEntry(bar,width=105,placeholder_text="AAAA-MM");self.e_relatorio_mes.pack(side="left",padx=(16,3))
@@ -918,7 +918,7 @@ class AlmoxUI:
         except Exception as e:messagebox.showwarning("Movimento",str(e))
     def _carregar_movimentos(self):
         self.movs=adb.listar_movimentos(self.db);self.t_mov.delete(*self.t_mov.get_children())
-        for x in self.movs:self.t_mov.insert("","end",iid=str(x["id_movimento"]),values=(x["data"],x["item"],x["motivo"],_num(x["quantidade"]),_br(x["valor_unitario"]),_br(x["valor_total"]),adb.REFEICOES_LABEL.get(x["refeicao"],"—"),x.get("observacao") or "—"))
+        for x in self.movs:self.t_mov.insert("","end",iid=str(x["id_movimento"]),values=(x["data"],x["item"],x["motivo"],_num(x["quantidade"]),_br(x["valor_unitario"]),_br(x["valor_total"]),adb.REFEICOES_LABEL.get(x["refeicao"],"—"),x.get("usuario") or "Não informado",x.get("observacao") or "—"))
     def _exportar_retiradas_pdf(self):
         mes=self.e_relatorio_mes.get().strip()
         try:
@@ -934,7 +934,7 @@ class AlmoxUI:
             if not destino:
                 return
             aexp.exportar_relatorio_retiradas_pdf(self.db,destino,ano,numero)
-            messagebox.showinfo("Relatório de retiradas",f"PDF gerado com sucesso:\\n{destino}")
+            messagebox.showinfo("Relatório de retiradas",f"PDF gerado com sucesso:\n{destino}")
         except Exception as exc:
             messagebox.showerror("Relatório de retiradas",str(exc))
 

@@ -77,7 +77,7 @@ def _texto(pdf, x, y, valor, tamanho=7, negrito=False, cor=(25, 25, 25)):
     pdf.text(x, y, _pdf_text(valor))
 
 
-def _resumo(pdf, mes_label, movimentos, abc, por_dia, dias):
+def _resumo(pdf, mes_label, movimentos, abc, por_dia, ano, mes, dias):
     pdf.add_page()
     _cabecalho(pdf, "RELATÓRIO MENSAL DE RETIRADAS", mes_label, "Resumo gerencial e classificação ABC")
     total = sum(float(m.get("valor_total") or 0) for m in movimentos)
@@ -113,7 +113,7 @@ def _resumo(pdf, mes_label, movimentos, abc, por_dia, dias):
     _texto(pdf, 12, 162, f"Total no período: {_dinheiro(total)}   |   Dias com retirada: {sum(1 for v in valores if v > 0)}", 7, True)
 
     _texto(pdf, 12, 173, "ITENS RETIRADOS — CLASSIFICAÇÃO ABC POR CUSTO", 9, True)
-    cab = [("ABC", 12), ("ITEM", 83), ("QTD. TOTAL", 112), ("CUSTO", 143), ("% DO TOTAL", 169)]
+    cab = [("ABC", 12), ("ITEM", 78), ("QTD. TOTAL", 111), ("CUSTO", 139), ("% ITEM", 164), ("% ACUM.", 181)]
     pdf.set_fill_color(220, 233, 223)
     pdf.set_draw_color(130, 145, 135)
     pdf.rect(12, 177, 186, 6, "DF")
@@ -122,16 +122,16 @@ def _resumo(pdf, mes_label, movimentos, abc, por_dia, dias):
     return total
 
 
-def _tabela_abc(pdf, abc, inicio=186):
+def _tabela_abc(pdf, abc, mes_label, inicio=186):
     y = inicio
     for item in abc:
         if y > 286:
             pdf.add_page()
-            _cabecalho(pdf, "CLASSIFICAÇÃO ABC — CONTINUAÇÃO", "Conforme competência do resumo")
+            _cabecalho(pdf, "CLASSIFICAÇÃO ABC — CONTINUAÇÃO", mes_label)
             y = 42
             pdf.set_fill_color(220, 233, 223)
             pdf.rect(12, 35, 186, 6, "DF")
-            for label, x in [("ABC",12),("ITEM",83),("QTD. TOTAL",112),("CUSTO",143),("% DO TOTAL",169)]:
+            for label, x in [("ABC",12),("ITEM",78),("QTD. TOTAL",111),("CUSTO",139),("% ITEM",164),("% ACUM.",181)]:
                 _texto(pdf,x,39.3,label,6,True)
         classe = item["classe_abc"]
         cor = {"A": (25, 105, 55), "B": (160, 110, 20), "C": (85, 85, 85)}[classe]
@@ -139,12 +139,13 @@ def _tabela_abc(pdf, abc, inicio=186):
         pdf.line(12, y + 2, 198, y + 2)
         _texto(pdf, 15, y, classe, 7, True, cor)
         nome = _pdf_text(item["item"])
-        if len(nome) > 42:
-            nome = nome[:39] + "..."
-        _texto(pdf, 28, y, nome, 6)
-        _texto(pdf, 113, y, f"{_numero(item['quantidade'])} {item['unidade']}", 6)
-        _texto(pdf, 143, y, _dinheiro(item["custo_total"]), 6)
-        _texto(pdf, 171, y, f"{item['participacao']:.1f}%".replace(".", ","), 6)
+        if len(nome) > 32:
+            nome = nome[:29] + "..."
+        _texto(pdf, 25, y, nome, 5.5)
+        _texto(pdf, 112, y, f"{_numero(item['quantidade'])} {item['unidade']}", 5.5)
+        _texto(pdf, 139, y, _dinheiro(item["custo_total"]), 5.5)
+        _texto(pdf, 165, y, f"{item['participacao']:.1f}%".replace(".", ","), 5.5)
+        _texto(pdf, 182, y, f"{item['acumulado']:.1f}%".replace(".", ","), 5.5)
         y += 4.2
 
 
@@ -195,14 +196,15 @@ def exportar_relatorio_retiradas_pdf(db, caminho, ano, mes, pdf_factory=None):
     fim = date(ano, mes, dias).isoformat()
     movimentos = adb.listar_retiradas_periodo(db, inicio, fim)
     abc, por_dia = consolidar_retiradas(movimentos)
-    mes_label = f"{calendar.month_name[mes].upper()} / {ano}"
+    meses_pt = ("", "JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO")
+    mes_label = f"{meses_pt[mes]} / {ano}"
     if pdf_factory is None:
         from fpdf import FPDF as pdf_factory
     pdf = pdf_factory(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(False)
     pdf.set_margins(12, 10, 12)
-    _resumo(pdf, mes_label, movimentos, abc, por_dia, dias)
-    _tabela_abc(pdf, abc)
+    _resumo(pdf, mes_label, movimentos, abc, por_dia, ano, mes, dias)
+    _tabela_abc(pdf, abc, mes_label)
 
     por_data = defaultdict(list)
     for mov in movimentos:

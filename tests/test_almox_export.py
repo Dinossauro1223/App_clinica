@@ -64,8 +64,8 @@ class TestRelatorioRetiradas(unittest.TestCase):
         pdf = holder["pdf"]
         textos = [x[3] for x in pdf.textos]
         for esperado in ("RELATORIO MENSAL DE RETIRADAS", "CUSTO DAS RETIRADAS POR DIA",
-                         "CLASSIFICACAO ABC POR CUSTO", "DIA 02 — PAR", "DIA 01 — IMPAR",
-                         "DIA 03 — IMPAR", "Equipe Par", "Equipe Impar"):
+                         "CLASSIFICACAO ABC POR CUSTO", "DIA 02 - PAR", "DIA 01 - IMPAR",
+                         "DIA 03 - IMPAR", "Equipe Par", "Equipe Impar"):
             self.assertTrue(any(esperado in t for t in textos), esperado)
         self.assertGreater(os.path.getsize(destino), 500)
 
