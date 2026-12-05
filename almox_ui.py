@@ -422,7 +422,7 @@ class AlmoxUI:
         self.lbl_tbca_item=ctk.CTkLabel(tbca,text="Sem vínculo TBCA",text_color=CINZA)
         self.lbl_tbca_item.pack(side="left",padx=5)
         ctk.CTkButton(tbca,text="Vincular alimento TBCA",width=170,command=self._selecionar_tbca_item).pack(side="left",padx=4)
-        ctk.CTkButton(tbca,text="Remover vínculo",width=120,command=self._limpar_vinculo_tbca).pack(side="left",padx=4)
+        ctk.CTkButton(tbca,text="Marcar sem correspondência TBCA",width=225,command=self._limpar_vinculo_tbca).pack(side="left",padx=4)
         self.e_preco=ctk.CTkEntry(form,placeholder_text="Preço por unidade (R$)",width=150);self.e_preco.pack(side="left",padx=3)
         self.e_min=ctk.CTkEntry(form,placeholder_text="Estoque mínimo",width=130);self.e_min.pack(side="left",padx=3)
         embalagem=ctk.CTkFrame(self.conteudo,fg_color="transparent");embalagem.pack(fill="x",pady=3)
