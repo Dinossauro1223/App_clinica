@@ -1316,17 +1316,17 @@ class FichaDialog:
     def _mostrar_etapa(self, indice):
         titulos = ["Identificação", "Ingredientes e quantidades", "Modo de preparo", "Conferência final"]
         orientacoes = [
-            ("1. Identificação: informe nome, categoria, rendimento em porções e público. "
+            ("1. Identificação: informe nome, categoria, quantas porções a receita rende (rendimento) e público. "
              "Use uma ficha separada para a versão sem sal dos pacientes e outra para funcionários/acompanhantes. "
              "A descrição pode registrar observações, apresentação ou rendimento final."),
-            ("2. Ingredientes: adicione uma linha por ingrediente, informe quantidade per capita, unidade e fator de correção. "
+            ("2. Ingredientes: adicione uma linha por ingrediente, informe quantidade por pessoa (per capita), unidade e fator de correção. "
              "Selecione a TBCA quando houver correspondência. Quando não houver, vincule um produto do Almoxarifado com rótulo nutricional cadastrado. "
              "Produtos prontos aparecem identificados como PRONTA; use a quantidade efetivamente servida."),
-            ("3. Preparo e imagens: descreva as ações na ordem em que acontecem, uma por linha. "
+            ("3. Preparo e imagens: descreva as ações na ordem em que acontecem, cada ação em uma linha. "
              "Anexe uma foto da porção individual e/ou do recipiente cheio para orientar montagem, porcionamento e conferência visual. "
              "Para um produto pronto, registre apenas as etapas realmente executadas, como aquecer ou porcionar."),
             ("4. Revisão: confira nome, público, rendimento, ingredientes, fonte nutricional, custo e estoque. "
-             "O rótulo é calculado conforme a porção e a unidade informadas; não misture g com mL sem conversão tecnicamente fundamentada. "
+             "Confira a oferta oral do paciente quando a ficha for usada nesse cálculo. O rótulo é calculado conforme a porção e a unidade informadas; não misture g com mL sem conversão tecnicamente fundamentada. "
              "Confira se a versão do paciente não contém sal adicionado antes de salvar.")
         ]
         self._etapa_atual = max(0, min(int(indice), len(self._telas) - 1))
@@ -1809,6 +1809,15 @@ class PreparacoesDiaDialog:
         self.lbl_etapa.pack(anchor="w", pady=(2, 3))
         self.progresso_etapas = ctk.CTkProgressBar(cabecalho, height=8)
         self.progresso_etapas.pack(fill="x", pady=(0, 2))
+        passos=ctk.CTkFrame(cabecalho,fg_color="transparent")
+        passos.pack(fill="x",pady=(3,1))
+        self._passos_menu=[]
+        for numero,titulo in enumerate(("Dia e refeição","Preparações","Revisão"),1):
+            rotulo=ctk.CTkLabel(passos,text=f"{numero:02d}  {titulo}",
+                                font=ctk.CTkFont(size=10,weight="bold"),
+                                fg_color=tema.FUNDO,text_color=tema.SUAVE,corner_radius=6)
+            rotulo.pack(side="left",fill="x",expand=True,padx=2,pady=2)
+            self._passos_menu.append(rotulo)
 
         self.area_etapas = ctk.CTkFrame(area, fg_color="transparent")
         self.area_etapas.pack(fill="both", expand=True, padx=12, pady=3)
@@ -1913,7 +1922,7 @@ class PreparacoesDiaDialog:
         orientacoes = [
             ("Informe a data no formato AAAA-MM-DD e selecione a refeição. "
              "Use 'Carregar cardápio salvo' para consultar o que já foi cadastrado para esse dia e horário."),
-            ("Adicione cada item do cardápio, selecione a ficha técnica correta e informe as porções previstas. "
+            ("Adicione cada preparação, selecione a ficha técnica correta e informe as porções previstas. "
              "A classificação aparece no seletor: paciente — sem sal ou funcionário/acompanhante — normal. "
              "Não escolha uma ficha com público pendente."),
             ("Confira a lista antes de salvar. Fichas sem classificação ou sem vínculo não compõem o cálculo nutricional completo. "
@@ -1926,6 +1935,9 @@ class PreparacoesDiaDialog:
         self._telas[self._etapa_atual].pack(fill="both", expand=True)
         self.lbl_etapa.configure(text=f"Etapa {self._etapa_atual + 1} de 3 — {titulos[self._etapa_atual]}")
         self.progresso_etapas.set((self._etapa_atual + 1) / len(self._telas))
+        for indice,rotulo in enumerate(self._passos_menu):
+            rotulo.configure(text_color=VERDE_ESC if indice<=self._etapa_atual else tema.SUAVE,
+                             fg_color=tema.VERDE_CLARO if indice<=self._etapa_atual else tema.FUNDO)
         self.lbl_orientacao.configure(text=orientacoes[self._etapa_atual])
         self.btn_voltar.configure(state="disabled" if self._etapa_atual == 0 else "normal")
         self.btn_avancar.pack_forget()
