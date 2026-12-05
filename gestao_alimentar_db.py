@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS {TABELA_TBCA} (
 CREATE INDEX IF NOT EXISTS idx_ga_tbca_alimento ON {TABELA_TBCA}(alimento);
 CREATE TABLE IF NOT EXISTS {TABELA_PRODUTOS} (
     id_mobile INTEGER PRIMARY KEY,
+    id_item_desktop INTEGER,
     nome TEXT NOT NULL,
     unidade_estoque TEXT,
     preco_unitario REAL,
@@ -235,6 +236,8 @@ def inicializar(db_path):
             conn.execute(f"ALTER TABLE {TABELA_PRODUTOS} ADD COLUMN tbca_id TEXT")
         if "tipo_item" not in colunas_produtos:
             conn.execute(f"ALTER TABLE {TABELA_PRODUTOS} ADD COLUMN tipo_item TEXT NOT NULL DEFAULT 'insumo'")
+        if "id_item_desktop" not in colunas_produtos:
+            conn.execute(f"ALTER TABLE {TABELA_PRODUTOS} ADD COLUMN id_item_desktop INTEGER")
         colunas_preparacoes = {r[1] for r in conn.execute("PRAGMA table_info(GA_Preparacoes_Dia)")}
         if "categoria" not in colunas_preparacoes:
             conn.execute("ALTER TABLE GA_Preparacoes_Dia ADD COLUMN categoria TEXT")
@@ -572,9 +575,9 @@ def sincronizar_produtos_almox(db_path, linhas_mobile):
     """Atualiza o espelho local dos produtos e saldos do estoque almoxarifado."""
     agora = _agora()
     sql = f"""INSERT INTO {TABELA_PRODUTOS}
-        (id_mobile,nome,unidade_estoque,preco_unitario,embalagem_qtd,embalagem_un,tbca_id,tipo_item,estoque_qtd,estoque_data,sincronizado_em)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id_mobile) DO UPDATE SET
-        nome=excluded.nome,unidade_estoque=excluded.unidade_estoque,preco_unitario=excluded.preco_unitario,
+        (id_mobile,id_item_desktop,nome,unidade_estoque,preco_unitario,embalagem_qtd,embalagem_un,tbca_id,tipo_item,estoque_qtd,estoque_data,sincronizado_em)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id_mobile) DO UPDATE SET
+        id_item_desktop=excluded.id_item_desktop,nome=excluded.nome,unidade_estoque=excluded.unidade_estoque,preco_unitario=excluded.preco_unitario,
         embalagem_qtd=excluded.embalagem_qtd,embalagem_un=excluded.embalagem_un,tbca_id=excluded.tbca_id,
         tipo_item=excluded.tipo_item,estoque_qtd=excluded.estoque_qtd,estoque_data=excluded.estoque_data,sincronizado_em=excluded.sincronizado_em"""
     normalizados = []
@@ -583,7 +586,9 @@ def sincronizar_produtos_almox(db_path, linhas_mobile):
         nome = str(item.get("nome") or "").strip()
         if iid is None or not nome:
             continue
-        normalizados.append((int(iid), nome, item.get("unidade"), _numero(item.get("preco_unitario")),
+        id_desktop = item.get("id_item_desktop")
+        normalizados.append((int(iid), int(id_desktop) if id_desktop is not None else None, nome,
+                             item.get("unidade"), _numero(item.get("preco_unitario")),
                              _numero(item.get("embalagem_qtd")), item.get("embalagem_un"), item.get("tbca_id"),
                              str(item.get("tipo_item") or "insumo"), _numero(item.get("qtd")), item.get("data_base"), agora))
     with _conexao(db_path) as conn:
@@ -599,7 +604,7 @@ def listar_produtos_almox(db_path, termo=""):
                + ",".join(f"n.{campo} AS rotulo_{campo}" for campo in NUTRIENTES)
                + f" FROM {TABELA_PRODUTOS} p "
                + f"LEFT JOIN {TABELA_TBCA} t ON t.id_tbca=p.tbca_id "
-               + "LEFT JOIN Almox_Composicao_Nutricional n ON n.id_item=p.id_mobile ")
+               + "LEFT JOIN Almox_Composicao_Nutricional n ON n.id_item=COALESCE(p.id_item_desktop,p.id_mobile) ")
         if termo:
             rows = conn.execute(sql + "WHERE p.nome LIKE ? ORDER BY p.nome", (f"%{termo}%",)).fetchall()
         else:
@@ -621,7 +626,7 @@ def obter_ficha(db_path, id_ficha):
             return None
         itens = conn.execute(
             f"SELECT i.*, t.alimento AS alimento_tbca, p.nome AS nome_produto,p.tipo_item AS tipo_produto, "
-            f"EXISTS(SELECT 1 FROM Almox_Composicao_Nutricional n WHERE n.id_item=p.id_mobile) AS produto_com_rotulo "
+            f"EXISTS(SELECT 1 FROM Almox_Composicao_Nutricional n WHERE n.id_item=COALESCE(p.id_item_desktop,p.id_mobile)) AS produto_com_rotulo "
             f"FROM {TABELA_INGREDIENTES} i LEFT JOIN {TABELA_TBCA} t ON t.id_tbca=i.tbca_id "
             f"LEFT JOIN {TABELA_PRODUTOS} p ON p.id_mobile=i.id_produto_mobile "
             "WHERE i.id_ficha=? ORDER BY i.ordem,i.id_ingrediente", (int(id_ficha),)
@@ -897,11 +902,13 @@ def calcular_ficha(db_path, id_ficha):
                     f"SELECT * FROM {TABELA_PRODUTOS} WHERE id_mobile=?",
                     (item["id_produto_mobile"],)
                 ).fetchone()
+            produto = dict(produto_row) if produto_row else None
+            id_item_desktop = (produto or {}).get("id_item_desktop") or item["id_produto_mobile"]
+            with _conexao(db_path) as conn:
                 rotulo_row = conn.execute(
                     "SELECT * FROM Almox_Composicao_Nutricional WHERE id_item=?",
-                    (item["id_produto_mobile"],)
+                    (id_item_desktop,)
                 ).fetchone()
-            produto = dict(produto_row) if produto_row else None
             rotulo = dict(rotulo_row) if rotulo_row else None
 
         dados_tbca = {n: None for n in NUTRIENTES}
