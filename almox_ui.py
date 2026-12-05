@@ -429,6 +429,15 @@ class AlmoxUI:
         ctk.CTkLabel(embalagem,text="Conteúdo por embalagem (preencha se a unidade de estoque for un):").pack(side="left",padx=3)
         self.e_emb_qtd=ctk.CTkEntry(embalagem,width=110,placeholder_text="Ex.: 800");self.e_emb_qtd.pack(side="left",padx=3)
         self.cb_emb_un=ctk.CTkComboBox(embalagem,values=["g","kg","ml","L","mg"],width=85);self.cb_emb_un.pack(side="left",padx=3);self.cb_emb_un.set("g")
+        tipo_item=ctk.CTkFrame(self.conteudo,fg_color="transparent");tipo_item.pack(fill="x",pady=(3,2))
+        ctk.CTkLabel(tipo_item,text="Tipo de cadastro:").pack(side="left",padx=3)
+        self.cb_tipo_item=ctk.CTkComboBox(tipo_item,values=["Insumo","Preparação pronta"],width=190)
+        self.cb_tipo_item.pack(side="left",padx=3);self.cb_tipo_item.set("Insumo")
+        ctk.CTkButton(tipo_item,text="Tabela nutricional da embalagem",width=230,
+                      command=self._editar_composicao_embalagem,fg_color=tema.AZUL,
+                      hover_color=tema.AZUL_HOVER).pack(side="left",padx=(8,3))
+        self.lbl_rotulo=ctk.CTkLabel(tipo_item,text="Sem tabela nutricional própria",text_color=CINZA)
+        self.lbl_rotulo.pack(side="left",padx=5)
         self.e_obs=ctk.CTkEntry(self.conteudo,placeholder_text="Observações / fonte do preço");self.e_obs.pack(fill="x",pady=4)
         validade=ctk.CTkFrame(self.conteudo,fg_color="transparent");validade.pack(fill="x",pady=3)
         ctk.CTkLabel(validade,text="Validade (opcional):").pack(side="left",padx=3)
@@ -436,6 +445,11 @@ class AlmoxUI:
         filtro=ctk.CTkFrame(self.conteudo,fg_color="transparent");filtro.pack(fill="x",pady=(8,3))
         self.e_busca=ctk.CTkEntry(filtro,placeholder_text="Buscar produto pelo nome...",width=320);self.e_busca.pack(side="left",padx=3);self.e_busca.bind("<KeyRelease>",lambda _e:self._carregar_itens())
         self.cb_filtro_categoria=ctk.CTkComboBox(filtro,values=["Todas as categorias"]+list(adb.CATEGORIAS),width=210,command=lambda _v:self._carregar_itens());self.cb_filtro_categoria.pack(side="left",padx=3);self.cb_filtro_categoria.set("Todas as categorias")
+        self.cb_filtro_nutricao=ctk.CTkComboBox(
+            filtro,values=["Todos os estados","Pendentes de vínculo TBCA","Vinculados à TBCA",
+                           "Com rótulo nutricional","Sem composição nutricional","Preparações prontas"],
+            width=235,command=lambda _v:self._carregar_itens())
+        self.cb_filtro_nutricao.pack(side="left",padx=3);self.cb_filtro_nutricao.set("Todos os estados")
         bar=ctk.CTkFrame(self.conteudo,fg_color="transparent");bar.pack(fill="x")
         ctk.CTkButton(bar,text="Novo / limpar",command=self._limpar_item).pack(side="left",padx=3)
         ctk.CTkButton(bar,text="Salvar item",command=self._salvar_item).pack(side="left",padx=3)
@@ -443,7 +457,16 @@ class AlmoxUI:
         ctk.CTkButton(bar,text="Histórico de preços",command=self._precos).pack(side="left",padx=3)
         ctk.CTkButton(bar,text="Sincronizar catálogo mobile",command=self._sincronizar_catalogo_mobile).pack(side="left",padx=3)
         ctk.CTkButton(bar,text="Importar categoria/validade do mobile",command=self._importar_classificacao_mobile).pack(side="left",padx=3)
-        self.t_itens=self._tree(self.conteudo,("Nome","Unidade","Categoria","Validade","Valor unitário","Custo/g ou ml","Saldo","Mínimo","Situação"),(160,65,130,95,105,105,70,70,75),12)
+        legenda=ctk.CTkFrame(self.conteudo,fg_color=tema.FUNDO,corner_radius=7)
+        legenda.pack(fill="x",pady=(4,2))
+        ctk.CTkLabel(legenda,text="Legenda nutricional:",font=ctk.CTkFont(size=10,weight="bold")).pack(side="left",padx=(8,5))
+        for texto,cor in (("TBCA",tema.VERDE),("Rótulo",tema.AZUL),("Pendente",tema.LARANJA),("Sem composição",tema.ERRO)):
+            ctk.CTkLabel(legenda,text="● "+texto,text_color=cor,font=ctk.CTkFont(size=10,weight="bold")).pack(side="left",padx=7,pady=4)
+        self.t_itens=self._tree(self.conteudo,("Nome","Unidade","Categoria","Validade","Valor unitário","Custo/g ou ml","Saldo","Mínimo","Fonte nutricional","Situação"),(150,60,115,90,100,100,65,65,120,70),12)
+        self.t_itens.tag_configure("nutri_tbca",background=tema.cor_atual(tema.VERDE_CLARO),foreground=tema.cor_atual(tema.TEXTO))
+        self.t_itens.tag_configure("nutri_rotulo",background="#E7F0FF" if ctk.get_appearance_mode().lower()!="dark" else "#263A55",foreground=tema.cor_atual(tema.TEXTO))
+        self.t_itens.tag_configure("nutri_pendente",background=tema.cor_atual(tema.LARANJA_CLARO),foreground=tema.cor_atual(tema.LARANJA_TEXTO))
+        self.t_itens.tag_configure("nutri_sem",background="#FDE9E7" if ctk.get_appearance_mode().lower()!="dark" else "#4A2525",foreground=tema.cor_atual(tema.TEXTO))
         self._carregar_itens()
         self.t_itens.bind("<<TreeviewSelect>>",self._selecionar_item)
     @staticmethod
@@ -460,29 +483,73 @@ class AlmoxUI:
         else:return "—"
         return _br(float(preco)/divisor).replace("R$ ","R$ ")+("/g" if unidade in ("g","kg","mg") or (unidade=="un" and str(i.get("embalagem_un") or "").lower() in ("g","kg","mg")) else "/ml")
 
+    @staticmethod
+    def _estado_nutricional_item(item):
+        if item.get("tbca_id"):
+            return "TBCA","nutri_tbca"
+        if item.get("tem_rotulo_nutricional"):
+            return "Rótulo","nutri_rotulo"
+        if not bool(item.get("tbca_vinculo_definido")):
+            return "Pendente","nutri_pendente"
+        return "Sem composição","nutri_sem"
+
     def _carregar_itens(self):
         todos=adb.listar_itens(self.db,False,termo=self.e_busca.get() or None)
         categoria=self.cb_filtro_categoria.get()
-        self.itens=[i for i in todos if categoria=="Todas as categorias" or i["categoria"]==categoria]
+        filtro=self.cb_filtro_nutricao.get() if hasattr(self,"cb_filtro_nutricao") else "Todos os estados"
+        filtrados=[]
+        for item in todos:
+            if categoria!="Todas as categorias" and item["categoria"]!=categoria:
+                continue
+            estado,_tag=self._estado_nutricional_item(item)
+            if filtro=="Pendentes de vínculo TBCA" and estado!="Pendente":
+                continue
+            if filtro=="Vinculados à TBCA" and estado!="TBCA":
+                continue
+            if filtro=="Com rótulo nutricional" and estado!="Rótulo":
+                continue
+            if filtro=="Sem composição nutricional" and estado!="Sem composição":
+                continue
+            if filtro=="Preparações prontas" and item.get("tipo_item")!="preparacao_pronta":
+                continue
+            filtrados.append(item)
+        self.itens=filtrados
         self.t_itens.delete(*self.t_itens.get_children())
-        for i in self.itens:self.t_itens.insert("","end",iid=str(i["id_item"]),values=(i["nome"],i["unidade"],i["categoria"],i.get("validade") or "—",_br(i["valor_unitario"]),self._custo_base_item(i),_num(i["saldo"]),_num(i["estoque_minimo"]),"Ativo" if i["ativo"] else "Inativo"))
+        for item in self.itens:
+            fonte,tag=self._estado_nutricional_item(item)
+            self.t_itens.insert("","end",iid=str(item["id_item"]),values=(
+                item["nome"],item["unidade"],item["categoria"],item.get("validade") or "—",
+                _br(item["valor_unitario"]),self._custo_base_item(item),_num(item["saldo"]),
+                _num(item["estoque_minimo"]),fonte,"Ativo" if item["ativo"] else "Inativo"),
+                tags=(tag,))
     def _selecionar_item(self,_=None):
         sel=self.t_itens.selection()
         if not sel:return
         i=next(x for x in self.itens if x["id_item"]==int(sel[0]));self.item_atual=i["id_item"]
         _set(self.e_nome,i["nome"]);_set(self.e_un,i["unidade"]);self.cb_cat.set(i["categoria"]);_set(self.e_preco,i["valor_unitario"]);_set(self.e_min,i["estoque_minimo"]);_set(self.e_emb_qtd,i.get("embalagem_qtd"));self.cb_emb_un.set(i.get("embalagem_un") or "g");_set(self.e_obs,i["observacao"]);_set(self.e_validade,i.get("validade"))
+        self.cb_tipo_item.set("Preparação pronta" if i.get("tipo_item")=="preparacao_pronta" else "Insumo")
         self.tbca_id_item=i.get("tbca_id")
         self.tbca_vinculo_definido=bool(i.get("tbca_vinculo_definido", 0))
         self._atualizar_rotulo_tbca()
+        self._atualizar_rotulo_embalagem()
     def _limpar_item(self):
         self.item_atual=None
         for e in (self.e_nome,self.e_un,self.e_preco,self.e_min,self.e_emb_qtd,self.e_obs,self.e_validade):_set(e,"")
-        self.cb_cat.set(adb.CATEGORIAS[0]);self.tbca_id_item=None;self.tbca_vinculo_definido=False;self._atualizar_rotulo_tbca();self.t_itens.selection_remove(self.t_itens.selection())
+        self.cb_cat.set(adb.CATEGORIAS[0]);self.cb_tipo_item.set("Insumo")
+        self.tbca_id_item=None;self.tbca_vinculo_definido=False;self._atualizar_rotulo_tbca()
+        if hasattr(self,"lbl_rotulo"):self.lbl_rotulo.configure(text="Sem tabela nutricional própria")
+        self.t_itens.selection_remove(self.t_itens.selection())
     def _atualizar_rotulo_tbca(self):
         if not hasattr(self, "lbl_tbca_item"):
             return
         if not self.tbca_id_item:
-            self.lbl_tbca_item.configure(text="Sem vínculo TBCA", text_color=CINZA)
+            rotulo=adb.obter_composicao_embalagem(self.db,self.item_atual) if self.item_atual else None
+            if rotulo:
+                self.lbl_tbca_item.configure(text="Sem correspondência TBCA — usando rótulo",text_color=tema.AZUL)
+            elif self.tbca_vinculo_definido:
+                self.lbl_tbca_item.configure(text="Sem correspondência TBCA definida",text_color=tema.ERRO)
+            else:
+                self.lbl_tbca_item.configure(text="Vínculo TBCA pendente",text_color=tema.LARANJA)
             return
         try:
             gadb.inicializar(self.db)
@@ -496,6 +563,90 @@ class AlmoxUI:
         self.tbca_id_item = None
         self.tbca_vinculo_definido = True
         self._atualizar_rotulo_tbca()
+        self._carregar_itens()
+
+    def _atualizar_rotulo_embalagem(self):
+        if not hasattr(self,"lbl_rotulo"):
+            return
+        composicao=adb.obter_composicao_embalagem(self.db,self.item_atual) if self.item_atual else None
+        if composicao:
+            self.lbl_rotulo.configure(
+                text=f"Rótulo cadastrado · porção {composicao['porcao_qtd']:g} {composicao['porcao_un']}",
+                text_color=tema.AZUL)
+        else:
+            self.lbl_rotulo.configure(text="Sem tabela nutricional própria",text_color=CINZA)
+
+    def _editar_composicao_embalagem(self):
+        if not self.item_atual:
+            messagebox.showinfo("Tabela nutricional","Salve e selecione o item antes de cadastrar a tabela da embalagem.",parent=self.app)
+            return
+        atual=adb.obter_composicao_embalagem(self.db,self.item_atual) or {}
+        janela=ctk.CTkToplevel(self.app)
+        janela.title("Tabela nutricional da embalagem")
+        janela.geometry("640x650")
+        janela.minsize(560,560)
+        janela.transient(self.app);janela.grab_set()
+        ctk.CTkLabel(janela,text="Composição nutricional declarada na embalagem",
+                     font=ctk.CTkFont(size=18,weight="bold"),text_color=VERDE).pack(anchor="w",padx=16,pady=(14,3))
+        ctk.CTkLabel(janela,text="Digite os valores exatamente como aparecem no rótulo, por porção. Não converta para 100 g ou 100 mL.",
+                     text_color=CINZA,wraplength=590,justify="left").pack(anchor="w",padx=16,pady=(0,10))
+        corpo=ctk.CTkScrollableFrame(janela,fg_color=tema.FUNDO)
+        corpo.pack(fill="both",expand=True,padx=14,pady=4)
+        campos={}
+        def entrada(rotulo,chave,valor="",linha=0,coluna=0):
+            ctk.CTkLabel(corpo,text=rotulo).grid(row=linha,column=coluna*2,sticky="w",padx=7,pady=6)
+            campo=ctk.CTkEntry(corpo,width=115,placeholder_text="—")
+            campo.grid(row=linha,column=coluna*2+1,sticky="ew",padx=7,pady=6)
+            if valor is not None and valor!="":campo.insert(0,str(valor))
+            campos[chave]=campo
+        ctk.CTkLabel(corpo,text="Marca / fabricante").grid(row=0,column=0,sticky="w",padx=7,pady=6)
+        marca=ctk.CTkEntry(corpo,width=220,placeholder_text="Opcional")
+        marca.grid(row=0,column=1,columnspan=3,sticky="ew",padx=7,pady=6)
+        marca.insert(0,str(atual.get("marca") or ""))
+        ctk.CTkLabel(corpo,text="Fonte").grid(row=1,column=0,sticky="w",padx=7,pady=6)
+        fonte=ctk.CTkEntry(corpo,width=220)
+        fonte.grid(row=1,column=1,columnspan=3,sticky="ew",padx=7,pady=6)
+        fonte.insert(0,str(atual.get("fonte") or "Rótulo da embalagem"))
+        ctk.CTkLabel(corpo,text="Porção de referência").grid(row=2,column=0,sticky="w",padx=7,pady=6)
+        porcao=ctk.CTkEntry(corpo,width=110,placeholder_text="Ex.: 30")
+        porcao.grid(row=2,column=1,sticky="ew",padx=7,pady=6)
+        porcao.insert(0,str(atual.get("porcao_qtd") or ""))
+        unidade=ctk.CTkComboBox(corpo,values=["g","ml"],width=90)
+        unidade.grid(row=2,column=2,columnspan=2,sticky="w",padx=7,pady=6)
+        unidade.set(atual.get("porcao_un") or "g")
+        nutrientes_rotulo=[
+            ("Energia (kcal)","kcal"),("Carboidratos (g)","carboidrato"),
+            ("Proteínas (g)","proteina"),("Gorduras totais (g)","lipidio"),
+            ("Gorduras saturadas (g)","saturados"),("Gorduras trans (g)","trans"),
+            ("Fibras alimentares (g)","fibra"),("Sódio (mg)","sodio"),
+        ]
+        for indice,(titulo,chave) in enumerate(nutrientes_rotulo):
+            valor=atual.get(chave)
+            entrada(titulo,chave,valor,3+indice//2,indice%2)
+        for coluna in range(4):corpo.grid_columnconfigure(coluna,weight=1)
+        def salvar_rotulo():
+            try:
+                nutrientes={chave:campo.get().strip() or None for chave,campo in campos.items()}
+                adb.salvar_composicao_embalagem(
+                    self.db,self.item_atual,porcao.get(),unidade.get(),nutrientes,
+                    marca=marca.get(),fonte=fonte.get())
+                self._atualizar_rotulo_embalagem()
+                self._atualizar_rotulo_tbca()
+                self._carregar_itens()
+                janela.destroy()
+                messagebox.showinfo("Tabela nutricional","Dados do rótulo salvos. A ficha técnica poderá utilizar essa composição quando não houver vínculo TBCA.",parent=self.app)
+            except Exception as exc:
+                messagebox.showwarning("Tabela nutricional",str(exc),parent=janela)
+        def remover_rotulo():
+            if adb.remover_composicao_embalagem(self.db,self.item_atual):
+                self._atualizar_rotulo_embalagem();self._atualizar_rotulo_tbca();self._carregar_itens()
+            janela.destroy()
+        rodape=ctk.CTkFrame(janela,fg_color="transparent")
+        rodape.pack(fill="x",padx=14,pady=12)
+        ctk.CTkButton(rodape,text="Remover tabela",command=remover_rotulo,
+                      fg_color=tema.ERRO_HOVER,hover_color=tema.ERRO).pack(side="left")
+        ctk.CTkButton(rodape,text="Salvar tabela",command=salvar_rotulo).pack(side="right",padx=4)
+        ctk.CTkButton(rodape,text="Cancelar",command=janela.destroy,fg_color=CINZA).pack(side="right",padx=4)
 
     def _selecionar_tbca_item(self):
         try:
@@ -574,8 +725,8 @@ class AlmoxUI:
 
     def _salvar_item(self):
         try:
-            d={"id_item":self.item_atual,"nome":self.e_nome.get(),"unidade":self.e_un.get(),"categoria":self.cb_cat.get(),"valor_unitario":self.e_preco.get(),"estoque_minimo":self.e_min.get(),"embalagem_qtd":self.e_emb_qtd.get(),"embalagem_un":self.cb_emb_un.get(),"observacao":self.e_obs.get(),"validade":self.e_validade.get(),"tbca_id":self.tbca_id_item,"tbca_vinculo_definido":self.tbca_vinculo_definido}
-            adb.salvar_item(self.db,d);self._carregar_itens();self._atualizar_combos();messagebox.showinfo("Almoxarifado","Item salvo. Para refletir o vínculo TBCA na Gestão Alimentar e no mobile, use 'Sincronizar catálogo mobile'.")
+            d={"id_item":self.item_atual,"nome":self.e_nome.get(),"unidade":self.e_un.get(),"categoria":self.cb_cat.get(),"tipo_item":"preparacao_pronta" if self.cb_tipo_item.get().startswith("Preparação") else "insumo","valor_unitario":self.e_preco.get(),"estoque_minimo":self.e_min.get(),"embalagem_qtd":self.e_emb_qtd.get(),"embalagem_un":self.cb_emb_un.get(),"observacao":self.e_obs.get(),"validade":self.e_validade.get(),"tbca_id":self.tbca_id_item,"tbca_vinculo_definido":self.tbca_vinculo_definido}
+            self.item_atual=adb.salvar_item(self.db,d);self._carregar_itens();self._atualizar_combos();self._atualizar_rotulo_embalagem();messagebox.showinfo("Almoxarifado","Item salvo. Para refletir o vínculo TBCA na Gestão Alimentar e no mobile, use 'Sincronizar catálogo mobile'.")
         except Exception as e:messagebox.showwarning("Item",str(e))
     def _sincronizar_catalogo_mobile(self):
         try:
