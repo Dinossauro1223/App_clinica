@@ -4,7 +4,8 @@ import calendar
 from datetime import date, timedelta
 import customtkinter as ctk
 from tkinter import ttk, messagebox, filedialog
-import almox_db as adb\nimport almox_export as aexp
+import almox_db as adb
+import almox_export as aexp
 import almox_reposicao as arep
 import tema
 import integracao_mobile as im

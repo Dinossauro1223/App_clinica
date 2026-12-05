@@ -12,6 +12,7 @@ import almox_db as adb
 
 def _pdf_text(value):
     texto = str(value if value not in (None, "") else "—")
+    texto = texto.replace("—", "-").replace("–", "-").replace("•", "-")
     return unicodedata.normalize("NFKD", texto).encode("latin-1", "ignore").decode("latin-1")
 
 
@@ -163,7 +164,7 @@ def _dia_coluna(pdf, x, dia, movimentos, mes_label, ano, mes, indice_inicio=0):
     y += 18
     limite = 282
     indice = indice_inicio
-    while indice < len(movimentos) and y + 8 <= limite:
+    while indice < len(movimentos) and y + 18 <= limite:
         mov = movimentos[indice]
         pdf.set_draw_color(225, 225, 225)
         pdf.line(x, y + 1, x + largura, y + 1)
@@ -175,14 +176,15 @@ def _dia_coluna(pdf, x, dia, movimentos, mes_label, ano, mes, indice_inicio=0):
         _texto(pdf, x + 59, y + 5, f"{_numero(mov.get('quantidade'))} {mov.get('unidade') or ''}", 5)
         ref = adb.REFEICOES_LABEL.get(mov.get("refeicao"), "—")
         _texto(pdf, x + 72, y + 5, ref[:12], 4.5)
-        _texto(pdf, x + 14, y + 9, f"Responsável: {mov.get('usuario') or 'Não informado'}", 4.5)
+        _texto(pdf, x + 14, y + 9, f"Tipo: {mov.get('motivo') or 'saída'} | Custo: {_dinheiro(mov.get('valor_total'))}", 4.2)
+        _texto(pdf, x + 14, y + 13, f"Responsável: {mov.get('usuario') or 'Não informado'}", 4.2)
         observacao = mov.get("observacao") or ""
         if observacao:
             obs = str(observacao).replace("\n", " ")
-            _texto(pdf, x + 14, y + 13, f"Obs.: {obs[:45]}", 4)
+            _texto(pdf, x + 14, y + 17, f"Obs.: {obs[:42]}", 3.8)
             y += 4
         indice += 1
-        y += 9
+        y += 13
     return indice
 
 
