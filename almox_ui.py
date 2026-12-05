@@ -38,7 +38,7 @@ class AlmoxUI:
         ctk.CTkLabel(area,text="Controle de estoque, preços, gastos realizados e programação por refeição.",text_color=CINZA).pack(anchor="w",padx=22,pady=(0,8))
         nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=4)
         self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=8)
-        for p in ("Resumo e custos","Itens","TBCA","Reposição","Movimentações","Programação"):
+        for p in ("Resumo e custos","Itens","TBCA","Movimentações","Reposição","Programação"):
             ctk.CTkButton(nav,text=p,width=150,command=lambda x=p:self.ir(x),fg_color=VERDE if p==self.pagina else tema.SUAVE).pack(side="left",padx=3)
         self.ir(self.pagina)
     def ir(self,p):
