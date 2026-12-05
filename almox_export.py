@@ -190,7 +190,7 @@ def _dia_coluna(pdf, x, dia, movimentos, mes_label, ano, mes, indice_inicio=0):
 
 
 def exportar_relatorio_retiradas_pdf(db, caminho, ano, mes, pdf_factory=None):
-    """Exporta resumo ABC, gráfico diário e fichas de retirada com pares à esquerda."""
+    """Exporta resumo ABC, gráfico diário e fichas de retirada com ímpares à esquerda."""
     ano, mes = int(ano), int(mes)
     if ano < 2000 or mes < 1 or mes > 12:
         raise ValueError("Competência inválida.")
@@ -212,16 +212,16 @@ def exportar_relatorio_retiradas_pdf(db, caminho, ano, mes, pdf_factory=None):
     por_data = defaultdict(list)
     for mov in movimentos:
         por_data[mov["data"]].append(mov)
-    # Uma folha por par de dias: todos os pares ficam à esquerda e todos os ímpares à direita.
+    # Uma folha por par de dias: todos os ímpares ficam à esquerda e todos os pares à direita.
     for par in range(2, dias + 1, 2):
         impar = par - 1
         indices = {par: 0, impar: 0}
         while True:
             pdf.add_page()
             _cabecalho(pdf, "CONFERÊNCIA DIÁRIA DAS RETIRADAS", mes_label,
-                       "Coluna esquerda: dias pares | coluna direita: dias ímpares")
+                       "Coluna esquerda: dias ímpares | coluna direita: dias pares")
             restantes = {}
-            for dia, x in ((par, 12), (impar, 107)):
+            for dia, x in ((impar, 12), (par, 107)):
                 linhas = por_data.get(date(ano, mes, dia).isoformat(), [])
                 if not linhas:
                     _texto(pdf, x, 45, f"DIA {dia:02d} — SEM RETIRADAS", 9, True)
@@ -232,7 +232,7 @@ def exportar_relatorio_retiradas_pdf(db, caminho, ano, mes, pdf_factory=None):
             if restantes[par] >= len(por_data.get(date(ano, mes, par).isoformat(), [])) and restantes[impar] >= len(por_data.get(date(ano, mes, impar).isoformat(), [])):
                 break
             indices = restantes
-    # O último dia ímpar do mês (quando há 31 dias) ocupa somente a coluna direita.
+    # O último dia ímpar do mês (quando há 31 dias) ocupa somente a coluna esquerda.
     if dias % 2:
         dia = dias
         linhas = por_data.get(date(ano, mes, dia).isoformat(), [])
@@ -240,11 +240,11 @@ def exportar_relatorio_retiradas_pdf(db, caminho, ano, mes, pdf_factory=None):
         while True:
             pdf.add_page()
             _cabecalho(pdf, "CONFERÊNCIA DIÁRIA DAS RETIRADAS", mes_label,
-                       "Coluna direita: dias ímpares")
+                       "Coluna esquerda: dia ímpar")
             if not linhas:
-                _texto(pdf, 107, 45, f"DIA {dia:02d} — SEM RETIRADAS", 9, True)
+                _texto(pdf, 12, 45, f"DIA {dia:02d} — SEM RETIRADAS", 9, True)
                 break
-            indice = _dia_coluna(pdf, 107, dia, linhas, mes_label, ano, mes, indice)
+            indice = _dia_coluna(pdf, 12, dia, linhas, mes_label, ano, mes, indice)
             if indice >= len(linhas):
                 break
     pdf.output(caminho)

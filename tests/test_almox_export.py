@@ -50,7 +50,7 @@ class TestRelatorioRetiradas(unittest.TestCase):
         self.assertEqual(len(retiradas), 2)
         self.assertEqual({x["usuario"] for x in retiradas}, {"Equipe B", "Equipe C"})
 
-    def test_pdf_tem_resumo_grafico_abc_e_colunas_pares_impares(self):
+    def test_pdf_tem_resumo_grafico_abc_e_colunas_impares_esquerda_pares_direita(self):
         arroz = self.item("Arroz", "5,00")
         db.registrar_movimento(self.path, "2026-12-02", arroz, "entrada", 20, "5,00")
         db.registrar_movimento(self.path, "2026-12-02", arroz, "consumo", 2, refeicao="almoco", usuario="Equipe Par")
@@ -67,6 +67,8 @@ class TestRelatorioRetiradas(unittest.TestCase):
                          "CLASSIFICACAO ABC POR CUSTO", "DIA 02 - PAR", "DIA 01 - IMPAR",
                          "DIA 03 - IMPAR", "Equipe Par", "Equipe Impar"):
             self.assertTrue(any(esperado in t for t in textos), esperado)
+        posicoes = {texto: x for x, y, _, texto in pdf.textos if texto.startswith("DIA 02 - PAR") or texto.startswith("DIA 03 - IMPAR")}
+        self.assertLess(posicoes["DIA 03 - IMPAR"], posicoes["DIA 02 - PAR"])
         self.assertGreater(os.path.getsize(destino), 500)
 
 
