@@ -177,11 +177,11 @@ class GestaoAlimentarUI:
                                   segmented_button_unselected_color=tema.SUAVE,
                                   segmented_button_unselected_hover_color=tema.SUAVE)
         self.tabs.pack(fill="both", expand=True, padx=14, pady=(2, 12))
+        self.tab_almox = self.tabs.add("Almoxarifado")
+        self.tab_tbca = self.tabs.add("Base TBCA")
         self.tab_fichas = self.tabs.add("Fichas técnicas")
         self.tab_cardapios = self.tabs.add("Cardápios")
         self.tab_programacao = self.tabs.add("Programação")
-        self.tab_almox = self.tabs.add("Almoxarifado")
-        self.tab_tbca = self.tabs.add("Base TBCA")
         self.tab_consumo = self.tabs.add("Consumo observado")
         self.tab_refeicoes = self.tabs.add("Refeições servidas")
         self._montar_tab_fichas()
@@ -413,7 +413,7 @@ class GestaoAlimentarUI:
                             unidade_base = ("g" if unidade_original in {"g","kg","mg"} else
                                             "ml" if unidade_original in {"ml","l"} else "un")
                             chave_produto = linha.get("id_produto_mobile")
-                            chave = ("produto", int(chave_produto)) if chave_produto is not None else (
+                            chave = ("produto", int(chave_produto), unidade_base) if chave_produto is not None else (
                                 "sem-vinculo", str(linha.get("nome") or "").casefold(), unidade_base)
                             qtd = float(linha.get("qtd_bruta_base") or 0) * escala
                             custo = linha.get("custo_total")
