@@ -81,8 +81,8 @@ class PainelConsultaEstruturada(ctk.CTkFrame):
             ).pack(anchor="w", padx=7, pady=(2, 7))
         self.tabs = ctk.CTkTabview(
             self, fg_color=tema.FUNDO,
-            segmented_button_selected_color=tema.VERDE,
-            segmented_button_selected_hover_color=tema.VERDE_HOVER,
+            segmented_button_selected_color=tema.VERDE_CLARO,
+            segmented_button_selected_hover_color=tema.SELECAO_HOVER,
             segmented_button_unselected_color=tema.BORDA,
             segmented_button_unselected_hover_color=tema.VERDE_CLARO,
             text_color=tema.TEXTO, corner_radius=12
