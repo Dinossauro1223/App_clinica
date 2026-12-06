@@ -46,11 +46,11 @@ class BarraLateral(ctk.CTkFrame):
         self.btn_toggle = ctk.CTkButton(
             topo, text="☰", width=40, height=38, corner_radius=10,
             fg_color="transparent", hover_color=tema.VERDE_HOVER,
-            text_color=tema.BRANCO, font=tema.fonte(18, "bold"), command=self.alternar
+            text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(18, "bold"), command=self.alternar
         )
         self.btn_toggle.pack(side="left", padx=9, pady=8)
         self.lbl_titulo = ctk.CTkLabel(
-            topo, text="", font=tema.fonte(16, "bold"), text_color=tema.BRANCO
+            topo, text="", font=tema.fonte(16, "bold"), text_color=tema.TEXTO_INVERTIDO
         )
         self.lbl_titulo.pack(side="left", padx=4)
 
@@ -68,7 +68,7 @@ class BarraLateral(ctk.CTkFrame):
             self.btn_referencias = ctk.CTkButton(
                 self.rodape_linha, text="📚 Referências", width=112, anchor="center", height=32,
                 corner_radius=7, fg_color="transparent", hover_color=tema.VERDE_HOVER,
-                text_color=tema.BRANCO, font=tema.fonte(10, "bold"), corner_radius=9,
+                text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(10, "bold"), corner_radius=9,
                 command=self.referencias_comando,
             )
             self.btn_referencias.pack(side="right", padx=(2, 4))
@@ -114,7 +114,7 @@ class BarraLateral(ctk.CTkFrame):
         botao = ctk.CTkButton(
             linha, text=icone, anchor="center", height=38, corner_radius=9,
             fg_color="transparent", hover_color=tema.VERDE_HOVER,
-            text_color=tema.BRANCO, font=tema.fonte(16),
+            text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(16),
             command=lambda: (self.marcar(texto), comando())
         )
         botao.pack(side="left", fill="x", expand=True)
@@ -139,7 +139,7 @@ class BarraLateral(ctk.CTkFrame):
                 text=f"  {icone}    {texto}" if aberta else icone,
                 anchor="w" if aberta else "center",
                 fg_color=tema.VERDE_HOVER if selecionado else "transparent",
-                text_color=tema.BRANCO if selecionado else tema.BRANCO,
+                text_color=tema.TEXTO_INVERTIDO if selecionado else tema.BRANCO,
                 font=tema.fonte(13 if aberta else 17, "bold" if selecionado else "normal")
             )
         for lbl, nome in self.titulos:
@@ -210,7 +210,7 @@ class BarraLateral(ctk.CTkFrame):
             marca.configure(fg_color=tema.LARANJA if ativo else "transparent")
             botao.configure(
                 fg_color=tema.VERDE_HOVER if ativo else "transparent",
-                text_color=tema.BRANCO
+                text_color=tema.TEXTO_INVERTIDO
             )
 
 
