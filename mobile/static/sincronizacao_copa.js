@@ -149,14 +149,17 @@
               if(primeira.base&&Object.keys(primeira.base).length)base=Object.values(primeira.base);
               else semComparacao=true;
             }
-            if(!base&&!pendentes.length)base=[];
+            // Primeiro acesso ao aparelho: sem cópia local não há alteração anterior
+            // a receber. Inicializa somente a referência ausente, sem substituir dados.
+            if(!local&&!pendentes.length){
+              const gravouBase=NLOffline.set('GET:'+url,JSON.stringify(body));
+              if(gravouBase)return null;
+              semComparacao=true;
+            }
             if(semComparacao){
               return {id:setor.id,nome:setor.nome,url,remoto:body,mudancas:[],bloqueado:true,semComparacao:true};
             }
-            const mudancas=NLOffline.diferencasMapa(base,body.linhas||[],true);
-            if(!local&&!pendentes.length&&mudancas.length){
-              mudancas.forEach(x=>{x.tipo='novo'});
-            }
+            const mudancas=NLOffline.diferencasMapa(base||[],body.linhas||[],true);
             if(mudancas.length||pendentes.length){
               return {id:setor.id,nome:setor.nome,url,remoto:body,mudancas,bloqueado:pendentes.length>0,semComparacao:false,
                 motivo:pendentes.length?'Há alterações locais deste setor ainda não enviadas.':'',
