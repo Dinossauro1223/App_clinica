@@ -469,6 +469,10 @@ class FaixaHorizontal:
         self.ir_para(self.carrossel.depois_de_soltar(self.deslocamento, a["d0"], velocidade))
 
     def _rolar(self, ev):
+        # O balão deve desaparecer ao usar a roda, mesmo quando a faixa não
+        # tem mais gráficos para mostrar; nesse caso, a rolagem vertical da
+        # página continua livre porque _rolar_para retorna None.
+        self._esconder_dica()
         delta = getattr(ev, "delta", 0)
         if delta == 0:
             return None

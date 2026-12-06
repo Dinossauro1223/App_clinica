@@ -635,9 +635,9 @@ class AlmoxUI:
         for coluna, largura in zip(colunas, larguras):
             arvore.heading(coluna, text=coluna)
             arvore.column(coluna, width=largura, minwidth=58 if coluna == "Classe" else 85, anchor="w")
-        arvore.tag_configure("A", foreground="#1b5e20")
-        arvore.tag_configure("B", foreground="#ef6c00")
-        arvore.tag_configure("C", foreground="#546e7a")
+        arvore.tag_configure("A", foreground=tema.cor_atual(tema.VERDE_ESC))
+        arvore.tag_configure("B", foreground=tema.cor_atual(tema.LARANJA))
+        arvore.tag_configure("C", foreground=tema.cor_atual(tema.SUAVE))
         for item in resumo["curva_abc"]:
             quantidade = f"{_num(item['quantidade'])} {item['unidade']}".strip()
             arvore.insert(

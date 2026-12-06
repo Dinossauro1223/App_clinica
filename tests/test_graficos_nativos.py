@@ -160,7 +160,8 @@ class TestCena(unittest.TestCase):
         titulo_completo = "Um título muito, mas muito comprido mesmo, que não cabe em cartão estreito"
         spec = dict(SPECS["barras_v"], titulo=titulo_completo, descricao="Explicação do gráfico para orientar a leitura.")
         formas, altura = gn.construir(spec, 300, 1.0, medir)
-        titulos = [f for f in formas if f["t"] == "texto" and f["negrito"]]
+        # Os números das barras também são negritos; o título fica no cabeçalho superior.
+        titulos = [f for f in formas if f["t"] == "texto" and f["negrito"] and f["c"][1] < 100]
         self.assertEqual(" ".join(f["texto"] for f in titulos), titulo_completo)
         self.assertTrue(all(medir(f["texto"], f["tam"], True) <= 300 - 2 * gn.PAD + 1 for f in titulos))
         self.assertGreater(altura, gn.TOPO_CONTEUDO)
