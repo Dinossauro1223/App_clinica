@@ -71,9 +71,8 @@ class ConfiguracoesUI:
         dados = _ler()
         atual = dados.get("aparencia", "Light")
         escolha = next((nome for nome, modo in self.OPCOES.items() if modo == atual), "Claro")
-        seletor = ctk.CTkSegmentedButton(
+        seletor = tema.segmentado(
             card, values=list(self.OPCOES), command=self._aplicar,
-            selected_color=tema.VERDE, selected_hover_color=tema.VERDE_HOVER,
             unselected_color=tema.BRANCO, unselected_hover_color=tema.BORDA,
             text_color=tema.TEXTO, text_color_disabled=tema.SUAVE,
             corner_radius=8, border_width=1
