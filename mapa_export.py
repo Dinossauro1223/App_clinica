@@ -265,18 +265,51 @@ def _filtrar(linhas_mapa, incluir_vagos):
 
 
 
-def filtrar_para_impressao(linhas_mapa, grupo="Ambos", incluir_vagos=True):
-    """Aplica os filtros exclusivos da impressão, sem modificar a lista original.
+def filtrar_para_impressao(linhas_mapa, grupo="Ambos", incluir_vagos=True,
+                           id_setor=None, incluir_outros=False, ocupacao="Todos"):
+    """Filtra sem alterar a lista original.
 
-    grupo: "Ambos" (Internos + Externos), "Internos" ou "Externos".
-    Setores legados classificados como "Outros" não entram nos grupos solicitados.
+    grupo aceita os legados Ambos/Internos/Externos e os novos Todos/Outros/Setor atual.
+    ocupacao: Todos, Ocupados ou Vazios.
     """
-    if grupo not in ("Ambos", "Internos", "Externos"):
+    grupos_validos = ("Ambos", "Internos", "Externos", "Todos", "Outros", "Setor atual")
+    if grupo not in grupos_validos:
         raise ValueError("Grupo de impressão inválido.")
-    permitidos = {"Internos", "Externos"} if grupo == "Ambos" else {grupo}
-    return [item for item in linhas_mapa
-            if (item["leito"].get("grupo_setor") or "Outros") in permitidos
-            and (incluir_vagos or item.get("registro") is not None)]
+    if ocupacao not in ("Todos", "Ocupados", "Vazios"):
+        raise ValueError("Filtro de ocupação inválido.")
+    resultado = []
+    for item in linhas_mapa:
+        leito = item.get("leito") or {}
+        registro = item.get("registro")
+        grupo_leito = leito.get("grupo_setor") or "Outros"
+        if grupo == "Ambos":
+            permitido = grupo_leito in ("Internos", "Externos")
+        elif grupo == "Todos":
+            permitido = grupo_leito in ("Internos", "Externos") or (incluir_outros and grupo_leito == "Outros")
+        elif grupo == "Outros":
+            permitido = grupo_leito == "Outros"
+        elif grupo == "Setor atual":
+            permitido = id_setor is not None and leito.get("id_setor") == id_setor
+        else:
+            permitido = grupo_leito == grupo
+        if not permitido:
+            continue
+        if id_setor is not None and grupo != "Setor atual" and leito.get("id_setor") != id_setor:
+            continue
+        if grupo_leito == "Outros" and grupo not in ("Outros", "Setor atual") and not incluir_outros and grupo != "Todos":
+            continue
+        if grupo == "Todos" and grupo_leito == "Outros" and not incluir_outros:
+            continue
+        if grupo == "Setor atual" and id_setor is None:
+            continue
+        if not incluir_vagos and registro is None:
+            continue
+        if ocupacao == "Ocupados" and registro is None:
+            continue
+        if ocupacao == "Vazios" and registro is not None:
+            continue
+        resultado.append(item)
+    return resultado
 
 
 def _titulo_mapa(setor_nome):
@@ -319,7 +352,7 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[2].height = 22
     ws.merge_cells(f"A3:{ultima}3")
-    ws["A3"] = "DATA DO MAPA: " + _fmt_data(data_iso) + " · GERADO EM " + datetime.now().strftime("%d/%m/%Y %H:%M")
+    ws["A3"] = "DATA DO MAPA: " + _fmt_data(data_iso) + " · IMPRESSO EM " + datetime.now().strftime("%d/%m/%Y %H:%M")
     ws["A3"].font = Font(name="Arial", size=8, italic=True)
     ws["A3"].alignment = Alignment(horizontal="right", vertical="center")
     ws.row_dimensions[3].height = 18
@@ -439,16 +472,20 @@ _CAP_LINHAS = 9
 
 
 def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
-                  pdf_factory=None, db_path=None):
-    """Gera o mapa institucional em PDF A4 paisagem, com paginação orientada pelo conteúdo."""
+                  pdf_factory=None, db_path=None, formato_papel="A4"):
+    """Gera o mapa em PDF paisagem A4/A3, dimensionando as linhas pelo conteúdo."""
+    formato_papel = str(formato_papel or "A4").upper()
+    if formato_papel not in ("A4", "A3"):
+        raise ValueError("Formato de papel inválido. Use A4 ou A3.")
     if pdf_factory is None:
         from fpdf import FPDF as pdf_factory
-    pdf = pdf_factory(orientation="L", unit="mm", format="A4")
+    pdf = pdf_factory(orientation="L", unit="mm", format=formato_papel)
     pdf.set_auto_page_break(False)
     pdf.set_margins(5, 5, 5)
     colunas = _colunas(setor_nome)
     total = sum(c[2] for c in colunas)
-    escala = min(1.0, 287.0 / total)
+    largura_pagina = 297.0 if formato_papel == "A4" else 420.0
+    escala = min(1.0, (largura_pagina - 10.0) / total)
     larguras = [c[2] * escala for c in colunas]
     xs = [5.0]
     for largura in larguras[:-1]:

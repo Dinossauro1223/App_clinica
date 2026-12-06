@@ -141,9 +141,9 @@ class TestExportacaoXLSX(unittest.TestCase):
                        "PREFERÊNCIAS", "DIAGNÓSTICOS"):
             self.assertIn(titulo, cabecalhos)
         texto = " ".join(str(c.value) for row in ws.iter_rows() for c in row if c.value)
-        for trecho in ("Paciente Exemplo", "AJ (cm): 50,3", "IMC (Kg/m²): 27",
-                       "Kcal: 1.998", "Proteínas: 79,92 g", "Trophic Soya 1,5",
-                       "Mamão", "Doença renal crônica"):
+        for trecho in ("Paciente Exemplo", "AJ: 50,3 cm — Aferida", "IMC: 27 kg/m²",
+                       "Meta de energia: 1.998 kcal/dia", "Meta proteica: 79,9 g/dia",
+                       "Trophic Soya 1,5", "Mamão", "Doença renal crônica"):
             self.assertIn(trecho, texto)
         self.assertTrue(ws.sheet_properties.pageSetUpPr.fitToPage)
         self.assertEqual(ws.page_setup.orientation, "landscape")
