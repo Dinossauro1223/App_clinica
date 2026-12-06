@@ -74,7 +74,7 @@ class TestMapaFormularioCompleto(unittest.TestCase):
         antropometria = codigo.split('q = self._secao("Antropometria")', 1)[1].split('q = self._secao("Dieta")', 1)[0]
         self.assertIn('text="Edema:"', antropometria)
         self.assertIn('text="Ascite:"', antropometria)
-        self.assertIn('text="Membros amputados:"', antropometria)
+        self.assertIn('text="Amputação de membros:"', antropometria)
         self.assertIn("self._canvas_form.bbox(self._janela_corpo_form)", codigo)
         self.assertIn('rolar_canvas_em_pixels(self._canvas_form, pixels, eixo="y")', codigo)
         self.assertIn("pixels_rolagem_mouse(", codigo)

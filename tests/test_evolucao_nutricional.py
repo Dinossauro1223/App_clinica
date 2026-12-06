@@ -253,8 +253,8 @@ class TestEvolucaoNutricional(unittest.TestCase):
         texto = ev.formatar_antropometria({
             "data": "25/11/2026", "idade_anos": 72, "altura_m": 1.65, "altura_origem": "R",
             "peso_kg": 62, "peso_origem": "R", "peso_corrigido": True, "imc_class": "Eutrofia"})
-        self.assertIn("ALT: 1,65 m (A)", texto)
-        self.assertIn("PESO: 62 kg (A; corrigido)", texto)
+        self.assertIn("ALT: 1,65 m (Aferida)", texto)
+        self.assertIn("PESO: 62 kg (Aferido; corrigido)", texto)
         self.assertIn("IMC: 22,8 kg/m²", texto)
         self.assertNotIn("AJ:", texto)
 
@@ -355,7 +355,7 @@ class TestEvolucaoNutricional(unittest.TestCase):
             "imc_class": "Eutrofia",
         })
         self.assertIn("ALT: 1,65 m (Referida)", texto)
-        self.assertIn("PESO: 62,0 kg (Referido)", texto)
+        self.assertIn("PESO: 62 kg (Referido)", texto)
 
 if __name__ == "__main__":
     unittest.main()
