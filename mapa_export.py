@@ -90,8 +90,8 @@ def linhas_paciente(reg, abreviar=True):
         cor_t = {"B": "B", "N": "N"}.get(cor, "-")
         l2 = f"Sx: {sx_t}  Cor: {cor_t}  AJ: {_n(reg.get('aj_cm'))}  PP: {_n(reg.get('pp_cm'))}  PB: {_n(reg.get('pb_cm'))}"
         l3 = "Alt (cm): {}{}   Peso (kg): {}{}"
-        ori_a = {"E": " (E)", "R": " (R)"}
-        ori_p = ori_a
+        ori_a = {"E": " (E)", "R": " (A)", "F": " (Ref.)"}
+        ori_p = {"E": " (E)", "R": " (A)", "F": " (Ref.)"}
     else:
         sx_t = {"H": "Homem", "M": "Mulher"}.get(sx, "-")
         cor_t = {"B": "Branco", "N": "Negro"}.get(cor, "-")
