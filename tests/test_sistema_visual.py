@@ -6,7 +6,7 @@ import tema
 
 class TestSistemaVisual(unittest.TestCase):
     def test_tokens_visuais_sao_compartilhados(self):
-        self.assertEqual(tema.TEXTO_INVERTIDO, ("#FFFFFF", "#FFFFFF"))
+        self.assertEqual(tema.TEXTO_INVERTIDO, ("#FFFFFF", "#10251A"))
         self.assertGreaterEqual(tema.RAIO_CARTAO, 12)
         self.assertGreaterEqual(tema.RAIO_CONTROLE, 8)
         self.assertGreaterEqual(tema.ALTURA_CONTROLE, 38)
