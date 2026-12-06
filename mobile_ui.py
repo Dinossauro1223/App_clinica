@@ -127,6 +127,7 @@ class MobileUI:
         _btn(acoes, "Verificar o que chegou do mobile", self._verificar, 250).pack(side="left")
         _btn(acoes, "Comparar PC × Mobile", self._comparar, 190, CINZA, CINZA_HOVER).pack(side="left", padx=8)
         _btn(acoes, "Enviar mapa completo", self._enviar, 190, AZUL, AZUL_HOVER).pack(side="left", padx=8)
+        _btn(acoes, "Saldos por estoque", self._ver_estoques_mobile, 170, CINZA, CINZA_HOVER).pack(side="left", padx=8)
         self.lbl_status = ctk.CTkLabel(area, text='Use "Verificar" para ver o que a copa registrou no celular.', anchor="w",
                                        font=ctk.CTkFont(size=13), text_color=VERDE_ESC)
         self.lbl_status.pack(fill="x", padx=22, pady=(4, 2))
@@ -267,6 +268,53 @@ class MobileUI:
         _tornar = getattr(janela,"lift",None)
         if _tornar: janela.lift()
 
+    def _ver_estoques_mobile(self):
+        """Exibe os saldos por item sem misturar os três estoques operacionais."""
+        try:
+            with mdb.conectar(self.db) as banco:
+                linhas = [dict(r) for r in banco.execute(
+                    """SELECT m.estoque,m.item,m.unidade,m.qtd,m.atualizado_em,m.data
+                       FROM Mobile_Estoque_Dia m
+                       WHERE m.data=(SELECT MAX(x.data) FROM Mobile_Estoque_Dia x
+                                     WHERE x.estoque=m.estoque AND x.item=m.item AND x.data<=?)
+                       ORDER BY CASE m.estoque WHEN 'almox' THEN 1 WHEN 'cozinha' THEN 2 WHEN 'copa' THEN 3 ELSE 4 END,
+                                m.item COLLATE NOCASE""", (self.data.isoformat(),))]
+        except Exception as exc:
+            messagebox.showwarning("Estoques mobile", "Não foi possível ler os saldos importados:\\n%s" % exc,
+                                   parent=self.app)
+            return
+        janela = ctk.CTkToplevel(self.app)
+        janela.title("Estoques independentes — Mobile")
+        janela.geometry("920x600")
+        janela.transient(self.app)
+        ctk.CTkLabel(janela, text="Saldos por estoque", font=ctk.CTkFont(size=20, weight="bold"),
+                     text_color=VERDE_ESC).pack(anchor="w", padx=18, pady=(14, 2))
+        ctk.CTkLabel(janela, text="Cada saldo pertence a um único estoque. Transferências aparecem separadas por origem e destino; o catálogo de itens é compartilhado.",
+                     text_color=tema.SUAVE, wraplength=850, justify="left").pack(anchor="w", padx=18, pady=(0, 8))
+        quadro = ctk.CTkFrame(janela)
+        quadro.pack(fill="both", expand=True, padx=16, pady=6)
+        cols = ("estoque", "item", "unidade", "qtd", "data", "atualizado")
+        arvore = ttk.Treeview(quadro, columns=cols, show="headings")
+        for key, titulo, largura in (("estoque", "Estoque de destino", 160), ("item", "Item", 330),
+                                     ("unidade", "Unidade", 90), ("qtd", "Saldo", 100),
+                                     ("data", "Data do saldo", 110), ("atualizado", "Atualizado em", 120)):
+            arvore.heading(key, text=titulo)
+            arvore.column(key, width=largura, anchor="w")
+        arvore.tag_configure("almox", foreground=tema.cor_atual(tema.VERDE_ESC))
+        arvore.tag_configure("cozinha", foreground=tema.cor_atual(tema.LARANJA_TEXTO))
+        arvore.tag_configure("copa", foreground=tema.cor_atual(tema.AZUL))
+        nomes = {"almox": "Almoxarifado", "cozinha": "Cozinha", "copa": "Copa"}
+        for item in linhas:
+            estoque = item["estoque"]
+            arvore.insert("", "end", values=(nomes.get(estoque, estoque), item["item"], item["unidade"],
+                                               item["qtd"], item["data"],
+                                               (item["atualizado_em"] or "")[11:16]), tags=(estoque,))
+        sb = ttk.Scrollbar(quadro, orient="vertical", command=arvore.yview)
+        arvore.configure(yscrollcommand=sb.set)
+        arvore.pack(side="left", fill="both", expand=True, padx=5, pady=5)
+        sb.pack(side="right", fill="y", pady=5)
+        _btn(janela, "Fechar", janela.destroy, 110, CINZA, CINZA_HOVER).pack(anchor="e", padx=18, pady=(4, 14))
+
     def _verificar(self):
         """Lê o Mobile e concilia os dados em segundo plano; widgets só mudam no thread do Tk."""
         if self._verificando:
@@ -319,9 +367,11 @@ class MobileUI:
         r = im.resumo(self.db, iso)
         linhas = ["Refeições contadas em %s:" % mdb.iso_para_br(iso)]
         linhas += ["  %s: %s %g" % (x["setor"], x["refeicao"], x["qtd"]) for x in r["refeicoes"]] or ["  (nenhuma)"]
-        linhas.append("Estoques:")
-        linhas += ["  %s: %d item(ns) contados, última atualização %s" % (x["estoque"], x["itens"], (x["ultima"] or "")[11:16])
-                   for x in r["estoques"]] or ["  (nenhum)"]
+        linhas.append("Estoques independentes por setor:")
+        nomes_estoque = {"almox": "Almoxarifado", "cozinha": "Cozinha", "copa": "Copa"}
+        linhas += ["  %s: %d item(ns) com saldo registrado, última atualização %s" %
+                   (nomes_estoque.get(x["estoque"], x["estoque"]), x["itens"], (x["ultima"] or "")[11:16])
+                   for x in r["estoques"]] or ["  Nenhuma contagem de estoque recebida nesta data."]
         linhas.append("Reposições do dia: %d (%d com saldo insuficiente na origem)" % (r["movimentos"], r["divergentes"]))
         if outras_correcoes:
             linhas.append("Correções de refeição/estoque aguardando no painel web do mobile: %d" % outras_correcoes)
@@ -523,7 +573,6 @@ class MobileUI:
             "admin": "Administrador",
             "nutricionista": "Nutrição",
             "copa": "Copa",
-            "estoque_cozinha": "Cozinha",
             "estoque_almox": "Almoxarifado",
             "estoque_cozinha": "Cozinha",
         }

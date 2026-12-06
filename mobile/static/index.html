@@ -84,7 +84,6 @@ body.zoom-texto{zoom:1}
 #entrada h1{font-size:2rem;margin:0 0 4px}
 .creditos{text-align:center;color:var(--suave);font-size:.78rem;padding:10px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--linha);margin-top:12px}.creditos-acoes{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}.refs-caixa{max-width:680px;max-height:88vh}.refs-topo{display:flex;align-items:center;justify-content:space-between;gap:10px}.refs-topo h2{margin:4px 0 8px}.refs-lista{display:grid;gap:10px}.refs-item{padding:10px 0;border-bottom:1px solid var(--linha);font-size:.88rem;line-height:1.5}.refs-item b{display:block;margin-bottom:3px}.refs-item a{display:inline-block;margin-top:4px;color:var(--sec-texto);font-weight:700;overflow-wrap:anywhere}.refs-nota{padding:10px;border-radius:8px;background:var(--linha);font-size:.82rem;line-height:1.5;margin:10px 0}
 .orientacao-texto{white-space:normal;line-height:1.55}
-.editor-orientacao-caixa{max-width:820px;max-height:92vh}.orientacao-cabecalho{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.orientacao-cabecalho h2{margin:4px 0 8px}.orientacao-imagem{margin:10px 0;text-align:center}.orientacao-imagem img{max-height:420px}.orientacao-imagem figcaption{font-size:.82rem;color:var(--suave);margin-top:4px}
 .orientacao-texto br{display:block;margin-bottom:5px;content:""}
 .orientacao-nota{background:#edf3ef;border-left:4px solid var(--cor);border-radius:6px;padding:10px 12px;margin:8px 0}
 .img-diluicao{display:block;width:100%;max-height:230px;object-fit:contain;margin:4px auto 10px}
@@ -1512,15 +1511,15 @@ async function vEstoque(){
   if(!j.linhas.length){$('#vista').innerHTML=filtros('estoque')+'<div class=cartao>Nenhum item cadastrado. Peça ao administrador.</div>';return}
   const dia=!ehStaff()||S.data===S.hoje;
   const estoqueNome=S.est==='cozinha'?'Estoque da cozinha':S.est==='copa'?'Estoque da copa':'Estoque do almoxarifado';
-  const estoqueOrientacao=S.est==='cozinha'?'Confira o saldo da cozinha antes do preparo. Registre entradas recebidas do almoxarifado e salve a contagem do dia.':S.est==='copa'?'Confira o saldo da copa. Quando precisar repor, verifique primeiro a disponibilidade na cozinha.':'Confira os saldos do almoxarifado e registre recebimentos e devoluções com a origem correta.';
+  const estoqueOrientacao=S.est==='cozinha'?'Confira o saldo próprio da cozinha. Receba do almoxarifado e registre aqui a contagem e as saídas do preparo.':S.est==='copa'?'Confira o saldo próprio da copa. Receba primeiro da cozinha e registre separadamente as retiradas para distribuição.':'Confira o saldo próprio do almoxarifado. As transferências para copa e cozinha reduzem somente o saldo deste estoque.';
   const cats=[...new Set(j.linhas.map(l=>l.categoria||'Outros'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-  $('#vista').innerHTML=filtros('estoque')+`<h2>${estoqueNome}</h2><p class=mini>${esc(estoqueOrientacao)} Os produtos com validade mais próxima aparecem primeiro. Use a busca ou a categoria para localizar um item rapidamente.</p>`+
+  $('#vista').innerHTML=filtros('estoque')+`<h2>${estoqueNome}</h2><p class=mini><b>Estoque selecionado: ${esc(j.estoque)}.</b> ${esc(estoqueOrientacao)} O catálogo de produtos é compartilhado, mas o saldo, as contagens e as transferências são independentes em cada estoque. Os produtos com validade mais próxima aparecem primeiro.</p>`+
   `<h3>1. Conferir e atualizar saldo</h3><div class="cartao filtros"><label class=f>Buscar produto<input id=buscaEstoque type=search placeholder="Digite o nome do produto" oninput="filtrarEstoque()"></label><label class=f>Categoria<select id=categoriaEstoque onchange="filtrarEstoque()"><option value="">Todas as categorias</option>${cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>`+
   j.linhas.map(l=>`<div class=cartao data-i=${l.id_item} data-nome="${esc(l.nome.toLocaleLowerCase('pt-BR'))}" data-cat="${esc(l.categoria||'Outros')}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(l.nome)}</b><span class=mini>${esc(l.unidade)}</span></div><div class=mini>${esc(l.categoria||'Outros')} · Validade: ${l.validade?br(l.validade):'não informada'}</div>
    ${(S.u.perfil==='estoque_almox'||S.u.perfil==='admin')?`<details style="margin-top:6px"><summary>Editar categoria e validade</summary><label class=f>Categoria<select id="cat-${l.id_item}">${cats.map(c=>`<option value="${esc(c)}" ${c===(l.categoria||'Gêneros alimentícios')?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label class=f>Validade<input type=date id="val-${l.id_item}" value="${l.validade||''}"></label><button class="btn sec peq" onclick="salvarClassificacao(${l.id_item})">Salvar categoria/validade</button></details>`:''}
    <input type=number inputmode=decimal min=0 step=any value="${l.qtd}" style="margin:6px 0">${chips(l,j.estoque+'|'+l.id_item,j.pendentes)}</div>`).join('')+
   (dia?`<h3>2. Registrar movimentação</h3><h2>Registrar recebimento, retirada ou devolução</h2><div class=cartao><label class=f>Item<select id=ri onchange="origens()">${j.linhas.map(l=>`<option value=${l.id_item}>${esc(l.nome)} (${esc(l.unidade)})</option>`).join('')}</select></label>
-   <label class=f>Quantidade movimentada<input type=number inputmode=decimal min=0 step=any id=rq></label><label class=f>Observação (opcional)<textarea id=robs rows=2 placeholder="Ex.: devolução de 20 g não utilizados"></textarea></label><div class=seg id=ro></div>
+   <p class=mini>Destino: <b>${esc(estoqueNome)}</b>. Selecione a origem do item; o programa atualizará os dois saldos separadamente.</p><label class=f>Quantidade movimentada<input type=number inputmode=decimal min=0 step=any id=rq></label><label class=f>Observação (opcional)<textarea id=robs rows=2 placeholder="Ex.: devolução de 20 g não utilizados"></textarea></label><div class=seg id=ro></div>
    <button class="btn sec" style="width:100%;margin-top:6px" onclick="repor()">Registrar movimentação</button></div>`:'')+barra('salvaEst','Salvar contagem de '+br(j.data));
   if(dia)origens();
 }
@@ -1599,97 +1598,62 @@ const FRUTAS=[
  {id:'mamao',nome:'Mamão Papaia',potassio:124.84,tbca:'BRC0044C'}
 ];
 function frutaFig(f){ return '<span class="fruta-fig f-' + f.id + '" role=img aria-label="Ilustração de ' + esc(f.nome) + '"></span>'; }
-function frutaFig(f){ return '<span class="fruta-fig f-' + f.id + '" role=img aria-label="Ilustração de ' + esc(f.nome) + '"></span>'; }
-function renderOrientacaoBloco(b){
- if(b.tipo==='imagem'&&b.data){
-  return '<figure class=orientacao-imagem><img class=img-diluicao src="data:'+esc(b.mime||'image/jpeg')+';base64,'+b.data+'" alt="Imagem da orientação">'+(b.legenda?'<figcaption>'+esc(b.legenda)+'</figcaption>':'')+'</figure>';
- }
- return '<div class=orientacao-texto>'+esc(b.texto||'').replace(/\n/g,'<br>')+'</div>';
+function textoOrientacao(o){
+ if(!o)return '';
+ const imagem=o.imagem_data?'<img class=img-diluicao src="data:'+esc(o.imagem_tipo||'image/jpeg')+';base64,'+o.imagem_data+'" alt="Imagem da orientação: '+esc(o.titulo)+'">':'';
+ return '<div class=cartao><h2 style="margin-top:0">'+esc(o.titulo)+'</h2>'+imagem+'<div class=orientacao-texto>'+esc(o.texto).split('\\n').join('<br>')+'</div></div>';
 }
 async function vOrientacoes(){
- const j=await api('/api/orientacoes'),os=j.orientacoes||[];
- window._orientacoesCache=os;
- const admin=S.u.perfil==='admin';
- const setor=S.u.perfil==='copa'?'copa':S.u.perfil==='estoque_almox'?'almox':S.u.perfil==='estoque_cozinha'?'cozinha':'todos';
- const nomeSetor={copa:'Copa',almox:'Almoxarifado',cozinha:'Cozinha',todos:'Todos os setores'}[setor];
- const rotulos={copa:'Copa',almox:'Almoxarifado',cozinha:'Cozinha'};
- const cards=os.map(o=>{
-  const blocos=(o.blocos||[]).map(renderOrientacaoBloco).join('');
-  const setores=(o.setores||[]).map(x=>'<span class=chip>'+esc(rotulos[x]||x)+'</span>').join('');
-  const editar=admin?'<button class="btn sec peq" onclick="abrirEditorOrientacao('+o.id+')">Editar orientação</button>':'';
-  return '<article class=cartao><div class=orientacao-cabecalho><h2>'+esc(o.titulo)+'</h2>'+editar+'</div><div class=mini>'+setores+'</div>'+blocos+'</article>';
- }).join('');
- const guiaCopa=setor==='copa'?'<div class=cartao><h2 style="margin-top:0">Preparo de bebidas e suplementos</h2><p class=mini>Execute as etapas na ordem e confira a prescrição ou ficha técnica antes de iniciar.</p><div class=passos-preparo><article class=passo-preparo><img class=img-etapa-preparo src="/static/orientacoes/etapa-1-agua.png" alt="Medir o volume de água prescrito"><b>1. Meça o líquido</b>Use copo graduado e confira os mililitros.</article><article class=passo-preparo><img class=img-etapa-preparo src="/static/orientacoes/etapa-2-adicionar-suplemento.png" alt="Adicionar a quantidade prescrita de pó"><b>2. Pese e adicione</b>Confira os gramas na prescrição ou ficha técnica.</article><article class=passo-preparo><img class=img-etapa-preparo src="/static/orientacoes/etapa-3-misturar.png" alt="Misturar até dissolver"><b>3. Misture</b>O volume final aumenta após acrescentar o pó.</article></div><div class=orientacao-nota><b>Atenção:</b> ajuste o volume final somente depois de misturar, quando a prescrição solicitar volume final. Não estime a quantidade de pó.</div><h3>Reconhecimento de frutas</h3><div class=frutas-grade>'+FRUTAS.map(f=>'<article class=fruta-card><div class=fruta-topo>'+frutaFig(f)+'<b>'+esc(f.nome)+'</b></div></article>').join('')+'</div><h3>Potássio por 100 g</h3><div class=potassio-grafico>'+FRUTAS.slice().sort((a,b)=>a.potassio-b.potassio).map(f=>'<div class=potassio-linha><span>'+esc(f.nome)+'</span><div class=potassio-barra><span style="width:'+Math.max(2,(f.potassio/360)*100)+'%"></span></div><span class=potassio-valor>'+f.potassio.toFixed(1).replace('.',',')+'</span></div>').join('')+'</div><p class=potassio-legenda>O gráfico é apoio visual e não libera nem proíbe alimentos. Respeite a prescrição individual e confirme dúvidas com a Nutrição.</p></div>':'';
- $('#vista').innerHTML='<h2>Orientações — '+esc(nomeSetor)+'</h2><p class=mini>Materiais específicos do setor. Confira a versão mais recente sempre que iniciar uma atividade.</p>'+
-  (admin?'<button class=btn onclick="abrirEditorOrientacao(null)">＋ Nova orientação</button>':'')+
-  (cards||'<div class=cartao>Não há orientações cadastradas para este setor. Solicite ao administrador a criação de um material específico.</div>')+
-  guiaCopa;
+ const j=await api('/api/orientacoes'),os=j.orientacoes||[],by=Object.fromEntries(os.map(o=>[o.slug,o]));
+ const dil='<div class=cartao><h2 style="margin-top:0">Como preparar: medir, pesar e misturar</h2><p class=mini>Veja as três etapas na sequência. Os números de mL e g devem ser os da prescrição ou da ficha técnica.</p>' +
+  '<div class=passos-preparo>' +
+  '<article class=passo-preparo><img class=img-etapa-preparo src="/static/orientacoes/etapa-1-agua.png" alt="Etapa 1: medir a quantidade prescrita de água em copo dosador graduado"><b>1. Meça a água</b>Use o copo dosador e confira os mL na escala.</article>' +
+  '<article class=passo-preparo><img class=img-etapa-preparo src="/static/orientacoes/etapa-2-adicionar-suplemento.png" alt="Etapa 2: adicionar a quantidade prescrita de suplemento em pó à água"><b>2. Adicione o suplemento</b>Confira a quantidade em gramas (g) e acrescente o pó conforme a prescrição ou ficha técnica.</article>' +
+  '<article class=passo-preparo><img class=img-etapa-preparo src="/static/orientacoes/etapa-3-misturar.png" alt="Etapa 3: misturar até dissolver; o volume final aumenta após acrescentar o pó"><b>3. Misture</b>Mexa até dissolver e ficar uniforme. O volume final aumenta após a adição do pó.</article>' +
+  '</div><div class=orientacao-nota><b>Atenção:</b> se a prescrição pedir volume final, ajuste até a marca somente depois de misturar. Se indicar volume de líquido inicial, não complete por conta própria. Nunca estime a quantidade de pó.</div></div>' + textoOrientacao(by.diluicao);
+ const cards='<div class=cartao><h2 style="margin-top:0">Reconheça as frutas</h2>' +
+  '<p class=mini>As ilustrações são referências visuais. A aparência real pode variar conforme a variedade e o amadurecimento.</p>' +
+  '<div class=frutas-grade>' + FRUTAS.map(f=>'<article class=fruta-card><div class=fruta-topo>' + frutaFig(f) + '<b>' + esc(f.nome) + '</b></div></article>').join('') + '</div>' +
+  '<p class=orientacao-fonte>Composição nutricional: <a href="https://www.tbca.net.br/base-dados/" target="_blank" rel="noopener">TBCA/USP</a>. Os valores do gráfico abaixo são por 100 g da parte comestível.</p></div>' +
+  '<div class=cartao><h2 style="margin-top:0">Potássio nas frutas</h2><p class=mini>Comparação em miligramas (mg) por 100 g, alimento in natura.</p>' +
+  '<div class=potassio-grafico role=img aria-label="Gráfico de potássio por 100 gramas: maçã Fuji 74,71; melancia 83,62; mamão papaia 124,84; abacaxi 137,51; uva 160,42; laranja pera 158,12; melão 173; abacate 174,21; banana média 346 miligramas.">' +
+  FRUTAS.slice().sort((a,b)=>a.potassio-b.potassio).map(f=>'<div class=potassio-linha><span>'+esc(f.nome)+'</span><div class=potassio-barra><span style="width:'+Math.max(2,(f.potassio/360)*100)+'%"></span></div><span class=potassio-valor>'+f.potassio.toFixed(1).replace('.',',')+'</span></div>').join('') +
+  '</div><p class=potassio-legenda><b>Como ler:</b> quanto menor a barra, menor o potássio por 100 g nesta comparação. Maçã e melancia aparecem entre os menores valores; banana apresenta valor bem mais alto. Uva fica em faixa intermediária — não é “neutra” nem isenta de potássio.</p>' +
+  '<p class=potassio-legenda><b>Importante para doença renal:</b> este gráfico não libera nem proíbe alimentos. A quantidade permitida depende dos exames, da função renal, dos medicamentos, da porção e do plano individual. Confirme a escolha com a Nutrição.</p>' +
+  '<p class=orientacao-fonte>Fontes TBCA/USP: maçã Fuji (busca por componente); melancia BRC0027C; mamão Papaia BRC0044C; abacaxi BRC0002C; uva BRC0033C; laranja Pera BRC0020C; melão BRC0028C; abacate BRC0001C; banana média BRC0006C. <a href="https://www.tbca.net.br/base-dados/busca_componente.php?cmb_grupo=67&amp;cmb_tipo_alimento=65&amp;componente=mg%7CPOT%C3%81SSIO" target="_blank" rel="noopener">Consultar busca oficial de potássio na TBCA</a>.</p></div>';
+ const rotulosSetor={copa:'Copa',almox:'Almoxarifado',cozinha:'Cozinha'};
+ const camposSetores=selecionados=>'<fieldset class=editor-orientacao><legend>Publicar para</legend>'+Object.entries(rotulosSetor).map(([s,n])=>'<label class=tg><input type=checkbox class=osetor value='+s+' '+(selecionados.includes(s)?'checked':'')+'> '+n+'</label>').join(' ')+'</fieldset>';
+ const editor=S.u.perfil==='admin' ? '<div class=cartao><h2 style="margin-top:0">Gerenciar orientações</h2><p class=mini>Crie e edite materiais para os setores selecionados. Somente o administrador pode alterar textos e imagens. As atualizações são compartilhadas pelo servidor com os celulares.</p>' +
+  os.map(o=>'<div class=editor-orientacao data-oid='+o.id+'><h3>'+esc(o.titulo)+'</h3><label class=f>Título<input type=text class=otitulo maxlength=120 value="'+esc(o.titulo)+'"></label>' +
+  '<label class=f>Texto<textarea class=otexto maxlength=8000 rows=5>'+esc(o.texto)+'</textarea></label>'+camposSetores(o.setores||['copa','almox','cozinha'])+
+  (o.imagem_data?'<img class=img-diluicao src="data:'+esc(o.imagem_tipo||'image/jpeg')+';base64,'+o.imagem_data+'" alt="Imagem atual da orientação">':'')+
+  '<label class=f>Adicionar ou substituir imagem<input type=file accept="image/jpeg,image/png,image/webp" onchange="enviarImagemOrientacao('+o.id+',this)"></label>'+
+  '<button class="btn sec peq" onclick="salvaOrientacao('+o.id+',this)">Salvar orientação</button></div>').join('') +
+  '<div class=editor-orientacao><h3>Nova orientação</h3><label class=f>Título<input id=novoOtitulo type=text maxlength=120></label>' +
+  '<label class=f>Texto<textarea id=novoOtexto rows=5 maxlength=8000 placeholder="Digite a orientação adicional"></textarea></label>'+camposSetores([])+
+  '<label class=f>Imagem de apoio<input id=novoOimagem type=file accept="image/jpeg,image/png,image/webp"></label>'+
+  '<button class=btn onclick="novaOrientacao()">Criar orientação</button></div></div>' : '';
+ $('#vista').innerHTML=editor+dil+'<h2>Frutas: intestino, potássio e diabetes</h2>' + textoOrientacao(by.intestino) +
+  '<div class=orientacao-nota><b>Importante:</b> não existe uma classificação universal de frutas constipantes. A resposta depende da porção, variedade, maturação, preparo, hidratação, tolerância e condição clínica. Em dietas com restrição de fibras, potássio ou carboidratos, siga a prescrição e consulte a ficha exata do alimento na TBCA/USP; não faça substituições por iniciativa própria.</div>' +
+  cards + textoOrientacao(by.potassio) + textoOrientacao(by.diabetes) + os.filter(o=>o.slug.startsWith('extra-')).map(textoOrientacao).join('');
 }
-function abrirEditorOrientacao(id){
- const o=(window._orientacoesCache||[]).find(x=>Number(x.id)===Number(id));
- let blocos=o?(o.blocos||[]):[];
- if(!blocos.length&&o&&o.texto)blocos=[{tipo:'texto',texto:o.texto}];
- window._editorOrientacao={id:o?o.id:null,titulo:o?o.titulo:'',setores:o?(o.setores||[]):[],blocos:blocos.map(x=>({...x}))};
- if(!window._editorOrientacao.blocos.length)window._editorOrientacao.blocos.push({tipo:'texto',texto:''});
- renderEditorOrientacao();
-}
-function renderEditorOrientacao(){
- const e=window._editorOrientacao;if(!e)return;
- const setores=[['copa','Copa'],['almox','Almoxarifado'],['cozinha','Cozinha']];
- const opcoes=setores.map(x=>'<label class=tg><input type=checkbox class=editor-setor value="'+x[0]+'" '+(e.setores.includes(x[0])?'checked':'')+'> '+x[1]+'</label>').join(' ');
- const blocos=e.blocos.map((b,i)=>{
-  const conteudo=b.tipo==='texto'?'<label class=f>Texto<textarea rows=5 maxlength=8000 oninput="atualizarTextoBloco('+i+',this.value)">'+esc(b.texto||'')+'</textarea></label>':
-   '<label class=f>Imagem de apoio<input type=file accept="image/jpeg,image/png,image/webp" onchange="carregarImagemBloco('+i+',this)"></label>'+(b.data?'<img class=img-diluicao src="data:'+esc(b.mime||'image/jpeg')+';base64,'+b.data+'" alt="Prévia da imagem">'+ '<label class=f>Legenda (opcional)<input maxlength=240 value="'+esc(b.legenda||'')+'" oninput="atualizarLegendaBloco('+i+',this.value)"></label>':'<p class=mini>Selecione uma imagem JPEG, PNG ou WebP. O arquivo será otimizado para o celular.</p>');
-  return '<div class=editor-orientacao><div class=orientacao-cabecalho><b>Bloco '+(i+1)+' — '+(b.tipo==='texto'?'Texto':'Imagem')+'</b><div><button class="btn sec peq" '+(i===0?'disabled':'')+' onclick="moverBlocoOrientacao('+i+',-1)">↑</button> <button class="btn sec peq" '+(i===e.blocos.length-1?'disabled':'')+' onclick="moverBlocoOrientacao('+i+',1)">↓</button> <button class="btn no peq" onclick="removerBlocoOrientacao('+i+')">Remover</button></div></div>'+conteudo+'</div>';
- }).join('');
- const modal=document.getElementById('modalEditorOrientacao');
- const html='<section class="caixa editor-orientacao-caixa" role=dialog aria-modal=true aria-labelledby=editorOrientacaoTitulo><div class=orientacao-cabecalho><h2 id=editorOrientacaoTitulo>'+(e.id?'Editar orientação':'Nova orientação')+'</h2><button class="btn sec peq" onclick="fecharEditorOrientacao()">Fechar</button></div><label class=f>Título da orientação<input id=editorOrientacaoTituloValor maxlength=120 value="'+esc(e.titulo)+'"></label><fieldset class=editor-orientacao><legend>Disponibilizar para quais setores?</legend>'+opcoes+'</fieldset><h3>Conteúdo em sequência</h3><p class=mini>Adicione blocos de texto e imagem. Use as setas para mudar a ordem em que aparecem no celular.</p><div id=editorOrientacaoBlocos>'+blocos+'</div><div class=filtros><button class="btn sec" onclick="adicionarBlocoOrientacao(\'texto\')">＋ Adicionar texto</button><button class="btn sec" onclick="adicionarBlocoOrientacao(\'imagem\')">＋ Adicionar imagem</button></div><button class=btn style="width:100%;margin-top:10px" onclick="salvarEditorOrientacao()">Salvar orientação</button></section>';
- if(!modal){const novo=document.createElement('div');novo.id='modalEditorOrientacao';novo.className='modal';novo.innerHTML=html;document.body.appendChild(novo);}
- else modal.innerHTML=html;
-}
-function fecharEditorOrientacao(){const m=document.getElementById('modalEditorOrientacao');if(m)m.remove();window._editorOrientacao=null;}
-function atualizarTextoBloco(i,v){if(window._editorOrientacao)window._editorOrientacao.blocos[i].texto=v;}
-function atualizarLegendaBloco(i,v){if(window._editorOrientacao)window._editorOrientacao.blocos[i].legenda=v;}
-function adicionarBlocoOrientacao(tipo){if(!window._editorOrientacao)return;window._editorOrientacao.blocos.push(tipo==='imagem'?{tipo:'imagem',mime:'',data:'',legenda:''}:{tipo:'texto',texto:''});renderEditorOrientacao();}
-function moverBlocoOrientacao(i,d){const a=window._editorOrientacao?.blocos;if(!a)return;const n=i+d;if(n<0||n>=a.length)return;[a[i],a[n]]=[a[n],a[i]];renderEditorOrientacao();}
-function removerBlocoOrientacao(i){const a=window._editorOrientacao?.blocos;if(!a)return;a.splice(i,1);renderEditorOrientacao();}
-function carregarImagemBloco(i,input){
- const file=input.files&&input.files[0];if(!file)return;
- if(!['image/jpeg','image/png','image/webp'].includes(file.type)){aviso('Use uma imagem JPEG, PNG ou WebP.',1);return;}
- const reader=new FileReader();
- reader.onload=()=>{
-  const img=new Image();
-  img.onload=()=>{
-   const max=1400,escala=Math.min(1,max/Math.max(img.width,img.height));
-   const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*escala));canvas.height=Math.max(1,Math.round(img.height*escala));
-   const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0,canvas.width,canvas.height);
-   let url=file.type==='image/png'?canvas.toDataURL('image/png'):canvas.toDataURL('image/jpeg',0.82);
-   if(url.length>650000)url=canvas.toDataURL('image/jpeg',0.68);
-   if(url.length>650000){aviso('A imagem continua muito grande. Reduza a resolução e tente novamente.',1);return;}
-   const partes=url.split(',');
-   window._editorOrientacao.blocos[i]={...window._editorOrientacao.blocos[i],tipo:'imagem',mime:partes[0].slice(5).split(';')[0],data:partes[1]};
-   renderEditorOrientacao();aviso('Imagem adicionada ao bloco.',0);
-  };
-  img.onerror=()=>aviso('Não foi possível abrir a imagem selecionada.',1);
-  img.src=reader.result;
- };
- reader.onerror=()=>aviso('Não foi possível ler o arquivo de imagem.',1);
- reader.readAsDataURL(file);
-}
-const salvarEditorOrientacao=tenta(async()=>{
- const e=window._editorOrientacao;if(!e)throw new Error('Editor de orientação não está aberto.');
- const titulo=$('#editorOrientacaoTituloValor').value.trim();
- const setores=[...document.querySelectorAll('#modalEditorOrientacao .editor-setor:checked')].map(x=>x.value);
- if(!titulo)throw new Error('Informe o título da orientação.');
- if(!setores.length)throw new Error('Selecione pelo menos um setor.');
- const blocos=e.blocos;
- if(!blocos.length)throw new Error('Adicione pelo menos um bloco de texto ou imagem.');
- if(blocos.some(b=>b.tipo==='texto'&&!String(b.texto||'').trim()))throw new Error('Preencha ou remova os blocos de texto vazios.');
- if(blocos.some(b=>b.tipo==='imagem'&&!b.data))throw new Error('Selecione uma imagem em cada bloco de imagem.');
- const texto=blocos.filter(b=>b.tipo==='texto').map(b=>b.texto).join('\n\n');
- await api('/api/admin/orientacoes',{id:e.id,titulo,texto,setores,blocos});
- fecharEditorOrientacao();await vOrientacoes();aviso('Orientação salva e publicada nos setores selecionados.',0);
+const setoresMarcados=e=>[...e.querySelectorAll('.osetor:checked')].map(x=>x.value);
+const salvaOrientacao=tenta(async(id,b)=>{
+ const e=b.closest('[data-oid]');
+ await api('/api/admin/orientacoes',{id,titulo:e.querySelector('.otitulo').value,texto:e.querySelector('.otexto').value,setores:setoresMarcados(e)});
+ await vOrientacoes();aviso('Orientação atualizada para os setores selecionados.',0);
 });
+const novaOrientacao=tenta(async()=>{
+ const formulario=$('#novoOimagem').closest('.editor-orientacao');
+ const arquivo=$('#novoOimagem').files&&$('#novoOimagem').files[0];
+ const titulo=$('#novoOtitulo').value.trim();
+ const setores=setoresMarcados(formulario);
+ const criada=await api('/api/admin/orientacoes',{titulo,texto:$('#novoOtexto').value,setores});
+ if(arquivo){
+  await enviarImagemOrientacao(criada.id,null,arquivo);
+ }else{await vOrientacoes();aviso('Nova orientação criada e publicada.',0);}
+});
+
 /* ---------- Painel (admin e nutrição) ---------- */
 function dif(a,b){
   if('qtd' in b)return 'Valor atual: '+v(a.qtd)+' → pedido: '+v(b.qtd);
