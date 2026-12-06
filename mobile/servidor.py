@@ -687,9 +687,7 @@ def _normalizar_visita(raw):
         raise Erro("Sexo inválido na visita.")
     if saida.get("altura_origem") not in (None, "E", "A", "I", "R", "F"):
         raise Erro("Origem da altura inválida.")
-        raise Erro("Origem da altura inválida.")
     if saida.get("peso_origem") not in (None, "E", "A", "I", "R", "F"):
-        raise Erro("Origem do peso inválida.")
         raise Erro("Origem do peso inválida.")
     for campo in ("aj_origem", "pp_origem", "pb_origem"):
         if saida.get(campo) not in (None, "A", "I"):

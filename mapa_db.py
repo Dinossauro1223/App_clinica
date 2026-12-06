@@ -768,7 +768,6 @@ def validar_registro(reg):
     for campo, rot in (("aj_origem", "AJ"), ("pp_origem", "PP"), ("pb_origem", "PB")):
         if reg.get(campo) not in (None, "", "A", "I"):
             erros.append(f"Origem inválida para {rot}.")
-            erros.append(f"Origem inválida para {rot}.")
     if reg.get("via") not in (None, "") + tuple(VIAS):
         erros.append("Via de administração inválida.")
     for campo, rotulo in (("meta_kcal", "Meta energética"), ("meta_proteina_g", "Meta proteica"),

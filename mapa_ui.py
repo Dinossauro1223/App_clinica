@@ -4327,10 +4327,6 @@ class FormRegistro(_Janela):
             else:
                 self._peso_metodo = None
                 self.seg_peso.set("Aferido")
-        altura_informada = nc.parse_num(self.e_altura.get())
-        if altura_informada is not None and not self.seg_alt.get():
-            self.seg_alt.set("Aferida")
-
         # A correção é calculada primeiro; todos os indicadores subsequentes usam
         # a mesma massa corporal considerada (peso informado - fluidos, ajustado
         # para amputações), sem sobrescrever o valor original no campo Peso.

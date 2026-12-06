@@ -427,10 +427,10 @@ class TestInterface(unittest.TestCase):
         self._preencher_form(form)
         form._estimar_altura()  # Chumlea 1985 (padrão): 84,88 - 0,24*72 + 1,83*46,5 = 152,7
         self.assertEqual(form.e_altura.get(), "152,7")
-        self.assertEqual(form.seg_alt.get(), "Referida")
+        self.assertEqual(form.seg_alt.get(), "Estimada")
         form._estimar_peso()  # 1,50*46,5 + 2,58*26,5 - 84,22 = 53,9
         self.assertEqual(form.e_peso.get(), "53,9")
-        self.assertEqual(form.seg_peso.get(), "Referida")
+        self.assertEqual(form.seg_peso.get(), "Estimado")
         self.assertEqual(form.lbl_imc.opts["text"], "23,1")
         self.assertEqual(form.lbl_class.opts["text"], "(Eutrofia)")  # Lipschitz 22-27
         # altera para peso aferido
