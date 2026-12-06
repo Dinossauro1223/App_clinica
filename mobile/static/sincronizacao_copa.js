@@ -7,7 +7,7 @@
   let busy=false,checking=false,lastCheckAt=0,receiveState={groups:[],errors:[],unknown:0};
   let checkTimer=null,modal=null;
 
-  function isCopa(){return !!(window.S&&S.u&&S.u.perfil==='copa'&&window.NLOffline)}
+  function isCopa(){return !!(typeof S!=='undefined'&&S.u&&S.u.perfil==='copa'&&window.NLOffline)}
   function queue(){return NLOffline.fila?NLOffline.fila():[]}
   function mapUrl(setor,data){return '/api/mapa?setor='+encodeURIComponent(setor)+'&data='+encodeURIComponent(data||'')}
   function setorNome(id){const s=(S.setores||[]).find(x=>String(x.id)===String(id));return s?s.nome:'Setor '+id}
@@ -321,6 +321,7 @@
     }
     atualizarPainel();
     verificarRecebimentos(true).catch(()=>{});
+    setTimeout(()=>verificarRecebimentos(true).catch(()=>{}),2000);
     if(checkTimer)clearInterval(checkTimer);
     checkTimer=setInterval(()=>{
       atualizarPainel();
