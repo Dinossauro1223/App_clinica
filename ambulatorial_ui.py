@@ -49,6 +49,36 @@ class PainelConsultaEstruturada(ctk.CTkFrame):
         self.campos, self.medicamentos, self.metas, self.vars_docs = {}, [], [], {}
         ctk.CTkLabel(self, text="Anamnese guiada e plano de cuidado", text_color=tema.VERDE_ESC,
                      font=tema.fonte(19, "bold")).pack(anchor="w", padx=16, pady=(14, 5))
+        guia = ctk.CTkFrame(self, fg_color=tema.VERDE_CLARO, corner_radius=12)
+        guia.pack(fill="x", padx=12, pady=(2, 8))
+        ctk.CTkLabel(
+            guia, text="ORDEM SUGERIDA · use as abas para organizar o atendimento",
+            font=tema.fonte(10, "bold"), text_color=tema.VERDE_ESC
+        ).pack(anchor="w", padx=12, pady=(8, 4))
+        etapas = ctk.CTkFrame(guia, fg_color="transparent")
+        etapas.pack(fill="x", padx=8, pady=(0, 8))
+        for numero, rotulo, detalhe in (
+            ("1", "Anamnese", "Relato e avaliação"),
+            ("2", "Medicamentos", "Uso atual"),
+            ("3", "Metas", "Objetivos e prazos"),
+            ("4", "Recordatório 24 h", "Alimentação relatada"),
+            ("5", "Recomendações DOCX", "Documentos associados"),
+        ):
+            etapa = ctk.CTkFrame(etapas, fg_color=tema.BRANCO, corner_radius=9)
+            etapa.pack(side="left", fill="both", expand=True, padx=3)
+            ctk.CTkLabel(
+                etapa, text=numero, width=22, height=22, corner_radius=11,
+                fg_color=tema.VERDE, text_color=tema.TEXTO_INVERTIDO,
+                font=tema.fonte(10, "bold")
+            ).pack(anchor="w", padx=7, pady=(7, 3))
+            ctk.CTkLabel(
+                etapa, text=rotulo, font=tema.fonte(10, "bold"),
+                text_color=tema.VERDE_ESC, anchor="w", justify="left"
+            ).pack(anchor="w", padx=7)
+            ctk.CTkLabel(
+                etapa, text=detalhe, font=tema.fonte(9),
+                text_color=tema.SUAVE, anchor="w", justify="left"
+            ).pack(anchor="w", padx=7, pady=(2, 7))
         self.tabs = ctk.CTkTabview(
             self, fg_color=tema.FUNDO,
             segmented_button_selected_color=tema.VERDE,
