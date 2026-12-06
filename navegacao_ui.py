@@ -61,7 +61,7 @@ class BarraLateral(ctk.CTkFrame):
         self.rodape_linha.pack(side="bottom", fill="x", padx=4, pady=(2, 8))
         self.lbl_rodape = ctk.CTkLabel(
             self.rodape_linha, text="", font=tema.fonte(9),
-            text_color=tema.SUAVE, justify="left", anchor="w", wraplength=105
+            text_color=tema.TEXTO_INVERTIDO, justify="left", anchor="w", wraplength=105
         )
         self.lbl_rodape.pack(side="left", fill="x", expand=True, padx=(4, 2))
         if callable(self.referencias_comando):
@@ -92,7 +92,7 @@ class BarraLateral(ctk.CTkFrame):
         for nome, itens in secoes:
             lbl = ctk.CTkLabel(
                 self.rolagem, text=nome, font=tema.fonte(10, "bold"),
-                text_color=tema.LARANJA_TEXTO, anchor="w"
+                text_color=tema.TEXTO_INVERTIDO, anchor="w"
             )
             lbl.pack(fill="x", padx=16, pady=(16, 5))
             self.titulos.append((lbl, nome))
