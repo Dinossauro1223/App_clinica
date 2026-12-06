@@ -376,8 +376,8 @@ class MobileUI:
         linhas += ["  %s: %s %g" % (x["setor"], x["refeicao"], x["qtd"]) for x in r["refeicoes"]] or ["  (nenhuma)"]
         linhas.append("Estoques independentes por setor:")
         nomes_estoque = {"almox": "Almoxarifado", "cozinha": "Cozinha", "copa": "Copa"}
-        linhas += ["  %s: %d item(ns) com saldo registrado, última atualização %s" %
-                   (nomes_estoque.get(x["estoque"], x["estoque"]), x["itens"], (x["ultima"] or "")[11:16])
+        linhas += ["  %s: %d item(ns) com saldo atualizado, última atualização %s" %
+                   (nomes_estoque.get(x["estoque"], x["estoque"]), x["atualizados"], (x["ultima"] or "")[11:16])
                    for x in r["estoques"]] or ["  Nenhuma contagem de estoque recebida nesta data."]
         linhas.append("Reposições do dia: %d (%d com saldo insuficiente na origem)" % (r["movimentos"], r["divergentes"]))
         if outras_correcoes:
