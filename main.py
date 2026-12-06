@@ -1412,7 +1412,7 @@ class AppClinica(ctk.CTk):
         ).pack(fill="x", padx=24, pady=(18, 8))
         self.tabview = _criar_tabview_compat(self.area_principal, fonte_abas=ctk.CTkFont(size=15, weight="bold"),
                                       fg_color=tema.FUNDO,
-                                      segmented_button_selected_color=tema.VERDE, segmented_button_selected_hover_color=tema.VERDE_HOVER,
+                                      segmented_button_selected_color=tema.VERDE_CLARO, segmented_button_selected_hover_color=tema.SELECAO_HOVER,
                                       segmented_button_unselected_color=tema.BRANCO, segmented_button_unselected_hover_color=tema.VERDE_CLARO,
                                       text_color=tema.TEXTO, text_color_disabled=tema.SUAVE)
         self.tabview.pack(padx=20, pady=10, fill="both", expand=True)
@@ -1641,7 +1641,7 @@ class AppClinica(ctk.CTk):
 
         tabview_perfil = _criar_tabview_compat(self.area_principal, fonte_abas=ctk.CTkFont(size=15, weight="bold"),
                                         fg_color=tema.FUNDO,
-                                        segmented_button_selected_color=tema.VERDE, segmented_button_selected_hover_color=tema.VERDE_HOVER,
+                                        segmented_button_selected_color=tema.VERDE_CLARO, segmented_button_selected_hover_color=tema.SELECAO_HOVER,
                                         segmented_button_unselected_color=tema.BRANCO, segmented_button_unselected_hover_color=tema.VERDE_CLARO,
                                         text_color=tema.TEXTO, text_color_disabled=tema.SUAVE)
         tabview_perfil.pack(padx=20, pady=10, fill="both", expand=True)
@@ -2331,8 +2331,8 @@ class AppClinica(ctk.CTk):
         tabview_modal = _criar_tabview_compat(
             painel, fonte_abas=ctk.CTkFont(size=15, weight="bold"),
             fg_color=tema.FUNDO,
-            segmented_button_selected_color=tema.VERDE,
-            segmented_button_selected_hover_color=tema.VERDE_HOVER,
+            segmented_button_selected_color=tema.VERDE_CLARO,
+            segmented_button_selected_hover_color=tema.SELECAO_HOVER,
             segmented_button_unselected_color=tema.BRANCO,
             segmented_button_unselected_hover_color=tema.VERDE_CLARO,
             text_color=tema.TEXTO, text_color_disabled=tema.SUAVE
@@ -3669,7 +3669,7 @@ class AppClinica(ctk.CTk):
 
         tabview_exames = _criar_tabview_compat(self.area_principal, fonte_abas=ctk.CTkFont(size=15, weight="bold"),
                                         fg_color=tema.FUNDO,
-                                        segmented_button_selected_color=tema.VERDE, segmented_button_selected_hover_color=tema.VERDE_HOVER,
+                                        segmented_button_selected_color=tema.VERDE_CLARO, segmented_button_selected_hover_color=tema.SELECAO_HOVER,
                                         segmented_button_unselected_color=tema.BRANCO, segmented_button_unselected_hover_color=tema.VERDE_CLARO,
                                         text_color=tema.TEXTO, text_color_disabled=tema.SUAVE)
         tabview_exames.pack(padx=20, pady=10, fill="both", expand=True)
