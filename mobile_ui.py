@@ -9,6 +9,7 @@ import hmac
 import socket
 import webbrowser
 from datetime import date, datetime, timedelta, timezone
+from contextlib import closing
 from tkinter import filedialog, messagebox, ttk
 
 import customtkinter as ctk
@@ -100,7 +101,8 @@ class MobileUI:
 
         topo = ctk.CTkFrame(area, fg_color="transparent")
         topo.pack(fill="x", padx=20, pady=(15, 2))
-        ctk.CTkLabel(topo, text="Mobile (copa)", font=ctk.CTkFont(size=24, weight="bold"), text_color=VERDE_ESC).pack(side="left")
+        ctk.CTkLabel(topo, text="Sincronização mobile e estoques", font=ctk.CTkFont(size=24, weight="bold"), text_color=VERDE_ESC).pack(side="left")
+        _btn(topo, "Voltar ao mapa", self.app.tela_mapa, 130, CINZA, CINZA_HOVER).pack(side="right", padx=6)
         _btn(topo, "Contas de acesso", self._abrir_contas, 145, AZUL, AZUL_HOVER).pack(side="right", padx=6)
         _btn(topo, "Abrir painel web", self._abrir_painel, 140, CINZA, CINZA_HOVER).pack(side="right")
         _btn(topo, "Atividade das copeiras", self._abrir_atividade, 180, AZUL, AZUL_HOVER).pack(side="right", padx=6)
@@ -271,7 +273,7 @@ class MobileUI:
     def _ver_estoques_mobile(self):
         """Exibe os saldos por item sem misturar os três estoques operacionais."""
         try:
-            with mdb.conectar(self.db) as banco:
+            with closing(mdb.conectar(self.db)) as banco:
                 linhas = [dict(r) for r in banco.execute(
                     """SELECT m.estoque,m.item,m.unidade,m.qtd,m.atualizado_em,m.data
                        FROM Mobile_Estoque_Dia m

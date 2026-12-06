@@ -28,6 +28,8 @@ import condutas_alta as ca
 import graficos_layout as gl
 import tema
 import pediatria_oms as oms
+import integracao_mobile as im
+import ui_workers
 import monitoramento_enteral as monitoramento_enteral
 import gestao_alimentar_db as ga
 import ambulatorial as amb
@@ -62,6 +64,29 @@ def _set_entry(entry, texto):
 
 def _fmt(v, casas=1):
     return nc.fmt_num(v, casas, vazio="")
+
+
+def registro_precisa_visita(registro):
+    """Indica se faltam dados essenciais da avaliação presencial do leito."""
+    if not registro:
+        return False
+    if registro.get("peso_kg") in (None, "") or registro.get("altura_cm") in (None, ""):
+        return True
+    if registro.get("fi_estado") not in ("P", "A"):
+        return True
+    try:
+        escalas = json.loads(registro.get("escalas_visita_json") or "{}")
+    except (TypeError, ValueError):
+        escalas = {}
+    return any(not str(escalas.get(chave) or "").strip()
+               for chave in ("bristol", "urina", "aceitacao"))
+
+
+def status_visual_leito(registro, sincronizacao_pendente=False):
+    """Prioridade visual: atualização recebida, visita pendente, avaliação completa."""
+    if sincronizacao_pendente:
+        return "sync_pendente"
+    return "visita" if registro_precisa_visita(registro) else "completo"
 
 
 # Um único despacho global atende a roda do mouse nas sidebars ativas.
@@ -158,6 +183,9 @@ class MapaUI:
         self._grupos_png = None
         self._painel = None
         self._ritmo = None
+        self._status_sync_pendentes = set()
+        self._sync_status_em_andamento = False
+        self._sync_timer = None
 
     # ------------------------------------------------------------------ configurações
     @property
@@ -217,6 +245,8 @@ class MapaUI:
         _titulo(titulo_area, "Mapa Nutricional").pack(anchor="w", pady=(1, 0))
         ctk.CTkLabel(titulo_area, text="Acompanhamento diário dos pacientes e leitos",
                      font=ctk.CTkFont(size=12), text_color=tema.SUAVE).pack(anchor="w", pady=(1, 0))
+        _btn(cabecalho, "Sincronização mobile", self._abrir_sincronizacao_mobile, 160,
+             tema.AZUL, tema.AZUL_HOVER).pack(side="right", padx=(8, 0))
         _btn(cabecalho, "Configurações", self._abrir_config, 130, CINZA_BTN, CINZA_HOVER).pack(side="right", padx=(8, 0))
         _btn(cabecalho, "Ordem do mapa geral", self._abrir_ordem_setores, 150, CINZA_BTN, CINZA_HOVER).pack(side="right", padx=6)
         _btn(cabecalho, "Gerenciar setores", self._abrir_leitos, 135, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right", padx=6)
@@ -262,6 +292,11 @@ class MapaUI:
         self.lbl_condutas = ctk.CTkLabel(avisos, text="", text_color=LARANJA,
                                          font=ctk.CTkFont(size=11, weight="bold"), anchor="w", justify="left")
         self.lbl_condutas.pack(fill="x", anchor="w")
+        self.lbl_status_sync = ctk.CTkLabel(
+            avisos,
+            text="Legenda dos leitos: amarelo = atualização mobile/web pendente; verde = avaliação completa; laranja = precisa de visita.",
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=10), anchor="w", justify="left")
+        self.lbl_status_sync.pack(fill="x", anchor="w")
         self.lbl_inicio = ctk.CTkLabel(
             area,
             text=("Para testar: clique em 'Importar dados de teste' (seis registros fictícios, "
@@ -302,6 +337,12 @@ class MapaUI:
         self._aplicar_colunas_visiveis()
         self.tree.tag_configure("vago", foreground=tema.cor_atual(tema.SUAVE))
         self.tree.tag_configure("condpend", foreground=tema.cor_atual(tema.LARANJA))
+        self.tree.tag_configure("sync_pendente", background=tema.cor_atual(tema.STATUS_SYNC_PENDENTE),
+                                foreground=tema.cor_atual(tema.STATUS_SYNC_PENDENTE_TEXTO))
+        self.tree.tag_configure("completo", background=tema.cor_atual(tema.STATUS_COMPLETO),
+                                foreground=tema.cor_atual(tema.STATUS_COMPLETO_TEXTO))
+        self.tree.tag_configure("visita", background=tema.cor_atual(tema.STATUS_VISITA),
+                                foreground=tema.cor_atual(tema.STATUS_VISITA_TEXTO))
         rolagem = ttk.Scrollbar(area_tabela, orient="vertical", command=self.tree.yview)
         rolagem_x = ttk.Scrollbar(area_tabela, orient="horizontal", command=self.tree.xview)
         self.tree.configure(yscrollcommand=rolagem.set, xscrollcommand=rolagem_x.set)
@@ -440,10 +481,14 @@ class MapaUI:
                         "Sim" if r.get("acompanhante") else "Não", r["nome_paciente"],
                         "" if r.get("idade_anos") is None else r["idade_anos"], imc, r.get("via") or "",
                         r.get("consistencia") or "", itens_terapia, self._fi_txt(r), cond.get("texto", ""))
-                tag = ("condpend",) if cond.get("estado") == "pendente" else ()
                 com_pendencia += cond.get("estado") == "pendente"
-            self.tree.insert("", "end", iid=str(l["id_leito"]), values=vals, tags=tag)
+            chave_sync = self._chave_status_sync(l.get("setor") or r.get("setor") if r else l.get("setor"),
+                                                 l.get("codigo"))
+            tag = status_visual_leito(r, chave_sync in self._status_sync_pendentes)
+            self.tree.insert("", "end", iid=str(l["id_leito"]), values=vals, tags=(tag,))
         self._mostrar_aviso_condutas(com_pendencia)
+        self._aplicar_tags_status()
+        self._atualizar_status_sync()
         total = len(self.linhas)
         if ocupados == 0 and total:
             self.lbl_inicio.configure(text="Primeiro preenchimento: selecione um leito vazio e clique em 'Preencher leito'. "
@@ -460,6 +505,77 @@ class MapaUI:
                 text=f"{ocupados} de {total} leitos com registro  ·  {past} em dieta pastosa  ·  "
                      f"{acomp} com acompanhante  ·  {ocupados - sup_oral - enteral} em via oral sem suplemento  ·  "
                      f"{sup_oral} com suplementação oral  ·  {enteral} em dieta enteral")
+
+    @staticmethod
+    def _chave_status_sync(setor, leito):
+        return (str(setor or "").strip().casefold(), str(leito or "").strip().casefold())
+
+    def _aplicar_tags_status(self):
+        if not hasattr(self, "tree") or not self.tree.winfo_exists():
+            return
+        for item in self.linhas:
+            leito, registro = item["leito"], item["registro"]
+            chave = self._chave_status_sync(leito.get("setor") or (registro or {}).get("setor"),
+                                             leito.get("codigo"))
+            tag = status_visual_leito(registro, chave in self._status_sync_pendentes)
+            iid = str(leito["id_leito"])
+            if self.tree.exists(iid):
+                self.tree.item(iid, tags=(tag,))
+
+    def _agendar_verificacao_sync(self):
+        try:
+            if self._sync_timer is not None:
+                self.app.after_cancel(self._sync_timer)
+            if hasattr(self, "tree") and self.tree.winfo_exists():
+                self._sync_timer = self.app.after(30000, self._atualizar_status_sync)
+            else:
+                self._sync_timer = None
+        except (AttributeError, tk.TclError):
+            self._sync_timer = None
+
+    def _atualizar_status_sync(self):
+        """Consulta automaticamente propostas do servidor mobile sem bloquear a tela do mapa."""
+        if self._sync_status_em_andamento or not hasattr(self, "tree") or not self.tree.winfo_exists():
+            return
+        self._sync_status_em_andamento = True
+        data_iso = self.data.isoformat()
+        mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
+
+        def trabalho():
+            if not os.path.isfile(mobile_db):
+                return set()
+            exportado = im.ler_mobile(mobile_db, data_iso)
+            propostas = im.propostas_mapa(self.db, exportado)
+            return {self._chave_status_sync(p.get("setor"), p.get("leito")) for p in propostas}
+
+        def sucesso(pendentes):
+            self._status_sync_pendentes = set(pendentes or ())
+            self._aplicar_tags_status()
+            qtd = len(self._status_sync_pendentes)
+            texto = (f"{qtd} leito(s) com atualização recebida aguardando conferência. "
+                     "Verificação automática a cada 30 segundos.")
+            self.lbl_status_sync.configure(text=texto, text_color=tema.cor_atual(tema.LARANJA_TEXTO))
+
+        def erro(exc):
+            if hasattr(self, "lbl_status_sync") and self.lbl_status_sync.winfo_exists():
+                self.lbl_status_sync.configure(
+                    text="Não foi possível consultar a sincronização mobile: " + str(exc),
+                    text_color=tema.ERRO)
+
+        def finalizar():
+            self._sync_status_em_andamento = False
+            self._agendar_verificacao_sync()
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
+            nome="nutrilab-status-sincronizacao-leitos")
+
+    def _abrir_sincronizacao_mobile(self):
+        if getattr(self.app, "_modo_testes", False):
+            messagebox.showinfo("Sincronização mobile", "A sincronização está desativada nesta cópia de testes.")
+            return
+        from mobile_ui import MobileUI
+        MobileUI(self.app, self.db, self.base_dir).mostrar()
 
     # ------------------------------------------------------------------ condutas de alta
     def _catalogo_condutas(self):
