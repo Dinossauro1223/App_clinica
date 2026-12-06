@@ -82,6 +82,14 @@ def registro_precisa_visita(registro):
                for chave in ("bristol", "urina", "aceitacao"))
 
 
+def idade_aplica_curvas_oms(idade_meses):
+    """A referência OMS de crescimento é apresentada somente antes dos 20 anos."""
+    try:
+        return 0 <= int(idade_meses) < 240
+    except (TypeError, ValueError):
+        return False
+
+
 def status_visual_leito(registro, sincronizacao_pendente=False):
     """Prioridade visual: atualização recebida, visita pendente, avaliação completa."""
     if sincronizacao_pendente:
@@ -4020,7 +4028,7 @@ class FormRegistro(_Janela):
         imc = nc.calcular_imc(peso, alt)
         self.lbl_imc.configure(text=nc.fmt_num(imc, 1) if imc is not None else "-")
         idade_meses, _, _, _ = self._idade_para_oms()
-        if idade_meses is not None and idade_meses < 240:
+        if idade_aplica_curvas_oms(idade_meses):
             self._recalcular_pediatria(imc)
         elif idade_meses is None:
             self.lbl_class.configure(text="(informe a idade para classificar)")
@@ -4219,7 +4227,7 @@ class FormRegistro(_Janela):
         """Mostra meses adicionais e ferramentas OMS somente para menores de 20 anos."""
         try:
             idade_meses, _dias, _decimais, _erro = self._idade_para_oms()
-            menor_20 = idade_meses is not None and idade_meses < 240
+            menor_20 = idade_aplica_curvas_oms(idade_meses)
             idade_anos = nc.parse_num(self.e_idade.get())
             mostrar_meses = menor_20 or idade_anos is None or idade_anos < 20
             if mostrar_meses:
