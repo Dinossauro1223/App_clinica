@@ -1013,7 +1013,8 @@ function visitaHtml(l){
  const gravidade=[0,1,2,3].map(i=>'<option value="'+i+'" '+(nrs.gravidade!==null&&nrs.gravidade!==undefined&&Number(nrs.gravidade)===i?'selected':'')+'>'+i+' — '+['Normal','Leve','Moderada','Grave'][i]+'</option>').join('');
  const bristol=['1 — Muito dura','2 — Dura e encostada','3 — Como salsicha','4 — Suave e macia (ideal)','5 — Pequenas bolas com bordas','6 — Paposa','7 — Totalmente líquida'];
  const urina=['1 — Muito clara','2 — Clara','3 — Amarelo claro','4 — Amarelo','5 — Amarelo escuro','6 — Âmbar','7 — Âmbar escuro','8 — Marrom'];
- const origem=(valor)=>'<option value="E" '+(valor==='E'?'selected':'')+'>Estimada</option><option value="R" '+(valor==='R'?'selected':'')+'>Aferida/real</option>';
+ const origem=(valor)=>'<option value="A" '+(valor==='A'?'selected':'')+'>Aferida</option><option value="I" '+(valor==='I'?'selected':'')+'>Referida</option><option value="E" '+(valor==='E'?'selected':'')+'>Estimada</option><option value="R" '+(valor==='R'?'selected':'')+'>Real (registro antigo)</option>';
+ const origemMedida=(valor)=>'<option value="">—</option><option value="A" '+(valor==='A'?'selected':'')+'>Aferida</option><option value="I" '+(valor==='I'?'selected':'')+'>Referida</option>';
  return '<section class="cartao visita-clinica" data-meta-kcal="'+v(d.meta_kcal)+'" data-meta-ptn="'+v(d.meta_proteina_g)+'" data-meta-kcal-kg="'+(fatorKcal||'')+'" data-meta-ptn-kg="'+(fatorPtn||'')+'" data-peso-base="'+v(d.peso_kg)+'" style="margin-top:12px">'+
   '<h3>Visita clínica — administrador</h3>'+
   '<h4>Função intestinal</h4>'+
@@ -1033,8 +1034,11 @@ function visitaHtml(l){
   '<p class=mini>Selecione a coloração mais semelhante à observada.</p>'+opcoesRadio('urina',urina.map(x=>[x,x]),escala.urina)+
   '<h3>Antropometria</h3>'+
   '<div class=filtros><label class=f>AJ — altura do joelho (cm)<input class=v-aj type=number min=0 step=0.1 value="'+v(d.aj_cm)+'"></label>'+
+  '<label class=f>Origem AJ<select class=v-aj-origem>'+origemMedida(d.aj_origem)+'</select></label>'+
   '<label class=f>PP — panturrilha (cm)<input class=v-pp type=number min=0 step=0.1 value="'+v(d.pp_cm)+'"></label>'+
-  '<label class=f>PB — braço (cm)<input class=v-pb type=number min=0 step=0.1 value="'+v(d.pb_cm)+'"></label></div>'+
+  '<label class=f>Origem PP<select class=v-pp-origem>'+origemMedida(d.pp_origem)+'</select></label>'+
+  '<label class=f>PB — braço (cm)<input class=v-pb type=number min=0 step=0.1 value="'+v(d.pb_cm)+'"></label>'+
+  '<label class=f>Origem PB<select class=v-pb-origem>'+origemMedida(d.pb_origem)+'</select></label></div>'+
   '<div class=filtros><label class=f>Altura (cm)<input class=v-altura type=number min=0 step=0.1 value="'+v(d.altura_cm)+'"></label>'+
   '<label class=f>Origem da altura<select class=v-altura-origem onchange="atualizaOrigemAntropometria(this)"><option value="">—</option>'+origem(d.altura_origem)+'</select></label>'+
   '<label class=f>Peso (kg)<input class=v-peso type=number min=0 step=0.1 value="'+v(d.peso_kg)+'" oninput="atualizaMetaKcal(this)"></label>'+
@@ -1057,14 +1061,11 @@ function visitaHtml(l){
   '</section>';
 }
 function atualizaOrigemAntropometria(el){
+ // Cada medida mantém sua própria procedência. AJ, PP e PB nunca são ocultadas.
  const card=el.closest('details.leito');if(!card)return;
- const peso=card.querySelector('.v-peso-origem'),altura=card.querySelector('.v-altura-origem');
- if(peso?.value==='R'&&altura&&altura.value!=='R')altura.value='R';
- const ambasAferidas=peso?.value==='R'&&altura?.value==='R';
  for(const seletor of ['.v-aj','.v-pp','.v-pb']){
-  const campo=card.querySelector(seletor);
-  const rotulo=campo?.closest('label.f');
-  if(rotulo)rotulo.style.display=ambasAferidas?'none':'';
+  const rotulo=card.querySelector(seletor)?.closest('label.f');
+  if(rotulo)rotulo.style.display='';
  }
 }
 function recalcularNrsMobile(el){
@@ -1153,8 +1154,9 @@ function coletaVisita(card){
  const escalas={aceitacao:marcado('aceitacao'),bristol:marcado('bristol'),urina:marcado('urina')};
  const meta=(campo)=>{const x=Number(visita?.dataset[campo]);return Number.isFinite(x)&&x>0?x:null;};
  return {
-  aj_cm:num('.v-aj'),pp_cm:num('.v-pp'),pb_cm:num('.v-pb'),altura_cm:num('.v-altura'),
-  altura_origem:texto('.v-altura-origem'),peso_kg:num('.v-peso'),peso_origem:texto('.v-peso-origem'),
+  aj_cm:num('.v-aj'),pp_cm:num('.v-pp'),pb_cm:num('.v-pb'),
+  aj_origem:texto('.v-aj-origem'),pp_origem:texto('.v-pp-origem'),pb_origem:texto('.v-pb-origem'),
+  altura_cm:num('.v-altura'),altura_origem:texto('.v-altura-origem'),peso_kg:num('.v-peso'),peso_origem:texto('.v-peso-origem'),
   meta_kcal:meta('metaKcal'),meta_proteina_g:meta('metaPtn'),
   meta_kcal_kg:meta('metaKcalKg'),meta_proteina_g_kg:meta('metaPtnKg'),
   data_reavaliacao:texto('.v-data-reavaliacao'),tipo_dieta:texto('.v-tipo-dieta'),condicoes:texto('.v-condicoes'),

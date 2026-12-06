@@ -313,6 +313,24 @@ class MapaUI:
         self.tree.bind("<F2>", self._atalho_editar)
         self.tree.bind("<Control-h>", self._atalho_historico)
         self.tree.bind("<Control-H>", self._atalho_historico)
+        self.tree.bind("<<TreeviewSelect>>", self._atualizar_detalhes)
+
+        self.painel_detalhes = ctk.CTkFrame(quadro, fg_color=tema.FUNDO, corner_radius=9)
+        self.painel_detalhes.pack(fill="x", padx=12, pady=(2, 6))
+        self.lbl_detalhe_identificacao = ctk.CTkLabel(self.painel_detalhes, text="Selecione um paciente para ver o resumo clínico completo.",
+            anchor="w", justify="left", wraplength=1100, text_color=tema.TEXTO, font=ctk.CTkFont(size=10, weight="bold"))
+        self.lbl_detalhe_identificacao.pack(fill="x", padx=10, pady=(7, 3))
+        grade_detalhes = ctk.CTkFrame(self.painel_detalhes, fg_color="transparent")
+        grade_detalhes.pack(fill="x", padx=6, pady=(0, 6))
+        self.lbl_detalhe_antropometria = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
+        self.lbl_detalhe_antropometria.grid(row=0, column=0, sticky="nsew", padx=5, pady=3)
+        self.lbl_detalhe_terapia = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
+        self.lbl_detalhe_terapia.grid(row=0, column=1, sticky="nsew", padx=5, pady=3)
+        self.lbl_detalhe_intestinal = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
+        self.lbl_detalhe_intestinal.grid(row=1, column=0, sticky="nsew", padx=5, pady=3)
+        self.lbl_detalhe_preferencias = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
+        self.lbl_detalhe_preferencias.grid(row=1, column=1, sticky="nsew", padx=5, pady=3)
+        grade_detalhes.grid_columnconfigure((0, 1), weight=1)
 
         self.lbl_resumo = ctk.CTkLabel(area, text="", font=ctk.CTkFont(size=11, weight="bold"),
                                        text_color=tema.TEXTO)
@@ -444,6 +462,10 @@ class MapaUI:
                 com_pendencia += cond.get("estado") == "pendente"
             self.tree.insert("", "end", iid=str(l["id_leito"]), values=vals, tags=tag)
         self._mostrar_aviso_condutas(com_pendencia)
+        selecionaveis = [str(it["leito"]["id_leito"]) for it in self.linhas if it.get("registro")]
+        if selecionaveis:
+            self.tree.selection_set(selecionaveis[0])
+        self._atualizar_detalhes()
         total = len(self.linhas)
         if ocupados == 0 and total:
             self.lbl_inicio.configure(text="Primeiro preenchimento: selecione um leito vazio e clique em 'Preencher leito'. "
@@ -460,6 +482,50 @@ class MapaUI:
                 text=f"{ocupados} de {total} leitos com registro  ·  {past} em dieta pastosa  ·  "
                      f"{acomp} com acompanhante  ·  {ocupados - sup_oral - enteral} em via oral sem suplemento  ·  "
                      f"{sup_oral} com suplementação oral  ·  {enteral} em dieta enteral")
+
+    def _atualizar_detalhes(self, _evento=None):
+        """Exibe o resumo clínico completo do leito selecionado sem criar novas colunas."""
+        import mapa_apresentacao as mpa
+
+        selecao = self.tree.selection() if hasattr(self, "tree") else ()
+        item = next((x for x in self.linhas if selecao and str(x["leito"]["id_leito"]) == selecao[0]), None)
+        if not item or not item.get("registro"):
+            for campo in (self.lbl_detalhe_antropometria, self.lbl_detalhe_terapia,
+                          self.lbl_detalhe_intestinal, self.lbl_detalhe_preferencias):
+                campo.configure(text="")
+            self.lbl_detalhe_identificacao.configure(text="Selecione um paciente para ver o resumo clínico completo.")
+            return
+        r, leito = item["registro"], item["leito"]
+        resumo = mpa.montar_apresentacao(r, self.db)
+        idade = str(r.get("idade_anos")) if r.get("idade_anos") is not None else "idade não informada"
+        if r.get("idade_meses"):
+            idade += f" a {r['idade_meses']} m"
+        acompanhante = "com acompanhante" if r.get("acompanhante") else "sem acompanhante"
+        identificacao = (
+            f"LEITO {leito.get('codigo')} · {r.get('nome_paciente') or 'Paciente sem nome'} · "
+            f"{idade} · {acompanhante} · {r.get('via') or 'via não informada'}"
+        )
+        if r.get("data_reavaliacao"):
+            identificacao += f" · Reavaliação: {mdb.iso_para_br(r.get('data_reavaliacao'))}"
+        antropometria = ["ANTROPOMETRIA E METAS"] + resumo["antropometria"] + resumo["metas"]
+        dieta = [f"TERAPIA NUTRICIONAL · {r.get('tipo_dieta') or r.get('via') or 'não informada'}"]
+        if r.get("consistencia"):
+            dieta.append("Consistência: " + str(r["consistencia"]))
+        dieta += resumo["suplementos"] or (["Sem suplementação cadastrada"] if r.get("via") == "Oral" else [])
+        dieta += resumo["adequacao"].get("linhas") or []
+        if resumo["adequacao"].get("mensagem"):
+            dieta.append("Nota: " + resumo["adequacao"]["mensagem"])
+        intestinal = ["ACOMPANHAMENTO INTESTINAL", resumo["funcao_intestinal"]]
+        if r.get("condicoes"):
+            intestinal.append("Condições: " + ", ".join(mdb.nomes_condicoes(r.get("condicoes"))))
+        preferencias = ["PREFERÊNCIAS ALIMENTARES"] + resumo["preferencias"]
+        if not resumo["preferencias"]:
+            preferencias.append("Não informado")
+        self.lbl_detalhe_identificacao.configure(text=identificacao)
+        self.lbl_detalhe_antropometria.configure(text="\n".join(antropometria))
+        self.lbl_detalhe_terapia.configure(text="\n".join(dieta))
+        self.lbl_detalhe_intestinal.configure(text="\n".join(intestinal))
+        self.lbl_detalhe_preferencias.configure(text="\n".join(preferencias))
 
     # ------------------------------------------------------------------ condutas de alta
     def _catalogo_condutas(self):
@@ -612,7 +678,7 @@ class MapaUI:
             return f"Presente ({_fmt(r.get('fi_freq')).replace(',0', '') or '?'}x/d)"
         if r.get("fi_estado") == "A":
             return f"Ausente ({r.get('fi_dias_ausente') if r.get('fi_dias_ausente') is not None else '?'} d)"
-        return ""
+        return "Não informado"
 
     def _importar_exemplo_visitas(self):
         """Importa uma linha do tempo de pacientes fictícios em setor separado."""
@@ -2637,13 +2703,23 @@ class FormRegistro(_Janela):
         self.e_pp = self._entrada(l, "PP - panturrilha (cm)", 70)
         self.e_pb = self._entrada(l, "PB - braço (cm)", 70)
         l = self._linha(q)
+        opcoes_origem_auxiliar = ["Não informado", "Aferida", "Referida"]
+        self.cb_aj_origem = self._reg(ctk.CTkComboBox(l, values=opcoes_origem_auxiliar, width=125, state="readonly"))
+        self.cb_pp_origem = self._reg(ctk.CTkComboBox(l, values=opcoes_origem_auxiliar, width=125, state="readonly"))
+        self.cb_pb_origem = self._reg(ctk.CTkComboBox(l, values=opcoes_origem_auxiliar, width=125, state="readonly"))
+        for rotulo, combo in (("Origem AJ", self.cb_aj_origem), ("Origem PP", self.cb_pp_origem), ("Origem PB", self.cb_pb_origem)):
+            ctk.CTkLabel(l, text=rotulo).pack(side="left", padx=(0, 3))
+            combo.set("Não informado")
+            combo.pack(side="left", padx=(0, 8))
+            combo.configure(command=lambda _v: self._agendar_salvamento_automatico())
+        l = self._linha(q)
         self.e_altura = self._entrada(l, "Altura (cm)", 80)
-        self.seg_alt = self._seg(l, "", ["Estimada", "Real"])
+        self.seg_alt = self._seg(l, "Origem", ["Estimada", "Aferida", "Referida", "Real (legado)"])
         self.b_alt = self._reg(_btn(l, "Estimar pela AJ", self._estimar_altura, 130, CINZA_BTN, CINZA_HOVER, 28))
         self.b_alt.pack(side="left")
         l = self._linha(q)
         self.e_peso = self._entrada(l, "Peso (kg)", 80)
-        self.seg_peso = self._seg(l, "", ["Estimado", "Real"])
+        self.seg_peso = self._seg(l, "Origem", ["Estimado", "Aferido", "Referido", "Real (legado)"])
         self.b_peso = self._reg(_btn(l, "Estimar por AJ + PB", self._estimar_peso, 150, CINZA_BTN, CINZA_HOVER, 28))
         self.b_peso.pack(side="left")
 
@@ -3145,9 +3221,11 @@ class FormRegistro(_Janela):
                              ("altura_cm", self.e_altura), ("peso_kg", self.e_peso)):
             _set_entry(campo, _fmt(r.get(chave)).replace(",0", "") if r.get(chave) is not None else "")
         if r.get("altura_origem"):
-            self.seg_alt.set({"E": "Estimada", "R": "Real"}[r["altura_origem"]])
+            self.seg_alt.set({"E": "Estimada", "A": "Aferida", "I": "Referida", "R": "Real (legado)"}.get(r["altura_origem"], ""))
         if r.get("peso_origem"):
-            self.seg_peso.set({"E": "Estimado", "R": "Real"}[r["peso_origem"]])
+            self.seg_peso.set({"E": "Estimado", "A": "Aferido", "I": "Referido", "R": "Real (legado)"}.get(r["peso_origem"], ""))
+        for campo, combo in (("aj_origem", self.cb_aj_origem), ("pp_origem", self.cb_pp_origem), ("pb_origem", self.cb_pb_origem)):
+            combo.set({"A": "Aferida", "I": "Referida"}.get(r.get(campo), "Não informado"))
         hora_peso = str(r.get("peso_medido_em") or "").replace("T", " ")
         if len(hora_peso) >= 16 and ":" in hora_peso:
             _set_entry(self.e_hora_peso, hora_peso[11:16])
@@ -3479,14 +3557,18 @@ class FormRegistro(_Janela):
             if diurese_24h is not None and not 0 <= diurese_24h <= 19500:
                 raise ValueError("A diurese de 24 horas deve estar entre 0 e 19.500 mL.")
 
-        origem_a = {"Estimada": "E", "Real": "R"}.get(self.seg_alt.get())
-        origem_p = {"Estimado": "E", "Real": "R"}.get(self.seg_peso.get())
+        origem_a = {"Estimada": "E", "Aferida": "A", "Referida": "I", "Real (legado)": "R"}.get(self.seg_alt.get())
+        origem_p = {"Estimado": "E", "Aferido": "A", "Referido": "I", "Real (legado)": "R"}.get(self.seg_peso.get())
+        origem_aux = {"Aferida": "A", "Referida": "I"}
+        origem_aj = origem_aux.get(self.cb_aj_origem.get())
+        origem_pp = origem_aux.get(self.cb_pp_origem.get())
+        origem_pb = origem_aux.get(self.cb_pb_origem.get())
         fi = {"Presente": "P", "Ausente": "A"}.get(self.seg_fi.get())
         hora_peso = g(self.e_hora_peso)
         peso_medido_em = None
         if hora_peso:
-            if origem_p != "R":
-                raise ValueError("O horário só pode ser informado para peso real/aferido.")
+            if origem_p not in ("A", "R"):
+                raise ValueError("O horário só pode ser informado para peso aferido.")
             if n(self.e_peso) is None:
                 raise ValueError("Informe o peso aferido antes de registrar o horário da pesagem.")
             try:
@@ -3502,6 +3584,7 @@ class FormRegistro(_Janela):
             "cor": {"Branco": "B", "Negro": "N"}.get(self.seg_cor.get()),
             "idade_anos": int(idade) if idade is not None else None, "idade_meses": int(meses) if meses else None,
             "aj_cm": n(self.e_aj), "pp_cm": n(self.e_pp), "pb_cm": n(self.e_pb),
+            "aj_origem": origem_aj, "pp_origem": origem_pp, "pb_origem": origem_pb,
             "altura_cm": n(self.e_altura), "altura_origem": origem_a,
             "altura_metodo": self._altura_metodo if origem_a == "E" else None,
             "peso_kg": n(self.e_peso), "peso_origem": origem_p,
@@ -3844,9 +3927,12 @@ class FormRegistro(_Janela):
 
     def _recalcular(self):
         peso_informado = nc.parse_num(self.e_peso.get())
+        altura_informada = nc.parse_num(self.e_altura.get())
         medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
+        if altura_informada is not None and not self.seg_alt.get():
+            self.seg_alt.set("Aferida")
         if peso_informado is not None and not self.seg_peso.get():
-            self.seg_peso.set("Estimado" if medidas_auxiliares else "Real")
+            self.seg_peso.set("Estimado" if medidas_auxiliares else "Aferido")
 
         # A correção é calculada primeiro; todos os indicadores subsequentes usam
         # a mesma massa corporal considerada (peso informado - fluidos, ajustado
