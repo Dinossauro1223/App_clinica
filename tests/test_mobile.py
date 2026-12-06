@@ -1187,7 +1187,7 @@ class MobileTest(unittest.TestCase):
         self.assertIn("Estoque da cozinha", html)
         self.assertIn("aplicaEscalaTextoMobile", html)
         for grupo in ("titulos", "corpo", "rotulos", "controles", "auxiliar"):
-            self.assertIn('data-escala="'+grupo+'"', html)
+            self.assertIn("campoEscalaTextoMobile('"+grupo+"'", html)
         self.assertIn("Ajuste fino do texto", html)
         self.assertIn("min=80 max=160 step=5", html)
         self.assertNotIn("document.body.style.zoom", html)
