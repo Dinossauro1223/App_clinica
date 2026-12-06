@@ -2,6 +2,7 @@
 """Cadastro, estoque, custos e programação do Almoxarifado."""
 from __future__ import annotations
 import sqlite3
+import unicodedata
 from contextlib import closing
 from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -95,6 +96,13 @@ def _d(v,campo="valor",obrigatorio=False,minimo=None):
   raise ValueError(f"{campo.strip().lower()} {adjetivo}.")
  return x
 def _f(x):return None if x is None else float(x)
+
+def _categoria(v):
+ texto=str(v or "").strip()
+ chave=" ".join(unicodedata.normalize("NFKD",texto).encode("ascii","ignore").decode("ascii").casefold().split())
+ aliases={ " ".join(unicodedata.normalize("NFKD",item).encode("ascii","ignore").decode("ascii").casefold().split()):item for item in CATEGORIAS }
+ return aliases.get(chave)
+
 def _ref(v,req=False):
  r=str(v or "").strip().lower()
  if not r and not req:return None
@@ -119,7 +127,7 @@ def _saldo(c,iid):
 
 def salvar_item(db,d):
  nome=str(d.get("nome") or "").strip();un=str(d.get("unidade") or "").strip()
- cat=str(d.get("categoria") or CATEGORIAS[0]).strip()
+ cat=_categoria(d.get("categoria") or CATEGORIAS[0]) or str(d.get("categoria") or CATEGORIAS[0]).strip()
  tipo_item=str(d.get("tipo_item") or "insumo").strip().lower()
  if tipo_item not in {"insumo","preparacao_pronta"}:raise ValueError("Tipo de item inválido.")
  if not nome:raise ValueError("Informe o nome do item.")
