@@ -335,7 +335,12 @@ class MapaUI:
         self.lbl_detalhe_intestinal.grid(row=1, column=0, sticky="nsew", padx=5, pady=3)
         self.lbl_detalhe_preferencias = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
         self.lbl_detalhe_preferencias.grid(row=1, column=1, sticky="nsew", padx=5, pady=3)
-        grade_detalhes.grid_columnconfigure((0, 1), weight=1)
+        # CustomTkinter não expõe esse método em todas as versões/test doubles.
+        # Quando disponível, configura as duas colunas separadamente (Tk aceita um índice por chamada).
+        configurar_colunas = getattr(grade_detalhes, "grid_columnconfigure", None)
+        if callable(configurar_colunas):
+            configurar_colunas(0, weight=1)
+            configurar_colunas(1, weight=1)
 
         self.lbl_resumo = ctk.CTkLabel(area, text="", font=ctk.CTkFont(size=11, weight="bold"),
                                        text_color=tema.TEXTO)
