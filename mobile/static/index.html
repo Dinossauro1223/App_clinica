@@ -264,6 +264,17 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
  .preferencias-conteudo{left:0;right:auto}
 }
 
+
+.mapa-copa-resumo{margin-bottom:14px}
+.mapa-copa-resumo h2{margin:0 0 6px}
+.mapa-copa-indicadores{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.mapa-copa-indicadores b,.mapa-setor-total{display:inline-flex;padding:5px 9px;border-radius:8px;background:var(--nota-bg);font-size:.82rem}
+.mapa-aviso{color:var(--alerta)}
+.mapa-setor{margin:12px 0;padding:12px}
+.mapa-setor-cabecalho{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;padding-bottom:9px;border-bottom:1px solid var(--linha)}
+.mapa-setor-cabecalho h2{margin:0 0 3px}
+.mapa-setor .barra{margin:12px 0 0}
+@media(max-width:560px){.mapa-setor-cabecalho{align-items:flex-start}}
 </style>
 </head>
 <body>
@@ -1446,7 +1457,7 @@ function libera(b){
 function suplementosDoSnapshot(e){
  try{const dados=JSON.parse(e.dataset.supJson||'[]');return Array.isArray(dados)?dados:[];}catch(_e){return [];}
 }
-const coleta=()=>[...document.querySelectorAll('details.leito[data-id]')].map(e=>{
+const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]')].map(e=>{
  const suplementos=ehAdminMobile()?[...e.querySelectorAll('[data-sup]')].map(c=>{
   const id=Number(c.querySelector('.sp-id').value),item=S.suplementos.find(x=>x.id_suplemento===id);
   const refeicoes=[...c.querySelectorAll('.sp-ref:checked')].map(x=>x.value);
@@ -1535,13 +1546,64 @@ async function salvarProducaoMobile(ev,id,ref){
     await vMenuDia();aviso('Registro de produção salvo. Nenhuma movimentação de estoque foi criada.',0);
   }catch(e){aviso(e.message,1);}
 }
+function atualizarCamposMapaRenderizado(){
+  document.querySelectorAll('#vista details.leito .v-peso-origem').forEach(el=>atualizaOrigemAntropometria(el));
+  document.querySelectorAll('#vista details.leito .v-fi-estado').forEach(el=>atualizaFuncaoIntestinal(el));
+  document.querySelectorAll('#vista details.leito .v-peso').forEach(el=>atualizaMetaKcal(el));
+  document.querySelectorAll('#vista [data-sup] .sp-id').forEach(el=>atualizaSup(el));
+}
+
 async function vMapa(){
-  if(!S.setor){$('#vista').innerHTML=filtros('setor')+semSetor;return}
   window._suplementosRemovidos=[];
   if(ehAdminMobile()){
     try{window._estoqueSuplementos=(await api('/api/suplementos/estoque?data='+encodeURIComponent(S.data))).suplementos||[];}
     catch(_e){window._estoqueSuplementos=[];}
   }else window._estoqueSuplementos=[];
+
+  // A Copa é um perfil hospitalar: mostrar todos os setores na mesma tela,
+  // sem obrigar a copeira a trocar o seletor para descobrir os demais leitos.
+  if(S.u?.perfil==='copa'){
+    const setores=[...(S.setores||[])];
+    if(!setores.length){
+      $('#vista').innerHTML='<section class=cartao><h2>Mapa da Copa</h2><p>Não há setores cadastrados para esta unidade. Solicite ao administrador que confira o cadastro de setores e leitos.</p></section>';
+      return;
+    }
+    const resultados=[];
+    // Carrega em pequenos lotes para não sobrecarregar o servidor da clínica.
+    for(let i=0;i<setores.length;i+=4){
+      const lote=await Promise.all(setores.slice(i,i+4).map(async setor=>{
+        try{
+          const mapa=await api('/api/mapa?setor='+encodeURIComponent(setor.id)+'&data='+encodeURIComponent(S.data));
+          return {setor,mapa,erro:''};
+        }catch(e){
+          return {setor,mapa:null,erro:String(e?.message||e)};
+        }
+      }));
+      resultados.push(...lote);
+    }
+    const totalLeitos=resultados.reduce((total,x)=>total+(x.mapa?.linhas?.length||0),0);
+    const setoresComErro=resultados.filter(x=>x.erro).length;
+    const blocos=resultados.map(({setor,mapa,erro})=>{
+      if(erro){
+        return '<section class="cartao mapa-setor" id="mapa-setor-'+setor.id+'"><div class=mapa-setor-cabecalho><h2>'+esc(setor.nome)+'</h2><span class=mini>Não carregado</span></div><p class=mini>Não foi possível consultar os leitos deste setor: '+esc(erro)+'</p><button class="btn sec peq" onclick="vMapa()">Tentar carregar novamente</button></section>';
+      }
+      const linhas=mapa.linhas||[];
+      return '<section class="cartao mapa-setor" id="mapa-setor-'+setor.id+'">'+
+        '<div class=mapa-setor-cabecalho><div><h2>'+esc(setor.nome)+'</h2><span class=mini>'+linhas.length+' leito(s)</span></div><span class=mapa-setor-total>'+linhas.filter(l=>l.nome).length+' ocupado(s)</span></div>'+
+        (linhas.length?linhas.map(l=>leito(l,mapa.pendentes)).join(''):'<p class=mini>Este setor ainda não possui leitos cadastrados.</p>')+
+        (linhas.length?'<div class=barra><button class=btn onclick="salvarMapaSetor('+setor.id+')">Salvar alterações deste setor</button></div>':'')+
+        '</section>';
+    }).join('');
+    $('#vista').innerHTML=
+      '<section class="cartao mapa-copa-resumo"><h2>Mapa de todos os setores</h2>'+
+      '<p class=mini>Os leitos de todos os setores estão reunidos abaixo. Abra o leito desejado, preencha as informações e salve no próprio setor.</p>'+
+      '<div class=mapa-copa-indicadores><b>'+setores.length+' setor(es)</b><b>'+totalLeitos+' leito(s)</b>'+
+      (setoresComErro?'<b class=mapa-aviso>'+setoresComErro+' setor(es) sem resposta</b>':'')+'</div></section>'+blocos;
+    atualizarCamposMapaRenderizado();
+    return;
+  }
+
+  if(!S.setor){$('#vista').innerHTML=filtros('setor')+semSetor;return}
   const j=await api(`/api/mapa?setor=${S.setor}&data=${S.data}`),st=ehStaff(),n=j.linhas.filter(l=>l.rascunho).length;
   $('#vista').innerHTML=filtros('setor')+'<button class="btn sec peq" onclick="vMapa()">Atualizar mapa agora</button>'+
   (st?`<div class="cartao ${n?'alerta':''}"><b>${n?n+' leito(s) com mudanças ainda não publicadas para a copa':'Nenhuma mudança pendente de publicação'}</b>
@@ -1549,14 +1611,11 @@ async function vMapa(){
     <input type=text id=pt placeholder="Recado opcional junto com o aviso"><button class=btn style="width:100%;margin-top:8px" onclick="publica()">Salvar e publicar para a copa</button></div>`
    :'<p class=mini>Começa com o último mapa salvo; mexa só no que mudou. Dieta, diagnóstico e preferências são opcionais e a nutrição atualiza para você.</p>')+
   j.linhas.map(l=>leito(l,j.pendentes)).join('')+(j.linhas.length?barra('salvaMapa',st?'Salvar rascunho':'Salvar mapa de '+br(j.data)):'<div class=cartao>Este setor ainda não tem leitos.</div>');
-  document.querySelectorAll('#vista details.leito .v-peso-origem').forEach(el=>atualizaOrigemAntropometria(el));
-  document.querySelectorAll('#vista details.leito .v-fi-estado').forEach(el=>atualizaFuncaoIntestinal(el));
-  document.querySelectorAll('#vista details.leito .v-peso').forEach(el=>atualizaMetaKcal(el));
-  document.querySelectorAll('#vista [data-sup] .sp-id').forEach(el=>atualizaSup(el));
+  atualizarCamposMapaRenderizado();
 }
-const salvaMapa=tenta(async()=>{
-  const linhas=coleta();
-  const url='/api/mapa?setor='+encodeURIComponent(S.setor)+'&data='+encodeURIComponent(S.data);
+
+async function salvarMapaDoSetor(setor,linhas){
+  const url='/api/mapa?setor='+encodeURIComponent(setor)+'&data='+encodeURIComponent(S.data);
   let base={};
   try{const j=JSON.parse(read('GET:'+url)||'{}');for(const l of j.linhas||[])base[l.id_leito]=l}catch(e){}
   const agora=new Date().toISOString();
@@ -1565,7 +1624,21 @@ const salvaMapa=tenta(async()=>{
     if(!anterior||snapshot(anterior)!==snapshot(l))l.atualizado_em=agora;
     else l.atualizado_em=anterior.atualizado_em||agora;
   }
-  const r=await api('/api/mapa',{setor:S.setor,data:S.data,linhas,completo:!ehStaff()});await vMapa();
+  return api('/api/mapa',{setor,data:S.data,linhas,completo:!ehStaff()});
+}
+const salvarMapaSetor=tenta(async setor=>{
+  const raiz=document.getElementById('mapa-setor-'+setor);
+  if(!raiz){aviso('Não foi possível localizar o grupo de leitos deste setor.',1);return}
+  const linhas=coleta(raiz);
+  if(!linhas.length){aviso('Este setor não possui leitos para salvar.',1);return}
+  const resposta=await salvarMapaDoSetor(setor,linhas);
+  await vMapa();
+  const nome=(S.setores||[]).find(s=>String(s.id)===String(setor))?.nome||'setor selecionado';
+  aviso(resposta.queued?'Alterações de '+nome+' guardadas neste aparelho e aguardando sincronização.':'Alterações de '+nome+' salvas. Leitos dos demais setores não foram alterados.',0);
+});
+const salvaMapa=tenta(async()=>{
+  const linhas=coleta();
+  const r=await salvarMapaDoSetor(S.setor,linhas);await vMapa();
   aviso(ehStaff()?'Rascunho salvo ('+r.rascunho+' leito(s) com mudanças). Publique para a copa receber.':'Mapa completo salvo localmente.'+(r.ignorados?' '+r.ignorados+' leito(s) sem alteração de origem foram preservados.':''),0);
 });
 const publica=tenta(async()=>{
