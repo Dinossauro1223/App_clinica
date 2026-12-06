@@ -163,17 +163,18 @@ class GestaoAlimentarUI:
     def mostrar(self):
         self.app.limpar_area_principal()
         area = self.app.area_principal
-        topo = ctk.CTkFrame(area, fg_color="transparent")
-        topo.pack(fill="x", padx=18, pady=(12, 2))
-        ctk.CTkLabel(topo, text="Gestão alimentar — Fichas técnicas", font=ctk.CTkFont(size=23, weight="bold"),
-                     text_color=VERDE_ESC).pack(side="left")
-        _btn(topo, "Sincronizar Almoxarifado", self.sincronizar, 190, cor=CINZA, hover=tema.SUAVE).pack(side="right")
+        topo = tema.cabecalho_pagina(
+            area, "Gestão alimentar",
+            "Fichas técnicas, cardápios, programação e consumo observado.",
+            acao=("Sincronizar Almoxarifado", self.sincronizar, 190)
+        )
+        topo.pack(fill="x", padx=20, pady=(14, 8))
         self.lbl_status = ctk.CTkLabel(area, text="Produtos do Almoxarifado ainda não sincronizados nesta sessão.",
                                        text_color=tema.SUAVE, font=ctk.CTkFont(size=11), anchor="w")
         self.lbl_status.pack(fill="x", padx=20, pady=(0, 3))
 
         # Ordem recomendada para quem está usando a Gestão alimentar pela primeira vez.
-        guia_inicio = ctk.CTkFrame(area, fg_color=tema.FUNDO, corner_radius=8)
+        guia_inicio = tema.cartao(area, fg_color=tema.VERDE_CLARO, border_width=0)
         guia_inicio.pack(fill="x", padx=16, pady=(0, 7))
         ctk.CTkLabel(guia_inicio, text="PRIMEIRO USO · siga esta ordem",
                      font=ctk.CTkFont(size=11, weight="bold"), text_color=VERDE_ESC).pack(
@@ -226,7 +227,7 @@ class GestaoAlimentarUI:
         ctk.CTkLabel(barra, text="Selecione uma ficha para ver cálculo, custo e estoque.",
                      font=ctk.CTkFont(size=11), text_color=tema.SUAVE).pack(side="left", padx=12)
 
-        guia=ctk.CTkFrame(self.tab_fichas,fg_color=tema.FUNDO,corner_radius=8)
+        guia=tema.cartao(self.tab_fichas,fg_color=tema.VERDE_CLARO,border_width=0,corner_radius=12)
         guia.pack(fill="x",padx=9,pady=(1,4))
         ctk.CTkLabel(guia,text="PASSO A PASSO · COMO CADASTRAR UMA FICHA",
                      font=ctk.CTkFont(size=11,weight="bold"),text_color=VERDE_ESC).pack(anchor="w",padx=10,pady=(6,2))
