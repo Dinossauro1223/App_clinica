@@ -211,6 +211,7 @@ details.leito[open] summary{padding-bottom:10px}
 .guia-acoes{display:flex;flex-wrap:wrap;gap:7px}
 .guia-link{display:inline-flex;align-items:center;gap:9px;justify-content:space-between;min-height:38px;padding:7px 11px;border:1px solid var(--linha);border-radius:9px;background:var(--nota-bg);color:var(--sec-texto);font-family:inherit;font-size:.82rem;font-weight:650;cursor:pointer;touch-action:manipulation}
 .guia-link:focus-visible{outline:2px solid var(--cor);outline-offset:2px}
+.guia-link.on{background:var(--cor);border-color:var(--cor);color:#fff}
 .guia-link span{font-size:1rem}
 @media(min-width:760px){.guia-perfil{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:16px 18px}.guia-acoes{justify-content:flex-end;max-width:520px}}
 @media(max-width:420px){.guia-perfil{padding:13px}.guia-link{flex:1 1 calc(50% - 7px);min-width:0}}
@@ -892,7 +893,7 @@ function guiaPerfilHtml(perfil,abasAtivas){
   const guia=GUIA_PERFIL[perfil];if(!guia)return '';
   const acoes=guia.tarefas.map(chave=>abasAtivas.find(a=>a[0]===chave))
     .filter(Boolean)
-    .map(a=>`<button type="button" class="guia-link" onclick="ir('${a[0]}')">${esc(a[1])} <span aria-hidden="true">→</span></button>`)
+    .map(a=>`<button type="button" class="guia-link" data-guia="${a[0]}" onclick="ir('${a[0]}')">${esc(a[1])} <span aria-hidden="true">→</span></button>`)
     .join('');
   return `<section class="guia-perfil" aria-label="Orientação rápida do setor">
     <div class="guia-cabecalho"><span class="guia-selo">ORIENTAÇÃO RÁPIDA</span>
@@ -939,7 +940,7 @@ async function abrir(u,hoje){
 }
 
 const ir=tenta(async aba=>{
-  S.aba=aba;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.a===aba));aviso('');
+  S.aba=aba;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.a===aba));document.querySelectorAll('[data-guia]').forEach(b=>b.classList.toggle('on',b.dataset.guia===aba));aviso('');
   $('#vista').innerHTML='<p class=mini>Carregando…</p>';
   await({painel:vPainel,menu:vMenuDia,mapa:vMapa,refeicoes:vRef,estoque:vEstoque,avisos:vAvisos,cadastros:vCad,orientacoes:vOrientacoes})[aba]();
 });
