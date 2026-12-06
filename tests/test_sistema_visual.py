@@ -20,6 +20,7 @@ class TestSistemaVisual(unittest.TestCase):
         self.assertTrue(callable(tema.cartao))
         self.assertTrue(callable(tema.cabecalho_pagina))
         self.assertTrue(callable(tema.botao))
+        self.assertTrue(callable(tema.segmentado))
 
     def test_paleta_clara_e_escura_e_completa(self):
         for nome in ("BRANCO", "FUNDO", "BORDA", "VERDE_ESC", "VERDE", "VERDE_HOVER", "VERDE_CLARO"):
