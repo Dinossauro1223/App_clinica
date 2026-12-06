@@ -351,9 +351,13 @@ def _roscas(c, spec, minima):
         varrido = 360.0 * gl.suavizar(c.p)
         r_meio = raio - espessura / 2
         acumulado, maior = 0.0, max(itens, key=lambda i: i["valor"])
-        if len(itens) == 1:
+        positivos = [item for item in itens if float(item.get("valor") or 0) > 0]
+        if len(positivos) == 1:
             # O Canvas do Tk pode tratar um arco de 360° como uma volta nula.
-            item = itens[0]
+            # A regra considera categorias com valor zero como ausentes: um resultado
+            # de 100% continua sendo um anel completo mesmo que o agrupamento traga
+            # outras categorias sem ocorrências.
+            item = positivos[0]
             vis = max(0.0, min(360.0, varrido))
             dica = f"{item['rotulo']}: {item['valor']} ({porcentagem(item['valor'], total):.0f}%)"
             for inicio, trecho in ((90.0, min(180.0, vis)),
@@ -361,6 +365,13 @@ def _roscas(c, spec, minima):
                 c.add("arco", (cx - r_meio, cy - r_meio, cx + r_meio, cy + r_meio),
                       inicio=inicio, extensao=-trecho if trecho > 0.01 else -0.01,
                       fill=item["cor"], largura=espessura, visivel=trecho > 0.01, dica=dica)
+            for sem_valor in itens:
+                if sem_valor is item:
+                    continue
+                c.add("arco", (cx - r_meio, cy - r_meio, cx + r_meio, cy + r_meio),
+                      inicio=90.0, extensao=-0.01, fill=sem_valor["cor"],
+                      largura=espessura, visivel=False,
+                      dica=f"{sem_valor['rotulo']}: {sem_valor['valor']} (0%)")
         else:
             for item in itens:
                 fatia = 360.0 * item["valor"] / total
