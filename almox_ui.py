@@ -34,19 +34,30 @@ class AlmoxUI:
     def mostrar(self):
         self.app.limpar_area_principal()
         area=self.app.area_principal
-        ctk.CTkLabel(area,text="Almoxarifado",font=ctk.CTkFont(size=24,weight="bold"),text_color=VERDE).pack(anchor="w",padx=20,pady=(15,4))
-        ctk.CTkLabel(area,text="Cadastro de insumos, composição nutricional, estoque e reposição.",text_color=CINZA).pack(anchor="w",padx=22,pady=(0,8))
-        nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=4)
-        self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=8)
-        for p in ("Resumo e custos","Itens","TBCA","Movimentações","Reposição"):
-            ctk.CTkButton(nav,text=p,width=150,command=lambda x=p:self.ir(x),fg_color=VERDE if p==self.pagina else tema.SUAVE).pack(side="left",padx=3)
+        tema.cabecalho_pagina(
+            area, "Almoxarifado",
+            "Cadastro de insumos, composição nutricional, estoque e reposição."
+        ).pack(fill="x",padx=20,pady=(16,8))
+        nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=(2,8))
+        self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=(4,10))
+        paginas=("Resumo e custos","Itens","TBCA","Movimentações","Reposição")
+        self.seletor=ctk.CTkSegmentedButton(
+            nav,values=list(paginas),command=self.ir,height=38,corner_radius=10,
+            selected_color=VERDE,selected_hover_color=tema.VERDE_HOVER,
+            unselected_color=tema.BRANCO,unselected_hover_color=tema.VERDE_CLARO,
+            text_color=tema.TEXTO,text_color_disabled=tema.SUAVE
+        )
+        self.seletor.pack(fill="x",expand=True)
+        self.seletor.set(self.pagina)
         self.ir(self.pagina)
     def ir(self,p):
         self.pagina=p
+        if hasattr(self,"seletor"):
+            self.seletor.set(p)
         for w in self.conteudo.winfo_children():w.destroy()
         {"Resumo e custos":self._resumo,"Itens":self._itens_ui,"TBCA":self._tbca_ui,"Reposição":self._reposicao,"Movimentações":self._movimentos}[p]()
     def _tree(self,parent,cols,widths=None,height=9):
-        box=ctk.CTkFrame(parent,fg_color=tema.BRANCO);box.pack(fill="both",expand=True,pady=6)
+        box=tema.cartao(parent);box.pack(fill="both",expand=True,pady=8,padx=2)
         t=ttk.Treeview(box,columns=cols,show="headings",height=height)
         for i,col in enumerate(cols):
             t.heading(col,text=col)
