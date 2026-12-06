@@ -358,6 +358,10 @@ def instalar_falsos():
 MB, FD = instalar_falsos()
 import mapa_db as mdb  # noqa: E402
 import mapa_ui  # noqa: E402
+import tema  # noqa: E402
+# tema pode ter sido importado por outro teste antes da instalação dos widgets falsos.
+# Reaponta o helper visual para os mesmos widgets simulados usados por este módulo.
+tema.ctk = sys.modules["customtkinter"]
 import mapa_export as mex  # noqa: E402
 from fake_fpdf import FakePDF  # noqa: E402
 
