@@ -523,6 +523,7 @@ class MobileUI:
             "admin": "Administrador",
             "nutricionista": "Nutrição",
             "copa": "Copa",
+            "estoque_cozinha": "Cozinha",
             "estoque_almox": "Almoxarifado",
             "estoque_cozinha": "Cozinha",
         }

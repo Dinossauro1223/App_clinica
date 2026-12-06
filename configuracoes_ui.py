@@ -27,7 +27,7 @@ import refeicoes_db as rdb
 from mobile import servidor as servidor_mobile
 
 CAMINHO = os.path.join(os.path.expanduser("~"), ".nutrilab", "preferencias.json")
-PERFIS_COMPARTILHADOS = {"Copa": "copa", "Almoxarifado": "estoque_almox"}
+PERFIS_COMPARTILHADOS = {"Copa": "copa", "Cozinha": "estoque_cozinha", "Almoxarifado": "estoque_almox"}
 
 def _ler():
     try:
@@ -79,6 +79,24 @@ class ConfiguracoesUI:
         )
         seletor.set(escolha)
         seletor.pack(anchor="w", padx=18, pady=(0, 16))
+        escala_card = ctk.CTkFrame(conteudo, fg_color=tema.BRANCO, border_width=1,
+                                   border_color=tema.BORDA, corner_radius=12)
+        escala_card.pack(fill="x", padx=24, pady=(0, 12))
+        ctk.CTkLabel(escala_card, text="Tamanho do texto e dos controles",
+                     font=tema.fonte(16, "bold"), text_color=tema.TEXTO).pack(
+                         anchor="w", padx=18, pady=(14, 4))
+        ctk.CTkLabel(escala_card,
+                     text="Aumente a escala para melhorar a leitura. Os controles acompanham o texto e reorganizam seu espaço.",
+                     font=tema.fonte(12), text_color=tema.SUAVE, wraplength=820,
+                     justify="left").pack(anchor="w", padx=18, pady=(0, 8))
+        self.cb_escala_fonte = ctk.CTkOptionMenu(
+            escala_card, values=[f"{n}%" for n in range(80, 161, 10)],
+            command=self._aplicar_escala_fonte, fg_color=tema.VERDE,
+            button_color=tema.VERDE, button_hover_color=tema.VERDE_HOVER)
+        escala_atual = int(round(float(dados.get("escala_interface", 1.0)) * 100))
+        escala_atual = min(160, max(80, round(escala_atual / 10) * 10))
+        self.cb_escala_fonte.set(f"{escala_atual}%")
+        self.cb_escala_fonte.pack(anchor="w", padx=18, pady=(0, 10))
         self.lbl_status = ctk.CTkLabel(card, text="", font=tema.fonte(12), text_color=tema.SUAVE)
         self.lbl_status.pack(anchor="w", padx=18, pady=(0, 12))
         self._grupo(conteudo, "Aplicativo mobile e conexão")
@@ -158,7 +176,7 @@ class ConfiguracoesUI:
         card = ctk.CTkFrame(raiz, fg_color=tema.BRANCO, border_width=1,
                             border_color=tema.BORDA, corner_radius=12)
         card.pack(fill="x", padx=24, pady=12)
-        ctk.CTkLabel(card, text="Contas compartilhadas da Copa e do Almoxarifado",
+        ctk.CTkLabel(card, text="Contas compartilhadas da Copa, Cozinha e Almoxarifado",
                      font=tema.fonte(16, "bold"), text_color=tema.TEXTO).pack(
                          anchor="w", padx=18, pady=(16, 4))
         ctk.CTkLabel(card,
@@ -175,7 +193,7 @@ class ConfiguracoesUI:
         self.conta_senha = ctk.CTkEntry(form, placeholder_text="Senha inicial (mín. 6 caracteres)", show="•")
         self.conta_senha.grid(row=1, column=0, sticky="ew", padx=4, pady=4)
         self.conta_perfil = ctk.CTkOptionMenu(
-            form, values=["Copa", "Almoxarifado"],
+            form, values=["Copa", "Cozinha", "Almoxarifado"],
             fg_color=tema.VERDE, button_color=tema.VERDE,
             button_hover_color=tema.VERDE_HOVER)
         self.conta_perfil.set("Copa")
@@ -203,7 +221,7 @@ class ConfiguracoesUI:
                 try:
                     contas = [dict(r) for r in c.execute(
                         "SELECT id,login,nome,perfil,ativo,criado_em FROM usuarios "
-                        "WHERE perfil IN ('copa','estoque_almox') ORDER BY perfil,nome COLLATE NOCASE")]
+                        "WHERE perfil IN ('copa','estoque_cozinha','estoque_almox') ORDER BY perfil,nome COLLATE NOCASE")]
                 finally:
                     c.close()
         except Exception as exc:
@@ -216,10 +234,10 @@ class ConfiguracoesUI:
         for w in self.lista_contas.winfo_children():
             w.destroy()
         if not contas:
-            ctk.CTkLabel(self.lista_contas, text="Nenhuma conta da Copa ou do Almoxarifado cadastrada ainda.",
+            ctk.CTkLabel(self.lista_contas, text="Nenhuma conta da Copa, Cozinha ou Almoxarifado cadastrada ainda.",
                          text_color=tema.SUAVE).pack(anchor="w", padx=8, pady=8)
             return
-        rotulos = {"copa": "Copa", "estoque_almox": "Almoxarifado"}
+        rotulos = {"copa": "Copa", "estoque_cozinha": "Cozinha", "estoque_almox": "Almoxarifado"}
         for conta in contas:
             linha = ctk.CTkFrame(self.lista_contas, fg_color=tema.FUNDO, corner_radius=8)
             linha.pack(fill="x", padx=3, pady=3)
@@ -246,6 +264,23 @@ class ConfiguracoesUI:
                           text_color=tema.TEXTO,
                           command=lambda uid=conta["id"], nome=conta["nome"]: self._redefinir_senha_conta(uid, nome)).pack(
                               side="right", padx=4, pady=6)
+
+    def _aplicar_escala_fonte(self, valor):
+        try:
+            escala = int(str(valor).replace("%", "")) / 100
+            if not 0.8 <= escala <= 1.6:
+                raise ValueError("Escala fora do intervalo permitido.")
+            dados = _ler()
+            dados["escala_interface"] = escala
+            if not _salvar(dados):
+                raise OSError("Não foi possível salvar a preferência local.")
+            ctk.set_widget_scaling(escala)
+            self.lbl_status.configure(
+                text=f"Escala de texto e controles aplicada: {int(escala * 100)}%.",
+                text_color=tema.VERDE)
+        except (TypeError, ValueError, OSError) as exc:
+            self.lbl_status.configure(text=f"Não foi possível aplicar a escala: {exc}",
+                                      text_color=tema.ERRO)
 
     def _criar_conta_compartilhada(self):
         nome, login, senha = self.conta_nome.get().strip(), self.conta_login.get().strip(), self.conta_senha.get()

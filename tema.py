@@ -18,7 +18,7 @@ import customtkinter as ctk
 BRANCO = ("#FFFFFF", "#202A24")
 FUNDO = ("#F3F8F5", "#141C18")
 BORDA = ("#D6E6DC", "#3A5145")
-VERDE_ESC = ("#0F3D2E", "#0A251C")
+VERDE_ESC = ("#0F3D2E", "#B8F2D0")
 VERDE = ("#1E7A4F", "#37A66F")
 VERDE_HOVER = ("#17633F", "#2D8A5B")
 VERDE_CLARO = ("#E3F3EA", "#294235")
@@ -116,6 +116,17 @@ def configurar_ctk() -> None:
     except (OSError, ValueError, TypeError):
         pass
     setter_aparencia = getattr(ctk, "set_appearance_mode", None)
+    escala = 1.0
+    try:
+        if isinstance(preferencias, dict):
+            escala = float(preferencias.get("escala_interface", 1.0))
+        if not 0.8 <= escala <= 1.6:
+            escala = 1.0
+    except (TypeError, ValueError):
+        escala = 1.0
+    setter_escala = getattr(ctk, "set_widget_scaling", None)
+    if callable(setter_escala):
+        setter_escala(escala)
     setter_tema = getattr(ctk, "set_default_color_theme", None)
     if callable(setter_aparencia):
         setter_aparencia(modo)

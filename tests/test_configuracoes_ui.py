@@ -48,15 +48,23 @@ class TestPreferenciasConfiguracoes(unittest.TestCase):
             self.assertIn(grupo, codigo)
         self.assertIn("card_aberto=None", codigo)
 
-    def test_perfis_de_contas_compartilhadas_sao_copa_e_almoxarifado(self):
+    def test_perfis_de_contas_compartilhadas_incluem_cozinha(self):
         self.assertEqual(cfg.PERFIS_COMPARTILHADOS, {
-            "Copa": "copa", "Almoxarifado": "estoque_almox"
+            "Copa": "copa", "Cozinha": "estoque_cozinha", "Almoxarifado": "estoque_almox"
         })
         codigo = Path(cfg.__file__).read_text(encoding="utf-8")
+        self.assertIn("estoque_cozinha", codigo)
         self.assertIn("def _criar_conta_compartilhada", codigo)
         self.assertIn("def _atualizar_contas_compartilhadas", codigo)
         self.assertIn("def _alterar_estado_conta", codigo)
         self.assertIn("def _redefinir_senha_conta", codigo)
+
+    def test_escala_de_interface_tem_faixa_acessivel_e_persistencia(self):
+        codigo = Path(tema.__file__).read_text(encoding="utf-8")
+        self.assertIn("set_widget_scaling", codigo)
+        tela = Path(cfg.__file__).read_text(encoding="utf-8")
+        self.assertIn("escala_interface", tela)
+        self.assertIn("range(80, 161, 10)", tela)
 
     def test_le_e_salva_preferencias_json(self):
         with tempfile.TemporaryDirectory() as tmp:
