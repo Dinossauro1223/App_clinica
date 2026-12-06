@@ -369,6 +369,29 @@ class MapaUI:
         self.tree.bind("<F2>", self._atalho_editar)
         self.tree.bind("<Control-h>", self._atalho_historico)
         self.tree.bind("<Control-H>", self._atalho_historico)
+        self.tree.bind("<<TreeviewSelect>>", self._atualizar_detalhes)
+
+        self.painel_detalhes = ctk.CTkFrame(quadro, fg_color=tema.FUNDO, corner_radius=9)
+        self.painel_detalhes.pack(fill="x", padx=12, pady=(2, 6))
+        self.lbl_detalhe_identificacao = ctk.CTkLabel(self.painel_detalhes, text="Selecione um paciente para ver o resumo clínico completo.",
+            anchor="w", justify="left", wraplength=1100, text_color=tema.TEXTO, font=ctk.CTkFont(size=10, weight="bold"))
+        self.lbl_detalhe_identificacao.pack(fill="x", padx=10, pady=(7, 3))
+        grade_detalhes = ctk.CTkFrame(self.painel_detalhes, fg_color="transparent")
+        grade_detalhes.pack(fill="x", padx=6, pady=(0, 6))
+        self.lbl_detalhe_antropometria = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
+        self.lbl_detalhe_antropometria.grid(row=0, column=0, sticky="nsew", padx=5, pady=3)
+        self.lbl_detalhe_terapia = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
+        self.lbl_detalhe_terapia.grid(row=0, column=1, sticky="nsew", padx=5, pady=3)
+        self.lbl_detalhe_intestinal = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
+        self.lbl_detalhe_intestinal.grid(row=1, column=0, sticky="nsew", padx=5, pady=3)
+        self.lbl_detalhe_preferencias = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
+        self.lbl_detalhe_preferencias.grid(row=1, column=1, sticky="nsew", padx=5, pady=3)
+        # CustomTkinter não expõe esse método em todas as versões/test doubles.
+        # Quando disponível, configura as duas colunas separadamente (Tk aceita um índice por chamada).
+        configurar_colunas = getattr(grade_detalhes, "grid_columnconfigure", None)
+        if callable(configurar_colunas):
+            configurar_colunas(0, weight=1)
+            configurar_colunas(1, weight=1)
 
         self.lbl_resumo = ctk.CTkLabel(area, text="", font=ctk.CTkFont(size=11, weight="bold"),
                                        text_color=tema.TEXTO)
@@ -513,6 +536,10 @@ class MapaUI:
         self._mostrar_aviso_condutas(com_pendencia)
         self._aplicar_tags_status()
         self._atualizar_status_sync()
+        selecionaveis = [str(it["leito"]["id_leito"]) for it in self.linhas if it.get("registro")]
+        if selecionaveis:
+            self.tree.selection_set(selecionaveis[0])
+        self._atualizar_detalhes()
         total = len(self.linhas)
         if ocupados == 0 and total:
             self.lbl_inicio.configure(text="Primeiro preenchimento: selecione um leito vazio e clique em 'Preencher leito'. "
@@ -612,6 +639,50 @@ class MapaUI:
             return
         from mobile_ui import MobileUI
         MobileUI(self.app, self.db, self.base_dir).mostrar()
+
+    def _atualizar_detalhes(self, _evento=None):
+        """Exibe o resumo clínico completo do leito selecionado sem criar novas colunas."""
+        import mapa_apresentacao as mpa
+
+        selecao = self.tree.selection() if hasattr(self, "tree") else ()
+        item = next((x for x in self.linhas if selecao and str(x["leito"]["id_leito"]) == selecao[0]), None)
+        if not item or not item.get("registro"):
+            for campo in (self.lbl_detalhe_antropometria, self.lbl_detalhe_terapia,
+                          self.lbl_detalhe_intestinal, self.lbl_detalhe_preferencias):
+                campo.configure(text="")
+            self.lbl_detalhe_identificacao.configure(text="Selecione um paciente para ver o resumo clínico completo.")
+            return
+        r, leito = item["registro"], item["leito"]
+        resumo = mpa.montar_apresentacao(r, self.db)
+        idade = str(r.get("idade_anos")) if r.get("idade_anos") is not None else "idade não informada"
+        if r.get("idade_meses"):
+            idade += f" a {r['idade_meses']} m"
+        acompanhante = "com acompanhante" if r.get("acompanhante") else "sem acompanhante"
+        identificacao = (
+            f"LEITO {leito.get('codigo')} · {r.get('nome_paciente') or 'Paciente sem nome'} · "
+            f"{idade} · {acompanhante} · {r.get('via') or 'via não informada'}"
+        )
+        if r.get("data_reavaliacao"):
+            identificacao += f" · Reavaliação: {mdb.iso_para_br(r.get('data_reavaliacao'))}"
+        antropometria = ["ANTROPOMETRIA E METAS"] + resumo["antropometria"] + resumo["metas"]
+        dieta = [f"TERAPIA NUTRICIONAL · {r.get('tipo_dieta') or r.get('via') or 'não informada'}"]
+        if r.get("consistencia"):
+            dieta.append("Consistência: " + str(r["consistencia"]))
+        dieta += resumo["suplementos"] or (["Sem suplementação cadastrada"] if r.get("via") == "Oral" else [])
+        dieta += resumo["adequacao"].get("linhas") or []
+        if resumo["adequacao"].get("mensagem"):
+            dieta.append("Nota: " + resumo["adequacao"]["mensagem"])
+        intestinal = ["ACOMPANHAMENTO INTESTINAL", resumo["funcao_intestinal"]]
+        if r.get("condicoes"):
+            intestinal.append("Condições: " + ", ".join(mdb.nomes_condicoes(r.get("condicoes"))))
+        preferencias = ["PREFERÊNCIAS ALIMENTARES"] + resumo["preferencias"]
+        if not resumo["preferencias"]:
+            preferencias.append("Não informado")
+        self.lbl_detalhe_identificacao.configure(text=identificacao)
+        self.lbl_detalhe_antropometria.configure(text="\n".join(antropometria))
+        self.lbl_detalhe_terapia.configure(text="\n".join(dieta))
+        self.lbl_detalhe_intestinal.configure(text="\n".join(intestinal))
+        self.lbl_detalhe_preferencias.configure(text="\n".join(preferencias))
 
     # ------------------------------------------------------------------ condutas de alta
     def _catalogo_condutas(self):
@@ -764,7 +835,7 @@ class MapaUI:
             return f"Presente ({_fmt(r.get('fi_freq')).replace(',0', '') or '?'}x/d)"
         if r.get("fi_estado") == "A":
             return f"Ausente ({r.get('fi_dias_ausente') if r.get('fi_dias_ausente') is not None else '?'} d)"
-        return ""
+        return "Não informado"
 
     def _importar_exemplo_visitas(self):
         """Importa uma linha do tempo de pacientes fictícios em setor separado."""
@@ -932,7 +1003,7 @@ class MapaUI:
         try:
             funcao(caminho)
         except ImportError as e:
-            messagebox.showerror("Biblioteca ausente", f"{e}\n\nInstale com:  pip install openpyxl fpdf")
+            messagebox.showerror("Biblioteca ausente", f"{e}\n\nInstale com:  pip install openpyxl fpdf2")
             return
         except OSError as e:
             messagebox.showerror("Exportar", f"Não foi possível gravar o arquivo:\n{e}")
@@ -947,15 +1018,15 @@ class MapaUI:
     def _exportar_pdf(self):
         import mapa_export as mex
         self._exportar(".pdf", "PDF",
-                       lambda c: mex.exportar_pdf(c, self.linhas, self.data.isoformat(), self._nome_setor()))
+                       lambda c: mex.exportar_pdf(c, self.linhas, self.data.isoformat(), self._nome_setor(), db_path=self.db))
 
     def _exportar_excel(self):
         import mapa_export as mex
         self._exportar(".xlsx", "Excel",
-                       lambda c: mex.exportar_excel(c, self.linhas, self.data.isoformat(), self._nome_setor()))
+                       lambda c: mex.exportar_excel(c, self.linhas, self.data.isoformat(), self._nome_setor(), db_path=self.db))
 
     def _abrir_impressao(self):
-        """Abre os filtros para preparar um PDF do mapa por grupo e ocupação."""
+        """Abre opções explícitas de setor, ocupação, papel e destino do PDF."""
         painel_existente = getattr(self, "_painel_impressao", None)
         if painel_existente is not None and painel_existente.winfo_exists():
             self._fechar_painel_impressao()
@@ -972,26 +1043,73 @@ class MapaUI:
         _btn(cabecalho, "Fechar", self._fechar_painel_impressao, 80,
              CINZA_BTN, CINZA_HOVER).pack(side="right")
 
-        ctk.CTkLabel(painel, text="Escolha quais leitos devem aparecer no documento.",
-                     text_color=tema.SUAVE).pack(anchor="w", padx=18, pady=(0, 8))
-        self._grupo_impressao = tk.StringVar(master=painel, value="Ambos")
-        self._vagos_impressao = tk.BooleanVar(master=painel, value=True)
-        linha = ctk.CTkFrame(painel, fg_color="transparent")
-        linha.pack(fill="x", padx=16, pady=4)
-        for texto, valor in (("Ambos (Internos e Externos)", "Ambos"),
-                             ("Somente Internos", "Internos"),
-                             ("Somente Externos", "Externos")):
-            ctk.CTkRadioButton(linha, text=texto, variable=self._grupo_impressao,
-                               value=valor).pack(side="left", padx=(0, 14))
-        ctk.CTkCheckBox(painel, text="Incluir leitos vazios",
-                        variable=self._vagos_impressao).pack(anchor="w", padx=18, pady=6)
+        ctk.CTkLabel(
+            painel, text="Selecione o recorte do mapa. A grade clínica continua com as mesmas colunas.",
+            text_color=tema.SUAVE
+        ).pack(anchor="w", padx=18, pady=(0, 6))
+
+        self._grupo_impressao = tk.StringVar(master=painel, value="Todos")
+        self._incluir_outros_impressao = tk.BooleanVar(master=painel, value=True)
+        self._ocupacao_impressao = tk.StringVar(master=painel, value="Todos")
+        self._papel_impressao = tk.StringVar(master=painel, value="A4")
+
+        rotulo_setor = ctk.CTkFrame(painel, fg_color="transparent")
+        rotulo_setor.pack(fill="x", padx=16, pady=(2, 0))
+        ctk.CTkLabel(rotulo_setor, text="Setores", font=ctk.CTkFont(size=11, weight="bold"),
+                     text_color=tema.TEXTO).pack(side="left")
+        linha_setor = ctk.CTkFrame(painel, fg_color="transparent")
+        linha_setor.pack(fill="x", padx=16, pady=(2, 2))
+        for rotulo, valor in (
+            ("Todos os setores", "Todos"), ("Internos", "Internos"),
+            ("Externos", "Externos"), ("Outros", "Outros"), ("Setor atual", "Setor atual")
+        ):
+            ctk.CTkRadioButton(
+                linha_setor, text=rotulo, variable=self._grupo_impressao,
+                value=valor
+            ).pack(side="left", padx=(0, 12), pady=3)
+        ctk.CTkCheckBox(
+            painel, text='Incluir setores classificados como "Outros" quando o recorte for Todos',
+            variable=self._incluir_outros_impressao
+        ).pack(anchor="w", padx=18, pady=(2, 6))
+
+        ctk.CTkLabel(painel, text="Ocupação", font=ctk.CTkFont(size=11, weight="bold"),
+                     text_color=tema.TEXTO).pack(anchor="w", padx=18, pady=(2, 0))
+        linha_ocupacao = ctk.CTkFrame(painel, fg_color="transparent")
+        linha_ocupacao.pack(fill="x", padx=16, pady=(0, 4))
+        for rotulo, valor in (
+            ("Todos os leitos", "Todos"), ("Somente ocupados", "Ocupados"),
+            ("Somente vazios", "Vazios")
+        ):
+            ctk.CTkRadioButton(
+                linha_ocupacao, text=rotulo, variable=self._ocupacao_impressao,
+                value=valor
+            ).pack(side="left", padx=(0, 14), pady=3)
+
+        ctk.CTkLabel(painel, text="Papel", font=ctk.CTkFont(size=11, weight="bold"),
+                     text_color=tema.TEXTO).pack(anchor="w", padx=18, pady=(2, 0))
+        linha_papel = ctk.CTkFrame(painel, fg_color="transparent")
+        linha_papel.pack(fill="x", padx=16, pady=(0, 4))
+        for rotulo, valor in (("A4 paisagem", "A4"), ("A3 paisagem", "A3")):
+            ctk.CTkRadioButton(
+                linha_papel, text=rotulo, variable=self._papel_impressao,
+                value=valor
+            ).pack(side="left", padx=(0, 14), pady=3)
+
         ctk.CTkLabel(
             painel,
-            text="Gera o PDF e aciona a função de impressão do Windows no aplicativo padrão. Se o leitor de PDF não abrir a janela de impressão automaticamente, use Ctrl+P.",
-            text_color=tema.SUAVE, wraplength=900, justify="left"
-        ).pack(anchor="w", padx=18, pady=(2, 8))
-        _btn(painel, "Imprimir no Windows", self._preparar_impressao, 190).pack(
-            anchor="e", padx=16, pady=(0, 12))
+            text=("Pré-visualizar abre o PDF; Salvar PDF grava uma cópia escolhida por você. "
+                  "Imprimir no Windows aciona o leitor padrão. A abertura do leitor não confirma "
+                  "que a impressora concluiu a impressão; confira a fila de impressão."),
+            text_color=tema.SUAVE, wraplength=980, justify="left"
+        ).pack(anchor="w", padx=18, pady=(4, 8))
+
+        acoes = ctk.CTkFrame(painel, fg_color="transparent")
+        acoes.pack(fill="x", padx=16, pady=(0, 12))
+        _btn(acoes, "Pré-visualizar PDF", self._previsualizar_impressao, 150,
+             CINZA_BTN, CINZA_HOVER).pack(side="left", padx=(0, 7))
+        _btn(acoes, "Salvar PDF", self._salvar_pdf_impressao, 120,
+             CINZA_BTN, CINZA_HOVER).pack(side="left", padx=7)
+        _btn(acoes, "Imprimir no Windows", self._preparar_impressao, 190).pack(side="right")
 
     def _fechar_painel_impressao(self):
         painel = getattr(self, "_painel_impressao", None)
@@ -1002,40 +1120,92 @@ class MapaUI:
                 pass
         self._painel_impressao = None
 
-    def _preparar_impressao(self):
+    def _linhas_filtro_impressao(self, mex):
+        grupo = self._grupo_impressao.get()
+        todas_linhas = mdb.mapa_do_dia(self.db, self.data.isoformat(), None)
+        id_setor = self.id_setor if grupo == "Setor atual" else None
+        return mex.filtrar_para_impressao(
+            todas_linhas,
+            grupo=grupo,
+            incluir_vagos=True,
+            id_setor=id_setor,
+            incluir_outros=self._incluir_outros_impressao.get(),
+            ocupacao=self._ocupacao_impressao.get(),
+        )
+
+    def _nome_exportacao_impressao(self):
+        grupo = self._grupo_impressao.get()
+        if grupo == "Setor atual":
+            return self._nome_setor()
+        if grupo == "Todos":
+            return "Todos_os_setores"
+        return "Grupo_" + grupo.replace(" ", "_")
+
+    def _executar_exportacao_impressao(self, acao):
         import tempfile
         import mapa_export as mex
 
-        grupo = self._grupo_impressao.get()
-        todas_linhas = mdb.mapa_do_dia(self.db, self.data.isoformat(), None)
-        linhas = mex.filtrar_para_impressao(
-            todas_linhas, grupo, self._vagos_impressao.get()
-        )
+        linhas = self._linhas_filtro_impressao(mex)
         if not linhas:
             messagebox.showinfo(
-                "Imprimir mapa",
+                "Impressão do mapa",
                 "Não há leitos que correspondam aos filtros selecionados.",
                 parent=self.app,
             )
             return
 
-        fd, caminho = tempfile.mkstemp(prefix="NutriLab_Mapa_", suffix=".pdf")
-        os.close(fd)
+        caminho = None
+        temporario = acao != "salvar"
+        if temporario:
+            fd, caminho = tempfile.mkstemp(prefix="NutriLab_Mapa_", suffix=".pdf")
+            os.close(fd)
+        else:
+            nome = (
+                f"Mapa_{self._nome_exportacao_impressao().replace(' ', '_')}_"
+                f"{self.data.strftime('%Y-%m-%d')}.pdf"
+            )
+            caminho = filedialog.asksaveasfilename(
+                defaultextension=".pdf",
+                initialfile=nome,
+                filetypes=[("PDF", "*.pdf")],
+                parent=self.app,
+            )
+            if not caminho:
+                return
+
         try:
-            nome = "Todos_os_setores" if grupo == "Ambos" else "Grupo_" + grupo
-            mex.exportar_pdf(caminho, linhas, self.data.isoformat(), nome, incluir_vagos=True)
+            mex.exportar_pdf(
+                caminho, linhas, self.data.isoformat(),
+                self._nome_exportacao_impressao(),
+                incluir_vagos=True, db_path=self.db,
+                formato_papel=self._papel_impressao.get(),
+            )
+            if temporario:
+                self._arquivo_impressao = caminho
+
+            if acao == "salvar":
+                messagebox.showinfo(
+                    "Mapa exportado", "PDF salvo com sucesso.",
+                    parent=self.app,
+                )
+                return
+
             abrir = getattr(os, "startfile", None)
-            if abrir is not None:
-                # Usa o verbo de impressão registrado no Windows para o leitor PDF padrão.
-                # Se o aplicativo não oferecer esse verbo, abre o PDF para impressão manual.
+            if acao == "imprimir" and abrir is not None:
                 try:
                     abrir(caminho, "print")
+                    messagebox.showinfo(
+                        "Impressão do mapa",
+                        "O PDF foi encaminhado ao comando de impressão do leitor padrão. "
+                        "Verifique a fila da impressora para confirmar o envio físico.",
+                        parent=self.app,
+                    )
                 except OSError:
                     abrir(caminho)
                     messagebox.showinfo(
                         "Impressão do Windows",
-                        "O leitor padrão abriu o PDF, mas não oferece impressão automática. "
-                        "Pressione Ctrl+P para abrir a janela de impressão do Windows.",
+                        "O leitor padrão abriu o PDF, mas não iniciou a impressão. "
+                        "Pressione Ctrl+P e confirme a impressora.",
                         parent=self.app,
                     )
             else:
@@ -1043,18 +1213,33 @@ class MapaUI:
                 from pathlib import Path
                 if not webbrowser.open(Path(caminho).resolve().as_uri()):
                     raise OSError("Não foi possível abrir o PDF no visualizador padrão.")
-            self._arquivo_impressao = caminho
-            self._fechar_painel_impressao()
+                if acao == "imprimir":
+                    messagebox.showinfo(
+                        "Impressão",
+                        "O PDF foi aberto. Use a função de impressão do visualizador para enviar à impressora.",
+                        parent=self.app,
+                    )
         except Exception as erro:
-            try:
-                os.remove(caminho)
-            except OSError:
-                pass
+            if temporario and caminho:
+                try:
+                    os.remove(caminho)
+                except OSError:
+                    pass
             messagebox.showerror(
                 "Imprimir mapa",
-                f"Não foi possível preparar a impressão:\n{erro}",
+                f"Não foi possível preparar o PDF:\n{type(erro).__name__}: {erro}",
                 parent=self.app,
             )
+
+    def _previsualizar_impressao(self):
+        self._executar_exportacao_impressao("preview")
+
+    def _salvar_pdf_impressao(self):
+        self._executar_exportacao_impressao("salvar")
+
+    def _preparar_impressao(self):
+        """Aciona o visualizador/leitor padrão com comando de impressão."""
+        self._executar_exportacao_impressao("imprimir")
 
     # ----------------------------------------------------------------------- diálogos
     def _abrir_leitos(self):
@@ -2804,13 +2989,23 @@ class FormRegistro(_Janela):
         self.e_pp = self._entrada(l, "PP - panturrilha (cm)", 70)
         self.e_pb = self._entrada(l, "PB - braço (cm)", 70)
         l = self._linha(q)
+        opcoes_origem_auxiliar = ["Não informado", "Aferida", "Referida"]
+        self.cb_aj_origem = self._reg(ctk.CTkComboBox(l, values=opcoes_origem_auxiliar, width=125, state="readonly"))
+        self.cb_pp_origem = self._reg(ctk.CTkComboBox(l, values=opcoes_origem_auxiliar, width=125, state="readonly"))
+        self.cb_pb_origem = self._reg(ctk.CTkComboBox(l, values=opcoes_origem_auxiliar, width=125, state="readonly"))
+        for rotulo, combo in (("Origem AJ", self.cb_aj_origem), ("Origem PP", self.cb_pp_origem), ("Origem PB", self.cb_pb_origem)):
+            ctk.CTkLabel(l, text=rotulo).pack(side="left", padx=(0, 3))
+            combo.set("Não informado")
+            combo.pack(side="left", padx=(0, 8))
+            combo.configure(command=lambda _v: self._agendar_salvamento_automatico())
+        l = self._linha(q)
         self.e_altura = self._entrada(l, "Altura (cm)", 80)
-        self.seg_alt = self._seg(l, "Origem da altura:", ["Referida", "Aferida"], cmd=self._origem_altura_mudou)
+        self.seg_alt = self._seg(l, "Origem da altura:", ["Estimada", "Aferida", "Referida", "Real (legado)"], cmd=self._origem_altura_mudou)
         self.b_alt = self._reg(_btn(l, "Estimar pela AJ", self._estimar_altura, 130, CINZA_BTN, CINZA_HOVER, 28))
         self.b_alt.pack(side="left")
         l = self._linha(q)
         self.e_peso = self._entrada(l, "Peso (kg)", 80)
-        self.seg_peso = self._seg(l, "Origem do peso:", ["Referida", "Aferida"], cmd=self._origem_peso_mudou)
+        self.seg_peso = self._seg(l, "Origem do peso:", ["Estimado", "Aferido", "Referido", "Real (legado)"], cmd=self._origem_peso_mudou)
         self.b_peso = self._reg(_btn(l, "Estimar por AJ + PB", self._estimar_peso, 150, CINZA_BTN, CINZA_HOVER, 28))
         self.b_peso.pack(side="left")
 
@@ -3345,11 +3540,11 @@ class FormRegistro(_Janela):
                              ("altura_cm", self.e_altura), ("peso_kg", self.e_peso)):
             _set_entry(campo, _fmt(r.get(chave)).replace(",0", "") if r.get(chave) is not None else "")
         if r.get("altura_origem"):
-            self.seg_alt.set({"E": "Referida", "R": "Aferida", "F": "Referida"}[r["altura_origem"]])
+            self.seg_alt.set({"E": "Estimada", "A": "Aferida", "I": "Referida", "F": "Referida", "R": "Real (legado)"}.get(r["altura_origem"], ""))
             if r["altura_origem"] == "E" and not self._altura_metodo:
                 self._altura_metodo = "Estimativa anterior (método não registrado)"
         if r.get("peso_origem"):
-            self.seg_peso.set({"E": "Referida", "R": "Aferida", "F": "Referida"}[r["peso_origem"]])
+            self.seg_peso.set({"E": "Estimado", "A": "Aferido", "I": "Referido", "F": "Referido", "R": "Real (legado)"}.get(r["peso_origem"], ""))
             if r["peso_origem"] == "E" and not self._peso_metodo:
                 self._peso_metodo = "Estimativa anterior (método não registrado)"
         hora_peso = str(r.get("peso_medido_em") or "").replace("T", " ")
@@ -3684,13 +3879,17 @@ class FormRegistro(_Janela):
             if diurese_24h is not None and not 0 <= diurese_24h <= 19500:
                 raise ValueError("A diurese de 24 horas deve estar entre 0 e 19.500 mL.")
 
-        origem_a = "E" if self._altura_metodo else {"Referida": "F", "Aferida": "R"}.get(self.seg_alt.get())
-        origem_p = "E" if self._peso_metodo else {"Referida": "F", "Aferida": "R"}.get(self.seg_peso.get())
+        origem_a = {"Estimada": "E", "Aferida": "A", "Referida": "I", "Real (legado)": "R"}.get(self.seg_alt.get())
+        origem_p = {"Estimado": "E", "Aferido": "A", "Referido": "I", "Real (legado)": "R"}.get(self.seg_peso.get())
+        origem_aux = {"Aferida": "A", "Referida": "I"}
+        origem_aj = origem_aux.get(self.cb_aj_origem.get())
+        origem_pp = origem_aux.get(self.cb_pp_origem.get())
+        origem_pb = origem_aux.get(self.cb_pb_origem.get())
         fi = {"Presente": "P", "Ausente": "A"}.get(self.seg_fi.get())
         hora_peso = g(self.e_hora_peso)
         peso_medido_em = None
         if hora_peso:
-            if origem_p != "R":
+            if origem_p not in ("A", "R"):
                 raise ValueError("O horário só pode ser informado para peso aferido.")
             if n(self.e_peso) is None:
                 raise ValueError("Informe o peso aferido antes de registrar o horário da pesagem.")
@@ -3707,6 +3906,7 @@ class FormRegistro(_Janela):
             "cor": {"Branco": "B", "Negro": "N"}.get(self.seg_cor.get()),
             "idade_anos": int(idade) if idade is not None else None, "idade_meses": int(meses) if meses else None,
             "aj_cm": n(self.e_aj), "pp_cm": n(self.e_pp), "pb_cm": n(self.e_pb),
+            "aj_origem": origem_aj, "pp_origem": origem_pp, "pb_origem": origem_pb,
             "altura_cm": n(self.e_altura), "altura_origem": origem_a,
             "altura_metodo": self._altura_metodo if origem_a == "E" else None,
             "peso_kg": n(self.e_peso), "peso_origem": origem_p,
@@ -4116,18 +4316,17 @@ class FormRegistro(_Janela):
 
     def _recalcular(self):
         peso_informado = nc.parse_num(self.e_peso.get())
+        altura_informada = nc.parse_num(self.e_altura.get())
         medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
+        if altura_informada is not None and not self.seg_alt.get():
+            self.seg_alt.set("Aferida")
         if peso_informado is not None and not self.seg_peso.get():
             if medidas_auxiliares:
                 self._peso_metodo = getattr(self, "_peso_metodo", None) or "Estimativa automática por AJ + PB"
-                self.seg_peso.set("Referida")
+                self.seg_peso.set("Estimado")
             else:
                 self._peso_metodo = None
-                self.seg_peso.set("Aferida")
-        altura_informada = nc.parse_num(self.e_altura.get())
-        if altura_informada is not None and not self.seg_alt.get():
-            self.seg_alt.set("Referida" if getattr(self, "_altura_metodo", None) else "Aferida")
-
+                self.seg_peso.set("Aferido")
         # A correção é calculada primeiro; todos os indicadores subsequentes usam
         # a mesma massa corporal considerada (peso informado - fluidos, ajustado
         # para amputações), sem sobrescrever o valor original no campo Peso.
@@ -4378,7 +4577,7 @@ class FormRegistro(_Janela):
             messagebox.showwarning("Estimar altura", str(e), parent=self)
             return
         _set_entry(self.e_altura, nc.fmt_num(est.valor, 1))
-        self.seg_alt.set("Referida")
+        self.seg_alt.set("Estimada")
         self._altura_metodo = est.equacao
         self.lbl_info.configure(text="Altura: " + est.equacao + (". " + " ".join(est.avisos) if est.avisos else ""))
         self._recalcular()
@@ -4391,7 +4590,7 @@ class FormRegistro(_Janela):
             messagebox.showwarning("Estimar peso", str(e), parent=self)
             return
         _set_entry(self.e_peso, nc.fmt_num(est.valor, 1))
-        self.seg_peso.set("Referida")
+        self.seg_peso.set("Estimado")
         self._peso_metodo = est.equacao
         self.lbl_info.configure(text="Peso: " + est.equacao + ". " + " ".join(est.avisos))
         self._recalcular()

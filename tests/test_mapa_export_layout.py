@@ -24,14 +24,15 @@ def registro(**extra):
     base = {
         "nome_paciente": "Paciente Exemplo", "acompanhante": 1, "sexo": "F", "cor": "B",
         "idade_anos": 67, "idade_meses": 0, "aj_cm": 50.3, "pp_cm": 19.8, "pb_cm": 21.9,
-        "altura_cm": 1.56, "altura_origem": "E", "peso_kg": 66.6, "peso_origem": "A",
+        "aj_origem": "A", "pp_origem": "I", "pb_origem": "A",
+        "altura_cm": 156.0, "altura_origem": "E", "peso_kg": 66.6, "peso_origem": "A",
         "imc": 27.0, "imc_class": "Sobrepeso", "data": "2026-11-20",
         "data_reavaliacao": "2026-11-27", "via": "Enteral", "dm": 1, "has": 1,
         "laxativa": 1, "constipante": 0, "drc": 1, "consistencia": "Pastosa",
         "obs_sim": "Mamão, aveia", "obs_nao": "Leite", "fi_estado": "P",
         "fi_freq": 1, "fi_dias_ausente": None,
         "nrs2002_json": '{"completo": true, "escore": 4, "grau": "risco"}',
-        "nrs2002_classificacao": "risco", "condicoes": "Doença renal crônica",
+        "nrs2002_classificacao": "risco", "condicoes": "drc",
         "suplementos": [{"nome": "Trophic Soya 1,5", "qtd_dia": 200,
                          "unidade": "mL", "refeicoes": ["desjejum", "almoco"]}],
         "meta_kcal": 1998, "meta_proteina_g": 79.92,
@@ -52,24 +53,23 @@ class TestContratoTextoMapa(unittest.TestCase):
         self.assertIsInstance(p, str)
         self.assertIn("Paciente Exemplo", p.splitlines()[0])
         self.assertIn("20/11/2026", p)
-        self.assertIn("AJ (cm): 50,3", p)
-        self.assertIn("PP (cm): 19,8", p)
-        self.assertIn("PB: 21,9", p)
-        self.assertIn("ALT (E): 1,56", p)
-        self.assertIn("Peso (A): 66,6 Kg", p)
-        self.assertIn("IMC (Kg/m²): 27", p)
-        self.assertIn("(Sobrepeso)", p)
-        self.assertIn("Kcal: 1.998", p)
-        self.assertIn("Proteínas: 79,92 g", p)
+        self.assertIn("AJ: 50,3 cm — Aferida", p)
+        self.assertIn("PP: 19,8 cm — Referida", p)
+        self.assertIn("PB: 21,9 cm — Aferida", p)
+        self.assertIn("Altura: 156 cm — Estimada", p)
+        self.assertIn("Peso: 66,6 kg — Aferida", p)
+        self.assertIn("IMC: 27 kg/m² (Sobrepeso)", p)
+        self.assertIn("Meta de energia: 1.998 kcal/dia", p)
+        self.assertIn("Meta proteica: 79,9 g/dia", p)
+        self.assertIn("1,2 g/kg/dia", p)
 
-    def test_antropometria_medida_omite_medidas_estimativas(self):
-        t = mex.textos_linha(leito(), registro(altura_origem="M", peso_origem="M"))
+    def test_antropometria_aferida_mantem_medidas_auxiliares(self):
+        t = mex.textos_linha(leito(), registro(altura_origem="R", peso_origem="R"))
         p = t["paciente"]
-        self.assertNotIn("AJ (cm)", p)
-        self.assertNotIn("PP (cm)", p)
-        self.assertNotIn("PB:", p)
-        self.assertIn("ALT (A): 1,56", p)
-        self.assertIn("Peso (A): 66,6 Kg", p)
+        self.assertIn("AJ: 50,3 cm", p)
+        self.assertIn("PP: 19,8 cm", p)
+        self.assertIn("PB: 21,9 cm", p)
+        self.assertIn("origem não diferenciada", p)
 
     def test_consistencia_e_caracteristicas_em_colunas_marcaveis(self):
         t = mex.textos_linha(leito(), registro())
@@ -83,14 +83,12 @@ class TestContratoTextoMapa(unittest.TestCase):
 
     def test_fi_suplementos_preferencias_diagnosticos(self):
         t = mex.textos_linha(leito(), registro())
-        self.assertEqual(t["fi"], "P. 1x/dia")
-        self.assertIn("Trophic Soya 1,5: 200 mL/Etapa", t["supl"])
-        self.assertIn("Desj", t["supl"])
-        self.assertIn("ALM", t["supl"])
-        self.assertTrue(t["preferencias"].startswith("Sim"))
-        self.assertIn("Mamão", t["preferencias"])
-        self.assertIn("Não", t["preferencias"])
-        self.assertIn("Leite", t["preferencias"])
+        self.assertEqual(t["fi"], "Presente · 1x/dia")
+        self.assertIn("Trophic Soya 1,5", t["supl"])
+        self.assertIn("Desjejum", t["supl"])
+        self.assertIn("Almoço", t["supl"])
+        self.assertIn("Prefere consumir: Mamão, aveia", t["preferencias"])
+        self.assertIn("Não gosta de consumir: Leite", t["preferencias"])
         self.assertIn("Doença renal crônica", t["diagnosticos"])
 
     def test_reavaliacao_usa_classificacao_nrs_e_data_antropometria(self):
@@ -133,7 +131,7 @@ class TestExportacaoXLSX(unittest.TestCase):
         wb = load_workbook(self.path)
         ws = wb.active
         self.assertEqual(ws["A1"].value, "SETOR DE NUTRIÇÃO")
-        self.assertTrue(any("MAPA DE DIETAS - SETOR GERAL" in str(c.value)
+        self.assertTrue(any("MAPA NUTRICIONAL" in str(c.value) and "CLÍNICA MÉDICA" in str(c.value)
                             for row in ws.iter_rows(min_row=2, max_row=3) for c in row))
         self.assertTrue(any("IMPRESSO EM" in str(c.value)
                             for row in ws.iter_rows(min_row=1, max_row=3) for c in row))
@@ -143,12 +141,15 @@ class TestExportacaoXLSX(unittest.TestCase):
                        "PREFERÊNCIAS", "DIAGNÓSTICOS"):
             self.assertIn(titulo, cabecalhos)
         texto = " ".join(str(c.value) for row in ws.iter_rows() for c in row if c.value)
-        for trecho in ("Paciente Exemplo", "AJ (cm): 50,3", "IMC (Kg/m²): 27",
-                       "Kcal: 1.998", "Proteínas: 79,92 g", "Trophic Soya 1,5",
-                       "Mamão", "Doença renal crônica"):
+        for trecho in ("Paciente Exemplo", "AJ: 50,3 cm — Aferida", "IMC: 27 kg/m²",
+                       "Meta de energia: 1.998 kcal/dia", "Meta proteica: 79,9 g/dia",
+                       "Trophic Soya 1,5", "Mamão", "Doença renal crônica"):
             self.assertIn(trecho, texto)
         self.assertTrue(ws.sheet_properties.pageSetUpPr.fitToPage)
         self.assertEqual(ws.page_setup.orientation, "landscape")
+        self.assertEqual(ws.page_setup.fitToWidth, 2)
+        self.assertEqual(ws.print_title_cols.replace("$", ""), "A:E")
+        self.assertGreater(ws.row_dimensions[6].height, 66)
 
     def test_suplementacao_colorida_apenas_quando_preenchida(self):
         mex.exportar_excel(self.path, [{"leito": leito(), "registro": registro()},
@@ -179,10 +180,10 @@ class TestExportacaoPDF(unittest.TestCase):
                              "2026-11-24", "Clínica médica", pdf_factory=factory)
             pdf = holder["pdf"]
             textos = [x[3] for x in pdf.textos]
-            for trecho in ("SETOR DE NUTRICAO", "MAPA DE DIETAS - SETOR GERAL",
-                           "IMPRESSO EM", "CARACTERÍSTICA", "CONSISTÊNCIA",
+            for trecho in ("SETOR DE NUTRICAO", "MAPA NUTRICIONAL", "CLÍNICA MÉDICA",
+                           "DATA DO MAPA", "CARACTERÍSTICA", "CONSISTÊNCIA",
                            "VIA ALM.", "PREFERÊNCIAS", "DIAGNÓSTICOS",
-                           "AJ: 50,3", "Trophic Soya 1,5"):
+                           "AJ: 50,3", "Trophic Soya 1,5", "g/kg/dia"):
                 self.assertTrue(any(trecho in x for x in textos), trecho)
             self.assertGreater(os.path.getsize(path), 1000)
         finally:
