@@ -273,6 +273,11 @@ class MobileUI:
     def _ver_estoques_mobile(self):
         """Exibe os saldos por item sem misturar os três estoques operacionais."""
         try:
+            if os.path.isfile(self.mobile_db):
+                exportado = im.ler_mobile(self.mobile_db, self.data.isoformat())
+                im.importar_estoque(self.db, exportado)
+            else:
+                im.garantir_tabelas(self.db)
             with closing(mdb.conectar(self.db)) as banco:
                 linhas = [dict(r) for r in banco.execute(
                     """SELECT m.estoque,m.item,m.unidade,m.qtd,m.atualizado_em,m.data

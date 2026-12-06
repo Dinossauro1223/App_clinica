@@ -62,7 +62,12 @@ class AlmoxUI:
     def _estoques_mobile(self):
         """Mostra no desktop os saldos móveis separados por estoque e item."""
         try:
-            im.garantir_tabelas(self.db)
+            mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
+            if os.path.isfile(mobile_db):
+                exportado = im.ler_mobile(mobile_db, adb.hoje())
+                im.importar_estoque(self.db, exportado)
+            else:
+                im.garantir_tabelas(self.db)
             with closing(adb.conectar(self.db)) as banco:
                 linhas = [dict(r) for r in banco.execute(
                     """SELECT m.estoque,m.item,m.unidade,m.qtd,m.data,m.atualizado_em
