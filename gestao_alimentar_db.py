@@ -11,7 +11,9 @@ import os
 import csv
 import gzip
 import hashlib
+import json
 import math
+import re
 import sqlite3
 import sys
 import unicodedata
@@ -43,10 +45,17 @@ CREATE TABLE IF NOT EXISTS {TABELA_TBCA} (
     per_capita TEXT,
     alimento TEXT NOT NULL,
     {', '.join(c + ' REAL' for c in NUTRIENTES)},
+    nutrientes_adicionais_json TEXT NOT NULL DEFAULT '{{}}',
     fonte TEXT NOT NULL DEFAULT 'TBCA (2024)',
     importado_em TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ga_tbca_alimento ON {TABELA_TBCA}(alimento);
+CREATE TABLE IF NOT EXISTS GA_TBCA_Nutrientes_Extras (
+    campo TEXT PRIMARY KEY,
+    rotulo TEXT NOT NULL,
+    unidade TEXT,
+    ordem INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS {TABELA_PRODUTOS} (
     id_mobile INTEGER PRIMARY KEY,
     id_item_desktop INTEGER,
@@ -214,6 +223,9 @@ def inicializar(db_path):
     os.makedirs(os.path.dirname(os.path.abspath(str(db_path))), exist_ok=True)
     with _conexao(db_path) as conn:
         conn.executescript(_SCHEMA)
+        colunas_tbca = {r[1] for r in conn.execute(f"PRAGMA table_info({TABELA_TBCA})")}
+        if "nutrientes_adicionais_json" not in colunas_tbca:
+            conn.execute(f"ALTER TABLE {TABELA_TBCA} ADD COLUMN nutrientes_adicionais_json TEXT NOT NULL DEFAULT '{{}}'")
         # Metadados do catálogo ficam no mesmo banco e são sempre criados,
         # inclusive quando o arquivo TBCA nativo não estiver instalado.
         conn.execute("""
@@ -300,6 +312,73 @@ _CABECALHOS_TBCA = {
 }
 
 
+def _unidade_cabecalho_nutricional(rotulo):
+    texto = str(rotulo or "")
+    encontrado = re.search(r"[\(\[]\s*(kcal|kj|mg|mcg|µg|μg|g|ml|%)\s*(?:/\s*100\s*g)?\s*[\)\]]", texto, re.IGNORECASE)
+    if not encontrado:
+        return None
+    unidade = encontrado.group(1).lower()
+    return {"µg": "mcg", "μg": "mcg", "ml": "mL"}.get(unidade, unidade)
+
+
+def _detectar_nutrientes_adicionais(cabecalhos, indice_alimento=None):
+    """Identifica colunas numéricas adicionais após ALIMENTO, preservando o nome original."""
+    cabecalhos = list(cabecalhos or [])
+    if indice_alimento is None:
+        indice_alimento = next(
+            (i for i, valor in enumerate(cabecalhos)
+             if _normalizar_cabecalho(valor) == "alimento"),
+            -1,
+        )
+    if indice_alimento < 0:
+        return []
+    extras = []
+    usados = set()
+    ignorar = {"fonte", "importadoem", "nutrientesadicionaisjson", "observacao", "observacoes"}
+    for indice in range(indice_alimento + 1, len(cabecalhos)):
+        rotulo = str(cabecalhos[indice] or "").strip()
+        normalizado = _normalizar_cabecalho(rotulo)
+        if not normalizado or normalizado in _CABECALHOS_TBCA or normalizado in ignorar:
+            continue
+        base = "extra_" + normalizado
+        campo = base
+        sufixo = 2
+        while campo in usados:
+            campo = f"{base}_{sufixo}"
+            sufixo += 1
+        usados.add(campo)
+        extras.append({
+            "indice": indice,
+            "campo": campo,
+            "rotulo": rotulo,
+            "unidade": _unidade_cabecalho_nutricional(rotulo),
+            "ordem": indice,
+        })
+    return extras
+
+
+def _registrar_nutrientes_adicionais(conn, extras):
+    if not extras:
+        return
+    conn.executemany(
+        """INSERT INTO GA_TBCA_Nutrientes_Extras(campo,rotulo,unidade,ordem)
+           VALUES(?,?,?,?)
+           ON CONFLICT(campo) DO UPDATE SET
+             rotulo=excluded.rotulo,
+             unidade=COALESCE(excluded.unidade,GA_TBCA_Nutrientes_Extras.unidade),
+             ordem=MIN(GA_TBCA_Nutrientes_Extras.ordem,excluded.ordem)""",
+        [(x["campo"], x["rotulo"], x["unidade"], x["ordem"]) for x in extras],
+    )
+
+
+def _ler_nutrientes_adicionais_json(texto):
+    try:
+        valor = json.loads(texto or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return valor if isinstance(valor, dict) else {}
+
+
 # Catálogo autorizado instalado localmente. O arquivo não é versionado no repositório
 # público; o instalador/compilação o inclui quando estiver presente no diretório dados.
 ARQUIVO_TBCA_NATIVA = "tbca_2024.csv.gz"
@@ -372,18 +451,24 @@ def carregar_tbca_nativa(db_path, caminho_arquivo=None):
         abre = gzip.open if arquivo.suffix.lower() == ".gz" else open
         with abre(arquivo, "rt", encoding="utf-8-sig", newline="") as fonte:
             leitor = csv.DictReader(fonte)
-            cabecalhos = set(leitor.fieldnames or ())
+            cabecalhos_originais = list(leitor.fieldnames or ())
+            cabecalhos = set(cabecalhos_originais)
             if not {"id_tbca", "alimento"}.issubset(cabecalhos):
                 raise ValueError(
                     "O catálogo TBCA nativo precisa conter as colunas id_tbca e alimento."
                 )
 
-            colunas = ",".join(_CAMPOS_TBCA_NATIVA) + ",fonte,importado_em"
-            placeholders = ",".join("?" for _ in range(len(_CAMPOS_TBCA_NATIVA) + 2))
+            extras = _detectar_nutrientes_adicionais(
+                cabecalhos_originais, cabecalhos_originais.index("alimento")
+            )
+            colunas_importadas = [*_CAMPOS_TBCA_NATIVA, "nutrientes_adicionais_json"]
+            colunas = ",".join(colunas_importadas) + ",fonte,importado_em"
+            placeholders = ",".join("?" for _ in range(len(colunas_importadas) + 2))
             sql = (
                 f"INSERT OR IGNORE INTO {TABELA_TBCA} ({colunas}) "
                 f"VALUES ({placeholders})"
             )
+            _registrar_nutrientes_adicionais(conn, extras)
             importado_em = datetime.now().astimezone().isoformat(timespec="seconds")
             lote = []
             for linha in leitor:
@@ -398,6 +483,11 @@ def carregar_tbca_nativa(db_path, caminho_arquivo=None):
                         valores.append(str(bruto).strip() if bruto not in (None, "") else None)
                     else:
                         valores.append(_numero(bruto))
+                nutrientes_adicionais = {
+                    extra["campo"]: _numero(linha.get(cabecalhos_originais[extra["indice"]]))
+                    for extra in extras
+                }
+                valores.append(json.dumps(nutrientes_adicionais, ensure_ascii=False, separators=(",", ":")))
                 lote.append(tuple(valores) + ("TBCA (2024)", importado_em))
                 if len(lote) >= 500:
                     conn.executemany(sql, lote)
@@ -495,7 +585,8 @@ def importar_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):
             raise ValueError("A planilha não contém a aba '%s'. Abas encontradas: %s" %
                              (nome_aba, ", ".join(livro.sheetnames)))
         aba = livro[nome_aba]
-        cabecalhos = [_normalizar_cabecalho(v) for v in next(aba.iter_rows(min_row=1, max_row=1, values_only=True))]
+        cabecalhos_originais = list(next(aba.iter_rows(min_row=1, max_row=1, values_only=True)))
+        cabecalhos = [_normalizar_cabecalho(v) for v in cabecalhos_originais]
         indices = {}
         for i, cab in enumerate(cabecalhos):
             campo = _CABECALHOS_TBCA.get(cab)
@@ -504,7 +595,9 @@ def importar_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):
         if "id_tbca" not in indices or "alimento" not in indices:
             raise ValueError("A aba TBCA precisa ter as colunas ID e ALIMENTO.")
 
-        campos = ["id_tbca", "tipo", "npu", "fc_referencia", "fc_menucontrol", "medida_caseira", "per_capita", "alimento", *NUTRIENTES]
+        extras = _detectar_nutrientes_adicionais(cabecalhos_originais, indices["alimento"])
+        campos = ["id_tbca", "tipo", "npu", "fc_referencia", "fc_menucontrol", "medida_caseira",
+                  "per_capita", "alimento", *NUTRIENTES, "nutrientes_adicionais_json"]
         colunas_sql = ",".join(campos) + ",fonte,importado_em"
         placeholders = ",".join("?" for _ in range(len(campos) + 2))
         updates = ",".join(f"{c}=excluded.{c}" for c in campos if c != "id_tbca") + ",fonte=excluded.fonte,importado_em=excluded.importado_em"
@@ -512,6 +605,7 @@ def importar_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):
         momento = _agora()
         lote, importados = [], 0
         conn = conectar(db_path)
+        _registrar_nutrientes_adicionais(conn, extras)
         try:
             for linha in aba.iter_rows(min_row=2, values_only=True):
                 identificador = linha[indices["id_tbca"]] if indices["id_tbca"] < len(linha) else None
@@ -526,6 +620,11 @@ def importar_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):
                         valores.append(str(bruto).strip() if bruto is not None else None)
                     else:
                         valores.append(_numero(bruto))
+                nutrientes_adicionais = {
+                    extra["campo"]: _numero(linha[extra["indice"]]) if extra["indice"] < len(linha) else None
+                    for extra in extras
+                }
+                valores.append(json.dumps(nutrientes_adicionais, ensure_ascii=False, separators=(",", ":")))
                 lote.append(tuple(valores) + ("TBCA (2024)", momento))
                 if len(lote) >= 500:
                     conn.executemany(sql, lote)
@@ -548,22 +647,36 @@ def importar_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):
 def listar_alimentos(db_path, termo="", limite=60):
     termo = (termo or "").strip()
     with _conexao(db_path) as conn:
+        campos = "id_tbca,tipo,npu,fc_referencia,medida_caseira,per_capita,alimento," + ",".join(NUTRIENTES) + ",nutrientes_adicionais_json"
         if termo:
             # A busca da TBCA é por prefixo: ao digitar "arroz", lista todos os alimentos
             # cujo nome começa com "arroz", sem misturar ocorrências no meio do nome.
             prefixo = termo.replace("%", "\\%").replace("_", "\\_") + "%"
             rows = conn.execute(
-                f"SELECT id_tbca,tipo,npu,fc_referencia,medida_caseira,per_capita,alimento,{','.join(NUTRIENTES)} "
-                f"FROM {TABELA_TBCA} WHERE alimento LIKE ? ESCAPE '\\' COLLATE NOCASE OR id_tbca=? "
-                f"ORDER BY CASE WHEN alimento LIKE ? ESCAPE '\\' COLLATE NOCASE THEN 0 ELSE 1 END, alimento COLLATE NOCASE LIMIT ?",
+                f"SELECT {campos} FROM {TABELA_TBCA} "
+                "WHERE alimento LIKE ? ESCAPE '\\' COLLATE NOCASE OR id_tbca=? "
+                "ORDER BY CASE WHEN alimento LIKE ? ESCAPE '\\' COLLATE NOCASE THEN 0 ELSE 1 END, "
+                "alimento COLLATE NOCASE LIMIT ?",
                 (prefixo, termo, prefixo, max(1, min(int(limite), 10000)))
             ).fetchall()
         else:
             rows = conn.execute(
-                f"SELECT id_tbca,tipo,npu,fc_referencia,medida_caseira,per_capita,alimento,{','.join(NUTRIENTES)} "
-                f"FROM {TABELA_TBCA} ORDER BY alimento LIMIT ?", (max(1, min(int(limite), 10000)),)
+                f"SELECT {campos} FROM {TABELA_TBCA} ORDER BY alimento LIMIT ?",
+                (max(1, min(int(limite), 10000)),)
             ).fetchall()
-        return [dict(r) for r in rows]
+        metadados = [dict(r) for r in conn.execute(
+            "SELECT campo,rotulo,unidade,ordem FROM GA_TBCA_Nutrientes_Extras ORDER BY ordem,campo"
+        )]
+        resultado = []
+        for linha in rows:
+            item = dict(linha)
+            adicionais = _ler_nutrientes_adicionais_json(item.pop("nutrientes_adicionais_json", "{}"))
+            item["nutrientes_adicionais"] = [
+                {**meta, "valor": adicionais.get(meta["campo"])}
+                for meta in metadados
+            ]
+            resultado.append(item)
+        return resultado
 
 
 def contar_alimentos(db_path):
