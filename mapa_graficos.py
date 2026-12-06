@@ -340,11 +340,22 @@ def _titulo(spec):
     return f"{spec['titulo']} - {spec['periodo']}"
 
 
+def _descricao_png(fig, spec):
+    descricao = spec.get("descricao")
+    if not descricao:
+        return
+    import textwrap
+    texto = textwrap.fill(str(descricao), width=110)
+    fig.text(0.5, 0.96, texto, ha="center", va="top", fontsize=8, color=CINZA)
+    fig.subplots_adjust(top=0.80)
+
+
 def _png_vazio(spec):
-    fig, ax = _plt().subplots(figsize=(9, 2.2))
+    fig, ax = _plt().subplots(figsize=(9, 2.8))
     ax.axis("off")
-    ax.text(0.5, 0.62, _titulo(spec), ha="center", fontsize=12, fontweight="bold", color=VERDE_ESC)
-    ax.text(0.5, 0.25, spec["mensagem"], ha="center", fontsize=10, color=CINZA)
+    ax.text(0.5, 0.67, _titulo(spec), ha="center", fontsize=12, fontweight="bold", color=VERDE_ESC)
+    ax.text(0.5, 0.25, spec["mensagem"], ha="center", fontsize=10, color=CINZA, wrap=True)
+    _descricao_png(fig, spec)
     return _png(fig)
 
 
@@ -364,6 +375,7 @@ def _png_barras_v(spec):
     ax.yaxis.set_major_locator(MaxNLocator(integer=True))
     ax.set_ylim(0, max(vals) * 1.18)
     ax.spines[["top", "right"]].set_visible(False)
+    _descricao_png(fig, spec)
     return _png(fig)
 
 
@@ -383,6 +395,7 @@ def _png_linhas(spec):
     ax.set_ylim(bottom=0)
     ax.legend(fontsize=8, ncol=4, loc="upper center", bbox_to_anchor=(0.5, -0.22), frameon=False)
     ax.spines[["top", "right"]].set_visible(False)
+    _descricao_png(fig, spec)
     return _png(fig)
 
 
@@ -403,6 +416,7 @@ def _png_barras_h(spec):
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     ax.set_xlim(0, max(vals) * 1.22)
     ax.spines[["top", "right"]].set_visible(False)
+    _descricao_png(fig, spec)
     return _png(fig)
 
 
@@ -415,6 +429,7 @@ def _png_roscas(spec):
                wedgeprops={"width": 0.45, "edgecolor": "white"}, textprops={"fontsize": 8})
         ax.set_title(bloco["nome"], fontsize=10, color=VERDE_ESC)
     fig.suptitle(_titulo(spec), fontsize=12, fontweight="bold", color=VERDE_ESC)
+    _descricao_png(fig, spec)
     return _png(fig)
 
 

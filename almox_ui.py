@@ -617,6 +617,13 @@ class AlmoxUI:
             font=ctk.CTkFont(size=12, weight="bold"), text_color=tema.TEXTO
         ).pack(anchor="w", padx=12, pady=(0, 5))
 
+        spec_abc = analise_almox.especificar_curva_abc(resumo, rotulo)
+        grupo_abc = [{
+            "id": "curva-abc", "titulo": "Pareto dos consumíveis", "descricao": spec_abc["descricao"],
+            "cor": VERDE, "graficos": [("pareto", spec_abc["titulo"], spec_abc)],
+        }]
+        self.painel_abc = PainelGraficos(abc, grupo_abc, gl.DISPOSICAO_VERTICAL)
+
         tabela = ctk.CTkFrame(abc, fg_color="transparent")
         tabela.pack(fill="x", padx=8, pady=(0, 10))
         colunas = ("Classe", "Insumo", "Quantidade consumida", "Lançamentos", "Custo (R$)", "% individual", "% acumulado")

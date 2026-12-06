@@ -121,6 +121,25 @@ class TestPeriodoAnalise(unittest.TestCase):
                 self.assertTrue(spec["descricao"])
                 self.assertIn("periodo", spec)
 
+    def test_curva_abc_tem_grafico_pareto_colorido_e_tabela_completa(self):
+        a = self.item("Insumo A", "Outros", "1,00")
+        b = self.item("Insumo B", "Outros", "1,00")
+        for iid, qtd in ((a, 80), (b, 20)):
+            db.registrar_movimento(self.path, "2026-11-02", iid, "entrada", qtd, "1,00")
+            db.registrar_movimento(self.path, "2026-11-03", iid, "consumo", qtd, refeicao="almoco")
+        resumo = analise.analisar_periodo(self.path, "2026-11-01", "2026-11-30")
+        spec = analise.especificar_curva_abc(resumo, "novembro de 2026")
+        self.assertEqual(spec["tipo"], "barras_h")
+        self.assertEqual([x["cor"] for x in spec["itens"]], ["#1b5e20", "#ef6c00"])
+        self.assertIn("tabela abaixo", spec["descricao"])
+        self.assertEqual(spec["total"], resumo["total_abc"])
+
+    def test_grafico_pareto_sem_consumo_mostra_estado_vazio(self):
+        resumo = analise.analisar_periodo(self.path, "2026-11-01", "2026-11-30")
+        spec = analise.especificar_curva_abc(resumo, "novembro de 2026")
+        self.assertEqual(spec["tipo"], "vazio")
+        self.assertTrue(spec["descricao"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

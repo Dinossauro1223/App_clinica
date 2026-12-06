@@ -289,3 +289,40 @@ def especificar_graficos(resumo, periodo_label):
          "cor": laranja, "graficos": [("perdas_categoria", specs[3]["titulo"], specs[3]),
                                      ("custo_dia", specs[4]["titulo"], specs[4])]},
     ]
+
+
+def especificar_curva_abc(resumo, periodo_label):
+    """Gráfico de Pareto dos 15 itens de maior custo, mantendo a base total da Curva ABC."""
+    verde, laranja, cinza = "#1b5e20", "#ef6c00", "#78909c"
+    itens = resumo.get("curva_abc") or []
+    if not itens:
+        return {
+            "tipo": "vazio",
+            "titulo": "Itens de maior impacto no consumo",
+            "periodo": periodo_label,
+            "mensagem": "Sem consumo registrado para compor a Curva ABC neste período.",
+            "descricao": "A Curva ABC considera o custo líquido histórico do consumo.",
+        }
+    selecionados = itens[:15]
+    return {
+        "tipo": "barras_h",
+        "titulo": "Itens de maior impacto no consumo",
+        "periodo": periodo_label,
+        "descricao": (
+            "Pareto dos 15 insumos com maior custo líquido de consumo. "
+            "Verde = classe A (até 80% acumulado); laranja = B (até 95%); cinza = C. "
+            "A tabela abaixo contém a classificação completa e o percentual acumulado."
+        ),
+        "itens": [
+            {
+                "nome": f"{item['classe']} · {item['nome']} ({item['unidade']})",
+                "valor": item["custo"],
+                "cor": {"A": verde, "B": laranja, "C": cinza}[item["classe"]],
+            }
+            for item in selecionados
+        ],
+        "total": max(float(resumo.get("total_abc") or 0), 0.000001),
+        "cor": verde,
+        "rotulo_x": "Custo histórico do consumo (R$)",
+        "formato": "moeda",
+    }
