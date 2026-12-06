@@ -927,7 +927,7 @@ class AlmoxUI:
         ctk.CTkLabel(
             guia,
             text=("ENTRADA aumenta o saldo; CONSUMO registra a retirada para uma refeição; "
-                  "PERDA registra descarte; AJUSTE corrige o saldo e deve ter justificativa."),
+                  "PERDA registra descarte; AJUSTE corrige o saldo — descreva o motivo em Observação."),
             font=tema.fonte(11),text_color=tema.VERDE_ESC,
             justify="left",anchor="w",wraplength=1050
         ).pack(fill="x",padx=12,pady=9)
