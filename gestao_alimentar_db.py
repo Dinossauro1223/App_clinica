@@ -979,8 +979,15 @@ def calcular_ficha(db_path, id_ficha):
     if not ficha:
         raise ValueError("Ficha não encontrada.")
     porcoes = float(ficha["porcoes"])
+    with _conexao(db_path) as conn:
+        nutrientes_adicionais = [dict(r) for r in conn.execute(
+            "SELECT campo,rotulo,unidade,ordem FROM GA_TBCA_Nutrientes_Extras ORDER BY ordem,campo"
+        )]
+    campos_adicionais = [x["campo"] for x in nutrientes_adicionais]
     linhas, totais_nutri = [], {n: 0.0 for n in NUTRIENTES}
+    totais_nutri.update({campo: 0.0 for campo in campos_adicionais})
     nutrientes_faltantes = {n: 0 for n in NUTRIENTES}
+    nutrientes_faltantes.update({campo: 0 for campo in campos_adicionais})
     custo_parcial = 0.0
     custos_faltantes = 0
     estoque_faltante = 0
@@ -1025,16 +1032,25 @@ def calcular_ficha(db_path, id_ficha):
             rotulo = dict(rotulo_row) if rotulo_row else None
 
         dados_tbca = {n: None for n in NUTRIENTES}
+        dados_tbca_adicionais = {campo: None for campo in campos_adicionais}
         fator_nutricional = None
         origem_composicao = None
         if item.get("tbca_id"):
             with _conexao(db_path) as conn:
                 registro = conn.execute(
-                    f"SELECT {','.join(NUTRIENTES)} FROM {TABELA_TBCA} WHERE id_tbca=?",
+                    f"SELECT {','.join(NUTRIENTES)},nutrientes_adicionais_json "
+                    f"FROM {TABELA_TBCA} WHERE id_tbca=?",
                     (item["tbca_id"],)
                 ).fetchone()
             if registro and gramas_pc is not None:
-                dados_tbca = dict(registro)
+                registro_dict = dict(registro)
+                dados_tbca = {n: registro_dict.get(n) for n in NUTRIENTES}
+                extras_registro = _ler_nutrientes_adicionais_json(
+                    registro_dict.get("nutrientes_adicionais_json")
+                )
+                dados_tbca_adicionais = {
+                    campo: extras_registro.get(campo) for campo in campos_adicionais
+                }
                 fator_nutricional = gramas_pc / 100.0
                 origem_composicao = "TBCA"
 
@@ -1055,6 +1071,15 @@ def calcular_ficha(db_path, id_ficha):
                 contribuicao = fator_nutricional * float(valor)
                 totais_nutri[nutriente] += contribuicao
                 dados_linha[nutriente] = contribuicao
+        for campo in campos_adicionais:
+            valor = dados_tbca_adicionais.get(campo)
+            if fator_nutricional is None or valor is None:
+                nutrientes_faltantes[campo] += 1
+                dados_linha[campo] = None
+            else:
+                contribuicao = fator_nutricional * float(valor)
+                totais_nutri[campo] += contribuicao
+                dados_linha[campo] = contribuicao
 
         vinculo_tbca_compativel = True
         if produto and item.get("tbca_id") and str(produto.get("tbca_id") or "") != str(item.get("tbca_id")):
@@ -1134,6 +1159,7 @@ def calcular_ficha(db_path, id_ficha):
         "nutrientes_per_capita": totais_nutri,
         "nutrientes_total": {n: v * porcoes for n, v in totais_nutri.items()},
         "nutrientes_faltantes": nutrientes_faltantes,
+        "nutrientes_adicionais": nutrientes_adicionais,
     }
 
 
