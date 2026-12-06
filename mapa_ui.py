@@ -2668,8 +2668,9 @@ class FormRegistro(_Janela):
         self._orientacoes_etapas = [
             ("Confirme o nome do paciente e, quando possível, use Buscar cadastrado para vincular o histórico correto. "
              "Informe idade, sexo, cor e se há acompanhante."),
-            ("Registre as medidas disponíveis e indique se peso e altura são aferidos ou estimados. "
-             "Edema, ascite e amputações pertencem à antropometria porque corrigem o peso utilizado no IMC e nas metas."),
+            ("Registre as medidas e informe se foram referidas pelo paciente ou aferidas pela equipe. "
+             "Quando usar estimativa automática por AJ, PP ou PB, o sistema identifica o método. "
+             "Edema, ascite e amputações corrigem o peso usado no IMC e nas metas."),
             ("Responda à NRS-2002 após conferir a antropometria. Revise estado nutricional e gravidade da doença "
              "para concluir a classificação e a data de reavaliação."),
             ("Defina via, dieta, consistência e metas energética, proteica, de fibras e hídrica. "
@@ -2827,7 +2828,7 @@ class FormRegistro(_Janela):
         self.lbl_avaliacao_classificacao.pack(anchor="w", padx=12, pady=(0, 6))
 
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Horário da pesagem real (HH:MM; opcional):").pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(l, text="Horário da pesagem aferida (HH:MM; opcional):").pack(side="left", padx=(0, 8))
         self.e_hora_peso = self._entrada(l, "HH:MM", 75)
         l = self._linha(q)
         ctk.CTkLabel(l, text="IMC (kg/m²):").pack(side="left")
@@ -3995,7 +3996,15 @@ class FormRegistro(_Janela):
         peso_informado = nc.parse_num(self.e_peso.get())
         medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
         if peso_informado is not None and not self.seg_peso.get():
-            self.seg_peso.set("Estimado" if medidas_auxiliares else "Real")
+            if medidas_auxiliares:
+                self._peso_metodo = self._peso_metodo or "Estimativa automática por AJ + PB"
+                self.seg_peso.set("Referida")
+            else:
+                self._peso_metodo = None
+                self.seg_peso.set("Aferida")
+        altura_informada = nc.parse_num(self.e_altura.get())
+        if altura_informada is not None and not self.seg_alt.get():
+            self.seg_alt.set("Referida" if self._altura_metodo else "Aferida")
 
         # A correção é calculada primeiro; todos os indicadores subsequentes usam
         # a mesma massa corporal considerada (peso informado - fluidos, ajustado
@@ -4167,9 +4176,12 @@ class FormRegistro(_Janela):
             if peso_corrigido is None:
                 texto_peso = "Peso para IMC e metas: não calculado; confira as medidas e os ajustes informados."
             else:
-                tipo = "estimado" if (
-                    self.seg_peso.get() == "Estimado" or resultado.get("tipo_peso") == "Estimado"
-                ) else "aferido/informado"
+                if self._peso_metodo or resultado.get("tipo_peso") == "Estimado":
+                    tipo = "estimado"
+                elif self.seg_peso.get() == "Aferida":
+                    tipo = "aferido"
+                else:
+                    tipo = "referido"
                 detalhes = []
                 fluidos = resultado.get("fluidos") or 0
                 amputacao = resultado.get("amput_pct") or 0

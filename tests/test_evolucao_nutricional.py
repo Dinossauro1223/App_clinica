@@ -348,5 +348,14 @@ class TestEvolucaoNutricional(unittest.TestCase):
             {"risco": 7, "sem_risco": 30, "alto_risco": 7, "triagem_negativa": 30}), "02/12/2026")
 
 
+    def test_formatar_antropometria_identifica_origem_referida(self):
+        texto = ev.formatar_antropometria({
+            "data": "06/12/2026", "idade_anos": 70, "altura_cm": 165,
+            "altura_origem": "F", "peso_kg": 62, "peso_origem": "F",
+            "imc_class": "Eutrofia",
+        })
+        self.assertIn("ALT: 1,65 m (Referida)", texto)
+        self.assertIn("PESO: 62,0 kg (Referido)", texto)
+
 if __name__ == "__main__":
     unittest.main()
