@@ -129,7 +129,7 @@ class MobileTest(unittest.TestCase):
         self.assertIn("setores.slice(i,i+4)", html)
         self.assertIn("api('/api/mapa?setor='+encodeURIComponent(setor.id)", html)
         self.assertIn('id="mapa-setor-'+setor.id+'"', html)
-        self.assertIn("mapa.linhas.map(l=>leito(l,mapa.pendentes)).join('')", html)
+        self.assertIn("linhas.map(l=>leito(l,mapa.pendentes)).join('')", html)
         self.assertIn("Salvar alterações deste setor", html)
         self.assertIn("const coleta=(raiz=document)", html)
         self.assertIn("const salvarMapaSetor=tenta(async setor=>", html)
