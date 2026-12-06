@@ -233,7 +233,7 @@ class GestaoAlimentarUI:
         etapas=ctk.CTkFrame(guia,fg_color="transparent")
         etapas.pack(fill="x",padx=6,pady=(0,6))
         etapas_configuradas = (
-            ("1","Identificação","Nome da preparação\\nCategoria e público\\nRendimento total"),
+            ("1","Identificação","Nome da preparação\\nInforme quantas porções a receita rende\\nPeso por porção e público"),
             ("2","Ingredientes","Quantidade por pessoa\\nUnidade e fator de correção\\nVínculo TBCA ou rótulo"),
             ("3","Preparo e fotos","Modo de preparo em sequência\\nFoto da porção individual\\nFoto da cuba pronta"),
             ("4","Revisão","Conferir kcal e proteína\\nConferir custo e estoque\\nCorrigir pendências"),
