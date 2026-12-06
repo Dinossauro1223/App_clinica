@@ -2246,7 +2246,10 @@ class FormRegistro(_Janela):
         destino = getattr(self, "_etapa_container", self.corpo)
         ctk.CTkLabel(destino, text=titulo, font=ctk.CTkFont(size=14, weight="bold"), text_color=VERDE_ESC
                      ).pack(anchor="w", padx=14, pady=(12, 2))
-        quadro = tema.cartao(destino, corner_radius=12)
+        quadro = ctk.CTkFrame(
+            destino, fg_color=tema.BRANCO, border_width=1,
+            border_color=tema.BORDA, corner_radius=12
+        )
         quadro.pack(fill="x", padx=10, pady=(3, 6))
         self._secoes.append((titulo, quadro))
         self._etapas_secoes.setdefault(getattr(self, "_etapa_montagem", 0), []).append((titulo, quadro))
