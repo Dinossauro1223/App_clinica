@@ -132,25 +132,26 @@ def texto_suplementos(registro):
     for item in registro.get("suplementos") or []:
         nome = str(item.get("nome") or "Suplemento").strip()
         unidade = str(item.get("unidade") or "").strip()
+        unidade_exibicao = "mL" if unidade.casefold() == "ml" else unidade
         qtd = item.get("qtd_dia")
         dose = item.get("ml_oferta")
         horarios = item.get("refeicoes") or []
         if dose not in (None, "") and horarios:
             texto = (
-                f"{nome}: {numero_pt(dose, 1)} {unidade or 'mL'}/oferta × {len(horarios)} "
-                f"= {numero_pt(qtd, 1) if qtd not in (None, '') else '—'} {unidade or 'mL'}/dia"
+                f"{nome}: {numero_pt(dose, 1)} {unidade_exibicao or 'mL'}/oferta × {len(horarios)} "
+                f"= {numero_pt(qtd, 1) if qtd not in (None, '') else '—'} {unidade_exibicao or 'mL'}/d"
             )
         elif qtd not in (None, ""):
-            texto = f"{nome}: {numero_pt(qtd, 1)} {unidade or 'unidade'}/dia"
+            texto = f"{nome}: {numero_pt(qtd, 1)} {unidade_exibicao or 'unidade'}/d"
         else:
             texto = f"{nome}: dose diária não informada"
         if horarios:
             texto += " (" + ", ".join(refeicoes.get(x, x) for x in horarios) + ")"
         agua = _num(item.get("agua_ml"))
         if agua is not None and agua > 0:
-            texto += f"; água adicional: {numero_pt(agua, 1)} mL"
+            texto += f"; água: {numero_pt(agua, 1)} mL/oferta"
         if item.get("batido_fruta"):
-            texto += "; batido com fruta"
+            texto += " (batido com fruta)"
         linhas.append(texto)
     return linhas
 
