@@ -134,7 +134,7 @@ class BarraLateral(ctk.CTkFrame):
             except tk.TclError:
                 pass
         for texto, (_marca, botao, icone) in self.itens.items():
-            selecionado = texto == self.ativo
+            selecionado = texto == getattr(self, "ativo", None)
             botao.configure(
                 text=f"  {icone}    {texto}" if aberta else icone,
                 anchor="w" if aberta else "center",
