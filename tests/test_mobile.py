@@ -112,11 +112,29 @@ class MobileTest(unittest.TestCase):
             )
             self.assertEqual(codigo_mapa, 200, mapa)
             self.assertEqual(int(mapa["setor"]["id"]), 2)
+            # A conta da Copa consegue consultar leitos de outros setores mesmo
+            # quando foi criada com id_setor apontando para o setor 1 ou 2.
+            self.assertIn("B1", [linha["codigo"] for linha in mapa["linhas"]])
 
         for login, id_setor in (("nut", 1), ("nut2", 2)):
             codigo, resposta = self.chamar(self.t[login], "GET", "/api/setores")
             self.assertEqual(codigo, 200, resposta)
             self.assertEqual({int(item["id"]) for item in resposta["setores"]}, {id_setor})
+
+    def test_mapa_da_copa_exibe_todos_os_setores_juntos_e_salva_cada_um_separadamente(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("if(S.u?.perfil==='copa')", html)
+        self.assertIn("const setores=[...(S.setores||[])]", html)
+        self.assertIn("Mapa de todos os setores", html)
+        self.assertIn("setores.slice(i,i+4)", html)
+        self.assertIn("api('/api/mapa?setor='+encodeURIComponent(setor.id)", html)
+        self.assertIn('id="mapa-setor-'+setor.id+'"', html)
+        self.assertIn("mapa.linhas.map(l=>leito(l,mapa.pendentes)).join('')", html)
+        self.assertIn("Salvar alterações deste setor", html)
+        self.assertIn("const coleta=(raiz=document)", html)
+        self.assertIn("const salvarMapaSetor=tenta(async setor=>", html)
+        self.assertIn("const linhas=coleta(raiz)", html)
+        self.assertIn("Leitos dos demais setores não foram alterados.", html)
 
     # ------------------------------------------------------------------ testes
     def test_cozinha_registra_producao_por_preparacao_e_cuba_sem_alterar_estoque(self):
