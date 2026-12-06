@@ -945,6 +945,18 @@ class MobileTest(unittest.TestCase):
             recebidos = self.chamar(self.t[login], "GET", "/api/avisos")[1]["avisos"]
             self.assertIn("Aviso destinado à Copa", [a["texto"] for a in recebidos])
 
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/nutri/avisos", {
+            "texto": "Aviso somente para o setor A", "perfis_destino": ["copa"], "id_setor": 1
+        })
+        self.assertEqual(codigo, 200, resposta)
+        recebidos_copa_a = self.chamar(self.t["cop"], "GET", "/api/avisos")[1]["avisos"]
+        recebidos_copa_b = self.chamar(self.t["cop2"], "GET", "/api/avisos")[1]["avisos"]
+        self.assertIn("Aviso somente para o setor A", [a["texto"] for a in recebidos_copa_a])
+        self.assertNotIn("Aviso somente para o setor A", [a["texto"] for a in recebidos_copa_b])
+        for login in ("cop", "cop2"):
+            atuais = self.chamar(self.t[login], "GET", "/api/avisos")[1]["avisos"]
+            self.chamar(self.t[login], "POST", "/api/avisos/lidos", {"ids": [a["id"] for a in atuais]})
+
         codigo, erro = self.chamar(self.adm, "POST", "/api/nutri/avisos", {
             "texto": "Destino inválido", "perfis_destino": ["administrador"]
         })
