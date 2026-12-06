@@ -54,7 +54,7 @@ test('diferenças de mapa identificam leito novo, alterado e removido', () => {
     nome: row.nome || '', dieta: row.dieta || ''
   }));
   assert.deepEqual(
-    diff.map(x => [x.codigo, x.tipo]).sort(),
+    Array.from(diff, x => [x.codigo, x.tipo]).sort(),
     [['CM01', 'alterado'], ['CM02', 'removido'], ['CM04', 'novo']]
   );
 });
@@ -77,6 +77,7 @@ test('comparação completa inclui dados clínicos aninhados e ignora metadados 
 
 test('interface apresenta os dois comandos globais e carrega controlador da Copa', () => {
   const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
+  assert.doesNotThrow(() => new vm.Script(controller, {filename: 'sincronizacao_copa.js'}));
   assert.match(html, /id=sync-enviar/);
   assert.match(html, /id=sync-receber/);
   assert.match(html, /sincronizar_copa\.js/);
