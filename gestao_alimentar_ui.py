@@ -999,10 +999,14 @@ class GestaoAlimentarUI:
             anchor="w", justify="left", text_color=tema.SUAVE, font=ctk.CTkFont(size=11))
         self.lbl_consumo_status.pack(fill="x", padx=12, pady=(0, 5))
 
-        sub = ctk.CTkTabview(self.tab_consumo, segmented_button_selected_color=VERDE,
-                            segmented_button_selected_hover_color=VERDE_HOVER,
-                            segmented_button_unselected_color=tema.SUAVE,
-                            segmented_button_unselected_hover_color=tema.SUAVE)
+        sub = ctk.CTkTabview(
+            self.tab_consumo, fg_color=tema.FUNDO,
+            segmented_button_selected_color=VERDE,
+            segmented_button_selected_hover_color=VERDE_HOVER,
+            segmented_button_unselected_color=tema.BRANCO,
+            segmented_button_unselected_hover_color=tema.VERDE_CLARO,
+            text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE
+        )
         sub.pack(fill="both", expand=True, padx=6, pady=(0, 6))
         tab_mov = sub.add("Movimentações e destinações")
         tab_med = sub.add("Média por ingrediente")
