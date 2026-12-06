@@ -123,7 +123,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
     def test_peso_origem_e_sugerida_pelas_medidas_auxiliares(self):
         self.assertIn('self.seg_peso.set("Referida")', self.form)
         self.assertIn('self.seg_peso.set("Aferida")', self.form)
-        self.assertIn('self._peso_metodo = self._peso_metodo or "Estimativa automática por AJ + PB"', self.form)
+        self.assertIn('self._peso_metodo = getattr(self, "_peso_metodo", None) or "Estimativa automática por AJ + PB"', self.form)
 
     def test_impressao_chama_verbo_do_windows(self):
         self.assertIn('abrir(caminho, "print")', self.source)
