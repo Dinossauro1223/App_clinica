@@ -46,7 +46,7 @@ Na aba Itens, o guia resume os campos de cadastro e o vínculo nutricional. Na a
 - Entrada aumenta o saldo.
 - Consumo registra a retirada destinada à refeição.
 - Perda registra descarte.
-- Ajuste corrige o saldo e deve ter justificativa.
+- Ajuste corrige o saldo; a orientação da tela pede que o motivo seja descrito em Observação.
 
 Pedido de reposição e recebimento continuam sendo etapas diferentes. O saldo só é atualizado no recebimento.
 
