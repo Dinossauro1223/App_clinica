@@ -93,7 +93,10 @@ class ConfiguracoesUI:
             escala_card, values=[f"{n}%" for n in range(80, 161, 10)],
             command=self._aplicar_escala_fonte, fg_color=tema.VERDE,
             button_color=tema.VERDE, button_hover_color=tema.VERDE_HOVER)
-        escala_atual = int(round(float(dados.get("escala_interface", 1.0)) * 100))
+        try:
+            escala_atual = int(round(float(dados.get("escala_interface", 1.0)) * 100))
+        except (TypeError, ValueError):
+            escala_atual = 100
         escala_atual = min(160, max(80, round(escala_atual / 10) * 10))
         self.cb_escala_fonte.set(f"{escala_atual}%")
         self.cb_escala_fonte.pack(anchor="w", padx=18, pady=(0, 10))

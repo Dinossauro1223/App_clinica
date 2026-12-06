@@ -3263,6 +3263,7 @@ class FormRegistro(_Janela):
             self.b_alta.pack_forget()
             self.b_evolucao.pack_forget()
         self._mostrar_etapa(0)
+        self._atualizar_visibilidade_oms()
         self._configurar_rolagem_formulario()
 
     # ------------------------------------------------------------- preencher/coletar
