@@ -41,6 +41,25 @@ class TestTemaGlobal(unittest.TestCase):
         ):
             self.assertIn(trecho, fonte)
 
+    @staticmethod
+    def _contraste(fundo, texto):
+        def luminancia(cor):
+            canais = [int(cor[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            lineares = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in canais]
+            return 0.2126 * lineares[0] + 0.7152 * lineares[1] + 0.0722 * lineares[2]
+        claro, escuro = sorted((luminancia(fundo), luminancia(texto)), reverse=True)
+        return (claro + 0.05) / (escuro + 0.05)
+
+    def test_cores_de_selecao_tem_contraste_legivel_nos_dois_temas(self):
+        for modo in (0, 1):
+            fundo = tema.VERDE_CLARO[modo]
+            texto = tema.TEXTO[modo]
+            hover = tema.SELECAO_HOVER[modo]
+            self.assertGreaterEqual(self._contraste(fundo, texto), 4.5)
+            self.assertGreaterEqual(self._contraste(hover, texto), 4.5)
+        self.assertEqual(tema.TEXTO_INVERTIDO[0], "#FFFFFF")
+        self.assertNotEqual(tema.TEXTO_INVERTIDO[0], tema.TEXTO_INVERTIDO[1])
+
     def test_paleta_cobre_estados_de_erro_e_informacao(self):
         for nome in ("ERRO", "ERRO_HOVER", "AZUL", "AZUL_HOVER"):
             valor = getattr(tema, nome)
