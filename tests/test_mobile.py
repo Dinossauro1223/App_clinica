@@ -459,6 +459,20 @@ class MobileTest(unittest.TestCase):
         self.assertIn("estoque_almox:[['estoque','Estoque']", html)
         self.assertIn("estoque_cozinha:[['menu','Menu do Dia'],['estoque','Estoque']", html)
 
+    def test_orientacoes_legadas_sao_limitadas_a_copa_sem_apagar_setores_personalizados(self):
+        slugs = [x[0] for x in sv.ORIENTACOES_INICIAIS]
+        with closing(sv.conectar(self.db)) as c:
+            c.execute("UPDATE orientacoes SET setores_json=?, atualizado_por=1 WHERE slug=?",
+                      (json.dumps(["copa", "almox", "cozinha"]), slugs[0]))
+            c.execute("UPDATE orientacoes SET setores_json=?, atualizado_por=1 WHERE slug=?",
+                      (json.dumps(["almox"]), slugs[1]))
+            sv.migrar(c)
+            c.commit()
+            copa = json.loads(c.execute("SELECT setores_json FROM orientacoes WHERE slug=?", (slugs[0],)).fetchone()[0])
+            almox = json.loads(c.execute("SELECT setores_json FROM orientacoes WHERE slug=?", (slugs[1],)).fetchone()[0])
+        self.assertEqual(copa, ["copa"])
+        self.assertEqual(almox, ["almox"])
+
     def test_mobile_exibe_origem_antropometrica_referida_e_aferida(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn("'>Referida</option>", html)
