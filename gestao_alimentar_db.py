@@ -1152,11 +1152,12 @@ def calcular_ficha(db_path, id_ficha):
                 dados_linha[nutriente] = contribuicao
         for campo in campos_adicionais:
             valor = dados_tbca_adicionais.get(campo)
-            if fator_nutricional is None or valor is None:
+            valor_numerico = _numero(valor)
+            if fator_nutricional is None or valor_numerico is None:
                 nutrientes_faltantes[campo] += 1
                 dados_linha[campo] = None
             else:
-                contribuicao = fator_nutricional * float(valor)
+                contribuicao = fator_nutricional * valor_numerico
                 totais_nutri[campo] += contribuicao
                 dados_linha[campo] = contribuicao
 
