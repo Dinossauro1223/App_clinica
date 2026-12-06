@@ -176,23 +176,19 @@ class GestaoAlimentarUI:
                                        text_color=tema.SUAVE, font=ctk.CTkFont(size=11), anchor="w")
         self.lbl_status.pack(fill="x", padx=20, pady=(0, 3))
 
-        # Ordem recomendada para quem está usando a Gestão alimentar pela primeira vez.
-        guia_inicio = tema.cartao(area, fg_color=tema.VERDE_CLARO, border_width=0)
-        guia_inicio.pack(fill="x", padx=16, pady=(0, 7))
-        ctk.CTkLabel(guia_inicio, text="PRIMEIRO USO · siga esta ordem",
-                     font=ctk.CTkFont(size=11, weight="bold"), text_color=VERDE_ESC).pack(
-                         anchor="w", padx=10, pady=(6, 2))
+        # Sequência de primeiro uso: cada cartão abre diretamente a etapa correspondente.
+        guia_inicio = tema.cartao(area, fg_color=tema.VERDE_CLARO, border_width=0, corner_radius=14)
+        guia_inicio.pack(fill="x", padx=16, pady=(0, 8))
         ctk.CTkLabel(
-            guia_inicio,
-            text=("1. Almoxarifado: confira produtos e unidades.   "
-                  "2. Base TBCA: localize os alimentos e associe quando houver correspondência.   "
-                  "3. Fichas técnicas: cadastre ingredientes, quantidades e preparo.\n"
-                  "4. Cardápios: escolha data, refeição e preparações.   "
-                  "5. Programação: confira a necessidade prevista de insumos.   "
-                  "6. Consumo observado: compare retiradas e devoluções registradas."),
-            font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
-            justify="left", anchor="w", wraplength=1120
-        ).pack(fill="x", padx=10, pady=(0, 7))
+            guia_inicio, text="PRIMEIRO USO · siga a sequência",
+            font=tema.fonte(11, "bold"), text_color=VERDE_ESC
+        ).pack(anchor="w", padx=12, pady=(8, 2))
+        ctk.CTkLabel(
+            guia_inicio, text="Selecione uma etapa para abrir a aba correspondente. Você pode voltar a qualquer etapa quando precisar.",
+            font=tema.fonte(10), text_color=tema.SUAVE
+        ).pack(anchor="w", padx=12, pady=(0, 6))
+        etapas_inicio = ctk.CTkFrame(guia_inicio, fg_color="transparent")
+        etapas_inicio.pack(fill="x", padx=8, pady=(0, 8))
 
         self.tabs = ctk.CTkTabview(area, segmented_button_selected_color=VERDE,
                                   segmented_button_selected_hover_color=VERDE_HOVER,
@@ -206,6 +202,36 @@ class GestaoAlimentarUI:
         self.tab_programacao = self.tabs.add("Programação")
         self.tab_consumo = self.tabs.add("Consumo observado")
         self.tab_refeicoes = self.tabs.add("Refeições servidas")
+
+        passos_primeiro_uso = (
+            ("1", "Almoxarifado", "Almoxarifado: confira produtos e unidades.", "Almoxarifado"),
+            ("2", "Base TBCA", "Base TBCA: localize alimentos e associe quando houver correspondência.", "Base TBCA"),
+            ("3", "Fichas técnicas", "Fichas técnicas: cadastre ingredientes, rendimento e preparo.", "Fichas técnicas"),
+            ("4", "Cardápios", "Cardápios: escolha data, refeição e preparações.", "Cardápios"),
+            ("5", "Programação", "Programação: confira a necessidade prevista de insumos.", "Programação"),
+            ("6", "Consumo observado", "Consumo observado: compare retiradas e devoluções registradas.", "Consumo observado"),
+        )
+        for coluna in range(3):
+            etapas_inicio.grid_columnconfigure(coluna, weight=1, uniform="primeiro_uso")
+        for indice, (numero, titulo, descricao, aba) in enumerate(passos_primeiro_uso):
+            cartao_etapa = tema.cartao(etapas_inicio, corner_radius=10, padding=8)
+            cartao_etapa.grid(
+                row=indice // 3, column=indice % 3, sticky="nsew",
+                padx=4, pady=4
+            )
+            ctk.CTkButton(
+                cartao_etapa, text=f"{numero} · {titulo}",
+                command=lambda destino=aba: self.tabs.set(destino),
+                anchor="w", height=32, corner_radius=8,
+                fg_color=tema.BRANCO, hover_color=tema.VERDE_CLARO,
+                text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold")
+            ).pack(fill="x")
+            ctk.CTkLabel(
+                cartao_etapa, text=descricao, font=tema.fonte(9),
+                text_color=tema.SUAVE, anchor="w", justify="left",
+                wraplength=320
+            ).pack(fill="x", padx=3, pady=(4, 0))
+
         self._montar_tab_fichas()
         self._montar_tab_cardapios()
         self._montar_tab_programacao()
