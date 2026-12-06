@@ -30,6 +30,16 @@ class TestTemaGlobal(unittest.TestCase):
             fonte = (raiz / modulo).read_text(encoding="utf-8")
             self.assertIsNone(padrao.search(fonte), f"{modulo} ainda fixa branco/preto")
 
+    def test_abas_clinicas_usam_estados_compartilhados_de_selecao(self):
+        fonte = (Path(__file__).resolve().parents[1] / "main.py").read_text(encoding="utf-8")
+        for trecho in (
+            'kwargs.setdefault("segmented_button_selected_color", tema.VERDE)',
+            'kwargs.setdefault("segmented_button_unselected_color", tema.BRANCO)',
+            'kwargs.setdefault("segmented_button_unselected_hover_color", tema.VERDE_CLARO)',
+            'kwargs.setdefault("text_color", tema.TEXTO)',
+        ):
+            self.assertIn(trecho, fonte)
+
     def test_paleta_cobre_estados_de_erro_e_informacao(self):
         for nome in ("ERRO", "ERRO_HOVER", "AZUL", "AZUL_HOVER"):
             valor = getattr(tema, nome)
