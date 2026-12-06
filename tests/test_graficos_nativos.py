@@ -156,12 +156,21 @@ class TestCena(unittest.TestCase):
             h15 = gn.altura_natural(spec, 600 * 1.5, medir, 1.5)
             self.assertAlmostEqual(h15 / h1, 1.5, delta=0.02, msg=nome)
 
-    def test_titulo_comprido_e_cortado_para_caber(self):
-        spec = dict(SPECS["barras_v"], titulo="Um título muito, mas muito comprido mesmo, que não cabe em cartão estreito")
+    def test_titulo_comprido_quebra_linha_sem_perder_conteudo(self):
+        titulo_completo = "Um título muito, mas muito comprido mesmo, que não cabe em cartão estreito"
+        spec = dict(SPECS["barras_v"], titulo=titulo_completo, descricao="Explicação do gráfico para orientar a leitura.")
+        formas, altura = gn.construir(spec, 300, 1.0, medir)
+        titulos = [f for f in formas if f["t"] == "texto" and f["negrito"]]
+        self.assertEqual(" ".join(f["texto"] for f in titulos), titulo_completo)
+        self.assertTrue(all(medir(f["texto"], f["tam"], True) <= 300 - 2 * gn.PAD + 1 for f in titulos))
+        self.assertGreater(altura, gn.TOPO_CONTEUDO)
+
+    def test_descricao_do_grafico_quebra_linha_e_cabe_no_cartao(self):
+        spec = dict(SPECS["barras_v"], descricao="Explica para que serve este indicador e qual informação deve ser comparada no período.")
         formas, _ = gn.construir(spec, 300, 1.0, medir)
-        titulo = next(f for f in formas if f["t"] == "texto" and f["negrito"])
-        self.assertTrue(titulo["texto"].endswith("…"))
-        self.assertLessEqual(medir(titulo["texto"], titulo["tam"], True), 300 - 2 * gn.PAD + 1)
+        linhas = [f for f in formas if f["t"] == "texto" and not f["negrito"] and f["c"][1] < 125]
+        self.assertGreaterEqual(len(linhas), 2)
+        self.assertTrue(all(medir(f["texto"], f["tam"], False) <= 300 - 2 * gn.PAD + 1 for f in linhas))
 
     def test_vazio(self):
         formas, altura = gn.construir(SPECS["vazio"], 500, 1.0, medir)
@@ -369,10 +378,17 @@ class TestBarrasHorizontais(unittest.TestCase):
         self.assertEqual(textos(0.0), [])
         self.assertLess(len(textos(0.2)), 5)
 
-    def test_nome_comprido_e_cortado(self):
-        formas, _ = gn.construir(SPECS["barras_h"], 420, 1.0, medir)
+    def test_nome_comprido_e_quebrado_sem_truncamento(self):
+        spec = dict(SPECS["barras_h"], itens=[
+            {"nome": "Líquida e pastosa para disfagia grave", "valor": 3},
+            {"nome": "Pastosa", "valor": 60},
+        ])
+        formas, _ = gn.construir(spec, 420, 1.0, medir)
         nomes = [f["texto"] for f in formas if f["t"] == "texto" and f["ancora"] == "w" and "%)" not in f["texto"]]
-        self.assertTrue(any(n.endswith("…") for n in nomes), nomes)
+        reunido = "".join(nomes).replace(" ", "")
+        self.assertIn("Líquidaepastosaparadisfagiagrave", reunido)
+        self.assertFalse(any(n.endswith("…") for n in nomes), nomes)
+        self.assertTrue(all(medir(n, 11, False) <= 420 - 2 * gn.PAD + 1 for n in nomes))
 
     def test_todos_com_valor_zero_nao_divide_por_zero(self):
         spec = dict(SPECS["barras_h"], itens=[{"nome": "A", "valor": 0}, {"nome": "B", "valor": 0}])

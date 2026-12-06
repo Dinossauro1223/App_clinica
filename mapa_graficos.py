@@ -252,6 +252,20 @@ def spec_resumo(agg):
 
 
 # chave -> (título curto, função que monta a especificação). A ordem de exibição vem de GRUPOS.
+DESCRICOES_GRAFICOS = {
+    "atendimentos_dia": "Compara o volume de atendimentos registrados em cada dia do mês.",
+    "altas_dia": "Mostra em quais dias ocorreram altas nutricionais ou liberações registradas.",
+    "perfil_dia": "Compara atendimentos totais e alguns perfis clínico-dietéticos ao longo do mês.",
+    "classificacao_terapia": "Distribui os registros entre via oral, via enteral, via zero e via não informada.",
+    "resumo": "Resume a via de dieta e a presença de acompanhante entre os registros do período.",
+    "consistencia": "Mostra quantos registros foram associados a cada consistência de dieta.",
+    "caracteristicas": "Apresenta as características dietéticas marcadas, como laxativa e constipante.",
+    "suplementos": "Ordena os suplementos pelo número de registros em que aparecem.",
+    "modulos": "Compara a frequência dos módulos nutricionais utilizados nas prescrições.",
+    "cronicas": "Mostra a frequência das condições crônicas assinaladas nos registros do mapa.",
+}
+
+
 GRAFICOS = {
     "atendimentos_dia": ("Pacientes atendidos por dia", spec_atendimentos_dia),
     "altas_dia": ("Altas dadas por dia", spec_altas_dia),
@@ -274,7 +288,13 @@ def ordem_de_exibicao():
 
 def especificar_todos(agg):
     """Lista [(chave, título, especificação)] na ordem de exibição. Rápido: não carrega matplotlib."""
-    return [(c, GRAFICOS[c][0], GRAFICOS[c][1](agg)) for c in ordem_de_exibicao()]
+    return [
+        (c, GRAFICOS[c][0], {
+            **GRAFICOS[c][1](agg),
+            "descricao": DESCRICOES_GRAFICOS.get(c, "Resumo visual dos registros deste grupo."),
+        })
+        for c in ordem_de_exibicao()
+    ]
 
 
 def organizar_por_grupo(graficos):

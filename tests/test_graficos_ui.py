@@ -507,6 +507,16 @@ class TestSetasTecladoRoda(BaseDosTestes):
         self.rodar_animacao(faixa)
         self.assertEqual(faixa.ativo, 0)
 
+    def test_roda_comum_percorre_a_categoria_sem_exigir_shift(self):
+        faixa = self.nova_faixa(3)
+        self.assertEqual(faixa.canvas.bindings["<MouseWheel>"](Evento(delta=-120)), "break")
+        self.relogio.avancar(0.13)
+        self.assertEqual(faixa.ativo, 1)
+        self.assertEqual(faixa.canvas.bindings["<MouseWheel>"](Evento(delta=-120)), "break")
+        self.relogio.avancar(0.13)
+        self.assertEqual(faixa.ativo, 2)
+        self.assertIsNone(faixa.canvas.bindings["<MouseWheel>"](Evento(delta=-120)))
+
     def test_shift_roda_anda_uma_posicao_por_vez(self):
         faixa = self.nova_faixa(3)
         c = faixa.canvas
