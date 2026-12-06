@@ -169,7 +169,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         linha = ctk.CTkFrame(q, fg_color="transparent")
         linha.pack(fill="x", padx=12, pady=(0, 8))
         ctk.CTkLabel(linha, text="DVA:", width=55, anchor="w").pack(side="left")
-        self.seg_dva = ctk.CTkSegmentedButton(linha, values=["Sim", "Não", "—"], width=160)
+        self.seg_dva = tema.segmentado(linha, values=["Sim", "Não", "—"], width=160)
         self.seg_dva.set("—")
         self.seg_dva.pack(side="left")
         ctk.CTkLabel(linha, text=f"Via: {self.reg.get('via') or 'não informada'}",
