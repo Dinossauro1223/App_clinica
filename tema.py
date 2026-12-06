@@ -16,6 +16,7 @@ import customtkinter as ctk
 
 # Pares (claro, escuro): o CustomTkinter seleciona a cor conforme o modo ativo.
 BRANCO = ("#FFFFFF", "#202C27")
+TEXTO_INVERTIDO = ("#FFFFFF", "#FFFFFF")
 FUNDO = ("#F4F8F5", "#151E1A")
 BORDA = ("#DFE9E2", "#34473D")
 VERDE_ESC = ("#173D30", "#10291F")
