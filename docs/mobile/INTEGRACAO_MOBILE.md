@@ -45,10 +45,10 @@ Perfis `setor` e `estoque_copa` da primeira entrega viram `copa` na migração (
 
 ## 4. Avisos no celular
 
-`GET /api/avisos` (não lidos da copa: do setor dela ou gerais, criados depois do cadastro dela) e `POST /api/avisos/lidos {ids}`. A página mostra um
-**popup ao entrar** e confere de novo a cada 60 s enquanto está aberta (e ao voltar para a aba), com vibração. **Notificação do sistema** (barra do
+`GET /api/avisos` retorna avisos não lidos destinados ao perfil autenticado (`copa`, `estoque_cozinha` ou `estoque_almox`), criados depois do cadastro da conta, e `POST /api/avisos/lidos {ids}` registra a leitura por usuário. A página mostra um
+**popup ao entrar** e confere de novo a cada 60 s enquanto está aberta (e ao voltar para a aba), com vibração. O emissor pode selecionar um ou mais destinatários: Copa, Cozinha ou Almoxarifado. O filtro de setor aplica-se somente às contas da Copa. **Notificação do sistema** (barra do
 celular) só funciona se o navegador permitir, o que exige HTTPS; em `http://IP` Chrome/Safari bloqueiam. Notificação com o app fechado pede HTTPS + Web Push
-(**não feito**). Aviso em texto livre: `POST /api/nutri/avisos {texto, id_setor?}`.
+(**não feito**). Aviso em texto livre: `POST /api/nutri/avisos {texto, id_setor?, perfis_destino: ["copa", "estoque_cozinha", "estoque_almox"]}`. O campo `perfis_destino` aceita um ou mais perfis; quando omitido, o destino padrão permanece sendo a Copa para compatibilidade.
 
 ## 5. Contagem de refeições
 
@@ -70,7 +70,7 @@ zero naquele item, do almoxarifado (saldo da origem menor que o retirado = movim
 `mapa_dia(data, id_leito, ocupado, acompanhante, dieta, nome, idade_anos, idade_meses, diagnostico, pref_sim, pref_nao, por_usuario, por_perfil, atualizado_em)` ·
 `mapa_rascunho(data, id_leito, campos[JSON])` · `refeicoes_cfg(refeicao, ativa, abre, fecha)` · `janelas(id_setor, refeicao, abre, fecha)` ·
 `refeicoes_dia(data, id_setor, refeicao, qtd, …)` · `estoque_dia(data, estoque, id_item, qtd, …)` · `movimentos` · `correcoes(tipo, data, chave, rotulo, id_setor, valor_atual, valor_proposto, status)` ·
-`avisos(criado_em, tipo[mapa|texto], id_setor, titulo, texto, leitos[JSON])` · `avisos_lidos`. Datas `AAAA-MM-DD`; horas ISO com −03:00; `por_perfil` guarda quem gravou por último.
+`avisos(criado_em, tipo[mapa|texto], id_setor, titulo, texto, leitos[JSON], destinatarios_json[JSON])` · `avisos_lidos`. Datas `AAAA-MM-DD`; horas ISO com −03:00; `por_perfil` guarda quem gravou por último.
 
 ## 8. API (JSON, `Authorization: Bearer <token>`)
 
