@@ -3864,13 +3864,9 @@ class FormRegistro(_Janela):
         fator = getattr(self, "linha_meta_kcal_fator", None)
         resultado = getattr(self, "lbl_dri_resultado", None)
         self._exibir_linha_meta(fator, bolso, resultado)
-        linhas = getattr(self, "linhas_dri", [])
-        for indice, linha in enumerate(linhas):
-            proxima = linhas[indice + 1] if indice + 1 < len(linhas) else resultado
-            self._exibir_linha_meta(linha, dri, proxima)
+        for linha in getattr(self, "linhas_dri", []):
+            self._exibir_linha_meta(linha, dri, resultado)
         self._exibir_linha_meta(getattr(self, "lbl_dri_orientacao", None), dri)
-        if hasattr(self, "e_meta_kcal") and callable(getattr(self.e_meta_kcal, "configure", None)):
-            self.e_meta_kcal.configure(state="normal" if metodo == "Manual" else "readonly")
 
     def _atualizar_campos_dri_reprodutivos(self):
         """Exibe apenas os campos reprodutivos pertinentes à mulher e à condição selecionada."""
@@ -3895,11 +3891,12 @@ class FormRegistro(_Janela):
         self.e_dri_meses_posparto.configure(state="normal" if lactacao else "disabled")
         self.cb_dri_amamentacao.configure(state="readonly" if lactacao else "disabled")
         if hasattr(self, "linha_dri_condicao"):
-            self._exibir_linha_meta(self.linha_dri_condicao, metodo_dri and sexo == "Mulher", self.linha_dri_semanas)
-            self._exibir_linha_meta(self.linha_dri_semanas, metodo_dri and gestacao, self.linha_dri_imc_pre)
-            self._exibir_linha_meta(self.linha_dri_imc_pre, metodo_dri and gestacao, self.linha_dri_meses_posparto)
-            self._exibir_linha_meta(self.linha_dri_meses_posparto, metodo_dri and lactacao, self.linha_dri_amamentacao)
-            self._exibir_linha_meta(self.linha_dri_amamentacao, metodo_dri and lactacao)
+            antes = getattr(self, "lbl_dri_resultado", None)
+            self._exibir_linha_meta(self.linha_dri_condicao, metodo_dri and sexo == "Mulher", antes)
+            self._exibir_linha_meta(self.linha_dri_semanas, metodo_dri and gestacao, antes)
+            self._exibir_linha_meta(self.linha_dri_imc_pre, metodo_dri and gestacao, antes)
+            self._exibir_linha_meta(self.linha_dri_meses_posparto, metodo_dri and lactacao, antes)
+            self._exibir_linha_meta(self.linha_dri_amamentacao, metodo_dri and lactacao, antes)
 
     def _sexo_mudou(self, valor):
         """Recalcula a elegibilidade reprodutiva ao trocar o sexo cadastrado."""
