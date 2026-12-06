@@ -2592,6 +2592,9 @@ class FormRegistro(_Janela):
     def _linha(self, quadro):
         f = ctk.CTkFrame(quadro, fg_color="transparent")
         f.pack(fill="x", padx=10, pady=4)
+        # O estado próprio também atende aos widgets simulados usados nos testes,
+        # que não expõem winfo_manager(), sem alterar o comportamento do Tk real.
+        f._meta_linha_visivel = True
         f._layout_vertical = False
         self._linhas_responsivas.add(f)
         # Um único callback after_idle agrupa Configure events de todas as linhas,
@@ -2914,7 +2917,7 @@ class FormRegistro(_Janela):
             q, text="Peso de referência para as metas: informe a antropometria.",
             text_color=tema.SUAVE, font=ctk.CTkFont(size=11), anchor="w")
         self.lbl_meta_peso_ref.pack(anchor="w", padx=12, pady=(0, 4))
-        ctk.CTkLabel(l, text="Método de cálculo:").pack(side="left", padx=(0, 5))
+        ctk.CTkLabel(l, text="Método energético:").pack(side="left", padx=(0, 5))
         self.cb_meta_kcal_metodo = self._reg(ctk.CTkComboBox(
             l, values=["Manual", "Fórmula de bolso", "DRI 2023 (EER)"],
             width=190, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
@@ -3003,6 +3006,7 @@ class FormRegistro(_Janela):
                   "Gestação e lactação exibem somente os campos complementares pertinentes."),
             text_color=tema.SUAVE, wraplength=720, justify="left", font=ctk.CTkFont(size=10))
         self.lbl_dri_orientacao.pack(anchor="w", padx=12, pady=(0, 4))
+        self.lbl_dri_orientacao._meta_linha_visivel = True
         self.linhas_dri = [self.linha_dri_pal, self.linha_dri_condicao, self.linha_dri_semanas,
                            self.linha_dri_imc_pre, self.linha_dri_meses_posparto, self.linha_dri_amamentacao]
 
@@ -3860,14 +3864,29 @@ class FormRegistro(_Janela):
     def _exibir_linha_meta(self, linha, mostrar, antes=None):
         if linha is None:
             return
-        if mostrar:
-            if not linha.winfo_manager():
-                opcoes = {"fill": "x"}
-                if antes is not None:
-                    opcoes["before"] = antes
-                linha.pack(**opcoes)
-        elif linha.winfo_manager():
+        gerenciador = getattr(linha, "winfo_manager", None)
+        if callable(gerenciador):
+            try:
+                visivel = bool(gerenciador())
+            except (AttributeError, tk.TclError):
+                visivel = bool(getattr(linha, "_meta_linha_visivel", False))
+        else:
+            visivel = bool(getattr(linha, "_meta_linha_visivel", False))
+        if mostrar and not visivel:
+            opcoes = {"fill": "x"}
+            if antes is not None:
+                opcoes["before"] = antes
+            linha.pack(**opcoes)
+            try:
+                linha._meta_linha_visivel = True
+            except (AttributeError, TypeError):
+                pass
+        elif not mostrar and visivel:
             linha.pack_forget()
+            try:
+                linha._meta_linha_visivel = False
+            except (AttributeError, TypeError):
+                pass
 
     def _atualizar_visibilidade_meta_energetica(self, metodo=None):
         metodo = metodo or (self.cb_meta_kcal_metodo.get() if hasattr(self, "cb_meta_kcal_metodo") else "Manual")

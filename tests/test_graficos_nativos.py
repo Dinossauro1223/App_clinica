@@ -284,8 +284,8 @@ class TestRoscas(unittest.TestCase):
     def test_fatias_somam_a_volta_inteira_no_fim(self):
         formas, _ = gn.construir(SPECS["roscas"], 840, 1.0, medir)
         arcos = self.arcos(formas)
-        self.assertEqual(len(arcos), 3 + 2 + 1)
-        por_bloco = [arcos[0:3], arcos[3:5], arcos[5:6]]
+        self.assertEqual(len(arcos), 3 + 2 + 2)
+        por_bloco = [arcos[0:3], arcos[3:5], arcos[5:7]]
         for grupo in por_bloco:
             total = sum(-a["extensao"] for a in grupo)
             folgas = 0 if len(grupo) == 1 else 1.2 * len(grupo)
@@ -297,6 +297,17 @@ class TestRoscas(unittest.TestCase):
         # tamanho de cada fatia é proporcional ao valor
         a, b = por_bloco[0][0], por_bloco[0][1]
         self.assertAlmostEqual((-a["extensao"] + 1.2) / (-b["extensao"] + 1.2), 70 / 25, delta=0.01)
+
+    def test_categoria_100_porcento_desenha_anel_completo_sem_arco_de_360_graus(self):
+        formas, _ = gn.construir(SPECS["roscas"], 840, 1.0, medir)
+        arcos_100 = [a for a in self.arcos(formas) if a["dica"] == "Sim: 100 (100%)"]
+        self.assertEqual(len(arcos_100), 2)
+        self.assertTrue(all(a["visivel"] for a in arcos_100))
+        self.assertTrue(all(abs(a["extensao"]) == 180.0 for a in arcos_100))
+        self.assertEqual(sum(abs(a["extensao"]) for a in arcos_100), 360.0)
+        self.assertTrue(all(abs(a["extensao"]) < 360.0 for a in arcos_100))
+        centros = [f["texto"] for f in formas if f["t"] == "texto" and f["texto"].endswith("%")]
+        self.assertEqual(centros[-1], "100%")
 
     def test_anel_vai_se_fechando_com_o_progresso(self):
         def varrido(p):

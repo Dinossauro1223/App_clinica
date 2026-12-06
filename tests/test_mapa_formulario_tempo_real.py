@@ -54,7 +54,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("placeholder.winfo_width()", self.form)
         self.assertIn("Evacuação nas últimas 24 horas:", self.form)
         self.assertIn("Frequência de evacuações:", self.form)
-        self.assertIn("Tempo sem evacuar:", self.form)
+        self.assertIn("Dias consecutivos sem evacuar:", self.form)
         self.assertIn("altura_disponivel = 210", self.form)
         self.assertIn("placeholder.winfo_width()", self.form)
         self.assertIn("mantendo a proporção original", self.form)

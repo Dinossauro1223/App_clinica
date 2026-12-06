@@ -272,15 +272,29 @@ def _roscas(c, spec, minima):
         varrido = 360.0 * gl.suavizar(c.p)
         r_meio = raio - espessura / 2
         acumulado, maior = 0.0, max(itens, key=lambda i: i["valor"])
-        for i in itens:
-            fatia = 360.0 * i["valor"] / total
-            vis = max(0.0, min(fatia, varrido - acumulado))
-            folga = 1.2 if len(itens) > 1 else 0.0       # frestinha branca entre as fatias
-            c.add("arco", (cx - r_meio, cy - r_meio, cx + r_meio, cy + r_meio), inicio=90.0 - acumulado - folga / 2,
-                  extensao=-max(0.0, vis - folga) if vis > folga else -0.01, fill=i["cor"], largura=espessura,
-                  visivel=vis > folga,
-                  dica=f"{i['rotulo']}: {i['valor']} ({porcentagem(i['valor'], total):.0f}%)")
-            acumulado += fatia
+        if len(itens) == 1:
+            # Um arco de exatamente 360 graus pode ser interpretado pelo Canvas do Tk
+            # como uma volta nula. Desenhe a rosca completa como dois semicírculos
+            # independentes, mantendo a mesma estrutura em todos os quadros.
+            item = itens[0]
+            vis = max(0.0, min(360.0, varrido))
+            dica = f"{item['rotulo']}: {item['valor']} ({porcentagem(item['valor'], total):.0f}%)"
+            for inicio, trecho in ((90.0, min(180.0, vis)),
+                                   (-90.0, max(0.0, min(180.0, vis - 180.0)))):
+                c.add("arco", (cx - r_meio, cy - r_meio, cx + r_meio, cy + r_meio),
+                      inicio=inicio, extensao=-trecho if trecho > 0.01 else -0.01,
+                      fill=item["cor"], largura=espessura, visivel=trecho > 0.01, dica=dica)
+        else:
+            for i in itens:
+                fatia = 360.0 * i["valor"] / total
+                vis = max(0.0, min(fatia, varrido - acumulado))
+                folga = 1.2                         # frestinha branca entre as fatias
+                c.add("arco", (cx - r_meio, cy - r_meio, cx + r_meio, cy + r_meio),
+                      inicio=90.0 - acumulado - folga / 2,
+                      extensao=-max(0.0, vis - folga) if vis > folga else -0.01,
+                      fill=i["cor"], largura=espessura, visivel=vis > folga,
+                      dica=f"{i['rotulo']}: {i['valor']} ({porcentagem(i['valor'], total):.0f}%)")
+                acumulado += fatia
         pct = porcentagem(maior["valor"], total) * gl.suavizar(c.p)
         c.texto(cx, cy - 6 * e, f"{pct:.0f}%", 16, TEXTO, True, "center")
         c.texto(cx, cy + 11 * e, cortar_texto(c.medir, maior["rotulo"], c.px(TAM_EIXO), False,
