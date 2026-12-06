@@ -503,7 +503,8 @@ def _mapear(row):
         if inicio and data_base and inicio == data_base:
             item["data_inicio_evolucao"] = None
     campos_visita = (
-        "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
+        "aj_cm", "pp_cm", "pb_cm", "aj_origem", "pp_origem", "pb_origem",
+        "altura_cm", "altura_origem", "altura_metodo",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
         "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
@@ -908,7 +909,8 @@ def _linha_mobile(reg, vivo):
     evolucao_pep = reg.get("evolucao") or {}
     metas_pep = evolucao_pep.get("metas") or {}
     visita = {k: reg.get(k) for k in (
-        "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
+        "aj_cm", "pp_cm", "pb_cm", "aj_origem", "pp_origem", "pb_origem",
+        "altura_cm", "altura_origem", "altura_metodo",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
         "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
