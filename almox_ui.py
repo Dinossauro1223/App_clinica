@@ -47,9 +47,8 @@ class AlmoxUI:
         nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=(2,8))
         self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=(4,10))
         paginas=("Resumo e custos","Itens","TBCA","Movimentações","Reposição","Análise e Curva ABC")
-        self.seletor=ctk.CTkSegmentedButton(
+        self.seletor=tema.segmentado(
             nav,values=list(paginas),command=self.ir,height=38,corner_radius=10,
-            selected_color=VERDE,selected_hover_color=tema.VERDE_HOVER,
             unselected_color=tema.BRANCO,unselected_hover_color=tema.VERDE_CLARO,
             text_color=tema.TEXTO,text_color_disabled=tema.SUAVE
         )
