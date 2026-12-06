@@ -516,6 +516,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     const ix=path==='/api/mapa'?q.findIndex(x=>x.path===path&&x.body.setor===body.setor&&x.body.data===body.data):-1;
     if(ix>=0){entry.base=q[ix].base;entry.baseCompleta=q[ix].baseCompleta;entry.userId=q[ix].userId;q[ix]=entry}else q.push(entry);
     if(!write('queue',JSON.stringify(q)))throw new Error('Não foi possível salvar a fila offline com segurança neste aparelho. A alteração não foi confirmada.');
+    try{window.dispatchEvent(new Event('nl:sync-queue-changed'))}catch(e){}
     if(path==='/api/mapa'){
       aplicarMapaCacheLocal(body);
     }else if(path==='/api/estoque'){
