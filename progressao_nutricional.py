@@ -36,6 +36,11 @@ def _data(valor):
     raise ValueError("Data antropométrica inválida.")
 
 
+def _origem_aferida(valor):
+    """A = nova codificação de aferida; R = registro legado marcado como real."""
+    return str(valor or "").strip().upper() in ("A", "R")
+
+
 def listar_pesos_historicos(db_path, id_paciente):
     """Lê pesos diários do mapa sem alterar dados; uma avaliação por data."""
     with closing(sqlite3.connect(db_path)) as conn:
@@ -114,7 +119,7 @@ def analisar_progressao_peso(registros, idade_anos=None, *, agora=None):
                 "data_anterior": anterior["_data"].strftime("%d/%m/%Y"),
                 "data_atual": atual["_data"].strftime("%d/%m/%Y"),
             })
-            if adulto and anterior.get("peso_origem") == "R" and atual.get("peso_origem") == "R" and abs(diferenca) >= 1.0:
+            if adulto and _origem_aferida(anterior.get("peso_origem")) and _origem_aferida(atual.get("peso_origem")) and abs(diferenca) >= 1.0:
                 perda_confirmada = diferenca < 0
                 texto_alerta = (
                     ("Redução" if perda_confirmada else "Aumento") +
@@ -156,7 +161,7 @@ def analisar_progressao_peso(registros, idade_anos=None, *, agora=None):
             })
             if adulto and abs(diferenca) >= 1.0:
                 pesos_aferidos = (
-                    anterior.get("peso_origem") == "R" and atual.get("peso_origem") == "R"
+                    _origem_aferida(anterior.get("peso_origem")) and _origem_aferida(atual.get("peso_origem"))
                 )
                 perda_confirmada = diferenca < 0 and pesos_aferidos
                 texto_alerta = (
@@ -224,7 +229,7 @@ def analisar_progressao_peso(registros, idade_anos=None, *, agora=None):
         if intervalo <= 0:
             continue
         perda = (anterior["_peso"] - atual["_peso"]) / anterior["_peso"] * 100
-        pesos_aferidos = anterior.get("peso_origem") == "R" and atual.get("peso_origem") == "R"
+        pesos_aferidos = _origem_aferida(anterior.get("peso_origem")) and _origem_aferida(atual.get("peso_origem"))
         faixa = "variação observada; peso estimado/origem não confirmada"
         if pesos_aferidos:
             faixa = "sem limiar ASPEN atingido"
@@ -251,7 +256,7 @@ def analisar_progressao_peso(registros, idade_anos=None, *, agora=None):
     except (TypeError, ValueError, ZeroDivisionError):
         pass
     criterio_bmi = None
-    imc_com_pesagem_aferida = atual.get("peso_origem") == "R" and atual.get("altura_origem") == "R"
+    imc_com_pesagem_aferida = _origem_aferida(atual.get("peso_origem")) and _origem_aferida(atual.get("altura_origem"))
     if bmi is not None and adulto and imc_com_pesagem_aferida:
         limite = 22 if float(idade_anos) >= 70 else 20
         if bmi < limite:
@@ -259,9 +264,9 @@ def analisar_progressao_peso(registros, idade_anos=None, *, agora=None):
                             "texto": f"IMC abaixo do ponto de corte GLIM para idade (IMC {bmi:.1f}; corte <{limite})."}
 
     glim_peso = False
-    if adulto and atual.get("peso_origem") == "R":
+    if adulto and _origem_aferida(atual.get("peso_origem")):
         for anterior in itens[:-1]:
-            if anterior.get("peso_origem") != "R":
+            if not _origem_aferida(anterior.get("peso_origem")):
                 continue
             dias = (data_atual - anterior["_data"]).total_seconds() / 86400
             if dias <= 0:

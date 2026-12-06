@@ -5,6 +5,13 @@ import progressao_nutricional as pn
 
 
 class TestProgressaoNutricional(unittest.TestCase):
+    def test_origem_aferida_nova_e_legada_e_referida_nao(self):
+        import progressao_nutricional as pn
+        self.assertTrue(pn._origem_aferida("A"))
+        self.assertTrue(pn._origem_aferida("R"))
+        self.assertFalse(pn._origem_aferida("I"))
+        self.assertFalse(pn._origem_aferida(None))
+
     def test_variacao_maior_ou_igual_um_kg_em_datas_consecutivas_nao_finge_horario(self):
         resultado = pn.analisar_progressao_peso([
             {"data": "2026-11-26", "peso_kg": 70, "peso_origem": "R"},
