@@ -225,6 +225,7 @@ class AppClinica(ctk.CTk):
 
     def __init__(self):
         super().__init__()
+        self.configure(fg_color=tema.FUNDO)
         tema.aplicar_tema_ttk(self)
 
         # Atalhos de edição no estilo do Google Planilhas (Ctrl+Z, Ctrl+Y, F4, colar de planilha, Ctrl+C nas tabelas).
@@ -282,7 +283,10 @@ class AppClinica(ctk.CTk):
         self.painel_consulta_estruturada = None
 
         # --- NAVEGAÇÃO PRINCIPAL + PAINEL DE EDIÇÃO REDIMENSIONÁVEL ---
-        self.area_principal_host = ctk.CTkFrame(self, corner_radius=10, fg_color=tema.FUNDO)
+        self.area_principal_host = ctk.CTkFrame(
+            self, corner_radius=16, fg_color=tema.BRANCO,
+            border_width=1, border_color=tema.BORDA
+        )
         self.area_principal_host.grid(row=1, column=1, padx=20, pady=(8, 20), sticky="nsew")
         self._layout_principal = tk.PanedWindow(
             self.area_principal_host,
@@ -345,8 +349,8 @@ class AppClinica(ctk.CTk):
         )
         # Faixa persistente: o funcionário identifica o estado do servidor sem abrir Configurações.
         self._barra_status_conexao = ctk.CTkFrame(
-            self, height=ALTURA_BARRA_STATUS_CONEXAO, corner_radius=0, fg_color=tema.BRANCO,
-            border_width=1, border_color=tema.BORDA
+            self, height=ALTURA_BARRA_STATUS_CONEXAO, corner_radius=0, fg_color=tema.VERDE_CLARO,
+            border_width=0
         )
         # Colspan mantém a faixa sobre toda a largura do programa, inclusive sobre a
         # área visual normalmente ocupada pela navegação lateral.
@@ -1388,7 +1392,10 @@ class AppClinica(ctk.CTk):
     def tela_pacientes(self):
         self.limpar_area_principal()
 
-        ctk.CTkLabel(self.area_principal, text="Gestão de Pacientes", font=ctk.CTkFont(size=24, weight="bold"), text_color=tema.TEXTO).pack(pady=(20, 10))
+        tema.cabecalho_pagina(
+            self.area_principal, "Gestão de Pacientes",
+            "Acesse cadastros, consultas e informações clínicas em um só lugar."
+        ).pack(fill="x", padx=24, pady=(18, 8))
         self.tabview = _criar_tabview_compat(self.area_principal, fonte_abas=ctk.CTkFont(size=15, weight="bold"),
                                       fg_color=tema.FUNDO,
                                       segmented_button_selected_color=tema.VERDE, segmented_button_selected_hover_color=tema.TEXTO,
