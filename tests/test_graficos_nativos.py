@@ -333,6 +333,20 @@ class TestRoscas(unittest.TestCase):
         centros = [f["texto"] for f in formas if f["t"] == "texto" and f["texto"].endswith("%")]
         self.assertEqual(centros[-1], "100%")
 
+    def test_categoria_100_com_outra_categoria_zerada_mantem_anel_completo(self):
+        spec = espec("roscas", blocos=[{"nome": "Resultado", "itens": [
+            {"rotulo": "Concluído", "valor": 100, "cor": "#1b5e20"},
+            {"rotulo": "Pendente", "valor": 0, "cor": "#ff9800"},
+        ]}])
+        formas, _ = gn.construir(spec, 600, 1.0, medir)
+        arcos = self.arcos(formas)
+        visiveis = [a for a in arcos if a["visivel"]]
+        self.assertEqual(len(arcos), 3)  # dois semicírculos e um arco invisível estável
+        self.assertEqual(len(visiveis), 2)
+        self.assertAlmostEqual(sum(-a["extensao"] for a in visiveis), 360.0, delta=0.01)
+        centros = [f["texto"] for f in formas if f["t"] == "texto" and f["texto"].endswith("%")]
+        self.assertEqual(centros, ["100%"])
+
     def test_anel_vai_se_fechando_com_o_progresso(self):
         def varrido(p):
             formas, _ = gn.construir(SPECS["roscas"], 840, p, medir)
