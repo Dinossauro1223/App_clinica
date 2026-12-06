@@ -11,7 +11,7 @@ class TestAdocaoTemaCompartilhado(unittest.TestCase):
         verificacoes = {
             "ambulatorial_ui.py": ("tema.fonte(19, \"bold\")", "tema.VERDE_ESC"),
             "pep_evolucao_ui.py": ("tema.cartao(pai", "tema.fonte(22, \"bold\")"),
-            "mapa_ui.py": ("tema.cartao(destino", "tema.cabecalho_pagina("),
+            "mapa_ui.py": ("tema.BORDA", "corner_radius=14"),
             "configuracoes_ui.py": ("tema.cabecalho_pagina(", "tema.cartao(conteudo)"),
             "condutas_alta_ui.py": ("tema.fonte(17, \"bold\")", "corner_radius=14"),
         }
