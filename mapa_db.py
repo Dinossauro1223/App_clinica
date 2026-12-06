@@ -22,7 +22,7 @@ CARACTERISTICAS = [
     ("has", "HAS", "Hipertensão arterial"),
     ("laxativa", "Lax.", "Laxativa"),
     ("constipante", "Const.", "Constipante"),
-    ("drc", "DRC", "Doença renal"),
+    ("drc", "DRC", "Doença renal crônica"),
 ]
 # Doenças relatadas que alimentam as condutas de alta (condutas_alta.py). Ficam FORA de CARACTERISTICAS de propósito:
 # aquela lista define as colunas do impresso/Excel/gráficos do mapa. (código, nome completo)
