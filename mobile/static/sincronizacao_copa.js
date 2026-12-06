@@ -12,7 +12,7 @@
   function mapUrl(setor,data){return '/api/mapa?setor='+encodeURIComponent(setor)+'&data='+encodeURIComponent(data||'')}
   function setorNome(id){const s=(S.setores||[]).find(x=>String(x.id)===String(id));return s?s.nome:'Setor '+id}
   function tipoMudanca(tipo){
-    return tipo==='novo'?'novo paciente/leito':tipo==='removido'?'leito removido ou liberado':'informações alteradas';
+    return tipo==='novo'?'novo paciente/leito':tipo==='removido'?'leito removido ou liberado':tipo==='sem_base'?'incluído no envio (sem comparação)':'informações alteradas';
   }
   function rotuloLeito(item){
     const codigo=item.codigo||('ID '+item.id_leito);
@@ -45,7 +45,7 @@
         }else{
           grupo.semBase=true;
           grupo.leitos.push(...(item.body.linhas||[]).map(l=>({
-            id_leito:String(l.id_leito),codigo:l.codigo||'',nome:l.nome||'',tipo:'alterado'
+            id_leito:String(l.id_leito),codigo:l.codigo||'',nome:l.nome||'',tipo:'sem_base'
           })));
         }
       }else{
