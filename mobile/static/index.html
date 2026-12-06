@@ -553,6 +553,18 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       }
     }
     if(method==='POST'){
+      // Alterações da Copa permanecem locais até o envio global confirmado.
+      if(path.split('?')[0]==='/api/mapa'&&perfilCache()==='copa'){
+        let body={};try{body=JSON.parse(init.body||'{}')}catch(e){}
+        const url='/api/mapa?setor='+encodeURIComponent(body.setor||'')+'&data='+encodeURIComponent(body.data||'');
+        try{
+          const cached=JSON.parse(read('GET:'+url)||'{}');
+          if(cached.linhas&&diferencasMapa(cached.linhas,body.linhas||[],snapshot).length===0)
+            return jsonResponse({ok:true,igual:true,offline:true,queued:false});
+        }catch(e){}
+        guardarFila('/api/mapa',body);
+        return jsonResponse({ok:true,offline:true,queued:true});
+      }
       try{
         const response=await fetchOnline(input,init);
         if(response.ok&&path==='/api/mapa'){
@@ -1730,7 +1742,9 @@ const salvarMapaSetor=tenta(async setor=>{
 const salvaMapa=tenta(async()=>{
   const linhas=coleta();
   const r=await salvarMapaDoSetor(S.setor,linhas);await vMapa();
-  aviso(ehStaff()?'Rascunho salvo ('+r.rascunho+' leito(s) com mudanças). Publique para a copa receber.':'Mapa completo salvo localmente.'+(r.ignorados?' '+r.ignorados+' leito(s) sem alteração de origem foram preservados.':''),0);
+  aviso(ehStaff()?'Rascunho salvo ('+r.rascunho+' leito(s) com mudanças). Publique para a copa receber.':
+    (S.u.perfil==='copa'?'Alterações salvas neste aparelho. Use “Enviar atualizações” para encaminhar todos os setores.':
+    'Mapa completo salvo localmente.'+(r.ignorados?' '+r.ignorados+' leito(s) sem alteração de origem foram preservados.':'')),0);
 });
 const publica=tenta(async()=>{
   const t=$('#pt').value;await api('/api/mapa',{setor:S.setor,data:S.data,linhas:coleta()});
