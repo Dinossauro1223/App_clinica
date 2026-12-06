@@ -210,9 +210,11 @@ def textos_linha(leito, reg, abreviar=True, db_path=None):
     primeira = f"{nome} — {_fmt_data(reg.get('data'))}" if nome and reg.get("data") else (nome or _fmt_data(reg.get("data")))
     identificacao = [primeira]
     if reg.get("sexo"):
-        identificacao.append(f"Sexo: {'H': 'Masculino', 'M': 'Feminino'}.get(reg['sexo'], reg['sexo'])}")
+        sexo_legivel = {"H": "Masculino", "M": "Feminino"}.get(reg["sexo"], reg["sexo"])
+        identificacao.append(f"Sexo: {sexo_legivel}")
     if reg.get("cor"):
-        identificacao.append(f"Cor: {'B': 'Branca', 'N': 'Negra'}.get(reg['cor'], reg['cor'])}")
+        cor_legivel = {"B": "Branca", "N": "Negra"}.get(reg["cor"], reg["cor"])
+        identificacao.append(f"Cor: {cor_legivel}")
     paciente = "\n".join(identificacao + resumo["antropometria"] + resumo["metas"])
 
     carac = []
