@@ -214,7 +214,7 @@ class GestaoAlimentarUI:
         for coluna in range(3):
             etapas_inicio.grid_columnconfigure(coluna, weight=1, uniform="primeiro_uso")
         for indice, (numero, titulo, descricao, aba) in enumerate(passos_primeiro_uso):
-            cartao_etapa = tema.cartao(etapas_inicio, corner_radius=10, padding=8)
+            cartao_etapa = tema.cartao(etapas_inicio, corner_radius=10)
             cartao_etapa.grid(
                 row=indice // 3, column=indice % 3, sticky="nsew",
                 padx=4, pady=4
