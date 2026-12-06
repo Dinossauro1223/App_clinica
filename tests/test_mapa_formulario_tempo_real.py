@@ -121,9 +121,15 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("nrs.proxima_reavaliacao", self.form)
 
     def test_peso_origem_e_sugerida_pelas_medidas_auxiliares(self):
-        self.assertIn('self.seg_peso.set("Referida")', self.form)
-        self.assertIn('self.seg_peso.set("Aferida")', self.form)
+        self.assertIn('self.seg_peso.set("Estimado")', self.form)
+        self.assertIn('self.seg_peso.set("Aferido")', self.form)
         self.assertIn('self._peso_metodo = getattr(self, "_peso_metodo", None) or "Estimativa automática por AJ + PB"', self.form)
+
+    def test_painel_impressao_expoe_preview_salvar_papel_e_filtros(self):
+        for trecho in ("Pré-visualizar PDF", "Salvar PDF", "A3 paisagem",
+                       "A4 paisagem", "Setor atual", "Outros", "Somente ocupados",
+                       "Somente vazios", "formato_papel=self._papel_impressao.get()"):
+            self.assertIn(trecho, self.source)
 
     def test_impressao_chama_verbo_do_windows(self):
         self.assertIn('abrir(caminho, "print")', self.source)

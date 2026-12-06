@@ -22,7 +22,7 @@ CARACTERISTICAS = [
     ("has", "HAS", "Hipertensão arterial"),
     ("laxativa", "Lax.", "Laxativa"),
     ("constipante", "Const.", "Constipante"),
-    ("drc", "DRC", "Doença renal"),
+    ("drc", "DRC", "Doença renal crônica"),
 ]
 # Doenças relatadas que alimentam as condutas de alta (condutas_alta.py). Ficam FORA de CARACTERISTICAS de propósito:
 # aquela lista define as colunas do impresso/Excel/gráficos do mapa. (código, nome completo)
@@ -135,6 +135,7 @@ CREATE TABLE IF NOT EXISTS Mapa_Registros (
     id_paciente INTEGER, nome_paciente TEXT NOT NULL, acompanhante INTEGER DEFAULT 0,
     sexo TEXT, cor TEXT, idade_anos INTEGER, idade_meses INTEGER,
     aj_cm REAL, pp_cm REAL, pb_cm REAL,
+    aj_origem TEXT, pp_origem TEXT, pb_origem TEXT,
     altura_cm REAL, altura_origem TEXT, altura_metodo TEXT,
     peso_kg REAL, peso_origem TEXT, peso_metodo TEXT, peso_medido_em TEXT,
     imc REAL, imc_class TEXT, data_reavaliacao TEXT, via TEXT, tipo_dieta TEXT, meta_kcal REAL, meta_kcal_metodo TEXT, dri_pal TEXT, dri_condicao_reprodutiva TEXT, dri_semanas_gestacao REAL, dri_imc_pre_gestacional TEXT, dri_meses_posparto INTEGER, dri_tipo_amamentacao TEXT, meta_proteina_g REAL, meta_fibras_g REAL, meta_hidrica_ml REAL,
@@ -166,7 +167,8 @@ CREATE INDEX IF NOT EXISTS ix_mapa_regsup_reg ON Mapa_Registro_Suplementos(id_re
 
 _CAMPOS_REG = [
     "id_paciente", "nome_paciente", "acompanhante", "sexo", "cor", "idade_anos", "idade_meses",
-    "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
+    "aj_cm", "pp_cm", "pb_cm", "aj_origem", "pp_origem", "pb_origem",
+    "altura_cm", "altura_origem", "altura_metodo",
     "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "imc", "imc_class", "data_reavaliacao", "via", "tipo_dieta", "meta_kcal", "meta_kcal_metodo", "dri_pal", "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional", "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g", "meta_fibras_g", "meta_hidrica_ml",
     "dm", "has", "laxativa", "constipante", "drc", "condicoes", "consistencia", "obs_sim", "obs_nao",
     "fi_estado", "fi_freq", "fi_dias_ausente",
@@ -222,6 +224,9 @@ def inicializar(db_path):
             if nome not in colunas_setor:
                 c.execute(f"ALTER TABLE Mapa_Setores ADD COLUMN {nome} {tipo}")
         colunas = {r["name"] for r in c.execute("PRAGMA table_info(Mapa_Registros)")}
+        for nome in ("aj_origem", "pp_origem", "pb_origem"):
+            if nome not in colunas:
+                c.execute(f"ALTER TABLE Mapa_Registros ADD COLUMN {nome} TEXT")
         if "condicoes" not in colunas:
             c.execute("ALTER TABLE Mapa_Registros ADD COLUMN condicoes TEXT")
         for nome, tipo in (
@@ -758,7 +763,11 @@ def validar_registro(reg):
         if v is not None and not lo <= v <= hi:
             erros.append(f"{rot} fora do intervalo plausível ({lo} a {hi}).")
     for campo, rot in (("altura_origem", "a altura"), ("peso_origem", "o peso")):
-        if reg.get(campo) not in (None, "", "E", "R", "F"):
+        if reg.get(campo) not in (None, "", "E", "A", "I", "R", "F"):
+            erros.append(f"Origem inválida para {rot}.")
+    for campo, rot in (("aj_origem", "AJ"), ("pp_origem", "PP"), ("pb_origem", "PB")):
+        if reg.get(campo) not in (None, "", "A", "I"):
+            erros.append(f"Origem inválida para {rot}.")
             erros.append(f"Origem inválida para {rot}.")
     if reg.get("via") not in (None, "") + tuple(VIAS):
         erros.append("Via de administração inválida.")

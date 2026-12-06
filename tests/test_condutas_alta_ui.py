@@ -602,6 +602,9 @@ class TestMapa(Base):
 
     def test_botao_abre_as_condutas_do_paciente_selecionado(self):
         self.ui.mostrar_mapa()
+        # A tela seleciona automaticamente o primeiro paciente ocupado.
+        # Limpa a seleção para cobrir explicitamente o caso sem paciente selecionado.
+        self.ui.tree.selection_remove(self.iid)
         self.ui._condutas_alta()                                              # nada selecionado
         self.assertEqual(len(self.caixa_mapa("showinfo")), 1)
         self.ui.tree.selection_set(self.iid)

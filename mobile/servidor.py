@@ -659,6 +659,7 @@ def _normalizar_visita(raw):
     textos = {
         "sexo": 1, "altura_origem": 1, "altura_metodo": 240,
         "peso_origem": 1, "peso_metodo": 240, "peso_medido_em": 32,
+        "aj_origem": 1, "pp_origem": 1, "pb_origem": 1,
         "data_reavaliacao": 10, "tipo_dieta": 120, "condicoes": 200,
         "fi_estado": 1, "nrs2002_classificacao": 300,
         "avaliacao_classificacao": 300,
@@ -684,10 +685,15 @@ def _normalizar_visita(raw):
         saida[campo] = valor or None
     if saida.get("sexo") not in (None, "H", "M"):
         raise Erro("Sexo inválido na visita.")
-    if saida.get("altura_origem") not in (None, "E", "R", "F"):
+    if saida.get("altura_origem") not in (None, "E", "A", "I", "R", "F"):
         raise Erro("Origem da altura inválida.")
-    if saida.get("peso_origem") not in (None, "E", "R", "F"):
+        raise Erro("Origem da altura inválida.")
+    if saida.get("peso_origem") not in (None, "E", "A", "I", "R", "F"):
         raise Erro("Origem do peso inválida.")
+        raise Erro("Origem do peso inválida.")
+    for campo in ("aj_origem", "pp_origem", "pb_origem"):
+        if saida.get(campo) not in (None, "A", "I"):
+            raise Erro("Origem inválida em %s." % campo)
     if saida.get("fi_estado") not in (None, "P", "A"):
         raise Erro("Estado intestinal inválido.")
     diar = raw.get("fi_diarreica", False)
