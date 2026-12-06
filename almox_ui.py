@@ -8,6 +8,9 @@ import customtkinter as ctk
 from tkinter import ttk, messagebox, filedialog
 import almox_db as adb
 import almox_reposicao as arep
+import almox_analise as analise_almox
+import graficos_layout as gl
+from graficos_ui import PainelGraficos
 import tema
 import integracao_mobile as im
 import gestao_alimentar_db as gadb
@@ -43,13 +46,15 @@ class AlmoxUI:
         ctk.CTkLabel(area,text="Controle de estoque, preços, gastos realizados e programação por refeição.",text_color=CINZA).pack(anchor="w",padx=22,pady=(0,8))
         nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=4)
         self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=8)
-        for p in ("Resumo e custos","Itens","TBCA","Reposição","Movimentações","Programação"):
-            ctk.CTkButton(nav,text=p,width=150,command=lambda x=p:self.ir(x),fg_color=VERDE if p==self.pagina else tema.SUAVE).pack(side="left",padx=3)
+        for p in ("Resumo e custos","Itens","TBCA","Reposição","Movimentações","Programação","Análise e Curva ABC"):
+            ctk.CTkButton(nav,text=p,width=132,command=lambda x=p:self.ir(x),
+                          fg_color=VERDE if p==self.pagina else tema.SUAVE).pack(side="left",padx=2)
         self.ir(self.pagina)
     def ir(self,p):
         self.pagina=p
         for w in self.conteudo.winfo_children():w.destroy()
-        {"Resumo e custos":self._resumo,"Itens":self._itens_ui,"TBCA":self._tbca_ui,"Reposição":self._reposicao,"Movimentações":self._movimentos,"Programação":self._programacao}[p]()
+        {"Resumo e custos":self._resumo,"Itens":self._itens_ui,"TBCA":self._tbca_ui,"Reposição":self._reposicao,
+         "Movimentações":self._movimentos,"Programação":self._programacao,"Análise e Curva ABC":self._analise}[p]()
     def _tree(self,parent,cols,widths=None,height=9):
         box=ctk.CTkFrame(parent,fg_color=tema.BRANCO);box.pack(fill="both",expand=True,pady=6)
         t=ttk.Treeview(box,columns=cols,show="headings",height=height)
@@ -463,6 +468,184 @@ class AlmoxUI:
                 sinal="" if m["operacao"]=="saida" else "−"
                 self.t_dia.insert("","end",values=(dia,adb.REFEICOES_LABEL[m["refeicao"]],sinal+_br(m["valor_total"])))
         if not self.t_dia.get_children():self.t_dia.insert("","end",values=(dia,"Sem consumo lançado","—"))
+    def _analise(self):
+        """Indicadores de compras, consumo, perdas e Curva ABC por período."""
+        cabecalho = ctk.CTkFrame(self.conteudo, fg_color="transparent")
+        cabecalho.pack(fill="x", pady=(0, 8))
+        ctk.CTkLabel(
+            cabecalho, text="Análise de movimentações e consumo",
+            font=ctk.CTkFont(size=19, weight="bold"), text_color=VERDE
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            cabecalho,
+            text=("As entradas são compras recebidas; consumo e perdas são saídas efetivas. "
+                  "Custos usam o valor histórico gravado em cada movimento."),
+            text_color=CINZA, wraplength=900, justify="left"
+        ).pack(anchor="w", pady=(2, 6))
+
+        filtros = ctk.CTkFrame(self.conteudo, fg_color=tema.BRANCO, corner_radius=10)
+        filtros.pack(fill="x", pady=(0, 8))
+        linha = ctk.CTkFrame(filtros, fg_color="transparent")
+        linha.pack(fill="x", padx=10, pady=9)
+        ctk.CTkLabel(linha, text="Período:").pack(side="left", padx=(2, 5))
+        self.cb_analise_periodo = ctk.CTkComboBox(
+            linha, values=["Semana", "Mês", "Ano"], width=115,
+            command=lambda _v: self._analise_alternar_filtro()
+        )
+        self.cb_analise_periodo.set("Mês")
+        self.cb_analise_periodo.pack(side="left", padx=4)
+
+        self.frm_analise_semana = ctk.CTkFrame(linha, fg_color="transparent")
+        ctk.CTkLabel(self.frm_analise_semana, text="Data de referência:").pack(side="left", padx=(4, 3))
+        self.e_analise_semana = ctk.CTkEntry(self.frm_analise_semana, width=120, placeholder_text="AAAA-MM-DD")
+        self.e_analise_semana.pack(side="left")
+        _set(self.e_analise_semana, adb.hoje())
+
+        self.frm_analise_mes = ctk.CTkFrame(linha, fg_color="transparent")
+        ctk.CTkLabel(self.frm_analise_mes, text="Competência:").pack(side="left", padx=(4, 3))
+        meses = analise_almox.meses_disponiveis(self.db)
+        self.cb_analise_mes = ctk.CTkComboBox(self.frm_analise_mes, values=meses, width=125)
+        self.cb_analise_mes.set(date.today().strftime("%Y-%m"))
+        self.cb_analise_mes.pack(side="left")
+
+        self.frm_analise_ano = ctk.CTkFrame(linha, fg_color="transparent")
+        ctk.CTkLabel(self.frm_analise_ano, text="Ano:").pack(side="left", padx=(4, 3))
+        anos = [str(x) for x in analise_almox.anos_disponiveis(self.db)]
+        self.cb_analise_ano = ctk.CTkComboBox(self.frm_analise_ano, values=anos, width=100)
+        self.cb_analise_ano.set(str(date.today().year))
+        self.cb_analise_ano.pack(side="left")
+
+        ctk.CTkButton(
+            linha, text="Atualizar análise", command=self._analise_carregar, width=145
+        ).pack(side="left", padx=(9, 3))
+        self._analise_alternar_filtro()
+
+        self.frm_analise_kpis = ctk.CTkFrame(self.conteudo, fg_color="transparent")
+        self.frm_analise_kpis.pack(fill="x", pady=(0, 8))
+        self.frm_analise_graficos = ctk.CTkScrollableFrame(
+            self.conteudo, fg_color="transparent", corner_radius=0
+        )
+        self.frm_analise_graficos.pack(fill="both", expand=True)
+        self.painel_graficos_almox = None
+        self._analise_carregar()
+
+    def _analise_alternar_filtro(self):
+        tipo = self.cb_analise_periodo.get().strip().lower()
+        for quadro in (self.frm_analise_semana, self.frm_analise_mes, self.frm_analise_ano):
+            quadro.pack_forget()
+        if tipo == "semana":
+            self.frm_analise_semana.pack(side="left", padx=2)
+        elif tipo == "mês":
+            opcoes = analise_almox.meses_disponiveis(self.db)
+            atual = self.cb_analise_mes.get()
+            self.cb_analise_mes.configure(values=opcoes)
+            self.cb_analise_mes.set(atual if atual in opcoes else opcoes[0])
+            self.frm_analise_mes.pack(side="left", padx=2)
+        else:
+            opcoes = [str(x) for x in analise_almox.anos_disponiveis(self.db)]
+            atual = self.cb_analise_ano.get()
+            self.cb_analise_ano.configure(values=opcoes)
+            self.cb_analise_ano.set(atual if atual in opcoes else opcoes[0])
+            self.frm_analise_ano.pack(side="left", padx=2)
+
+    def _analise_periodo_selecionado(self):
+        tipo = self.cb_analise_periodo.get().strip().lower()
+        if tipo == "semana":
+            selecao = self.e_analise_semana.get().strip()
+            inicio, fim = analise_almox.periodo_datas("semana", selecao)
+            rotulo = f"Semana de {inicio[8:10]}/{inicio[5:7]} a {fim[8:10]}/{fim[5:7]}/{fim[:4]}"
+        elif tipo == "mês":
+            selecao = self.cb_analise_mes.get().strip()
+            inicio, fim = analise_almox.periodo_datas("mes", selecao)
+            ano, mes = map(int, selecao.split("-"))
+            nomes = ("janeiro", "fevereiro", "março", "abril", "maio", "junho",
+                     "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
+            rotulo = f"{nomes[mes - 1]} de {ano}"
+        else:
+            selecao = self.cb_analise_ano.get().strip()
+            inicio, fim = analise_almox.periodo_datas("ano", selecao)
+            rotulo = f"Ano de {selecao}"
+        return inicio, fim, rotulo
+
+    def _analise_carregar(self):
+        try:
+            inicio, fim, rotulo = self._analise_periodo_selecionado()
+            resumo = analise_almox.analisar_periodo(self.db, inicio, fim)
+        except Exception as exc:
+            messagebox.showwarning("Análise do almoxarifado", str(exc), parent=self.app)
+            return
+
+        for widget in self.frm_analise_kpis.winfo_children():
+            widget.destroy()
+        totais = resumo["totais"]
+        indicadores = (
+            ("Entradas recebidas", _br(totais["entradas"]), "Compras por valor histórico"),
+            ("Consumo registrado", _br(totais["consumo"]), f"{totais['movimentos_consumo']} lançamentos líquidos"),
+            ("Perdas registradas", _br(totais["perdas"]), f"{totais['movimentos_perda']} lançamentos líquidos"),
+            ("Ajustes líquidos", _br(totais["ajustes_liquidos"]), f"{totais['movimentos_ajuste']} ajustes líquidos"),
+        )
+        for titulo, valor, detalhe in indicadores:
+            cartao = ctk.CTkFrame(self.frm_analise_kpis, fg_color=tema.BRANCO, corner_radius=9)
+            cartao.pack(side="left", fill="both", expand=True, padx=3, pady=3)
+            ctk.CTkLabel(cartao, text=titulo, text_color=CINZA, font=ctk.CTkFont(size=10)).pack(anchor="w", padx=9, pady=(7, 0))
+            ctk.CTkLabel(cartao, text=valor, text_color=VERDE, font=ctk.CTkFont(size=17, weight="bold")).pack(anchor="w", padx=9)
+            ctk.CTkLabel(cartao, text=detalhe, text_color=CINZA, font=ctk.CTkFont(size=9)).pack(anchor="w", padx=9, pady=(0, 7))
+
+        for widget in self.frm_analise_graficos.winfo_children():
+            widget.destroy()
+        self.painel_graficos_almox = None
+        grupos = analise_almox.especificar_graficos(resumo, rotulo)
+        self.painel_graficos_almox = PainelGraficos(
+            self.frm_analise_graficos, grupos, gl.DISPOSICAO_VERTICAL
+        )
+
+        abc = ctk.CTkFrame(self.frm_analise_graficos, fg_color=tema.BRANCO, corner_radius=10)
+        abc.pack(fill="x", padx=6, pady=(10, 12))
+        ctk.CTkLabel(
+            abc, text="Curva ABC dos consumíveis",
+            font=ctk.CTkFont(size=18, weight="bold"), text_color=VERDE
+        ).pack(anchor="w", padx=12, pady=(10, 2))
+        ctk.CTkLabel(
+            abc,
+            text=("Classificação pelo custo líquido do consumo no período, usando o valor histórico dos movimentos. "
+                  "A: até 80% acumulado; B: até 95%; C: restante. Compras, perdas e ajustes não entram na base ABC."),
+            text_color=CINZA, wraplength=920, justify="left"
+        ).pack(anchor="w", padx=12, pady=(0, 8))
+        ctk.CTkLabel(
+            abc, text=f"Total de consumo considerado na Curva ABC: {_br(resumo['total_abc'])}",
+            font=ctk.CTkFont(size=12, weight="bold"), text_color=tema.TEXTO
+        ).pack(anchor="w", padx=12, pady=(0, 5))
+
+        tabela = ctk.CTkFrame(abc, fg_color="transparent")
+        tabela.pack(fill="x", padx=8, pady=(0, 10))
+        colunas = ("Classe", "Insumo", "Quantidade consumida", "Lançamentos", "Custo (R$)", "% individual", "% acumulado")
+        arvore = ttk.Treeview(tabela, columns=colunas, show="headings", height=min(12, max(4, len(resumo["curva_abc"]))))
+        barra_x = ttk.Scrollbar(tabela, orient="horizontal", command=arvore.xview)
+        arvore.configure(xscrollcommand=barra_x.set)
+        larguras = (65, 230, 150, 105, 110, 105, 110)
+        for coluna, largura in zip(colunas, larguras):
+            arvore.heading(coluna, text=coluna)
+            arvore.column(coluna, width=largura, minwidth=58 if coluna == "Classe" else 85, anchor="w")
+        arvore.tag_configure("A", foreground="#1b5e20")
+        arvore.tag_configure("B", foreground="#ef6c00")
+        arvore.tag_configure("C", foreground="#546e7a")
+        for item in resumo["curva_abc"]:
+            quantidade = f"{_num(item['quantidade'])} {item['unidade']}".strip()
+            arvore.insert(
+                "", "end",
+                values=(item["classe"], item["nome"], quantidade, item["movimentos"],
+                        _br(item["custo"]), f"{item['percentual']:.2f}%", f"{item['acumulado']:.2f}%"),
+                tags=(item["classe"],)
+            )
+        if resumo["curva_abc"]:
+            arvore.pack(fill="x", expand=True)
+            barra_x.pack(fill="x")
+        else:
+            ctk.CTkLabel(
+                tabela, text="Não há consumo registrado neste período para formar a Curva ABC.",
+                text_color=CINZA
+            ).pack(anchor="w", padx=8, pady=8)
+
     def _itens_ui(self):
         form=ctk.CTkFrame(self.conteudo,fg_color="transparent");form.pack(fill="x")
         self.e_nome=ctk.CTkEntry(form,placeholder_text="Nome do item",width=220);self.e_nome.pack(side="left",padx=3)
