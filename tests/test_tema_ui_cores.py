@@ -57,6 +57,9 @@ class TestTemaGlobal(unittest.TestCase):
             hover = tema.SELECAO_HOVER[modo]
             self.assertGreaterEqual(self._contraste(fundo, texto), 4.5)
             self.assertGreaterEqual(self._contraste(hover, texto), 4.5)
+            self.assertGreaterEqual(
+                self._contraste(tema.VERDE_ESC[modo], tema.TEXTO_INVERTIDO[modo]), 4.5
+            )
         self.assertEqual(tema.TEXTO_INVERTIDO[0], "#FFFFFF")
         self.assertNotEqual(tema.TEXTO_INVERTIDO[0], tema.TEXTO_INVERTIDO[1])
 
