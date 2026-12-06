@@ -2984,6 +2984,13 @@ class FormRegistro(_Janela):
             text_color=tema.SUAVE, wraplength=720, justify="left", font=ctk.CTkFont(size=11)
         )
         self.lbl_dri_resultado.pack(anchor="w", padx=12, pady=(0, 4))
+        self.lbl_dri_orientacao = ctk.CTkLabel(
+            self.frame_meta_dinamica,
+            text=("DRI 2023 (EER): disponível para adultos a partir de 19 anos; exige idade, sexo, peso corrigido, "
+                  "altura e PAL. Para mulheres, selecione gestante, lactante ou não se aplica. "
+                  "Gestação e lactação exibem somente os campos complementares pertinentes."),
+            text_color=tema.SUAVE, wraplength=720, justify="left", font=ctk.CTkFont(size=10))
+        self.lbl_dri_orientacao.pack(anchor="w", padx=12, pady=(0, 4))
         self.linhas_dri = [self.linha_dri_pal, self.linha_dri_condicao, self.linha_dri_semanas,
                            self.linha_dri_imc_pre, self.linha_dri_meses_posparto, self.linha_dri_amamentacao]
 
@@ -2993,7 +3000,7 @@ class FormRegistro(_Janela):
                      text_color=tema.SUAVE, wraplength=520, justify="left",
                      font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 5))
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Fator proteico:").pack(side="left", padx=(0, 5))
+        ctk.CTkLabel(l, text="Fator proteico (— = manual):").pack(side="left", padx=(0, 5))
         self.cb_meta_ptn_kg = self._reg(ctk.CTkComboBox(
             l, values=["—", "0,8", "1,0", "1,2", "1,4", "1,6", "1,8", "2,0", "2,2"],
             width=82, state="readonly", command=lambda _v: self._recalcular()
@@ -3007,14 +3014,6 @@ class FormRegistro(_Janela):
             text_color=tema.SUAVE, wraplength=720, justify="left", font=ctk.CTkFont(size=11))
         self.lbl_meta_ptn_resultado.pack(anchor="w", padx=12, pady=(0, 4))
         self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 100)
-        ctk.CTkLabel(
-            q,
-            text=("A DRI 2023 (EER) nesta tela está implementada para adultos a partir de 19 anos e usa idade, sexo, "
-                  "peso corrigido, altura e PAL. Para mulheres, selecione explicitamente gestante, lactante ou não se aplica. "
-                  "Gestação/lactação exigem os campos complementares. Em doença aguda, edema e instabilidade clínica, "
-                  "a estimativa deve ser julgada pelo nutricionista e não substitui a avaliação individual."),
-            text_color=tema.SUAVE, wraplength=520, justify="left"
-        ).pack(anchor="w", padx=12, pady=(0, 5))
 
         self.lbl_meta_hidrica_resultado = ctk.CTkLabel(
             q, text="A meta será calculada automaticamente após informar idade e peso.",
@@ -3865,6 +3864,7 @@ class FormRegistro(_Janela):
         self._exibir_linha_meta(self.linha_meta_kcal_fator, bolso, self.linha_dri_pal)
         for linha in self.linhas_dri:
             self._exibir_linha_meta(linha, dri)
+        self._exibir_linha_meta(self.lbl_dri_orientacao, dri)
         if hasattr(self, "e_meta_kcal"):
             self.e_meta_kcal.configure(state="normal" if metodo == "Manual" else "readonly")
 
