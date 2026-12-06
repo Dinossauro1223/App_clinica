@@ -320,6 +320,9 @@ class AppClinica(ctk.CTk):
         self.area_principal = self._pilha_abas_laterais.pagina_atual
 
         secoes_menu = [
+            ("INÍCIO", [
+                ("⌂", "Visão geral", lambda: self.abrir_pagina_principal("Visão geral", self.tela_inicio_painel)),
+            ]),
             ("CLÍNICA", [
                 ("👥", "Pacientes", lambda: self.abrir_pagina_principal("Pacientes", self.tela_pacientes)),
                 ("🧪", "Catálogo de Exames", lambda: self.abrir_pagina_principal("Catálogo de Exames", self.tela_exames)),
@@ -876,6 +879,11 @@ class AppClinica(ctk.CTk):
             import webbrowser
             if url:
                 webbrowser.open(url)
+
+    def tela_inicio_painel(self):
+        """Abre a visão geral com atalhos para as principais rotinas do NutriLab."""
+        from inicio_ui import InicioUI
+        InicioUI(self).mostrar()
 
     def tela_mapa(self):
         self.mapa.mostrar_mapa()
