@@ -37,7 +37,7 @@ class TestStatusVisualLeito(unittest.TestCase):
                          "sync_pendente")
 
     def test_leito_vago_nao_exige_visita(self):
-        self.assertEqual(status_visual_leito(None), "completo")
+        self.assertEqual(status_visual_leito(None), "vago")
 
 
 if __name__ == "__main__":

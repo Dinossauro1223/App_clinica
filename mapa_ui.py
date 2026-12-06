@@ -94,6 +94,8 @@ def status_visual_leito(registro, sincronizacao_pendente=False):
     """Prioridade visual: atualização recebida, visita pendente, avaliação completa."""
     if sincronizacao_pendente:
         return "sync_pendente"
+    if registro is None:
+        return "vago"
     return "visita" if registro_precisa_visita(registro) else "completo"
 
 
@@ -463,6 +465,7 @@ class MapaUI:
         self._leitos_condutas_pendentes = set()
         for it in self.linhas:
             l, r = it["leito"], it["registro"]
+            cond = {}
             if r is None:
                 vals = (l["codigo"], l.get("grupo_setor") or "Outros",
                         f"{l.get('setor', '')} - {l.get('sigla_setor')}" if l.get("sigla_setor") else l.get("setor", ""),
