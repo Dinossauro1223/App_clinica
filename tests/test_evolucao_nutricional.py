@@ -70,7 +70,7 @@ class TestEvolucaoNutricional(unittest.TestCase):
             "imc_class": "Eutrofia"})
         self.assertIn("Antropometria 25/11/2026:", texto)
         self.assertNotIn("AJ:", texto)
-        self.assertIn("ALT: 1,65 m (A)", texto)
+        self.assertIn("ALT: 1,65 m (Aferida)", texto)
 
     def test_estimativas_exibem_medidas_auxiliares(self):
         texto = ev.formatar_antropometria({
@@ -350,7 +350,7 @@ class TestEvolucaoNutricional(unittest.TestCase):
 
     def test_formatar_antropometria_identifica_origem_referida(self):
         texto = ev.formatar_antropometria({
-            "data": "06/12/2026", "idade_anos": 70, "altura_cm": 165,
+            "data": "06/12/2026", "idade_anos": 70, "altura_m": 1.65,
             "altura_origem": "F", "peso_kg": 62, "peso_origem": "F",
             "imc_class": "Eutrofia",
         })
