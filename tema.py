@@ -15,18 +15,27 @@ from tkinter import ttk
 import customtkinter as ctk
 
 # Pares (claro, escuro): o CustomTkinter seleciona a cor conforme o modo ativo.
-BRANCO = ("#FFFFFF", "#202A24")
-FUNDO = ("#F3F8F5", "#141C18")
-BORDA = ("#D6E6DC", "#3A5145")
-VERDE_ESC = ("#0F3D2E", "#0A251C")
-VERDE = ("#1E7A4F", "#37A66F")
-VERDE_HOVER = ("#17633F", "#2D8A5B")
-VERDE_CLARO = ("#E3F3EA", "#294235")
-LARANJA = ("#F08A24", "#F6A04D")
-LARANJA_CLARO = ("#FFF1E0", "#3B2D1E")
-LARANJA_TEXTO = ("#9A4F00", "#F6BD79")
-TEXTO = ("#1B2B24", "#E5EEE8")
-SUAVE = ("#5F7368", "#A9B9AF")
+BRANCO = ("#FFFFFF", "#202C27")
+TEXTO_INVERTIDO = ("#FFFFFF", "#FFFFFF")
+FUNDO = ("#F4F8F5", "#151E1A")
+BORDA = ("#DFE9E2", "#34473D")
+VERDE_ESC = ("#173D30", "#10291F")
+VERDE = ("#247A55", "#49A879")
+VERDE_HOVER = ("#1D6748", "#368E65")
+VERDE_CLARO = ("#E8F3EC", "#294638")
+LARANJA = ("#E58A36", "#F2A65E")
+LARANJA_CLARO = ("#FFF3E5", "#3B2D20")
+LARANJA_TEXTO = ("#925016", "#F6BE7E")
+TEXTO = ("#1D3027", "#E6EEE9")
+SUAVE = ("#64776D", "#AABBB1")
+
+# Tokens visuais compartilhados pelos módulos desktop.
+FAMILIA_FONTE = "Segoe UI"
+RAIO_CARTAO = 14
+RAIO_CONTROLE = 9
+ALTURA_CONTROLE = 40
+ESPACO_TELA = 20
+ESPACO_CARTAO = 14
 ERRO = ("#B3261E", "#F28B82")
 ERRO_HOVER = ("#8E0000", "#CF6679")
 AZUL = ("#1565C0", "#82B1FF")
@@ -37,15 +46,82 @@ QR_MODULO = ("#0F3D2E", "#FFFFFF")
 
 
 def cor_atual(paleta, modo=None):
-    """Resolve uma cor (claro, escuro) para APIs Tk/ttk que não aceitam tuplas."""
-    modo = (modo or ctk.get_appearance_mode()).lower()
+    """Resolve uma cor (claro, escuro) também em ambientes com CustomTkinter simulado."""
+    if modo is None:
+        obter_modo = getattr(ctk, "get_appearance_mode", None)
+        try:
+            modo = obter_modo() if callable(obter_modo) else "Light"
+        except (AttributeError, RuntimeError):
+            modo = "Light"
+    modo = str(modo or "Light").lower()
     if isinstance(paleta, (tuple, list)) and len(paleta) == 2:
         return paleta[1] if modo == "dark" else paleta[0]
     return paleta
 
-def fonte(tamanho: int = 13, peso: str = "normal") -> ctk.CTkFont:
-    """Retorna fonte padrão da interface."""
-    return ctk.CTkFont(family="Segoe UI", size=tamanho, weight=peso)
+def fonte(tamanho: int = 13, peso: str = "normal"):
+    """Retorna fonte padrão; em testes sem raiz Tk, usa a tupla nativa do Tk."""
+    try:
+        return ctk.CTkFont(family=FAMILIA_FONTE, size=tamanho, weight=peso)
+    except RuntimeError as erro:
+        # Muitos testes usam widgets simulados sem criar uma janela Tk padrão.
+        # O CustomTkinter aceita a tupla (família, tamanho, peso) nesses casos.
+        if "no default root window" not in str(erro):
+            raise
+        return (FAMILIA_FONTE, int(tamanho), str(peso))
+
+
+def cartao(master, **kwargs) -> ctk.CTkFrame:
+    """Cria um cartão consistente, com superfície, contorno e cantos padronizados."""
+    opcoes = {
+        "fg_color": BRANCO,
+        "border_width": 1,
+        "border_color": BORDA,
+        "corner_radius": RAIO_CARTAO,
+    }
+    opcoes.update(kwargs)
+    return ctk.CTkFrame(master, **opcoes)
+
+
+def cabecalho_pagina(master, titulo: str, subtitulo: str = "", acao=None):
+    """Monta o cabeçalho reutilizável de uma página, com ação opcional à direita."""
+    linha = ctk.CTkFrame(master, fg_color="transparent")
+    linha.grid_columnconfigure(0, weight=1)
+    textos = ctk.CTkFrame(linha, fg_color="transparent")
+    textos.grid(row=0, column=0, sticky="ew")
+    ctk.CTkLabel(
+        textos, text=str(titulo), font=fonte(25, "bold"),
+        text_color=VERDE_ESC, anchor="w"
+    ).pack(anchor="w")
+    if subtitulo:
+        ctk.CTkLabel(
+            textos, text=str(subtitulo), font=fonte(12),
+            text_color=SUAVE, anchor="w", justify="left"
+        ).pack(anchor="w", pady=(3, 0))
+    if acao:
+        rotulo, comando, *medidas = acao
+        largura = medidas[0] if medidas else 160
+        botao(linha, rotulo, comando, variante="secundario", width=largura).grid(
+            row=0, column=1, sticky="e", padx=(16, 0)
+        )
+    return linha
+
+
+def botao(master, texto: str, comando, variante: str = "primario", **kwargs):
+    """Cria botão acessível e padronizado para as ações mais comuns."""
+    estilos = {
+        "primario": {"fg_color": VERDE, "hover_color": VERDE_HOVER, "text_color": "#FFFFFF"},
+        "secundario": {"fg_color": BRANCO, "hover_color": VERDE_CLARO, "text_color": VERDE_ESC,
+                       "border_width": 1, "border_color": BORDA},
+        "destaque": {"fg_color": LARANJA, "hover_color": LARANJA_TEXTO, "text_color": "#FFFFFF"},
+    }
+    opcoes = estilos.get(variante, estilos["primario"]).copy()
+    opcoes.update({
+        "height": ALTURA_CONTROLE,
+        "corner_radius": RAIO_CONTROLE,
+        "font": fonte(13, "bold"),
+    })
+    opcoes.update(kwargs)
+    return ctk.CTkButton(master, text=texto, command=comando, **opcoes)
 
 def data_valida(texto: str) -> bool:
     """Valida data no formato DD/MM/AAAA."""
@@ -67,16 +143,17 @@ def aplicar_tema_ttk(root: tk.Misc) -> None:
     selecionado, texto_sel = cor_atual(VERDE_CLARO), cor_atual(VERDE_ESC)
     style.configure("NutriLab.TFrame", background=fundo)
     style.configure("NutriLab.TLabel", background=fundo, foreground=texto)
-    style.configure("NutriLab.TButton", padding=(10, 6))
+    style.configure("NutriLab.TButton", padding=(12, 8), font=(FAMILIA_FONTE, 10, "bold"))
     for nome in ("Treeview", "NutriLab.Treeview", "Mapa.Treeview"):
-        style.configure(nome, rowheight=30, background=branco, fieldbackground=branco,
+        style.configure(nome, rowheight=36, background=branco, fieldbackground=branco,
                         foreground=texto, bordercolor=borda, lightcolor=borda, darkcolor=borda,
-                        borderwidth=1, relief="solid")
+                        borderwidth=0, relief="flat", font=(FAMILIA_FONTE, 10))
         style.map(nome, background=[("selected", selecionado)],
                   foreground=[("selected", texto_sel)])
     for nome in ("Treeview.Heading", "NutriLab.Treeview.Heading", "Mapa.Treeview.Heading"):
-        style.configure(nome, background=fundo, foreground=texto,
-                        relief="solid", bordercolor=borda)
+        style.configure(nome, background=cor_atual(VERDE_CLARO), foreground=cor_atual(VERDE_ESC),
+                        relief="flat", bordercolor=borda, padding=(10, 8),
+                        font=(FAMILIA_FONTE, 10, "bold"))
         style.map(nome, background=[("active", selecionado)],
                   foreground=[("active", texto)])
     style.configure("TEntry", fieldbackground=branco, foreground=texto)

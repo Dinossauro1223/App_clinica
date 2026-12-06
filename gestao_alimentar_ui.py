@@ -56,8 +56,11 @@ def _fmt_brl(valor):
 
 
 def _btn(master, texto, comando, largura=145, cor=VERDE, hover=VERDE_HOVER):
-    return ctk.CTkButton(master, text=texto, command=comando, width=largura, height=34,
-                         fg_color=cor, hover_color=hover, font=ctk.CTkFont(size=12, weight="bold"))
+    return ctk.CTkButton(
+        master, text=texto, command=comando, width=largura, height=tema.ALTURA_CONTROLE,
+        corner_radius=tema.RAIO_CONTROLE, fg_color=cor, hover_color=hover,
+        font=tema.fonte(12, "bold")
+    )
 
 
 def _tree(master, definicoes, altura=12):
@@ -163,37 +166,35 @@ class GestaoAlimentarUI:
     def mostrar(self):
         self.app.limpar_area_principal()
         area = self.app.area_principal
-        topo = ctk.CTkFrame(area, fg_color="transparent")
-        topo.pack(fill="x", padx=18, pady=(12, 2))
-        ctk.CTkLabel(topo, text="Gestão alimentar — Fichas técnicas", font=ctk.CTkFont(size=23, weight="bold"),
-                     text_color=VERDE_ESC).pack(side="left")
-        _btn(topo, "Sincronizar Almoxarifado", self.sincronizar, 190, cor=CINZA, hover=tema.SUAVE).pack(side="right")
+        topo = tema.cabecalho_pagina(
+            area, "Gestão alimentar",
+            "Fichas técnicas, cardápios, programação e consumo observado.",
+            acao=("Sincronizar Almoxarifado", self.sincronizar, 190)
+        )
+        topo.pack(fill="x", padx=20, pady=(14, 8))
         self.lbl_status = ctk.CTkLabel(area, text="Produtos do Almoxarifado ainda não sincronizados nesta sessão.",
                                        text_color=tema.SUAVE, font=ctk.CTkFont(size=11), anchor="w")
         self.lbl_status.pack(fill="x", padx=20, pady=(0, 3))
 
-        # Ordem recomendada para quem está usando a Gestão alimentar pela primeira vez.
-        guia_inicio = ctk.CTkFrame(area, fg_color=tema.FUNDO, corner_radius=8)
-        guia_inicio.pack(fill="x", padx=16, pady=(0, 7))
-        ctk.CTkLabel(guia_inicio, text="PRIMEIRO USO · siga esta ordem",
-                     font=ctk.CTkFont(size=11, weight="bold"), text_color=VERDE_ESC).pack(
-                         anchor="w", padx=10, pady=(6, 2))
+        # Sequência de primeiro uso: cada cartão abre diretamente a etapa correspondente.
+        guia_inicio = tema.cartao(area, fg_color=tema.VERDE_CLARO, border_width=0, corner_radius=14)
+        guia_inicio.pack(fill="x", padx=16, pady=(0, 8))
         ctk.CTkLabel(
-            guia_inicio,
-            text=("1. Almoxarifado: confira produtos e unidades.   "
-                  "2. Base TBCA: localize os alimentos e associe quando houver correspondência.   "
-                  "3. Fichas técnicas: cadastre ingredientes, quantidades e preparo.\n"
-                  "4. Cardápios: escolha data, refeição e preparações.   "
-                  "5. Programação: confira a necessidade prevista de insumos.   "
-                  "6. Consumo observado: compare retiradas e devoluções registradas."),
-            font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
-            justify="left", anchor="w", wraplength=1120
-        ).pack(fill="x", padx=10, pady=(0, 7))
+            guia_inicio, text="PRIMEIRO USO · siga a sequência",
+            font=tema.fonte(11, "bold"), text_color=VERDE_ESC
+        ).pack(anchor="w", padx=12, pady=(8, 2))
+        ctk.CTkLabel(
+            guia_inicio, text="Selecione uma etapa para abrir a aba correspondente. Você pode voltar a qualquer etapa quando precisar.",
+            font=tema.fonte(10), text_color=tema.SUAVE
+        ).pack(anchor="w", padx=12, pady=(0, 6))
+        etapas_inicio = ctk.CTkFrame(guia_inicio, fg_color="transparent")
+        etapas_inicio.pack(fill="x", padx=8, pady=(0, 8))
 
         self.tabs = ctk.CTkTabview(area, segmented_button_selected_color=VERDE,
                                   segmented_button_selected_hover_color=VERDE_HOVER,
-                                  segmented_button_unselected_color=tema.SUAVE,
-                                  segmented_button_unselected_hover_color=tema.SUAVE)
+                                  segmented_button_unselected_color=tema.BRANCO,
+                                  segmented_button_unselected_hover_color=tema.VERDE_CLARO,
+                                  text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE)
         self.tabs.pack(fill="both", expand=True, padx=14, pady=(2, 12))
         self.tab_almox = self.tabs.add("Almoxarifado")
         self.tab_tbca = self.tabs.add("Base TBCA")
@@ -202,6 +203,36 @@ class GestaoAlimentarUI:
         self.tab_programacao = self.tabs.add("Programação")
         self.tab_consumo = self.tabs.add("Consumo observado")
         self.tab_refeicoes = self.tabs.add("Refeições servidas")
+
+        passos_primeiro_uso = (
+            ("1", "Almoxarifado", "Almoxarifado: confira produtos e unidades.", "Almoxarifado"),
+            ("2", "Base TBCA", "Base TBCA: localize alimentos e associe quando houver correspondência.", "Base TBCA"),
+            ("3", "Fichas técnicas", "Fichas técnicas: cadastre ingredientes, rendimento e preparo.", "Fichas técnicas"),
+            ("4", "Cardápios", "Cardápios: escolha data, refeição e preparações.", "Cardápios"),
+            ("5", "Programação", "Programação: confira a necessidade prevista de insumos.", "Programação"),
+            ("6", "Consumo observado", "Consumo observado: compare retiradas e devoluções registradas.", "Consumo observado"),
+        )
+        for coluna in range(3):
+            etapas_inicio.grid_columnconfigure(coluna, weight=1, uniform="primeiro_uso")
+        for indice, (numero, titulo, descricao, aba) in enumerate(passos_primeiro_uso):
+            cartao_etapa = tema.cartao(etapas_inicio, corner_radius=10)
+            cartao_etapa.grid(
+                row=indice // 3, column=indice % 3, sticky="nsew",
+                padx=4, pady=4
+            )
+            ctk.CTkButton(
+                cartao_etapa, text=f"{numero} · {titulo}",
+                command=lambda destino=aba: self.tabs.set(destino),
+                anchor="w", height=32, corner_radius=8,
+                fg_color=tema.BRANCO, hover_color=tema.VERDE_CLARO,
+                text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold")
+            ).pack(fill="x")
+            ctk.CTkLabel(
+                cartao_etapa, text=descricao, font=tema.fonte(9),
+                text_color=tema.SUAVE, anchor="w", justify="left",
+                wraplength=320
+            ).pack(fill="x", padx=3, pady=(4, 0))
+
         self._montar_tab_fichas()
         self._montar_tab_cardapios()
         self._montar_tab_programacao()
@@ -226,14 +257,14 @@ class GestaoAlimentarUI:
         ctk.CTkLabel(barra, text="Selecione uma ficha para ver cálculo, custo e estoque.",
                      font=ctk.CTkFont(size=11), text_color=tema.SUAVE).pack(side="left", padx=12)
 
-        guia=ctk.CTkFrame(self.tab_fichas,fg_color=tema.FUNDO,corner_radius=8)
+        guia=tema.cartao(self.tab_fichas,fg_color=tema.VERDE_CLARO,border_width=0,corner_radius=12)
         guia.pack(fill="x",padx=9,pady=(1,4))
         ctk.CTkLabel(guia,text="PASSO A PASSO · COMO CADASTRAR UMA FICHA",
                      font=ctk.CTkFont(size=11,weight="bold"),text_color=VERDE_ESC).pack(anchor="w",padx=10,pady=(6,2))
         etapas=ctk.CTkFrame(guia,fg_color="transparent")
         etapas.pack(fill="x",padx=6,pady=(0,6))
         etapas_configuradas = (
-            ("1","Identificação","Nome da preparação\\nCategoria e público\\nRendimento total"),
+            ("1","Identificação","Nome da preparação\\nInforme quantas porções a receita rende\\nPeso por porção e público"),
             ("2","Ingredientes","Quantidade por pessoa\\nUnidade e fator de correção\\nVínculo TBCA ou rótulo"),
             ("3","Preparo e fotos","Modo de preparo em sequência\\nFoto da porção individual\\nFoto da cuba pronta"),
             ("4","Revisão","Conferir kcal e proteína\\nConferir custo e estoque\\nCorrigir pendências"),
@@ -968,10 +999,14 @@ class GestaoAlimentarUI:
             anchor="w", justify="left", text_color=tema.SUAVE, font=ctk.CTkFont(size=11))
         self.lbl_consumo_status.pack(fill="x", padx=12, pady=(0, 5))
 
-        sub = ctk.CTkTabview(self.tab_consumo, segmented_button_selected_color=VERDE,
-                            segmented_button_selected_hover_color=VERDE_HOVER,
-                            segmented_button_unselected_color=tema.SUAVE,
-                            segmented_button_unselected_hover_color=tema.SUAVE)
+        sub = ctk.CTkTabview(
+            self.tab_consumo, fg_color=tema.FUNDO,
+            segmented_button_selected_color=VERDE,
+            segmented_button_selected_hover_color=VERDE_HOVER,
+            segmented_button_unselected_color=tema.BRANCO,
+            segmented_button_unselected_hover_color=tema.VERDE_CLARO,
+            text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE
+        )
         sub.pack(fill="both", expand=True, padx=6, pady=(0, 6))
         tab_mov = sub.add("Movimentações e destinações")
         tab_med = sub.add("Média por ingrediente")
@@ -1542,7 +1577,7 @@ class FichaDialog:
             ("1. Identificação: dê um nome fácil de reconhecer, escolha a categoria e informe quantas porções a receita rende (rendimento total da preparação pronta). "
              "Escolha para quem será servida: paciente (sem sal) ou funcionário/acompanhante (normal). Cadastre versões separadas quando forem diferentes."),
             ("2. Ingredientes: clique em “Adicionar ingrediente” e preencha uma linha para cada item. Informe a quantidade usada por pessoa e a unidade. "
-             "Use a TBCA se encontrar o mesmo alimento; caso contrário, selecione o produto e confira o rótulo nutricional do produto no Almoxarifado. Não escolha apenas pelo nome parecido."),
+             "Use a TBCA se encontrar o mesmo alimento; caso contrário, selecione o produto com rótulo nutricional no Almoxarifado. Confira o rótulo nutricional do produto no Almoxarifado. Não escolha apenas pelo nome parecido."),
             ("3. Preparo e imagens: escreva as etapas na ordem em que a equipe deve executá-las, cada ação em uma linha. "
              "As fotos são opcionais e ajudam a mostrar a porção individual e como a preparação deve ficar pronta."),
             ("4. Revisão: confira rendimento, ingredientes, unidades, fonte nutricional e público. Verifique o cálculo da oferta oral do paciente e se os valores calculados fazem sentido "

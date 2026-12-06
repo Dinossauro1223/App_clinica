@@ -34,19 +34,30 @@ class AlmoxUI:
     def mostrar(self):
         self.app.limpar_area_principal()
         area=self.app.area_principal
-        ctk.CTkLabel(area,text="Almoxarifado",font=ctk.CTkFont(size=24,weight="bold"),text_color=VERDE).pack(anchor="w",padx=20,pady=(15,4))
-        ctk.CTkLabel(area,text="Cadastro de insumos, composição nutricional, estoque e reposição.",text_color=CINZA).pack(anchor="w",padx=22,pady=(0,8))
-        nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=4)
-        self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=8)
-        for p in ("Resumo e custos","Itens","TBCA","Movimentações","Reposição"):
-            ctk.CTkButton(nav,text=p,width=150,command=lambda x=p:self.ir(x),fg_color=VERDE if p==self.pagina else tema.SUAVE).pack(side="left",padx=3)
+        tema.cabecalho_pagina(
+            area, "Almoxarifado",
+            "Cadastro de insumos, composição nutricional, estoque e reposição."
+        ).pack(fill="x",padx=20,pady=(16,8))
+        nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=(2,8))
+        self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=(4,10))
+        paginas=("Resumo e custos","Itens","TBCA","Movimentações","Reposição")
+        self.seletor=ctk.CTkSegmentedButton(
+            nav,values=list(paginas),command=self.ir,height=38,corner_radius=10,
+            selected_color=VERDE,selected_hover_color=tema.VERDE_HOVER,
+            unselected_color=tema.BRANCO,unselected_hover_color=tema.VERDE_CLARO,
+            text_color=tema.TEXTO,text_color_disabled=tema.SUAVE
+        )
+        self.seletor.pack(fill="x",expand=True)
+        self.seletor.set(self.pagina)
         self.ir(self.pagina)
     def ir(self,p):
         self.pagina=p
+        if hasattr(self,"seletor"):
+            self.seletor.set(p)
         for w in self.conteudo.winfo_children():w.destroy()
         {"Resumo e custos":self._resumo,"Itens":self._itens_ui,"TBCA":self._tbca_ui,"Reposição":self._reposicao,"Movimentações":self._movimentos}[p]()
     def _tree(self,parent,cols,widths=None,height=9):
-        box=ctk.CTkFrame(parent,fg_color=tema.BRANCO);box.pack(fill="both",expand=True,pady=6)
+        box=tema.cartao(parent);box.pack(fill="both",expand=True,pady=8,padx=2)
         t=ttk.Treeview(box,columns=cols,show="headings",height=height)
         for i,col in enumerate(cols):
             t.heading(col,text=col)
@@ -384,6 +395,27 @@ class AlmoxUI:
             messagebox.showerror("Cardápio oral demonstrativo", str(exc), parent=self.app)
 
     def _resumo(self):
+        guia=tema.cartao(self.conteudo,fg_color=tema.VERDE_CLARO,border_width=0,corner_radius=14)
+        guia.pack(fill="x",padx=2,pady=(0,10))
+        ctk.CTkLabel(
+            guia,text="O que você precisa fazer?",
+            font=tema.fonte(14,"bold"),text_color=tema.VERDE_ESC
+        ).pack(anchor="w",padx=14,pady=(10,2))
+        ctk.CTkLabel(
+            guia,text="Escolha uma tarefa para ir direto à tela correspondente.",
+            font=tema.fonte(11),text_color=tema.SUAVE
+        ).pack(anchor="w",padx=14,pady=(0,7))
+        acoes=ctk.CTkFrame(guia,fg_color="transparent")
+        acoes.pack(fill="x",padx=9,pady=(0,10))
+        for rotulo,pagina in (
+            ("＋ Cadastrar item","Itens"),
+            ("⌕ Consultar TBCA","TBCA"),
+            ("⇄ Registrar entrada ou saída","Movimentações"),
+        ):
+            tema.botao(
+                acoes,rotulo,lambda destino=pagina:self.ir(destino),
+                variante="secundario",height=36
+            ).pack(side="left",padx=4)
         top=ctk.CTkFrame(self.conteudo,fg_color="transparent");top.pack(fill="x")
         self.e_mes=ctk.CTkEntry(top,width=120,placeholder_text="AAAA-MM");self.e_mes.pack(side="left",padx=4)
         _set(self.e_mes,date.today().strftime("%Y-%m"))
@@ -890,6 +922,15 @@ class AlmoxUI:
 
     def _movimentos(self):
         self._atualizar_combos()
+        guia=tema.cartao(self.conteudo,fg_color=tema.VERDE_CLARO,border_width=0,corner_radius=12)
+        guia.pack(fill="x",pady=(0,8))
+        ctk.CTkLabel(
+            guia,
+            text=("ENTRADA aumenta o saldo; CONSUMO registra a retirada para uma refeição; "
+                  "PERDA registra descarte; AJUSTE corrige o saldo — descreva o motivo em Observação."),
+            font=tema.fonte(11),text_color=tema.VERDE_ESC,
+            justify="left",anchor="w",wraplength=1050
+        ).pack(fill="x",padx=12,pady=9)
         f=ctk.CTkFrame(self.conteudo,fg_color="transparent");f.pack(fill="x")
         self.e_mov_busca=ctk.CTkEntry(f,placeholder_text="Buscar produto pelo nome...",width=200);self.e_mov_busca.pack(side="left",padx=3);self.e_mov_busca.bind("<KeyRelease>",lambda _e:self._filtrar_itens_movimento())
         self.cb_mov_item=ctk.CTkComboBox(f,values=[f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in self.itens],width=240);self.cb_mov_item.pack(side="left",padx=3)

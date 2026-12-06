@@ -136,6 +136,86 @@ header .sub span{min-width:0;overflow-wrap:anywhere}
 .orientacao-fonte{font-size:.78rem;color:var(--suave)}
 @media(min-width:650px){.frutas-grade{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:360px){.passos-preparo{grid-template-columns:minmax(0,1fr)}}
+
+/* Sistema visual NutriLab: linguagem consistente para todos os perfis e setores. */
+:root{
+ --tinta:#20342a;--papel:#f4f8f5;--cartao:#ffffff;--linha:#dfe9e2;
+ --suave:#66786e;--cor:#247a55;--alerta:#a83c36;--alerta-bg:#fff0ee;
+ --campo:#ffffff;--campo-texto:#20342a;--sec-bg:#ffffff;--sec-texto:#1d6549;
+ --sombra:0 8px 24px rgba(22,61,43,.07);--aviso-bg:#eaf3ed;
+ --chip-bg:#e8f0eb;--nota-bg:#edf5ef;
+}
+body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:var(--papel);color:var(--tinta)}
+header{padding:calc(13px + env(safe-area-inset-top)) 18px 13px;background:linear-gradient(125deg,#173d30,var(--cor));box-shadow:0 4px 16px rgba(14,45,30,.14)}
+header h1{font-size:clamp(1.35rem,3vw,1.8rem);letter-spacing:-.035em}
+header .sub{font-size:.88rem;gap:12px}
+header .sub button{border-radius:9px;padding:7px 12px;min-height:36px}
+#conexao{padding:9px 16px;font-size:.82rem;border-bottom:1px solid var(--linha);gap:12px}
+#conexao.off{background:#fff0ee;color:#9c352f}
+#conexao.wait{background:#fff7e6;color:#805817}
+nav.app-nav{position:sticky;top:0;z-index:6;gap:7px;padding:8px 12px;background:var(--cartao);border-bottom:1px solid var(--linha);box-shadow:0 4px 12px rgba(22,61,43,.045);scrollbar-width:thin}
+nav.app-nav button{opacity:1;color:var(--suave);padding:10px 14px;border:1px solid transparent;border-radius:10px;border-bottom:1px solid transparent;font-weight:700;transition:background .15s ease,color .15s ease}
+nav.app-nav button.on{background:var(--nota-bg);color:var(--cor);border-color:var(--linha)}
+main.app-main{max-width:1040px;padding:18px 16px 112px}
+body.adm main.app-main{max-width:1240px}
+h2{font-size:1.12rem;letter-spacing:-.015em;margin:18px 0 10px}
+.cartao{border-radius:14px;padding:16px;margin-bottom:12px;border-color:var(--linha);box-shadow:var(--sombra)}
+.grade{gap:12px}
+input[type=text],input[type=number],input[type=password],input[type=date],input[type=time],input[type=datetime-local],input[type=search],select,textarea{min-height:46px;padding:10px 12px;border-radius:10px;border-color:var(--linha);background:var(--campo);color:var(--campo-texto);outline:none;transition:border-color .15s ease,box-shadow .15s ease}
+input:focus,select:focus,textarea:focus{border-color:var(--cor);box-shadow:0 0 0 3px color-mix(in srgb,var(--cor) 14%,transparent)}
+label.f{font-size:.88rem;font-weight:650;color:var(--suave);margin-bottom:10px}
+.btn{min-height:46px;padding:12px 17px;border-radius:10px;box-shadow:0 2px 5px rgba(22,61,43,.08)}
+.btn.sec{box-shadow:none}
+.btn.peq{min-height:38px;border-radius:9px;padding:7px 12px}
+.chip{border-radius:20px;padding:4px 10px}
+.barra{padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--papel) 92%,transparent);backdrop-filter:blur(12px);border-top:1px solid var(--linha)}
+.barra .btn{max-width:720px;border-radius:12px}
+.aviso{border-radius:12px;padding:12px 14px;box-shadow:var(--sombra)}
+details.leito{border:1px solid var(--linha);border-radius:12px;padding:12px 14px;background:var(--cartao);margin:8px 0}
+details.leito[open] summary{padding-bottom:10px}
+.modal .caixa{border:1px solid var(--linha);border-bottom:0;border-radius:20px 20px 0 0;box-shadow:0 -12px 36px rgba(12,35,23,.16);padding:18px calc(18px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom))}
+#entrada{max-width:430px;margin:8vh auto;padding:26px 24px;background:var(--cartao);border:1px solid var(--linha);border-radius:20px;box-shadow:var(--sombra)}
+#entrada h1{font-size:2rem;letter-spacing:-.04em;color:var(--cor)}
+#entrada .mini{line-height:1.55}
+#entrada .btn{width:100%;margin-top:5px}
+.botao-ver-senha{border-radius:9px}
+.creditos{max-width:1040px;margin:12px auto 0;padding-top:14px}
+.admin-secao{background:var(--cartao);border:1px solid var(--linha);border-radius:14px;padding:8px 14px;margin:10px 0;box-shadow:var(--sombra)}
+.admin-secao h2{margin:8px 0;padding:6px 0}
+.orientacao-nota{border-radius:10px}
+.passo-preparo,.fruta-card{border-radius:12px;padding:12px}
+@media(min-width:760px){
+ body.adm .grade{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .modal{align-items:center}
+ .modal .caixa{border:1px solid var(--linha);border-radius:20px;max-height:88vh}
+}
+@media(max-width:620px){
+ header{padding-left:14px;padding-right:14px}
+ nav.app-nav{padding-left:10px;padding-right:10px}
+ nav.app-nav button{padding:9px 12px;font-size:.9rem}
+ main.app-main{padding:14px 12px 108px}
+ .cartao{padding:13px}
+ #entrada{margin:6vh 12px;padding:22px 18px}
+ .barra .btn{max-width:none}
+}
+@media(prefers-reduced-motion:reduce){
+ nav.app-nav button,input,select,textarea,.btn{transition:none}
+}
+
+
+/* Guia de tarefas por perfil: orienta sem ocultar as abas autorizadas. */
+.guia-perfil{display:grid;gap:12px;padding:15px 16px;margin:0 0 14px;background:var(--cartao);border:1px solid var(--linha);border-radius:14px;box-shadow:var(--sombra)}
+.guia-selo{display:inline-block;font-size:.68rem;font-weight:800;letter-spacing:.09em;color:var(--cor);margin-bottom:5px}
+.guia-cabecalho h2{font-size:1.02rem;margin:0 0 4px;color:var(--tinta)}
+.guia-cabecalho p{font-size:.86rem;color:var(--suave);line-height:1.5;margin:0}
+.guia-acoes{display:flex;flex-wrap:wrap;gap:7px}
+.guia-link{display:inline-flex;align-items:center;gap:9px;justify-content:space-between;min-height:38px;padding:7px 11px;border:1px solid var(--linha);border-radius:9px;background:var(--nota-bg);color:var(--sec-texto);font-family:inherit;font-size:.82rem;font-weight:650;cursor:pointer;touch-action:manipulation}
+.guia-link:focus-visible{outline:2px solid var(--cor);outline-offset:2px}
+.guia-link.on{background:var(--cor);border-color:var(--cor);color:#fff}
+.guia-link span{font-size:1rem}
+@media(min-width:760px){.guia-perfil{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:16px 18px}.guia-acoes{justify-content:flex-end;max-width:520px}}
+@media(max-width:420px){.guia-perfil{padding:13px}.guia-link{flex:1 1 calc(50% - 7px);min-width:0}}
+
 </style>
 </head>
 <body>
@@ -497,7 +577,7 @@ const $=s=>document.querySelector(s),esc=t=>String(t==null?'':t).replace(/[&<>"'
 const S={tok:null,u:null,hoje:'',aba:'',setor:'',est:'almox',data:'',setores:[],itens:[],suplementos:[],timer:null,statusTimer:null,servidorOnline:false};
 try{S.tok=(window.NLOffline&&NLOffline.get('token'))||sessionStorage.getItem('tok');if(window.NLOffline)NLOffline.remove('senha_lembrada')}catch(e){}
 const NOME={admin:'Administrador',nutricionista:'Nutrição',copa:'Copa',estoque_cozinha:'Cozinha',estoque_almox:'Almoxarifado'};
-const COR={admin:'#0f4c5c',nutricionista:'#2f7d4f',copa:'#a85f00',estoque_cozinha:'#b5391f',estoque_almox:'#4b3f8f'};
+const COR={admin:'#1d6549',nutricionista:'#287b57',copa:'#9a6828',estoque_cozinha:'#a4513c',estoque_almox:'#655b96'};
 const REF={desjejum:'Desjejum',colacao:'Lanche da manhã',almoco:'Almoço',lanche:'Lanche da tarde',jantar:'Jantar',ceia:'Ceia'};
 const ORI={externo:'Entrada de fornecedor/compra',almox:'Almoxarifado',cozinha:'Cozinha'};
 const LB={nome:'paciente',idade_anos:'idade (anos)',idade_meses:'meses',dieta:'dieta',diagnostico:'diagnóstico',pref_sim:'gosta',pref_nao:'não aceita',acompanhante:'acompanhante'};
@@ -505,6 +585,13 @@ const ABAS={admin:[['painel','Painel'],['menu','Menu do Dia'],['mapa','Mapa'],['
  nutricionista:[['painel','Painel'],['menu','Menu do Dia'],['mapa','Mapa'],['refeicoes','Refeições'],['avisos','Avisos'],['orientacoes','Orientações']],
  copa:[['menu','Menu do Dia'],['mapa','Mapa'],['refeicoes','Refeições'],['estoque','Estoque'],['orientacoes','Orientações']],
  estoque_cozinha:[['menu','Menu do Dia'],['estoque','Estoque'],['orientacoes','Orientações']],estoque_almox:[['estoque','Estoque'],['orientacoes','Orientações']]};
+const GUIA_PERFIL={
+ admin:{titulo:'Administração',descricao:'Acompanhe a operação, organize cadastros e publique orientações para os setores.',tarefas:['painel','menu','estoque','cadastros','orientacoes']},
+ nutricionista:{titulo:'Rotina da nutrição',descricao:'Revise o mapa nutricional, acompanhe os registros de refeições e consulte os avisos do setor.',tarefas:['painel','mapa','refeicoes','avisos']},
+ copa:{titulo:'Rotina da copa',descricao:'Consulte o menu publicado, confira o mapa do setor e registre as refeições servidas.',tarefas:['menu','mapa','refeicoes','estoque']},
+ estoque_cozinha:{titulo:'Rotina da cozinha',descricao:'Consulte o menu e as orientações e confira a disponibilidade de itens no estoque da cozinha.',tarefas:['menu','estoque','orientacoes']},
+ estoque_almox:{titulo:'Rotina do almoxarifado',descricao:'Pesquise itens, registre entradas e saídas e acompanhe as orientações do setor.',tarefas:['estoque','orientacoes']}
+};
 const ehStaff=()=>S.u.perfil==='admin'||S.u.perfil==='nutricionista';
 const escolheSetor=()=>S.u.perfil==='admin'||S.u.perfil==='copa'||(S.u.perfil==='nutricionista'&&!S.u.id_setor);
 const br=i=>i?i.slice(8,10)+'/'+i.slice(5,7):'';
@@ -802,6 +889,19 @@ async function prepararCacheOffline(usuario, data, setores){
   }
 }
 
+function guiaPerfilHtml(perfil,abasAtivas){
+  const guia=GUIA_PERFIL[perfil];if(!guia)return '';
+  const acoes=guia.tarefas.map(chave=>abasAtivas.find(a=>a[0]===chave))
+    .filter(Boolean)
+    .map(a=>`<button type="button" class="guia-link" data-guia="${a[0]}" onclick="ir('${a[0]}')">${esc(a[1])} <span aria-hidden="true">→</span></button>`)
+    .join('');
+  return `<section class="guia-perfil" aria-label="Orientação rápida do setor">
+    <div class="guia-cabecalho"><span class="guia-selo">ORIENTAÇÃO RÁPIDA</span>
+    <h2>${esc(guia.titulo)}</h2><p>${esc(guia.descricao)}</p></div>
+    <div class="guia-acoes">${acoes}</div>
+  </section>`;
+}
+
 async function abrir(u,hoje){
   document.documentElement.style.setProperty('--cor',COR[u.perfil]);
   S.u=u;S.hoje=hoje;S.data=hoje;S.servidorOnline=false;
@@ -828,7 +928,7 @@ async function abrir(u,hoje){
   }
   $('#app').innerHTML=`<header><h1>${esc(NOME[u.perfil])}</h1><div class=sub><span>${esc(u.nome+sub)} · hoje, ${br(hoje)}</span>${temaSelectHtml()}<button onclick="sair()">Sair</button></div></header>
   <div id=conexao class=wait><span>● Verificando conexão…</span><small> </small></div>
-  <nav>${abasAtivas.map(a=>`<button data-a=${a[0]} onclick="ir('${a[0]}')">${a[1]}</button>`).join('')}</nav><main><div id=aviso></div><div id=vista></div></main>
+  <nav class="app-nav" aria-label="Navegação principal">${abasAtivas.map(a=>`<button data-a=${a[0]} onclick="ir('${a[0]}')">${a[1]}</button>`).join('')}</nav><main class="app-main"><div id=aviso></div><div id=guia-perfil>${guiaPerfilHtml(u.perfil,abasAtivas)}</div><div id=vista></div></main>
   <footer class=creditos><div class=creditos-acoes><span>Créditos: Thiago S. Santos e Neis B. Alencar · NutriLab 2026</span><button class="btn sec peq" onclick="abrirReferencias()">Referências utilizadas</button></div></footer>`;
   ir(abasAtivas[0]?.[0]||'painel');
   verAvisos();
@@ -840,7 +940,7 @@ async function abrir(u,hoje){
 }
 
 const ir=tenta(async aba=>{
-  S.aba=aba;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.a===aba));aviso('');
+  S.aba=aba;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.a===aba));document.querySelectorAll('[data-guia]').forEach(b=>b.classList.toggle('on',b.dataset.guia===aba));aviso('');
   $('#vista').innerHTML='<p class=mini>Carregando…</p>';
   await({painel:vPainel,menu:vMenuDia,mapa:vMapa,refeicoes:vRef,estoque:vEstoque,avisos:vAvisos,cadastros:vCad,orientacoes:vOrientacoes})[aba]();
 });

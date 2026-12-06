@@ -324,6 +324,9 @@ class Caixas:
 
 def instalar_falsos():
     ctk = types.ModuleType("customtkinter")
+    # A UI simulada deve expor também as funções de tema usadas por tema.py
+    # e pelos testes de contraste claro/escuro.
+    ctk.get_appearance_mode = lambda: "Light"
     for n in ("CTkFrame", "CTkLabel", "CTkButton", "CTkCheckBox", "CTkScrollableFrame", "CTkToplevel"):
         setattr(ctk, n, type(n, (W,), {}))
 
@@ -358,6 +361,10 @@ def instalar_falsos():
 MB, FD = instalar_falsos()
 import mapa_db as mdb  # noqa: E402
 import mapa_ui  # noqa: E402
+import tema  # noqa: E402
+# tema pode ter sido importado por outro teste antes da instalação dos widgets falsos.
+# Reaponta o helper visual para os mesmos widgets simulados usados por este módulo.
+tema.ctk = sys.modules["customtkinter"]
 import mapa_export as mex  # noqa: E402
 from fake_fpdf import FakePDF  # noqa: E402
 
