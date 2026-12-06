@@ -693,6 +693,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
   window.NLOffline={get:read,set:write,remove,clearData,ready,pendentes:()=>queue().length,
     fila:()=>queue(),enviarAgora,requestOnline:(input,init)=>fetchOnline(input,init),
     diferencasMapa:(antes,depois,completa)=>diferencasMapa(antes,depois,completa?assinaturaCompletaMapa:snapshot),
+    verificarConflitos:conflitos,
     sincronizando:()=>sincronizando,erro:()=>ultimoErro,temPendente:path=>queue().some(x=>x.path===path),
     temPendenteMapa:(setor,data)=>queue().some(x=>x.path==='/api/mapa'&&String(x.body.setor)===String(setor)&&String(x.body.data)===String(data)),
     temPendenteEstoque:()=>queue().some(x=>x.path==='/api/estoque'||x.path==='/api/estoque/reposicao'||x.path.startsWith('/api/admin/almox/pedidos/'))};
