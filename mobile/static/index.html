@@ -477,6 +477,22 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     }catch(e){}
   }
 
+  function salvarMapaRecebido(setor,data,resposta){
+    if(!setor||!data||!resposta||!Array.isArray(resposta.linhas))return false;
+    const url='/api/mapa?setor='+encodeURIComponent(setor)+'&data='+encodeURIComponent(data);
+    if(!write('GET:'+url,JSON.stringify(resposta)))return false;
+    const servUrl='/api/refeicoes/servicos?setor='+encodeURIComponent(setor)+'&data='+encodeURIComponent(data);
+    try{
+      const serv=JSON.parse(read('GET:'+servUrl)||'{}');
+      serv.pacientes=(resposta.linhas||[]).filter(l=>l.ocupado&&l.nome&&l.id_ocupacao)
+        .map(l=>({id_leito:l.id_leito,leito:l.codigo,id_paciente:l.id_ocupacao,nome:l.nome}));
+      const ids=new Set(serv.pacientes.map(x=>x.id_paciente));
+      serv.autorizacoes=(serv.autorizacoes||[]).filter(a=>ids.has(a.id_paciente));
+      write('GET:'+servUrl,JSON.stringify(serv));
+    }catch(e){}
+    return true;
+  }
+
   function guardarFila(path,body){
     const q=queue(),key=path+'|'+(body.setor||'')+'|'+(body.data||'');
     let base=null;
@@ -703,7 +719,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     return {ok:restantes===0,enviados:Math.max(0,atual.length-restantes),pendentes:restantes,erro:ultimoErro};
   }
   window.NLOffline={get:read,set:write,remove,clearData,ready,pendentes:()=>queue().length,
-    fila:()=>queue(),enviarAgora,requestOnline:(input,init)=>fetchOnline(input,init),
+    fila:()=>queue(),enviarAgora,requestOnline:(input,init)=>fetchOnline(input,init),receberMapa:salvarMapaRecebido,
     diferencasMapa:(antes,depois,completa)=>diferencasMapa(antes,depois,completa?assinaturaCompletaMapa:snapshot),
     verificarConflitos:conflitos,
     sincronizando:()=>sincronizando,erro:()=>ultimoErro,temPendente:path=>queue().some(x=>x.path===path),
