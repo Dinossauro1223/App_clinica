@@ -363,6 +363,7 @@
       return resultado;
     };
   }
+  window.addEventListener('nl:sync-queue-changed',atualizarPainel);
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden&&isCopa())verificarRecebimentos(true).catch(()=>{});
   });
