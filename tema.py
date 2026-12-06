@@ -21,7 +21,7 @@ FUNDO = ("#F4F8F5", "#151E1A")
 BORDA = ("#DFE9E2", "#34473D")
 VERDE_ESC = ("#0F3D2E", "#B8F2D0")
 VERDE = ("#247A55", "#49A879")
-VERDE_HOVER = ("#1D6748", "#368E65")
+VERDE_HOVER = ("#1D6748", "#55A97A")
 VERDE_CLARO = ("#E8F3EC", "#294638")
 SELECAO_HOVER = ("#D4E8DA", "#355B46")
 LARANJA = ("#E58A36", "#F2A65E")
@@ -116,7 +116,7 @@ def cabecalho_pagina(master, titulo: str, subtitulo: str = "", acao=None):
 def botao(master, texto: str, comando, variante: str = "primario", **kwargs):
     """Cria botão acessível e padronizado para as ações mais comuns."""
     estilos = {
-        "primario": {"fg_color": VERDE, "hover_color": VERDE_HOVER, "text_color": "#FFFFFF"},
+        "primario": {"fg_color": VERDE, "hover_color": VERDE_HOVER, "text_color": TEXTO_INVERTIDO},
         "secundario": {"fg_color": BRANCO, "hover_color": VERDE_CLARO, "text_color": VERDE_ESC,
                        "border_width": 1, "border_color": BORDA},
         "destaque": {"fg_color": LARANJA, "hover_color": LARANJA_TEXTO, "text_color": "#FFFFFF"},
