@@ -170,7 +170,25 @@ class GestaoAlimentarUI:
         _btn(topo, "Sincronizar Almoxarifado", self.sincronizar, 190, cor=CINZA, hover=tema.SUAVE).pack(side="right")
         self.lbl_status = ctk.CTkLabel(area, text="Produtos do Almoxarifado ainda não sincronizados nesta sessão.",
                                        text_color=tema.SUAVE, font=ctk.CTkFont(size=11), anchor="w")
-        self.lbl_status.pack(fill="x", padx=20, pady=(0, 5))
+        self.lbl_status.pack(fill="x", padx=20, pady=(0, 3))
+
+        # Ordem recomendada para quem está usando a Gestão alimentar pela primeira vez.
+        guia_inicio = ctk.CTkFrame(area, fg_color=tema.FUNDO, corner_radius=8)
+        guia_inicio.pack(fill="x", padx=16, pady=(0, 7))
+        ctk.CTkLabel(guia_inicio, text="PRIMEIRO USO · siga esta ordem",
+                     font=ctk.CTkFont(size=11, weight="bold"), text_color=VERDE_ESC).pack(
+                         anchor="w", padx=10, pady=(6, 2))
+        ctk.CTkLabel(
+            guia_inicio,
+            text=("1. Almoxarifado: confira produtos e unidades.   "
+                  "2. Base TBCA: localize os alimentos e associe quando houver correspondência.   "
+                  "3. Fichas técnicas: cadastre ingredientes, quantidades e preparo.\\n"
+                  "4. Cardápios: escolha data, refeição e preparações.   "
+                  "5. Programação: confira a necessidade prevista de insumos.   "
+                  "6. Consumo observado: compare retiradas e devoluções registradas."),
+            font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
+            justify="left", anchor="w", wraplength=1120
+        ).pack(fill="x", padx=10, pady=(0, 7))
 
         self.tabs = ctk.CTkTabview(area, segmented_button_selected_color=VERDE,
                                   segmented_button_selected_hover_color=VERDE_HOVER,
@@ -1466,9 +1484,10 @@ class FichaDialog:
         _btn(barra, "＋ Adicionar ingrediente", self.adicionar_linha, 175).pack(side="right")
         ctk.CTkLabel(
             tela,
-            text=("Informe a quantidade por pessoa (per capita), a unidade e o fator de correção (FC). "
-                  "Depois, selecione o alimento correspondente na TBCA ou, quando não houver correspondência, o rótulo nutricional do produto no Almoxarifado. "
-                  "O produto do estoque também permite conferir custo e disponibilidade. Para preparações prontas, use o item identificado como PRONTA."),
+            text=("Para cada ingrediente, informe quanto será usado por pessoa e escolha a unidade (g, kg, mL, L ou unidade). "
+                  "O fator de correção (FC) ajusta a quantidade de compra para a parte realmente utilizada; preencha conforme a ficha ou o padrão adotado pelo serviço. "
+                  "Depois, escolha o alimento correspondente na TBCA. Se não houver correspondência, use o rótulo nutricional cadastrado no Almoxarifado. "
+                  "Para alimentos já prontos, selecione o item identificado como PRONTA e informe a quantidade servida."),
             text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=1100,
             justify="left", anchor="w").pack(fill="x", padx=5, pady=(0, 4))
         ctk.CTkLabel(tela,
@@ -1520,18 +1539,14 @@ class FichaDialog:
     def _mostrar_etapa(self, indice):
         titulos = ["Identificação", "Ingredientes e quantidades", "Modo de preparo", "Conferência final"]
         orientacoes = [
-            ("1. Identificação: informe nome, categoria, quantas porções a receita rende (rendimento) e público. "
-             "Use uma ficha separada para a versão sem sal dos pacientes e outra para funcionários/acompanhantes. "
-             "A descrição pode registrar observações, apresentação ou rendimento final."),
-            ("2. Ingredientes: adicione uma linha por ingrediente, informe quantidade por pessoa (per capita), unidade e fator de correção. "
-             "Selecione a TBCA quando houver correspondência. Quando não houver, vincule um produto do Almoxarifado com rótulo nutricional cadastrado. "
-             "Produtos prontos aparecem identificados como PRONTA; use a quantidade efetivamente servida."),
-            ("3. Preparo e imagens: descreva as ações na ordem em que acontecem, cada ação em uma linha. "
-             "Anexe uma foto da porção individual e/ou do recipiente cheio para orientar montagem, porcionamento e conferência visual. "
-             "Para um produto pronto, registre apenas as etapas realmente executadas, como aquecer ou porcionar."),
-            ("4. Revisão: confira nome, público, rendimento, ingredientes, fonte nutricional, custo e estoque. "
-             "Confira a oferta oral do paciente quando a ficha for usada nesse cálculo. O rótulo é calculado conforme a porção e a unidade informadas; não misture g com mL sem conversão tecnicamente fundamentada. "
-             "Confira se a versão do paciente não contém sal adicionado antes de salvar.")
+            ("1. Identificação: dê um nome fácil de reconhecer, escolha a categoria e informe quantas porções a receita pronta rende. "
+             "Escolha para quem será servida: paciente (sem sal) ou funcionário/acompanhante (normal). Cadastre versões separadas quando forem diferentes."),
+            ("2. Ingredientes: clique em “Adicionar ingrediente” e preencha uma linha para cada item. Informe a quantidade usada por pessoa e a unidade. "
+             "Use a TBCA se encontrar o mesmo alimento; caso contrário, selecione o produto com rótulo nutricional no Almoxarifado. Não escolha apenas pelo nome parecido."),
+            ("3. Preparo e imagens: escreva as etapas na ordem em que a equipe deve executá-las, uma ação por linha. "
+             "As fotos são opcionais e ajudam a mostrar a porção individual e como a preparação deve ficar pronta."),
+            ("4. Revisão: confira rendimento, ingredientes, unidades, fonte nutricional e público. Verifique se os valores calculados fazem sentido "
+             "e se a versão destinada ao paciente está sem sal adicionado. Não misture gramas e mililitros sem conversão apropriada.")
         ]
         self._etapa_atual = max(0, min(int(indice), len(self._telas) - 1))
         for tela in self._telas:
