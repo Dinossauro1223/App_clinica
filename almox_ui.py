@@ -464,9 +464,9 @@ class AlmoxUI:
             ctk.CTkLabel(legenda,text="● "+texto,text_color=cor,font=ctk.CTkFont(size=10,weight="bold")).pack(side="left",padx=7,pady=4)
         self.t_itens=self._tree(self.conteudo,("Nome","Unidade","Categoria","Validade","Valor unitário","Custo/g ou ml","Saldo","Mínimo","Fonte nutricional","Situação"),(150,60,115,90,100,100,65,65,120,70),12)
         self.t_itens.tag_configure("nutri_tbca",background=tema.cor_atual(tema.VERDE_CLARO),foreground=tema.cor_atual(tema.TEXTO))
-        self.t_itens.tag_configure("nutri_rotulo",background="#E7F0FF" if ctk.get_appearance_mode().lower()!="dark" else "#263A55",foreground=tema.cor_atual(tema.TEXTO))
+        self.t_itens.tag_configure("nutri_rotulo",background=tema.cor_atual(tema.AZUL_CLARO),foreground=tema.cor_atual(tema.TEXTO))
         self.t_itens.tag_configure("nutri_pendente",background=tema.cor_atual(tema.LARANJA_CLARO),foreground=tema.cor_atual(tema.LARANJA_TEXTO))
-        self.t_itens.tag_configure("nutri_sem",background="#FDE9E7" if ctk.get_appearance_mode().lower()!="dark" else "#4A2525",foreground=tema.cor_atual(tema.TEXTO))
+        self.t_itens.tag_configure("nutri_sem",background=tema.cor_atual(tema.ERRO_CLARO),foreground=tema.cor_atual(tema.TEXTO))
         self._carregar_itens()
         self.t_itens.bind("<<TreeviewSelect>>",self._selecionar_item)
     @staticmethod
