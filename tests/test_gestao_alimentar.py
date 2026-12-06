@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """Testes da Gestão alimentar (Fichas). Só usa bases e planilhas sintéticas."""
+import hashlib
 import io
 import os
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import gestao_alimentar_db as ga
@@ -54,11 +56,11 @@ class TestGestaoAlimentar(unittest.TestCase):
             "Umidade g", "Selênio", "Cobre", "Potássio", "Fósforo", "Magnésio", "Vitamina D",
             "Tiamina", "Riboflavina", "Niacina", "Vitamina B6", "Alfa0tocoferol (Vitamina E)",
             "Zinco", "Cálcio", "Vitamina A (RE)", "Vitamina A (RAE)", "Vitamina B12",
-            "Manganês (mg)", "Açúcares totais (g)",
+            "Manganês (mg)", "Açúcares totais (g)", "Boro (mg)",
         ])
         ws.append(["T001", "Alimento", 70, 1.2, 1.1, "1 colher", 100, "Alimento teste",
                    350, 7, 80, 1, 0.2, 0.3, 0.4, 0, 0, 2, 5, 1, 0, 10, 12, 2, 3, 4,
-                   50, 20, 0, 0.1, 0.2, 1, 0.1, 0.3, 2, 15, 9, 8, 0, 0.35, 4.5])
+                   50, 20, 0, 0.1, 0.2, 1, 0.1, 0.3, 2, 15, 9, 8, 0, 0.35, 4.5, "Traços"])
         wb.save(caminho)
         return str(caminho)
 
@@ -78,7 +80,36 @@ class TestGestaoAlimentar(unittest.TestCase):
         self.assertEqual(adicionais["Manganês (mg)"]["unidade"], "mg")
         self.assertEqual(adicionais["Açúcares totais (g)"]["valor"], 4.5)
         self.assertEqual(adicionais["Açúcares totais (g)"]["unidade"], "g")
+        self.assertEqual(adicionais["Boro (mg)"]["valor"], "Traços")
 
+
+
+    def test_base_tbca_legada_reprocessa_extras_sem_sobrescrever_nutrientes_fixos(self):
+        arquivo = self.planilha_tbca()
+        ga.importar_tbca_excel(self.db, arquivo)
+        digest = hashlib.sha256(Path(arquivo).read_bytes()).hexdigest()
+        with sqlite3.connect(self.db) as conn:
+            conn.execute(
+                f"UPDATE {ga.TABELA_TBCA} SET nutrientes_adicionais_json='{{}}', kcal=999 WHERE id_tbca='T001'"
+            )
+            conn.execute("DELETE FROM GA_TBCA_Nutrientes_Extras")
+            conn.execute(
+                "INSERT INTO GA_TBCA_Metadata(chave,valor,atualizado_em) VALUES('excel_sha256',?,'2026-12-06') "
+                "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
+                (digest,),
+            )
+            conn.execute("DELETE FROM GA_TBCA_Metadata WHERE chave='excel_extras_version'")
+            conn.commit()
+
+        with patch("gestao_alimentar_db.caminho_tbca_nativa", return_value=None):
+            total = ga.carregar_tbca_excel_local(self.db, arquivo)
+
+        self.assertEqual(total, 1)
+        item = ga.listar_alimentos(self.db, "T001")[0]
+        self.assertEqual(item["kcal"], 999)  # correção fixa anterior é preservada
+        adicionais = {x["rotulo"]: x["valor"] for x in item["nutrientes_adicionais"]}
+        self.assertEqual(adicionais["Manganês (mg)"], 0.35)
+        self.assertEqual(adicionais["Boro (mg)"], "Traços")
 
     def test_nao_permite_vincular_ingrediente_a_produto_com_outro_id_tbca(self):
         ga.importar_tbca_excel(self.db, self.planilha_tbca())
@@ -112,6 +143,7 @@ class TestGestaoAlimentar(unittest.TestCase):
         self.assertAlmostEqual(resultado["nutrientes_per_capita"]["extra_manganesmg"], 0.35)
         self.assertAlmostEqual(resultado["nutrientes_per_capita"]["extra_acucarestotaisg"], 4.5)
         self.assertAlmostEqual(resultado["nutrientes_total"]["extra_manganesmg"], 0.7)
+        self.assertEqual(resultado["nutrientes_faltantes"]["extra_boromg"], 1)
         self.assertTrue(resultado["linhas"][0]["estoque_suficiente"])
         self.assertEqual(resultado["custos_faltantes"], 0)
 
