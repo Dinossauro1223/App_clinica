@@ -4089,14 +4089,14 @@ class FormRegistro(_Janela):
         medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
         if peso_informado is not None and not self.seg_peso.get():
             if medidas_auxiliares:
-                self._peso_metodo = self._peso_metodo or "Estimativa automática por AJ + PB"
+                self._peso_metodo = getattr(self, "_peso_metodo", None) or "Estimativa automática por AJ + PB"
                 self.seg_peso.set("Referida")
             else:
                 self._peso_metodo = None
                 self.seg_peso.set("Aferida")
         altura_informada = nc.parse_num(self.e_altura.get())
         if altura_informada is not None and not self.seg_alt.get():
-            self.seg_alt.set("Referida" if self._altura_metodo else "Aferida")
+            self.seg_alt.set("Referida" if getattr(self, "_altura_metodo", None) else "Aferida")
 
         # A correção é calculada primeiro; todos os indicadores subsequentes usam
         # a mesma massa corporal considerada (peso informado - fluidos, ajustado
