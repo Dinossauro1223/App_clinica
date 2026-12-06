@@ -40,7 +40,7 @@
         const grupo=grupos.get(key);
         if(item.base&&Object.keys(item.base).length){
           const antes=Object.values(item.base);
-          const mudancas=NLOffline.diferencasMapa(antes,item.body.linhas||[],false);
+          const mudancas=NLOffline.diferencasMapa(antes,item.body.linhas||[],true);
           grupo.leitos.push(...mudancas);
         }else{
           grupo.semBase=true;
