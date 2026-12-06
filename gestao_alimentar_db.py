@@ -335,10 +335,12 @@ def _detectar_nutrientes_adicionais(cabecalhos, indice_alimento=None):
     extras = []
     usados = set()
     ignorar = {"fonte", "importadoem", "nutrientesadicionaisjson", "observacao", "observacoes"}
+    nutrientes_fixos = {_normalizar_cabecalho(campo) for campo in NUTRIENTES}
     for indice in range(indice_alimento + 1, len(cabecalhos)):
         rotulo = str(cabecalhos[indice] or "").strip()
         normalizado = _normalizar_cabecalho(rotulo)
-        if not normalizado or normalizado in _CABECALHOS_TBCA or normalizado in ignorar:
+        if (not normalizado or normalizado in _CABECALHOS_TBCA
+                or normalizado in nutrientes_fixos or normalizado in ignorar):
             continue
         base = "extra_" + normalizado
         campo = base
@@ -613,7 +615,7 @@ def importar_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):
                 if identificador in (None, "") or alimento in (None, ""):
                     continue
                 valores = []
-                for campo in campos:
+                for campo in campos[:-1]:
                     idx = indices.get(campo)
                     bruto = linha[idx] if idx is not None and idx < len(linha) else None
                     if campo in ("id_tbca", "tipo", "fc_menucontrol", "medida_caseira", "per_capita", "alimento"):
