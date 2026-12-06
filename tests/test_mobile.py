@@ -952,7 +952,17 @@ class MobileTest(unittest.TestCase):
         recebidos_copa_a = self.chamar(self.t["cop"], "GET", "/api/avisos")[1]["avisos"]
         recebidos_copa_b = self.chamar(self.t["cop2"], "GET", "/api/avisos")[1]["avisos"]
         self.assertIn("Aviso somente para o setor A", [a["texto"] for a in recebidos_copa_a])
-        self.assertNotIn("Aviso somente para o setor A", [a["texto"] for a in recebidos_copa_b])
+        # Contas Copa são hospitalares, sem setor vinculado; todas veem o mapa e os avisos.
+        self.assertIn("Aviso somente para o setor A", [a["texto"] for a in recebidos_copa_b])
+        conexao = sv.conectar(self.db)
+        try:
+            registro = conexao.execute(
+                "SELECT id_setor FROM avisos WHERE texto=? ORDER BY id DESC LIMIT 1",
+                ("Aviso somente para o setor A",)
+            ).fetchone()
+            self.assertEqual(registro["id_setor"], 1)
+        finally:
+            conexao.close()
         for login in ("cop", "cop2"):
             atuais = self.chamar(self.t[login], "GET", "/api/avisos")[1]["avisos"]
             self.chamar(self.t[login], "POST", "/api/avisos/lidos", {"ids": [a["id"] for a in atuais]})
