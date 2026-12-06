@@ -50,8 +50,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self._atualizar_progressao_antropometrica()
 
     def _secao(self, pai, titulo):
-        card = ctk.CTkFrame(pai, fg_color=tema.BRANCO, border_width=1,
-                            border_color=tema.BORDA, corner_radius=10)
+        card = tema.cartao(pai, corner_radius=14)
         card.pack(fill="x", padx=12, pady=(0, 8))
         ctk.CTkLabel(card, text=titulo, font=tema.fonte(14, "bold"),
                      text_color=tema.VERDE).pack(anchor="w", padx=12, pady=(10, 6))
@@ -68,11 +67,11 @@ class FormEvolucaoUI(ctk.CTkFrame):
         raiz = ctk.CTkScrollableFrame(self, fg_color="transparent")
         raiz.pack(fill="both", expand=True)
         ctk.CTkLabel(raiz, text="EVOLUÇÃO NUTRICIONAL",
-                     font=tema.fonte(20, "bold"), text_color=tema.VERDE).pack(
-                         anchor="w", padx=14, pady=(12, 2))
+                     font=tema.fonte(22, "bold"), text_color=tema.VERDE_ESC).pack(
+                         anchor="w", padx=18, pady=(16, 4))
         ctk.CTkLabel(raiz,
                      text=f"{self.reg.get('nome_paciente', 'Paciente')} · {mdb.iso_para_br(self.reg.get('data', ''))}",
-                     font=tema.fonte(12), text_color=tema.SUAVE).pack(anchor="w", padx=14, pady=(0, 10))
+                     font=tema.fonte(12), text_color=tema.SUAVE).pack(anchor="w", padx=18, pady=(0, 12))
 
         q = self._secao(raiz, "Dados clínicos e metas")
         self.lbl_antropometria = ctk.CTkLabel(q, text="", justify="left", anchor="w",
@@ -276,7 +275,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
                      text_color=tema.SUAVE).place(x=16, y=115)
         ctk.CTkButton(
             q, text="Copiar conduta", command=self._copiar_conduta,
-            width=145, height=30, fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+            width=160, height=38, corner_radius=9, fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
         ).pack(anchor="e", padx=12, pady=(0, 10))
 
         q = self._secao(raiz, "Equipe responsável")
