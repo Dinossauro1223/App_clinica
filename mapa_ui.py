@@ -549,7 +549,9 @@ class MapaUI:
 
     def _atualizar_status_sync(self):
         """Consulta automaticamente propostas do servidor mobile sem bloquear a tela do mapa."""
-        if self._sync_status_em_andamento or not hasattr(self, "tree") or not self.tree.winfo_exists():
+        if (self._sync_status_em_andamento or not hasattr(self, "tree")
+                or not self.tree.winfo_exists()
+                or not callable(getattr(self.app, "after", None))):
             return
         self._sync_status_em_andamento = True
         data_iso = self.data.isoformat()
