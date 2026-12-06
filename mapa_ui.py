@@ -2624,7 +2624,11 @@ class FormRegistro(_Janela):
         l = self._linha(q)
         self.seg_acomp = self._seg(l, "Acompanhante?", ["Sim", "Não"])
         self.e_idade = self._entrada(l, "Idade (anos)", 60)
-        self.e_meses = self._entrada(l, "+ meses", 45)
+        self.lbl_meses_idade = ctk.CTkLabel(l, text="Meses adicionais:")
+        self.lbl_meses_idade.pack(side="left", padx=(0, 4))
+        self.e_meses = self._reg(ctk.CTkEntry(l, width=45))
+        self.e_meses.pack(side="left", padx=(0, 12))
+        self.e_idade.bind("<KeyRelease>", lambda _e: self._atualizar_visibilidade_oms(), add="+")
         l = self._linha(q)
         self.seg_sexo = self._seg(l, "Sexo", ["Homem", "Mulher"], cmd=self._sexo_mudou)
         self.seg_cor = self._seg(l, "Cor", ["Branco", "Negro"])
@@ -2638,12 +2642,12 @@ class FormRegistro(_Janela):
         self.e_pb = self._entrada(l, "PB - braço (cm)", 70)
         l = self._linha(q)
         self.e_altura = self._entrada(l, "Altura (cm)", 80)
-        self.seg_alt = self._seg(l, "", ["Estimada", "Real"])
+        self.seg_alt = self._seg(l, "Origem da altura:", ["Referida", "Aferida"], cmd=self._origem_altura_mudou)
         self.b_alt = self._reg(_btn(l, "Estimar pela AJ", self._estimar_altura, 130, CINZA_BTN, CINZA_HOVER, 28))
         self.b_alt.pack(side="left")
         l = self._linha(q)
         self.e_peso = self._entrada(l, "Peso (kg)", 80)
-        self.seg_peso = self._seg(l, "", ["Estimado", "Real"])
+        self.seg_peso = self._seg(l, "Origem do peso:", ["Referida", "Aferida"], cmd=self._origem_peso_mudou)
         self.b_peso = self._reg(_btn(l, "Estimar por AJ + PB", self._estimar_peso, 150, CINZA_BTN, CINZA_HOVER, 28))
         self.b_peso.pack(side="left")
 
@@ -2664,9 +2668,9 @@ class FormRegistro(_Janela):
         self.cb_av_ascite.pack(side="left")
 
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Membros amputados:", font=ctk.CTkFont(weight="bold")).pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(l, text="Amputação de membros:", font=ctk.CTkFont(weight="bold")).pack(side="left", padx=(0, 8))
         ctk.CTkLabel(
-            l, text="Quantidade por nível: 0 = nenhum; 1 = um membro; 2 = bilateral",
+            l, text="Informe a quantidade em cada nível: 0 = nenhuma; 1 = unilateral; 2 = bilateral.",
             text_color=tema.SUAVE, font=ctk.CTkFont(size=10)
         ).pack(side="left")
         self.av_amputacoes = {}
@@ -2710,10 +2714,11 @@ class FormRegistro(_Janela):
             q, text="OMS pediatria: informe idade, sexo, peso e altura; o resultado exige tabela oficial.",
             text_color=tema.SUAVE, wraplength=760, justify="left", font=ctk.CTkFont(size=11))
         self.lbl_oms_pediatria.pack(anchor="w", padx=12, pady=(0, 2))
-        ctk.CTkLabel(
+        self.lbl_oms_instrucao = ctk.CTkLabel(
             q, text="Medida OMS: comprimento deitado antes de 24 meses; estatura em pé a partir de 24 meses.",
             text_color=tema.SUAVE, wraplength=760, justify="left", font=ctk.CTkFont(size=10)
-        ).pack(anchor="w", padx=12, pady=(0, 4))
+        )
+        self.lbl_oms_instrucao.pack(anchor="w", padx=12, pady=(0, 4))
         linha_curvas = self._linha(q)
         self.b_curvas_oms = self._reg(_btn(linha_curvas, "Ver curvas OMS", self._abrir_curvas_oms,
                                             130, CINZA_BTN, CINZA_HOVER, 28))
@@ -2751,7 +2756,12 @@ class FormRegistro(_Janela):
         self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS,
                                   cmd=lambda _v: self._recalcular_oferta())
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Método energético:").pack(side="left", padx=(0, 5))
+        ctk.CTkLabel(q, text="1. Meta energética", font=ctk.CTkFont(size=13, weight="bold"),
+                     text_color=VERDE_ESC).pack(anchor="w", padx=12, pady=(8, 2))
+        ctk.CTkLabel(q, text="Escolha como estimar a necessidade diária. O total calculado aparece ao lado; use Manual quando já houver uma meta definida.",
+                     text_color=tema.SUAVE, wraplength=520, justify="left",
+                     font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 5))
+        ctk.CTkLabel(l, text="Método de cálculo:").pack(side="left", padx=(0, 5))
         self.cb_meta_kcal_metodo = self._reg(ctk.CTkComboBox(
             l, values=["Manual", "Fórmula de bolso", "DRI 2023 (EER)"],
             width=190, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
@@ -2761,7 +2771,7 @@ class FormRegistro(_Janela):
         self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 100)
 
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Fórmula de bolso:").pack(side="left", padx=(0, 5))
+        ctk.CTkLabel(l, text="Fator energético:").pack(side="left", padx=(0, 5))
         self.cb_meta_kcal_kg = self._reg(ctk.CTkComboBox(
             l, values=["25", "30", "35"], width=76, state="readonly",
             command=lambda _v: self._atualizar_meta_energetica()
@@ -2825,8 +2835,13 @@ class FormRegistro(_Janela):
         )
         self.lbl_dri_resultado.pack(anchor="w", padx=12, pady=(0, 4))
 
+        ctk.CTkLabel(q, text="2. Meta proteica", font=ctk.CTkFont(size=13, weight="bold"),
+                     text_color=VERDE_ESC).pack(anchor="w", padx=12, pady=(8, 2))
+        ctk.CTkLabel(q, text="Selecione o fator em g/kg/dia para calcular o total com o peso de referência corrigido. Se preferir, informe diretamente o total em gramas por dia.",
+                     text_color=tema.SUAVE, wraplength=520, justify="left",
+                     font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 5))
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Meta proteica:").pack(side="left", padx=(0, 5))
+        ctk.CTkLabel(l, text="Fator proteico:").pack(side="left", padx=(0, 5))
         self.cb_meta_ptn_kg = self._reg(ctk.CTkComboBox(
             l, values=["—", "0,8", "1,0", "1,2", "1,4", "1,6", "1,8", "2,0", "2,2"],
             width=82, state="readonly", command=lambda _v: self._recalcular()
@@ -2958,14 +2973,14 @@ class FormRegistro(_Janela):
             l, text="Evacuação nas últimas 24 horas:",
             font=ctk.CTkFont(size=12, weight="bold"), width=220, anchor="w"
         ).pack(side="left", padx=(0, 6))
-        self.seg_fi = self._seg(l, "Estado:", ["Presente", "Ausente"], cmd=self._fi_mudou)
+        self.seg_fi = self._seg(l, "Estado da função intestinal:", ["Presente", "Ausente"], cmd=self._fi_mudou)
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Frequência de evacuações:", width=220, anchor="w").pack(side="left")
+        ctk.CTkLabel(l, text="Quantidade de evacuações:", width=220, anchor="w").pack(side="left")
         self.e_fi_freq = self._reg(ctk.CTkEntry(l, width=70))
         self.e_fi_freq.pack(side="left", padx=(0, 6))
         ctk.CTkLabel(l, text="vezes por dia (quando presente)").pack(side="left")
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Tempo sem evacuar:", width=220, anchor="w").pack(side="left")
+        ctk.CTkLabel(l, text="Dias consecutivos sem evacuar:", width=220, anchor="w").pack(side="left")
         self.e_fi_dias = self._reg(ctk.CTkEntry(l, width=70))
         self.e_fi_dias.pack(side="left", padx=(0, 6))
         ctk.CTkLabel(l, text="dias (quando ausente)").pack(side="left")
@@ -3145,9 +3160,13 @@ class FormRegistro(_Janela):
                              ("altura_cm", self.e_altura), ("peso_kg", self.e_peso)):
             _set_entry(campo, _fmt(r.get(chave)).replace(",0", "") if r.get(chave) is not None else "")
         if r.get("altura_origem"):
-            self.seg_alt.set({"E": "Estimada", "R": "Real"}[r["altura_origem"]])
+            self.seg_alt.set({"E": "Referida", "R": "Aferida", "F": "Referida"}[r["altura_origem"]])
+            if r["altura_origem"] == "E" and not self._altura_metodo:
+                self._altura_metodo = "Estimativa anterior (método não registrado)"
         if r.get("peso_origem"):
-            self.seg_peso.set({"E": "Estimado", "R": "Real"}[r["peso_origem"]])
+            self.seg_peso.set({"E": "Referida", "R": "Aferida", "F": "Referida"}[r["peso_origem"]])
+            if r["peso_origem"] == "E" and not self._peso_metodo:
+                self._peso_metodo = "Estimativa anterior (método não registrado)"
         hora_peso = str(r.get("peso_medido_em") or "").replace("T", " ")
         if len(hora_peso) >= 16 and ":" in hora_peso:
             _set_entry(self.e_hora_peso, hora_peso[11:16])
@@ -3204,6 +3223,7 @@ class FormRegistro(_Janela):
         _set_entry(self.e_fi_freq, _fmt(r.get("fi_freq")).replace(",0", "") if r.get("fi_freq") else "")
         _set_entry(self.e_fi_dias, r.get("fi_dias_ausente"))
         self._atualizar_sup()
+        self._atualizar_visibilidade_oms()
         salvo_av = {}
         try:
             salvo_escalas = json.loads(r.get("escalas_visita_json") or "{}")
@@ -3356,7 +3376,7 @@ class FormRegistro(_Janela):
                         dark_image=miniatura,
                         size=miniatura.size,
                     )
-                    placeholder.configure(text="", image=foto, height=0)
+                    placeholder.configure(text="", image=foto, height=miniatura.height + 12, width=miniatura.width + 12)
                     placeholder._foto_escala = foto
                     ultimo_tamanho["valor"] = tamanho
                 except (AttributeError, OSError, tk.TclError, RuntimeError, ValueError):
@@ -3479,14 +3499,14 @@ class FormRegistro(_Janela):
             if diurese_24h is not None and not 0 <= diurese_24h <= 19500:
                 raise ValueError("A diurese de 24 horas deve estar entre 0 e 19.500 mL.")
 
-        origem_a = {"Estimada": "E", "Real": "R"}.get(self.seg_alt.get())
-        origem_p = {"Estimado": "E", "Real": "R"}.get(self.seg_peso.get())
+        origem_a = "E" if self._altura_metodo else {"Referida": "F", "Aferida": "R"}.get(self.seg_alt.get())
+        origem_p = "E" if self._peso_metodo else {"Referida": "F", "Aferida": "R"}.get(self.seg_peso.get())
         fi = {"Presente": "P", "Ausente": "A"}.get(self.seg_fi.get())
         hora_peso = g(self.e_hora_peso)
         peso_medido_em = None
         if hora_peso:
             if origem_p != "R":
-                raise ValueError("O horário só pode ser informado para peso real/aferido.")
+                raise ValueError("O horário só pode ser informado para peso aferido.")
             if n(self.e_peso) is None:
                 raise ValueError("Informe o peso aferido antes de registrar o horário da pesagem.")
             try:
@@ -3879,6 +3899,7 @@ class FormRegistro(_Janela):
                                         int(idade_meses % 12), self.ui.criterio_idoso, self.ui.lms)
                 txt = nc.texto_classificacao(cl)
                 self.lbl_class.configure(text=f"({txt})" if txt else "")
+        self._atualizar_visibilidade_oms()
         self._recalcular_nrs()
         self._atualizar_evolucao_automatica()
 
@@ -4044,6 +4065,43 @@ class FormRegistro(_Janela):
         self.lbl_avaliacao_classificacao.configure(text=f"Classificação antropométrica: {rotulo}")
         self.lbl_peso_corrigido.configure(text=texto_peso)
 
+    def _origem_altura_mudou(self, _valor):
+        # Ao escolher manualmente a origem, descarta uma equação aplicada antes.
+        self._altura_metodo = None
+
+    def _origem_peso_mudou(self, _valor):
+        self._peso_metodo = None
+        if hasattr(self, "e_hora_peso"):
+            _set_entry(self.e_hora_peso, "")
+
+    def _atualizar_visibilidade_oms(self):
+        """Mostra meses adicionais e ferramentas OMS somente para menores de 20 anos."""
+        try:
+            idade_meses, _dias, _decimais, _erro = self._idade_para_oms()
+            menor_20 = idade_meses is not None and idade_meses < 240
+            idade_anos = nc.parse_num(self.e_idade.get())
+            mostrar_meses = menor_20 or idade_anos is None or idade_anos < 20
+            if mostrar_meses:
+                if not self.lbl_meses_idade.winfo_manager():
+                    self.lbl_meses_idade.pack(side="left", padx=(0, 4))
+                if not self.e_meses.winfo_manager():
+                    self.e_meses.pack(side="left", padx=(0, 12))
+            else:
+                self.lbl_meses_idade.pack_forget()
+                self.e_meses.pack_forget()
+                _set_entry(self.e_meses, "")
+            for widget in (self.lbl_oms_pediatria, self.lbl_oms_instrucao, self.b_curvas_oms):
+                if menor_20:
+                    if not widget.winfo_manager():
+                        if widget is self.b_curvas_oms:
+                            widget.pack(side="left")
+                        else:
+                            widget.pack(anchor="w", padx=12, pady=(0, 4))
+                else:
+                    widget.pack_forget()
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
+
     def _estimar_altura(self):
         try:
             est = nc.estimar_altura(self.e_aj.get(), self.seg_sexo.get(), self.seg_cor.get(), self.e_idade.get(),
@@ -4052,7 +4110,7 @@ class FormRegistro(_Janela):
             messagebox.showwarning("Estimar altura", str(e), parent=self)
             return
         _set_entry(self.e_altura, nc.fmt_num(est.valor, 1))
-        self.seg_alt.set("Estimada")
+        self.seg_alt.set("Referida")
         self._altura_metodo = est.equacao
         self.lbl_info.configure(text="Altura: " + est.equacao + (". " + " ".join(est.avisos) if est.avisos else ""))
         self._recalcular()
@@ -4065,7 +4123,7 @@ class FormRegistro(_Janela):
             messagebox.showwarning("Estimar peso", str(e), parent=self)
             return
         _set_entry(self.e_peso, nc.fmt_num(est.valor, 1))
-        self.seg_peso.set("Estimado")
+        self.seg_peso.set("Referida")
         self._peso_metodo = est.equacao
         self.lbl_info.configure(text="Peso: " + est.equacao + ". " + " ".join(est.avisos))
         self._recalcular()

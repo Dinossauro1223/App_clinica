@@ -98,8 +98,8 @@ def linhas_paciente(reg, abreviar=True):
         l2 = (f"Sexo: {sx_t}  Cor: {cor_t}  AJ: {_n(reg.get('aj_cm'))} cm  "
               f"PP: {_n(reg.get('pp_cm'))} cm  PB: {_n(reg.get('pb_cm'))} cm")
         l3 = "Altura (cm): {}{}   Peso (kg): {}{}"
-        ori_a = {"E": " (Estimada)", "R": " (Real)"}
-        ori_p = {"E": " (Estimado)", "R": " (Real)"}
+        ori_a = {"E": " (Estimada)", "R": " (Aferida)", "F": " (Referida)"}
+        ori_p = {"E": " (Estimado)", "R": " (Aferido)", "F": " (Referido)"}
     l3 = l3.format(_n(reg.get("altura_cm")), ori_a.get(reg.get("altura_origem"), ""),
                    _n(reg.get("peso_kg")), ori_p.get(reg.get("peso_origem"), ""))
     imc = reg.get("imc")
