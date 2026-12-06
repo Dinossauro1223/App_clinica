@@ -207,6 +207,18 @@ details.leito[open] summary{padding-bottom:10px}
 .guia-link:focus-visible{outline:2px solid var(--cor);outline-offset:2px}
 .guia-link.on{background:var(--cor);border-color:var(--cor);color:#fff}
 .guia-link span{font-size:1rem}
+.sync-copa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px 14px;background:var(--papel);border-bottom:1px solid var(--linha)}
+.sync-copa[hidden]{display:none!important}
+.sync-copa .sync-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-width:0;padding:10px 12px;font-size:.92rem}
+.sync-copa .sync-btn.envio:not(.pendente){background:var(--cartao);color:var(--cor);border:1px solid var(--cor);box-shadow:none}
+.sync-copa .sync-btn.recebimento:not(.pendente){background:var(--cartao);color:var(--cor);border:1px solid var(--linha);box-shadow:none}
+.sync-copa .sync-btn.envio.pendente{background:#b3261e;color:#fff;border:1px solid #b3261e}
+.sync-copa .sync-btn.recebimento.pendente{background:#925900;color:#fff;border:1px solid #925900}
+.sync-copa .sync-badge{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;flex:0 0 23px;border-radius:50%;background:#fff;color:#b3261e;font-weight:900}
+.sync-copa .sync-badge[hidden]{display:none!important}
+.sync-copa .sync-count{font-size:.76rem;font-weight:700;opacity:.92}
+.sync-copa .sync-info{grid-column:1/-1;margin:0;text-align:center}
+@media(max-width:420px){.sync-copa{padding:9px;gap:7px}.sync-copa .sync-btn{font-size:.82rem;padding:9px 6px;gap:5px}.sync-copa .sync-count{font-size:.7rem}}
 @media(min-width:760px){.guia-perfil{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:16px 18px}.guia-acoes{justify-content:flex-end;max-width:520px}}
 @media(max-width:420px){.guia-perfil{padding:13px}.guia-link{flex:1 1 calc(50% - 7px);min-width:0}}
 
@@ -311,6 +323,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
   const remove=k=>{try{if(window.Android&&Android.cacheRemove){Android.cacheRemove(k);return}}catch(e){}try{localStorage.removeItem('nl:'+k)}catch(e){}};
   const clearData=()=>{try{if(window.Android&&Android.cacheClear){Android.cacheClear();write('queue','[]');return}}catch(e){}try{Object.keys(localStorage).filter(k=>k.startsWith('nl:GET:')||k==='nl:queue').forEach(k=>localStorage.removeItem(k));write('queue','[]')}catch(e){}};
   const queue=()=>{try{return JSON.parse(read('queue')||'[]')}catch(e){return []}};
+  const perfilCache=()=>{try{return JSON.parse(read('user')||'{}').usuario?.perfil||''}catch(e){return ''}};
   const pathOf=u=>{try{const x=new URL(typeof u==='string'?u:u.url,location.href);return x.pathname+x.search}catch(e){return String(u)}};
   const jsonResponse=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{'Content-Type':'application/json; charset=utf-8'}});
   const snapshot=l=>JSON.stringify({
@@ -338,6 +351,40 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       if(!atual||snapshotFn(atual)!==snapshotFn(base[id]))total++;
     }
     return total;
+  }
+  function linhasMapaComoArray(linhas){
+    if(Array.isArray(linhas))return linhas;
+    return Object.values(linhas||{});
+  }
+  function diferencasMapa(anteriores,atuais,assinaturaFn){
+    const antes=new Map(linhasMapaComoArray(anteriores).filter(x=>x&&x.id_leito!=null).map(x=>[String(x.id_leito),x]));
+    const depois=new Map(linhasMapaComoArray(atuais).filter(x=>x&&x.id_leito!=null).map(x=>[String(x.id_leito),x]));
+    const ids=new Set([...antes.keys(),...depois.keys()]);
+    const resultado=[];
+    for(const id of ids){
+      const a=antes.get(id),b=depois.get(id);
+      let tipo='';
+      if(!a&&b)tipo='novo';
+      else if(a&&!b)tipo='removido';
+      else if(assinaturaFn(a)!==assinaturaFn(b))tipo='alterado';
+      if(tipo)resultado.push({id_leito:id,codigo:(b&&b.codigo)||(a&&a.codigo)||'',nome:(b&&b.nome)||(a&&a.nome)||'',tipo});
+    }
+    return resultado.sort((a,b)=>String(a.codigo||a.id_leito).localeCompare(String(b.codigo||b.id_leito),'pt-BR',{numeric:true}));
+  }
+  function assinaturaCompletaMapa(linha){
+    const ignorar=new Set(['id_leito','codigo','data_base','herdado','rascunho','por_usuario','por_perfil','por_nome','atualizado_em','suplementos_json','visita_json']);
+    const canon=v=>{
+      if(Array.isArray(v))return v.map(canon);
+      if(v&&typeof v==='object'){
+        const out={};
+        Object.keys(v).sort().forEach(k=>{out[k]=canon(v[k])});
+        return out;
+      }
+      return v;
+    };
+    const out={};
+    Object.keys(linha||{}).sort().forEach(k=>{if(!ignorar.has(k))out[k]=canon(linha[k])});
+    return JSON.stringify(out);
   }
   // END OFFLINE MAP CONFLICT HELPERS
 
@@ -392,6 +439,44 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     }catch(e){}
   }
 
+  function normalizarIdentidadesMapa(linhas,anteriores){
+    for(const l of linhas||[]){
+      const prev=(anteriores||[]).find(x=>String(x.id_leito)===String(l.id_leito));
+      if(l.nome){
+        const mesma=prev&&String(prev.nome||'').trim().toLowerCase()===String(l.nome).trim().toLowerCase();
+        const idDiferente=prev&&String(prev.id_paciente||'')!==String(l.id_paciente||'');
+        if(l.id_paciente&&(!prev||mesma||idDiferente))l.id_ocupacao='paciente:'+l.id_paciente;
+        else if(mesma&&prev.id_ocupacao){l.id_paciente=prev.id_paciente??null;l.id_ocupacao=prev.id_ocupacao}
+        else if(!l.id_ocupacao)l.id_ocupacao='local:'+Date.now()+'-'+Math.random().toString(36).slice(2);
+      }else{l.id_ocupacao=null;l.id_paciente=null}
+    }
+  }
+  function aplicarMapaCacheLocal(body){
+    if(!body||!body.setor||!body.data||!Array.isArray(body.linhas))return;
+    const url='/api/mapa?setor='+encodeURIComponent(body.setor)+'&data='+encodeURIComponent(body.data);
+    try{
+      const old=JSON.parse(read('GET:'+url)||'{}'),anteriores=old.linhas||[];
+      normalizarIdentidadesMapa(body.linhas,anteriores);
+      for(const line of body.linhas){
+        const row=anteriores.find(x=>String(x.id_leito)===String(line.id_leito));
+        if(!row)continue;
+        const sups=(line.suplementos||[]).map(s=>{const refs=s.refeicoes||[],ml=Number(s.ml_oferta||0);return {...s,ml_oferta:ml,agua_ml:Number(s.agua_ml||0),ofertas_dia:refs.length,qtd_dia:ml*refs.length,unidade:'ml'}});
+        Object.assign(row,line,{ocupado:line.nome?1:0,suplementos:sups,suplementos_json:JSON.stringify(sups),
+          data_base:body.data,herdado:false,rascunho:!!(window.NL&&window.NL.isStaff&&window.NL.isStaff())});
+      }
+      write('GET:'+url,JSON.stringify(old));
+      const servUrl='/api/refeicoes/servicos?setor='+encodeURIComponent(body.setor)+'&data='+encodeURIComponent(body.data);
+      try{
+        const serv=JSON.parse(read('GET:'+servUrl)||'{}');
+        serv.pacientes=(old.linhas||[]).filter(l=>l.ocupado&&l.nome&&l.id_ocupacao)
+          .map(l=>({id_leito:l.id_leito,leito:l.codigo,id_paciente:l.id_ocupacao,nome:l.nome}));
+        const ids=new Set(serv.pacientes.map(x=>x.id_paciente));
+        serv.autorizacoes=(serv.autorizacoes||[]).filter(a=>ids.has(a.id_paciente));
+        write('GET:'+servUrl,JSON.stringify(serv));
+      }catch(e){}
+    }catch(e){}
+  }
+
   function guardarFila(path,body){
     const q=queue(),key=path+'|'+(body.setor||'')+'|'+(body.data||'');
     let base=null;
@@ -402,16 +487,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
         // Guarda o mapa remoto inteiro, não apenas os leitos presentes no envio.
         // Assim, inclusões e remoções concorrentes também entram na comparação.
         for(const prev of anteriores)base[String(prev.id_leito)]=prev;
-        for(const l of body.linhas||[]){
-          const prev=anteriores.find(x=>String(x.id_leito)===String(l.id_leito));
-          if(l.nome){
-            const mesma=prev&&String(prev.nome||'').trim().toLowerCase()===String(l.nome).trim().toLowerCase();
-            const idDiferente=prev&&String(prev.id_paciente||'')!==String(l.id_paciente||'');
-            if(l.id_paciente&&(!prev||mesma||idDiferente))l.id_ocupacao='paciente:'+l.id_paciente;
-            else if(mesma&&prev.id_ocupacao){l.id_paciente=prev.id_paciente??null;l.id_ocupacao=prev.id_ocupacao}
-            else{l.id_paciente=null;l.id_ocupacao='offline:'+Date.now()+'-'+Math.random().toString(36).slice(2)}
-          }else{l.id_ocupacao=null;l.id_paciente=null}
-        }
+        normalizarIdentidadesMapa(body.linhas,anteriores);
       }catch(e){base=null;}
     }
     const user=read('user');
@@ -423,27 +499,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     if(ix>=0){entry.base=q[ix].base;entry.baseCompleta=q[ix].baseCompleta;entry.userId=q[ix].userId;q[ix]=entry}else q.push(entry);
     if(!write('queue',JSON.stringify(q)))throw new Error('Não foi possível salvar a fila offline com segurança neste aparelho. A alteração não foi confirmada.');
     if(path==='/api/mapa'){
-      const url=`/api/mapa?setor=${encodeURIComponent(body.setor||'')}&data=${encodeURIComponent(body.data||'')}`;
-      try{
-        const old=JSON.parse(read('GET:'+url)||'{}');
-        for(const line of body.linhas||[]){
-          const row=(old.linhas||[]).find(x=>String(x.id_leito)===String(line.id_leito));
-          if(!row)continue;
-          const sups=(line.suplementos||[]).map(s=>{const refs=s.refeicoes||[],ml=Number(s.ml_oferta||0);return {...s,ml_oferta:ml,agua_ml:Number(s.agua_ml||0),ofertas_dia:refs.length,qtd_dia:ml*refs.length,unidade:'ml'}});
-          Object.assign(row,line,{ocupado:line.nome?1:0,suplementos:sups,suplementos_json:JSON.stringify(sups),
-            data_base:body.data,herdado:false,rascunho:!!(window.NL&&window.NL.isStaff&&window.NL.isStaff())});
-        }
-        write('GET:'+url,JSON.stringify(old));
-        const servUrl=`/api/refeicoes/servicos?setor=${encodeURIComponent(body.setor||'')}&data=${encodeURIComponent(body.data||'')}`;
-        try{
-          const serv=JSON.parse(read('GET:'+servUrl)||'{}');
-          serv.pacientes=(old.linhas||[]).filter(l=>l.ocupado&&l.nome&&l.id_ocupacao)
-            .map(l=>({id_leito:l.id_leito,leito:l.codigo,id_paciente:l.id_ocupacao,nome:l.nome}));
-          const ids=new Set(serv.pacientes.map(x=>x.id_paciente));
-          serv.autorizacoes=(serv.autorizacoes||[]).filter(a=>ids.has(a.id_paciente));
-          write('GET:'+servUrl,JSON.stringify(serv));
-        }catch(e){}
-      }catch(e){}
+      aplicarMapaCacheLocal(body);
     }else if(path==='/api/estoque'){
       aplicarContagemLocalEstoque(body);
     }else if(path==='/api/estoque/reposicao'||(path.startsWith('/api/admin/almox/pedidos/')&&path.endsWith('/receber'))){
@@ -476,6 +532,12 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     const method=String(init.method||(input&&input.method)||'GET').toUpperCase(),path=pathOf(input);
     if(!path.startsWith('/api/'))return fetchOnline(input,init);
     if(method==='GET'){
+      // Para a Copa, abrir um setor não aplica silenciosamente uma versão nova do servidor.
+      // A atualização só entra na cópia local após confirmação no botão Receber.
+      if(path.startsWith('/api/mapa?')&&perfilCache()==='copa'){
+        const salvo=read('GET:'+path);
+        if(salvo){try{return jsonResponse(JSON.parse(salvo))}catch(e){}}
+      }
       try{
         // O mapa publicado no computador precisa vencer qualquer cache HTTP/WebView.
         // A cópia local continua sendo usada somente quando o servidor não responde.
@@ -491,8 +553,14 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       }
     }
     if(method==='POST'){
-      try{return await fetchOnline(input,init)}
-      catch(err){
+      try{
+        const response=await fetchOnline(input,init);
+        if(response.ok&&path==='/api/mapa'){
+          let body={};try{body=JSON.parse(init.body||'{}')}catch(e){}
+          aplicarMapaCacheLocal(body);
+        }
+        return response;
+      }catch(err){
         if(path==='/api/login')throw err;
         let body={};try{body=JSON.parse(init.body||'{}')}catch(e){}
         guardarFila(path,body);
@@ -600,6 +668,8 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     finally{sincronizando=false}
   }
   async function ready(){
+    // A Copa decide quando enviar: a confirmação global é feita pelo botão Enviar atualizações.
+    if(perfilCache()==='copa')return;
     if(!window.NL||!window.NL.userId||!window.NL.userId())return;
     const q=queue();
     if(!q.length||adiado||modal||sincronizando)return;
@@ -611,7 +681,18 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     if(n<0||n>0){mostrar(q,n);return}
     await enviarAutomaticamente(q);
   }
+  async function enviarAgora(){
+    if(sincronizando)throw new Error('Já existe uma sincronização em andamento.');
+    const atual=queue();
+    if(!atual.length)return {ok:true,enviados:0,pendentes:0};
+    if(!(await servidorAcessivel()))throw new Error('O servidor da clínica está indisponível. As alterações continuam salvas neste aparelho.');
+    await enviarAutomaticamente(atual);
+    const restantes=queue().length;
+    return {ok:restantes===0,enviados:Math.max(0,atual.length-restantes),pendentes:restantes,erro:ultimoErro};
+  }
   window.NLOffline={get:read,set:write,remove,clearData,ready,pendentes:()=>queue().length,
+    fila:()=>queue(),enviarAgora,requestOnline:(input,init)=>fetchOnline(input,init),
+    diferencasMapa:(antes,depois,completa)=>diferencasMapa(antes,depois,completa?assinaturaCompletaMapa:snapshot),
     sincronizando:()=>sincronizando,erro:()=>ultimoErro,temPendente:path=>queue().some(x=>x.path===path),
     temPendenteMapa:(setor,data)=>queue().some(x=>x.path==='/api/mapa'&&String(x.body.setor)===String(setor)&&String(x.body.data)===String(data)),
     temPendenteEstoque:()=>queue().some(x=>x.path==='/api/estoque'||x.path==='/api/estoque/reposicao'||x.path.startsWith('/api/admin/almox/pedidos/'))};
@@ -1053,6 +1134,15 @@ async function abrir(u,hoje){
   }
   $('#app').innerHTML=`<header><h1>${esc(NOME[u.perfil])}</h1><div class=sub><span>${esc(u.nome+sub)} · hoje, ${br(hoje)}</span>${temaSelectHtml()}<button onclick="sair()">Sair</button></div></header>
   <div id=conexao class=wait><span>● Verificando conexão…</span><small> </small></div>
+  <section id=sync-copa class="sync-copa" hidden aria-label="Sincronização entre o celular e o servidor">
+    <button id=sync-enviar class="btn sync-btn envio" type=button onclick="sincronizarEnviarAgora()">
+      <span>Enviar atualizações</span><span id=sync-envio-badge class=sync-badge hidden aria-label="Há alterações aguardando envio">!</span><span id=sync-envio-count class=sync-count>Tudo enviado</span>
+    </button>
+    <button id=sync-receber class="btn sync-btn recebimento" type=button onclick="sincronizarReceberAgora()">
+      <span>Receber atualizações</span><span id=sync-receber-badge class=sync-badge hidden aria-label="Há alterações aguardando recebimento">!</span><span id=sync-receber-count class=sync-count>Tudo atualizado</span>
+    </button>
+    <p id=sync-info class="mini sync-info" role=status>As alterações dos setores serão conferidas antes de enviar ou receber.</p>
+  </section>
   <nav class="app-nav" aria-label="Navegação principal">${abasAtivas.map(a=>`<button data-a=${a[0]} onclick="ir('${a[0]}')">${a[1]}</button>`).join('')}</nav><main class="app-main"><div id=aviso></div><div id=guia-perfil>${guiaPerfilHtml(u.perfil,abasAtivas)}</div><div id=vista></div></main>
   <footer class=creditos><div class=creditos-acoes><span>Créditos: Thiago S. Santos e Neis B. Alencar · NutriLab 2026</span><button class="btn sec peq" onclick="abrirReferencias()">Referências utilizadas</button></div></footer>`;
   ir(abasAtivas[0]?.[0]||'painel');
@@ -2276,5 +2366,6 @@ window.NL={token:()=>S.tok,userId:()=>S.u&&S.u.id,isStaff:()=>ehStaff(),
   refresh:async()=>{await ir(S.aba||'mapa');if(S.u)await prepararCacheOffline(S.u,S.data,(S.setores||[]).map(x=>({...x})))},
   aviso:(t,erro)=>aviso(t,erro),expired:()=>{sair();telaLogin('Sessão expirada. Entre novamente para sincronizar as alterações pendentes.')}};
 </script>
+<script src="/static/sincronizacao_copa.js"></script>
 </body>
 </html>
