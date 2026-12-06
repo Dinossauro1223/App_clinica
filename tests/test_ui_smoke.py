@@ -324,6 +324,9 @@ class Caixas:
 
 def instalar_falsos():
     ctk = types.ModuleType("customtkinter")
+    # A UI simulada deve expor também as funções de tema usadas por tema.py
+    # e pelos testes de contraste claro/escuro.
+    ctk.get_appearance_mode = lambda: "Light"
     for n in ("CTkFrame", "CTkLabel", "CTkButton", "CTkCheckBox", "CTkScrollableFrame", "CTkToplevel"):
         setattr(ctk, n, type(n, (W,), {}))
 
