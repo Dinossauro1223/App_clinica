@@ -76,8 +76,11 @@ class AlmoxUI:
             "dados/tbca_2024.csv.gz e mantém os registros disponíveis offline. "
             "A planilha Excel é opcional e serve para atualização manual."
         )
-        ctk.CTkLabel(self.conteudo, text=aviso, text_color=CINZA,
-                     justify="left", anchor="w", wraplength=1000).pack(fill="x", padx=5, pady=(0, 7))
+        ctk.CTkLabel(
+            self.conteudo,
+            text=aviso + " No uso diário, normalmente basta pesquisar e selecionar o alimento. A importação Excel é opcional e serve para atualizar a base.",
+            text_color=CINZA, justify="left", anchor="w", wraplength=1000
+        ).pack(fill="x", padx=5, pady=(0, 7))
         busca = ctk.CTkFrame(self.conteudo, fg_color="transparent")
         busca.pack(fill="x", pady=3)
         self.e_tbca_busca = ctk.CTkEntry(
@@ -411,6 +414,17 @@ class AlmoxUI:
                 self.t_dia.insert("","end",values=(dia,adb.REFEICOES_LABEL[m["refeicao"]],sinal+_br(m["valor_total"])))
         if not self.t_dia.get_children():self.t_dia.insert("","end",values=(dia,"Sem consumo lançado","—"))
     def _itens_ui(self):
+        guia = ctk.CTkFrame(self.conteudo, fg_color=tema.FUNDO, corner_radius=8)
+        guia.pack(fill="x", pady=(0, 7))
+        ctk.CTkLabel(
+            guia,
+            text=("COMO CADASTRAR: 1. Informe nome, unidade e categoria.  "
+                  "2. Preencha preço, estoque mínimo e validade, se souber.  "
+                  "3. Associe à TBCA quando encontrar o mesmo alimento; se não encontrar, "
+                  "registre a tabela nutricional do rótulo.  4. Clique em “Salvar item”."),
+            text_color=CINZA, font=ctk.CTkFont(size=10),
+            justify="left", anchor="w", wraplength=1050
+        ).pack(fill="x", padx=10, pady=7)
         form=ctk.CTkFrame(self.conteudo,fg_color="transparent");form.pack(fill="x")
         self.e_nome=ctk.CTkEntry(form,placeholder_text="Nome do item",width=220);self.e_nome.pack(side="left",padx=3)
         self.e_un=ctk.CTkEntry(form,placeholder_text="Unidade (kg, g, L, un)",width=140);self.e_un.pack(side="left",padx=3)
