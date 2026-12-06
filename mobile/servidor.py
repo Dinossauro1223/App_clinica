@@ -197,7 +197,7 @@ CREATE TABLE IF NOT EXISTS avisos(id INTEGER PRIMARY KEY, criado_em TEXT, por_us
 CREATE TABLE IF NOT EXISTS avisos_lidos(id_aviso INTEGER, id_usuario INTEGER, lido_em TEXT, PRIMARY KEY(id_aviso, id_usuario));
 CREATE TABLE IF NOT EXISTS orientacoes(id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, titulo TEXT NOT NULL,
   texto TEXT NOT NULL, ordem INTEGER NOT NULL DEFAULT 0, atualizado_por INTEGER, atualizado_em TEXT NOT NULL,
-  setores_json TEXT NOT NULL DEFAULT '["copa","almox","cozinha"]');
+  setores_json TEXT NOT NULL DEFAULT '["copa","almox","cozinha"]', blocos_json TEXT NOT NULL DEFAULT '[]');
 """
 
 
@@ -364,7 +364,8 @@ def migrar(c):
                       (sexo_legado, row["data"], row["id_leito"]))
     # Imagens e público-alvo ficam no banco compartilhado; os registros antigos seguem visíveis aos três setores.
     for col, tipo in (("imagem_data", "TEXT"), ("imagem_tipo", "TEXT"),
-                      ("setores_json", "TEXT NOT NULL DEFAULT '[\"copa\",\"almox\",\"cozinha\"]'")):
+                      ("setores_json", "TEXT NOT NULL DEFAULT '[\"copa\",\"almox\",\"cozinha\"]'"),
+                      ("blocos_json", "TEXT NOT NULL DEFAULT '[]'")):
         if col not in cols("orientacoes"):
             c.execute("ALTER TABLE orientacoes ADD COLUMN %s %s" % (col, tipo))
     # Metadados comerciais e snapshots de custo são aditivos: bancos antigos mantêm todo o histórico.
@@ -396,7 +397,7 @@ def migrar(c):
         c.execute("INSERT OR IGNORE INTO orientacoes(slug,titulo,texto,ordem,atualizado_em) VALUES(?,?,?,?,?)",
                   (slug, titulo, texto, ordem, agora()))
     for slug, titulo, texto, _ordem in ORIENTACOES_INICIAIS:
-        c.execute("UPDATE orientacoes SET titulo=?, texto=?, atualizado_em=? "
+        c.execute("UPDATE orientacoes SET titulo=?, texto=?, setores_json='[\"copa\"]', atualizado_em=? "
                   "WHERE slug=? AND atualizado_por IS NULL",
                   (titulo, texto, agora(), slug))
 
@@ -672,9 +673,9 @@ def _normalizar_visita(raw):
         saida[campo] = valor or None
     if saida.get("sexo") not in (None, "H", "M"):
         raise Erro("Sexo inválido na visita.")
-    if saida.get("altura_origem") not in (None, "E", "R", "F"):
+    if saida.get("altura_origem") not in (None, "E", "R"):
         raise Erro("Origem da altura inválida.")
-    if saida.get("peso_origem") not in (None, "E", "R", "F"):
+    if saida.get("peso_origem") not in (None, "E", "R"):
         raise Erro("Origem do peso inválida.")
     if saida.get("fi_estado") not in (None, "P", "A"):
         raise Erro("Estado intestinal inválido.")
@@ -1676,7 +1677,7 @@ def _rotear(c, ip, m, p, q, b, auth):
             "SELECT id,nome,unidade,preco_unitario,embalagem_qtd,embalagem_un,categoria,validade FROM itens ORDER BY CASE WHEN validade IS NULL OR validade='' THEN 1 ELSE 0 END,validade,categoria COLLATE NOCASE,nome COLLATE NOCASE")]}
     if (m, p) == ("GET", "/api/orientacoes"):
         linhas = [dict(r) for r in c.execute(
-            "SELECT id,slug,titulo,texto,ordem,atualizado_em,imagem_data,imagem_tipo,setores_json "
+            "SELECT id,slug,titulo,texto,ordem,atualizado_em,imagem_data,imagem_tipo,setores_json,blocos_json "
             "FROM orientacoes ORDER BY ordem,id")]
         setor_usuario = EST_PERFIL.get(perfil)
         visiveis = []
@@ -1686,6 +1687,19 @@ def _rotear(c, ip, m, p, q, b, auth):
             except (TypeError, ValueError):
                 setores_item = ["copa", "almox", "cozinha"]
             item["setores"] = [s for s in setores_item if s in ("copa", "almox", "cozinha")]
+            try:
+                blocos = json.loads(item.get("blocos_json") or "[]")
+            except (TypeError, ValueError):
+                blocos = []
+            if not isinstance(blocos, list):
+                blocos = []
+            if not blocos and item.get("texto"):
+                blocos = [{"tipo": "texto", "texto": item["texto"]}]
+            if item.get("imagem_data"):
+                blocos.append({"tipo": "imagem", "mime": item.get("imagem_tipo") or "image/jpeg",
+                               "data": item["imagem_data"], "legenda": ""})
+            item["blocos"] = blocos
+            item.pop("blocos_json", None)
             item.pop("setores_json", None)
             if adm or perfil == "nutricionista" or setor_usuario in item["setores"]:
                 visiveis.append(item)
@@ -1961,8 +1975,53 @@ def _rotear(c, ip, m, p, q, b, auth):
             texto = str(b.get("texto", "")).strip()
             if not titulo or len(titulo) > 120:
                 raise Erro("Informe um título com até 120 caracteres.")
-            if not texto or len(texto) > 8000:
-                raise Erro("Informe o texto (máximo de 8.000 caracteres).")
+            blocos_recebidos = b.get("blocos")
+            if blocos_recebidos is None:
+                blocos = [{"tipo": "texto", "texto": texto}] if texto else []
+            else:
+                if not isinstance(blocos_recebidos, list) or len(blocos_recebidos) > 20:
+                    raise Erro("A orientação deve ter até 20 blocos ordenados.")
+                blocos, bytes_imagens, total_texto = [], 0, 0
+                for bloco in blocos_recebidos:
+                    if not isinstance(bloco, dict):
+                        raise Erro("Bloco de orientação inválido.")
+                    tipo_bloco = str(bloco.get("tipo") or "").lower().strip()
+                    if tipo_bloco == "texto":
+                        conteudo = str(bloco.get("texto") or "").strip()
+                        if not conteudo or len(conteudo) > 8000:
+                            raise Erro("Cada bloco de texto deve conter até 8.000 caracteres.")
+                        total_texto += len(conteudo)
+                        if total_texto > 24000:
+                            raise Erro("O texto total da orientação excede 24.000 caracteres.")
+                        blocos.append({"tipo": "texto", "texto": conteudo})
+                    elif tipo_bloco == "imagem":
+                        mime = str(bloco.get("mime") or "").lower().strip()
+                        dados = str(bloco.get("data") or "").strip()
+                        if mime not in ("image/jpeg", "image/png", "image/webp") or not dados or len(dados) > 650000:
+                            raise Erro("Bloco de imagem inválido ou acima do limite permitido.")
+                        try:
+                            bruto = base64.b64decode(dados, validate=True)
+                        except (binascii.Error, ValueError):
+                            raise Erro("Conteúdo de imagem inválido.")
+                        assinaturas = {
+                            "image/jpeg": bruto.startswith(b"\\xff\\xd8\\xff"),
+                            "image/png": bruto.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+                            "image/webp": len(bruto) >= 12 and bruto[:4] == b"RIFF" and bruto[8:12] == b"WEBP",
+                        }
+                        if not bruto or len(bruto) > 480000 or not assinaturas[mime]:
+                            raise Erro("A imagem deve ser JPEG, PNG ou WebP válido e ter até 480 KB.")
+                        bytes_imagens += len(bruto)
+                        if bytes_imagens > 1500000:
+                            raise Erro("As imagens da orientação excedem 1,5 MB no total.")
+                        legenda = str(bloco.get("legenda") or "").strip()[:240]
+                        blocos.append({"tipo": "imagem", "mime": mime, "data": dados, "legenda": legenda})
+                    else:
+                        raise Erro("Tipo de bloco inválido. Use texto ou imagem.")
+                if not texto:
+                    texto = "\\n\\n".join(x["texto"] for x in blocos if x["tipo"] == "texto")
+            if not blocos:
+                raise Erro("Adicione pelo menos um bloco de texto ou imagem.")
+            blocos_json = json.dumps(blocos, ensure_ascii=False)
             setores_validos = {"copa", "almox", "cozinha"}
             setores_recebidos = b.get("setores")
             if setores_recebidos is None:
@@ -1980,15 +2039,15 @@ def _rotear(c, ip, m, p, q, b, auth):
             setores_json = json.dumps(setores, ensure_ascii=False)
             if b.get("id") not in (None, ""):
                 oid = int(b["id"])
-                cur = c.execute("UPDATE orientacoes SET titulo=?,texto=?,setores_json=?,atualizado_por=?,atualizado_em=? WHERE id=?",
-                                (titulo, texto, setores_json, u["id"], agora(), oid))
+                cur = c.execute("UPDATE orientacoes SET titulo=?,texto=?,setores_json=?,blocos_json=?,atualizado_por=?,atualizado_em=? WHERE id=?",
+                                (titulo, texto, setores_json, blocos_json, u["id"], agora(), oid))
                 if not cur.rowcount:
                     raise Erro("Tópico não encontrado.", 404)
             else:
                 ordem = c.execute("SELECT COALESCE(MAX(ordem),0)+10 FROM orientacoes").fetchone()[0]
                 slug = "extra-" + secrets.token_hex(8)
-                cur = c.execute("INSERT INTO orientacoes(slug,titulo,texto,ordem,atualizado_por,atualizado_em,setores_json) VALUES(?,?,?,?,?,?,?)",
-                                (slug, titulo, texto, ordem, u["id"], agora(), setores_json))
+                cur = c.execute("INSERT INTO orientacoes(slug,titulo,texto,ordem,atualizado_por,atualizado_em,setores_json,blocos_json) VALUES(?,?,?,?,?,?,?,?)",
+                                (slug, titulo, texto, ordem, u["id"], agora(), setores_json, blocos_json))
                 oid = cur.lastrowid
             return {"ok": True, "id": oid}
         if (m == "GET" and p == "/api/admin/mapa/atividade"):
