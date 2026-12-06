@@ -1539,7 +1539,7 @@ class FichaDialog:
     def _mostrar_etapa(self, indice):
         titulos = ["Identificação", "Ingredientes e quantidades", "Modo de preparo", "Conferência final"]
         orientacoes = [
-            ("1. Identificação: dê um nome fácil de reconhecer, escolha a categoria e informe quantas porções a receita pronta rende. "
+            ("1. Identificação: dê um nome fácil de reconhecer, escolha a categoria e informe quantas porções a receita rende (rendimento total da preparação pronta). "
              "Escolha para quem será servida: paciente (sem sal) ou funcionário/acompanhante (normal). Cadastre versões separadas quando forem diferentes."),
             ("2. Ingredientes: clique em “Adicionar ingrediente” e preencha uma linha para cada item. Informe a quantidade usada por pessoa e a unidade. "
              "Use a TBCA se encontrar o mesmo alimento; caso contrário, selecione o produto com rótulo nutricional no Almoxarifado. Não escolha apenas pelo nome parecido."),
