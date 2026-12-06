@@ -1358,7 +1358,7 @@ def novo_aviso(c, u, b):
         raise Erro("Selecione pelo menos um perfil para receber o aviso.")
     perfis = list(dict.fromkeys(str(perfil).strip() for perfil in perfis))
     if len(perfis) > len(permitidos) or any(perfil not in permitidos for perfil in perfis):
-        raise Erro("Um ou mais perfis de destino são inválidos.")
+        raise Erro("Perfil de destino inválido. Selecione Copa, Cozinha ou Almoxarifado.")
 
     sid = None
     if "copa" in perfis:
