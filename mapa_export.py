@@ -210,15 +210,15 @@ def textos_linha(leito, reg, abreviar=True, db_path=None):
     primeira = f"{nome} — {_fmt_data(reg.get('data'))}" if nome and reg.get("data") else (nome or _fmt_data(reg.get("data")))
     identificacao = [primeira]
     if reg.get("sexo"):
-        identificacao.append(f"Sexo: {{'H': 'Masculino', 'M': 'Feminino'}.get(reg['sexo'], reg['sexo'])}")
+        identificacao.append(f"Sexo: {'H': 'Masculino', 'M': 'Feminino'}.get(reg['sexo'], reg['sexo'])}")
     if reg.get("cor"):
-        identificacao.append(f"Cor: {{'B': 'Branca', 'N': 'Negra'}.get(reg['cor'], reg['cor'])}")
+        identificacao.append(f"Cor: {'B': 'Branca', 'N': 'Negra'}.get(reg['cor'], reg['cor'])}")
     paciente = "\n".join(identificacao + resumo["antropometria"] + resumo["metas"])
 
     carac = []
     for campo, sigla_c, _nome in mdb.CARACTERISTICAS:
         if reg.get(campo):
-            carac.append({{"Lax.": "LAX", "Const.": "CONST"}}.get(sigla_c, sigla_c))
+            carac.append({"Lax.": "LAX", "Const.": "CONST"}.get(sigla_c, sigla_c))
     suplementos = resumo["suplementos"]
     suplemento_completo = suplementos + resumo["adequacao"].get("linhas", [])
     if resumo["adequacao"].get("mensagem"):
@@ -325,8 +325,8 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
     ws.row_dimensions[3].height = 18
 
     chaves = [c[0] for c in colunas]
-    grupos = {{"CARACTERÍSTICA": [k for k in chaves if k.startswith("carac_")],
-              "CONSISTÊNCIA": [k for k in chaves if k.startswith("cons_")]}}
+    grupos = {"CARACTERÍSTICA": [k for k in chaves if k.startswith("carac_")],
+              "CONSISTÊNCIA": [k for k in chaves if k.startswith("cons_")]}
     agrupadas = set()
     for titulo, keys in grupos.items():
         if keys:
@@ -479,8 +479,8 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
         pdf.set_draw_color(90, 90, 90)
         pdf.set_font("Helvetica", "B", 5)
         chaves = [coluna[0] for coluna in colunas]
-        grupos = {{"CARACTERISTICA": [k for k in chaves if k.startswith("carac_")],
-                  "CONSISTENCIA": [k for k in chaves if k.startswith("cons_")]}}
+        grupos = {"CARACTERISTICA": [k for k in chaves if k.startswith("carac_")],
+                  "CONSISTENCIA": [k for k in chaves if k.startswith("cons_")]}
         agrupadas = set()
         for titulo, keys in grupos.items():
             if keys:
