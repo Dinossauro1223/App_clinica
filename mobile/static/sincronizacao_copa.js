@@ -287,6 +287,8 @@
     const assinaturaGrupos=lista=>(lista||[]).map(g=>String(g.id)+'|'+JSON.stringify(g.remoto||{})+'|'+(g.bloqueado?'1':'0')).sort().join('||');
     const assinaturaExibida=assinaturaGrupos(grupos);
     m.querySelector('#sync-confirmar-recebimento').onclick=async()=>{
+      const botaoConfirmacao=m.querySelector('#sync-confirmar-recebimento');
+      if(botaoConfirmacao)botaoConfirmacao.disabled=true;
       // Confere novamente o servidor: se os dados mudaram desde a tela de confirmação,
       // nada é aplicado até que a equipe confira a lista atualizada.
       await verificarRecebimentos(true);
