@@ -25,6 +25,7 @@ TABELA_TBCA = "GA_TBCA_Alimentos"
 TABELA_PRODUTOS = "GA_Produtos_Almox"
 TABELA_FICHAS = "GA_Fichas"
 TABELA_INGREDIENTES = "GA_Ficha_Ingredientes"
+VERSAO_EXTRAS_TBCA = "1"
 
 NUTRIENTES = (
     "kcal", "proteina", "carboidrato", "lipidio", "saturados", "polinsaturados",
@@ -381,6 +382,17 @@ def _ler_nutrientes_adicionais_json(texto):
     return valor if isinstance(valor, dict) else {}
 
 
+def _valor_extra_nutricional(valor):
+    """Guarda números como números e preserva textos não numéricos como 'tr'."""
+    numero = _numero(valor)
+    if numero is not None:
+        return numero
+    if valor is None:
+        return None
+    texto = str(valor).strip()
+    return texto or None
+
+
 # Catálogo autorizado instalado localmente. O arquivo não é versionado no repositório
 # público; o instalador/compilação o inclui quando estiver presente no diretório dados.
 ARQUIVO_TBCA_NATIVA = "tbca_2024.csv.gz"
@@ -446,8 +458,12 @@ def carregar_tbca_nativa(db_path, caminho_arquivo=None):
         metadado = conn.execute(
             "SELECT valor FROM GA_TBCA_Metadata WHERE chave='asset_sha256'"
         ).fetchone()
+        versao_extras = conn.execute(
+            "SELECT valor FROM GA_TBCA_Metadata WHERE chave='asset_extras_version'"
+        ).fetchone()
         total_atual = int(conn.execute(f"SELECT COUNT(*) FROM {TABELA_TBCA}").fetchone()[0])
-        if metadado and metadado["valor"] == checksum and total_atual:
+        if (metadado and metadado["valor"] == checksum and total_atual
+                and versao_extras and versao_extras["valor"] == VERSAO_EXTRAS_TBCA):
             return 0
 
         abre = gzip.open if arquivo.suffix.lower() == ".gz" else open
@@ -467,8 +483,9 @@ def carregar_tbca_nativa(db_path, caminho_arquivo=None):
             colunas = ",".join(colunas_importadas) + ",fonte,importado_em"
             placeholders = ",".join("?" for _ in range(len(colunas_importadas) + 2))
             sql = (
-                f"INSERT OR IGNORE INTO {TABELA_TBCA} ({colunas}) "
-                f"VALUES ({placeholders})"
+                f"INSERT INTO {TABELA_TBCA} ({colunas}) VALUES ({placeholders}) "
+                "ON CONFLICT(id_tbca) DO UPDATE SET "
+                "nutrientes_adicionais_json=excluded.nutrientes_adicionais_json"
             )
             _registrar_nutrientes_adicionais(conn, extras)
             importado_em = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -486,7 +503,7 @@ def carregar_tbca_nativa(db_path, caminho_arquivo=None):
                     else:
                         valores.append(_numero(bruto))
                 nutrientes_adicionais = {
-                    extra["campo"]: _numero(linha.get(cabecalhos_originais[extra["indice"]]))
+                    extra["campo"]: _valor_extra_nutricional(linha.get(cabecalhos_originais[extra["indice"]]))
                     for extra in extras
                 }
                 valores.append(json.dumps(nutrientes_adicionais, ensure_ascii=False, separators=(",", ":")))
@@ -508,6 +525,11 @@ def carregar_tbca_nativa(db_path, caminho_arquivo=None):
             "INSERT INTO GA_TBCA_Metadata(chave,valor,atualizado_em) VALUES('asset_registros_novos',?,?) "
             "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor,atualizado_em=excluded.atualizado_em",
             (str(novos), importado_em),
+        )
+        conn.execute(
+            "INSERT INTO GA_TBCA_Metadata(chave,valor,atualizado_em) VALUES('asset_extras_version',?,?) "
+            "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor,atualizado_em=excluded.atualizado_em",
+            (VERSAO_EXTRAS_TBCA, importado_em),
         )
         return novos
 
@@ -537,14 +559,56 @@ def _localizar_tbca_excel(caminho_arquivo=None):
     return next((p for p in candidatos if p.is_file()), None)
 
 
-def carregar_tbca_excel_local(db_path, caminho_arquivo=None):
-    """Importa automaticamente a planilha local uma vez por versão do arquivo.
+def _atualizar_nutrientes_adicionais_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):
+    """Preenche apenas os campos extras em bancos antigos, preservando valores fixos editados."""
+    try:
+        from openpyxl import load_workbook
+    except ImportError as exc:  # pragma: no cover
+        raise RuntimeError("A importação da TBCA requer openpyxl.") from exc
+    livro = load_workbook(caminho_xlsx, read_only=True, data_only=True)
+    try:
+        if nome_aba not in livro.sheetnames:
+            raise ValueError("A planilha não contém a aba '%s'." % nome_aba)
+        aba = livro[nome_aba]
+        cabecalhos = list(next(aba.iter_rows(min_row=1, max_row=1, values_only=True)))
+        indices = {
+            campo: i for i, valor in enumerate(cabecalhos)
+            if (campo := _CABECALHOS_TBCA.get(_normalizar_cabecalho(valor)))
+        }
+        if "id_tbca" not in indices or "alimento" not in indices:
+            raise ValueError("A aba TBCA precisa ter as colunas ID e ALIMENTO.")
+        extras = _detectar_nutrientes_adicionais(cabecalhos, indices["alimento"])
+        importados = 0
+        conn = conectar(db_path)
+        try:
+            _registrar_nutrientes_adicionais(conn, extras)
+            for linha in aba.iter_rows(min_row=2, values_only=True):
+                identificador = linha[indices["id_tbca"]] if indices["id_tbca"] < len(linha) else None
+                if identificador in (None, ""):
+                    continue
+                dados = {
+                    extra["campo"]: _valor_extra_nutricional(linha[extra["indice"]])
+                    if extra["indice"] < len(linha) else None
+                    for extra in extras
+                }
+                cursor = conn.execute(
+                    f"UPDATE {TABELA_TBCA} SET nutrientes_adicionais_json=? WHERE id_tbca=?",
+                    (json.dumps(dados, ensure_ascii=False, separators=(",", ":")), str(identificador).strip()),
+                )
+                importados += max(0, cursor.rowcount)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return importados
+    finally:
+        livro.close()
 
-    A planilha não é distribuída pelo repositório público. Quando instalada em
-    dados/TBCA 2024.xlsx (ou indicada por NUTRILAB_TBCA_XLSX), alimenta a TBCA
-    na primeira inicialização; alterações posteriores são detectadas por SHA-256.
-    O CSV nativo autorizado tem prioridade quando está presente.
-    """
+
+def carregar_tbca_excel_local(db_path, caminho_arquivo=None):
+    """Importa a planilha local e reprocessa colunas adicionais em bancos anteriores."""
     if caminho_tbca_nativa():
         return 0
     arquivo = _localizar_tbca_excel(caminho_arquivo)
@@ -559,17 +623,29 @@ def carregar_tbca_excel_local(db_path, caminho_arquivo=None):
         metadado = conn.execute(
             "SELECT valor FROM GA_TBCA_Metadata WHERE chave='excel_sha256'"
         ).fetchone()
+        versao_extras = conn.execute(
+            "SELECT valor FROM GA_TBCA_Metadata WHERE chave='excel_extras_version'"
+        ).fetchone()
         total = int(conn.execute(f"SELECT COUNT(*) FROM {TABELA_TBCA}").fetchone()[0])
-        if metadado and metadado["valor"] == checksum and total:
+        mesmo_arquivo = bool(metadado and metadado["valor"] == checksum and total)
+        if (mesmo_arquivo and versao_extras
+                and versao_extras["valor"] == VERSAO_EXTRAS_TBCA):
             return 0
-    importados = importar_tbca_excel(db_path, str(arquivo), nome_aba="TBCA (2024)")
+    if mesmo_arquivo:
+        importados = _atualizar_nutrientes_adicionais_tbca_excel(db_path, str(arquivo))
+    else:
+        importados = importar_tbca_excel(db_path, str(arquivo), nome_aba="TBCA (2024)")
     with _conexao(db_path) as conn:
-        conn.execute(
-            "INSERT INTO GA_TBCA_Metadata(chave,valor,atualizado_em) VALUES('excel_sha256',?,?) "
-            "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor,atualizado_em=excluded.atualizado_em",
-            (checksum, _agora()),
-        )
+        agora = _agora()
+        for chave, valor in (("excel_sha256", checksum), ("excel_extras_version", VERSAO_EXTRAS_TBCA)):
+            conn.execute(
+                "INSERT INTO GA_TBCA_Metadata(chave,valor,atualizado_em) VALUES(?,?,?) "
+                "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor,atualizado_em=excluded.atualizado_em",
+                (chave, valor, agora),
+            )
     return importados
+
+
 
 
 def importar_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):
@@ -623,7 +699,8 @@ def importar_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):
                     else:
                         valores.append(_numero(bruto))
                 nutrientes_adicionais = {
-                    extra["campo"]: _numero(linha[extra["indice"]]) if extra["indice"] < len(linha) else None
+                    extra["campo"]: _valor_extra_nutricional(linha[extra["indice"]])
+                    if extra["indice"] < len(linha) else None
                     for extra in extras
                 }
                 valores.append(json.dumps(nutrientes_adicionais, ensure_ascii=False, separators=(",", ":")))
