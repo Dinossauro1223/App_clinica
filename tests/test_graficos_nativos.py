@@ -286,9 +286,11 @@ class TestRoscas(unittest.TestCase):
         arcos = self.arcos(formas)
         self.assertEqual(len(arcos), 3 + 2 + 2)
         por_bloco = [arcos[0:3], arcos[3:5], arcos[5:7]]
-        for grupo in por_bloco:
+        for indice, grupo in enumerate(por_bloco):
             total = sum(-a["extensao"] for a in grupo)
-            folgas = 0 if len(grupo) == 1 else 1.2 * len(grupo)
+            # Os dois primeiros blocos têm frestas entre categorias; o último
+            # é uma única categoria de 100%, desenhada com dois semicírculos.
+            folgas = 1.2 * len(grupo) if indice < 2 else 0.0
             self.assertAlmostEqual(total + folgas, 360.0, delta=0.05)
             self.assertTrue(all(a["visivel"] for a in grupo))
         # primeira fatia começa no topo (90 graus) e as seguintes vêm no sentido horário
