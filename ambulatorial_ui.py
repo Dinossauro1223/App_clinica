@@ -43,13 +43,21 @@ CAMPOS = {
 
 class PainelConsultaEstruturada(ctk.CTkFrame):
     def __init__(self, master, db_path, pasta_dados, **kwargs):
-        super().__init__(master, fg_color=tema.FUNDO, corner_radius=8, **kwargs)
+        super().__init__(master, fg_color=tema.BRANCO, corner_radius=14,
+                         border_width=1, border_color=tema.BORDA, **kwargs)
         self.db_path, self.pasta_dados = db_path, pasta_dados
         self.campos, self.medicamentos, self.metas, self.vars_docs = {}, [], [], {}
-        ctk.CTkLabel(self, text="Anamnese guiada e plano de cuidado", text_color=VERDE,
-                     font=ctk.CTkFont(size=17, weight="bold")).pack(anchor="w", padx=12, pady=(10, 3))
-        self.tabs = ctk.CTkTabview(self, fg_color=tema.FUNDO)
-        self.tabs.pack(fill="both", expand=True, padx=8, pady=8)
+        ctk.CTkLabel(self, text="Anamnese guiada e plano de cuidado", text_color=tema.VERDE_ESC,
+                     font=tema.fonte(19, "bold")).pack(anchor="w", padx=16, pady=(14, 5))
+        self.tabs = ctk.CTkTabview(
+            self, fg_color=tema.FUNDO,
+            segmented_button_selected_color=tema.VERDE,
+            segmented_button_selected_hover_color=tema.VERDE_HOVER,
+            segmented_button_unselected_color=tema.BORDA,
+            segmented_button_unselected_hover_color=tema.VERDE_CLARO,
+            text_color=tema.TEXTO, corner_radius=12
+        )
+        self.tabs.pack(fill="both", expand=True, padx=12, pady=(4, 12))
         abas = {nome: self.tabs.add(nome) for nome in
                 ("Anamnese", "Medicamentos", "Metas", "Recordatório 24 h", "Recomendações DOCX")}
         self._anamnese(abas["Anamnese"])
@@ -68,10 +76,11 @@ class PainelConsultaEstruturada(ctk.CTkFrame):
             for chave, rotulo, altura in campos:
                 bloco = ctk.CTkFrame(scroll, fg_color="transparent")
                 bloco.pack(fill="x", padx=6, pady=4)
-                ctk.CTkLabel(bloco, text=rotulo, text_color=VERDE,
-                             font=ctk.CTkFont(size=13, weight="bold")).pack(anchor="w")
-                campo = ctk.CTkTextbox(bloco, height=altura * 28, fg_color=BRANCO,
-                                       border_width=1, border_color=BORDA, text_color=tema.TEXTO)
+                ctk.CTkLabel(bloco, text=rotulo, text_color=tema.VERDE_ESC,
+                             font=tema.fonte(13, "bold")).pack(anchor="w", pady=(2, 4))
+                campo = ctk.CTkTextbox(bloco, height=altura * 28, fg_color=tema.BRANCO,
+                                       border_width=1, border_color=tema.BORDA,
+                                       corner_radius=9, text_color=tema.TEXTO)
                 campo.pack(fill="x")
                 self.campos[chave] = campo
 
