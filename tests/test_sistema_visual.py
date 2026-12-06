@@ -12,6 +12,10 @@ class TestSistemaVisual(unittest.TestCase):
         self.assertGreaterEqual(tema.ALTURA_CONTROLE, 38)
         self.assertEqual(tema.FAMILIA_FONTE, "Segoe UI")
 
+    def test_fonte_tem_fallback_para_testes_sem_janela_tk(self):
+        fonte = tema.fonte(12, "bold")
+        self.assertTrue(isinstance(fonte, tuple) or hasattr(fonte, "cget"))
+
     def test_componentes_visuais_reutilizaveis_estao_disponiveis(self):
         self.assertTrue(callable(tema.cartao))
         self.assertTrue(callable(tema.cabecalho_pagina))
