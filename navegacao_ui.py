@@ -67,8 +67,8 @@ class BarraLateral(ctk.CTkFrame):
         if callable(self.referencias_comando):
             self.btn_referencias = ctk.CTkButton(
                 self.rodape_linha, text="📚 Referências", width=112, anchor="center", height=32,
-                corner_radius=7, fg_color="transparent", hover_color=tema.VERDE_HOVER,
-                text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(10, "bold"), corner_radius=9,
+                corner_radius=9, fg_color="transparent", hover_color=tema.VERDE_HOVER,
+                text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(10, "bold"),
                 command=self.referencias_comando,
             )
             self.btn_referencias.pack(side="right", padx=(2, 4))
