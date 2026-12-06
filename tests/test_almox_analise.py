@@ -63,6 +63,36 @@ class TestPeriodoAnalise(unittest.TestCase):
         self.assertEqual(resumo["curva_abc"][0]["nome"], "Feijão")
         self.assertEqual(resumo["curva_abc"][0]["custo"], 16.0)
 
+    def test_estorno_em_competencia_posterior_reverte_custo_liquido_do_periodo(self):
+        arroz = self.item("Arroz", "Grãos e cereais", "5,00")
+        db.registrar_movimento(self.path, "2026-11-01", arroz, "entrada", 10, "5,00")
+        movimento = db.registrar_movimento(
+            self.path, "2026-11-02", arroz, "consumo", 2, refeicao="almoco"
+        )
+        db.estornar_movimento(
+            self.path, movimento, data="2026-12-01", justificativa="Correção lançada no mês seguinte"
+        )
+        resumo = analise.analisar_periodo(self.path, "2026-12-01", "2026-12-31")
+        self.assertEqual(resumo["totais"]["consumo"], -10.0)
+        self.assertEqual(resumo["totais"]["estornos"], 1)
+        self.assertEqual(resumo["totais"]["estornos_valor"], 10.0)
+        self.assertEqual(resumo["curva_abc"], [])
+        self.assertEqual(resumo["consumo_categoria"], [])
+
+    def test_mesmo_nome_em_unidades_diferentes_nao_e_somado_na_abc(self):
+        kg = db.salvar_item(self.path, {
+            "nome": "Farinha", "unidade": "kg", "categoria": "Gêneros alimentícios", "valor_unitario": "5,00"
+        })
+        gramas = db.salvar_item(self.path, {
+            "nome": "Farinha", "unidade": "g", "categoria": "Gêneros alimentícios", "valor_unitario": "0,005"
+        })
+        for iid, qtd, preco in ((kg, 2, "5,00"), (gramas, 100, "0,005")):
+            db.registrar_movimento(self.path, "2026-11-01", iid, "entrada", qtd, preco)
+            db.registrar_movimento(self.path, "2026-11-02", iid, "consumo", qtd, refeicao="almoco")
+        resumo = analise.analisar_periodo(self.path, "2026-11-01", "2026-11-30")
+        self.assertEqual({x["unidade"] for x in resumo["curva_abc"]}, {"kg", "g"})
+        self.assertEqual(len(resumo["curva_abc"]), 2)
+
     def test_curva_abc_usa_custo_liquido_de_consumo_e_limiares(self):
         a = self.item("Insumo A", "Outros", "1,00")
         b = self.item("Insumo B", "Outros", "1,00")

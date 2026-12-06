@@ -583,6 +583,7 @@ class AlmoxUI:
             ("Consumo registrado", _br(totais["consumo"]), f"{totais['movimentos_consumo']} lançamentos líquidos"),
             ("Perdas registradas", _br(totais["perdas"]), f"{totais['movimentos_perda']} lançamentos líquidos"),
             ("Ajustes líquidos", _br(totais["ajustes_liquidos"]), f"{totais['movimentos_ajuste']} ajustes líquidos"),
+            ("Estornos", _br(totais["estornos_valor"]), f"{totais['estornos']} movimento(s) revertido(s)"),
         )
         for titulo, valor, detalhe in indicadores:
             cartao = ctk.CTkFrame(self.frm_analise_kpis, fg_color=tema.BRANCO, corner_radius=9)
@@ -620,8 +621,9 @@ class AlmoxUI:
         tabela.pack(fill="x", padx=8, pady=(0, 10))
         colunas = ("Classe", "Insumo", "Quantidade consumida", "Lançamentos", "Custo (R$)", "% individual", "% acumulado")
         arvore = ttk.Treeview(tabela, columns=colunas, show="headings", height=min(12, max(4, len(resumo["curva_abc"]))))
+        barra_y = ttk.Scrollbar(tabela, orient="vertical", command=arvore.yview)
         barra_x = ttk.Scrollbar(tabela, orient="horizontal", command=arvore.xview)
-        arvore.configure(xscrollcommand=barra_x.set)
+        arvore.configure(yscrollcommand=barra_y.set, xscrollcommand=barra_x.set)
         larguras = (65, 230, 150, 105, 110, 105, 110)
         for coluna, largura in zip(colunas, larguras):
             arvore.heading(coluna, text=coluna)
@@ -638,8 +640,9 @@ class AlmoxUI:
                 tags=(item["classe"],)
             )
         if resumo["curva_abc"]:
-            arvore.pack(fill="x", expand=True)
-            barra_x.pack(fill="x")
+            arvore.pack(side="left", fill="both", expand=True)
+            barra_y.pack(side="right", fill="y")
+            barra_x.pack(side="bottom", fill="x")
         else:
             ctk.CTkLabel(
                 tabela, text="Não há consumo registrado neste período para formar a Curva ABC.",

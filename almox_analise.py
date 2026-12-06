@@ -62,12 +62,15 @@ def anos_disponiveis(db, hoje=None):
     return sorted(anos, reverse=True)
 
 
-def _linha_agregada(agregado, nome, unidade):
-    if nome not in agregado:
-        agregado[nome] = {
-            "nome": nome, "unidade": unidade, "quantidade": 0.0, "custo": 0.0, "movimentos": 0
+def _linha_agregada(agregado, id_item, nome, unidade):
+    """Mantém identidades distintas mesmo quando nome e unidade parecem semelhantes."""
+    chave = int(id_item)
+    if chave not in agregado:
+        agregado[chave] = {
+            "id_item": chave, "nome": nome, "unidade": unidade,
+            "quantidade": 0.0, "custo": 0.0, "movimentos": 0
         }
-    return agregado[nome]
+    return agregado[chave]
 
 
 def analisar_periodo(db, inicio, fim):
@@ -125,7 +128,7 @@ def analisar_periodo(db, inicio, fim):
             destino["quantidade"] += quantidade
             destino["custo"] += custo
             destino["movimentos"] += int(sinal)
-            item = _linha_agregada(itens, nome, unidade)
+            item = _linha_agregada(itens, movimento["id_item"], nome, unidade)
             item["quantidade"] += quantidade
             item["custo"] += custo
             item["movimentos"] += int(sinal)
@@ -180,9 +183,15 @@ def analisar_periodo(db, inicio, fim):
             "classe": classe,
         })
 
-    custo_entradas = sum(x["custo"] for x in entradas)
-    custo_consumo = sum(x["custo"] for x in consumo)
-    custo_perdas = sum(x["custo"] for x in perdas)
+    # Os indicadores monetários consideram os agregadores líquidos completos.
+    # Um estorno em competência posterior pode deixar o total negativo; não deve
+    # desaparecer só porque a categoria não tem saldo positivo para o gráfico.
+    custo_entradas = sum(x["custo"] for x in entradas_categoria.values())
+    custo_consumo = sum(x["custo"] for x in consumo_categoria.values())
+    custo_perdas = sum(x["custo"] for x in perdas_categoria.values())
+    valor_estornos = sum(
+        float(m["valor_total"] or 0) for m in movimentos if m["motivo"] == "estorno"
+    )
     return {
         "inicio": inicio, "fim": fim,
         "totais": {
@@ -195,6 +204,7 @@ def analisar_periodo(db, inicio, fim):
             "movimentos_perda": max(0, contagens["perdas"]),
             "movimentos_ajuste": max(0, contagens["ajustes"]),
             "estornos": contagens["estornos"],
+            "estornos_valor": round(valor_estornos, 2),
         },
         "entradas_categoria": entradas,
         "consumo_categoria": consumo,
@@ -242,7 +252,10 @@ def especificar_graficos(resumo, periodo_label):
     ]
     consumo = [{"nome": x["nome"], "valor": x["custo"]} for x in resumo["consumo_categoria"]]
     perdas = [{"nome": x["nome"], "valor": x["custo"]} for x in resumo["perdas_categoria"]]
-    dias = [{"nome": x["nome"], "valor": x["custo"]} for x in resumo["custos_dia"][-12:]]
+    dias = [
+        {"nome": x["nome"], "valor": x["custo"]}
+        for x in sorted(resumo["custos_dia"], key=lambda x: x["custo"], reverse=True)[:12]
+    ]
     specs = [
         barras(
             "Entradas por categoria", "Compara o custo registrado das compras recebidas, agrupado pela categoria atual do item.",

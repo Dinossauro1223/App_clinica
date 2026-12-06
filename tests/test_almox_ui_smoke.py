@@ -17,6 +17,9 @@ class TestAlmoxUI(unittest.TestCase):
         for metodo in ("def _analise(", "def _analise_carregar(", "def _analise_periodo_selecionado("):
             self.assertIn(metodo, fonte)
         self.assertIn("Curva ABC dos consumíveis", fonte)
+        self.assertIn('orient="vertical", command=arvore.yview', fonte)
+        self.assertIn('orient="horizontal", command=arvore.xview', fonte)
+        self.assertIn('("Estornos", _br(totais["estornos_valor"])', fonte)
         self.assertIn("meses_disponiveis", fonte)
         self.assertIn("especificar_graficos", fonte)
 
