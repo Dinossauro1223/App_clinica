@@ -444,7 +444,11 @@ class MapaUI:
             rel = "dia anterior" if self.data < hoje else "dia futuro"
             self.lbl_aviso.configure(text=f"Você está no mapa de {self.data.strftime('%d/%m/%Y')} ({rel}). "
                                           "As alterações ficam gravadas nessa data.")
-        self.linhas = mdb.mapa_do_dia(self.db, self.data.isoformat(), self.id_setor)
+        data_sync = self.data.isoformat()
+        if getattr(self, "_sync_status_data", None) != data_sync:
+            self._status_sync_pendentes = set()
+            self._sync_status_data = data_sync
+        self.linhas = mdb.mapa_do_dia(self.db, data_sync, self.id_setor)
         resumo = self._resumo_condutas()
         self.tree.delete(*self.tree.get_children())
         ocupados = past = acomp = sup_oral = oral_sem = enteral = com_pendencia = 0
@@ -549,6 +553,8 @@ class MapaUI:
             return {self._chave_status_sync(p.get("setor"), p.get("leito")) for p in propostas}
 
         def sucesso(pendentes):
+            if data_iso != self.data.isoformat():
+                return
             self._status_sync_pendentes = set(pendentes or ())
             self._aplicar_tags_status()
             qtd = len(self._status_sync_pendentes)
@@ -566,7 +572,10 @@ class MapaUI:
 
         def finalizar():
             self._sync_status_em_andamento = False
-            self._agendar_verificacao_sync()
+            if data_iso != self.data.isoformat():
+                self._atualizar_status_sync()
+            else:
+                self._agendar_verificacao_sync()
 
         return ui_workers.executar_em_segundo_plano(
             self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
