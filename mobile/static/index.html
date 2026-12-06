@@ -1921,83 +1921,125 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)verAvisos(
 /* ---------- Cadastros (admin) ---------- */
 async function vCad(){
   const [u,r,rede]=await Promise.all([api('/api/admin/usuarios'),api('/api/admin/refeicoes'),api('/api/status').catch(()=>({}))]);
-  const opSet=(sel,vazio)=>`<option value="">${vazio}</option>`+S.setores.map(s=>`<option value=${s.id} ${s.id===sel?'selected':''}>${esc(s.nome)}</option>`).join('');
-  const perfisHtml=Object.keys(NOME).map(k=>'<option value="'+k+'">'+NOME[k]+(k==='copa'?' (copeira: mapa compartilhado, refeições e estoque da copa)':k==='nutricionista'?' (publica mapa, avisos, horários)':'')+'</option>').join('');
-  const usuariosHtml=u.usuarios.map(x=>{const setor=x.perfil==='nutricionista'?'<select onchange="trocaSetor('+x.id+',this.value)" style="width:auto;min-height:36px">'+opSet(x.id_setor,'todos os setores')+'</select> ':x.perfil==='copa'?'<span class=mini>Todos os setores · mapa compartilhado</span>':'';return '<div style="padding:6px 0;border-bottom:1px solid var(--linha)"><b>'+esc(x.nome)+'</b> <span class=mini>'+esc(x.login)+' · '+NOME[x.perfil]+(x.ativo?'':' · desativado')+'</span><br>'+setor+'</div>';}).join('');
-  $('#vista').innerHTML=`<div class=grade><div class=cartao><h2 style="margin-top:0">Rede local e servidor</h2>
-  <p class=mini>Endereço detectado automaticamente no computador que está executando o servidor. Após reiniciar o roteador, registre novamente se o IP mudar.</p>
-  <p><b>IP atual:</b> ${esc(rede.ip_lan||'Não detectado')}</p><p class=mini><b>Último IP registrado:</b> ${esc(rede.ip_registrado||'Ainda não registrado')}</p>
-  <p><b>Acesso remoto (Tailscale):</b> ${esc(rede.url_tailscale||'Não conectado')}</p>
-  <button class="btn sec" ${rede.url_tailscale?'':'disabled'} onclick="copiarEnderecoRemoto('${esc(rede.url_tailscale||'')}')">Copiar endereço remoto</button>
-  <p class=mini>Para usar fora do Wi-Fi da clínica, instale o Tailscale no celular, entre na mesma rede privada e informe o endereço copiado na opção “Escanear QR code” → endereço manual. Não abra a porta do servidor diretamente na internet.</p>
-  <button class=btn onclick="registrarRedeLocal()">Registrar IP atual da rede</button></div>
-  <div class=cartao><h2 style="margin-top:0">Novo usuário</h2>
-  <label class=f>Nome completo<input type=text id=nn autocomplete=name></label>
-  <label class=f>Login<input type=text id=nl autocapitalize=none autocomplete=username></label>
-  <label class=f>Perfil<select id=np>${perfisHtml}</select></label>
-  <label class=f id=campoSetorNutri style="display:none">Setor da nutrição (vazio = todos os setores)<select id=ns>${opSet(null,'— todos os setores —')}</select></label>
-  <label class=f>Senha inicial (mín. 6)<input type=password id=nx autocomplete=new-password></label>
-  <button class=btn onclick="novoUsuario()">Criar usuário</button></div>
-  <div class=cartao><h2 style="margin-top:0">Usuários</h2>${usuariosHtml}
-  <h2 class=admin-grupo>Abastecimento e almoxarifado</h2><div class=cartao><h2 style="margin-top:0">Prazo médio de reposição dos insumos</h2>
-  <div class=cartao><h2 style="margin-top:0">Atividade de atualização dos mapas</h2>
-   <p class=mini>Conta alterações efetivamente aplicadas no mapa, por copeira. Salvamentos sem mudança e propostas pendentes não entram no ranking.</p>
-   <label class=f>Período<select id=periodoAtividade><option value=mes>Mês atual</option><option value=ano>Ano atual</option></select></label>
-   <button class="btn sec" onclick="carregaAtividade()">Atualizar gráfico</button>
-   <div id=graficoAtividade class=mini style="margin-top:10px">Carregando atividade…</div>
-  </div>
-  <div class=cartao><h2 style="margin-top:0">Prazo médio de reposição dos insumos</h2>
-   <p class=mini>Tempo em dias corridos entre o registro do pedido e a confirmação do recebimento. A média considera apenas pedidos recebidos.</p>
-   <button class="btn sec" onclick="carregaPrazos()">Atualizar prazos</button>
-   <div id=graficoPrazos class=mini style="margin-top:10px">Carregando prazos…</div>
-  <h2 class=admin-grupo>Distribuição de refeições</h2><div class=cartao><h2 style="margin-top:0">Refeições contadas</h2><p class=mini>Habilite outras refeições quando quiser. O horário vale para todos os setores; a nutrição de cada setor pode ajustar o do seu.</p>
-   <h3>Registrar novo pedido</h3>
-   <label class=f>Insumo<select id=pedidoItem></select></label>
-   <div class=filtros><label class=f>Quantidade de embalagens<input type=number id=pedidoQtd min=0.001 step=any></label>
-  <h2 class=admin-grupo>Organização dos setores</h2><div class=cartao><h2 style="margin-top:0">Setor e leitos</h2><label class=f>Setor<select id=ss>${opSet(null,'— novo setor —')}</select></label>
-   <button class=btn onclick="novoPedidoMobile()">Registrar pedido</button>
-  </div>
-  <h2 class=admin-grupo>Catálogo de insumos</h2><div class=cartao><h2 style="margin-top:0">Itens do almoxarifado</h2>
-  ${r.refeicoes.map(x=>`<div data-cf=${x.refeicao} style="margin-bottom:8px"><label class=tg><input type=checkbox class=ca ${x.ativa?'checked':''}><b>${REF[x.refeicao]}</b></label>
-   <div class=filtros><label class=f>Abre<input type=time class=cb value="${v(x.abre)}"></label><label class=f>Fecha<input type=time class=cc value="${v(x.fecha)}"></label></div></div>`).join('')}
-  <button class=btn onclick="salvaCfg()">Salvar refeições</button></div>
-  <div class=cartao><h2 style="margin-top:0">Setor e leitos</h2><label class=f>Setor<select id=ss>${opSet(null,'— novo setor —')}</select></label>
-  <label class=f>Nome do novo setor<input type=text id=sn2></label><label class=f>Prefixo dos leitos (ex.: A)<input type=text id=sp></label>
-  <div class=filtros><label class=f>De<input type=number id=si value=1></label><label class=f>Até<input type=number id=sf></label></div><button class=btn onclick="novoSetor()">Salvar setor/leitos</button></div>
-  <div class=cartao><h2 style="margin-top:0">Itens do almoxarifado</h2>
-  <label class=f>Nome do produto<input type=text id=in></label>
-  <label class=f>Unidade de estoque (ex.: pacote, frasco ou lata)<input type=text id=iu placeholder="Ex.: pacote"></label>
-  <label class=f>Categoria<select id=icategoria><option>Gêneros alimentícios</option><option>Grãos e cereais</option><option>Hortifrúti</option><option>Carnes e proteínas</option><option>Laticínios</option><option>Temperos e condimentos</option><option>Dietas enterais</option><option>Suplementos</option><option>Materiais</option><option>Limpeza</option><option>Outros</option></select></label>
-  <label class=f>Data de validade (opcional)<input type=date id=ivalidade></label>
-  <div class=filtros><label class=f>Preço unitário (R$)<input type=number id=ip min=0 step=0.01 placeholder="Ex.: 8,50"></label>
-  <label class=f>Conteúdo por embalagem<input type=number id=ie min=0.000001 step=any placeholder="Ex.: 500"></label></div>
-  <div class=f><b>Unidade do conteúdo</b><div class=seg id=unidadeConteudo>
-   <label><input type=radio name=ieu value="g" checked> Gramas (g)</label>
-   <label><input type=radio name=ieu value="ml"> Mililitros (mL)</label>
-   <label><input type=radio name=ieu value="un"> Unidade (un)</label>
-  </div></div>
-  <p class=mini>Informe o conteúdo de cada pacote/frasco e, separadamente, quantas embalagens existem no estoque, na tela Estoque. Para massa use g; para volume use mL. O programa converte automaticamente kg para g e L para mL em cadastros antigos ou importados.</p>
-  <button class=btn id=btnSalvarItem onclick="novoItem()">Adicionar item</button>
-  <h3>Itens cadastrados (${S.itens.length})</h3>
-  ${S.itens.map(i=>`<div style="padding:7px 0;border-bottom:1px solid var(--linha)"><b>${esc(i.nome)}</b>
-   <span class=mini>${esc(i.categoria||'Outros')} · Validade: ${i.validade?br(i.validade):'não informada'} · ${esc(i.unidade)} · ${i.preco_unitario==null?'preço pendente':'R$ '+Number(i.preco_unitario).toFixed(2)} · ${i.embalagem_qtd==null?'conteúdo pendente':esc(i.embalagem_qtd+' '+i.embalagem_un)}</span>
-   <button class="btn sec peq" onclick="editarItem(${i.id})">Editar preço/embalagem</button></div>`).join('')}
-  </div></div>`;
+  const opSet=(sel,vazio)=>'<option value="">'+vazio+'</option>'+S.setores.map(s=>'<option value="'+s.id+'" '+(String(s.id)===String(sel)?'selected':'')+'>'+esc(s.nome)+'</option>').join('');
+  const perfis=[
+    ['admin','Administrador'],
+    ['nutricionista','Nutrição'],
+    ['copa','Copa'],
+    ['estoque_cozinha','Cozinha'],
+    ['estoque_almox','Almoxarifado']
+  ];
+  const perfisHtml=perfis.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('');
+  const usuariosHtml=u.usuarios.length?u.usuarios.map(x=>{
+    const setor=x.perfil==='nutricionista'
+      ?'<label class="mini">Setor de atuação <select onchange="trocaSetor('+x.id+',this.value)" style="width:auto;min-height:36px">'+opSet(x.id_setor,'Todos os setores')+'</select></label>'
+      :x.perfil==='copa'?'<span class=mini>Acesso ao mapa e aos setores clínicos</span>':'<span class=mini>Acesso ao estoque do próprio perfil</span>';
+    return '<article class=admin-usuario><div><b>'+esc(x.nome)+'</b>'+
+      '<div class=mini>Login: '+esc(x.login)+' · Perfil: '+esc(NOME[x.perfil]||x.perfil)+' · '+(x.ativo?'Ativo':'Desativado')+'</div>'+setor+'</div>'+
+      '<div class=admin-usuario-acoes><button class="btn sec peq" onclick="ativa('+x.id+','+(x.ativo?0:1)+')">'+(x.ativo?'Desativar':'Reativar')+'</button>'+
+      '<button class="btn sec peq" onclick="senha('+x.id+')">Alterar senha</button></div></article>';
+  }).join(''):'<p class=mini>Nenhum usuário adicional foi cadastrado.</p>';
+
+  let conteudo='<div class=admin-config>';
+  conteudo+='<header class=admin-intro><h2>Configuração do aplicativo</h2><p class=mini>Siga as etapas na ordem. Primeiro conecte o celular ao servidor, depois crie as contas e, por fim, ajuste os cadastros operacionais. As seções principais ficam abertas e visíveis.</p></header>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 1</div><h2>Conectar o celular ao servidor</h2>'+
+    '<p>O computador detecta automaticamente o endereço IP local. Para conectar o celular, ele precisa estar na mesma rede Wi-Fi do computador que executa o servidor.</p>'+
+    '<div class=admin-info-grid>'+
+      '<div><span class=admin-info-titulo>Endereço IP atual</span><b>'+esc(rede.ip_lan||'Não detectado')+'</b><span class=mini>Endereço identificado no computador servidor.</span></div>'+
+      '<div><span class=admin-info-titulo>Último IP registrado</span><b>'+esc(rede.ip_registrado||'Ainda não registrado')+'</b><span class=mini>'+esc(rede.registrado_em||'Nenhuma data de registro')+'</span></div>'+
+      '<div><span class=admin-info-titulo>Acesso remoto (Tailscale)</span><b>'+esc(rede.url_tailscale||'Não conectado')+'</b><span class=mini>Use somente quando o celular estiver fora da rede local.</span></div>'+
+    '</div><h3>Como conectar</h3><ol class=admin-instrucoes>'+
+      '<li>Conecte o celular à mesma rede Wi-Fi do computador servidor.</li>'+
+      '<li>Abra as configurações de conexão no NutriLab Mobile e escaneie o QR code exibido pelo servidor.</li>'+
+      '<li>Se não puder escanear, selecione endereço manual e informe <b>http://'+esc(rede.ip_lan||'IP-DO-COMPUTADOR')+':8765</b>.</li>'+
+      '<li>Se o roteador mudar o IP, consulte o novo endereço acima e atualize a conexão salva no celular.</li>'+
+    '</ol><div class=admin-acoes-rede><button class=btn onclick="registrarRedeLocal()">Registrar o IP atual</button>'+
+      '<button class="btn sec" '+(rede.url_tailscale?'':'disabled')+' onclick="copiarEnderecoRemoto(\''+esc(rede.url_tailscale||'')+'\')">Copiar endereço remoto</button></div>'+
+    '<p class=mini>Registrar o IP atual salva a identificação da rede para consulta. Para acesso fora da rede local, instale o Tailscale no celular e entre na mesma rede privada. Não exponha a porta do servidor diretamente à internet.</p></section>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 2</div><h2>Criar um usuário</h2>'+
+    '<p>Preencha os dados e escolha a função da pessoa. O perfil define quais telas e estoques estarão disponíveis.</p>'+
+    '<div class=admin-form-grid>'+
+      '<label class=f>Nome completo<input type=text id=nn autocomplete=name placeholder="Nome da pessoa" required></label>'+
+      '<label class=f>Login de acesso<input type=text id=nl autocapitalize=none autocomplete=username placeholder="Ex.: maria.copa" required></label>'+
+      '<label class=f>Perfil<select id=np>'+perfisHtml+'</select></label>'+
+      '<label class=f id=campoSetorNutri style="display:none">Setor da Nutrição<select id=ns>'+opSet(null,'Todos os setores')+'</select></label>'+
+      '<label class=f>Senha inicial (mínimo de 6 caracteres)<input type=password id=nx autocomplete=new-password minlength=6 placeholder="Crie uma senha inicial" required></label>'+
+    '</div><div id=perfilDescricao class=admin-ajuda role=status aria-live=polite></div>'+
+    '<button class=btn onclick="novoUsuario()">Criar usuário</button></section>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 3</div><h2>Gerenciar contas existentes</h2>'+
+    '<p>Confira o nome, o login e a função. Também é possível desativar ou reativar uma conta e redefinir sua senha.</p>'+
+    '<div class=admin-usuarios-lista>'+usuariosHtml+'</div></section>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 4</div><h2>Organizar setores e leitos</h2>'+
+    '<p>Cadastre cada setor uma única vez e defina o prefixo e o intervalo de leitos.</p>'+
+    '<label class=f>Setor existente<select id=ss>'+opSet(null,'— criar novo setor —')+'</select></label>'+
+    '<label class=f>Nome do novo setor<input type=text id=sn2 placeholder="Ex.: Clínica Médica"></label>'+
+    '<label class=f>Prefixo dos leitos<input type=text id=sp placeholder="Ex.: CM"></label>'+
+    '<div class=filtros><label class=f>Primeiro número<input type=number id=si value=1 min=1></label>'+
+      '<label class=f>Último número<input type=number id=sf min=1></label></div>'+
+    '<button class=btn onclick="novoSetor()">Salvar setor e leitos</button></section>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 5</div><h2>Configurar refeições e horários</h2>'+
+    '<p>Marque as refeições que terão contagem no celular e informe os horários de abertura e fechamento. A configuração vale para todos os setores; a Nutrição pode ajustar horários específicos do seu setor.</p>'+
+    r.refeicoes.map(x=>'<div data-cf="'+esc(x.refeicao)+'" class=admin-refeicao>'+
+      '<label class=tg><input type=checkbox class=ca '+(x.ativa?'checked':'')+'><b>'+esc(REF[x.refeicao]||x.refeicao)+'</b></label>'+
+      '<div class=filtros><label class=f>Abre<input type=time class=cb value="'+esc(v(x.abre))+'"></label>'+
+      '<label class=f>Fecha<input type=time class=cc value="'+esc(v(x.fecha))+'"></label></div></div>').join('')+
+    '<button class=btn onclick="salvaCfg()">Salvar horários das refeições</button></section>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 6</div><h2>Pedidos e acompanhamento de insumos</h2>'+
+    '<p>Registre o pedido ao fornecedor e confirme o recebimento quando o material chegar. A confirmação atualiza o estoque do Almoxarifado.</p>'+
+    '<div class=admin-form-grid><label class=f>Insumo<select id=pedidoItem></select></label>'+
+      '<label class=f>Quantidade de embalagens<input type=number id=pedidoQtd min=0.001 step=any></label>'+
+      '<label class=f>Fornecedor (opcional)<input type=text id=pedidoFornecedor placeholder="Nome do fornecedor"></label></div>'+
+    '<button class=btn onclick="novoPedidoMobile()">Registrar pedido</button>'+
+    '<div id=pedidosPendentes class=admin-pedidos-pendentes><p class=mini>Carregando pedidos pendentes…</p></div>'+
+    '<div class=admin-indicadores>'+
+      '<div><h3>Prazo médio de reposição</h3><p class=mini>Tempo entre o pedido e a confirmação do recebimento.</p><button class="btn sec peq" onclick="carregaPrazos()">Atualizar prazos</button><div id=graficoPrazos class=mini>Carregando…</div></div>'+
+      '<div><h3>Atividade de atualização dos mapas</h3><p class=mini>Alterações efetivamente aplicadas no mapa por copeira.</p><label class=f>Período<select id=periodoAtividade><option value=mes>Mês atual</option><option value=ano>Ano atual</option></select></label><button class="btn sec peq" onclick="carregaAtividade()">Atualizar atividade</button><div id=graficoAtividade class=mini>Carregando…</div></div>'+
+    '</div></section>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 7</div><h2>Cadastrar itens do Almoxarifado</h2>'+
+    '<p>Cadastre o produto e sua unidade de controle. O conteúdo da embalagem (g, mL ou unidade) é diferente da quantidade de embalagens armazenadas.</p>'+
+    '<label class=f>Nome do produto<input type=text id=in placeholder="Ex.: Arroz"></label>'+
+    '<label class=f>Unidade do estoque<input type=text id=iu placeholder="Ex.: pacote, frasco ou lata"></label>'+
+    '<label class=f>Categoria<select id=icategoria><option>Gêneros alimentícios</option><option>Grãos e cereais</option><option>Hortifrúti</option><option>Carnes e proteínas</option><option>Laticínios</option><option>Temperos e condimentos</option><option>Dietas enterais</option><option>Suplementos</option><option>Materiais</option><option>Limpeza</option><option>Outros</option></select></label>'+
+    '<label class=f>Validade (opcional)<input type=date id=ivalidade></label>'+
+    '<div class=filtros><label class=f>Preço por unidade de estoque (R$)<input type=number id=ip min=0 step=0.01 placeholder="Ex.: 8,50"></label>'+
+      '<label class=f>Conteúdo por embalagem<input type=number id=ie min=0.000001 step=any placeholder="Ex.: 500"></label></div>'+
+    '<fieldset class=seg id=unidadeConteudo><legend>Unidade do conteúdo</legend>'+
+      '<label><input type=radio name=ieu value="g" checked> Gramas (g)</label>'+
+      '<label><input type=radio name=ieu value="ml"> Mililitros (mL)</label>'+
+      '<label><input type=radio name=ieu value="un"> Unidade (un)</label></fieldset>'+
+    '<p class=mini>Informe a quantidade de conteúdo em cada pacote ou frasco. A quantidade de embalagens disponíveis é registrada na tela Estoque.</p>'+
+    '<button class=btn id=btnSalvarItem onclick="novoItem()">Adicionar item</button>'+
+    '<h3>Itens cadastrados ('+S.itens.length+')</h3>'+
+    S.itens.map(i=>'<article class=admin-item><b>'+esc(i.nome)+'</b><span class=mini>'+esc(i.categoria||'Outros')+' · Validade: '+(i.validade?br(i.validade):'não informada')+' · '+esc(i.unidade)+' · '+(i.preco_unitario==null?'preço pendente':'R$ '+Number(i.preco_unitario).toFixed(2))+' · '+(i.embalagem_qtd==null?'conteúdo pendente':esc(i.embalagem_qtd+' '+i.embalagem_un))+'</span><button class="btn sec peq" onclick="editarItem('+i.id+')">Editar preço/embalagem</button></article>').join('')+
+    '</section></div>';
+
+  $('#vista').innerHTML=conteudo;
   $('#pedidoItem').innerHTML=S.itens.map(i=>'<option value="'+i.id+'">'+esc(i.nome)+'</option>').join('');
-  colapsarCadastrosAdmin();
-  $('#np').onchange=()=>{$('#campoSetorNutri').style.display=$('#np').value==='nutricionista'?'block':'none'};
+  $('#np').onchange=atualizarPerfilCadastro;
+  atualizarPerfilCadastro();
   await Promise.all([carregaAtividade(),carregaPrazos()]);
 }
 
-
-function colapsarCadastrosAdmin(){
-  document.querySelectorAll('#vista .cartao').forEach(card=>{
-    const titulo=card.querySelector('h2');if(!titulo||card.dataset.recolhivel==='1')return;
-    card.classList.add('admin-secao');card.dataset.recolhivel='1';card.dataset.aberto='false';
-    titulo.setAttribute('role','button');titulo.setAttribute('tabindex','0');titulo.setAttribute('aria-expanded','false');
-    const alternar=()=>{const aberto=card.dataset.aberto!=='true';card.dataset.aberto=String(aberto);titulo.setAttribute('aria-expanded',String(aberto));};
-    titulo.addEventListener('click',alternar);titulo.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();alternar()}});
-  });
+function atualizarPerfilCadastro(){
+  const perfil=$('#np')?.value||'admin';
+  const campo=$('#campoSetorNutri');
+  if(campo)campo.style.display=perfil==='nutricionista'?'block':'none';
+  const descricoes={
+    admin:'Administrador: acesso completo às configurações, aos usuários, aos setores, aos estoques e às funções clínicas.',
+    nutricionista:'Nutrição: acesso às funções clínicas e aos avisos. É possível limitar a conta a um setor ou liberar todos os setores.',
+    copa:'Copa: acesso ao mapa de todos os setores, às refeições e ao estoque da Copa.',
+    estoque_cozinha:'Cozinha: acesso às funções operacionais da Cozinha e ao estoque próprio da Cozinha.',
+    estoque_almox:'Almoxarifado: acesso às funções do Almoxarifado e ao estoque próprio do Almoxarifado.'
+  };
+  const ajuda=$('#perfilDescricao');
+  if(ajuda)ajuda.textContent=descricoes[perfil]||'Selecione uma função para ver as permissões correspondentes.';
 }
 
 const carregaAtividade=tenta(async()=>{
