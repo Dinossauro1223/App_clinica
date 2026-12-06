@@ -33,7 +33,8 @@ class TestTemaGlobal(unittest.TestCase):
     def test_abas_clinicas_usam_estados_compartilhados_de_selecao(self):
         fonte = (Path(__file__).resolve().parents[1] / "main.py").read_text(encoding="utf-8")
         for trecho in (
-            'kwargs.setdefault("segmented_button_selected_color", tema.VERDE)',
+            'kwargs.setdefault("segmented_button_selected_color", tema.VERDE_CLARO)',
+            'kwargs.setdefault("segmented_button_selected_hover_color", tema.SELECAO_HOVER)
             'kwargs.setdefault("segmented_button_unselected_color", tema.BRANCO)',
             'kwargs.setdefault("segmented_button_unselected_hover_color", tema.VERDE_CLARO)',
             'kwargs.setdefault("text_color", tema.TEXTO)',
