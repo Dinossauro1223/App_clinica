@@ -46,8 +46,14 @@ QR_MODULO = ("#0F3D2E", "#FFFFFF")
 
 
 def cor_atual(paleta, modo=None):
-    """Resolve uma cor (claro, escuro) para APIs Tk/ttk que não aceitam tuplas."""
-    modo = (modo or ctk.get_appearance_mode()).lower()
+    """Resolve uma cor (claro, escuro) também em ambientes com CustomTkinter simulado."""
+    if modo is None:
+        obter_modo = getattr(ctk, "get_appearance_mode", None)
+        try:
+            modo = obter_modo() if callable(obter_modo) else "Light"
+        except (AttributeError, RuntimeError):
+            modo = "Light"
+    modo = str(modo or "Light").lower()
     if isinstance(paleta, (tuple, list)) and len(paleta) == 2:
         return paleta[1] if modo == "dark" else paleta[0]
     return paleta
