@@ -483,7 +483,9 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     if(!write('GET:'+url,JSON.stringify(resposta)))return false;
     const servUrl='/api/refeicoes/servicos?setor='+encodeURIComponent(setor)+'&data='+encodeURIComponent(data);
     try{
-      const serv=JSON.parse(read('GET:'+servUrl)||'{}');
+      const servBruto=read('GET:'+servUrl);
+      if(!servBruto)return true;
+      const serv=JSON.parse(servBruto);
       serv.pacientes=(resposta.linhas||[]).filter(l=>l.ocupado&&l.nome&&l.id_ocupacao)
         .map(l=>({id_leito:l.id_leito,leito:l.codigo,id_paciente:l.id_ocupacao,nome:l.nome}));
       const ids=new Set(serv.pacientes.map(x=>x.id_paciente));
