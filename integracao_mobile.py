@@ -284,6 +284,24 @@ def sincronizar_catalogo_almox_desktop(db, mobile_db):
         local.commit()
 
     produtos = ler_produtos_almox(mobile_db)
+    # O espelho nutricional precisa preservar o ID desktop: o ID do catálogo mobile
+    # pode ser diferente e não deve ser usado para procurar a tabela do rótulo.
+    with closing(mdb.conectar(db)) as local:
+        vinculos = {
+            int(r["id_item_mobile"]): {
+                "id_item_desktop": int(r["id_item_desktop"]),
+                "tipo_item": str(r["tipo_item"] or "insumo"),
+            }
+            for r in local.execute(
+                "SELECT v.id_item_mobile,v.id_item_desktop,i.tipo_item "
+                "FROM Almox_Mobile_Vinculos v JOIN Almox_Itens i ON i.id_item=v.id_item_desktop"
+            ).fetchall()
+        }
+    for produto in produtos:
+        mobile_id = produto.get("id_item", produto.get("id"))
+        vinculo = vinculos.get(int(mobile_id)) if mobile_id is not None else None
+        if vinculo:
+            produto.update(vinculo)
     gadb.inicializar(db)
     gadb.sincronizar_produtos_almox(db, produtos)
     return {"sincronizados": len(sincronizados), "criados": criados, "atualizados": atualizados,

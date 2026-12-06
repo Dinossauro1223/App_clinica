@@ -2,6 +2,7 @@
 """Cadastro, estoque, custos e programação do Almoxarifado."""
 from __future__ import annotations
 import sqlite3
+import unicodedata
 from contextlib import closing
 from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -12,13 +13,34 @@ REFEICOES = (("desjejum","Desjejum"),("colacao","Lanche da manhã"),("almoco","A
              ("lanche","Lanche da tarde"),("jantar","Jantar"),("ceia","Ceia"))
 REFEICOES_LABEL = dict(REFEICOES)
 CATEGORIAS = ("Gêneros alimentícios","Grãos e cereais","Hortifrúti","Carnes e proteínas","Laticínios","Temperos e condimentos","Dietas enterais","Suplementos","Materiais","Limpeza","Outros")
+NUTRIENTES_ROTULO = (
+ "kcal","carboidrato","proteina","lipidio","saturados","polinsaturados",
+ "monoinsaturados","trans","colesterol","fibra","sodio","ferro","vitamina_c",
+ "folato","umidade","selenio","cobre","potassio","fosforo","magnesio",
+ "vitamina_d","tiamina","riboflavina","niacina","vitamina_b6","vitamina_e",
+ "zinco","calcio","vitamina_a_re","vitamina_a_rae","vitamina_b12",
+)
 DDL = """
 CREATE TABLE IF NOT EXISTS Almox_Itens(
  id_item INTEGER PRIMARY KEY AUTOINCREMENT,nome TEXT NOT NULL,unidade TEXT NOT NULL,
- categoria TEXT NOT NULL DEFAULT 'Gêneros alimentícios',validade TEXT,valor_unitario REAL,estoque_minimo REAL,
+ categoria TEXT NOT NULL DEFAULT 'Gêneros alimentícios',tipo_item TEXT NOT NULL DEFAULT 'insumo'
+ CHECK(tipo_item IN ('insumo','preparacao_pronta')),
+ validade TEXT,valor_unitario REAL,estoque_minimo REAL,
  embalagem_qtd REAL,embalagem_un TEXT,tbca_id TEXT,tbca_vinculo_definido INTEGER NOT NULL DEFAULT 0,
  ativo INTEGER NOT NULL DEFAULT 1,observacao TEXT,criado_em TEXT NOT NULL,atualizado_em TEXT NOT NULL,
  UNIQUE(nome COLLATE NOCASE,unidade COLLATE NOCASE));
+CREATE TABLE IF NOT EXISTS Almox_Composicao_Nutricional(
+ id_item INTEGER PRIMARY KEY REFERENCES Almox_Itens(id_item) ON DELETE CASCADE,
+ marca TEXT,fonte TEXT NOT NULL DEFAULT 'Rótulo da embalagem',
+ porcao_qtd REAL NOT NULL CHECK(porcao_qtd>0),
+ porcao_un TEXT NOT NULL CHECK(porcao_un IN('g','ml')),
+ kcal REAL,carboidrato REAL,proteina REAL,lipidio REAL,saturados REAL,polinsaturados REAL,
+ monoinsaturados REAL,trans REAL,colesterol REAL,fibra REAL,sodio REAL,ferro REAL,vitamina_c REAL,
+ folato REAL,umidade REAL,selenio REAL,cobre REAL,potassio REAL,fosforo REAL,magnesio REAL,
+ vitamina_d REAL,tiamina REAL,riboflavina REAL,niacina REAL,vitamina_b6 REAL,vitamina_e REAL,
+ zinco REAL,calcio REAL,vitamina_a_re REAL,vitamina_a_rae REAL,vitamina_b12 REAL,
+ atualizado_em TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS Almox_Historico_Preco(
  id_preco INTEGER PRIMARY KEY AUTOINCREMENT,id_item INTEGER NOT NULL,valor_unitario REAL NOT NULL,
  origem TEXT NOT NULL,fonte TEXT,registrado_em TEXT NOT NULL);
@@ -74,6 +96,13 @@ def _d(v,campo="valor",obrigatorio=False,minimo=None):
   raise ValueError(f"{campo.strip().lower()} {adjetivo}.")
  return x
 def _f(x):return None if x is None else float(x)
+
+def _categoria(v):
+ texto=str(v or "").strip()
+ chave=" ".join(unicodedata.normalize("NFKD",texto).encode("ascii","ignore").decode("ascii").casefold().split())
+ aliases={ " ".join(unicodedata.normalize("NFKD",item).encode("ascii","ignore").decode("ascii").casefold().split()):item for item in CATEGORIAS }
+ return aliases.get(chave)
+
 def _ref(v,req=False):
  r=str(v or "").strip().lower()
  if not r and not req:return None
@@ -88,6 +117,7 @@ def inicializar(db):
   if "validade" not in colunas:c.execute("ALTER TABLE Almox_Itens ADD COLUMN validade TEXT")
   if "tbca_id" not in colunas:c.execute("ALTER TABLE Almox_Itens ADD COLUMN tbca_id TEXT")
   if "tbca_vinculo_definido" not in colunas:c.execute("ALTER TABLE Almox_Itens ADD COLUMN tbca_vinculo_definido INTEGER NOT NULL DEFAULT 0")
+  if "tipo_item" not in colunas:c.execute("ALTER TABLE Almox_Itens ADD COLUMN tipo_item TEXT NOT NULL DEFAULT 'insumo'")
   c.execute("CREATE INDEX IF NOT EXISTS ix_almox_itens_tbca ON Almox_Itens(tbca_id)")
   c.commit()
 
@@ -97,7 +127,9 @@ def _saldo(c,iid):
 
 def salvar_item(db,d):
  nome=str(d.get("nome") or "").strip();un=str(d.get("unidade") or "").strip()
- cat=str(d.get("categoria") or CATEGORIAS[0]).strip()
+ cat=_categoria(d.get("categoria") or CATEGORIAS[0]) or str(d.get("categoria") or CATEGORIAS[0]).strip()
+ tipo_item=str(d.get("tipo_item") or "insumo").strip().lower()
+ if tipo_item not in {"insumo","preparacao_pronta"}:raise ValueError("Tipo de item inválido.")
  if not nome:raise ValueError("Informe o nome do item.")
  if not un:raise ValueError("Informe a unidade padrão do item.")
  if cat not in CATEGORIAS:raise ValueError("Selecione uma categoria válida.")
@@ -119,6 +151,8 @@ def salvar_item(db,d):
     if not old:raise ValueError("Item não encontrado.")
     anterior=old["valor_unitario"]
     tbca_id = (str(d.get("tbca_id") or "").strip() or None) if "tbca_id" in d else old["tbca_id"]
+    tipo_item = str(d.get("tipo_item") or old["tipo_item"] or "insumo").strip().lower() if "tipo_item" in d else str(old["tipo_item"] or "insumo")
+    if tipo_item not in {"insumo","preparacao_pronta"}:raise ValueError("Tipo de item inválido.")
     if "tbca_vinculo_definido" in d:
      tbca_vinculo_definido = 1 if d.get("tbca_vinculo_definido") else 0
     elif "tbca_id" in d:
@@ -127,22 +161,58 @@ def salvar_item(db,d):
      tbca_vinculo_definido = int(old["tbca_vinculo_definido"] or 0)
     validade=str(d.get("validade") or "").strip() or None
     if validade is not None: validade=_data(validade)
-    c.execute("UPDATE Almox_Itens SET nome=?,unidade=?,categoria=?,validade=?,valor_unitario=?,estoque_minimo=?,embalagem_qtd=?,embalagem_un=?,tbca_id=?,tbca_vinculo_definido=?,observacao=?,atualizado_em=? WHERE id_item=?",
-      (nome,un,cat,validade,_f(p),_f(mn),_f(embalagem_qtd),embalagem_un,tbca_id,tbca_vinculo_definido,str(d.get("observacao") or "").strip(),now,int(iid)))
+    c.execute("UPDATE Almox_Itens SET nome=?,unidade=?,categoria=?,tipo_item=?,validade=?,valor_unitario=?,estoque_minimo=?,embalagem_qtd=?,embalagem_un=?,tbca_id=?,tbca_vinculo_definido=?,observacao=?,atualizado_em=? WHERE id_item=?",
+      (nome,un,cat,tipo_item,validade,_f(p),_f(mn),_f(embalagem_qtd),embalagem_un,tbca_id,tbca_vinculo_definido,str(d.get("observacao") or "").strip(),now,int(iid)))
     iid=int(iid)
    else:
     validade=str(d.get("validade") or "").strip() or None
     if validade is not None: validade=_data(validade)
     tbca_id = (str(d.get("tbca_id") or "").strip() or None) if "tbca_id" in d else None
     tbca_vinculo_definido = (1 if d.get("tbca_vinculo_definido") else 0) if "tbca_vinculo_definido" in d else (1 if "tbca_id" in d else 0)
-    cur=c.execute("INSERT INTO Almox_Itens(nome,unidade,categoria,validade,valor_unitario,estoque_minimo,embalagem_qtd,embalagem_un,tbca_id,tbca_vinculo_definido,observacao,criado_em,atualizado_em) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-      (nome,un,cat,validade,_f(p),_f(mn),_f(embalagem_qtd),embalagem_un,tbca_id,tbca_vinculo_definido,str(d.get("observacao") or "").strip(),now,now))
+    cur=c.execute("INSERT INTO Almox_Itens(nome,unidade,categoria,tipo_item,validade,valor_unitario,estoque_minimo,embalagem_qtd,embalagem_un,tbca_id,tbca_vinculo_definido,observacao,criado_em,atualizado_em) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      (nome,un,cat,tipo_item,validade,_f(p),_f(mn),_f(embalagem_qtd),embalagem_un,tbca_id,tbca_vinculo_definido,str(d.get("observacao") or "").strip(),now,now))
     iid=cur.lastrowid;anterior=None
   except sqlite3.IntegrityError as e:c.rollback();raise ValueError("Já existe um item com esse nome e unidade.") from e
   if p is not None and (anterior is None or round(float(anterior),8)!=float(p)):
    c.execute("INSERT INTO Almox_Historico_Preco(id_item,valor_unitario,origem,fonte,registrado_em) VALUES(?,?,?,?,?)",
              (iid,float(p),"cadastro",str(d.get("observacao") or "") or None,now))
   c.commit();return iid
+
+def obter_composicao_embalagem(db, iid):
+ with closing(conectar(db)) as c:
+  row=c.execute("SELECT * FROM Almox_Composicao_Nutricional WHERE id_item=?",(int(iid),)).fetchone()
+  return dict(row) if row else None
+
+
+def salvar_composicao_embalagem(db, iid, porcao_qtd, porcao_un, nutrientes, marca="", fonte="Rótulo da embalagem"):
+ porcao=_d(porcao_qtd,"porção de referência",obrigatorio=True,minimo=Decimal("0.0000001"))
+ unidade=str(porcao_un or "").strip().lower()
+ if unidade not in {"g","ml"}:raise ValueError("A porção do rótulo deve estar em g ou ml.")
+ marca=str(marca or "").strip()[:160] or None
+ fonte=str(fonte or "Rótulo da embalagem").strip()[:160] or "Rótulo da embalagem"
+ valores={chave:_d((nutrientes or {}).get(chave),chave,minimo=0) for chave in NUTRIENTES_ROTULO}
+ if not any(valor is not None for valor in valores.values()):
+  raise ValueError("Informe ao menos um nutriente conforme o rótulo.")
+ with closing(conectar(db)) as c:
+  if not c.execute("SELECT 1 FROM Almox_Itens WHERE id_item=?",(int(iid),)).fetchone():
+   raise ValueError("Salve o item do Almoxarifado antes de cadastrar o rótulo.")
+  campos=["id_item","marca","fonte","porcao_qtd","porcao_un",*NUTRIENTES_ROTULO,"atualizado_em"]
+  dados=[int(iid),marca,fonte,float(porcao),unidade,*[_f(valores[x]) for x in NUTRIENTES_ROTULO],agora()]
+  marcadores=",".join("?" for _ in campos)
+  atualizacoes=",".join(f"{campo}=excluded.{campo}" for campo in campos[1:])
+  c.execute(
+   f"INSERT INTO Almox_Composicao_Nutricional({','.join(campos)}) VALUES({marcadores}) "
+   f"ON CONFLICT(id_item) DO UPDATE SET {atualizacoes}",dados)
+  c.commit()
+ return obter_composicao_embalagem(db,iid)
+
+
+def remover_composicao_embalagem(db, iid):
+ with closing(conectar(db)) as c:
+  cur=c.execute("DELETE FROM Almox_Composicao_Nutricional WHERE id_item=?",(int(iid),))
+  c.commit()
+  return cur.rowcount == 1
+
 
 def alterar_item_ativo(db,iid,ativo):
  with closing(conectar(db)) as c:c.execute("UPDATE Almox_Itens SET ativo=?,atualizado_em=? WHERE id_item=?",(1 if ativo else 0,agora(),int(iid)));c.commit()
@@ -155,7 +225,9 @@ def remover_item(db,iid):
   c.execute("DELETE FROM Almox_Itens WHERE id_item=?",(int(iid),));c.commit();return True
 def listar_itens(db,apenas_ativos=True,termo=None):
  sql="""SELECT i.*,(SELECT COALESCE(SUM(CASE WHEN operacao='entrada' THEN quantidade ELSE -quantidade END),0)
- FROM Almox_Movimentos m WHERE m.id_item=i.id_item) saldo FROM Almox_Itens i WHERE 1=1"""
+ FROM Almox_Movimentos m WHERE m.id_item=i.id_item) saldo,
+ EXISTS(SELECT 1 FROM Almox_Composicao_Nutricional n WHERE n.id_item=i.id_item) tem_rotulo_nutricional
+ FROM Almox_Itens i WHERE 1=1"""
  args=[]
  if apenas_ativos:sql+=" AND i.ativo=1"
  if termo:sql+=" AND i.nome LIKE ?";args.append("%"+str(termo).strip()+"%")
@@ -213,6 +285,22 @@ def listar_movimentos(db,inicio=None,fim=None,id_item=None,limite=500):
  if id_item:sql+=" AND m.id_item=?";args.append(int(id_item))
  sql+=" ORDER BY m.data DESC,m.hora DESC,m.id_movimento DESC LIMIT ?";args.append(int(limite))
  with closing(conectar(db)) as c:return [dict(x) for x in c.execute(sql,args)]
+
+def listar_retiradas_periodo(db, inicio, fim):
+ """Lista retiradas originais e informa estornos associados, preservando a trilha histórica."""
+ ini, end = _data(inicio), _data(fim)
+ sql = """SELECT m.*, i.nome AS item, i.unidade,
+   (SELECT MIN(e.data) FROM Almox_Movimentos e WHERE e.id_estorno_de=m.id_movimento) AS estornado_em,
+   (SELECT MIN(e.id_movimento) FROM Almox_Movimentos e WHERE e.id_estorno_de=m.id_movimento) AS id_movimento_estorno
+ FROM Almox_Movimentos m
+ JOIN Almox_Itens i ON i.id_item=m.id_item
+ WHERE m.data BETWEEN ? AND ?
+   AND m.operacao='saida'
+   AND m.motivo IN ('consumo','perda','ajuste')
+ ORDER BY m.data, m.hora, m.id_movimento"""
+ with closing(conectar(db)) as c:
+  return [dict(row) for row in c.execute(sql, (ini, end))]
+
 def historico_precos(db,iid):
  with closing(conectar(db)) as c:return [dict(x) for x in c.execute("SELECT * FROM Almox_Historico_Preco WHERE id_item=? ORDER BY registrado_em DESC,id_preco DESC",(int(iid),))]
 def criar_programacao(db,data,refeicao,porcoes,observacao=""):
