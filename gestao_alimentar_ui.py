@@ -182,7 +182,7 @@ class GestaoAlimentarUI:
             guia_inicio,
             text=("1. Almoxarifado: confira produtos e unidades.   "
                   "2. Base TBCA: localize os alimentos e associe quando houver correspondência.   "
-                  "3. Fichas técnicas: cadastre ingredientes, quantidades e preparo.\\n"
+                  "3. Fichas técnicas: cadastre ingredientes, quantidades e preparo.\n"
                   "4. Cardápios: escolha data, refeição e preparações.   "
                   "5. Programação: confira a necessidade prevista de insumos.   "
                   "6. Consumo observado: compare retiradas e devoluções registradas."),
