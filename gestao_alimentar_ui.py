@@ -1574,13 +1574,13 @@ class FichaDialog:
     def _mostrar_etapa(self, indice):
         titulos = ["Identificação", "Ingredientes e quantidades", "Modo de preparo", "Conferência final"]
         orientacoes = [
-            ("1. Identificação: dê um nome fácil de reconhecer, escolha a categoria e informe quantas porções a receita pronta rende. "
+            ("1. Identificação: dê um nome fácil de reconhecer, escolha a categoria e informe quantas porções a receita rende (rendimento total da preparação pronta). "
              "Escolha para quem será servida: paciente (sem sal) ou funcionário/acompanhante (normal). Cadastre versões separadas quando forem diferentes."),
             ("2. Ingredientes: clique em “Adicionar ingrediente” e preencha uma linha para cada item. Informe a quantidade usada por pessoa e a unidade. "
-             "Use a TBCA se encontrar o mesmo alimento; caso contrário, selecione o produto com rótulo nutricional no Almoxarifado. Não escolha apenas pelo nome parecido."),
-            ("3. Preparo e imagens: escreva as etapas na ordem em que a equipe deve executá-las, uma ação por linha. "
+             "Use a TBCA se encontrar o mesmo alimento; caso contrário, selecione o produto com rótulo nutricional no Almoxarifado. Confira o rótulo nutricional do produto no Almoxarifado. Não escolha apenas pelo nome parecido."),
+            ("3. Preparo e imagens: escreva as etapas na ordem em que a equipe deve executá-las, cada ação em uma linha. "
              "As fotos são opcionais e ajudam a mostrar a porção individual e como a preparação deve ficar pronta."),
-            ("4. Revisão: confira rendimento, ingredientes, unidades, fonte nutricional e público. Verifique se os valores calculados fazem sentido "
+            ("4. Revisão: confira rendimento, ingredientes, unidades, fonte nutricional e público. Verifique o cálculo da oferta oral do paciente e se os valores calculados fazem sentido "
              "e se a versão destinada ao paciente está sem sal adicionado. Não misture gramas e mililitros sem conversão apropriada.")
         ]
         self._etapa_atual = max(0, min(int(indice), len(self._telas) - 1))
