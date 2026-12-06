@@ -190,8 +190,8 @@ class GestaoAlimentarUI:
         etapas_inicio = ctk.CTkFrame(guia_inicio, fg_color="transparent")
         etapas_inicio.pack(fill="x", padx=8, pady=(0, 8))
 
-        self.tabs = ctk.CTkTabview(area, segmented_button_selected_color=VERDE,
-                                  segmented_button_selected_hover_color=VERDE_HOVER,
+        self.tabs = ctk.CTkTabview(area, segmented_button_selected_color=tema.VERDE_CLARO,
+                                  segmented_button_selected_hover_color=tema.SELECAO_HOVER,
                                   segmented_button_unselected_color=tema.BRANCO,
                                   segmented_button_unselected_hover_color=tema.VERDE_CLARO,
                                   text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE)
@@ -774,7 +774,7 @@ class GestaoAlimentarUI:
         conteudo = campo("Conteúdo de cada embalagem", 3, item.get("embalagem_qtd") if item else "", "Ex.: 500")
         ctk.CTkLabel(form, text="Unidade do conteúdo").grid(row=4, column=0, sticky="w", padx=4, pady=6)
         unidade_var = ctk.StringVar(value=(item.get("embalagem_un") if item else None) or "g")
-        seg = ctk.CTkSegmentedButton(form, values=["g", "mL", "un"], variable=unidade_var)
+        seg = tema.segmentado(form, values=["g", "mL", "un"], variable=unidade_var)
         seg.grid(row=4, column=1, sticky="w", padx=4, pady=6)
         saldo = campo("Saldo do almoxarifado (embalagens)", 5, "", "Deixe vazio para não alterar o saldo")
         alimentos = ga.listar_alimentos(self.db, limite=10000)
