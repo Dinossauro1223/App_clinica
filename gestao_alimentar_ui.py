@@ -56,8 +56,11 @@ def _fmt_brl(valor):
 
 
 def _btn(master, texto, comando, largura=145, cor=VERDE, hover=VERDE_HOVER):
-    return ctk.CTkButton(master, text=texto, command=comando, width=largura, height=34,
-                         fg_color=cor, hover_color=hover, font=ctk.CTkFont(size=12, weight="bold"))
+    return ctk.CTkButton(
+        master, text=texto, command=comando, width=largura, height=tema.ALTURA_CONTROLE,
+        corner_radius=tema.RAIO_CONTROLE, fg_color=cor, hover_color=hover,
+        font=tema.fonte(12, "bold")
+    )
 
 
 def _tree(master, definicoes, altura=12):
