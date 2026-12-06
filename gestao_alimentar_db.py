@@ -49,17 +49,27 @@ CREATE TABLE IF NOT EXISTS {TABELA_TBCA} (
 CREATE INDEX IF NOT EXISTS idx_ga_tbca_alimento ON {TABELA_TBCA}(alimento);
 CREATE TABLE IF NOT EXISTS {TABELA_PRODUTOS} (
     id_mobile INTEGER PRIMARY KEY,
+    id_item_desktop INTEGER,
     nome TEXT NOT NULL,
     unidade_estoque TEXT,
     preco_unitario REAL,
     embalagem_qtd REAL,
     embalagem_un TEXT,
     tbca_id TEXT,
+    tipo_item TEXT NOT NULL DEFAULT 'insumo',
     estoque_qtd REAL,
     estoque_data TEXT,
     sincronizado_em TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ga_produto_nome ON {TABELA_PRODUTOS}(nome);
+CREATE TABLE IF NOT EXISTS Almox_Composicao_Nutricional(
+ id_item INTEGER PRIMARY KEY,
+ marca TEXT,fonte TEXT NOT NULL DEFAULT 'Rótulo da embalagem',
+ porcao_qtd REAL NOT NULL CHECK(porcao_qtd>0),
+ porcao_un TEXT NOT NULL CHECK(porcao_un IN('g','ml')),
+ {', '.join(c + ' REAL' for c in NUTRIENTES)},
+ atualizado_em TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS {TABELA_FICHAS} (
     id_ficha INTEGER PRIMARY KEY AUTOINCREMENT,
     nome TEXT NOT NULL,
@@ -224,6 +234,10 @@ def inicializar(db_path):
         colunas_produtos = {r[1] for r in conn.execute(f"PRAGMA table_info({TABELA_PRODUTOS})")}
         if "tbca_id" not in colunas_produtos:
             conn.execute(f"ALTER TABLE {TABELA_PRODUTOS} ADD COLUMN tbca_id TEXT")
+        if "tipo_item" not in colunas_produtos:
+            conn.execute(f"ALTER TABLE {TABELA_PRODUTOS} ADD COLUMN tipo_item TEXT NOT NULL DEFAULT 'insumo'")
+        if "id_item_desktop" not in colunas_produtos:
+            conn.execute(f"ALTER TABLE {TABELA_PRODUTOS} ADD COLUMN id_item_desktop INTEGER")
         colunas_preparacoes = {r[1] for r in conn.execute("PRAGMA table_info(GA_Preparacoes_Dia)")}
         if "categoria" not in colunas_preparacoes:
             conn.execute("ALTER TABLE GA_Preparacoes_Dia ADD COLUMN categoria TEXT")
@@ -561,20 +575,22 @@ def sincronizar_produtos_almox(db_path, linhas_mobile):
     """Atualiza o espelho local dos produtos e saldos do estoque almoxarifado."""
     agora = _agora()
     sql = f"""INSERT INTO {TABELA_PRODUTOS}
-        (id_mobile,nome,unidade_estoque,preco_unitario,embalagem_qtd,embalagem_un,tbca_id,estoque_qtd,estoque_data,sincronizado_em)
-        VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id_mobile) DO UPDATE SET
-        nome=excluded.nome,unidade_estoque=excluded.unidade_estoque,preco_unitario=excluded.preco_unitario,
+        (id_mobile,id_item_desktop,nome,unidade_estoque,preco_unitario,embalagem_qtd,embalagem_un,tbca_id,tipo_item,estoque_qtd,estoque_data,sincronizado_em)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id_mobile) DO UPDATE SET
+        id_item_desktop=excluded.id_item_desktop,nome=excluded.nome,unidade_estoque=excluded.unidade_estoque,preco_unitario=excluded.preco_unitario,
         embalagem_qtd=excluded.embalagem_qtd,embalagem_un=excluded.embalagem_un,tbca_id=excluded.tbca_id,
-        estoque_qtd=excluded.estoque_qtd,estoque_data=excluded.estoque_data,sincronizado_em=excluded.sincronizado_em"""
+        tipo_item=excluded.tipo_item,estoque_qtd=excluded.estoque_qtd,estoque_data=excluded.estoque_data,sincronizado_em=excluded.sincronizado_em"""
     normalizados = []
     for item in linhas_mobile or []:
         iid = item.get("id_item", item.get("id"))
         nome = str(item.get("nome") or "").strip()
         if iid is None or not nome:
             continue
-        normalizados.append((int(iid), nome, item.get("unidade"), _numero(item.get("preco_unitario")),
+        id_desktop = item.get("id_item_desktop")
+        normalizados.append((int(iid), int(id_desktop) if id_desktop is not None else None, nome,
+                             item.get("unidade"), _numero(item.get("preco_unitario")),
                              _numero(item.get("embalagem_qtd")), item.get("embalagem_un"), item.get("tbca_id"),
-                             _numero(item.get("qtd")), item.get("data_base"), agora))
+                             str(item.get("tipo_item") or "insumo"), _numero(item.get("qtd")), item.get("data_base"), agora))
     with _conexao(db_path) as conn:
         conn.executemany(sql, normalizados)
     return len(normalizados)
@@ -582,8 +598,13 @@ def sincronizar_produtos_almox(db_path, linhas_mobile):
 
 def listar_produtos_almox(db_path, termo=""):
     with _conexao(db_path) as conn:
-        sql = (f"SELECT p.*,t.alimento AS tbca_alimento FROM {TABELA_PRODUTOS} p "
-               f"LEFT JOIN {TABELA_TBCA} t ON t.id_tbca=p.tbca_id ")
+        sql = (f"SELECT p.*,t.alimento AS tbca_alimento,"
+               "n.marca AS rotulo_marca,n.fonte AS rotulo_fonte,"
+               "n.porcao_qtd AS rotulo_porcao_qtd,n.porcao_un AS rotulo_porcao_un,"
+               + ",".join(f"n.{campo} AS rotulo_{campo}" for campo in NUTRIENTES)
+               + f" FROM {TABELA_PRODUTOS} p "
+               + f"LEFT JOIN {TABELA_TBCA} t ON t.id_tbca=p.tbca_id "
+               + "LEFT JOIN Almox_Composicao_Nutricional n ON n.id_item=COALESCE(p.id_item_desktop,p.id_mobile) ")
         if termo:
             rows = conn.execute(sql + "WHERE p.nome LIKE ? ORDER BY p.nome", (f"%{termo}%",)).fetchall()
         else:
@@ -604,7 +625,8 @@ def obter_ficha(db_path, id_ficha):
         if not ficha:
             return None
         itens = conn.execute(
-            f"SELECT i.*, t.alimento AS alimento_tbca, p.nome AS nome_produto "
+            f"SELECT i.*, t.alimento AS alimento_tbca, p.nome AS nome_produto,p.tipo_item AS tipo_produto, "
+            f"EXISTS(SELECT 1 FROM Almox_Composicao_Nutricional n WHERE n.id_item=COALESCE(p.id_item_desktop,p.id_mobile)) AS produto_com_rotulo "
             f"FROM {TABELA_INGREDIENTES} i LEFT JOIN {TABELA_TBCA} t ON t.id_tbca=i.tbca_id "
             f"LEFT JOIN {TABELA_PRODUTOS} p ON p.id_mobile=i.id_produto_mobile "
             "WHERE i.id_ficha=? ORDER BY i.ordem,i.id_ingrediente", (int(id_ficha),)
@@ -864,37 +886,63 @@ def calcular_ficha(db_path, id_ficha):
         if dimensao_item is None:
             raise ValueError("Unidade inválida na ficha: %s" % item["unidade"])
 
-        # A TBCA informa composição por 100 g; volume só é convertido com densidade fornecida.
+        # Primeiro usa a TBCA; quando não há correspondência válida, tenta o rótulo
+        # do produto selecionado no Almoxarifado. O rótulo é armazenado por porção declarada.
         gramas_pc = None
         if dimensao_item == "massa":
             gramas_pc = qtd_pc_base
         elif dimensao_item == "volume" and item["densidade_g_ml"] not in (None, 0):
-            _, ml = _para_base(qtd_pc, item["unidade"])
-            gramas_pc = ml * float(item["densidade_g_ml"])
+            gramas_pc = qtd_pc_base * float(item["densidade_g_ml"])
 
-        dados_tbca = {n: item.get(n) for n in NUTRIENTES}
-        # obter_ficha inclui apenas os campos do ingrediente; composição numérica é carregada aqui.
+        produto = None
+        rotulo = None
+        if item.get("id_produto_mobile") is not None:
+            with _conexao(db_path) as conn:
+                produto_row = conn.execute(
+                    f"SELECT * FROM {TABELA_PRODUTOS} WHERE id_mobile=?",
+                    (item["id_produto_mobile"],)
+                ).fetchone()
+            produto = dict(produto_row) if produto_row else None
+            id_item_desktop = (produto or {}).get("id_item_desktop") or item["id_produto_mobile"]
+            with _conexao(db_path) as conn:
+                rotulo_row = conn.execute(
+                    "SELECT * FROM Almox_Composicao_Nutricional WHERE id_item=?",
+                    (id_item_desktop,)
+                ).fetchone()
+            rotulo = dict(rotulo_row) if rotulo_row else None
+
+        dados_tbca = {n: None for n in NUTRIENTES}
+        fator_nutricional = None
+        origem_composicao = None
         if item.get("tbca_id"):
             with _conexao(db_path) as conn:
-                registro = conn.execute(f"SELECT {','.join(NUTRIENTES)} FROM {TABELA_TBCA} WHERE id_tbca=?", (item["tbca_id"],)).fetchone()
-            if registro:
+                registro = conn.execute(
+                    f"SELECT {','.join(NUTRIENTES)} FROM {TABELA_TBCA} WHERE id_tbca=?",
+                    (item["tbca_id"],)
+                ).fetchone()
+            if registro and gramas_pc is not None:
                 dados_tbca = dict(registro)
+                fator_nutricional = gramas_pc / 100.0
+                origem_composicao = "TBCA"
+
+        if fator_nutricional is None and rotulo:
+            dimensao_rotulo, porcao_base = _para_base(rotulo.get("porcao_qtd"), rotulo.get("porcao_un"))
+            if dimensao_rotulo == dimensao_item and porcao_base:
+                fator_nutricional = qtd_pc_base / porcao_base
+                dados_tbca = {n: rotulo.get(n) for n in NUTRIENTES}
+                origem_composicao = "Rótulo da embalagem"
+
         dados_linha = {}
         for nutriente in NUTRIENTES:
             valor = dados_tbca.get(nutriente)
-            if gramas_pc is None or valor is None:
+            if fator_nutricional is None or valor is None:
                 nutrientes_faltantes[nutriente] += 1
                 dados_linha[nutriente] = None
             else:
-                contribuicao = (gramas_pc / 100.0) * float(valor)
+                contribuicao = fator_nutricional * float(valor)
                 totais_nutri[nutriente] += contribuicao
                 dados_linha[nutriente] = contribuicao
 
-        produto = None
-        if item.get("id_produto_mobile") is not None:
-            with _conexao(db_path) as conn:
-                produto = conn.execute(f"SELECT * FROM {TABELA_PRODUTOS} WHERE id_mobile=?", (item["id_produto_mobile"],)).fetchone()
-            produto = dict(produto) if produto else None
         vinculo_tbca_compativel = True
         if produto and item.get("tbca_id") and str(produto.get("tbca_id") or "") != str(item.get("tbca_id")):
             vinculo_tbca_compativel = False
@@ -955,6 +1003,7 @@ def calcular_ficha(db_path, id_ficha):
             "vinculo_tbca_compativel": vinculo_tbca_compativel,
             "origem_custo_linha": origem_custo_linha,
             "nutrientes_per_capita": dados_linha,
+            "origem_composicao": origem_composicao,
         })
 
     return {
@@ -1034,7 +1083,7 @@ def calcular_adequacao_oral(db_path, fichas_consumidas, meta_kcal, meta_proteina
     return {"energia": resultado["kcal"], "proteina": resultado["proteina"],
             "fichas": detalhes, "observacao": (
                 "O complemento da suplementação é calculado sobre a meta após contabilizar a alimentação oral. "
-                "Quando faltar composição TBCA ou conversão de unidade, a adequação fica indisponível; não há estimativa."
+                "Quando faltar composição TBCA ou do rótulo, ou conversão de unidade, a adequação fica indisponível; não há estimativa."
             )}
 
 

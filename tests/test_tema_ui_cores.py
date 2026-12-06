@@ -12,7 +12,7 @@ class TestTemaGlobal(unittest.TestCase):
         modulos = (
             "main.py", "tela_boas_vindas.py", "ambulatorial_ui.py",
             "gestao_alimentar_ui.py", "mapa_ui.py", "condutas_alta_ui.py",
-            "almox_ui.py", "mobile_ui.py", "configuracoes_ui.py",
+            "almox_ui.py", "mobile_ui.py", "configuracoes_ui.py", "inicio_ui.py",
         )
         padrao = re.compile(r"""["']#[0-9a-fA-F]{3,8}["']""")
         for modulo in modulos:
@@ -29,6 +29,16 @@ class TestTemaGlobal(unittest.TestCase):
         for modulo in modulos:
             fonte = (raiz / modulo).read_text(encoding="utf-8")
             self.assertIsNone(padrao.search(fonte), f"{modulo} ainda fixa branco/preto")
+
+    def test_abas_clinicas_usam_estados_compartilhados_de_selecao(self):
+        fonte = (Path(__file__).resolve().parents[1] / "main.py").read_text(encoding="utf-8")
+        for trecho in (
+            'kwargs.setdefault("segmented_button_selected_color", tema.VERDE)',
+            'kwargs.setdefault("segmented_button_unselected_color", tema.BRANCO)',
+            'kwargs.setdefault("segmented_button_unselected_hover_color", tema.VERDE_CLARO)',
+            'kwargs.setdefault("text_color", tema.TEXTO)',
+        ):
+            self.assertIn(trecho, fonte)
 
     def test_paleta_cobre_estados_de_erro_e_informacao(self):
         for nome in ("ERRO", "ERRO_HOVER", "AZUL", "AZUL_HOVER"):

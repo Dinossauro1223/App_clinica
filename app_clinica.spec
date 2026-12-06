@@ -74,7 +74,7 @@ a = Analysis(
         # PBKDF2 cai no fallback Python e bloqueia a inicialização do servidor.
         '_hashlib',
         'mapa_export', 'mapa_graficos', 'graficos_ui', 'graficos_layout', 'graficos_nativos', 'graficos_pintor',
-        'configuracoes_ui', 'mobile_ui', 'almox_ui', 'gestao_alimentar_ui',
+        'configuracoes_ui', 'mobile_ui', 'almox_ui', 'gestao_alimentar_ui', 'inicio_ui',
         'nrs_ui', 'avaliacao_ui', 'pediatria_oms',
         'openpyxl', 'matplotlib.backends.backend_agg', 'matplotlib.backends.backend_tkagg',
     ],

@@ -13,7 +13,8 @@ class BarraLateral(ctk.CTkFrame):
     EXPANDIDA = 250
 
     def __init__(self, app, secoes, config, rodape="", persistir=True, referencias_comando=None):
-        super().__init__(app, width=self.RECOLHIDA, corner_radius=0, fg_color=tema.VERDE_ESC)
+        super().__init__(app, width=self.RECOLHIDA, corner_radius=0, fg_color=tema.VERDE_ESC,
+                         border_width=0)
         self.app = app
         self.rodape = rodape
         self.referencias_comando = referencias_comando
@@ -39,17 +40,17 @@ class BarraLateral(ctk.CTkFrame):
         self.pack_propagate(False)
         self.place(x=0, y=0, relheight=1.0)
 
-        topo = ctk.CTkFrame(self, fg_color="transparent", height=52)
+        topo = ctk.CTkFrame(self, fg_color="transparent", height=60)
         topo.pack(fill="x")
         topo.pack_propagate(False)
         self.btn_toggle = ctk.CTkButton(
-            topo, text="☰", width=40, height=36, fg_color="transparent",
-            hover_color=tema.VERDE_HOVER, text_color="#FFFFFF",
-            font=ctk.CTkFont(size=18, weight="bold"), command=self.alternar
+            topo, text="☰", width=40, height=38, corner_radius=10,
+            fg_color="transparent", hover_color=tema.VERDE_HOVER,
+            text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(18, "bold"), command=self.alternar
         )
         self.btn_toggle.pack(side="left", padx=9, pady=8)
         self.lbl_titulo = ctk.CTkLabel(
-            topo, text="", font=ctk.CTkFont(size=18, weight="bold"), text_color="#FFFFFF"
+            topo, text="", font=tema.fonte(16, "bold"), text_color=tema.TEXTO_INVERTIDO
         )
         self.lbl_titulo.pack(side="left", padx=4)
 
@@ -59,15 +60,15 @@ class BarraLateral(ctk.CTkFrame):
         self.rodape_linha = ctk.CTkFrame(rod, fg_color="transparent")
         self.rodape_linha.pack(side="bottom", fill="x", padx=4, pady=(2, 8))
         self.lbl_rodape = ctk.CTkLabel(
-            self.rodape_linha, text="", font=ctk.CTkFont(size=9),
-            text_color="#A9CBB8", justify="left", anchor="w", wraplength=105
+            self.rodape_linha, text="", font=tema.fonte(9),
+            text_color=tema.SUAVE, justify="left", anchor="w", wraplength=105
         )
         self.lbl_rodape.pack(side="left", fill="x", expand=True, padx=(4, 2))
         if callable(self.referencias_comando):
             self.btn_referencias = ctk.CTkButton(
                 self.rodape_linha, text="📚 Referências", width=112, anchor="center", height=32,
-                corner_radius=7, fg_color="transparent", hover_color=tema.VERDE_HOVER,
-                text_color="#E8F2EC", font=ctk.CTkFont(size=10, weight="bold"),
+                corner_radius=9, fg_color="transparent", hover_color=tema.VERDE_HOVER,
+                text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(10, "bold"),
                 command=self.referencias_comando,
             )
             self.btn_referencias.pack(side="right", padx=(2, 4))
@@ -90,10 +91,10 @@ class BarraLateral(ctk.CTkFrame):
                 self._scrollbar_grid = {}
         for nome, itens in secoes:
             lbl = ctk.CTkLabel(
-                self.rolagem, text=nome, font=ctk.CTkFont(size=11, weight="bold"),
-                text_color="#A9CBB8", anchor="w"
+                self.rolagem, text=nome, font=tema.fonte(10, "bold"),
+                text_color=tema.LARANJA_TEXTO, anchor="w"
             )
-            lbl.pack(fill="x", padx=14, pady=(14, 2))
+            lbl.pack(fill="x", padx=16, pady=(16, 5))
             self.titulos.append((lbl, nome))
             for item in itens:
                 self._adicionar_item(self.rolagem, *item)
@@ -105,15 +106,15 @@ class BarraLateral(ctk.CTkFrame):
         self.after(150, self._vigiar)
 
     def _adicionar_item(self, pai, icone, texto, comando, rodape=False):
-        linha = ctk.CTkFrame(pai, fg_color="transparent", height=40)
-        linha.pack(fill="x")
+        linha = ctk.CTkFrame(pai, fg_color="transparent", height=42)
+        linha.pack(fill="x", padx=6, pady=2)
         linha.pack_propagate(False)
-        marca = ctk.CTkFrame(linha, width=4, height=40, corner_radius=0, fg_color="transparent")
+        marca = ctk.CTkFrame(linha, width=4, height=38, corner_radius=3, fg_color="transparent")
         marca.place(x=0, y=0, relheight=1.0)
         botao = ctk.CTkButton(
-            linha, text=icone, anchor="center", height=40, corner_radius=0,
+            linha, text=icone, anchor="center", height=38, corner_radius=9,
             fg_color="transparent", hover_color=tema.VERDE_HOVER,
-            text_color="#E7F3EB", font=ctk.CTkFont(size=17),
+            text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(16),
             command=lambda: (self.marcar(texto), comando())
         )
         botao.pack(side="left", fill="x", expand=True)
@@ -133,10 +134,13 @@ class BarraLateral(ctk.CTkFrame):
             except tk.TclError:
                 pass
         for texto, (_marca, botao, icone) in self.itens.items():
+            selecionado = texto == getattr(self, "ativo", None)
             botao.configure(
                 text=f"  {icone}    {texto}" if aberta else icone,
                 anchor="w" if aberta else "center",
-                font=ctk.CTkFont(size=14 if aberta else 17, weight="bold" if aberta else "normal")
+                fg_color=tema.VERDE_HOVER if selecionado else "transparent",
+                text_color=tema.TEXTO_INVERTIDO,
+                font=tema.fonte(13 if aberta else 17, "bold" if selecionado else "normal")
             )
         for lbl, nome in self.titulos:
             lbl.configure(text=nome if aberta else "•", anchor="w" if aberta else "center")
@@ -206,7 +210,7 @@ class BarraLateral(ctk.CTkFrame):
             marca.configure(fg_color=tema.LARANJA if ativo else "transparent")
             botao.configure(
                 fg_color=tema.VERDE_HOVER if ativo else "transparent",
-                text_color="#FFFFFF" if ativo else "#E7F3EB"
+                text_color=tema.TEXTO_INVERTIDO
             )
 
 

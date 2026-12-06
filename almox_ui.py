@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import customtkinter as ctk
 from tkinter import ttk, messagebox, filedialog
 import almox_db as adb
+import almox_export as aexp
 import almox_reposicao as arep
 import tema
 import integracao_mobile as im
@@ -29,24 +30,34 @@ class AlmoxUI:
         arep.inicializar(self.db)
         self.pagina="Resumo e custos"
         self.item_atual=None
-        self.prog_atual=None
         self.itens=[]
     def mostrar(self):
         self.app.limpar_area_principal()
         area=self.app.area_principal
-        ctk.CTkLabel(area,text="Almoxarifado",font=ctk.CTkFont(size=24,weight="bold"),text_color=VERDE).pack(anchor="w",padx=20,pady=(15,4))
-        ctk.CTkLabel(area,text="Controle de estoque, preços, gastos realizados e programação por refeição.",text_color=CINZA).pack(anchor="w",padx=22,pady=(0,8))
-        nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=4)
-        self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=8)
-        for p in ("Resumo e custos","Itens","TBCA","Reposição","Movimentações","Programação"):
-            ctk.CTkButton(nav,text=p,width=150,command=lambda x=p:self.ir(x),fg_color=VERDE if p==self.pagina else tema.SUAVE).pack(side="left",padx=3)
+        tema.cabecalho_pagina(
+            area, "Almoxarifado",
+            "Cadastro de insumos, composição nutricional, estoque e reposição."
+        ).pack(fill="x",padx=20,pady=(16,8))
+        nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=(2,8))
+        self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=(4,10))
+        paginas=("Resumo e custos","Itens","TBCA","Movimentações","Reposição")
+        self.seletor=ctk.CTkSegmentedButton(
+            nav,values=list(paginas),command=self.ir,height=38,corner_radius=10,
+            selected_color=VERDE,selected_hover_color=tema.VERDE_HOVER,
+            unselected_color=tema.BRANCO,unselected_hover_color=tema.VERDE_CLARO,
+            text_color=tema.TEXTO,text_color_disabled=tema.SUAVE
+        )
+        self.seletor.pack(fill="x",expand=True)
+        self.seletor.set(self.pagina)
         self.ir(self.pagina)
     def ir(self,p):
         self.pagina=p
+        if hasattr(self,"seletor"):
+            self.seletor.set(p)
         for w in self.conteudo.winfo_children():w.destroy()
-        {"Resumo e custos":self._resumo,"Itens":self._itens_ui,"TBCA":self._tbca_ui,"Reposição":self._reposicao,"Movimentações":self._movimentos,"Programação":self._programacao}[p]()
+        {"Resumo e custos":self._resumo,"Itens":self._itens_ui,"TBCA":self._tbca_ui,"Reposição":self._reposicao,"Movimentações":self._movimentos}[p]()
     def _tree(self,parent,cols,widths=None,height=9):
-        box=ctk.CTkFrame(parent,fg_color=tema.BRANCO);box.pack(fill="both",expand=True,pady=6)
+        box=tema.cartao(parent);box.pack(fill="both",expand=True,pady=8,padx=2)
         t=ttk.Treeview(box,columns=cols,show="headings",height=height)
         for i,col in enumerate(cols):
             t.heading(col,text=col)
@@ -76,8 +87,11 @@ class AlmoxUI:
             "dados/tbca_2024.csv.gz e mantém os registros disponíveis offline. "
             "A planilha Excel é opcional e serve para atualização manual."
         )
-        ctk.CTkLabel(self.conteudo, text=aviso, text_color=CINZA,
-                     justify="left", anchor="w", wraplength=1000).pack(fill="x", padx=5, pady=(0, 7))
+        ctk.CTkLabel(
+            self.conteudo,
+            text=aviso + " No uso diário, normalmente basta pesquisar e selecionar o alimento. A importação Excel é opcional e serve para atualizar a base.",
+            text_color=CINZA, justify="left", anchor="w", wraplength=1000
+        ).pack(fill="x", padx=5, pady=(0, 7))
         busca = ctk.CTkFrame(self.conteudo, fg_color="transparent")
         busca.pack(fill="x", pady=3)
         self.e_tbca_busca = ctk.CTkEntry(
@@ -381,6 +395,27 @@ class AlmoxUI:
             messagebox.showerror("Cardápio oral demonstrativo", str(exc), parent=self.app)
 
     def _resumo(self):
+        guia=tema.cartao(self.conteudo,fg_color=tema.VERDE_CLARO,border_width=0,corner_radius=14)
+        guia.pack(fill="x",padx=2,pady=(0,10))
+        ctk.CTkLabel(
+            guia,text="O que você precisa fazer?",
+            font=tema.fonte(14,"bold"),text_color=tema.VERDE_ESC
+        ).pack(anchor="w",padx=14,pady=(10,2))
+        ctk.CTkLabel(
+            guia,text="Escolha uma tarefa para ir direto à tela correspondente.",
+            font=tema.fonte(11),text_color=tema.SUAVE
+        ).pack(anchor="w",padx=14,pady=(0,7))
+        acoes=ctk.CTkFrame(guia,fg_color="transparent")
+        acoes.pack(fill="x",padx=9,pady=(0,10))
+        for rotulo,pagina in (
+            ("＋ Cadastrar item","Itens"),
+            ("⌕ Consultar TBCA","TBCA"),
+            ("⇄ Registrar entrada ou saída","Movimentações"),
+        ):
+            tema.botao(
+                acoes,rotulo,lambda destino=pagina:self.ir(destino),
+                variante="secundario",height=36
+            ).pack(side="left",padx=4)
         top=ctk.CTkFrame(self.conteudo,fg_color="transparent");top.pack(fill="x")
         self.e_mes=ctk.CTkEntry(top,width=120,placeholder_text="AAAA-MM");self.e_mes.pack(side="left",padx=4)
         _set(self.e_mes,date.today().strftime("%Y-%m"))
@@ -411,6 +446,17 @@ class AlmoxUI:
                 self.t_dia.insert("","end",values=(dia,adb.REFEICOES_LABEL[m["refeicao"]],sinal+_br(m["valor_total"])))
         if not self.t_dia.get_children():self.t_dia.insert("","end",values=(dia,"Sem consumo lançado","—"))
     def _itens_ui(self):
+        guia = ctk.CTkFrame(self.conteudo, fg_color=tema.FUNDO, corner_radius=8)
+        guia.pack(fill="x", pady=(0, 7))
+        ctk.CTkLabel(
+            guia,
+            text=("COMO CADASTRAR: 1. Informe nome, unidade e categoria.  "
+                  "2. Preencha preço, estoque mínimo e validade, se souber.  "
+                  "3. Associe à TBCA quando encontrar o mesmo alimento; se não encontrar, "
+                  "registre a tabela nutricional do rótulo.  4. Clique em “Salvar item”."),
+            text_color=CINZA, font=ctk.CTkFont(size=10),
+            justify="left", anchor="w", wraplength=1050
+        ).pack(fill="x", padx=10, pady=7)
         form=ctk.CTkFrame(self.conteudo,fg_color="transparent");form.pack(fill="x")
         self.e_nome=ctk.CTkEntry(form,placeholder_text="Nome do item",width=220);self.e_nome.pack(side="left",padx=3)
         self.e_un=ctk.CTkEntry(form,placeholder_text="Unidade (kg, g, L, un)",width=140);self.e_un.pack(side="left",padx=3)
@@ -422,13 +468,22 @@ class AlmoxUI:
         self.lbl_tbca_item=ctk.CTkLabel(tbca,text="Sem vínculo TBCA",text_color=CINZA)
         self.lbl_tbca_item.pack(side="left",padx=5)
         ctk.CTkButton(tbca,text="Vincular alimento TBCA",width=170,command=self._selecionar_tbca_item).pack(side="left",padx=4)
-        ctk.CTkButton(tbca,text="Remover vínculo",width=120,command=self._limpar_vinculo_tbca).pack(side="left",padx=4)
+        ctk.CTkButton(tbca,text="Marcar sem correspondência TBCA",width=225,command=self._limpar_vinculo_tbca).pack(side="left",padx=4)
         self.e_preco=ctk.CTkEntry(form,placeholder_text="Preço por unidade (R$)",width=150);self.e_preco.pack(side="left",padx=3)
         self.e_min=ctk.CTkEntry(form,placeholder_text="Estoque mínimo",width=130);self.e_min.pack(side="left",padx=3)
         embalagem=ctk.CTkFrame(self.conteudo,fg_color="transparent");embalagem.pack(fill="x",pady=3)
         ctk.CTkLabel(embalagem,text="Conteúdo por embalagem (preencha se a unidade de estoque for un):").pack(side="left",padx=3)
         self.e_emb_qtd=ctk.CTkEntry(embalagem,width=110,placeholder_text="Ex.: 800");self.e_emb_qtd.pack(side="left",padx=3)
         self.cb_emb_un=ctk.CTkComboBox(embalagem,values=["g","kg","ml","L","mg"],width=85);self.cb_emb_un.pack(side="left",padx=3);self.cb_emb_un.set("g")
+        tipo_item=ctk.CTkFrame(self.conteudo,fg_color="transparent");tipo_item.pack(fill="x",pady=(3,2))
+        ctk.CTkLabel(tipo_item,text="Tipo de cadastro:").pack(side="left",padx=3)
+        self.cb_tipo_item=ctk.CTkComboBox(tipo_item,values=["Insumo","Preparação pronta"],width=190)
+        self.cb_tipo_item.pack(side="left",padx=3);self.cb_tipo_item.set("Insumo")
+        ctk.CTkButton(tipo_item,text="Tabela nutricional da embalagem",width=230,
+                      command=self._editar_composicao_embalagem,fg_color=tema.AZUL,
+                      hover_color=tema.AZUL_HOVER).pack(side="left",padx=(8,3))
+        self.lbl_rotulo=ctk.CTkLabel(tipo_item,text="Sem tabela nutricional própria",text_color=CINZA)
+        self.lbl_rotulo.pack(side="left",padx=5)
         self.e_obs=ctk.CTkEntry(self.conteudo,placeholder_text="Observações / fonte do preço");self.e_obs.pack(fill="x",pady=4)
         validade=ctk.CTkFrame(self.conteudo,fg_color="transparent");validade.pack(fill="x",pady=3)
         ctk.CTkLabel(validade,text="Validade (opcional):").pack(side="left",padx=3)
@@ -436,6 +491,11 @@ class AlmoxUI:
         filtro=ctk.CTkFrame(self.conteudo,fg_color="transparent");filtro.pack(fill="x",pady=(8,3))
         self.e_busca=ctk.CTkEntry(filtro,placeholder_text="Buscar produto pelo nome...",width=320);self.e_busca.pack(side="left",padx=3);self.e_busca.bind("<KeyRelease>",lambda _e:self._carregar_itens())
         self.cb_filtro_categoria=ctk.CTkComboBox(filtro,values=["Todas as categorias"]+list(adb.CATEGORIAS),width=210,command=lambda _v:self._carregar_itens());self.cb_filtro_categoria.pack(side="left",padx=3);self.cb_filtro_categoria.set("Todas as categorias")
+        self.cb_filtro_nutricao=ctk.CTkComboBox(
+            filtro,values=["Todos os estados","Não vinculados à TBCA","Aguardando decisão TBCA","Vinculados à TBCA",
+                           "Com rótulo nutricional","Sem composição nutricional","Preparações prontas"],
+            width=235,command=lambda _v:self._carregar_itens())
+        self.cb_filtro_nutricao.pack(side="left",padx=3);self.cb_filtro_nutricao.set("Todos os estados")
         bar=ctk.CTkFrame(self.conteudo,fg_color="transparent");bar.pack(fill="x")
         ctk.CTkButton(bar,text="Novo / limpar",command=self._limpar_item).pack(side="left",padx=3)
         ctk.CTkButton(bar,text="Salvar item",command=self._salvar_item).pack(side="left",padx=3)
@@ -443,7 +503,16 @@ class AlmoxUI:
         ctk.CTkButton(bar,text="Histórico de preços",command=self._precos).pack(side="left",padx=3)
         ctk.CTkButton(bar,text="Sincronizar catálogo mobile",command=self._sincronizar_catalogo_mobile).pack(side="left",padx=3)
         ctk.CTkButton(bar,text="Importar categoria/validade do mobile",command=self._importar_classificacao_mobile).pack(side="left",padx=3)
-        self.t_itens=self._tree(self.conteudo,("Nome","Unidade","Categoria","Validade","Valor unitário","Custo/g ou ml","Saldo","Mínimo","Situação"),(160,65,130,95,105,105,70,70,75),12)
+        legenda=ctk.CTkFrame(self.conteudo,fg_color=tema.FUNDO,corner_radius=7)
+        legenda.pack(side="bottom",fill="x",pady=(4,2))
+        ctk.CTkLabel(legenda,text="Legenda nutricional:",font=ctk.CTkFont(size=10,weight="bold")).pack(side="left",padx=(8,5))
+        for texto,cor in (("TBCA",tema.VERDE),("Rótulo",tema.AZUL),("Pendente",tema.LARANJA),("Sem composição",tema.ERRO)):
+            ctk.CTkLabel(legenda,text="● "+texto,text_color=cor,font=ctk.CTkFont(size=10,weight="bold")).pack(side="left",padx=7,pady=4)
+        self.t_itens=self._tree(self.conteudo,("Nome","Unidade","Categoria","Validade","Valor unitário","Custo/g ou ml","Saldo","Mínimo","Fonte nutricional","Situação"),(150,60,115,90,100,100,65,65,120,70),12)
+        self.t_itens.tag_configure("nutri_tbca",background=tema.cor_atual(tema.VERDE_CLARO),foreground=tema.cor_atual(tema.TEXTO))
+        self.t_itens.tag_configure("nutri_rotulo",background=tema.cor_atual(tema.AZUL_CLARO),foreground=tema.cor_atual(tema.TEXTO))
+        self.t_itens.tag_configure("nutri_pendente",background=tema.cor_atual(tema.LARANJA_CLARO),foreground=tema.cor_atual(tema.LARANJA_TEXTO))
+        self.t_itens.tag_configure("nutri_sem",background=tema.cor_atual(tema.ERRO_CLARO),foreground=tema.cor_atual(tema.TEXTO))
         self._carregar_itens()
         self.t_itens.bind("<<TreeviewSelect>>",self._selecionar_item)
     @staticmethod
@@ -460,29 +529,75 @@ class AlmoxUI:
         else:return "—"
         return _br(float(preco)/divisor).replace("R$ ","R$ ")+("/g" if unidade in ("g","kg","mg") or (unidade=="un" and str(i.get("embalagem_un") or "").lower() in ("g","kg","mg")) else "/ml")
 
+    @staticmethod
+    def _estado_nutricional_item(item):
+        if item.get("tbca_id"):
+            return "TBCA","nutri_tbca"
+        if item.get("tem_rotulo_nutricional"):
+            return "Rótulo","nutri_rotulo"
+        if not bool(item.get("tbca_vinculo_definido")):
+            return "Pendente","nutri_pendente"
+        return "Sem composição","nutri_sem"
+
     def _carregar_itens(self):
         todos=adb.listar_itens(self.db,False,termo=self.e_busca.get() or None)
         categoria=self.cb_filtro_categoria.get()
-        self.itens=[i for i in todos if categoria=="Todas as categorias" or i["categoria"]==categoria]
+        filtro=self.cb_filtro_nutricao.get() if hasattr(self,"cb_filtro_nutricao") else "Todos os estados"
+        filtrados=[]
+        for item in todos:
+            if categoria!="Todas as categorias" and item["categoria"]!=categoria:
+                continue
+            estado,_tag=self._estado_nutricional_item(item)
+            if filtro=="Não vinculados à TBCA" and item.get("tbca_id"):
+                continue
+            if filtro=="Aguardando decisão TBCA" and estado!="Pendente":
+                continue
+            if filtro=="Vinculados à TBCA" and estado!="TBCA":
+                continue
+            if filtro=="Com rótulo nutricional" and estado!="Rótulo":
+                continue
+            if filtro=="Sem composição nutricional" and estado!="Sem composição":
+                continue
+            if filtro=="Preparações prontas" and item.get("tipo_item")!="preparacao_pronta":
+                continue
+            filtrados.append(item)
+        self.itens=filtrados
         self.t_itens.delete(*self.t_itens.get_children())
-        for i in self.itens:self.t_itens.insert("","end",iid=str(i["id_item"]),values=(i["nome"],i["unidade"],i["categoria"],i.get("validade") or "—",_br(i["valor_unitario"]),self._custo_base_item(i),_num(i["saldo"]),_num(i["estoque_minimo"]),"Ativo" if i["ativo"] else "Inativo"))
+        for item in self.itens:
+            fonte,tag=self._estado_nutricional_item(item)
+            self.t_itens.insert("","end",iid=str(item["id_item"]),values=(
+                item["nome"],item["unidade"],item["categoria"],item.get("validade") or "—",
+                _br(item["valor_unitario"]),self._custo_base_item(item),_num(item["saldo"]),
+                _num(item["estoque_minimo"]),fonte,"Ativo" if item["ativo"] else "Inativo"),
+                tags=(tag,))
     def _selecionar_item(self,_=None):
         sel=self.t_itens.selection()
         if not sel:return
         i=next(x for x in self.itens if x["id_item"]==int(sel[0]));self.item_atual=i["id_item"]
         _set(self.e_nome,i["nome"]);_set(self.e_un,i["unidade"]);self.cb_cat.set(i["categoria"]);_set(self.e_preco,i["valor_unitario"]);_set(self.e_min,i["estoque_minimo"]);_set(self.e_emb_qtd,i.get("embalagem_qtd"));self.cb_emb_un.set(i.get("embalagem_un") or "g");_set(self.e_obs,i["observacao"]);_set(self.e_validade,i.get("validade"))
+        self.cb_tipo_item.set("Preparação pronta" if i.get("tipo_item")=="preparacao_pronta" else "Insumo")
         self.tbca_id_item=i.get("tbca_id")
         self.tbca_vinculo_definido=bool(i.get("tbca_vinculo_definido", 0))
         self._atualizar_rotulo_tbca()
+        self._atualizar_rotulo_embalagem()
     def _limpar_item(self):
         self.item_atual=None
         for e in (self.e_nome,self.e_un,self.e_preco,self.e_min,self.e_emb_qtd,self.e_obs,self.e_validade):_set(e,"")
-        self.cb_cat.set(adb.CATEGORIAS[0]);self.tbca_id_item=None;self.tbca_vinculo_definido=False;self._atualizar_rotulo_tbca();self.t_itens.selection_remove(self.t_itens.selection())
+        self.cb_cat.set(adb.CATEGORIAS[0]);self.cb_tipo_item.set("Insumo")
+        self.tbca_id_item=None;self.tbca_vinculo_definido=False;self._atualizar_rotulo_tbca()
+        if hasattr(self,"lbl_rotulo"):self.lbl_rotulo.configure(text="Sem tabela nutricional própria")
+        self.t_itens.selection_remove(self.t_itens.selection())
     def _atualizar_rotulo_tbca(self):
         if not hasattr(self, "lbl_tbca_item"):
             return
         if not self.tbca_id_item:
-            self.lbl_tbca_item.configure(text="Sem vínculo TBCA", text_color=CINZA)
+            rotulo=adb.obter_composicao_embalagem(self.db,self.item_atual) if self.item_atual else None
+            if rotulo:
+                self.lbl_tbca_item.configure(text="Sem correspondência TBCA — usando rótulo",text_color=tema.AZUL)
+            elif self.tbca_vinculo_definido:
+                self.lbl_tbca_item.configure(text="Sem correspondência TBCA definida",text_color=tema.ERRO)
+            else:
+                self.lbl_tbca_item.configure(text="Vínculo TBCA pendente",text_color=tema.LARANJA)
             return
         try:
             gadb.inicializar(self.db)
@@ -496,6 +611,90 @@ class AlmoxUI:
         self.tbca_id_item = None
         self.tbca_vinculo_definido = True
         self._atualizar_rotulo_tbca()
+        self._carregar_itens()
+
+    def _atualizar_rotulo_embalagem(self):
+        if not hasattr(self,"lbl_rotulo"):
+            return
+        composicao=adb.obter_composicao_embalagem(self.db,self.item_atual) if self.item_atual else None
+        if composicao:
+            self.lbl_rotulo.configure(
+                text=f"Rótulo cadastrado · porção {composicao['porcao_qtd']:g} {composicao['porcao_un']}",
+                text_color=tema.AZUL)
+        else:
+            self.lbl_rotulo.configure(text="Sem tabela nutricional própria",text_color=CINZA)
+
+    def _editar_composicao_embalagem(self):
+        if not self.item_atual:
+            messagebox.showinfo("Tabela nutricional","Salve e selecione o item antes de cadastrar a tabela da embalagem.",parent=self.app)
+            return
+        atual=adb.obter_composicao_embalagem(self.db,self.item_atual) or {}
+        janela=ctk.CTkToplevel(self.app)
+        janela.title("Tabela nutricional da embalagem")
+        janela.geometry("640x650")
+        janela.minsize(560,560)
+        janela.transient(self.app);janela.grab_set()
+        ctk.CTkLabel(janela,text="Composição nutricional declarada na embalagem",
+                     font=ctk.CTkFont(size=18,weight="bold"),text_color=VERDE).pack(anchor="w",padx=16,pady=(14,3))
+        ctk.CTkLabel(janela,text="Digite os valores exatamente como aparecem no rótulo, por porção. Não converta para 100 g ou 100 mL.",
+                     text_color=CINZA,wraplength=590,justify="left").pack(anchor="w",padx=16,pady=(0,10))
+        corpo=ctk.CTkScrollableFrame(janela,fg_color=tema.FUNDO)
+        corpo.pack(fill="both",expand=True,padx=14,pady=4)
+        campos={}
+        def entrada(rotulo,chave,valor="",linha=0,coluna=0):
+            ctk.CTkLabel(corpo,text=rotulo).grid(row=linha,column=coluna*2,sticky="w",padx=7,pady=6)
+            campo=ctk.CTkEntry(corpo,width=115,placeholder_text="—")
+            campo.grid(row=linha,column=coluna*2+1,sticky="ew",padx=7,pady=6)
+            if valor is not None and valor!="":campo.insert(0,str(valor))
+            campos[chave]=campo
+        ctk.CTkLabel(corpo,text="Marca / fabricante").grid(row=0,column=0,sticky="w",padx=7,pady=6)
+        marca=ctk.CTkEntry(corpo,width=220,placeholder_text="Opcional")
+        marca.grid(row=0,column=1,columnspan=3,sticky="ew",padx=7,pady=6)
+        marca.insert(0,str(atual.get("marca") or ""))
+        ctk.CTkLabel(corpo,text="Fonte").grid(row=1,column=0,sticky="w",padx=7,pady=6)
+        fonte=ctk.CTkEntry(corpo,width=220)
+        fonte.grid(row=1,column=1,columnspan=3,sticky="ew",padx=7,pady=6)
+        fonte.insert(0,str(atual.get("fonte") or "Rótulo da embalagem"))
+        ctk.CTkLabel(corpo,text="Porção de referência").grid(row=2,column=0,sticky="w",padx=7,pady=6)
+        porcao=ctk.CTkEntry(corpo,width=110,placeholder_text="Ex.: 30")
+        porcao.grid(row=2,column=1,sticky="ew",padx=7,pady=6)
+        porcao.insert(0,str(atual.get("porcao_qtd") or ""))
+        unidade=ctk.CTkComboBox(corpo,values=["g","ml"],width=90)
+        unidade.grid(row=2,column=2,columnspan=2,sticky="w",padx=7,pady=6)
+        unidade.set(atual.get("porcao_un") or "g")
+        nutrientes_rotulo=[
+            ("Energia (kcal)","kcal"),("Carboidratos (g)","carboidrato"),
+            ("Proteínas (g)","proteina"),("Gorduras totais (g)","lipidio"),
+            ("Gorduras saturadas (g)","saturados"),("Gorduras trans (g)","trans"),
+            ("Fibras alimentares (g)","fibra"),("Sódio (mg)","sodio"),
+        ]
+        for indice,(titulo,chave) in enumerate(nutrientes_rotulo):
+            valor=atual.get(chave)
+            entrada(titulo,chave,valor,3+indice//2,indice%2)
+        for coluna in range(4):corpo.grid_columnconfigure(coluna,weight=1)
+        def salvar_rotulo():
+            try:
+                nutrientes={chave:campo.get().strip() or None for chave,campo in campos.items()}
+                adb.salvar_composicao_embalagem(
+                    self.db,self.item_atual,porcao.get(),unidade.get(),nutrientes,
+                    marca=marca.get(),fonte=fonte.get())
+                self._atualizar_rotulo_embalagem()
+                self._atualizar_rotulo_tbca()
+                self._carregar_itens()
+                janela.destroy()
+                messagebox.showinfo("Tabela nutricional","Dados do rótulo salvos. A ficha técnica poderá utilizar essa composição quando não houver vínculo TBCA.",parent=self.app)
+            except Exception as exc:
+                messagebox.showwarning("Tabela nutricional",str(exc),parent=janela)
+        def remover_rotulo():
+            if adb.remover_composicao_embalagem(self.db,self.item_atual):
+                self._atualizar_rotulo_embalagem();self._atualizar_rotulo_tbca();self._carregar_itens()
+            janela.destroy()
+        rodape=ctk.CTkFrame(janela,fg_color="transparent")
+        rodape.pack(fill="x",padx=14,pady=12)
+        ctk.CTkButton(rodape,text="Remover tabela",command=remover_rotulo,
+                      fg_color=tema.ERRO_HOVER,hover_color=tema.ERRO).pack(side="left")
+        ctk.CTkButton(rodape,text="Salvar tabela",command=salvar_rotulo).pack(side="right",padx=4)
+        ctk.CTkButton(rodape,text="Cancelar",command=janela.destroy,fg_color=CINZA).pack(side="right",padx=4)
 
     def _selecionar_tbca_item(self):
         try:
@@ -574,8 +773,8 @@ class AlmoxUI:
 
     def _salvar_item(self):
         try:
-            d={"id_item":self.item_atual,"nome":self.e_nome.get(),"unidade":self.e_un.get(),"categoria":self.cb_cat.get(),"valor_unitario":self.e_preco.get(),"estoque_minimo":self.e_min.get(),"embalagem_qtd":self.e_emb_qtd.get(),"embalagem_un":self.cb_emb_un.get(),"observacao":self.e_obs.get(),"validade":self.e_validade.get(),"tbca_id":self.tbca_id_item,"tbca_vinculo_definido":self.tbca_vinculo_definido}
-            adb.salvar_item(self.db,d);self._carregar_itens();self._atualizar_combos();messagebox.showinfo("Almoxarifado","Item salvo. Para refletir o vínculo TBCA na Gestão Alimentar e no mobile, use 'Sincronizar catálogo mobile'.")
+            d={"id_item":self.item_atual,"nome":self.e_nome.get(),"unidade":self.e_un.get(),"categoria":self.cb_cat.get(),"tipo_item":"preparacao_pronta" if self.cb_tipo_item.get().startswith("Preparação") else "insumo","valor_unitario":self.e_preco.get(),"estoque_minimo":self.e_min.get(),"embalagem_qtd":self.e_emb_qtd.get(),"embalagem_un":self.cb_emb_un.get(),"observacao":self.e_obs.get(),"validade":self.e_validade.get(),"tbca_id":self.tbca_id_item,"tbca_vinculo_definido":self.tbca_vinculo_definido}
+            self.item_atual=adb.salvar_item(self.db,d);self._carregar_itens();self._atualizar_combos();self._atualizar_rotulo_embalagem();messagebox.showinfo("Almoxarifado","Item salvo. Para refletir o vínculo TBCA na Gestão Alimentar e no mobile, use 'Sincronizar catálogo mobile'.")
         except Exception as e:messagebox.showwarning("Item",str(e))
     def _sincronizar_catalogo_mobile(self):
         try:
@@ -723,6 +922,15 @@ class AlmoxUI:
 
     def _movimentos(self):
         self._atualizar_combos()
+        guia=tema.cartao(self.conteudo,fg_color=tema.VERDE_CLARO,border_width=0,corner_radius=12)
+        guia.pack(fill="x",pady=(0,8))
+        ctk.CTkLabel(
+            guia,
+            text=("ENTRADA aumenta o saldo; CONSUMO registra a retirada para uma refeição; "
+                  "PERDA registra descarte; AJUSTE corrige o saldo — descreva o motivo em Observação."),
+            font=tema.fonte(11),text_color=tema.VERDE_ESC,
+            justify="left",anchor="w",wraplength=1050
+        ).pack(fill="x",padx=12,pady=9)
         f=ctk.CTkFrame(self.conteudo,fg_color="transparent");f.pack(fill="x")
         self.e_mov_busca=ctk.CTkEntry(f,placeholder_text="Buscar produto pelo nome...",width=200);self.e_mov_busca.pack(side="left",padx=3);self.e_mov_busca.bind("<KeyRelease>",lambda _e:self._filtrar_itens_movimento())
         self.cb_mov_item=ctk.CTkComboBox(f,values=[f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in self.itens],width=240);self.cb_mov_item.pack(side="left",padx=3)
@@ -732,11 +940,16 @@ class AlmoxUI:
         self.e_mov_preco=ctk.CTkEntry(f,width=140,placeholder_text="Preço unitário (R$)");self.e_mov_preco.pack(side="left",padx=3)
         g=ctk.CTkFrame(self.conteudo,fg_color="transparent");g.pack(fill="x")
         self.cb_mov_ref=ctk.CTkComboBox(g,values=["— sem refeição —"]+[v for _,v in adb.REFEICOES],width=180);self.cb_mov_ref.pack(side="left",padx=3);self.cb_mov_ref.set("— sem refeição —")
-        self.e_mov_obs=ctk.CTkEntry(g,placeholder_text="Observação / documento de compra",width=360);self.e_mov_obs.pack(side="left",padx=3)
+        self.e_mov_obs=ctk.CTkEntry(g,placeholder_text="Observação / documento de compra",width=260);self.e_mov_obs.pack(side="left",padx=3)
+        self.e_mov_responsavel=ctk.CTkEntry(g,placeholder_text="Responsável pela retirada",width=210);self.e_mov_responsavel.pack(side="left",padx=3)
         ctk.CTkButton(g,text="Registrar movimento",command=self._registrar).pack(side="left",padx=3)
-        self.t_mov=self._tree(self.conteudo,("Data","Item","Tipo","Quantidade","Preço unitário","Total","Refeição","Observação"),(100,150,90,90,105,105,120,230),12)
+        self.t_mov=self._tree(self.conteudo,("Data","Item","Tipo","Quantidade","Preço unitário","Total","Refeição","Responsável","Observação"),(100,150,90,90,105,105,120,140,230),12)
         bar=ctk.CTkFrame(self.conteudo,fg_color="transparent");bar.pack(fill="x")
         ctk.CTkButton(bar,text="Estornar movimento selecionado",command=self._estornar,fg_color=tema.ERRO).pack(side="left",padx=4)
+        self.e_relatorio_mes=ctk.CTkEntry(bar,width=105,placeholder_text="AAAA-MM");self.e_relatorio_mes.pack(side="left",padx=(16,3))
+        _set(self.e_relatorio_mes,adb.hoje()[:7])
+        ctk.CTkButton(bar,text="Baixar PDF das retiradas do mês",command=self._exportar_retiradas_pdf,
+                      fg_color=VERDE).pack(side="left",padx=4)
         self._carregar_movimentos()
     def _filtrar_itens_movimento(self):
         termo=self.e_mov_busca.get().strip()
@@ -750,12 +963,37 @@ class AlmoxUI:
         try:
             escolha=self.cb_mov_item.get();iid=int(escolha.split("—",1)[0].strip())
             tipo=self.cb_tipo.get();ref=next((k for k,v in adb.REFEICOES if v==self.cb_mov_ref.get()),None)
-            adb.registrar_movimento(self.db,self.e_mov_data.get(),iid,tipo,self.e_mov_qtd.get(),self.e_mov_preco.get() or None,ref,self.e_mov_obs.get())
+            responsavel=self.e_mov_responsavel.get().strip()
+            if tipo in ("consumo","perda","ajuste_saida") and not responsavel:
+                raise ValueError("Informe o responsável pela retirada para identificar a equipe.")
+            adb.registrar_movimento(self.db,self.e_mov_data.get(),iid,tipo,self.e_mov_qtd.get(),
+                self.e_mov_preco.get() or None,ref,self.e_mov_obs.get(),
+                usuario=responsavel or None)
+            self.e_mov_responsavel.delete(0,"end")
             self._carregar_movimentos();self._atualizar_combos();messagebox.showinfo("Estoque","Movimento registrado.")
         except Exception as e:messagebox.showwarning("Movimento",str(e))
     def _carregar_movimentos(self):
         self.movs=adb.listar_movimentos(self.db);self.t_mov.delete(*self.t_mov.get_children())
-        for x in self.movs:self.t_mov.insert("","end",iid=str(x["id_movimento"]),values=(x["data"],x["item"],x["motivo"],_num(x["quantidade"]),_br(x["valor_unitario"]),_br(x["valor_total"]),adb.REFEICOES_LABEL.get(x["refeicao"],"—"),x.get("observacao") or "—"))
+        for x in self.movs:self.t_mov.insert("","end",iid=str(x["id_movimento"]),values=(x["data"],x["item"],x["motivo"],_num(x["quantidade"]),_br(x["valor_unitario"]),_br(x["valor_total"]),adb.REFEICOES_LABEL.get(x["refeicao"],"—"),x.get("usuario") or "Não informado",x.get("observacao") or "—"))
+    def _exportar_retiradas_pdf(self):
+        mes=self.e_relatorio_mes.get().strip()
+        try:
+            if len(mes)!=7 or mes[4]!="-":
+                raise ValueError("Informe o mês no formato AAAA-MM.")
+            ano,numero=(int(x) for x in mes.split("-"))
+            if ano<2000 or numero<1 or numero>12:
+                raise ValueError("Mês inválido. Use AAAA-MM.")
+            destino=filedialog.asksaveasfilename(
+                parent=self.conteudo, title="Salvar relatório mensal de retiradas",
+                defaultextension=".pdf", initialfile=f"Retiradas_Almoxarifado_{mes}.pdf",
+                filetypes=[("Documento PDF","*.pdf")])
+            if not destino:
+                return
+            aexp.exportar_relatorio_retiradas_pdf(self.db,destino,ano,numero)
+            messagebox.showinfo("Relatório de retiradas",f"PDF gerado com sucesso:\n{destino}")
+        except Exception as exc:
+            messagebox.showerror("Relatório de retiradas",str(exc))
+
     def _estornar(self):
         sel=self.t_mov.selection()
         if not sel:messagebox.showinfo("Estorno","Selecione um movimento.");return
@@ -764,52 +1002,3 @@ class AlmoxUI:
         if motivo is None:return
         try:adb.estornar_movimento(self.db,int(sel[0]),justificativa=motivo);self._carregar_movimentos();messagebox.showinfo("Estorno","Estorno registrado.")
         except Exception as e:messagebox.showwarning("Estorno",str(e))
-    def _programacao(self):
-        self._atualizar_combos()
-        f=ctk.CTkFrame(self.conteudo,fg_color="transparent");f.pack(fill="x")
-        self.e_prog_data=ctk.CTkEntry(f,width=120);self.e_prog_data.pack(side="left",padx=3);_set(self.e_prog_data,adb.hoje())
-        self.cb_prog_ref=ctk.CTkComboBox(f,values=[v for _,v in adb.REFEICOES],width=170);self.cb_prog_ref.pack(side="left",padx=3);self.cb_prog_ref.set("Almoço")
-        self.e_prog_porcoes=ctk.CTkEntry(f,width=100,placeholder_text="Porções");self.e_prog_porcoes.pack(side="left",padx=3)
-        ctk.CTkButton(f,text="Criar programação",command=self._criar_programacao).pack(side="left",padx=3)
-        g=ctk.CTkFrame(self.conteudo,fg_color="transparent");g.pack(fill="x")
-        self.cb_prog_item=ctk.CTkComboBox(g,values=[f"{x['id_item']} — {x['nome']}" for x in self.itens],width=250);self.cb_prog_item.pack(side="left",padx=3)
-        self.e_prog_qpp=ctk.CTkEntry(g,width=130,placeholder_text="Qtd. por porção");self.e_prog_qpp.pack(side="left",padx=3)
-        ctk.CTkButton(g,text="Adicionar insumo",command=self._add_prog).pack(side="left",padx=3)
-        self.t_prog=self._tree(self.conteudo,("Data","Refeição","Porções","Estado","Custo estimado"),(120,160,100,120,140),7)
-        self.t_prog_itens=self._tree(self.conteudo,("Item","Unidade","Qtd./porção","Qtd. total","Preço unitário","Custo"),(180,80,110,110,120,120),6)
-        bar=ctk.CTkFrame(self.conteudo,fg_color="transparent");bar.pack(fill="x")
-        for label,cmd in (("Atualizar",self._carregar_programacoes),("Confirmar",self._confirmar_programacao),("Realizar e lançar consumo",self._realizar_programacao),("Cancelar",self._cancelar_programacao)):
-            ctk.CTkButton(bar,text=label,command=cmd).pack(side="left",padx=3)
-        self._carregar_programacoes()
-        self.t_prog.bind("<<TreeviewSelect>>",self._selecionar_programacao)
-    def _criar_programacao(self):
-        try:
-            ref=next(k for k,v in adb.REFEICOES if v==self.cb_prog_ref.get())
-            self.prog_atual=adb.criar_programacao(self.db,self.e_prog_data.get(),ref,self.e_prog_porcoes.get())
-            self._carregar_programacoes()
-        except Exception as e:messagebox.showwarning("Programação",str(e))
-    def _carregar_programacoes(self):
-        self.progs=adb.listar_programacoes(self.db);self.t_prog.delete(*self.t_prog.get_children())
-        for p in self.progs:self.t_prog.insert("","end",iid=str(p["id_programacao"]),values=(p["data"],adb.REFEICOES_LABEL[p["refeicao"]],_num(p["porcoes"]),p["status"],_br(p["custo_estimado"])))
-    def _selecionar_programacao(self,_=None):
-        sel=self.t_prog.selection()
-        if not sel:return
-        self.prog_atual=int(sel[0]);self.t_prog_itens.delete(*self.t_prog_itens.get_children())
-        for x in adb.itens_programacao(self.db,self.prog_atual):self.t_prog_itens.insert("","end",values=(x["item"],x["unidade"],_num(x["quantidade_por_porcao"]),_num(x["quantidade_total"]),_br(x["valor_unitario"]),_br(x["valor_total"])))
-    def _add_prog(self):
-        if not self.prog_atual:messagebox.showinfo("Programação","Crie ou selecione uma programação.");return
-        try:iid=int(self.cb_prog_item.get().split("—",1)[0].strip());adb.adicionar_item_programacao(self.db,self.prog_atual,iid,self.e_prog_qpp.get());_set(self.e_prog_qpp,"");self._carregar_programacoes();self.t_prog.selection_set(str(self.prog_atual));self._selecionar_programacao()
-        except Exception as e:messagebox.showwarning("Programação",str(e))
-    def _confirmar_programacao(self):
-        if not self.prog_atual:return
-        try:adb.alterar_status_programacao(self.db,self.prog_atual,"confirmada");self._carregar_programacoes()
-        except Exception as e:messagebox.showwarning("Programação",str(e))
-    def _realizar_programacao(self):
-        if not self.prog_atual:return
-        if not messagebox.askyesno("Realizar","Registrar a saída real dos insumos e atribuir o custo à refeição?"):return
-        try:adb.realizar_programacao(self.db,self.prog_atual);self._carregar_programacoes();messagebox.showinfo("Programação","Consumo real registrado.")
-        except Exception as e:messagebox.showwarning("Programação",str(e))
-    def _cancelar_programacao(self):
-        if not self.prog_atual:return
-        try:adb.alterar_status_programacao(self.db,self.prog_atual,"cancelada");self._carregar_programacoes()
-        except Exception as e:messagebox.showwarning("Programação",str(e))

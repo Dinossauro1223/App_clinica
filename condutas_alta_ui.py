@@ -107,21 +107,22 @@ class PainelCondutasAlta(ctk.CTkFrame):
     """Lembrete permanente na consulta: situação das condutas de alta do paciente e botão para abri-las."""
 
     def __init__(self, master, db_path, id_paciente, nome_paciente="", pasta_saida=None, janela_pai=None):
-        super().__init__(master, fg_color=tema.LARANJA_CLARO, border_width=1, border_color=tema.LARANJA, corner_radius=8)
+        super().__init__(master, fg_color=tema.LARANJA_CLARO, border_width=1,
+                         border_color=tema.LARANJA, corner_radius=14)
         self.db, self.id_paciente, self.nome = db_path, id_paciente, nome_paciente or ""
         self.pasta_saida, self.janela_pai = pasta_saida, janela_pai or master
         self.sessao = None
         topo = ctk.CTkFrame(self, fg_color="transparent")
-        topo.pack(fill="x", padx=12, pady=(8, 0))
-        ctk.CTkLabel(topo, text="Condutas de alta", font=ctk.CTkFont(size=17, weight="bold"),
-                     text_color=VERDE_ESC).pack(side="left")
+        topo.pack(fill="x", padx=16, pady=(12, 2))
+        ctk.CTkLabel(topo, text="Condutas de alta", font=tema.fonte(17, "bold"),
+                     text_color=tema.VERDE_ESC).pack(side="left")
         _btn(topo, "Abrir condutas de alta", self.abrir, 190, LARANJA, LARANJA_HOVER, 30).pack(side="right")
         self.lbl_doencas = ctk.CTkLabel(self, text="", anchor="w", justify="left", wraplength=760,
                                         font=ctk.CTkFont(size=13), text_color=tema.TEXTO)
-        self.lbl_doencas.pack(fill="x", padx=12, pady=(2, 0))
+        self.lbl_doencas.pack(fill="x", padx=16, pady=(3, 2))
         self.lbl_status = ctk.CTkLabel(self, text="", anchor="w", justify="left", wraplength=760,
                                        font=ctk.CTkFont(size=14, weight="bold"))
-        self.lbl_status.pack(fill="x", padx=12, pady=(0, 8))
+        self.lbl_status.pack(fill="x", padx=16, pady=(0, 12))
         self.atualizar()
 
     def atualizar(self):
@@ -233,8 +234,8 @@ class JanelaCondutasAlta(ctk.CTkFrame):
         add.pack(side="bottom", fill="x", padx=14, pady=(2, 0))
 
         ctk.CTkLabel(self, text=f"Condutas de alta: {self.sessao.nome_paciente}",
-                     font=ctk.CTkFont(size=20, weight="bold"), text_color=VERDE_ESC, anchor="w"
-                     ).pack(fill="x", padx=16, pady=(10, 0))
+                     font=tema.fonte(21, "bold"), text_color=tema.VERDE_ESC, anchor="w"
+                     ).pack(fill="x", padx=18, pady=(14, 3))
         self.lbl_doencas = ctk.CTkLabel(self, text="", anchor="w", justify="left", wraplength=940,
                                         font=ctk.CTkFont(size=13), text_color=tema.TEXTO)
         self.lbl_doencas.pack(fill="x", padx=16, pady=(2, 0))
@@ -244,7 +245,7 @@ class JanelaCondutasAlta(ctk.CTkFrame):
         self.lbl_paginas = ctk.CTkLabel(self, text="", anchor="w", justify="left", wraplength=940,
                                         font=ctk.CTkFont(size=12), text_color=tema.SUAVE)
         self.lbl_paginas.pack(fill="x", padx=16, pady=(0, 4))
-        self.corpo = ctk.CTkScrollableFrame(self, fg_color=FUNDO)
+        self.corpo = ctk.CTkScrollableFrame(self, fg_color=tema.FUNDO, corner_radius=12)
         self.corpo.pack(fill="both", expand=True, padx=8, pady=(0, 4))
 
         ctk.CTkLabel(add, text="Adicionar conduta do catálogo:").pack(side="left", padx=(0, 6))

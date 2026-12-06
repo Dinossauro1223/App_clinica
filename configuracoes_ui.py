@@ -56,12 +56,13 @@ class ConfiguracoesUI:
     def mostrar(self):
         raiz = self.app.area_principal
         self.app.limpar_area_principal()
-        ctk.CTkLabel(raiz, text="Configurações", font=tema.fonte(24, "bold"),
-                      text_color=tema.VERDE).pack(anchor="w", padx=24, pady=(22, 8))
+        tema.cabecalho_pagina(
+            raiz, "Configurações",
+            "Ajuste aparência, acessos, conexão, equipe e recuperação de dados."
+        ).pack(fill="x", padx=24, pady=(18, 10))
         conteudo = ctk.CTkScrollableFrame(raiz, fg_color="transparent")
         conteudo.pack(fill="both", expand=True, padx=10, pady=(0, 10))
-        card = ctk.CTkFrame(conteudo, fg_color=tema.BRANCO, border_width=1,
-                           border_color=tema.BORDA, corner_radius=12)
+        card = tema.cartao(conteudo)
         card.pack(fill="x", padx=24, pady=12)
         ctk.CTkLabel(card, text="Aparência do aplicativo", font=tema.fonte(16, "bold"),
                      text_color=tema.TEXTO).pack(anchor="w", padx=18, pady=(18, 6))
@@ -106,7 +107,7 @@ class ConfiguracoesUI:
 
     def _grupo(self, raiz, titulo):
         ctk.CTkLabel(raiz, text=titulo, font=tema.fonte(14, "bold"),
-                      text_color=tema.VERDE).pack(anchor="w", padx=24, pady=(14, 2))
+                      text_color=tema.VERDE_ESC).pack(anchor="w", padx=24, pady=(18, 5))
 
     def _recolher_cards_config(self, raiz, card_aberto=None):
         """Recolhe blocos de configuração sem destruir widgets ou dados digitados."""
