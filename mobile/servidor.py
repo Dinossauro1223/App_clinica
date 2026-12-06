@@ -2015,8 +2015,8 @@ def _rotear(c, ip, m, p, q, b, auth):
                         except (binascii.Error, ValueError):
                             raise Erro("Conteúdo de imagem inválido.")
                         assinaturas = {
-                            "image/jpeg": bruto.startswith(b"\\xff\\xd8\\xff"),
-                            "image/png": bruto.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+                            "image/jpeg": bruto.startswith(bytes.fromhex("FFD8FF")),
+                            "image/png": bruto.startswith(bytes.fromhex("89504E470D0A1A0A")),
                             "image/webp": len(bruto) >= 12 and bruto[:4] == b"RIFF" and bruto[8:12] == b"WEBP",
                         }
                         if not bruto or len(bruto) > 480000 or not assinaturas[mime]:

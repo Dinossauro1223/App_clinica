@@ -90,16 +90,16 @@ def linhas_paciente(reg, abreviar=True):
         cor_t = {"B": "B", "N": "N"}.get(cor, "-")
         l2 = f"Sx: {sx_t}  Cor: {cor_t}  AJ: {_n(reg.get('aj_cm'))}  PP: {_n(reg.get('pp_cm'))}  PB: {_n(reg.get('pb_cm'))}"
         l3 = "Alt (cm): {}{}   Peso (kg): {}{}"
-        ori_a = {"E": " (E)", "R": " (A)", "F": " (Ref.)"}
-        ori_p = {"E": " (E)", "R": " (A)", "F": " (Ref.)"}
+        ori_a = {"E": " (Estimativa automática)", "R": " (Aferida)", "F": " (Referida)"}
+        ori_p = {"E": " (Estimativa automática)", "R": " (Aferido)", "F": " (Referido)"}
     else:
         sx_t = {"H": "Homem", "M": "Mulher"}.get(sx, "-")
         cor_t = {"B": "Branco", "N": "Negro"}.get(cor, "-")
         l2 = (f"Sexo: {sx_t}  Cor: {cor_t}  AJ: {_n(reg.get('aj_cm'))} cm  "
               f"PP: {_n(reg.get('pp_cm'))} cm  PB: {_n(reg.get('pb_cm'))} cm")
         l3 = "Altura (cm): {}{}   Peso (kg): {}{}"
-        ori_a = {"E": " (Estimada)", "R": " (Aferida)", "F": " (Referida)"}
-        ori_p = {"E": " (Estimado)", "R": " (Aferido)", "F": " (Referido)"}
+        ori_a = {"E": " (Estimativa automática)", "R": " (Aferida)", "F": " (Referida)"}
+        ori_p = {"E": " (Estimativa automática)", "R": " (Aferido)", "F": " (Referido)"}
     l3 = l3.format(_n(reg.get("altura_cm")), ori_a.get(reg.get("altura_origem"), ""),
                    _n(reg.get("peso_kg")), ori_p.get(reg.get("peso_origem"), ""))
     imc = reg.get("imc")

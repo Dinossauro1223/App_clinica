@@ -531,8 +531,10 @@ class MapaUI:
                                              leito.get("codigo"))
             tag = status_visual_leito(registro, chave in self._status_sync_pendentes)
             iid = str(leito["id_leito"])
-            if self.tree.exists(iid):
+            try:
                 self.tree.item(iid, tags=(tag,))
+            except (tk.TclError, AttributeError, TypeError):
+                continue
 
     def _agendar_verificacao_sync(self):
         try:
@@ -3130,7 +3132,7 @@ class FormRegistro(_Janela):
         ).pack(side="left", padx=(0, 6))
         self.seg_fi = self._seg(l, "Estado da função intestinal:", ["Presente", "Ausente"], cmd=self._fi_mudou)
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Quantidade de evacuações:", width=220, anchor="w").pack(side="left")
+        ctk.CTkLabel(l, text="Frequência de evacuações:", width=220, anchor="w").pack(side="left")
         self.e_fi_freq = self._reg(ctk.CTkEntry(l, width=70))
         self.e_fi_freq.pack(side="left", padx=(0, 6))
         ctk.CTkLabel(l, text="vezes por dia (quando presente)").pack(side="left")
@@ -3932,7 +3934,9 @@ class FormRegistro(_Janela):
             {"Manual": "manual", "Fórmula de bolso": "bolso", "DRI 2023 (EER)": "dri2023"}.get(metodo, "manual")
         )
         self._meta_kcal_metodo_codigo = codigo
-        self._atualizar_visibilidade_meta_energetica(metodo)
+        atualizar_visibilidade = getattr(self, "_atualizar_visibilidade_meta_energetica", None)
+        if callable(atualizar_visibilidade):
+            atualizar_visibilidade(metodo)
         if callable(atualizar_campos):
             atualizar_campos()
         self._descricao_metodo_energetico = ""
@@ -4259,7 +4263,7 @@ class FormRegistro(_Janela):
             if peso_corrigido is None:
                 texto_peso = "Peso para IMC e metas: não calculado; confira as medidas e os ajustes informados."
             else:
-                if self._peso_metodo or resultado.get("tipo_peso") == "Estimado":
+                if getattr(self, "_peso_metodo", None) or resultado.get("tipo_peso") == "Estimado":
                     tipo = "estimado"
                 elif self.seg_peso.get() == "Aferida":
                     tipo = "aferido"
