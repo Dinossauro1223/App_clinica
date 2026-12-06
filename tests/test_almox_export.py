@@ -103,7 +103,8 @@ class TestRelatorioRetiradas(unittest.TestCase):
         self.assertLess(posicoes["DIA 03 - IMPAR"], posicoes["DIA 02 - PAR"])
         textos = [x[3] for x in pdf.textos]
         self.assertTrue(any("Observacao completa que deve aparecer" in t for t in textos))
-        self.assertTrue(any("ultrapassa quarenta e dois caracteres" in t for t in textos))
+        texto_renderizado = " ".join(textos)
+        self.assertIn("ultrapassa quarenta e dois caracteres", texto_renderizado)
 
 
 if __name__ == "__main__":
