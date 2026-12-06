@@ -563,7 +563,9 @@ class TestMapa(Base):
     def test_coluna_e_aviso_de_pendencias(self):
         self.ui.mostrar_mapa()
         self.assertEqual(self.ui.tree.items[self.iid][-1], "3 pendentes")
-        self.assertEqual(self.ui.tree.tags[self.iid], ("condpend",))
+        tags = self.ui.tree.tags[self.iid]
+        self.assertIn("condpend", tags)
+        self.assertIn("visita", tags)
         self.assertIn("1 paciente com condutas de alta pendentes", self.ui.lbl_condutas.opts["text"])
         self.assertEqual(self.ui.lbl_condutas.opts["text_color"], mapa_ui.LARANJA)
         s = self.sessao()
@@ -571,7 +573,7 @@ class TestMapa(Base):
             s.nao_se_aplica(cod, "teste")
         self.ui._recarregar()
         self.assertEqual(self.ui.tree.items[self.iid][-1], "Decididas")
-        self.assertEqual(self.ui.tree.tags[self.iid], ())
+        self.assertEqual(self.ui.tree.tags[self.iid], ("visita",))
         self.assertEqual(self.ui.lbl_condutas.opts["text"], "")
 
     def test_catalogo_invalido_nao_derruba_o_mapa(self):

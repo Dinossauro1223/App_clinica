@@ -359,11 +359,17 @@ class MobileTest(unittest.TestCase):
 
     def test_orientacoes_disponiveis_para_perfis_e_editaveis_so_pelo_admin(self):
         tokens = [self.adm, *self.t.values()]
-        for tok in tokens:
+        por_token = {}
+        for nome, tok in [("admin", self.adm), *self.t.items()]:
             cod, j = self.chamar(tok, "GET", "/api/orientacoes")
             self.assertEqual(cod, 200)
-            self.assertEqual({x["slug"] for x in j["orientacoes"]} >=
-                             {"diluicao", "intestino", "potassio", "diabetes"}, True)
+            por_token[nome] = {x["slug"] for x in j["orientacoes"]}
+        basicas_copa = {"diluicao", "intestino", "potassio", "diabetes"}
+        self.assertTrue(por_token["admin"] >= basicas_copa)
+        self.assertTrue(por_token["cop"] >= basicas_copa)
+        self.assertTrue(por_token["nut"] >= basicas_copa)
+        self.assertFalse(por_token["alm"] & basicas_copa)
+        self.assertFalse(por_token["coz"] & basicas_copa)
         linhas = self.chamar(self.adm, "GET", "/api/orientacoes")[1]["orientacoes"]
         dil = next(x for x in linhas if x["slug"] == "diluicao")
         self.assertEqual(self.chamar(self.t["cop"], "POST", "/api/admin/orientacoes",
@@ -399,6 +405,87 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(atualizada["setores"], ["copa"])
         self.assertEqual(self.chamar(self.adm, "POST", "/api/admin/orientacoes", {
             "titulo": "Sem setor", "texto": "Não deve ser salvo.", "setores": []})[0], 400)
+
+    def test_orientacoes_multiblocos_texto_imagem_e_ordem_sao_persistidas(self):
+        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pZ8AAAAASUVORK5CYII="
+        codigo, criado = self.chamar(self.adm, "POST", "/api/admin/orientacoes", {
+            "titulo": "Sequência de preparo da cozinha", "texto": "",
+            "setores": ["cozinha"],
+            "blocos": [
+                {"tipo": "texto", "texto": "Primeira instrução"},
+                {"tipo": "imagem", "mime": "image/png", "data": png, "legenda": "Referência visual"},
+                {"tipo": "texto", "texto": "Conferência final"},
+            ]})
+        self.assertEqual(codigo, 200, criado)
+        cozinha = self.chamar(self.t["coz"], "GET", "/api/orientacoes")[1]["orientacoes"]
+        almox = self.chamar(self.t["alm"], "GET", "/api/orientacoes")[1]["orientacoes"]
+        orientacao = next(x for x in cozinha if x["id"] == criado["id"])
+        self.assertFalse(any(x["id"] == criado["id"] for x in almox))
+        self.assertEqual([x["tipo"] for x in orientacao["blocos"]], ["texto", "imagem", "texto"])
+        self.assertEqual(orientacao["blocos"][1]["data"], png)
+        self.assertEqual(orientacao["blocos"][1]["legenda"], "Referência visual")
+        codigo, _ = self.chamar(self.adm, "POST", "/api/admin/orientacoes", {
+            "id": criado["id"], "titulo": "Sequência revisada", "texto": "",
+            "setores": ["cozinha"],
+            "blocos": [{"tipo": "texto", "texto": "Etapa final"}, {"tipo": "texto", "texto": "Etapa inicial"}]})
+        self.assertEqual(codigo, 200)
+        revisada = next(x for x in self.chamar(self.t["coz"], "GET", "/api/orientacoes")[1]["orientacoes"]
+                        if x["id"] == criado["id"])
+        self.assertEqual([x["texto"] for x in revisada["blocos"]], ["Etapa final", "Etapa inicial"])
+
+    def test_estoques_mobile_sao_independentes_e_identificados_por_setor(self):
+        codigo, item = self.chamar(self.adm, "POST", "/api/admin/itens", {
+            "nome": "Item Estoque Independente", "unidade": "un"})
+        self.assertEqual(codigo, 200, item)
+        iid = item["id"]
+        dia = sv.hoje()
+        self.assertEqual(self.chamar(self.t["alm"], "POST", "/api/estoque/reposicao", {
+            "estoque": "almox", "id_item": iid, "qtd": 100, "origem": "externo"})[0], 200)
+        self.assertEqual(self.chamar(self.t["coz"], "POST", "/api/estoque/reposicao", {
+            "estoque": "cozinha", "id_item": iid, "qtd": 20, "origem": "almox"})[0], 200)
+        self.assertEqual(self.chamar(self.t["cop"], "POST", "/api/estoque/reposicao", {
+            "estoque": "copa", "id_item": iid, "qtd": 5, "origem": "cozinha"})[0], 200)
+        saldos = {}
+        for estoque in ("almox", "cozinha", "copa"):
+            cod, resposta = self.chamar(self.adm, "GET", "/api/estoque?estoque=" + estoque + "&data=" + dia)
+            self.assertEqual(cod, 200, resposta)
+            saldos[estoque] = next(x["qtd"] for x in resposta["linhas"] if x["id_item"] == iid)
+        self.assertEqual(saldos, {"almox": 80, "cozinha": 15, "copa": 5})
+        self.assertEqual(self.chamar(self.t["alm"], "GET", "/api/estoque?estoque=cozinha&data=" + dia)[1]["estoque"], "almox")
+
+    def test_administrador_abre_estoque_central_e_perfis_abrem_estoque_proprio(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("S.est=u.estoque||(u.perfil==='admin'?'almox':S.est)", html)
+        self.assertIn("estoque_almox:[['estoque','Estoque']", html)
+        self.assertIn("estoque_cozinha:[['menu','Menu do Dia'],['estoque','Estoque']", html)
+
+    def test_orientacoes_legadas_sao_limitadas_a_copa_sem_apagar_setores_personalizados(self):
+        slugs = [x[0] for x in sv.ORIENTACOES_INICIAIS]
+        with closing(sv.conectar(self.db)) as c:
+            c.execute("UPDATE orientacoes SET setores_json=?, atualizado_por=1 WHERE slug=?",
+                      (json.dumps(["copa", "almox", "cozinha"]), slugs[0]))
+            c.execute("UPDATE orientacoes SET setores_json=?, atualizado_por=1 WHERE slug=?",
+                      (json.dumps(["almox"]), slugs[1]))
+            sv.migrar(c)
+            c.commit()
+            copa = json.loads(c.execute("SELECT setores_json FROM orientacoes WHERE slug=?", (slugs[0],)).fetchone()[0])
+            almox = json.loads(c.execute("SELECT setores_json FROM orientacoes WHERE slug=?", (slugs[1],)).fetchone()[0])
+        self.assertEqual(copa, ["copa"])
+        self.assertEqual(almox, ["almox"])
+
+    def test_mobile_exibe_origem_antropometrica_referida_e_aferida(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("'>Referida</option>", html)
+        self.assertIn("'>Aferida</option>", html)
+        self.assertIn("Estimativa automática", html)
+        self.assertNotIn("Aferida/real", html)
+
+    def test_orientacoes_mobile_tem_editor_multiblocos_e_estoque_por_setor(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        for trecho in ("Nova orientação", "Editar orientação", "function carregarImagemBloco",
+                       "function moverBlocoOrientacao", "Salvar orientação",
+                       "Estoque selecionado:", "Destino:"):
+            self.assertIn(trecho, html)
 
     def test_arquivos_ilustrativos_e_creditos_mobile(self):
         for caminho, tipo in (("/static/diluicao.svg", "image/svg+xml"),

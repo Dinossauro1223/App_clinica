@@ -455,7 +455,7 @@ app.destroy()
         inicio = fonte.index('self.seg_acomp = self._seg(l, "Acompanhante?"')
         fim = fonte.index('q = self._secao("Antropometria")', inicio)
         identificacao = fonte[inicio:fim]
-        idade = identificacao.index('self.e_meses = self._entrada(l, "+ meses", 45)')
+        idade = identificacao.index('self.e_meses = self._reg(ctk.CTkEntry(l, width=45))')
         nova_linha = identificacao.index("l = self._linha(q)", idade)
         sexo = identificacao.index('self.seg_sexo = self._seg(l, "Sexo"', nova_linha)
         cor = identificacao.index('self.seg_cor = self._seg(l, "Cor"', sexo)

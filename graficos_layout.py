@@ -91,9 +91,12 @@ def rotulo_para_desempenho(rotulo):
 
 
 def largura_do_card(largura_visivel, n_cards, maximo=LARGURA_MAX_CARD, espiada=ESPIADA):
-    """Largura de cada gráfico na faixa. Com mais de um, sobra uma `espiada` para o próximo aparecer."""
+    """Largura responsiva; nunca excede a área visível, mesmo abaixo do mínimo usual."""
+    largura_visivel = max(1.0, float(largura_visivel))
     util = largura_visivel - (espiada if n_cards > 1 else 0)
-    return max(LARGURA_MIN_CARD, min(maximo, util))
+    if util >= LARGURA_MIN_CARD:
+        return min(maximo, util)
+    return max(1.0, min(maximo, largura_visivel))
 
 
 def tamanho_do_card(largura_original, altura_original, largura_card):

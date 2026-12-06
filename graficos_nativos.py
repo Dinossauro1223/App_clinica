@@ -74,6 +74,35 @@ def cortar_texto(medir, texto, tam, negrito, largura_max):
     return texto.rstrip() + "…"
 
 
+def quebrar_texto(medir, texto, tam, negrito, largura_max):
+    """Quebra texto em linhas completas, respeitando a largura real em pixels."""
+    largura_max = max(1.0, float(largura_max))
+    linhas = []
+    for paragrafo in str(texto or "").splitlines() or [""]:
+        palavras = paragrafo.split()
+        atual = ""
+        for palavra in palavras:
+            candidato = palavra if not atual else atual + " " + palavra
+            if medir(candidato, tam, negrito) <= largura_max:
+                atual = candidato
+                continue
+            if atual:
+                linhas.append(atual)
+                atual = ""
+            parte = ""
+            for caractere in palavra:
+                teste = parte + caractere
+                if parte and medir(teste, tam, negrito) > largura_max:
+                    linhas.append(parte)
+                    parte = caractere
+                else:
+                    parte = teste
+            atual = parte
+        if atual or not palavras:
+            linhas.append(atual)
+    return linhas or [""]
+
+
 def porcentagem(valor, total):
     return 100.0 * valor / total if total else 0.0
 
@@ -84,9 +113,35 @@ def _int_animado(valor, progresso):
 
 # ----------------------------------------------------------------------------- cena
 class _Cena:
-    def __init__(self, largura, esc, medir, p):
+    def __init__(self, largura, esc, medir, p, spec=None):
         self.largura, self.esc, self.medir, self.p = float(largura), float(esc), medir, limitar01(p)
         self.itens = []
+        spec = spec or {}
+        pad = self.px(PAD)
+        util = max(1.0, self.largura - 2 * pad)
+        self.linhas_titulo = quebrar_texto(medir, spec.get("titulo", ""), self.px(TAM_TITULO), True, util)
+        subtitulo = str(spec.get("periodo", "") or "")
+        tipo = spec.get("tipo")
+        if tipo == "barras_h" and spec.get("rotulo_x"):
+            subtitulo += " · " + str(spec["rotulo_x"])
+        elif tipo in ("barras_v", "linhas"):
+            eixos = []
+            if spec.get("rotulo_x"):
+                eixos.append("X: " + str(spec["rotulo_x"]))
+            if spec.get("rotulo_y"):
+                eixos.append("Y: " + str(spec["rotulo_y"]))
+            if eixos:
+                subtitulo += " · " + " · ".join(eixos)
+        self.linhas_subtitulo = quebrar_texto(medir, subtitulo, self.px(TAM_SUB), False, util)
+        self.linhas_descricao = (
+            quebrar_texto(medir, spec.get("descricao", ""), self.px(10), False, util)
+            if spec.get("descricao") else []
+        )
+        y = pad + len(self.linhas_titulo) * self.px(TAM_TITULO + 4)
+        y += len(self.linhas_subtitulo) * self.px(TAM_SUB + 4)
+        if self.linhas_descricao:
+            y += self.px(4) + len(self.linhas_descricao) * self.px(13)
+        self._topo_conteudo = max(self.px(TOPO_CONTEUDO), y + self.px(10))
 
     def px(self, v):
         return v * self.esc
@@ -100,22 +155,26 @@ class _Cena:
                         **extra)
 
     def moldura(self, spec, altura, extra_sub=""):
-        """Fundo arredondado, título e subtítulo. Devolve a altura final do cartão."""
+        """Fundo, título, período e legenda explicativa sem truncar as linhas."""
         pad = self.px(PAD)
         self.add("poli", pontos_arredondados(0.5, 0.5, self.largura - 0.5, altura - 0.5, self.px(RAIO_CARTAO)),
                  fill=BRANCO, outline=BORDA, suave=True)
-        util = self.largura - 2 * pad
-        self.texto(pad, pad, cortar_texto(self.medir, spec["titulo"], self.px(TAM_TITULO), True, util), TAM_TITULO,
-                   TITULO, True)
-        sub = spec["periodo"][:1].upper() + spec["periodo"][1:]
-        if extra_sub:
-            sub += "  ·  " + extra_sub
-        self.texto(pad, pad + self.px(TAM_TITULO + 6), cortar_texto(self.medir, sub, self.px(TAM_SUB), False, util),
-                   TAM_SUB, TEXTO_SUAVE)
+        y = pad
+        for linha in self.linhas_titulo:
+            self.texto(pad, y, linha, TAM_TITULO, TITULO, True)
+            y += self.px(TAM_TITULO + 4)
+        for linha in self.linhas_subtitulo:
+            self.texto(pad, y, linha, TAM_SUB, TEXTO_SUAVE, False)
+            y += self.px(TAM_SUB + 4)
+        if self.linhas_descricao:
+            y += self.px(4)
+            for linha in self.linhas_descricao:
+                self.texto(pad, y, linha, 10, TEXTO, False)
+                y += self.px(13)
         return altura
 
     def topo(self):
-        return self.px(TOPO_CONTEUDO)
+        return self._topo_conteudo
 
 
 def _passo_dos_rotulos(c, slot, maior_texto):
@@ -146,10 +205,18 @@ def _rotulos_x(c, xs, x0, slot, y):
 
 # ----------------------------------------------------------------------------- construtores por tipo
 def _vazio(c, spec, minima):
-    altura = max(c.px(150), minima)
+    pad, e = c.px(PAD), c.esc
+    linhas = quebrar_texto(
+        c.medir, spec.get("mensagem", "Sem registros para exibir neste período."),
+        c.px(TAM_TEXTO + 1), False, max(1.0, c.largura - 2 * pad)
+    )
+    altura_texto = len(linhas) * 16 * e
+    altura = max(c.px(150), c.topo() + altura_texto + 2 * pad, minima)
     c.moldura(spec, altura)
-    c.texto(c.largura / 2, c.topo() + (altura - c.topo()) / 2 - c.px(4), spec["mensagem"], TAM_TEXTO + 1,
-            TEXTO_SUAVE, False, "center")
+    inicio = c.topo() + max(0.0, (altura - c.topo() - altura_texto) / 2)
+    for i, linha in enumerate(linhas):
+        c.texto(c.largura / 2, inicio + i * 16 * e, linha, TAM_TEXTO + 1,
+                TEXTO_SUAVE, False, "center")
     return altura
 
 
@@ -200,32 +267,35 @@ def _linhas(c, spec, minima):
     pad, e = c.px(PAD), c.esc
     maximo = max(max(s["valores"]) for s in series)
     topo, passo = escala_agradavel(maximo)
-    # legenda: uma linha de amostras (quebra para a de baixo se não couber)
-    y_leg = c.topo()
-    x_leg, linhas_leg = pad, 1
-    posicoes = []
+
+    # Legenda em linhas próprias: nomes longos quebram em vez de ultrapassar a largura do cartão.
+    posicoes, deslocamento_legenda = [], 0.0
+    largura_legenda = max(1.0, c.largura - 2 * pad - 34 * e)
     for s in series:
-        w = 22 * e + 6 * e + c.medir(s["nome"], c.px(TAM_TEXTO), False) + 18 * e
-        if x_leg + w - 18 * e > c.largura - pad and x_leg > pad:
-            x_leg, linhas_leg = pad, linhas_leg + 1
-        posicoes.append((x_leg, y_leg + (linhas_leg - 1) * 18 * e))
-        x_leg += w
+        linhas_nome = quebrar_texto(c.medir, s["nome"], c.px(TAM_TEXTO), False, largura_legenda)
+        altura_linha = max(18 * e, (len(linhas_nome) * 13 + 4) * e)
+        posicoes.append((deslocamento_legenda, linhas_nome))
+        deslocamento_legenda += altura_linha
+
     x0 = pad + _largura_rotulos_y(c, topo)
-    x1 = c.largura - pad
-    y_cima = c.topo() + linhas_leg * 18 * e + 12 * e
+    x1 = max(x0 + 10 * e, c.largura - pad)
+    y_cima = c.topo() + deslocamento_legenda + 12 * e
     altura_plot = 170 * e
     y_base = y_cima + altura_plot
     altura = max(y_base + (6 + 14 + 4 + 12) * e + pad, minima)
-    c.moldura(spec, altura, spec["rotulo_y"])
-    for s, (lx, ly) in zip(series, posicoes):
-        c.add("linha", [lx, ly + 7 * e, lx + 22 * e, ly + 7 * e], fill=s["cor"], largura=2.2 * e,
+    c.moldura(spec, altura)
+
+    for s, (offset, linhas_nome) in zip(series, posicoes):
+        ly = c.topo() + offset
+        c.add("linha", [pad, ly + 7 * e, pad + 22 * e, ly + 7 * e], fill=s["cor"], largura=2.2 * e,
               tracejado=(5, 3) if s["tracejado"] else None)
-        c.texto(lx + 28 * e, ly + 7 * e, s["nome"], TAM_TEXTO, TEXTO, False, "w")
+        for indice, linha in enumerate(linhas_nome):
+            c.texto(pad + 28 * e, ly + 7 * e + indice * 13 * e, linha, TAM_TEXTO, TEXTO, False, "w")
+
     _eixo_y(c, x0, x1, y_base, altura_plot, topo, passo)
-    slot = (x1 - x0) / n
+    slot = (x1 - x0) / max(1, n)
     _rotulos_x(c, xs, x0, slot, y_base + 6 * e)
     c.texto((x0 + x1) / 2, y_base + (6 + 14 + 2) * e, spec["rotulo_x"], TAM_EIXO, TEXTO_SUAVE, False, "n")
-    # índice (fracionário) até onde a linha já foi desenhada; antes de começar (p = 0) nada aparece
     avanco = gl.suavizar(c.p) * (n - 1) if c.p > 0 else -1.0
     for s in series:
         pts = [(x0 + slot * (i + 0.5), y_base - altura_plot * v / topo) for i, v in enumerate(s["valores"])]
@@ -233,7 +303,7 @@ def _linhas(c, spec, minima):
         for i, (px_, py_) in enumerate(pts):
             if i <= avanco:
                 trecho.append((px_, py_))
-            elif i - 1 <= avanco and i > 0:               # ponta da linha, entre dois pontos
+            elif i - 1 <= avanco and i > 0:
                 f = avanco - (i - 1)
                 a = pts[i - 1]
                 trecho.append((a[0] + (px_ - a[0]) * f, a[1] + (py_ - a[1]) * f))
@@ -249,21 +319,30 @@ def _linhas(c, spec, minima):
                   dica=f"{s['nome']}, dia {xs[i]}: {v}")
     return altura
 
-
 def _roscas(c, spec, minima):
     blocos = spec["blocos"]
     pad, e = c.px(PAD), c.esc
-    larg_bloco = (c.largura - 2 * pad) / len(blocos)
+    n_blocos = max(1, len(blocos))
+    larg_bloco = (c.largura - 2 * pad) / n_blocos
     raio = max(10 * e, min(66 * e, larg_bloco / 2 - 14 * e))
     espessura = raio * 0.36
-    mais_linhas = max(len(b["itens"]) for b in blocos)
-    altura = max(c.topo() + (22 + 8) * e + 2 * raio + 12 * e + mais_linhas * 18 * e + pad, minima)
+    mais_linhas = max([1] + [len(b["itens"]) for b in blocos])
+    titulos = [
+        quebrar_texto(c.medir, b["nome"], c.px(TAM_TEXTO + 1), True, max(1.0, larg_bloco - 8 * e))
+        for b in blocos
+    ]
+    altura_titulo = max([14 * e] + [len(x) * 14 * e for x in titulos])
+    deslocamento_anel = altura_titulo + 8 * e
+    altura = max(
+        c.topo() + deslocamento_anel + 2 * raio + 12 * e + mais_linhas * 18 * e + pad,
+        minima
+    )
     c.moldura(spec, altura)
     for k, bloco in enumerate(blocos):
         cx = pad + larg_bloco * (k + 0.5)
-        cy = c.topo() + (22 + 8) * e + raio
-        c.texto(cx, c.topo(), cortar_texto(c.medir, bloco["nome"], c.px(TAM_TEXTO + 1), True, larg_bloco - 8 * e),
-                TAM_TEXTO + 1, TITULO, True, "n")
+        cy = c.topo() + deslocamento_anel + raio
+        for indice, linha in enumerate(titulos[k]):
+            c.texto(cx, c.topo() + indice * 14 * e, linha, TAM_TEXTO + 1, TITULO, True, "n")
         itens = bloco["itens"]
         total = sum(i["valor"] for i in itens)
         if not itens or total <= 0:
@@ -272,63 +351,107 @@ def _roscas(c, spec, minima):
         varrido = 360.0 * gl.suavizar(c.p)
         r_meio = raio - espessura / 2
         acumulado, maior = 0.0, max(itens, key=lambda i: i["valor"])
-        for i in itens:
-            fatia = 360.0 * i["valor"] / total
-            vis = max(0.0, min(fatia, varrido - acumulado))
-            folga = 1.2 if len(itens) > 1 else 0.0       # frestinha branca entre as fatias
-            c.add("arco", (cx - r_meio, cy - r_meio, cx + r_meio, cy + r_meio), inicio=90.0 - acumulado - folga / 2,
-                  extensao=-max(0.0, vis - folga) if vis > folga else -0.01, fill=i["cor"], largura=espessura,
-                  visivel=vis > folga,
-                  dica=f"{i['rotulo']}: {i['valor']} ({porcentagem(i['valor'], total):.0f}%)")
-            acumulado += fatia
+        positivos = [item for item in itens if float(item.get("valor") or 0) > 0]
+        if len(positivos) == 1:
+            # O Canvas do Tk pode tratar um arco de 360° como uma volta nula.
+            # A regra considera categorias com valor zero como ausentes: um resultado
+            # de 100% continua sendo um anel completo mesmo que o agrupamento traga
+            # outras categorias sem ocorrências.
+            item = positivos[0]
+            vis = max(0.0, min(360.0, varrido))
+            dica = f"{item['rotulo']}: {item['valor']} ({porcentagem(item['valor'], total):.0f}%)"
+            for inicio, trecho in ((90.0, min(180.0, vis)),
+                                   (-90.0, max(0.0, min(180.0, vis - 180.0)))):
+                c.add("arco", (cx - r_meio, cy - r_meio, cx + r_meio, cy + r_meio),
+                      inicio=inicio, extensao=-trecho if trecho > 0.01 else -0.01,
+                      fill=item["cor"], largura=espessura, visivel=trecho > 0.01, dica=dica)
+            for sem_valor in itens:
+                if sem_valor is item:
+                    continue
+                c.add("arco", (cx - r_meio, cy - r_meio, cx + r_meio, cy + r_meio),
+                      inicio=90.0, extensao=-0.01, fill=sem_valor["cor"],
+                      largura=espessura, visivel=False,
+                      dica=f"{sem_valor['rotulo']}: {sem_valor['valor']} (0%)")
+        else:
+            for item in itens:
+                fatia = 360.0 * item["valor"] / total
+                vis = max(0.0, min(fatia, varrido - acumulado))
+                folga = 1.2
+                c.add("arco", (cx - r_meio, cy - r_meio, cx + r_meio, cy + r_meio),
+                      inicio=90.0 - acumulado - folga / 2,
+                      extensao=-max(0.0, vis - folga) if vis > folga else -0.01,
+                      fill=item["cor"], largura=espessura, visivel=vis > folga,
+                      dica=f"{item['rotulo']}: {item['valor']} ({porcentagem(item['valor'], total):.0f}%)")
+                acumulado += fatia
         pct = porcentagem(maior["valor"], total) * gl.suavizar(c.p)
         c.texto(cx, cy - 6 * e, f"{pct:.0f}%", 16, TEXTO, True, "center")
         c.texto(cx, cy + 11 * e, cortar_texto(c.medir, maior["rotulo"], c.px(TAM_EIXO), False,
                                               2 * (raio - espessura) - 6 * e), TAM_EIXO, TEXTO_SUAVE, False, "center")
-        # legenda: quadradinho colorido, nome e valor
         linhas = [f"{i['rotulo']}  {i['valor']}" for i in itens]
         larg_leg = max(c.medir(t, c.px(TAM_EIXO + 1), False) for t in linhas) + 15 * e
         lx = cx - larg_leg / 2
-        for j, (i, texto) in enumerate(zip(itens, linhas)):
+        for j, (item, texto) in enumerate(zip(itens, linhas)):
             ly = cy + raio + 12 * e + j * 18 * e
-            c.add("ret", (lx, ly + 3 * e, lx + 9 * e, ly + 12 * e), fill=i["cor"])
+            c.add("ret", (lx, ly + 3 * e, lx + 9 * e, ly + 12 * e), fill=item["cor"])
             c.texto(lx + 15 * e, ly + 7.5 * e, texto, TAM_EIXO + 1, TEXTO, False, "w")
     return altura
+
+def _formatar_valor_grafico(valor, formato=None):
+    if formato == "moeda":
+        texto = f"R$ {float(valor):,.2f}"
+        return texto.replace(",", "X").replace(".", ",").replace("X", ".")
+    numero = float(valor)
+    return str(int(round(numero))) if abs(numero - round(numero)) < 1e-9 else f"{numero:.2f}".rstrip("0").rstrip(".")
 
 
 def _barras_h(c, spec, minima):
     itens, total, cor = spec["itens"], spec["total"], spec["cor"]
     n = len(itens)
     pad, e = c.px(PAD), c.esc
-    altura_linha = 32 * e
-    maior = max(max(i["valor"] for i in itens), 1)
-    rotulo_valor = f"{maior}  (100%)"
+    util = max(1.0, c.largura - 2 * pad)
+    maior = max(max(float(i["valor"]) for i in itens), 1e-9)
+    formato = spec.get("formato")
+    rotulo_valor = _formatar_valor_grafico(maior, formato) + " (100%)"
     largura_valor = c.medir(rotulo_valor, c.px(TAM_TEXTO), True) + 10 * e
-    util = c.largura - 2 * pad
-    largura_nome = min(max(c.medir(i["nome"], c.px(TAM_TEXTO + 1), False) for i in itens) + 16 * e, util * 0.42)
+    largura_nome = min(
+        max(c.medir(i["nome"], c.px(TAM_TEXTO + 1), False) for i in itens) + 14 * e,
+        util * 0.44,
+    )
+    largura_nome = max(min(util * 0.25, 78 * e), largura_nome)
+    linhas_nomes = [
+        quebrar_texto(c.medir, item["nome"], c.px(TAM_TEXTO + 1), False, max(24 * e, largura_nome - 10 * e))
+        for item in itens
+    ]
+    max_linhas = max(len(linhas) for linhas in linhas_nomes)
+    altura_linha = max(32 * e, (max_linhas * 13 + 10) * e)
     x0 = pad + largura_nome
-    largura_max = max(40 * e, c.largura - pad - largura_valor - x0)
+    largura_max = max(24 * e, c.largura - pad - largura_valor - x0 - 8 * e)
     y0 = c.topo() + 4 * e
     altura = max(y0 + n * altura_linha + 8 * e + pad, minima)
-    c.moldura(spec, altura, spec["rotulo_x"])
+    c.moldura(spec, altura)
     c.add("linha", [x0, y0, x0, y0 + n * altura_linha], fill=BASE, largura=1, tracejado=None)
     maior_pos = max(range(n), key=lambda k: itens[k]["valor"])
     for k, item in enumerate(itens):
-        v = item["valor"]
+        v = float(item["valor"])
         pi = gl.suavizar(limitar01((c.p - 0.4 * k / n) / 0.6))
         yc = y0 + altura_linha * (k + 0.5)
         h = 14 * e
         w = largura_max * v / maior * pi
-        c.texto(pad, yc, cortar_texto(c.medir, item["nome"], c.px(TAM_TEXTO + 1), False, largura_nome - 10 * e),
-                TAM_TEXTO + 1, TEXTO, False, "w")
-        cor_barra = item.get("cor") or (_escurecer_se_ha_mais_de_um(cor, [i["valor"] for i in itens]) if k == maior_pos else cor)
-        dica = f"{item['nome']}: {v} ({porcentagem(v, total):.0f}%)"
+        nome_linhas = linhas_nomes[k]
+        inicio_y = yc - ((len(nome_linhas) - 1) * 13 * e) / 2
+        for j, linha in enumerate(nome_linhas):
+            c.texto(pad, inicio_y + j * 13 * e, linha, TAM_TEXTO + 1, TEXTO, False, "w")
+        cor_barra = item.get("cor") or (
+            _escurecer_se_ha_mais_de_um(cor, [i["valor"] for i in itens]) if k == maior_pos else cor
+        )
+        dica = f"{item['nome']}: {_formatar_valor_grafico(v, formato)} ({porcentagem(v, total):.0f}%)"
         visivel = w >= 0.5
         r = min(5 * e, h / 2, w / 2)
         c.add("poli", pontos_arredondados(x0, yc - h / 2, x0 + w, yc + h / 2, r), fill=cor_barra, outline="",
               suave=True, visivel=visivel, dica=dica)
         c.add("ret", (x0, yc - h / 2, x0 + min(w, r), yc + h / 2), fill=cor_barra, visivel=visivel, dica=dica)
-        c.texto(x0 + w + 8 * e, yc, f"{_int_animado(v, pi)}  ({porcentagem(v, total) * pi:.0f}%)", TAM_TEXTO, TEXTO,
+        exibido = _formatar_valor_grafico(v * pi, formato)
+        c.texto(x0 + w + 8 * e, yc, f"{exibido}  ({porcentagem(v, total) * pi:.0f}%)", TAM_TEXTO, TEXTO,
                 True, "w", visivel=pi > 0.02)
     return altura
 
@@ -343,7 +466,7 @@ def construir(spec, largura, p, medir, esc=1.0, altura_minima=0):
 
     `medir(texto, tam_px, negrito)` devolve a largura do texto em pixels. Devolve (formas, altura_do_cartao).
     """
-    c = _Cena(largura, esc, medir, p)
+    c = _Cena(largura, esc, medir, p, spec)
     altura = _CONSTRUTORES[spec["tipo"]](c, spec, altura_minima)
     return c.itens, altura
 
