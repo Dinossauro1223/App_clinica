@@ -180,7 +180,7 @@ class TestExportacaoPDF(unittest.TestCase):
                              "2026-11-24", "Clínica médica", pdf_factory=factory)
             pdf = holder["pdf"]
             textos = [x[3] for x in pdf.textos]
-            for trecho in ("SETOR DE NUTRICAO", "MAPA NUTRICIONAL", "CLINICA MEDICA",
+            for trecho in ("SETOR DE NUTRICAO", "MAPA NUTRICIONAL", "CLÍNICA MÉDICA",
                            "DATA DO MAPA", "CARACTERÍSTICA", "CONSISTÊNCIA",
                            "VIA ALM.", "PREFERÊNCIAS", "DIAGNÓSTICOS",
                            "AJ: 50,3", "Trophic Soya 1,5", "g/kg/dia"):

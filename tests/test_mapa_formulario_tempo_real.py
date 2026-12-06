@@ -123,6 +123,12 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
     def test_peso_origem_e_sugerida_pelas_medidas_auxiliares(self):
         self.assertIn('self.seg_peso.set("Estimado" if medidas_auxiliares else "Aferido")', self.form)
 
+    def test_painel_impressao_expoe_preview_salvar_papel_e_filtros(self):
+        for trecho in ("Pré-visualizar PDF", "Salvar PDF", "A3 paisagem",
+                       "A4 paisagem", "Setor atual", "Outros", "Somente ocupados",
+                       "Somente vazios", "formato_papel=self._papel_impressao.get()"):
+            self.assertIn(trecho, self.source)
+
     def test_impressao_chama_verbo_do_windows(self):
         self.assertIn('abrir(caminho, "print")', self.source)
         self.assertIn('"Imprimir no Windows"', self.source)
