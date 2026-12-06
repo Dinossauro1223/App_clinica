@@ -29,6 +29,27 @@
 
 ## Melhorias de uso fora das fases
 
+### 06/12/2026: redesenho orientado a tarefas para desktop, mobile e web (PR #212)
+
+**Objetivo:** aprofundar a modernização visual com percursos claros por área, tarefa e perfil, sem remover recursos ou alterar regras clínicas/operacionais.
+
+| Entrega | Estado |
+|---|---|
+| Tokens compartilhados de tipografia, cor, cartões, cabeçalhos e botões em `tema.py`; tabela ttk mais legível e contraste claro/escuro | Implementado; testes unitários adicionados |
+| Navegação lateral modernizada e nova tela **Visão geral** com atalhos funcionais para Gestão clínica, Acompanhamento nutricional e Gestão alimentar | Implementado em `navegacao_ui.py`, `main.py` e `inicio_ui.py`; módulo incluído em `app_clinica.spec` |
+| Gestão alimentar com seis etapas clicáveis (Almoxarifado, TBCA, Fichas técnicas, Cardápios, Programação e Consumo observado) | Implementado; cada cartão abre a aba correspondente; teste de regressão acrescentado |
+| Almoxarifado com atalhos para cadastrar, consultar TBCA e registrar movimentações; legenda contextual dos efeitos de entrada, consumo, perda e ajuste | Implementado; teste sintético acrescentado |
+| Atendimento ambulatorial com orientação visual entre Anamnese, Medicamentos, Metas, Recordatório 24 h e Recomendações DOCX | Implementado; teste de contrato acrescentado |
+| Mobile/web com orientação rápida por perfil e atalhos limitados às abas disponíveis na sessão; destaque sincronizado da aba ativa | Implementado para administrador, nutricionista, copa, estoque da cozinha e almoxarifado |
+| Padronização de cartões, títulos, controles e abas em Mapa, Evolução, Condutas de alta, Configurações, Pacientes e Exames | Implementado parcialmente; algumas telas antigas ainda precisam de revisão individual de composição e hierarquia |
+| Testes Windows/Linux, compilação Android e smoke test do APK para o SHA final | **Em validação** no SHA `4697da5ced8a46aa68d3d97647a4a2484b692608`; execuções CI associadas iniciadas/enfileiradas. Não marcar como liberado antes de concluir |
+| Integração na `main` | Pendente; PR #212 é rascunho e depende da branch do PR #210 |
+
+**Falhas encontradas e correções já incorporadas:** fonte CTk sem raiz Tk nos testes simulados; argumento repetido em `navegacao_ui.py`; HTML dinâmico do mobile sem classe de navegação; uso de helper visual incompatível com o mock de widgets do Mapa; repontamento de `tema.ctk` para os widgets simulados em `tests/test_ui_smoke.py`. A suíte completa precisa confirmar que essas correções removeram as regressões.
+
+**Limites:** esta fase altera apresentação e navegação. Não altera banco de dados, permissões, sincronização, classificações clínicas, referências, cálculos ou movimentações. O guia mobile é uma camada de atalho, não concede permissões adicionais. O consumo observado continua sendo baseado em movimentos registrados e não é tratado como medida de ingestão efetiva.
+
+
 Ajustes de usabilidade pedidos pelo usuário que não pertencem a uma fase. Cada linha diz o que foi verificado de verdade.
 
 ### 20/11/2026: atalhos, gráficos e tela de boas-vindas (branch `feat/atalhos-graficos-boas-vindas-2026-11-20`)
