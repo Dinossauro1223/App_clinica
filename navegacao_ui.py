@@ -139,7 +139,7 @@ class BarraLateral(ctk.CTkFrame):
                 text=f"  {icone}    {texto}" if aberta else icone,
                 anchor="w" if aberta else "center",
                 fg_color=tema.VERDE_HOVER if selecionado else "transparent",
-                text_color=tema.TEXTO_INVERTIDO if selecionado else tema.BRANCO,
+                text_color=tema.TEXTO_INVERTIDO,
                 font=tema.fonte(13 if aberta else 17, "bold" if selecionado else "normal")
             )
         for lbl, nome in self.titulos:
