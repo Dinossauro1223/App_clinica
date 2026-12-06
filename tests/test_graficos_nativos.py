@@ -180,6 +180,14 @@ class TestCena(unittest.TestCase):
         self.assertEqual(tipos(formas), ["poli", "texto", "texto", "texto"])
         self.assertGreater(altura, 100)
 
+    def test_vazio_com_mensagem_longa_quebra_e_expande_cartao(self):
+        spec = dict(SPECS["vazio"], mensagem="Não existem registros neste período para gerar o indicador. Selecione outro período e atualize a análise.")
+        formas, altura = gn.construir(spec, 220, 1.0, medir)
+        mensagem = [f for f in formas if f["t"] == "texto" and f["texto"] != "Título do gráfico" and f["texto"] != PERIODO]
+        self.assertGreater(len(mensagem), 1)
+        self.assertTrue(all(medir(f["texto"], f["tam"], False) <= 220 - 2 * gn.PAD + 1 for f in mensagem))
+        self.assertGreater(altura, 150)
+
 
 class TestBarrasVerticais(unittest.TestCase):
     def barras(self, formas):
@@ -266,13 +274,17 @@ class TestLinhas(unittest.TestCase):
         ovais = [f for f in formas if f["t"] == "oval"]
         self.assertEqual(ovais[0]["dica"], "Total atendidos, dia 1: 3")
 
-    def test_legenda_quebra_em_cartao_estreito(self):
+    def test_legenda_quebra_em_cartao_estreito_sem_exceder_a_largura(self):
         largo, h_largo = gn.construir(SPECS["linhas"], 900, 1.0, medir)
         estreito, h_estreito = gn.construir(SPECS["linhas"], 300, 1.0, medir)
         self.assertGreater(h_estreito, h_largo)
-        # uma amostra de legenda por série (as 4 primeiras linhas curtas, antes dos eixos)
-        self.assertEqual(len([f for f in estreito if f["t"] == "linha" and f["c"][2] - f["c"][0] == 22
-                              and "visivel" not in f]), 4)
+        amostras = [f for f in estreito if f["t"] == "linha" and f["c"][2] - f["c"][0] == 22
+                    and "visivel" not in f]
+        self.assertEqual(len(amostras), 4)
+        textos = [f for f in estreito if f["t"] == "texto" and f["c"][1] < 250]
+        self.assertTrue(textos)
+        self.assertTrue(all(f["c"][0] + medir(f["texto"], f["tam"], f["negrito"]) <= 300 + 1 for f in textos
+                            if f["ancora"] == "w"))
 
     def test_tracejado_so_na_serie_marcada(self):
         formas, _ = gn.construir(SPECS["linhas"], 840, 1.0, medir)

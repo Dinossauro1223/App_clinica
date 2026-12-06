@@ -183,8 +183,6 @@ class FaixaHorizontal:
         c.bind("<Shift-MouseWheel>", self._rolar)           # mantém compatibilidade com o atalho antigo
         c.bind("<Button-4>", lambda ev: self._rolar_para(-1))
         c.bind("<Button-5>", lambda ev: self._rolar_para(1))
-        c.bind("<Shift-Button-4>", lambda ev: self._rolar_para(-1))
-        c.bind("<Shift-Button-5>", lambda ev: self._rolar_para(1))
         c.bind("<Shift-Button-4>", lambda ev: self._rolar_para(-1))   # Linux
         c.bind("<Shift-Button-5>", lambda ev: self._rolar_para(1))
         c.bind("<Left>", lambda ev: self.anterior())
