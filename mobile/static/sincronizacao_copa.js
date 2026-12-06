@@ -76,13 +76,13 @@
     const sendCount=$id('sync-envio-count'),receiveCount=$id('sync-receber-count');
     if(sendBtn){
       sendBtn.classList.toggle('pendente',envio.q.length>0);
-      sendBtn.disabled=busy;
+      sendBtn.disabled=busy||checking;
     }
     if(sendBadge)sendBadge.hidden=envio.q.length===0;
     if(sendCount)sendCount.textContent=envio.q.length?(envio.leitos?envio.leitos+' leito(s)':envio.q.length+' operação(ões)'):'Tudo enviado';
     if(receiveBtn){
       receiveBtn.classList.toggle('pendente',receber>0||desconhecido);
-      receiveBtn.disabled=busy;
+      receiveBtn.disabled=busy||checking;
     }
     if(receiveBadge)receiveBadge.hidden=receber===0&&!desconhecido;
     if(receiveCount)receiveCount.textContent=receber?receber+' leito(s)':desconhecido?'Conferência pendente':'Tudo atualizado';
@@ -171,7 +171,7 @@
           if(!item)continue;
           if(item.erro){errors.push(item);continue;}
           if(item.semComparacao)unknown++;
-          if(item.mudancas.length)grupos.push(item);
+          if(item.mudancas.length||item.semComparacao)grupos.push(item);
         }
       }
     }finally{
@@ -206,7 +206,7 @@
         +'<b>'+safe(g.nome)+' · '+linhas.length+' leito(s)</b>'
         +'<ul>'+linhas.slice(0,120).map(rotuloLeito).join('')+'</ul>'
         +(linhas.length>120?'<p class=mini>Mais '+(linhas.length-120)+' leito(s) neste setor.</p>':'')
-        +(g.semBase?'<p class=mini>Não havia uma cópia anterior completa. A comparação individual não é possível.</p>':'')
+        +(g.semBase||g.semComparacao?'<p class=mini>Não havia uma cópia anterior completa. A comparação individual não é possível.</p>':'')
         +(g.bloqueado?'<p class=mini style="color:var(--alerta);font-weight:700">Não será substituído: há alterações locais deste setor ainda não enviadas. Envie primeiro para evitar perda de dados.</p>':'')
         +'</section>';
     }).join('');
@@ -284,7 +284,17 @@
       '<button type=button class=btn id=sync-confirmar-recebimento '+(!totalElegivel?'disabled':'')+'>Receber '+totalElegivel+' leito(s)</button>'
       +'<button type=button class="btn sec" id=sync-cancelar>Voltar sem receber</button>');
     m.querySelector('#sync-cancelar').onclick=fecharModal;
+    const assinaturaGrupos=lista=>(lista||[]).map(g=>String(g.id)+'|'+JSON.stringify(g.remoto||{})+'|'+(g.bloqueado?'1':'0')).sort().join('||');
+    const assinaturaExibida=assinaturaGrupos(grupos);
     m.querySelector('#sync-confirmar-recebimento').onclick=async()=>{
+      // Confere novamente o servidor: se os dados mudaram desde a tela de confirmação,
+      // nada é aplicado até que a equipe confira a lista atualizada.
+      await verificarRecebimentos(true);
+      if(assinaturaGrupos(receiveState.groups)!==assinaturaExibida){
+        fecharModal();
+        aviso('O servidor mudou desde a abertura da confirmação. Confira novamente a lista de leitos antes de receber.',true);
+        return;
+      }
       // Revalida a fila antes de substituir qualquer cópia local.
       const pendentes=queue().filter(x=>x.path==='/api/mapa');
       const setoresPendentes=new Set(pendentes.map(x=>String(x.body&&x.body.setor||'')));
@@ -297,16 +307,16 @@
       try{
         let recebidos=0;
         for(const grupo of aplicaveis){
-          const chave='GET:'+grupo.url;
-          if(!NLOffline.set(chave,JSON.stringify(grupo.remoto)))
-            throw new Error('Não foi possível salvar a atualização do setor '+grupo.nome+' neste aparelho.');
+          const salvar=NLOffline.receberMapa;
+          const sucesso=salvar?salvar(grupo.id,S.data||S.hoje,grupo.remoto):NLOffline.set('GET:'+grupo.url,JSON.stringify(grupo.remoto));
+          if(!sucesso)throw new Error('Não foi possível salvar a atualização do setor '+grupo.nome+' neste aparelho.');
           recebidos+=(grupo.mudancas||[]).length;
         }
         if(S.aba==='mapa')await ir('mapa');
         await verificarRecebimentos(true);
         aviso('Recebimento concluído: '+recebidos+' leito(s) atualizados em '+aplicaveis.length+' setor(es).',false);
       }catch(e){aviso(e.message||'Não foi possível concluir o recebimento.',true);}
-      finally{busy=false;atualizarPainel();}
+      finally{busy=false;atualizarPainel();verificarRecebimentos(true).catch(()=>{});}
     };
   }
 
