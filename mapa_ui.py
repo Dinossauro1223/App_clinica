@@ -344,7 +344,7 @@ class MapaUI:
             self.tree.column(chave, width=larg, anchor=anc, stretch=chave in ("paciente", "supl", "setor"))
         self._aplicar_colunas_visiveis()
         self.tree.tag_configure("vago", foreground=tema.cor_atual(tema.SUAVE))
-        self.tree.tag_configure("condpend", foreground=tema.cor_atual(tema.LARANJA))
+        self.tree.tag_configure("condpend", font=("Segoe UI", 10, "bold"))
         self.tree.tag_configure("sync_pendente", background=tema.cor_atual(tema.STATUS_SYNC_PENDENTE),
                                 foreground=tema.cor_atual(tema.STATUS_SYNC_PENDENTE_TEXTO))
         self.tree.tag_configure("completo", background=tema.cor_atual(tema.STATUS_COMPLETO),
@@ -460,6 +460,7 @@ class MapaUI:
         resumo = self._resumo_condutas()
         self.tree.delete(*self.tree.get_children())
         ocupados = past = acomp = sup_oral = oral_sem = enteral = com_pendencia = 0
+        self._leitos_condutas_pendentes = set()
         for it in self.linhas:
             l, r = it["leito"], it["registro"]
             if r is None:
@@ -494,10 +495,13 @@ class MapaUI:
                         "" if r.get("idade_anos") is None else r["idade_anos"], imc, r.get("via") or "",
                         r.get("consistencia") or "", itens_terapia, self._fi_txt(r), cond.get("texto", ""))
                 com_pendencia += cond.get("estado") == "pendente"
+                if cond.get("estado") == "pendente":
+                    self._leitos_condutas_pendentes.add(str(l["id_leito"]))
             chave_sync = self._chave_status_sync(l.get("setor") or r.get("setor") if r else l.get("setor"),
                                                  l.get("codigo"))
             tag = status_visual_leito(r, chave_sync in self._status_sync_pendentes)
-            self.tree.insert("", "end", iid=str(l["id_leito"]), values=vals, tags=(tag,))
+            tags = (tag, "condpend") if cond.get("estado") == "pendente" else (tag,)
+            self.tree.insert("", "end", iid=str(l["id_leito"]), values=vals, tags=tags)
         self._mostrar_aviso_condutas(com_pendencia)
         self._aplicar_tags_status()
         self._atualizar_status_sync()
@@ -531,8 +535,9 @@ class MapaUI:
                                              leito.get("codigo"))
             tag = status_visual_leito(registro, chave in self._status_sync_pendentes)
             iid = str(leito["id_leito"])
+            tags = (tag, "condpend") if iid in getattr(self, "_leitos_condutas_pendentes", set()) else (tag,)
             try:
-                self.tree.item(iid, tags=(tag,))
+                self.tree.item(iid, tags=tags)
             except (tk.TclError, AttributeError, TypeError):
                 continue
 
