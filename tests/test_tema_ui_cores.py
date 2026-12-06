@@ -72,6 +72,12 @@ class TestTemaGlobal(unittest.TestCase):
         self.assertEqual(tema.TEXTO_INVERTIDO[0], "#FFFFFF")
         self.assertNotEqual(tema.TEXTO_INVERTIDO[0], tema.TEXTO_INVERTIDO[1])
 
+    def test_barra_lateral_usa_texto_adaptativo_sobre_superficie_verde(self):
+        fonte = (Path(__file__).resolve().parents[1] / "navegacao_ui.py").read_text(encoding="utf-8")
+        self.assertIn("text_color=tema.TEXTO_INVERTIDO", fonte)
+        self.assertNotIn("text_color=tema.LARANJA_TEXTO, anchor=\"w\"", fonte)
+        self.assertNotIn('text_color=tema.SUAVE, justify="left", anchor="w"', fonte)
+
     def test_paleta_cobre_estados_de_erro_e_informacao(self):
         for nome in ("ERRO", "ERRO_HOVER", "AZUL", "AZUL_HOVER"):
             valor = getattr(tema, nome)
