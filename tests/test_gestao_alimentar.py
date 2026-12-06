@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 import gestao_alimentar_db as ga
+import nutrientes_ui
 import almox_db as adb
 from PIL import Image
 
@@ -15,6 +16,13 @@ try:
     import openpyxl
 except ImportError:  # pragma: no cover
     openpyxl = None
+
+
+
+
+class TestPainelNutrientes(unittest.TestCase):
+    def test_painel_exibe_todos_os_nutrientes_fixos_da_base(self):
+        self.assertEqual(set(nutrientes_ui.CAMPOS_NUTRIENTES_FIXOS), set(ga.NUTRIENTES))
 
 
 @unittest.skipIf(openpyxl is None, "openpyxl não instalado")
