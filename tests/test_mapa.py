@@ -645,6 +645,15 @@ def popular_mes(db, ano=2026, mes=10, n_leitos=10, semente=7):
                      if x["leito"]["id_leito"] == self.leitos[0]["id_leito"])
         self.assertEqual(linha["registro"]["dados_copa"]["porcao_oral_ml"], 100)
 
+    def test_origem_referida_e_aceita_no_registro_clinico(self):
+        registro = {
+            "nome_paciente": "Paciente de teste",
+            "id_leito": 1,
+            "altura_origem": "F",
+            "peso_origem": "F",
+        }
+        self.assertEqual(mdb.validar_registro(registro), [])
+
 
 class TestExportacao(unittest.TestCase):
     @classmethod
@@ -700,11 +709,11 @@ class TestExportacao(unittest.TestCase):
         ab = mex.linhas_paciente(reg, abreviar=True)
         self.assertEqual(ab[0], [("João da Silva", "nome")])
         self.assertEqual(ab[1][0][0], "Sx: H  Cor: N  AJ: 48  PP: 32,5  PB: 27")
-        self.assertEqual(ab[2][0][0], "Alt (cm): 165 (E)   Peso (kg): 70,5 (R)")
+        self.assertEqual(ab[2][0][0], "Alt (cm): 165 (Estimativa automática)   Peso (kg): 70,5 (Aferido)")
         self.assertEqual(ab[3], [("IMC (kg/m²): 25,9", "normal"), (" (Sobrepeso)", "alerta")])
         cheio = mex.linhas_paciente(reg, abreviar=False)
         self.assertEqual(cheio[1][0][0], "Sexo: Homem  Cor: Negro  AJ: 48 cm  PP: 32,5 cm  PB: 27 cm")
-        self.assertEqual(cheio[2][0][0], "Altura (cm): 165 (Estimada)   Peso (kg): 70,5 (Real)")
+        self.assertEqual(cheio[2][0][0], "Altura (cm): 165 (Estimativa automática)   Peso (kg): 70,5 (Aferido)")
 
     def test_excel(self):
         from openpyxl import load_workbook

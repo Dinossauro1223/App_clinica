@@ -59,3 +59,12 @@ Em **Consumo observado**, importe o período de movimentações do estoque mobil
 - Trate fichas e cardápios demonstrativos como exemplos de teste, nunca como produção aprovada.
 - Confira pendências antes de usar custos, composição nutricional ou previsão de compra.
 - A decisão técnica e a validação das fichas continuam sob responsabilidade da equipe habilitada.
+
+## Estoques independentes por setor
+
+O Almoxarifado, a Cozinha e a Copa mantêm saldos próprios. Uma transferência deve identificar explicitamente o estoque de origem e o estoque de destino; registrar uma saída em um setor não altera automaticamente o saldo dos demais.
+
+- A conta administradora inicia no estoque central do Almoxarifado e pode consultar os saldos dos três setores.
+- As contas da Copa e da Cozinha abrem o estoque correspondente ao próprio setor.
+- No computador, use **Saldos mobile por setor** para conferir os saldos importados e identificar a qual estoque cada quantidade pertence.
+- Antes de confirmar uma transferência, confira item, unidade, quantidade, origem e destino.

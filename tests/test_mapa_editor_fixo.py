@@ -45,7 +45,7 @@ class TestMapaEditorFixo(unittest.TestCase):
         antropometria = fonte.split('q = self._secao("Antropometria")', 1)[1].split('q = self._secao("Dieta")', 1)[0]
         self.assertIn('text="Edema:"', antropometria)
         self.assertIn('text="Ascite:"', antropometria)
-        self.assertIn('text="Membros amputados:"', antropometria)
+        self.assertIn('text="Amputação de membros:"', antropometria)
         self.assertIn('values=["0", "1", "2"]', antropometria)
         self.assertNotIn('self._secao("Avaliação nutricional")', fonte)
         self.assertIn("self._peso_ajustado_calculo", fonte)
@@ -73,7 +73,7 @@ class TestMapaEditorFixo(unittest.TestCase):
                 self.config = kwargs
 
         formulario = SimpleNamespace(
-            seg_sexo=Valor("Homem"), seg_cor=Valor("Branco"), seg_peso=Valor("Estimado"), e_idade=Valor("50"),
+            seg_sexo=Valor("Homem"), seg_cor=Valor("Branco"), seg_peso=Valor("Referida"), _peso_metodo=None, e_idade=Valor("50"),
             e_peso=Valor("70"), e_altura=Valor("175"), e_aj=Valor(""), e_pb=Valor("25"),
             cb_av_edema=Valor("++ joelho (3,5 kg)"), cb_av_ascite=Valor("Moderada (6 kg)"),
             av_amputacoes={

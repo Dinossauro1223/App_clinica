@@ -156,12 +156,22 @@ class TestCena(unittest.TestCase):
             h15 = gn.altura_natural(spec, 600 * 1.5, medir, 1.5)
             self.assertAlmostEqual(h15 / h1, 1.5, delta=0.02, msg=nome)
 
-    def test_titulo_comprido_e_cortado_para_caber(self):
-        spec = dict(SPECS["barras_v"], titulo="Um título muito, mas muito comprido mesmo, que não cabe em cartão estreito")
+    def test_titulo_comprido_quebra_linha_sem_perder_conteudo(self):
+        titulo_completo = "Um título muito, mas muito comprido mesmo, que não cabe em cartão estreito"
+        spec = dict(SPECS["barras_v"], titulo=titulo_completo, descricao="Explicação do gráfico para orientar a leitura.")
+        formas, altura = gn.construir(spec, 300, 1.0, medir)
+        # Os números das barras também são negritos; o título fica no cabeçalho superior.
+        titulos = [f for f in formas if f["t"] == "texto" and f["negrito"] and f["c"][1] < 100]
+        self.assertEqual(" ".join(f["texto"] for f in titulos), titulo_completo)
+        self.assertTrue(all(medir(f["texto"], f["tam"], True) <= 300 - 2 * gn.PAD + 1 for f in titulos))
+        self.assertGreater(altura, gn.TOPO_CONTEUDO)
+
+    def test_descricao_do_grafico_quebra_linha_e_cabe_no_cartao(self):
+        spec = dict(SPECS["barras_v"], descricao="Explica para que serve este indicador e qual informação deve ser comparada no período.")
         formas, _ = gn.construir(spec, 300, 1.0, medir)
-        titulo = next(f for f in formas if f["t"] == "texto" and f["negrito"])
-        self.assertTrue(titulo["texto"].endswith("…"))
-        self.assertLessEqual(medir(titulo["texto"], titulo["tam"], True), 300 - 2 * gn.PAD + 1)
+        linhas = [f for f in formas if f["t"] == "texto" and not f["negrito"] and f["c"][1] < 125]
+        self.assertGreaterEqual(len(linhas), 2)
+        self.assertTrue(all(medir(f["texto"], f["tam"], False) <= 300 - 2 * gn.PAD + 1 for f in linhas))
 
     def test_vazio(self):
         formas, altura = gn.construir(SPECS["vazio"], 500, 1.0, medir)
@@ -170,6 +180,14 @@ class TestCena(unittest.TestCase):
         self.assertIn("Título do gráfico", textos)
         self.assertEqual(tipos(formas), ["poli", "texto", "texto", "texto"])
         self.assertGreater(altura, 100)
+
+    def test_vazio_com_mensagem_longa_quebra_e_expande_cartao(self):
+        spec = dict(SPECS["vazio"], mensagem="Não existem registros neste período para gerar o indicador. Selecione outro período e atualize a análise.")
+        formas, altura = gn.construir(spec, 220, 1.0, medir)
+        mensagem = [f for f in formas if f["t"] == "texto" and f["texto"] != "Título do gráfico" and f["texto"] != PERIODO]
+        self.assertGreater(len(mensagem), 1)
+        self.assertTrue(all(medir(f["texto"], f["tam"], False) <= 220 - 2 * gn.PAD + 1 for f in mensagem))
+        self.assertGreater(altura, 150)
 
 
 class TestBarrasVerticais(unittest.TestCase):
@@ -257,13 +275,17 @@ class TestLinhas(unittest.TestCase):
         ovais = [f for f in formas if f["t"] == "oval"]
         self.assertEqual(ovais[0]["dica"], "Total atendidos, dia 1: 3")
 
-    def test_legenda_quebra_em_cartao_estreito(self):
+    def test_legenda_quebra_em_cartao_estreito_sem_exceder_a_largura(self):
         largo, h_largo = gn.construir(SPECS["linhas"], 900, 1.0, medir)
         estreito, h_estreito = gn.construir(SPECS["linhas"], 300, 1.0, medir)
         self.assertGreater(h_estreito, h_largo)
-        # uma amostra de legenda por série (as 4 primeiras linhas curtas, antes dos eixos)
-        self.assertEqual(len([f for f in estreito if f["t"] == "linha" and f["c"][2] - f["c"][0] == 22
-                              and "visivel" not in f]), 4)
+        amostras = [f for f in estreito if f["t"] == "linha" and f["c"][2] - f["c"][0] == 22
+                    and "visivel" not in f]
+        self.assertEqual(len(amostras), 4)
+        textos = [f for f in estreito if f["t"] == "texto" and f["c"][1] < 250]
+        self.assertTrue(textos)
+        self.assertTrue(all(f["c"][0] + medir(f["texto"], f["tam"], f["negrito"]) <= 300 + 1 for f in textos
+                            if f["ancora"] == "w"))
 
     def test_tracejado_so_na_serie_marcada(self):
         formas, _ = gn.construir(SPECS["linhas"], 840, 1.0, medir)
@@ -284,11 +306,13 @@ class TestRoscas(unittest.TestCase):
     def test_fatias_somam_a_volta_inteira_no_fim(self):
         formas, _ = gn.construir(SPECS["roscas"], 840, 1.0, medir)
         arcos = self.arcos(formas)
-        self.assertEqual(len(arcos), 3 + 2 + 1)
-        por_bloco = [arcos[0:3], arcos[3:5], arcos[5:6]]
-        for grupo in por_bloco:
+        self.assertEqual(len(arcos), 3 + 2 + 2)
+        por_bloco = [arcos[0:3], arcos[3:5], arcos[5:7]]
+        for indice, grupo in enumerate(por_bloco):
             total = sum(-a["extensao"] for a in grupo)
-            folgas = 0 if len(grupo) == 1 else 1.2 * len(grupo)
+            # Os dois primeiros blocos têm frestas entre categorias; o último
+            # é uma única categoria de 100%, desenhada com dois semicírculos.
+            folgas = 1.2 * len(grupo) if indice < 2 else 0.0
             self.assertAlmostEqual(total + folgas, 360.0, delta=0.05)
             self.assertTrue(all(a["visivel"] for a in grupo))
         # primeira fatia começa no topo (90 graus) e as seguintes vêm no sentido horário
@@ -297,6 +321,31 @@ class TestRoscas(unittest.TestCase):
         # tamanho de cada fatia é proporcional ao valor
         a, b = por_bloco[0][0], por_bloco[0][1]
         self.assertAlmostEqual((-a["extensao"] + 1.2) / (-b["extensao"] + 1.2), 70 / 25, delta=0.01)
+
+    def test_categoria_100_porcento_desenha_anel_completo_sem_arco_de_360_graus(self):
+        formas, _ = gn.construir(SPECS["roscas"], 840, 1.0, medir)
+        arcos_100 = [a for a in self.arcos(formas) if a["dica"] == "Sim: 100 (100%)"]
+        self.assertEqual(len(arcos_100), 2)
+        self.assertTrue(all(a["visivel"] for a in arcos_100))
+        self.assertTrue(all(abs(a["extensao"]) == 180.0 for a in arcos_100))
+        self.assertEqual(sum(abs(a["extensao"]) for a in arcos_100), 360.0)
+        self.assertTrue(all(abs(a["extensao"]) < 360.0 for a in arcos_100))
+        centros = [f["texto"] for f in formas if f["t"] == "texto" and f["texto"].endswith("%")]
+        self.assertEqual(centros[-1], "100%")
+
+    def test_categoria_100_com_outra_categoria_zerada_mantem_anel_completo(self):
+        spec = espec("roscas", blocos=[{"nome": "Resultado", "itens": [
+            {"rotulo": "Concluído", "valor": 100, "cor": "#1b5e20"},
+            {"rotulo": "Pendente", "valor": 0, "cor": "#ff9800"},
+        ]}])
+        formas, _ = gn.construir(spec, 600, 1.0, medir)
+        arcos = self.arcos(formas)
+        visiveis = [a for a in arcos if a["visivel"]]
+        self.assertEqual(len(arcos), 3)  # dois semicírculos e um arco invisível estável
+        self.assertEqual(len(visiveis), 2)
+        self.assertAlmostEqual(sum(-a["extensao"] for a in visiveis), 360.0, delta=0.01)
+        centros = [f["texto"] for f in formas if f["t"] == "texto" and f["texto"].endswith("%")]
+        self.assertEqual(centros, ["100%"])
 
     def test_anel_vai_se_fechando_com_o_progresso(self):
         def varrido(p):
@@ -356,10 +405,17 @@ class TestBarrasHorizontais(unittest.TestCase):
         self.assertEqual(textos(0.0), [])
         self.assertLess(len(textos(0.2)), 5)
 
-    def test_nome_comprido_e_cortado(self):
-        formas, _ = gn.construir(SPECS["barras_h"], 420, 1.0, medir)
+    def test_nome_comprido_e_quebrado_sem_truncamento(self):
+        spec = dict(SPECS["barras_h"], itens=[
+            {"nome": "Líquida e pastosa para disfagia grave", "valor": 3},
+            {"nome": "Pastosa", "valor": 60},
+        ])
+        formas, _ = gn.construir(spec, 420, 1.0, medir)
         nomes = [f["texto"] for f in formas if f["t"] == "texto" and f["ancora"] == "w" and "%)" not in f["texto"]]
-        self.assertTrue(any(n.endswith("…") for n in nomes), nomes)
+        reunido = "".join(nomes).replace(" ", "")
+        self.assertIn("Líquidaepastosaparadisfagiagrave", reunido)
+        self.assertFalse(any(n.endswith("…") for n in nomes), nomes)
+        self.assertTrue(all(medir(n, 11, False) <= 420 - 2 * gn.PAD + 1 for n in nomes))
 
     def test_todos_com_valor_zero_nao_divide_por_zero(self):
         spec = dict(SPECS["barras_h"], itens=[{"nome": "A", "valor": 0}, {"nome": "B", "valor": 0}])

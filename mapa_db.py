@@ -758,7 +758,7 @@ def validar_registro(reg):
         if v is not None and not lo <= v <= hi:
             erros.append(f"{rot} fora do intervalo plausível ({lo} a {hi}).")
     for campo, rot in (("altura_origem", "a altura"), ("peso_origem", "o peso")):
-        if reg.get(campo) not in (None, "", "E", "R"):
+        if reg.get(campo) not in (None, "", "E", "R", "F"):
             erros.append(f"Origem inválida para {rot}.")
     if reg.get("via") not in (None, "") + tuple(VIAS):
         erros.append("Via de administração inválida.")

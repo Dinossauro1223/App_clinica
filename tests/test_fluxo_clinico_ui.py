@@ -31,7 +31,7 @@ class TestFluxoClinicoUI(unittest.TestCase):
         antropometria = self.mapa.split('q = self._secao("Antropometria")', 1)[1].split('q = self._secao("Dieta")', 1)[0]
         self.assertIn('text="Edema:"', antropometria)
         self.assertIn('text="Ascite:"', antropometria)
-        self.assertIn('text="Membros amputados:"', antropometria)
+        self.assertIn('text="Amputação de membros:"', antropometria)
         self.assertIn('text="Classificação antropométrica:', self.mapa)
         self.assertIn('text=f"Classificação NRS-2002:', self.mapa)
         coletar = self.mapa.split("    def _coletar(self):", 1)[1].split(

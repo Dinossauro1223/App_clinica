@@ -19,7 +19,7 @@ BRANCO = ("#FFFFFF", "#202C27")
 TEXTO_INVERTIDO = ("#FFFFFF", "#FFFFFF")
 FUNDO = ("#F4F8F5", "#151E1A")
 BORDA = ("#DFE9E2", "#34473D")
-VERDE_ESC = ("#173D30", "#10291F")
+VERDE_ESC = ("#0F3D2E", "#B8F2D0")
 VERDE = ("#247A55", "#49A879")
 VERDE_HOVER = ("#1D6748", "#368E65")
 VERDE_CLARO = ("#E8F3EC", "#294638")
@@ -27,6 +27,12 @@ LARANJA = ("#E58A36", "#F2A65E")
 LARANJA_CLARO = ("#FFF3E5", "#3B2D20")
 LARANJA_TEXTO = ("#925016", "#F6BE7E")
 TEXTO = ("#1D3027", "#E6EEE9")
+STATUS_SYNC_PENDENTE = ("#FFF0B8", "#51420B")
+STATUS_SYNC_PENDENTE_TEXTO = ("#624800", "#FCE9A8")
+STATUS_COMPLETO = ("#DFF3E4", "#1D3D2A")
+STATUS_COMPLETO_TEXTO = ("#1D3D2A", "#DDF4E4")
+STATUS_VISITA = ("#FFE1C6", "#4B2B0B")
+STATUS_VISITA_TEXTO = ("#704012", "#FFD8B1")
 SUAVE = ("#64776D", "#AABBB1")
 
 # Tokens visuais compartilhados pelos módulos desktop.
@@ -186,6 +192,7 @@ def aplicar_tema_ttk(root: tk.Misc) -> None:
 def configurar_ctk() -> None:
     """Configura tema verde e recupera preferência de aparência do usuário."""
     modo = "Light"
+    preferencias = {}
     caminho = os.path.join(os.path.expanduser("~"), ".nutrilab", "preferencias.json")
     try:
         with open(caminho, encoding="utf-8") as arquivo:
@@ -195,6 +202,17 @@ def configurar_ctk() -> None:
     except (OSError, ValueError, TypeError):
         pass
     setter_aparencia = getattr(ctk, "set_appearance_mode", None)
+    escala = 1.0
+    try:
+        if isinstance(preferencias, dict):
+            escala = float(preferencias.get("escala_interface", 1.0))
+        if not 0.8 <= escala <= 1.6:
+            escala = 1.0
+    except (TypeError, ValueError):
+        escala = 1.0
+    setter_escala = getattr(ctk, "set_widget_scaling", None)
+    if callable(setter_escala):
+        setter_escala(escala)
     setter_tema = getattr(ctk, "set_default_color_theme", None)
     if callable(setter_aparencia):
         setter_aparencia(modo)
