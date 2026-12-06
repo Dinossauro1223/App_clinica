@@ -205,7 +205,14 @@ def banco_interno_com_dados(destino):
 
 
 def _criar_tabview_compat(master, fonte_abas=None, **kwargs):
-    """Cria CTkTabview sem depender de argumentos exclusivos do CustomTkinter 6.x."""
+    """Cria abas com superfície e estados de seleção consistentes no tema NutriLab."""
+    kwargs.setdefault("corner_radius", tema.RAIO_CONTROLE)
+    kwargs.setdefault("segmented_button_selected_color", tema.VERDE)
+    kwargs.setdefault("segmented_button_selected_hover_color", tema.VERDE_HOVER)
+    kwargs.setdefault("segmented_button_unselected_color", tema.BRANCO)
+    kwargs.setdefault("segmented_button_unselected_hover_color", tema.VERDE_CLARO)
+    kwargs.setdefault("text_color", tema.TEXTO)
+    kwargs.setdefault("text_color_disabled", tema.SUAVE)
     tab = ctk.CTkTabview(master, **kwargs)
     if fonte_abas is not None:
         try:
@@ -1406,9 +1413,9 @@ class AppClinica(ctk.CTk):
         ).pack(fill="x", padx=24, pady=(18, 8))
         self.tabview = _criar_tabview_compat(self.area_principal, fonte_abas=ctk.CTkFont(size=15, weight="bold"),
                                       fg_color=tema.FUNDO,
-                                      segmented_button_selected_color=tema.VERDE, segmented_button_selected_hover_color=tema.TEXTO,
-                                      segmented_button_unselected_color=tema.VERDE, segmented_button_unselected_hover_color=tema.VERDE_HOVER,
-                                      text_color=tema.BRANCO, text_color_disabled=tema.BORDA)
+                                      segmented_button_selected_color=tema.VERDE, segmented_button_selected_hover_color=tema.VERDE_HOVER,
+                                      segmented_button_unselected_color=tema.BRANCO, segmented_button_unselected_hover_color=tema.VERDE_CLARO,
+                                      text_color=tema.TEXTO, text_color_disabled=tema.SUAVE)
         self.tabview.pack(padx=20, pady=10, fill="both", expand=True)
         aba_cadastro = self.tabview.add("Novo Cadastro")
         aba_lista = self.tabview.add("Pacientes Cadastrados")
@@ -1635,9 +1642,9 @@ class AppClinica(ctk.CTk):
 
         tabview_perfil = _criar_tabview_compat(self.area_principal, fonte_abas=ctk.CTkFont(size=15, weight="bold"),
                                         fg_color=tema.FUNDO,
-                                        segmented_button_selected_color=tema.VERDE, segmented_button_selected_hover_color=tema.TEXTO,
-                                        segmented_button_unselected_color=tema.VERDE, segmented_button_unselected_hover_color=tema.VERDE_HOVER,
-                                        text_color=tema.BRANCO, text_color_disabled=tema.BORDA)
+                                        segmented_button_selected_color=tema.VERDE, segmented_button_selected_hover_color=tema.VERDE_HOVER,
+                                        segmented_button_unselected_color=tema.BRANCO, segmented_button_unselected_hover_color=tema.VERDE_CLARO,
+                                        text_color=tema.TEXTO, text_color_disabled=tema.SUAVE)
         tabview_perfil.pack(padx=20, pady=10, fill="both", expand=True)
         
         aba_hist = tabview_perfil.add("Histórico de Consultas")
@@ -2327,7 +2334,7 @@ class AppClinica(ctk.CTk):
             fg_color=tema.FUNDO,
             segmented_button_selected_color=tema.VERDE,
             segmented_button_selected_hover_color=tema.VERDE_ESC,
-            segmented_button_unselected_color=tema.VERDE_CLARO,
+            segmented_button_unselected_color=tema.BRANCO_CLARO,
             segmented_button_unselected_hover_color=tema.BORDA,
             text_color=tema.TEXTO, text_color_disabled=tema.SUAVE
         )
@@ -3661,9 +3668,9 @@ class AppClinica(ctk.CTk):
 
         tabview_exames = _criar_tabview_compat(self.area_principal, fonte_abas=ctk.CTkFont(size=15, weight="bold"),
                                         fg_color=tema.FUNDO,
-                                        segmented_button_selected_color=tema.VERDE, segmented_button_selected_hover_color=tema.TEXTO,
-                                        segmented_button_unselected_color=tema.VERDE, segmented_button_unselected_hover_color=tema.VERDE_HOVER,
-                                        text_color=tema.BRANCO, text_color_disabled=tema.BORDA)
+                                        segmented_button_selected_color=tema.VERDE, segmented_button_selected_hover_color=tema.VERDE_HOVER,
+                                        segmented_button_unselected_color=tema.BRANCO, segmented_button_unselected_hover_color=tema.VERDE_CLARO,
+                                        text_color=tema.TEXTO, text_color_disabled=tema.SUAVE)
         tabview_exames.pack(padx=20, pady=10, fill="both", expand=True)
 
         aba_lista = tabview_exames.add("Lista de Exames")
