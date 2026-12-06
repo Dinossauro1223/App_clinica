@@ -52,9 +52,16 @@ def cor_atual(paleta, modo=None):
         return paleta[1] if modo == "dark" else paleta[0]
     return paleta
 
-def fonte(tamanho: int = 13, peso: str = "normal") -> ctk.CTkFont:
-    """Retorna fonte padrão da interface."""
-    return ctk.CTkFont(family=FAMILIA_FONTE, size=tamanho, weight=peso)
+def fonte(tamanho: int = 13, peso: str = "normal"):
+    """Retorna fonte padrão; em testes sem raiz Tk, usa a tupla nativa do Tk."""
+    try:
+        return ctk.CTkFont(family=FAMILIA_FONTE, size=tamanho, weight=peso)
+    except RuntimeError as erro:
+        # Muitos testes usam widgets simulados sem criar uma janela Tk padrão.
+        # O CustomTkinter aceita a tupla (família, tamanho, peso) nesses casos.
+        if "no default root window" not in str(erro):
+            raise
+        return (FAMILIA_FONTE, int(tamanho), str(peso))
 
 
 def cartao(master, **kwargs) -> ctk.CTkFrame:
