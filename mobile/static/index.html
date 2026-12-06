@@ -814,7 +814,7 @@ async function abrir(u,hoje){
   S.setor=(S.setores[0]||{}).id||'';
   S.itens=(await api('/api/itens')).itens;
   S.suplementos=(await api('/api/suplementos')).suplementos||[];
-  if(u.estoque)S.est=u.estoque;
+  S.est=u.estoque||(u.perfil==='admin'?'almox':S.est);
   const sub=!escolheSetor()&&S.setores[0]?' · '+S.setores[0].nome:'';
   let abasAtivas=[...(ABAS[u.perfil]||[])];
   // O Menu do Dia só aparece quando há preparações publicadas para a data atual.

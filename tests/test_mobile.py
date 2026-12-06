@@ -453,6 +453,12 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(saldos, {"almox": 80, "cozinha": 15, "copa": 5})
         self.assertEqual(self.chamar(self.t["alm"], "GET", "/api/estoque?estoque=cozinha&data=" + dia)[1]["estoque"], "almox")
 
+    def test_administrador_abre_estoque_central_e_perfis_abrem_estoque_proprio(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("S.est=u.estoque||(u.perfil==='admin'?'almox':S.est)", html)
+        self.assertIn("estoque_almox:[['estoque','Estoque']", html)
+        self.assertIn("estoque_cozinha:[['menu','Menu do Dia'],['estoque','Estoque']", html)
+
     def test_mobile_exibe_origem_antropometrica_referida_e_aferida(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn("'>Referida</option>", html)
