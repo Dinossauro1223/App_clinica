@@ -45,9 +45,12 @@ def _estilo_tree():
     st.configure(ESTILO_TREE, font=("Segoe UI", 10), rowheight=28)
 
 
-def _btn(master, texto, comando, largura=140, cor=VERDE, hover=VERDE_HOVER, altura=32):
-    return ctk.CTkButton(master, text=texto, command=comando, width=largura, height=altura, fg_color=cor,
-                         hover_color=hover, text_color=tema.BRANCO, font=ctk.CTkFont(size=12, weight="bold"))
+def _btn(master, texto, comando, largura=140, cor=VERDE, hover=VERDE_HOVER, altura=tema.ALTURA_CONTROLE):
+    return ctk.CTkButton(
+        master, text=texto, command=comando, width=largura, height=altura,
+        corner_radius=tema.RAIO_CONTROLE, fg_color=cor, hover_color=hover,
+        text_color=tema.BRANCO, font=tema.fonte(12, "bold")
+    )
 
 
 def _titulo(master, texto):
