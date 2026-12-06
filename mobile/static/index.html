@@ -646,9 +646,22 @@ function aplicaEscalasTextoMobile(escalas=lerEscalasTextoMobile()){
     document.querySelectorAll('[data-escala-valor="'+chave+'"]').forEach(o=>o.textContent=valor+'%');
   }
 }
-function aplicaEscalaTextoMobile(chave,valor,salvar=true){
-  if(!Object.prototype.hasOwnProperty.call(ESCALAS_TEXTO_PADRAO,chave))return;
+function lerEscalaTextoMobile(){
   const escalas=lerEscalasTextoMobile();
+  const valores=Object.values(escalas);
+  return Math.round(valores.reduce((s,v)=>s+v,0)/valores.length/5)*5;
+}
+function aplicaEscalaTextoMobile(chave,valor,salvar=true){
+  const escalas=lerEscalasTextoMobile();
+  if(typeof chave!=='string'){
+    const geral=Math.max(80,Math.min(160,Math.round((Number(chave)||100)/5)*5));
+    for(const categoria of Object.keys(ESCALAS_TEXTO_PADRAO))escalas[categoria]=geral;
+    aplicaEscalasTextoMobile(escalas);
+    const persistir=typeof valor==='boolean'?valor:salvar;
+    if(persistir)salvarEscalasTextoMobile(escalas);
+    return;
+  }
+  if(!Object.prototype.hasOwnProperty.call(ESCALAS_TEXTO_PADRAO,chave))return;
   escalas[chave]=Math.max(80,Math.min(160,Math.round((Number(valor)||100)/5)*5));
   document.documentElement.style.setProperty('--escala-'+chave,String(escalas[chave]/100));
   document.querySelectorAll('[data-escala="'+chave+'"]').forEach(sl=>{if(Number(sl.value)!==escalas[chave])sl.value=escalas[chave]});
@@ -2052,7 +2065,7 @@ async function vCad(){
     '<button class=btn onclick="novoPedidoMobile()">Registrar pedido</button>'+
     '<div id=pedidosPendentes class=admin-pedidos-pendentes><p class=mini>Carregando pedidos pendentes…</p></div>'+
     '<div class=admin-indicadores>'+
-      '<div><h3>Prazo médio de reposição</h3><p class=mini>Tempo entre o pedido e a confirmação do recebimento.</p><button class="btn sec peq" onclick="carregaPrazos()">Atualizar prazos</button><div id=graficoPrazos class=mini>Carregando…</div></div>'+
+      '<div><h3>Prazo médio de reposição dos insumos</h3><p class=mini>Tempo entre o pedido e a confirmação do recebimento.</p><button class="btn sec peq" onclick="carregaPrazos()">Atualizar prazos</button><div id=graficoPrazos class=mini>Carregando…</div></div>'+
       '<div><h3>Atividade de atualização dos mapas</h3><p class=mini>Alterações efetivamente aplicadas no mapa por copeira.</p><label class=f>Período<select id=periodoAtividade><option value=mes>Mês atual</option><option value=ano>Ano atual</option></select></label><button class="btn sec peq" onclick="carregaAtividade()">Atualizar atividade</button><div id=graficoAtividade class=mini>Carregando…</div></div>'+
     '</div></section>';
 
