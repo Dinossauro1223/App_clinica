@@ -66,6 +66,9 @@ class TestTemaGlobal(unittest.TestCase):
             self.assertGreaterEqual(
                 self._contraste(tema.VERDE_HOVER[modo], tema.TEXTO_INVERTIDO[modo]), 4.5
             )
+            self.assertGreaterEqual(
+                self._contraste(tema.LARANJA[modo], tema.TEXTO_LARANJA_BOTAO[modo]), 4.5
+            )
         self.assertEqual(tema.TEXTO_INVERTIDO[0], "#FFFFFF")
         self.assertNotEqual(tema.TEXTO_INVERTIDO[0], tema.TEXTO_INVERTIDO[1])
 
