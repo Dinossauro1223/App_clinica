@@ -400,6 +400,17 @@ def migrar(c):
         c.execute("UPDATE orientacoes SET titulo=?, texto=?, setores_json='[\"copa\"]', atualizado_em=? "
                   "WHERE slug=? AND atualizado_por IS NULL",
                   (titulo, texto, agora(), slug))
+    # Os materiais originais eram instruções operacionais da Copa. Se uma versão
+    # anterior os deixou marcados para todos os setores, corrige o escopo uma vez;
+    # escolhas setoriais personalizadas (subconjuntos) são preservadas.
+    for slug, _titulo, _texto, _ordem in ORIENTACOES_INICIAIS:
+        linha = c.execute("SELECT setores_json FROM orientacoes WHERE slug=?", (slug,)).fetchone()
+        try:
+            setores_existentes = json.loads(linha["setores_json"] or "[]") if linha else []
+        except (TypeError, ValueError):
+            setores_existentes = []
+        if set(setores_existentes) == {"copa", "almox", "cozinha"}:
+            c.execute("UPDATE orientacoes SET setores_json='[\"copa\"]' WHERE slug=?", (slug,))
 
 
 def _registrar_log_http(evento, erro=False):
