@@ -207,8 +207,8 @@ def banco_interno_com_dados(destino):
 def _criar_tabview_compat(master, fonte_abas=None, **kwargs):
     """Cria abas com superfície e estados de seleção consistentes no tema NutriLab."""
     kwargs.setdefault("corner_radius", tema.RAIO_CONTROLE)
-    kwargs.setdefault("segmented_button_selected_color", tema.VERDE)
-    kwargs.setdefault("segmented_button_selected_hover_color", tema.VERDE_HOVER)
+    kwargs.setdefault("segmented_button_selected_color", tema.VERDE_CLARO)
+    kwargs.setdefault("segmented_button_selected_hover_color", tema.SELECAO_HOVER)
     kwargs.setdefault("segmented_button_unselected_color", tema.BRANCO)
     kwargs.setdefault("segmented_button_unselected_hover_color", tema.VERDE_CLARO)
     kwargs.setdefault("text_color", tema.TEXTO)
