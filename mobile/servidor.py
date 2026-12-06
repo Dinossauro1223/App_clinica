@@ -1362,7 +1362,7 @@ def novo_aviso(c, u, b):
 
     sid = None
     if "copa" in perfis:
-        if u["perfil"] == "nutricionista":
+        if u["perfil"] == "nutricionista" and u["id_setor"] not in (None, ""):
             sid = u["id_setor"]
         elif b.get("id_setor") not in (None, ""):
             try:
