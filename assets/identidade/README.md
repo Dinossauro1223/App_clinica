@@ -5,8 +5,8 @@ A identidade é mantida em SVGs editáveis e componentes independentes. A tela i
 ## Fontes vetoriais
 
 - `nutrilab_identidade.svg`: referência da composição geral.
-- `nutrilab_icone.svg`: símbolo do ícone do executável.
-- `componentes/`: arco, assinatura, DNA, FACISA/UFRN, folhas, haste, frasco, maçã, wordmark, título e decoração inferior.
+- `nutrilab_icone.svg`: monograma isolado **N**, derivado da tipografia do wordmark e usado no ícone Windows.
+- `componentes/`: arco, assinatura, DNA, FACISA/UFRN, folhas, haste, frasco, maçã, wordmark textual, título e decoração inferior. O wordmark contém somente `NUTRILAB`; a ilustração de maçã e folhas permanece em camadas separadas na tela inicial.
 - `folhas.svg`: contém cinco folhas com IDs próprios (`folha-1` a `folha-5`) para extração e animação independentes.
 
 ## Renderização e execução
@@ -18,6 +18,8 @@ Execute `python tools/gerar_identidade_visual.py` antes de compilar. O gerador c
 - `renderizados/folhas.json` e `folha_1.png` a `folha_5.png`: folhas recortadas com alpha e limites originais para animação.
 
 O fluxo de compilação Linux do GitHub gera os vetores rasterizados e transfere o artefato ao job Windows. A compilação local requer as dependências de `requirements-build.txt`.
+
+O Android usa um ícone adaptativo com o mesmo monograma **N** em primeiro plano e fundo claro, sem o símbolo antigo. O Windows usa `nutrilab.ico`, gerado a partir do SVG do monograma; o ICO também é empacotado para o ícone da janela. A imagem `renderizados/wordmark.png` contém somente o nome e pode ser usada em documentos, como o cabeçalho do PDF do cardápio.
 
 A tela inicial usa um Canvas: cenário e ilustrações ficam atrás; wordmark e assinaturas ficam em primeiro plano; opções e créditos não usam painéis sólidos. A janela abre maximizada, sem fullscreen exclusivo.
 
