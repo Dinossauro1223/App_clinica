@@ -1634,6 +1634,12 @@ function abrirEditorOrientacao(id){
 }
 function renderEditorOrientacao(){
  const e=window._editorOrientacao;if(!e)return;
+ const modalAtual=document.getElementById('modalEditorOrientacao');
+ if(modalAtual){
+  const tituloAtual=modalAtual.querySelector('#editorOrientacaoTituloValor');
+  if(tituloAtual)e.titulo=tituloAtual.value;
+  e.setores=[...modalAtual.querySelectorAll('.editor-setor:checked')].map(x=>x.value);
+ }
  const setores=[['copa','Copa'],['almox','Almoxarifado'],['cozinha','Cozinha']];
  const opcoes=setores.map(x=>'<label class=tg><input type=checkbox class=editor-setor value="'+x[0]+'" '+(e.setores.includes(x[0])?'checked':'')+'> '+x[1]+'</label>').join(' ');
  const blocos=e.blocos.map((b,i)=>{
@@ -1642,11 +1648,12 @@ function renderEditorOrientacao(){
   return '<div class=editor-orientacao><div class=orientacao-cabecalho><b>Bloco '+(i+1)+' — '+(b.tipo==='texto'?'Texto':'Imagem')+'</b><div><button class="btn sec peq" '+(i===0?'disabled':'')+' onclick="moverBlocoOrientacao('+i+',-1)">↑</button> <button class="btn sec peq" '+(i===e.blocos.length-1?'disabled':'')+' onclick="moverBlocoOrientacao('+i+',1)">↓</button> <button class="btn no peq" onclick="removerBlocoOrientacao('+i+')">Remover</button></div></div>'+conteudo+'</div>';
  }).join('');
  const modal=document.getElementById('modalEditorOrientacao');
- const html='<section class="caixa editor-orientacao-caixa" role=dialog aria-modal=true aria-labelledby=editorOrientacaoTitulo><div class=orientacao-cabecalho><h2 id=editorOrientacaoTitulo>'+(e.id?'Editar orientação':'Nova orientação')+'</h2><button class="btn sec peq" onclick="fecharEditorOrientacao()">Fechar</button></div><label class=f>Título da orientação<input id=editorOrientacaoTituloValor maxlength=120 value="'+esc(e.titulo)+'"></label><fieldset class=editor-orientacao><legend>Disponibilizar para quais setores?</legend>'+opcoes+'</fieldset><h3>Conteúdo em sequência</h3><p class=mini>Adicione blocos de texto e imagem. Use as setas para mudar a ordem em que aparecem no celular.</p><div id=editorOrientacaoBlocos>'+blocos+'</div><div class=filtros><button class="btn sec" onclick="adicionarBlocoOrientacao(\'texto\')">＋ Adicionar texto</button><button class="btn sec" onclick="adicionarBlocoOrientacao(\'imagem\')">＋ Adicionar imagem</button></div><button class=btn style="width:100%;margin-top:10px" onclick="salvarEditorOrientacao()">Salvar orientação</button></section>';
+ const html='<section class="caixa editor-orientacao-caixa" role=dialog aria-modal=true aria-labelledby=editorOrientacaoTitulo><div class=orientacao-cabecalho><h2 id=editorOrientacaoTitulo>'+(e.id?'Editar orientação':'Nova orientação')+'</h2><button class="btn sec peq" onclick="fecharEditorOrientacao()">Fechar</button></div><label class=f>Título da orientação<input id=editorOrientacaoTituloValor maxlength=120 oninput="atualizarTituloOrientacao(this.value)" value="'+esc(e.titulo)+'"></label><fieldset class=editor-orientacao><legend>Disponibilizar para quais setores?</legend>'+opcoes+'</fieldset><h3>Conteúdo em sequência</h3><p class=mini>Adicione blocos de texto e imagem. Use as setas para mudar a ordem em que aparecem no celular.</p><div id=editorOrientacaoBlocos>'+blocos+'</div><div class=filtros><button class="btn sec" onclick="adicionarBlocoOrientacao(\'texto\')">＋ Adicionar texto</button><button class="btn sec" onclick="adicionarBlocoOrientacao(\'imagem\')">＋ Adicionar imagem</button></div><button class=btn style="width:100%;margin-top:10px" onclick="salvarEditorOrientacao()">Salvar orientação</button></section>';
  if(!modal){const novo=document.createElement('div');novo.id='modalEditorOrientacao';novo.className='modal';novo.innerHTML=html;document.body.appendChild(novo);}
  else modal.innerHTML=html;
 }
 function fecharEditorOrientacao(){const m=document.getElementById('modalEditorOrientacao');if(m)m.remove();window._editorOrientacao=null;}
+function atualizarTituloOrientacao(v){if(window._editorOrientacao)window._editorOrientacao.titulo=v;}
 function atualizarTextoBloco(i,v){if(window._editorOrientacao)window._editorOrientacao.blocos[i].texto=v;}
 function atualizarLegendaBloco(i,v){if(window._editorOrientacao)window._editorOrientacao.blocos[i].legenda=v;}
 function adicionarBlocoOrientacao(tipo){if(!window._editorOrientacao)return;window._editorOrientacao.blocos.push(tipo==='imagem'?{tipo:'imagem',mime:'',data:'',legenda:''}:{tipo:'texto',texto:''});renderEditorOrientacao();}
