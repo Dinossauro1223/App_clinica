@@ -2029,7 +2029,7 @@ def _rotear(c, ip, m, p, q, b, auth):
                     else:
                         raise Erro("Tipo de bloco inválido. Use texto ou imagem.")
                 if not texto:
-                    texto = "\\n\\n".join(x["texto"] for x in blocos if x["tipo"] == "texto")
+                    texto = "\n\n".join(x["texto"] for x in blocos if x["tipo"] == "texto")
             if not blocos:
                 raise Erro("Adicione pelo menos um bloco de texto ou imagem.")
             blocos_json = json.dumps(blocos, ensure_ascii=False)
