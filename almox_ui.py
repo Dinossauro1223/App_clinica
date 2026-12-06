@@ -75,7 +75,7 @@ class AlmoxUI:
                        WHERE m.data=(SELECT MAX(x.data) FROM Mobile_Estoque_Dia x
                                      WHERE x.estoque=m.estoque AND x.item=m.item AND x.data<=?)
                        ORDER BY CASE m.estoque WHEN 'almox' THEN 1 WHEN 'cozinha' THEN 2 WHEN 'copa' THEN 3 ELSE 4 END,
-                                m.item COLLATE NOCASE""", (adb.hoje(),))]
+                                m.item COLLATE NOCASE""", (date.today().isoformat(),))]
         except Exception as exc:
             messagebox.showwarning("Saldos mobile", "Não foi possível consultar os estoques recebidos do celular:\\n%s" % exc,
                                    parent=self.app)
