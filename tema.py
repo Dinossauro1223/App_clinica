@@ -113,6 +113,7 @@ def aplicar_tema_ttk(root: tk.Misc) -> None:
 def configurar_ctk() -> None:
     """Configura tema verde e recupera preferência de aparência do usuário."""
     modo = "Light"
+    preferencias = {}
     caminho = os.path.join(os.path.expanduser("~"), ".nutrilab", "preferencias.json")
     try:
         with open(caminho, encoding="utf-8") as arquivo:

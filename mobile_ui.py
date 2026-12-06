@@ -101,7 +101,7 @@ class MobileUI:
 
         topo = ctk.CTkFrame(area, fg_color="transparent")
         topo.pack(fill="x", padx=20, pady=(15, 2))
-        ctk.CTkLabel(topo, text="Sincronização mobile e estoques", font=ctk.CTkFont(size=24, weight="bold"), text_color=VERDE_ESC).pack(side="left")
+        ctk.CTkLabel(topo, text="Mapa e sincronização mobile", font=ctk.CTkFont(size=24, weight="bold"), text_color=VERDE_ESC).pack(side="left")
         _btn(topo, "Voltar ao mapa", self.app.tela_mapa, 130, CINZA, CINZA_HOVER).pack(side="right", padx=6)
         _btn(topo, "Contas de acesso", self._abrir_contas, 145, AZUL, AZUL_HOVER).pack(side="right", padx=6)
         _btn(topo, "Abrir painel web", self._abrir_painel, 140, CINZA, CINZA_HOVER).pack(side="right")

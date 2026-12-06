@@ -552,7 +552,9 @@ class MapaUI:
             self._status_sync_pendentes = set(pendentes or ())
             self._aplicar_tags_status()
             qtd = len(self._status_sync_pendentes)
-            texto = (f"{qtd} leito(s) com atualização recebida aguardando conferência. "
+            texto = ("Amarelo: atualização mobile/web pendente · Verde: avaliação completa · "
+                     "Laranja: precisa de visita. " +
+                     (f"{qtd} leito(s) aguardando conferência. " if qtd else "Nenhuma atualização pendente. ") +
                      "Verificação automática a cada 30 segundos.")
             self.lbl_status_sync.configure(text=texto, text_color=tema.cor_atual(tema.LARANJA_TEXTO))
 
@@ -2744,6 +2746,7 @@ class FormRegistro(_Janela):
         self.lbl_meses_idade.pack(side="left", padx=(0, 4))
         self.e_meses = self._reg(ctk.CTkEntry(l, width=45))
         self.e_meses.pack(side="left", padx=(0, 12))
+        self.e_meses.bind("<KeyRelease>", lambda _e: (self._recalcular(), self._atualizar_visibilidade_oms()), add="+")
         self.e_idade.bind("<KeyRelease>", lambda _e: self._atualizar_visibilidade_oms(), add="+")
         l = self._linha(q)
         self.seg_sexo = self._seg(l, "Sexo", ["Homem", "Mulher"], cmd=self._sexo_mudou)

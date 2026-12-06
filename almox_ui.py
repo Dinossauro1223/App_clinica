@@ -38,7 +38,7 @@ class AlmoxUI:
         area=self.app.area_principal
         topo=ctk.CTkFrame(area,fg_color="transparent");topo.pack(fill="x",padx=20,pady=(15,4))
         ctk.CTkLabel(topo,text="Almoxarifado",font=ctk.CTkFont(size=24,weight="bold"),text_color=VERDE).pack(side="left")
-        ctk.CTkButton(topo,text="Saldos da Copa e Cozinha",command=self._estoques_mobile,width=190,
+        ctk.CTkButton(topo,text="Saldos mobile por setor",command=self._estoques_mobile,width=190,
                       fg_color=tema.AZUL,hover_color=tema.AZUL_HOVER).pack(side="right")
         ctk.CTkLabel(area,text="Controle de estoque, preços, gastos realizados e programação por refeição.",text_color=CINZA).pack(anchor="w",padx=22,pady=(0,8))
         nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=4)
