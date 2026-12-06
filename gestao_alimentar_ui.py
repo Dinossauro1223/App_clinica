@@ -192,8 +192,9 @@ class GestaoAlimentarUI:
 
         self.tabs = ctk.CTkTabview(area, segmented_button_selected_color=VERDE,
                                   segmented_button_selected_hover_color=VERDE_HOVER,
-                                  segmented_button_unselected_color=tema.SUAVE,
-                                  segmented_button_unselected_hover_color=tema.SUAVE)
+                                  segmented_button_unselected_color=tema.BRANCO,
+                                  segmented_button_unselected_hover_color=tema.VERDE_CLARO,
+                                  text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE)
         self.tabs.pack(fill="both", expand=True, padx=14, pady=(2, 12))
         self.tab_almox = self.tabs.add("Almoxarifado")
         self.tab_tbca = self.tabs.add("Base TBCA")
