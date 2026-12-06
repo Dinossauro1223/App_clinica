@@ -27,6 +27,7 @@ SELECAO_HOVER = ("#D4E8DA", "#355B46")
 LARANJA = ("#E58A36", "#F2A65E")
 LARANJA_CLARO = ("#FFF3E5", "#3B2D20")
 LARANJA_TEXTO = ("#925016", "#F6BE7E")
+TEXTO_LARANJA_BOTAO = ("#1D3027", "#10251A")
 TEXTO = ("#1D3027", "#E6EEE9")
 STATUS_SYNC_PENDENTE = ("#FFF0B8", "#51420B")
 STATUS_SYNC_PENDENTE_TEXTO = ("#624800", "#FCE9A8")
@@ -119,7 +120,7 @@ def botao(master, texto: str, comando, variante: str = "primario", **kwargs):
         "primario": {"fg_color": VERDE, "hover_color": VERDE_HOVER, "text_color": TEXTO_INVERTIDO},
         "secundario": {"fg_color": BRANCO, "hover_color": VERDE_CLARO, "text_color": VERDE_ESC,
                        "border_width": 1, "border_color": BORDA},
-        "destaque": {"fg_color": LARANJA, "hover_color": LARANJA_TEXTO, "text_color": "#FFFFFF"},
+        "destaque": {"fg_color": LARANJA, "hover_color": LARANJA_TEXTO, "text_color": TEXTO_LARANJA_BOTAO},
     }
     opcoes = estilos.get(variante, estilos["primario"]).copy()
     opcoes.update({
