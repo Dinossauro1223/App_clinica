@@ -2333,9 +2333,9 @@ class AppClinica(ctk.CTk):
             painel, fonte_abas=ctk.CTkFont(size=15, weight="bold"),
             fg_color=tema.FUNDO,
             segmented_button_selected_color=tema.VERDE,
-            segmented_button_selected_hover_color=tema.VERDE_ESC,
-            segmented_button_unselected_color=tema.BRANCO_CLARO,
-            segmented_button_unselected_hover_color=tema.BORDA,
+            segmented_button_selected_hover_color=tema.VERDE_HOVER,
+            segmented_button_unselected_color=tema.BRANCO,
+            segmented_button_unselected_hover_color=tema.VERDE_CLARO,
             text_color=tema.TEXTO, text_color_disabled=tema.SUAVE
         )
         tabview_modal.pack(padx=10, pady=10, fill="both", expand=True)
@@ -3663,8 +3663,10 @@ class AppClinica(ctk.CTk):
     def tela_exames(self):
         self.limpar_area_principal()
         
-        titulo = ctk.CTkLabel(self.area_principal, text="Catálogo e Regras de Exames", font=ctk.CTkFont(size=24, weight="bold"), text_color=tema.TEXTO)
-        titulo.pack(pady=(20, 10))
+        tema.cabecalho_pagina(
+            self.area_principal, "Catálogo e Regras de Exames",
+            "Cadastre exames, organize referências e mantenha as regras inteligentes atualizadas."
+        ).pack(fill="x", padx=24, pady=(18, 8))
 
         tabview_exames = _criar_tabview_compat(self.area_principal, fonte_abas=ctk.CTkFont(size=15, weight="bold"),
                                         fg_color=tema.FUNDO,
