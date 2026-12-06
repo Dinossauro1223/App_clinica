@@ -284,6 +284,24 @@ def sincronizar_catalogo_almox_desktop(db, mobile_db):
         local.commit()
 
     produtos = ler_produtos_almox(mobile_db)
+    # O espelho nutricional precisa preservar o ID desktop: o ID do catálogo mobile
+    # pode ser diferente e não deve ser usado para procurar a tabela do rótulo.
+    with closing(mdb.conectar(db)) as local:
+        vinculos = {
+            int(r["id_item_mobile"]): {
+                "id_item_desktop": int(r["id_item_desktop"]),
+                "tipo_item": str(r["tipo_item"] or "insumo"),
+            }
+            for r in local.execute(
+                "SELECT v.id_item_mobile,v.id_item_desktop,i.tipo_item "
+                "FROM Almox_Mobile_Vinculos v JOIN Almox_Itens i ON i.id_item=v.id_item_desktop"
+            ).fetchall()
+        }
+    for produto in produtos:
+        mobile_id = produto.get("id_item", produto.get("id"))
+        vinculo = vinculos.get(int(mobile_id)) if mobile_id is not None else None
+        if vinculo:
+            produto.update(vinculo)
     gadb.inicializar(db)
     gadb.sincronizar_produtos_almox(db, produtos)
     return {"sincronizados": len(sincronizados), "criados": criados, "atualizados": atualizados,
@@ -503,7 +521,8 @@ def _mapear(row):
         if inicio and data_base and inicio == data_base:
             item["data_inicio_evolucao"] = None
     campos_visita = (
-        "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
+        "aj_cm", "pp_cm", "pb_cm", "aj_origem", "pp_origem", "pb_origem",
+        "altura_cm", "altura_origem", "altura_metodo",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
         "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
@@ -908,7 +927,8 @@ def _linha_mobile(reg, vivo):
     evolucao_pep = reg.get("evolucao") or {}
     metas_pep = evolucao_pep.get("metas") or {}
     visita = {k: reg.get(k) for k in (
-        "aj_cm", "pp_cm", "pb_cm", "altura_cm", "altura_origem", "altura_metodo",
+        "aj_cm", "pp_cm", "pb_cm", "aj_origem", "pp_origem", "pb_origem",
+        "altura_cm", "altura_origem", "altura_metodo",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
         "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
