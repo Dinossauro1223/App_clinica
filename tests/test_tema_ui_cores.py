@@ -12,7 +12,7 @@ class TestTemaGlobal(unittest.TestCase):
         modulos = (
             "main.py", "tela_boas_vindas.py", "ambulatorial_ui.py",
             "gestao_alimentar_ui.py", "mapa_ui.py", "condutas_alta_ui.py",
-            "almox_ui.py", "mobile_ui.py", "configuracoes_ui.py",
+            "almox_ui.py", "mobile_ui.py", "configuracoes_ui.py", "inicio_ui.py",
         )
         padrao = re.compile(r"""["']#[0-9a-fA-F]{3,8}["']""")
         for modulo in modulos:
