@@ -112,11 +112,29 @@ class MobileTest(unittest.TestCase):
             )
             self.assertEqual(codigo_mapa, 200, mapa)
             self.assertEqual(int(mapa["setor"]["id"]), 2)
+            # A conta da Copa consegue consultar leitos de outros setores mesmo
+            # quando foi criada com id_setor apontando para o setor 1 ou 2.
+            self.assertIn("B1", [linha["codigo"] for linha in mapa["linhas"]])
 
         for login, id_setor in (("nut", 1), ("nut2", 2)):
             codigo, resposta = self.chamar(self.t[login], "GET", "/api/setores")
             self.assertEqual(codigo, 200, resposta)
             self.assertEqual({int(item["id"]) for item in resposta["setores"]}, {id_setor})
+
+    def test_mapa_da_copa_exibe_todos_os_setores_juntos_e_salva_cada_um_separadamente(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("if(S.u?.perfil==='copa')", html)
+        self.assertIn("const setores=[...(S.setores||[])]", html)
+        self.assertIn("Mapa de todos os setores", html)
+        self.assertIn("setores.slice(i,i+4)", html)
+        self.assertIn("api('/api/mapa?setor='+encodeURIComponent(setor.id)", html)
+        self.assertIn("id=\"mapa-setor-'+setor.id+'\"", html)
+        self.assertIn("linhas.map(l=>leito(l,mapa.pendentes)).join('')", html)
+        self.assertIn("Salvar alterações deste setor", html)
+        self.assertIn("const coleta=(raiz=document)", html)
+        self.assertIn("const salvarMapaSetor=tenta(async setor=>", html)
+        self.assertIn("const linhas=coleta(raiz)", html)
+        self.assertIn("Leitos dos demais setores não foram alterados.", html)
 
     # ------------------------------------------------------------------ testes
     def test_cozinha_registra_producao_por_preparacao_e_cuba_sem_alterar_estoque(self):
@@ -908,6 +926,78 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(self.leito(cop, 4)["nome"], "")
         self.assertEqual(self.chamar(self.t["nut2"], "POST", "/api/nutri/publicar", {"setor": 1})[0], 400)  # nut2 só publica o setor 2
 
+    def test_avisos_textuais_sao_entregues_apenas_aos_perfis_destino(self):
+        perfis = {"copa": self.t["cop"], "cozinha": self.t["coz"], "almoxarifado": self.t["alm"]}
+        for token in perfis.values():
+            atuais = self.chamar(token, "GET", "/api/avisos")[1]["avisos"]
+            ids = [a["id"] for a in atuais]
+            if ids:
+                self.chamar(token, "POST", "/api/avisos/lidos", {"ids": ids})
+
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/nutri/avisos", {
+            "texto": "Aviso exclusivo para a cozinha",
+            "perfis_destino": ["estoque_cozinha"]
+        })
+        self.assertEqual(codigo, 200, resposta)
+        cozinha = self.chamar(perfis["cozinha"], "GET", "/api/avisos")[1]["avisos"]
+        self.assertEqual([a["texto"] for a in cozinha], ["Aviso exclusivo para a cozinha"])
+        self.assertEqual(self.chamar(perfis["copa"], "GET", "/api/avisos")[1]["avisos"], [])
+        self.assertEqual(self.chamar(perfis["almoxarifado"], "GET", "/api/avisos")[1]["avisos"], [])
+        self.chamar(perfis["cozinha"], "POST", "/api/avisos/lidos", {"ids": [a["id"] for a in cozinha]})
+
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/nutri/avisos", {
+            "texto": "Aviso exclusivo para o almoxarifado",
+            "perfis_destino": ["estoque_almox"]
+        })
+        self.assertEqual(codigo, 200, resposta)
+        almox = self.chamar(perfis["almoxarifado"], "GET", "/api/avisos")[1]["avisos"]
+        self.assertEqual([a["texto"] for a in almox], ["Aviso exclusivo para o almoxarifado"])
+        self.assertEqual(self.chamar(perfis["cozinha"], "GET", "/api/avisos")[1]["avisos"], [])
+        self.chamar(perfis["almoxarifado"], "POST", "/api/avisos/lidos", {"ids": [a["id"] for a in almox]})
+
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/nutri/avisos", {
+            "texto": "Aviso destinado à Copa", "perfis_destino": ["copa"]
+        })
+        self.assertEqual(codigo, 200, resposta)
+        for login in ("cop", "cop2"):
+            recebidos = self.chamar(self.t[login], "GET", "/api/avisos")[1]["avisos"]
+            self.assertIn("Aviso destinado à Copa", [a["texto"] for a in recebidos])
+
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/nutri/avisos", {
+            "texto": "Aviso somente para o setor A", "perfis_destino": ["copa"], "id_setor": 1
+        })
+        self.assertEqual(codigo, 200, resposta)
+        recebidos_copa_a = self.chamar(self.t["cop"], "GET", "/api/avisos")[1]["avisos"]
+        recebidos_copa_b = self.chamar(self.t["cop2"], "GET", "/api/avisos")[1]["avisos"]
+        self.assertIn("Aviso somente para o setor A", [a["texto"] for a in recebidos_copa_a])
+        # Contas Copa são hospitalares, sem setor vinculado; todas veem o mapa e os avisos.
+        self.assertIn("Aviso somente para o setor A", [a["texto"] for a in recebidos_copa_b])
+        conexao = sv.conectar(self.db)
+        try:
+            registro = conexao.execute(
+                "SELECT id_setor FROM avisos WHERE texto=? ORDER BY id DESC LIMIT 1",
+                ("Aviso somente para o setor A",)
+            ).fetchone()
+            self.assertEqual(registro["id_setor"], 1)
+        finally:
+            conexao.close()
+        for login in ("cop", "cop2"):
+            atuais = self.chamar(self.t[login], "GET", "/api/avisos")[1]["avisos"]
+            self.chamar(self.t[login], "POST", "/api/avisos/lidos", {"ids": [a["id"] for a in atuais]})
+
+        codigo, erro = self.chamar(self.adm, "POST", "/api/nutri/avisos", {
+            "texto": "Destino inválido", "perfis_destino": ["administrador"]
+        })
+        self.assertEqual(codigo, 400)
+        self.assertIn("perfil", erro["erro"].lower())
+
+        conexao = sv.conectar(self.db)
+        try:
+            colunas = {r["name"] for r in conexao.execute("PRAGMA table_info(avisos)")}
+            self.assertIn("destinatarios_json", colunas)
+        finally:
+            conexao.close()
+
     def test_contagem_de_refeicoes_so_no_horario(self):
         cop, nut = self.t["cop"], self.t["nut"]
 
@@ -1123,24 +1213,30 @@ class MobileTest(unittest.TestCase):
 
 
 
-    def test_mobile_tem_tema_persistente_e_configuracoes_admin_recolhiveis(self):
+    def test_mobile_tem_tema_persistente_configuracao_sequencial_e_texto_ajustavel(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn("temaSelectHtml", html)
         self.assertIn("aplicaTemaMobile", html)
         self.assertIn("html[data-tema=escuro]", html)
         self.assertIn("html[data-tema=sistema]", html)
-        self.assertIn("colapsarCadastrosAdmin", html)
-        self.assertIn("aria-expanded", html)
-        self.assertIn("admin-grupo", html)
+        self.assertIn("ETAPA 1", html)
+        self.assertIn("Conectar o celular ao servidor", html)
+        self.assertIn("Criar um usuário", html)
+        self.assertIn("Gerenciar contas existentes", html)
+        self.assertNotIn("colapsarCadastrosAdmin", html)
         self.assertIn("Estoque da cozinha", html)
-        self.assertIn("1. Conferir e atualizar saldo", html)
-        self.assertIn("2. Registrar movimentação", html)
-        self.assertIn("lerEscalaTextoMobile", html)
         self.assertIn("aplicaEscalaTextoMobile", html)
-        self.assertIn("min=50 max=200 step=10", html)
-        self.assertIn("Acessibilidade do texto", html)
-        self.assertIn("preferencias-conteudo", html)
-        self.assertIn("style.zoom", html)
+        for grupo in ("titulos", "corpo", "rotulos", "controles", "auxiliar"):
+            self.assertIn("campoEscalaTextoMobile('"+grupo+"'", html)
+        self.assertIn("Ajuste fino do texto", html)
+        self.assertIn("min=80 max=160 step=5", html)
+        self.assertNotIn("document.body.style.zoom", html)
+        self.assertNotIn("style.zoom", html)
+        self.assertIn('name="avisoPerfil"', html)
+        self.assertIn("estoque_cozinha", html)
+        self.assertIn("estoque_almox", html)
+        self.assertIn("function atualizarDestinoAviso", html)
+
 
 
 

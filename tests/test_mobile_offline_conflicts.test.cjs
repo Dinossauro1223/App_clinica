@@ -8,7 +8,7 @@ const html = fs.readFileSync('mobile/static/index.html', 'utf8');
 const match = html.match(/\/\/ BEGIN OFFLINE MAP CONFLICT HELPERS[\s\S]*?\/\/ END OFFLINE MAP CONFLICT HELPERS/);
 assert.ok(match, 'helpers de conflito offline devem estar presentes no app');
 const helpers = vm.runInNewContext(match[0] +
-  '\n;({idsMapa,baseCompletaMapa,contarConflitosMapa})');
+  '\n;({idsMapa,baseCompletaMapa,contarConflitosMapa,diferencasMapa,assinaturaCompletaMapa})');
 const snap = row => JSON.stringify({id_leito: row.id_leito, nome: row.nome || ''});
 const base = {
   '1': {id_leito: 1, nome: 'Ana'},
@@ -36,6 +36,62 @@ test('base offline incompleta nunca autoriza envio automático', () => {
   assert.equal(helpers.baseCompletaMapa({linhas: [base['1'], base['2']]}, base), false);
   assert.equal(helpers.baseCompletaMapa({linhas: Object.values(base)}, null), false);
   assert.equal(helpers.baseCompletaMapa({linhas: Object.values(base)}, base), true);
+});
+
+
+test('diferenças de mapa identificam leito novo, alterado e removido', () => {
+  const antes = [
+    {id_leito: 1, codigo: 'CM01', nome: 'Ana', dieta: 'Geral'},
+    {id_leito: 2, codigo: 'CM02', nome: 'Bia', dieta: 'Pastosa'},
+    {id_leito: 3, codigo: 'CM03', nome: ''}
+  ];
+  const depois = [
+    {id_leito: 1, codigo: 'CM01', nome: 'Ana', dieta: 'Branda'},
+    {id_leito: 3, codigo: 'CM03', nome: ''},
+    {id_leito: 4, codigo: 'CM04', nome: 'Caio', dieta: 'Geral'}
+  ];
+  const diff = helpers.diferencasMapa(antes, depois, row => JSON.stringify({
+    nome: row.nome || '', dieta: row.dieta || ''
+  }));
+  assert.deepEqual(
+    Array.from(diff, x => [x.codigo, x.tipo]).sort(),
+    [['CM01', 'alterado'], ['CM02', 'removido'], ['CM04', 'novo']]
+  );
+});
+
+test('comparação completa inclui dados clínicos aninhados e ignora metadados de sincronização', () => {
+  const base = {
+    id_leito: 16, codigo: 'CM16', nome: 'Paciente',
+    visita: {peso_kg: 60, altura_cm: 165},
+    atualizado_em: '2026-12-06T08:00:00-03:00', data_base: '2026-12-06'
+  };
+  const somenteMetadados = {
+    ...base, atualizado_em: '2026-12-06T09:00:00-03:00', data_base: '2026-12-05'
+  };
+  const dadoAlterado = {
+    ...base, visita: {peso_kg: 61, altura_cm: 165}
+  };
+  assert.equal(helpers.assinaturaCompletaMapa(base), helpers.assinaturaCompletaMapa(somenteMetadados));
+  assert.notEqual(helpers.assinaturaCompletaMapa(base), helpers.assinaturaCompletaMapa(dadoAlterado));
+});
+
+test('interface apresenta os dois comandos globais e carrega controlador da Copa', () => {
+  const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
+  assert.doesNotThrow(() => new vm.Script(controller, {filename: 'sincronizacao_copa.js'}));
+  assert.match(html, /id=sync-enviar/);
+  assert.match(html, /id=sync-receber/);
+  assert.match(html, /sincronizacao_copa\.js/);
+  assert.match(controller, /window\.sincronizarEnviarAgora/);
+  assert.match(controller, /window\.sincronizarReceberAgora/);
+  assert.match(controller, /Confirmar envio para todos os setores/);
+  assert.match(controller, /Confirmar recebimento das atualizações/);
+  assert.match(controller, /Há alterações locais deste setor ainda não enviadas/);
+});
+
+test('a Copa não envia a fila automaticamente e mantém alterações de mapa locais até confirmação', () => {
+  assert.match(html, /if\(perfilCache\(\)==='copa'\)return/);
+  assert.match(html, /Alterações da Copa permanecem locais até o envio global confirmado/);
+  assert.match(html, /Use “Enviar atualizações” para encaminhar todos os setores/);
 });
 
 test('GET da API usa cache no-store para receber imediatamente mapas publicados no computador', () => {

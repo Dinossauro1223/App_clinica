@@ -121,11 +121,6 @@ body.zoom-texto{zoom:1}
 .modal .caixa{background:var(--papel)!important;color:var(--tinta)}.sup-linha{background:var(--cartao)!important}
 header .sub span{min-width:0;overflow-wrap:anywhere}
  .btn.sec{background:var(--sec-bg);color:var(--sec-texto)}.barra{background:var(--papel)}
- .admin-secao h2{cursor:pointer;user-select:none;display:flex;align-items:center;gap:8px;outline-offset:3px}
-.admin-secao[data-aberto=false] > :not(h2){display:none}
-.admin-grupo{grid-column:1/-1;margin:12px 0 0;font-size:1rem;color:var(--tinta);border-bottom:1px solid var(--linha);padding-bottom:6px}
- .admin-secao h2::before{content:'▸';display:inline-block;width:1em;color:var(--cor);transition:transform .15s ease}
- .admin-secao[data-aberto=true] h2::before{transform:rotate(90deg)}
  .tema-controle{min-height:38px;width:auto;max-width:130px;padding:4px 8px;border:1px solid #ffffff55;border-radius:7px;background:#ffffff12;color:inherit;font-size:.82rem}
  #entrada .tema-controle{background:var(--cartao);color:var(--tinta);border-color:var(--linha);margin:8px 0 14px;width:100%;max-width:none}
 .escala-fruta .fruta-fig{width:38px;height:38px;flex-basis:38px}
@@ -181,8 +176,6 @@ details.leito[open] summary{padding-bottom:10px}
 #entrada .btn{width:100%;margin-top:5px}
 .botao-ver-senha{border-radius:9px}
 .creditos{max-width:1040px;margin:12px auto 0;padding-top:14px}
-.admin-secao{background:var(--cartao);border:1px solid var(--linha);border-radius:14px;padding:8px 14px;margin:10px 0;box-shadow:var(--sombra)}
-.admin-secao h2{margin:8px 0;padding:6px 0}
 .orientacao-nota{border-radius:10px}
 .passo-preparo,.fruta-card{border-radius:12px;padding:12px}
 @media(min-width:760px){
@@ -214,9 +207,86 @@ details.leito[open] summary{padding-bottom:10px}
 .guia-link:focus-visible{outline:2px solid var(--cor);outline-offset:2px}
 .guia-link.on{background:var(--cor);border-color:var(--cor);color:#fff}
 .guia-link span{font-size:1rem}
+.sync-copa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px 14px;background:var(--papel);border-bottom:1px solid var(--linha)}
+.sync-copa[hidden]{display:none!important}
+.sync-copa .sync-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-width:0;padding:10px 12px;font-size:.92rem}
+.sync-copa .sync-btn.envio:not(.pendente){background:var(--cartao);color:var(--cor);border:1px solid var(--cor);box-shadow:none}
+.sync-copa .sync-btn.recebimento:not(.pendente){background:var(--cartao);color:var(--cor);border:1px solid var(--linha);box-shadow:none}
+.sync-copa .sync-btn.envio.pendente{background:#b3261e;color:#fff;border:1px solid #b3261e}
+.sync-copa .sync-btn.recebimento.pendente{background:#925900;color:#fff;border:1px solid #925900}
+.sync-copa .sync-badge{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;flex:0 0 23px;border-radius:50%;background:#fff;color:#b3261e;font-weight:900}
+.sync-copa .sync-badge[hidden]{display:none!important}
+.sync-copa .sync-count{font-size:.76rem;font-weight:700;opacity:.92}
+.sync-copa .sync-info{grid-column:1/-1;margin:0;text-align:center}
+@media(max-width:420px){.sync-copa{padding:9px;gap:7px}.sync-copa .sync-btn{font-size:.82rem;padding:9px 6px;gap:5px}.sync-copa .sync-count{font-size:.7rem}}
 @media(min-width:760px){.guia-perfil{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:16px 18px}.guia-acoes{justify-content:flex-end;max-width:520px}}
 @media(max-width:420px){.guia-perfil{padding:13px}.guia-link{flex:1 1 calc(50% - 7px);min-width:0}}
 
+
+/* Acessibilidade: escalas tipográficas independentes sem zoom geométrico da interface. */
+:root{--escala-titulos:1;--escala-corpo:1;--escala-rotulos:1;--escala-controles:1;--escala-auxiliar:1}
+body{font-size:calc(1rem * var(--escala-corpo))}
+header h1{font-size:clamp(calc(1.35rem * var(--escala-titulos)),calc(3vw * var(--escala-titulos)),calc(1.8rem * var(--escala-titulos)))}
+h2{font-size:calc(1.12rem * var(--escala-titulos))}
+h3,.cod,.nums{font-size:calc(1rem * var(--escala-titulos))}
+label.f,.tg,.seg label{font-size:calc(.88rem * var(--escala-rotulos))}
+input,select,textarea,.btn,button,nav.app-nav button{font-size:calc(1rem * var(--escala-controles))}
+header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
+.mini,.chip,.creditos,.orientacao-fonte,.refs-item,.refs-nota,.potassio-legenda,.fruta-dados,.escala-valor,.guia-selo,.guia-cabecalho p{font-size:calc(.85rem * var(--escala-auxiliar))}
+.preferencias-conteudo{width:min(380px,calc(100vw - 24px));max-height:min(72vh,620px);overflow:auto}
+.escala-texto-lista{display:grid;gap:9px;margin-top:12px}
+.escala-texto-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:8px 0;border-bottom:1px solid var(--linha);font-size:.84rem}
+.escala-texto-item input{grid-column:1/3;width:100%;margin:3px 0}
+.admin-config{display:grid;gap:14px}
+.admin-intro{padding:4px 2px 2px}
+.admin-intro h2{margin:0 0 5px}
+.admin-intro p{margin:0;line-height:1.5}
+.admin-passo{margin:0}
+.admin-passo>h2{margin:3px 0 8px}
+.admin-etapa{display:inline-block;margin-bottom:6px;padding:4px 9px;border-radius:7px;background:var(--nota-bg);color:var(--sec-texto);font-size:.72rem;font-weight:800;letter-spacing:.08em}
+.admin-info-grid,.admin-indicadores{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:12px 0}
+.admin-info-grid>div,.admin-indicadores>div{display:grid;align-content:start;gap:5px;min-width:0;padding:12px;border:1px solid var(--linha);border-radius:10px;background:var(--nota-bg)}
+.admin-info-titulo{font-size:.78rem;color:var(--suave);font-weight:700}
+.admin-instrucoes{padding-left:22px;line-height:1.55}
+.admin-instrucoes li{margin:6px 0}
+.admin-acoes-rede,.admin-usuario-acoes{display:flex;flex-wrap:wrap;gap:8px}
+.admin-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px 12px}
+.admin-ajuda{margin:4px 0 12px;padding:11px 12px;background:var(--nota-bg);border-left:4px solid var(--cor);border-radius:8px;line-height:1.5}
+.admin-usuarios-lista{display:grid;gap:8px}
+.admin-usuario{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--linha)}
+.admin-usuario>div:first-child{display:grid;gap:4px;min-width:0}
+.admin-refeicao{display:grid;grid-template-columns:minmax(140px,1fr) minmax(190px,2fr);gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--linha)}
+.admin-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--linha)}
+.admin-item .mini{grid-column:1/2}
+.admin-pedidos-pendentes{margin:12px 0}
+.grupo-destinatarios{display:grid;gap:9px;margin:10px 0 14px;padding:12px;border:1px solid var(--linha);border-radius:10px}
+.grupo-destinatarios legend{padding:0 5px;font-weight:800}
+.grupo-destinatarios label{display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 8px;align-items:start}
+.grupo-destinatarios input{grid-row:1/3;width:20px;height:20px;margin:2px 0;accent-color:var(--cor)}
+.grupo-destinatarios .mini{grid-column:2}
+.aviso-editor{max-width:760px}
+.admin-passo .seg legend{font-weight:800;margin-bottom:6px}
+@media(max-width:560px){
+ .admin-usuario{align-items:flex-start;flex-direction:column}
+ .admin-usuario-acoes{width:100%}
+ .admin-usuario-acoes .btn{flex:1}
+ .admin-refeicao{grid-template-columns:1fr}
+ .admin-item{grid-template-columns:1fr}
+ .admin-item .mini{grid-column:1}
+ .preferencias-conteudo{left:0;right:auto}
+}
+
+
+.mapa-copa-resumo{margin-bottom:14px}
+.mapa-copa-resumo h2{margin:0 0 6px}
+.mapa-copa-indicadores{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.mapa-copa-indicadores b,.mapa-setor-total{display:inline-flex;padding:5px 9px;border-radius:8px;background:var(--nota-bg);font-size:.82rem}
+.mapa-aviso{color:var(--alerta)}
+.mapa-setor{margin:12px 0;padding:12px}
+.mapa-setor-cabecalho{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;padding-bottom:9px;border-bottom:1px solid var(--linha)}
+.mapa-setor-cabecalho h2{margin:0 0 3px}
+.mapa-setor .barra{margin:12px 0 0}
+@media(max-width:560px){.mapa-setor-cabecalho{align-items:flex-start}}
 </style>
 </head>
 <body>
@@ -253,6 +323,7 @@ details.leito[open] summary{padding-bottom:10px}
   const remove=k=>{try{if(window.Android&&Android.cacheRemove){Android.cacheRemove(k);return}}catch(e){}try{localStorage.removeItem('nl:'+k)}catch(e){}};
   const clearData=()=>{try{if(window.Android&&Android.cacheClear){Android.cacheClear();write('queue','[]');return}}catch(e){}try{Object.keys(localStorage).filter(k=>k.startsWith('nl:GET:')||k==='nl:queue').forEach(k=>localStorage.removeItem(k));write('queue','[]')}catch(e){}};
   const queue=()=>{try{return JSON.parse(read('queue')||'[]')}catch(e){return []}};
+  const perfilCache=()=>{try{return JSON.parse(read('user')||'{}').usuario?.perfil||''}catch(e){return ''}};
   const pathOf=u=>{try{const x=new URL(typeof u==='string'?u:u.url,location.href);return x.pathname+x.search}catch(e){return String(u)}};
   const jsonResponse=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{'Content-Type':'application/json; charset=utf-8'}});
   const snapshot=l=>JSON.stringify({
@@ -280,6 +351,40 @@ details.leito[open] summary{padding-bottom:10px}
       if(!atual||snapshotFn(atual)!==snapshotFn(base[id]))total++;
     }
     return total;
+  }
+  function linhasMapaComoArray(linhas){
+    if(Array.isArray(linhas))return linhas;
+    return Object.values(linhas||{});
+  }
+  function diferencasMapa(anteriores,atuais,assinaturaFn){
+    const antes=new Map(linhasMapaComoArray(anteriores).filter(x=>x&&x.id_leito!=null).map(x=>[String(x.id_leito),x]));
+    const depois=new Map(linhasMapaComoArray(atuais).filter(x=>x&&x.id_leito!=null).map(x=>[String(x.id_leito),x]));
+    const ids=new Set([...antes.keys(),...depois.keys()]);
+    const resultado=[];
+    for(const id of ids){
+      const a=antes.get(id),b=depois.get(id);
+      let tipo='';
+      if(!a&&b)tipo='novo';
+      else if(a&&!b)tipo='removido';
+      else if(assinaturaFn(a)!==assinaturaFn(b))tipo='alterado';
+      if(tipo)resultado.push({id_leito:id,codigo:(b&&b.codigo)||(a&&a.codigo)||'',nome:(b&&b.nome)||(a&&a.nome)||'',tipo});
+    }
+    return resultado.sort((a,b)=>String(a.codigo||a.id_leito).localeCompare(String(b.codigo||b.id_leito),'pt-BR',{numeric:true}));
+  }
+  function assinaturaCompletaMapa(linha){
+    const ignorar=new Set(['id_leito','codigo','data_base','herdado','rascunho','por_usuario','por_perfil','por_nome','atualizado_em','suplementos_json','visita_json']);
+    const canon=v=>{
+      if(Array.isArray(v))return v.map(canon);
+      if(v&&typeof v==='object'){
+        const out={};
+        Object.keys(v).sort().forEach(k=>{out[k]=canon(v[k])});
+        return out;
+      }
+      return v;
+    };
+    const out={};
+    Object.keys(linha||{}).sort().forEach(k=>{if(!ignorar.has(k))out[k]=canon(linha[k])});
+    return JSON.stringify(out);
   }
   // END OFFLINE MAP CONFLICT HELPERS
 
@@ -334,6 +439,62 @@ details.leito[open] summary{padding-bottom:10px}
     }catch(e){}
   }
 
+  function normalizarIdentidadesMapa(linhas,anteriores){
+    for(const l of linhas||[]){
+      const prev=(anteriores||[]).find(x=>String(x.id_leito)===String(l.id_leito));
+      if(l.nome){
+        const mesma=prev&&String(prev.nome||'').trim().toLowerCase()===String(l.nome).trim().toLowerCase();
+        const idDiferente=prev&&String(prev.id_paciente||'')!==String(l.id_paciente||'');
+        if(l.id_paciente&&(!prev||mesma||idDiferente))l.id_ocupacao='paciente:'+l.id_paciente;
+        else if(mesma&&prev.id_ocupacao){l.id_paciente=prev.id_paciente??null;l.id_ocupacao=prev.id_ocupacao}
+        else if(!l.id_ocupacao)l.id_ocupacao='local:'+Date.now()+'-'+Math.random().toString(36).slice(2);
+      }else{l.id_ocupacao=null;l.id_paciente=null}
+    }
+  }
+  function aplicarMapaCacheLocal(body){
+    if(!body||!body.setor||!body.data||!Array.isArray(body.linhas))return;
+    const url='/api/mapa?setor='+encodeURIComponent(body.setor)+'&data='+encodeURIComponent(body.data);
+    try{
+      const old=JSON.parse(read('GET:'+url)||'{}'),anteriores=old.linhas||[];
+      normalizarIdentidadesMapa(body.linhas,anteriores);
+      for(const line of body.linhas){
+        const row=anteriores.find(x=>String(x.id_leito)===String(line.id_leito));
+        if(!row)continue;
+        const sups=(line.suplementos||[]).map(s=>{const refs=s.refeicoes||[],ml=Number(s.ml_oferta||0);return {...s,ml_oferta:ml,agua_ml:Number(s.agua_ml||0),ofertas_dia:refs.length,qtd_dia:ml*refs.length,unidade:'ml'}});
+        Object.assign(row,line,{ocupado:line.nome?1:0,suplementos:sups,suplementos_json:JSON.stringify(sups),
+          data_base:body.data,herdado:false,rascunho:!!(window.NL&&window.NL.isStaff&&window.NL.isStaff())});
+      }
+      write('GET:'+url,JSON.stringify(old));
+      const servUrl='/api/refeicoes/servicos?setor='+encodeURIComponent(body.setor)+'&data='+encodeURIComponent(body.data);
+      try{
+        const serv=JSON.parse(read('GET:'+servUrl)||'{}');
+        serv.pacientes=(old.linhas||[]).filter(l=>l.ocupado&&l.nome&&l.id_ocupacao)
+          .map(l=>({id_leito:l.id_leito,leito:l.codigo,id_paciente:l.id_ocupacao,nome:l.nome}));
+        const ids=new Set(serv.pacientes.map(x=>x.id_paciente));
+        serv.autorizacoes=(serv.autorizacoes||[]).filter(a=>ids.has(a.id_paciente));
+        write('GET:'+servUrl,JSON.stringify(serv));
+      }catch(e){}
+    }catch(e){}
+  }
+
+  function salvarMapaRecebido(setor,data,resposta){
+    if(!setor||!data||!resposta||!Array.isArray(resposta.linhas))return false;
+    const url='/api/mapa?setor='+encodeURIComponent(setor)+'&data='+encodeURIComponent(data);
+    if(!write('GET:'+url,JSON.stringify(resposta)))return false;
+    const servUrl='/api/refeicoes/servicos?setor='+encodeURIComponent(setor)+'&data='+encodeURIComponent(data);
+    try{
+      const servBruto=read('GET:'+servUrl);
+      if(!servBruto)return true;
+      const serv=JSON.parse(servBruto);
+      serv.pacientes=(resposta.linhas||[]).filter(l=>l.ocupado&&l.nome&&l.id_ocupacao)
+        .map(l=>({id_leito:l.id_leito,leito:l.codigo,id_paciente:l.id_ocupacao,nome:l.nome}));
+      const ids=new Set(serv.pacientes.map(x=>x.id_paciente));
+      serv.autorizacoes=(serv.autorizacoes||[]).filter(a=>ids.has(a.id_paciente));
+      write('GET:'+servUrl,JSON.stringify(serv));
+    }catch(e){}
+    return true;
+  }
+
   function guardarFila(path,body){
     const q=queue(),key=path+'|'+(body.setor||'')+'|'+(body.data||'');
     let base=null;
@@ -344,16 +505,7 @@ details.leito[open] summary{padding-bottom:10px}
         // Guarda o mapa remoto inteiro, não apenas os leitos presentes no envio.
         // Assim, inclusões e remoções concorrentes também entram na comparação.
         for(const prev of anteriores)base[String(prev.id_leito)]=prev;
-        for(const l of body.linhas||[]){
-          const prev=anteriores.find(x=>String(x.id_leito)===String(l.id_leito));
-          if(l.nome){
-            const mesma=prev&&String(prev.nome||'').trim().toLowerCase()===String(l.nome).trim().toLowerCase();
-            const idDiferente=prev&&String(prev.id_paciente||'')!==String(l.id_paciente||'');
-            if(l.id_paciente&&(!prev||mesma||idDiferente))l.id_ocupacao='paciente:'+l.id_paciente;
-            else if(mesma&&prev.id_ocupacao){l.id_paciente=prev.id_paciente??null;l.id_ocupacao=prev.id_ocupacao}
-            else{l.id_paciente=null;l.id_ocupacao='offline:'+Date.now()+'-'+Math.random().toString(36).slice(2)}
-          }else{l.id_ocupacao=null;l.id_paciente=null}
-        }
+        normalizarIdentidadesMapa(body.linhas,anteriores);
       }catch(e){base=null;}
     }
     const user=read('user');
@@ -364,28 +516,9 @@ details.leito[open] summary{padding-bottom:10px}
     const ix=path==='/api/mapa'?q.findIndex(x=>x.path===path&&x.body.setor===body.setor&&x.body.data===body.data):-1;
     if(ix>=0){entry.base=q[ix].base;entry.baseCompleta=q[ix].baseCompleta;entry.userId=q[ix].userId;q[ix]=entry}else q.push(entry);
     if(!write('queue',JSON.stringify(q)))throw new Error('Não foi possível salvar a fila offline com segurança neste aparelho. A alteração não foi confirmada.');
+    try{window.dispatchEvent(new Event('nl:sync-queue-changed'))}catch(e){}
     if(path==='/api/mapa'){
-      const url=`/api/mapa?setor=${encodeURIComponent(body.setor||'')}&data=${encodeURIComponent(body.data||'')}`;
-      try{
-        const old=JSON.parse(read('GET:'+url)||'{}');
-        for(const line of body.linhas||[]){
-          const row=(old.linhas||[]).find(x=>String(x.id_leito)===String(line.id_leito));
-          if(!row)continue;
-          const sups=(line.suplementos||[]).map(s=>{const refs=s.refeicoes||[],ml=Number(s.ml_oferta||0);return {...s,ml_oferta:ml,agua_ml:Number(s.agua_ml||0),ofertas_dia:refs.length,qtd_dia:ml*refs.length,unidade:'ml'}});
-          Object.assign(row,line,{ocupado:line.nome?1:0,suplementos:sups,suplementos_json:JSON.stringify(sups),
-            data_base:body.data,herdado:false,rascunho:!!(window.NL&&window.NL.isStaff&&window.NL.isStaff())});
-        }
-        write('GET:'+url,JSON.stringify(old));
-        const servUrl=`/api/refeicoes/servicos?setor=${encodeURIComponent(body.setor||'')}&data=${encodeURIComponent(body.data||'')}`;
-        try{
-          const serv=JSON.parse(read('GET:'+servUrl)||'{}');
-          serv.pacientes=(old.linhas||[]).filter(l=>l.ocupado&&l.nome&&l.id_ocupacao)
-            .map(l=>({id_leito:l.id_leito,leito:l.codigo,id_paciente:l.id_ocupacao,nome:l.nome}));
-          const ids=new Set(serv.pacientes.map(x=>x.id_paciente));
-          serv.autorizacoes=(serv.autorizacoes||[]).filter(a=>ids.has(a.id_paciente));
-          write('GET:'+servUrl,JSON.stringify(serv));
-        }catch(e){}
-      }catch(e){}
+      aplicarMapaCacheLocal(body);
     }else if(path==='/api/estoque'){
       aplicarContagemLocalEstoque(body);
     }else if(path==='/api/estoque/reposicao'||(path.startsWith('/api/admin/almox/pedidos/')&&path.endsWith('/receber'))){
@@ -418,6 +551,12 @@ details.leito[open] summary{padding-bottom:10px}
     const method=String(init.method||(input&&input.method)||'GET').toUpperCase(),path=pathOf(input);
     if(!path.startsWith('/api/'))return fetchOnline(input,init);
     if(method==='GET'){
+      // Para a Copa, abrir um setor não aplica silenciosamente uma versão nova do servidor.
+      // A atualização só entra na cópia local após confirmação no botão Receber.
+      if(path.startsWith('/api/mapa?')&&perfilCache()==='copa'){
+        const salvo=read('GET:'+path);
+        if(salvo){try{return jsonResponse(JSON.parse(salvo))}catch(e){}}
+      }
       try{
         // O mapa publicado no computador precisa vencer qualquer cache HTTP/WebView.
         // A cópia local continua sendo usada somente quando o servidor não responde.
@@ -433,8 +572,26 @@ details.leito[open] summary{padding-bottom:10px}
       }
     }
     if(method==='POST'){
-      try{return await fetchOnline(input,init)}
-      catch(err){
+      // Alterações da Copa permanecem locais até o envio global confirmado.
+      if(path.split('?')[0]==='/api/mapa'&&perfilCache()==='copa'){
+        let body={};try{body=JSON.parse(init.body||'{}')}catch(e){}
+        const url='/api/mapa?setor='+encodeURIComponent(body.setor||'')+'&data='+encodeURIComponent(body.data||'');
+        try{
+          const cached=JSON.parse(read('GET:'+url)||'{}');
+          if(cached.linhas&&diferencasMapa(cached.linhas,body.linhas||[],snapshot).length===0)
+            return jsonResponse({ok:true,igual:true,offline:true,queued:false});
+        }catch(e){}
+        guardarFila('/api/mapa',body);
+        return jsonResponse({ok:true,offline:true,queued:true});
+      }
+      try{
+        const response=await fetchOnline(input,init);
+        if(response.ok&&path==='/api/mapa'){
+          let body={};try{body=JSON.parse(init.body||'{}')}catch(e){}
+          aplicarMapaCacheLocal(body);
+        }
+        return response;
+      }catch(err){
         if(path==='/api/login')throw err;
         let body={};try{body=JSON.parse(init.body||'{}')}catch(e){}
         guardarFila(path,body);
@@ -542,6 +699,8 @@ details.leito[open] summary{padding-bottom:10px}
     finally{sincronizando=false}
   }
   async function ready(){
+    // A Copa decide quando enviar: a confirmação global é feita pelo botão Enviar atualizações.
+    if(perfilCache()==='copa')return;
     if(!window.NL||!window.NL.userId||!window.NL.userId())return;
     const q=queue();
     if(!q.length||adiado||modal||sincronizando)return;
@@ -553,22 +712,100 @@ details.leito[open] summary{padding-bottom:10px}
     if(n<0||n>0){mostrar(q,n);return}
     await enviarAutomaticamente(q);
   }
+  async function enviarAgora(){
+    if(sincronizando)throw new Error('Já existe uma sincronização em andamento.');
+    const atual=queue();
+    if(!atual.length)return {ok:true,enviados:0,pendentes:0};
+    if(!(await servidorAcessivel()))throw new Error('O servidor da clínica está indisponível. As alterações continuam salvas neste aparelho.');
+    await enviarAutomaticamente(atual);
+    const restantes=queue().length;
+    return {ok:restantes===0,enviados:Math.max(0,atual.length-restantes),pendentes:restantes,erro:ultimoErro};
+  }
   window.NLOffline={get:read,set:write,remove,clearData,ready,pendentes:()=>queue().length,
+    fila:()=>queue(),enviarAgora,requestOnline:(input,init)=>fetchOnline(input,init),receberMapa:salvarMapaRecebido,
+    diferencasMapa:(antes,depois,completa)=>diferencasMapa(antes,depois,completa?assinaturaCompletaMapa:snapshot),
+    verificarConflitos:conflitos,
     sincronizando:()=>sincronizando,erro:()=>ultimoErro,temPendente:path=>queue().some(x=>x.path===path),
     temPendenteMapa:(setor,data)=>queue().some(x=>x.path==='/api/mapa'&&String(x.body.setor)===String(setor)&&String(x.body.data)===String(data)),
     temPendenteEstoque:()=>queue().some(x=>x.path==='/api/estoque'||x.path==='/api/estoque/reposicao'||x.path.startsWith('/api/admin/almox/pedidos/'))};
 const lerTemaMobile=()=>{try{return (window.NLOffline&&NLOffline.get('aparencia'))||localStorage.getItem('nl:aparencia')||'sistema'}catch(e){return 'sistema'}};
 function aplicaTemaMobile(valor,salvar=true){const tema=['sistema','claro','escuro'].includes(valor)?valor:'sistema';document.documentElement.dataset.tema=tema;if(salvar){try{if(window.NLOffline&&NLOffline.set)NLOffline.set('aparencia',tema);else localStorage.setItem('nl:aparencia',tema)}catch(e){}}document.querySelectorAll('.tema-controle').forEach(sel=>{if(sel.value!==tema)sel.value=tema});}
-function lerEscalaTextoMobile(){try{return Math.max(50,Math.min(200,Math.round((Number((window.NLOffline&&NLOffline.get('escalaTexto'))||localStorage.getItem('nl:escalaTexto')||100)||100)/10)*10))}catch(e){return 100}}
-function aplicaEscalaTextoMobile(valor,salvar=true){const escala=Math.max(50,Math.min(200,Math.round((Number(valor)||100)/10)*10));document.documentElement.style.setProperty('--escala-texto',escala/100);document.body.style.zoom=String(escala/100);document.querySelectorAll('.texto-controle').forEach(sl=>{if(Number(sl.value)!==escala)sl.value=escala});document.querySelectorAll('.texto-valor').forEach(o=>o.textContent=escala+'%');if(salvar){try{if(window.NLOffline&&NLOffline.set)NLOffline.set('escalaTexto',escala);else localStorage.setItem('nl:escalaTexto',String(escala))}catch(e){}}}
-function temaSelectHtml(){const escala=lerEscalaTextoMobile();return '<details class=preferencias><summary>Configurações</summary><div class=preferencias-conteudo><label class=f>Aparência<select class=tema-controle aria-label=Aparência onchange="aplicaTemaMobile(this.value)"><option value=sistema>Auto (sistema)</option><option value=claro>Claro</option><option value=escuro>Escuro</option></select></label><label class=f>Acessibilidade do texto <span class=texto-valor>'+escala+'%</span><input class=texto-controle aria-label=Tamanho do texto type=range min=50 max=200 step=10 value='+escala+' oninput="aplicaEscalaTextoMobile(this.value)"></label><p class=mini>50% a 200%, em intervalos de 10%. Os elementos acompanham a escala para facilitar o uso.</p></div></details>'}
+const ESCALAS_TEXTO_PADRAO={titulos:100,corpo:100,rotulos:100,controles:100,auxiliar:100};
+function lerEscalasTextoMobile(){
+  const resultado={...ESCALAS_TEXTO_PADRAO};
+  try{
+    const salvo=(window.NLOffline&&NLOffline.get&&NLOffline.get('escalasTexto'))||localStorage.getItem('nl:escalasTexto');
+    if(salvo){
+      const objeto=typeof salvo==='string'?JSON.parse(salvo):salvo;
+      for(const chave of Object.keys(resultado)){
+        const n=Number(objeto&&objeto[chave]);
+        if(Number.isFinite(n))resultado[chave]=Math.max(80,Math.min(160,Math.round(n/5)*5));
+      }
+      return resultado;
+    }
+    const legado=Number((window.NLOffline&&NLOffline.get&&NLOffline.get('escalaTexto'))||localStorage.getItem('nl:escalaTexto')||100);
+    if(Number.isFinite(legado)){
+      const escala=Math.max(80,Math.min(160,Math.round(legado/5)*5));
+      for(const chave of Object.keys(resultado))resultado[chave]=escala;
+    }
+  }catch(e){}
+  return resultado;
+}
+function salvarEscalasTextoMobile(escalas){
+  const valor=JSON.stringify(escalas);
+  try{localStorage.setItem('nl:escalasTexto',valor)}catch(e){}
+  try{if(window.NLOffline&&NLOffline.set)NLOffline.set('escalasTexto',valor)}catch(e){}
+}
+function aplicaEscalasTextoMobile(escalas=lerEscalasTextoMobile()){
+  for(const [chave,valor] of Object.entries(escalas)){
+    document.documentElement.style.setProperty('--escala-'+chave,String(valor/100));
+    document.querySelectorAll('[data-escala="'+chave+'"]').forEach(sl=>{if(Number(sl.value)!==valor)sl.value=valor});
+    document.querySelectorAll('[data-escala-valor="'+chave+'"]').forEach(o=>o.textContent=valor+'%');
+  }
+}
+function lerEscalaTextoMobile(){
+  const escalas=lerEscalasTextoMobile();
+  const valores=Object.values(escalas);
+  return Math.round(valores.reduce((s,v)=>s+v,0)/valores.length/5)*5;
+}
+function aplicaEscalaTextoMobile(chave,valor,salvar=true){
+  const escalas=lerEscalasTextoMobile();
+  if(typeof chave!=='string'){
+    const geral=Math.max(80,Math.min(160,Math.round((Number(chave)||100)/5)*5));
+    for(const categoria of Object.keys(ESCALAS_TEXTO_PADRAO))escalas[categoria]=geral;
+    aplicaEscalasTextoMobile(escalas);
+    const persistir=typeof valor==='boolean'?valor:salvar;
+    if(persistir)salvarEscalasTextoMobile(escalas);
+    return;
+  }
+  if(!Object.prototype.hasOwnProperty.call(ESCALAS_TEXTO_PADRAO,chave))return;
+  escalas[chave]=Math.max(80,Math.min(160,Math.round((Number(valor)||100)/5)*5));
+  document.documentElement.style.setProperty('--escala-'+chave,String(escalas[chave]/100));
+  document.querySelectorAll('[data-escala="'+chave+'"]').forEach(sl=>{if(Number(sl.value)!==escalas[chave])sl.value=escalas[chave]});
+  document.querySelectorAll('[data-escala-valor="'+chave+'"]').forEach(o=>o.textContent=escalas[chave]+'%');
+  if(salvar)salvarEscalasTextoMobile(escalas);
+}
+function campoEscalaTextoMobile(chave,titulo,valor){
+  return '<label class="escala-texto-item"><span>'+titulo+'</span><output class=texto-valor data-escala-valor="'+chave+'">'+valor+'%</output><input class=texto-controle aria-label="'+titulo+'" type=range min=80 max=160 step=5 value='+valor+' data-escala="'+chave+'" oninput="aplicaEscalaTextoMobile(\''+chave+'\',this.value)"></label>';
+}
+function temaSelectHtml(){
+  const escalas=lerEscalasTextoMobile();
+  const campos=[
+    campoEscalaTextoMobile('titulos','Títulos e cabeçalhos',escalas.titulos),
+    campoEscalaTextoMobile('corpo','Textos principais',escalas.corpo),
+    campoEscalaTextoMobile('rotulos','Rótulos e descrições de campos',escalas.rotulos),
+    campoEscalaTextoMobile('controles','Botões, menus e campos',escalas.controles),
+    campoEscalaTextoMobile('auxiliar','Informações auxiliares e observações',escalas.auxiliar)
+  ].join('');
+  return '<details class=preferencias><summary>Aparência e acessibilidade</summary><div class=preferencias-conteudo><label class=f>Aparência<select class=tema-controle aria-label=Aparência onchange="aplicaTemaMobile(this.value)"><option value=sistema>Auto (sistema)</option><option value=claro>Claro</option><option value=escuro>Escuro</option></select></label><div class=escala-texto-lista><b>Ajuste fino do texto</b><p class=mini>Altere cada grupo separadamente. O tamanho dos textos muda sem aplicar zoom à página ou deslocar os elementos.</p>'+campos+'</div></div></details>';
+}
 window.lerTemaMobile=lerTemaMobile;
 window.aplicaTemaMobile=aplicaTemaMobile;
 window.temaSelectHtml=temaSelectHtml;
 window.lerEscalaTextoMobile=lerEscalaTextoMobile;
 window.aplicaEscalaTextoMobile=aplicaEscalaTextoMobile;
 aplicaTemaMobile(lerTemaMobile(),false);
-aplicaEscalaTextoMobile(lerEscalaTextoMobile(),false);
+aplicaEscalasTextoMobile();
   window.addEventListener('online',()=>{adiado=false;setTimeout(ready,500)});
   document.addEventListener('DOMContentLoaded',()=>setTimeout(ready,800));
 })();
@@ -929,6 +1166,15 @@ async function abrir(u,hoje){
   }
   $('#app').innerHTML=`<header><h1>${esc(NOME[u.perfil])}</h1><div class=sub><span>${esc(u.nome+sub)} · hoje, ${br(hoje)}</span>${temaSelectHtml()}<button onclick="sair()">Sair</button></div></header>
   <div id=conexao class=wait><span>● Verificando conexão…</span><small> </small></div>
+  <section id=sync-copa class="sync-copa" hidden aria-label="Sincronização entre o celular e o servidor">
+    <button id=sync-enviar class="btn sync-btn envio" type=button onclick="sincronizarEnviarAgora()">
+      <span>Enviar atualizações</span><span id=sync-envio-badge class=sync-badge hidden aria-label="Há alterações aguardando envio">!</span><span id=sync-envio-count class=sync-count>Tudo enviado</span>
+    </button>
+    <button id=sync-receber class="btn sync-btn recebimento" type=button onclick="sincronizarReceberAgora()">
+      <span>Receber atualizações</span><span id=sync-receber-badge class=sync-badge hidden aria-label="Há alterações aguardando recebimento">!</span><span id=sync-receber-count class=sync-count>Tudo atualizado</span>
+    </button>
+    <p id=sync-info class="mini sync-info" role=status>As alterações dos setores serão conferidas antes de enviar ou receber.</p>
+  </section>
   <nav class="app-nav" aria-label="Navegação principal">${abasAtivas.map(a=>`<button data-a=${a[0]} onclick="ir('${a[0]}')">${a[1]}</button>`).join('')}</nav><main class="app-main"><div id=aviso></div><div id=guia-perfil>${guiaPerfilHtml(u.perfil,abasAtivas)}</div><div id=vista></div></main>
   <footer class=creditos><div class=creditos-acoes><span>Créditos: Thiago S. Santos e Neis B. Alencar · NutriLab 2026</span><button class="btn sec peq" onclick="abrirReferencias()">Referências utilizadas</button></div></footer>`;
   ir(abasAtivas[0]?.[0]||'painel');
@@ -1333,7 +1579,7 @@ function libera(b){
 function suplementosDoSnapshot(e){
  try{const dados=JSON.parse(e.dataset.supJson||'[]');return Array.isArray(dados)?dados:[];}catch(_e){return [];}
 }
-const coleta=()=>[...document.querySelectorAll('details.leito[data-id]')].map(e=>{
+const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]')].map(e=>{
  const suplementos=ehAdminMobile()?[...e.querySelectorAll('[data-sup]')].map(c=>{
   const id=Number(c.querySelector('.sp-id').value),item=S.suplementos.find(x=>x.id_suplemento===id);
   const refeicoes=[...c.querySelectorAll('.sp-ref:checked')].map(x=>x.value);
@@ -1422,13 +1668,64 @@ async function salvarProducaoMobile(ev,id,ref){
     await vMenuDia();aviso('Registro de produção salvo. Nenhuma movimentação de estoque foi criada.',0);
   }catch(e){aviso(e.message,1);}
 }
+function atualizarCamposMapaRenderizado(){
+  document.querySelectorAll('#vista details.leito .v-peso-origem').forEach(el=>atualizaOrigemAntropometria(el));
+  document.querySelectorAll('#vista details.leito .v-fi-estado').forEach(el=>atualizaFuncaoIntestinal(el));
+  document.querySelectorAll('#vista details.leito .v-peso').forEach(el=>atualizaMetaKcal(el));
+  document.querySelectorAll('#vista [data-sup] .sp-id').forEach(el=>atualizaSup(el));
+}
+
 async function vMapa(){
-  if(!S.setor){$('#vista').innerHTML=filtros('setor')+semSetor;return}
   window._suplementosRemovidos=[];
   if(ehAdminMobile()){
     try{window._estoqueSuplementos=(await api('/api/suplementos/estoque?data='+encodeURIComponent(S.data))).suplementos||[];}
     catch(_e){window._estoqueSuplementos=[];}
   }else window._estoqueSuplementos=[];
+
+  // A Copa é um perfil hospitalar: mostrar todos os setores na mesma tela,
+  // sem obrigar a copeira a trocar o seletor para descobrir os demais leitos.
+  if(S.u?.perfil==='copa'){
+    const setores=[...(S.setores||[])];
+    if(!setores.length){
+      $('#vista').innerHTML='<section class=cartao><h2>Mapa da Copa</h2><p>Não há setores cadastrados para esta unidade. Solicite ao administrador que confira o cadastro de setores e leitos.</p></section>';
+      return;
+    }
+    const resultados=[];
+    // Carrega em pequenos lotes para não sobrecarregar o servidor da clínica.
+    for(let i=0;i<setores.length;i+=4){
+      const lote=await Promise.all(setores.slice(i,i+4).map(async setor=>{
+        try{
+          const mapa=await api('/api/mapa?setor='+encodeURIComponent(setor.id)+'&data='+encodeURIComponent(S.data));
+          return {setor,mapa,erro:''};
+        }catch(e){
+          return {setor,mapa:null,erro:String(e?.message||e)};
+        }
+      }));
+      resultados.push(...lote);
+    }
+    const totalLeitos=resultados.reduce((total,x)=>total+(x.mapa?.linhas?.length||0),0);
+    const setoresComErro=resultados.filter(x=>x.erro).length;
+    const blocos=resultados.map(({setor,mapa,erro})=>{
+      if(erro){
+        return '<section class="cartao mapa-setor" id="mapa-setor-'+setor.id+'"><div class=mapa-setor-cabecalho><h2>'+esc(setor.nome)+'</h2><span class=mini>Não carregado</span></div><p class=mini>Não foi possível consultar os leitos deste setor: '+esc(erro)+'</p><button class="btn sec peq" onclick="vMapa()">Tentar carregar novamente</button></section>';
+      }
+      const linhas=mapa.linhas||[];
+      return '<section class="cartao mapa-setor" id="mapa-setor-'+setor.id+'">'+
+        '<div class=mapa-setor-cabecalho><div><h2>'+esc(setor.nome)+'</h2><span class=mini>'+linhas.length+' leito(s)</span></div><span class=mapa-setor-total>'+linhas.filter(l=>l.nome).length+' ocupado(s)</span></div>'+
+        (linhas.length?linhas.map(l=>leito(l,mapa.pendentes)).join(''):'<p class=mini>Este setor ainda não possui leitos cadastrados.</p>')+
+        (linhas.length?'<div class=barra><button class=btn onclick="salvarMapaSetor('+setor.id+')">Salvar alterações deste setor</button></div>':'')+
+        '</section>';
+    }).join('');
+    $('#vista').innerHTML=
+      '<section class="cartao mapa-copa-resumo"><h2>Mapa de todos os setores</h2>'+
+      '<p class=mini>Os leitos de todos os setores estão reunidos abaixo. Abra o leito desejado, preencha as informações e salve no próprio setor.</p>'+
+      '<div class=mapa-copa-indicadores><b>'+setores.length+' setor(es)</b><b>'+totalLeitos+' leito(s)</b>'+
+      (setoresComErro?'<b class=mapa-aviso>'+setoresComErro+' setor(es) sem resposta</b>':'')+'</div></section>'+blocos;
+    atualizarCamposMapaRenderizado();
+    return;
+  }
+
+  if(!S.setor){$('#vista').innerHTML=filtros('setor')+semSetor;return}
   const j=await api(`/api/mapa?setor=${S.setor}&data=${S.data}`),st=ehStaff(),n=j.linhas.filter(l=>l.rascunho).length;
   $('#vista').innerHTML=filtros('setor')+'<button class="btn sec peq" onclick="vMapa()">Atualizar mapa agora</button>'+
   (st?`<div class="cartao ${n?'alerta':''}"><b>${n?n+' leito(s) com mudanças ainda não publicadas para a copa':'Nenhuma mudança pendente de publicação'}</b>
@@ -1436,14 +1733,11 @@ async function vMapa(){
     <input type=text id=pt placeholder="Recado opcional junto com o aviso"><button class=btn style="width:100%;margin-top:8px" onclick="publica()">Salvar e publicar para a copa</button></div>`
    :'<p class=mini>Começa com o último mapa salvo; mexa só no que mudou. Dieta, diagnóstico e preferências são opcionais e a nutrição atualiza para você.</p>')+
   j.linhas.map(l=>leito(l,j.pendentes)).join('')+(j.linhas.length?barra('salvaMapa',st?'Salvar rascunho':'Salvar mapa de '+br(j.data)):'<div class=cartao>Este setor ainda não tem leitos.</div>');
-  document.querySelectorAll('#vista details.leito .v-peso-origem').forEach(el=>atualizaOrigemAntropometria(el));
-  document.querySelectorAll('#vista details.leito .v-fi-estado').forEach(el=>atualizaFuncaoIntestinal(el));
-  document.querySelectorAll('#vista details.leito .v-peso').forEach(el=>atualizaMetaKcal(el));
-  document.querySelectorAll('#vista [data-sup] .sp-id').forEach(el=>atualizaSup(el));
+  atualizarCamposMapaRenderizado();
 }
-const salvaMapa=tenta(async()=>{
-  const linhas=coleta();
-  const url='/api/mapa?setor='+encodeURIComponent(S.setor)+'&data='+encodeURIComponent(S.data);
+
+async function salvarMapaDoSetor(setor,linhas){
+  const url='/api/mapa?setor='+encodeURIComponent(setor)+'&data='+encodeURIComponent(S.data);
   let base={};
   try{const j=JSON.parse(read('GET:'+url)||'{}');for(const l of j.linhas||[])base[l.id_leito]=l}catch(e){}
   const agora=new Date().toISOString();
@@ -1452,8 +1746,24 @@ const salvaMapa=tenta(async()=>{
     if(!anterior||snapshot(anterior)!==snapshot(l))l.atualizado_em=agora;
     else l.atualizado_em=anterior.atualizado_em||agora;
   }
-  const r=await api('/api/mapa',{setor:S.setor,data:S.data,linhas,completo:!ehStaff()});await vMapa();
-  aviso(ehStaff()?'Rascunho salvo ('+r.rascunho+' leito(s) com mudanças). Publique para a copa receber.':'Mapa completo salvo localmente.'+(r.ignorados?' '+r.ignorados+' leito(s) sem alteração de origem foram preservados.':''),0);
+  return api('/api/mapa',{setor,data:S.data,linhas,completo:!ehStaff()});
+}
+const salvarMapaSetor=tenta(async setor=>{
+  const raiz=document.getElementById('mapa-setor-'+setor);
+  if(!raiz){aviso('Não foi possível localizar o grupo de leitos deste setor.',1);return}
+  const linhas=coleta(raiz);
+  if(!linhas.length){aviso('Este setor não possui leitos para salvar.',1);return}
+  const resposta=await salvarMapaDoSetor(setor,linhas);
+  await vMapa();
+  const nome=(S.setores||[]).find(s=>String(s.id)===String(setor))?.nome||'setor selecionado';
+  aviso(resposta.queued?'Alterações de '+nome+' guardadas neste aparelho e aguardando sincronização.':'Alterações de '+nome+' salvas. Leitos dos demais setores não foram alterados.',0);
+});
+const salvaMapa=tenta(async()=>{
+  const linhas=coleta();
+  const r=await salvarMapaDoSetor(S.setor,linhas);await vMapa();
+  aviso(ehStaff()?'Rascunho salvo ('+r.rascunho+' leito(s) com mudanças). Publique para a copa receber.':
+    (S.u.perfil==='copa'?'Alterações salvas neste aparelho. Use “Enviar atualizações” para encaminhar todos os setores.':
+    'Mapa completo salvo localmente.'+(r.ignorados?' '+r.ignorados+' leito(s) sem alteração de origem foram preservados.':'')),0);
 });
 const publica=tenta(async()=>{
   const t=$('#pt').value;await api('/api/mapa',{setor:S.setor,data:S.data,linhas:coleta()});
@@ -1814,25 +2124,51 @@ async function vPainel(){
    <div class=mini>${e.ultima?'Última atualização: '+esc(e.ultima.slice(11,16)):'Sem atualização neste dia'}</div></div>`).join('')+'</div>':'');
 }
 const decide=tenta(async(id,acao)=>{await api('/api/nutri/correcoes/'+id,{acao});await vPainel();aviso(acao==='aprovar'?'Correção aprovada e aplicada.':'Correção recusada.',0)});
-/* ---------- Avisos (nutrição envia; copa recebe em popup) ---------- */
+/* ---------- Avisos por perfil operacional ---------- */
 function vAvisos(){
-  $('#vista').innerHTML=`<div class=cartao><h2 style="margin-top:0">Aviso para a copa</h2><p class=mini>Aparece como popup quando a copeira abre o app (e a cada minuto enquanto ele está aberto). Para avisar sobre leitos alterados, use "Salvar e publicar" na aba Mapa.</p>
-  ${escolheSetor()?`<label class=f>Para<select id=as><option value="">Todos os setores</option>${S.setores.map(s=>`<option value=${s.id}>${esc(s.nome)}</option>`).join('')}</select></label>`:''}
-  <label class=f>Mensagem<textarea id=at rows=4 maxlength=500 placeholder="Ex.: Dieta zero a partir das 20h no leito A03"></textarea></label><button class=btn onclick="enviaAviso()">Enviar aviso</button></div>`;
+  const setorHtml=escolheSetor()
+    ? '<div id="blocoSetorAviso"><label class=f>Setor clínico <span class=mini>(aplicável às contas da Copa)</span><select id=as><option value="">Todos os setores</option>'+S.setores.map(s=>'<option value="'+s.id+'">'+esc(s.nome)+'</option>').join('')+'</select></label></div>'
+    : '';
+  $('#vista').innerHTML=
+    '<section class="cartao aviso-editor"><h2 style="margin-top:0">Enviar aviso</h2>'+
+    '<p class=mini>O aviso aparece dentro do NutriLab Mobile quando a pessoa abre o aplicativo ou na próxima verificação, feita a cada 60 segundos enquanto ele está aberto.</p>'+
+    '<fieldset class=grupo-destinatarios><legend>Quem deve receber?</legend>'+
+    '<label><input type=checkbox name="avisoPerfil" value="copa" checked onchange="atualizarDestinoAviso()"> <b>Copa</b><span class=mini>Equipe do mapa, refeições e estoque da Copa</span></label>'+
+    '<label><input type=checkbox name="avisoPerfil" value="estoque_cozinha"> <b>Cozinha</b><span class=mini>Usuários do estoque da Cozinha</span></label>'+
+    '<label><input type=checkbox name="avisoPerfil" value="estoque_almox"> <b>Almoxarifado</b><span class=mini>Usuários do estoque do Almoxarifado</span></label>'+
+    '</fieldset>'+setorHtml+
+    '<label class=f>Mensagem<textarea id=at rows=4 maxlength=500 placeholder="Ex.: Conferir a reposição de água antes do almoço."></textarea></label>'+
+    '<button class=btn onclick="enviaAviso()">Enviar aviso</button></section>';
+  atualizarDestinoAviso();
 }
-const enviaAviso=tenta(async()=>{await api('/api/nutri/avisos',{texto:$('#at').value,id_setor:$('#as')?(+$('#as').value||null):null});$('#at').value='';aviso('Aviso enviado.',0)});
+function atualizarDestinoAviso(){
+  const copa=document.querySelector('input[name="avisoPerfil"][value="copa"]');
+  const setor=$('#blocoSetorAviso');
+  if(setor)setor.style.display=copa&&copa.checked?'':'none';
+}
+const enviaAviso=tenta(async()=>{
+  const perfis_destino=Array.from(document.querySelectorAll('input[name="avisoPerfil"]:checked')).map(x=>x.value);
+  const texto=String($('#at')?.value||'').trim();
+  if(!perfis_destino.length){aviso('Selecione ao menos um perfil de destino.',1);return}
+  if(!texto){aviso('Escreva a mensagem antes de enviar.',1);$('#at')?.focus();return}
+  const id_setor=$('#as')?(+$('#as').value||null):null;
+  await api('/api/nutri/avisos',{texto,perfis_destino,id_setor});
+  $('#at').value='';
+  aviso('Aviso enviado aos perfis selecionados.',0);
+});
 function popup(avs){
   const L={nome:'paciente',idade_anos:'idade',idade_meses:'idade',dieta:'dieta',diagnostico:'diagnóstico',pref_sim:'preferências',pref_nao:'preferências',acompanhante:'acompanhante',cor:'cor',consistencia:'consistência',via:'via',dm:'características da dieta',has:'características da dieta',laxativa:'características da dieta',constipante:'características da dieta',drc:'características da dieta',suplementos_json:'suplementação'},T={novo:'novo paciente',liberado:'leito liberado',alterado:'alterado'};
-  const h=avs.map(a=>`<div class=cartao><b>${esc(a.titulo)}</b> <span class=mini>${esc(a.criado_em.slice(8,10)+'/'+a.criado_em.slice(5,7)+' '+a.criado_em.slice(11,16))} · ${esc(a.por_nome)}</span>
-   ${a.texto?`<p>${esc(a.texto)}</p>`:''}${a.leitos.length?'<ul>'+a.leitos.map(x=>`<li><b>${esc(x.leito)}</b>: ${T[x.tipo]}${x.tipo==='alterado'?' ('+[...new Set(x.campos.map(k=>L[k]))].join(', ')+')':''}</li>`).join('')+'</ul>':''}</div>`).join('');
-  const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class=caixa><h2 style="margin-top:0">Avisos da nutrição</h2>${h}<button class=btn style="width:100%" id=ok>Entendi</button></div>`;
+  const h=avs.map(a=>'<div class=cartao><b>'+esc(a.titulo)+'</b> <span class=mini>'+esc(a.criado_em.slice(8,10)+'/'+a.criado_em.slice(5,7)+' '+a.criado_em.slice(11,16))+' · '+esc(a.por_nome)+'</span>'+
+   (a.texto?'<p>'+esc(a.texto)+'</p>':'')+(a.leitos&&a.leitos.length?'<ul>'+a.leitos.map(x=>'<li><b>'+esc(x.leito)+'</b>: '+(T[x.tipo]||'atualização')+(x.tipo==='alterado'?' ('+[...new Set(x.campos.map(k=>L[k]))].join(', ')+')':'')+'</li>').join('')+'</ul>':'')+'</div>').join('');
+  const m=document.createElement('div');m.className='modal';m.innerHTML='<div class=caixa><h2 style="margin-top:0">Avisos do NutriLab</h2>'+h+'<button class=btn style="width:100%" id=ok>Entendi</button></div>';
   document.body.appendChild(m);
   $('#ok').onclick=tenta(async()=>{await api('/api/avisos/lidos',{ids:avs.map(a=>a.id)});m.remove();if(S.aba==='mapa')ir('mapa')});
   try{if(navigator.vibrate)navigator.vibrate(200)}catch(e){}
-  try{if(window.Notification&&Notification.permission==='granted')new Notification('NutriLab: '+avs.length+' aviso(s) da nutrição')}catch(e){}
+  try{if(window.Notification&&Notification.permission==='granted')new Notification('NutriLab: '+avs.length+' aviso(s) novo(s)')}catch(e){}
 }
 async function verAvisos(){
-  if(!S.u||S.u.perfil!=='copa'||document.hidden||$('.modal'))return;
+  const perfisAvisados=['copa','estoque_cozinha','estoque_almox'];
+  if(!S.u||!perfisAvisados.includes(S.u.perfil)||document.hidden||$('.modal'))return;
   try{
     const j=await api('/api/avisos');
     if(j.avisos&&j.avisos.length)popup(j.avisos);
@@ -1842,83 +2178,125 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)verAvisos(
 /* ---------- Cadastros (admin) ---------- */
 async function vCad(){
   const [u,r,rede]=await Promise.all([api('/api/admin/usuarios'),api('/api/admin/refeicoes'),api('/api/status').catch(()=>({}))]);
-  const opSet=(sel,vazio)=>`<option value="">${vazio}</option>`+S.setores.map(s=>`<option value=${s.id} ${s.id===sel?'selected':''}>${esc(s.nome)}</option>`).join('');
-  const perfisHtml=Object.keys(NOME).map(k=>'<option value="'+k+'">'+NOME[k]+(k==='copa'?' (copeira: mapa compartilhado, refeições e estoque da copa)':k==='nutricionista'?' (publica mapa, avisos, horários)':'')+'</option>').join('');
-  const usuariosHtml=u.usuarios.map(x=>{const setor=x.perfil==='nutricionista'?'<select onchange="trocaSetor('+x.id+',this.value)" style="width:auto;min-height:36px">'+opSet(x.id_setor,'todos os setores')+'</select> ':x.perfil==='copa'?'<span class=mini>Todos os setores · mapa compartilhado</span>':'';return '<div style="padding:6px 0;border-bottom:1px solid var(--linha)"><b>'+esc(x.nome)+'</b> <span class=mini>'+esc(x.login)+' · '+NOME[x.perfil]+(x.ativo?'':' · desativado')+'</span><br>'+setor+'</div>';}).join('');
-  $('#vista').innerHTML=`<div class=grade><div class=cartao><h2 style="margin-top:0">Rede local e servidor</h2>
-  <p class=mini>Endereço detectado automaticamente no computador que está executando o servidor. Após reiniciar o roteador, registre novamente se o IP mudar.</p>
-  <p><b>IP atual:</b> ${esc(rede.ip_lan||'Não detectado')}</p><p class=mini><b>Último IP registrado:</b> ${esc(rede.ip_registrado||'Ainda não registrado')}</p>
-  <p><b>Acesso remoto (Tailscale):</b> ${esc(rede.url_tailscale||'Não conectado')}</p>
-  <button class="btn sec" ${rede.url_tailscale?'':'disabled'} onclick="copiarEnderecoRemoto('${esc(rede.url_tailscale||'')}')">Copiar endereço remoto</button>
-  <p class=mini>Para usar fora do Wi-Fi da clínica, instale o Tailscale no celular, entre na mesma rede privada e informe o endereço copiado na opção “Escanear QR code” → endereço manual. Não abra a porta do servidor diretamente na internet.</p>
-  <button class=btn onclick="registrarRedeLocal()">Registrar IP atual da rede</button></div>
-  <div class=cartao><h2 style="margin-top:0">Novo usuário</h2>
-  <label class=f>Nome completo<input type=text id=nn autocomplete=name></label>
-  <label class=f>Login<input type=text id=nl autocapitalize=none autocomplete=username></label>
-  <label class=f>Perfil<select id=np>${perfisHtml}</select></label>
-  <label class=f id=campoSetorNutri style="display:none">Setor da nutrição (vazio = todos os setores)<select id=ns>${opSet(null,'— todos os setores —')}</select></label>
-  <label class=f>Senha inicial (mín. 6)<input type=password id=nx autocomplete=new-password></label>
-  <button class=btn onclick="novoUsuario()">Criar usuário</button></div>
-  <div class=cartao><h2 style="margin-top:0">Usuários</h2>${usuariosHtml}
-  <h2 class=admin-grupo>Abastecimento e almoxarifado</h2><div class=cartao><h2 style="margin-top:0">Prazo médio de reposição dos insumos</h2>
-  <div class=cartao><h2 style="margin-top:0">Atividade de atualização dos mapas</h2>
-   <p class=mini>Conta alterações efetivamente aplicadas no mapa, por copeira. Salvamentos sem mudança e propostas pendentes não entram no ranking.</p>
-   <label class=f>Período<select id=periodoAtividade><option value=mes>Mês atual</option><option value=ano>Ano atual</option></select></label>
-   <button class="btn sec" onclick="carregaAtividade()">Atualizar gráfico</button>
-   <div id=graficoAtividade class=mini style="margin-top:10px">Carregando atividade…</div>
-  </div>
-  <div class=cartao><h2 style="margin-top:0">Prazo médio de reposição dos insumos</h2>
-   <p class=mini>Tempo em dias corridos entre o registro do pedido e a confirmação do recebimento. A média considera apenas pedidos recebidos.</p>
-   <button class="btn sec" onclick="carregaPrazos()">Atualizar prazos</button>
-   <div id=graficoPrazos class=mini style="margin-top:10px">Carregando prazos…</div>
-  <h2 class=admin-grupo>Distribuição de refeições</h2><div class=cartao><h2 style="margin-top:0">Refeições contadas</h2><p class=mini>Habilite outras refeições quando quiser. O horário vale para todos os setores; a nutrição de cada setor pode ajustar o do seu.</p>
-   <h3>Registrar novo pedido</h3>
-   <label class=f>Insumo<select id=pedidoItem></select></label>
-   <div class=filtros><label class=f>Quantidade de embalagens<input type=number id=pedidoQtd min=0.001 step=any></label>
-  <h2 class=admin-grupo>Organização dos setores</h2><div class=cartao><h2 style="margin-top:0">Setor e leitos</h2><label class=f>Setor<select id=ss>${opSet(null,'— novo setor —')}</select></label>
-   <button class=btn onclick="novoPedidoMobile()">Registrar pedido</button>
-  </div>
-  <h2 class=admin-grupo>Catálogo de insumos</h2><div class=cartao><h2 style="margin-top:0">Itens do almoxarifado</h2>
-  ${r.refeicoes.map(x=>`<div data-cf=${x.refeicao} style="margin-bottom:8px"><label class=tg><input type=checkbox class=ca ${x.ativa?'checked':''}><b>${REF[x.refeicao]}</b></label>
-   <div class=filtros><label class=f>Abre<input type=time class=cb value="${v(x.abre)}"></label><label class=f>Fecha<input type=time class=cc value="${v(x.fecha)}"></label></div></div>`).join('')}
-  <button class=btn onclick="salvaCfg()">Salvar refeições</button></div>
-  <div class=cartao><h2 style="margin-top:0">Setor e leitos</h2><label class=f>Setor<select id=ss>${opSet(null,'— novo setor —')}</select></label>
-  <label class=f>Nome do novo setor<input type=text id=sn2></label><label class=f>Prefixo dos leitos (ex.: A)<input type=text id=sp></label>
-  <div class=filtros><label class=f>De<input type=number id=si value=1></label><label class=f>Até<input type=number id=sf></label></div><button class=btn onclick="novoSetor()">Salvar setor/leitos</button></div>
-  <div class=cartao><h2 style="margin-top:0">Itens do almoxarifado</h2>
-  <label class=f>Nome do produto<input type=text id=in></label>
-  <label class=f>Unidade de estoque (ex.: pacote, frasco ou lata)<input type=text id=iu placeholder="Ex.: pacote"></label>
-  <label class=f>Categoria<select id=icategoria><option>Gêneros alimentícios</option><option>Grãos e cereais</option><option>Hortifrúti</option><option>Carnes e proteínas</option><option>Laticínios</option><option>Temperos e condimentos</option><option>Dietas enterais</option><option>Suplementos</option><option>Materiais</option><option>Limpeza</option><option>Outros</option></select></label>
-  <label class=f>Data de validade (opcional)<input type=date id=ivalidade></label>
-  <div class=filtros><label class=f>Preço unitário (R$)<input type=number id=ip min=0 step=0.01 placeholder="Ex.: 8,50"></label>
-  <label class=f>Conteúdo por embalagem<input type=number id=ie min=0.000001 step=any placeholder="Ex.: 500"></label></div>
-  <div class=f><b>Unidade do conteúdo</b><div class=seg id=unidadeConteudo>
-   <label><input type=radio name=ieu value="g" checked> Gramas (g)</label>
-   <label><input type=radio name=ieu value="ml"> Mililitros (mL)</label>
-   <label><input type=radio name=ieu value="un"> Unidade (un)</label>
-  </div></div>
-  <p class=mini>Informe o conteúdo de cada pacote/frasco e, separadamente, quantas embalagens existem no estoque, na tela Estoque. Para massa use g; para volume use mL. O programa converte automaticamente kg para g e L para mL em cadastros antigos ou importados.</p>
-  <button class=btn id=btnSalvarItem onclick="novoItem()">Adicionar item</button>
-  <h3>Itens cadastrados (${S.itens.length})</h3>
-  ${S.itens.map(i=>`<div style="padding:7px 0;border-bottom:1px solid var(--linha)"><b>${esc(i.nome)}</b>
-   <span class=mini>${esc(i.categoria||'Outros')} · Validade: ${i.validade?br(i.validade):'não informada'} · ${esc(i.unidade)} · ${i.preco_unitario==null?'preço pendente':'R$ '+Number(i.preco_unitario).toFixed(2)} · ${i.embalagem_qtd==null?'conteúdo pendente':esc(i.embalagem_qtd+' '+i.embalagem_un)}</span>
-   <button class="btn sec peq" onclick="editarItem(${i.id})">Editar preço/embalagem</button></div>`).join('')}
-  </div></div>`;
+  const opSet=(sel,vazio)=>'<option value="">'+vazio+'</option>'+S.setores.map(s=>'<option value="'+s.id+'" '+(String(s.id)===String(sel)?'selected':'')+'>'+esc(s.nome)+'</option>').join('');
+  const perfis=[
+    ['admin','Administrador'],
+    ['nutricionista','Nutrição'],
+    ['copa','Copa'],
+    ['estoque_cozinha','Cozinha'],
+    ['estoque_almox','Almoxarifado']
+  ];
+  const perfisHtml=perfis.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('');
+  const usuariosHtml=u.usuarios.length?u.usuarios.map(x=>{
+    const setor=x.perfil==='nutricionista'
+      ?'<label class="mini">Setor de atuação <select onchange="trocaSetor('+x.id+',this.value)" style="width:auto;min-height:36px">'+opSet(x.id_setor,'Todos os setores')+'</select></label>'
+      :x.perfil==='copa'?'<span class=mini>Acesso ao mapa e aos setores clínicos</span>':'<span class=mini>Acesso ao estoque do próprio perfil</span>';
+    return '<article class=admin-usuario><div><b>'+esc(x.nome)+'</b>'+
+      '<div class=mini>Login: '+esc(x.login)+' · Perfil: '+esc(NOME[x.perfil]||x.perfil)+' · '+(x.ativo?'Ativo':'Desativado')+'</div>'+setor+'</div>'+
+      '<div class=admin-usuario-acoes><button class="btn sec peq" onclick="ativa('+x.id+','+(x.ativo?0:1)+')">'+(x.ativo?'Desativar':'Reativar')+'</button>'+
+      '<button class="btn sec peq" onclick="senha('+x.id+')">Alterar senha</button></div></article>';
+  }).join(''):'<p class=mini>Nenhum usuário adicional foi cadastrado.</p>';
+
+  let conteudo='<div class=admin-config>';
+  conteudo+='<div class=admin-intro><h2>Configuração do aplicativo</h2><p class=mini>Siga as etapas na ordem. Primeiro conecte o celular ao servidor, depois crie as contas e, por fim, ajuste os cadastros operacionais. As seções principais ficam abertas e visíveis.</p></div>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 1</div><h2>Conectar o celular ao servidor</h2>'+
+    '<p>O computador detecta automaticamente o endereço IP local. Para conectar o celular, ele precisa estar na mesma rede Wi-Fi do computador que executa o servidor.</p>'+
+    '<div class=admin-info-grid>'+
+      '<div><span class=admin-info-titulo>Endereço IP atual</span><b>'+esc(rede.ip_lan||'Não detectado')+'</b><span class=mini>Endereço identificado no computador servidor.</span></div>'+
+      '<div><span class=admin-info-titulo>Último IP registrado</span><b>'+esc(rede.ip_registrado||'Ainda não registrado')+'</b><span class=mini>'+esc(rede.registrado_em||'Nenhuma data de registro')+'</span></div>'+
+      '<div><span class=admin-info-titulo>Acesso remoto (Tailscale)</span><b>'+esc(rede.url_tailscale||'Não conectado')+'</b><span class=mini>Use somente quando o celular estiver fora da rede local.</span></div>'+
+    '</div><h3>Como conectar</h3><ol class=admin-instrucoes>'+
+      '<li>Conecte o celular à mesma rede Wi-Fi do computador servidor.</li>'+
+      '<li>Abra as configurações de conexão no NutriLab Mobile e escaneie o QR code exibido pelo servidor.</li>'+
+      '<li>Se não puder escanear, selecione endereço manual e informe <b>http://'+esc(rede.ip_lan||'IP-DO-COMPUTADOR')+':8765</b>.</li>'+
+      '<li>Se o roteador mudar o IP, consulte o novo endereço acima e atualize a conexão salva no celular.</li>'+
+    '</ol><div class=admin-acoes-rede><button class=btn onclick="registrarRedeLocal()">Registrar o IP atual</button>'+
+      '<button class="btn sec" '+(rede.url_tailscale?'':'disabled')+' onclick="copiarEnderecoRemoto(\''+esc(rede.url_tailscale||'')+'\')">Copiar endereço remoto</button></div>'+
+    '<p class=mini>Registrar o IP atual salva a identificação da rede para consulta. Para acesso fora da rede local, instale o Tailscale no celular e entre na mesma rede privada. Não exponha a porta do servidor diretamente à internet.</p></section>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 2</div><h2>Criar um usuário</h2>'+
+    '<p>Preencha os dados e escolha a função da pessoa. O perfil define quais telas e estoques estarão disponíveis.</p>'+
+    '<div class=admin-form-grid>'+
+      '<label class=f>Nome completo<input type=text id=nn autocomplete=name placeholder="Nome da pessoa" required></label>'+
+      '<label class=f>Login de acesso<input type=text id=nl autocapitalize=none autocomplete=username placeholder="Ex.: maria.copa" required></label>'+
+      '<label class=f>Perfil<select id=np>'+perfisHtml+'</select></label>'+
+      '<label class=f id=campoSetorNutri style="display:none">Setor da Nutrição<select id=ns>'+opSet(null,'Todos os setores')+'</select></label>'+
+      '<label class=f>Senha inicial (mínimo de 6 caracteres)<input type=password id=nx autocomplete=new-password minlength=6 placeholder="Crie uma senha inicial" required></label>'+
+    '</div><div id=perfilDescricao class=admin-ajuda role=status aria-live=polite></div>'+
+    '<button class=btn onclick="novoUsuario()">Criar usuário</button></section>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 3</div><h2>Gerenciar contas existentes</h2>'+
+    '<p>Confira o nome, o login e a função. Também é possível desativar ou reativar uma conta e redefinir sua senha.</p>'+
+    '<div class=admin-usuarios-lista>'+usuariosHtml+'</div></section>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 4</div><h2>Organizar setores e leitos</h2>'+
+    '<p>Cadastre cada setor uma única vez e defina o prefixo e o intervalo de leitos.</p>'+
+    '<label class=f>Setor existente<select id=ss>'+opSet(null,'— criar novo setor —')+'</select></label>'+
+    '<label class=f>Nome do novo setor<input type=text id=sn2 placeholder="Ex.: Clínica Médica"></label>'+
+    '<label class=f>Prefixo dos leitos<input type=text id=sp placeholder="Ex.: CM"></label>'+
+    '<div class=filtros><label class=f>Primeiro número<input type=number id=si value=1 min=1></label>'+
+      '<label class=f>Último número<input type=number id=sf min=1></label></div>'+
+    '<button class=btn onclick="novoSetor()">Salvar setor e leitos</button></section>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 5</div><h2>Configurar refeições e horários</h2>'+
+    '<p>Marque as refeições que terão contagem no celular e informe os horários de abertura e fechamento. A configuração vale para todos os setores; a Nutrição pode ajustar horários específicos do seu setor.</p>'+
+    r.refeicoes.map(x=>'<div data-cf="'+esc(x.refeicao)+'" class=admin-refeicao>'+
+      '<label class=tg><input type=checkbox class=ca '+(x.ativa?'checked':'')+'><b>'+esc(REF[x.refeicao]||x.refeicao)+'</b></label>'+
+      '<div class=filtros><label class=f>Abre<input type=time class=cb value="'+esc(v(x.abre))+'"></label>'+
+      '<label class=f>Fecha<input type=time class=cc value="'+esc(v(x.fecha))+'"></label></div></div>').join('')+
+    '<button class=btn onclick="salvaCfg()">Salvar horários das refeições</button></section>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 6</div><h2>Pedidos e acompanhamento de insumos</h2>'+
+    '<p>Registre o pedido ao fornecedor e confirme o recebimento quando o material chegar. A confirmação atualiza o estoque do Almoxarifado.</p>'+
+    '<div class=admin-form-grid><label class=f>Insumo<select id=pedidoItem></select></label>'+
+      '<label class=f>Quantidade de embalagens<input type=number id=pedidoQtd min=0.001 step=any></label>'+
+      '<label class=f>Fornecedor (opcional)<input type=text id=pedidoFornecedor placeholder="Nome do fornecedor"></label></div>'+
+    '<button class=btn onclick="novoPedidoMobile()">Registrar pedido</button>'+
+    '<div id=pedidosPendentes class=admin-pedidos-pendentes><p class=mini>Carregando pedidos pendentes…</p></div>'+
+    '<div class=admin-indicadores>'+
+      '<div><h3>Prazo médio de reposição dos insumos</h3><p class=mini>Tempo entre o pedido e a confirmação do recebimento.</p><button class="btn sec peq" onclick="carregaPrazos()">Atualizar prazos</button><div id=graficoPrazos class=mini>Carregando…</div></div>'+
+      '<div><h3>Atividade de atualização dos mapas</h3><p class=mini>Alterações efetivamente aplicadas no mapa por copeira.</p><label class=f>Período<select id=periodoAtividade><option value=mes>Mês atual</option><option value=ano>Ano atual</option></select></label><button class="btn sec peq" onclick="carregaAtividade()">Atualizar atividade</button><div id=graficoAtividade class=mini>Carregando…</div></div>'+
+    '</div></section>';
+
+  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 7</div><h2>Cadastrar itens do Almoxarifado</h2>'+
+    '<p>Cadastre o produto e sua unidade de controle. O conteúdo da embalagem (g, mL ou unidade) é diferente da quantidade de embalagens armazenadas.</p>'+
+    '<label class=f>Nome do produto<input type=text id=in placeholder="Ex.: Arroz"></label>'+
+    '<label class=f>Unidade do estoque<input type=text id=iu placeholder="Ex.: pacote, frasco ou lata"></label>'+
+    '<label class=f>Categoria<select id=icategoria><option>Gêneros alimentícios</option><option>Grãos e cereais</option><option>Hortifrúti</option><option>Carnes e proteínas</option><option>Laticínios</option><option>Temperos e condimentos</option><option>Dietas enterais</option><option>Suplementos</option><option>Materiais</option><option>Limpeza</option><option>Outros</option></select></label>'+
+    '<label class=f>Validade (opcional)<input type=date id=ivalidade></label>'+
+    '<div class=filtros><label class=f>Preço por unidade de estoque (R$)<input type=number id=ip min=0 step=0.01 placeholder="Ex.: 8,50"></label>'+
+      '<label class=f>Conteúdo por embalagem<input type=number id=ie min=0.000001 step=any placeholder="Ex.: 500"></label></div>'+
+    '<fieldset class=seg id=unidadeConteudo><legend>Unidade do conteúdo</legend>'+
+      '<label><input type=radio name=ieu value="g" checked> Gramas (g)</label>'+
+      '<label><input type=radio name=ieu value="ml"> Mililitros (mL)</label>'+
+      '<label><input type=radio name=ieu value="un"> Unidade (un)</label></fieldset>'+
+    '<p class=mini>Informe a quantidade de conteúdo em cada pacote ou frasco. A quantidade de embalagens disponíveis é registrada na tela Estoque.</p>'+
+    '<button class=btn id=btnSalvarItem onclick="novoItem()">Adicionar item</button>'+
+    '<h3>Itens cadastrados ('+S.itens.length+')</h3>'+
+    S.itens.map(i=>'<article class=admin-item><b>'+esc(i.nome)+'</b><span class=mini>'+esc(i.categoria||'Outros')+' · Validade: '+(i.validade?br(i.validade):'não informada')+' · '+esc(i.unidade)+' · '+(i.preco_unitario==null?'preço pendente':'R$ '+Number(i.preco_unitario).toFixed(2))+' · '+(i.embalagem_qtd==null?'conteúdo pendente':esc(i.embalagem_qtd+' '+i.embalagem_un))+'</span><button class="btn sec peq" onclick="editarItem('+i.id+')">Editar preço/embalagem</button></article>').join('')+
+    '</section></div>';
+
+  $('#vista').innerHTML=conteudo;
   $('#pedidoItem').innerHTML=S.itens.map(i=>'<option value="'+i.id+'">'+esc(i.nome)+'</option>').join('');
-  colapsarCadastrosAdmin();
-  $('#np').onchange=()=>{$('#campoSetorNutri').style.display=$('#np').value==='nutricionista'?'block':'none'};
+  $('#np').onchange=atualizarPerfilCadastro;
+  atualizarPerfilCadastro();
   await Promise.all([carregaAtividade(),carregaPrazos()]);
 }
 
-
-function colapsarCadastrosAdmin(){
-  document.querySelectorAll('#vista .cartao').forEach(card=>{
-    const titulo=card.querySelector('h2');if(!titulo||card.dataset.recolhivel==='1')return;
-    card.classList.add('admin-secao');card.dataset.recolhivel='1';card.dataset.aberto='false';
-    titulo.setAttribute('role','button');titulo.setAttribute('tabindex','0');titulo.setAttribute('aria-expanded','false');
-    const alternar=()=>{const aberto=card.dataset.aberto!=='true';card.dataset.aberto=String(aberto);titulo.setAttribute('aria-expanded',String(aberto));};
-    titulo.addEventListener('click',alternar);titulo.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();alternar()}});
-  });
+function atualizarPerfilCadastro(){
+  const perfil=$('#np')?.value||'admin';
+  const campo=$('#campoSetorNutri');
+  if(campo)campo.style.display=perfil==='nutricionista'?'block':'none';
+  const descricoes={
+    admin:'Administrador: acesso completo às configurações, aos usuários, aos setores, aos estoques e às funções clínicas.',
+    nutricionista:'Nutrição: acesso às funções clínicas e aos avisos. É possível limitar a conta a um setor ou liberar todos os setores.',
+    copa:'Copa: acesso ao mapa de todos os setores, às refeições e ao estoque da Copa.',
+    estoque_cozinha:'Cozinha: acesso às funções operacionais da Cozinha e ao estoque próprio da Cozinha.',
+    estoque_almox:'Almoxarifado: acesso às funções do Almoxarifado e ao estoque próprio do Almoxarifado.'
+  };
+  const ajuda=$('#perfilDescricao');
+  if(ajuda)ajuda.textContent=descricoes[perfil]||'Selecione uma função para ver as permissões correspondentes.';
 }
 
 const carregaAtividade=tenta(async()=>{
@@ -2022,5 +2400,6 @@ window.NL={token:()=>S.tok,userId:()=>S.u&&S.u.id,isStaff:()=>ehStaff(),
   refresh:async()=>{await ir(S.aba||'mapa');if(S.u)await prepararCacheOffline(S.u,S.data,(S.setores||[]).map(x=>({...x})))},
   aviso:(t,erro)=>aviso(t,erro),expired:()=>{sair();telaLogin('Sessão expirada. Entre novamente para sincronizar as alterações pendentes.')}};
 </script>
+<script src="/static/sincronizacao_copa.js"></script>
 </body>
 </html>

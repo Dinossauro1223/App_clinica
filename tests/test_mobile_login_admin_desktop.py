@@ -102,7 +102,12 @@ class TestLoginMobileETema(unittest.TestCase):
         self.assertIn('id=nl autocapitalize=none autocomplete=username', html)
         self.assertIn('id=np>', html)
         self.assertIn("admin:'Administrador'", html)
-        self.assertIn("function colapsarCadastrosAdmin()", html)
+        self.assertIn("ETAPA 1", html)
+        self.assertIn("ETAPA 2", html)
+        self.assertIn("Conectar o celular ao servidor", html)
+        self.assertIn("function atualizarPerfilCadastro()", html)
+        self.assertNotIn("function colapsarCadastrosAdmin()", html)
+        self.assertNotIn("data-aberto=false", html)
 
 
 class TestContasPeloDesktop(unittest.TestCase):

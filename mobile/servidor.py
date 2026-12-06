@@ -193,7 +193,7 @@ CREATE TABLE IF NOT EXISTS movimentos(id INTEGER PRIMARY KEY, data TEXT, hora TE
 CREATE TABLE IF NOT EXISTS correcoes(id INTEGER PRIMARY KEY, tipo TEXT, data TEXT, chave TEXT, rotulo TEXT, id_setor INTEGER,
   valor_atual TEXT, valor_proposto TEXT, por_usuario INTEGER, criado_em TEXT, status TEXT DEFAULT 'pendente', decidido_em TEXT);
 CREATE TABLE IF NOT EXISTS avisos(id INTEGER PRIMARY KEY, criado_em TEXT, por_usuario INTEGER, tipo TEXT, id_setor INTEGER,
-  titulo TEXT, texto TEXT, leitos TEXT);
+  titulo TEXT, texto TEXT, leitos TEXT, destinatarios_json TEXT NOT NULL DEFAULT '["copa"]');
 CREATE TABLE IF NOT EXISTS avisos_lidos(id_aviso INTEGER, id_usuario INTEGER, lido_em TEXT, PRIMARY KEY(id_aviso, id_usuario));
 CREATE TABLE IF NOT EXISTS orientacoes(id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, titulo TEXT NOT NULL,
   texto TEXT NOT NULL, ordem INTEGER NOT NULL DEFAULT 0, atualizado_por INTEGER, atualizado_em TEXT NOT NULL,
@@ -321,6 +321,9 @@ def migrar(c):
     """Atualiza bancos da primeira versão (12/11/2026) e carrega a configuração inicial das refeições."""
     def cols(t):
         return {r[1] for r in c.execute("PRAGMA table_info(%s)" % t)}
+    # Avisos antigos eram exclusivos da Copa; manter esse destino nos bancos existentes.
+    if "destinatarios_json" not in cols("avisos"):
+        c.execute("ALTER TABLE avisos ADD COLUMN destinatarios_json TEXT NOT NULL DEFAULT '[\"copa\"]'")
     if "id_paciente" not in cols("mapa_dia"):
         c.execute("ALTER TABLE mapa_dia ADD COLUMN id_paciente INTEGER")
     if "id_ocupacao" not in cols("mapa_dia"):
@@ -1343,24 +1346,71 @@ def post_reposicao(c, u, est, b):
 
 # --------------------------------------------------------------------- avisos
 def novo_aviso(c, u, b):
+    """Cria aviso para um ou mais perfis operacionais, validando os destinatários."""
     t = str(b.get("texto", "")).strip()
     if not t:
         raise Erro("Escreva o aviso.")
-    sid = u["id_setor"] if u["perfil"] == "nutricionista" and u["id_setor"] else (int(b["id_setor"]) if b.get("id_setor") else None)
-    c.execute("INSERT INTO avisos(criado_em,por_usuario,tipo,id_setor,titulo,texto,leitos) VALUES(?,?,?,?,?,?,?)",
-              (agora(), u["id"], "texto", sid, "Aviso da nutrição", t[:500], "[]"))
-    return {"ok": True}
+    permitidos = ("copa", "estoque_cozinha", "estoque_almox")
+    perfis = b.get("perfis_destino", ["copa"])
+    if isinstance(perfis, str):
+        perfis = [perfis]
+    if not isinstance(perfis, list) or not perfis:
+        raise Erro("Selecione pelo menos um perfil para receber o aviso.")
+    perfis = list(dict.fromkeys(str(perfil).strip() for perfil in perfis))
+    if len(perfis) > len(permitidos) or any(perfil not in permitidos for perfil in perfis):
+        raise Erro("Perfil de destino inválido. Selecione Copa, Cozinha ou Almoxarifado.")
+
+    sid = None
+    if "copa" in perfis:
+        if u["perfil"] == "nutricionista" and u["id_setor"] not in (None, ""):
+            sid = u["id_setor"]
+        elif b.get("id_setor") not in (None, ""):
+            try:
+                sid = int(b["id_setor"])
+            except (TypeError, ValueError):
+                raise Erro("Setor de destino inválido.")
+        if sid is not None and not c.execute("SELECT 1 FROM setores WHERE id=?", (sid,)).fetchone():
+            raise Erro("Setor de destino não encontrado.")
+
+    c.execute(
+        "INSERT INTO avisos(criado_em,por_usuario,tipo,id_setor,titulo,texto,leitos,destinatarios_json) "
+        "VALUES(?,?,?,?,?,?,?,?)",
+        (agora(), u["id"], "texto", sid, "Aviso do NutriLab", t[:500], "[]",
+         json.dumps(perfis, ensure_ascii=False))
+    )
+    return {"ok": True, "destinatarios": perfis}
 
 
 def avisos_do_usuario(c, u):
-    """Avisos ainda não lidos pela copa (do setor dela ou gerais, criados depois do cadastro dela)."""
-    if u["perfil"] != "copa":
+    """Retorna avisos não lidos destinados ao perfil do usuário autenticado."""
+    perfil = u["perfil"]
+    if perfil not in ("copa", "estoque_cozinha", "estoque_almox"):
         return []
-    rs = c.execute("SELECT a.*,x.nome por_nome FROM avisos a JOIN usuarios x ON x.id=a.por_usuario "
-                   "WHERE (a.id_setor IS NULL OR a.id_setor=? OR ? IS NULL) "
-                   "AND a.criado_em>=? AND a.id NOT IN (SELECT id_aviso FROM avisos_lidos WHERE id_usuario=?) ORDER BY a.id",
-                   (u["id_setor"], u["id_setor"], u["criado_em"], u["id"]))
-    return [{**dict(r), "leitos": json.loads(r["leitos"] or "[]")} for r in rs]
+
+    rs = c.execute(
+        "SELECT a.*,x.nome por_nome FROM avisos a JOIN usuarios x ON x.id=a.por_usuario "
+        "WHERE a.criado_em>=? "
+        "AND a.id NOT IN (SELECT id_aviso FROM avisos_lidos WHERE id_usuario=?) ORDER BY a.id",
+        (u["criado_em"], u["id"])
+    )
+    avisos = []
+    for row in rs:
+        aviso = dict(row)
+        try:
+            destinatarios = json.loads(aviso.get("destinatarios_json") or '["copa"]')
+        except (TypeError, ValueError):
+            destinatarios = ["copa"]
+        if not isinstance(destinatarios, list):
+            destinatarios = ["copa"]
+        if perfil not in destinatarios:
+            continue
+        # A restrição por setor aplica-se apenas aos destinatários da Copa.
+        if perfil == "copa" and aviso.get("id_setor") is not None and u.get("id_setor") is not None:
+            if int(aviso["id_setor"]) != int(u["id_setor"]):
+                continue
+        aviso["leitos"] = json.loads(aviso.get("leitos") or "[]")
+        avisos.append(aviso)
+    return avisos
 
 
 def marcar_lidos(c, u, ids):
