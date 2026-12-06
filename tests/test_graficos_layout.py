@@ -35,8 +35,10 @@ class TestMedidas(unittest.TestCase):
         # vários: sobra uma espiada do próximo gráfico, para mostrar que dá para arrastar
         self.assertEqual(gl.largura_do_card(500, 3), 500 - gl.ESPIADA)
         self.assertEqual(gl.largura_do_card(2000, 3), gl.LARGURA_MAX_CARD)
-        # janela minúscula: não passa do mínimo
-        self.assertEqual(gl.largura_do_card(100, 3), gl.LARGURA_MIN_CARD)
+        # janela estreita: usa a largura disponível inteira, sem corte lateral
+        self.assertEqual(gl.largura_do_card(100, 3), 100)
+        self.assertEqual(gl.largura_do_card(60, 3), 60)
+        self.assertEqual(gl.largura_do_card(40, 1), 40)
         # valores do Windows com escala maior
         self.assertEqual(gl.largura_do_card(1000, 2, maximo=1260, espiada=84), 916)
 

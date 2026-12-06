@@ -391,10 +391,12 @@ def formatar_antropometria(dados):
     partes = [f"Idade: {idade if idade is not None else 'não informada'} anos"]
     origem_peso = str(dados.get("peso_origem") or "").upper()
     origem_altura = str(dados.get("altura_origem") or "").upper()
-    origem_peso = {"R": "A", "REAL": "A", "AFERIDO": "A", "ESTIMADO": "E"}.get(origem_peso, origem_peso)
-    origem_altura = {"R": "A", "REAL": "A", "AFERIDA": "A", "ESTIMADA": "E"}.get(origem_altura, origem_altura)
-    if origem_peso not in {"A", "E"} or origem_altura not in {"A", "E"}:
-        raise ValueError("Origem do peso e da altura deve ser A (aferido) ou E (estimado).")
+    origem_peso = {"R": "A", "F": "R", "REAL": "A", "AFERIDO": "A",
+                   "REFERIDO": "R", "ESTIMADO": "E"}.get(origem_peso, origem_peso)
+    origem_altura = {"R": "A", "F": "R", "REAL": "A", "AFERIDA": "A",
+                     "REFERIDA": "R", "ESTIMADA": "E"}.get(origem_altura, origem_altura)
+    if origem_peso not in {"A", "E", "R"} or origem_altura not in {"A", "E", "R"}:
+        raise ValueError("Origem do peso e da altura deve ser aferida, referida ou estimada automaticamente.")
     if origem_peso == "E" or origem_altura == "E":
         for chave, rotulo in (("aj_cm", "AJ"), ("pp_cm", "PP"), ("pb_cm", "PB")):
             if dados.get(chave) not in (None, ""):
@@ -405,9 +407,11 @@ def formatar_antropometria(dados):
         altura = _numero(dados["altura_cm"], "Altura", minimo=0.000001) / 100
     else:
         raise ValueError("Altura ausente.")
-    partes.append(f"ALT: {formatar_numero_pt(altura, 2)} m ({origem_altura})")
+    origem_altura_txt = {"A": "Aferida", "R": "Referida", "E": "Estimativa automática"}[origem_altura]
+    partes.append(f"ALT: {formatar_numero_pt(altura, 2)} m ({origem_altura_txt})")
     peso = _numero(dados.get("peso_kg"), "Peso", minimo=0.000001)
-    peso_txt = f"PESO: {formatar_numero_pt(peso, 1)} kg ({origem_peso}"
+    origem_peso_txt = {"A": "Aferido", "R": "Referido", "E": "Estimativa automática"}[origem_peso]
+    peso_txt = f"PESO: {formatar_numero_pt(peso, 1)} kg ({origem_peso_txt}"
     if dados.get("peso_corrigido"):
         peso_txt += "; corrigido"
     partes.append(peso_txt + ")")

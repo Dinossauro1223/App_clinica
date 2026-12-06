@@ -325,7 +325,6 @@ class AppClinica(ctk.CTk):
                 ("📊", "Gráficos do Mês", lambda: self.abrir_pagina_principal("Gráficos do Mês", self.tela_mapa_graficos)),
                 ("🥣", "Suplementos", lambda: self.abrir_pagina_principal("Suplementos", self.tela_suplementos)),
                 ("📦", "Almoxarifado", lambda: self.abrir_pagina_principal("Almoxarifado", self.tela_almoxarifado)),
-                ("📱", "Mobile (copa)", lambda: self.abrir_pagina_principal("Mobile (copa)", self.tela_mobile)),
             ]),
             ("GESTÃO", [
                 ("🍲", "Fichas e consumo da cozinha", lambda: self.abrir_pagina_principal("Fichas e consumo", self.tela_gestao_alimentar_fichas)),

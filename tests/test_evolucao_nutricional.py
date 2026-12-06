@@ -70,7 +70,7 @@ class TestEvolucaoNutricional(unittest.TestCase):
             "imc_class": "Eutrofia"})
         self.assertIn("Antropometria 25/11/2026:", texto)
         self.assertNotIn("AJ:", texto)
-        self.assertIn("ALT: 1,65 m (A)", texto)
+        self.assertIn("ALT: 1,65 m (Aferida)", texto)
 
     def test_estimativas_exibem_medidas_auxiliares(self):
         texto = ev.formatar_antropometria({
@@ -253,8 +253,8 @@ class TestEvolucaoNutricional(unittest.TestCase):
         texto = ev.formatar_antropometria({
             "data": "25/11/2026", "idade_anos": 72, "altura_m": 1.65, "altura_origem": "R",
             "peso_kg": 62, "peso_origem": "R", "peso_corrigido": True, "imc_class": "Eutrofia"})
-        self.assertIn("ALT: 1,65 m (A)", texto)
-        self.assertIn("PESO: 62 kg (A; corrigido)", texto)
+        self.assertIn("ALT: 1,65 m (Aferida)", texto)
+        self.assertIn("PESO: 62 kg (Aferido; corrigido)", texto)
         self.assertIn("IMC: 22,8 kg/m²", texto)
         self.assertNotIn("AJ:", texto)
 
@@ -347,6 +347,24 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertEqual(ev.calcular_proxima_antropometria("25/11/2026", "risco",
             {"risco": 7, "sem_risco": 30, "alto_risco": 7, "triagem_negativa": 30}), "02/12/2026")
 
+
+    def test_formatar_antropometria_identifica_estimativa_automatica(self):
+        texto = ev.formatar_antropometria({
+            "data": "06/12/2026", "idade_anos": 70, "altura_m": 1.65,
+            "altura_origem": "E", "peso_kg": 62, "peso_origem": "E",
+            "aj_cm": 52, "pp_cm": 32, "pb_cm": 24,
+        })
+        self.assertIn("ALT: 1,65 m (Estimativa automática)", texto)
+        self.assertIn("PESO: 62 kg (Estimativa automática)", texto)
+
+    def test_formatar_antropometria_identifica_origem_referida(self):
+        texto = ev.formatar_antropometria({
+            "data": "06/12/2026", "idade_anos": 70, "altura_m": 1.65,
+            "altura_origem": "F", "peso_kg": 62, "peso_origem": "F",
+            "imc_class": "Eutrofia",
+        })
+        self.assertIn("ALT: 1,65 m (Referida)", texto)
+        self.assertIn("PESO: 62 kg (Referido)", texto)
 
 if __name__ == "__main__":
     unittest.main()

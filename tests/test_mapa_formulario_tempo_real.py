@@ -54,7 +54,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("placeholder.winfo_width()", self.form)
         self.assertIn("Evacuação nas últimas 24 horas:", self.form)
         self.assertIn("Frequência de evacuações:", self.form)
-        self.assertIn("Tempo sem evacuar:", self.form)
+        self.assertIn("Dias consecutivos sem evacuar:", self.form)
         self.assertIn("altura_disponivel = 210", self.form)
         self.assertIn("placeholder.winfo_width()", self.form)
         self.assertIn("mantendo a proporção original", self.form)
@@ -121,7 +121,9 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("nrs.proxima_reavaliacao", self.form)
 
     def test_peso_origem_e_sugerida_pelas_medidas_auxiliares(self):
-        self.assertIn('self.seg_peso.set("Estimado" if medidas_auxiliares else "Real")', self.form)
+        self.assertIn('self.seg_peso.set("Referida")', self.form)
+        self.assertIn('self.seg_peso.set("Aferida")', self.form)
+        self.assertIn('self._peso_metodo = getattr(self, "_peso_metodo", None) or "Estimativa automática por AJ + PB"', self.form)
 
     def test_impressao_chama_verbo_do_windows(self):
         self.assertIn('abrir(caminho, "print")', self.source)

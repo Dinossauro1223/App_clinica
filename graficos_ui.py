@@ -35,7 +35,7 @@ VERDE, VERDE_HOVER, VERDE_ESC = "#4caf50", "#388e3c", "#1b5e20"
 CINZA_BTN, CINZA_TEXTO, FUNDO_SECAO = "#b0bec5", "#546e7a", "#f7fbf8"
 ESPERA_INICIAL_MS = 50             # 1º desenho da faixa: o Tk avisa antes uma largura provisória (a padrão do canvas)
 ESPERA_AJUSTE_MS = 120             # redesenho depois de a janela mudar de largura (não redesenha a cada pixel)
-PAUSA_ENTRE_ROLAGENS = 0.25        # segundos: Shift + roda anda uma posição por vez, mesmo girando rápido
+PAUSA_ENTRE_ROLAGENS = 0.12        # segundos: evita repetição por inércia sem tornar a roda lenta
 LIMIAR_ARRASTE = 3                 # pixels: menos que isso é um clique, não um arraste
 FUNDO_DICA, TEXTO_DICA, TAM_DICA = "#263238", "#ffffff", 11   # balão que mostra o valor ao passar o mouse
 _agora = time.perf_counter         # os testes trocam por um relógio falso
@@ -179,8 +179,10 @@ class FaixaHorizontal:
         c.bind("<ButtonRelease-1>", self._soltar)
         c.bind("<Motion>", self._mover)
         c.bind("<Leave>", lambda ev: self._esconder_dica())
-        c.bind("<MouseWheel>", lambda ev: self._esconder_dica(), add="+")   # a tela rola por baixo do balão
-        c.bind("<Shift-MouseWheel>", self._rolar)
+        c.bind("<MouseWheel>", self._rolar)                # roda comum percorre os gráficos da categoria
+        c.bind("<Shift-MouseWheel>", self._rolar)           # mantém compatibilidade com o atalho antigo
+        c.bind("<Button-4>", lambda ev: self._rolar_para(-1))
+        c.bind("<Button-5>", lambda ev: self._rolar_para(1))
         c.bind("<Shift-Button-4>", lambda ev: self._rolar_para(-1))   # Linux
         c.bind("<Shift-Button-5>", lambda ev: self._rolar_para(1))
         c.bind("<Left>", lambda ev: self.anterior())
@@ -467,15 +469,26 @@ class FaixaHorizontal:
         self.ir_para(self.carrossel.depois_de_soltar(self.deslocamento, a["d0"], velocidade))
 
     def _rolar(self, ev):
-        self._rolar_para(-1 if getattr(ev, "delta", 0) > 0 else 1)
-        return "break"
+        # O balão deve desaparecer ao usar a roda, mesmo quando a faixa não
+        # tem mais gráficos para mostrar; nesse caso, a rolagem vertical da
+        # página continua livre porque _rolar_para retorna None.
+        self._esconder_dica()
+        delta = getattr(ev, "delta", 0)
+        if delta == 0:
+            return None
+        return self._rolar_para(-1 if delta > 0 else 1)
 
     @_tolerante
     def _rolar_para(self, direcao):
+        if self.carrossel is None or self.carrossel.n_posicoes <= 1:
+            return None
+        destino = max(0, min(self.carrossel.n_posicoes - 1, self.ativo + int(direcao)))
+        if destino == self.ativo:
+            return None
         agora = _agora()
-        if self.carrossel is not None and agora - self._ultima_rolagem >= PAUSA_ENTRE_ROLAGENS:
+        if agora - self._ultima_rolagem >= PAUSA_ENTRE_ROLAGENS:
             self._ultima_rolagem = agora
-            self.ir_para(self.ativo + direcao)
+            self.ir_para(destino)
         return "break"
 
     # ------------------------------------------------------------------ limpeza
@@ -540,8 +553,11 @@ class PainelGraficos:
         legenda = grupo.get("descricao") or ""
         if legenda:
             ctk.CTkLabel(textos, text=legenda, font=ctk.CTkFont(size=11), text_color=CINZA_TEXTO,
-                         anchor="w").pack(anchor="w")
+                         anchor="w", justify="left", wraplength=760).pack(anchor="w")
         if lado_a_lado:
+            ctk.CTkLabel(quadro, text="Role a roda do mouse sobre os gráficos para percorrer esta categoria; as setas e o arraste também funcionam.",
+                         font=ctk.CTkFont(size=10), text_color=CINZA_TEXTO, anchor="w", justify="left",
+                         wraplength=760).pack(anchor="w", padx=14, pady=(4, 0))
             self._faixa(quadro, cabecalho, itens)
         else:
             self._empilhar(quadro, itens)

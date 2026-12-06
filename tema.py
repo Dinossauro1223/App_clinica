@@ -18,7 +18,7 @@ import customtkinter as ctk
 BRANCO = ("#FFFFFF", "#202A24")
 FUNDO = ("#F3F8F5", "#141C18")
 BORDA = ("#D6E6DC", "#3A5145")
-VERDE_ESC = ("#0F3D2E", "#0A251C")
+VERDE_ESC = ("#0F3D2E", "#B8F2D0")
 VERDE = ("#1E7A4F", "#37A66F")
 VERDE_HOVER = ("#17633F", "#2D8A5B")
 VERDE_CLARO = ("#E3F3EA", "#294235")
@@ -26,6 +26,12 @@ LARANJA = ("#F08A24", "#F6A04D")
 LARANJA_CLARO = ("#FFF1E0", "#3B2D1E")
 LARANJA_TEXTO = ("#9A4F00", "#F6BD79")
 TEXTO = ("#1B2B24", "#E5EEE8")
+STATUS_SYNC_PENDENTE = ("#FFF0B8", "#51420B")
+STATUS_SYNC_PENDENTE_TEXTO = ("#624800", "#FCE9A8")
+STATUS_COMPLETO = ("#DFF3E4", "#1D3D2A")
+STATUS_COMPLETO_TEXTO = ("#1D3D2A", "#DDF4E4")
+STATUS_VISITA = ("#FFE1C6", "#4B2B0B")
+STATUS_VISITA_TEXTO = ("#704012", "#FFD8B1")
 SUAVE = ("#5F7368", "#A9B9AF")
 ERRO = ("#B3261E", "#F28B82")
 ERRO_HOVER = ("#8E0000", "#CF6679")
@@ -109,6 +115,7 @@ def aplicar_tema_ttk(root: tk.Misc) -> None:
 def configurar_ctk() -> None:
     """Configura tema verde e recupera preferência de aparência do usuário."""
     modo = "Light"
+    preferencias = {}
     caminho = os.path.join(os.path.expanduser("~"), ".nutrilab", "preferencias.json")
     try:
         with open(caminho, encoding="utf-8") as arquivo:
@@ -118,6 +125,17 @@ def configurar_ctk() -> None:
     except (OSError, ValueError, TypeError):
         pass
     setter_aparencia = getattr(ctk, "set_appearance_mode", None)
+    escala = 1.0
+    try:
+        if isinstance(preferencias, dict):
+            escala = float(preferencias.get("escala_interface", 1.0))
+        if not 0.8 <= escala <= 1.6:
+            escala = 1.0
+    except (TypeError, ValueError):
+        escala = 1.0
+    setter_escala = getattr(ctk, "set_widget_scaling", None)
+    if callable(setter_escala):
+        setter_escala(escala)
     setter_tema = getattr(ctk, "set_default_color_theme", None)
     if callable(setter_aparencia):
         setter_aparencia(modo)

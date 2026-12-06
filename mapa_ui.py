@@ -28,6 +28,8 @@ import condutas_alta as ca
 import graficos_layout as gl
 import tema
 import pediatria_oms as oms
+import integracao_mobile as im
+import ui_workers
 import monitoramento_enteral as monitoramento_enteral
 import gestao_alimentar_db as ga
 import ambulatorial as amb
@@ -62,6 +64,39 @@ def _set_entry(entry, texto):
 
 def _fmt(v, casas=1):
     return nc.fmt_num(v, casas, vazio="")
+
+
+def registro_precisa_visita(registro):
+    """Indica se faltam dados essenciais da avaliação presencial do leito."""
+    if not registro:
+        return False
+    if registro.get("peso_kg") in (None, "") or registro.get("altura_cm") in (None, ""):
+        return True
+    if registro.get("fi_estado") not in ("P", "A"):
+        return True
+    try:
+        escalas = json.loads(registro.get("escalas_visita_json") or "{}")
+    except (TypeError, ValueError):
+        escalas = {}
+    return any(not str(escalas.get(chave) or "").strip()
+               for chave in ("bristol", "urina", "aceitacao"))
+
+
+def idade_aplica_curvas_oms(idade_meses):
+    """A referência OMS de crescimento é apresentada somente antes dos 20 anos."""
+    try:
+        return 0 <= int(idade_meses) < 240
+    except (TypeError, ValueError):
+        return False
+
+
+def status_visual_leito(registro, sincronizacao_pendente=False):
+    """Prioridade visual: atualização recebida, visita pendente, avaliação completa."""
+    if sincronizacao_pendente:
+        return "sync_pendente"
+    if registro is None:
+        return "vago"
+    return "visita" if registro_precisa_visita(registro) else "completo"
 
 
 # Um único despacho global atende a roda do mouse nas sidebars ativas.
@@ -158,6 +193,9 @@ class MapaUI:
         self._grupos_png = None
         self._painel = None
         self._ritmo = None
+        self._status_sync_pendentes = set()
+        self._sync_status_em_andamento = False
+        self._sync_timer = None
 
     # ------------------------------------------------------------------ configurações
     @property
@@ -217,6 +255,8 @@ class MapaUI:
         _titulo(titulo_area, "Mapa Nutricional").pack(anchor="w", pady=(1, 0))
         ctk.CTkLabel(titulo_area, text="Acompanhamento diário dos pacientes e leitos",
                      font=ctk.CTkFont(size=12), text_color=tema.SUAVE).pack(anchor="w", pady=(1, 0))
+        _btn(cabecalho, "Sincronização mobile", self._abrir_sincronizacao_mobile, 160,
+             tema.AZUL, tema.AZUL_HOVER).pack(side="right", padx=(8, 0))
         _btn(cabecalho, "Configurações", self._abrir_config, 130, CINZA_BTN, CINZA_HOVER).pack(side="right", padx=(8, 0))
         _btn(cabecalho, "Ordem do mapa geral", self._abrir_ordem_setores, 150, CINZA_BTN, CINZA_HOVER).pack(side="right", padx=6)
         _btn(cabecalho, "Gerenciar setores", self._abrir_leitos, 135, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right", padx=6)
@@ -262,6 +302,11 @@ class MapaUI:
         self.lbl_condutas = ctk.CTkLabel(avisos, text="", text_color=LARANJA,
                                          font=ctk.CTkFont(size=11, weight="bold"), anchor="w", justify="left")
         self.lbl_condutas.pack(fill="x", anchor="w")
+        self.lbl_status_sync = ctk.CTkLabel(
+            avisos,
+            text="Legenda dos leitos: amarelo = atualização mobile/web pendente; verde = avaliação completa; laranja = precisa de visita.",
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=10), anchor="w", justify="left")
+        self.lbl_status_sync.pack(fill="x", anchor="w")
         self.lbl_inicio = ctk.CTkLabel(
             area,
             text=("Para testar: clique em 'Importar dados de teste' (seis registros fictícios, "
@@ -301,7 +346,13 @@ class MapaUI:
             self.tree.column(chave, width=larg, anchor=anc, stretch=chave in ("paciente", "supl", "setor"))
         self._aplicar_colunas_visiveis()
         self.tree.tag_configure("vago", foreground=tema.cor_atual(tema.SUAVE))
-        self.tree.tag_configure("condpend", foreground=tema.cor_atual(tema.LARANJA))
+        self.tree.tag_configure("condpend", font=("Segoe UI", 10, "bold"))
+        self.tree.tag_configure("sync_pendente", background=tema.cor_atual(tema.STATUS_SYNC_PENDENTE),
+                                foreground=tema.cor_atual(tema.STATUS_SYNC_PENDENTE_TEXTO))
+        self.tree.tag_configure("completo", background=tema.cor_atual(tema.STATUS_COMPLETO),
+                                foreground=tema.cor_atual(tema.STATUS_COMPLETO_TEXTO))
+        self.tree.tag_configure("visita", background=tema.cor_atual(tema.STATUS_VISITA),
+                                foreground=tema.cor_atual(tema.STATUS_VISITA_TEXTO))
         rolagem = ttk.Scrollbar(area_tabela, orient="vertical", command=self.tree.yview)
         rolagem_x = ttk.Scrollbar(area_tabela, orient="horizontal", command=self.tree.xview)
         self.tree.configure(yscrollcommand=rolagem.set, xscrollcommand=rolagem_x.set)
@@ -403,12 +454,18 @@ class MapaUI:
             rel = "dia anterior" if self.data < hoje else "dia futuro"
             self.lbl_aviso.configure(text=f"Você está no mapa de {self.data.strftime('%d/%m/%Y')} ({rel}). "
                                           "As alterações ficam gravadas nessa data.")
-        self.linhas = mdb.mapa_do_dia(self.db, self.data.isoformat(), self.id_setor)
+        data_sync = self.data.isoformat()
+        if getattr(self, "_sync_status_data", None) != data_sync:
+            self._status_sync_pendentes = set()
+            self._sync_status_data = data_sync
+        self.linhas = mdb.mapa_do_dia(self.db, data_sync, self.id_setor)
         resumo = self._resumo_condutas()
         self.tree.delete(*self.tree.get_children())
         ocupados = past = acomp = sup_oral = oral_sem = enteral = com_pendencia = 0
+        self._leitos_condutas_pendentes = set()
         for it in self.linhas:
             l, r = it["leito"], it["registro"]
+            cond = {}
             if r is None:
                 vals = (l["codigo"], l.get("grupo_setor") or "Outros",
                         f"{l.get('setor', '')} - {l.get('sigla_setor')}" if l.get("sigla_setor") else l.get("setor", ""),
@@ -440,10 +497,17 @@ class MapaUI:
                         "Sim" if r.get("acompanhante") else "Não", r["nome_paciente"],
                         "" if r.get("idade_anos") is None else r["idade_anos"], imc, r.get("via") or "",
                         r.get("consistencia") or "", itens_terapia, self._fi_txt(r), cond.get("texto", ""))
-                tag = ("condpend",) if cond.get("estado") == "pendente" else ()
                 com_pendencia += cond.get("estado") == "pendente"
-            self.tree.insert("", "end", iid=str(l["id_leito"]), values=vals, tags=tag)
+                if cond.get("estado") == "pendente":
+                    self._leitos_condutas_pendentes.add(str(l["id_leito"]))
+            chave_sync = self._chave_status_sync(l.get("setor") or r.get("setor") if r else l.get("setor"),
+                                                 l.get("codigo"))
+            tag = status_visual_leito(r, chave_sync in self._status_sync_pendentes)
+            tags = (tag, "condpend") if cond.get("estado") == "pendente" else (tag,)
+            self.tree.insert("", "end", iid=str(l["id_leito"]), values=vals, tags=tags)
         self._mostrar_aviso_condutas(com_pendencia)
+        self._aplicar_tags_status()
+        self._atualizar_status_sync()
         total = len(self.linhas)
         if ocupados == 0 and total:
             self.lbl_inicio.configure(text="Primeiro preenchimento: selecione um leito vazio e clique em 'Preencher leito'. "
@@ -460,6 +524,89 @@ class MapaUI:
                 text=f"{ocupados} de {total} leitos com registro  ·  {past} em dieta pastosa  ·  "
                      f"{acomp} com acompanhante  ·  {ocupados - sup_oral - enteral} em via oral sem suplemento  ·  "
                      f"{sup_oral} com suplementação oral  ·  {enteral} em dieta enteral")
+
+    @staticmethod
+    def _chave_status_sync(setor, leito):
+        return (str(setor or "").strip().casefold(), str(leito or "").strip().casefold())
+
+    def _aplicar_tags_status(self):
+        if not hasattr(self, "tree") or not self.tree.winfo_exists():
+            return
+        for item in self.linhas:
+            leito, registro = item["leito"], item["registro"]
+            chave = self._chave_status_sync(leito.get("setor") or (registro or {}).get("setor"),
+                                             leito.get("codigo"))
+            tag = status_visual_leito(registro, chave in self._status_sync_pendentes)
+            iid = str(leito["id_leito"])
+            tags = (tag, "condpend") if iid in getattr(self, "_leitos_condutas_pendentes", set()) else (tag,)
+            try:
+                self.tree.item(iid, tags=tags)
+            except (tk.TclError, AttributeError, TypeError):
+                continue
+
+    def _agendar_verificacao_sync(self):
+        try:
+            if self._sync_timer is not None:
+                self.app.after_cancel(self._sync_timer)
+            if hasattr(self, "tree") and self.tree.winfo_exists():
+                self._sync_timer = self.app.after(30000, self._atualizar_status_sync)
+            else:
+                self._sync_timer = None
+        except (AttributeError, tk.TclError):
+            self._sync_timer = None
+
+    def _atualizar_status_sync(self):
+        """Consulta automaticamente propostas do servidor mobile sem bloquear a tela do mapa."""
+        if (self._sync_status_em_andamento or not hasattr(self, "tree")
+                or not self.tree.winfo_exists()
+                or not callable(getattr(self.app, "after", None))):
+            return
+        self._sync_status_em_andamento = True
+        data_iso = self.data.isoformat()
+        mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
+
+        def trabalho():
+            if not os.path.isfile(mobile_db):
+                return set()
+            exportado = im.ler_mobile(mobile_db, data_iso)
+            propostas = im.propostas_mapa(self.db, exportado)
+            return {self._chave_status_sync(p.get("setor"), p.get("leito")) for p in propostas}
+
+        def sucesso(pendentes):
+            if data_iso != self.data.isoformat():
+                return
+            self._status_sync_pendentes = set(pendentes or ())
+            self._aplicar_tags_status()
+            qtd = len(self._status_sync_pendentes)
+            texto = ("Amarelo: atualização mobile/web pendente · Verde: avaliação completa · "
+                     "Laranja: precisa de visita. " +
+                     (f"{qtd} leito(s) aguardando conferência. " if qtd else "Nenhuma atualização pendente. ") +
+                     "Verificação automática a cada 30 segundos.")
+            self.lbl_status_sync.configure(text=texto, text_color=tema.cor_atual(tema.LARANJA_TEXTO))
+
+        def erro(exc):
+            if hasattr(self, "lbl_status_sync") and self.lbl_status_sync.winfo_exists():
+                self.lbl_status_sync.configure(
+                    text="Não foi possível consultar a sincronização mobile: " + str(exc),
+                    text_color=tema.ERRO)
+
+        def finalizar():
+            self._sync_status_em_andamento = False
+            if data_iso != self.data.isoformat():
+                self._atualizar_status_sync()
+            else:
+                self._agendar_verificacao_sync()
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
+            nome="nutrilab-status-sincronizacao-leitos")
+
+    def _abrir_sincronizacao_mobile(self):
+        if getattr(self.app, "_modo_testes", False):
+            messagebox.showinfo("Sincronização mobile", "A sincronização está desativada nesta cópia de testes.")
+            return
+        from mobile_ui import MobileUI
+        MobileUI(self.app, self.db, self.base_dir).mostrar()
 
     # ------------------------------------------------------------------ condutas de alta
     def _catalogo_condutas(self):
@@ -2445,6 +2592,9 @@ class FormRegistro(_Janela):
     def _linha(self, quadro):
         f = ctk.CTkFrame(quadro, fg_color="transparent")
         f.pack(fill="x", padx=10, pady=4)
+        # O estado próprio também atende aos widgets simulados usados nos testes,
+        # que não expõem winfo_manager(), sem alterar o comportamento do Tk real.
+        f._meta_linha_visivel = True
         f._layout_vertical = False
         self._linhas_responsivas.add(f)
         # Um único callback after_idle agrupa Configure events de todas as linhas,
@@ -2541,8 +2691,9 @@ class FormRegistro(_Janela):
         self._orientacoes_etapas = [
             ("Confirme o nome do paciente e, quando possível, use Buscar cadastrado para vincular o histórico correto. "
              "Informe idade, sexo, cor e se há acompanhante."),
-            ("Registre as medidas disponíveis e indique se peso e altura são aferidos ou estimados. "
-             "Edema, ascite e amputações pertencem à antropometria porque corrigem o peso utilizado no IMC e nas metas."),
+            ("Registre as medidas e informe se foram referidas pelo paciente ou aferidas pela equipe. "
+             "Quando usar estimativa automática por AJ, PP ou PB, o sistema identifica o método. "
+             "Edema, ascite e amputações corrigem o peso usado no IMC e nas metas."),
             ("Responda à NRS-2002 após conferir a antropometria. Revise estado nutricional e gravidade da doença "
              "para concluir a classificação e a data de reavaliação."),
             ("Defina via, dieta, consistência e metas energética, proteica, de fibras e hídrica. "
@@ -2624,7 +2775,12 @@ class FormRegistro(_Janela):
         l = self._linha(q)
         self.seg_acomp = self._seg(l, "Acompanhante?", ["Sim", "Não"])
         self.e_idade = self._entrada(l, "Idade (anos)", 60)
-        self.e_meses = self._entrada(l, "+ meses", 45)
+        self.lbl_meses_idade = ctk.CTkLabel(l, text="Meses adicionais:")
+        self.lbl_meses_idade.pack(side="left", padx=(0, 4))
+        self.e_meses = self._reg(ctk.CTkEntry(l, width=45))
+        self.e_meses.pack(side="left", padx=(0, 12))
+        self.e_meses.bind("<KeyRelease>", lambda _e: (self._recalcular(), self._atualizar_visibilidade_oms()), add="+")
+        self.e_idade.bind("<KeyRelease>", lambda _e: self._atualizar_visibilidade_oms(), add="+")
         l = self._linha(q)
         self.seg_sexo = self._seg(l, "Sexo", ["Homem", "Mulher"], cmd=self._sexo_mudou)
         self.seg_cor = self._seg(l, "Cor", ["Branco", "Negro"])
@@ -2638,12 +2794,12 @@ class FormRegistro(_Janela):
         self.e_pb = self._entrada(l, "PB - braço (cm)", 70)
         l = self._linha(q)
         self.e_altura = self._entrada(l, "Altura (cm)", 80)
-        self.seg_alt = self._seg(l, "", ["Estimada", "Real"])
+        self.seg_alt = self._seg(l, "Origem da altura:", ["Referida", "Aferida"], cmd=self._origem_altura_mudou)
         self.b_alt = self._reg(_btn(l, "Estimar pela AJ", self._estimar_altura, 130, CINZA_BTN, CINZA_HOVER, 28))
         self.b_alt.pack(side="left")
         l = self._linha(q)
         self.e_peso = self._entrada(l, "Peso (kg)", 80)
-        self.seg_peso = self._seg(l, "", ["Estimado", "Real"])
+        self.seg_peso = self._seg(l, "Origem do peso:", ["Referida", "Aferida"], cmd=self._origem_peso_mudou)
         self.b_peso = self._reg(_btn(l, "Estimar por AJ + PB", self._estimar_peso, 150, CINZA_BTN, CINZA_HOVER, 28))
         self.b_peso.pack(side="left")
 
@@ -2664,9 +2820,9 @@ class FormRegistro(_Janela):
         self.cb_av_ascite.pack(side="left")
 
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Membros amputados:", font=ctk.CTkFont(weight="bold")).pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(l, text="Amputação de membros:", font=ctk.CTkFont(weight="bold")).pack(side="left", padx=(0, 8))
         ctk.CTkLabel(
-            l, text="Quantidade por nível: 0 = nenhum; 1 = um membro; 2 = bilateral",
+            l, text="Informe a quantidade em cada nível: 0 = nenhuma; 1 = unilateral; 2 = bilateral.",
             text_color=tema.SUAVE, font=ctk.CTkFont(size=10)
         ).pack(side="left")
         self.av_amputacoes = {}
@@ -2695,7 +2851,7 @@ class FormRegistro(_Janela):
         self.lbl_avaliacao_classificacao.pack(anchor="w", padx=12, pady=(0, 6))
 
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Horário da pesagem real (HH:MM; opcional):").pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(l, text="Horário da pesagem aferida (HH:MM; opcional):").pack(side="left", padx=(0, 8))
         self.e_hora_peso = self._entrada(l, "HH:MM", 75)
         l = self._linha(q)
         ctk.CTkLabel(l, text="IMC (kg/m²):").pack(side="left")
@@ -2710,10 +2866,11 @@ class FormRegistro(_Janela):
             q, text="OMS pediatria: informe idade, sexo, peso e altura; o resultado exige tabela oficial.",
             text_color=tema.SUAVE, wraplength=760, justify="left", font=ctk.CTkFont(size=11))
         self.lbl_oms_pediatria.pack(anchor="w", padx=12, pady=(0, 2))
-        ctk.CTkLabel(
+        self.lbl_oms_instrucao = ctk.CTkLabel(
             q, text="Medida OMS: comprimento deitado antes de 24 meses; estatura em pé a partir de 24 meses.",
             text_color=tema.SUAVE, wraplength=760, justify="left", font=ctk.CTkFont(size=10)
-        ).pack(anchor="w", padx=12, pady=(0, 4))
+        )
+        self.lbl_oms_instrucao.pack(anchor="w", padx=12, pady=(0, 4))
         linha_curvas = self._linha(q)
         self.b_curvas_oms = self._reg(_btn(linha_curvas, "Ver curvas OMS", self._abrir_curvas_oms,
                                             130, CINZA_BTN, CINZA_HOVER, 28))
@@ -2751,6 +2908,15 @@ class FormRegistro(_Janela):
         self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS,
                                   cmd=lambda _v: self._recalcular_oferta())
         l = self._linha(q)
+        ctk.CTkLabel(q, text="1. Meta energética", font=ctk.CTkFont(size=13, weight="bold"),
+                     text_color=VERDE_ESC).pack(anchor="w", padx=12, pady=(8, 2))
+        ctk.CTkLabel(q, text="1) Escolha o método. 2) Preencha somente os dados solicitados para esse método. 3) Confira a conta e o total antes de salvar.",
+                     text_color=tema.SUAVE, wraplength=720, justify="left",
+                     font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 5))
+        self.lbl_meta_peso_ref = ctk.CTkLabel(
+            q, text="Peso de referência para as metas: informe a antropometria.",
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=11), anchor="w")
+        self.lbl_meta_peso_ref.pack(anchor="w", padx=12, pady=(0, 4))
         ctk.CTkLabel(l, text="Método energético:").pack(side="left", padx=(0, 5))
         self.cb_meta_kcal_metodo = self._reg(ctk.CTkComboBox(
             l, values=["Manual", "Fórmula de bolso", "DRI 2023 (EER)"],
@@ -2760,8 +2926,11 @@ class FormRegistro(_Janela):
         self.cb_meta_kcal_metodo.pack(side="left", padx=(0, 8))
         self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 100)
 
-        l = self._linha(q)
-        ctk.CTkLabel(l, text="Fórmula de bolso:").pack(side="left", padx=(0, 5))
+        self.frame_meta_dinamica = ctk.CTkFrame(q, fg_color="transparent")
+        self.frame_meta_dinamica.pack(fill="x")
+        self.linha_meta_kcal_fator = self._linha(self.frame_meta_dinamica)
+        l = self.linha_meta_kcal_fator
+        ctk.CTkLabel(l, text="Fator energético:").pack(side="left", padx=(0, 5))
         self.cb_meta_kcal_kg = self._reg(ctk.CTkComboBox(
             l, values=["25", "30", "35"], width=76, state="readonly",
             command=lambda _v: self._atualizar_meta_energetica()
@@ -2770,8 +2939,9 @@ class FormRegistro(_Janela):
         self.cb_meta_kcal_kg.pack(side="left", padx=(0, 5))
         ctk.CTkLabel(l, text="kcal/kg/dia").pack(side="left", padx=(0, 8))
 
-        l = self._linha(q)
-        ctk.CTkLabel(l, text="DRI 2023 — PAL:").pack(side="left", padx=(0, 5))
+        self.linha_dri_pal = self._linha(self.frame_meta_dinamica)
+        l = self.linha_dri_pal
+        ctk.CTkLabel(l, text="DRI 2023 — atividade (PAL):").pack(side="left", padx=(0, 5))
         self.cb_dri_pal = self._reg(ctk.CTkComboBox(
             l, values=["Inativo", "Pouco ativo", "Ativo", "Muito ativo"],
             width=150, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
@@ -2780,7 +2950,8 @@ class FormRegistro(_Janela):
         self.cb_dri_pal.pack(side="left", padx=(0, 8))
         ctk.CTkLabel(l, text="atividade física habitual").pack(side="left")
 
-        l = self._linha(q)
+        self.linha_dri_condicao = self._linha(self.frame_meta_dinamica)
+        l = self.linha_dri_condicao
         ctk.CTkLabel(l, text="Condição reprodutiva:").pack(side="left", padx=(0, 5))
         self.cb_dri_condicao = self._reg(ctk.CTkComboBox(
             l, values=["Selecione", "Não se aplica", "Gestante", "Lactante"],
@@ -2789,13 +2960,15 @@ class FormRegistro(_Janela):
         self.cb_dri_condicao.set("Selecione")
         self.cb_dri_condicao.pack(side="left")
 
-        l = self._linha(q)
+        self.linha_dri_semanas = self._linha(self.frame_meta_dinamica)
+        l = self.linha_dri_semanas
         ctk.CTkLabel(l, text="Semanas de gestação:").pack(side="left", padx=(0, 6))
         self.e_dri_semanas = self._reg(ctk.CTkEntry(l, width=95, placeholder_text="Semanas"))
         self.e_dri_semanas.pack(side="left", padx=(0, 6))
         self.e_dri_semanas.bind("<KeyRelease>", lambda _e: self._atualizar_meta_energetica(), add="+")
 
-        l = self._linha(q)
+        self.linha_dri_imc_pre = self._linha(self.frame_meta_dinamica)
+        l = self.linha_dri_imc_pre
         ctk.CTkLabel(l, text="IMC pré-gestacional (2º/3º trimestre):").pack(side="left", padx=(0, 6))
         self.cb_dri_imc_pre = self._reg(ctk.CTkComboBox(
             l, values=["—", "Baixo peso", "Eutrofia", "Sobrepeso", "Obesidade"],
@@ -2804,13 +2977,15 @@ class FormRegistro(_Janela):
         self.cb_dri_imc_pre.set("—")
         self.cb_dri_imc_pre.pack(side="left")
 
-        l = self._linha(q)
+        self.linha_dri_meses_posparto = self._linha(self.frame_meta_dinamica)
+        l = self.linha_dri_meses_posparto
         ctk.CTkLabel(l, text="Meses pós-parto:").pack(side="left", padx=(0, 6))
         self.e_dri_meses_posparto = self._reg(ctk.CTkEntry(l, width=95, placeholder_text="Meses"))
         self.e_dri_meses_posparto.pack(side="left")
         self.e_dri_meses_posparto.bind("<KeyRelease>", lambda _e: self._atualizar_meta_energetica(), add="+")
 
-        l = self._linha(q)
+        self.linha_dri_amamentacao = self._linha(self.frame_meta_dinamica)
+        l = self.linha_dri_amamentacao
         ctk.CTkLabel(l, text="Padrão de amamentação:").pack(side="left", padx=(0, 6))
         self.cb_dri_amamentacao = self._reg(ctk.CTkComboBox(
             l, values=["—", "Exclusiva", "Parcial"], width=115, state="readonly",
@@ -2820,13 +2995,28 @@ class FormRegistro(_Janela):
         self.cb_dri_amamentacao.pack(side="left")
 
         self.lbl_dri_resultado = ctk.CTkLabel(
-            q, text="Selecione o método energético. DRI 2023 exige PAL e condição reprodutiva quando aplicável.",
-            text_color=tema.SUAVE, wraplength=520, justify="left", font=ctk.CTkFont(size=11)
+            self.frame_meta_dinamica, text="Selecione o método energético.",
+            text_color=tema.SUAVE, wraplength=720, justify="left", font=ctk.CTkFont(size=11)
         )
         self.lbl_dri_resultado.pack(anchor="w", padx=12, pady=(0, 4))
+        self.lbl_dri_orientacao = ctk.CTkLabel(
+            self.frame_meta_dinamica,
+            text=("DRI 2023 (EER): disponível para adultos a partir de 19 anos; exige idade, sexo, peso corrigido, "
+                  "altura e PAL. Para mulheres, selecione gestante, lactante ou não se aplica. "
+                  "Gestação e lactação exibem somente os campos complementares pertinentes."),
+            text_color=tema.SUAVE, wraplength=720, justify="left", font=ctk.CTkFont(size=10))
+        self.lbl_dri_orientacao.pack(anchor="w", padx=12, pady=(0, 4))
+        self.lbl_dri_orientacao._meta_linha_visivel = True
+        self.linhas_dri = [self.linha_dri_pal, self.linha_dri_condicao, self.linha_dri_semanas,
+                           self.linha_dri_imc_pre, self.linha_dri_meses_posparto, self.linha_dri_amamentacao]
 
+        ctk.CTkLabel(q, text="2. Meta proteica", font=ctk.CTkFont(size=13, weight="bold"),
+                     text_color=VERDE_ESC).pack(anchor="w", padx=12, pady=(8, 2))
+        ctk.CTkLabel(q, text="Selecione o fator em g/kg/dia para calcular o total com o peso de referência corrigido. Se preferir, informe diretamente o total em gramas por dia.",
+                     text_color=tema.SUAVE, wraplength=520, justify="left",
+                     font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 5))
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Meta proteica:").pack(side="left", padx=(0, 5))
+        ctk.CTkLabel(l, text="Fator proteico (— = manual):").pack(side="left", padx=(0, 5))
         self.cb_meta_ptn_kg = self._reg(ctk.CTkComboBox(
             l, values=["—", "0,8", "1,0", "1,2", "1,4", "1,6", "1,8", "2,0", "2,2"],
             width=82, state="readonly", command=lambda _v: self._recalcular()
@@ -2835,15 +3025,11 @@ class FormRegistro(_Janela):
         self.cb_meta_ptn_kg.pack(side="left", padx=(0, 5))
         ctk.CTkLabel(l, text="g/kg/dia").pack(side="left", padx=(0, 8))
         self.e_meta_ptn = self._entrada(l, "Total (g/dia)", 100)
+        self.lbl_meta_ptn_resultado = ctk.CTkLabel(
+            q, text="Escolha um fator g/kg/dia ou informe o total manualmente.",
+            text_color=tema.SUAVE, wraplength=720, justify="left", font=ctk.CTkFont(size=11))
+        self.lbl_meta_ptn_resultado.pack(anchor="w", padx=12, pady=(0, 4))
         self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 100)
-        ctk.CTkLabel(
-            q,
-            text=("A DRI 2023 (EER) nesta tela está implementada para adultos a partir de 19 anos e usa idade, sexo, "
-                  "peso corrigido, altura e PAL. Para mulheres, selecione explicitamente gestante, lactante ou não se aplica. "
-                  "Gestação/lactação exigem os campos complementares. Em doença aguda, edema e instabilidade clínica, "
-                  "a estimativa deve ser julgada pelo nutricionista e não substitui a avaliação individual."),
-            text_color=tema.SUAVE, wraplength=520, justify="left"
-        ).pack(anchor="w", padx=12, pady=(0, 5))
 
         self.lbl_meta_hidrica_resultado = ctk.CTkLabel(
             q, text="A meta será calculada automaticamente após informar idade e peso.",
@@ -2958,14 +3144,14 @@ class FormRegistro(_Janela):
             l, text="Evacuação nas últimas 24 horas:",
             font=ctk.CTkFont(size=12, weight="bold"), width=220, anchor="w"
         ).pack(side="left", padx=(0, 6))
-        self.seg_fi = self._seg(l, "Estado:", ["Presente", "Ausente"], cmd=self._fi_mudou)
+        self.seg_fi = self._seg(l, "Estado da função intestinal:", ["Presente", "Ausente"], cmd=self._fi_mudou)
         l = self._linha(q)
         ctk.CTkLabel(l, text="Frequência de evacuações:", width=220, anchor="w").pack(side="left")
         self.e_fi_freq = self._reg(ctk.CTkEntry(l, width=70))
         self.e_fi_freq.pack(side="left", padx=(0, 6))
         ctk.CTkLabel(l, text="vezes por dia (quando presente)").pack(side="left")
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Tempo sem evacuar:", width=220, anchor="w").pack(side="left")
+        ctk.CTkLabel(l, text="Dias consecutivos sem evacuar:", width=220, anchor="w").pack(side="left")
         self.e_fi_dias = self._reg(ctk.CTkEntry(l, width=70))
         self.e_fi_dias.pack(side="left", padx=(0, 6))
         ctk.CTkLabel(l, text="dias (quando ausente)").pack(side="left")
@@ -3120,6 +3306,9 @@ class FormRegistro(_Janela):
             self.b_alta.pack_forget()
             self.b_evolucao.pack_forget()
         self._mostrar_etapa(0)
+        self._atualizar_visibilidade_meta_energetica()
+        self._atualizar_campos_dri_reprodutivos()
+        self._atualizar_visibilidade_oms()
         self._configurar_rolagem_formulario()
 
     # ------------------------------------------------------------- preencher/coletar
@@ -3145,9 +3334,13 @@ class FormRegistro(_Janela):
                              ("altura_cm", self.e_altura), ("peso_kg", self.e_peso)):
             _set_entry(campo, _fmt(r.get(chave)).replace(",0", "") if r.get(chave) is not None else "")
         if r.get("altura_origem"):
-            self.seg_alt.set({"E": "Estimada", "R": "Real"}[r["altura_origem"]])
+            self.seg_alt.set({"E": "Referida", "R": "Aferida", "F": "Referida"}[r["altura_origem"]])
+            if r["altura_origem"] == "E" and not self._altura_metodo:
+                self._altura_metodo = "Estimativa anterior (método não registrado)"
         if r.get("peso_origem"):
-            self.seg_peso.set({"E": "Estimado", "R": "Real"}[r["peso_origem"]])
+            self.seg_peso.set({"E": "Referida", "R": "Aferida", "F": "Referida"}[r["peso_origem"]])
+            if r["peso_origem"] == "E" and not self._peso_metodo:
+                self._peso_metodo = "Estimativa anterior (método não registrado)"
         hora_peso = str(r.get("peso_medido_em") or "").replace("T", " ")
         if len(hora_peso) >= 16 and ":" in hora_peso:
             _set_entry(self.e_hora_peso, hora_peso[11:16])
@@ -3204,6 +3397,7 @@ class FormRegistro(_Janela):
         _set_entry(self.e_fi_freq, _fmt(r.get("fi_freq")).replace(",0", "") if r.get("fi_freq") else "")
         _set_entry(self.e_fi_dias, r.get("fi_dias_ausente"))
         self._atualizar_sup()
+        self._atualizar_visibilidade_oms()
         salvo_av = {}
         try:
             salvo_escalas = json.loads(r.get("escalas_visita_json") or "{}")
@@ -3356,7 +3550,7 @@ class FormRegistro(_Janela):
                         dark_image=miniatura,
                         size=miniatura.size,
                     )
-                    placeholder.configure(text="", image=foto, height=0)
+                    placeholder.configure(text="", image=foto, height=miniatura.height + 12, width=miniatura.width + 12)
                     placeholder._foto_escala = foto
                     ultimo_tamanho["valor"] = tamanho
                 except (AttributeError, OSError, tk.TclError, RuntimeError, ValueError):
@@ -3479,14 +3673,14 @@ class FormRegistro(_Janela):
             if diurese_24h is not None and not 0 <= diurese_24h <= 19500:
                 raise ValueError("A diurese de 24 horas deve estar entre 0 e 19.500 mL.")
 
-        origem_a = {"Estimada": "E", "Real": "R"}.get(self.seg_alt.get())
-        origem_p = {"Estimado": "E", "Real": "R"}.get(self.seg_peso.get())
+        origem_a = "E" if self._altura_metodo else {"Referida": "F", "Aferida": "R"}.get(self.seg_alt.get())
+        origem_p = "E" if self._peso_metodo else {"Referida": "F", "Aferida": "R"}.get(self.seg_peso.get())
         fi = {"Presente": "P", "Ausente": "A"}.get(self.seg_fi.get())
         hora_peso = g(self.e_hora_peso)
         peso_medido_em = None
         if hora_peso:
             if origem_p != "R":
-                raise ValueError("O horário só pode ser informado para peso real/aferido.")
+                raise ValueError("O horário só pode ser informado para peso aferido.")
             if n(self.e_peso) is None:
                 raise ValueError("Informe o peso aferido antes de registrar o horário da pesagem.")
             try:
@@ -3667,27 +3861,73 @@ class FormRegistro(_Janela):
             area_esquerda, self.ui.tabela_oms, sexo, meses_decimais,
             peso_calculo, nc.parse_num(self.e_altura.get()), imc)
 
+    def _exibir_linha_meta(self, linha, mostrar, antes=None):
+        if linha is None:
+            return
+        gerenciador = getattr(linha, "winfo_manager", None)
+        if callable(gerenciador):
+            try:
+                visivel = bool(gerenciador())
+            except (AttributeError, tk.TclError):
+                visivel = bool(getattr(linha, "_meta_linha_visivel", False))
+        else:
+            visivel = bool(getattr(linha, "_meta_linha_visivel", False))
+        if mostrar and not visivel:
+            opcoes = {"fill": "x"}
+            if antes is not None:
+                opcoes["before"] = antes
+            linha.pack(**opcoes)
+            try:
+                linha._meta_linha_visivel = True
+            except (AttributeError, TypeError):
+                pass
+        elif not mostrar and visivel:
+            linha.pack_forget()
+            try:
+                linha._meta_linha_visivel = False
+            except (AttributeError, TypeError):
+                pass
+
+    def _atualizar_visibilidade_meta_energetica(self, metodo=None):
+        metodo = metodo or (self.cb_meta_kcal_metodo.get() if hasattr(self, "cb_meta_kcal_metodo") else "Manual")
+        bolso = metodo == "Fórmula de bolso"
+        dri = metodo == "DRI 2023 (EER)"
+        fator = getattr(self, "linha_meta_kcal_fator", None)
+        resultado = getattr(self, "lbl_dri_resultado", None)
+        self._exibir_linha_meta(fator, bolso, resultado)
+        for linha in getattr(self, "linhas_dri", []):
+            self._exibir_linha_meta(linha, dri, resultado)
+        self._exibir_linha_meta(getattr(self, "lbl_dri_orientacao", None), dri)
+
     def _atualizar_campos_dri_reprodutivos(self):
-        """Mostra campos complementares apenas para a fase reprodutiva escolhida."""
+        """Exibe apenas os campos reprodutivos pertinentes à mulher e à condição selecionada."""
         if not hasattr(self, "cb_dri_condicao"):
             return
+        metodo_dri = getattr(self, "_meta_kcal_metodo_codigo", "manual") == "dri2023"
         sexo = self.seg_sexo.get() if hasattr(self, "seg_sexo") else ""
         condicao = self.cb_dri_condicao.get()
         if sexo == "Homem":
             self.cb_dri_condicao.set("Não se aplica")
             self.cb_dri_condicao.configure(state="disabled")
-            gestacao, lactacao = "disabled", "disabled"
+            gestacao, lactacao = False, False
         elif sexo == "Mulher":
             self.cb_dri_condicao.configure(state="readonly")
-            gestacao = "normal" if condicao == "Gestante" else "disabled"
-            lactacao = "normal" if condicao == "Lactante" else "disabled"
+            gestacao = condicao == "Gestante"
+            lactacao = condicao == "Lactante"
         else:
             self.cb_dri_condicao.configure(state="disabled")
-            gestacao = lactacao = "disabled"
-        self.e_dri_semanas.configure(state=gestacao)
-        self.cb_dri_imc_pre.configure(state="readonly" if gestacao == "normal" else "disabled")
-        self.e_dri_meses_posparto.configure(state=lactacao)
-        self.cb_dri_amamentacao.configure(state="readonly" if lactacao == "normal" else "disabled")
+            gestacao = lactacao = False
+        self.e_dri_semanas.configure(state="normal" if gestacao else "disabled")
+        self.cb_dri_imc_pre.configure(state="readonly" if gestacao else "disabled")
+        self.e_dri_meses_posparto.configure(state="normal" if lactacao else "disabled")
+        self.cb_dri_amamentacao.configure(state="readonly" if lactacao else "disabled")
+        if hasattr(self, "linha_dri_condicao"):
+            antes = getattr(self, "lbl_dri_resultado", None)
+            self._exibir_linha_meta(self.linha_dri_condicao, metodo_dri and sexo == "Mulher", antes)
+            self._exibir_linha_meta(self.linha_dri_semanas, metodo_dri and gestacao, antes)
+            self._exibir_linha_meta(self.linha_dri_imc_pre, metodo_dri and gestacao, antes)
+            self._exibir_linha_meta(self.linha_dri_meses_posparto, metodo_dri and lactacao, antes)
+            self._exibir_linha_meta(self.linha_dri_amamentacao, metodo_dri and lactacao, antes)
 
     def _sexo_mudou(self, valor):
         """Recalcula a elegibilidade reprodutiva ao trocar o sexo cadastrado."""
@@ -3709,8 +3949,6 @@ class FormRegistro(_Janela):
         if not hasattr(self, "e_meta_kcal"):
             return None
         atualizar_campos = getattr(self, "_atualizar_campos_dri_reprodutivos", None)
-        if callable(atualizar_campos):
-            atualizar_campos()
         if hasattr(self, "cb_meta_kcal_metodo"):
             metodo = self.cb_meta_kcal_metodo.get()
         elif hasattr(self, "cb_meta_kcal_kg"):
@@ -3725,6 +3963,11 @@ class FormRegistro(_Janela):
             {"Manual": "manual", "Fórmula de bolso": "bolso", "DRI 2023 (EER)": "dri2023"}.get(metodo, "manual")
         )
         self._meta_kcal_metodo_codigo = codigo
+        atualizar_visibilidade = getattr(self, "_atualizar_visibilidade_meta_energetica", None)
+        if callable(atualizar_visibilidade):
+            atualizar_visibilidade(metodo)
+        if callable(atualizar_campos):
+            atualizar_campos()
         self._descricao_metodo_energetico = ""
         rotulo_dri = getattr(self, "lbl_dri_resultado", None)
         if metodo == "Manual":
@@ -3839,14 +4082,40 @@ class FormRegistro(_Janela):
         fator_txt = self.cb_meta_ptn_kg.get() if hasattr(self, "cb_meta_ptn_kg") else "—"
         peso = getattr(self, "_peso_ajustado_calculo", None)
         fator = nc.parse_num(fator_txt)
-        if fator is not None and peso is not None and peso > 0:
-            _set_entry(self.e_meta_ptn, nc.fmt_num(peso * fator, 1))
+        if fator is not None:
+            if peso is not None and peso > 0:
+                total = peso * fator
+                _set_entry(self.e_meta_ptn, nc.fmt_num(total, 1))
+                if hasattr(self, "lbl_meta_ptn_resultado"):
+                    self.lbl_meta_ptn_resultado.configure(
+                        text=f"Conta: {fator:g} g/kg/dia × {peso:.1f} kg de peso considerado = {total:.1f} g/dia.",
+                        text_color=tema.TEXTO)
+            else:
+                if hasattr(self, "lbl_meta_ptn_resultado"):
+                    self.lbl_meta_ptn_resultado.configure(
+                        text="Informe o peso de referência corrigido para calcular o total em g/dia.",
+                        text_color=tema.LARANJA_TEXTO)
+        else:
+            total = nc.parse_num(self.e_meta_ptn.get())
+            if hasattr(self, "lbl_meta_ptn_resultado"):
+                self.lbl_meta_ptn_resultado.configure(
+                    text=(f"Meta proteica informada manualmente: {total:.1f} g/dia." if total is not None
+                          else "Selecione um fator g/kg/dia ou informe o total manualmente."),
+                    text_color=tema.SUAVE)
 
     def _recalcular(self):
         peso_informado = nc.parse_num(self.e_peso.get())
         medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
         if peso_informado is not None and not self.seg_peso.get():
-            self.seg_peso.set("Estimado" if medidas_auxiliares else "Real")
+            if medidas_auxiliares:
+                self._peso_metodo = getattr(self, "_peso_metodo", None) or "Estimativa automática por AJ + PB"
+                self.seg_peso.set("Referida")
+            else:
+                self._peso_metodo = None
+                self.seg_peso.set("Aferida")
+        altura_informada = nc.parse_num(self.e_altura.get())
+        if altura_informada is not None and not self.seg_alt.get():
+            self.seg_alt.set("Referida" if getattr(self, "_altura_metodo", None) else "Aferida")
 
         # A correção é calculada primeiro; todos os indicadores subsequentes usam
         # a mesma massa corporal considerada (peso informado - fluidos, ajustado
@@ -3854,6 +4123,11 @@ class FormRegistro(_Janela):
         self._recalcular_avaliacao()
         peso = self._peso_ajustado_calculo
         alt = nc.parse_num(self.e_altura.get())
+        if hasattr(self, "lbl_meta_peso_ref"):
+            self.lbl_meta_peso_ref.configure(
+                text=(f"Peso considerado para as metas: {peso:.1f} kg, após correções por edema, ascite e amputação."
+                      if peso is not None else "Peso de referência para as metas: informe a antropometria."),
+                text_color=tema.VERDE_ESC if peso is not None else tema.LARANJA_TEXTO)
         self._atualizar_meta_energetica()
         self._atualizar_meta_proteica()
         self._atualizar_meta_hidrica()
@@ -3862,7 +4136,7 @@ class FormRegistro(_Janela):
         imc = nc.calcular_imc(peso, alt)
         self.lbl_imc.configure(text=nc.fmt_num(imc, 1) if imc is not None else "-")
         idade_meses, _, _, _ = self._idade_para_oms()
-        if idade_meses is not None and idade_meses < 240:
+        if idade_aplica_curvas_oms(idade_meses):
             self._recalcular_pediatria(imc)
         elif idade_meses is None:
             self.lbl_class.configure(text="(informe a idade para classificar)")
@@ -3879,6 +4153,7 @@ class FormRegistro(_Janela):
                                         int(idade_meses % 12), self.ui.criterio_idoso, self.ui.lms)
                 txt = nc.texto_classificacao(cl)
                 self.lbl_class.configure(text=f"({txt})" if txt else "")
+        self._atualizar_visibilidade_oms()
         self._recalcular_nrs()
         self._atualizar_evolucao_automatica()
 
@@ -4017,9 +4292,12 @@ class FormRegistro(_Janela):
             if peso_corrigido is None:
                 texto_peso = "Peso para IMC e metas: não calculado; confira as medidas e os ajustes informados."
             else:
-                tipo = "estimado" if (
-                    self.seg_peso.get() == "Estimado" or resultado.get("tipo_peso") == "Estimado"
-                ) else "aferido/informado"
+                if getattr(self, "_peso_metodo", None) or resultado.get("tipo_peso") == "Estimado":
+                    tipo = "estimado"
+                elif self.seg_peso.get() == "Aferida":
+                    tipo = "aferido"
+                else:
+                    tipo = "referido"
                 detalhes = []
                 fluidos = resultado.get("fluidos") or 0
                 amputacao = resultado.get("amput_pct") or 0
@@ -4044,6 +4322,43 @@ class FormRegistro(_Janela):
         self.lbl_avaliacao_classificacao.configure(text=f"Classificação antropométrica: {rotulo}")
         self.lbl_peso_corrigido.configure(text=texto_peso)
 
+    def _origem_altura_mudou(self, _valor):
+        # Ao escolher manualmente a origem, descarta uma equação aplicada antes.
+        self._altura_metodo = None
+
+    def _origem_peso_mudou(self, _valor):
+        self._peso_metodo = None
+        if hasattr(self, "e_hora_peso"):
+            _set_entry(self.e_hora_peso, "")
+
+    def _atualizar_visibilidade_oms(self):
+        """Mostra meses adicionais e ferramentas OMS somente para menores de 20 anos."""
+        try:
+            idade_meses, _dias, _decimais, _erro = self._idade_para_oms()
+            menor_20 = idade_aplica_curvas_oms(idade_meses)
+            idade_anos = nc.parse_num(self.e_idade.get())
+            mostrar_meses = menor_20 or idade_anos is None or idade_anos < 20
+            if mostrar_meses:
+                if not self.lbl_meses_idade.winfo_manager():
+                    self.lbl_meses_idade.pack(side="left", padx=(0, 4))
+                if not self.e_meses.winfo_manager():
+                    self.e_meses.pack(side="left", padx=(0, 12))
+            else:
+                self.lbl_meses_idade.pack_forget()
+                self.e_meses.pack_forget()
+                _set_entry(self.e_meses, "")
+            for widget in (self.lbl_oms_pediatria, self.lbl_oms_instrucao, self.b_curvas_oms):
+                if menor_20:
+                    if not widget.winfo_manager():
+                        if widget is self.b_curvas_oms:
+                            widget.pack(side="left")
+                        else:
+                            widget.pack(anchor="w", padx=12, pady=(0, 4))
+                else:
+                    widget.pack_forget()
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
+
     def _estimar_altura(self):
         try:
             est = nc.estimar_altura(self.e_aj.get(), self.seg_sexo.get(), self.seg_cor.get(), self.e_idade.get(),
@@ -4052,7 +4367,7 @@ class FormRegistro(_Janela):
             messagebox.showwarning("Estimar altura", str(e), parent=self)
             return
         _set_entry(self.e_altura, nc.fmt_num(est.valor, 1))
-        self.seg_alt.set("Estimada")
+        self.seg_alt.set("Referida")
         self._altura_metodo = est.equacao
         self.lbl_info.configure(text="Altura: " + est.equacao + (". " + " ".join(est.avisos) if est.avisos else ""))
         self._recalcular()
@@ -4065,7 +4380,7 @@ class FormRegistro(_Janela):
             messagebox.showwarning("Estimar peso", str(e), parent=self)
             return
         _set_entry(self.e_peso, nc.fmt_num(est.valor, 1))
-        self.seg_peso.set("Estimado")
+        self.seg_peso.set("Referida")
         self._peso_metodo = est.equacao
         self.lbl_info.configure(text="Peso: " + est.equacao + ". " + " ".join(est.avisos))
         self._recalcular()
