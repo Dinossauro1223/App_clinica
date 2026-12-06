@@ -84,8 +84,9 @@ def cabecalho_pagina(master, titulo: str, subtitulo: str = "", acao=None):
             text_color=SUAVE, anchor="w", justify="left"
         ).pack(anchor="w", pady=(3, 0))
     if acao:
-        rotulo, comando = acao
-        botao(linha, rotulo, comando, variante="secundario").grid(
+        rotulo, comando, *medidas = acao
+        largura = medidas[0] if medidas else 160
+        botao(linha, rotulo, comando, variante="secundario", width=largura).grid(
             row=0, column=1, sticky="e", padx=(16, 0)
         )
     return linha
