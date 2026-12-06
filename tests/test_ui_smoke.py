@@ -187,6 +187,12 @@ class Tree(W):
     def selection_set(self, i):
         self._sel = [i]
 
+    def selection_remove(self, *ids):
+        if not ids or "all" in ids:
+            self._sel = []
+        else:
+            self._sel = [i for i in self._sel if i not in ids]
+
     def xview(self, *a):
         pass
 
@@ -427,10 +433,10 @@ class TestInterface(unittest.TestCase):
         self.assertEqual(form.seg_peso.get(), "Estimado")
         self.assertEqual(form.lbl_imc.opts["text"], "23,1")
         self.assertEqual(form.lbl_class.opts["text"], "(Eutrofia)")  # Lipschitz 22-27
-        # altera para peso real
+        # altera para peso aferido
         form.e_peso.delete(0)
         form.e_peso.insert(0, "70")
-        form.seg_peso.click("Real")
+        form.seg_peso.click("Aferido")
         self.assertEqual(form.lbl_class.opts["text"], "(Sobrepeso)")  # 70 kg / 1,527 m = 30,0 -> idoso > 27
         form.seg_via.set("Oral")
         form.seg_cons.set("Pastosa")
@@ -455,7 +461,7 @@ class TestInterface(unittest.TestCase):
         self.assertTrue(form.destroyed)
         reg = mdb.obter_registro(self.db, self.ui.data.isoformat(), self._primeiro_leito()["leito"]["id_leito"])
         self.assertEqual((reg["nome_paciente"], reg["sexo"], reg["cor"], reg["idade_anos"]), ("Maria de Souza", "M", "N", 72))
-        self.assertEqual((reg["altura_cm"], reg["altura_origem"], reg["peso_kg"], reg["peso_origem"]), (152.7, "E", 70.0, "R"))
+        self.assertEqual((reg["altura_cm"], reg["altura_origem"], reg["peso_kg"], reg["peso_origem"]), (152.7, "E", 70.0, "A"))
         self.assertEqual(reg["altura_metodo"], "Chumlea et al. (1985), 60-90 anos")
         self.assertIsNone(reg["peso_metodo"])  # peso real não guarda método
         self.assertEqual((reg["via"], reg["consistencia"], reg["dm"], reg["constipante"], reg["has"]), ("Oral", "Pastosa", 1, 1, 0))
