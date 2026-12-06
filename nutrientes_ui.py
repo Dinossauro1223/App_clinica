@@ -49,6 +49,8 @@ _GRUPOS = (
         ("vitamina_b12", "Vitamina B12", "mcg"),
     )),
 )
+CAMPOS_NUTRIENTES_FIXOS = tuple(campo for _grupo, campos in _GRUPOS for campo, _nome, _unidade in campos)
+
 
 def _formatar(valor, unidade=""):
     if valor is None or valor == "":
