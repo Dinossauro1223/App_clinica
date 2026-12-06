@@ -869,7 +869,7 @@ class MapaUI:
                        lambda c: mex.exportar_excel(c, self.linhas, self.data.isoformat(), self._nome_setor(), db_path=self.db))
 
     def _abrir_impressao(self):
-        """Abre os filtros para preparar um PDF do mapa por grupo e ocupação."""
+        """Abre opções explícitas de setor, ocupação, papel e destino do PDF."""
         painel_existente = getattr(self, "_painel_impressao", None)
         if painel_existente is not None and painel_existente.winfo_exists():
             self._fechar_painel_impressao()
@@ -886,26 +886,73 @@ class MapaUI:
         _btn(cabecalho, "Fechar", self._fechar_painel_impressao, 80,
              CINZA_BTN, CINZA_HOVER).pack(side="right")
 
-        ctk.CTkLabel(painel, text="Escolha quais leitos devem aparecer no documento.",
-                     text_color=tema.SUAVE).pack(anchor="w", padx=18, pady=(0, 8))
-        self._grupo_impressao = tk.StringVar(master=painel, value="Ambos")
-        self._vagos_impressao = tk.BooleanVar(master=painel, value=True)
-        linha = ctk.CTkFrame(painel, fg_color="transparent")
-        linha.pack(fill="x", padx=16, pady=4)
-        for texto, valor in (("Ambos (Internos e Externos)", "Ambos"),
-                             ("Somente Internos", "Internos"),
-                             ("Somente Externos", "Externos")):
-            ctk.CTkRadioButton(linha, text=texto, variable=self._grupo_impressao,
-                               value=valor).pack(side="left", padx=(0, 14))
-        ctk.CTkCheckBox(painel, text="Incluir leitos vazios",
-                        variable=self._vagos_impressao).pack(anchor="w", padx=18, pady=6)
+        ctk.CTkLabel(
+            painel, text="Selecione o recorte do mapa. A grade clínica continua com as mesmas colunas.",
+            text_color=tema.SUAVE
+        ).pack(anchor="w", padx=18, pady=(0, 6))
+
+        self._grupo_impressao = tk.StringVar(master=painel, value="Todos")
+        self._incluir_outros_impressao = tk.BooleanVar(master=painel, value=True)
+        self._ocupacao_impressao = tk.StringVar(master=painel, value="Todos")
+        self._papel_impressao = tk.StringVar(master=painel, value="A4")
+
+        rotulo_setor = ctk.CTkFrame(painel, fg_color="transparent")
+        rotulo_setor.pack(fill="x", padx=16, pady=(2, 0))
+        ctk.CTkLabel(rotulo_setor, text="Setores", font=ctk.CTkFont(size=11, weight="bold"),
+                     text_color=tema.TEXTO).pack(side="left")
+        linha_setor = ctk.CTkFrame(painel, fg_color="transparent")
+        linha_setor.pack(fill="x", padx=16, pady=(2, 2))
+        for rotulo, valor in (
+            ("Todos os setores", "Todos"), ("Internos", "Internos"),
+            ("Externos", "Externos"), ("Outros", "Outros"), ("Setor atual", "Setor atual")
+        ):
+            ctk.CTkRadioButton(
+                linha_setor, text=rotulo, variable=self._grupo_impressao,
+                value=valor
+            ).pack(side="left", padx=(0, 12), pady=3)
+        ctk.CTkCheckBox(
+            painel, text='Incluir setores classificados como "Outros" quando o recorte for Todos',
+            variable=self._incluir_outros_impressao
+        ).pack(anchor="w", padx=18, pady=(2, 6))
+
+        ctk.CTkLabel(painel, text="Ocupação", font=ctk.CTkFont(size=11, weight="bold"),
+                     text_color=tema.TEXTO).pack(anchor="w", padx=18, pady=(2, 0))
+        linha_ocupacao = ctk.CTkFrame(painel, fg_color="transparent")
+        linha_ocupacao.pack(fill="x", padx=16, pady=(0, 4))
+        for rotulo, valor in (
+            ("Todos os leitos", "Todos"), ("Somente ocupados", "Ocupados"),
+            ("Somente vazios", "Vazios")
+        ):
+            ctk.CTkRadioButton(
+                linha_ocupacao, text=rotulo, variable=self._ocupacao_impressao,
+                value=valor
+            ).pack(side="left", padx=(0, 14), pady=3)
+
+        ctk.CTkLabel(painel, text="Papel", font=ctk.CTkFont(size=11, weight="bold"),
+                     text_color=tema.TEXTO).pack(anchor="w", padx=18, pady=(2, 0))
+        linha_papel = ctk.CTkFrame(painel, fg_color="transparent")
+        linha_papel.pack(fill="x", padx=16, pady=(0, 4))
+        for rotulo, valor in (("A4 paisagem", "A4"), ("A3 paisagem", "A3")):
+            ctk.CTkRadioButton(
+                linha_papel, text=rotulo, variable=self._papel_impressao,
+                value=valor
+            ).pack(side="left", padx=(0, 14), pady=3)
+
         ctk.CTkLabel(
             painel,
-            text="Gera o PDF e aciona a função de impressão do Windows no aplicativo padrão. Se o leitor de PDF não abrir a janela de impressão automaticamente, use Ctrl+P.",
-            text_color=tema.SUAVE, wraplength=900, justify="left"
-        ).pack(anchor="w", padx=18, pady=(2, 8))
-        _btn(painel, "Imprimir no Windows", self._preparar_impressao, 190).pack(
-            anchor="e", padx=16, pady=(0, 12))
+            text=("Pré-visualizar abre o PDF; Salvar PDF grava uma cópia escolhida por você. "
+                  "Imprimir no Windows aciona o leitor padrão. A abertura do leitor não confirma "
+                  "que a impressora concluiu a impressão; confira a fila de impressão."),
+            text_color=tema.SUAVE, wraplength=980, justify="left"
+        ).pack(anchor="w", padx=18, pady=(4, 8))
+
+        acoes = ctk.CTkFrame(painel, fg_color="transparent")
+        acoes.pack(fill="x", padx=16, pady=(0, 12))
+        _btn(acoes, "Pré-visualizar PDF", self._previsualizar_impressao, 150,
+             CINZA_BTN, CINZA_HOVER).pack(side="left", padx=(0, 7))
+        _btn(acoes, "Salvar PDF", self._salvar_pdf_impressao, 120,
+             CINZA_BTN, CINZA_HOVER).pack(side="left", padx=7)
+        _btn(acoes, "Imprimir no Windows", self._preparar_impressao, 190).pack(side="right")
 
     def _fechar_painel_impressao(self):
         painel = getattr(self, "_painel_impressao", None)
@@ -916,40 +963,92 @@ class MapaUI:
                 pass
         self._painel_impressao = None
 
-    def _preparar_impressao(self):
+    def _linhas_filtro_impressao(self, mex):
+        grupo = self._grupo_impressao.get()
+        todas_linhas = mdb.mapa_do_dia(self.db, self.data.isoformat(), None)
+        id_setor = self.id_setor if grupo == "Setor atual" else None
+        return mex.filtrar_para_impressao(
+            todas_linhas,
+            grupo=grupo,
+            incluir_vagos=True,
+            id_setor=id_setor,
+            incluir_outros=self._incluir_outros_impressao.get(),
+            ocupacao=self._ocupacao_impressao.get(),
+        )
+
+    def _nome_exportacao_impressao(self):
+        grupo = self._grupo_impressao.get()
+        if grupo == "Setor atual":
+            return self._nome_setor()
+        if grupo == "Todos":
+            return "Todos_os_setores"
+        return "Grupo_" + grupo.replace(" ", "_")
+
+    def _executar_exportacao_impressao(self, acao):
         import tempfile
         import mapa_export as mex
 
-        grupo = self._grupo_impressao.get()
-        todas_linhas = mdb.mapa_do_dia(self.db, self.data.isoformat(), None)
-        linhas = mex.filtrar_para_impressao(
-            todas_linhas, grupo, self._vagos_impressao.get()
-        )
+        linhas = self._linhas_filtro_impressao(mex)
         if not linhas:
             messagebox.showinfo(
-                "Imprimir mapa",
+                "Impressão do mapa",
                 "Não há leitos que correspondam aos filtros selecionados.",
                 parent=self.app,
             )
             return
 
-        fd, caminho = tempfile.mkstemp(prefix="NutriLab_Mapa_", suffix=".pdf")
-        os.close(fd)
+        caminho = None
+        temporario = acao != "salvar"
+        if temporario:
+            fd, caminho = tempfile.mkstemp(prefix="NutriLab_Mapa_", suffix=".pdf")
+            os.close(fd)
+        else:
+            nome = (
+                f"Mapa_{self._nome_exportacao_impressao().replace(' ', '_')}_"
+                f"{self.data.strftime('%Y-%m-%d')}.pdf"
+            )
+            caminho = filedialog.asksaveasfilename(
+                defaultextension=".pdf",
+                initialfile=nome,
+                filetypes=[("PDF", "*.pdf")],
+                parent=self.app,
+            )
+            if not caminho:
+                return
+
         try:
-            nome = "Todos_os_setores" if grupo == "Ambos" else "Grupo_" + grupo
-            mex.exportar_pdf(caminho, linhas, self.data.isoformat(), nome, incluir_vagos=True)
+            mex.exportar_pdf(
+                caminho, linhas, self.data.isoformat(),
+                self._nome_exportacao_impressao(),
+                incluir_vagos=True, db_path=self.db,
+                formato_papel=self._papel_impressao.get(),
+            )
+            if temporario:
+                self._arquivo_impressao = caminho
+
+            if acao == "salvar":
+                messagebox.showinfo(
+                    "Mapa exportado", "PDF salvo com sucesso.",
+                    parent=self.app,
+                )
+                return
+
             abrir = getattr(os, "startfile", None)
-            if abrir is not None:
-                # Usa o verbo de impressão registrado no Windows para o leitor PDF padrão.
-                # Se o aplicativo não oferecer esse verbo, abre o PDF para impressão manual.
+            if acao == "imprimir" and abrir is not None:
                 try:
                     abrir(caminho, "print")
+                    messagebox.showinfo(
+                        "Impressão do mapa",
+                        "O PDF foi encaminhado ao comando de impressão do leitor padrão. "
+                        "Verifique a fila da impressora para confirmar o envio físico.",
+                        parent=self.app,
+                    )
                 except OSError:
                     abrir(caminho)
                     messagebox.showinfo(
                         "Impressão do Windows",
-                        "O leitor padrão abriu o PDF, mas não oferece impressão automática. "
-                        "Pressione Ctrl+P para abrir a janela de impressão do Windows.",
+                        "O leitor padrão abriu o PDF, mas não iniciou a impressão. "
+                        "Pressione Ctrl+P e confirme a impressora.",
                         parent=self.app,
                     )
             else:
@@ -957,18 +1056,33 @@ class MapaUI:
                 from pathlib import Path
                 if not webbrowser.open(Path(caminho).resolve().as_uri()):
                     raise OSError("Não foi possível abrir o PDF no visualizador padrão.")
-            self._arquivo_impressao = caminho
-            self._fechar_painel_impressao()
+                if acao == "imprimir":
+                    messagebox.showinfo(
+                        "Impressão",
+                        "O PDF foi aberto. Use a função de impressão do visualizador para enviar à impressora.",
+                        parent=self.app,
+                    )
         except Exception as erro:
-            try:
-                os.remove(caminho)
-            except OSError:
-                pass
+            if temporario and caminho:
+                try:
+                    os.remove(caminho)
+                except OSError:
+                    pass
             messagebox.showerror(
                 "Imprimir mapa",
-                f"Não foi possível preparar a impressão:\n{erro}",
+                f"Não foi possível preparar o PDF:\n{type(erro).__name__}: {erro}",
                 parent=self.app,
             )
+
+    def _previsualizar_impressao(self):
+        self._executar_exportacao_impressao("preview")
+
+    def _salvar_pdf_impressao(self):
+        self._executar_exportacao_impressao("salvar")
+
+    def _preparar_impressao(self):
+        """Aciona o visualizador/leitor padrão com comando de impressão."""
+        self._executar_exportacao_impressao("imprimir")
 
     # ----------------------------------------------------------------------- diálogos
     def _abrir_leitos(self):
