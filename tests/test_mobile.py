@@ -453,6 +453,13 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(saldos, {"almox": 80, "cozinha": 15, "copa": 5})
         self.assertEqual(self.chamar(self.t["alm"], "GET", "/api/estoque?estoque=cozinha&data=" + dia)[1]["estoque"], "almox")
 
+    def test_mobile_exibe_origem_antropometrica_referida_e_aferida(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("'>Referida</option>", html)
+        self.assertIn("'>Aferida</option>", html)
+        self.assertIn("Estimativa automática", html)
+        self.assertNotIn("Aferida/real", html)
+
     def test_orientacoes_mobile_tem_editor_multiblocos_e_estoque_por_setor(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         for trecho in ("Nova orientação", "Editar orientação", "function carregarImagemBloco",

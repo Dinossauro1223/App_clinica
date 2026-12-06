@@ -348,6 +348,15 @@ class TestEvolucaoNutricional(unittest.TestCase):
             {"risco": 7, "sem_risco": 30, "alto_risco": 7, "triagem_negativa": 30}), "02/12/2026")
 
 
+    def test_formatar_antropometria_identifica_estimativa_automatica(self):
+        texto = ev.formatar_antropometria({
+            "data": "06/12/2026", "idade_anos": 70, "altura_m": 1.65,
+            "altura_origem": "E", "peso_kg": 62, "peso_origem": "E",
+            "aj_cm": 52, "pp_cm": 32, "pb_cm": 24,
+        })
+        self.assertIn("ALT: 1,65 m (Estimativa automática)", texto)
+        self.assertIn("PESO: 62 kg (Estimativa automática)", texto)
+
     def test_formatar_antropometria_identifica_origem_referida(self):
         texto = ev.formatar_antropometria({
             "data": "06/12/2026", "idade_anos": 70, "altura_m": 1.65,
