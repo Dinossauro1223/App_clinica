@@ -97,7 +97,14 @@ class PainelConsultaEstruturada(ctk.CTkFrame):
         self._documentos(abas["Recomendações DOCX"])
 
     def _anamnese(self, master):
-        tabs = ctk.CTkTabview(master, fg_color=tema.FUNDO)
+        tabs = ctk.CTkTabview(
+            master, fg_color=tema.FUNDO,
+            segmented_button_selected_color=tema.VERDE,
+            segmented_button_selected_hover_color=tema.VERDE_HOVER,
+            segmented_button_unselected_color=tema.BRANCO,
+            segmented_button_unselected_hover_color=tema.VERDE_CLARO,
+            text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE
+        )
         tabs.pack(fill="both", expand=True, padx=4, pady=4)
         for secao, campos in CAMPOS.items():
             aba = tabs.add(secao)
