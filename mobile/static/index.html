@@ -894,7 +894,7 @@ async function abrir(u,hoje){
   }
   $('#app').innerHTML=`<header><h1>${esc(NOME[u.perfil])}</h1><div class=sub><span>${esc(u.nome+sub)} · hoje, ${br(hoje)}</span>${temaSelectHtml()}<button onclick="sair()">Sair</button></div></header>
   <div id=conexao class=wait><span>● Verificando conexão…</span><small> </small></div>
-  <nav>${abasAtivas.map(a=>`<button data-a=${a[0]} onclick="ir('${a[0]}')">${a[1]}</button>`).join('')}</nav><main class="app-main"><div id=aviso></div><div id=vista></div></main>
+  <nav class="app-nav" aria-label="Navegação principal">${abasAtivas.map(a=>`<button data-a=${a[0]} onclick="ir('${a[0]}')">${a[1]}</button>`).join('')}</nav><main class="app-main"><div id=aviso></div><div id=vista></div></main>
   <footer class=creditos><div class=creditos-acoes><span>Créditos: Thiago S. Santos e Neis B. Alencar · NutriLab 2026</span><button class="btn sec peq" onclick="abrirReferencias()">Referências utilizadas</button></div></footer>`;
   ir(abasAtivas[0]?.[0]||'painel');
   verAvisos();
