@@ -846,7 +846,7 @@ class MapaUI:
         try:
             funcao(caminho)
         except ImportError as e:
-            messagebox.showerror("Biblioteca ausente", f"{e}\n\nInstale com:  pip install openpyxl fpdf")
+            messagebox.showerror("Biblioteca ausente", f"{e}\n\nInstale com:  pip install openpyxl fpdf2")
             return
         except OSError as e:
             messagebox.showerror("Exportar", f"Não foi possível gravar o arquivo:\n{e}")
@@ -861,12 +861,12 @@ class MapaUI:
     def _exportar_pdf(self):
         import mapa_export as mex
         self._exportar(".pdf", "PDF",
-                       lambda c: mex.exportar_pdf(c, self.linhas, self.data.isoformat(), self._nome_setor()))
+                       lambda c: mex.exportar_pdf(c, self.linhas, self.data.isoformat(), self._nome_setor(), db_path=self.db))
 
     def _exportar_excel(self):
         import mapa_export as mex
         self._exportar(".xlsx", "Excel",
-                       lambda c: mex.exportar_excel(c, self.linhas, self.data.isoformat(), self._nome_setor()))
+                       lambda c: mex.exportar_excel(c, self.linhas, self.data.isoformat(), self._nome_setor(), db_path=self.db))
 
     def _abrir_impressao(self):
         """Abre os filtros para preparar um PDF do mapa por grupo e ocupação."""
