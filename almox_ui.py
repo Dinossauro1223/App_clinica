@@ -64,7 +64,7 @@ class AlmoxUI:
         try:
             mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
             if os.path.isfile(mobile_db):
-                exportado = im.ler_mobile(mobile_db, adb.hoje())
+                exportado = im.ler_mobile(mobile_db, date.today().isoformat())
                 im.importar_estoque(self.db, exportado)
             else:
                 im.garantir_tabelas(self.db)
