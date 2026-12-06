@@ -2871,7 +2871,7 @@ class FormRegistro(_Janela):
             ctk.CTkLabel(
                 pai, text=rotulo, anchor="w", justify="left", wraplength=210
             ).pack(side="left", padx=(0, 4))
-        s = self._reg(ctk.CTkSegmentedButton(pai, values=valores, command=lambda v: (cmd(v) if cmd else None, self._recalcular(), self._agendar_salvamento_automatico())))
+        s = self._reg(tema.segmentado(pai, values=valores, command=lambda v: (cmd(v) if cmd else None, self._recalcular(), self._agendar_salvamento_automatico())))
         s.pack(side="left", padx=(0, 12))
         return s
 
