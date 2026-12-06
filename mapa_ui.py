@@ -3861,11 +3861,15 @@ class FormRegistro(_Janela):
         metodo = metodo or (self.cb_meta_kcal_metodo.get() if hasattr(self, "cb_meta_kcal_metodo") else "Manual")
         bolso = metodo == "Fórmula de bolso"
         dri = metodo == "DRI 2023 (EER)"
-        self._exibir_linha_meta(self.linha_meta_kcal_fator, bolso, self.linha_dri_pal)
-        for linha in self.linhas_dri:
-            self._exibir_linha_meta(linha, dri)
-        self._exibir_linha_meta(self.lbl_dri_orientacao, dri)
-        if hasattr(self, "e_meta_kcal"):
+        fator = getattr(self, "linha_meta_kcal_fator", None)
+        resultado = getattr(self, "lbl_dri_resultado", None)
+        self._exibir_linha_meta(fator, bolso, resultado)
+        linhas = getattr(self, "linhas_dri", [])
+        for indice, linha in enumerate(linhas):
+            proxima = linhas[indice + 1] if indice + 1 < len(linhas) else resultado
+            self._exibir_linha_meta(linha, dri, proxima)
+        self._exibir_linha_meta(getattr(self, "lbl_dri_orientacao", None), dri)
+        if hasattr(self, "e_meta_kcal") and callable(getattr(self.e_meta_kcal, "configure", None)):
             self.e_meta_kcal.configure(state="normal" if metodo == "Manual" else "readonly")
 
     def _atualizar_campos_dri_reprodutivos(self):
@@ -3890,11 +3894,12 @@ class FormRegistro(_Janela):
         self.cb_dri_imc_pre.configure(state="readonly" if gestacao else "disabled")
         self.e_dri_meses_posparto.configure(state="normal" if lactacao else "disabled")
         self.cb_dri_amamentacao.configure(state="readonly" if lactacao else "disabled")
-        self._exibir_linha_meta(self.linha_dri_condicao, metodo_dri and sexo == "Mulher", self.linha_dri_semanas)
-        self._exibir_linha_meta(self.linha_dri_semanas, metodo_dri and gestacao, self.linha_dri_imc_pre)
-        self._exibir_linha_meta(self.linha_dri_imc_pre, metodo_dri and gestacao, self.linha_dri_meses_posparto)
-        self._exibir_linha_meta(self.linha_dri_meses_posparto, metodo_dri and lactacao, self.linha_dri_amamentacao)
-        self._exibir_linha_meta(self.linha_dri_amamentacao, metodo_dri and lactacao)
+        if hasattr(self, "linha_dri_condicao"):
+            self._exibir_linha_meta(self.linha_dri_condicao, metodo_dri and sexo == "Mulher", self.linha_dri_semanas)
+            self._exibir_linha_meta(self.linha_dri_semanas, metodo_dri and gestacao, self.linha_dri_imc_pre)
+            self._exibir_linha_meta(self.linha_dri_imc_pre, metodo_dri and gestacao, self.linha_dri_meses_posparto)
+            self._exibir_linha_meta(self.linha_dri_meses_posparto, metodo_dri and lactacao, self.linha_dri_amamentacao)
+            self._exibir_linha_meta(self.linha_dri_amamentacao, metodo_dri and lactacao)
 
     def _sexo_mudou(self, valor):
         """Recalcula a elegibilidade reprodutiva ao trocar o sexo cadastrado."""
@@ -4051,19 +4056,22 @@ class FormRegistro(_Janela):
             if peso is not None and peso > 0:
                 total = peso * fator
                 _set_entry(self.e_meta_ptn, nc.fmt_num(total, 1))
-                self.lbl_meta_ptn_resultado.configure(
-                    text=f"Conta: {fator:g} g/kg/dia × {peso:.1f} kg de peso considerado = {total:.1f} g/dia.",
-                    text_color=tema.TEXTO)
+                if hasattr(self, "lbl_meta_ptn_resultado"):
+                    self.lbl_meta_ptn_resultado.configure(
+                        text=f"Conta: {fator:g} g/kg/dia × {peso:.1f} kg de peso considerado = {total:.1f} g/dia.",
+                        text_color=tema.TEXTO)
             else:
-                self.lbl_meta_ptn_resultado.configure(
-                    text="Informe o peso de referência corrigido para calcular o total em g/dia.",
-                    text_color=tema.LARANJA_TEXTO)
+                if hasattr(self, "lbl_meta_ptn_resultado"):
+                    self.lbl_meta_ptn_resultado.configure(
+                        text="Informe o peso de referência corrigido para calcular o total em g/dia.",
+                        text_color=tema.LARANJA_TEXTO)
         else:
             total = nc.parse_num(self.e_meta_ptn.get())
-            self.lbl_meta_ptn_resultado.configure(
-                text=(f"Meta proteica informada manualmente: {total:.1f} g/dia." if total is not None
-                      else "Selecione um fator g/kg/dia ou informe o total manualmente."),
-                text_color=tema.SUAVE)
+            if hasattr(self, "lbl_meta_ptn_resultado"):
+                self.lbl_meta_ptn_resultado.configure(
+                    text=(f"Meta proteica informada manualmente: {total:.1f} g/dia." if total is not None
+                          else "Selecione um fator g/kg/dia ou informe o total manualmente."),
+                    text_color=tema.SUAVE)
 
     def _recalcular(self):
         peso_informado = nc.parse_num(self.e_peso.get())
@@ -4085,10 +4093,11 @@ class FormRegistro(_Janela):
         self._recalcular_avaliacao()
         peso = self._peso_ajustado_calculo
         alt = nc.parse_num(self.e_altura.get())
-        self.lbl_meta_peso_ref.configure(
-            text=(f"Peso considerado para as metas: {peso:.1f} kg, após correções por edema, ascite e amputação."
-                  if peso is not None else "Peso de referência para as metas: informe a antropometria."),
-            text_color=tema.VERDE_ESC if peso is not None else tema.LARANJA_TEXTO)
+        if hasattr(self, "lbl_meta_peso_ref"):
+            self.lbl_meta_peso_ref.configure(
+                text=(f"Peso considerado para as metas: {peso:.1f} kg, após correções por edema, ascite e amputação."
+                      if peso is not None else "Peso de referência para as metas: informe a antropometria."),
+                text_color=tema.VERDE_ESC if peso is not None else tema.LARANJA_TEXTO)
         self._atualizar_meta_energetica()
         self._atualizar_meta_proteica()
         self._atualizar_meta_hidrica()
