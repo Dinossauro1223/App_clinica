@@ -80,7 +80,7 @@ test('interface apresenta os dois comandos globais e carrega controlador da Copa
   assert.doesNotThrow(() => new vm.Script(controller, {filename: 'sincronizacao_copa.js'}));
   assert.match(html, /id=sync-enviar/);
   assert.match(html, /id=sync-receber/);
-  assert.match(html, /sincronizar_copa\.js/);
+  assert.match(html, /sincronizacao_copa\.js/);
   assert.match(controller, /window\.sincronizarEnviarAgora/);
   assert.match(controller, /window\.sincronizarReceberAgora/);
   assert.match(controller, /Confirmar envio para todos os setores/);
