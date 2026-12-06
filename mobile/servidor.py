@@ -409,7 +409,7 @@ def migrar(c):
             setores_existentes = json.loads(linha["setores_json"] or "[]") if linha else []
         except (TypeError, ValueError):
             setores_existentes = []
-        if set(setores_existentes) == {"copa", "almox", "cozinha"}:
+        if not setores_existentes or set(setores_existentes) == {"copa", "almox", "cozinha"}:
             c.execute("UPDATE orientacoes SET setores_json='[\"copa\"]' WHERE slug=?", (slug,))
 
 
