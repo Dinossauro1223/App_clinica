@@ -645,6 +645,15 @@ def popular_mes(db, ano=2026, mes=10, n_leitos=10, semente=7):
                      if x["leito"]["id_leito"] == self.leitos[0]["id_leito"])
         self.assertEqual(linha["registro"]["dados_copa"]["porcao_oral_ml"], 100)
 
+    def test_origem_referida_e_aceita_no_registro_clinico(self):
+        registro = {
+            "nome_paciente": "Paciente de teste",
+            "id_leito": 1,
+            "altura_origem": "F",
+            "peso_origem": "F",
+        }
+        self.assertEqual(mdb.validar_registro(registro), [])
+
 
 class TestExportacao(unittest.TestCase):
     @classmethod
