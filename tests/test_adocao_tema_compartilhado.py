@@ -26,6 +26,11 @@ class TestAdocaoTemaCompartilhado(unittest.TestCase):
         self.assertIn("class=\"app-main\"", fonte)
         self.assertIn("Sistema visual NutriLab", fonte)
         self.assertIn("prefers-reduced-motion", fonte)
+        self.assertIn("const GUIA_PERFIL=", fonte)
+        self.assertIn("function guiaPerfilHtml(", fonte)
+        for perfil in ("admin:", "nutricionista:", "copa:", "estoque_cozinha:", "estoque_almox:"):
+            self.assertIn(perfil, fonte)
+        self.assertIn("id=guia-perfil", fonte)
 
 
 if __name__ == "__main__":
