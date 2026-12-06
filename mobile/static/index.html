@@ -559,16 +559,69 @@ details.leito[open] summary{padding-bottom:10px}
     temPendenteEstoque:()=>queue().some(x=>x.path==='/api/estoque'||x.path==='/api/estoque/reposicao'||x.path.startsWith('/api/admin/almox/pedidos/'))};
 const lerTemaMobile=()=>{try{return (window.NLOffline&&NLOffline.get('aparencia'))||localStorage.getItem('nl:aparencia')||'sistema'}catch(e){return 'sistema'}};
 function aplicaTemaMobile(valor,salvar=true){const tema=['sistema','claro','escuro'].includes(valor)?valor:'sistema';document.documentElement.dataset.tema=tema;if(salvar){try{if(window.NLOffline&&NLOffline.set)NLOffline.set('aparencia',tema);else localStorage.setItem('nl:aparencia',tema)}catch(e){}}document.querySelectorAll('.tema-controle').forEach(sel=>{if(sel.value!==tema)sel.value=tema});}
-function lerEscalaTextoMobile(){try{return Math.max(50,Math.min(200,Math.round((Number((window.NLOffline&&NLOffline.get('escalaTexto'))||localStorage.getItem('nl:escalaTexto')||100)||100)/10)*10))}catch(e){return 100}}
-function aplicaEscalaTextoMobile(valor,salvar=true){const escala=Math.max(50,Math.min(200,Math.round((Number(valor)||100)/10)*10));document.documentElement.style.setProperty('--escala-texto',escala/100);document.body.style.zoom=String(escala/100);document.querySelectorAll('.texto-controle').forEach(sl=>{if(Number(sl.value)!==escala)sl.value=escala});document.querySelectorAll('.texto-valor').forEach(o=>o.textContent=escala+'%');if(salvar){try{if(window.NLOffline&&NLOffline.set)NLOffline.set('escalaTexto',escala);else localStorage.setItem('nl:escalaTexto',String(escala))}catch(e){}}}
-function temaSelectHtml(){const escala=lerEscalaTextoMobile();return '<details class=preferencias><summary>Configurações</summary><div class=preferencias-conteudo><label class=f>Aparência<select class=tema-controle aria-label=Aparência onchange="aplicaTemaMobile(this.value)"><option value=sistema>Auto (sistema)</option><option value=claro>Claro</option><option value=escuro>Escuro</option></select></label><label class=f>Acessibilidade do texto <span class=texto-valor>'+escala+'%</span><input class=texto-controle aria-label=Tamanho do texto type=range min=50 max=200 step=10 value='+escala+' oninput="aplicaEscalaTextoMobile(this.value)"></label><p class=mini>50% a 200%, em intervalos de 10%. Os elementos acompanham a escala para facilitar o uso.</p></div></details>'}
+const ESCALAS_TEXTO_PADRAO={titulos:100,corpo:100,rotulos:100,controles:100,auxiliar:100};
+function lerEscalasTextoMobile(){
+  const resultado={...ESCALAS_TEXTO_PADRAO};
+  try{
+    const salvo=(window.NLOffline&&NLOffline.get&&NLOffline.get('escalasTexto'))||localStorage.getItem('nl:escalasTexto');
+    if(salvo){
+      const objeto=typeof salvo==='string'?JSON.parse(salvo):salvo;
+      for(const chave of Object.keys(resultado)){
+        const n=Number(objeto&&objeto[chave]);
+        if(Number.isFinite(n))resultado[chave]=Math.max(80,Math.min(160,Math.round(n/5)*5));
+      }
+      return resultado;
+    }
+    const legado=Number((window.NLOffline&&NLOffline.get&&NLOffline.get('escalaTexto'))||localStorage.getItem('nl:escalaTexto')||100);
+    if(Number.isFinite(legado)){
+      const escala=Math.max(80,Math.min(160,Math.round(legado/5)*5));
+      for(const chave of Object.keys(resultado))resultado[chave]=escala;
+    }
+  }catch(e){}
+  return resultado;
+}
+function salvarEscalasTextoMobile(escalas){
+  const valor=JSON.stringify(escalas);
+  try{localStorage.setItem('nl:escalasTexto',valor)}catch(e){}
+  try{if(window.NLOffline&&NLOffline.set)NLOffline.set('escalasTexto',valor)}catch(e){}
+}
+function aplicaEscalasTextoMobile(escalas=lerEscalasTextoMobile()){
+  for(const [chave,valor] of Object.entries(escalas)){
+    document.documentElement.style.setProperty('--escala-'+chave,String(valor/100));
+    document.querySelectorAll('[data-escala="'+chave+'"]').forEach(sl=>{if(Number(sl.value)!==valor)sl.value=valor});
+    document.querySelectorAll('[data-escala-valor="'+chave+'"]').forEach(o=>o.textContent=valor+'%');
+  }
+}
+function aplicaEscalaTextoMobile(chave,valor,salvar=true){
+  if(!Object.prototype.hasOwnProperty.call(ESCALAS_TEXTO_PADRAO,chave))return;
+  const escalas=lerEscalasTextoMobile();
+  escalas[chave]=Math.max(80,Math.min(160,Math.round((Number(valor)||100)/5)*5));
+  document.documentElement.style.setProperty('--escala-'+chave,String(escalas[chave]/100));
+  document.querySelectorAll('[data-escala="'+chave+'"]').forEach(sl=>{if(Number(sl.value)!==escalas[chave])sl.value=escalas[chave]});
+  document.querySelectorAll('[data-escala-valor="'+chave+'"]').forEach(o=>o.textContent=escalas[chave]+'%');
+  if(salvar)salvarEscalasTextoMobile(escalas);
+}
+function campoEscalaTextoMobile(chave,titulo,valor){
+  return '<label class="escala-texto-item"><span>'+titulo+'</span><output class=texto-valor data-escala-valor="'+chave+'">'+valor+'%</output><input class=texto-controle aria-label="'+titulo+'" type=range min=80 max=160 step=5 value='+valor+' data-escala="'+chave+'" oninput="aplicaEscalaTextoMobile(\''+chave+'\',this.value)"></label>';
+}
+function temaSelectHtml(){
+  const escalas=lerEscalasTextoMobile();
+  const campos=[
+    campoEscalaTextoMobile('titulos','Títulos e cabeçalhos',escalas.titulos),
+    campoEscalaTextoMobile('corpo','Textos principais',escalas.corpo),
+    campoEscalaTextoMobile('rotulos','Rótulos e descrições de campos',escalas.rotulos),
+    campoEscalaTextoMobile('controles','Botões, menus e campos',escalas.controles),
+    campoEscalaTextoMobile('auxiliar','Informações auxiliares e observações',escalas.auxiliar)
+  ].join('');
+  return '<details class=preferencias><summary>Aparência e acessibilidade</summary><div class=preferencias-conteudo><label class=f>Aparência<select class=tema-controle aria-label=Aparência onchange="aplicaTemaMobile(this.value)"><option value=sistema>Auto (sistema)</option><option value=claro>Claro</option><option value=escuro>Escuro</option></select></label><div class=escala-texto-lista><b>Ajuste fino do texto</b><p class=mini>Altere cada grupo separadamente. O tamanho dos textos muda sem aplicar zoom à página ou deslocar os elementos.</p>'+campos+'</div></div></details>';
+}
 window.lerTemaMobile=lerTemaMobile;
 window.aplicaTemaMobile=aplicaTemaMobile;
 window.temaSelectHtml=temaSelectHtml;
 window.lerEscalaTextoMobile=lerEscalaTextoMobile;
 window.aplicaEscalaTextoMobile=aplicaEscalaTextoMobile;
 aplicaTemaMobile(lerTemaMobile(),false);
-aplicaEscalaTextoMobile(lerEscalaTextoMobile(),false);
+aplicaEscalasTextoMobile();
   window.addEventListener('online',()=>{adiado=false;setTimeout(ready,500)});
   document.addEventListener('DOMContentLoaded',()=>setTimeout(ready,800));
 })();
@@ -1814,25 +1867,51 @@ async function vPainel(){
    <div class=mini>${e.ultima?'Última atualização: '+esc(e.ultima.slice(11,16)):'Sem atualização neste dia'}</div></div>`).join('')+'</div>':'');
 }
 const decide=tenta(async(id,acao)=>{await api('/api/nutri/correcoes/'+id,{acao});await vPainel();aviso(acao==='aprovar'?'Correção aprovada e aplicada.':'Correção recusada.',0)});
-/* ---------- Avisos (nutrição envia; copa recebe em popup) ---------- */
+/* ---------- Avisos por perfil operacional ---------- */
 function vAvisos(){
-  $('#vista').innerHTML=`<div class=cartao><h2 style="margin-top:0">Aviso para a copa</h2><p class=mini>Aparece como popup quando a copeira abre o app (e a cada minuto enquanto ele está aberto). Para avisar sobre leitos alterados, use "Salvar e publicar" na aba Mapa.</p>
-  ${escolheSetor()?`<label class=f>Para<select id=as><option value="">Todos os setores</option>${S.setores.map(s=>`<option value=${s.id}>${esc(s.nome)}</option>`).join('')}</select></label>`:''}
-  <label class=f>Mensagem<textarea id=at rows=4 maxlength=500 placeholder="Ex.: Dieta zero a partir das 20h no leito A03"></textarea></label><button class=btn onclick="enviaAviso()">Enviar aviso</button></div>`;
+  const setorHtml=escolheSetor()
+    ? '<div id="blocoSetorAviso"><label class=f>Setor clínico <span class=mini>(aplicável às contas da Copa)</span><select id=as><option value="">Todos os setores</option>'+S.setores.map(s=>'<option value="'+s.id+'">'+esc(s.nome)+'</option>').join('')+'</select></label></div>'
+    : '';
+  $('#vista').innerHTML=
+    '<section class="cartao aviso-editor"><h2 style="margin-top:0">Enviar aviso</h2>'+
+    '<p class=mini>O aviso aparece dentro do NutriLab Mobile quando a pessoa abre o aplicativo ou na próxima verificação, feita a cada 60 segundos enquanto ele está aberto.</p>'+
+    '<fieldset class=grupo-destinatarios><legend>Quem deve receber?</legend>'+
+    '<label><input type=checkbox name="avisoPerfil" value="copa" checked onchange="atualizarDestinoAviso()"> <b>Copa</b><span class=mini>Equipe do mapa, refeições e estoque da Copa</span></label>'+
+    '<label><input type=checkbox name="avisoPerfil" value="estoque_cozinha"> <b>Cozinha</b><span class=mini>Usuários do estoque da Cozinha</span></label>'+
+    '<label><input type=checkbox name="avisoPerfil" value="estoque_almox"> <b>Almoxarifado</b><span class=mini>Usuários do estoque do Almoxarifado</span></label>'+
+    '</fieldset>'+setorHtml+
+    '<label class=f>Mensagem<textarea id=at rows=4 maxlength=500 placeholder="Ex.: Conferir a reposição de água antes do almoço."></textarea></label>'+
+    '<button class=btn onclick="enviaAviso()">Enviar aviso</button></section>';
+  atualizarDestinoAviso();
 }
-const enviaAviso=tenta(async()=>{await api('/api/nutri/avisos',{texto:$('#at').value,id_setor:$('#as')?(+$('#as').value||null):null});$('#at').value='';aviso('Aviso enviado.',0)});
+function atualizarDestinoAviso(){
+  const copa=document.querySelector('input[name="avisoPerfil"][value="copa"]');
+  const setor=$('#blocoSetorAviso');
+  if(setor)setor.style.display=copa&&copa.checked?'':'none';
+}
+const enviaAviso=tenta(async()=>{
+  const perfis_destino=Array.from(document.querySelectorAll('input[name="avisoPerfil"]:checked')).map(x=>x.value);
+  const texto=String($('#at')?.value||'').trim();
+  if(!perfis_destino.length){aviso('Selecione ao menos um perfil de destino.',1);return}
+  if(!texto){aviso('Escreva a mensagem antes de enviar.',1);$('#at')?.focus();return}
+  const id_setor=$('#as')?(+$('#as').value||null):null;
+  await api('/api/nutri/avisos',{texto,perfis_destino,id_setor});
+  $('#at').value='';
+  aviso('Aviso enviado aos perfis selecionados.',0);
+});
 function popup(avs){
   const L={nome:'paciente',idade_anos:'idade',idade_meses:'idade',dieta:'dieta',diagnostico:'diagnóstico',pref_sim:'preferências',pref_nao:'preferências',acompanhante:'acompanhante',cor:'cor',consistencia:'consistência',via:'via',dm:'características da dieta',has:'características da dieta',laxativa:'características da dieta',constipante:'características da dieta',drc:'características da dieta',suplementos_json:'suplementação'},T={novo:'novo paciente',liberado:'leito liberado',alterado:'alterado'};
-  const h=avs.map(a=>`<div class=cartao><b>${esc(a.titulo)}</b> <span class=mini>${esc(a.criado_em.slice(8,10)+'/'+a.criado_em.slice(5,7)+' '+a.criado_em.slice(11,16))} · ${esc(a.por_nome)}</span>
-   ${a.texto?`<p>${esc(a.texto)}</p>`:''}${a.leitos.length?'<ul>'+a.leitos.map(x=>`<li><b>${esc(x.leito)}</b>: ${T[x.tipo]}${x.tipo==='alterado'?' ('+[...new Set(x.campos.map(k=>L[k]))].join(', ')+')':''}</li>`).join('')+'</ul>':''}</div>`).join('');
-  const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class=caixa><h2 style="margin-top:0">Avisos da nutrição</h2>${h}<button class=btn style="width:100%" id=ok>Entendi</button></div>`;
+  const h=avs.map(a=>'<div class=cartao><b>'+esc(a.titulo)+'</b> <span class=mini>'+esc(a.criado_em.slice(8,10)+'/'+a.criado_em.slice(5,7)+' '+a.criado_em.slice(11,16))+' · '+esc(a.por_nome)+'</span>'+
+   (a.texto?'<p>'+esc(a.texto)+'</p>':'')+(a.leitos&&a.leitos.length?'<ul>'+a.leitos.map(x=>'<li><b>'+esc(x.leito)+'</b>: '+(T[x.tipo]||'atualização')+(x.tipo==='alterado'?' ('+[...new Set(x.campos.map(k=>L[k]))].join(', ')+')':'')+'</li>').join('')+'</ul>':'')+'</div>').join('');
+  const m=document.createElement('div');m.className='modal';m.innerHTML='<div class=caixa><h2 style="margin-top:0">Avisos do NutriLab</h2>'+h+'<button class=btn style="width:100%" id=ok>Entendi</button></div>';
   document.body.appendChild(m);
   $('#ok').onclick=tenta(async()=>{await api('/api/avisos/lidos',{ids:avs.map(a=>a.id)});m.remove();if(S.aba==='mapa')ir('mapa')});
   try{if(navigator.vibrate)navigator.vibrate(200)}catch(e){}
-  try{if(window.Notification&&Notification.permission==='granted')new Notification('NutriLab: '+avs.length+' aviso(s) da nutrição')}catch(e){}
+  try{if(window.Notification&&Notification.permission==='granted')new Notification('NutriLab: '+avs.length+' aviso(s) novo(s)')}catch(e){}
 }
 async function verAvisos(){
-  if(!S.u||S.u.perfil!=='copa'||document.hidden||$('.modal'))return;
+  const perfisAvisados=['copa','estoque_cozinha','estoque_almox'];
+  if(!S.u||!perfisAvisados.includes(S.u.perfil)||document.hidden||$('.modal'))return;
   try{
     const j=await api('/api/avisos');
     if(j.avisos&&j.avisos.length)popup(j.avisos);
