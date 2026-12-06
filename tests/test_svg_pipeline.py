@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 import unittest
+import xml.etree.ElementTree as ET
 
 try:
     import resvg_py
@@ -74,8 +75,13 @@ class TestPipelineSVG(unittest.TestCase):
         self.assertNotIn("dna", pipeline.CAMADAS)
         institucional = (pipeline.COMPONENTES / "facisa_ufrn.svg").read_text(encoding="utf-8")
         self.assertIn("M296 15L296 115", institucional)
-        wordmark = (pipeline.COMPONENTES / "wordmark.svg").read_text(encoding="utf-8")
-        self.assertIn("translate(650 76)", wordmark)
+        wordmark = ET.parse(pipeline.COMPONENTES / "wordmark.svg").getroot()
+        textos_wordmark = [el.text for el in wordmark.iter() if el.tag.endswith("text")]
+        self.assertEqual(textos_wordmark, ["NUTRILAB"])
+        self.assertFalse(
+            [el for el in wordmark.iter() if el.tag.endswith("path")],
+            "O wordmark deve conter apenas o nome; ilustrações permanecem em camadas separadas.",
+        )
 
         manifesto_path = pipeline.RENDERIZADOS / "folhas.json"
         self.assertTrue(manifesto_path.is_file(), "Manifesto das folhas ausente")
