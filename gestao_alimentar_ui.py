@@ -1001,8 +1001,8 @@ class GestaoAlimentarUI:
 
         sub = ctk.CTkTabview(
             self.tab_consumo, fg_color=tema.FUNDO,
-            segmented_button_selected_color=VERDE,
-            segmented_button_selected_hover_color=VERDE_HOVER,
+            segmented_button_selected_color=tema.VERDE_CLARO,
+            segmented_button_selected_hover_color=tema.SELECAO_HOVER,
             segmented_button_unselected_color=tema.BRANCO,
             segmented_button_unselected_hover_color=tema.VERDE_CLARO,
             text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE
