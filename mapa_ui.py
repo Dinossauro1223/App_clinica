@@ -225,7 +225,10 @@ class MapaUI:
         _btn(cabecalho, "Gerenciar setores", self._abrir_leitos, 135, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right", padx=6)
         _btn(cabecalho, "+ Adicionar leitos", self._abrir_adicionar_leitos, 145, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right")
 
-        filtros = tema.cartao(area, corner_radius=14)
+        filtros = ctk.CTkFrame(
+            area, fg_color=tema.BRANCO, corner_radius=14,
+            border_width=1, border_color=tema.BORDA
+        )
         filtros.pack(fill="x", padx=24, pady=(4, 8))
         ctk.CTkLabel(filtros, text="PERÍODO", font=ctk.CTkFont(size=10, weight="bold"),
                      text_color=tema.SUAVE).pack(side="left", padx=(14, 8), pady=12)
@@ -932,10 +935,7 @@ class MapaUI:
         hoje = date.today()
         ano, mes = meses[0] if meses else (hoje.year, hoje.month)
 
-        tema.cabecalho_pagina(
-            area, "Gráficos do Mês",
-            "Acompanhe indicadores e tendências do período selecionado."
-        ).pack(fill="x", padx=20, pady=(16, 8))
+        _titulo(area, "Gráficos do Mês").pack(anchor="w", padx=20, pady=(15, 5))
         barra = ctk.CTkFrame(area, fg_color="transparent")
         barra.pack(fill="x", padx=20, pady=4)
         self._mgr = mgr
@@ -1051,10 +1051,7 @@ class MapaUI:
     # ===================================================================== SUPLEMENTOS
     def mostrar_suplementos(self):
         area = self._preparar_area()
-        tema.cabecalho_pagina(
-            area, "Suplementos",
-            "Cadastre e revise a composição das apresentações utilizadas no acompanhamento."
-        ).pack(fill="x", padx=20, pady=(16, 8))
+        _titulo(area, "Suplementos (ficha técnica)").pack(anchor="w", padx=20, pady=(15, 2))
         ctk.CTkLabel(area, text="Valores por 100 mL ou 100 g, conforme a ficha técnica. O módulo define o agrupamento "
                                 "da lista suspensa do mapa e dos gráficos.", text_color=tema.SUAVE).pack(anchor="w", padx=22)
         barra = ctk.CTkFrame(area, fg_color="transparent")
@@ -1066,7 +1063,10 @@ class MapaUI:
         self.var_inativos = tk.IntVar(value=0)
         ctk.CTkCheckBox(barra, text="Mostrar inativos", variable=self.var_inativos,
                         command=self._recarregar_suplementos).pack(side="left")
-        quadro = tema.cartao(area)
+        quadro = ctk.CTkFrame(
+            area, fg_color=tema.BRANCO, border_width=1,
+            border_color=tema.BORDA, corner_radius=14
+        )
         quadro.pack(fill="both", expand=True, padx=20, pady=(0, 12))
         cols = [("nome", "Nome", 200, "w"), ("modulo", "Módulo", 190, "w"), ("emb", "Embalagem", 90, "center"),
                 ("kcal", "kcal/100", 65, "center"), ("ptn", "ptn/100", 65, "center"), ("lip", "lip/100", 65, "center"),
