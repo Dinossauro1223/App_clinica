@@ -201,7 +201,7 @@ def textos_linha(leito, reg, abreviar=True, db_path=None):
     if reg is None:
         t.update(acomp="", paciente=None, idade="", reav="", via="",
                  consistencias={k: "" for k in ("LV", "BR", "PAS", "LÍQ. PAS", "LÍQ")},
-                 carac="", fi="", supl="", supl_inst="", via_inst="",
+                 fi="", supl="", supl_inst="", via_inst="",
                  preferencias="", diagnosticos="")
         return t
 
@@ -217,17 +217,18 @@ def textos_linha(leito, reg, abreviar=True, db_path=None):
         identificacao.append(f"Cor: {cor_legivel}")
     paciente = "\n".join(identificacao + resumo["antropometria"] + resumo["metas"])
 
-    carac = []
-    for campo, sigla_c, _nome in mdb.CARACTERISTICAS:
-        if reg.get(campo):
-            carac.append({"Lax.": "LAX", "Const.": "CONST"}.get(sigla_c, sigla_c))
     suplementos = resumo["suplementos"]
     suplemento_completo = suplementos + resumo["adequacao"].get("linhas", [])
     if resumo["adequacao"].get("mensagem"):
         suplemento_completo.append("Nota: " + resumo["adequacao"]["mensagem"])
 
     preferencias = "\n".join(resumo["preferencias"])
-    diagnosticos = ", ".join(mdb.nomes_condicoes(reg.get("condicoes")))
+    condicoes_clinicas = mdb.nomes_condicoes(reg.get("condicoes"))
+    # DRC é uma característica clínica estruturada do mapa, não integra a lista
+    # de condições relatadas usada pelo fluxo de condutas de alta.
+    if reg.get("drc"):
+        condicoes_clinicas.append("Doença renal crônica")
+    diagnosticos = ", ".join(dict.fromkeys(condicoes_clinicas))
     if reg.get("diagnosticos"):
         diagnosticos = ", ".join(x for x in (diagnosticos, str(reg["diagnosticos"])) if x)
     reav = _reavaliacao(reg)
@@ -249,7 +250,6 @@ def textos_linha(leito, reg, abreviar=True, db_path=None):
         via_inst=reg.get("via") or "",
         preferencias=preferencias,
         diagnosticos=diagnosticos,
-        carac=" · ".join(carac),
     )
     return t
 
@@ -518,8 +518,8 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
         pdf.set_draw_color(90, 90, 90)
         pdf.set_font("Helvetica", "B", 5)
         chaves = [coluna[0] for coluna in colunas]
-        grupos = {"CARACTERISTICA": [k for k in chaves if k.startswith("carac_")],
-                  "CONSISTENCIA": [k for k in chaves if k.startswith("cons_")]}
+        grupos = {"CARACTERÍSTICA": [k for k in chaves if k.startswith("carac_")],
+                  "CONSISTÊNCIA": [k for k in chaves if k.startswith("cons_")]}
         agrupadas = set()
         for titulo, keys in grupos.items():
             if keys:
