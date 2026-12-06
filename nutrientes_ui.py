@@ -105,7 +105,8 @@ def mostrar_composicao_nutricional(
         ).pack(fill="x", padx=12, pady=(10, 6))
         grade = ctk.CTkFrame(card, fg_color="transparent")
         grade.pack(fill="x", padx=10, pady=(0, 10))
-        grade.grid_columnconfigure((1, 3), weight=1)
+        for coluna in (1, 3):
+            grade.grid_columnconfigure(coluna, weight=1)
         for indice, (campo, nome, unidade) in enumerate(campos):
             linha, coluna = divmod(indice, 2)
             col = coluna * 2
@@ -148,7 +149,8 @@ def mostrar_composicao_nutricional(
         ).pack(fill="x", padx=12, pady=(10, 6))
         grade = ctk.CTkFrame(card, fg_color="transparent")
         grade.pack(fill="x", padx=10, pady=(0, 10))
-        grade.grid_columnconfigure((1, 3), weight=1)
+        for coluna in (1, 3):
+            grade.grid_columnconfigure(coluna, weight=1)
         for indice, (rotulo, valor) in enumerate(campos_extra):
             linha, coluna = divmod(indice, 2)
             col = coluna * 2
