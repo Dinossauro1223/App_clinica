@@ -1214,6 +1214,13 @@ const selectDieta=atual=>{
   return selectOpts(opcoes,atual||'');
 };
 function fmtMl(valor){return (Number(valor)||0).toLocaleString('pt-BR',{maximumFractionDigits:2});}
+function suplementosCopaHtml(l){
+  const existentes=new Set((l.suplementos||[]).map(s=>Number(s.id_suplemento)).filter(Boolean));
+  const disponiveis=(S.suplementos||[]).filter(s=>!existentes.has(Number(s.id_suplemento)));
+  if(!disponiveis.length)return '<p class=mini>Todos os suplementos ativos do computador já estão vinculados a este leito.</p>';
+  return '<div class="cartao sup-copa-adicionar" style="margin:8px 0"><b>Adicionar suplemento do cadastro do computador</b><p class=mini>Marque os suplementos que devem constar na oferta deste paciente. A dose, o volume e as refeições continuam sob configuração do administrador.</p>'+
+    disponiveis.map(s=>'<label class=tg><input type=checkbox class=copa-sup-add value="'+Number(s.id_suplemento)+'">'+esc(s.nome)+(s.modulo?' · '+esc(s.modulo):'')+'</label>').join('')+'</div>';
+}
 function suplementoHtml(s={},idx=0){
   const id=String(s.id_suplemento||''),refs=s.refeicoes||[],inicial=s.volume_inicial_ml??s.ml_oferta??'';
   const atual=s.volume_atual_ml??inicial,meta=s.meta_ml_oferta??inicial;
@@ -1559,7 +1566,7 @@ const leito=(l,P)=>`<details class="cartao leito" data-id=${l.id_leito} data-pac
  <label class=tg><input type=checkbox class=ac ${l.acompanhante?'checked':''}>Acompanhante</label>
  ${visitaHtml(l)}
  <h3>Suplementação</h3><div class=lista-sup>${(l.suplementos||[]).map((s,i)=>suplementoHtml(s,i)).join('')}</div>
- ${ehAdminMobile()?'<button type=button class="btn sec peq" onclick="adicionaSup(this)">Adicionar outro suplemento</button><p class=mini>O volume diário é calculado pelo volume por oferta multiplicado pelas refeições selecionadas.</p>':'<p class=mini>Informações publicadas pelo administrador. A conta da Copa pode apenas consultar os volumes, a água e as refeições de oferta.</p>'}
+ ${ehAdminMobile()?'<button type=button class="btn sec peq" onclick="adicionaSup(this)">Adicionar outro suplemento</button><p class=mini>O volume diário é calculado pelo volume por oferta multiplicado pelas refeições selecionadas.</p>':(S.u?.perfil==='copa'?suplementosCopaHtml(l):'<p class=mini>Informações publicadas pelo administrador.</p>')}
  <button class="btn sec peq" onclick="libera(this)">Liberar leito</button></details>`;
 function libera(b){
  const c=b.closest('details'),visita=c.querySelector('.visita-clinica');
@@ -1590,7 +1597,11 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
    volume_inicial_ml:c.querySelector('.sp-ml').value,meta_ml_oferta:c.querySelector('.sp-meta').value,
    incremento_diario_ml:c.querySelector('.sp-incremento').value,data_inicio_evolucao:c.querySelector('.sp-inicio').value||S.data,
    agua_ml:c.querySelector('.sp-agua').value,refeicoes,batido_fruta:c.querySelector('.sp-fruta').checked};
- }).filter(Boolean):suplementosDoSnapshot(e);
+ }).filter(Boolean):(S.u?.perfil==='copa'?[...suplementosDoSnapshot(e),...([...e.querySelectorAll('.copa-sup-add:checked')].map(x=>{
+  const id=Number(x.value),item=S.suplementos.find(s=>Number(s.id_suplemento)===id);
+  return item?{id_suplemento:id,nome:item.nome||'',modulo:item.modulo||'',ml_oferta:0,volume_inicial_ml:0,meta_ml_oferta:0,
+    incremento_diario_ml:30,data_inicio_evolucao:S.data,agua_ml:0,refeicoes:[],qtd_dia:0,unidade:'ml',batido_fruta:false}:null;
+}).filter(Boolean))]:suplementosDoSnapshot(e));
  return {id_leito:+e.dataset.id,id_paciente:e.dataset.pacienteId?Number(e.dataset.pacienteId):null,
   id_ocupacao:e.dataset.ocupacaoId||null,nome:e.querySelector('.nm').value,idade_anos:e.querySelector('.ia').value,
   idade_meses:e.querySelector('.im').value,sexo:e.querySelector('.sexo').value,cor:e.querySelector('.cor').value,dieta:e.querySelector('.di').value,
@@ -1686,7 +1697,7 @@ async function vMapa(){
 
   // A Copa é um perfil hospitalar: mostrar todos os setores na mesma tela,
   // sem obrigar a copeira a trocar o seletor para descobrir os demais leitos.
-  if(S.u?.perfil==='copa'){
+  if(S.u?.perfil==='copa'||S.u?.perfil==='admin'){
     const setores=[...(S.setores||[])];
     if(!setores.length){
       $('#vista').innerHTML='<section class=cartao><h2>Mapa da Copa</h2><p>Não há setores cadastrados para esta unidade. Solicite ao administrador que confira o cadastro de setores e leitos.</p></section>';
@@ -1715,12 +1726,12 @@ async function vMapa(){
       return '<section class="cartao mapa-setor" id="mapa-setor-'+setor.id+'">'+
         '<div class=mapa-setor-cabecalho><div><h2>'+esc(setor.nome)+'</h2><span class=mini>'+linhas.length+' leito(s)</span></div><span class=mapa-setor-total>'+linhas.filter(l=>l.nome).length+' ocupado(s)</span></div>'+
         (linhas.length?linhas.map(l=>leito(l,mapa.pendentes)).join(''):'<p class=mini>Este setor ainda não possui leitos cadastrados.</p>')+
-        (linhas.length?'<div class=barra><button class=btn onclick="salvarMapaSetor('+setor.id+')">Salvar alterações deste setor</button></div>':'')+
+        (linhas.length?'<div class=barra><button class=btn onclick="salvarMapaSetor('+setor.id+')">'+(S.u?.perfil==='admin'?'Salvar rascunho deste setor':'Salvar alterações deste setor')+'</button>'+(S.u?.perfil==='admin'?'<button class="btn sec" onclick="publicarMapaSetor('+setor.id+')">Publicar para a copa</button>':'')+'</div>':'')+
         '</section>';
     }).join('');
     $('#vista').innerHTML=
-      '<section class="cartao mapa-copa-resumo"><h2>Mapa de todos os setores</h2>'+
-      '<p class=mini>Os leitos de todos os setores estão reunidos abaixo. Abra o leito desejado, preencha as informações e salve no próprio setor.</p>'+
+      '<section class="cartao mapa-copa-resumo"><h2>'+(S.u?.perfil==='admin'?'Atualização do mapa — todos os setores':'Mapa de todos os setores')+'</h2>'+
+      '<p class=mini>'+(S.u?.perfil==='admin'?'Os administradores podem revisar e editar todos os setores. Salve cada setor como rascunho e publique quando estiver conferido.':'Os leitos de todos os setores estão reunidos abaixo. Abra o leito desejado, preencha as informações e salve no próprio setor.')+'</p>'+
       '<div class=mapa-copa-indicadores><b>'+setores.length+' setor(es)</b><b>'+totalLeitos+' leito(s)</b>'+
       (setoresComErro?'<b class=mapa-aviso>'+setoresComErro+' setor(es) sem resposta</b>':'')+'</div></section>'+blocos;
     atualizarCamposMapaRenderizado();
@@ -1759,6 +1770,18 @@ const salvarMapaSetor=tenta(async setor=>{
   await vMapa();
   const nome=(S.setores||[]).find(s=>String(s.id)===String(setor))?.nome||'setor selecionado';
   aviso(resposta.queued?'Alterações de '+nome+' guardadas neste aparelho e aguardando sincronização.':'Alterações de '+nome+' salvas. Leitos dos demais setores não foram alterados.',0);
+});
+const publicarMapaSetor=tenta(async setor=>{
+  const raiz=document.getElementById('mapa-setor-'+setor);
+  if(!raiz){aviso('Não foi possível localizar o grupo de leitos deste setor.',1);return;}
+  const linhas=coleta(raiz);
+  if(!linhas.length){aviso('Este setor não possui leitos para publicar.',1);return;}
+  await salvarMapaDoSetor(setor,linhas);
+  const texto=document.getElementById('pt-setor-'+setor)?.value||'';
+  const r=await api('/api/nutri/publicar',{setor,data:S.data,texto});
+  await vMapa();
+  const nome=(S.setores||[]).find(s=>String(s.id)===String(setor))?.nome||'setor selecionado';
+  aviso('Publicado para a copa: '+r.leitos+' leito(s) atualizado(s) em '+nome+'.',0);
 });
 const salvaMapa=tenta(async()=>{
   const linhas=coleta();
