@@ -1275,7 +1275,7 @@ function suplementoHtml(s={},idx=0){
     '</ul><p>Estas doses são sincronizadas automaticamente a partir da evolução e da prescrição do computador.</p></div>':'';
   return `<div class="cartao sup-linha" data-sup="${idx}" data-original-id="${id}" data-original-daily="${originalDaily}" style="margin:8px 0;background:#f7f9fa">
     ${resumoDoses}
-    <label class=f>Suplemento<select class=sp-id onchange="atualizaSup(this)"><option value="">Selecione</option>${catalogo}</select></label>
+    <label class=f>Suplemento<select class=sp-id ${bloqueioDose} onchange="atualizaSup(this)"><option value="">Selecione</option>${catalogo}</select></label>
     <div class=filtros><label class=f>Volume inicial por oferta (mL)<input class=sp-ml type=number min=0 step=0.1 inputmode=decimal value="${v(inicial)}" ${bloqueioDose} oninput="atualizaSup(this)"></label>
     <label class=f>Meta por oferta (mL)<input class=sp-meta type=number min=0 step=0.1 inputmode=decimal value="${v(meta)}" ${bloqueioDose} oninput="atualizaSup(this)"></label></div>
     <div class=filtros><label class=f>Data inicial da evolução<input class=sp-inicio type=date value="${esc(inicio)}" ${bloqueioDose} onchange="atualizaSup(this)"></label>
