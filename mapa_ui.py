@@ -1817,7 +1817,7 @@ class DialogOrdemSetores(_Janela):
 
 
 class DialogPreparacoesSuplemento(ctk.CTkToplevel):
-    REFEICOES = ("Desjejum", "Lanche da manhã", "Almoço", "Lanche da tarde", "Jantar", "Ceia")
+    REFEICOES = ("Desjejum", "Colação", "Almoço", "Lanche da tarde", "Jantar", "Ceia")
 
     def __init__(self, formulario, indice, item, ao_salvar=None):
         super().__init__(formulario.winfo_toplevel())
@@ -1838,7 +1838,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                                ("Água da dose (mL)", 115), ("Água separada (mL)", 115), ("Horário", 80)):
             ctk.CTkLabel(cab, text=texto, width=largura, anchor="w").pack(side="left", padx=2)
         aliases_refeicao = {
-            "desjejum": "Desjejum", "colacao": "Lanche da manhã", "colação": "Lanche da manhã",
+            "desjejum": "Desjejum", "colacao": "Colação", "colação": "Colação", "lanche da manhã": "Colação",
             "almoco": "Almoço", "almoço": "Almoço", "lanche": "Lanche da tarde",
             "jantar": "Jantar", "ceia": "Ceia",
         }
