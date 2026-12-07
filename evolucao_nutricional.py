@@ -298,7 +298,9 @@ def planejar_progressao_enteral_percentual(volumes_refeicoes_ml, volume_meta_ml,
     incremento = _numero(incremento_por_refeicao_ml, "Incremento por refeição", minimo=0.000001)
     if incremento != 10:
         raise ValueError("A progressão percentual utiliza incrementos fixos de 10 mL por refeição.")
-    limite = meta if maximo_diario_ml in (None, "") else min(meta, _numero(maximo_diario_ml, "Volume máximo"))
+    meta_arredondada = float(((int(meta / 10) + (1 if meta % 10 else 0)) * 10))
+    limite = meta_arredondada if maximo_diario_ml in (None, "") else min(
+        meta_arredondada, _numero(maximo_diario_ml, "Volume máximo"))
     ordem_dia = ("desjejum", "colacao", "almoco", "lanche", "jantar", "ceia")
     volumes = {chave: 0.0 for chave in ordem_dia}
     for chave, valor in dict(volumes_refeicoes_ml or {}).items():
@@ -331,11 +333,12 @@ def planejar_progressao_enteral_percentual(volumes_refeicoes_ml, volume_meta_ml,
     indice = 0
     while atual < limite and len(passos) < 5000:
         refeicao = ORDEM_PROGRESSAO_ENTERAL[indice % len(ORDEM_PROGRESSAO_ENTERAL)]
-        volumes[refeicao] = round(volumes[refeicao] + incremento, 2)
+        incremento_aplicado = min(incremento, limite - atual)
+        volumes[refeicao] = round(volumes[refeicao] + incremento_aplicado, 2)
         atual = round(sum(volumes.values()), 2)
         passos.append({
             "dia": len(passos) + 1, "refeicao_incrementada": refeicao,
-            "incremento_ml": incremento, "volume_total_ml": atual,
+            "incremento_ml": incremento_aplicado, "volume_total_ml": atual,
             "percentual_meta": round(min(100.0, atual / meta * 100), 2),
             "volumes_refeicoes_ml": dict(volumes)
         })
@@ -357,6 +360,12 @@ def planejar_progressao_enteral(volume_atual_ml, volume_meta_ml, incremento_diar
     """Plano matemático diário; só fica ativo com autorização e tolerância clínica."""
     atual = _numero(volume_atual_ml, "Volume atual")
     meta = _numero(volume_meta_ml, "Volume-meta")
+    modo_percentual = str(modo or "volume").casefold() in ("percentual", "percentual_meta", "meta")
+    if modo_percentual:
+        return planejar_progressao_enteral_percentual(
+            volumes_refeicoes_ml or {}, meta, 10, maximo_diario_ml,
+            habilitada=habilitada, autorizada=autorizada,
+            tolerancia=tolerancia, restricao=restricao)
     incremento = _numero(incremento_diario_ml, "Incremento diário", minimo=0.000001)
     if not 30 <= incremento <= 40:
         raise ValueError("O incremento diário padrão deve ficar entre 30 e 40 mL.")
@@ -380,11 +389,6 @@ def planejar_progressao_enteral(volume_atual_ml, volume_meta_ml, incremento_diar
         return {"ativa": False, "motivo": motivo, "volume_atual_ml": atual,
                 "volume_meta_ml": meta, "volume_limite_ml": limite, "passos": [],
                 "dias_estimados": 0, "atinge_meta_no_prazo": False}
-    if str(modo or "volume").casefold() in ("percentual", "percentual_meta", "meta"):
-        return planejar_progressao_enteral_percentual(
-            volumes_refeicoes_ml or {}, meta, 10, maximo_diario_ml,
-            habilitada=habilitada, autorizada=autorizada,
-            tolerancia=tolerancia, restricao=restricao)
     # Calcula o prazo total para atingir o limite, mas expõe somente os passos
     # dentro da janela solicitada (3 ou 4 dias). O restante continua estimado em dias.
     dias_estimados = 0
