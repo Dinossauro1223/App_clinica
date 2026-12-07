@@ -242,6 +242,17 @@ class AppClinica(ctk.CTk):
         self._modo_testes = os.environ.get("NUTRILAB_MODO_TESTE") == "1"
         self._registrar_progresso_servidor_mobile("construtor iniciado; modo_teste=%s" % self._modo_testes)
         self.title("NutriLab — AMBIENTE DE TESTES" if self._modo_testes else "Sistema de Gestão Clínica")
+        # Usa o mesmo monograma N do executável; em desenvolvimento e no pacote PyInstaller.
+        try:
+            icone_janela = os.path.join(
+                get_base_path(), "assets", "identidade", "nutrilab.ico"
+            )
+            if os.path.isfile(icone_janela):
+                self.iconbitmap(icone_janela)
+        except (tk.TclError, OSError):
+            # Algumas plataformas/temas não aceitam ICO como ícone da janela.
+            # O ícone incorporado ao executável continua disponível no Windows.
+            pass
         self.geometry("950x750")
         try:
             self.state("zoomed")

@@ -4,7 +4,8 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Monograma N do lettering NutriLab, sem maçã, folhas ou símbolo adicional. -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M46,32h16v14h14v16h-14v14h-16v-14h-14v-16h14z" />
+        android:fillColor="#0A7048"
+        android:pathData="M28,82V26h14l24,36V26h14v56H66L42,46v36z" />
 </vector>
