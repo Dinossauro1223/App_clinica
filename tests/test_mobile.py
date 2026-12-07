@@ -1240,11 +1240,6 @@ class MobileTest(unittest.TestCase):
 
 
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_escalas_clinicas_sao_incluidas_no_apk_e_carregadas_sem_internet(self):
         raiz = Path(__file__).resolve().parents[1]
         nomes = (
@@ -1264,3 +1259,7 @@ if __name__ == "__main__":
         self.assertIn("shouldInterceptRequest", java)
         self.assertIn("if (offlineMode && caminho != null)", java)
         self.assertIn("assets/static/{nome}", build)
+
+
+if __name__ == "__main__":
+    unittest.main()
