@@ -104,3 +104,14 @@ test('botões do mobile têm animação de clique e vibração curta', () => {
   assert.match(html, /navigator\.vibrate\(18\)/);
   assert.match(html, /pointerdown/);
 });
+
+
+test('primeiro recebimento oferece o snapshot completo do servidor em vez de apenas inicializar a base local', () => {
+  const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
+  assert.match(controller, /Primeiro acesso ou instalação sem snapshot: oferecer o mapa remoto/);
+  assert.match(controller, /tipo:'sem_base'/);
+  assert.match(controller, /g\.semComparacao\?\(g\.remoto\.linhas\|\|\[\]\)\.length/);
+  assert.match(controller, /!elegiveis\.length\?'disabled'/);
+  assert.match(controller, /Receber mapa completo/);
+  assert.doesNotMatch(controller, /const gravouBase=NLOffline\.set\('GET:'\+url/);
+});
