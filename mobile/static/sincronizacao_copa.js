@@ -286,7 +286,7 @@
       +(totalElegivel<alteracoes?'<p class=mini>Somente os setores sem alterações locais pendentes poderão ser recebidos agora.</p>':'')
       +'<p>As cópias locais só serão substituídas depois de confirmar abaixo.</p>';
     const m=criarModal('Confirmar recebimento das atualizações',conteudo,
-      '<button type=button class=btn id=sync-confirmar-recebimento '+(!totalElegivel?'disabled':'')+'>Receber '+totalElegivel+' leito(s)</button>'
+      '<button type=button class=btn id=sync-confirmar-recebimento '+(!elegiveis.length?'disabled':'')+'>Receber mapa completo ('+totalElegivel+' leito(s))</button>'
       +'<button type=button class="btn sec" id=sync-cancelar>Voltar sem receber</button>');
     m.querySelector('#sync-cancelar').onclick=fecharModal;
     const assinaturaGrupos=lista=>(lista||[]).map(g=>String(g.id)+'|'+JSON.stringify(g.remoto||{})+'|'+(g.bloqueado?'1':'0')).sort().join('||');
