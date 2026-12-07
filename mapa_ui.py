@@ -1837,7 +1837,15 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
         for texto, largura in (("Refeição", 145), ("Dose por administração (" + str(item.get("unidade") or "un.") + ")", 145),
                                ("Água da dose (mL)", 115), ("Água separada (mL)", 115), ("Horário", 80)):
             ctk.CTkLabel(cab, text=texto, width=largura, anchor="w").pack(side="left", padx=2)
-        existentes = {str(p.get("refeicao")): p for p in item.get("preparacoes", [])}
+        aliases_refeicao = {
+            "desjejum": "Desjejum", "colacao": "Lanche da manhã", "colação": "Lanche da manhã",
+            "almoco": "Almoço", "almoço": "Almoço", "lanche": "Lanche da tarde",
+            "jantar": "Jantar", "ceia": "Ceia",
+        }
+        existentes = {
+            aliases_refeicao.get(str(p.get("refeicao") or "").strip().casefold(), str(p.get("refeicao"))): p
+            for p in item.get("preparacoes", [])
+        }
         self.linhas = []
         for refeicao in self.REFEICOES:
             linha = ctk.CTkFrame(self, fg_color="transparent")
