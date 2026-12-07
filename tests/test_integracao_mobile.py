@@ -393,6 +393,19 @@ class TestComServidor(_Base):
         self.assertEqual((atualizado["ml_oferta"], atualizado["agua_ml"], atualizado["refeicoes"],
                           atualizado["batido_fruta"]), (120.0, 25.0, ["desjejum", "ceia"], True))
 
+    def test_alteracoes_da_copa_ficam_visiveis_pendentes_sem_mudar_mapa_oficial(self):
+        im.enviar_mapa(self.db, self.mdb, DIA)
+        self.copa_salva({"A01": {"nome": "Maria Teste", "idade_anos": 70,
+                                  "pref_nao": "Não aceita ovo"}})
+        with closing(sv.conectar(self.mdb)) as c:
+            sid = c.execute("SELECT id FROM setores WHERE nome='Clinica A'").fetchone()["id"]
+            propostas = sv.propostas_pendentes_mapa(c, sid, DIA)
+            oficial = next(x for x in sv.linhas_mapa(c, sid, DIA) if x["codigo"] == "A01")
+        self.assertEqual(len(propostas), 1)
+        self.assertEqual(propostas[0]["valor_proposto"]["pref_nao"], "Não aceita ovo")
+        # O mapa oficial só muda depois da aprovação no programa do computador.
+        self.assertEqual(oficial["pref_nao"], "")
+
     def test_copa_acrescenta_suplemento_sem_alterar_prescricao_existente(self):
         catalogo = mdb.listar_suplementos(self.db, apenas_ativos=True)
         if len(catalogo) < 2:
