@@ -129,6 +129,24 @@ class TestMapeamento(unittest.TestCase):
             dict(mobile[0]["preparacoes"][0], dose=70.0), mobile[0]["preparacoes"][1]])]
         self.assertNotEqual(im._cmp("suplementos", desktop), im._cmp("suplementos", alterado))
 
+    def test_linha_desktop_mobile_envia_preparacoes_individuais(self):
+        reg = {
+            "nome_paciente": "Paciente Doses", "data": DIA,
+            "suplementos": [{"id_suplemento": 3, "nome": "Suplemento Z",
+                "preparacoes": [{"refeicao": "Almoço", "dose": 60,
+                    "agua_adicionada_ml": 20, "agua_separada_ml": 10},
+                    {"refeicao": "Jantar", "dose": 80,
+                    "agua_adicionada_ml": 15, "agua_separada_ml": 5}]}],
+            "dados_copa": {"suplementos": [{"id_suplemento": 3, "nome": "Suplemento Z",
+                "preparacoes": [{"refeicao": "Almoço", "dose": 70,
+                    "agua_adicionada_ml": 25, "agua_separada_ml": 10}]}]}
+        }
+        linha = im._linha_mobile(reg, {})
+        suplemento = linha["suplementos"][0]
+        self.assertEqual(suplemento["refeicoes"], ["almoco"])
+        self.assertEqual(suplemento["preparacoes"][0]["dose"], 70)
+        self.assertEqual(suplemento["preparacoes"][0]["agua_adicionada_ml"], 25)
+
     def test_linha_desktop_mobile_usa_metas_pep_e_preserva_diarreia(self):
         reg = {
             "nome_paciente": "Paciente Metas", "sexo": "M",
