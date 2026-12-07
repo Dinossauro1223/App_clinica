@@ -149,15 +149,17 @@
               if(primeira.base&&Object.keys(primeira.base).length)base=Object.values(primeira.base);
               else semComparacao=true;
             }
-            // Primeiro acesso ao aparelho: sem cópia local não há alteração anterior
-            // a receber. Inicializa somente a referência ausente, sem substituir dados.
+            // Primeiro acesso ou instalação sem snapshot: oferecer o mapa remoto
+            // completo como carga inicial. A cópia só é gravada após confirmação explícita.
             if(!local&&!pendentes.length){
-              const gravouBase=NLOffline.set('GET:'+url,JSON.stringify(body));
-              if(gravouBase)return null;
               semComparacao=true;
             }
             if(semComparacao){
-              return {id:setor.id,nome:setor.nome,url,remoto:body,mudancas:[],bloqueado:true,semComparacao:true};
+              const inicial=pendentes.length?[]:(body.linhas||[]).map(l=>({
+                id_leito:String(l.id_leito),codigo:l.codigo||'',nome:l.nome||'',tipo:'sem_base'
+              }));
+              return {id:setor.id,nome:setor.nome,url,remoto:body,mudancas:inicial,bloqueado:pendentes.length>0,
+                semComparacao:true,operacoesLocais:pendentes.length};
             }
             const mudancas=NLOffline.diferencasMapa(base||[],body.linhas||[],true);
             if(mudancas.length||pendentes.length){
@@ -270,16 +272,16 @@
     await verificarRecebimentos(true);
     const grupos=receiveState.groups||[];
     const alteracoes=grupos.reduce((n,g)=>n+(g.mudancas||[]).length,0);
-    const elegiveis=grupos.filter(g=>!g.bloqueado&&g.mudancas.length);
-    const totalElegivel=elegiveis.reduce((n,g)=>n+g.mudancas.length,0);
-    if(!alteracoes&&!receiveState.unknown){
+    const elegiveis=grupos.filter(g=>!g.bloqueado&&(g.mudancas.length||g.semComparacao));
+    const totalElegivel=elegiveis.reduce((n,g)=>n+(g.semComparacao?(g.remoto.linhas||[]).length:g.mudancas.length),0);
+    if(!alteracoes&&!receiveState.unknown&&!elegiveis.length){
       aviso(receiveState.errors.length?'Não foi possível conferir todos os setores. A operação será repetida.':'Todos os setores já estão atualizados neste aparelho.',!!receiveState.errors.length);
       return;
     }
     const conteudo='<p>Estas são as alterações encontradas no servidor em comparação com a última cópia aceita neste aparelho.</p>'
-      +'<p><b>'+alteracoes+' leito(s) alterado(s)</b> em '+grupos.length+' setor(es).</p>'
+      +'<p><b>'+alteracoes+' leito(s) com diferenças</b> e '+elegiveis.filter(g=>g.semComparacao).length+' setor(es) sem cópia local anterior, em '+grupos.length+' setor(es) consultados.</p>'
       +listaGrupos(grupos,{})
-      +(receiveState.unknown?'<p class=mini style="color:var(--alerta)">Em '+receiveState.unknown+' setor(es), não foi possível fazer uma comparação segura. Envie primeiro as alterações locais ou atualize a cópia-base.</p>':'')
+      +(receiveState.unknown?'<p class=mini>Em '+receiveState.unknown+' setor(es), será oferecida a carga inicial completa do mapa do servidor. Confira os leitos antes de confirmar.</p>':'')
       +(receiveState.errors.length?'<p class=mini style="color:var(--alerta)">Não foi possível consultar '+receiveState.errors.length+' setor(es). Eles não serão alterados nesta operação.</p>':'')
       +(totalElegivel<alteracoes?'<p class=mini>Somente os setores sem alterações locais pendentes poderão ser recebidos agora.</p>':'')
       +'<p>As cópias locais só serão substituídas depois de confirmar abaixo.</p>';
@@ -303,7 +305,7 @@
       // Revalida a fila antes de substituir qualquer cópia local.
       const pendentes=queue().filter(x=>x.path==='/api/mapa');
       const setoresPendentes=new Set(pendentes.map(x=>String(x.body&&x.body.setor||'')));
-      const aplicaveis=grupos.filter(g=>!g.bloqueado&&!setoresPendentes.has(String(g.id))&&g.mudancas.length);
+      const aplicaveis=grupos.filter(g=>!g.bloqueado&&!setoresPendentes.has(String(g.id))&&(g.mudancas.length||g.semComparacao));
       if(!aplicaveis.length){
         const msg=$id('sync-modal-msg');if(msg)msg.textContent='As alterações locais pendentes impedem o recebimento seguro. Envie primeiro.';
         return;
@@ -315,7 +317,7 @@
           const salvar=NLOffline.receberMapa;
           const sucesso=salvar?salvar(grupo.id,S.data||S.hoje,grupo.remoto):NLOffline.set('GET:'+grupo.url,JSON.stringify(grupo.remoto));
           if(!sucesso)throw new Error('Não foi possível salvar a atualização do setor '+grupo.nome+' neste aparelho.');
-          recebidos+=(grupo.mudancas||[]).length;
+          recebidos+=(grupo.semComparacao?(grupo.remoto.linhas||[]).length:(grupo.mudancas||[]).length);
         }
         if(S.aba==='mapa')await ir('mapa');
         await verificarRecebimentos(true);
