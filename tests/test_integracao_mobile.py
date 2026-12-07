@@ -103,6 +103,32 @@ class TestMapeamento(unittest.TestCase):
         alterado = [dict(mobile[0], agua_ml=30.0)]
         self.assertNotEqual(im._cmp("suplementos", desktop), im._cmp("suplementos", alterado))
 
+    def test_comparacao_de_suplementos_considera_doses_e_agua_por_refeicao(self):
+        desktop = [{
+            "id_suplemento": 2, "nome": "Fórmula Y", "unidade": "ml",
+            "refeicoes": ["Almoço", "Jantar"], "qtd_dia": 140,
+            "preparacoes": [
+                {"refeicao": "Almoço", "dose": 60, "agua_adicionada_ml": 20,
+                 "agua_separada_ml": 10, "horario": None},
+                {"refeicao": "Jantar", "dose": 80, "agua_adicionada_ml": 15,
+                 "agua_separada_ml": 5, "horario": None},
+            ]
+        }]
+        mobile = [{
+            "id_suplemento": "2", "nome": "Fórmula Y", "unidade": "ml",
+            "refeicoes": ["almoco", "jantar"], "qtd_dia": 140.0,
+            "preparacoes": [
+                {"refeicao": "almoco", "dose": 60.0, "agua_adicionada_ml": 20.0,
+                 "agua_separada_ml": 10.0, "horario": None},
+                {"refeicao": "jantar", "dose": 80.0, "agua_adicionada_ml": 15.0,
+                 "agua_separada_ml": 5.0, "horario": None},
+            ]
+        }]
+        self.assertEqual(im._cmp("suplementos", desktop), im._cmp("suplementos", mobile))
+        alterado = [dict(mobile[0], preparacoes=[
+            dict(mobile[0]["preparacoes"][0], dose=70.0), mobile[0]["preparacoes"][1]])]
+        self.assertNotEqual(im._cmp("suplementos", desktop), im._cmp("suplementos", alterado))
+
     def test_linha_desktop_mobile_usa_metas_pep_e_preserva_diarreia(self):
         reg = {
             "nome_paciente": "Paciente Metas", "sexo": "M",
