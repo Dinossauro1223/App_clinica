@@ -696,8 +696,14 @@ class FormEvolucaoUI(ctk.CTkFrame):
                     raise ValueError("Prazo da progressão deve ser inteiro (3 ou 4 dias).")
                 oferta = regras.calcular_oferta_enteral(
                     volume_etapa, etapas, ficha["kcal_100"], ficha["ptn_100"])
-                volume_meta = metas["kcal_dia"] / (ficha["kcal_100"] / 100)
+                volume_meta_energetico = metas["kcal_dia"] / (ficha["kcal_100"] / 100)
+                volume_meta_proteico = metas["proteina_g_dia"] / (ficha["ptn_100"] / 100)
+                # O volume-alvo precisa atender simultaneamente energia e proteína;
+                # prevalece a meta que exigir maior volume da fórmula selecionada.
+                volume_meta = max(volume_meta_energetico, volume_meta_proteico)
                 oferta["volume_meta_ml"] = volume_meta
+                oferta["volume_meta_energetico_ml"] = volume_meta_energetico
+                oferta["volume_meta_proteico_ml"] = volume_meta_proteico
                 dados["oferta"] = oferta
                 dados["dieta_enteral"] = {
                     "nome": nome, "volume_por_etapa_ml": volume_etapa, "etapas": etapas,
