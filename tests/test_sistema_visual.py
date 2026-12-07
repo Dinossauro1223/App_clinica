@@ -6,7 +6,7 @@ import tema
 
 class TestSistemaVisual(unittest.TestCase):
     def test_tokens_visuais_sao_compartilhados(self):
-        self.assertEqual(tema.TEXTO_INVERTIDO, ("#FFFFFF", "#FFFFFF"))
+        self.assertEqual(tema.TEXTO_INVERTIDO, ("#FFFFFF", "#10251A"))
         self.assertGreaterEqual(tema.RAIO_CARTAO, 12)
         self.assertGreaterEqual(tema.RAIO_CONTROLE, 8)
         self.assertGreaterEqual(tema.ALTURA_CONTROLE, 38)
@@ -20,6 +20,7 @@ class TestSistemaVisual(unittest.TestCase):
         self.assertTrue(callable(tema.cartao))
         self.assertTrue(callable(tema.cabecalho_pagina))
         self.assertTrue(callable(tema.botao))
+        self.assertTrue(callable(tema.segmentado))
 
     def test_paleta_clara_e_escura_e_completa(self):
         for nome in ("BRANCO", "FUNDO", "BORDA", "VERDE_ESC", "VERDE", "VERDE_HOVER", "VERDE_CLARO"):

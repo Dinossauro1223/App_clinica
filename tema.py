@@ -16,16 +16,18 @@ import customtkinter as ctk
 
 # Pares (claro, escuro): o CustomTkinter seleciona a cor conforme o modo ativo.
 BRANCO = ("#FFFFFF", "#202C27")
-TEXTO_INVERTIDO = ("#FFFFFF", "#FFFFFF")
+TEXTO_INVERTIDO = ("#FFFFFF", "#10251A")
 FUNDO = ("#F4F8F5", "#151E1A")
 BORDA = ("#DFE9E2", "#34473D")
 VERDE_ESC = ("#0F3D2E", "#B8F2D0")
 VERDE = ("#247A55", "#49A879")
-VERDE_HOVER = ("#1D6748", "#368E65")
+VERDE_HOVER = ("#1D6748", "#55A97A")
 VERDE_CLARO = ("#E8F3EC", "#294638")
+SELECAO_HOVER = ("#D4E8DA", "#355B46")
 LARANJA = ("#E58A36", "#F2A65E")
 LARANJA_CLARO = ("#FFF3E5", "#3B2D20")
 LARANJA_TEXTO = ("#925016", "#F6BE7E")
+TEXTO_LARANJA_BOTAO = ("#1D3027", "#10251A")
 TEXTO = ("#1D3027", "#E6EEE9")
 STATUS_SYNC_PENDENTE = ("#FFF0B8", "#51420B")
 STATUS_SYNC_PENDENTE_TEXTO = ("#624800", "#FCE9A8")
@@ -115,10 +117,10 @@ def cabecalho_pagina(master, titulo: str, subtitulo: str = "", acao=None):
 def botao(master, texto: str, comando, variante: str = "primario", **kwargs):
     """Cria botão acessível e padronizado para as ações mais comuns."""
     estilos = {
-        "primario": {"fg_color": VERDE, "hover_color": VERDE_HOVER, "text_color": "#FFFFFF"},
+        "primario": {"fg_color": VERDE, "hover_color": VERDE_HOVER, "text_color": TEXTO_INVERTIDO},
         "secundario": {"fg_color": BRANCO, "hover_color": VERDE_CLARO, "text_color": VERDE_ESC,
                        "border_width": 1, "border_color": BORDA},
-        "destaque": {"fg_color": LARANJA, "hover_color": LARANJA_TEXTO, "text_color": "#FFFFFF"},
+        "destaque": {"fg_color": LARANJA, "hover_color": LARANJA_TEXTO, "text_color": TEXTO_LARANJA_BOTAO},
     }
     opcoes = estilos.get(variante, estilos["primario"]).copy()
     opcoes.update({
@@ -128,6 +130,20 @@ def botao(master, texto: str, comando, variante: str = "primario", **kwargs):
     })
     opcoes.update(kwargs)
     return ctk.CTkButton(master, text=texto, command=comando, **opcoes)
+
+def segmentado(master, **kwargs):
+    """Cria um seletor segmentado com contraste de seleção consistente nos dois temas."""
+    opcoes = {
+        "selected_color": VERDE_CLARO,
+        "selected_hover_color": SELECAO_HOVER,
+        "unselected_color": BRANCO,
+        "unselected_hover_color": VERDE_CLARO,
+        "text_color": TEXTO,
+        "text_color_disabled": SUAVE,
+    }
+    opcoes.update(kwargs)
+    return ctk.CTkSegmentedButton(master, **opcoes)
+
 
 def data_valida(texto: str) -> bool:
     """Valida data no formato DD/MM/AAAA."""

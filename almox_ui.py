@@ -15,6 +15,7 @@ from graficos_ui import PainelGraficos
 import tema
 import integracao_mobile as im
 import gestao_alimentar_db as gadb
+import nutrientes_ui
 
 FUNDO=tema.FUNDO
 VERDE=tema.VERDE
@@ -47,9 +48,8 @@ class AlmoxUI:
         nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=(2,8))
         self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=(4,10))
         paginas=("Resumo e custos","Itens","TBCA","Movimentações","Reposição","Análise e Curva ABC")
-        self.seletor=ctk.CTkSegmentedButton(
+        self.seletor=tema.segmentado(
             nav,values=list(paginas),command=self.ir,height=38,corner_radius=10,
-            selected_color=VERDE,selected_hover_color=tema.VERDE_HOVER,
             unselected_color=tema.BRANCO,unselected_hover_color=tema.VERDE_CLARO,
             text_color=tema.TEXTO,text_color_disabled=tema.SUAVE
         )
@@ -159,12 +159,17 @@ class AlmoxUI:
         ctk.CTkButton(busca, text="Pesquisar", command=self._tbca_buscar, width=100).pack(side="left", padx=3)
         ctk.CTkButton(busca, text="Limpar", command=self._tbca_limpar_busca,
                       width=80, fg_color=tema.SUAVE).pack(side="left", padx=3)
+        ctk.CTkButton(
+            busca, text="Ver todos os nutrientes", command=self._tbca_composicao_completa,
+            width=175, fg_color=tema.AZUL, hover_color=tema.AZUL_HOVER,
+        ).pack(side="left", padx=4)
         self.t_tbca = self._tree(
             self.conteudo,
             ("Código TBCA", "Alimento", "kcal/100g", "Proteína/100g", "Carboidrato/100g", "Lipídio/100g"),
             (115, 430, 95, 110, 120, 95), 10
         )
         self.t_tbca.bind("<<TreeviewSelect>>", self._tbca_selecionar)
+        self.t_tbca.bind("<Double-1>", lambda _e: self._tbca_composicao_completa())
         vinculo = ctk.CTkFrame(self.conteudo, fg_color="transparent")
         vinculo.pack(fill="x", pady=(4, 2))
         ctk.CTkLabel(vinculo, text="Produto do Almoxarifado:").pack(side="left", padx=3)
@@ -284,6 +289,30 @@ class AlmoxUI:
         origem = "nativo" if gadb.caminho_tbca_nativa() else "banco local"
         self.lbl_tbca_status.configure(
             text=f"Exibindo {len(itens):,} resultado(s) · total disponível: {total:,} · origem: {origem}".replace(",", ".")
+        )
+
+    def _tbca_composicao_completa(self):
+        selecao = self.t_tbca.selection() if hasattr(self, "t_tbca") else ()
+        if len(selecao) != 1:
+            messagebox.showinfo(
+                "Composição nutricional",
+                "Selecione apenas um alimento da TBCA para consultar todos os nutrientes.",
+                parent=self.app,
+            )
+            return
+        codigo = str(selecao[0])
+        item = next(
+            (x for x in gadb.listar_alimentos(self.db, termo=codigo, limite=1)
+             if str(x.get("id_tbca")) == codigo),
+            None,
+        )
+        if not item:
+            messagebox.showwarning("Composição nutricional", "O alimento selecionado não foi localizado na base.", parent=self.app)
+            return
+        nutrientes_ui.mostrar_composicao_nutricional(
+            self.app, f"TBCA {codigo} · {item['alimento']}",
+            item, item.get("nutrientes_adicionais"),
+            base="por 100 g de alimento",
         )
 
     def _tbca_limpar_busca(self):

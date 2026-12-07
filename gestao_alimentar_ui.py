@@ -14,6 +14,7 @@ import refeicoes_db as rdb
 import integracao_mobile as im
 import ui_workers
 import tema
+import nutrientes_ui
 
 VERDE_ESC = tema.VERDE_ESC
 VERDE = tema.VERDE
@@ -190,8 +191,8 @@ class GestaoAlimentarUI:
         etapas_inicio = ctk.CTkFrame(guia_inicio, fg_color="transparent")
         etapas_inicio.pack(fill="x", padx=8, pady=(0, 8))
 
-        self.tabs = ctk.CTkTabview(area, segmented_button_selected_color=VERDE,
-                                  segmented_button_selected_hover_color=VERDE_HOVER,
+        self.tabs = ctk.CTkTabview(area, segmented_button_selected_color=tema.VERDE_CLARO,
+                                  segmented_button_selected_hover_color=tema.SELECAO_HOVER,
                                   segmented_button_unselected_color=tema.BRANCO,
                                   segmented_button_unselected_hover_color=tema.VERDE_CLARO,
                                   text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE)
@@ -323,9 +324,18 @@ class GestaoAlimentarUI:
             ("fc", "FC", 55, "center"), ("bruto", "Bruto total", 105, "e"),
             ("custo", "Custo total", 100, "e"), ("estoque", "Estoque", 100, "center")], altura=13)
         frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        self.lbl_nutrientes = ctk.CTkLabel(direita, text="", anchor="w", justify="left", wraplength=720,
-                                          font=ctk.CTkFont(size=11), text_color=tema.SUAVE)
-        self.lbl_nutrientes.pack(fill="x", padx=10, pady=(0, 10))
+        barra_nutrientes = ctk.CTkFrame(direita, fg_color="transparent")
+        barra_nutrientes.pack(fill="x", padx=10, pady=(0, 10))
+        self.lbl_nutrientes = ctk.CTkLabel(
+            barra_nutrientes, text="", anchor="w", justify="left", wraplength=550,
+            font=ctk.CTkFont(size=11), text_color=tema.SUAVE
+        )
+        self.lbl_nutrientes.pack(side="left", fill="x", expand=True)
+        self.btn_composicao_ficha = _btn(
+            barra_nutrientes, "Ver composição completa", self.mostrar_composicao_ficha,
+            175, cor=tema.AZUL, hover=tema.AZUL_HOVER
+        )
+        self.btn_composicao_ficha.pack(side="right", padx=(8, 0))
 
     # -------------------------------------------------------------- cardápios
     def _montar_tab_cardapios(self):
@@ -545,6 +555,8 @@ class GestaoAlimentarUI:
         busca.bind("<Return>", lambda _e: self.buscar_tbca())
         busca.bind("<KeyRelease>", lambda _e: self.buscar_tbca())
         _btn(topo, "Buscar", self.buscar_tbca, 85, cor=CINZA, hover=tema.SUAVE).pack(side="right")
+        _btn(topo, "Ver todos os nutrientes", self.mostrar_composicao_tbca, 165,
+             cor=tema.AZUL, hover=tema.AZUL_HOVER).pack(side="right", padx=4)
         ctk.CTkLabel(self.tab_tbca,
                      text="O catálogo nativo é carregado automaticamente quando o pacote local contém o arquivo de dados autorizado. A planilha Excel pode ser importada opcionalmente para atualizar os registros.",
                      font=ctk.CTkFont(size=11), text_color=tema.SUAVE, anchor="w", justify="left", wraplength=930).pack(fill="x", padx=10, pady=3)
@@ -553,6 +565,7 @@ class GestaoAlimentarUI:
             ("kcal", "kcal/100g", 90, "e"), ("proteina", "Proteína/100g", 110, "e"),
             ("carbo", "Carboidrato/100g", 120, "e"), ("lipidio", "Lipídio/100g", 100, "e")], altura=18)
         self.tbca_tree.configure(selectmode="extended")
+        self.tbca_tree.bind("<Double-1>", lambda _e: self.mostrar_composicao_tbca())
         self.tbca_tree.tag_configure("tbca_par", background=tema.cor_atual(tema.FUNDO),
                                      foreground=tema.cor_atual(tema.TEXTO))
         self.tbca_tree.tag_configure("tbca_impar", background=tema.cor_atual(tema.BRANCO),
@@ -616,6 +629,7 @@ class GestaoAlimentarUI:
         except Exception as exc:
             messagebox.showerror("Gestão alimentar", f"Não foi possível calcular a ficha.\n\n{exc}")
             return
+        self._resultado_ficha_atual = resultado
         ficha = resultado["ficha"]
         custo = _fmt_brl(resultado["custo_total"])
         if resultado["custo_total"] is None:
@@ -669,6 +683,20 @@ class GestaoAlimentarUI:
         else:
             resumo_n += "Composição calculada a partir da TBCA importada."
         self.lbl_nutrientes.configure(text=resumo_n)
+
+    def mostrar_composicao_ficha(self):
+        resultado = getattr(self, "_resultado_ficha_atual", None)
+        if not resultado:
+            messagebox.showinfo("Composição nutricional", "Selecione uma ficha técnica para consultar a composição.", parent=self.app)
+            return
+        nutrientes_ui.mostrar_composicao_nutricional(
+            self.app, f"Composição nutricional · {resultado['ficha']['nome']}",
+            resultado.get("nutrientes_per_capita"),
+            resultado.get("nutrientes_adicionais"),
+            base="por porção individual",
+            nutrientes_faltantes=resultado.get("nutrientes_faltantes"),
+        )
+
 
     def nova_ficha(self):
         FichaDialog(self, None, self.carregar_fichas)
@@ -774,7 +802,7 @@ class GestaoAlimentarUI:
         conteudo = campo("Conteúdo de cada embalagem", 3, item.get("embalagem_qtd") if item else "", "Ex.: 500")
         ctk.CTkLabel(form, text="Unidade do conteúdo").grid(row=4, column=0, sticky="w", padx=4, pady=6)
         unidade_var = ctk.StringVar(value=(item.get("embalagem_un") if item else None) or "g")
-        seg = ctk.CTkSegmentedButton(form, values=["g", "mL", "un"], variable=unidade_var)
+        seg = tema.segmentado(form, values=["g", "mL", "un"], variable=unidade_var)
         seg.grid(row=4, column=1, sticky="w", padx=4, pady=6)
         saldo = campo("Saldo do almoxarifado (embalagens)", 5, "", "Deixe vazio para não alterar o saldo")
         alimentos = ga.listar_alimentos(self.db, limite=10000)
@@ -1001,8 +1029,8 @@ class GestaoAlimentarUI:
 
         sub = ctk.CTkTabview(
             self.tab_consumo, fg_color=tema.FUNDO,
-            segmented_button_selected_color=VERDE,
-            segmented_button_selected_hover_color=VERDE_HOVER,
+            segmented_button_selected_color=tema.VERDE_CLARO,
+            segmented_button_selected_hover_color=tema.SELECAO_HOVER,
             segmented_button_unselected_color=tema.BRANCO,
             segmented_button_unselected_hover_color=tema.VERDE_CLARO,
             text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE
@@ -1291,6 +1319,32 @@ class GestaoAlimentarUI:
             self.tbca_tree.see(encontrados[0])
         else:
             self.tbca_tree.selection_remove(self.tbca_tree.selection())
+
+
+    def mostrar_composicao_tbca(self):
+        selecionados = self.tbca_tree.selection() if self.tbca_tree else ()
+        if len(selecionados) != 1:
+            messagebox.showinfo(
+                "Composição nutricional",
+                "Selecione apenas um alimento da TBCA para consultar todos os nutrientes.",
+                parent=self.app,
+            )
+            return
+        valores = self.tbca_tree.item(selecionados[0], "values")
+        codigo = str(valores[0]) if valores else ""
+        item = next(
+            (x for x in ga.listar_alimentos(self.db, termo=codigo, limite=1)
+             if str(x.get("id_tbca")) == codigo),
+            None,
+        )
+        if not item:
+            messagebox.showwarning("Composição nutricional", "O alimento selecionado não foi localizado na base.", parent=self.app)
+            return
+        nutrientes_ui.mostrar_composicao_nutricional(
+            self.app, f"TBCA {codigo} · {item['alimento']}",
+            item, item.get("nutrientes_adicionais"),
+            base="por 100 g de alimento",
+        )
 
 
     def _montar_tab_refeicoes(self):
