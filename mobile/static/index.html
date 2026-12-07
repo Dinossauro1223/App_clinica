@@ -1601,6 +1601,7 @@ function libera(b){
  });
  c.querySelectorAll('select').forEach(i=>i.selectedIndex=0);
  c.querySelector('.lista-sup').innerHTML='';
+ c.dataset.supJson='[]';c.dataset.pacienteId='';c.dataset.ocupacaoId='';
  if(visita){
   for(const chave of ['metaKcal','metaPtn','metaKcalKg','metaPtnKg','pesoBase'])visita.dataset[chave]='';
   const resumo=visita.querySelector('.v-metas-estimadas');if(resumo)resumo.textContent='Metas ainda não disponíveis para este novo paciente.';
