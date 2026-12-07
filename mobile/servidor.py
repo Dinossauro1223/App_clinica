@@ -741,7 +741,7 @@ def _volume_suplemento_atual(item, data_referencia):
     return round(min(meta, inicial + dias * incremento), 2)
 
 
-def norm(l):
+def norm(l, permitir_selecao=False):
     """Normaliza o mapa da Copa e os detalhes estruturados da dieta e suplementação."""
     def t(k, n=120):
         return str(l.get(k) or "").strip()[:n]
@@ -794,9 +794,20 @@ def norm(l):
             agua = float(s.get("agua_ml") or 0)
         except (TypeError, ValueError):
             raise Erro("Volume do suplemento inválido.")
-        if sid <= 0 or not 0 < ml <= 5000 or not 0 <= agua <= 5000:
+        if sid <= 0 or not 0 <= ml <= 5000 or not 0 <= agua <= 5000:
             raise Erro("Confira os volumes do suplemento e da água.")
         refs = list(dict.fromkeys(str(x) for x in (s.get("refeicoes") or []) if str(x) in refeicoes_validas))
+        # A Copa apenas marca a inclusão; dose, água e refeições ficam sob responsabilidade do administrador.
+        if permitir_selecao and ml == 0 and agua == 0 and not refs:
+            sup_norm.append({
+                "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
+                "modulo": str(s.get("modulo") or "").strip()[:80], "ml_oferta": 0.0,
+                "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0, "meta_ml_oferta": 0.0,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": hoje(), "agua_ml": 0.0,
+                "refeicoes": [], "ofertas_dia": 0, "qtd_dia": 0.0,
+                "batido_fruta": False, "unidade": "ml", "pendente_configuracao": True
+            })
+            continue
         if not refs:
             raise Erro("Selecione ao menos uma refeição para cada suplemento.")
         inicial = float(s.get("volume_inicial_ml") or ml)
@@ -1189,7 +1200,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
         lid = int(l["id_leito"])
         if lid not in cods:
             raise Erro("Leito de outro setor.", 403)
-        n = norm(l)
+        n = norm(l, permitir_selecao=(u["perfil"] == "copa"))
         n.pop("suplementos", None)
         # Regras intestinais são aplicadas também no servidor, para que não
         # dependam apenas dos eventos da interface ou da conexão móvel.
@@ -1210,12 +1221,38 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             # Perfis operacionais não apagam nem sobrescrevem dados clínicos já registrados pelo administrador.
             n["visita_json"] = atual_l.get("visita_json") or "{}"
             n["visita"] = atual_l.get("visita") or {}
-            # Suplementação e dieta enteral são configuradas exclusivamente pelo administrador.
-            # Os demais perfis preservam a configuração publicada; ao liberar/trocar o paciente,
-            # a prescrição anterior não é transferida para a nova ocupação.
+            # A Copa não altera doses nem remove prescrições: pode somente acrescentar
+            # suplementos do catálogo à lista do paciente. Os detalhes já configurados
+            # pelo administrador permanecem intactos.
             mesma_ocupacao = bool(atual_l.get("id_ocupacao") and n.get("id_ocupacao") == atual_l.get("id_ocupacao"))
             mesmo_nome = bool(n.get("nome") and n.get("nome") == atual_l.get("nome"))
-            if n.get("ocupado") and (mesma_ocupacao or mesmo_nome):
+            mesma_pessoa = bool(n.get("ocupado") and (mesma_ocupacao or mesmo_nome))
+            if u["perfil"] == "copa":
+                try:
+                    suplementos_atuais = json.loads(atual_l.get("suplementos_json") or "[]") if mesma_pessoa else []
+                except (TypeError, ValueError):
+                    suplementos_atuais = []
+                mesclados = list(suplementos_atuais)
+                ids_existentes = {int(x.get("id_suplemento") or 0) for x in mesclados if isinstance(x, dict)}
+                for selecionado in n.get("suplementos") or []:
+                    sid = int(selecionado.get("id_suplemento") or 0)
+                    if not sid or sid in ids_existentes:
+                        continue
+                    produto = c.execute(
+                        "SELECT nome,modulo FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
+                        (sid,)).fetchone()
+                    if not produto:
+                        raise Erro("O suplemento selecionado não está mais ativo no catálogo do computador.")
+                    mesclados.append({
+                        "id_suplemento": sid, "nome": produto["nome"], "modulo": produto["modulo"] or "",
+                        "ml_oferta": 0.0, "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0,
+                        "meta_ml_oferta": 0.0, "incremento_diario_ml": 30, "data_inicio_evolucao": d,
+                        "agua_ml": 0.0, "refeicoes": [], "ofertas_dia": 0, "qtd_dia": 0.0,
+                        "batido_fruta": False, "unidade": "ml", "pendente_configuracao": True
+                    })
+                    ids_existentes.add(sid)
+                n["suplementos_json"] = json.dumps(mesclados, ensure_ascii=False)
+            elif mesma_pessoa:
                 n["suplementos_json"] = atual_l.get("suplementos_json") or "[]"
             else:
                 n["suplementos_json"] = "[]"
