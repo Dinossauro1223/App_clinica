@@ -551,9 +551,10 @@ def _cmp(campo, v):
         return _n(v)
     if campo == "suplementos":
         campos = ("id_suplemento", "nome", "modulo", "ml_oferta", "volume_inicial_ml", "meta_ml_oferta",
-                  "incremento_diario_ml", "data_inicio_evolucao", "agua_ml", "refeicoes", "qtd_dia", "batido_fruta", "unidade")
+                  "incremento_diario_ml", "data_inicio_evolucao", "agua_ml", "agua_separada_ml",
+                  "refeicoes", "preparacoes", "qtd_dia", "batido_fruta", "unidade")
         numericos = {"ml_oferta", "volume_inicial_ml", "meta_ml_oferta",
-                     "incremento_diario_ml", "agua_ml", "qtd_dia"}
+                     "incremento_diario_ml", "agua_ml", "agua_separada_ml", "qtd_dia"}
 
         def numero_equivalente(valor):
             if valor in (None, ""):
@@ -604,7 +605,22 @@ def _cmp(campo, v):
                 elif k == "batido_fruta":
                     valor = bool(valor)
                 elif k == "refeicoes":
-                    valor = [str(x).strip() for x in (valor or [])]
+                    valor = [(_refeicao_para_mobile(x) or str(x).strip().casefold())
+                             for x in (valor or [])]
+                elif k == "preparacoes":
+                    if valor is None:
+                        try:
+                            valor = json.loads(s.get("preparacoes_json") or "[]")
+                        except (TypeError, ValueError):
+                            valor = []
+                    valor = [{
+                        "refeicao": _refeicao_para_mobile(p.get("refeicao")) or str(p.get("refeicao") or "").strip().casefold(),
+                        "dose": numero_equivalente(p.get("dose")),
+                        "agua_adicionada_ml": numero_equivalente(p.get("agua_adicionada_ml") or 0),
+                        "agua_separada_ml": numero_equivalente(p.get("agua_separada_ml") or 0),
+                        "horario": str(p.get("horario") or "").strip() or None
+                    } for p in (valor or []) if isinstance(p, dict)]
+                    valor.sort(key=lambda p: p["refeicao"])
                 elif k == "data_inicio_evolucao":
                     valor = str(valor or "").strip()[:10] or None
                 normalizado[k] = valor
