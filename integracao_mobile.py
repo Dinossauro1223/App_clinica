@@ -578,6 +578,11 @@ def _cmp(campo, v):
             normalizado = {}
             for k in campos:
                 valor = refeicoes if k == "refeicoes" else s.get(k)
+                if k == "preparacoes" and valor is None:
+                    try:
+                        valor = json.loads(s.get("preparacoes_json") or "[]")
+                    except (TypeError, ValueError):
+                        valor = []
                 # Campos administrativos aditivos usam padrões equivalentes
                 # nos registros antigos do desktop e nos snapshots do mobile.
                 if valor in (None, ""):
@@ -589,6 +594,8 @@ def _cmp(campo, v):
                             valor = s.get("ml_oferta")
                     elif k == "incremento_diario_ml":
                         valor = 30
+                    elif k == "agua_separada_ml":
+                        valor = 0
 
                 # SQLite/JSON pode representar o mesmo volume como 120 ou
                 # 120.0. A comparação deve ignorar somente a diferença de tipo,
@@ -608,11 +615,6 @@ def _cmp(campo, v):
                     valor = [(_refeicao_para_mobile(x) or str(x).strip().casefold())
                              for x in (valor or [])]
                 elif k == "preparacoes":
-                    if valor is None:
-                        try:
-                            valor = json.loads(s.get("preparacoes_json") or "[]")
-                        except (TypeError, ValueError):
-                            valor = []
                     valor = [{
                         "refeicao": _refeicao_para_mobile(p.get("refeicao")) or str(p.get("refeicao") or "").strip().casefold(),
                         "dose": numero_equivalente(p.get("dose")),
