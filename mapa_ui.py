@@ -3287,7 +3287,7 @@ class FormRegistro(_Janela):
             show="headings", style=ESTILO_TREE, height=4, selectmode="browse")
         for c, t, w, anchor in (
             ("mod", "Módulo", 105, "w"), ("nome", "Suplemento", 150, "w"),
-            ("qtd", "Dose/dia", 75, "center"), ("kcal", "kcal/dia", 72, "center"),
+            ("qtd", "Total/dia", 75, "center"), ("kcal", "kcal/dia", 72, "center"),
             ("meta_kcal", "% meta kcal", 78, "center"), ("ptn", "PTN g/dia", 78, "center"),
             ("meta_ptn", "% meta PTN", 82, "center"),
         ):
