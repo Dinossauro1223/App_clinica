@@ -372,7 +372,7 @@ def migrar(c):
         if col not in cols("orientacoes"):
             c.execute("ALTER TABLE orientacoes ADD COLUMN %s %s" % (col, tipo))
     # Metadados comerciais e snapshots de custo são aditivos: bancos antigos mantêm todo o histórico.
-    for col, tipo in (("preco_unitario", "REAL"), ("embalagem_qtd", "REAL"), ("embalagem_un", "TEXT"), ("ativo", "INTEGER NOT NULL DEFAULT 1"), ("categoria", "TEXT NOT NULL DEFAULT 'Gêneros alimentícios'"), ("validade", "TEXT")):
+    for col, tipo in (("preco_unitario", "REAL"), ("embalagem_qtd", "REAL"), ("embalagem_un", "TEXT"), ("tbca_id", "TEXT"), ("ativo", "INTEGER NOT NULL DEFAULT 1"), ("categoria", "TEXT NOT NULL DEFAULT 'Gêneros alimentícios'"), ("validade", "TEXT")):
         if col not in cols("itens"):
             c.execute("ALTER TABLE itens ADD COLUMN %s %s" % (col, tipo))
     if "observacao" not in cols("movimentos"):

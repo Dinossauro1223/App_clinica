@@ -796,3 +796,35 @@ class TestImportarProducaoMobile(unittest.TestCase):
             detalhe = ga.obter_registro_producao(desktop, registros[0]["id_registro"])
             self.assertEqual(detalhe["cubas"][0]["identificacao"], "Cuba 2")
 
+
+
+@unittest.skipIf(not SERVIDOR_OK, "servidor mobile atualizado não instalado")
+class TestMigracaoTbcaMobile(unittest.TestCase):
+    def test_banco_mobile_legado_recebe_tbca_id_sem_perder_itens(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            banco = os.path.join(pasta, "mobile.db")
+            sv.preparar_banco(banco)
+            c = sv.conectar(banco)
+            try:
+                c.execute("ALTER TABLE itens DROP COLUMN tbca_id")
+                c.execute(
+                    "INSERT INTO itens(id,nome,unidade) VALUES(41,'Arroz legado','kg')"
+                )
+                c.commit()
+            finally:
+                c.close()
+
+            # A leitura feita pelo botão de sincronização deve executar a migração
+            # antes de consultar i.tbca_id, preservando o catálogo que já existia.
+            produtos = im.ler_produtos_almox(banco)
+            self.assertEqual(len(produtos), 1)
+            self.assertEqual(
+                (produtos[0]["id_item"], produtos[0]["nome"], produtos[0]["tbca_id"]),
+                (41, "Arroz legado", None),
+            )
+            c = sv.conectar(banco)
+            try:
+                colunas = {r[1] for r in c.execute("PRAGMA table_info(itens)")}
+                self.assertIn("tbca_id", colunas)
+            finally:
+                c.close()
