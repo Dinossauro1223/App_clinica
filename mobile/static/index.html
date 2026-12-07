@@ -1618,7 +1618,8 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
   return {id_suplemento:id,nome:item?.nome||'',modulo:item?.modulo||'',ml_oferta:calcularVolumeSup(c),
    volume_inicial_ml:c.querySelector('.sp-ml').value,meta_ml_oferta:c.querySelector('.sp-meta').value,
    incremento_diario_ml:c.querySelector('.sp-incremento').value,data_inicio_evolucao:c.querySelector('.sp-inicio').value||S.data,
-   agua_ml:c.querySelector('.sp-agua').value,refeicoes,batido_fruta:c.querySelector('.sp-fruta').checked};
+   agua_ml:c.querySelector('.sp-agua').value,refeicoes,batido_fruta:c.querySelector('.sp-fruta').checked,
+   pendente_configuracao:!Number(c.querySelector('.sp-ml').value)&&!refeicoes.length};
  }).filter(Boolean):(S.u?.perfil==='copa'?[...suplementosDoSnapshot(e),...([...e.querySelectorAll('.copa-sup-add:checked')].map(x=>{
   const id=Number(x.value),item=S.suplementos.find(s=>Number(s.id_suplemento)===id);
   return item?{id_suplemento:id,nome:item.nome||'',modulo:item.modulo||'',ml_oferta:0,volume_inicial_ml:0,meta_ml_oferta:0,
