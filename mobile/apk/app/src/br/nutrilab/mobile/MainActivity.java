@@ -23,6 +23,7 @@ import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.ValueCallback;
 import android.webkit.WebResourceError;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -160,6 +161,37 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebViewClient(new WebViewClient() {
+            /** Escalas clínicas são empacotadas no APK e servidas localmente durante visitas sem rede. */
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest pedido) {
+                Uri uri = pedido.getUrl();
+                String caminho = uri != null ? uri.getPath() : null;
+                if (offlineMode && caminho != null) {
+                    String nome = null;
+                    String tipo = null;
+                    if ("/static/escala_aceitacao_alimentar.jpeg".equals(caminho)) {
+                        nome = "static/escala_aceitacao_alimentar.jpeg";
+                        tipo = "image/jpeg";
+                    } else if ("/static/escala_bristol.jpeg".equals(caminho)) {
+                        nome = "static/escala_bristol.jpeg";
+                        tipo = "image/jpeg";
+                    } else if ("/static/escala_urina_armstrong.png".equals(caminho)) {
+                        nome = "static/escala_urina_armstrong.png";
+                        tipo = "image/png";
+                    }
+                    if (nome != null) {
+                        try {
+                            return new WebResourceResponse(tipo, null, getAssets().open(nome));
+                        } catch (Exception e) {
+                            android.util.Log.e("NutriLabWebView", "Escala offline ausente: " + nome, e);
+                            return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
+                                    null, new java.io.ByteArrayInputStream(new byte[0]));
+                        }
+                    }
+                }
+                return super.shouldInterceptRequest(view, pedido);
+            }
+
             @Override
             public void onReceivedError(WebView v, WebResourceRequest pedido, WebResourceError erro) {
                 if (pedido.isForMainFrame()) {
