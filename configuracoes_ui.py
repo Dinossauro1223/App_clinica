@@ -545,7 +545,7 @@ class ConfiguracoesUI:
                          anchor="w", padx=18, pady=(16, 4))
         ctk.CTkLabel(card, text=(
             "Escolha como o sistema deve evoluir a dieta após a evolução nutricional ser fechada. "
-            "No modo percentual, o objetivo é atingir a meta energética calculada pela ficha técnica. "
+            "No modo percentual, o objetivo é atingir simultaneamente as metas energética e proteica calculadas pela ficha técnica. "
             "A evolução acrescenta 10 mL por vez, nesta ordem: almoço, jantar, desjejum, colação, "
             "lanche da tarde e ceia. Só avança para a refeição seguinte se a meta ainda não tiver sido atingida."
         ), font=tema.fonte(12), text_color=tema.SUAVE, wraplength=820,
