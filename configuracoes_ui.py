@@ -714,24 +714,24 @@ class ConfiguracoesUI:
         atualizar_lista()
 
     def _midias_personalizadas(self, raiz):
-        """Gerencia escalas e imagens de apoio sem gravá-las dentro da pasta do executável."""
+        """Gerencia somente imagens das orientações dos setores."""
         card = ctk.CTkFrame(raiz, fg_color=tema.BRANCO, border_width=1,
                             border_color=tema.BORDA, corner_radius=12)
         card.pack(fill="x", padx=24, pady=12)
-        ctk.CTkLabel(card, text="Imagens das escalas e orientações dos setores",
+        ctk.CTkLabel(card, text="Imagens das orientações dos setores",
                      font=tema.fonte(16, "bold"), text_color=tema.TEXTO).pack(
                          anchor="w", padx=18, pady=(16, 4))
         ctk.CTkLabel(card, text=(
-            "Adicione ou substitua imagens sem reinstalar o NutriLab. Para escalas, use os identificadores "
-            "bristol, urina ou aceitacao. Para orientações, use o código da orientação (por exemplo, ENT-001). "
-            "Os arquivos ficam em ~/.nutrilab/midias e são preservados nas atualizações."
+            "Adicione ou substitua imagens das orientações usando o código correspondente (por exemplo, ENT-001). "
+            "As escalas de Bristol, urina e aceitação alimentar utilizam as imagens padrão do NutriLab. "
+            "Os arquivos das orientações ficam em ~/.nutrilab/midias e são preservados nas atualizações."
         ), font=tema.fonte(12), text_color=tema.SUAVE, wraplength=820,
             justify="left").pack(anchor="w", padx=18, pady=(0, 10))
         linha = ctk.CTkFrame(card, fg_color="transparent")
         linha.pack(fill="x", padx=14, pady=4)
-        categoria = ctk.CTkOptionMenu(linha, values=["Escalas", "Orientações"],
+        categoria = ctk.CTkOptionMenu(linha, values=["Orientações"],
             fg_color=tema.VERDE, button_color=tema.VERDE_HOVER, width=140)
-        categoria.set("Escalas")
+        categoria.set("Orientações")
         categoria.pack(side="left", padx=4)
         identificador = ctk.CTkEntry(linha, width=220, placeholder_text="Identificador / código")
         identificador.pack(side="left", padx=4, fill="x", expand=True)
@@ -743,18 +743,18 @@ class ConfiguracoesUI:
         def atualizar():
             for w in lista.winfo_children():
                 w.destroy()
-            itens = midias_usuario.listar_imagens()
+            itens = [(cat, chave, caminho) for cat, chave, caminho in midias_usuario.listar_imagens() if cat == "orientacoes"]
             if not itens:
                 ctk.CTkLabel(lista, text="Nenhuma imagem personalizada cadastrada.",
                              text_color=tema.SUAVE).pack(anchor="w", padx=8, pady=6)
                 return
             for cat, chave, caminho in itens:
-                rotulo = ("Escala" if cat == "escalas" else "Orientação") + " · " + chave
+                rotulo = "Orientação · " + chave
                 ctk.CTkLabel(lista, text=rotulo + " · " + caminho.name,
                              text_color=tema.TEXTO, anchor="w").pack(fill="x", padx=8, pady=2)
 
         def adicionar():
-            cat = "escalas" if categoria.get() == "Escalas" else "orientacoes"
+            cat = "orientacoes"
             chave = identificador.get().strip()
             if not chave:
                 status.configure(text="Informe o identificador antes de selecionar a imagem.",
