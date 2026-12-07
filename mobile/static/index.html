@@ -1261,9 +1261,9 @@ function suplementoHtml(s={},idx=0){
     return `<div class="cartao sup-linha sup-visualizacao" style="margin:8px 0">
       <b>${esc(nome)}</b>
       ${preparacoes.length?'<p class=mini>Doses e diluições por administração:</p>'+resumoDoses:
-        '<p class=mini>Volume atual por oferta: <b>'+fmtMl(volumeAtual)+' mL</b></p>'}
+        '<p class=mini>Quantidade atual por oferta: <b>'+fmtMl(volumeAtual)+' '+esc(s.unidade||'mL')+'</b></p>'}
       <p class=mini>Batido com fruta: <b>${s.batido_fruta?'Sim':'Não'}</b></p>
-      <p class=mini>Volume diário planejado: <b>${fmtMl(volumeDiario)} mL</b></p>
+      <p class=mini>Total diário planejado: <b>${fmtMl(volumeDiario)} ${esc(s.unidade||'mL')}</b></p>
     </div>`;
   }
   const catalogo=S.suplementos.map(x=>`<option value="${x.id_suplemento}" ${String(x.id_suplemento)===id?'selected':''}>${esc(x.nome)}${x.modulo?' · '+esc(x.modulo):''}</option>`).join('');
