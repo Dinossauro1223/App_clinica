@@ -798,7 +798,7 @@ def norm(l, permitir_selecao=False):
             raise Erro("Confira os volumes do suplemento e da água.")
         refs = list(dict.fromkeys(str(x) for x in (s.get("refeicoes") or []) if str(x) in refeicoes_validas))
         # A Copa apenas marca a inclusão; dose, água e refeições ficam sob responsabilidade do administrador.
-        if permitir_selecao and ml == 0 and agua == 0 and not refs:
+        if (permitir_selecao or bool(s.get("pendente_configuracao"))) and ml == 0 and agua == 0 and not refs:
             sup_norm.append({
                 "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
                 "modulo": str(s.get("modulo") or "").strip()[:80], "ml_oferta": 0.0,
