@@ -694,10 +694,15 @@ class FormEvolucaoUI(ctk.CTkFrame):
                 dias_num = float((self.e_dias.get().strip() or "4").replace(",", "."))
                 if not dias_num.is_integer():
                     raise ValueError("Prazo da progressão deve ser inteiro (3 ou 4 dias).")
+                kcal_100 = float(ficha.get("kcal_100") or 0)
+                ptn_100 = float(ficha.get("ptn_100") or 0)
+                if kcal_100 <= 0:
+                    raise ValueError("A ficha técnica da fórmula precisa informar energia por 100 mL maior que zero.")
                 oferta = regras.calcular_oferta_enteral(
-                    volume_etapa, etapas, ficha["kcal_100"], ficha["ptn_100"])
-                volume_meta_energetico = metas["kcal_dia"] / (ficha["kcal_100"] / 100)
-                volume_meta_proteico = metas["proteina_g_dia"] / (ficha["ptn_100"] / 100)
+                    volume_etapa, etapas, kcal_100, ptn_100)
+                volume_meta_energetico = metas["kcal_dia"] / (kcal_100 / 100)
+                volume_meta_proteico = (metas["proteina_g_dia"] / (ptn_100 / 100)
+                                        if ptn_100 > 0 else 0.0)
                 # O volume-alvo precisa atender simultaneamente energia e proteína;
                 # prevalece a meta que exigir maior volume da fórmula selecionada.
                 volume_meta = max(volume_meta_energetico, volume_meta_proteico)
