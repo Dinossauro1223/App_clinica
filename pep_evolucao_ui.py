@@ -677,6 +677,12 @@ class FormEvolucaoUI(ctk.CTkFrame):
                 raise ValueError(f"Número de etapas de {s.get('nome', 'suplemento')} deve ser inteiro.")
             n_etapas = int(n_etapas_num)
             if quantidade > 0:
+                refeicoes_configuradas = len(s.get("preparacoes") or s.get("refeicoes") or []) or 1
+                if n_etapas > refeicoes_configuradas:
+                    raise ValueError(
+                        f"'{s.get('nome', 'Suplemento')}' tem {refeicoes_configuradas} refeição(ões) configurada(s). "
+                        "Ajuste as refeições no editor do Mapa antes de aumentar as etapas."
+                    )
                 suplementacao.append({"nome": s["nome"], "quantidade": quantidade,
                                       "unidade": s.get("unidade") or "mL", "etapas": n_etapas})
         dados["suplementacao"] = suplementacao
