@@ -1824,18 +1824,18 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
         self.formulario, self.indice, self.item = formulario, indice, dict(item)
         self.ao_salvar = ao_salvar
         self.title("Preparações e diluições")
-        self.geometry("760x560")
-        self.minsize(680, 480)
+        self.geometry("900x560")
+        self.minsize(820, 480)
         self.transient(formulario.winfo_toplevel())
         self.grab_set()
         ctk.CTkLabel(self, text=f"Distribuição de {item.get('nome', 'suplemento')} por preparação",
                      font=tema.fonte(16, "bold"), text_color=tema.VERDE).pack(anchor="w", padx=16, pady=(14, 4))
-        ctk.CTkLabel(self, text="Informe somente as refeições em que o produto será preparado. Água misturada altera a diluição; água separada não altera a osmolaridade da fórmula.",
+        ctk.CTkLabel(self, text="Marque com um clique cada uma das seis refeições em que o suplemento será administrado. Informe a dose e os volumes de água separadamente para cada administração.",
                      wraplength=710, justify="left", text_color=tema.SUAVE).pack(anchor="w", padx=16, pady=(0, 10))
         cab = ctk.CTkFrame(self, fg_color="transparent")
         cab.pack(fill="x", padx=16)
-        for texto, largura in (("Refeição", 145), ("Dose (" + str(item.get("unidade") or "un.") + ")", 105),
-                               ("Água misturada (mL)", 125), ("Água separada (mL)", 125), ("Hora real", 90)):
+        for texto, largura in (("Refeição", 145), ("Dose por administração (" + str(item.get("unidade") or "un.") + ")", 145),
+                               ("Água da dose (mL)", 115), ("Água separada (mL)", 115), ("Horário", 80)):
             ctk.CTkLabel(cab, text=texto, width=largura, anchor="w").pack(side="left", padx=2)
         existentes = {str(p.get("refeicao")): p for p in item.get("preparacoes", [])}
         self.linhas = []
