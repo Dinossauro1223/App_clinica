@@ -4632,8 +4632,9 @@ class FormRegistro(_Janela):
                 "volume_final_ref_ml", "agua_recomendada_ml", "fonte_osmolaridade")},
             "ficha_observacao": s.get("observacao"),
         }
-        DialogPreparacoesSuplemento(self, None, novo,
-                                    ao_salvar=self._adicionar_sup_configurado)
+        self._dialog_preparacoes = DialogPreparacoesSuplemento(
+            self, None, novo, ao_salvar=self._adicionar_sup_configurado
+        )
 
     def _adicionar_sup_configurado(self, novo):
         """Inclui o suplemento somente após definir dose e água por refeição."""
