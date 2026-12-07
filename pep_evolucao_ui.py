@@ -676,6 +676,8 @@ class FormEvolucaoUI(ctk.CTkFrame):
             if not n_etapas_num.is_integer():
                 raise ValueError(f"Número de etapas de {s.get('nome', 'suplemento')} deve ser inteiro.")
             n_etapas = int(n_etapas_num)
+            if n_etapas < 1 or n_etapas > 6:
+                raise ValueError(f"Etapas de {s.get('nome', 'suplemento')} devem ficar entre 1 e 6.")
             if quantidade > 0:
                 refeicoes_configuradas = len(s.get("preparacoes") or s.get("refeicoes") or []) or 1
                 if n_etapas > refeicoes_configuradas:
