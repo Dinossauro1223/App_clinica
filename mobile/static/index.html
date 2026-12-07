@@ -1214,7 +1214,8 @@ const selectDieta=atual=>{
   return selectOpts(opcoes,atual||'');
 };
 function fmtMl(valor){return (Number(valor)||0).toLocaleString('pt-BR',{maximumFractionDigits:2});}
-function suplementosCopaHtml(l){
+function suplementosCopaHtml(l,P=[]){
+  if(P.includes(String(l.id_leito)))return '<p class=mini>Há uma alteração deste leito aguardando autorização no computador. Aguarde a atualização antes de adicionar outro suplemento.</p>';
   const existentes=new Set((l.suplementos||[]).map(s=>Number(s.id_suplemento)).filter(Boolean));
   const disponiveis=(S.suplementos||[]).filter(s=>!existentes.has(Number(s.id_suplemento)));
   if(!disponiveis.length)return '<p class=mini>Todos os suplementos ativos do computador já estão vinculados a este leito.</p>';
@@ -1566,7 +1567,7 @@ const leito=(l,P)=>`<details class="cartao leito" data-id=${l.id_leito} data-pac
  <label class=tg><input type=checkbox class=ac ${l.acompanhante?'checked':''}>Acompanhante</label>
  ${visitaHtml(l)}
  <h3>Suplementação</h3><div class=lista-sup>${(l.suplementos||[]).map((s,i)=>suplementoHtml(s,i)).join('')}</div>
- ${ehAdminMobile()?'<button type=button class="btn sec peq" onclick="adicionaSup(this)">Adicionar outro suplemento</button><p class=mini>O volume diário é calculado pelo volume por oferta multiplicado pelas refeições selecionadas.</p>':(S.u?.perfil==='copa'?suplementosCopaHtml(l):'<p class=mini>Informações publicadas pelo administrador.</p>')}
+ ${ehAdminMobile()?'<button type=button class="btn sec peq" onclick="adicionaSup(this)">Adicionar outro suplemento</button><p class=mini>O volume diário é calculado pelo volume por oferta multiplicado pelas refeições selecionadas.</p>':(S.u?.perfil==='copa'?suplementosCopaHtml(l,P):'<p class=mini>Informações publicadas pelo administrador.</p>')}
  <button class="btn sec peq" onclick="libera(this)">Liberar leito</button></details>`;
 function libera(b){
  const c=b.closest('details'),visita=c.querySelector('.visita-clinica');
@@ -1776,7 +1777,8 @@ const publicarMapaSetor=tenta(async setor=>{
   if(!raiz){aviso('Não foi possível localizar o grupo de leitos deste setor.',1);return;}
   const linhas=coleta(raiz);
   if(!linhas.length){aviso('Este setor não possui leitos para publicar.',1);return;}
-  await salvarMapaDoSetor(setor,linhas);
+  const salvo=await salvarMapaDoSetor(setor,linhas);
+  if(salvo?.queued){aviso('Rascunho guardado neste aparelho. A publicação ficará disponível após a sincronização.',0);return;}
   const texto=document.getElementById('pt-setor-'+setor)?.value||'';
   const r=await api('/api/nutri/publicar',{setor,data:S.data,texto});
   await vMapa();
