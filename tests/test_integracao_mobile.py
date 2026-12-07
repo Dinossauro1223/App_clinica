@@ -393,6 +393,59 @@ class TestComServidor(_Base):
         self.assertEqual((atualizado["ml_oferta"], atualizado["agua_ml"], atualizado["refeicoes"],
                           atualizado["batido_fruta"]), (120.0, 25.0, ["desjejum", "ceia"], True))
 
+    def test_copa_acrescenta_suplemento_sem_alterar_prescricao_existente(self):
+        catalogo = mdb.listar_suplementos(self.db, apenas_ativos=True)
+        if len(catalogo) < 2:
+            self.skipTest("o banco de teste precisa de dois suplementos ativos")
+        original, novo = catalogo[:2]
+        self.salvar("A03", nome_paciente="Paciente Suplementado", suplementos=[{
+            "id_suplemento": original["id_suplemento"], "nome": original["nome"], "modulo": original.get("modulo"),
+            "ml_oferta": 120, "agua_ml": 25, "refeicoes": ["desjejum"], "qtd_dia": 120,
+            "unidade": "ml", "batido_fruta": False
+        }])
+        im.enviar_mapa(self.db, self.mdb, DIA)
+        self.copa_salva({"A03": {
+            "nome": "Paciente Suplementado",
+            "suplementos": [
+                {"id_suplemento": original["id_suplemento"], "nome": original["nome"],
+                 "ml_oferta": 900, "agua_ml": 900, "refeicoes": ["ceia"], "batido_fruta": True},
+                {"id_suplemento": novo["id_suplemento"], "nome": novo["nome"], "modulo": novo.get("modulo"),
+                 "ml_oferta": 0, "agua_ml": 0, "refeicoes": []}
+            ]
+        }})
+        propostas = im.propostas_mapa(self.db, im.ler_mobile(self.mdb, DIA))
+        proposta = next((p for p in propostas if p["leito"] == "A03"), None)
+        self.assertIsNotNone(proposta)
+        suplementos = proposta["mobile"]["suplementos"]
+        por_id = {int(s["id_suplemento"]): s for s in suplementos}
+        self.assertEqual((por_id[int(original["id_suplemento"])]["ml_oferta"],
+                          por_id[int(original["id_suplemento"])]["agua_ml"],
+                          por_id[int(original["id_suplemento"])]["refeicoes"]), (120.0, 25.0, ["desjejum"]))
+        self.assertTrue(por_id[int(novo["id_suplemento"])]["pendente_configuracao"])
+        self.assertEqual(por_id[int(novo["id_suplemento"])]["ml_oferta"], 0.0)
+
+    def test_envio_desktop_nao_oculta_atualizacao_mobile_mais_recente(self):
+        im.enviar_mapa(self.db, self.mdb, DIA)
+        with closing(sv.conectar(self.mdb)) as c:
+            sid = c.execute("SELECT id FROM setores WHERE nome='Clinica A'").fetchone()["id"]
+            lid = c.execute("SELECT id FROM leitos WHERE id_setor=? AND codigo='A01'", (sid,)).fetchone()["id"]
+            copa = c.execute("SELECT * FROM usuarios WHERE login='copa1'").fetchone()
+            if copa is None:
+                sv.criar_usuario(c, "copa1", "Copa Teste", "copa", sid, "senha123")
+                copa = c.execute("SELECT * FROM usuarios WHERE login='copa1'").fetchone()
+            # Simula uma alteração mobile com timestamp posterior ao snapshot do desktop.
+            sv.gravar(c, "mapa", DIA, str(lid), {
+                "ocupado": 1, "nome": "Maria Teste", "pref_nao": "Atualização feita na Copa",
+                "_atualizado_em": "2099-01-01T00:00:00"
+            }, copa["id"], "copa")
+            c.commit()
+        im.enviar_mapa(self.db, self.mdb, DIA)
+        propostas = im.propostas_mapa(self.db, im.ler_mobile(self.mdb, DIA))
+        proposta = next((p for p in propostas if p["leito"] == "A01"), None)
+        self.assertIsNotNone(proposta)
+        self.assertIn("obs_nao", proposta["campos"])
+        self.assertEqual(proposta["mobile"]["obs_nao"], "Atualização feita na Copa")
+
     def test_correcao_recusada_no_desktop(self):
         im.enviar_mapa(self.db, self.mdb, DIA)
         self.copa_salva({"A01": {"nome": "Maria Teste", "idade_anos": 70, "pref_nao": "ovo"}})
