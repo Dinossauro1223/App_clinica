@@ -3301,13 +3301,9 @@ class FormRegistro(_Janela):
         self.cb_sup = self._reg(ctk.CTkComboBox(l, values=[s["nome"] for s in self._catalogo], width=230, state="readonly"))
         self.cb_sup.pack(side="left", padx=(0, 6))
         self.cb_sup.set("")
-        self.e_qtd = self._reg(ctk.CTkEntry(l, width=70, placeholder_text="qtd/dia"))
-        self.e_qtd.pack(side="left", padx=(0, 6))
-        self.e_agua_sup = self._reg(ctk.CTkEntry(l, width=105, placeholder_text="água total/dia"))
-        self.e_agua_sup.pack(side="left", padx=(0, 6))
-        ctk.CTkLabel(q, text="Informe a água total diária somente quando as ofertas mantiverem a mesma diluição.",
+        ctk.CTkLabel(q, text="Selecione o suplemento e clique em Adicionar. Na próxima janela, marque cada refeição e informe a dose e a água daquela administração.",
                      text_color=tema.SUAVE, wraplength=760, justify="left").pack(anchor="w", padx=12, pady=(0, 4))
-        self._reg(_btn(l, "Adicionar", self._add_sup, 90, VERDE, VERDE_HOVER, 28)).pack(side="left")
+        self._reg(_btn(l, "Adicionar e definir doses", self._add_sup, 190, VERDE, VERDE_HOVER, 28)).pack(side="left")
         self.tree_sup = ttk.Treeview(
             q, columns=("mod", "nome", "qtd", "kcal", "meta_kcal", "ptn", "meta_ptn"),
             show="headings", style=ESTILO_TREE, height=4, selectmode="browse")
@@ -4645,36 +4641,25 @@ class FormRegistro(_Janela):
         if any(x.get("id_suplemento") == s["id_suplemento"] for x in self._suplementos):
             messagebox.showinfo("Suplementos", "Este suplemento já foi adicionado.", parent=self)
             return
-        txt = self.e_qtd.get().strip()
-        qtd = nc.parse_num(txt)
-        agua_txt = self.e_agua_sup.get().strip()
-        agua = nc.parse_num(agua_txt)
-        if not txt:
-            messagebox.showwarning("Suplementos", "Informe a quantidade diária para calcular o aporte nutricional.", parent=self)
-            self.e_qtd.focus_set()
-            return
-        if qtd is None or qtd <= 0:
-            messagebox.showwarning("Suplementos", "A quantidade diária deve ser um número maior que zero.", parent=self)
-            self.e_qtd.focus_set()
-            return
         unidade = str(s.get("emb_un") or "").strip().lower()
         if unidade not in ("ml", "g"):
             messagebox.showwarning("Suplementos", "A ficha técnica precisa informar a unidade em mL ou g.", parent=self)
             return
-        if agua_txt and (agua is None or agua < 0):
-            messagebox.showwarning("Suplementos", "Quantidade de água inválida.", parent=self)
-            return
-        self._suplementos.append({
-            "id_suplemento": s["id_suplemento"], "nome": s["nome"], "modulo": s["modulo"],
-            "qtd_dia": qtd, "unidade": unidade,
-            "agua_ml": agua,
+        novo = {
+            "id_suplemento": s["id_suplemento"], "nome": s["nome"], "modulo": s.get("modulo"),
+            "qtd_dia": 0.0, "unidade": unidade, "agua_ml": 0.0, "agua_separada_ml": 0.0,
+            "refeicoes": [], "preparacoes": [],
             **{campo: s.get(campo) for campo in ("kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100",
                 "osmolaridade_ref", "unidade_osmolaridade", "dose_ref", "unidade_dose_ref",
                 "volume_final_ref_ml", "agua_recomendada_ml", "fonte_osmolaridade")},
             "ficha_observacao": s.get("observacao"),
-        })
-        _set_entry(self.e_qtd, "")
-        _set_entry(self.e_agua_sup, "")
+        }
+        DialogPreparacoesSuplemento(self, None, novo,
+                                    ao_salvar=self._adicionar_sup_configurado)
+
+    def _adicionar_sup_configurado(self, novo):
+        """Inclui o suplemento somente após definir dose e água por refeição."""
+        self._suplementos.append(novo)
         self._atualizar_sup()
         self._recalcular_oferta()
 
