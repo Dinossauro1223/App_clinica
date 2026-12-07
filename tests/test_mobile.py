@@ -1243,3 +1243,24 @@ class MobileTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_escalas_clinicas_sao_incluidas_no_apk_e_carregadas_sem_internet(self):
+        raiz = Path(__file__).resolve().parents[1]
+        nomes = (
+            "escala_aceitacao_alimentar.jpeg",
+            "escala_bristol.jpeg",
+            "escala_urina_armstrong.png",
+        )
+        for nome in nomes:
+            self.assertTrue((raiz / "mobile" / "static" / nome).is_file(), nome)
+        java = (raiz / "mobile" / "apk" / "app" / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java").read_text(encoding="utf-8")
+        build = (raiz / "tools" / "build_apk_ci.py").read_text(encoding="utf-8")
+        bat = (raiz / "mobile" / "apk" / "Gerar_APK.bat").read_text(encoding="utf-8")
+        for nome in nomes:
+            self.assertIn(nome, java)
+            self.assertIn(nome, build)
+            self.assertIn(nome, bat)
+        self.assertIn("shouldInterceptRequest", java)
+        self.assertIn("if (offlineMode && caminho != null)", java)
+        self.assertIn("assets/static/{nome}", build)
