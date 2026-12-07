@@ -909,18 +909,50 @@ def resumo(db, data_iso):
 
 
 # ------------------------------------------------------------- enviar: mapa
+def _refeicao_para_mobile(valor):
+    """Converte os rótulos da interface desktop para as chaves estáveis do mobile."""
+    texto = str(valor or "").strip().casefold()
+    return {
+        "desjejum": "desjejum", "lanche da manhã": "colacao", "colação": "colacao",
+        "almoco": "almoco", "almoço": "almoco", "lanche da tarde": "lanche",
+        "lanche": "lanche", "jantar": "jantar", "ceia": "ceia",
+    }.get(texto)
+
+
 def _linha_mobile(reg, vivo):
     """Registro do desktop -> linha do mapa do mobile; preserva campos clínicos próprios do mobile."""
+    dados_copa = reg.get("dados_copa") or {}
+    origem_suplementos = dados_copa.get("suplementos") or reg.get("suplementos") or []
     suplementos = []
-    for s in reg.get("suplementos") or []:
+    for s in origem_suplementos:
+        preparacoes = []
+        for p in s.get("preparacoes") or []:
+            refeicao = _refeicao_para_mobile(p.get("refeicao"))
+            if not refeicao:
+                continue
+            preparacoes.append({
+                "refeicao": refeicao, "dose": p.get("dose"),
+                "agua_adicionada_ml": p.get("agua_adicionada_ml", 0),
+                "agua_separada_ml": p.get("agua_separada_ml", 0),
+                "horario": p.get("horario")
+            })
+        refeicoes = [p["refeicao"] for p in preparacoes] or [
+            chave for valor in (s.get("refeicoes") or [])
+            if (chave := _refeicao_para_mobile(valor))
+        ]
+        qtd_dia = (sum(float(p.get("dose") or 0) for p in preparacoes)
+                   if preparacoes else s.get("qtd_dia"))
+        agua_ml = (sum(float(p.get("agua_adicionada_ml") or 0) for p in preparacoes)
+                   if preparacoes else s.get("agua_ml"))
         suplementos.append({
             "id_suplemento": s.get("id_suplemento"), "nome": s.get("nome"), "modulo": s.get("modulo"),
-            "ml_oferta": s.get("ml_oferta"), "agua_ml": s.get("agua_ml"),
+            "ml_oferta": (preparacoes[0].get("dose") if preparacoes else s.get("ml_oferta")),
+            "agua_ml": agua_ml, "agua_separada_ml": sum(float(p.get("agua_separada_ml") or 0) for p in preparacoes),
             "volume_inicial_ml": s.get("volume_inicial_ml", s.get("ml_oferta")),
             "meta_ml_oferta": s.get("meta_ml_oferta", s.get("ml_oferta")),
             "incremento_diario_ml": s.get("incremento_diario_ml", 30),
             "data_inicio_evolucao": s.get("data_inicio_evolucao") or reg.get("data"),
-            "refeicoes": s.get("refeicoes") or [], "qtd_dia": s.get("qtd_dia"),
+            "refeicoes": refeicoes, "preparacoes": preparacoes, "qtd_dia": qtd_dia,
             "batido_fruta": bool(s.get("batido_fruta")), "unidade": s.get("unidade") or "ml"
         })
     visita_mobile = vivo.get("visita") or {}
