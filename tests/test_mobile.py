@@ -95,6 +95,28 @@ class MobileTest(unittest.TestCase):
         finally:
             c.close()
 
+    def test_norm_preserva_dose_e_agua_por_refeicao(self):
+        linha = {
+            "nome": "Paciente Teste",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Suplemento A", "ml_oferta": 60,
+                "volume_inicial_ml": 60, "meta_ml_oferta": 60,
+                "agua_ml": 35, "refeicoes": ["almoco", "jantar"],
+                "preparacoes": [
+                    {"refeicao": "almoco", "dose": 60, "agua_adicionada_ml": 20,
+                     "agua_separada_ml": 10},
+                    {"refeicao": "jantar", "dose": 80, "agua_adicionada_ml": 15,
+                     "agua_separada_ml": 5}
+                ]
+            }]
+        }
+        normalizado = sv.norm(linha)
+        suplemento = normalizado["suplementos"][0]
+        self.assertEqual(suplemento["qtd_dia"], 140)
+        self.assertEqual(suplemento["agua_ml"], 35)
+        self.assertEqual(suplemento["agua_separada_ml"], 15)
+        self.assertEqual([p["dose"] for p in suplemento["preparacoes"]], [60, 80])
+
     def test_contas_copa_veem_todos_os_setores_e_nutricionista_respeita_setor(self):
         # O banco preparado pode conter setores institucionais além dos dois
         # criados especificamente por este teste. A Copa deve ver todos eles.
