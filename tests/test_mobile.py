@@ -123,7 +123,7 @@ class MobileTest(unittest.TestCase):
 
     def test_mapa_da_copa_exibe_todos_os_setores_juntos_e_salva_cada_um_separadamente(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("if(S.u?.perfil==='copa')", html)
+        self.assertIn("if(S.u?.perfil==='copa'||S.u?.perfil==='admin')", html)
         self.assertIn("const setores=[...(S.setores||[])]", html)
         self.assertIn("Mapa de todos os setores", html)
         self.assertIn("setores.slice(i,i+4)", html)
