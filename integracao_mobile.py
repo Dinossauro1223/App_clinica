@@ -995,8 +995,14 @@ def _enviar_setor(db, sv, c, adm, nome, itens, data_iso, texto):
                    "Mapa de %s/%s sincronizado" % (data_iso[8:10], data_iso[5:7]),
                    str(texto or "").strip()[:300], json.dumps(mud, ensure_ascii=False)))
     depois = {l["id_leito"]: l for l in sv.linhas_mapa(c, sid, data_iso)}
-    with closing(mdb.conectar(db)) as d:  # o que acabou de ser enviado não volta como "novidade do mobile"
+    enviadas_por_id = {int(l["id_leito"]): l for l in linhas}
+    with closing(mdb.conectar(db)) as d:
         for cod, lid, com in marcas:
+            # Só marca como visto quando o estado do PC realmente ficou no servidor.
+            # Se o servidor preservou uma versão mais nova enviada pela Copa, ela precisa
+            # continuar aparecendo como proposta para revisão no desktop.
+            if lid not in depois or _assinatura(depois[lid]) != _assinatura(enviadas_por_id[lid]):
+                continue
             d.execute("INSERT OR REPLACE INTO Mobile_Visto (data, setor, leito, assinatura) VALUES (?,?,?,?)", (data_iso, nome, cod, _assinatura(depois[lid])))
             d.execute("INSERT OR REPLACE INTO Mobile_Enviado (setor, leito, com_paciente, data) VALUES (?,?,?,?)", (nome, cod, com, data_iso))
         d.commit()
