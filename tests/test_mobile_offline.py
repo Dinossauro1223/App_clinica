@@ -188,7 +188,7 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("if(S.u?.perfil==='copa'||S.u?.perfil==='admin'){", html)
         self.assertIn("Atualização do mapa — todos os setores", html)
         self.assertIn("publicarMapaSetor", html)
-        self.assertIn("function suplementosCopaHtml(l)", html)
+        self.assertIn("function suplementosCopaHtml(l,P=[])", html)
         self.assertIn("function propostaMapaHtml(l,propostas=[])", html)
         self.assertIn("O mapa oficial deste leito permanece preservado.", html)
         self.assertIn("mapa.propostas", html)
