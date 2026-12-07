@@ -68,8 +68,7 @@ class TestProgressaoPercentualEnteral(unittest.TestCase):
             [p["refeicao_incrementada"] for p in plano["passos"][:6]],
             ["almoco", "jantar", "desjejum", "colacao", "lanche", "ceia"])
         self.assertEqual(plano["passos"][0]["volumes_refeicoes_ml"]["almoco"], 110)
-        self.assertEqual(plano["volume_total_ml"] if "volume_total_ml" in plano else
-                         plano["passos"][-1]["volume_total_ml"], 160)
+        self.assertEqual(plano["volume_total_ml"], 160)
         self.assertEqual(plano["passos"][-1]["percentual_meta"], 100.0)
 
     def test_evolucao_fechada_atualiza_doses_mobile_sem_edicao_manual(self):
