@@ -1253,17 +1253,27 @@ function suplementoHtml(s={},idx=0){
     const volumeAtual=Number(s.volume_atual_ml??s.ml_oferta??atual??0);
     const volumeDiario=Number(s.qtd_dia??(volumeAtual*refs.length))||0;
     const refeicoes=refs.length?refs.map(r=>REF[r]||r).join(', '):'Não definidas';
+    const preparacoes=s.preparacoes||[];
+    const resumoDoses=preparacoes.length
+      ?'<ul>'+preparacoes.map(p=>'<li><b>'+esc(REF[p.refeicao]||p.refeicao)+':</b> '+fmtMl(p.dose)+' '+esc(s.unidade||'mL')+
+        ' · água misturada: '+fmtMl(p.agua_adicionada_ml)+' mL · água separada: '+fmtMl(p.agua_separada_ml)+' mL</li>').join('')+'</ul>'
+      :'<p class=mini>Refeições de oferta: <b>'+esc(refeicoes)+'</b></p>';
     return `<div class="cartao sup-linha sup-visualizacao" style="margin:8px 0">
       <b>${esc(nome)}</b>
-      <p class=mini>Volume atual por oferta: <b>${fmtMl(volumeAtual)} mL</b></p>
-      <p class=mini>Água adicionada: <b>${fmtMl(s.agua_ml)} mL</b></p>
-      <p class=mini>Refeições de oferta: <b>${esc(refeicoes)}</b></p>
+      ${preparacoes.length?'<p class=mini>Doses e diluições por administração:</p>'+resumoDoses:
+        '<p class=mini>Volume atual por oferta: <b>'+fmtMl(volumeAtual)+' mL</b></p>'}
       <p class=mini>Batido com fruta: <b>${s.batido_fruta?'Sim':'Não'}</b></p>
       <p class=mini>Volume diário planejado: <b>${fmtMl(volumeDiario)} mL</b></p>
     </div>`;
   }
   const catalogo=S.suplementos.map(x=>`<option value="${x.id_suplemento}" ${String(x.id_suplemento)===id?'selected':''}>${esc(x.nome)}${x.modulo?' · '+esc(x.modulo):''}</option>`).join('');
+  const preparacoes=s.preparacoes||[];
+  const resumoDoses=preparacoes.length?'<div class=mini><b>Doses já definidas por refeição:</b><ul>'+
+    preparacoes.map(p=>'<li>'+esc(REF[p.refeicao]||p.refeicao)+': '+fmtMl(p.dose)+' '+esc(s.unidade||'mL')+
+      ' · água misturada '+fmtMl(p.agua_adicionada_ml)+' mL · separada '+fmtMl(p.agua_separada_ml)+' mL</li>').join('')+
+    '</ul><p>Estas doses são sincronizadas automaticamente a partir da evolução e da prescrição do computador.</p></div>':'';
   return `<div class="cartao sup-linha" data-sup="${idx}" data-original-id="${id}" data-original-daily="${originalDaily}" style="margin:8px 0;background:#f7f9fa">
+    ${resumoDoses}
     <label class=f>Suplemento<select class=sp-id onchange="atualizaSup(this)"><option value="">Selecione</option>${catalogo}</select></label>
     <div class=filtros><label class=f>Volume inicial por oferta (mL)<input class=sp-ml type=number min=0 step=0.1 inputmode=decimal value="${v(inicial)}" oninput="atualizaSup(this)"></label>
     <label class=f>Meta por oferta (mL)<input class=sp-meta type=number min=0 step=0.1 inputmode=decimal value="${v(meta)}" oninput="atualizaSup(this)"></label></div>
@@ -1616,10 +1626,12 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
   const id=Number(c.querySelector('.sp-id').value),item=S.suplementos.find(x=>x.id_suplemento===id);
   const refeicoes=[...c.querySelectorAll('.sp-ref:checked')].map(x=>x.value);
   if(!id)return null;
+  const baseSup=suplementosDoSnapshot(e)[Number(c.dataset.sup)]||{};
   return {id_suplemento:id,nome:item?.nome||'',modulo:item?.modulo||'',ml_oferta:calcularVolumeSup(c),
    volume_inicial_ml:c.querySelector('.sp-ml').value,meta_ml_oferta:c.querySelector('.sp-meta').value,
    incremento_diario_ml:c.querySelector('.sp-incremento').value,data_inicio_evolucao:c.querySelector('.sp-inicio').value||S.data,
-   agua_ml:c.querySelector('.sp-agua').value,refeicoes,batido_fruta:c.querySelector('.sp-fruta').checked,
+   agua_ml:c.querySelector('.sp-agua').value,refeicoes,preparacoes:baseSup.preparacoes||[],
+   agua_separada_ml:baseSup.agua_separada_ml||0,batido_fruta:c.querySelector('.sp-fruta').checked,
    pendente_configuracao:!Number(c.querySelector('.sp-ml').value)&&!refeicoes.length};
  }).filter(Boolean):(S.u?.perfil==='copa'?[...suplementosDoSnapshot(e),...([...e.querySelectorAll('.copa-sup-add:checked')].map(x=>{
   const id=Number(x.value),item=S.suplementos.find(s=>Number(s.id_suplemento)===id);
