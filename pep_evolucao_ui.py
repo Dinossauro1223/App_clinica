@@ -732,8 +732,15 @@ class FormEvolucaoUI(ctk.CTkFrame):
                     )
                 except (AttributeError, ValueError, sqlite3.Error):
                     dados["administracao_real"] = None
+                modo_progressao = str(mdb.obter_config(
+                    self.db, "pep_progressao_enteral_modo", "volume") or "volume").strip().casefold()
+                volumes_refeicoes = (regras.distribuir_volume_inicial_enteral(
+                    volume_etapa, etapas, ficha.get("refeicoes"))
+                    if modo_progressao == "percentual" else {})
                 dados["progressao_enteral"] = {
                     "solicitada": bool(self.var_progressao.get()), "autorizada": False,
+                    "modo": modo_progressao,
+                    "volumes_refeicoes_ml": volumes_refeicoes,
                     "volume_atual_ml": oferta["volume_total_ml"], "volume_meta_ml": volume_meta,
                     "volume_etapa_atual_ml": volume_etapa, "etapas": etapas,
                     "incremento_diario_ml": float((self.e_incremento.get().strip() or "35").replace(",", ".")),
