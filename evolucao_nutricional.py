@@ -323,7 +323,8 @@ def planejar_progressao_enteral_percentual(volumes_refeicoes_ml, volume_meta_ml,
         motivo = "meta ou volume máximo atingido"
     if motivo:
         return {"ativa": False, "motivo": motivo, "volume_atual_ml": atual,
-                "volume_meta_ml": meta, "volume_limite_ml": limite, "passos": [],
+                "volume_total_ml": atual, "volume_meta_ml": meta,
+                "volume_limite_ml": limite, "passos": [],
                 "volumes_refeicoes_ml": volumes, "dias_estimados": 0,
                 "percentual_meta_atual": round(atual / meta * 100, 2),
                 "atinge_meta_no_prazo": False}
@@ -347,7 +348,8 @@ def planejar_progressao_enteral_percentual(volumes_refeicoes_ml, volume_meta_ml,
         raise ValueError("Não foi possível concluir o plano de progressão dentro do limite de segurança.")
     return {"ativa": True, "motivo": None, "volume_atual_ml": sum(
                 _numero(v, "Volume por refeição") for v in (volumes_refeicoes_ml or {}).values()),
-            "volume_meta_ml": meta, "volume_limite_ml": limite, "passos": passos,
+            "volume_total_ml": atual, "volume_meta_ml": meta,
+            "volume_limite_ml": limite, "passos": passos,
             "volumes_refeicoes_ml": volumes, "dias_estimados": len(passos),
             "percentual_meta_atual": round(min(100.0, sum(
                 _numero(v, "Volume por refeição") for v in (volumes_refeicoes_ml or {}).values()) / meta * 100), 2),
