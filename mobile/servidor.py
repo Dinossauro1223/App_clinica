@@ -881,7 +881,7 @@ def norm(l, permitir_selecao=False):
     if id_ocupacao and not id_ocupacao.startswith(("offline:", "paciente:")):
         id_ocupacao = None
     n = {"id_paciente": id_paciente, "id_ocupacao": id_ocupacao, "nome": t("nome"), "idade_anos": i("idade_anos", 130), "idade_meses": i("idade_meses", 11),
-         "sexo": sexo, "dieta": t("dieta", 60), "diagnostico": t("diagnostico", 200),
+         "sexo": sexo, "dieta": t("dieta", 300), "diagnostico": t("diagnostico", 200),
          "pref_sim": t("pref_sim", 200), "pref_nao": t("pref_nao", 200),
          "acompanhante": int(bool(l.get("acompanhante"))), "cor": cor,
          "consistencia": consistencia, "via": via, "dm": flag("dm"), "has": flag("has"),
