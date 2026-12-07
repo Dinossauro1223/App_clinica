@@ -72,6 +72,28 @@ class TestProgressaoPercentualEnteral(unittest.TestCase):
                          plano["passos"][-1]["volume_total_ml"], 160)
         self.assertEqual(plano["passos"][-1]["percentual_meta"], 100.0)
 
+    def test_evolucao_fechada_atualiza_doses_mobile_sem_edicao_manual(self):
+        registro = {
+            "data": "2026-12-01", "via": "Oral",
+            "suplementos": [{
+                "id_suplemento": 4, "nome": "Fórmula de teste", "unidade": "ml",
+                "preparacoes": [
+                    {"refeicao": "Almoço", "dose": 40, "agua_adicionada_ml": 15,
+                     "agua_separada_ml": 20},
+                    {"refeicao": "Jantar", "dose": 40, "agua_adicionada_ml": 15,
+                     "agua_separada_ml": 20}
+                ]
+            }],
+            "evolucao": {"status_evolucao": "fechada", "fechada": True,
+                         "suplementacao": [{"nome": "Fórmula de teste",
+                                            "quantidade": 60, "etapas": 2, "unidade": "ml"}]}
+        }
+        operacional = mdb.dados_operacionais_copa(registro, "2026-12-01")
+        suplemento = operacional["suplementos"][0]
+        self.assertEqual([p["dose"] for p in suplemento["preparacoes"]], [60, 60])
+        self.assertEqual(suplemento["qtd_dia"], 120)
+        self.assertEqual(suplemento["agua_ml"], 30)
+
     def test_nao_ultrapassa_volume_maximo(self):
         plano = evregras.planejar_progressao_enteral(
             100, 155, 35, maximo_diario_ml=153, dias_alvo=4,
