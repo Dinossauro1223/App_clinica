@@ -825,6 +825,8 @@ def norm(l, permitir_selecao=False):
             agua = sum(p["agua_adicionada_ml"] for p in preparacoes_norm)
             agua_separada_ml = sum(p["agua_separada_ml"] for p in preparacoes_norm)
             qtd_dia_configurada = sum(p["dose"] for p in preparacoes_norm)
+            if agua > 5000 or agua_separada_ml > 5000:
+                raise Erro("O volume diário de água do suplemento excede o limite permitido.")
         else:
             refs = list(dict.fromkeys(str(x) for x in (s.get("refeicoes") or []) if str(x) in refeicoes_validas))
             agua_separada_ml = float(s.get("agua_separada_ml") or 0)
