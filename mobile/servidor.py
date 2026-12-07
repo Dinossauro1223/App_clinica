@@ -1201,7 +1201,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
         if lid not in cods:
             raise Erro("Leito de outro setor.", 403)
         n = norm(l, permitir_selecao=(u["perfil"] == "copa"))
-        n.pop("suplementos", None)
+        suplementos_solicitados = n.pop("suplementos", [])
         # Regras intestinais são aplicadas também no servidor, para que não
         # dependam apenas dos eventos da interface ou da conexão móvel.
         if u["perfil"] == "admin":
@@ -1234,7 +1234,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                     suplementos_atuais = []
                 mesclados = list(suplementos_atuais)
                 ids_existentes = {int(x.get("id_suplemento") or 0) for x in mesclados if isinstance(x, dict)}
-                for selecionado in n.get("suplementos") or []:
+                for selecionado in suplementos_solicitados:
                     sid = int(selecionado.get("id_suplemento") or 0)
                     if not sid or sid in ids_existentes:
                         continue
