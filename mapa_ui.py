@@ -2057,15 +2057,9 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
         self.cb.pack(anchor="w", padx=16, pady=4)
         if catalogo:
             self.cb.set(catalogo[0]["nome"])
-        linha = ctk.CTkFrame(self, fg_color="transparent")
-        linha.pack(fill="x", padx=16, pady=6)
-        self.e_qtd = ctk.CTkEntry(linha, width=150, placeholder_text="Quantidade diária")
-        self.e_qtd.pack(side="left", padx=(0, 8))
-        self.e_agua = ctk.CTkEntry(linha, width=150, placeholder_text="Água misturada (mL)")
-        self.e_agua.pack(side="left", padx=(0, 8))
-        self.e_agua_separada = ctk.CTkEntry(linha, width=150, placeholder_text="Água separada (mL)")
-        self.e_agua_separada.pack(side="left")
-        self.btn_preps = ctk.CTkButton(self, text="Distribuir por refeições / diluições",
+        ctk.CTkLabel(self, text="Defina a dose e a água de cada administração nas seis refeições disponíveis.",
+                     text_color=tema.SUAVE, wraplength=760).pack(anchor="w", padx=16, pady=(4, 6))
+        self.btn_preps = ctk.CTkButton(self, text="Definir doses por refeição",
                                       command=self._preparacoes, fg_color="gray")
         self.btn_preps.pack(anchor="w", padx=16, pady=4)
         self.btn_comparar = ctk.CTkButton(self, text="Calcular comparação", command=self._comparar)
@@ -2084,12 +2078,10 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
         if not produto:
             return
         self.novo = {k: v for k, v in produto.items()}
-        mesma_unidade = str(produto.get("emb_un") or "").lower() == str(self.atual.get("unidade") or "").lower()
-        quantidade = self.atual.get("qtd_dia") if mesma_unidade else None
-        for ent, valor in ((self.e_qtd, quantidade), (self.e_agua, 0), (self.e_agua_separada, 0)):
-            ent.delete(0, "end")
-            if valor is not None:
-                ent.insert(0, str(valor).replace(".", ","))
+        self.novo["unidade"] = self.novo.get("emb_un") or "ml"
+        self.novo["qtd_dia"] = 0.0
+        self.novo["agua_ml"] = 0.0
+        self.novo["agua_separada_ml"] = 0.0
         self.novo["preparacoes"] = []
         self.btn_confirmar.configure(state="disabled")
         self.resultado.delete("1.0", "end")
@@ -2098,47 +2090,25 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
     def _preparacoes(self):
         if not self.novo:
             return
-        try:
-            qtd = nc.parse_num(self.e_qtd.get())
-            if qtd is None or qtd <= 0:
-                raise ValueError("Informe primeiro a quantidade diária do substituto.")
-            self.novo["qtd_dia"] = qtd
-            self.novo["unidade"] = self.novo.get("emb_un") or "ml"
-            self.novo["agua_ml"] = nc.parse_num(self.e_agua.get()) or 0
-            self.novo["agua_separada_ml"] = nc.parse_num(self.e_agua_separada.get()) or 0
-            DialogPreparacoesSuplemento(self.formulario, self.indice, self.novo,
-                                        ao_salvar=self._preparacoes_salvas)
-        except ValueError as exc:
-            messagebox.showwarning("Substituição", str(exc), parent=self)
+        DialogPreparacoesSuplemento(self.formulario, self.indice, self.novo,
+                                    ao_salvar=self._preparacoes_salvas)
 
     def _preparacoes_salvas(self, novo):
         self.novo = novo
-        self.e_qtd.delete(0, "end")
-        self.e_qtd.insert(0, str(novo["qtd_dia"]).replace(".", ","))
-        self.e_agua.delete(0, "end")
-        self.e_agua.insert(0, str(novo["agua_ml"]).replace(".", ","))
-        self.e_agua_separada.delete(0, "end")
-        self.e_agua_separada.insert(0, str(novo["agua_separada_ml"]).replace(".", ","))
         self._comparar()
 
     def _comparar(self):
         try:
-            qtd = nc.parse_num(self.e_qtd.get())
-            agua = nc.parse_num(self.e_agua.get()) if self.e_agua.get().strip() else 0
-            separada = nc.parse_num(self.e_agua_separada.get()) if self.e_agua_separada.get().strip() else 0
-            if qtd is None or qtd <= 0 or agua is None or agua < 0 or separada is None or separada < 0:
-                raise ValueError("Informe quantidade diária positiva e volumes de água válidos.")
+            preparacoes = self.novo.get("preparacoes") or []
+            if not preparacoes:
+                raise ValueError("Defina ao menos uma dose por refeição antes de comparar.")
+            qtd = sum(float(p.get("dose") or 0) for p in preparacoes)
+            agua = sum(float(p.get("agua_adicionada_ml") or 0) for p in preparacoes)
+            separada = sum(float(p.get("agua_separada_ml") or 0) for p in preparacoes)
+            if qtd <= 0:
+                raise ValueError("Informe doses positivas para o suplemento substituto.")
             self.novo = {**self.novo, "qtd_dia": qtd, "unidade": self.novo.get("emb_un") or "ml",
                          "agua_ml": agua, "agua_separada_ml": separada}
-            if self.novo.get("preparacoes"):
-                preparacoes = self.novo["preparacoes"]
-                soma = sum(p["dose"] for p in preparacoes)
-                agua_soma = sum(p.get("agua_adicionada_ml", 0) for p in preparacoes)
-                separada_soma = sum(p.get("agua_separada_ml", 0) for p in preparacoes)
-                if abs(soma - qtd) > 0.01:
-                    raise ValueError("A soma das doses por refeição deve corresponder à quantidade diária.")
-                if abs(agua_soma - agua) > 0.01 or abs(separada_soma - separada) > 0.01:
-                    raise ValueError("As águas diárias devem corresponder à soma das preparações; redistribua as diluições.")
             self.comparacao = sc.comparar_substituicao(
                 self.formulario._suplementos, self.atual.get("id_suplemento"), self.novo,
                 peso_kg=nc.parse_num(self.formulario.e_peso.get()),
