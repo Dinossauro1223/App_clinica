@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "mobile" / "apk" / "app"
 STATIC = ROOT / "mobile" / "static" / "index.html"
 JSQR = ROOT / "mobile" / "static" / "jsQR.js"
+ESCALAS = ("escala_aceitacao_alimentar.jpeg", "escala_bristol.jpeg", "escala_urina_armstrong.png")
 JAVA_DIR = APP / "src" / "br" / "nutrilab" / "mobile"
 JAVA = JAVA_DIR / "MainActivity.java"
 QR_JAVA = JAVA_DIR / "QRScannerActivity.java"
@@ -41,6 +42,7 @@ def validar_apk(apk: Path, app_dir: Path) -> None:
             "AndroidManifest.xml", "classes.dex", "resources.arsc",
             "assets/index.html", "assets/config.html", "assets/erro.html",
             "assets/THIRD_PARTY_NOTICES.txt", "assets/jsQR.js",
+            *(f"assets/static/{nome}" for nome in ESCALAS),
         }
         faltando = sorted(obrigatorios - nomes)
         if faltando:
@@ -49,6 +51,10 @@ def validar_apk(apk: Path, app_dir: Path) -> None:
             raise RuntimeError("A interface HTML embutida no APK está desatualizada.")
         if pacote.read("assets/jsQR.js") != JSQR.read_bytes():
             raise RuntimeError("O decodificador QR offline embutido no APK está desatualizado.")
+        for nome in ESCALAS:
+            origem = ROOT / "mobile" / "static" / nome
+            if not origem.is_file() or pacote.read(f"assets/static/{nome}") != origem.read_bytes():
+                raise RuntimeError(f"A escala clínica {nome} está ausente ou desatualizada no APK.")
         dex = pacote.read("classes.dex")
         if b"QRScannerActivity" not in dex or b"MultiFormatReader" not in dex:
             raise RuntimeError("O APK não contém o leitor QR nativo/ZXing.");
@@ -87,6 +93,13 @@ def main() -> int:
         shutil.copytree(APP, app)
         shutil.copy2(STATIC, app / "assets" / "index.html")
         shutil.copy2(JSQR, app / "assets" / "jsQR.js")
+        pasta_escalas = app / "assets" / "static"
+        pasta_escalas.mkdir(parents=True, exist_ok=True)
+        for nome in ESCALAS:
+            origem = ROOT / "mobile" / "static" / nome
+            if not origem.is_file():
+                raise FileNotFoundError(f"Imagem da escala clínica ausente: {origem}")
+            shutil.copy2(origem, pasta_escalas / nome)
         zxing = work / "zxing-core-3.4.1.jar"
         print("+ download ZXing Core 3.4.1", flush=True)
         urllib.request.urlretrieve(ZXING_URL, zxing)
