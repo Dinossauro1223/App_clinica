@@ -1125,9 +1125,13 @@ def resumo_estoque_suplementos(c, data_referencia=None):
                 sid = int(sup.get("id_suplemento") or 0)
                 if not sid:
                     continue
-                volume = _volume_suplemento_atual(sup, data_referencia)
                 refeicoes = sup.get("refeicoes") or []
-                diario = max(0.0, volume) * len(refeicoes)
+                preparacoes = sup.get("preparacoes") or []
+                if preparacoes:
+                    diario = sum(max(0.0, float(p.get("dose") or 0)) for p in preparacoes)
+                else:
+                    volume = _volume_suplemento_atual(sup, data_referencia)
+                    diario = max(0.0, volume) * len(refeicoes)
                 consumo[sid] = consumo.get(sid, 0.0) + diario
                 pacientes.setdefault(sid, set()).add((int(leito["id_leito"]), str(leito["nome"])))
     resultado = []
