@@ -1020,6 +1020,45 @@ def ultimo_registro_leito(db_path, id_leito, data_iso):
         return reg
 
 
+def _suplementos_operacionais_copa(registro, dados):
+    """Aplica automaticamente à escala mobile as doses por etapa fechadas na evolução."""
+    originais = [dict(s) for s in (registro.get("suplementos") or [])]
+    prescricoes = dados.get("suplementacao") or []
+    ordem = {"desjejum": 0, "lanche da manhã": 1, "colação": 1, "almoço": 2,
+             "lanche da tarde": 3, "jantar": 4, "ceia": 5}
+    for prescricao in prescricoes:
+        nome = str(prescricao.get("nome") or "").strip().casefold()
+        item = next((s for s in originais if str(s.get("nome") or "").strip().casefold() == nome), None)
+        if not item:
+            continue
+        try:
+            dose = float(prescricao.get("quantidade") or 0)
+            etapas = int(prescricao.get("etapas") or 0)
+        except (TypeError, ValueError):
+            continue
+        if dose <= 0 or etapas <= 0:
+            continue
+        preparacoes = [dict(p) for p in (item.get("preparacoes") or [])]
+        preparacoes.sort(key=lambda p: ordem.get(str(p.get("refeicao") or "").strip().casefold(), 99))
+        if not preparacoes:
+            refeicoes = list(item.get("refeicoes") or [])
+            preparacoes = [{"refeicao": r, "dose": dose, "agua_adicionada_ml": 0,
+                            "agua_separada_ml": 0, "horario": None} for r in refeicoes]
+        preparacoes = preparacoes[:etapas]
+        if not preparacoes:
+            continue
+        for preparacao in preparacoes:
+            preparacao["dose"] = dose
+        item["preparacoes"] = preparacoes
+        item["refeicoes"] = [p["refeicao"] for p in preparacoes]
+        item["qtd_dia"] = round(sum(float(p.get("dose") or 0) for p in preparacoes), 4)
+        item["agua_ml"] = round(sum(float(p.get("agua_adicionada_ml") or 0) for p in preparacoes), 4)
+        item["agua_separada_ml"] = round(sum(float(p.get("agua_separada_ml") or 0) for p in preparacoes), 4)
+        item["ml_oferta"] = dose
+        item["unidade"] = prescricao.get("unidade") or item.get("unidade") or "ml"
+    return originais
+
+
 def dados_operacionais_copa(registro, data_destino=None):
     """Extrai instruções operacionais apenas de evolução fechada e autorizada."""
     if not registro:
@@ -1027,15 +1066,17 @@ def dados_operacionais_copa(registro, data_destino=None):
     dados = registro.get("evolucao") or {}
     if dados.get("status_evolucao") != "fechada" and not dados.get("fechada"):
         return {}
+    suplementos_operacionais = _suplementos_operacionais_copa(registro, dados)
+    complemento = {"suplementos": suplementos_operacionais} if suplementos_operacionais else {}
     via = str(registro.get("via") or "").casefold()
     if via == "oral":
         if dados.get("porcao_oral_autorizada") and dados.get("porcao_oral_ml") not in (None, ""):
             porcao = int(float(dados["porcao_oral_ml"]))
-            return {"via": "Oral", "porcao_oral_ml": porcao,
+            return {**complemento, "via": "Oral", "porcao_oral_ml": porcao,
                     "instrucao": f"Porção: {porcao} mL"}
-        return {}
+        return complemento
     if via != "enteral":
-        return {}
+        return complemento
     dieta = dados.get("dieta_enteral") or {}
     if not dieta.get("nome") or dieta.get("volume_por_etapa_ml") in (None, ""):
         return {}
@@ -1060,7 +1101,7 @@ def dados_operacionais_copa(registro, data_destino=None):
         detalhe = f"{volumes_etapas[0]}mL x{resto} + {base}mL x{etapas-resto}"
     nome_curto = str(dieta["nome"])[:16]
     instrucao = f"{nome_curto} {detalhe}={total_inteiro}mL/d"
-    return {"via": "Enteral", "formula": dieta["nome"], "volume_por_etapa_ml": volume_medio,
+    return {**complemento, "via": "Enteral", "formula": dieta["nome"], "volume_por_etapa_ml": volume_medio,
             "volumes_etapas_ml": volumes_etapas, "etapas": etapas,
             "volume_total_ml": volume_total, "instrucao": instrucao}
 
