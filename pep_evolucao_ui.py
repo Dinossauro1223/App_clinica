@@ -245,7 +245,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.var_restricao = tk.IntVar(value=0)
         ctk.CTkCheckBox(linha, text="Restrição clínica", variable=self.var_restricao).pack(side="left")
         ctk.CTkLabel(self.q_enteral,
-                     text="Referência: incremento total de 30–40 mL/dia, com meta em 3–4 dias quando matematicamente possível. A execução depende de tolerância, volume máximo e autorização do nutricionista.",
+                     text="O modo de evolução é definido em Configurações. No modo por volume, vale o incremento diário informado. No modo percentual, o sistema compara a oferta com a meta energética e acrescenta 10 mL por vez, nesta ordem: almoço, jantar, desjejum, colação, lanche da tarde e ceia, interrompendo ao atingir a meta ou o volume máximo. A execução exige boa tolerância e ausência de restrição clínica.",
                      font=tema.fonte(10), text_color=tema.SUAVE, wraplength=760,
                      justify="left").pack(anchor="w", padx=12, pady=(0, 8))
 
