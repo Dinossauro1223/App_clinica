@@ -30,10 +30,11 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertIn("aporte = sc.calcular_oferta([s]", self.source)
         self.assertIn("self._atualizar_sup()", self.source)
 
-    def test_add_supplement_requires_a_valid_daily_dose_and_unit(self):
-        self.assertIn("Informe a quantidade diária para calcular o aporte nutricional.", self.source)
-        self.assertIn("if qtd is None or qtd <= 0:", self.source)
+    def test_add_supplement_requires_per_meal_dose_and_valid_unit(self):
+        self.assertIn("DialogPreparacoesSuplemento", self.source)
+        self.assertIn("Informe uma dose positiva para {refeicao}.", self.source)
         self.assertIn('if unidade not in ("ml", "g"):', self.source)
+        self.assertIn("self._adicionar_sup_configurado", self.source)
 
 
     def test_mapa_ui_desconta_cardapio_sem_sal_antes_de_calcular_suplementos(self):
