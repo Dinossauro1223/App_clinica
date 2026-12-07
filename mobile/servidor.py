@@ -1001,6 +1001,28 @@ def pendentes(c, tipo, data):
     return [r[0] for r in c.execute("SELECT chave FROM correcoes WHERE tipo=? AND data=? AND status='pendente'", (tipo, data))]
 
 
+def propostas_pendentes_mapa(c, sid, data):
+    """Retorna as alterações da Copa ainda não aprovadas, sem aplicá-las ao mapa oficial."""
+    resultado = []
+    for r in c.execute(
+            "SELECT id,chave,rotulo,valor_proposto,criado_em FROM correcoes "
+            "WHERE tipo='mapa' AND data=? AND id_setor=? AND status='pendente' ORDER BY id",
+            (data, sid)):
+        try:
+            valor = json.loads(r["valor_proposto"] or "{}")
+        except (TypeError, ValueError):
+            valor = {}
+        try:
+            id_leito = int(r["chave"])
+        except (TypeError, ValueError):
+            continue
+        resultado.append({
+            "id": r["id"], "id_leito": id_leito, "rotulo": r["rotulo"],
+            "valor_proposto": valor, "criado_em": r["criado_em"]
+        })
+    return resultado
+
+
 # ----------------------------------------- leituras (já com a base do dia anterior)
 def linhas_mapa(c, sid, d, rascunho=False):
     sql = ("SELECT l.id id_leito,l.codigo,h.id_paciente,h.id_ocupacao,COALESCE(h.ocupado,0) ocupado,COALESCE(h.acompanhante,0) acompanhante,COALESCE(h.dieta,'') dieta,"
@@ -1998,11 +2020,15 @@ def _rotear(c, ip, m, p, q, b, auth):
             s = dict(s)
             d = hoje()
             lin = linhas_mapa(c, s["id"], d, staff) if mapa else linhas_refeicoes(c, s["id"], d)
-            return {"data": d, "setor": s, "linhas": lin, "pendentes": pendentes(c, "mapa" if mapa else "refeicao", d)}
+            return {"data": d, "setor": s, "linhas": lin,
+                    "pendentes": pendentes(c, "mapa" if mapa else "refeicao", d),
+                    "propostas": propostas_pendentes_mapa(c, s["id"], d) if mapa else []}
         s, d = setor_alvo(c, u, q.get("setor") or b.get("setor")), dia_alvo(u, q.get("data") or b.get("data"))
         if m == "GET":
             lin = linhas_mapa(c, s["id"], d, staff) if mapa else linhas_refeicoes(c, s["id"], d)
-            return {"data": d, "setor": s, "linhas": lin, "pendentes": pendentes(c, "mapa" if mapa else "refeicao", d)}
+            return {"data": d, "setor": s, "linhas": lin,
+                    "pendentes": pendentes(c, "mapa" if mapa else "refeicao", d),
+                    "propostas": propostas_pendentes_mapa(c, s["id"], d) if mapa else []}
         return (post_mapa if mapa else post_refeicoes)(c, u, s, d, b.get("linhas", []), bool(b.get("completo"))) if mapa else post_refeicoes(c, u, s, d, b.get("linhas", []))
     if m == "POST" and p.startswith("/api/almox/itens/"):
         if perfil not in ("admin", "estoque_almox"):
