@@ -62,6 +62,15 @@ class W:
     def winfo_exists(self):
         return not self.destroyed
 
+    def winfo_toplevel(self):
+        return self
+
+    def minsize(self, *args):
+        pass
+
+    def transient(self, *args):
+        pass
+
     def focus_set(self):
         pass
 
