@@ -1256,7 +1256,7 @@ function suplementoHtml(s={},idx=0){
     const preparacoes=s.preparacoes||[];
     const resumoDoses=preparacoes.length
       ?'<ul>'+preparacoes.map(p=>'<li><b>'+esc(REF[p.refeicao]||p.refeicao)+':</b> '+fmtMl(p.dose)+' '+esc(s.unidade||'mL')+
-        ' · água misturada: '+fmtMl(p.agua_adicionada_ml)+' mL · água separada: '+fmtMl(p.agua_separada_ml)+' mL</li>').join('')+'</ul>'
+        (p.horario?' · '+esc(p.horario):'')+' · água misturada: '+fmtMl(p.agua_adicionada_ml)+' mL · água separada: '+fmtMl(p.agua_separada_ml)+' mL</li>').join('')+'</ul>'
       :'<p class=mini>Refeições de oferta: <b>'+esc(refeicoes)+'</b></p>';
     return `<div class="cartao sup-linha sup-visualizacao" style="margin:8px 0">
       <b>${esc(nome)}</b>
@@ -1271,7 +1271,7 @@ function suplementoHtml(s={},idx=0){
   const bloqueioDose=preparacoes.length?'disabled':'';
   const resumoDoses=preparacoes.length?'<div class=mini><b>Doses já definidas por refeição:</b><ul>'+
     preparacoes.map(p=>'<li>'+esc(REF[p.refeicao]||p.refeicao)+': '+fmtMl(p.dose)+' '+esc(s.unidade||'mL')+
-      ' · água misturada '+fmtMl(p.agua_adicionada_ml)+' mL · separada '+fmtMl(p.agua_separada_ml)+' mL</li>').join('')+
+      (p.horario?' · '+esc(p.horario):'')+' · água misturada '+fmtMl(p.agua_adicionada_ml)+' mL · separada '+fmtMl(p.agua_separada_ml)+' mL</li>').join('')+
     '</ul><p>Estas doses são sincronizadas automaticamente a partir da evolução e da prescrição do computador.</p></div>':'';
   return `<div class="cartao sup-linha" data-sup="${idx}" data-original-id="${id}" data-original-daily="${originalDaily}" style="margin:8px 0;background:#f7f9fa">
     ${resumoDoses}
