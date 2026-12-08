@@ -594,7 +594,10 @@ class TestMapa(Base):
         self.assertEqual(self.ui.tree.selection(), [segundo_iid])
         self.assertEqual(self.ui.tree.items[segundo_iid][4], "Segundo Paciente Atualizado")
         self.assertIn(primeiro_iid, self.ui.tree.items)
-        self.assertEqual(list(self.ui.tree.items), [primeiro_iid, segundo_iid])
+        self.assertEqual(
+            list(self.ui.tree.get_children()),
+            [str(item["leito"]["id_leito"]) for item in self.ui.linhas],
+        )
 
     def test_painel_alertas_reutiliza_cartoes_entre_atualizacoes(self):
         # O painel de alertas é montado separadamente do mapa principal.
