@@ -84,6 +84,15 @@ class TestGestaoAlimentar(unittest.TestCase):
             )}
         self.assertIn("idx_ga_tbca_alimento_nocase", indices)
 
+    def test_busca_tbca_na_interface_agrupa_teclas_e_cancela_agendamento(self):
+        fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
+        self.assertIn('busca.bind("<KeyRelease>", self._agendar_busca_tbca)', fonte)
+        self.assertIn("self.app.after(180, self._executar_busca_tbca_agendada)", fonte)
+        self.assertIn("self.app.after_cancel(identificador)", fonte)
+        bloco = fonte.split("    def buscar_tbca(self):", 1)[1].split("    def mostrar_composicao_tbca(", 1)[0]
+        self.assertIn("self._cancelar_busca_tbca_pendente()", bloco)
+        self.assertIn("ga.buscar_alimentos_tbca_resumo", bloco)
+
     def test_importa_cabecalhos_da_planilha_tbca_e_nutrientes_adicionais(self):
         arquivo = self.planilha_tbca()
         self.assertEqual(ga.importar_tbca_excel(self.db, arquivo), 1)
