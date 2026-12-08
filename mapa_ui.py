@@ -11,6 +11,8 @@ import json
 import sqlite3
 import importlib.util
 import weakref
+
+import perf_monitor
 from datetime import date, datetime, timedelta
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
@@ -256,6 +258,7 @@ class MapaUI:
         return self.app.area_principal
 
     # =========================================================================== MAPA
+    @perf_monitor.medir_funcao()
     def mostrar_mapa(self):
         area = self._preparar_area()
         self.setores = mdb.listar_setores(self.db)
@@ -781,6 +784,7 @@ class MapaUI:
             self.tree.focus(iid)
             self._editar()
 
+    @perf_monitor.medir_funcao()
     def _atualizar_painel_alertas(self):
         if not hasattr(self, "alerta_lists"):
             return
@@ -2443,6 +2447,7 @@ class DialogHistorico(_Janela):
 class FormRegistro(_Janela):
     """Registro de um leito num dia (a anamnese do mapa num só lugar)."""
 
+    @perf_monitor.medir_funcao()
     def __init__(self, ui, item, somente_leitura=False, data_iso=None, painel_ja_aberto=False):
         titulo = f"Leito {item['leito']['codigo']} — {mdb.iso_para_br(data_iso or ui.data.isoformat())}"
         if not somente_leitura:
