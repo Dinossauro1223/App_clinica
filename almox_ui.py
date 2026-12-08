@@ -16,6 +16,7 @@ import tema
 import integracao_mobile as im
 import gestao_alimentar_db as gadb
 import nutrientes_ui
+import perf_monitor
 
 FUNDO=tema.FUNDO
 VERDE=tema.VERDE
@@ -279,6 +280,7 @@ class AlmoxUI:
         except Exception as exc:
             messagebox.showerror("Importação TBCA 2024", str(exc), parent=self.app)
 
+@perf_monitor.medir_funcao()
     def _tbca_buscar(self):
         if not hasattr(self, "t_tbca"):
             return
@@ -641,6 +643,7 @@ class AlmoxUI:
             rotulo = f"Ano de {selecao}"
         return inicio, fim, rotulo
 
+@perf_monitor.medir_funcao()
     def _analise_carregar(self):
         try:
             inicio, fim, rotulo = self._analise_periodo_selecionado()
@@ -824,6 +827,7 @@ class AlmoxUI:
             return "Pendente","nutri_pendente"
         return "Sem composição","nutri_sem"
 
+@perf_monitor.medir_funcao()
     def _carregar_itens(self):
         todos=adb.listar_itens(self.db,False,termo=self.e_busca.get() or None)
         categoria=self.cb_filtro_categoria.get()
@@ -1262,6 +1266,7 @@ class AlmoxUI:
             self.e_mov_responsavel.delete(0,"end")
             self._carregar_movimentos();self._atualizar_combos();messagebox.showinfo("Estoque","Movimento registrado.")
         except Exception as e:messagebox.showwarning("Movimento",str(e))
+@perf_monitor.medir_funcao()
     def _carregar_movimentos(self):
         self.movs=adb.listar_movimentos(self.db);self.t_mov.delete(*self.t_mov.get_children())
         for x in self.movs:self.t_mov.insert("","end",iid=str(x["id_movimento"]),values=(x["data"],x["item"],x["motivo"],_num(x["quantidade"]),_br(x["valor_unitario"]),_br(x["valor_total"]),adb.REFEICOES_LABEL.get(x["refeicao"],"—"),x.get("usuario") or "Não informado",x.get("observacao") or "—"))
