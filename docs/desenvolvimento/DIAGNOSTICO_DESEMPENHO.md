@@ -54,3 +54,12 @@ A rotina de atualização do mapa agora compara os IDs de leitos já presentes c
 ## Consulta do estado atual por leito
 
 `mapa_db.mapa_do_dia` agora classifica os registros no SQLite com funções de janela e retorna somente o registro mais recente de cada leito para a data solicitada. A consulta preserva o desempate por `data` e `id_registro`, o corte por alta e a regra atual dos leitos desativados. Somente depois desse filtro o programa carrega suplementos e evolução nutricional, em vez de carregar dados associados de todo o histórico. O histórico persistido permanece intacto.
+
+
+## Almoxarifado e Gestão Alimentar
+
+- A página inicial do Almoxarifado deixou de chamar duas vezes a montagem da página selecionada.
+- A inicialização do schema/catálogo TBCA no módulo do Almoxarifado é feita uma vez por instância da interface; nomes de códigos TBCA consultados ficam em cache em memória e o cache é invalidado depois de uma importação/atualização.
+- A lista de itens do Almoxarifado é atualizada incrementalmente durante a pesquisa e a aplicação de filtros: itens existentes são atualizados, itens novos são inseridos e somente os removidos pelo filtro são excluídos. A seleção válida é preservada.
+- A medição inclui funções de listagem/consulta da TBCA, produtos do almoxarifado, fichas técnicas, preparações do dia, movimentos de cozinha e resumo de consumo, além dos carregamentos das respectivas telas.
+- O schema do Almoxarifado acrescenta índices idempotentes para somar saldo por item e para ordenar movimentos por data/hora, com ou sem filtro por item. Os índices são criados com `IF NOT EXISTS`, sem migração destrutiva nem alteração dos movimentos históricos.
