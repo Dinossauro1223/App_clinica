@@ -45,3 +45,12 @@ O schema do Mapa passa a criar dois índices compostos, de forma idempotente e a
 - `ix_mapa_reg_leito_data`: busca do último registro de um leito e consulta por data/leito.
 
 A criação ocorre junto à inicialização existente com `CREATE INDEX IF NOT EXISTS`; não remove índices antigos, não altera registros e não exige migração destrutiva. O teste de banco confere o plano de consulta com `EXPLAIN QUERY PLAN` para a busca do último registro por leito.
+
+
+## Atualização incremental da tabela do Mapa
+
+A rotina de atualização do mapa agora compara os IDs de leitos já presentes com os registros obtidos no refresh. Ela atualiza valores e tags das linhas existentes, insere somente leitos novos, remove apenas os que deixaram de pertencer à visualização e reposiciona itens apenas quando a ordem mudou. A seleção atual é mantida enquanto o leito continuar ocupado e visível. Isso reduz a reconstrução de itens do Tk em navegações de data/refresh e evita perder a seleção durante atualizações.
+
+## Consulta do estado atual por leito
+
+`mapa_db.mapa_do_dia` agora classifica os registros no SQLite com funções de janela e retorna somente o registro mais recente de cada leito para a data solicitada. A consulta preserva o desempate por `data` e `id_registro`, o corte por alta e a regra atual dos leitos desativados. Somente depois desse filtro o programa carrega suplementos e evolução nutricional, em vez de carregar dados associados de todo o histórico. O histórico persistido permanece intacto.
