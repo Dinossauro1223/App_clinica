@@ -89,7 +89,7 @@ def _identificador(nome):
 
 
 def _colunas(conn, tabela):
-    return [r[1] for r in conn.execute("PRAGMA table_info(" + _identificador(tabela) + ")")
+    return [r[1] for r in conn.execute("PRAGMA table_xinfo(" + _identificador(tabela) + ")")
             if int(r[6] or 0) == 0]
 
 
@@ -150,6 +150,7 @@ def mesclar_banco_sqlite(origem, destino, *, backup=True):
     comuns = sorted(tabelas_origem & tabelas_destino)
     try:
         dst.execute("PRAGMA foreign_keys=ON")
+        violacoes_anteriores = {tuple(x) for x in dst.execute("PRAGMA foreign_key_check").fetchall()}
         dst.execute("BEGIN IMMEDIATE")
         for tabela in sorted(tabelas_origem - tabelas_destino):
             ignoradas.append({"tabela": tabela, "motivo": "tabela não existe na versão atual"})
@@ -185,6 +186,9 @@ def mesclar_banco_sqlite(origem, destino, *, backup=True):
                     dependencia_invalida = False
                     for grupo in fks:
                         tabela_pai = grupo[0][2]
+                        if tabela_pai not in tabelas_destino or tabela_pai not in tabelas_origem:
+                            dependencia_invalida = True
+                            break
                         pares = [(x[3], x[4]) for x in grupo]
                         if not all(col_filha and col_pai for col_filha, col_pai in pares):
                             dependencia_invalida = True
@@ -239,10 +243,10 @@ def mesclar_banco_sqlite(origem, destino, *, backup=True):
         for tabela, linhas in restante.items():
             if linhas:
                 pendentes[tabela] = len(linhas)
-        violacoes = dst.execute("PRAGMA foreign_key_check").fetchmany(20)
-        if violacoes:
-            raise sqlite3.IntegrityError("A mesclagem produziria violações de chave estrangeira: " +
-                                         repr([tuple(x) for x in violacoes[:5]]))
+        violacoes_novas = {tuple(x) for x in dst.execute("PRAGMA foreign_key_check").fetchall()} - violacoes_anteriores
+        if violacoes_novas:
+            raise sqlite3.IntegrityError("A mesclagem produziria novas violações de chave estrangeira: " +
+                                         repr(list(violacoes_novas)[:5]))
         dst.commit()
     except Exception:
         dst.rollback()
