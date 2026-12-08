@@ -1149,7 +1149,7 @@ def mapa_do_dia(db_path, data_iso, id_setor=None):
             " MAX(CASE WHEN R.data<>? THEN 1 ELSE 0 END) OVER (PARTITION BY R.id_leito) AS tem_registro_outro_dia "
             " FROM Mapa_Registros R JOIN Mapa_Leitos L ON L.id_leito=R.id_leito "
             " WHERE R.data<=?" + filtro + ") "
-            + _SEL_REG
+            + _SEL_REG.replace("SELECT R.*,", "SELECT R.*, RC.tem_registro_outro_dia,")
             + "JOIN RegistrosClassificados RC ON RC.id_registro=R.id_registro "
             "WHERE RC.posicao=1 ORDER BY R.data DESC, R.id_registro DESC"
         )
