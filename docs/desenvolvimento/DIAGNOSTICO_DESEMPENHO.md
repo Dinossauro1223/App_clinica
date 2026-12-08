@@ -63,3 +63,8 @@ A rotina de atualização do mapa agora compara os IDs de leitos já presentes c
 - A lista de itens do Almoxarifado é atualizada incrementalmente durante a pesquisa e a aplicação de filtros: itens existentes são atualizados, itens novos são inseridos e somente os removidos pelo filtro são excluídos. A seleção válida é preservada.
 - A medição inclui funções de listagem/consulta da TBCA, produtos do almoxarifado, fichas técnicas, preparações do dia, movimentos de cozinha e resumo de consumo, além dos carregamentos das respectivas telas.
 - O schema do Almoxarifado acrescenta índices idempotentes para somar saldo por item e para ordenar movimentos por data/hora, com ou sem filtro por item. Os índices são criados com `IF NOT EXISTS`, sem migração destrutiva nem alteração dos movimentos históricos.
+
+
+## Consulta resumida da TBCA para tabelas de resultados
+
+As listas de pesquisa da TBCA agora usam `buscar_alimentos_tbca_resumo`, que consulta somente código, nome e os quatro nutrientes exibidos na tabela. Ela não lê nem decodifica o JSON dos nutrientes adicionais. A consulta completa `listar_alimentos` continua sendo usada na abertura da composição nutricional, preservando todos os nutrientes fixos e adicionais quando o usuário solicita os detalhes. Um índice auxiliar com collation `NOCASE` apoia buscas por prefixo sem remover o índice anterior.
