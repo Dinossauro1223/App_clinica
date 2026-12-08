@@ -1135,55 +1135,70 @@ def dados_operacionais_copa(registro, data_destino=None):
 
 @perf_monitor.medir_funcao()
 def mapa_do_dia(db_path, data_iso, id_setor=None):
-    """Lista o estado de cada leito na data solicitada, herdando o último paciente até a alta."""
+    """Lista o estado de cada leito, enriquecendo apenas o registro mais recente."""
     with closing(conectar(db_path)) as c:
-        par = [data_iso]
         filtro = ""
+        parametros = [data_iso, data_iso]
         if id_setor:
             filtro = " AND L.id_setor=?"
-            par.append(id_setor)
-        regs = _rows(c.execute(
-            _SEL_REG + "WHERE R.data<=?" + filtro + " ORDER BY R.data DESC, R.id_registro DESC", par))
-        _anexar_evolucao(c, _anexar_suplementos(c, regs))
-        por_leito = {}
-        for r in regs:
-            # Como a consulta está ordenada do mais novo para o mais antigo, o primeiro
-            # registro encontrado para cada leito é o estado que vale para a data.
-            if r["id_leito"] in por_leito:
+            parametros.append(id_setor)
+        consulta = (
+            "WITH RegistrosClassificados AS ("
+            " SELECT R.id_registro, "
+            " ROW_NUMBER() OVER (PARTITION BY R.id_leito ORDER BY R.data DESC, R.id_registro DESC) AS posicao, "
+            " MAX(CASE WHEN R.data<>? THEN 1 ELSE 0 END) OVER (PARTITION BY R.id_leito) AS tem_registro_outro_dia "
+            " FROM Mapa_Registros R JOIN Mapa_Leitos L ON L.id_leito=R.id_leito "
+            " WHERE R.data<=?" + filtro + ") "
+            + _SEL_REG
+            + "JOIN RegistrosClassificados RC ON RC.id_registro=R.id_registro "
+            "WHERE RC.posicao=1 ORDER BY R.data DESC, R.id_registro DESC"
+        )
+        candidatos = _rows(c.execute(consulta, parametros))
+        registros_visiveis = []
+        for registro in candidatos:
+            if registro.get("leito_ativo") == 0 and registro.get("tem_registro_outro_dia"):
                 continue
-            alta = (r.get("alta_em") or "")
+            alta = registro.get("alta_em") or ""
             if alta and alta[:10] <= data_iso:
-                por_leito[r["id_leito"]] = None
                 continue
-            r = dict(r)
-            r["data_exibicao"] = data_iso
-            r["dados_copa"] = dados_operacionais_copa(r, data_iso)
-            por_leito[r["id_leito"]] = r
-        por_leito = {k: v for k, v in por_leito.items() if v is not None}
-        for r in regs:
-            if r.get("leito_ativo") == 0 and r["data"] != data_iso:
-                por_leito.pop(r["id_leito"], None)
-        # Uma remoção manual é um estado explícito de "vago" para aquele dia e impede
-        # que o paciente do dia anterior reapareça, sem criar um falso registro clínico.
+            registro.pop("tem_registro_outro_dia", None)
+            registros_visiveis.append(registro)
+        _anexar_evolucao(c, _anexar_suplementos(c, registros_visiveis))
+        por_leito = {}
+        for registro in registros_visiveis:
+            registro = dict(registro)
+            registro["data_exibicao"] = data_iso
+            registro["dados_copa"] = dados_operacionais_copa(registro, data_iso)
+            por_leito[registro["id_leito"]] = registro
         liberacoes = _rows(c.execute("SELECT * FROM Mapa_Liberacoes WHERE data=?", (data_iso,)))
-        for lib in liberacoes:
-            atual = por_leito.get(lib["id_leito"])
+        for liberacao in liberacoes:
+            atual = por_leito.get(liberacao["id_leito"])
             if atual is None or atual.get("data") != data_iso:
-                por_leito[lib["id_leito"]] = None
-        q = ("SELECT L.*, S.nome AS setor, S.sigla AS sigla_setor, S.grupo AS grupo_setor, "
-         "S.ordem_apresentacao AS ordem_setor FROM Mapa_Leitos L JOIN Mapa_Setores S ON S.id_setor = L.id_setor "
-             "WHERE (L.ativo=1 OR L.id_leito IN (%s))" % ",".join(str(i) for i in por_leito) if por_leito else
-             "SELECT L.*, S.nome AS setor, S.sigla AS sigla_setor, S.grupo AS grupo_setor, "
-             "S.ordem_apresentacao AS ordem_setor FROM Mapa_Leitos L JOIN Mapa_Setores S ON S.id_setor = L.id_setor "
-             "WHERE L.ativo=1")
-        par2 = []
+                por_leito[liberacao["id_leito"]] = None
+        if por_leito:
+            ids = ",".join(str(i) for i in por_leito)
+            q = (
+                "SELECT L.*, S.nome AS setor, S.sigla AS sigla_setor, S.grupo AS grupo_setor, "
+                "S.ordem_apresentacao AS ordem_setor FROM Mapa_Leitos L "
+                "JOIN Mapa_Setores S ON S.id_setor=L.id_setor "
+                f"WHERE (L.ativo=1 OR L.id_leito IN ({ids}))"
+            )
+        else:
+            q = (
+                "SELECT L.*, S.nome AS setor, S.sigla AS sigla_setor, S.grupo AS grupo_setor, "
+                "S.ordem_apresentacao AS ordem_setor FROM Mapa_Leitos L "
+                "JOIN Mapa_Setores S ON S.id_setor=L.id_setor WHERE L.ativo=1"
+            )
+        parametros_leitos = []
         if id_setor:
             q += " AND L.id_setor=?"
-            par2.append(id_setor)
-        q += (" ORDER BY CASE S.grupo WHEN 'Internos' THEN 0 WHEN 'Externos' THEN 1 ELSE 2 END, "
-              "S.ordem_apresentacao, S.nome, L.ordem, CAST(L.codigo AS INTEGER), L.codigo")
-        leitos = _rows(c.execute(q, par2))
-    return [{"leito": l, "registro": por_leito.get(l["id_leito"])} for l in leitos]
+            parametros_leitos.append(id_setor)
+        q += (
+            " ORDER BY CASE S.grupo WHEN 'Internos' THEN 0 WHEN 'Externos' THEN 1 ELSE 2 END, "
+            "S.ordem_apresentacao, S.nome, L.ordem, CAST(L.codigo AS INTEGER), L.codigo"
+        )
+        leitos = _rows(c.execute(q, parametros_leitos))
+    return [{"leito": leito, "registro": por_leito.get(leito["id_leito"])} for leito in leitos]
 
 
 def ultima_data_com_registros(db_path, antes_de_iso=None, id_setor=None):
