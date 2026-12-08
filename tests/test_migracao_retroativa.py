@@ -2,7 +2,9 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import db_service
 import migracao_retroativa
 
 
@@ -14,11 +16,10 @@ class TestInventarioVersaoAnterior(unittest.TestCase):
             banco = raiz / "clinica.db"
             with sqlite3.connect(banco) as c:
                 c.execute("CREATE TABLE Pacientes (id INTEGER PRIMARY KEY, nome TEXT)")
-                c.execute("INSERT INTO Pacientes VALUES (1, 'Paciente sintético')")
+                c.execute("INSERT INTO Pacientes VALUES (1, 'Paciente Sintético')")
             auxiliar = raiz / "TBCA 2024.xlsx"
             auxiliar.write_bytes(b"planilha sintetica")
             antes = banco.read_bytes()
-
             inventario = migracao_retroativa.analisar_pasta_anterior(raiz)
             self.assertEqual(len(inventario["bancos"]), 1)
             self.assertTrue(inventario["bancos"][0]["integro"])
@@ -31,6 +32,65 @@ class TestInventarioVersaoAnterior(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta:
             with self.assertRaises(FileNotFoundError):
                 migracao_retroativa.analisar_pasta_anterior(Path(pasta) / "ausente")
+
+
+class TestMesclagemRetroativa(unittest.TestCase):
+    def _banco(self, caminho, script):
+        caminho = Path(caminho)
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(caminho) as c:
+            c.executescript(script)
+        return caminho
+
+    def test_mescla_sem_sobrescrever_conflitos_e_respeita_dependencias(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            origem = self._banco(raiz / "antigo.db", """
+                PRAGMA foreign_keys=ON;
+                CREATE TABLE Pacientes (id INTEGER PRIMARY KEY, nome TEXT NOT NULL);
+                CREATE TABLE Evolucoes (id INTEGER PRIMARY KEY, paciente_id INTEGER NOT NULL,
+                    texto TEXT, FOREIGN KEY(paciente_id) REFERENCES Pacientes(id));
+                INSERT INTO Pacientes VALUES (1, 'Nome antigo conflitante');
+                INSERT INTO Pacientes VALUES (2, 'Paciente novo');
+                INSERT INTO Evolucoes VALUES (10, 1, 'Não deve ser anexada ao paciente errado');
+                INSERT INTO Evolucoes VALUES (20, 2, 'Evolução nova');
+            """)
+            destino = self._banco(raiz / "atual.db", """
+                PRAGMA foreign_keys=ON;
+                CREATE TABLE Pacientes (id INTEGER PRIMARY KEY, nome TEXT NOT NULL);
+                CREATE TABLE Evolucoes (id INTEGER PRIMARY KEY, paciente_id INTEGER NOT NULL,
+                    texto TEXT, FOREIGN KEY(paciente_id) REFERENCES Pacientes(id));
+                INSERT INTO Pacientes VALUES (1, 'Nome atual preservado');
+            """)
+            with mock.patch.object(db_service, "criar_backup", return_value=raiz / "backup.db"):
+                resultado = migracao_retroativa.mesclar_banco_sqlite(origem, destino)
+            with sqlite3.connect(destino) as c:
+                self.assertEqual(c.execute("SELECT nome FROM Pacientes WHERE id=1").fetchone()[0],
+                                 "Nome atual preservado")
+                self.assertEqual(c.execute("SELECT nome FROM Pacientes WHERE id=2").fetchone()[0],
+                                 "Paciente novo")
+                self.assertEqual(c.execute("SELECT texto FROM Evolucoes").fetchall(),
+                                 [("Evolução nova",)])
+            self.assertEqual(resultado["total_inseridos"], 2)
+            self.assertGreaterEqual(resultado["total_conflitos"], 2)
+
+    def test_importacao_repetida_nao_duplica_registros(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            origem = self._banco(raiz / "antigo.db", """
+                CREATE TABLE Itens (id INTEGER PRIMARY KEY, nome TEXT);
+                INSERT INTO Itens VALUES (1, 'Item A');
+            """)
+            destino = self._banco(raiz / "atual.db", """
+                CREATE TABLE Itens (id INTEGER PRIMARY KEY, nome TEXT);
+            """)
+            with mock.patch.object(db_service, "criar_backup", return_value=raiz / "backup.db"):
+                primeira = migracao_retroativa.mesclar_banco_sqlite(origem, destino)
+                segunda = migracao_retroativa.mesclar_banco_sqlite(origem, destino)
+            self.assertEqual(primeira["total_inseridos"], 1)
+            self.assertEqual(segunda["total_inseridos"], 0)
+            with sqlite3.connect(destino) as c:
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM Itens").fetchone()[0], 1)
 
 
 if __name__ == "__main__":
