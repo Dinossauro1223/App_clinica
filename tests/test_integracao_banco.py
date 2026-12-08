@@ -22,9 +22,6 @@ if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
 
-from contextlib import contextmanager
-
-
 @contextmanager
 def conexao_sqlite(*args, **kwargs):
     """Contexto de teste que também fecha a conexão (o with nativo só faz commit)."""
@@ -146,12 +143,13 @@ class TestCaminhoDoBanco(BaseApp):
         self.assertNotIn("_internal", caminho.parts)
 
     def test_executavel_copia_o_modelo_embutido_so_na_primeira_execucao(self):
+        os.environ["NUTRILAB_DATA_DIR"] = str(self.tmp / "NutriLab_Dados")
         exe = self.tmp / "app" / "app_clinica.exe"
         interna = exe.parent / "_internal"
         interna.mkdir(parents=True)
         modelo = interna / "modelo_banco" / "clinica.db"
         modelo.parent.mkdir(parents=True)
-        with sqlite3.connect(str(modelo)) as c:
+        with conexao_sqlite(str(modelo)) as c:
             c.execute("CREATE TABLE Modelo (x TEXT)")
             c.execute("INSERT INTO Modelo VALUES ('do-modelo')")
         with mock.patch.object(sys, "frozen", True, create=True), \
@@ -159,7 +157,7 @@ class TestCaminhoDoBanco(BaseApp):
                 mock.patch.object(sys, "_MEIPASS", str(interna), create=True):
             primeiro = Path(self.main.caminho_do_banco())
             self.assertEqual(consulta(primeiro, "SELECT x FROM Modelo"), [("do-modelo",)])
-            with sqlite3.connect(str(primeiro)) as c:
+            with conexao_sqlite(str(primeiro)) as c:
                 c.execute("INSERT INTO Modelo VALUES ('do-usuario')")
             segundo = Path(self.main.caminho_do_banco())
         self.assertEqual(primeiro, segundo)
