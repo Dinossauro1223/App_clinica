@@ -139,7 +139,7 @@ class TestCaminhoDoBanco(BaseApp):
                 mock.patch.object(sys, "executable", str(exe)), \
                 mock.patch.object(sys, "_MEIPASS", str(interna), create=True):
             caminho = Path(self.main.caminho_do_banco())
-        self.assertEqual(caminho, (self.tmp / "NutriLab_Dados" / "clinica.db").resolve())
+        self.assertEqual(caminho.resolve(), (self.tmp / "NutriLab_Dados" / "clinica.db").resolve())
         self.assertNotIn("_internal", caminho.parts)
 
     def test_executavel_copia_o_modelo_embutido_so_na_primeira_execucao(self):
@@ -198,7 +198,7 @@ class TestConfigurarBancoDados(BaseApp):
     def test_referencias_personalizadas_sao_persistidas_no_esquema(self):
         caminho = self.usar_banco()
         self.main.AppClinica.configurar_banco_dados(self.app)
-        with sqlite3.connect(str(caminho)) as conn:
+        with conexao_sqlite(str(caminho)) as conn:
             conn.execute(
                 """INSERT INTO Resultados_Exames_Referencias
                    (id_consulta,id_exame,ref_min,ref_max,ref_texto,unidade,origem,registrado_em)
@@ -222,7 +222,7 @@ class TestConfigurarBancoDados(BaseApp):
         caminho = self.usar_banco()
         self.main.AppClinica.configurar_banco_dados(self.app)
         self.main.mapa_db.inicializar(str(caminho))             # cria Pacientes e Mapa_* como no aplicativo
-        with sqlite3.connect(str(caminho)) as c:
+        with conexao_sqlite(str(caminho)) as c:
             c.execute("INSERT INTO Pacientes (nome, data_nascimento, sexo) VALUES ('Paciente Sintético 001', '01/01/1960', 'F')")
             c.execute("INSERT INTO Consultas (id_paciente, data_consulta, anamnese) VALUES (1, '01/11/2026', 'consulta sintética')")
             c.execute("DROP TABLE schema_migrations")             # simula um banco criado ANTES da Fase 0
@@ -264,10 +264,10 @@ class TestBancoDividido(BaseApp):
         interna = exe.parent / "_internal"
         interna.mkdir(parents=True)
         for pasta in (exe.parent, interna):
-            with sqlite3.connect(str(pasta / "clinica.db")) as c:
+            with conexao_sqlite(str(pasta / "clinica.db")) as c:
                 c.execute("CREATE TABLE Pacientes (id_paciente INTEGER PRIMARY KEY, nome TEXT)")
         if pacientes_no_interno:
-            with sqlite3.connect(str(interna / "clinica.db")) as c:
+            with conexao_sqlite(str(interna / "clinica.db")) as c:
                 c.execute("INSERT INTO Pacientes (nome) VALUES ('Paciente Sintético 001')")
         return exe, interna
 
@@ -355,7 +355,7 @@ class TestMigracaoBancoLegadoParaPastaPersistente(BaseApp):
         exe = self.tmp / "instalacao" / "NutriLab.exe"
         exe.parent.mkdir(parents=True)
         legado = exe.parent / "clinica.db"
-        with sqlite3.connect(legado) as conn:
+        with conexao_sqlite(legado) as conn:
             conn.execute("CREATE TABLE Pacientes (id_paciente INTEGER PRIMARY KEY, nome TEXT)")
             conn.execute("INSERT INTO Pacientes VALUES (7, 'Paciente Sintético Legado')")
         antes = legado.read_bytes()
