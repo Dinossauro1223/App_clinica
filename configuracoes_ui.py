@@ -1114,7 +1114,7 @@ class ConfiguracoesUI:
                                if Path(b["arquivo"]).name.lower().startswith("clinica") and b["integro"]]
             fontes_mobile = [Path(pasta) / b["arquivo"] for b in inventario["bancos"]
                              if Path(b["arquivo"]).name.lower().startswith("mobile") and b["integro"]]
-            if not fontes_clinicas and not fontes_mobile:
+            if not fontes_clinicas and not fontes_mobile and not inventario["arquivos_auxiliares"]:
                 return
             if not messagebox.askyesno(
                 "Confirmar importação",
@@ -1140,7 +1140,7 @@ class ConfiguracoesUI:
                     status.configure(text="Banco clínico verificado; não foi possível localizar o destino mobile: "
                                      + str(erro), text_color=tema.LARANJA_TEXTO)
 
-            if not destinos:
+            if not destinos and not inventario["arquivos_auxiliares"]:
                 messagebox.showwarning(
                     "Importação não realizada",
                     "Nenhum banco de destino ativo foi localizado. Abra o módulo correspondente e tente novamente.",
@@ -1173,6 +1173,17 @@ class ConfiguracoesUI:
                 except Exception as erro:
                     relatorios.append(f"{tipo}: FALHA ao importar {origem}\n{type(erro).__name__}: {erro}")
 
+            try:
+                arquivos = migracao_retroativa.copiar_arquivos_auxiliares(
+                    pasta, db_service.diretorio_dados()
+                )
+                relatorios.append(
+                    "Arquivos auxiliares: {} copiado(s), {} já idêntico(s), {} conflito(s) preservado(s), {} erro(s)."
+                    .format(arquivos["total_copiados"], arquivos["total_iguais"],
+                            arquivos["total_conflitos"], arquivos["total_erros"]))
+                )
+            except Exception as erro:
+                relatorios.append("Arquivos auxiliares: falha ao copiar: " + str(erro))
             texto_resultado = "\n\n".join(relatorios)
             status.configure(text="Importação concluída. Consulte o relatório para verificar registros "
                              "adicionados, conflitos e backups.", text_color=tema.VERDE)
