@@ -73,3 +73,8 @@ As listas de pesquisa da TBCA agora usam `buscar_alimentos_tbca_resumo`, que con
 ## Pesquisa TBCA e listas extensas
 
 As telas TBCA do Almoxarifado e da Gestão Alimentar usam uma consulta resumida para as colunas da lista; a composição completa continua sob demanda. A digitação na busca da Gestão Alimentar é agrupada por um debounce cancelável de 180 ms; Enter e o botão de pesquisa continuam executando a busca diretamente. Quando o widget foi destruído, o callback adiado é descartado.
+
+
+## Inicialização sob demanda da Gestão Alimentar
+
+A tela principal da Gestão Alimentar cria os sete contêineres de abas, mas monta o conteúdo e consulta os dados de cada aba apenas na primeira abertura. A aba inicial Almoxarifado continua sendo montada na abertura do módulo; fichas, cardápios, programação, TBCA, consumo e refeições servidas são adiados até serem acessados. Os atalhos do passo a passo também chamam o mesmo carregador. A sincronização do catálogo continua automática em segundo plano; quando a aba de produtos ainda não foi aberta, os dados sincronizados são carregados ao abrir essa aba.
