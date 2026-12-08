@@ -632,10 +632,8 @@ class AppClinica(ctk.CTk):
             self._registrar_progresso_servidor_mobile("módulo mobile carregado")
 
             # O banco é preparado antes de abrir o socket, evitando API sem esquema inicializado.
-            caminho_log = os.path.join(
-                os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__)),
-                "logs", "servidor_mobile.log"
-            )
+            caminho_log = os.path.join(get_writable_path("logs"), "servidor_mobile.log")
+            os.makedirs(os.path.dirname(caminho_log), exist_ok=True)
             with open(caminho_log, "a", encoding="utf-8") as log_diagnostico:
                 faulthandler.dump_traceback_later(12.0, file=log_diagnostico, repeat=False)
                 try:
