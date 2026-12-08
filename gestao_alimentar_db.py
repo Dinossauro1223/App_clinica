@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS {TABELA_TBCA} (
     importado_em TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ga_tbca_alimento ON {TABELA_TBCA}(alimento);
+CREATE INDEX IF NOT EXISTS idx_ga_tbca_alimento_nocase ON {TABELA_TBCA}(alimento COLLATE NOCASE);
 CREATE TABLE IF NOT EXISTS GA_TBCA_Nutrientes_Extras (
     campo TEXT PRIMARY KEY,
     rotulo TEXT NOT NULL,
@@ -759,6 +760,30 @@ def listar_alimentos(db_path, termo="", limite=60):
             ]
             resultado.append(item)
         return resultado
+
+
+@perf_monitor.medir_funcao()
+def buscar_alimentos_tbca_resumo(db_path, termo="", limite=60):
+    """Busca campos suficientes para a lista visual, sem decodificar nutrientes extras."""
+    termo = (termo or "").strip()
+    limite = max(1, min(int(limite), 10000))
+    campos = "id_tbca,alimento,kcal,proteina,carboidrato,lipidio"
+    with _conexao(db_path) as conn:
+        if termo:
+            prefixo = termo.replace("%", "\\%").replace("_", "\\_") + "%"
+            rows = conn.execute(
+                f"SELECT {campos} FROM {TABELA_TBCA} "
+                "WHERE alimento LIKE ? ESCAPE '\\' COLLATE NOCASE OR id_tbca=? "
+                "ORDER BY CASE WHEN alimento LIKE ? ESCAPE '\\' COLLATE NOCASE THEN 0 ELSE 1 END, "
+                "alimento COLLATE NOCASE LIMIT ?",
+                (prefixo, termo, prefixo, limite),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                f"SELECT {campos} FROM {TABELA_TBCA} ORDER BY alimento COLLATE NOCASE LIMIT ?",
+                (limite,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
 
 def contar_alimentos(db_path):
