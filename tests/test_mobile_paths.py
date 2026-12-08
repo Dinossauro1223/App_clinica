@@ -40,6 +40,8 @@ class TestCaminhoMobileDB(unittest.TestCase):
             with sqlite3.connect(str(legado)) as c:
                 c.execute("CREATE TABLE registro_teste (valor TEXT)")
                 c.execute("INSERT INTO registro_teste VALUES ('preservado')")
+                c.execute("CREATE TABLE sistema_config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
+                c.execute("INSERT INTO sistema_config VALUES ('server_identity', 'identidade-servidor-antigo')")
             antes = legado.read_bytes()
             dados = Path(pasta) / "NutriLab_Dados"
             with mock.patch.object(im.sys, "frozen", True, create=True), mock.patch.dict(
@@ -49,6 +51,9 @@ class TestCaminhoMobileDB(unittest.TestCase):
             self.assertEqual(destino, str(dados / "mobile" / "mobile.db"))
             with sqlite3.connect(destino) as c:
                 self.assertEqual(c.execute("SELECT valor FROM registro_teste").fetchall(), [("preservado",)])
+                self.assertEqual(c.execute(
+                    "SELECT valor FROM sistema_config WHERE chave='server_identity'"
+                ).fetchone()[0], "identidade-servidor-antigo")
             self.assertEqual(legado.read_bytes(), antes)
 
 
