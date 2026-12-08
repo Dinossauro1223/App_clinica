@@ -180,11 +180,14 @@ def get_writable_path(filename):
             if os.path.abspath(legado_interno) != os.path.abspath(destino):
                 _copiar_arvore_sem_sobrescrever(legado_interno, destino)
         elif not os.path.exists(destino):
-            origem = legado_exe if os.path.exists(legado_exe) else legado_interno
-            if os.path.isfile(origem):
-                shutil.copy2(origem, destino)
-            elif os.path.isdir(origem):
-                _copiar_arvore_sem_sobrescrever(origem, destino)
+            if os.path.isdir(legado_exe) or os.path.isdir(legado_interno):
+                _copiar_arvore_sem_sobrescrever(legado_exe, destino)
+                if os.path.abspath(legado_interno) != os.path.abspath(destino):
+                    _copiar_arvore_sem_sobrescrever(legado_interno, destino)
+            else:
+                origem = legado_exe if os.path.isfile(legado_exe) else legado_interno
+                if os.path.isfile(origem):
+                    shutil.copy2(origem, destino)
         return destino
     return os.path.join(get_base_path(), filename)
 
@@ -192,9 +195,8 @@ def get_writable_path(filename):
 def caminho_do_banco():
     """Caminho ÚNICO do banco (db_service.caminho_banco; ADR-0001).
 
-    Em desenvolvimento é a pasta do projeto; no executável, a pasta do .exe — nunca `_internal`/`_MEIPASS`.
-    Na primeira execução do executável, se houver um banco-modelo embutido (em `_MEIPASS`), ele é copiado para o local
-    gravável; depois disso o banco do usuário nunca é sobrescrito.
+    Em desenvolvimento é a pasta do projeto; no executável Windows, o banco fica em NutriLab_Dados
+    na raiz da unidade do sistema. Bancos legados ao lado do .exe são copiados e verificados antes de uso.
     """
     destino = db_service.caminho_banco()
     if db_service.esta_empacotado() and not destino.exists():
