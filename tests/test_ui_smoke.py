@@ -189,12 +189,13 @@ class Tree(W):
             self.items.pop(i, None)
             self.tags.pop(i, None)
 
-    def item(self, iid, **kwargs):
+    def item(self, iid, option=None, **kwargs):
         if "values" in kwargs:
             self.items[iid] = tuple(kwargs["values"])
         if "tags" in kwargs:
             self.tags[iid] = tuple(kwargs["tags"])
-        return {"values": self.items.get(iid, ()), "tags": self.tags.get(iid, ())}
+        dados = {"values": self.items.get(iid, ()), "tags": self.tags.get(iid, ())}
+        return dados.get(option) if option else dados
 
     def move(self, iid, parent, index):
         chaves = list(self.items)
@@ -214,8 +215,8 @@ class Tree(W):
     def selection(self):
         return list(self._sel)
 
-    def selection_set(self, i):
-        self._sel = [i]
+    def selection_set(self, *items):
+        self._sel = list(items)
 
     def selection_remove(self, *ids):
         if not ids or "all" in ids:
