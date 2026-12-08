@@ -20,6 +20,16 @@ class TestCaminhoMobileDB(unittest.TestCase):
                 esperado = str(dados / "mobile" / "mobile.db")
                 self.assertEqual(im.caminho_mobile_db(banco_clinico, os.path.join(pasta, "_internal")), esperado)
 
+    def test_preserva_caminho_mobile_explicitamente_configurado(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            banco_clinico = os.path.join(pasta, "clinica.db")
+            mdb.inicializar(banco_clinico)
+            personalizado = os.path.join(pasta, "servidor_escolhido", "mobile.db")
+            mdb.inicializar(personalizado)
+            mdb.salvar_config(banco_clinico, "mobile_db", personalizado)
+            with mock.patch.object(db_service, "diretorio_dados", return_value=Path(pasta) / "NutriLab_Dados"):
+                self.assertEqual(im.caminho_mobile_db(banco_clinico, pasta), personalizado)
+
     def test_migra_banco_mobile_legado_sem_alterar_origem(self):
         with tempfile.TemporaryDirectory() as pasta:
             banco_clinico = os.path.join(pasta, "clinica.db")
