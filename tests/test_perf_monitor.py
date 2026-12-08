@@ -32,6 +32,23 @@ class TestMonitorDesempenho(unittest.TestCase):
                     raise ValueError("teste")
         self.assertEqual(perf_monitor.snapshot()["operacao.teste"]["erros"], 1)
 
+    def test_decorador_preserva_retorno_e_mede_funcao(self):
+        with mock.patch.dict(os.environ, {"NUTRILAB_PERF_MONITOR": "1"}):
+            @perf_monitor.medir_funcao("tela.mapa")
+            def executar(valor):
+                return valor * 2
+            self.assertEqual(executar(21), 42)
+        self.assertEqual(perf_monitor.snapshot()["tela.mapa"]["contagem"], 1)
+
+    def test_decorador_preserva_excecoes(self):
+        with mock.patch.dict(os.environ, {"NUTRILAB_PERF_MONITOR": "1"}):
+            @perf_monitor.medir_funcao("tela.erro")
+            def falhar():
+                raise RuntimeError("falha")
+            with self.assertRaisesRegex(RuntimeError, "falha"):
+                falhar()
+        self.assertEqual(perf_monitor.snapshot()["tela.erro"]["erros"], 1)
+
     def test_limita_quantidade_de_rotulos(self):
         with mock.patch.dict(os.environ, {"NUTRILAB_PERF_MONITOR": "1"}):
             for i in range(200):
