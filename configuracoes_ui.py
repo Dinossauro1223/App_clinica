@@ -1181,7 +1181,6 @@ class ConfiguracoesUI:
                     "Arquivos auxiliares: {} copiado(s), {} já idêntico(s), {} conflito(s) preservado(s), {} erro(s)."
                     .format(arquivos["total_copiados"], arquivos["total_iguais"],
                             arquivos["total_conflitos"], arquivos["total_erros"]))
-                )
             except Exception as erro:
                 relatorios.append("Arquivos auxiliares: falha ao copiar: " + str(erro))
             texto_resultado = "\n\n".join(relatorios)
