@@ -84,6 +84,26 @@ class TestGestaoAlimentar(unittest.TestCase):
             )}
         self.assertIn("idx_ga_tbca_alimento_nocase", indices)
 
+    def test_gestao_alimentar_monta_abas_sob_demanda(self):
+        fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
+        inicio = fonte.split("    def mostrar(self):", 1)[1].split("    def _selecionar_aba(", 1)[0]
+        for chamada in (
+            "self._montar_tab_fichas()", "self._montar_tab_cardapios()",
+            "self._montar_tab_programacao()", "self._montar_tab_almox()",
+            "self._montar_tab_tbca()", "self._montar_tab_consumo()",
+            "self._montar_tab_refeicoes()", "self.carregar_fichas()",
+            "self.carregar_produtos()", "self.carregar_tbca_count()",
+            "self._carregar_refeicoes_servidas()",
+        ):
+            self.assertNotIn(chamada, inicio)
+        self.assertIn("command=self._montar_aba_selecionada", inicio)
+        self.assertIn("self._garantir_aba_montada(self.tabs.get())", inicio)
+        self.assertIn("self._selecionar_aba(destino)", inicio)
+        self.assertIn("def _garantir_aba_montada(self, nome):", fonte)
+        self.assertIn('if nome == "Fichas técnicas":', fonte)
+        self.assertIn('elif nome == "Refeições servidas":', fonte)
+        self.assertIn("self._abas_montadas.add(nome)", fonte)
+
     def test_busca_tbca_na_interface_agrupa_teclas_e_cancela_agendamento(self):
         fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
         self.assertIn('busca.bind("<KeyRelease>", self._agendar_busca_tbca)', fonte)
