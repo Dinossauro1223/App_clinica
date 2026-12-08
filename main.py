@@ -140,22 +140,51 @@ def get_base_path():
     return os.path.dirname(os.path.abspath(__file__))
 
 
-def get_writable_path(filename):
-    """Retorna um caminho gravável para arquivos como o banco de dados.
+def _copiar_arvore_sem_sobrescrever(origem, destino):
+    """Copia arquivos ausentes de uma pasta legada; nunca substitui arquivos atuais."""
+    if not os.path.isdir(origem):
+        return
+    os.makedirs(destino, exist_ok=True)
 
-    No executável, copia o arquivo embutido (_MEIPASS) para ao lado do
-    .exe na primeira execução, permitindo escrita sem tocar no bundle.
+    def copiar_se_ausente(src, dst):
+        if os.path.exists(dst):
+            return dst
+        return shutil.copy2(src, dst)
+
+    for raiz, diretorios, arquivos in os.walk(origem):
+        relativo = os.path.relpath(raiz, origem)
+        alvo = destino if relativo == "." else os.path.join(destino, relativo)
+        os.makedirs(alvo, exist_ok=True)
+        for diretorio in diretorios:
+            os.makedirs(os.path.join(alvo, diretorio), exist_ok=True)
+        for arquivo in arquivos:
+            copiar_se_ausente(os.path.join(raiz, arquivo), os.path.join(alvo, arquivo))
+
+
+def get_writable_path(filename):
+    """Resolve arquivos persistentes fora da instalação do executável.
+
+    No Windows empacotado, usa C:\\NutriLab_Dados (unidade do sistema). Dados
+    legados ao lado do executável e arquivos embutidos são copiados apenas quando
+    faltam no destino; arquivos já existentes nunca são substituídos.
     """
     if getattr(sys, 'frozen', False):
-        base_exe = os.path.dirname(sys.executable)
-        destino = os.path.join(base_exe, filename)
-        if not os.path.exists(destino):
-            embutido = os.path.join(get_base_path(), filename)
-            if os.path.exists(embutido):
-                try:
-                    shutil.copy2(embutido, destino)
-                except OSError:
-                    return embutido
+        raiz_dados = str(db_service.diretorio_dados())
+        destino = os.path.join(raiz_dados, filename)
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        legado_exe = os.path.join(os.path.dirname(sys.executable), filename)
+        legado_interno = os.path.join(get_base_path(), filename)
+
+        if os.path.isdir(destino):
+            _copiar_arvore_sem_sobrescrever(legado_exe, destino)
+            if os.path.abspath(legado_interno) != os.path.abspath(destino):
+                _copiar_arvore_sem_sobrescrever(legado_interno, destino)
+        elif not os.path.exists(destino):
+            origem = legado_exe if os.path.exists(legado_exe) else legado_interno
+            if os.path.isfile(origem):
+                shutil.copy2(origem, destino)
+            elif os.path.isdir(origem):
+                _copiar_arvore_sem_sobrescrever(origem, destino)
         return destino
     return os.path.join(get_base_path(), filename)
 
