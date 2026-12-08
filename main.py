@@ -239,7 +239,9 @@ def banco_interno_com_dados(destino):
     if not db_service.esta_empacotado():
         return None
     interno = os.path.join(get_base_path(), os.path.basename(str(destino)))
-    if not os.path.exists(interno) or not os.path.exists(destino) or os.path.samefile(interno, destino):
+    if not os.path.exists(interno):
+        return None
+    if os.path.exists(destino) and os.path.samefile(interno, destino):
         return None
     try:
         conexao = sqlite3.connect(db_service.Path(interno).resolve().as_uri() + "?mode=ro", uri=True)
