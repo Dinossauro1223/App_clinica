@@ -64,6 +64,26 @@ class TestGestaoAlimentar(unittest.TestCase):
         wb.save(caminho)
         return str(caminho)
 
+    def test_busca_resumida_tbca_devolve_apenas_campos_da_lista(self):
+        arquivo = self.planilha_tbca()
+        ga.importar_tbca_excel(self.db, arquivo)
+        por_prefixo = ga.buscar_alimentos_tbca_resumo(self.db, "Alim", limite=20)
+        por_codigo = ga.buscar_alimentos_tbca_resumo(self.db, "T001", limite=1)
+        self.assertEqual(len(por_prefixo), 1)
+        self.assertEqual(len(por_codigo), 1)
+        esperado = {
+            "id_tbca": "T001", "alimento": "Alimento teste", "kcal": 350.0,
+            "proteina": 7.0, "carboidrato": 80.0, "lipidio": 1.0,
+        }
+        self.assertEqual(por_prefixo[0], esperado)
+        self.assertEqual(por_codigo[0], esperado)
+        self.assertNotIn("nutrientes_adicionais", por_prefixo[0])
+        with sqlite3.connect(self.db) as conn:
+            indices = {linha[1] for linha in conn.execute(
+                f"PRAGMA index_list({ga.TABELA_TBCA})"
+            )}
+        self.assertIn("idx_ga_tbca_alimento_nocase", indices)
+
     def test_importa_cabecalhos_da_planilha_tbca_e_nutrientes_adicionais(self):
         arquivo = self.planilha_tbca()
         self.assertEqual(ga.importar_tbca_excel(self.db, arquivo), 1)
