@@ -182,7 +182,7 @@ class Tree(W):
         self._n += 1
         # Cabeçalhos de setor não são leitos: mantêm texto/estado hierárquico,
         # mas não entram no dicionário de valores usado pelos testes de leitos.
-        if values:
+        if any(values):
             self.items[iid] = tuple(values)
         self.tags[iid] = tuple(tags)
         self.parents[iid] = parent or ""
@@ -203,7 +203,7 @@ class Tree(W):
 
     def item(self, iid, option=None, **kwargs):
         if "values" in kwargs:
-            if kwargs["values"]:
+            if any(kwargs["values"]):
                 self.items[iid] = tuple(kwargs["values"])
             else:
                 self.items.pop(iid, None)
