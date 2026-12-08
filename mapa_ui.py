@@ -13,6 +13,7 @@ import importlib.util
 import weakref
 
 import perf_monitor
+import image_cache
 from datetime import date, datetime, timedelta
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
@@ -3742,8 +3743,7 @@ class FormRegistro(_Janela):
                 )
                 return
             from PIL import Image
-            with Image.open(caminho) as origem:
-                imagem_original = origem.convert("RGB")
+            imagem_original = image_cache.carregar_imagem_rgb(caminho)
             ultimo_tamanho = {"valor": None}
 
             def ajustar_previa(_evento=None):
@@ -3815,8 +3815,7 @@ class FormRegistro(_Janela):
             return
         try:
             from PIL import Image
-            with Image.open(caminho) as origem:
-                imagem_original = origem.convert("RGB")
+            imagem_original = image_cache.carregar_imagem_rgb(caminho)
 
             if self._painel_externo and callable(getattr(self.app, "abrir_painel_modal", None)):
                 self.app.abrir_painel_modal(titulo, lambda: None, largura=760)
