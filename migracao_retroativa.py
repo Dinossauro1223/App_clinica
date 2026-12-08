@@ -10,7 +10,7 @@ import sqlite3
 from pathlib import Path
 
 IGNORAR = {".git", ".venv", "venv", "__pycache__", "node_modules", "build", "dist"}
-EXTENSOES_AUXILIARES = {".xlsx", ".xls", ".csv", ".csv.gz", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp"}
+EXTENSOES_AUXILIARES = {".xlsx", ".xls", ".csv", ".csv.gz", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".doc", ".docx", ".odt", ".rtf", ".txt", ".xml", ".tif", ".tiff", ".bmp", ".gif", ".heic", ".zip"}
 
 
 def analisar_pasta_anterior(pasta):
