@@ -15,6 +15,7 @@ import integracao_mobile as im
 import ui_workers
 import tema
 import nutrientes_ui
+import perf_monitor
 
 VERDE_ESC = tema.VERDE_ESC
 VERDE = tema.VERDE
@@ -574,6 +575,7 @@ class GestaoAlimentarUI:
         self.buscar_tbca()
 
     # --------------------------------------------------------------- fichas
+@perf_monitor.medir_funcao()
     def carregar_fichas(self):
         for iid in self.fichas_tree.get_children():
             self.fichas_tree.delete(iid)
@@ -987,6 +989,7 @@ class GestaoAlimentarUI:
                          (p["pedidos_recebidos"], p["pendentes"] or 0),
                          font=ctk.CTkFont(size=10), text_color=tema.SUAVE).pack(anchor="w", padx=12, pady=(0, 8))
 
+@perf_monitor.medir_funcao()
     def carregar_produtos(self):
         if not self.produtos_tree:
             return
@@ -1154,6 +1157,7 @@ class GestaoAlimentarUI:
             self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
             nome="nutrilab-importar-retiradas")
 
+@perf_monitor.medir_funcao()
     def carregar_consumo(self):
         if not self.tree_movimentos:
             return None
@@ -1298,6 +1302,7 @@ class GestaoAlimentarUI:
             self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
             nome="nutrilab-importar-tbca")
 
+@perf_monitor.medir_funcao()
     def buscar_tbca(self):
         if not self.tbca_tree:
             return
