@@ -23,6 +23,7 @@ import mapa_db as mdb
 import evolucao_nutricional as evregras
 import midias_usuario
 import integracao_mobile
+import migracao_retroativa
 import refeicoes_db as rdb
 from mobile import servidor as servidor_mobile
 
@@ -118,6 +119,8 @@ class ConfiguracoesUI:
         self._precos_refeicoes(conteudo)
         self._grupo(conteudo, "Dados e recuperação")
         self._backups(conteudo)
+        self._grupo(conteudo, "Migração de versão anterior")
+        self._migracao_versao_anterior(conteudo)
         self._grupo(conteudo, "Importação e exportação para testes")
         self._bases_teste(conteudo)
         self._recolher_cards_config(conteudo)
@@ -1062,6 +1065,55 @@ class ConfiguracoesUI:
 
         ctk.CTkButton(card, text="Restaurar backup selecionado", command=restaurar,
                       fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
+                      font=tema.fonte(12, "bold")).pack(anchor="w", padx=18, pady=(0, 14))
+
+    def _migracao_versao_anterior(self, raiz):
+        """Localiza e inventaria uma instalação anterior sem modificar sua pasta."""
+        card = ctk.CTkFrame(raiz, fg_color=tema.BRANCO, border_width=1,
+                            border_color=tema.BORDA, corner_radius=12)
+        card.pack(fill="x", padx=24, pady=(4, 12))
+        ctk.CTkLabel(card, text="Verificar dados de outra versão do NutriLab",
+                     font=tema.fonte(16, "bold"), text_color=tema.TEXTO).pack(
+                         anchor="w", padx=18, pady=(16, 4))
+        ctk.CTkLabel(
+            card,
+            text="Localize a pasta antiga (por exemplo, App_clinica-main). O NutriLab fará uma leitura dos bancos SQLite e arquivos auxiliares, mostrando tabelas, quantidades e integridade. Esta verificação não altera nem apaga a pasta selecionada e ainda não importa os dados.",
+            font=tema.fonte(12), text_color=tema.SUAVE, wraplength=800, justify="left"
+        ).pack(anchor="w", padx=18, pady=(0, 10))
+        status = ctk.CTkLabel(card, text="Nenhuma pasta anterior analisada.",
+                              font=tema.fonte(12), text_color=tema.SUAVE,
+                              wraplength=800, justify="left")
+        status.pack(anchor="w", padx=18, pady=(0, 8))
+
+        def verificar():
+            pasta = filedialog.askdirectory(
+                parent=self.app,
+                title="Selecione a pasta da versão anterior (ex.: App_clinica-main)"
+            )
+            if not pasta:
+                return
+            try:
+                inventario = migracao_retroativa.analisar_pasta_anterior(pasta)
+                resumo = migracao_retroativa.resumir_inventario(inventario)
+            except Exception as erro:
+                status.configure(text="Falha ao analisar a pasta: " + str(erro),
+                                 text_color=tema.LARANJA_TEXTO)
+                messagebox.showerror("Verificação da versão anterior", str(erro), parent=self.app)
+                return
+            total = len(inventario["bancos"])
+            validos = sum(1 for banco in inventario["bancos"] if banco["integro"])
+            status.configure(
+                text="Análise concluída: {} banco(s), {} íntegro(s), {} arquivo(s) auxiliar(es). "
+                     "Consulte o relatório para conferir os dados encontrados.".format(
+                         total, validos, len(inventario["arquivos_auxiliares"])
+                     ),
+                text_color=tema.VERDE if total else tema.LARANJA_TEXTO
+            )
+            messagebox.showinfo("Inventário da versão anterior", resumo, parent=self.app)
+
+        ctk.CTkButton(card, text="Localizar pasta e verificar dados",
+                      command=verificar, fg_color=tema.VERDE,
+                      hover_color=tema.VERDE_HOVER,
                       font=tema.fonte(12, "bold")).pack(anchor="w", padx=18, pady=(0, 14))
 
     def _bases_teste(self, raiz):
