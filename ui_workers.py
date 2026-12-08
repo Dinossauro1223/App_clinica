@@ -7,6 +7,9 @@ Os callbacks são entregues pelo loop principal via after().
 from __future__ import annotations
 
 import threading
+from time import perf_counter_ns
+
+import perf_monitor
 from typing import Callable, Optional, TypeVar
 
 T = TypeVar("T")
@@ -22,12 +25,20 @@ def executar_em_segundo_plano(
 ) -> threading.Thread:
     """Executa I/O/cálculo fora da GUI e entrega o resultado no thread do Tk."""
     def executar():
+        inicio = perf_counter_ns() if perf_monitor.habilitado() else None
         resultado = None
         erro = None
         try:
             resultado = trabalho()
         except Exception as exc:
             erro = exc
+        finally:
+            if inicio is not None:
+                perf_monitor.registrar_duracao(
+                    "ui.worker." + str(nome)[:70],
+                    (perf_counter_ns() - inicio) / 1_000_000,
+                    erro=erro is not None,
+                )
 
         def entregar():
             try:
