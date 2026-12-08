@@ -15,6 +15,8 @@ import json
 import math
 import re
 import sqlite3
+
+import perf_monitor
 import sys
 import unicodedata
 from contextlib import contextmanager
@@ -723,6 +725,7 @@ def importar_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):
         livro.close()
 
 
+@perf_monitor.medir_funcao()
 def listar_alimentos(db_path, termo="", limite=60):
     termo = (termo or "").strip()
     with _conexao(db_path) as conn:
@@ -788,6 +791,7 @@ def sincronizar_produtos_almox(db_path, linhas_mobile):
     return len(normalizados)
 
 
+@perf_monitor.medir_funcao()
 def listar_produtos_almox(db_path, termo=""):
     with _conexao(db_path) as conn:
         sql = (f"SELECT p.*,t.alimento AS tbca_alimento,"
@@ -804,6 +808,7 @@ def listar_produtos_almox(db_path, termo=""):
         return [dict(r) for r in rows]
 
 
+@perf_monitor.medir_funcao()
 def listar_fichas(db_path, incluir_inativas=False):
     filtro = "" if incluir_inativas else "WHERE ativa=1"
     with _conexao(db_path) as conn:
@@ -1879,6 +1884,7 @@ def salvar_preparacoes_dia(db_path, data, refeicao, preparacoes):
     return len(preparados)
 
 
+@perf_monitor.medir_funcao()
 def listar_preparacoes_dia(db_path, data, refeicao=None):
     data = _data_iso(data)
     sql = f"""SELECT p.*,f.nome AS nome_ficha
@@ -1994,6 +2000,7 @@ def _colunas_mobile_movimentos(conn):
     return {r[1] for r in conn.execute("PRAGMA table_info(Mobile_Movimentos)")}
 
 
+@perf_monitor.medir_funcao()
 def listar_movimentos_cozinha(db_path, inicio, fim):
     """Lista retiradas Almoxarifado → Cozinha e devoluções Cozinha → Almoxarifado, sem duplicar Cozinha → Copa."""
     inicio, fim = _data_iso(inicio, "data inicial"), _data_iso(fim, "data final")
@@ -2384,6 +2391,7 @@ def listar_alocacoes_retirada(db_path, data, id_movimento_mobile, incluir_reviso
         return [dict(r) for r in conn.execute(sql, (data, int(id_movimento_mobile)))]
 
 
+@perf_monitor.medir_funcao()
 def resumo_consumo_observado(db_path, inicio, fim):
     """Apresenta retiradas por ingrediente, pendências de destinação e médias por preparação."""
     from datetime import date
