@@ -25,6 +25,15 @@ class TestAlmoxUI(unittest.TestCase):
         self.assertIn("self._tbca_nome_cache", trecho_atualizar)
         self.assertIn("def _garantir_tbca(self):", fonte)
 
+    def test_busca_itens_tem_debounce_cancelavel_e_nao_atualiza_tela_fechada(self):
+        fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
+        self.assertIn('self.e_busca.bind("<KeyRelease>", self._agendar_carregamento_itens)', fonte)
+        self.assertIn("self.app.after_cancel(identificador)", fonte)
+        self.assertIn("180, self._executar_carregamento_itens_agendado", fonte)
+        self.assertIn("if not self.t_itens.winfo_exists():", fonte)
+        bloco_ir = fonte.split("    def ir(self,p):", 1)[1].split("    def _tree(", 1)[0]
+        self.assertIn("self._cancelar_busca_itens_pendente()", bloco_ir)
+
     def test_lista_de_itens_usa_atualizacao_incremental(self):
         fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
         bloco = fonte.split("    def _carregar_itens(self):", 1)[1].split("    def _selecionar_item(", 1)[0]
