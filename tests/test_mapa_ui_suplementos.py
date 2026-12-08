@@ -42,7 +42,7 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertIn('self.e_meta_kcal = self._entrada(linha_meta_kcal_total', self.source)
         self.assertIn('width=100, state="normal"', self.source)
         self.assertIn('self.cb_meta_ptn_kg.bind(', self.source)
-        self.assertIn('"KeyRelease"', self.source)
+        self.assertIn('"<KeyRelease>"', self.source)
         self.assertIn('fator = nc.parse_num(fator_txt)', self.source)
         self.assertIn('total = peso * fator', self.source)
 
