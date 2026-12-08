@@ -239,8 +239,18 @@ def listar_itens(db,apenas_ativos=True,termo=None):
  if termo:sql+=" AND i.nome LIKE ?";args.append("%"+str(termo).strip()+"%")
  sql+=" ORDER BY CASE WHEN i.validade IS NULL OR i.validade='' THEN 1 ELSE 0 END,i.validade,i.categoria,i.nome"
  with closing(conectar(db)) as c:return [dict(r) for r in c.execute(sql,args)]
-def obter_item(db,iid):
- return next((x for x in listar_itens(db,False) if x["id_item"]==int(iid)),None)
+@perf_monitor.medir_funcao()
+def obter_item(db, iid):
+    """Busca um único produto sem materializar toda a listagem do estoque."""
+    sql = """SELECT i.*,
+        (SELECT COALESCE(SUM(CASE WHEN operacao='entrada' THEN quantidade ELSE -quantidade END),0)
+         FROM Almox_Movimentos m WHERE m.id_item=i.id_item) AS saldo,
+        EXISTS(SELECT 1 FROM Almox_Composicao_Nutricional n WHERE n.id_item=i.id_item)
+            AS tem_rotulo_nutricional
+        FROM Almox_Itens i WHERE i.id_item=?"""
+    with closing(conectar(db)) as c:
+        linha = c.execute(sql, (int(iid),)).fetchone()
+        return dict(linha) if linha is not None else None
 def _insert_mov(c,dt,iid,operacao,motivo,qtd,preco,ref=None,obs="",usuario=None,origem="manual",pid=None,lid=None,estorno=None):
  total=(qtd*preco).quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)
  cur=c.execute("""INSERT INTO Almox_Movimentos(data,hora,id_item,operacao,motivo,quantidade,valor_unitario,valor_total,

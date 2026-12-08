@@ -599,6 +599,56 @@ class TestMapa(Base):
             [str(item["leito"]["id_leito"]) for item in self.ui.linhas],
         )
 
+    def test_recalculo_clinico_agrupa_digitacao_e_processa_pendente_antes_de_salvar(self):
+        class AgendadorFalso:
+            def __init__(self):
+                self._recalculo_after_id = None
+                self.proximo_id = 0
+                self.pendentes = {}
+                self.cancelados = []
+                self.recalculados = 0
+
+            def after(self, atraso, callback):
+                self.proximo_id += 1
+                identificador = f"after-{self.proximo_id}"
+                self.pendentes[identificador] = (atraso, callback)
+                return identificador
+
+            def after_cancel(self, identificador):
+                self.cancelados.append(identificador)
+                self.pendentes.pop(identificador, None)
+
+            def winfo_exists(self):
+                return True
+
+            def _recalcular(self):
+                self.recalculados += 1
+
+        formulario = AgendadorFalso()
+        mapa_ui.FormRegistro._agendar_recalculo(formulario)
+        primeiro = formulario._recalculo_after_id
+        mapa_ui.FormRegistro._agendar_recalculo(formulario)
+        segundo = formulario._recalculo_after_id
+
+        self.assertNotEqual(primeiro, segundo)
+        self.assertIn(primeiro, formulario.cancelados)
+        self.assertEqual(list(formulario.pendentes), [segundo])
+        self.assertEqual(formulario.pendentes[segundo][0], 100)
+
+        # A digitação termina: somente o último callback executa o cálculo.
+        formulario.pendentes[segundo][1]()
+        self.assertEqual(formulario.recalculados, 1)
+        self.assertIsNone(formulario._recalculo_after_id)
+
+        # Salvar antes do prazo também força o cálculo pendente uma única vez.
+        mapa_ui.FormRegistro._agendar_recalculo(formulario)
+        terceiro = formulario._recalculo_after_id
+        mapa_ui.FormRegistro._processar_recalculo_pendente(formulario)
+        self.assertIn(terceiro, formulario.cancelados)
+        self.assertNotIn(terceiro, formulario.pendentes)
+        self.assertEqual(formulario.recalculados, 2)
+        self.assertIsNone(formulario._recalculo_after_id)
+
     def test_painel_alertas_reutiliza_cartoes_entre_atualizacoes(self):
         # O painel de alertas é montado separadamente do mapa principal.
         self.ui.mostrar_mapa()

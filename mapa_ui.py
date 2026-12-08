@@ -2548,6 +2548,7 @@ class FormRegistro(_Janela):
         self._historico_pesos_nrs_chave = None
         self._data_reav_auto = None
         self._autosave_timer = None
+        self._recalculo_after_id = None
         self._autosave_ativo = False
         self._montar()
         self.bind("<Control-s>", self._atalho_salvar)
@@ -2574,6 +2575,40 @@ class FormRegistro(_Janela):
             except (tk.TclError, AttributeError, NotImplementedError):
                 continue
         return w
+
+    def _cancelar_recalculo_agendado(self):
+        identificador = getattr(self, "_recalculo_after_id", None)
+        self._recalculo_after_id = None
+        if identificador is not None:
+            try:
+                self.after_cancel(identificador)
+            except (tk.TclError, AttributeError, ValueError):
+                pass
+
+    def _agendar_recalculo(self, _evento=None):
+        """Agrupa teclas rápidas em um único recálculo clínico."""
+        self._cancelar_recalculo_agendado()
+        try:
+            self._recalculo_after_id = self.after(100, self._executar_recalculo_agendado)
+        except (tk.TclError, AttributeError):
+            self._recalculo_after_id = None
+            self._recalcular()
+
+    def _executar_recalculo_agendado(self):
+        self._recalculo_after_id = None
+        try:
+            if not self.winfo_exists():
+                return
+        except (tk.TclError, AttributeError):
+            return
+        self._recalcular()
+
+    def _processar_recalculo_pendente(self):
+        """Garante indicadores atualizados antes de coletar ou salvar o registro."""
+        if getattr(self, "_recalculo_after_id", None) is None:
+            return
+        self._cancelar_recalculo_agendado()
+        self._recalcular()
 
     def _agendar_salvamento_automatico(self, _evento=None):
         """Agenda um salvamento silencioso após a edição ficar estável."""
@@ -2910,7 +2945,7 @@ class FormRegistro(_Janela):
         ).pack(side="left", padx=(0, 4))
         e = self._reg(ctk.CTkEntry(pai, width=largura, **kw))
         e.pack(side="left", padx=(0, 12))
-        e.bind("<KeyRelease>", lambda ev: (self._recalcular(), self._agendar_salvamento_automatico()))
+        e.bind("<KeyRelease>", lambda _ev: (self._agendar_recalculo(), self._agendar_salvamento_automatico()))
         return e
 
     def _seg(self, pai, rotulo, valores, cmd=None):
@@ -3890,6 +3925,7 @@ class FormRegistro(_Janela):
             _set_entry(self.e_fi_freq, "1")
 
     def _coletar(self):
+        self._processar_recalculo_pendente()
         if self.cb_meta_kcal_metodo.get() != "Manual":
             total_energetico = self._atualizar_meta_energetica()
             if total_energetico is None or nc.parse_num(self.e_meta_kcal.get()) is None:
@@ -4364,6 +4400,7 @@ class FormRegistro(_Janela):
 
     @perf_monitor.medir_funcao()
     def _recalcular(self):
+        self._cancelar_recalculo_agendado()
         peso_informado = nc.parse_num(self.e_peso.get())
         altura_informada = nc.parse_num(self.e_altura.get())
         medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
@@ -4970,6 +5007,7 @@ class FormRegistro(_Janela):
         if not self.somente_leitura:
             self._cancelar_salvamento_automatico()
             self._salvar_automaticamente()
+        self._cancelar_recalculo_agendado()
         self.destroy()
 
     @perf_monitor.medir_funcao()

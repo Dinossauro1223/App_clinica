@@ -4,6 +4,7 @@ import sqlite3
 from contextlib import closing
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import almox_db as db
@@ -56,6 +57,22 @@ class TestAlmoxarifado(unittest.TestCase):
             indices = {linha[1] for linha in conn.execute("PRAGMA index_list(Almox_Movimentos)")}
         self.assertIn("ix_almox_mov_saldo_item", indices)
         self.assertIn("ix_almox_mov_item_ordenacao", indices)
+
+    def test_obter_item_consulta_diretamente_um_unico_produto(self):
+        alvo = self.item("5,00", "Arroz")
+        self.item("8,00", "Feijão")
+        db.registrar_movimento(self.path, "2026-11-22", alvo, "entrada", 3, "5,00")
+
+        # A consulta individual não deve carregar/materializar toda a lista do estoque.
+        with mock.patch.object(db, "listar_itens", side_effect=AssertionError(
+                "obter_item não deve consultar a listagem completa")):
+            item = db.obter_item(self.path, alvo)
+            inexistente = db.obter_item(self.path, 999999)
+
+        self.assertEqual(item["id_item"], alvo)
+        self.assertEqual(item["saldo"], 3.0)
+        self.assertFalse(item["tem_rotulo_nutricional"])
+        self.assertIsNone(inexistente)
 
     def test_item_persiste_codigo_tbca(self):
         iid = db.salvar_item(self.path, {
