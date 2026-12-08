@@ -169,6 +169,8 @@ class GestaoAlimentarUI:
         ga.inicializar(self.db)
 
     def mostrar(self):
+        self._cancelar_busca_tbca_pendente()
+        self._abas_montadas.clear()
         self.app.limpar_area_principal()
         area = self.app.area_principal
         topo = tema.cabecalho_pagina(
