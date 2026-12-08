@@ -7,6 +7,7 @@ caminhos de arquivos ou resultados: somente rótulo técnico, duração e ocorr�
 from __future__ import annotations
 
 import os
+import functools
 import threading
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -76,3 +77,25 @@ def limpar():
     """Limpa somente as métricas em memória; não afeta dados do NutriLab."""
     with _LOCK:
         _METRICAS.clear()
+
+
+def medir_funcao(nome: str | None = None):
+    """Decorador para medir uma função sem alterar seu retorno ou suas exceções."""
+    def decorar(funcao):
+        rotulo = nome or f"{funcao.__module__}.{funcao.__qualname__}"
+
+        @functools.wraps(funcao)
+        def executar(*args, **kwargs):
+            if not habilitado():
+                return funcao(*args, **kwargs)
+            inicio = perf_counter_ns()
+            falhou = False
+            try:
+                return funcao(*args, **kwargs)
+            except BaseException:
+                falhou = True
+                raise
+            finally:
+                registrar_duracao(rotulo, (perf_counter_ns() - inicio) / 1_000_000, erro=falhou)
+        return executar
+    return decorar
