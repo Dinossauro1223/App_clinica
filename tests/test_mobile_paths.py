@@ -2,12 +2,29 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
 import db_service
 import integracao_mobile as im
 import mapa_db as mdb
+
+
+from contextlib import contextmanager
+
+
+@contextmanager
+def conexao_sqlite(*args, **kwargs):
+    """Contexto de teste que também fecha a conexão (o with nativo só faz commit)."""
+    conn = sqlite3.connect(*args, **kwargs)
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
 
 
 class TestCaminhoMobileDB(unittest.TestCase):
@@ -37,7 +54,7 @@ class TestCaminhoMobileDB(unittest.TestCase):
             raiz_local = Path(pasta) / "LocalAppData"
             legado = raiz_local / "NutriLab" / "mobile" / "mobile.db"
             mdb.inicializar(str(legado))
-            with sqlite3.connect(str(legado)) as c:
+            with conexao_sqlite(str(legado)) as c:
                 c.execute("CREATE TABLE registro_teste (valor TEXT)")
                 c.execute("INSERT INTO registro_teste VALUES ('preservado')")
                 c.execute("CREATE TABLE sistema_config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
