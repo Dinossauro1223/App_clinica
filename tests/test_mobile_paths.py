@@ -63,7 +63,7 @@ class TestCaminhoMobileDB(unittest.TestCase):
             ), mock.patch.object(db_service, "diretorio_dados", return_value=dados):
                 destino = im.caminho_mobile_db(banco_clinico, os.path.join(pasta, "_internal"))
             self.assertEqual(destino, str(dados / "mobile" / "mobile.db"))
-            with sqlite3.connect(destino) as c:
+            with conexao_sqlite(destino) as c:
                 self.assertEqual(c.execute("SELECT valor FROM registro_teste").fetchall(), [("preservado",)])
                 self.assertEqual(c.execute(
                     "SELECT valor FROM sistema_config WHERE chave='server_identity'"
