@@ -28,6 +28,30 @@ class TestInventarioVersaoAnterior(unittest.TestCase):
             self.assertEqual(banco.read_bytes(), antes)
             self.assertIn("Paciente", migracao_retroativa.resumir_inventario(inventario))
 
+    def test_copia_anexos_e_catalogos_sem_substituir_arquivos_atuais(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta) / "App_clinica-main"
+            anexos = raiz / "arquivos_pacientes" / "paciente_1"
+            anexos.mkdir(parents=True)
+            (anexos / "novo.pdf").write_bytes(b"anexo novo")
+            (anexos / "conflito.pdf").write_bytes(b"origem antiga")
+            (raiz / "TBCA 2024.xlsx").write_bytes(b"planilha")
+            dados = Path(pasta) / "NutriLab_Dados"
+            destino_anexos = dados / "arquivos_pacientes" / "paciente_1"
+            destino_anexos.mkdir(parents=True)
+            (destino_anexos / "conflito.pdf").write_bytes(b"arquivo atual")
+
+            resultado = migracao_retroativa.copiar_arquivos_auxiliares(raiz, dados)
+            self.assertEqual((destino_anexos / "novo.pdf").read_bytes(), b"anexo novo")
+            self.assertEqual((destino_anexos / "conflito.pdf").read_bytes(), b"arquivo atual")
+            self.assertEqual((dados / "importados_versoes_anteriores" / "TBCA 2024.xlsx").read_bytes(),
+                             b"planilha")
+            self.assertEqual(resultado["total_copiados"], 2)
+            self.assertEqual(resultado["total_conflitos"], 1)
+            segunda = migracao_retroativa.copiar_arquivos_auxiliares(raiz, dados)
+            self.assertEqual(segunda["total_copiados"], 0)
+            self.assertGreaterEqual(segunda["total_iguais"], 2)
+
     def test_recusa_pasta_inexistente(self):
         with tempfile.TemporaryDirectory() as pasta:
             with self.assertRaises(FileNotFoundError):
