@@ -16,6 +16,7 @@ import tema
 import integracao_mobile as im
 import gestao_alimentar_db as gadb
 import nutrientes_ui
+import perf_monitor
 
 FUNDO=tema.FUNDO
 VERDE=tema.VERDE
@@ -37,6 +38,16 @@ class AlmoxUI:
         self.pagina="Resumo e custos"
         self.item_atual=None
         self.itens=[]
+        self._tbca_inicializado = False
+        self._tbca_nome_cache = {}
+        self._itens_busca_after_id = None
+    def _garantir_tbca(self):
+        """Inicializa o catálogo uma vez por instância; cliques em itens não repetem migrações."""
+        if not self._tbca_inicializado:
+            gadb.inicializar(self.db)
+            self._tbca_inicializado = True
+
+    @perf_monitor.medir_funcao()
     def mostrar(self):
         self.app.limpar_area_principal()
         area=self.app.area_principal
@@ -56,8 +67,9 @@ class AlmoxUI:
         self.seletor.pack(fill="x",expand=True)
         self.seletor.set(self.pagina)
         self.ir(self.pagina)
-        self.ir(self.pagina)
+    @perf_monitor.medir_funcao()
     def ir(self,p):
+        self._cancelar_busca_itens_pendente()
         self.pagina=p
         if hasattr(self,"seletor"):
             self.seletor.set(p)
@@ -124,7 +136,7 @@ class AlmoxUI:
 
     def _tbca_ui(self):
         """Catálogo TBCA local, pesquisa de alimentos e vínculo com produtos do estoque."""
-        gadb.inicializar(self.db)
+        self._garantir_tbca()
         topo = ctk.CTkFrame(self.conteudo, fg_color="transparent")
         topo.pack(fill="x", pady=(2, 5))
         ctk.CTkLabel(topo, text="Tabela Brasileira de Composição de Alimentos — TBCA 2024",
@@ -223,7 +235,9 @@ class AlmoxUI:
 
     def _tbca_carregar_nativo(self):
         try:
+            self._garantir_tbca()
             novos = gadb.carregar_tbca_nativa(self.db)
+            self._tbca_nome_cache.clear()
             self._tbca_atualizar_status()
             self._tbca_buscar()
             total = gadb.contar_alimentos(self.db)
@@ -252,7 +266,9 @@ class AlmoxUI:
         if not caminho:
             return
         try:
+            self._garantir_tbca()
             total = gadb.importar_tbca_excel(self.db, caminho, nome_aba="TBCA (2024)")
+            self._tbca_nome_cache.clear()
             self._tbca_atualizar_status()
             self._tbca_buscar()
             self.lbl_tbca_status.configure(
@@ -268,12 +284,13 @@ class AlmoxUI:
         except Exception as exc:
             messagebox.showerror("Importação TBCA 2024", str(exc), parent=self.app)
 
+    @perf_monitor.medir_funcao()
     def _tbca_buscar(self):
         if not hasattr(self, "t_tbca"):
             return
         termo = self.e_tbca_busca.get().strip()
         try:
-            itens = gadb.listar_alimentos(self.db, termo=termo, limite=10000)
+            itens = gadb.buscar_alimentos_tbca_resumo(self.db, termo=termo, limite=10000)
         except Exception as exc:
             self.lbl_tbca_status.configure(text=f"Não foi possível consultar a TBCA: {exc}")
             return
@@ -630,6 +647,7 @@ class AlmoxUI:
             rotulo = f"Ano de {selecao}"
         return inicio, fim, rotulo
 
+    @perf_monitor.medir_funcao()
     def _analise_carregar(self):
         try:
             inicio, fim, rotulo = self._analise_periodo_selecionado()
@@ -719,6 +737,36 @@ class AlmoxUI:
                 text_color=CINZA
             ).pack(anchor="w", padx=8, pady=8)
 
+    def _cancelar_busca_itens_pendente(self):
+        """Cancela uma pesquisa adiada antes de trocar ou destruir a tela."""
+        identificador = self._itens_busca_after_id
+        self._itens_busca_after_id = None
+        if identificador is not None:
+            try:
+                self.app.after_cancel(identificador)
+            except Exception:
+                pass
+
+    def _agendar_carregamento_itens(self, _evento=None):
+        """Agrupa digitações rápidas numa única consulta e atualização da lista."""
+        self._cancelar_busca_itens_pendente()
+        try:
+            self._itens_busca_after_id = self.app.after(
+                180, self._executar_carregamento_itens_agendado
+            )
+        except Exception:
+            self._itens_busca_after_id = None
+            self._carregar_itens()
+
+    def _executar_carregamento_itens_agendado(self):
+        self._itens_busca_after_id = None
+        try:
+            if not self.t_itens.winfo_exists():
+                return
+        except Exception:
+            return
+        self._carregar_itens()
+
     def _itens_ui(self):
         guia = ctk.CTkFrame(self.conteudo, fg_color=tema.FUNDO, corner_radius=8)
         guia.pack(fill="x", pady=(0, 7))
@@ -763,7 +811,7 @@ class AlmoxUI:
         ctk.CTkLabel(validade,text="Validade (opcional):").pack(side="left",padx=3)
         self.e_validade=ctk.CTkEntry(validade,width=140,placeholder_text="AAAA-MM-DD");self.e_validade.pack(side="left",padx=3)
         filtro=ctk.CTkFrame(self.conteudo,fg_color="transparent");filtro.pack(fill="x",pady=(8,3))
-        self.e_busca=ctk.CTkEntry(filtro,placeholder_text="Buscar produto pelo nome...",width=320);self.e_busca.pack(side="left",padx=3);self.e_busca.bind("<KeyRelease>",lambda _e:self._carregar_itens())
+        self.e_busca=ctk.CTkEntry(filtro,placeholder_text="Buscar produto pelo nome...",width=320);self.e_busca.pack(side="left",padx=3);self.e_busca.bind("<KeyRelease>", self._agendar_carregamento_itens)
         self.cb_filtro_categoria=ctk.CTkComboBox(filtro,values=["Todas as categorias"]+list(adb.CATEGORIAS),width=210,command=lambda _v:self._carregar_itens());self.cb_filtro_categoria.pack(side="left",padx=3);self.cb_filtro_categoria.set("Todas as categorias")
         self.cb_filtro_nutricao=ctk.CTkComboBox(
             filtro,values=["Todos os estados","Não vinculados à TBCA","Aguardando decisão TBCA","Vinculados à TBCA",
@@ -813,37 +861,65 @@ class AlmoxUI:
             return "Pendente","nutri_pendente"
         return "Sem composição","nutri_sem"
 
+    @perf_monitor.medir_funcao()
     def _carregar_itens(self):
-        todos=adb.listar_itens(self.db,False,termo=self.e_busca.get() or None)
-        categoria=self.cb_filtro_categoria.get()
-        filtro=self.cb_filtro_nutricao.get() if hasattr(self,"cb_filtro_nutricao") else "Todos os estados"
-        filtrados=[]
+        todos = adb.listar_itens(self.db, False, termo=self.e_busca.get() or None)
+        categoria = self.cb_filtro_categoria.get()
+        filtro = self.cb_filtro_nutricao.get() if hasattr(self, "cb_filtro_nutricao") else "Todos os estados"
+        filtrados = []
         for item in todos:
-            if categoria!="Todas as categorias" and item["categoria"]!=categoria:
+            if categoria != "Todas as categorias" and item["categoria"] != categoria:
                 continue
-            estado,_tag=self._estado_nutricional_item(item)
-            if filtro=="Não vinculados à TBCA" and item.get("tbca_id"):
+            estado, _tag = self._estado_nutricional_item(item)
+            if filtro == "Não vinculados à TBCA" and item.get("tbca_id"):
                 continue
-            if filtro=="Aguardando decisão TBCA" and estado!="Pendente":
+            if filtro == "Aguardando decisão TBCA" and estado != "Pendente":
                 continue
-            if filtro=="Vinculados à TBCA" and estado!="TBCA":
+            if filtro == "Vinculados à TBCA" and estado != "TBCA":
                 continue
-            if filtro=="Com rótulo nutricional" and estado!="Rótulo":
+            if filtro == "Com rótulo nutricional" and estado != "Rótulo":
                 continue
-            if filtro=="Sem composição nutricional" and estado!="Sem composição":
+            if filtro == "Sem composição nutricional" and estado != "Sem composição":
                 continue
-            if filtro=="Preparações prontas" and item.get("tipo_item")!="preparacao_pronta":
+            if filtro == "Preparações prontas" and item.get("tipo_item") != "preparacao_pronta":
                 continue
             filtrados.append(item)
-        self.itens=filtrados
-        self.t_itens.delete(*self.t_itens.get_children())
+
+        # Reaproveita as linhas atuais durante pesquisa e filtros, em vez de
+        # apagar e reconstruir toda a Treeview a cada alteração do texto.
+        ids_anteriores = list(self.t_itens.get_children())
+        ids_existentes = set(ids_anteriores)
+        selecao_anterior = tuple(self.t_itens.selection())
+        ids_desejados = []
+        self.itens = filtrados
         for item in self.itens:
-            fonte,tag=self._estado_nutricional_item(item)
-            self.t_itens.insert("","end",iid=str(item["id_item"]),values=(
-                item["nome"],item["unidade"],item["categoria"],item.get("validade") or "—",
-                _br(item["valor_unitario"]),self._custo_base_item(item),_num(item["saldo"]),
-                _num(item["estoque_minimo"]),fonte,"Ativo" if item["ativo"] else "Inativo"),
-                tags=(tag,))
+            fonte, tag = self._estado_nutricional_item(item)
+            iid = str(item["id_item"])
+            valores = (
+                item["nome"], item["unidade"], item["categoria"], item.get("validade") or "—",
+                _br(item["valor_unitario"]), self._custo_base_item(item), _num(item["saldo"]),
+                _num(item["estoque_minimo"]), fonte, "Ativo" if item["ativo"] else "Inativo",
+            )
+            ids_desejados.append(iid)
+            if iid in ids_existentes:
+                self.t_itens.item(iid, values=valores, tags=(tag,))
+            else:
+                self.t_itens.insert("", "end", iid=iid, values=valores, tags=(tag,))
+
+        conjunto_desejado = set(ids_desejados)
+        removidos = [iid for iid in ids_anteriores if iid not in conjunto_desejado]
+        if removidos:
+            self.t_itens.delete(*removidos)
+        if list(self.t_itens.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.t_itens.move(iid, "", indice)
+
+        selecao_valida = [iid for iid in selecao_anterior if iid in conjunto_desejado]
+        if selecao_valida:
+            self.t_itens.selection_set(*selecao_valida)
+        elif selecao_anterior:
+            self.t_itens.selection_remove(*selecao_anterior)
+
     def _selecionar_item(self,_=None):
         sel=self.t_itens.selection()
         if not sel:return
@@ -874,10 +950,15 @@ class AlmoxUI:
                 self.lbl_tbca_item.configure(text="Vínculo TBCA pendente",text_color=tema.LARANJA)
             return
         try:
-            gadb.inicializar(self.db)
-            alimentos = gadb.listar_alimentos(self.db, str(self.tbca_id_item), limite=1)
-            nome = alimentos[0]["alimento"] if alimentos else "descrição não encontrada"
-            self.lbl_tbca_item.configure(text=f"{self.tbca_id_item} — {nome}", text_color=VERDE)
+            self._garantir_tbca()
+            codigo = str(self.tbca_id_item)
+            if codigo not in self._tbca_nome_cache:
+                alimentos = gadb.buscar_alimentos_tbca_resumo(self.db, codigo, limite=1)
+                self._tbca_nome_cache[codigo] = (
+                    alimentos[0]["alimento"] if alimentos else "descrição não encontrada"
+                )
+            nome = self._tbca_nome_cache[codigo]
+            self.lbl_tbca_item.configure(text=f"{codigo} — {nome}", text_color=VERDE)
         except Exception:
             self.lbl_tbca_item.configure(text=f"TBCA {self.tbca_id_item}", text_color=VERDE)
 
@@ -1246,6 +1327,7 @@ class AlmoxUI:
             self.e_mov_responsavel.delete(0,"end")
             self._carregar_movimentos();self._atualizar_combos();messagebox.showinfo("Estoque","Movimento registrado.")
         except Exception as e:messagebox.showwarning("Movimento",str(e))
+    @perf_monitor.medir_funcao()
     def _carregar_movimentos(self):
         self.movs=adb.listar_movimentos(self.db);self.t_mov.delete(*self.t_mov.get_children())
         for x in self.movs:self.t_mov.insert("","end",iid=str(x["id_movimento"]),values=(x["data"],x["item"],x["motivo"],_num(x["quantidade"]),_br(x["valor_unitario"]),_br(x["valor_total"]),adb.REFEICOES_LABEL.get(x["refeicao"],"—"),x.get("usuario") or "Não informado",x.get("observacao") or "—"))

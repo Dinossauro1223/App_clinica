@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """Testes sintéticos do almoxarifado e do cálculo de custos por refeição."""
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import almox_db as db
@@ -24,6 +26,53 @@ class TestAlmoxarifado(unittest.TestCase):
             "valor_unitario": preco,
         })
 
+
+    def test_indices_almox_otimizam_saldo_e_listagem_de_movimentos(self):
+        db.inicializar(self.path)
+        with closing(sqlite3.connect(self.path)) as conn:
+            indices = {linha[1] for linha in conn.execute("PRAGMA index_list(Almox_Movimentos)")}
+            self.assertIn("ix_almox_mov_saldo_item", indices)
+            self.assertIn("ix_almox_mov_ordenacao", indices)
+            self.assertIn("ix_almox_mov_item_ordenacao", indices)
+            plano_saldo = " ".join(
+                str(linha[3]) for linha in conn.execute(
+                    "EXPLAIN QUERY PLAN SELECT COALESCE(SUM(CASE WHEN operacao='entrada' "
+                    "THEN quantidade ELSE -quantidade END),0) FROM Almox_Movimentos WHERE id_item=?",
+                    (1,),
+                )
+            )
+            plano_movimentos = " ".join(
+                str(linha[3]) for linha in conn.execute(
+                    "EXPLAIN QUERY PLAN SELECT * FROM Almox_Movimentos WHERE id_item=? "
+                    "ORDER BY data DESC,hora DESC,id_movimento DESC LIMIT ?",
+                    (1, 500),
+                )
+            )
+            self.assertIn("ix_almox_mov_saldo_item", plano_saldo)
+            self.assertIn("ix_almox_mov_item_ordenacao", plano_movimentos)
+
+        # A inicialização repetida precisa manter os índices idempotentes.
+        db.inicializar(self.path)
+        with closing(sqlite3.connect(self.path)) as conn:
+            indices = {linha[1] for linha in conn.execute("PRAGMA index_list(Almox_Movimentos)")}
+        self.assertIn("ix_almox_mov_saldo_item", indices)
+        self.assertIn("ix_almox_mov_item_ordenacao", indices)
+
+    def test_obter_item_consulta_diretamente_um_unico_produto(self):
+        alvo = self.item("5,00", "Arroz")
+        self.item("8,00", "Feijão")
+        db.registrar_movimento(self.path, "2026-11-22", alvo, "entrada", 3, "5,00")
+
+        # A consulta individual não deve carregar/materializar toda a lista do estoque.
+        with mock.patch.object(db, "listar_itens", side_effect=AssertionError(
+                "obter_item não deve consultar a listagem completa")):
+            item = db.obter_item(self.path, alvo)
+            inexistente = db.obter_item(self.path, 999999)
+
+        self.assertEqual(item["id_item"], alvo)
+        self.assertEqual(item["saldo"], 3.0)
+        self.assertFalse(item["tem_rotulo_nutricional"])
+        self.assertIsNone(inexistente)
 
     def test_item_persiste_codigo_tbca(self):
         iid = db.salvar_item(self.path, {

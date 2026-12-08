@@ -15,6 +15,33 @@ class TestAlmoxUI(unittest.TestCase):
         for termo in ("Curva ABC dos consumíveis", "especificar_curva_abc", "Pareto dos consumíveis", 'orient="vertical", command=arvore.yview', 'orient="horizontal", command=arvore.xview', '("Estornos", _br(totais["estornos_valor"])', "meses_disponiveis", "especificar_graficos"):
             self.assertIn(termo, fonte)
 
+    def test_almox_abre_pagina_selecionada_uma_vez_e_cacheia_inicializacao_tbca(self):
+        fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
+        trecho_mostrar = fonte.split("    def mostrar(self):", 1)[1].split("    def ir(", 1)[0]
+        self.assertEqual(trecho_mostrar.count("self.ir(self.pagina)"), 1)
+        trecho_atualizar = fonte.split("    def _atualizar_rotulo_tbca(self):", 1)[1].split("    def _limpar_vinculo_tbca(", 1)[0]
+        self.assertNotIn("gadb.inicializar(self.db)", trecho_atualizar)
+        self.assertIn("self._garantir_tbca()", trecho_atualizar)
+        self.assertIn("self._tbca_nome_cache", trecho_atualizar)
+        self.assertIn("def _garantir_tbca(self):", fonte)
+
+    def test_busca_itens_tem_debounce_cancelavel_e_nao_atualiza_tela_fechada(self):
+        fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
+        self.assertIn('self.e_busca.bind("<KeyRelease>", self._agendar_carregamento_itens)', fonte)
+        self.assertIn("self.app.after_cancel(identificador)", fonte)
+        self.assertIn("180, self._executar_carregamento_itens_agendado", fonte)
+        self.assertIn("if not self.t_itens.winfo_exists():", fonte)
+        bloco_ir = fonte.split("    def ir(self,p):", 1)[1].split("    def _tree(", 1)[0]
+        self.assertIn("self._cancelar_busca_itens_pendente()", bloco_ir)
+
+    def test_lista_de_itens_usa_atualizacao_incremental(self):
+        fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
+        bloco = fonte.split("    def _carregar_itens(self):", 1)[1].split("    def _selecionar_item(", 1)[0]
+        self.assertNotIn("self.t_itens.delete(*self.t_itens.get_children())", bloco)
+        self.assertIn("self.t_itens.item(iid, values=valores, tags=(tag,))", bloco)
+        self.assertIn('self.t_itens.move(iid, "", indice)', bloco)
+        self.assertIn("selecao_valida", bloco)
+
     def test_legenda_nutricional_fica_no_rodape_da_lista(self):
         fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
         self.assertIn('legenda.pack(side="bottom",fill="x"', fonte)

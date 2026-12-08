@@ -22,7 +22,11 @@ class TestOrientacaoPrimeiroUso(unittest.TestCase):
     def test_primeiro_uso_da_gestao_alimentar_tem_etapas_clicaveis(self):
         fonte = (ROOT / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
         self.assertIn("passos_primeiro_uso", fonte)
-        self.assertIn("command=lambda destino=aba: self.tabs.set(destino)", fonte)
+        self.assertIn("command=lambda destino=aba: self._selecionar_aba(destino)", fonte)
+        self.assertIn("def _selecionar_aba(self, nome):", fonte)
+        self.assertIn("self.tabs.set(nome)", fonte)
+        self.assertIn("self._garantir_aba_montada(nome)", fonte)
+        self.assertIn("command=self._montar_aba_selecionada", fonte)
         for nome in ("Almoxarifado", "Base TBCA", "Fichas técnicas",
                      "Cardápios", "Programação", "Consumo observado"):
             self.assertIn(nome, fonte)

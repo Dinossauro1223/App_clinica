@@ -15,11 +15,69 @@ import json
 import math
 import re
 import sqlite3
+import threading
+
+import db_service
+import perf_monitor
 import sys
 import unicodedata
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+
+
+_CACHE_CHECKSUM_LOCK = threading.RLock()
+_CACHE_CHECKSUM_ARQUIVOS = {}
+_LIMITE_CACHE_CHECKSUM = 32
+
+
+def _checksum_arquivo_cacheado(arquivo):
+    """Calcula SHA-256 uma vez por versão física do arquivo durante a sessão."""
+    caminho = Path(arquivo).expanduser().resolve()
+    stat = caminho.stat()
+    assinatura = (
+        int(getattr(stat, "st_dev", 0)),
+        int(getattr(stat, "st_ino", 0)),
+        int(stat.st_size),
+        int(stat.st_mtime_ns),
+    )
+    chave = str(caminho)
+    with _CACHE_CHECKSUM_LOCK:
+        existente = _CACHE_CHECKSUM_ARQUIVOS.get(chave)
+        if existente and existente[0] == assinatura:
+            _CACHE_CHECKSUM_ARQUIVOS.pop(chave, None)
+            _CACHE_CHECKSUM_ARQUIVOS[chave] = existente
+            return existente[1]
+
+    digest = hashlib.sha256()
+    with caminho.open("rb") as bruto:
+        for bloco in iter(lambda: bruto.read(1024 * 1024), b""):
+            digest.update(bloco)
+    checksum = digest.hexdigest()
+
+    # Só memoriza se a assinatura não mudou durante a leitura; evita associar
+    # o hash de uma substituição concorrente à versão anterior do arquivo.
+    stat_final = caminho.stat()
+    assinatura_final = (
+        int(getattr(stat_final, "st_dev", 0)),
+        int(getattr(stat_final, "st_ino", 0)),
+        int(stat_final.st_size),
+        int(stat_final.st_mtime_ns),
+    )
+    if assinatura_final == assinatura:
+        with _CACHE_CHECKSUM_LOCK:
+            _CACHE_CHECKSUM_ARQUIVOS.pop(chave, None)
+            while len(_CACHE_CHECKSUM_ARQUIVOS) >= _LIMITE_CACHE_CHECKSUM:
+                _CACHE_CHECKSUM_ARQUIVOS.pop(next(iter(_CACHE_CHECKSUM_ARQUIVOS)))
+            _CACHE_CHECKSUM_ARQUIVOS[chave] = (assinatura, checksum)
+    return checksum
+
+
+def _limpar_cache_checksum_tbca():
+    """Libera apenas metadados de checksum em memória, sem alterar catálogos."""
+    with _CACHE_CHECKSUM_LOCK:
+        _CACHE_CHECKSUM_ARQUIVOS.clear()
+
 
 TABELA_TBCA = "GA_TBCA_Alimentos"
 TABELA_PRODUTOS = "GA_Produtos_Almox"
@@ -51,6 +109,7 @@ CREATE TABLE IF NOT EXISTS {TABELA_TBCA} (
     importado_em TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ga_tbca_alimento ON {TABELA_TBCA}(alimento);
+CREATE INDEX IF NOT EXISTS idx_ga_tbca_alimento_nocase ON {TABELA_TBCA}(alimento COLLATE NOCASE);
 CREATE TABLE IF NOT EXISTS GA_TBCA_Nutrientes_Extras (
     campo TEXT PRIMARY KEY,
     rotulo TEXT NOT NULL,
@@ -201,9 +260,9 @@ def _agora():
 
 
 def conectar(db_path):
-    conn = sqlite3.connect(str(db_path), timeout=15)
+    """Usa a fábrica central mantendo FK e timeout de 15 s deste módulo."""
+    conn = db_service.conectar(db_path, timeout=15, foreign_keys=True)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA busy_timeout=15000")
     return conn
 
@@ -219,6 +278,7 @@ def _conexao(db_path):
         conn.close()
 
 
+@perf_monitor.medir_funcao()
 def inicializar(db_path):
     """Cria o esquema da função de modo idempotente, sem alterar tabelas clínicas."""
     os.makedirs(os.path.dirname(os.path.abspath(str(db_path))), exist_ok=True)
@@ -448,11 +508,7 @@ def carregar_tbca_nativa(db_path, caminho_arquivo=None):
     if arquivo is None or not arquivo.is_file():
         return 0
 
-    digest = hashlib.sha256()
-    with arquivo.open("rb") as bruto:
-        for bloco in iter(lambda: bruto.read(1024 * 1024), b""):
-            digest.update(bloco)
-    checksum = digest.hexdigest()
+    checksum = _checksum_arquivo_cacheado(arquivo)
 
     with _conexao(db_path) as conn:
         metadado = conn.execute(
@@ -614,11 +670,7 @@ def carregar_tbca_excel_local(db_path, caminho_arquivo=None):
     arquivo = _localizar_tbca_excel(caminho_arquivo)
     if arquivo is None or not arquivo.is_file():
         return 0
-    digest = hashlib.sha256()
-    with arquivo.open("rb") as bruto:
-        for bloco in iter(lambda: bruto.read(1024 * 1024), b""):
-            digest.update(bloco)
-    checksum = digest.hexdigest()
+    checksum = _checksum_arquivo_cacheado(arquivo)
     with _conexao(db_path) as conn:
         metadado = conn.execute(
             "SELECT valor FROM GA_TBCA_Metadata WHERE chave='excel_sha256'"
@@ -723,6 +775,7 @@ def importar_tbca_excel(db_path, caminho_xlsx, nome_aba="TBCA (2024)"):
         livro.close()
 
 
+@perf_monitor.medir_funcao()
 def listar_alimentos(db_path, termo="", limite=60):
     termo = (termo or "").strip()
     with _conexao(db_path) as conn:
@@ -758,6 +811,30 @@ def listar_alimentos(db_path, termo="", limite=60):
         return resultado
 
 
+@perf_monitor.medir_funcao()
+def buscar_alimentos_tbca_resumo(db_path, termo="", limite=60):
+    """Busca campos suficientes para a lista visual, sem decodificar nutrientes extras."""
+    termo = (termo or "").strip()
+    limite = max(1, min(int(limite), 10000))
+    campos = "id_tbca,alimento,kcal,proteina,carboidrato,lipidio"
+    with _conexao(db_path) as conn:
+        if termo:
+            prefixo = termo.replace("%", "\\%").replace("_", "\\_") + "%"
+            rows = conn.execute(
+                f"SELECT {campos} FROM {TABELA_TBCA} "
+                "WHERE alimento LIKE ? ESCAPE '\\' COLLATE NOCASE OR id_tbca=? "
+                "ORDER BY CASE WHEN alimento LIKE ? ESCAPE '\\' COLLATE NOCASE THEN 0 ELSE 1 END, "
+                "alimento COLLATE NOCASE LIMIT ?",
+                (prefixo, termo, prefixo, limite),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                f"SELECT {campos} FROM {TABELA_TBCA} ORDER BY alimento COLLATE NOCASE LIMIT ?",
+                (limite,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+
 def contar_alimentos(db_path):
     with _conexao(db_path) as conn:
         return int(conn.execute(f"SELECT COUNT(*) FROM {TABELA_TBCA}").fetchone()[0])
@@ -788,15 +865,23 @@ def sincronizar_produtos_almox(db_path, linhas_mobile):
     return len(normalizados)
 
 
+def _sql_produtos_almox():
+    """Consulta completa usada por editores e cálculos nutricionais."""
+    return (
+        f"SELECT p.*,t.alimento AS tbca_alimento,"
+        "n.marca AS rotulo_marca,n.fonte AS rotulo_fonte,"
+        "n.porcao_qtd AS rotulo_porcao_qtd,n.porcao_un AS rotulo_porcao_un,"
+        + ",".join(f"n.{campo} AS rotulo_{campo}" for campo in NUTRIENTES)
+        + f" FROM {TABELA_PRODUTOS} p "
+        + f"LEFT JOIN {TABELA_TBCA} t ON t.id_tbca=p.tbca_id "
+        + "LEFT JOIN Almox_Composicao_Nutricional n ON n.id_item=COALESCE(p.id_item_desktop,p.id_mobile) "
+    )
+
+
+@perf_monitor.medir_funcao()
 def listar_produtos_almox(db_path, termo=""):
     with _conexao(db_path) as conn:
-        sql = (f"SELECT p.*,t.alimento AS tbca_alimento,"
-               "n.marca AS rotulo_marca,n.fonte AS rotulo_fonte,"
-               "n.porcao_qtd AS rotulo_porcao_qtd,n.porcao_un AS rotulo_porcao_un,"
-               + ",".join(f"n.{campo} AS rotulo_{campo}" for campo in NUTRIENTES)
-               + f" FROM {TABELA_PRODUTOS} p "
-               + f"LEFT JOIN {TABELA_TBCA} t ON t.id_tbca=p.tbca_id "
-               + "LEFT JOIN Almox_Composicao_Nutricional n ON n.id_item=COALESCE(p.id_item_desktop,p.id_mobile) ")
+        sql = _sql_produtos_almox()
         if termo:
             rows = conn.execute(sql + "WHERE p.nome LIKE ? ORDER BY p.nome", (f"%{termo}%",)).fetchall()
         else:
@@ -804,10 +889,48 @@ def listar_produtos_almox(db_path, termo=""):
         return [dict(r) for r in rows]
 
 
+@perf_monitor.medir_funcao()
+def obter_produto_almox(db_path, id_mobile):
+    """Busca um produto específico sem carregar todo o catálogo sincronizado."""
+    with _conexao(db_path) as conn:
+        linha = conn.execute(_sql_produtos_almox() + "WHERE p.id_mobile=?", (int(id_mobile),)).fetchone()
+        return dict(linha) if linha is not None else None
+
+
+@perf_monitor.medir_funcao()
+def listar_produtos_almox_resumo(db_path, termo=""):
+    """Lista apenas os campos exibidos na tabela, sem juntar a composição nutricional."""
+    sql = (
+        f"SELECT p.id_mobile,p.nome,p.unidade_estoque,p.preco_unitario,"
+        f"p.embalagem_qtd,p.embalagem_un,p.tbca_id,p.estoque_qtd,p.estoque_data,"
+        f"t.alimento AS tbca_alimento FROM {TABELA_PRODUTOS} p "
+        f"LEFT JOIN {TABELA_TBCA} t ON t.id_tbca=p.tbca_id "
+    )
+    with _conexao(db_path) as conn:
+        if termo:
+            rows = conn.execute(sql + "WHERE p.nome LIKE ? ORDER BY p.nome", (f"%{termo}%",)).fetchall()
+        else:
+            rows = conn.execute(sql + "ORDER BY p.nome").fetchall()
+        return [dict(r) for r in rows]
+
+
+@perf_monitor.medir_funcao()
 def listar_fichas(db_path, incluir_inativas=False):
     filtro = "" if incluir_inativas else "WHERE ativa=1"
     with _conexao(db_path) as conn:
         rows = conn.execute(f"SELECT * FROM {TABELA_FICHAS} {filtro} ORDER BY nome COLLATE NOCASE").fetchall()
+        return [dict(r) for r in rows]
+
+
+@perf_monitor.medir_funcao()
+def listar_fichas_resumo(db_path, incluir_inativas=False):
+    """Lista apenas os campos da tabela de fichas; a composição é consultada ao selecionar."""
+    filtro = "" if incluir_inativas else "WHERE ativa=1"
+    with _conexao(db_path) as conn:
+        rows = conn.execute(
+            f"SELECT id_ficha,nome,publico,porcoes FROM {TABELA_FICHAS} {filtro} "
+            "ORDER BY nome COLLATE NOCASE"
+        ).fetchall()
         return [dict(r) for r in rows]
 
 
@@ -1368,7 +1491,7 @@ def criar_fichas_modelo_almoco(db_path):
          [("alface", 30), ("tomate", 30), ("sal", 0.1)],
          "Higienizar, sanitizar conforme protocolo institucional, escorrer e cortar os vegetais."),
     ]
-    existentes = {str(f["nome"]).casefold() for f in listar_fichas(db_path)}
+    existentes = {str(f["nome"]).casefold() for f in listar_fichas_resumo(db_path)}
     criadas, pendencias, ignoradas = [], set(), []
     variantes = (("Paciente — sem sal", "paciente_sem_sal"),
                  ("Funcionário/acompanhante — normal", "funcionario_normal"))
@@ -1670,7 +1793,7 @@ def criar_fichas_modelo_dieta_oral_tbca(db_path):
             "pendencias_revisao": [],
         }
 
-    existentes = {str(f["nome"]).casefold(): f for f in listar_fichas(db_path)}
+    existentes = {str(f["nome"]).casefold(): f for f in listar_fichas_resumo(db_path)}
     criadas, ignoradas, resultado_fichas, pendencias_revisao = [], [], [], []
     for receita in receitas:
         nome = receita["nome"]
@@ -1879,6 +2002,7 @@ def salvar_preparacoes_dia(db_path, data, refeicao, preparacoes):
     return len(preparados)
 
 
+@perf_monitor.medir_funcao()
 def listar_preparacoes_dia(db_path, data, refeicao=None):
     data = _data_iso(data)
     sql = f"""SELECT p.*,f.nome AS nome_ficha
@@ -1994,6 +2118,7 @@ def _colunas_mobile_movimentos(conn):
     return {r[1] for r in conn.execute("PRAGMA table_info(Mobile_Movimentos)")}
 
 
+@perf_monitor.medir_funcao()
 def listar_movimentos_cozinha(db_path, inicio, fim):
     """Lista retiradas Almoxarifado → Cozinha e devoluções Cozinha → Almoxarifado, sem duplicar Cozinha → Copa."""
     inicio, fim = _data_iso(inicio, "data inicial"), _data_iso(fim, "data final")
@@ -2384,6 +2509,7 @@ def listar_alocacoes_retirada(db_path, data, id_movimento_mobile, incluir_reviso
         return [dict(r) for r in conn.execute(sql, (data, int(id_movimento_mobile)))]
 
 
+@perf_monitor.medir_funcao()
 def resumo_consumo_observado(db_path, inicio, fim):
     """Apresenta retiradas por ingrediente, pendências de destinação e médias por preparação."""
     from datetime import date

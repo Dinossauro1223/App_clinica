@@ -1,4 +1,5 @@
 import unittest
+import threading
 
 import ui_workers
 
@@ -43,6 +44,46 @@ class TesteTarefasUI(unittest.TestCase):
         self.assertEqual(len(erros), 1)
         self.assertIsInstance(erros[0], ValueError)
         self.assertEqual(finalizou, [True])
+
+    def test_pool_limita_o_numero_de_tarefas_simultaneas(self):
+        lock = threading.Lock()
+        liberar = threading.Event()
+        trabalhadores_prontos = threading.Event()
+        ativos = 0
+        max_ativos = 0
+        ids_trabalhadores = set()
+        janela = JanelaFalsa()
+
+        def trabalho():
+            nonlocal ativos, max_ativos
+            with lock:
+                ativos += 1
+                max_ativos = max(max_ativos, ativos)
+                ids_trabalhadores.add(threading.get_ident())
+                if ativos >= ui_workers.MAX_TRABALHADORES:
+                    trabalhadores_prontos.set()
+            try:
+                liberar.wait(3)
+            finally:
+                with lock:
+                    ativos -= 1
+
+        handles = [
+            ui_workers.executar_em_segundo_plano(janela, trabalho, nome=f"pool-teste-{i}")
+            for i in range(9)
+        ]
+        try:
+            self.assertTrue(trabalhadores_prontos.wait(2), "O pool não iniciou os trabalhadores esperados")
+            with lock:
+                self.assertEqual(max_ativos, ui_workers.MAX_TRABALHADORES)
+                self.assertLessEqual(len(ids_trabalhadores), ui_workers.MAX_TRABALHADORES)
+        finally:
+            liberar.set()
+
+        for handle in handles:
+            handle.join(timeout=3)
+        self.assertTrue(all(not handle.is_alive() for handle in handles))
+        self.assertLessEqual(len(ids_trabalhadores), ui_workers.MAX_TRABALHADORES)
 
     def test_janela_fechada_descarta_callback(self):
         janela = JanelaFalsa()

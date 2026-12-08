@@ -576,6 +576,128 @@ class TestMapa(Base):
         self.assertEqual(self.ui.tree.tags[self.iid], ("visita",))
         self.assertEqual(self.ui.lbl_condutas.opts["text"], "")
 
+    def test_recarregar_mapa_atualiza_linhas_sem_recriar_e_preserva_selecao(self):
+        self.ui.mostrar_mapa()
+        segundo = registrar(self.db, nome="Segundo Paciente", leito="L02", data=DATA.isoformat())
+        self.ui._recarregar()
+        primeiro_iid = str(self.reg["id_leito"])
+        segundo_iid = str(segundo["id_leito"])
+        self.ui.tree.selection_set(segundo_iid)
+        insercoes_antes = len(self.ui.tree.inserted_iids)
+
+        atualizado = dict(segundo)
+        atualizado["nome_paciente"] = "Segundo Paciente Atualizado"
+        mdb.salvar_registro(self.db, atualizado)
+        self.ui._recarregar()
+
+        self.assertEqual(len(self.ui.tree.inserted_iids), insercoes_antes)
+        self.assertEqual(self.ui.tree.selection(), [segundo_iid])
+        self.assertEqual(self.ui.tree.items[segundo_iid][4], "Segundo Paciente Atualizado")
+        self.assertIn(primeiro_iid, self.ui.tree.items)
+        self.assertEqual(
+            list(self.ui.tree.get_children()),
+            [str(item["leito"]["id_leito"]) for item in self.ui.linhas],
+        )
+
+    def test_abertura_do_formulario_nao_repete_a_atualizacao_da_evolucao(self):
+        fonte = (os.path.join(os.path.dirname(mapa_ui.__file__), "mapa_ui.py"))
+        texto = open(fonte, encoding="utf-8").read()
+        formulario = texto.split("class FormRegistro", 1)[1]
+        construtor = formulario.split("    def __init__", 1)[1].split("    def _reg", 1)[0]
+        recalc = formulario.split("    def _recalcular(self):", 1)[1].split(
+            "    def _recalcular_nrs(self):", 1
+        )[0]
+        self.assertNotIn("self._atualizar_evolucao_automatica()", construtor)
+        self.assertIn("self._atualizar_evolucao_automatica()", recalc)
+
+    def test_recalculo_clinico_agrupa_digitacao_e_processa_pendente_antes_de_salvar(self):
+        class AgendadorFalso:
+            def __init__(self):
+                self._recalculo_after_id = None
+                self.proximo_id = 0
+                self.pendentes = {}
+                self.cancelados = []
+                self.recalculados = 0
+
+            def _cancelar_recalculo_agendado(self):
+                mapa_ui.FormRegistro._cancelar_recalculo_agendado(self)
+
+            def _executar_recalculo_agendado(self):
+                mapa_ui.FormRegistro._executar_recalculo_agendado(self)
+
+            def after(self, atraso, callback):
+                self.proximo_id += 1
+                identificador = f"after-{self.proximo_id}"
+                self.pendentes[identificador] = (atraso, callback)
+                return identificador
+
+            def after_cancel(self, identificador):
+                self.cancelados.append(identificador)
+                self.pendentes.pop(identificador, None)
+
+            def winfo_exists(self):
+                return True
+
+            def _recalcular(self):
+                self.recalculados += 1
+
+        formulario = AgendadorFalso()
+        mapa_ui.FormRegistro._agendar_recalculo(formulario)
+        primeiro = formulario._recalculo_after_id
+        mapa_ui.FormRegistro._agendar_recalculo(formulario)
+        segundo = formulario._recalculo_after_id
+
+        self.assertNotEqual(primeiro, segundo)
+        self.assertIn(primeiro, formulario.cancelados)
+        self.assertEqual(list(formulario.pendentes), [segundo])
+        self.assertEqual(formulario.pendentes[segundo][0], 100)
+
+        # A digitação termina: somente o último callback executa o cálculo.
+        formulario.pendentes[segundo][1]()
+        self.assertEqual(formulario.recalculados, 1)
+        self.assertIsNone(formulario._recalculo_after_id)
+
+        # Salvar antes do prazo também força o cálculo pendente uma única vez.
+        mapa_ui.FormRegistro._agendar_recalculo(formulario)
+        terceiro = formulario._recalculo_after_id
+        mapa_ui.FormRegistro._processar_recalculo_pendente(formulario)
+        self.assertIn(terceiro, formulario.cancelados)
+        self.assertNotIn(terceiro, formulario.pendentes)
+        self.assertEqual(formulario.recalculados, 2)
+        self.assertIsNone(formulario._recalculo_after_id)
+
+    def test_painel_alertas_reutiliza_cartoes_entre_atualizacoes(self):
+        # O painel de alertas é montado separadamente do mapa principal.
+        self.ui.mostrar_mapa()
+        self.ui._criar_painel_alertas(self.app.area_principal)
+        grupos = {
+            "evoluiram": [{
+                "id_leito": self.reg["id_leito"], "nome": "Paciente Sintético",
+                "leito": "L01", "volume_anterior_ml": 100,
+                "volume_atual_ml": 200, "incremento_ml": 100, "volume_meta_ml": 300,
+            }],
+            "nao_evoluiram": [],
+            "abaixo_meta": [],
+        }
+        with mock.patch("evolucao_nutricional.gerar_alertas_mapa", return_value=grupos):
+            self.ui._atualizar_painel_alertas()
+            cartao = self.ui._alerta_widgets["evoluiram"][0]["frame"]
+            texto = self.ui._alerta_widgets["evoluiram"][0]["texto"]
+            self.assertIn("Paciente Sintético", texto.opts["text"])
+            self.ui._atualizar_painel_alertas()
+            self.assertIs(self.ui._alerta_widgets["evoluiram"][0]["frame"], cartao)
+            self.assertEqual(len(self.ui._alerta_widgets["evoluiram"]), 1)
+
+            grupos_vazios = {"evoluiram": [], "nao_evoluiram": [], "abaixo_meta": []}
+            with mock.patch("evolucao_nutricional.gerar_alertas_mapa", return_value=grupos_vazios):
+                self.ui._atualizar_painel_alertas()
+                self.assertFalse(cartao.packed)
+                self.assertTrue(self.ui._alerta_vazios["evoluiram"].packed)
+
+            self.ui._atualizar_painel_alertas()
+            self.assertIs(self.ui._alerta_widgets["evoluiram"][0]["frame"], cartao)
+            self.assertTrue(cartao.packed)
+
     def test_catalogo_invalido_nao_derruba_o_mapa(self):
         with mock.patch.object(ca, "carregar_catalogo", side_effect=ca.ErroCatalogo(["g.json: erro de teste"])):
             self.ui.mostrar_mapa()

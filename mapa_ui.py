@@ -11,6 +11,9 @@ import json
 import sqlite3
 import importlib.util
 import weakref
+
+import perf_monitor
+import image_cache
 from datetime import date, datetime, timedelta
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
@@ -256,6 +259,7 @@ class MapaUI:
         return self.app.area_principal
 
     # =========================================================================== MAPA
+    @perf_monitor.medir_funcao()
     def mostrar_mapa(self):
         area = self._preparar_area()
         self.setores = mdb.listar_setores(self.db)
@@ -501,7 +505,13 @@ class MapaUI:
             self._sync_status_data = data_sync
         self.linhas = mdb.mapa_do_dia(self.db, data_sync, self.id_setor)
         resumo = self._resumo_condutas()
-        self.tree.delete(*self.tree.get_children())
+        # Mantém as linhas existentes e atualiza somente seus dados. Treeview é
+        # um dos componentes mais caros do mapa em computadores modestos; apagar
+        # e recriar todos os itens em cada refresh força trabalho desnecessário do Tk.
+        ids_anteriores = list(self.tree.get_children())
+        ids_existentes = set(ids_anteriores)
+        selecao_anterior = tuple(self.tree.selection())
+        ids_desejados = []
         ocupados = past = acomp = sup_oral = oral_sem = enteral = com_pendencia = 0
         self._leitos_condutas_pendentes = set()
         for it in self.linhas:
@@ -545,13 +555,32 @@ class MapaUI:
                                                  l.get("codigo"))
             tag = status_visual_leito(r, chave_sync in self._status_sync_pendentes)
             tags = (tag, "condpend") if cond.get("estado") == "pendente" else (tag,)
-            self.tree.insert("", "end", iid=str(l["id_leito"]), values=vals, tags=tags)
+            iid = str(l["id_leito"])
+            ids_desejados.append(iid)
+            if iid in ids_existentes:
+                self.tree.item(iid, values=vals, tags=tags)
+            else:
+                self.tree.insert("", "end", iid=iid, values=vals, tags=tags)
+        ids_desejados_set = set(ids_desejados)
+        removidos = [iid for iid in ids_anteriores if iid not in ids_desejados_set]
+        if removidos:
+            self.tree.delete(*removidos)
+        # Linhas novas são anexadas; só reordena quando a ordem real mudou.
+        if list(self.tree.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.tree.move(iid, "", indice)
         self._mostrar_aviso_condutas(com_pendencia)
         self._aplicar_tags_status()
         self._atualizar_status_sync()
         selecionaveis = [str(it["leito"]["id_leito"]) for it in self.linhas if it.get("registro")]
         if selecionaveis:
-            self.tree.selection_set(selecionaveis[0])
+            # Preserva a seleção atual se o registro ainda estiver no mapa.
+            # Na primeira abertura (ou após alta/remoção), mantém o padrão de
+            # selecionar automaticamente o primeiro paciente ocupado.
+            atual = next((iid for iid in selecao_anterior if iid in selecionaveis), None)
+            self.tree.selection_set(atual or selecionaveis[0])
+        elif selecao_anterior:
+            self.tree.selection_remove(*selecao_anterior)
         self._atualizar_detalhes()
         total = len(self.linhas)
         if ocupados == 0 and total:
@@ -758,6 +787,10 @@ class MapaUI:
         corpo = ctk.CTkFrame(painel, fg_color="transparent")
         corpo.pack(fill="x", padx=8, pady=(0, 8))
         self.alerta_lists = {}
+        # Reaproveita cartões e controles entre atualizações: o mapa pode atualizar
+        # alertas várias vezes durante uma sessão sem reconstruir toda a árvore Tk.
+        self._alerta_widgets = {}
+        self._alerta_vazios = {}
         grupos = (
             ("evoluiram", "Evoluíram automaticamente"),
             ("nao_evoluiram", "Não evoluíram automaticamente"),
@@ -771,6 +804,13 @@ class MapaUI:
             lista = ctk.CTkScrollableFrame(coluna, height=104, fg_color="transparent")
             lista.pack(fill="both", expand=True, padx=4, pady=(0, 4))
             self.alerta_lists[chave] = lista
+            self._alerta_widgets[chave] = []
+            vazio = ctk.CTkLabel(
+                lista, text="Nenhum paciente nesta condição.",
+                font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
+                wraplength=220, justify="left"
+            )
+            self._alerta_vazios[chave] = vazio
 
     def _abrir_leito_alerta(self, id_leito):
         if id_leito is None:
@@ -781,6 +821,7 @@ class MapaUI:
             self.tree.focus(iid)
             self._editar()
 
+    @perf_monitor.medir_funcao()
     def _atualizar_painel_alertas(self):
         if not hasattr(self, "alerta_lists"):
             return
@@ -789,15 +830,18 @@ class MapaUI:
         self.lbl_resumo_alertas.configure(
             text=f"{len(grupos['evoluiram'])} evoluíram · {len(grupos['nao_evoluiram'])} sem evolução · {len(grupos['abaixo_meta'])} abaixo da meta")
         for chave, lista in self.alerta_lists.items():
-            for filho in lista.winfo_children():
-                filho.destroy()
+            pool = self._alerta_widgets.setdefault(chave, [])
+            vazio = self._alerta_vazios[chave]
+            # Oculta os controles existentes; eles serão atualizados e reposicionados,
+            # em vez de destruídos e recriados a cada refresh.
+            for linha_existente in pool:
+                linha_existente["frame"].pack_forget()
+            vazio.pack_forget()
             itens = grupos.get(chave, [])
             if not itens:
-                ctk.CTkLabel(lista, text="Nenhum paciente nesta condição.",
-                             font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
-                             wraplength=220, justify="left").pack(anchor="w", padx=4, pady=4)
+                vazio.pack(anchor="w", padx=4, pady=4)
                 continue
-            for item in itens:
+            for indice, item in enumerate(itens):
                 nome = item.get("nome") or "Paciente sem nome"
                 leito = item.get("leito") or "Leito"
                 if chave == "evoluiram":
@@ -821,16 +865,25 @@ class MapaUI:
                                f"{evolucao.formatar_numero_pt(item.get('adequacao_kcal_pct', 0), 1)}% · "
                                f"Déficit {evolucao.formatar_numero_pt(item.get('deficit_kcal', 0))} kcal · "
                                f"+{evolucao.formatar_numero_pt(item.get('volume_adicional_ml', 0))} mL")
-                linha = ctk.CTkFrame(lista, fg_color=tema.BRANCO, corner_radius=6)
-                linha.pack(fill="x", padx=2, pady=2)
-                ctk.CTkLabel(linha, text=f"{leito} — {nome}\n{detalhe}",
-                             font=ctk.CTkFont(size=10), text_color=tema.TEXTO,
-                             wraplength=205, justify="left").pack(side="left", fill="x", expand=True,
-                                                                  padx=6, pady=5)
-                ctk.CTkButton(linha, text="Abrir", width=48, height=25,
-                              fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
-                              command=lambda mid=item.get("id_leito"): self._abrir_leito_alerta(mid)
-                              ).pack(side="right", padx=4, pady=4)
+                if indice >= len(pool):
+                    linha = ctk.CTkFrame(lista, fg_color=tema.BRANCO, corner_radius=6)
+                    texto = ctk.CTkLabel(
+                        linha, text="", font=ctk.CTkFont(size=10), text_color=tema.TEXTO,
+                        wraplength=205, justify="left"
+                    )
+                    texto.pack(side="left", fill="x", expand=True, padx=6, pady=5)
+                    botao = ctk.CTkButton(
+                        linha, text="Abrir", width=48, height=25,
+                        fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+                    )
+                    botao.pack(side="right", padx=4, pady=4)
+                    pool.append({"frame": linha, "texto": texto, "botao": botao})
+                linha = pool[indice]
+                linha["texto"].configure(text=f"{leito} — {nome}\n{detalhe}")
+                linha["botao"].configure(
+                    command=lambda mid=item.get("id_leito"): self._abrir_leito_alerta(mid)
+                )
+                linha["frame"].pack(fill="x", padx=2, pady=2)
 
     def _abrir_condutas(self, it):
         from condutas_alta_ui import abrir_condutas_alta        # na hora de usar: evita importação circular
@@ -2443,6 +2496,7 @@ class DialogHistorico(_Janela):
 class FormRegistro(_Janela):
     """Registro de um leito num dia (a anamnese do mapa num só lugar)."""
 
+    @perf_monitor.medir_funcao()
     def __init__(self, ui, item, somente_leitura=False, data_iso=None, painel_ja_aberto=False):
         titulo = f"Leito {item['leito']['codigo']} — {mdb.iso_para_br(data_iso or ui.data.isoformat())}"
         if not somente_leitura:
@@ -2494,6 +2548,7 @@ class FormRegistro(_Janela):
         self._historico_pesos_nrs_chave = None
         self._data_reav_auto = None
         self._autosave_timer = None
+        self._recalculo_after_id = None
         self._autosave_ativo = False
         self._montar()
         self.bind("<Control-s>", self._atalho_salvar)
@@ -2501,7 +2556,6 @@ class FormRegistro(_Janela):
         self.bind("<Escape>", self._atalho_fechar)
         self._preencher()
         self._recalcular()
-        self._atualizar_evolucao_automatica()
         self._autosave_ativo = not somente_leitura
         self.protocol("WM_DELETE_WINDOW", self._fechar_com_salvamento)
         if somente_leitura:
@@ -2520,6 +2574,40 @@ class FormRegistro(_Janela):
             except (tk.TclError, AttributeError, NotImplementedError):
                 continue
         return w
+
+    def _cancelar_recalculo_agendado(self):
+        identificador = getattr(self, "_recalculo_after_id", None)
+        self._recalculo_after_id = None
+        if identificador is not None:
+            try:
+                self.after_cancel(identificador)
+            except (tk.TclError, AttributeError, ValueError):
+                pass
+
+    def _agendar_recalculo(self, _evento=None):
+        """Agrupa teclas rápidas em um único recálculo clínico."""
+        self._cancelar_recalculo_agendado()
+        try:
+            self._recalculo_after_id = self.after(100, self._executar_recalculo_agendado)
+        except (tk.TclError, AttributeError):
+            self._recalculo_after_id = None
+            self._recalcular()
+
+    def _executar_recalculo_agendado(self):
+        self._recalculo_after_id = None
+        try:
+            if not self.winfo_exists():
+                return
+        except (tk.TclError, AttributeError):
+            return
+        self._recalcular()
+
+    def _processar_recalculo_pendente(self):
+        """Garante indicadores atualizados antes de coletar ou salvar o registro."""
+        if getattr(self, "_recalculo_after_id", None) is None:
+            return
+        self._cancelar_recalculo_agendado()
+        self._recalcular()
 
     def _agendar_salvamento_automatico(self, _evento=None):
         """Agenda um salvamento silencioso após a edição ficar estável."""
@@ -2856,7 +2944,7 @@ class FormRegistro(_Janela):
         ).pack(side="left", padx=(0, 4))
         e = self._reg(ctk.CTkEntry(pai, width=largura, **kw))
         e.pack(side="left", padx=(0, 12))
-        e.bind("<KeyRelease>", lambda ev: (self._recalcular(), self._agendar_salvamento_automatico()))
+        e.bind("<KeyRelease>", lambda _ev: (self._agendar_recalculo(), self._agendar_salvamento_automatico()))
         return e
 
     def _seg(self, pai, rotulo, valores, cmd=None):
@@ -3714,8 +3802,7 @@ class FormRegistro(_Janela):
                 )
                 return
             from PIL import Image
-            with Image.open(caminho) as origem:
-                imagem_original = origem.convert("RGB")
+            imagem_original = image_cache.carregar_imagem_rgb(caminho)
             ultimo_tamanho = {"valor": None}
 
             def ajustar_previa(_evento=None):
@@ -3787,8 +3874,7 @@ class FormRegistro(_Janela):
             return
         try:
             from PIL import Image
-            with Image.open(caminho) as origem:
-                imagem_original = origem.convert("RGB")
+            imagem_original = image_cache.carregar_imagem_rgb(caminho)
 
             if self._painel_externo and callable(getattr(self.app, "abrir_painel_modal", None)):
                 self.app.abrir_painel_modal(titulo, lambda: None, largura=760)
@@ -3838,6 +3924,7 @@ class FormRegistro(_Janela):
             _set_entry(self.e_fi_freq, "1")
 
     def _coletar(self):
+        self._processar_recalculo_pendente()
         if self.cb_meta_kcal_metodo.get() != "Manual":
             total_energetico = self._atualizar_meta_energetica()
             if total_energetico is None or nc.parse_num(self.e_meta_kcal.get()) is None:
@@ -4149,6 +4236,7 @@ class FormRegistro(_Janela):
             "DRI 2023 (EER)": "dri2023",
         }.get(str(rotulo or ""), "manual")
 
+    @perf_monitor.medir_funcao()
     def _atualizar_meta_energetica(self):
         """Atualiza meta selecionada com o peso corrigido e os dados exigidos pela equação."""
         if not hasattr(self, "e_meta_kcal"):
@@ -4283,6 +4371,7 @@ class FormRegistro(_Janela):
             return None
 
 
+    @perf_monitor.medir_funcao()
     def _atualizar_meta_proteica(self):
         fator_txt = self.cb_meta_ptn_kg.get() if hasattr(self, "cb_meta_ptn_kg") else "—"
         peso = getattr(self, "_peso_ajustado_calculo", None)
@@ -4308,7 +4397,9 @@ class FormRegistro(_Janela):
                           else "Selecione um fator g/kg/dia ou informe o total manualmente."),
                     text_color=tema.SUAVE)
 
+    @perf_monitor.medir_funcao()
     def _recalcular(self):
+        self._cancelar_recalculo_agendado()
         peso_informado = nc.parse_num(self.e_peso.get())
         altura_informada = nc.parse_num(self.e_altura.get())
         medidas_auxiliares = any(nc.parse_num(c.get()) is not None for c in (self.e_aj, self.e_pb, self.e_pp))
@@ -4361,6 +4452,7 @@ class FormRegistro(_Janela):
         self._recalcular_nrs()
         self._atualizar_evolucao_automatica()
 
+    @perf_monitor.medir_funcao()
     def _recalcular_nrs(self):
         self._preencher_nrs_automaticamente()
         respostas = {codigo: (None if cb.get() == "—" else cb.get() == "Sim")
@@ -4460,6 +4552,7 @@ class FormRegistro(_Janela):
             text=f"Sugestão automática: {dias} dias após a avaliação ({texto}). Você pode ajustar manualmente."
         )
 
+    @perf_monitor.medir_funcao()
     def _recalcular_avaliacao(self):
         """Calcula o peso seco/íntegro e o compartilha com IMC, metas e oferta."""
         dados = {
@@ -4770,6 +4863,7 @@ class FormRegistro(_Janela):
             self.lbl_alimentacao_oral.configure(text=f"Alimentação oral: não foi possível calcular as fichas do cardápio ({exc}).")
             return concluir(None, None)
 
+    @perf_monitor.medir_funcao()
     def _atualizar_sup(self):
         self.tree_sup.delete(*self.tree_sup.get_children())
         por_id = {s["id_suplemento"]: s for s in self._catalogo}
@@ -4793,6 +4887,7 @@ class FormRegistro(_Janela):
                 values=(s.get("modulo") or "", s.get("nome") or "Suplemento", qtd,
                         kcal, pct_kcal, ptn, pct_ptn))
 
+    @perf_monitor.medir_funcao()
     def _recalcular_oferta(self):
         if not hasattr(self, "lbl_oferta"):
             return
@@ -4911,8 +5006,10 @@ class FormRegistro(_Janela):
         if not self.somente_leitura:
             self._cancelar_salvamento_automatico()
             self._salvar_automaticamente()
+        self._cancelar_recalculo_agendado()
         self.destroy()
 
+    @perf_monitor.medir_funcao()
     def _atualizar_evolucao_automatica(self):
         """Atualiza a síntese final a partir dos dados do formulário, sem inventar achados."""
         if not hasattr(self, "txt_evolucao_auto"):

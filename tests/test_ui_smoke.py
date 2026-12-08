@@ -174,12 +174,14 @@ class Tree(W):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.items, self.tags, self._sel, self._n = {}, {}, [], 0
+        self.inserted_iids = []
 
     def insert(self, parent, index, iid=None, values=(), tags=()):
         iid = iid if iid is not None else f"I{self._n}"
         self._n += 1
         self.items[iid] = tuple(values)
         self.tags[iid] = tuple(tags)
+        self.inserted_iids.append(iid)
         return iid
 
     def delete(self, *ids):
@@ -187,14 +189,34 @@ class Tree(W):
             self.items.pop(i, None)
             self.tags.pop(i, None)
 
+    def item(self, iid, option=None, **kwargs):
+        if "values" in kwargs:
+            self.items[iid] = tuple(kwargs["values"])
+        if "tags" in kwargs:
+            self.tags[iid] = tuple(kwargs["tags"])
+        dados = {"values": self.items.get(iid, ()), "tags": self.tags.get(iid, ())}
+        return dados.get(option) if option else dados
+
+    def move(self, iid, parent, index):
+        chaves = list(self.items)
+        if iid not in self.items:
+            return
+        chaves.remove(iid)
+        posicao = len(chaves) if index == "end" else max(0, min(int(index), len(chaves)))
+        chaves.insert(posicao, iid)
+        ordenados = {chave: self.items[chave] for chave in chaves}
+        self.items.clear()
+        self.items.update(ordenados)
+        self.tags = {chave: self.tags[chave] for chave in chaves}
+
     def get_children(self, *a):
         return list(self.items)
 
     def selection(self):
         return list(self._sel)
 
-    def selection_set(self, i):
-        self._sel = [i]
+    def selection_set(self, *items):
+        self._sel = list(items)
 
     def selection_remove(self, *ids):
         if not ids or "all" in ids:

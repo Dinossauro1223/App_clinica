@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from PIL import Image, ImageDraw
 
+import image_cache
+
 PASTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "imagens_clinicas")
 PELE = (236, 243, 239)
 CONTORNO = (31, 90, 64)
@@ -19,7 +21,7 @@ def carregar(nome, largura_max=700):
     for ext in (".png", ".jpg", ".jpeg"):
         caminho = os.path.join(PASTA, nome + ext)
         if os.path.isfile(caminho):
-            im = Image.open(caminho).convert("RGB")
+            im = image_cache.carregar_imagem_rgb(caminho)
             if im.width > largura_max:
                 im = im.resize((largura_max, round(im.height * largura_max / im.width)), Image.Resampling.LANCZOS)
             return im

@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
+import db_service
 import gestao_alimentar_db as ga
 import nutrientes_ui
 import almox_db as adb
@@ -35,6 +36,17 @@ class TestGestaoAlimentar(unittest.TestCase):
         self.dir = Path(tmp.name)
         self.db = str(self.dir / "nutrilab.db")
         ga.inicializar(self.db)
+
+    def test_conectar_usa_fabrica_compartilhada_com_fk_e_timeout(self):
+        with patch.object(db_service, "conectar", wraps=db_service.conectar) as abrir:
+            conn = ga.conectar(self.db)
+        try:
+            abrir.assert_called_once_with(self.db, timeout=15, foreign_keys=True)
+            self.assertIs(conn.row_factory, sqlite3.Row)
+            self.assertEqual(conn.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            self.assertEqual(conn.execute("PRAGMA busy_timeout").fetchone()[0], 15000)
+        finally:
+            conn.close()
 
     @staticmethod
     def imagem_teste(formato):
@@ -63,6 +75,80 @@ class TestGestaoAlimentar(unittest.TestCase):
                    50, 20, 0, 0.1, 0.2, 1, 0.1, 0.3, 2, 15, 9, 8, 0, 0.35, 4.5, "Traços"])
         wb.save(caminho)
         return str(caminho)
+
+    def test_checksum_tbca_e_cacheado_e_invalidado_quando_arquivo_muda(self):
+        arquivo = self.dir / "tbca_checksum.csv.gz"
+        arquivo.write_bytes(b"catalogo-versao-1")
+        ga._limpar_cache_checksum_tbca()
+
+        primeiro = ga._checksum_arquivo_cacheado(arquivo)
+        self.assertEqual(ga._checksum_arquivo_cacheado(arquivo), primeiro)
+        self.assertEqual(len(ga._CACHE_CHECKSUM_ARQUIVOS), 1)
+
+        arquivo.write_bytes(b"catalogo-versao-2-com-conteudo-alterado")
+        stat = arquivo.stat()
+        os.utime(arquivo, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000))
+        segundo = ga._checksum_arquivo_cacheado(arquivo)
+        self.assertNotEqual(primeiro, segundo)
+        self.assertEqual(len(ga._CACHE_CHECKSUM_ARQUIVOS), 1)
+
+    def test_busca_resumida_tbca_devolve_apenas_campos_da_lista(self):
+        arquivo = self.planilha_tbca()
+        ga.importar_tbca_excel(self.db, arquivo)
+        por_prefixo = ga.buscar_alimentos_tbca_resumo(self.db, "Alim", limite=20)
+        por_codigo = ga.buscar_alimentos_tbca_resumo(self.db, "T001", limite=1)
+        self.assertEqual(len(por_prefixo), 1)
+        self.assertEqual(len(por_codigo), 1)
+        esperado = {
+            "id_tbca": "T001", "alimento": "Alimento teste", "kcal": 350.0,
+            "proteina": 7.0, "carboidrato": 80.0, "lipidio": 1.0,
+        }
+        self.assertEqual(por_prefixo[0], esperado)
+        self.assertEqual(por_codigo[0], esperado)
+        self.assertNotIn("nutrientes_adicionais", por_prefixo[0])
+        with sqlite3.connect(self.db) as conn:
+            indices = {linha[1] for linha in conn.execute(
+                f"PRAGMA index_list({ga.TABELA_TBCA})"
+            )}
+        self.assertIn("idx_ga_tbca_alimento_nocase", indices)
+
+    def test_gestao_alimentar_monta_abas_sob_demanda(self):
+        fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
+        inicio = fonte.split("    def mostrar(self):", 1)[1].split("    def _selecionar_aba(", 1)[0]
+        for chamada in (
+            "self._montar_tab_fichas()", "self._montar_tab_cardapios()",
+            "self._montar_tab_programacao()", "self._montar_tab_almox()",
+            "self._montar_tab_tbca()", "self._montar_tab_consumo()",
+            "self._montar_tab_refeicoes()", "self.carregar_fichas()",
+            "self.carregar_produtos()", "self.carregar_tbca_count()",
+            "self._carregar_refeicoes_servidas()",
+        ):
+            self.assertNotIn(chamada, inicio)
+        self.assertIn("command=self._montar_aba_selecionada", inicio)
+        self.assertIn("self._garantir_aba_montada(self.tabs.get())", inicio)
+        self.assertIn("self._selecionar_aba(destino)", inicio)
+        self.assertIn("def _garantir_aba_montada(self, nome):", fonte)
+        self.assertIn('if nome == "Fichas técnicas":', fonte)
+        self.assertIn('elif nome == "Refeições servidas":', fonte)
+        self.assertIn("self._abas_montadas.add(nome)", fonte)
+
+    def test_lista_tbca_atualiza_linhas_incrementalmente_por_codigo(self):
+        fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
+        bloco = fonte.split("    def buscar_tbca(self):", 1)[1].split("    def mostrar_composicao_tbca(", 1)[0]
+        self.assertNotIn("self.tbca_tree.delete(*self.tbca_tree.get_children())", bloco)
+        self.assertIn('iid = "tbca:" + codigo', bloco)
+        self.assertIn("self.tbca_tree.item(iid, values=valores, tags=(tag,))", bloco)
+        self.assertIn('self.tbca_tree.move(iid, "", indice)', bloco)
+        self.assertIn("self.tbca_tree.selection_set(*encontrados)", bloco)
+
+    def test_busca_tbca_na_interface_agrupa_teclas_e_cancela_agendamento(self):
+        fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
+        self.assertIn('busca.bind("<KeyRelease>", self._agendar_busca_tbca)', fonte)
+        self.assertIn("self.app.after(180, self._executar_busca_tbca_agendada)", fonte)
+        self.assertIn("self.app.after_cancel(identificador)", fonte)
+        bloco = fonte.split("    def buscar_tbca(self):", 1)[1].split("    def mostrar_composicao_tbca(", 1)[0]
+        self.assertIn("self._cancelar_busca_tbca_pendente()", bloco)
+        self.assertIn("ga.buscar_alimentos_tbca_resumo", bloco)
 
     def test_importa_cabecalhos_da_planilha_tbca_e_nutrientes_adicionais(self):
         arquivo = self.planilha_tbca()
@@ -566,6 +652,82 @@ class TestGestaoAlimentar(unittest.TestCase):
                          ["Cozinhar.", "Amassar."])
         self.assertEqual([x["tipo"] for x in ficha["imagens"]], ["recipiente_cheio"])
         self.assertIsNone(ga.obter_imagem_ficha(self.db, ficha_id, "porcao_individual"))
+
+
+    def test_consultas_resumidas_e_individuais_de_produtos_almox(self):
+        ga.sincronizar_produtos_almox(self.db, [{
+            "id_item": 73, "nome": "Produto sintético", "unidade": "pacote",
+            "preco_unitario": 9.5, "embalagem_qtd": 400, "embalagem_un": "g",
+            "tbca_id": "T001", "qtd": 2, "data_base": "2026-12-08",
+        }])
+
+        # A busca individual precisa consultar somente a chave solicitada.
+        with patch.object(ga, "listar_produtos_almox", side_effect=AssertionError(
+                "A consulta individual não deve materializar todo o catálogo")):
+            produto = ga.obter_produto_almox(self.db, 73)
+            inexistente = ga.obter_produto_almox(self.db, 999999)
+
+        self.assertEqual(produto["id_mobile"], 73)
+        self.assertEqual(produto["nome"], "Produto sintético")
+        self.assertIsNone(inexistente)
+
+        resumo = ga.listar_produtos_almox_resumo(self.db)
+        completo = ga.listar_produtos_almox(self.db)
+        self.assertEqual(len(resumo), 1)
+        self.assertEqual(resumo[0]["id_mobile"], 73)
+        self.assertNotIn("rotulo_kcal", resumo[0])
+        self.assertIn("rotulo_kcal", completo[0])
+
+    def test_listar_fichas_resumo_retorna_apenas_campos_da_tabela(self):
+        ga.salvar_ficha(self.db, "Preparação sintética", "Acompanhamento", 2, [{
+            "nome": "Aveia", "unidade": "g", "qtd_per_capita": 30,
+        }])
+        resumo = ga.listar_fichas_resumo(self.db)
+        completo = ga.listar_fichas(self.db)
+        self.assertEqual(len(resumo), 1)
+        self.assertEqual(
+            set(resumo[0]),
+            {"id_ficha", "nome", "publico", "porcoes"},
+        )
+        self.assertIn("descricao", completo[0])
+        self.assertIn("ingredientes", ga.obter_ficha(self.db, resumo[0]["id_ficha"]))
+
+    def test_listas_de_produtos_e_fichas_usam_resumos_e_atualizacao_incremental(self):
+        fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
+        produtos = fonte.split("    def carregar_produtos(self):", 1)[1].split(
+            "    # ------------------------------------------------------ consumo observado", 1
+        )[0]
+        self.assertIn("ga.listar_produtos_almox_resumo(self.db)", produtos)
+        self.assertIn("self.produtos_tree.item(", produtos)
+        self.assertIn("self.produtos_tree.insert(", produtos)
+        self.assertIn("self.produtos_tree.delete(*removidos)", produtos)
+        self.assertIn("self.produtos_tree.move(", produtos)
+        self.assertNotIn("listar_produtos_almox(self.db)", produtos)
+
+        fichas = fonte.split("    def carregar_fichas(self):", 1)[1].split(
+            "    def criar_modelos_almoco(self):", 1
+        )[0]
+        self.assertIn("ga.listar_fichas_resumo(self.db)", fichas)
+        self.assertIn("self.fichas_tree.item(", fichas)
+        self.assertIn("self.fichas_tree.insert(", fichas)
+        self.assertIn("self.fichas_tree.delete(*removidos)", fichas)
+        self.assertIn("self.fichas_tree.move(", fichas)
+        self.assertIn("selecao_anterior", fichas)
+        self.assertNotIn("ga.listar_fichas(self.db)", fichas)
+
+        editor = fonte.split("    def _editar_produto_almox(self, novo=False):", 1)[1].split(
+            "    def _mobile_db_path(self):", 1
+        )[0]
+        self.assertIn("ga.obter_produto_almox(self.db, id_item)", editor)
+        pedido = fonte.split("    def _novo_pedido_almox(self, id_item, parent=None):", 1)[1].split(
+            "    def ", 1
+        )[0]
+        self.assertIn("ga.obter_produto_almox(self.db, id_item)", pedido)
+
+        dialogo = fonte.split("class PreparacoesDiaDialog:", 1)[1].split(
+            "    def _montar(self):", 1
+        )[0]
+        self.assertIn("ga.listar_fichas_resumo(db_path)", dialogo)
 
 
     def test_produto_de_almoxarifado_persiste_vinculo_tbca(self):

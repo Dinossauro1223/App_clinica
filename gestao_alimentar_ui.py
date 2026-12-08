@@ -15,6 +15,7 @@ import integracao_mobile as im
 import ui_workers
 import tema
 import nutrientes_ui
+import perf_monitor
 
 VERDE_ESC = tema.VERDE_ESC
 VERDE = tema.VERDE
@@ -162,9 +163,15 @@ class GestaoAlimentarUI:
         self._sincronizando = False
         self._importando_tbca = False
         self._importando_retiradas = False
+        self._tbca_busca_after_id = None
+        self._abas_montadas = set()
+        self._montadores_abas = {}
         ga.inicializar(self.db)
 
+    @perf_monitor.medir_funcao()
     def mostrar(self):
+        self._cancelar_busca_tbca_pendente()
+        self._abas_montadas.clear()
         self.app.limpar_area_principal()
         area = self.app.area_principal
         topo = tema.cabecalho_pagina(
@@ -195,7 +202,8 @@ class GestaoAlimentarUI:
                                   segmented_button_selected_hover_color=tema.SELECAO_HOVER,
                                   segmented_button_unselected_color=tema.BRANCO,
                                   segmented_button_unselected_hover_color=tema.VERDE_CLARO,
-                                  text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE)
+                                  text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE,
+                                  command=self._montar_aba_selecionada)
         self.tabs.pack(fill="both", expand=True, padx=14, pady=(2, 12))
         self.tab_almox = self.tabs.add("Almoxarifado")
         self.tab_tbca = self.tabs.add("Base TBCA")
@@ -223,7 +231,7 @@ class GestaoAlimentarUI:
             )
             ctk.CTkButton(
                 cartao_etapa, text=f"{numero} · {titulo}",
-                command=lambda destino=aba: self.tabs.set(destino),
+                command=lambda destino=aba: self._selecionar_aba(destino),
                 anchor="w", height=32, corner_radius=8,
                 fg_color=tema.BRANCO, hover_color=tema.VERDE_CLARO,
                 text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold")
@@ -234,19 +242,66 @@ class GestaoAlimentarUI:
                 wraplength=320
             ).pack(fill="x", padx=3, pady=(4, 0))
 
-        self._montar_tab_fichas()
-        self._montar_tab_cardapios()
-        self._montar_tab_programacao()
-        self._montar_tab_almox()
-        self._montar_tab_tbca()
-        self._montar_tab_consumo()
-        self._montar_tab_refeicoes()
-        self.carregar_fichas()
-        self.carregar_produtos()
-        self.carregar_tbca_count()
-        self._carregar_refeicoes_servidas()
-        # Tenta sincronizar automaticamente; falha de conexão não impede o uso da ficha.
+        self._montadores_abas = {
+            "Almoxarifado": (self.tab_almox, self._montar_tab_almox),
+            "Base TBCA": (self.tab_tbca, self._montar_tab_tbca),
+            "Fichas técnicas": (self.tab_fichas, self._montar_tab_fichas),
+            "Cardápios": (self.tab_cardapios, self._montar_tab_cardapios),
+            "Programação": (self.tab_programacao, self._montar_tab_programacao),
+            "Consumo observado": (self.tab_consumo, self._montar_tab_consumo),
+            "Refeições servidas": (self.tab_refeicoes, self._montar_tab_refeicoes),
+        }
+        # Constrói somente a aba inicial. As outras serão montadas quando abertas,
+        # evitando criar dezenas de widgets e consultar tabelas que o usuário ainda
+        # não acessou nesta sessão.
+        self._garantir_aba_montada(self.tabs.get())
+        # A sincronização continua automática e em segundo plano; se a aba de produtos
+        # ainda não estiver aberta, o banco será consultado quando ela for exibida.
         self.sincronizar(silencioso=True)
+
+    def _selecionar_aba(self, nome):
+        self.tabs.set(nome)
+        self._garantir_aba_montada(nome)
+
+    def _montar_aba_selecionada(self):
+        try:
+            nome = self.tabs.get()
+        except Exception:
+            return
+        self._garantir_aba_montada(nome)
+
+    @perf_monitor.medir_funcao()
+    def _garantir_aba_montada(self, nome):
+        if not nome or nome in self._abas_montadas:
+            return
+        configuracao = self._montadores_abas.get(nome)
+        if configuracao is None:
+            return
+        aba, montar = configuracao
+        try:
+            montar()
+            if nome == "Fichas técnicas":
+                self.carregar_fichas()
+            elif nome == "Almoxarifado":
+                self.carregar_produtos()
+            elif nome == "Base TBCA":
+                self.carregar_tbca_count()
+            elif nome == "Refeições servidas":
+                self._carregar_refeicoes_servidas()
+            self._abas_montadas.add(nome)
+        except Exception as exc:
+            # Uma falha de construção não deixa widgets parciais acumularem na
+            # próxima tentativa de abrir a aba.
+            for widget in aba.winfo_children():
+                try:
+                    widget.destroy()
+                except Exception:
+                    pass
+            messagebox.showerror(
+                "Gestão alimentar",
+                f"Não foi possível abrir a aba '{nome}'.\n\n{exc}",
+                parent=self.app,
+            )
 
     def _montar_tab_fichas(self):
         barra = ctk.CTkFrame(self.tab_fichas, fg_color="transparent")
@@ -553,7 +608,7 @@ class GestaoAlimentarUI:
         busca = ctk.CTkEntry(topo, textvariable=self.var_busca_tbca, width=250, placeholder_text="Buscar alimento ou ID TBCA")
         busca.pack(side="right", padx=(4, 0))
         busca.bind("<Return>", lambda _e: self.buscar_tbca())
-        busca.bind("<KeyRelease>", lambda _e: self.buscar_tbca())
+        busca.bind("<KeyRelease>", self._agendar_busca_tbca)
         _btn(topo, "Buscar", self.buscar_tbca, 85, cor=CINZA, hover=tema.SUAVE).pack(side="right")
         _btn(topo, "Ver todos os nutrientes", self.mostrar_composicao_tbca, 165,
              cor=tema.AZUL, hover=tema.AZUL_HOVER).pack(side="right", padx=4)
@@ -574,24 +629,48 @@ class GestaoAlimentarUI:
         self.buscar_tbca()
 
     # --------------------------------------------------------------- fichas
+    @perf_monitor.medir_funcao()
     def carregar_fichas(self):
-        for iid in self.fichas_tree.get_children():
-            self.fichas_tree.delete(iid)
-        for indice, ficha in enumerate(ga.listar_fichas(self.db)):
+        ids_anteriores = list(self.fichas_tree.get_children())
+        ids_existentes = set(ids_anteriores)
+        selecao_anterior = tuple(self.fichas_tree.selection())
+        fichas = ga.listar_fichas_resumo(self.db)
+        ids_desejados = []
+        for indice, ficha in enumerate(fichas):
             iid = str(ficha["id_ficha"])
-            self.fichas_tree.insert(
-                "", "end", iid=iid, values=(ficha["nome"], _fmt_num(ficha["porcoes"], 0)),
-                tags=("paciente_sem_sal" if ficha.get("publico") == "paciente_sem_sal" else
-                      "funcionario_normal" if ficha.get("publico") == "funcionario_normal" else
-                      "revisar_publico" if ficha.get("publico") == "revisar" else
-                      ("linha_par" if indice % 2 == 0 else "linha_impar"),)
-            )
-        if self.fichas_tree.get_children() and not self.fichas_tree.selection():
-            primeiro = self.fichas_tree.get_children()[0]
-            self.fichas_tree.selection_set(primeiro)
-            self.fichas_tree.focus(primeiro)
+            valores = (ficha["nome"], _fmt_num(ficha["porcoes"], 0))
+            if ficha.get("publico") == "paciente_sem_sal":
+                tag = "paciente_sem_sal"
+            elif ficha.get("publico") == "funcionario_normal":
+                tag = "funcionario_normal"
+            elif ficha.get("publico") == "revisar":
+                tag = "revisar_publico"
+            else:
+                tag = "linha_par" if indice % 2 == 0 else "linha_impar"
+            tags = (tag,)
+            if iid in ids_existentes:
+                self.fichas_tree.item(iid, values=valores, tags=tags)
+            else:
+                self.fichas_tree.insert("", "end", iid=iid, values=valores, tags=tags)
+            ids_desejados.append(iid)
+
+        ids_desejados_set = set(ids_desejados)
+        removidos = [iid for iid in ids_anteriores if iid not in ids_desejados_set]
+        if removidos:
+            self.fichas_tree.delete(*removidos)
+        if list(self.fichas_tree.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.fichas_tree.move(iid, "", indice)
+
+        selecionado = next((iid for iid in selecao_anterior if iid in ids_desejados_set), None)
+        if selecionado is None and ids_desejados:
+            selecionado = ids_desejados[0]
+        if selecionado is not None:
+            self.fichas_tree.selection_set(selecionado)
+            self.fichas_tree.focus(selecionado)
+            # Recalcula apenas a ficha selecionada; nunca materializa todas as composições.
             self._selecionar_ficha()
-        elif not self.fichas_tree.get_children():
+        else:
             self._ficha_selecionada = None
             self.lbl_resumo.configure(text="Nenhuma ficha cadastrada. Use ‘Nova ficha’ para começar.")
             for iid in self.ingredientes_tree.get_children():
@@ -739,8 +818,10 @@ class GestaoAlimentarUI:
                 return
             self.mobile_db, qtd = resultado
             self.lbl_status.configure(text=f"Almoxarifado sincronizado: {qtd} produto(s) · banco mobile: {self.mobile_db}")
-            self.carregar_produtos()
-            if self._ficha_selecionada:
+            if self.produtos_tree is not None and self.produtos_tree.winfo_exists():
+                self.carregar_produtos()
+            if (self._ficha_selecionada and self.fichas_tree is not None
+                    and self.fichas_tree.winfo_exists()):
                 self._mostrar_detalhes(self._ficha_selecionada)
         def erro(exc):
             if not self._widgets_disponiveis():
@@ -769,7 +850,7 @@ class GestaoAlimentarUI:
             messagebox.showinfo("Almoxarifado", "Selecione um produto para editar ou vincular à TBCA.")
             return
         id_item = None if novo else int(selecionado[0])
-        item = None if novo else next((p for p in ga.listar_produtos_almox(self.db) if int(p["id_mobile"]) == id_item), None)
+        item = None if novo else ga.obter_produto_almox(self.db, id_item)
         if not novo and not item:
             messagebox.showwarning("Almoxarifado", "Produto não encontrado. Sincronize o catálogo e tente novamente.")
             return
@@ -863,7 +944,7 @@ class GestaoAlimentarUI:
         return self.mobile_db
 
     def _novo_pedido_almox(self, id_item, parent=None):
-        produto = next((p for p in ga.listar_produtos_almox(self.db) if int(p["id_mobile"]) == int(id_item)), None)
+        produto = ga.obter_produto_almox(self.db, id_item)
         if not produto:
             messagebox.showwarning("Pedido de reposição", "Produto não encontrado.")
             return
@@ -987,20 +1068,39 @@ class GestaoAlimentarUI:
                          (p["pedidos_recebidos"], p["pendentes"] or 0),
                          font=ctk.CTkFont(size=10), text_color=tema.SUAVE).pack(anchor="w", padx=12, pady=(0, 8))
 
+    @perf_monitor.medir_funcao()
     def carregar_produtos(self):
         if not self.produtos_tree:
             return
-        for iid in self.produtos_tree.get_children():
-            self.produtos_tree.delete(iid)
-        for indice, item in enumerate(ga.listar_produtos_almox(self.db)):
+        itens = ga.listar_produtos_almox_resumo(self.db)
+        ids_anteriores = list(self.produtos_tree.get_children())
+        ids_existentes = set(ids_anteriores)
+        ids_desejados = []
+        for indice, item in enumerate(itens):
             conteudo = "—"
             if item.get("embalagem_qtd") is not None and item.get("embalagem_un"):
                 conteudo = f"{_fmt_num(item['embalagem_qtd'])} {item['embalagem_un']}"
-            self.produtos_tree.insert("", "end", iid=str(item["id_mobile"]), values=(item["nome"], item.get("unidade_estoque") or "—",
+            iid = str(item["id_mobile"])
+            valores = (
+                item["nome"], item.get("unidade_estoque") or "—",
                 _fmt_brl(item.get("preco_unitario")), conteudo,
                 _fmt_num(item.get("estoque_qtd")), item.get("estoque_data") or "—",
-                item.get("tbca_alimento") or ("ID " + str(item["tbca_id"]) if item.get("tbca_id") else "—")),
-                tags=("linha_par" if indice % 2 == 0 else "linha_impar",))
+                item.get("tbca_alimento") or ("ID " + str(item["tbca_id"]) if item.get("tbca_id") else "—"),
+            )
+            tags = ("linha_par" if indice % 2 == 0 else "linha_impar",)
+            if iid in ids_existentes:
+                self.produtos_tree.item(iid, values=valores, tags=tags)
+            else:
+                self.produtos_tree.insert("", "end", iid=iid, values=valores, tags=tags)
+            ids_desejados.append(iid)
+
+        ids_desejados_set = set(ids_desejados)
+        removidos = [iid for iid in ids_anteriores if iid not in ids_desejados_set]
+        if removidos:
+            self.produtos_tree.delete(*removidos)
+        if list(self.produtos_tree.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.produtos_tree.move(iid, "", indice)
 
 
     # ------------------------------------------------------ consumo observado
@@ -1154,6 +1254,7 @@ class GestaoAlimentarUI:
             self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
             nome="nutrilab-importar-retiradas")
 
+    @perf_monitor.medir_funcao()
     def carregar_consumo(self):
         if not self.tree_movimentos:
             return None
@@ -1298,27 +1399,81 @@ class GestaoAlimentarUI:
             self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
             nome="nutrilab-importar-tbca")
 
+    def _cancelar_busca_tbca_pendente(self):
+        identificador = self._tbca_busca_after_id
+        self._tbca_busca_after_id = None
+        if identificador is not None:
+            try:
+                self.app.after_cancel(identificador)
+            except Exception:
+                pass
+
+    def _agendar_busca_tbca(self, _evento=None):
+        """Evita consultar e redesenhar a base a cada tecla digitada."""
+        self._cancelar_busca_tbca_pendente()
+        try:
+            self._tbca_busca_after_id = self.app.after(180, self._executar_busca_tbca_agendada)
+        except Exception:
+            self._tbca_busca_after_id = None
+            self.buscar_tbca()
+
+    def _executar_busca_tbca_agendada(self):
+        self._tbca_busca_after_id = None
+        try:
+            if not self.tbca_tree or not self.tbca_tree.winfo_exists():
+                return
+        except Exception:
+            return
+        self.buscar_tbca()
+
+    @perf_monitor.medir_funcao()
     def buscar_tbca(self):
+        self._cancelar_busca_tbca_pendente()
         if not self.tbca_tree:
             return
         termo = self.var_busca_tbca.get().strip()
-        rows = ga.listar_alimentos(self.db, termo=termo, limite=10000)
-        self.tbca_tree.delete(*self.tbca_tree.get_children())
+        rows = ga.buscar_alimentos_tbca_resumo(self.db, termo=termo, limite=10000)
+
+        # Reaproveita os itens pelo código TBCA, em vez de destruir e reconstruir
+        # milhares de linhas a cada tecla ou refinamento de prefixo.
+        ids_anteriores = list(self.tbca_tree.get_children())
+        ids_existentes = set(ids_anteriores)
+        ids_desejados = []
         encontrados = []
         for indice, item in enumerate(rows):
-            iid = self.tbca_tree.insert("", "end",
-                values=(item["id_tbca"], item["alimento"],
-                    _fmt_num(item.get("kcal")), _fmt_num(item.get("proteina")),
-                    _fmt_num(item.get("carboidrato")), _fmt_num(item.get("lipidio"))),
-                tags=("tbca_par" if indice % 2 == 0 else "tbca_impar",))
+            codigo = str(item["id_tbca"])
+            iid = "tbca:" + codigo
+            valores = (
+                codigo, item["alimento"], _fmt_num(item.get("kcal")),
+                _fmt_num(item.get("proteina")), _fmt_num(item.get("carboidrato")),
+                _fmt_num(item.get("lipidio")),
+            )
+            tag = "tbca_par" if indice % 2 == 0 else "tbca_impar"
+            ids_desejados.append(iid)
             encontrados.append(iid)
-        # Destaca simultaneamente todos os resultados do prefixo digitado para facilitar a conferência.
+            if iid in ids_existentes:
+                self.tbca_tree.item(iid, values=valores, tags=(tag,))
+            else:
+                self.tbca_tree.insert("", "end", iid=iid, values=valores, tags=(tag,))
+
+        desejados = set(ids_desejados)
+        removidos = [iid for iid in ids_anteriores if iid not in desejados]
+        if removidos:
+            self.tbca_tree.delete(*removidos)
+        if list(self.tbca_tree.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.tbca_tree.move(iid, "", indice)
+
+        # Mantém o comportamento anterior: ao pesquisar, todos os resultados
+        # encontrados ficam destacados simultaneamente para facilitar conferência.
         if termo and encontrados:
-            self.tbca_tree.selection_set(encontrados)
+            self.tbca_tree.selection_set(*encontrados)
             self.tbca_tree.focus(encontrados[0])
             self.tbca_tree.see(encontrados[0])
         else:
-            self.tbca_tree.selection_remove(self.tbca_tree.selection())
+            selecao = self.tbca_tree.selection()
+            if selecao:
+                self.tbca_tree.selection_remove(*selecao)
 
 
     def mostrar_composicao_tbca(self):
@@ -2118,7 +2273,7 @@ class PreparacoesDiaDialog:
         self.janela.transient(app);self.janela.grab_set()
         self.rows=[]
         self._etapa_atual = 0
-        self.fichas=ga.listar_fichas(db_path)
+        self.fichas=ga.listar_fichas_resumo(db_path)
         self._montar()
         self._carregar()
 

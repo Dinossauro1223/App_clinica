@@ -11,6 +11,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from contextlib import closing
 import shutil
 import zipfile
@@ -22,6 +23,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 import nutri_calculos as nc  # noqa: E402
 import mapa_db as mdb  # noqa: E402
+import db_service  # noqa: E402
 import mapa_export as mex  # noqa: E402
 import mapa_graficos as mgr  # noqa: E402
 import evolucao_nutricional as evregras  # noqa: E402
@@ -213,6 +215,28 @@ class TestBanco(unittest.TestCase):
     def tearDown(self):
         os.remove(self.db)
 
+    def test_indices_compostos_otimizam_buscas_por_data_e_leito(self):
+        with closing(sqlite3.connect(self.db)) as c:
+            indices = {r[1] for r in c.execute("PRAGMA index_list(Mapa_Registros)")}
+            self.assertIn("ix_mapa_reg_data_id", indices)
+            self.assertIn("ix_mapa_reg_leito_data", indices)
+            plano = " ".join(
+                str(r[3]) for r in c.execute(
+                    "EXPLAIN QUERY PLAN SELECT id_registro FROM Mapa_Registros "
+                    "WHERE id_leito=? AND data<=? "
+                    "ORDER BY data DESC, id_registro DESC LIMIT 1",
+                    (self.leitos[0]["id_leito"], "2026-12-08"),
+                )
+            )
+            self.assertIn("ix_mapa_reg_leito_data", plano)
+
+        # A inicialização repetida também cria os índices em bancos legados sem alterar registros.
+        mdb.inicializar(self.db)
+        with closing(sqlite3.connect(self.db)) as c:
+            indices = {r[1] for r in c.execute("PRAGMA index_list(Mapa_Registros)")}
+        self.assertIn("ix_mapa_reg_data_id", indices)
+        self.assertIn("ix_mapa_reg_leito_data", indices)
+
     def test_setores_e_leitos_iniciais_na_ordem_solicitada(self):
         setores = mdb.listar_setores(self.db)
         esperados = [
@@ -250,6 +274,25 @@ class TestBanco(unittest.TestCase):
         # A ordenação de um grupo não desloca setores do outro grupo.
         self.assertEqual([x["sigla"] for x in atual if x["grupo"] == "Externos"],
                          ["SVA", "SAU", "SVP", "PED"])
+
+    def test_mapa_do_dia_anexa_dados_somente_ao_registro_mais_recente_de_cada_leito(self):
+        leito_a, leito_b = [x["id_leito"] for x in self.leitos[:2]]
+        for dia in ("2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23"):
+            mdb.salvar_registro(self.db, registro_base(self.db, leito_a, dia, nome_paciente="Paciente A"))
+        mdb.salvar_registro(self.db, registro_base(
+            self.db, leito_b, "2026-10-22", nome_paciente="Paciente B"
+        ))
+
+        anexar_original = mdb._anexar_suplementos
+        with mock.patch.object(mdb, "_anexar_suplementos", wraps=anexar_original) as anexar:
+            dia = mdb.mapa_do_dia(self.db, "2026-10-23", self.setor)
+
+        self.assertEqual(len(anexar.call_args.args[1]), 2)
+        por_id = {x["leito"]["id_leito"]: x["registro"] for x in dia}
+        self.assertEqual(por_id[leito_a]["data"], "2026-10-23")
+        self.assertEqual(por_id[leito_a]["nome_paciente"], "Paciente A")
+        self.assertEqual(por_id[leito_b]["data"], "2026-10-22")
+        self.assertEqual(por_id[leito_b]["nome_paciente"], "Paciente B")
 
     def test_mapa_geral_respeita_grupos_ordem_e_identificacao(self):
         linhas = mdb.mapa_do_dia(self.db, "2026-11-24")
@@ -358,6 +401,17 @@ class TestBanco(unittest.TestCase):
         self.assertEqual("Dieta enteral" if salvo["via"] == "Enteral" else "Suplementação oral",
                          "Dieta enteral")
 
+    def test_conectar_usa_fabrica_compartilhada_sem_ativar_chaves_estrangeiras(self):
+        with mock.patch.object(db_service, "conectar", wraps=db_service.conectar) as abrir:
+            conn = mdb.conectar(self.db)
+        try:
+            abrir.assert_called_once_with(self.db)
+            self.assertIs(conn.row_factory, sqlite3.Row)
+            self.assertEqual(conn.execute("PRAGMA foreign_keys").fetchone()[0], 0)
+            self.assertEqual(conn.execute("PRAGMA busy_timeout").fetchone()[0], 5000)
+        finally:
+            conn.close()
+
     def test_meta_zero_ou_negativa_e_rejeitada(self):
         for campo in ("meta_kcal", "meta_proteina_g", "meta_fibras_g"):
             for valor in (0, -1):
@@ -397,6 +451,18 @@ class TestBanco(unittest.TestCase):
         self.assertEqual([h["data"] for h in hist], ["2026-10-25", "2026-10-24"])
         mdb.remover_registro(self.db, r25["id_registro"])
         self.assertIsNone(mdb.obter_registro(self.db, "2026-10-25", a))
+
+    def test_leito_desativado_com_historico_em_outra_data_mantem_regra_legada(self):
+        leito = self.leitos[0]["id_leito"]
+        mdb.salvar_registro(self.db, registro_base(self.db, leito, "2026-10-24"))
+        mdb.salvar_registro(self.db, registro_base(self.db, leito, "2026-10-25"))
+        self.assertFalse(mdb.remover_leito(self.db, leito))
+
+        # A regra legada oculta um leito desativado quando seu histórico inclui
+        # qualquer outra data, mesmo que exista registro no dia consultado.
+        dia = mdb.mapa_do_dia(self.db, "2026-10-25", self.setor)
+        self.assertEqual(len(dia), 4)
+        self.assertNotIn(leito, {linha["leito"]["id_leito"] for linha in dia})
 
     def test_leito_desativado_com_registro_aparece(self):
         a = self.leitos[0]["id_leito"]
