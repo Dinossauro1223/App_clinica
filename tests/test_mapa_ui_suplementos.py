@@ -37,6 +37,15 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertIn("self._adicionar_sup_configurado", self.source)
 
 
+    def test_metas_energetica_e_proteica_permitem_fluxo_personalizado(self):
+        self.assertIn('Meta energética calculada / prescrita:', self.source)
+        self.assertIn('self.e_meta_kcal = self._entrada(linha_meta_kcal_total', self.source)
+        self.assertIn('width=100, state="normal"', self.source)
+        self.assertIn('self.cb_meta_ptn_kg.bind(', self.source)
+        self.assertIn('"KeyRelease"', self.source)
+        self.assertIn('fator = nc.parse_num(fator_txt)', self.source)
+        self.assertIn('total = peso * fator', self.source)
+
     def test_mapa_ui_desconta_cardapio_sem_sal_antes_de_calcular_suplementos(self):
         self.assertIn("def _metas_para_suplementacao", self.source)
         self.assertIn('consistencia != "Livre"', self.source)
