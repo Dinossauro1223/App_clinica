@@ -1,0 +1,29 @@
+# Diagnóstico de desempenho do NutriLab
+
+## Monitoramento opcional
+
+O módulo `perf_monitor.py` coleta métricas agregadas em memória. Por padrão fica desativado.
+
+Para ativar no Windows antes de iniciar o programa:
+
+```bat
+set NUTRILAB_PERF_MONITOR=1
+python main.py
+```
+
+Para desativar, feche o programa ou execute `set NUTRILAB_PERF_MONITOR=0` antes de iniciá-lo novamente.
+
+## Métricas disponíveis nesta etapa
+
+- `sqlite.conectar`: duração da abertura de conexões SQLite através de `db_service.conectar`.
+- `ui.worker.<nome>`: duração total do trabalho executado em segundo plano, sem incluir a espera do callback na fila do Tk.
+
+O módulo também oferece `medir(nome)` para instrumentar blocos adicionais e `snapshot()` para consultar os agregados durante uma sessão. Cada agregado contém quantidade, erros, duração total, média e máximo.
+
+## Privacidade e impacto
+
+O monitor não registra SQL, parâmetros, caminhos, nomes de pacientes, dados clínicos, resultados de operações ou credenciais. Mantém no máximo 128 rótulos técnicos e não grava arquivos. Com a variável desativada, não acumula métricas nem executa sincronização de dados.
+
+## Limites
+
+Esta primeira etapa cria a instrumentação básica; ela não substitui uma medição de ponta a ponta das telas nem representa, por si só, uma otimização de velocidade. Os próximos gargalos devem ser identificados com dados sintéticos e medições reproduzíveis antes de alterar renderização, consultas, cache ou concorrência.
