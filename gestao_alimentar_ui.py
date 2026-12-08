@@ -168,6 +168,7 @@ class GestaoAlimentarUI:
         self._montadores_abas = {}
         ga.inicializar(self.db)
 
+    @perf_monitor.medir_funcao()
     def mostrar(self):
         self._cancelar_busca_tbca_pendente()
         self._abas_montadas.clear()
@@ -269,6 +270,7 @@ class GestaoAlimentarUI:
             return
         self._garantir_aba_montada(nome)
 
+    @perf_monitor.medir_funcao()
     def _garantir_aba_montada(self, nome):
         if not nome or nome in self._abas_montadas:
             return
