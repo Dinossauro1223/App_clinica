@@ -127,6 +127,7 @@ class TestMesclagemRetroativa(unittest.TestCase):
                 CREATE TABLE Mapa_Config (chave TEXT PRIMARY KEY, valor TEXT);
                 INSERT INTO Mapa_Config VALUES ('mobile_db', 'C:/instalacao-antiga/mobile.db');
                 INSERT INTO Mapa_Config VALUES ('server_ip', '192.0.2.10');
+                INSERT INTO Mapa_Config VALUES ('rede_ip_registrado', '192.0.2.20');
                 INSERT INTO Mapa_Config VALUES ('criterio_idoso', 'lipschitz');
             """)
             destino = self._banco(raiz / "atual.db", """
