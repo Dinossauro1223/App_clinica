@@ -83,3 +83,8 @@ A tela principal da Gestão Alimentar cria os sete contêineres de abas, mas mon
 ## Cache de checksum dos catálogos TBCA
 
 O SHA-256 dos arquivos de catálogo nativo e Excel é reutilizado em memória enquanto caminho, dispositivo/inode, tamanho e data de modificação permanecerem iguais. Ao detectar uma nova assinatura, o checksum é recalculado e a importação verifica novamente os metadados persistidos no banco. O cache é limitado a 32 arquivos e só armazena caminho/assinatura/hash; não retém os dados da planilha nem altera o arquivo de origem.
+
+
+## Medição de inicialização
+
+O monitor também separa agora a duração da inicialização do schema/catálogo da Gestão Alimentar e do Almoxarifado, a abertura da tela principal de cada módulo e a montagem de cada aba sob demanda. Assim, o diagnóstico consegue distinguir o custo de preparar o banco do custo de construir a interface e carregar as listas.
