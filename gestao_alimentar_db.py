@@ -277,6 +277,7 @@ def _conexao(db_path):
         conn.close()
 
 
+@perf_monitor.medir_funcao()
 def inicializar(db_path):
     """Cria o esquema da função de modo idempotente, sem alterar tabelas clínicas."""
     os.makedirs(os.path.dirname(os.path.abspath(str(db_path))), exist_ok=True)
