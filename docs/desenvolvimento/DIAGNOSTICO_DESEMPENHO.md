@@ -88,3 +88,8 @@ O SHA-256 dos arquivos de catálogo nativo e Excel é reutilizado em memória en
 ## Medição de inicialização
 
 O monitor também separa agora a duração da inicialização do schema/catálogo da Gestão Alimentar e do Almoxarifado, a abertura da tela principal de cada módulo e a montagem de cada aba sob demanda. Assim, o diagnóstico consegue distinguir o custo de preparar o banco do custo de construir a interface e carregar as listas.
+
+
+## Atualização incremental da lista TBCA na Gestão Alimentar
+
+A Treeview dos resultados da TBCA usa o código do alimento como ID estável. Ao refinar a pesquisa, o programa atualiza os resultados que continuam presentes, insere somente os códigos novos e remove apenas os que saíram do filtro; a reordenação ocorre apenas quando necessário. A seleção simultânea de todos os resultados de uma busca permanece igual ao comportamento anterior.
