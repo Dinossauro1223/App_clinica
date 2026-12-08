@@ -11,9 +11,6 @@ import integracao_mobile as im
 import mapa_db as mdb
 
 
-from contextlib import contextmanager
-
-
 @contextmanager
 def conexao_sqlite(*args, **kwargs):
     """Contexto de teste que também fecha a conexão (o with nativo só faz commit)."""
