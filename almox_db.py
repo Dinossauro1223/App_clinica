@@ -112,6 +112,7 @@ def _ref(v,req=False):
  if not r and not req:return None
  if r not in REFEICOES_LABEL:raise ValueError("Selecione uma refeição válida.")
  return r
+@perf_monitor.medir_funcao()
 def inicializar(db):
  with closing(conectar(db)) as c:
   c.executescript(DDL)
