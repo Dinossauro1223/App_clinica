@@ -11,6 +11,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from contextlib import closing
 import shutil
 import zipfile
@@ -272,6 +273,25 @@ class TestBanco(unittest.TestCase):
         # A ordenação de um grupo não desloca setores do outro grupo.
         self.assertEqual([x["sigla"] for x in atual if x["grupo"] == "Externos"],
                          ["SVA", "SAU", "SVP", "PED"])
+
+    def test_mapa_do_dia_anexa_dados_somente_ao_registro_mais_recente_de_cada_leito(self):
+        leito_a, leito_b = [x["id_leito"] for x in self.leitos[:2]]
+        for dia in ("2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23"):
+            mdb.salvar_registro(self.db, registro_base(self.db, leito_a, dia, nome_paciente="Paciente A"))
+        mdb.salvar_registro(self.db, registro_base(
+            self.db, leito_b, "2026-10-22", nome_paciente="Paciente B"
+        ))
+
+        anexar_original = mdb._anexar_suplementos
+        with mock.patch.object(mdb, "_anexar_suplementos", wraps=anexar_original) as anexar:
+            dia = mdb.mapa_do_dia(self.db, "2026-10-23", self.setor)
+
+        self.assertEqual(len(anexar.call_args.args[1]), 2)
+        por_id = {x["leito"]["id_leito"]: x["registro"] for x in dia}
+        self.assertEqual(por_id[leito_a]["data"], "2026-10-23")
+        self.assertEqual(por_id[leito_a]["nome_paciente"], "Paciente A")
+        self.assertEqual(por_id[leito_b]["data"], "2026-10-22")
+        self.assertEqual(por_id[leito_b]["nome_paciente"], "Paciente B")
 
     def test_mapa_geral_respeita_grupos_ordem_e_identificacao(self):
         linhas = mdb.mapa_do_dia(self.db, "2026-11-24")
