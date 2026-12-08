@@ -21,6 +21,10 @@ Para desativar, feche o programa ou execute `set NUTRILAB_PERF_MONITOR=0` antes 
 - `mapa_ui.MapaUI._atualizar_painel_alertas`: tempo de atualização dos grupos de alertas.
 - `mapa_ui.FormRegistro.__init__`: tempo de abertura/construção do formulário de edição do leito.
 
+## Cache de imagens clínicas
+
+O módulo image_cache.py mantém um cache LRU de até 32 MiB para imagens RGB locais usadas repetidamente no desktop. A chave considera caminho, data de modificação e tamanho do arquivo; alterações nas imagens substituídas invalidam a entrada anterior. Cada chamada devolve uma cópia independente, para que redimensionamentos e desenhos não modifiquem a imagem armazenada. Arquivos maiores que o limite não são retidos. O cache é aplicado às escalas clínicas abertas pelo formulário de leito.
+
 O módulo também oferece `medir(nome)` para instrumentar blocos adicionais e `snapshot()` para consultar os agregados durante uma sessão. Cada agregado contém quantidade, erros, duração total, média e máximo.
 
 ## Privacidade e impacto
