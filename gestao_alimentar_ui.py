@@ -163,6 +163,7 @@ class GestaoAlimentarUI:
         self._sincronizando = False
         self._importando_tbca = False
         self._importando_retiradas = False
+        self._tbca_busca_after_id = None
         ga.inicializar(self.db)
 
     def mostrar(self):
@@ -554,7 +555,7 @@ class GestaoAlimentarUI:
         busca = ctk.CTkEntry(topo, textvariable=self.var_busca_tbca, width=250, placeholder_text="Buscar alimento ou ID TBCA")
         busca.pack(side="right", padx=(4, 0))
         busca.bind("<Return>", lambda _e: self.buscar_tbca())
-        busca.bind("<KeyRelease>", lambda _e: self.buscar_tbca())
+        busca.bind("<KeyRelease>", self._agendar_busca_tbca)
         _btn(topo, "Buscar", self.buscar_tbca, 85, cor=CINZA, hover=tema.SUAVE).pack(side="right")
         _btn(topo, "Ver todos os nutrientes", self.mostrar_composicao_tbca, 165,
              cor=tema.AZUL, hover=tema.AZUL_HOVER).pack(side="right", padx=4)
@@ -1302,8 +1303,36 @@ class GestaoAlimentarUI:
             self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
             nome="nutrilab-importar-tbca")
 
+    def _cancelar_busca_tbca_pendente(self):
+        identificador = self._tbca_busca_after_id
+        self._tbca_busca_after_id = None
+        if identificador is not None:
+            try:
+                self.app.after_cancel(identificador)
+            except Exception:
+                pass
+
+    def _agendar_busca_tbca(self, _evento=None):
+        """Evita consultar e redesenhar a base a cada tecla digitada."""
+        self._cancelar_busca_tbca_pendente()
+        try:
+            self._tbca_busca_after_id = self.app.after(180, self._executar_busca_tbca_agendada)
+        except Exception:
+            self._tbca_busca_after_id = None
+            self.buscar_tbca()
+
+    def _executar_busca_tbca_agendada(self):
+        self._tbca_busca_after_id = None
+        try:
+            if not self.tbca_tree or not self.tbca_tree.winfo_exists():
+                return
+        except Exception:
+            return
+        self.buscar_tbca()
+
     @perf_monitor.medir_funcao()
     def buscar_tbca(self):
+        self._cancelar_busca_tbca_pendente()
         if not self.tbca_tree:
             return
         termo = self.var_busca_tbca.get().strip()
