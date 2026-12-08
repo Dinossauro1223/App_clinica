@@ -305,6 +305,29 @@ class TestSetupDb(BaseApp):
 
 
 class TestMigracaoBancoLegadoParaPastaPersistente(BaseApp):
+    def test_migra_anexos_legados_sem_substituir_arquivos_atuais(self):
+        exe = self.tmp / "instalacao" / "NutriLab.exe"
+        exe.parent.mkdir(parents=True)
+        interna = exe.parent / "_internal"
+        interna.mkdir()
+        legado_exe = exe.parent / "arquivos_pacientes"
+        legado_exe.mkdir()
+        (legado_exe / "arquivo_antigo.pdf").write_bytes(b"anexo antigo")
+        legado_interno = interna / "arquivos_pacientes"
+        legado_interno.mkdir()
+        (legado_interno / "arquivo_interno.pdf").write_bytes(b"anexo interno")
+        dados = self.tmp / "C" / "NutriLab_Dados"
+        destino = dados / "arquivos_pacientes"
+        destino.mkdir(parents=True)
+        (destino / "arquivo_antigo.pdf").write_bytes(b"versao atual")
+        with mock.patch.object(self.main.db_service, "diretorio_dados", return_value=dados), \
+                self._frozen(exe, interna):
+            caminho = Path(self.main.get_writable_path("arquivos_pacientes"))
+        self.assertEqual(caminho, destino)
+        self.assertEqual((destino / "arquivo_antigo.pdf").read_bytes(), b"versao atual")
+        self.assertEqual((destino / "arquivo_interno.pdf").read_bytes(), b"anexo interno")
+        self.assertEqual((legado_exe / "arquivo_antigo.pdf").read_bytes(), b"anexo antigo")
+
     def test_copia_banco_ao_lado_do_exe_sem_apagar_origem(self):
         exe = self.tmp / "instalacao" / "NutriLab.exe"
         exe.parent.mkdir(parents=True)
