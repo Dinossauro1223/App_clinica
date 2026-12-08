@@ -1152,10 +1152,22 @@ class ConfiguracoesUI:
             for origem, destino, tipo in destinos:
                 try:
                     resultado = migracao_retroativa.mesclar_banco_sqlite(origem, destino)
+                    detalhes_conflitos = " | ".join(
+                        str(x) for x in resultado["conflitos"][:10]
+                    ) or "nenhum"
+                    detalhes_pendentes = ", ".join(
+                        f"{nome}: {qtd}" for nome, qtd in resultado["pendentes"].items()
+                    ) or "nenhum"
+                    tabelas_ignoradas = ", ".join(
+                        x["tabela"] for x in resultado["tabelas_ignoradas"]
+                    ) or "nenhuma"
                     relatorios.append(
                         f"{tipo}: {origem.name}\n"
                         f"Registros adicionados: {resultado['total_inseridos']}\n"
-                        f"Conflitos preservados sem sobrescrita: {resultado['total_conflitos']}\n"
+                        f"Conflitos preservados: {resultado['total_conflitos']}\n"
+                        f"Detalhes (até 10): {detalhes_conflitos}\n"
+                        f"Dependências pendentes: {detalhes_pendentes}\n"
+                        f"Tabelas ignoradas: {tabelas_ignoradas}\n"
                         f"Backup: {resultado['backup']}"
                     )
                 except Exception as erro:
