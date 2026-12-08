@@ -76,7 +76,7 @@ class TestMesclagemRetroativa(unittest.TestCase):
     def _banco(self, caminho, script):
         caminho = Path(caminho)
         caminho.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(caminho) as c:
+        with conexao_sqlite(caminho) as c:
             c.executescript(script)
         return caminho
 
@@ -102,7 +102,7 @@ class TestMesclagemRetroativa(unittest.TestCase):
             """)
             with mock.patch.object(db_service, "criar_backup", return_value=raiz / "backup.db"):
                 resultado = migracao_retroativa.mesclar_banco_sqlite(origem, destino)
-            with sqlite3.connect(destino) as c:
+            with conexao_sqlite(destino) as c:
                 self.assertEqual(c.execute("SELECT nome FROM Pacientes WHERE id=1").fetchone()[0],
                                  "Nome atual preservado")
                 self.assertEqual(c.execute("SELECT nome FROM Pacientes WHERE id=2").fetchone()[0],
