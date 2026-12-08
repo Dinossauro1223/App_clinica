@@ -20,6 +20,7 @@ Para desativar, feche o programa ou execute `set NUTRILAB_PERF_MONITOR=0` antes 
 - `mapa_ui.MapaUI.mostrar_mapa`: tempo de construção da tela principal do mapa.
 - `mapa_ui.MapaUI._atualizar_painel_alertas`: tempo de atualização dos grupos de alertas.
 - `mapa_ui.FormRegistro.__init__`: tempo de abertura/construção do formulário de edição do leito.
+- Métodos de recálculo do formulário: metas energética/proteica/hídrica, NRS-2002, avaliação nutricional, suplementos, oferta e evolução automática.
 
 ## Cache de imagens clínicas
 
