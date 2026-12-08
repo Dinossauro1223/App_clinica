@@ -344,7 +344,7 @@ class TestMigracaoBancoLegadoParaPastaPersistente(BaseApp):
         destino.mkdir(parents=True)
         (destino / "arquivo_antigo.pdf").write_bytes(b"versao atual")
         with mock.patch.object(self.main.db_service, "diretorio_dados", return_value=dados), \
-                self._frozen(exe, interna):
+                mock.patch.multiple(sys, frozen=True, executable=str(exe), _MEIPASS=str(interna), create=True):
             caminho = Path(self.main.get_writable_path("arquivos_pacientes"))
         self.assertEqual(caminho, destino)
         self.assertEqual((destino / "arquivo_antigo.pdf").read_bytes(), b"versao atual")
