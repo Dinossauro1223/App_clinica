@@ -295,3 +295,74 @@ def mesclar_banco_sqlite(origem, destino, *, backup=True):
         "conflitos": conflitos[:200], "total_conflitos": len(conflitos),
         "pendentes": pendentes, "tabelas_ignoradas": ignoradas,
     }
+
+
+def copiar_arquivos_auxiliares(pasta_origem, diretorio_dados):
+    """Preserva anexos e arquivos auxiliares sem substituir dados já existentes.
+
+    Anexos de pacientes voltam para a pasta canônica arquivos_pacientes.
+    Planilhas, catálogos, PDFs e imagens restantes ficam em
+    importados_versoes_anteriores, mantendo a estrutura relativa para conferência.
+    """
+    import shutil
+
+    origem = Path(pasta_origem).expanduser().resolve()
+    destino_dados = Path(diretorio_dados).expanduser().resolve()
+    if not origem.is_dir():
+        raise FileNotFoundError(f"Pasta de origem não encontrada: {origem}")
+    if origem == destino_dados or origem in destino_dados.parents or destino_dados in origem.parents:
+        raise ValueError("A pasta selecionada não pode ser a própria pasta de dados nem conter/estar dentro dela.")
+
+    copiados = []
+    iguais = []
+    conflitos = []
+    erros = []
+    for atual, diretorios, arquivos in os.walk(origem):
+        diretorios[:] = [d for d in diretorios if d.lower() not in IGNORAR]
+        base = Path(atual)
+        for nome in arquivos:
+            arquivo = base / nome
+            baixo = nome.lower()
+            if baixo.endswith((".db", ".sqlite", ".sqlite3", ".db-wal", ".db-shm", ".db-journal")):
+                continue
+            if not (arquivo.suffix.lower() in EXTENSOES_AUXILIARES or baixo.endswith(".csv.gz")):
+                continue
+            relativo = arquivo.relative_to(origem)
+            partes = relativo.parts
+            if any(p.lower() == "arquivos_pacientes" for p in partes[:-1]):
+                indice = next(i for i, p in enumerate(partes[:-1]) if p.lower() == "arquivos_pacientes")
+                destino = destino_dados / "arquivos_pacientes" / Path(*partes[indice + 1:])
+            else:
+                destino = destino_dados / "importados_versoes_anteriores" / relativo
+            try:
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                if destino.exists():
+                    try:
+                        mesmo = destino.is_file() and arquivo.is_file() and destino.stat().st_size == arquivo.stat().st_size
+                        if mesmo:
+                            import hashlib
+                            def digest(caminho):
+                                h = hashlib.sha256()
+                                with open(caminho, "rb") as stream:
+                                    for bloco in iter(lambda: stream.read(1024 * 1024), b""):
+                                        h.update(bloco)
+                                return h.digest()
+                            mesmo = digest(destino) == digest(arquivo)
+                    except OSError:
+                        mesmo = False
+                    if mesmo:
+                        iguais.append(str(relativo))
+                    else:
+                        conflitos.append({"arquivo": str(relativo), "destino": str(destino),
+                                          "motivo": "já existe arquivo diferente; destino preservado"})
+                    continue
+                shutil.copy2(arquivo, destino)
+                copiados.append(str(relativo))
+            except OSError as erro:
+                erros.append({"arquivo": str(relativo), "erro": str(erro)})
+    return {
+        "copiados": copiados, "total_copiados": len(copiados),
+        "iguais": iguais, "total_iguais": len(iguais),
+        "conflitos": conflitos, "total_conflitos": len(conflitos),
+        "erros": erros, "total_erros": len(erros),
+    }
