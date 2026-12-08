@@ -611,6 +611,9 @@ class TestMapa(Base):
             def _cancelar_recalculo_agendado(self):
                 mapa_ui.FormRegistro._cancelar_recalculo_agendado(self)
 
+            def _executar_recalculo_agendado(self):
+                mapa_ui.FormRegistro._executar_recalculo_agendado(self)
+
             def after(self, atraso, callback):
                 self.proximo_id += 1
                 identificador = f"after-{self.proximo_id}"
