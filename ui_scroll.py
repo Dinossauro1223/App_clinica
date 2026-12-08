@@ -155,14 +155,37 @@ def rolar_canvas_em_pixels(canvas, pixels, eixo="y", animar=False):
         return False
 
 
-def _evento_em_scrollable_aninhado(widget, scrollable_atual, canvas_atual, classe_scrollable):
-    """Evita que um scrollable externo capture a roda de uma lista interna."""
+def _canvas_pode_rolar(canvas, pixels, eixo="y"):
+    """Informa se há conteúdo disponível no sentido solicitado."""
+    try:
+        vista = canvas.xview() if eixo == "x" else canvas.yview()
+        if not vista or len(vista) < 2:
+            return False
+        inicio, fim = float(vista[0]), float(vista[1])
+        if pixels < 0:
+            return inicio > 0.0001
+        if pixels > 0:
+            return fim < 0.9999
+        return False
+    except (AttributeError, TypeError, ValueError, tk.TclError):
+        return False
+
+
+def _evento_em_scrollable_aninhado(
+    widget, scrollable_atual, canvas_atual, classe_scrollable, pixels=1, eixo="y"
+):
+    """Prioriza listas internas somente enquanto ainda puderem rolar no sentido pedido."""
     atual = widget
     while atual is not None:
         if atual is canvas_atual:
             return False
         if atual is not scrollable_atual and isinstance(atual, classe_scrollable):
-            return True
+            canvas_interno = getattr(atual, "_parent_canvas", None)
+            # Se não for possível inspecionar um componente de terceiros, preserva
+            # o comportamento seguro anterior: não desloca o painel externo.
+            if canvas_interno is None:
+                return True
+            return _canvas_pode_rolar(canvas_interno, pixels, eixo)
         atual = getattr(atual, "master", None)
     return False
 
@@ -172,19 +195,24 @@ def _mouse_wheel_suave(scrollable, evento, classe_scrollable):
         if not scrollable.check_if_master_is_canvas(evento.widget):
             return None
         canvas = scrollable._parent_canvas
-        if _evento_em_scrollable_aninhado(
-            evento.widget, scrollable, canvas, classe_scrollable
-        ):
-            return None
-
         pixels = pixels_rolagem_mouse(
             getattr(evento, "delta", 0), numero=getattr(evento, "num", None)
         )
         if not pixels:
             return None
         eixo = "x" if getattr(scrollable, "_shift_pressed", False) else "y"
-        rolar_canvas_em_pixels(canvas, pixels, eixo=eixo, animar=True)
-        return "break"
+        if _evento_em_scrollable_aninhado(
+            evento.widget, scrollable, canvas, classe_scrollable, pixels, eixo
+        ):
+            return None
+        # No limite da lista interna, deixa o evento subir para o painel externo.
+        if not _canvas_pode_rolar(canvas, pixels, eixo):
+            return None
+        # Uma única movimentação por evento evita 12 callbacks de animação por
+        # entalhe, que aumentavam o trabalho do Tk em computadores mais modestos.
+        return "break" if rolar_canvas_em_pixels(
+            canvas, pixels, eixo=eixo, animar=False
+        ) else None
     except (AttributeError, TypeError, ValueError, tk.TclError):
         return None
 
