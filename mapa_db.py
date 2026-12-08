@@ -161,6 +161,8 @@ CREATE TABLE IF NOT EXISTS Mapa_Evolucao_Dados (
     dados_json TEXT NOT NULL, criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_mapa_reg_data ON Mapa_Registros(data);
+CREATE INDEX IF NOT EXISTS ix_mapa_reg_data_id ON Mapa_Registros(data DESC, id_registro DESC);
+CREATE INDEX IF NOT EXISTS ix_mapa_reg_leito_data ON Mapa_Registros(id_leito, data DESC, id_registro DESC);
 CREATE INDEX IF NOT EXISTS ix_mapa_reg_pac ON Mapa_Registros(id_paciente);
 CREATE INDEX IF NOT EXISTS ix_mapa_regsup_reg ON Mapa_Registro_Suplementos(id_registro);
 """
