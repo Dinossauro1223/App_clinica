@@ -183,12 +183,12 @@ def mesclar_banco_sqlite(origem, destino, *, backup=True):
                         if chave_config is not None:
                             chave_normalizada = str(chave_config).lower().replace("_", "").replace("-", "").replace(" ", "")
                             chaves_de_conexao = {
-                                "mobiled b", "mobiled bpath", "mobiled bfile", "mobileip",
+                                "mobiledb", "mobiledbpath", "mobiledbfile", "mobileip",
                                 "serverip", "ipserver", "ipservidor", "mobileport",
                                 "serverport", "portaserver", "identificadorservidor",
                                 "serverid", "servidorid", "hostservidor"
                             }
-                            if chave_normalizada in chaves_de_conexao or chave_normalizada == "mobiled b".replace(" ", ""):
+                            if chave_normalizada in chaves_de_conexao:
                                 continue
                     atual = _registro_por_chave(dst, tabela, chave, dados)
                     if atual is not None:
