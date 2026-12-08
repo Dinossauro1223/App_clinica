@@ -136,6 +136,14 @@ copy /y "%~dp0..\static\index.html" "%APP%\assets\index.html" >nul
 if errorlevel 1 goto :falha_build
 copy /y "%~dp0..\static\jsQR.js" "%APP%\assets\jsQR.js" >nul
 if errorlevel 1 goto :falha_build
+set "PASSO=embutir as imagens das escalas clinicas para uso offline"
+if not exist "%APP%\assets\static" mkdir "%APP%\assets\static"
+copy /y "%~dp0..\static\escala_aceitacao_alimentar.jpeg" "%APP%\assets\static\escala_aceitacao_alimentar.jpeg" >nul
+if errorlevel 1 goto :falha_build
+copy /y "%~dp0..\static\escala_bristol.jpeg" "%APP%\assets\static\escala_bristol.jpeg" >nul
+if errorlevel 1 goto :falha_build
+copy /y "%~dp0..\static\escala_urina_armstrong.png" "%APP%\assets\static\escala_urina_armstrong.png" >nul
+if errorlevel 1 goto :falha_build
 set "PASSO=descobrir o endereco deste computador na rede"
 set "IPLAN="
 where py >nul 2>nul
