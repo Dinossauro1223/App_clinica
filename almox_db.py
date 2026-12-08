@@ -7,6 +7,7 @@ from contextlib import closing
 from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import db_service
+import perf_monitor
 
 FUSO = timezone(timedelta(hours=-3))
 REFEICOES = (("desjejum","Desjejum"),("colacao","Lanche da manhã"),("almoco","Almoço"),
@@ -223,6 +224,7 @@ def remover_item(db,iid):
   if usado:
    c.execute("UPDATE Almox_Itens SET ativo=0,atualizado_em=? WHERE id_item=?",(agora(),int(iid)));c.commit();return False
   c.execute("DELETE FROM Almox_Itens WHERE id_item=?",(int(iid),));c.commit();return True
+@perf_monitor.medir_funcao()
 def listar_itens(db,apenas_ativos=True,termo=None):
  sql="""SELECT i.*,(SELECT COALESCE(SUM(CASE WHEN operacao='entrada' THEN quantidade ELSE -quantidade END),0)
  FROM Almox_Movimentos m WHERE m.id_item=i.id_item) saldo,
@@ -278,6 +280,7 @@ def estornar_movimento(db,id_movimento,*,data=None,usuario=None,justificativa=""
       f"Estorno do movimento #{id_movimento}. {justificativa}".strip(),usuario,"estorno",estorno=int(id_movimento))
    c.commit();return mid
   except Exception:c.rollback();raise
+@perf_monitor.medir_funcao()
 def listar_movimentos(db,inicio=None,fim=None,id_item=None,limite=500):
  sql="SELECT m.*,i.nome AS item,i.unidade FROM Almox_Movimentos m JOIN Almox_Itens i ON i.id_item=m.id_item WHERE 1=1";args=[]
  if inicio:sql+=" AND m.data>=?";args.append(_data(inicio))
@@ -286,6 +289,7 @@ def listar_movimentos(db,inicio=None,fim=None,id_item=None,limite=500):
  sql+=" ORDER BY m.data DESC,m.hora DESC,m.id_movimento DESC LIMIT ?";args.append(int(limite))
  with closing(conectar(db)) as c:return [dict(x) for x in c.execute(sql,args)]
 
+@perf_monitor.medir_funcao()
 def listar_retiradas_periodo(db, inicio, fim):
  """Lista retiradas originais e informa estornos associados, preservando a trilha histórica."""
  ini, end = _data(inicio), _data(fim)
@@ -325,6 +329,7 @@ def adicionar_item_programacao(db,pid,iid,quantidade_por_porcao,origem="manual",
    (int(pid),int(iid),float(q),float(total),float(preco),float(cost),origem,referencia_ficha,versao_ficha,observacao))
    c.execute("UPDATE Almox_Programacoes SET atualizado_em=? WHERE id_programacao=?",(agora(),int(pid)));c.commit();return cur.lastrowid
   except Exception:c.rollback();raise
+@perf_monitor.medir_funcao()
 def listar_programacoes(db,inicio=None,fim=None,status=None):
  sql="""SELECT p.*,COALESCE((SELECT SUM(valor_total) FROM Almox_Programacao_Itens i WHERE i.id_programacao=p.id_programacao),0) custo_estimado,
  (SELECT COUNT(*) FROM Almox_Programacao_Itens i WHERE i.id_programacao=p.id_programacao) itens FROM Almox_Programacoes p WHERE 1=1""";args=[]
