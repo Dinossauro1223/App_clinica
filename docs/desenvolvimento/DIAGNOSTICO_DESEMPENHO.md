@@ -93,3 +93,8 @@ O monitor também separa agora a duração da inicialização do schema/catálog
 ## Atualização incremental da lista TBCA na Gestão Alimentar
 
 A Treeview dos resultados da TBCA usa o código do alimento como ID estável. Ao refinar a pesquisa, o programa atualiza os resultados que continuam presentes, insere somente os códigos novos e remove apenas os que saíram do filtro; a reordenação ocorre apenas quando necessário. A seleção simultânea de todos os resultados de uma busca permanece igual ao comportamento anterior.
+
+
+## Controle de concorrência das tarefas da interface
+
+`ui_workers.py` mantém um pool de até 3 trabalhadores daemon, compartilhado pela aplicação. As tarefas são executadas em fila FIFO; o Tk recebe os callbacks pelo `after()` como antes. Isso limita o número de threads simultâneas em operações de rede/SQLite e reduz a criação repetida de threads durante uma sessão. O objeto retornado mantém `join()` e `is_alive()` para compatibilidade com os chamadores atuais. O monitor opcional registra separadamente tempo em fila e tempo de execução, sem armazenar dados clínicos. A fila permanece em memória e não altera a persistência nem o protocolo de sincronização.

@@ -1793,7 +1793,7 @@ def criar_fichas_modelo_dieta_oral_tbca(db_path):
             "pendencias_revisao": [],
         }
 
-    existentes = {str(f["nome"]).casefold(): f for f in listar_fichas(db_path)}
+    existentes = {str(f["nome"]).casefold(): f for f in listar_fichas_resumo(db_path)}
     criadas, ignoradas, resultado_fichas, pendencias_revisao = [], [], [], []
     for receita in receitas:
         nome = receita["nome"]
