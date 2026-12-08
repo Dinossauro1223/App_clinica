@@ -84,6 +84,7 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertNotIn("**", texto)
         self.assertNotIn("DVA:", texto)
         self.assertNotIn("Estimativa automática", texto)
+        self.assertNotIn("automaticamente", texto.casefold())
 
     def test_meta_parcial_nao_inventa_meta_proteica_igual_a_zero(self):
         registro = self._registro()
