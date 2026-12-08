@@ -40,6 +40,7 @@ class AlmoxUI:
         self.itens=[]
         self._tbca_inicializado = False
         self._tbca_nome_cache = {}
+        self._itens_busca_after_id = None
     def _garantir_tbca(self):
         """Inicializa o catálogo uma vez por instância; cliques em itens não repetem migrações."""
         if not self._tbca_inicializado:
@@ -66,6 +67,7 @@ class AlmoxUI:
         self.seletor.set(self.pagina)
         self.ir(self.pagina)
     def ir(self,p):
+        self._cancelar_busca_itens_pendente()
         self.pagina=p
         if hasattr(self,"seletor"):
             self.seletor.set(p)
@@ -733,6 +735,36 @@ class AlmoxUI:
                 text_color=CINZA
             ).pack(anchor="w", padx=8, pady=8)
 
+    def _cancelar_busca_itens_pendente(self):
+        """Cancela uma pesquisa adiada antes de trocar ou destruir a tela."""
+        identificador = self._itens_busca_after_id
+        self._itens_busca_after_id = None
+        if identificador is not None:
+            try:
+                self.app.after_cancel(identificador)
+            except Exception:
+                pass
+
+    def _agendar_carregamento_itens(self, _evento=None):
+        """Agrupa digitações rápidas numa única consulta e atualização da lista."""
+        self._cancelar_busca_itens_pendente()
+        try:
+            self._itens_busca_after_id = self.app.after(
+                180, self._executar_carregamento_itens_agendado
+            )
+        except Exception:
+            self._itens_busca_after_id = None
+            self._carregar_itens()
+
+    def _executar_carregamento_itens_agendado(self):
+        self._itens_busca_after_id = None
+        try:
+            if not self.t_itens.winfo_exists():
+                return
+        except Exception:
+            return
+        self._carregar_itens()
+
     def _itens_ui(self):
         guia = ctk.CTkFrame(self.conteudo, fg_color=tema.FUNDO, corner_radius=8)
         guia.pack(fill="x", pady=(0, 7))
@@ -777,7 +809,7 @@ class AlmoxUI:
         ctk.CTkLabel(validade,text="Validade (opcional):").pack(side="left",padx=3)
         self.e_validade=ctk.CTkEntry(validade,width=140,placeholder_text="AAAA-MM-DD");self.e_validade.pack(side="left",padx=3)
         filtro=ctk.CTkFrame(self.conteudo,fg_color="transparent");filtro.pack(fill="x",pady=(8,3))
-        self.e_busca=ctk.CTkEntry(filtro,placeholder_text="Buscar produto pelo nome...",width=320);self.e_busca.pack(side="left",padx=3);self.e_busca.bind("<KeyRelease>",lambda _e:self._carregar_itens())
+        self.e_busca=ctk.CTkEntry(filtro,placeholder_text="Buscar produto pelo nome...",width=320);self.e_busca.pack(side="left",padx=3);self.e_busca.bind("<KeyRelease>", self._agendar_carregamento_itens)
         self.cb_filtro_categoria=ctk.CTkComboBox(filtro,values=["Todas as categorias"]+list(adb.CATEGORIAS),width=210,command=lambda _v:self._carregar_itens());self.cb_filtro_categoria.pack(side="left",padx=3);self.cb_filtro_categoria.set("Todas as categorias")
         self.cb_filtro_nutricao=ctk.CTkComboBox(
             filtro,values=["Todos os estados","Não vinculados à TBCA","Aguardando decisão TBCA","Vinculados à TBCA",
