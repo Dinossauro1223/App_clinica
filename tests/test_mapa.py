@@ -213,6 +213,28 @@ class TestBanco(unittest.TestCase):
     def tearDown(self):
         os.remove(self.db)
 
+    def test_indices_compostos_otimizam_buscas_por_data_e_leito(self):
+        with closing(sqlite3.connect(self.db)) as c:
+            indices = {r[1] for r in c.execute("PRAGMA index_list(Mapa_Registros)")}
+            self.assertIn("ix_mapa_reg_data_id", indices)
+            self.assertIn("ix_mapa_reg_leito_data", indices)
+            plano = " ".join(
+                str(r[3]) for r in c.execute(
+                    "EXPLAIN QUERY PLAN SELECT id_registro FROM Mapa_Registros "
+                    "WHERE id_leito=? AND data<=? "
+                    "ORDER BY data DESC, id_registro DESC LIMIT 1",
+                    (self.leitos[0]["id_leito"], "2026-12-08"),
+                )
+            )
+            self.assertIn("ix_mapa_reg_leito_data", plano)
+
+        # A inicialização repetida também cria os índices em bancos legados sem alterar registros.
+        mdb.inicializar(self.db)
+        with closing(sqlite3.connect(self.db)) as c:
+            indices = {r[1] for r in c.execute("PRAGMA index_list(Mapa_Registros)")}
+        self.assertIn("ix_mapa_reg_data_id", indices)
+        self.assertIn("ix_mapa_reg_leito_data", indices)
+
     def test_setores_e_leitos_iniciais_na_ordem_solicitada(self):
         setores = mdb.listar_setores(self.db)
         esperados = [
