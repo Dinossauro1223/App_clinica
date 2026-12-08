@@ -8,6 +8,8 @@ import calendar
 import os
 import json
 import sqlite3
+
+import perf_monitor
 from contextlib import closing
 from datetime import datetime, date, timedelta
 
@@ -463,6 +465,7 @@ def criar_setor(db_path, nome):
         return cur.lastrowid
 
 
+@perf_monitor.medir_funcao()
 def listar_leitos(db_path, id_setor=None, apenas_ativos=True):
     sql = ("SELECT L.*, S.nome AS setor FROM Mapa_Leitos L JOIN Mapa_Setores S "
            "ON S.id_setor = L.id_setor WHERE 1=1")
@@ -960,6 +963,7 @@ _SEL_REG = ("SELECT R.*, L.codigo AS leito_codigo, L.id_setor AS id_setor, S.nom
             "JOIN Mapa_Setores S ON S.id_setor = L.id_setor ")
 
 
+@perf_monitor.medir_funcao()
 def obter_registro(db_path, data_iso, id_leito):
     with closing(conectar(db_path)) as c:
         rows = _rows(c.execute(_SEL_REG + "WHERE R.data=? AND R.id_leito=?", (data_iso, id_leito)))
@@ -1129,6 +1133,7 @@ def dados_operacionais_copa(registro, data_destino=None):
             "volume_total_ml": volume_total, "instrucao": instrucao}
 
 
+@perf_monitor.medir_funcao()
 def mapa_do_dia(db_path, data_iso, id_setor=None):
     """Lista o estado de cada leito na data solicitada, herdando o último paciente até a alta."""
     with closing(conectar(db_path)) as c:
