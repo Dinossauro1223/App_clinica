@@ -9,9 +9,6 @@ import db_service
 import migracao_retroativa
 
 
-from contextlib import contextmanager
-
-
 @contextmanager
 def conexao_sqlite(*args, **kwargs):
     """Contexto de teste que também fecha a conexão (o with nativo só faz commit)."""
