@@ -3540,6 +3540,20 @@ class FormRegistro(_Janela):
             border_width=1, border_color=tema.BORDA
         ))
         self.txt_evolucao_auto.pack(fill="x", expand=False, padx=10, pady=(2, 5))
+        # A roda sobre o texto deve rolar o próprio conteúdo, não apenas o
+        # Canvas externo do formulário. Isso permite subir e descer na evolução.
+        try:
+            self.txt_evolucao_auto._textbox.bind(
+                "<MouseWheel>", self._rolar_texto_evolucao, add="+"
+            )
+            self.txt_evolucao_auto._textbox.bind(
+                "<Button-4>", self._rolar_texto_evolucao, add="+"
+            )
+            self.txt_evolucao_auto._textbox.bind(
+                "<Button-5>", self._rolar_texto_evolucao, add="+"
+            )
+        except (AttributeError, tk.TclError):
+            pass
         acoes_evolucao = self._linha(q)
         self._reg(_btn(
             acoes_evolucao, "Atualizar resumo", self._atualizar_evolucao_automatica,
@@ -5008,6 +5022,31 @@ class FormRegistro(_Janela):
             self._salvar_automaticamente()
         self._cancelar_recalculo_agendado()
         self.destroy()
+
+    def _rolar_texto_evolucao(self, evento):
+        """Rola o texto da evolução nos dois sentidos sem deslocar o formulário."""
+        texto = getattr(getattr(self, "txt_evolucao_auto", None), "_textbox", None)
+        if texto is None:
+            return None
+        numero = getattr(evento, "num", None)
+        delta = getattr(evento, "delta", 0) or 0
+        if numero == 4:
+            direcao = -1
+        elif numero == 5:
+            direcao = 1
+        elif delta:
+            direcao = -1 if delta > 0 else 1
+        else:
+            return None
+        try:
+            inicio, fim = texto.yview()
+            if (direcao < 0 and inicio <= 0.0) or (direcao > 0 and fim >= 1.0):
+                return None
+            unidades = max(1, abs(int(delta / 120))) if delta else 1
+            texto.yview_scroll(direcao * unidades, "units")
+            return "break"
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return None
 
     @perf_monitor.medir_funcao()
     def _atualizar_evolucao_automatica(self):
