@@ -17,6 +17,9 @@ Para desativar, feche o programa ou execute `set NUTRILAB_PERF_MONITOR=0` antes 
 
 - `sqlite.conectar`: duração da abertura de conexões SQLite através de `db_service.conectar`.
 - `ui.worker.<nome>`: duração total do trabalho executado em segundo plano, sem incluir a espera do callback na fila do Tk.
+- `mapa_ui.MapaUI.mostrar_mapa`: tempo de construção da tela principal do mapa.
+- `mapa_ui.MapaUI._atualizar_painel_alertas`: tempo de atualização dos grupos de alertas.
+- `mapa_ui.FormRegistro.__init__`: tempo de abertura/construção do formulário de edição do leito.
 
 O módulo também oferece `medir(nome)` para instrumentar blocos adicionais e `snapshot()` para consultar os agregados durante uma sessão. Cada agregado contém quantidade, erros, duração total, média e máximo.
 
