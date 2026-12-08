@@ -1111,9 +1111,9 @@ class ConfiguracoesUI:
             )
             messagebox.showinfo("Inventário da versão anterior", resumo, parent=self.app)
             fontes_clinicas = [Path(pasta) / b["arquivo"] for b in inventario["bancos"]
-                               if Path(b["arquivo"]).name.lower() == "clinica.db" and b["integro"]]
+                               if Path(b["arquivo"]).name.lower().startswith("clinica") and b["integro"]]
             fontes_mobile = [Path(pasta) / b["arquivo"] for b in inventario["bancos"]
-                             if Path(b["arquivo"]).name.lower() == "mobile.db" and b["integro"]]
+                             if Path(b["arquivo"]).name.lower().startswith("mobile") and b["integro"]]
             if not fontes_clinicas and not fontes_mobile:
                 return
             if not messagebox.askyesno(
