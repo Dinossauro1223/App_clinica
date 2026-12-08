@@ -505,7 +505,13 @@ class MapaUI:
             self._sync_status_data = data_sync
         self.linhas = mdb.mapa_do_dia(self.db, data_sync, self.id_setor)
         resumo = self._resumo_condutas()
-        self.tree.delete(*self.tree.get_children())
+        # Mantém as linhas existentes e atualiza somente seus dados. Treeview é
+        # um dos componentes mais caros do mapa em computadores modestos; apagar
+        # e recriar todos os itens em cada refresh força trabalho desnecessário do Tk.
+        ids_anteriores = list(self.tree.get_children())
+        ids_existentes = set(ids_anteriores)
+        selecao_anterior = tuple(self.tree.selection())
+        ids_desejados = []
         ocupados = past = acomp = sup_oral = oral_sem = enteral = com_pendencia = 0
         self._leitos_condutas_pendentes = set()
         for it in self.linhas:
@@ -549,13 +555,32 @@ class MapaUI:
                                                  l.get("codigo"))
             tag = status_visual_leito(r, chave_sync in self._status_sync_pendentes)
             tags = (tag, "condpend") if cond.get("estado") == "pendente" else (tag,)
-            self.tree.insert("", "end", iid=str(l["id_leito"]), values=vals, tags=tags)
+            iid = str(l["id_leito"])
+            ids_desejados.append(iid)
+            if iid in ids_existentes:
+                self.tree.item(iid, values=vals, tags=tags)
+            else:
+                self.tree.insert("", "end", iid=iid, values=vals, tags=tags)
+        ids_desejados_set = set(ids_desejados)
+        removidos = [iid for iid in ids_anteriores if iid not in ids_desejados_set]
+        if removidos:
+            self.tree.delete(*removidos)
+        # Linhas novas são anexadas; só reordena quando a ordem real mudou.
+        if list(self.tree.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.tree.move(iid, "", indice)
         self._mostrar_aviso_condutas(com_pendencia)
         self._aplicar_tags_status()
         self._atualizar_status_sync()
         selecionaveis = [str(it["leito"]["id_leito"]) for it in self.linhas if it.get("registro")]
         if selecionaveis:
-            self.tree.selection_set(selecionaveis[0])
+            # Preserva a seleção atual se o registro ainda estiver no mapa.
+            # Na primeira abertura (ou após alta/remoção), mantém o padrão de
+            # selecionar automaticamente o primeiro paciente ocupado.
+            atual = next((iid for iid in selecao_anterior if iid in selecionaveis), None)
+            self.tree.selection_set(atual or selecionaveis[0])
+        elif selecao_anterior:
+            self.tree.selection_remove(*selecao_anterior)
         self._atualizar_detalhes()
         total = len(self.linhas)
         if ocupados == 0 and total:
