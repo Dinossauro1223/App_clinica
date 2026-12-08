@@ -519,10 +519,10 @@ def formatar_antropometria(dados):
         altura = _numero(dados["altura_cm"], "Altura", minimo=0.000001) / 100
     else:
         raise ValueError("Altura ausente.")
-    origem_altura_txt = {"A": "Aferida", "R": "Referida", "E": "Estimativa automática"}[origem_altura]
+    origem_altura_txt = {"A": "Aferida", "R": "Referida", "E": "Estimada"}[origem_altura]
     partes.append(f"ALT: {formatar_numero_pt(altura, 2)} m ({origem_altura_txt})")
     peso = _numero(dados.get("peso_kg"), "Peso", minimo=0.000001)
-    origem_peso_txt = {"A": "Aferido", "R": "Referido", "E": "Estimativa automática"}[origem_peso]
+    origem_peso_txt = {"A": "Aferido", "R": "Referido", "E": "Estimado"}[origem_peso]
     peso_txt = f"PESO: {formatar_numero_pt(peso, 1)} kg ({origem_peso_txt}"
     if dados.get("peso_corrigido"):
         peso_txt += "; corrigido"
@@ -641,7 +641,7 @@ def gerar_evolucao(dados):
             volume_etapa = _numero(dieta["volume_por_etapa_ml"], "Volume por etapa")
             etapas = int(_numero(dieta["etapas"], "Etapas", minimo=1))
             volume_total = volume_etapa * etapas
-            linhas.append("**Dieta enteral ofertada:** " +
+            linhas.append("**Dieta enteral registrada:** " +
                 f"{dieta['nome']} — {formatar_numero_pt(volume_etapa, 1)} mL/etapa × {etapas} etapas, " +
                 f"totalizando {formatar_numero_pt(volume_total)} mL/dia.")
         progressao = dados.get("progressao_enteral") or {}
@@ -652,11 +652,10 @@ def gerar_evolucao(dados):
             incremento = _numero(progressao.get("incremento_diario_ml", 35), "Incremento diário", minimo=0.000001)
             prazo = progressao["plano"].get("dias_estimados")
             detalhe = f" Previsão matemática: {prazo} dia(s)." if prazo is not None else ""
-            linhas.append("**Evolução da dieta:** " +
-                f"Oferta atual de {formatar_numero_pt(atual)} mL/dia, com progressão programada de " +
-                f"{formatar_numero_pt(incremento)} mL/dia até atingir {formatar_numero_pt(meta)} mL/dia.{detalhe}")
-        elif not bomba.get("usa_bomba"):
-            linhas.append("**Evolução da dieta:** Progressão de aproximadamente 30–40 mL/dia, conforme tolerância e conduta nutricional.")
+            linhas.append("**Planejamento de progressão enteral registrado:** " +
+                f"Oferta de referência: {formatar_numero_pt(atual)} mL/dia; incremento previsto de " +
+                f"{formatar_numero_pt(incremento)} mL/dia; volume-meta definido: {formatar_numero_pt(meta)} mL/dia.{detalhe} "
+                "Este planejamento não confirma que os volumes foram administrados ou que a progressão foi executada.")
         administracao = dados.get("administracao_enteral") or {}
         if administracao:
             if administracao.get("usa_bomba"):
