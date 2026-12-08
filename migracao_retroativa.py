@@ -220,6 +220,40 @@ def mesclar_banco_sqlite(origem, destino, *, backup=True):
                         if any(pai[c] != pai_src[c] for c in colunas_pai):
                             dependencia_invalida = True
                             break
+                    # O esquema legado contém tabelas clínicas que guardam id_paciente
+                    # sem declarar FOREIGN KEY. Protege esses vínculos explicitamente para
+                    # não anexar uma evolução antiga a outro paciente que reutilizou o mesmo ID.
+                    if not dependencia_invalida and not dependencia_pendente:
+                        coluna_paciente = next((nome for nome in ("id_paciente", "paciente_id")
+                                                if nome in dados and dados[nome] is not None), None)
+                        if coluna_paciente and tabela.lower() != "pacientes" and "Pacientes" in tabelas_origem:
+                            chave_paciente = _chave_primaria(src, "Pacientes")
+                            if chave_paciente:
+                                id_paciente = dados[coluna_paciente]
+                                valores_paciente = {chave_paciente[0]: id_paciente}
+                                paciente_destino = _registro_por_chave(dst, "Pacientes", chave_paciente,
+                                                                       valores_paciente)
+                                paciente_origem = _registro_por_chave(src, "Pacientes", chave_paciente,
+                                                                      valores_paciente)
+                                if paciente_destino is None:
+                                    if paciente_origem is not None and "Pacientes" in restante and any(
+                                        dict(r).get(chave_paciente[0]) == id_paciente
+                                        for r in restante["Pacientes"]
+                                    ):
+                                        dependencia_pendente = True
+                                    else:
+                                        dependencia_invalida = True
+                                elif paciente_origem is None:
+                                    dependencia_invalida = True
+                                else:
+                                    colunas_paciente = sorted(
+                                        set(_colunas(src, "Pacientes")) & set(_colunas(dst, "Pacientes")),
+                                        key=lambda x: _colunas(src, "Pacientes").index(x)
+                                    )
+                                    if any(paciente_destino[col] != paciente_origem[col]
+                                           for col in colunas_paciente):
+                                        dependencia_invalida = True
+
                     if dependencia_pendente:
                         proxima.append(linha)
                         continue
