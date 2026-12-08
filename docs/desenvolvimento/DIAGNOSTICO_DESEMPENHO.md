@@ -68,3 +68,8 @@ A rotina de atualização do mapa agora compara os IDs de leitos já presentes c
 ## Consulta resumida da TBCA para tabelas de resultados
 
 As listas de pesquisa da TBCA agora usam `buscar_alimentos_tbca_resumo`, que consulta somente código, nome e os quatro nutrientes exibidos na tabela. Ela não lê nem decodifica o JSON dos nutrientes adicionais. A consulta completa `listar_alimentos` continua sendo usada na abertura da composição nutricional, preservando todos os nutrientes fixos e adicionais quando o usuário solicita os detalhes. Um índice auxiliar com collation `NOCASE` apoia buscas por prefixo sem remover o índice anterior.
+
+
+## Pesquisa TBCA e listas extensas
+
+As telas TBCA do Almoxarifado e da Gestão Alimentar usam uma consulta resumida para as colunas da lista; a composição completa continua sob demanda. A digitação na busca da Gestão Alimentar é agrupada por um debounce cancelável de 180 ms; Enter e o botão de pesquisa continuam executando a busca diretamente. Quando o widget foi destruído, o callback adiado é descartado.
