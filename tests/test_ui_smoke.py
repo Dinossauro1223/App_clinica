@@ -203,7 +203,10 @@ class Tree(W):
 
     def item(self, iid, option=None, **kwargs):
         if "values" in kwargs:
-            self.items[iid] = tuple(kwargs["values"])
+            if kwargs["values"]:
+                self.items[iid] = tuple(kwargs["values"])
+            else:
+                self.items.pop(iid, None)
         if "tags" in kwargs:
             self.tags[iid] = tuple(kwargs["tags"])
         if "text" in kwargs:
