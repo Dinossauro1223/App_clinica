@@ -1,11 +1,28 @@
 import sqlite3
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
 import db_service
 import migracao_retroativa
+
+
+from contextlib import contextmanager
+
+
+@contextmanager
+def conexao_sqlite(*args, **kwargs):
+    """Contexto de teste que também fecha a conexão (o with nativo só faz commit)."""
+    conn = sqlite3.connect(*args, **kwargs)
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
 
 
 class TestInventarioVersaoAnterior(unittest.TestCase):
@@ -14,7 +31,7 @@ class TestInventarioVersaoAnterior(unittest.TestCase):
             raiz = Path(pasta) / "App_clinica-main"
             raiz.mkdir()
             banco = raiz / "clinica.db"
-            with sqlite3.connect(banco) as c:
+            with conexao_sqlite(banco) as c:
                 c.execute("CREATE TABLE Pacientes (id INTEGER PRIMARY KEY, nome TEXT)")
                 c.execute("INSERT INTO Pacientes VALUES (1, 'Paciente Sintético')")
             auxiliar = raiz / "TBCA 2024.xlsx"
