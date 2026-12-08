@@ -128,7 +128,7 @@ class TestMesclagemRetroativa(unittest.TestCase):
             """)
             with mock.patch.object(db_service, "criar_backup", return_value=raiz / "backup.db"):
                 resultado = migracao_retroativa.mesclar_banco_sqlite(origem, destino)
-            with sqlite3.connect(destino) as c:
+            with conexao_sqlite(destino) as c:
                 self.assertEqual(c.execute("SELECT nome FROM Pacientes WHERE id_paciente=5").fetchone()[0],
                                  "Paciente atual diferente")
                 self.assertEqual(c.execute("SELECT COUNT(*) FROM PA_Registros").fetchone()[0], 0)
@@ -149,7 +149,7 @@ class TestMesclagemRetroativa(unittest.TestCase):
             """)
             with mock.patch.object(db_service, "criar_backup", return_value=raiz / "backup.db"):
                 migracao_retroativa.mesclar_banco_sqlite(origem, destino)
-            with sqlite3.connect(destino) as c:
+            with conexao_sqlite(destino) as c:
                 self.assertEqual(c.execute("SELECT chave,valor FROM Mapa_Config").fetchall(),
                                  [("criterio_idoso", "lipschitz")])
 
@@ -168,7 +168,7 @@ class TestMesclagemRetroativa(unittest.TestCase):
                 segunda = migracao_retroativa.mesclar_banco_sqlite(origem, destino)
             self.assertEqual(primeira["total_inseridos"], 1)
             self.assertEqual(segunda["total_inseridos"], 0)
-            with sqlite3.connect(destino) as c:
+            with conexao_sqlite(destino) as c:
                 self.assertEqual(c.execute("SELECT COUNT(*) FROM Itens").fetchone()[0], 1)
 
 
