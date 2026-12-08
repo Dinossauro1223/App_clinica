@@ -169,12 +169,28 @@ def caminho_do_banco():
     """
     destino = db_service.caminho_banco()
     if db_service.esta_empacotado() and not destino.exists():
-        embutido = os.path.join(get_base_path(), "modelo_banco", destino.name)
-        if os.path.exists(embutido):
-            try:
+        # Migra primeiro o banco gravável das versões anteriores (ao lado do .exe).
+        # A cópia usa a API SQLite, mantém a origem e não substitui um destino existente.
+        legado = db_service.Path(sys.executable).resolve().parent / destino.name
+        if legado.is_file() and legado.resolve() != destino.resolve():
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            db_service._copiar_com_api_de_backup(legado, destino)
+            ok, detalhes = db_service.verificar_integridade(destino)
+            if not ok:
+                try:
+                    destino.unlink()
+                except OSError:
+                    pass
+                raise db_service.IntegridadeError(
+                    "O banco antigo foi localizado, mas a cópia para a pasta persistente falhou na verificação. "
+                    "O arquivo antigo foi mantido intacto: " + "; ".join(detalhes[:3])
+                )
+        # Só usa o modelo sanitizado se não houver banco antigo para preservar.
+        if not destino.exists():
+            embutido = os.path.join(get_base_path(), "modelo_banco", destino.name)
+            if os.path.exists(embutido):
+                destino.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(embutido, destino)
-            except OSError:
-                pass  # sem permissão de escrita: o SQLite criará um banco novo (vazio) no destino
     return str(destino)
 
 
