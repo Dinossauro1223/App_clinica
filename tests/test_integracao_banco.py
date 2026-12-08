@@ -268,6 +268,15 @@ class TestBancoDividido(BaseApp):
         self.assertEqual(Path(achado), interna / "clinica.db")
         self.assertEqual({p: p.read_bytes() for p in antes}, antes)
 
+    def test_detecta_banco_internal_mesmo_quando_destino_persistente_ainda_nao_existe(self):
+        exe, interna = self._cenario(pacientes_no_interno=True)
+        (exe.parent / "clinica.db").unlink()
+        destino_novo = self.tmp / "NutriLab_Dados" / "clinica.db"
+        with self._frozen(exe, interna):
+            achado = self.main.banco_interno_com_dados(str(destino_novo))
+        self.assertEqual(Path(achado), interna / "clinica.db")
+        self.assertFalse(destino_novo.exists())
+
     def test_modelo_sem_pacientes_em_internal_nao_e_divisao(self):
         exe, interna = self._cenario(pacientes_no_interno=False)
         with self._frozen(exe, interna):
