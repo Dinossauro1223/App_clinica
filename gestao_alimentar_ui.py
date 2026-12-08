@@ -164,6 +164,8 @@ class GestaoAlimentarUI:
         self._importando_tbca = False
         self._importando_retiradas = False
         self._tbca_busca_after_id = None
+        self._abas_montadas = set()
+        self._montadores_abas = {}
         ga.inicializar(self.db)
 
     def mostrar(self):
@@ -197,7 +199,8 @@ class GestaoAlimentarUI:
                                   segmented_button_selected_hover_color=tema.SELECAO_HOVER,
                                   segmented_button_unselected_color=tema.BRANCO,
                                   segmented_button_unselected_hover_color=tema.VERDE_CLARO,
-                                  text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE)
+                                  text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE,
+                                  command=self._montar_aba_selecionada)
         self.tabs.pack(fill="both", expand=True, padx=14, pady=(2, 12))
         self.tab_almox = self.tabs.add("Almoxarifado")
         self.tab_tbca = self.tabs.add("Base TBCA")
@@ -225,7 +228,7 @@ class GestaoAlimentarUI:
             )
             ctk.CTkButton(
                 cartao_etapa, text=f"{numero} · {titulo}",
-                command=lambda destino=aba: self.tabs.set(destino),
+                command=lambda destino=aba: self._selecionar_aba(destino),
                 anchor="w", height=32, corner_radius=8,
                 fg_color=tema.BRANCO, hover_color=tema.VERDE_CLARO,
                 text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold")
@@ -236,19 +239,65 @@ class GestaoAlimentarUI:
                 wraplength=320
             ).pack(fill="x", padx=3, pady=(4, 0))
 
-        self._montar_tab_fichas()
-        self._montar_tab_cardapios()
-        self._montar_tab_programacao()
-        self._montar_tab_almox()
-        self._montar_tab_tbca()
-        self._montar_tab_consumo()
-        self._montar_tab_refeicoes()
-        self.carregar_fichas()
-        self.carregar_produtos()
-        self.carregar_tbca_count()
-        self._carregar_refeicoes_servidas()
-        # Tenta sincronizar automaticamente; falha de conexão não impede o uso da ficha.
+        self._montadores_abas = {
+            "Almoxarifado": (self.tab_almox, self._montar_tab_almox),
+            "Base TBCA": (self.tab_tbca, self._montar_tab_tbca),
+            "Fichas técnicas": (self.tab_fichas, self._montar_tab_fichas),
+            "Cardápios": (self.tab_cardapios, self._montar_tab_cardapios),
+            "Programação": (self.tab_programacao, self._montar_tab_programacao),
+            "Consumo observado": (self.tab_consumo, self._montar_tab_consumo),
+            "Refeições servidas": (self.tab_refeicoes, self._montar_tab_refeicoes),
+        }
+        # Constrói somente a aba inicial. As outras serão montadas quando abertas,
+        # evitando criar dezenas de widgets e consultar tabelas que o usuário ainda
+        # não acessou nesta sessão.
+        self._garantir_aba_montada(self.tabs.get())
+        # A sincronização continua automática e em segundo plano; se a aba de produtos
+        # ainda não estiver aberta, o banco será consultado quando ela for exibida.
         self.sincronizar(silencioso=True)
+
+    def _selecionar_aba(self, nome):
+        self.tabs.set(nome)
+        self._garantir_aba_montada(nome)
+
+    def _montar_aba_selecionada(self):
+        try:
+            nome = self.tabs.get()
+        except Exception:
+            return
+        self._garantir_aba_montada(nome)
+
+    def _garantir_aba_montada(self, nome):
+        if not nome or nome in self._abas_montadas:
+            return
+        configuracao = self._montadores_abas.get(nome)
+        if configuracao is None:
+            return
+        aba, montar = configuracao
+        try:
+            montar()
+            if nome == "Fichas técnicas":
+                self.carregar_fichas()
+            elif nome == "Almoxarifado":
+                self.carregar_produtos()
+            elif nome == "Base TBCA":
+                self.carregar_tbca_count()
+            elif nome == "Refeições servidas":
+                self._carregar_refeicoes_servidas()
+            self._abas_montadas.add(nome)
+        except Exception as exc:
+            # Uma falha de construção não deixa widgets parciais acumularem na
+            # próxima tentativa de abrir a aba.
+            for widget in aba.winfo_children():
+                try:
+                    widget.destroy()
+                except Exception:
+                    pass
+            messagebox.showerror(
+                "Gestão alimentar",
+                f"Não foi possível abrir a aba '{nome}'.\n\n{exc}",
+                parent=self.app,
+            )
 
     def _montar_tab_fichas(self):
         barra = ctk.CTkFrame(self.tab_fichas, fg_color="transparent")
@@ -742,8 +791,10 @@ class GestaoAlimentarUI:
                 return
             self.mobile_db, qtd = resultado
             self.lbl_status.configure(text=f"Almoxarifado sincronizado: {qtd} produto(s) · banco mobile: {self.mobile_db}")
-            self.carregar_produtos()
-            if self._ficha_selecionada:
+            if self.produtos_tree is not None and self.produtos_tree.winfo_exists():
+                self.carregar_produtos()
+            if (self._ficha_selecionada and self.fichas_tree is not None
+                    and self.fichas_tree.winfo_exists()):
                 self._mostrar_detalhes(self._ficha_selecionada)
         def erro(exc):
             if not self._widgets_disponiveis():
