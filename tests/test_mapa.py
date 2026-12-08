@@ -440,6 +440,18 @@ class TestBanco(unittest.TestCase):
         mdb.remover_registro(self.db, r25["id_registro"])
         self.assertIsNone(mdb.obter_registro(self.db, "2026-10-25", a))
 
+    def test_leito_desativado_com_historico_em_outra_data_mantem_regra_legada(self):
+        leito = self.leitos[0]["id_leito"]
+        mdb.salvar_registro(self.db, registro_base(self.db, leito, "2026-10-24"))
+        mdb.salvar_registro(self.db, registro_base(self.db, leito, "2026-10-25"))
+        self.assertFalse(mdb.remover_leito(self.db, leito))
+
+        # A regra legada oculta um leito desativado quando seu histórico inclui
+        # qualquer outra data, mesmo que exista registro no dia consultado.
+        dia = mdb.mapa_do_dia(self.db, "2026-10-25", self.setor)
+        self.assertEqual(len(dia), 4)
+        self.assertNotIn(leito, {linha["leito"]["id_leito"] for linha in dia})
+
     def test_leito_desativado_com_registro_aparece(self):
         a = self.leitos[0]["id_leito"]
         mdb.salvar_registro(self.db, registro_base(self.db, a, "2026-10-25"))
