@@ -576,6 +576,26 @@ class TestMapa(Base):
         self.assertEqual(self.ui.tree.tags[self.iid], ("visita",))
         self.assertEqual(self.ui.lbl_condutas.opts["text"], "")
 
+    def test_recarregar_mapa_atualiza_linhas_sem_recriar_e_preserva_selecao(self):
+        self.ui.mostrar_mapa()
+        segundo = registrar(self.db, nome="Segundo Paciente", leito="L02", data=DATA.isoformat())
+        self.ui._recarregar()
+        primeiro_iid = str(self.reg["id_leito"])
+        segundo_iid = str(segundo["id_leito"])
+        self.ui.tree.selection_set(segundo_iid)
+        insercoes_antes = len(self.ui.tree.inserted_iids)
+
+        atualizado = dict(segundo)
+        atualizado["nome_paciente"] = "Segundo Paciente Atualizado"
+        mdb.salvar_registro(self.db, atualizado)
+        self.ui._recarregar()
+
+        self.assertEqual(len(self.ui.tree.inserted_iids), insercoes_antes)
+        self.assertEqual(self.ui.tree.selection(), [segundo_iid])
+        self.assertEqual(self.ui.tree.items[segundo_iid][4], "Segundo Paciente Atualizado")
+        self.assertIn(primeiro_iid, self.ui.tree.items)
+        self.assertEqual(list(self.ui.tree.items), [primeiro_iid, segundo_iid])
+
     def test_painel_alertas_reutiliza_cartoes_entre_atualizacoes(self):
         # O painel de alertas é montado separadamente do mapa principal.
         self.ui.mostrar_mapa()
