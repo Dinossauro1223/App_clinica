@@ -101,7 +101,12 @@ def caminho_mobile_db(db, base_dir):
     """
     import db_service
 
-    padrao = os.path.join(str(db_service.diretorio_dados()), "mobile", "mobile.db")
+    if getattr(sys, "frozen", False) or os.environ.get(db_service.VAR_DIRETORIO_DADOS):
+        padrao = os.path.join(str(db_service.diretorio_dados()), "mobile", "mobile.db")
+    else:
+        # Mantém o caminho histórico no desenvolvimento; o diretório externo é
+        # aplicado ao executável e quando o usuário define NUTRILAB_DATA_DIR.
+        padrao = os.path.join(base_dir, "mobile", "dados", "mobile.db")
     configurado = mdb.obter_config(db, "mobile_db", "") or ""
     if getattr(sys, "frozen", False):
         raiz = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
