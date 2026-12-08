@@ -56,6 +56,9 @@ CREATE TABLE IF NOT EXISTS Almox_Movimentos(
  id_estorno_de INTEGER UNIQUE,criado_em TEXT NOT NULL,UNIQUE(id_linha_programacao));
 CREATE INDEX IF NOT EXISTS ix_almox_mov_data ON Almox_Movimentos(data,motivo,refeicao);
 CREATE INDEX IF NOT EXISTS ix_almox_mov_item ON Almox_Movimentos(id_item,data);
+CREATE INDEX IF NOT EXISTS ix_almox_mov_saldo_item ON Almox_Movimentos(id_item,operacao,quantidade);
+CREATE INDEX IF NOT EXISTS ix_almox_mov_ordenacao ON Almox_Movimentos(data DESC,hora DESC,id_movimento DESC);
+CREATE INDEX IF NOT EXISTS ix_almox_mov_item_ordenacao ON Almox_Movimentos(id_item,data DESC,hora DESC,id_movimento DESC);
 CREATE TABLE IF NOT EXISTS Almox_Programacoes(
  id_programacao INTEGER PRIMARY KEY AUTOINCREMENT,data TEXT NOT NULL,refeicao TEXT NOT NULL,
  porcoes REAL NOT NULL CHECK(porcoes>0),status TEXT NOT NULL DEFAULT 'rascunho',
