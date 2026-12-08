@@ -120,6 +120,15 @@ class TestGestaoAlimentar(unittest.TestCase):
         self.assertIn('elif nome == "Refeições servidas":', fonte)
         self.assertIn("self._abas_montadas.add(nome)", fonte)
 
+    def test_lista_tbca_atualiza_linhas_incrementalmente_por_codigo(self):
+        fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
+        bloco = fonte.split("    def buscar_tbca(self):", 1)[1].split("    def mostrar_composicao_tbca(", 1)[0]
+        self.assertNotIn("self.tbca_tree.delete(*self.tbca_tree.get_children())", bloco)
+        self.assertIn('iid = "tbca:" + codigo', bloco)
+        self.assertIn("self.tbca_tree.item(iid, values=valores, tags=(tag,))", bloco)
+        self.assertIn('self.tbca_tree.move(iid, "", indice)', bloco)
+        self.assertIn("self.tbca_tree.selection_set(*encontrados)", bloco)
+
     def test_busca_tbca_na_interface_agrupa_teclas_e_cancela_agendamento(self):
         fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
         self.assertIn('busca.bind("<KeyRelease>", self._agendar_busca_tbca)', fonte)
