@@ -34,3 +34,13 @@ O monitor não registra SQL, parâmetros, caminhos, nomes de pacientes, dados cl
 ## Limites
 
 Esta primeira etapa cria a instrumentação básica; ela não substitui uma medição de ponta a ponta das telas nem representa, por si só, uma otimização de velocidade. Os próximos gargalos devem ser identificados com dados sintéticos e medições reproduzíveis antes de alterar renderização, consultas, cache ou concorrência.
+
+
+## Índices de consulta do Mapa
+
+O schema do Mapa passa a criar dois índices compostos, de forma idempotente e aditiva:
+
+- `ix_mapa_reg_data_id`: ordenação/consulta cronológica dos registros do mapa.
+- `ix_mapa_reg_leito_data`: busca do último registro de um leito e consulta por data/leito.
+
+A criação ocorre junto à inicialização existente com `CREATE INDEX IF NOT EXISTS`; não remove índices antigos, não altera registros e não exige migração destrutiva. O teste de banco confere o plano de consulta com `EXPLAIN QUERY PLAN` para a busca do último registro por leito.
