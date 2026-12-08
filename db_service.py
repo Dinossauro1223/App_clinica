@@ -72,8 +72,8 @@ def diretorio_dados() -> Path:
         return Path(env).expanduser()
     # Dados do executável Windows ficam fora da pasta de instalação.
     if esta_empacotado() and os.name == "nt":
-        unidade = os.environ.get("SystemDrive") or (Path(sys.executable).anchor.rstrip("\\\\") or "C:")
-        return Path(unidade + "\\\\") / "NutriLab_Dados"
+        unidade = os.environ.get("SystemDrive") or (Path(sys.executable).anchor.rstrip("\\") or "C:")
+        return Path(unidade + "\\") / "NutriLab_Dados"
     return raiz_aplicacao()
 
 
