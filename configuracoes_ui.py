@@ -1118,10 +1118,10 @@ class ConfiguracoesUI:
                 return
             if not messagebox.askyesno(
                 "Confirmar importação",
-                "Foram encontrados bancos íntegros. Deseja mesclar os registros compatíveis agora?\\n\\n"
+                "Foram encontrados bancos íntegros. Deseja mesclar os registros compatíveis agora?\n\n"
                 "Os dados atuais não serão substituídos. Registros com IDs conflitantes serão preservados "
                 "no destino e listados no relatório. Será criado um backup verificado antes de cada banco. "
-                "A pasta antiga permanecerá intacta.\\n\\n"
+                "A pasta antiga permanecerá intacta.\n\n"
                 "Arquivos auxiliares (planilhas, imagens e anexos) serão apenas listados nesta etapa.",
                 parent=self.app
             ):
@@ -1153,15 +1153,15 @@ class ConfiguracoesUI:
                 try:
                     resultado = migracao_retroativa.mesclar_banco_sqlite(origem, destino)
                     relatorios.append(
-                        f"{tipo}: {origem.name}\\n"
-                        f"Registros adicionados: {resultado['total_inseridos']}\\n"
-                        f"Conflitos preservados sem sobrescrita: {resultado['total_conflitos']}\\n"
+                        f"{tipo}: {origem.name}\n"
+                        f"Registros adicionados: {resultado['total_inseridos']}\n"
+                        f"Conflitos preservados sem sobrescrita: {resultado['total_conflitos']}\n"
                         f"Backup: {resultado['backup']}"
                     )
                 except Exception as erro:
-                    relatorios.append(f"{tipo}: FALHA ao importar {origem}\\n{type(erro).__name__}: {erro}")
+                    relatorios.append(f"{tipo}: FALHA ao importar {origem}\n{type(erro).__name__}: {erro}")
 
-            texto_resultado = "\\n\\n".join(relatorios)
+            texto_resultado = "\n\n".join(relatorios)
             status.configure(text="Importação concluída. Consulte o relatório para verificar registros "
                              "adicionados, conflitos e backups.", text_color=tema.VERDE)
             messagebox.showinfo("Resultado da importação", texto_resultado, parent=self.app)
