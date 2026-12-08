@@ -120,6 +120,24 @@ class TestMesclagemRetroativa(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT COUNT(*) FROM PA_Registros").fetchone()[0], 0)
             self.assertGreaterEqual(resultado["total_conflitos"], 1)
 
+    def test_nao_importa_caminho_ou_identidade_do_servidor_antigo(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            origem = self._banco(raiz / "antigo.db", """
+                CREATE TABLE Mapa_Config (chave TEXT PRIMARY KEY, valor TEXT);
+                INSERT INTO Mapa_Config VALUES ('mobile_db', 'C:/instalacao-antiga/mobile.db');
+                INSERT INTO Mapa_Config VALUES ('server_ip', '192.0.2.10');
+                INSERT INTO Mapa_Config VALUES ('criterio_idoso', 'lipschitz');
+            """)
+            destino = self._banco(raiz / "atual.db", """
+                CREATE TABLE Mapa_Config (chave TEXT PRIMARY KEY, valor TEXT);
+            """)
+            with mock.patch.object(db_service, "criar_backup", return_value=raiz / "backup.db"):
+                migracao_retroativa.mesclar_banco_sqlite(origem, destino)
+            with sqlite3.connect(destino) as c:
+                self.assertEqual(c.execute("SELECT chave,valor FROM Mapa_Config").fetchall(),
+                                 [("criterio_idoso", "lipschitz")])
+
     def test_importacao_repetida_nao_duplica_registros(self):
         with tempfile.TemporaryDirectory() as pasta:
             raiz = Path(pasta)
