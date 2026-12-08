@@ -71,7 +71,7 @@ def _copiar_banco_sqlite_seguro(origem, destino):
     if origem == destino or not os.path.isfile(origem):
         return False
     os.makedirs(os.path.dirname(destino), exist_ok=True)
-    src = sqlite3.connect("file:" + origem.replace("\\\\", "/") + "?mode=ro", uri=True, timeout=15)
+    src = sqlite3.connect(__import__("pathlib").Path(origem).resolve().as_uri() + "?mode=ro", uri=True, timeout=15)
     try:
         dst = sqlite3.connect(destino, timeout=15)
         try:
