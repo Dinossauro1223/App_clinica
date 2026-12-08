@@ -829,36 +829,63 @@ class AlmoxUI:
 
     @perf_monitor.medir_funcao()
     def _carregar_itens(self):
-        todos=adb.listar_itens(self.db,False,termo=self.e_busca.get() or None)
-        categoria=self.cb_filtro_categoria.get()
-        filtro=self.cb_filtro_nutricao.get() if hasattr(self,"cb_filtro_nutricao") else "Todos os estados"
-        filtrados=[]
+        todos = adb.listar_itens(self.db, False, termo=self.e_busca.get() or None)
+        categoria = self.cb_filtro_categoria.get()
+        filtro = self.cb_filtro_nutricao.get() if hasattr(self, "cb_filtro_nutricao") else "Todos os estados"
+        filtrados = []
         for item in todos:
-            if categoria!="Todas as categorias" and item["categoria"]!=categoria:
+            if categoria != "Todas as categorias" and item["categoria"] != categoria:
                 continue
-            estado,_tag=self._estado_nutricional_item(item)
-            if filtro=="Não vinculados à TBCA" and item.get("tbca_id"):
+            estado, _tag = self._estado_nutricional_item(item)
+            if filtro == "Não vinculados à TBCA" and item.get("tbca_id"):
                 continue
-            if filtro=="Aguardando decisão TBCA" and estado!="Pendente":
+            if filtro == "Aguardando decisão TBCA" and estado != "Pendente":
                 continue
-            if filtro=="Vinculados à TBCA" and estado!="TBCA":
+            if filtro == "Vinculados à TBCA" and estado != "TBCA":
                 continue
-            if filtro=="Com rótulo nutricional" and estado!="Rótulo":
+            if filtro == "Com rótulo nutricional" and estado != "Rótulo":
                 continue
-            if filtro=="Sem composição nutricional" and estado!="Sem composição":
+            if filtro == "Sem composição nutricional" and estado != "Sem composição":
                 continue
-            if filtro=="Preparações prontas" and item.get("tipo_item")!="preparacao_pronta":
+            if filtro == "Preparações prontas" and item.get("tipo_item") != "preparacao_pronta":
                 continue
             filtrados.append(item)
-        self.itens=filtrados
-        self.t_itens.delete(*self.t_itens.get_children())
+
+        # Reaproveita as linhas atuais durante pesquisa e filtros, em vez de
+        # apagar e reconstruir toda a Treeview a cada alteração do texto.
+        ids_anteriores = list(self.t_itens.get_children())
+        ids_existentes = set(ids_anteriores)
+        selecao_anterior = tuple(self.t_itens.selection())
+        ids_desejados = []
+        self.itens = filtrados
         for item in self.itens:
-            fonte,tag=self._estado_nutricional_item(item)
-            self.t_itens.insert("","end",iid=str(item["id_item"]),values=(
-                item["nome"],item["unidade"],item["categoria"],item.get("validade") or "—",
-                _br(item["valor_unitario"]),self._custo_base_item(item),_num(item["saldo"]),
-                _num(item["estoque_minimo"]),fonte,"Ativo" if item["ativo"] else "Inativo"),
-                tags=(tag,))
+            fonte, tag = self._estado_nutricional_item(item)
+            iid = str(item["id_item"])
+            valores = (
+                item["nome"], item["unidade"], item["categoria"], item.get("validade") or "—",
+                _br(item["valor_unitario"]), self._custo_base_item(item), _num(item["saldo"]),
+                _num(item["estoque_minimo"]), fonte, "Ativo" if item["ativo"] else "Inativo",
+            )
+            ids_desejados.append(iid)
+            if iid in ids_existentes:
+                self.t_itens.item(iid, values=valores, tags=(tag,))
+            else:
+                self.t_itens.insert("", "end", iid=iid, values=valores, tags=(tag,))
+
+        conjunto_desejado = set(ids_desejados)
+        removidos = [iid for iid in ids_anteriores if iid not in conjunto_desejado]
+        if removidos:
+            self.t_itens.delete(*removidos)
+        if list(self.t_itens.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.t_itens.move(iid, "", indice)
+
+        selecao_valida = [iid for iid in selecao_anterior if iid in conjunto_desejado]
+        if selecao_valida:
+            self.t_itens.selection_set(*selecao_valida)
+        elif selecao_anterior:
+            self.t_itens.selection_remove(*selecao_anterior)
+
     def _selecionar_item(self,_=None):
         sel=self.t_itens.selection()
         if not sel:return
