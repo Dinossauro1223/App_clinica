@@ -13,12 +13,27 @@ import sys
 import tempfile
 import types
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parent.parent
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
+
+
+from contextlib import contextmanager
+
+
+@contextmanager
+def conexao_sqlite(*args, **kwargs):
+    """Contexto de teste que também fecha a conexão (o with nativo só faz commit)."""
+    conn = sqlite3.connect(*args, **kwargs)
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 class _Falso:
@@ -43,7 +58,7 @@ def stub_gui():
 
 
 def tabelas(caminho):
-    with sqlite3.connect(str(caminho)) as c:
+    with conexao_sqlite(str(caminho)) as c:
         return {r[0] for r in c.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
 
@@ -119,14 +134,15 @@ class TestCaminhoDoBanco(BaseApp):
     def test_desenvolvimento_usa_a_pasta_do_projeto(self):
         self.assertEqual(Path(self.main.caminho_do_banco()), RAIZ / "clinica.db")
 
-    def test_executavel_usa_a_pasta_do_exe_e_nunca_a_interna(self):
+    def test_executavel_usa_a_pasta_persistente_e_nunca_a_interna(self):
+        os.environ["NUTRILAB_DATA_DIR"] = str(self.tmp / "NutriLab_Dados")
         exe = self.tmp / "app" / "app_clinica.exe"
         interna = exe.parent / "_internal"
         with mock.patch.object(sys, "frozen", True, create=True), \
                 mock.patch.object(sys, "executable", str(exe)), \
                 mock.patch.object(sys, "_MEIPASS", str(interna), create=True):
             caminho = Path(self.main.caminho_do_banco())
-        self.assertEqual(caminho, exe.parent.resolve() / "clinica.db")
+        self.assertEqual(caminho, (self.tmp / "NutriLab_Dados" / "clinica.db").resolve())
         self.assertNotIn("_internal", caminho.parts)
 
     def test_executavel_copia_o_modelo_embutido_so_na_primeira_execucao(self):
