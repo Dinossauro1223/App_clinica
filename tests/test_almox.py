@@ -25,6 +25,37 @@ class TestAlmoxarifado(unittest.TestCase):
         })
 
 
+    def test_indices_almox_otimizam_saldo_e_listagem_de_movimentos(self):
+        db.inicializar(self.path)
+        with sqlite3.connect(self.path) as conn:
+            indices = {linha[1] for linha in conn.execute("PRAGMA index_list(Almox_Movimentos)")}
+            self.assertIn("ix_almox_mov_saldo_item", indices)
+            self.assertIn("ix_almox_mov_ordenacao", indices)
+            self.assertIn("ix_almox_mov_item_ordenacao", indices)
+            plano_saldo = " ".join(
+                str(linha[3]) for linha in conn.execute(
+                    "EXPLAIN QUERY PLAN SELECT COALESCE(SUM(CASE WHEN operacao='entrada' "
+                    "THEN quantidade ELSE -quantidade END),0) FROM Almox_Movimentos WHERE id_item=?",
+                    (1,),
+                )
+            )
+            plano_movimentos = " ".join(
+                str(linha[3]) for linha in conn.execute(
+                    "EXPLAIN QUERY PLAN SELECT * FROM Almox_Movimentos WHERE id_item=? "
+                    "ORDER BY data DESC,hora DESC,id_movimento DESC LIMIT ?",
+                    (1, 500),
+                )
+            )
+            self.assertIn("ix_almox_mov_saldo_item", plano_saldo)
+            self.assertIn("ix_almox_mov_item_ordenacao", plano_movimentos)
+
+        # A inicialização repetida precisa manter os índices idempotentes.
+        db.inicializar(self.path)
+        with sqlite3.connect(self.path) as conn:
+            indices = {linha[1] for linha in conn.execute("PRAGMA index_list(Almox_Movimentos)")}
+        self.assertIn("ix_almox_mov_saldo_item", indices)
+        self.assertIn("ix_almox_mov_item_ordenacao", indices)
+
     def test_item_persiste_codigo_tbca(self):
         iid = db.salvar_item(self.path, {
             "nome": "Farinha de aveia", "unidade": "kg", "categoria": "Gêneros alimentícios",
