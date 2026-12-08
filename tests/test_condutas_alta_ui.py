@@ -599,6 +599,17 @@ class TestMapa(Base):
             [str(item["leito"]["id_leito"]) for item in self.ui.linhas],
         )
 
+    def test_abertura_do_formulario_nao_repete_a_atualizacao_da_evolucao(self):
+        fonte = (os.path.join(os.path.dirname(mapa_ui.__file__), "mapa_ui.py"))
+        texto = open(fonte, encoding="utf-8").read()
+        formulario = texto.split("class FormRegistro", 1)[1]
+        construtor = formulario.split("    def __init__", 1)[1].split("    def _reg", 1)[0]
+        recalc = formulario.split("    def _recalcular(self):", 1)[1].split(
+            "    def _recalcular_nrs(self):", 1
+        )[0]
+        self.assertNotIn("self._atualizar_evolucao_automatica()", construtor)
+        self.assertIn("self._atualizar_evolucao_automatica()", recalc)
+
     def test_recalculo_clinico_agrupa_digitacao_e_processa_pendente_antes_de_salvar(self):
         class AgendadorFalso:
             def __init__(self):

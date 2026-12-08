@@ -642,6 +642,76 @@ class TestGestaoAlimentar(unittest.TestCase):
         self.assertIsNone(ga.obter_imagem_ficha(self.db, ficha_id, "porcao_individual"))
 
 
+    def test_consultas_resumidas_e_individuais_de_produtos_almox(self):
+        ga.sincronizar_produtos_almox(self.db, [{
+            "id_item": 73, "nome": "Produto sintético", "unidade": "pacote",
+            "preco_unitario": 9.5, "embalagem_qtd": 400, "embalagem_un": "g",
+            "tbca_id": "T001", "qtd": 2, "data_base": "2026-12-08",
+        }])
+
+        # A busca individual precisa consultar somente a chave solicitada.
+        with patch.object(ga, "listar_produtos_almox", side_effect=AssertionError(
+                "A consulta individual não deve materializar todo o catálogo")):
+            produto = ga.obter_produto_almox(self.db, 73)
+            inexistente = ga.obter_produto_almox(self.db, 999999)
+
+        self.assertEqual(produto["id_mobile"], 73)
+        self.assertEqual(produto["nome"], "Produto sintético")
+        self.assertIsNone(inexistente)
+
+        resumo = ga.listar_produtos_almox_resumo(self.db)
+        completo = ga.listar_produtos_almox(self.db)
+        self.assertEqual(len(resumo), 1)
+        self.assertEqual(resumo[0]["id_mobile"], 73)
+        self.assertNotIn("rotulo_kcal", resumo[0])
+        self.assertIn("rotulo_kcal", completo[0])
+
+    def test_listar_fichas_resumo_retorna_apenas_campos_da_tabela(self):
+        ga.salvar_ficha(self.db, "Preparação sintética", "Acompanhamento", 2, [{
+            "nome": "Aveia", "unidade": "g", "qtd_per_capita": 30,
+        }])
+        resumo = ga.listar_fichas_resumo(self.db)
+        completo = ga.listar_fichas(self.db)
+        self.assertEqual(len(resumo), 1)
+        self.assertEqual(
+            set(resumo[0]),
+            {"id_ficha", "nome", "publico", "porcoes"},
+        )
+        self.assertIn("descricao", completo[0])
+        self.assertIn("ingredientes", ga.obter_ficha(self.db, resumo[0]["id_ficha"]))
+
+    def test_listas_de_produtos_e_fichas_usam_resumos_e_atualizacao_incremental(self):
+        fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
+        produtos = fonte.split("    def carregar_produtos(self):", 1)[1].split(
+            "    # ------------------------------------------------------ consumo observado", 1
+        )[0]
+        self.assertIn("ga.listar_produtos_almox_resumo(self.db)", produtos)
+        self.assertIn("self.produtos_tree.item(", produtos)
+        self.assertIn("self.produtos_tree.insert(", produtos)
+        self.assertIn("self.produtos_tree.delete(*removidos)", produtos)
+        self.assertIn("self.produtos_tree.move(", produtos)
+        self.assertNotIn("listar_produtos_almox(self.db)", produtos)
+
+        fichas = fonte.split("    def carregar_fichas(self):", 1)[1].split(
+            "    def criar_modelos_almoco(self):", 1
+        )[0]
+        self.assertIn("ga.listar_fichas_resumo(self.db)", fichas)
+        self.assertIn("self.fichas_tree.item(", fichas)
+        self.assertIn("self.fichas_tree.insert(", fichas)
+        self.assertIn("self.fichas_tree.delete(*removidos)", fichas)
+        self.assertIn("self.fichas_tree.move(", fichas)
+        self.assertIn("selecao_anterior", fichas)
+        self.assertNotIn("ga.listar_fichas(self.db)", fichas)
+
+        editor = fonte.split("    def _editar_produto_almox(self, novo=False):", 1)[1].split(
+            "    def _mobile_db_path(self):", 1
+        )[0]
+        self.assertIn("ga.obter_produto_almox(self.db, id_item)", editor)
+        pedido = fonte.split("    def _novo_pedido_almox(self, id_item, parent=None):", 1)[1].split(
+            "    def ", 1
+        )[0]
+        self.assertIn("ga.obter_produto_almox(self.db, id_item)", pedido)
+
     def test_produto_de_almoxarifado_persiste_vinculo_tbca(self):
         ga.importar_tbca_excel(self.db, self.planilha_tbca())
         ga.sincronizar_produtos_almox(self.db, [{

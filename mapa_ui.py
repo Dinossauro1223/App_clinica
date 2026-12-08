@@ -2556,7 +2556,6 @@ class FormRegistro(_Janela):
         self.bind("<Escape>", self._atalho_fechar)
         self._preencher()
         self._recalcular()
-        self._atualizar_evolucao_automatica()
         self._autosave_ativo = not somente_leitura
         self.protocol("WM_DELETE_WINDOW", self._fechar_com_salvamento)
         if somente_leitura:

@@ -631,23 +631,46 @@ class GestaoAlimentarUI:
     # --------------------------------------------------------------- fichas
     @perf_monitor.medir_funcao()
     def carregar_fichas(self):
-        for iid in self.fichas_tree.get_children():
-            self.fichas_tree.delete(iid)
-        for indice, ficha in enumerate(ga.listar_fichas(self.db)):
+        ids_anteriores = list(self.fichas_tree.get_children())
+        ids_existentes = set(ids_anteriores)
+        selecao_anterior = tuple(self.fichas_tree.selection())
+        fichas = ga.listar_fichas_resumo(self.db)
+        ids_desejados = []
+        for indice, ficha in enumerate(fichas):
             iid = str(ficha["id_ficha"])
-            self.fichas_tree.insert(
-                "", "end", iid=iid, values=(ficha["nome"], _fmt_num(ficha["porcoes"], 0)),
-                tags=("paciente_sem_sal" if ficha.get("publico") == "paciente_sem_sal" else
-                      "funcionario_normal" if ficha.get("publico") == "funcionario_normal" else
-                      "revisar_publico" if ficha.get("publico") == "revisar" else
-                      ("linha_par" if indice % 2 == 0 else "linha_impar"),)
-            )
-        if self.fichas_tree.get_children() and not self.fichas_tree.selection():
-            primeiro = self.fichas_tree.get_children()[0]
-            self.fichas_tree.selection_set(primeiro)
-            self.fichas_tree.focus(primeiro)
+            valores = (ficha["nome"], _fmt_num(ficha["porcoes"], 0))
+            if ficha.get("publico") == "paciente_sem_sal":
+                tag = "paciente_sem_sal"
+            elif ficha.get("publico") == "funcionario_normal":
+                tag = "funcionario_normal"
+            elif ficha.get("publico") == "revisar":
+                tag = "revisar_publico"
+            else:
+                tag = "linha_par" if indice % 2 == 0 else "linha_impar"
+            tags = (tag,)
+            if iid in ids_existentes:
+                self.fichas_tree.item(iid, values=valores, tags=tags)
+            else:
+                self.fichas_tree.insert("", "end", iid=iid, values=valores, tags=tags)
+            ids_desejados.append(iid)
+
+        ids_desejados_set = set(ids_desejados)
+        removidos = [iid for iid in ids_anteriores if iid not in ids_desejados_set]
+        if removidos:
+            self.fichas_tree.delete(*removidos)
+        if list(self.fichas_tree.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.fichas_tree.move(iid, "", indice)
+
+        selecionado = next((iid for iid in selecao_anterior if iid in ids_desejados_set), None)
+        if selecionado is None and ids_desejados:
+            selecionado = ids_desejados[0]
+        if selecionado is not None:
+            self.fichas_tree.selection_set(selecionado)
+            self.fichas_tree.focus(selecionado)
+            # Recalcula apenas a ficha selecionada; nunca materializa todas as composições.
             self._selecionar_ficha()
-        elif not self.fichas_tree.get_children():
+        else:
             self._ficha_selecionada = None
             self.lbl_resumo.configure(text="Nenhuma ficha cadastrada. Use ‘Nova ficha’ para começar.")
             for iid in self.ingredientes_tree.get_children():
@@ -827,7 +850,7 @@ class GestaoAlimentarUI:
             messagebox.showinfo("Almoxarifado", "Selecione um produto para editar ou vincular à TBCA.")
             return
         id_item = None if novo else int(selecionado[0])
-        item = None if novo else next((p for p in ga.listar_produtos_almox(self.db) if int(p["id_mobile"]) == id_item), None)
+        item = None if novo else ga.obter_produto_almox(self.db, id_item)
         if not novo and not item:
             messagebox.showwarning("Almoxarifado", "Produto não encontrado. Sincronize o catálogo e tente novamente.")
             return
@@ -921,7 +944,7 @@ class GestaoAlimentarUI:
         return self.mobile_db
 
     def _novo_pedido_almox(self, id_item, parent=None):
-        produto = next((p for p in ga.listar_produtos_almox(self.db) if int(p["id_mobile"]) == int(id_item)), None)
+        produto = ga.obter_produto_almox(self.db, id_item)
         if not produto:
             messagebox.showwarning("Pedido de reposição", "Produto não encontrado.")
             return
@@ -1049,17 +1072,35 @@ class GestaoAlimentarUI:
     def carregar_produtos(self):
         if not self.produtos_tree:
             return
-        for iid in self.produtos_tree.get_children():
-            self.produtos_tree.delete(iid)
-        for indice, item in enumerate(ga.listar_produtos_almox(self.db)):
+        itens = ga.listar_produtos_almox_resumo(self.db)
+        ids_anteriores = list(self.produtos_tree.get_children())
+        ids_existentes = set(ids_anteriores)
+        ids_desejados = []
+        for indice, item in enumerate(itens):
             conteudo = "—"
             if item.get("embalagem_qtd") is not None and item.get("embalagem_un"):
                 conteudo = f"{_fmt_num(item['embalagem_qtd'])} {item['embalagem_un']}"
-            self.produtos_tree.insert("", "end", iid=str(item["id_mobile"]), values=(item["nome"], item.get("unidade_estoque") or "—",
+            iid = str(item["id_mobile"])
+            valores = (
+                item["nome"], item.get("unidade_estoque") or "—",
                 _fmt_brl(item.get("preco_unitario")), conteudo,
                 _fmt_num(item.get("estoque_qtd")), item.get("estoque_data") or "—",
-                item.get("tbca_alimento") or ("ID " + str(item["tbca_id"]) if item.get("tbca_id") else "—")),
-                tags=("linha_par" if indice % 2 == 0 else "linha_impar",))
+                item.get("tbca_alimento") or ("ID " + str(item["tbca_id"]) if item.get("tbca_id") else "—"),
+            )
+            tags = ("linha_par" if indice % 2 == 0 else "linha_impar",)
+            if iid in ids_existentes:
+                self.produtos_tree.item(iid, values=valores, tags=tags)
+            else:
+                self.produtos_tree.insert("", "end", iid=iid, values=valores, tags=tags)
+            ids_desejados.append(iid)
+
+        ids_desejados_set = set(ids_desejados)
+        removidos = [iid for iid in ids_anteriores if iid not in ids_desejados_set]
+        if removidos:
+            self.produtos_tree.delete(*removidos)
+        if list(self.produtos_tree.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.produtos_tree.move(iid, "", indice)
 
 
     # ------------------------------------------------------ consumo observado

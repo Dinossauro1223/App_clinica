@@ -864,16 +864,48 @@ def sincronizar_produtos_almox(db_path, linhas_mobile):
     return len(normalizados)
 
 
+def _sql_produtos_almox():
+    """Consulta completa usada por editores e cálculos nutricionais."""
+    return (
+        f"SELECT p.*,t.alimento AS tbca_alimento,"
+        "n.marca AS rotulo_marca,n.fonte AS rotulo_fonte,"
+        "n.porcao_qtd AS rotulo_porcao_qtd,n.porcao_un AS rotulo_porcao_un,"
+        + ",".join(f"n.{campo} AS rotulo_{campo}" for campo in NUTRIENTES)
+        + f" FROM {TABELA_PRODUTOS} p "
+        + f"LEFT JOIN {TABELA_TBCA} t ON t.id_tbca=p.tbca_id "
+        + "LEFT JOIN Almox_Composicao_Nutricional n ON n.id_item=COALESCE(p.id_item_desktop,p.id_mobile) "
+    )
+
+
 @perf_monitor.medir_funcao()
 def listar_produtos_almox(db_path, termo=""):
     with _conexao(db_path) as conn:
-        sql = (f"SELECT p.*,t.alimento AS tbca_alimento,"
-               "n.marca AS rotulo_marca,n.fonte AS rotulo_fonte,"
-               "n.porcao_qtd AS rotulo_porcao_qtd,n.porcao_un AS rotulo_porcao_un,"
-               + ",".join(f"n.{campo} AS rotulo_{campo}" for campo in NUTRIENTES)
-               + f" FROM {TABELA_PRODUTOS} p "
-               + f"LEFT JOIN {TABELA_TBCA} t ON t.id_tbca=p.tbca_id "
-               + "LEFT JOIN Almox_Composicao_Nutricional n ON n.id_item=COALESCE(p.id_item_desktop,p.id_mobile) ")
+        sql = _sql_produtos_almox()
+        if termo:
+            rows = conn.execute(sql + "WHERE p.nome LIKE ? ORDER BY p.nome", (f"%{termo}%",)).fetchall()
+        else:
+            rows = conn.execute(sql + "ORDER BY p.nome").fetchall()
+        return [dict(r) for r in rows]
+
+
+@perf_monitor.medir_funcao()
+def obter_produto_almox(db_path, id_mobile):
+    """Busca um produto específico sem carregar todo o catálogo sincronizado."""
+    with _conexao(db_path) as conn:
+        linha = conn.execute(_sql_produtos_almox() + "WHERE p.id_mobile=?", (int(id_mobile),)).fetchone()
+        return dict(linha) if linha is not None else None
+
+
+@perf_monitor.medir_funcao()
+def listar_produtos_almox_resumo(db_path, termo=""):
+    """Lista apenas os campos exibidos na tabela, sem juntar a composição nutricional."""
+    sql = (
+        f"SELECT p.id_mobile,p.nome,p.unidade_estoque,p.preco_unitario,"
+        f"p.embalagem_qtd,p.embalagem_un,p.tbca_id,p.estoque_qtd,p.estoque_data,"
+        f"t.alimento AS tbca_alimento FROM {TABELA_PRODUTOS} p "
+        f"LEFT JOIN {TABELA_TBCA} t ON t.id_tbca=p.tbca_id "
+    )
+    with _conexao(db_path) as conn:
         if termo:
             rows = conn.execute(sql + "WHERE p.nome LIKE ? ORDER BY p.nome", (f"%{termo}%",)).fetchall()
         else:
@@ -886,6 +918,18 @@ def listar_fichas(db_path, incluir_inativas=False):
     filtro = "" if incluir_inativas else "WHERE ativa=1"
     with _conexao(db_path) as conn:
         rows = conn.execute(f"SELECT * FROM {TABELA_FICHAS} {filtro} ORDER BY nome COLLATE NOCASE").fetchall()
+        return [dict(r) for r in rows]
+
+
+@perf_monitor.medir_funcao()
+def listar_fichas_resumo(db_path, incluir_inativas=False):
+    """Lista apenas os campos da tabela de fichas; a composição é consultada ao selecionar."""
+    filtro = "" if incluir_inativas else "WHERE ativa=1"
+    with _conexao(db_path) as conn:
+        rows = conn.execute(
+            f"SELECT id_ficha,nome,publico,porcoes FROM {TABELA_FICHAS} {filtro} "
+            "ORDER BY nome COLLATE NOCASE"
+        ).fetchall()
         return [dict(r) for r in rows]
 
 
