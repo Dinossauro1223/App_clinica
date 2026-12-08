@@ -68,7 +68,13 @@ def raiz_aplicacao() -> Path:
 def diretorio_dados() -> Path:
     """Pasta gravável dos dados locais. `NUTRILAB_DATA_DIR` tem precedência (desenvolvimento/testes)."""
     env = os.environ.get(VAR_DIRETORIO_DADOS)
-    return Path(env).expanduser() if env else raiz_aplicacao()
+    if env:
+        return Path(env).expanduser()
+    # Dados do executável Windows ficam fora da pasta de instalação.
+    if esta_empacotado() and os.name == "nt":
+        unidade = os.environ.get("SystemDrive") or (Path(sys.executable).anchor.rstrip("\\\\") or "C:")
+        return Path(unidade + "\\\\") / "NutriLab_Dados"
+    return raiz_aplicacao()
 
 
 def caminho_banco(nome: str = NOME_BANCO_PADRAO) -> Path:
