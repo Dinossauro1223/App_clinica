@@ -25,6 +25,14 @@ class TestAlmoxUI(unittest.TestCase):
         self.assertIn("self._tbca_nome_cache", trecho_atualizar)
         self.assertIn("def _garantir_tbca(self):", fonte)
 
+    def test_lista_de_itens_usa_atualizacao_incremental(self):
+        fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
+        bloco = fonte.split("    def _carregar_itens(self):", 1)[1].split("    def _selecionar_item(", 1)[0]
+        self.assertNotIn("self.t_itens.delete(*self.t_itens.get_children())", bloco)
+        self.assertIn("self.t_itens.item(iid, values=valores, tags=(tag,))", bloco)
+        self.assertIn('self.t_itens.move(iid, "", indice)', bloco)
+        self.assertIn("selecao_valida", bloco)
+
     def test_legenda_nutricional_fica_no_rodape_da_lista(self):
         fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
         self.assertIn('legenda.pack(side="bottom",fill="x"', fonte)
