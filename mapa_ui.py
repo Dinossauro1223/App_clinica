@@ -34,7 +34,7 @@ import monitoramento_enteral as monitoramento_enteral
 import gestao_alimentar_db as ga
 import ambulatorial as amb
 import evolucao_nutricional as evolucao
-from ui_scroll import pixels_rolagem_mouse, rolar_canvas_em_pixels
+from ui_scroll import pixels_rolagem_mouse, rolar_canvas_em_pixels, _canvas_pode_rolar
 
 VERDE_ESC, VERDE, VERDE_HOVER, FUNDO = tema.VERDE_ESC, tema.VERDE, tema.VERDE_HOVER, tema.FUNDO
 CINZA_BTN, CINZA_HOVER = tema.SUAVE, tema.SUAVE
@@ -117,13 +117,17 @@ def _widget_descende_de(widget, raiz):
     return False
 
 
-def _widget_tem_scrollable_ancestral(widget, raiz_formulario):
+def _scrollable_ancestral(widget, raiz_formulario):
     atual = widget
     while atual is not None and atual is not raiz_formulario:
         if isinstance(atual, ctk.CTkScrollableFrame):
-            return True
+            return atual
         atual = getattr(atual, "master", None)
-    return False
+    return None
+
+
+def _widget_tem_scrollable_ancestral(widget, raiz_formulario):
+    return _scrollable_ancestral(widget, raiz_formulario) is not None
 
 
 def _despachar_rolagem_formularios(evento):
@@ -139,9 +143,18 @@ def _despachar_rolagem_formularios(evento):
             canvas = formulario._canvas_form
             if not (_widget_descende_de(alvo, corpo) or _widget_descende_de(alvo, canvas)):
                 continue
-            # Listas internas mantêm a prioridade de rolagem do próprio componente.
-            if _widget_tem_scrollable_ancestral(alvo, corpo):
-                return None
+            # A lista interna tem prioridade enquanto ainda consegue se mover.
+            # Quando chega ao início/fim, a roda continua no formulário externo.
+            interno = _scrollable_ancestral(alvo, corpo)
+            if interno is not None:
+                pixels = pixels_rolagem_mouse(
+                    getattr(evento, "delta", 0), numero=getattr(evento, "num", None)
+                )
+                canvas_interno = getattr(interno, "_parent_canvas", None)
+                if not pixels or canvas_interno is None or _canvas_pode_rolar(
+                    canvas_interno, pixels, eixo="y"
+                ):
+                    return None
             return formulario._rolar_canvas_formulario(evento)
         except (AttributeError, tk.TclError, TypeError):
             continue
@@ -2724,8 +2737,10 @@ class FormRegistro(_Janela):
             )
             if not pixels:
                 return None
-            rolar_canvas_em_pixels(self._canvas_form, pixels, eixo="y")
-            return "break"
+            # Não captura a roda se o formulário já chegou ao limite.
+            return "break" if rolar_canvas_em_pixels(
+                self._canvas_form, pixels, eixo="y"
+            ) else None
         except (AttributeError, tk.TclError, TypeError, ValueError):
             return None
 

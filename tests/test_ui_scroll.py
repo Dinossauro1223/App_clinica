@@ -3,6 +3,7 @@ import unittest
 
 from ui_scroll import (
     _evento_em_scrollable_aninhado,
+    _mouse_wheel_suave,
     pixels_rolagem_mouse,
     rolar_canvas_em_pixels,
 )
@@ -109,6 +110,53 @@ class TestRodaEmScrollablesAninhados(unittest.TestCase):
         self.assertFalse(_evento_em_scrollable_aninhado(
             item_da_lista, lista_interna, canvas_interno, ScrollableFalso
         ))
+
+    def test_lista_interna_so_bloqueia_painel_externo_enquanto_pode_rolar(self):
+        class ScrollableFalso:
+            pass
+
+        class WidgetFalso:
+            def __init__(self, master=None):
+                self.master = master
+
+        canvas_externo = WidgetFalso()
+        lista_interna = ScrollableFalso()
+        lista_interna.master = canvas_externo
+        item_da_lista = WidgetFalso(lista_interna)
+        lista_interna._parent_canvas = CanvasFalso(vista=(0.2, 0.4))
+
+        self.assertTrue(_evento_em_scrollable_aninhado(
+            item_da_lista, object(), canvas_externo, ScrollableFalso, pixels=96
+        ))
+        lista_interna._parent_canvas = CanvasFalso(vista=(0.8, 1.0))
+        self.assertFalse(_evento_em_scrollable_aninhado(
+            item_da_lista, object(), canvas_externo, ScrollableFalso, pixels=96
+        ))
+
+    def test_lista_interna_no_limite_entrega_a_roda_ao_painel_externo(self):
+        class ScrollableFalso:
+            def __init__(self, canvas, master=None):
+                self._parent_canvas = canvas
+                self.master = master
+                self._shift_pressed = False
+
+            def check_if_master_is_canvas(self, _widget):
+                return True
+
+        class WidgetFalso:
+            def __init__(self, master=None):
+                self.master = master
+
+        canvas_externo = CanvasFalso(vista=(0.2, 0.4))
+        painel = ScrollableFalso(canvas_externo)
+        canvas_interno = CanvasFalso(vista=(0.8, 1.0))
+        lista = ScrollableFalso(canvas_interno, master=object())
+        alvo = WidgetFalso(lista)
+        evento = type("Evento", (), {"widget": alvo, "delta": -120})()
+
+        resultado = _mouse_wheel_suave(painel, evento, ScrollableFalso)
+        self.assertEqual(resultado, "break")
+        self.assertAlmostEqual(canvas_externo.destino, 0.2 + 96 / 1000)
 
 
 class CanvasAnimadoFalso:

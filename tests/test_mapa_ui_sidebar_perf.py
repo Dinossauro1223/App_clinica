@@ -94,6 +94,30 @@ class TestSidebarScrollRegistration(unittest.TestCase):
             self.assertIsNone(self.mod._despachar_rolagem_formularios(event))
         self.assertEqual(form.roladas, [])
 
+    def test_nested_scrollable_at_boundary_releases_wheel_to_outer_form(self):
+        from unittest.mock import patch
+
+        root = _FakeRoot()
+        form = _FakeForm(root)
+        self.forms.append(form)
+        self.mod._registrar_rolagem_formulario(form)
+
+        class _Canvas:
+            def yview(self):
+                return (0.8, 1.0)
+
+        class _FakeScrollable(_FakeWidget):
+            def __init__(self, master=None):
+                super().__init__(master)
+                self._parent_canvas = _Canvas()
+
+        with patch.object(self.mod.ctk, "CTkScrollableFrame", _FakeScrollable):
+            nested = _FakeScrollable(master=form.corpo)
+            inside = _FakeWidget(master=nested)
+            event = type("Event", (), {"widget": inside, "delta": -120})()
+            self.assertEqual(self.mod._despachar_rolagem_formularios(event), "break")
+        self.assertEqual(form.roladas, [event])
+
     def test_descendant_check_does_not_walk_widget_tree(self):
         root = _FakeWidget()
         child = _FakeWidget(master=root)
