@@ -4176,6 +4176,7 @@ class FormRegistro(_Janela):
             "DRI 2023 (EER)": "dri2023",
         }.get(str(rotulo or ""), "manual")
 
+    @perf_monitor.medir_funcao()
     def _atualizar_meta_energetica(self):
         """Atualiza meta selecionada com o peso corrigido e os dados exigidos pela equação."""
         if not hasattr(self, "e_meta_kcal"):
@@ -4310,6 +4311,7 @@ class FormRegistro(_Janela):
             return None
 
 
+    @perf_monitor.medir_funcao()
     def _atualizar_meta_proteica(self):
         fator_txt = self.cb_meta_ptn_kg.get() if hasattr(self, "cb_meta_ptn_kg") else "—"
         peso = getattr(self, "_peso_ajustado_calculo", None)
@@ -4335,6 +4337,7 @@ class FormRegistro(_Janela):
                           else "Selecione um fator g/kg/dia ou informe o total manualmente."),
                     text_color=tema.SUAVE)
 
+    @perf_monitor.medir_funcao()
     def _recalcular(self):
         peso_informado = nc.parse_num(self.e_peso.get())
         altura_informada = nc.parse_num(self.e_altura.get())
@@ -4388,6 +4391,7 @@ class FormRegistro(_Janela):
         self._recalcular_nrs()
         self._atualizar_evolucao_automatica()
 
+    @perf_monitor.medir_funcao()
     def _recalcular_nrs(self):
         self._preencher_nrs_automaticamente()
         respostas = {codigo: (None if cb.get() == "—" else cb.get() == "Sim")
@@ -4487,6 +4491,7 @@ class FormRegistro(_Janela):
             text=f"Sugestão automática: {dias} dias após a avaliação ({texto}). Você pode ajustar manualmente."
         )
 
+    @perf_monitor.medir_funcao()
     def _recalcular_avaliacao(self):
         """Calcula o peso seco/íntegro e o compartilha com IMC, metas e oferta."""
         dados = {
@@ -4797,6 +4802,7 @@ class FormRegistro(_Janela):
             self.lbl_alimentacao_oral.configure(text=f"Alimentação oral: não foi possível calcular as fichas do cardápio ({exc}).")
             return concluir(None, None)
 
+    @perf_monitor.medir_funcao()
     def _atualizar_sup(self):
         self.tree_sup.delete(*self.tree_sup.get_children())
         por_id = {s["id_suplemento"]: s for s in self._catalogo}
@@ -4820,6 +4826,7 @@ class FormRegistro(_Janela):
                 values=(s.get("modulo") or "", s.get("nome") or "Suplemento", qtd,
                         kcal, pct_kcal, ptn, pct_ptn))
 
+    @perf_monitor.medir_funcao()
     def _recalcular_oferta(self):
         if not hasattr(self, "lbl_oferta"):
             return
@@ -4940,6 +4947,7 @@ class FormRegistro(_Janela):
             self._salvar_automaticamente()
         self.destroy()
 
+    @perf_monitor.medir_funcao()
     def _atualizar_evolucao_automatica(self):
         """Atualiza a síntese final a partir dos dados do formulário, sem inventar achados."""
         if not hasattr(self, "txt_evolucao_auto"):
