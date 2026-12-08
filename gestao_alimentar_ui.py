@@ -1392,22 +1392,47 @@ class GestaoAlimentarUI:
             return
         termo = self.var_busca_tbca.get().strip()
         rows = ga.buscar_alimentos_tbca_resumo(self.db, termo=termo, limite=10000)
-        self.tbca_tree.delete(*self.tbca_tree.get_children())
+
+        # Reaproveita os itens pelo código TBCA, em vez de destruir e reconstruir
+        # milhares de linhas a cada tecla ou refinamento de prefixo.
+        ids_anteriores = list(self.tbca_tree.get_children())
+        ids_existentes = set(ids_anteriores)
+        ids_desejados = []
         encontrados = []
         for indice, item in enumerate(rows):
-            iid = self.tbca_tree.insert("", "end",
-                values=(item["id_tbca"], item["alimento"],
-                    _fmt_num(item.get("kcal")), _fmt_num(item.get("proteina")),
-                    _fmt_num(item.get("carboidrato")), _fmt_num(item.get("lipidio"))),
-                tags=("tbca_par" if indice % 2 == 0 else "tbca_impar",))
+            codigo = str(item["id_tbca"])
+            iid = "tbca:" + codigo
+            valores = (
+                codigo, item["alimento"], _fmt_num(item.get("kcal")),
+                _fmt_num(item.get("proteina")), _fmt_num(item.get("carboidrato")),
+                _fmt_num(item.get("lipidio")),
+            )
+            tag = "tbca_par" if indice % 2 == 0 else "tbca_impar"
+            ids_desejados.append(iid)
             encontrados.append(iid)
-        # Destaca simultaneamente todos os resultados do prefixo digitado para facilitar a conferência.
+            if iid in ids_existentes:
+                self.tbca_tree.item(iid, values=valores, tags=(tag,))
+            else:
+                self.tbca_tree.insert("", "end", iid=iid, values=valores, tags=(tag,))
+
+        desejados = set(ids_desejados)
+        removidos = [iid for iid in ids_anteriores if iid not in desejados]
+        if removidos:
+            self.tbca_tree.delete(*removidos)
+        if list(self.tbca_tree.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.tbca_tree.move(iid, "", indice)
+
+        # Mantém o comportamento anterior: ao pesquisar, todos os resultados
+        # encontrados ficam destacados simultaneamente para facilitar conferência.
         if termo and encontrados:
-            self.tbca_tree.selection_set(encontrados)
+            self.tbca_tree.selection_set(*encontrados)
             self.tbca_tree.focus(encontrados[0])
             self.tbca_tree.see(encontrados[0])
         else:
-            self.tbca_tree.selection_remove(self.tbca_tree.selection())
+            selecao = self.tbca_tree.selection()
+            if selecao:
+                self.tbca_tree.selection_remove(*selecao)
 
 
     def mostrar_composicao_tbca(self):
