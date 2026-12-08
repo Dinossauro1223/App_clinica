@@ -3108,7 +3108,9 @@ class FormRegistro(_Janela):
         ))
         self.cb_meta_kcal_metodo.set("Manual")
         self.cb_meta_kcal_metodo.pack(side="left", padx=(0, 8))
-        self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 100)
+        linha_meta_kcal_total = self._linha(q)
+        ctk.CTkLabel(linha_meta_kcal_total, text="Meta energética calculada / prescrita:").pack(side="left", padx=(0, 6))
+        self.e_meta_kcal = self._entrada(linha_meta_kcal_total, "Total (kcal/dia)", 150)
 
         self.frame_meta_dinamica = ctk.CTkFrame(q, fg_color="transparent")
         self.frame_meta_dinamica.pack(fill="x")
@@ -3203,10 +3205,13 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(l, text="Fator proteico (— = manual):").pack(side="left", padx=(0, 5))
         self.cb_meta_ptn_kg = self._reg(ctk.CTkComboBox(
             l, values=["—", "0,8", "1,0", "1,2", "1,4", "1,6", "1,8", "2,0", "2,2"],
-            width=82, state="readonly", command=lambda _v: self._recalcular()
+            width=100, state="normal", command=lambda _v: self._recalcular()
         ))
         self.cb_meta_ptn_kg.set("—")
         self.cb_meta_ptn_kg.pack(side="left", padx=(0, 5))
+        self.cb_meta_ptn_kg.bind(
+            "<KeyRelease>", lambda _e: self._recalcular(), add="+"
+        )
         ctk.CTkLabel(l, text="g/kg/dia").pack(side="left", padx=(0, 8))
         self.e_meta_ptn = self._entrada(l, "Total (g/dia)", 100)
         self.lbl_meta_ptn_resultado = ctk.CTkLabel(
