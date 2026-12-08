@@ -15,6 +15,16 @@ class TestAlmoxUI(unittest.TestCase):
         for termo in ("Curva ABC dos consumíveis", "especificar_curva_abc", "Pareto dos consumíveis", 'orient="vertical", command=arvore.yview', 'orient="horizontal", command=arvore.xview', '("Estornos", _br(totais["estornos_valor"])', "meses_disponiveis", "especificar_graficos"):
             self.assertIn(termo, fonte)
 
+    def test_almox_abre_pagina_selecionada_uma_vez_e_cacheia_inicializacao_tbca(self):
+        fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
+        trecho_mostrar = fonte.split("    def mostrar(self):", 1)[1].split("    def ir(", 1)[0]
+        self.assertEqual(trecho_mostrar.count("self.ir(self.pagina)"), 1)
+        trecho_atualizar = fonte.split("    def _atualizar_rotulo_tbca(self):", 1)[1].split("    def _limpar_vinculo_tbca(", 1)[0]
+        self.assertNotIn("gadb.inicializar(self.db)", trecho_atualizar)
+        self.assertIn("self._garantir_tbca()", trecho_atualizar)
+        self.assertIn("self._tbca_nome_cache", trecho_atualizar)
+        self.assertIn("def _garantir_tbca(self):", fonte)
+
     def test_legenda_nutricional_fica_no_rodape_da_lista(self):
         fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
         self.assertIn('legenda.pack(side="bottom",fill="x"', fonte)
