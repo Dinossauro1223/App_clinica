@@ -106,8 +106,15 @@ def caminho_mobile_db(db, base_dir):
     if getattr(sys, "frozen", False):
         raiz = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
         legado_padrao = os.path.join(raiz, "NutriLab", "mobile", "mobile.db")
+        legados_padrao = {os.path.abspath(legado_padrao)}
     else:
         legado_padrao = os.path.join(base_dir, "mobile", "dados", "mobile.db")
+        legados_padrao = {os.path.abspath(legado_padrao)}
+
+    # Caminho explicitamente escolhido pelo usuário (ex.: botão "Trocar banco")
+    # continua prevalecendo. Só migramos automaticamente os caminhos legados padrão.
+    if configurado and os.path.abspath(configurado) not in legados_padrao and os.path.abspath(configurado) != os.path.abspath(padrao):
+        return configurado
 
     if not os.path.isfile(padrao):
         candidatos = []
