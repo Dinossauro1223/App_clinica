@@ -47,6 +47,7 @@ class AlmoxUI:
             gadb.inicializar(self.db)
             self._tbca_inicializado = True
 
+    @perf_monitor.medir_funcao()
     def mostrar(self):
         self.app.limpar_area_principal()
         area=self.app.area_principal
@@ -66,6 +67,7 @@ class AlmoxUI:
         self.seletor.pack(fill="x",expand=True)
         self.seletor.set(self.pagina)
         self.ir(self.pagina)
+    @perf_monitor.medir_funcao()
     def ir(self,p):
         self._cancelar_busca_itens_pendente()
         self.pagina=p
