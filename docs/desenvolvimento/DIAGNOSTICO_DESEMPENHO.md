@@ -78,3 +78,8 @@ As telas TBCA do Almoxarifado e da Gestão Alimentar usam uma consulta resumida 
 ## Inicialização sob demanda da Gestão Alimentar
 
 A tela principal da Gestão Alimentar cria os sete contêineres de abas, mas monta o conteúdo e consulta os dados de cada aba apenas na primeira abertura. A aba inicial Almoxarifado continua sendo montada na abertura do módulo; fichas, cardápios, programação, TBCA, consumo e refeições servidas são adiados até serem acessados. Os atalhos do passo a passo também chamam o mesmo carregador. A sincronização do catálogo continua automática em segundo plano; quando a aba de produtos ainda não foi aberta, os dados sincronizados são carregados ao abrir essa aba.
+
+
+## Cache de checksum dos catálogos TBCA
+
+O SHA-256 dos arquivos de catálogo nativo e Excel é reutilizado em memória enquanto caminho, dispositivo/inode, tamanho e data de modificação permanecerem iguais. Ao detectar uma nova assinatura, o checksum é recalculado e a importação verifica novamente os metadados persistidos no banco. O cache é limitado a 32 arquivos e só armazena caminho/assinatura/hash; não retém os dados da planilha nem altera o arquivo de origem.
