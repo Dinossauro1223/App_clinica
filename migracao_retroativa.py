@@ -185,7 +185,7 @@ def mesclar_banco_sqlite(origem, destino, *, backup=True):
                             chaves_de_conexao = {
                                 "mobiledb", "mobiledbpath", "mobiledbfile", "mobileip",
                                 "serverip", "ipserver", "ipservidor", "mobileport",
-                                "serverport", "portaserver", "identificadorservidor",
+                                "serverport", "portaserver", "identificadorservidor", "redeipregistrado",\n                                "redeipregistradoem", "ipregistrado", "iptailscale", "urltailscale",
                                 "serverid", "servidorid", "hostservidor"
                             }
                             if chave_normalizada in chaves_de_conexao:
