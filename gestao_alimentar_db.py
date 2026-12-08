@@ -15,6 +15,7 @@ import json
 import math
 import re
 import sqlite3
+import threading
 
 import perf_monitor
 import sys
@@ -22,6 +23,60 @@ import unicodedata
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+
+
+_CACHE_CHECKSUM_LOCK = threading.RLock()
+_CACHE_CHECKSUM_ARQUIVOS = {}
+_LIMITE_CACHE_CHECKSUM = 32
+
+
+def _checksum_arquivo_cacheado(arquivo):
+    """Calcula SHA-256 uma vez por versão física do arquivo durante a sessão."""
+    caminho = Path(arquivo).expanduser().resolve()
+    stat = caminho.stat()
+    assinatura = (
+        int(getattr(stat, "st_dev", 0)),
+        int(getattr(stat, "st_ino", 0)),
+        int(stat.st_size),
+        int(stat.st_mtime_ns),
+    )
+    chave = str(caminho)
+    with _CACHE_CHECKSUM_LOCK:
+        existente = _CACHE_CHECKSUM_ARQUIVOS.get(chave)
+        if existente and existente[0] == assinatura:
+            _CACHE_CHECKSUM_ARQUIVOS.pop(chave, None)
+            _CACHE_CHECKSUM_ARQUIVOS[chave] = existente
+            return existente[1]
+
+    digest = hashlib.sha256()
+    with caminho.open("rb") as bruto:
+        for bloco in iter(lambda: bruto.read(1024 * 1024), b""):
+            digest.update(bloco)
+    checksum = digest.hexdigest()
+
+    # Só memoriza se a assinatura não mudou durante a leitura; evita associar
+    # o hash de uma substituição concorrente à versão anterior do arquivo.
+    stat_final = caminho.stat()
+    assinatura_final = (
+        int(getattr(stat_final, "st_dev", 0)),
+        int(getattr(stat_final, "st_ino", 0)),
+        int(stat_final.st_size),
+        int(stat_final.st_mtime_ns),
+    )
+    if assinatura_final == assinatura:
+        with _CACHE_CHECKSUM_LOCK:
+            _CACHE_CHECKSUM_ARQUIVOS.pop(chave, None)
+            while len(_CACHE_CHECKSUM_ARQUIVOS) >= _LIMITE_CACHE_CHECKSUM:
+                _CACHE_CHECKSUM_ARQUIVOS.pop(next(iter(_CACHE_CHECKSUM_ARQUIVOS)))
+            _CACHE_CHECKSUM_ARQUIVOS[chave] = (assinatura, checksum)
+    return checksum
+
+
+def _limpar_cache_checksum_tbca():
+    """Libera apenas metadados de checksum em memória, sem alterar catálogos."""
+    with _CACHE_CHECKSUM_LOCK:
+        _CACHE_CHECKSUM_ARQUIVOS.clear()
+
 
 TABELA_TBCA = "GA_TBCA_Alimentos"
 TABELA_PRODUTOS = "GA_Produtos_Almox"
@@ -451,11 +506,7 @@ def carregar_tbca_nativa(db_path, caminho_arquivo=None):
     if arquivo is None or not arquivo.is_file():
         return 0
 
-    digest = hashlib.sha256()
-    with arquivo.open("rb") as bruto:
-        for bloco in iter(lambda: bruto.read(1024 * 1024), b""):
-            digest.update(bloco)
-    checksum = digest.hexdigest()
+    checksum = _checksum_arquivo_cacheado(arquivo)
 
     with _conexao(db_path) as conn:
         metadado = conn.execute(
@@ -617,11 +668,7 @@ def carregar_tbca_excel_local(db_path, caminho_arquivo=None):
     arquivo = _localizar_tbca_excel(caminho_arquivo)
     if arquivo is None or not arquivo.is_file():
         return 0
-    digest = hashlib.sha256()
-    with arquivo.open("rb") as bruto:
-        for bloco in iter(lambda: bruto.read(1024 * 1024), b""):
-            digest.update(bloco)
-    checksum = digest.hexdigest()
+    checksum = _checksum_arquivo_cacheado(arquivo)
     with _conexao(db_path) as conn:
         metadado = conn.execute(
             "SELECT valor FROM GA_TBCA_Metadata WHERE chave='excel_sha256'"
