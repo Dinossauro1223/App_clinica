@@ -304,5 +304,26 @@ class TestSetupDb(BaseApp):
         self.assertIn("Pacientes", tabelas(caminho))
 
 
+class TestMigracaoBancoLegadoParaPastaPersistente(BaseApp):
+    def test_copia_banco_ao_lado_do_exe_sem_apagar_origem(self):
+        exe = self.tmp / "instalacao" / "NutriLab.exe"
+        exe.parent.mkdir(parents=True)
+        legado = exe.parent / "clinica.db"
+        with sqlite3.connect(legado) as conn:
+            conn.execute("CREATE TABLE Pacientes (id_paciente INTEGER PRIMARY KEY, nome TEXT)")
+            conn.execute("INSERT INTO Pacientes VALUES (7, 'Paciente Sintético Legado')")
+        antes = legado.read_bytes()
+        dados = self.tmp / "C" / "NutriLab_Dados"
+        with mock.patch.object(self.main.db_service, "diretorio_dados", return_value=dados), \
+                mock.patch.object(self.main.sys, "frozen", True, create=True), \
+                mock.patch.object(self.main.sys, "executable", str(exe)):
+            destino = Path(self.main.caminho_do_banco())
+        self.assertEqual(destino, dados / "clinica.db")
+        self.assertTrue(destino.is_file())
+        self.assertEqual(consulta(destino, "SELECT id_paciente,nome FROM Pacientes"),
+                         [(7, "Paciente Sintético Legado")])
+        self.assertEqual(legado.read_bytes(), antes)
+
+
 if __name__ == "__main__":
     unittest.main()
