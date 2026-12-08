@@ -627,7 +627,7 @@ def gerar_evolucao(dados):
         if pendentes:
             linhas.append(
                 f"**Administração enteral pendente de conferência:** {len(pendentes)} evento(s) sem volume final "
-                "ou atravessando a meia-noite; o sistema não distribui esse volume entre dias automaticamente."
+                "ou atravessando a meia-noite."
             )
 
     if "dva" in dados:
