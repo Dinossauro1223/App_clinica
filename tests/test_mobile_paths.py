@@ -30,7 +30,7 @@ class TestCaminhoMobileDB(unittest.TestCase):
             banco_clinico = os.path.join(pasta, "clinica.db")
             mdb.inicializar(banco_clinico)
             dados = Path(pasta) / "NutriLab_Dados"
-            with mock.patch.object(db_service, "diretorio_dados", return_value=dados):
+            with mock.patch.dict(os.environ, {"NUTRILAB_DATA_DIR": str(dados)}):
                 esperado = str(dados / "mobile" / "mobile.db")
                 self.assertEqual(im.caminho_mobile_db(banco_clinico, os.path.join(pasta, "_internal")), esperado)
 
