@@ -761,6 +761,10 @@ class MapaUI:
         corpo = ctk.CTkFrame(painel, fg_color="transparent")
         corpo.pack(fill="x", padx=8, pady=(0, 8))
         self.alerta_lists = {}
+        # Reaproveita cartões e controles entre atualizações: o mapa pode atualizar
+        # alertas várias vezes durante uma sessão sem reconstruir toda a árvore Tk.
+        self._alerta_widgets = {}
+        self._alerta_vazios = {}
         grupos = (
             ("evoluiram", "Evoluíram automaticamente"),
             ("nao_evoluiram", "Não evoluíram automaticamente"),
@@ -774,6 +778,13 @@ class MapaUI:
             lista = ctk.CTkScrollableFrame(coluna, height=104, fg_color="transparent")
             lista.pack(fill="both", expand=True, padx=4, pady=(0, 4))
             self.alerta_lists[chave] = lista
+            self._alerta_widgets[chave] = []
+            vazio = ctk.CTkLabel(
+                lista, text="Nenhum paciente nesta condição.",
+                font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
+                wraplength=220, justify="left"
+            )
+            self._alerta_vazios[chave] = vazio
 
     def _abrir_leito_alerta(self, id_leito):
         if id_leito is None:
@@ -793,15 +804,18 @@ class MapaUI:
         self.lbl_resumo_alertas.configure(
             text=f"{len(grupos['evoluiram'])} evoluíram · {len(grupos['nao_evoluiram'])} sem evolução · {len(grupos['abaixo_meta'])} abaixo da meta")
         for chave, lista in self.alerta_lists.items():
-            for filho in lista.winfo_children():
-                filho.destroy()
+            pool = self._alerta_widgets.setdefault(chave, [])
+            vazio = self._alerta_vazios[chave]
+            # Oculta os controles existentes; eles serão atualizados e reposicionados,
+            # em vez de destruídos e recriados a cada refresh.
+            for linha_existente in pool:
+                linha_existente["frame"].pack_forget()
+            vazio.pack_forget()
             itens = grupos.get(chave, [])
             if not itens:
-                ctk.CTkLabel(lista, text="Nenhum paciente nesta condição.",
-                             font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
-                             wraplength=220, justify="left").pack(anchor="w", padx=4, pady=4)
+                vazio.pack(anchor="w", padx=4, pady=4)
                 continue
-            for item in itens:
+            for indice, item in enumerate(itens):
                 nome = item.get("nome") or "Paciente sem nome"
                 leito = item.get("leito") or "Leito"
                 if chave == "evoluiram":
@@ -825,16 +839,25 @@ class MapaUI:
                                f"{evolucao.formatar_numero_pt(item.get('adequacao_kcal_pct', 0), 1)}% · "
                                f"Déficit {evolucao.formatar_numero_pt(item.get('deficit_kcal', 0))} kcal · "
                                f"+{evolucao.formatar_numero_pt(item.get('volume_adicional_ml', 0))} mL")
-                linha = ctk.CTkFrame(lista, fg_color=tema.BRANCO, corner_radius=6)
-                linha.pack(fill="x", padx=2, pady=2)
-                ctk.CTkLabel(linha, text=f"{leito} — {nome}\n{detalhe}",
-                             font=ctk.CTkFont(size=10), text_color=tema.TEXTO,
-                             wraplength=205, justify="left").pack(side="left", fill="x", expand=True,
-                                                                  padx=6, pady=5)
-                ctk.CTkButton(linha, text="Abrir", width=48, height=25,
-                              fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
-                              command=lambda mid=item.get("id_leito"): self._abrir_leito_alerta(mid)
-                              ).pack(side="right", padx=4, pady=4)
+                if indice >= len(pool):
+                    linha = ctk.CTkFrame(lista, fg_color=tema.BRANCO, corner_radius=6)
+                    texto = ctk.CTkLabel(
+                        linha, text="", font=ctk.CTkFont(size=10), text_color=tema.TEXTO,
+                        wraplength=205, justify="left"
+                    )
+                    texto.pack(side="left", fill="x", expand=True, padx=6, pady=5)
+                    botao = ctk.CTkButton(
+                        linha, text="Abrir", width=48, height=25,
+                        fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+                    )
+                    botao.pack(side="right", padx=4, pady=4)
+                    pool.append({"frame": linha, "texto": texto, "botao": botao})
+                linha = pool[indice]
+                linha["texto"].configure(text=f"{leito} — {nome}\n{detalhe}")
+                linha["botao"].configure(
+                    command=lambda mid=item.get("id_leito"): self._abrir_leito_alerta(mid)
+                )
+                linha["frame"].pack(fill="x", padx=2, pady=2)
 
     def _abrir_condutas(self, it):
         from condutas_alta_ui import abrir_condutas_alta        # na hora de usar: evita importação circular
