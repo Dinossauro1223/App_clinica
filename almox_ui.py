@@ -288,7 +288,7 @@ class AlmoxUI:
             return
         termo = self.e_tbca_busca.get().strip()
         try:
-            itens = gadb.listar_alimentos(self.db, termo=termo, limite=10000)
+            itens = gadb.buscar_alimentos_tbca_resumo(self.db, termo=termo, limite=10000)
         except Exception as exc:
             self.lbl_tbca_status.configure(text=f"Não foi possível consultar a TBCA: {exc}")
             return
@@ -951,7 +951,7 @@ class AlmoxUI:
             self._garantir_tbca()
             codigo = str(self.tbca_id_item)
             if codigo not in self._tbca_nome_cache:
-                alimentos = gadb.listar_alimentos(self.db, codigo, limite=1)
+                alimentos = gadb.buscar_alimentos_tbca_resumo(self.db, codigo, limite=1)
                 self._tbca_nome_cache[codigo] = (
                     alimentos[0]["alimento"] if alimentos else "descrição não encontrada"
                 )
