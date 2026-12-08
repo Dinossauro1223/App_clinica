@@ -1307,7 +1307,7 @@ class GestaoAlimentarUI:
         if not self.tbca_tree:
             return
         termo = self.var_busca_tbca.get().strip()
-        rows = ga.listar_alimentos(self.db, termo=termo, limite=10000)
+        rows = ga.buscar_alimentos_tbca_resumo(self.db, termo=termo, limite=10000)
         self.tbca_tree.delete(*self.tbca_tree.get_children())
         encontrados = []
         for indice, item in enumerate(rows):
