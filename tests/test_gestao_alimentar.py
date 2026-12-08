@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
+import db_service
 import gestao_alimentar_db as ga
 import nutrientes_ui
 import almox_db as adb
@@ -35,6 +36,17 @@ class TestGestaoAlimentar(unittest.TestCase):
         self.dir = Path(tmp.name)
         self.db = str(self.dir / "nutrilab.db")
         ga.inicializar(self.db)
+
+    def test_conectar_usa_fabrica_compartilhada_com_fk_e_timeout(self):
+        with patch.object(db_service, "conectar", wraps=db_service.conectar) as abrir:
+            conn = ga.conectar(self.db)
+        try:
+            abrir.assert_called_once_with(self.db, timeout=15, foreign_keys=True)
+            self.assertIs(conn.row_factory, sqlite3.Row)
+            self.assertEqual(conn.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            self.assertEqual(conn.execute("PRAGMA busy_timeout").fetchone()[0], 15000)
+        finally:
+            conn.close()
 
     @staticmethod
     def imagem_teste(formato):
@@ -711,6 +723,12 @@ class TestGestaoAlimentar(unittest.TestCase):
             "    def ", 1
         )[0]
         self.assertIn("ga.obter_produto_almox(self.db, id_item)", pedido)
+
+        dialogo = fonte.split("class PreparacoesDiaDialog:", 1)[1].split(
+            "    def _montar(self):", 1
+        )[0]
+        self.assertIn("ga.listar_fichas_resumo(db_path)", dialogo)
+
 
     def test_produto_de_almoxarifado_persiste_vinculo_tbca(self):
         ga.importar_tbca_excel(self.db, self.planilha_tbca())

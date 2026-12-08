@@ -2273,7 +2273,7 @@ class PreparacoesDiaDialog:
         self.janela.transient(app);self.janela.grab_set()
         self.rows=[]
         self._etapa_atual = 0
-        self.fichas=ga.listar_fichas(db_path)
+        self.fichas=ga.listar_fichas_resumo(db_path)
         self._montar()
         self._carregar()
 

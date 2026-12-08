@@ -9,6 +9,7 @@ import os
 import json
 import sqlite3
 
+import db_service
 import perf_monitor
 from contextlib import closing
 from datetime import datetime, date, timedelta
@@ -185,7 +186,8 @@ _CAMPOS_REG = [
 
 
 def conectar(db_path):
-    conn = sqlite3.connect(db_path)
+    """Usa a fábrica comum sem mudar o padrão legado de chaves estrangeiras."""
+    conn = db_service.conectar(db_path)
     conn.row_factory = sqlite3.Row
     return conn
 

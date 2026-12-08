@@ -17,6 +17,7 @@ import re
 import sqlite3
 import threading
 
+import db_service
 import perf_monitor
 import sys
 import unicodedata
@@ -259,9 +260,9 @@ def _agora():
 
 
 def conectar(db_path):
-    conn = sqlite3.connect(str(db_path), timeout=15)
+    """Usa a fábrica central mantendo FK e timeout de 15 s deste módulo."""
+    conn = db_service.conectar(db_path, timeout=15, foreign_keys=True)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA busy_timeout=15000")
     return conn
 
@@ -1490,7 +1491,7 @@ def criar_fichas_modelo_almoco(db_path):
          [("alface", 30), ("tomate", 30), ("sal", 0.1)],
          "Higienizar, sanitizar conforme protocolo institucional, escorrer e cortar os vegetais."),
     ]
-    existentes = {str(f["nome"]).casefold() for f in listar_fichas(db_path)}
+    existentes = {str(f["nome"]).casefold() for f in listar_fichas_resumo(db_path)}
     criadas, pendencias, ignoradas = [], set(), []
     variantes = (("Paciente — sem sal", "paciente_sem_sal"),
                  ("Funcionário/acompanhante — normal", "funcionario_normal"))

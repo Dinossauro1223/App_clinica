@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 import nutri_calculos as nc  # noqa: E402
 import mapa_db as mdb  # noqa: E402
+import db_service  # noqa: E402
 import mapa_export as mex  # noqa: E402
 import mapa_graficos as mgr  # noqa: E402
 import evolucao_nutricional as evregras  # noqa: E402
@@ -399,6 +400,17 @@ class TestBanco(unittest.TestCase):
         # A separação visual/operacional deriva da via; a fórmula permanece como dieta enteral.
         self.assertEqual("Dieta enteral" if salvo["via"] == "Enteral" else "Suplementação oral",
                          "Dieta enteral")
+
+    def test_conectar_usa_fabrica_compartilhada_sem_ativar_chaves_estrangeiras(self):
+        with mock.patch.object(db_service, "conectar", wraps=db_service.conectar) as abrir:
+            conn = mdb.conectar(self.db)
+        try:
+            abrir.assert_called_once_with(self.db)
+            self.assertIs(conn.row_factory, sqlite3.Row)
+            self.assertEqual(conn.execute("PRAGMA foreign_keys").fetchone()[0], 0)
+            self.assertEqual(conn.execute("PRAGMA busy_timeout").fetchone()[0], 5000)
+        finally:
+            conn.close()
 
     def test_meta_zero_ou_negativa_e_rejeitada(self):
         for campo in ("meta_kcal", "meta_proteina_g", "meta_fibras_g"):
