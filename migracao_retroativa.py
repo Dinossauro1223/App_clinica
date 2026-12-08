@@ -174,6 +174,22 @@ def mesclar_banco_sqlite(origem, destino, *, backup=True):
                 proxima = []
                 for linha in restante[tabela]:
                     dados = dict(linha)
+                    if tabela.lower() == "schema_migrations":
+                        continue  # o esquema é controlado pelas migrações da versão atual
+                    # Nunca importar caminhos, identidade ou rede do servidor antigo.
+                    if "config" in tabela.lower():
+                        chave_config = next((dados.get(k) for k in ("chave", "key", "nome")
+                                             if k in dados and dados.get(k) is not None), None)
+                        if chave_config is not None:
+                            chave_normalizada = str(chave_config).lower().replace("_", "").replace("-", "").replace(" ", "")
+                            chaves_de_conexao = {
+                                "mobiled b", "mobiled bpath", "mobiled bfile", "mobileip",
+                                "serverip", "ipserver", "ipservidor", "mobileport",
+                                "serverport", "portaserver", "identificadorservidor",
+                                "serverid", "servidorid", "hostservidor"
+                            }
+                            if chave_normalizada in chaves_de_conexao or chave_normalizada == "mobiled b".replace(" ", ""):
+                                continue
                     atual = _registro_por_chave(dst, tabela, chave, dados)
                     if atual is not None:
                         if all(atual[c] == dados[c] for c in colunas):
