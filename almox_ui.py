@@ -37,6 +37,14 @@ class AlmoxUI:
         self.pagina="Resumo e custos"
         self.item_atual=None
         self.itens=[]
+        self._tbca_inicializado = False
+        self._tbca_nome_cache = {}
+    def _garantir_tbca(self):
+        """Inicializa o catálogo uma vez por instância; cliques em itens não repetem migrações."""
+        if not self._tbca_inicializado:
+            gadb.inicializar(self.db)
+            self._tbca_inicializado = True
+
     def mostrar(self):
         self.app.limpar_area_principal()
         area=self.app.area_principal
@@ -55,7 +63,6 @@ class AlmoxUI:
         )
         self.seletor.pack(fill="x",expand=True)
         self.seletor.set(self.pagina)
-        self.ir(self.pagina)
         self.ir(self.pagina)
     def ir(self,p):
         self.pagina=p
@@ -124,7 +131,7 @@ class AlmoxUI:
 
     def _tbca_ui(self):
         """Catálogo TBCA local, pesquisa de alimentos e vínculo com produtos do estoque."""
-        gadb.inicializar(self.db)
+        self._garantir_tbca()
         topo = ctk.CTkFrame(self.conteudo, fg_color="transparent")
         topo.pack(fill="x", pady=(2, 5))
         ctk.CTkLabel(topo, text="Tabela Brasileira de Composição de Alimentos — TBCA 2024",
@@ -223,7 +230,9 @@ class AlmoxUI:
 
     def _tbca_carregar_nativo(self):
         try:
+            self._garantir_tbca()
             novos = gadb.carregar_tbca_nativa(self.db)
+            self._tbca_nome_cache.clear()
             self._tbca_atualizar_status()
             self._tbca_buscar()
             total = gadb.contar_alimentos(self.db)
@@ -252,7 +261,9 @@ class AlmoxUI:
         if not caminho:
             return
         try:
+            self._garantir_tbca()
             total = gadb.importar_tbca_excel(self.db, caminho, nome_aba="TBCA (2024)")
+            self._tbca_nome_cache.clear()
             self._tbca_atualizar_status()
             self._tbca_buscar()
             self.lbl_tbca_status.configure(
@@ -874,10 +885,15 @@ class AlmoxUI:
                 self.lbl_tbca_item.configure(text="Vínculo TBCA pendente",text_color=tema.LARANJA)
             return
         try:
-            gadb.inicializar(self.db)
-            alimentos = gadb.listar_alimentos(self.db, str(self.tbca_id_item), limite=1)
-            nome = alimentos[0]["alimento"] if alimentos else "descrição não encontrada"
-            self.lbl_tbca_item.configure(text=f"{self.tbca_id_item} — {nome}", text_color=VERDE)
+            self._garantir_tbca()
+            codigo = str(self.tbca_id_item)
+            if codigo not in self._tbca_nome_cache:
+                alimentos = gadb.listar_alimentos(self.db, codigo, limite=1)
+                self._tbca_nome_cache[codigo] = (
+                    alimentos[0]["alimento"] if alimentos else "descrição não encontrada"
+                )
+            nome = self._tbca_nome_cache[codigo]
+            self.lbl_tbca_item.configure(text=f"{codigo} — {nome}", text_color=VERDE)
         except Exception:
             self.lbl_tbca_item.configure(text=f"TBCA {self.tbca_id_item}", text_color=VERDE)
 
