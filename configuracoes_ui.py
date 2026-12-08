@@ -1110,6 +1110,61 @@ class ConfiguracoesUI:
                 text_color=tema.VERDE if total else tema.LARANJA_TEXTO
             )
             messagebox.showinfo("Inventário da versão anterior", resumo, parent=self.app)
+            fontes_clinicas = [Path(pasta) / b["arquivo"] for b in inventario["bancos"]
+                               if Path(b["arquivo"]).name.lower() == "clinica.db" and b["integro"]]
+            fontes_mobile = [Path(pasta) / b["arquivo"] for b in inventario["bancos"]
+                             if Path(b["arquivo"]).name.lower() == "mobile.db" and b["integro"]]
+            if not fontes_clinicas and not fontes_mobile:
+                return
+            if not messagebox.askyesno(
+                "Confirmar importação",
+                "Foram encontrados bancos íntegros. Deseja mesclar os registros compatíveis agora?\\n\\n"
+                "Os dados atuais não serão substituídos. Registros com IDs conflitantes serão preservados "
+                "no destino e listados no relatório. Será criado um backup verificado antes de cada banco. "
+                "A pasta antiga permanecerá intacta.\\n\\n"
+                "Arquivos auxiliares (planilhas, imagens e anexos) serão apenas listados nesta etapa.",
+                parent=self.app
+            ):
+                return
+
+            destinos = []
+            banco_atual = getattr(getattr(self.app, "mapa", None), "db", None)
+            if banco_atual and fontes_clinicas:
+                destinos.extend((origem, banco_atual, "banco clínico") for origem in fontes_clinicas)
+            if fontes_mobile:
+                try:
+                    destino_mobile = self._mobile_db_path()
+                    if Path(destino_mobile).is_file():
+                        destinos.extend((origem, destino_mobile, "banco mobile") for origem in fontes_mobile)
+                except Exception as erro:
+                    status.configure(text="Banco clínico verificado; não foi possível localizar o destino mobile: "
+                                     + str(erro), text_color=tema.LARANJA_TEXTO)
+
+            if not destinos:
+                messagebox.showwarning(
+                    "Importação não realizada",
+                    "Nenhum banco de destino ativo foi localizado. Abra o módulo correspondente e tente novamente.",
+                    parent=self.app
+                )
+                return
+
+            relatorios = []
+            for origem, destino, tipo in destinos:
+                try:
+                    resultado = migracao_retroativa.mesclar_banco_sqlite(origem, destino)
+                    relatorios.append(
+                        f"{tipo}: {origem.name}\\n"
+                        f"Registros adicionados: {resultado['total_inseridos']}\\n"
+                        f"Conflitos preservados sem sobrescrita: {resultado['total_conflitos']}\\n"
+                        f"Backup: {resultado['backup']}"
+                    )
+                except Exception as erro:
+                    relatorios.append(f"{tipo}: FALHA ao importar {origem}\\n{type(erro).__name__}: {erro}")
+
+            texto_resultado = "\\n\\n".join(relatorios)
+            status.configure(text="Importação concluída. Consulte o relatório para verificar registros "
+                             "adicionados, conflitos e backups.", text_color=tema.VERDE)
+            messagebox.showinfo("Resultado da importação", texto_resultado, parent=self.app)
 
         ctk.CTkButton(card, text="Localizar pasta e verificar dados",
                       command=verificar, fg_color=tema.VERDE,
