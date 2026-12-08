@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Testes sintéticos do almoxarifado e do cálculo de custos por refeição."""
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -27,7 +28,7 @@ class TestAlmoxarifado(unittest.TestCase):
 
     def test_indices_almox_otimizam_saldo_e_listagem_de_movimentos(self):
         db.inicializar(self.path)
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn:
             indices = {linha[1] for linha in conn.execute("PRAGMA index_list(Almox_Movimentos)")}
             self.assertIn("ix_almox_mov_saldo_item", indices)
             self.assertIn("ix_almox_mov_ordenacao", indices)
@@ -51,7 +52,7 @@ class TestAlmoxarifado(unittest.TestCase):
 
         # A inicialização repetida precisa manter os índices idempotentes.
         db.inicializar(self.path)
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn:
             indices = {linha[1] for linha in conn.execute("PRAGMA index_list(Almox_Movimentos)")}
         self.assertIn("ix_almox_mov_saldo_item", indices)
         self.assertIn("ix_almox_mov_item_ordenacao", indices)
