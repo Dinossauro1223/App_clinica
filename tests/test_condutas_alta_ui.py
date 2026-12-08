@@ -577,7 +577,9 @@ class TestMapa(Base):
         self.assertEqual(self.ui.lbl_condutas.opts["text"], "")
 
     def test_painel_alertas_reutiliza_cartoes_entre_atualizacoes(self):
+        # O painel de alertas é montado separadamente do mapa principal.
         self.ui.mostrar_mapa()
+        self.ui._criar_painel_alertas(self.app.area_principal)
         grupos = {
             "evoluiram": [{
                 "id_leito": self.reg["id_leito"], "nome": "Paciente Sintético",
