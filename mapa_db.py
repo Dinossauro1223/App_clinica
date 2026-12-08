@@ -1020,6 +1020,45 @@ def ultimo_registro_leito(db_path, id_leito, data_iso):
         return reg
 
 
+def _suplementos_operacionais_copa(registro, dados):
+    """Aplica automaticamente à escala mobile as doses por etapa fechadas na evolução."""
+    originais = [dict(s) for s in (registro.get("suplementos") or [])]
+    prescricoes = dados.get("suplementacao") or []
+    ordem = {"desjejum": 0, "lanche da manhã": 1, "colação": 1, "almoço": 2,
+             "lanche da tarde": 3, "jantar": 4, "ceia": 5}
+    for prescricao in prescricoes:
+        nome = str(prescricao.get("nome") or "").strip().casefold()
+        item = next((s for s in originais if str(s.get("nome") or "").strip().casefold() == nome), None)
+        if not item:
+            continue
+        try:
+            dose = float(prescricao.get("quantidade") or 0)
+            etapas = int(prescricao.get("etapas") or 0)
+        except (TypeError, ValueError):
+            continue
+        if dose <= 0 or etapas <= 0:
+            continue
+        preparacoes = [dict(p) for p in (item.get("preparacoes") or [])]
+        preparacoes.sort(key=lambda p: ordem.get(str(p.get("refeicao") or "").strip().casefold(), 99))
+        if not preparacoes:
+            refeicoes = list(item.get("refeicoes") or [])
+            preparacoes = [{"refeicao": r, "dose": dose, "agua_adicionada_ml": 0,
+                            "agua_separada_ml": 0, "horario": None} for r in refeicoes]
+        preparacoes = preparacoes[:etapas]
+        if not preparacoes:
+            continue
+        for preparacao in preparacoes:
+            preparacao["dose"] = dose
+        item["preparacoes"] = preparacoes
+        item["refeicoes"] = [p["refeicao"] for p in preparacoes]
+        item["qtd_dia"] = round(sum(float(p.get("dose") or 0) for p in preparacoes), 4)
+        item["agua_ml"] = round(sum(float(p.get("agua_adicionada_ml") or 0) for p in preparacoes), 4)
+        item["agua_separada_ml"] = round(sum(float(p.get("agua_separada_ml") or 0) for p in preparacoes), 4)
+        item["ml_oferta"] = dose
+        item["unidade"] = prescricao.get("unidade") or item.get("unidade") or "ml"
+    return originais
+
+
 def dados_operacionais_copa(registro, data_destino=None):
     """Extrai instruções operacionais apenas de evolução fechada e autorizada."""
     if not registro:
@@ -1027,21 +1066,25 @@ def dados_operacionais_copa(registro, data_destino=None):
     dados = registro.get("evolucao") or {}
     if dados.get("status_evolucao") != "fechada" and not dados.get("fechada"):
         return {}
+    suplementos_operacionais = _suplementos_operacionais_copa(registro, dados)
+    complemento = {"suplementos": suplementos_operacionais} if suplementos_operacionais else {}
     via = str(registro.get("via") or "").casefold()
     if via == "oral":
         if dados.get("porcao_oral_autorizada") and dados.get("porcao_oral_ml") not in (None, ""):
             porcao = int(float(dados["porcao_oral_ml"]))
-            return {"via": "Oral", "porcao_oral_ml": porcao,
+            return {**complemento, "via": "Oral", "porcao_oral_ml": porcao,
                     "instrucao": f"Porção: {porcao} mL"}
-        return {}
+        return complemento
     if via != "enteral":
-        return {}
+        return complemento
     dieta = dados.get("dieta_enteral") or {}
     if not dieta.get("nome") or dieta.get("volume_por_etapa_ml") in (None, ""):
-        return {}
+        return complemento
     etapas = int(dieta.get("etapas") or 1)
     volume_total = float(dieta["volume_por_etapa_ml"]) * etapas
     progressao = dados.get("progressao_enteral") or {}
+    volumes_refeicoes = dict(progressao.get("volumes_refeicoes_ml") or {})
+    percentual_meta = None
     if progressao.get("autorizada") and progressao.get("plano", {}).get("passos"):
         inicio_bruto = dados.get("data_evolucao") or registro["data"]
         inicio = datetime.strptime(inicio_bruto, "%Y-%m-%d").date()
@@ -1049,19 +1092,38 @@ def dados_operacionais_copa(registro, data_destino=None):
         dias = max(0, (destino - inicio).days)
         passos = progressao["plano"]["passos"]
         if dias:
-            volume_total = float(passos[min(dias - 1, len(passos) - 1)]["volume_total_ml"])
-    total_inteiro = int(round(volume_total))
-    base, resto = divmod(total_inteiro, etapas)
-    volumes_etapas = [base + 1] * resto + [base] * (etapas - resto)
-    volume_medio = volume_total / etapas
-    if len(set(volumes_etapas)) <= 1:
-        detalhe = f"{volumes_etapas[0]}mL/etapa x{etapas}"
+            passo = passos[min(dias - 1, len(passos) - 1)]
+            volume_total = float(passo["volume_total_ml"])
+            if passo.get("volumes_refeicoes_ml"):
+                volumes_refeicoes = dict(passo["volumes_refeicoes_ml"])
+            percentual_meta = passo.get("percentual_meta")
+    if volumes_refeicoes:
+        ordem = ("almoco", "jantar", "desjejum", "colacao", "lanche", "ceia")
+        rotulos = {"almoco": "Almoço", "jantar": "Jantar", "desjejum": "Desjejum",
+                   "colacao": "Colação", "lanche": "Lanche da tarde", "ceia": "Ceia"}
+        volumes_refeicoes = {k: float(volumes_refeicoes[k]) for k in ordem
+                             if k in volumes_refeicoes and float(volumes_refeicoes[k]) > 0}
+        volume_total = sum(volumes_refeicoes.values())
+        volumes_etapas = [int(round(volumes_refeicoes[k])) for k in volumes_refeicoes]
+        etapas = len(volumes_etapas) or etapas
+        volume_medio = volume_total / etapas
+        detalhe = " · ".join(f"{rotulos[k]} {int(round(v))}mL" for k, v in volumes_refeicoes.items())
+        total_inteiro = int(round(volume_total))
+        instrucao = f"{str(dieta['nome'])[:16]} · {detalhe} · {total_inteiro}mL/d"
     else:
-        detalhe = f"{volumes_etapas[0]}mL x{resto} + {base}mL x{etapas-resto}"
-    nome_curto = str(dieta["nome"])[:16]
-    instrucao = f"{nome_curto} {detalhe}={total_inteiro}mL/d"
-    return {"via": "Enteral", "formula": dieta["nome"], "volume_por_etapa_ml": volume_medio,
-            "volumes_etapas_ml": volumes_etapas, "etapas": etapas,
+        total_inteiro = int(round(volume_total))
+        base, resto = divmod(total_inteiro, etapas)
+        volumes_etapas = [base + 1] * resto + [base] * (etapas - resto)
+        volume_medio = volume_total / etapas
+        if len(set(volumes_etapas)) <= 1:
+            detalhe = f"{volumes_etapas[0]}mL/etapa x{etapas}"
+        else:
+            detalhe = f"{volumes_etapas[0]}mL x{resto} + {base}mL x{etapas-resto}"
+        nome_curto = str(dieta["nome"])[:16]
+        instrucao = f"{nome_curto} {detalhe}={total_inteiro}mL/d"
+    return {**complemento, "via": "Enteral", "formula": dieta["nome"], "volume_por_etapa_ml": volume_medio,
+            "volumes_etapas_ml": volumes_etapas, "volumes_refeicoes_ml": volumes_refeicoes,
+            "percentual_meta": percentual_meta, "etapas": etapas,
             "volume_total_ml": volume_total, "instrucao": instrucao}
 
 

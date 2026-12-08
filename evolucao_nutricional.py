@@ -250,12 +250,124 @@ def volume_meta_enteral(meta_kcal, densidade_kcal_ml):
     return meta / densidade
 
 
+ORDEM_PROGRESSAO_ENTERAL = ("almoco", "jantar", "desjejum", "colacao", "lanche", "ceia")
+ROTULOS_PROGRESSAO_ENTERAL = {
+    "desjejum": "Desjejum", "colacao": "Colação", "almoco": "Almoço",
+    "lanche": "Lanche da tarde", "jantar": "Jantar", "ceia": "Ceia"
+}
+
+
+def distribuir_volume_inicial_enteral(volume_por_etapa_ml, etapas, refeicoes=None):
+    """Distribui o volume inicial pelas refeições selecionadas, mantendo a ordem do dia."""
+    volume = _numero(volume_por_etapa_ml, "Volume por etapa", minimo=0)
+    try:
+        quantidade = int(etapas)
+    except (TypeError, ValueError):
+        raise ValueError("Número de refeições inválido.")
+    if quantidade < 1 or quantidade > 6:
+        raise ValueError("A dieta enteral deve ter de 1 a 6 administrações por dia.")
+    aliases = {
+        "desjejum": "desjejum", "lanche da manhã": "colacao", "colação": "colacao",
+        "almoco": "almoco", "almoço": "almoco", "lanche da tarde": "lanche",
+        "lanche": "lanche", "jantar": "jantar", "ceia": "ceia"
+    }
+    selecionadas = []
+    for refeicao in refeicoes or []:
+        chave = aliases.get(str(refeicao or "").strip().casefold())
+        if chave and chave not in selecionadas:
+            selecionadas.append(chave)
+    ordem_dia = ("desjejum", "colacao", "almoco", "lanche", "jantar", "ceia")
+    if not selecionadas:
+        selecionadas = list(ordem_dia[:quantidade])
+    if len(selecionadas) != quantidade:
+        selecionadas = selecionadas[:quantidade]
+        for chave in ordem_dia:
+            if len(selecionadas) >= quantidade:
+                break
+            if chave not in selecionadas:
+                selecionadas.append(chave)
+    return {chave: volume for chave in ordem_dia if chave in selecionadas}
+
+
+def planejar_progressao_enteral_percentual(volumes_refeicoes_ml, volume_meta_ml,
+                                            incremento_por_refeicao_ml=10,
+                                            maximo_diario_ml=None, *, habilitada=True,
+                                            autorizada=True, tolerancia=True, restricao=False):
+    """Evolui a adequação energética em passos de 10 mL, uma refeição por vez."""
+    meta = _numero(volume_meta_ml, "Volume-meta", minimo=0.000001)
+    incremento = _numero(incremento_por_refeicao_ml, "Incremento por refeição", minimo=0.000001)
+    if incremento != 10:
+        raise ValueError("A progressão percentual utiliza incrementos fixos de 10 mL por refeição.")
+    meta_arredondada = float(((int(meta / 10) + (1 if meta % 10 else 0)) * 10))
+    limite = meta_arredondada if maximo_diario_ml in (None, "") else min(
+        meta_arredondada, _numero(maximo_diario_ml, "Volume máximo"))
+    ordem_dia = ("desjejum", "colacao", "almoco", "lanche", "jantar", "ceia")
+    volumes = {chave: 0.0 for chave in ordem_dia}
+    for chave, valor in dict(volumes_refeicoes_ml or {}).items():
+        if chave not in volumes:
+            continue
+        volumes[chave] = _numero(valor, f"Volume de {ROTULOS_PROGRESSAO_ENTERAL[chave]}")
+    atual = sum(volumes.values())
+    if atual > limite:
+        raise ValueError("Oferta atual excede o limite/meta configurado.")
+    motivo = None
+    if not habilitada:
+        motivo = "progressão não solicitada"
+    elif not autorizada:
+        motivo = "aguarda autorização do nutricionista"
+    elif not tolerancia:
+        motivo = "intolerância à dieta"
+    elif restricao:
+        motivo = "restrição clínica"
+    elif atual >= limite:
+        motivo = "meta ou volume máximo atingido"
+    if motivo:
+        return {"ativa": False, "motivo": motivo, "volume_atual_ml": atual,
+                "volume_total_ml": atual, "volume_meta_ml": meta,
+                "volume_limite_ml": limite, "passos": [],
+                "volumes_refeicoes_ml": volumes, "dias_estimados": 0,
+                "percentual_meta_atual": round(atual / meta * 100, 2),
+                "atinge_meta_no_prazo": False}
+    # Primeiro almoço, depois jantar, desjejum, colação, lanche e ceia.
+    # Cada passo representa uma atualização automática de 10 mL em uma refeição.
+    passos = []
+    indice = 0
+    while atual < limite and len(passos) < 5000:
+        refeicao = ORDEM_PROGRESSAO_ENTERAL[indice % len(ORDEM_PROGRESSAO_ENTERAL)]
+        incremento_aplicado = min(incremento, limite - atual)
+        volumes[refeicao] = round(volumes[refeicao] + incremento_aplicado, 2)
+        atual = round(sum(volumes.values()), 2)
+        passos.append({
+            "dia": len(passos) + 1, "refeicao_incrementada": refeicao,
+            "incremento_ml": incremento_aplicado, "volume_total_ml": atual,
+            "percentual_meta": round(min(100.0, atual / meta * 100), 2),
+            "volumes_refeicoes_ml": dict(volumes)
+        })
+        indice += 1
+    if atual < limite:
+        raise ValueError("Não foi possível concluir o plano de progressão dentro do limite de segurança.")
+    return {"ativa": True, "motivo": None, "volume_atual_ml": sum(
+                _numero(v, "Volume por refeição") for v in (volumes_refeicoes_ml or {}).values()),
+            "volume_total_ml": atual, "volume_meta_ml": meta,
+            "volume_limite_ml": limite, "passos": passos,
+            "volumes_refeicoes_ml": volumes, "dias_estimados": len(passos),
+            "percentual_meta_atual": round(min(100.0, sum(
+                _numero(v, "Volume por refeição") for v in (volumes_refeicoes_ml or {}).values()) / meta * 100), 2),
+            "atinge_meta_no_prazo": True}
+
+
 def planejar_progressao_enteral(volume_atual_ml, volume_meta_ml, incremento_diario_ml=35,
                                 maximo_diario_ml=None, dias_alvo=4, *, habilitada=True,
-                                autorizada=True, tolerancia=True, restricao=False):
+                                autorizada=True, tolerancia=True, restricao=False, modo="volume", volumes_refeicoes_ml=None):
     """Plano matemático diário; só fica ativo com autorização e tolerância clínica."""
     atual = _numero(volume_atual_ml, "Volume atual")
     meta = _numero(volume_meta_ml, "Volume-meta")
+    modo_percentual = str(modo or "volume").casefold() in ("percentual", "percentual_meta", "meta")
+    if modo_percentual:
+        return planejar_progressao_enteral_percentual(
+            volumes_refeicoes_ml or {}, meta, 10, maximo_diario_ml,
+            habilitada=habilitada, autorizada=autorizada,
+            tolerancia=tolerancia, restricao=restricao)
     incremento = _numero(incremento_diario_ml, "Incremento diário", minimo=0.000001)
     if not 30 <= incremento <= 40:
         raise ValueError("O incremento diário padrão deve ficar entre 30 e 40 mL.")

@@ -1817,27 +1817,35 @@ class DialogOrdemSetores(_Janela):
 
 
 class DialogPreparacoesSuplemento(ctk.CTkToplevel):
-    REFEICOES = ("Desjejum", "Lanche da manhã", "Almoço", "Lanche da tarde", "Jantar", "Ceia")
+    REFEICOES = ("Desjejum", "Colação", "Almoço", "Lanche da tarde", "Jantar", "Ceia")
 
     def __init__(self, formulario, indice, item, ao_salvar=None):
         super().__init__(formulario.winfo_toplevel())
         self.formulario, self.indice, self.item = formulario, indice, dict(item)
         self.ao_salvar = ao_salvar
         self.title("Preparações e diluições")
-        self.geometry("760x560")
-        self.minsize(680, 480)
+        self.geometry("900x560")
+        self.minsize(820, 480)
         self.transient(formulario.winfo_toplevel())
         self.grab_set()
         ctk.CTkLabel(self, text=f"Distribuição de {item.get('nome', 'suplemento')} por preparação",
                      font=tema.fonte(16, "bold"), text_color=tema.VERDE).pack(anchor="w", padx=16, pady=(14, 4))
-        ctk.CTkLabel(self, text="Informe somente as refeições em que o produto será preparado. Água misturada altera a diluição; água separada não altera a osmolaridade da fórmula.",
+        ctk.CTkLabel(self, text="Marque com um clique cada uma das seis refeições em que o suplemento será administrado. Informe a dose e os volumes de água separadamente para cada administração.",
                      wraplength=710, justify="left", text_color=tema.SUAVE).pack(anchor="w", padx=16, pady=(0, 10))
         cab = ctk.CTkFrame(self, fg_color="transparent")
         cab.pack(fill="x", padx=16)
-        for texto, largura in (("Refeição", 145), ("Dose (" + str(item.get("unidade") or "un.") + ")", 105),
-                               ("Água misturada (mL)", 125), ("Água separada (mL)", 125), ("Hora real", 90)):
+        for texto, largura in (("Refeição", 145), ("Dose por administração (" + str(item.get("unidade") or "un.") + ")", 145),
+                               ("Água da dose (mL)", 115), ("Água separada (mL)", 115), ("Horário", 80)):
             ctk.CTkLabel(cab, text=texto, width=largura, anchor="w").pack(side="left", padx=2)
-        existentes = {str(p.get("refeicao")): p for p in item.get("preparacoes", [])}
+        aliases_refeicao = {
+            "desjejum": "Desjejum", "colacao": "Colação", "colação": "Colação", "lanche da manhã": "Colação",
+            "almoco": "Almoço", "almoço": "Almoço", "lanche": "Lanche da tarde",
+            "jantar": "Jantar", "ceia": "Ceia",
+        }
+        existentes = {
+            aliases_refeicao.get(str(p.get("refeicao") or "").strip().casefold(), str(p.get("refeicao"))): p
+            for p in item.get("preparacoes", [])
+        }
         self.linhas = []
         for refeicao in self.REFEICOES:
             linha = ctk.CTkFrame(self, fg_color="transparent")
@@ -2049,15 +2057,9 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
         self.cb.pack(anchor="w", padx=16, pady=4)
         if catalogo:
             self.cb.set(catalogo[0]["nome"])
-        linha = ctk.CTkFrame(self, fg_color="transparent")
-        linha.pack(fill="x", padx=16, pady=6)
-        self.e_qtd = ctk.CTkEntry(linha, width=150, placeholder_text="Quantidade diária")
-        self.e_qtd.pack(side="left", padx=(0, 8))
-        self.e_agua = ctk.CTkEntry(linha, width=150, placeholder_text="Água misturada (mL)")
-        self.e_agua.pack(side="left", padx=(0, 8))
-        self.e_agua_separada = ctk.CTkEntry(linha, width=150, placeholder_text="Água separada (mL)")
-        self.e_agua_separada.pack(side="left")
-        self.btn_preps = ctk.CTkButton(self, text="Distribuir por refeições / diluições",
+        ctk.CTkLabel(self, text="Defina a dose e a água de cada administração nas seis refeições disponíveis.",
+                     text_color=tema.SUAVE, wraplength=760).pack(anchor="w", padx=16, pady=(4, 6))
+        self.btn_preps = ctk.CTkButton(self, text="Definir doses por refeição",
                                       command=self._preparacoes, fg_color="gray")
         self.btn_preps.pack(anchor="w", padx=16, pady=4)
         self.btn_comparar = ctk.CTkButton(self, text="Calcular comparação", command=self._comparar)
@@ -2076,12 +2078,10 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
         if not produto:
             return
         self.novo = {k: v for k, v in produto.items()}
-        mesma_unidade = str(produto.get("emb_un") or "").lower() == str(self.atual.get("unidade") or "").lower()
-        quantidade = self.atual.get("qtd_dia") if mesma_unidade else None
-        for ent, valor in ((self.e_qtd, quantidade), (self.e_agua, 0), (self.e_agua_separada, 0)):
-            ent.delete(0, "end")
-            if valor is not None:
-                ent.insert(0, str(valor).replace(".", ","))
+        self.novo["unidade"] = self.novo.get("emb_un") or "ml"
+        self.novo["qtd_dia"] = 0.0
+        self.novo["agua_ml"] = 0.0
+        self.novo["agua_separada_ml"] = 0.0
         self.novo["preparacoes"] = []
         self.btn_confirmar.configure(state="disabled")
         self.resultado.delete("1.0", "end")
@@ -2090,47 +2090,25 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
     def _preparacoes(self):
         if not self.novo:
             return
-        try:
-            qtd = nc.parse_num(self.e_qtd.get())
-            if qtd is None or qtd <= 0:
-                raise ValueError("Informe primeiro a quantidade diária do substituto.")
-            self.novo["qtd_dia"] = qtd
-            self.novo["unidade"] = self.novo.get("emb_un") or "ml"
-            self.novo["agua_ml"] = nc.parse_num(self.e_agua.get()) or 0
-            self.novo["agua_separada_ml"] = nc.parse_num(self.e_agua_separada.get()) or 0
-            DialogPreparacoesSuplemento(self.formulario, self.indice, self.novo,
-                                        ao_salvar=self._preparacoes_salvas)
-        except ValueError as exc:
-            messagebox.showwarning("Substituição", str(exc), parent=self)
+        DialogPreparacoesSuplemento(self.formulario, self.indice, self.novo,
+                                    ao_salvar=self._preparacoes_salvas)
 
     def _preparacoes_salvas(self, novo):
         self.novo = novo
-        self.e_qtd.delete(0, "end")
-        self.e_qtd.insert(0, str(novo["qtd_dia"]).replace(".", ","))
-        self.e_agua.delete(0, "end")
-        self.e_agua.insert(0, str(novo["agua_ml"]).replace(".", ","))
-        self.e_agua_separada.delete(0, "end")
-        self.e_agua_separada.insert(0, str(novo["agua_separada_ml"]).replace(".", ","))
         self._comparar()
 
     def _comparar(self):
         try:
-            qtd = nc.parse_num(self.e_qtd.get())
-            agua = nc.parse_num(self.e_agua.get()) if self.e_agua.get().strip() else 0
-            separada = nc.parse_num(self.e_agua_separada.get()) if self.e_agua_separada.get().strip() else 0
-            if qtd is None or qtd <= 0 or agua is None or agua < 0 or separada is None or separada < 0:
-                raise ValueError("Informe quantidade diária positiva e volumes de água válidos.")
+            preparacoes = self.novo.get("preparacoes") or []
+            if not preparacoes:
+                raise ValueError("Defina ao menos uma dose por refeição antes de comparar.")
+            qtd = sum(float(p.get("dose") or 0) for p in preparacoes)
+            agua = sum(float(p.get("agua_adicionada_ml") or 0) for p in preparacoes)
+            separada = sum(float(p.get("agua_separada_ml") or 0) for p in preparacoes)
+            if qtd <= 0:
+                raise ValueError("Informe doses positivas para o suplemento substituto.")
             self.novo = {**self.novo, "qtd_dia": qtd, "unidade": self.novo.get("emb_un") or "ml",
                          "agua_ml": agua, "agua_separada_ml": separada}
-            if self.novo.get("preparacoes"):
-                preparacoes = self.novo["preparacoes"]
-                soma = sum(p["dose"] for p in preparacoes)
-                agua_soma = sum(p.get("agua_adicionada_ml", 0) for p in preparacoes)
-                separada_soma = sum(p.get("agua_separada_ml", 0) for p in preparacoes)
-                if abs(soma - qtd) > 0.01:
-                    raise ValueError("A soma das doses por refeição deve corresponder à quantidade diária.")
-                if abs(agua_soma - agua) > 0.01 or abs(separada_soma - separada) > 0.01:
-                    raise ValueError("As águas diárias devem corresponder à soma das preparações; redistribua as diluições.")
             self.comparacao = sc.comparar_substituicao(
                 self.formulario._suplementos, self.atual.get("id_suplemento"), self.novo,
                 peso_kg=nc.parse_num(self.formulario.e_peso.get()),
@@ -3130,7 +3108,9 @@ class FormRegistro(_Janela):
         ))
         self.cb_meta_kcal_metodo.set("Manual")
         self.cb_meta_kcal_metodo.pack(side="left", padx=(0, 8))
-        self.e_meta_kcal = self._entrada(l, "Total (kcal/dia)", 100)
+        linha_meta_kcal_total = self._linha(q)
+        ctk.CTkLabel(linha_meta_kcal_total, text="Meta energética calculada / prescrita:").pack(side="left", padx=(0, 6))
+        self.e_meta_kcal = self._entrada(linha_meta_kcal_total, "Total (kcal/dia)", 150)
 
         self.frame_meta_dinamica = ctk.CTkFrame(q, fg_color="transparent")
         self.frame_meta_dinamica.pack(fill="x")
@@ -3225,10 +3205,13 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(l, text="Fator proteico (— = manual):").pack(side="left", padx=(0, 5))
         self.cb_meta_ptn_kg = self._reg(ctk.CTkComboBox(
             l, values=["—", "0,8", "1,0", "1,2", "1,4", "1,6", "1,8", "2,0", "2,2"],
-            width=82, state="readonly", command=lambda _v: self._recalcular()
+            width=100, state="normal", command=lambda _v: self._recalcular()
         ))
         self.cb_meta_ptn_kg.set("—")
         self.cb_meta_ptn_kg.pack(side="left", padx=(0, 5))
+        self.cb_meta_ptn_kg.bind(
+            "<KeyRelease>", lambda _e: self._recalcular(), add="+"
+        )
         ctk.CTkLabel(l, text="g/kg/dia").pack(side="left", padx=(0, 8))
         self.e_meta_ptn = self._entrada(l, "Total (g/dia)", 100)
         self.lbl_meta_ptn_resultado = ctk.CTkLabel(
@@ -3301,19 +3284,15 @@ class FormRegistro(_Janela):
         self.cb_sup = self._reg(ctk.CTkComboBox(l, values=[s["nome"] for s in self._catalogo], width=230, state="readonly"))
         self.cb_sup.pack(side="left", padx=(0, 6))
         self.cb_sup.set("")
-        self.e_qtd = self._reg(ctk.CTkEntry(l, width=70, placeholder_text="qtd/dia"))
-        self.e_qtd.pack(side="left", padx=(0, 6))
-        self.e_agua_sup = self._reg(ctk.CTkEntry(l, width=105, placeholder_text="água total/dia"))
-        self.e_agua_sup.pack(side="left", padx=(0, 6))
-        ctk.CTkLabel(q, text="Informe a água total diária somente quando as ofertas mantiverem a mesma diluição.",
+        ctk.CTkLabel(q, text="Selecione o suplemento e clique em Adicionar. Na próxima janela, marque cada refeição e informe a dose e a água daquela administração.",
                      text_color=tema.SUAVE, wraplength=760, justify="left").pack(anchor="w", padx=12, pady=(0, 4))
-        self._reg(_btn(l, "Adicionar", self._add_sup, 90, VERDE, VERDE_HOVER, 28)).pack(side="left")
+        self._reg(_btn(l, "Adicionar e definir doses", self._add_sup, 190, VERDE, VERDE_HOVER, 28)).pack(side="left")
         self.tree_sup = ttk.Treeview(
             q, columns=("mod", "nome", "qtd", "kcal", "meta_kcal", "ptn", "meta_ptn"),
             show="headings", style=ESTILO_TREE, height=4, selectmode="browse")
         for c, t, w, anchor in (
             ("mod", "Módulo", 105, "w"), ("nome", "Suplemento", 150, "w"),
-            ("qtd", "Dose/dia", 75, "center"), ("kcal", "kcal/dia", 72, "center"),
+            ("qtd", "Total/dia", 75, "center"), ("kcal", "kcal/dia", 72, "center"),
             ("meta_kcal", "% meta kcal", 78, "center"), ("ptn", "PTN g/dia", 78, "center"),
             ("meta_ptn", "% meta PTN", 82, "center"),
         ):
@@ -4645,36 +4624,26 @@ class FormRegistro(_Janela):
         if any(x.get("id_suplemento") == s["id_suplemento"] for x in self._suplementos):
             messagebox.showinfo("Suplementos", "Este suplemento já foi adicionado.", parent=self)
             return
-        txt = self.e_qtd.get().strip()
-        qtd = nc.parse_num(txt)
-        agua_txt = self.e_agua_sup.get().strip()
-        agua = nc.parse_num(agua_txt)
-        if not txt:
-            messagebox.showwarning("Suplementos", "Informe a quantidade diária para calcular o aporte nutricional.", parent=self)
-            self.e_qtd.focus_set()
-            return
-        if qtd is None or qtd <= 0:
-            messagebox.showwarning("Suplementos", "A quantidade diária deve ser um número maior que zero.", parent=self)
-            self.e_qtd.focus_set()
-            return
         unidade = str(s.get("emb_un") or "").strip().lower()
         if unidade not in ("ml", "g"):
             messagebox.showwarning("Suplementos", "A ficha técnica precisa informar a unidade em mL ou g.", parent=self)
             return
-        if agua_txt and (agua is None or agua < 0):
-            messagebox.showwarning("Suplementos", "Quantidade de água inválida.", parent=self)
-            return
-        self._suplementos.append({
-            "id_suplemento": s["id_suplemento"], "nome": s["nome"], "modulo": s["modulo"],
-            "qtd_dia": qtd, "unidade": unidade,
-            "agua_ml": agua,
+        novo = {
+            "id_suplemento": s["id_suplemento"], "nome": s["nome"], "modulo": s.get("modulo"),
+            "qtd_dia": 0.0, "unidade": unidade, "agua_ml": 0.0, "agua_separada_ml": 0.0,
+            "refeicoes": [], "preparacoes": [],
             **{campo: s.get(campo) for campo in ("kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100",
                 "osmolaridade_ref", "unidade_osmolaridade", "dose_ref", "unidade_dose_ref",
                 "volume_final_ref_ml", "agua_recomendada_ml", "fonte_osmolaridade")},
             "ficha_observacao": s.get("observacao"),
-        })
-        _set_entry(self.e_qtd, "")
-        _set_entry(self.e_agua_sup, "")
+        }
+        self._dialog_preparacoes = DialogPreparacoesSuplemento(
+            self, None, novo, ao_salvar=self._adicionar_sup_configurado
+        )
+
+    def _adicionar_sup_configurado(self, novo):
+        """Inclui o suplemento somente após definir dose e água por refeição."""
+        self._suplementos.append(novo)
         self._atualizar_sup()
         self._recalcular_oferta()
 

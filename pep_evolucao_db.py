@@ -316,7 +316,9 @@ def fechar_rascunho(db_path, id_rascunho, id_usuario, senha, *, confirmado=False
                 dias_alvo=progressao.get("dias_alvo", 4),
                 habilitada=True, autorizada=bool(autorizar_progressao),
                 tolerancia=progressao.get("tolerancia", True),
-                restricao=progressao.get("restricao", False))
+                restricao=progressao.get("restricao", False),
+                modo=progressao.get("modo", "volume"),
+                volumes_refeicoes_ml=progressao.get("volumes_refeicoes_ml"))
             progressao["plano"] = plano
             progressao["autorizada"] = bool(plano.get("ativa"))
             if not progressao["autorizada"]:

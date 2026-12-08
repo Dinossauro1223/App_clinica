@@ -95,6 +95,28 @@ class MobileTest(unittest.TestCase):
         finally:
             c.close()
 
+    def test_norm_preserva_dose_e_agua_por_refeicao(self):
+        linha = {
+            "nome": "Paciente Teste",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Suplemento A", "ml_oferta": 60,
+                "volume_inicial_ml": 60, "meta_ml_oferta": 60,
+                "agua_ml": 35, "refeicoes": ["almoco", "jantar"],
+                "preparacoes": [
+                    {"refeicao": "almoco", "dose": 60, "agua_adicionada_ml": 20,
+                     "agua_separada_ml": 10},
+                    {"refeicao": "jantar", "dose": 80, "agua_adicionada_ml": 15,
+                     "agua_separada_ml": 5}
+                ]
+            }]
+        }
+        normalizado = sv.norm(linha)
+        suplemento = normalizado["suplementos"][0]
+        self.assertEqual(suplemento["qtd_dia"], 140)
+        self.assertEqual(suplemento["agua_ml"], 35)
+        self.assertEqual(suplemento["agua_separada_ml"], 15)
+        self.assertEqual([p["dose"] for p in suplemento["preparacoes"]], [60, 80])
+
     def test_contas_copa_veem_todos_os_setores_e_nutricionista_respeita_setor(self):
         # O banco preparado pode conter setores institucionais além dos dois
         # criados especificamente por este teste. A Copa deve ver todos eles.
@@ -123,13 +145,13 @@ class MobileTest(unittest.TestCase):
 
     def test_mapa_da_copa_exibe_todos_os_setores_juntos_e_salva_cada_um_separadamente(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("if(S.u?.perfil==='copa')", html)
+        self.assertIn("if(S.u?.perfil==='copa'||S.u?.perfil==='admin')", html)
         self.assertIn("const setores=[...(S.setores||[])]", html)
         self.assertIn("Mapa de todos os setores", html)
         self.assertIn("setores.slice(i,i+4)", html)
         self.assertIn("api('/api/mapa?setor='+encodeURIComponent(setor.id)", html)
         self.assertIn("id=\"mapa-setor-'+setor.id+'\"", html)
-        self.assertIn("linhas.map(l=>leito(l,mapa.pendentes)).join('')", html)
+        self.assertIn("linhas.map(l=>leito(l,mapa.pendentes,mapa.propostas)).join('')", html)
         self.assertIn("Salvar alterações deste setor", html)
         self.assertIn("const coleta=(raiz=document)", html)
         self.assertIn("const salvarMapaSetor=tenta(async setor=>", html)

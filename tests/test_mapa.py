@@ -24,6 +24,7 @@ import nutri_calculos as nc  # noqa: E402
 import mapa_db as mdb  # noqa: E402
 import mapa_export as mex  # noqa: E402
 import mapa_graficos as mgr  # noqa: E402
+import evolucao_nutricional as evregras  # noqa: E402
 
 
 @contextmanager
@@ -53,6 +54,52 @@ def registro_base(db, id_leito, data_iso, **extra):
              data_reavaliacao="2026-10-30", suplementos=[])
     r.update(extra)
     return r
+
+
+class TestProgressaoPercentualEnteral(unittest.TestCase):
+    def test_incrementa_uma_refeicao_por_vez_na_ordem_definida(self):
+        plano = evregras.planejar_progressao_enteral(
+            100, 155, 35, dias_alvo=4, habilitada=True, autorizada=True,
+            tolerancia=True, restricao=False, modo="percentual",
+            volumes_refeicoes_ml={"almoco": 100})
+        self.assertTrue(plano["ativa"])
+        self.assertEqual(plano["volume_limite_ml"], 160)
+        self.assertEqual(
+            [p["refeicao_incrementada"] for p in plano["passos"][:6]],
+            ["almoco", "jantar", "desjejum", "colacao", "lanche", "ceia"])
+        self.assertEqual(plano["passos"][0]["volumes_refeicoes_ml"]["almoco"], 110)
+        self.assertEqual(plano["volume_total_ml"], 160)
+        self.assertEqual(plano["passos"][-1]["percentual_meta"], 100.0)
+
+    def test_evolucao_fechada_atualiza_doses_mobile_sem_edicao_manual(self):
+        registro = {
+            "data": "2026-12-01", "via": "Oral",
+            "suplementos": [{
+                "id_suplemento": 4, "nome": "Fórmula de teste", "unidade": "ml",
+                "preparacoes": [
+                    {"refeicao": "Almoço", "dose": 40, "agua_adicionada_ml": 15,
+                     "agua_separada_ml": 20},
+                    {"refeicao": "Jantar", "dose": 40, "agua_adicionada_ml": 15,
+                     "agua_separada_ml": 20}
+                ]
+            }],
+            "evolucao": {"status_evolucao": "fechada", "fechada": True,
+                         "suplementacao": [{"nome": "Fórmula de teste",
+                                            "quantidade": 60, "etapas": 2, "unidade": "ml"}]}
+        }
+        operacional = mdb.dados_operacionais_copa(registro, "2026-12-01")
+        suplemento = operacional["suplementos"][0]
+        self.assertEqual([p["dose"] for p in suplemento["preparacoes"]], [60, 60])
+        self.assertEqual(suplemento["qtd_dia"], 120)
+        self.assertEqual(suplemento["agua_ml"], 30)
+
+    def test_nao_ultrapassa_volume_maximo(self):
+        plano = evregras.planejar_progressao_enteral(
+            100, 155, 35, maximo_diario_ml=153, dias_alvo=4,
+            habilitada=True, autorizada=True, tolerancia=True, restricao=False,
+            modo="percentual", volumes_refeicoes_ml={"almoco": 100})
+        self.assertEqual(plano["volume_limite_ml"], 153)
+        self.assertEqual(plano["passos"][-1]["volume_total_ml"], 153)
 
 
 class TestCalculos(unittest.TestCase):

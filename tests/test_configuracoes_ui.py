@@ -101,6 +101,19 @@ class TestPreferenciasConfiguracoes(unittest.TestCase):
             self.assertFalse(cfg._salvar({"aparencia": "Light"}))
 
 
+    def test_configura_modo_de_progressao_enteral(self):
+        codigo = Path(cfg.__file__).read_text(encoding="utf-8")
+        self.assertIn("def _progressao_enteral", codigo)
+        self.assertIn("pep_progressao_enteral_modo", codigo)
+        self.assertIn("Percentual da meta", codigo)
+        self.assertIn("almoço, jantar, desjejum, colação", codigo)
+
+    def test_midias_personalizadas_nao_permite_substituir_imagens_das_escalas(self):
+        codigo = Path(cfg.__file__).read_text(encoding="utf-8")
+        self.assertIn('values=["Orientações"]', codigo)
+        self.assertNotIn('values=["Escalas", "Orientações"]', codigo)
+        self.assertIn('cat = "orientacoes"', codigo)
+
     def test_painel_de_midias_personalizadas_e_exibido_uma_unica_vez(self):
         codigo = Path(cfg.__file__).read_text(encoding="utf-8")
         arvore = ast.parse(codigo)

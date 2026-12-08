@@ -237,15 +237,15 @@ class FormEvolucaoUI(ctk.CTkFrame):
         ctk.CTkCheckBox(linha, text="Solicitar progressão enteral automática", variable=self.var_progressao).pack(side="left")
         linha = ctk.CTkFrame(self.q_enteral, fg_color="transparent")
         linha.pack(fill="x", padx=12, pady=(0, 8))
-        self.e_incremento = self._entry(linha, "incremento diário (mL)", "35", largura=150)
-        self.e_dias = self._entry(linha, "prazo (dias)", "4", largura=100)
+        self.e_incremento = self._entry(linha, "incremento diário (mL, modo volume)", "35", largura=150)
+        self.e_dias = self._entry(linha, "prazo (dias, modo volume)", "4", largura=100)
         self.e_volume_maximo = self._entry(linha, "volume máximo/dia (mL)", "", largura=170)
         self.var_tolerancia = tk.IntVar(value=1)
         ctk.CTkCheckBox(linha, text="Boa tolerância", variable=self.var_tolerancia).pack(side="left", padx=(0, 12))
         self.var_restricao = tk.IntVar(value=0)
         ctk.CTkCheckBox(linha, text="Restrição clínica", variable=self.var_restricao).pack(side="left")
         ctk.CTkLabel(self.q_enteral,
-                     text="Referência: incremento total de 30–40 mL/dia, com meta em 3–4 dias quando matematicamente possível. A execução depende de tolerância, volume máximo e autorização do nutricionista.",
+                     text="O modo de evolução é definido em Configurações. No modo por volume, vale o incremento diário informado. No modo percentual, o sistema compara a oferta com as metas energética e proteica e acrescenta 10 mL por vez, nesta ordem: almoço, jantar, desjejum, colação, lanche da tarde e ceia, interrompendo ao atingir a meta ou o volume máximo. A execução exige boa tolerância e ausência de restrição clínica.",
                      font=tema.fonte(10), text_color=tema.SUAVE, wraplength=760,
                      justify="left").pack(anchor="w", padx=12, pady=(0, 8))
 
@@ -676,7 +676,15 @@ class FormEvolucaoUI(ctk.CTkFrame):
             if not n_etapas_num.is_integer():
                 raise ValueError(f"Número de etapas de {s.get('nome', 'suplemento')} deve ser inteiro.")
             n_etapas = int(n_etapas_num)
+            if n_etapas < 1 or n_etapas > 6:
+                raise ValueError(f"Etapas de {s.get('nome', 'suplemento')} devem ficar entre 1 e 6.")
             if quantidade > 0:
+                refeicoes_configuradas = len(s.get("preparacoes") or s.get("refeicoes") or []) or 1
+                if n_etapas > refeicoes_configuradas:
+                    raise ValueError(
+                        f"'{s.get('nome', 'Suplemento')}' tem {refeicoes_configuradas} refeição(ões) configurada(s). "
+                        "Ajuste as refeições no editor do Mapa antes de aumentar as etapas."
+                    )
                 suplementacao.append({"nome": s["nome"], "quantidade": quantidade,
                                       "unidade": s.get("unidade") or "mL", "etapas": n_etapas})
         dados["suplementacao"] = suplementacao
@@ -694,10 +702,20 @@ class FormEvolucaoUI(ctk.CTkFrame):
                 dias_num = float((self.e_dias.get().strip() or "4").replace(",", "."))
                 if not dias_num.is_integer():
                     raise ValueError("Prazo da progressão deve ser inteiro (3 ou 4 dias).")
+                kcal_100 = float(ficha.get("kcal_100") or 0)
+                ptn_100 = float(ficha.get("ptn_100") or 0)
+                if kcal_100 <= 0 or ptn_100 <= 0:
+                    raise ValueError("A ficha técnica da fórmula precisa informar energia e proteína por 100 mL maiores que zero.")
                 oferta = regras.calcular_oferta_enteral(
-                    volume_etapa, etapas, ficha["kcal_100"], ficha["ptn_100"])
-                volume_meta = metas["kcal_dia"] / (ficha["kcal_100"] / 100)
+                    volume_etapa, etapas, kcal_100, ptn_100)
+                volume_meta_energetico = metas["kcal_dia"] / (kcal_100 / 100)
+                volume_meta_proteico = metas["proteina_g_dia"] / (ptn_100 / 100)
+                # O volume-alvo precisa atender simultaneamente energia e proteína;
+                # prevalece a meta que exigir maior volume da fórmula selecionada.
+                volume_meta = max(volume_meta_energetico, volume_meta_proteico)
                 oferta["volume_meta_ml"] = volume_meta
+                oferta["volume_meta_energetico_ml"] = volume_meta_energetico
+                oferta["volume_meta_proteico_ml"] = volume_meta_proteico
                 dados["oferta"] = oferta
                 dados["dieta_enteral"] = {
                     "nome": nome, "volume_por_etapa_ml": volume_etapa, "etapas": etapas,
@@ -732,8 +750,15 @@ class FormEvolucaoUI(ctk.CTkFrame):
                     )
                 except (AttributeError, ValueError, sqlite3.Error):
                     dados["administracao_real"] = None
+                modo_progressao = str(mdb.obter_config(
+                    self.db, "pep_progressao_enteral_modo", "volume") or "volume").strip().casefold()
+                volumes_refeicoes = (regras.distribuir_volume_inicial_enteral(
+                    volume_etapa, etapas, ficha.get("refeicoes"))
+                    if modo_progressao == "percentual" else {})
                 dados["progressao_enteral"] = {
                     "solicitada": bool(self.var_progressao.get()), "autorizada": False,
+                    "modo": modo_progressao,
+                    "volumes_refeicoes_ml": volumes_refeicoes,
                     "volume_atual_ml": oferta["volume_total_ml"], "volume_meta_ml": volume_meta,
                     "volume_etapa_atual_ml": volume_etapa, "etapas": etapas,
                     "incremento_diario_ml": float((self.e_incremento.get().strip() or "35").replace(",", ".")),

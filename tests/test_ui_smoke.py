@@ -62,6 +62,15 @@ class W:
     def winfo_exists(self):
         return not self.destroyed
 
+    def winfo_toplevel(self):
+        return self
+
+    def minsize(self, *args):
+        pass
+
+    def transient(self, *args):
+        pass
+
     def focus_set(self):
         pass
 
@@ -451,8 +460,11 @@ class TestInterface(unittest.TestCase):
         form.cb_mod.set("Módulo probiótico/simbiótico")
         form._filtrar_sup()
         self.assertEqual(form.cb_sup.get(), "Simbioflora")
-        form.e_qtd.insert(0, "1")
         form._add_sup()
+        dialog = form._dialog_preparacoes
+        dialog.linhas[0][1].set(1)
+        dialog.linhas[0][2].insert(0, "1")
+        dialog._salvar()
         self.assertEqual(len(form._suplementos), 1)
         form.cb_sup.set("Simbioflora")
         form._add_sup()  # duplicado
@@ -486,8 +498,11 @@ class TestInterface(unittest.TestCase):
         form.cb_mod.set("Módulo probiótico/simbiótico")
         form._filtrar_sup()
         form.cb_sup.set("Simbioflora")
-        form.e_qtd.insert(0, "1")
         form._add_sup()
+        dialog = form._dialog_preparacoes
+        dialog.linhas[0][1].set(1)
+        dialog.linhas[0][2].insert(0, "1")
+        dialog._salvar()
         self.assertEqual(len(form._suplementos), 1)
 
         # Selecionar via enteral substitui a suplementação oral, mas o catálogo permanece integralmente visível.
@@ -503,8 +518,11 @@ class TestInterface(unittest.TestCase):
         self.assertIn("Glucerna SR", [s["nome"] for s in form._catalogo_visivel])
         self.assertIn("Nutri R 2.0", [s["nome"] for s in form._catalogo_visivel])
         form.cb_sup.set("Nutrison Energy 1.5")
-        form.e_qtd.insert(0, "250")
         form._add_sup()
+        dialog = form._dialog_preparacoes
+        dialog.linhas[0][1].set(1)
+        dialog.linhas[0][2].insert(0, "250")
+        dialog._salvar()
         form.e_meta_kcal.insert(0, "1800")
         form.e_meta_ptn.insert(0, "90")
         form._salvar()

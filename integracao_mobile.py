@@ -551,9 +551,10 @@ def _cmp(campo, v):
         return _n(v)
     if campo == "suplementos":
         campos = ("id_suplemento", "nome", "modulo", "ml_oferta", "volume_inicial_ml", "meta_ml_oferta",
-                  "incremento_diario_ml", "data_inicio_evolucao", "agua_ml", "refeicoes", "qtd_dia", "batido_fruta", "unidade")
+                  "incremento_diario_ml", "data_inicio_evolucao", "agua_ml", "agua_separada_ml",
+                  "refeicoes", "preparacoes", "qtd_dia", "batido_fruta", "unidade")
         numericos = {"ml_oferta", "volume_inicial_ml", "meta_ml_oferta",
-                     "incremento_diario_ml", "agua_ml", "qtd_dia"}
+                     "incremento_diario_ml", "agua_ml", "agua_separada_ml", "qtd_dia"}
 
         def numero_equivalente(valor):
             if valor in (None, ""):
@@ -577,6 +578,11 @@ def _cmp(campo, v):
             normalizado = {}
             for k in campos:
                 valor = refeicoes if k == "refeicoes" else s.get(k)
+                if k == "preparacoes" and valor is None:
+                    try:
+                        valor = json.loads(s.get("preparacoes_json") or "[]")
+                    except (TypeError, ValueError):
+                        valor = []
                 # Campos administrativos aditivos usam padrões equivalentes
                 # nos registros antigos do desktop e nos snapshots do mobile.
                 if valor in (None, ""):
@@ -588,6 +594,8 @@ def _cmp(campo, v):
                             valor = s.get("ml_oferta")
                     elif k == "incremento_diario_ml":
                         valor = 30
+                    elif k == "agua_separada_ml":
+                        valor = 0
 
                 # SQLite/JSON pode representar o mesmo volume como 120 ou
                 # 120.0. A comparação deve ignorar somente a diferença de tipo,
@@ -604,7 +612,17 @@ def _cmp(campo, v):
                 elif k == "batido_fruta":
                     valor = bool(valor)
                 elif k == "refeicoes":
-                    valor = [str(x).strip() for x in (valor or [])]
+                    valor = [(_refeicao_para_mobile(x) or str(x).strip().casefold())
+                             for x in (valor or [])]
+                elif k == "preparacoes":
+                    valor = [{
+                        "refeicao": _refeicao_para_mobile(p.get("refeicao")) or str(p.get("refeicao") or "").strip().casefold(),
+                        "dose": numero_equivalente(p.get("dose")),
+                        "agua_adicionada_ml": numero_equivalente(p.get("agua_adicionada_ml") or 0),
+                        "agua_separada_ml": numero_equivalente(p.get("agua_separada_ml") or 0),
+                        "horario": str(p.get("horario") or "").strip() or None
+                    } for p in (valor or []) if isinstance(p, dict)]
+                    valor.sort(key=lambda p: p["refeicao"])
                 elif k == "data_inicio_evolucao":
                     valor = str(valor or "").strip()[:10] or None
                 normalizado[k] = valor
@@ -909,18 +927,50 @@ def resumo(db, data_iso):
 
 
 # ------------------------------------------------------------- enviar: mapa
+def _refeicao_para_mobile(valor):
+    """Converte os rótulos da interface desktop para as chaves estáveis do mobile."""
+    texto = str(valor or "").strip().casefold()
+    return {
+        "desjejum": "desjejum", "lanche da manhã": "colacao", "colação": "colacao",
+        "almoco": "almoco", "almoço": "almoco", "lanche da tarde": "lanche",
+        "lanche": "lanche", "jantar": "jantar", "ceia": "ceia",
+    }.get(texto)
+
+
 def _linha_mobile(reg, vivo):
     """Registro do desktop -> linha do mapa do mobile; preserva campos clínicos próprios do mobile."""
+    dados_copa = reg.get("dados_copa") or {}
+    origem_suplementos = dados_copa.get("suplementos") or reg.get("suplementos") or []
     suplementos = []
-    for s in reg.get("suplementos") or []:
+    for s in origem_suplementos:
+        preparacoes = []
+        for p in s.get("preparacoes") or []:
+            refeicao = _refeicao_para_mobile(p.get("refeicao"))
+            if not refeicao:
+                continue
+            preparacoes.append({
+                "refeicao": refeicao, "dose": p.get("dose"),
+                "agua_adicionada_ml": p.get("agua_adicionada_ml", 0),
+                "agua_separada_ml": p.get("agua_separada_ml", 0),
+                "horario": p.get("horario")
+            })
+        refeicoes = [p["refeicao"] for p in preparacoes] or [
+            chave for valor in (s.get("refeicoes") or [])
+            if (chave := _refeicao_para_mobile(valor))
+        ]
+        qtd_dia = (sum(float(p.get("dose") or 0) for p in preparacoes)
+                   if preparacoes else s.get("qtd_dia"))
+        agua_ml = (sum(float(p.get("agua_adicionada_ml") or 0) for p in preparacoes)
+                   if preparacoes else s.get("agua_ml"))
         suplementos.append({
             "id_suplemento": s.get("id_suplemento"), "nome": s.get("nome"), "modulo": s.get("modulo"),
-            "ml_oferta": s.get("ml_oferta"), "agua_ml": s.get("agua_ml"),
+            "ml_oferta": (preparacoes[0].get("dose") if preparacoes else s.get("ml_oferta")),
+            "agua_ml": agua_ml, "agua_separada_ml": sum(float(p.get("agua_separada_ml") or 0) for p in preparacoes),
             "volume_inicial_ml": s.get("volume_inicial_ml", s.get("ml_oferta")),
             "meta_ml_oferta": s.get("meta_ml_oferta", s.get("ml_oferta")),
             "incremento_diario_ml": s.get("incremento_diario_ml", 30),
             "data_inicio_evolucao": s.get("data_inicio_evolucao") or reg.get("data"),
-            "refeicoes": s.get("refeicoes") or [], "qtd_dia": s.get("qtd_dia"),
+            "refeicoes": refeicoes, "preparacoes": preparacoes, "qtd_dia": qtd_dia,
             "batido_fruta": bool(s.get("batido_fruta")), "unidade": s.get("unidade") or "ml"
         })
     visita_mobile = vivo.get("visita") or {}
@@ -995,8 +1045,14 @@ def _enviar_setor(db, sv, c, adm, nome, itens, data_iso, texto):
                    "Mapa de %s/%s sincronizado" % (data_iso[8:10], data_iso[5:7]),
                    str(texto or "").strip()[:300], json.dumps(mud, ensure_ascii=False)))
     depois = {l["id_leito"]: l for l in sv.linhas_mapa(c, sid, data_iso)}
-    with closing(mdb.conectar(db)) as d:  # o que acabou de ser enviado não volta como "novidade do mobile"
+    enviadas_por_id = {int(l["id_leito"]): l for l in linhas}
+    with closing(mdb.conectar(db)) as d:
         for cod, lid, com in marcas:
+            # Só marca como visto quando o estado do PC realmente ficou no servidor.
+            # Se o servidor preservou uma versão mais nova enviada pela Copa, ela precisa
+            # continuar aparecendo como proposta para revisão no desktop.
+            if lid not in depois or _assinatura(depois[lid]) != _assinatura(enviadas_por_id[lid]):
+                continue
             d.execute("INSERT OR REPLACE INTO Mobile_Visto (data, setor, leito, assinatura) VALUES (?,?,?,?)", (data_iso, nome, cod, _assinatura(depois[lid])))
             d.execute("INSERT OR REPLACE INTO Mobile_Enviado (setor, leito, com_paciente, data) VALUES (?,?,?,?)", (nome, cod, com, data_iso))
         d.commit()

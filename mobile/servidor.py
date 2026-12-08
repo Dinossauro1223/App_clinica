@@ -741,7 +741,7 @@ def _volume_suplemento_atual(item, data_referencia):
     return round(min(meta, inicial + dias * incremento), 2)
 
 
-def norm(l):
+def norm(l, permitir_selecao=False):
     """Normaliza o mapa da Copa e os detalhes estruturados da dieta e suplementação."""
     def t(k, n=120):
         return str(l.get(k) or "").strip()[:n]
@@ -794,9 +794,55 @@ def norm(l):
             agua = float(s.get("agua_ml") or 0)
         except (TypeError, ValueError):
             raise Erro("Volume do suplemento inválido.")
-        if sid <= 0 or not 0 < ml <= 5000 or not 0 <= agua <= 5000:
+        if sid <= 0 or not 0 <= ml <= 5000 or not 0 <= agua <= 5000:
             raise Erro("Confira os volumes do suplemento e da água.")
-        refs = list(dict.fromkeys(str(x) for x in (s.get("refeicoes") or []) if str(x) in refeicoes_validas))
+        preparacoes = s.get("preparacoes") or []
+        if not isinstance(preparacoes, list) or len(preparacoes) > 6:
+            raise Erro("Preparações do suplemento inválidas.")
+        preparacoes_norm = []
+        for p in preparacoes:
+            if not isinstance(p, dict):
+                raise Erro("Preparação de suplemento inválida.")
+            refeicao = str(p.get("refeicao") or "")
+            if refeicao not in refeicoes_validas:
+                raise Erro("Refeição de suplemento inválida.")
+            try:
+                dose = float(p.get("dose") or 0)
+                agua_dose = float(p.get("agua_adicionada_ml") or 0)
+                agua_separada = float(p.get("agua_separada_ml") or 0)
+            except (TypeError, ValueError):
+                raise Erro("Dose ou água da preparação inválida.")
+            if not 0 < dose <= 5000 or not 0 <= agua_dose <= 5000 or not 0 <= agua_separada <= 5000:
+                raise Erro("Confira a dose e os volumes de água de cada refeição.")
+            preparacoes_norm.append({
+                "refeicao": refeicao, "dose": dose,
+                "agua_adicionada_ml": agua_dose, "agua_separada_ml": agua_separada,
+                "horario": str(p.get("horario") or "")[:5] or None
+            })
+        if preparacoes_norm:
+            refs = [p["refeicao"] for p in preparacoes_norm]
+            ml = float(preparacoes_norm[0]["dose"])
+            agua = sum(p["agua_adicionada_ml"] for p in preparacoes_norm)
+            agua_separada_ml = sum(p["agua_separada_ml"] for p in preparacoes_norm)
+            qtd_dia_configurada = sum(p["dose"] for p in preparacoes_norm)
+            if agua > 5000 or agua_separada_ml > 5000:
+                raise Erro("O volume diário de água do suplemento excede o limite permitido.")
+        else:
+            refs = list(dict.fromkeys(str(x) for x in (s.get("refeicoes") or []) if str(x) in refeicoes_validas))
+            agua_separada_ml = float(s.get("agua_separada_ml") or 0)
+            qtd_dia_configurada = None
+        # A Copa apenas marca a inclusão; dose, água e refeições ficam sob responsabilidade do administrador.
+        if (permitir_selecao or bool(s.get("pendente_configuracao"))) and ml == 0 and agua == 0 and not refs:
+            sup_norm.append({
+                "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
+                "modulo": str(s.get("modulo") or "").strip()[:80], "ml_oferta": 0.0,
+                "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0, "meta_ml_oferta": 0.0,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": hoje(), "agua_ml": 0.0,
+                "refeicoes": [], "preparacoes": [], "agua_separada_ml": 0.0,
+                "ofertas_dia": 0, "qtd_dia": 0.0,
+                "batido_fruta": False, "unidade": "ml", "pendente_configuracao": True
+            })
+            continue
         if not refs:
             raise Erro("Selecione ao menos uma refeição para cada suplemento.")
         inicial = float(s.get("volume_inicial_ml") or ml)
@@ -818,9 +864,11 @@ def norm(l):
             "modulo": str(s.get("modulo") or "").strip()[:80],
             "ml_oferta": ml, "volume_inicial_ml": inicial, "volume_atual_ml": volume_atual,
             "meta_ml_oferta": meta, "incremento_diario_ml": incremento,
-            "data_inicio_evolucao": inicio, "agua_ml": agua, "refeicoes": refs,
-            "ofertas_dia": len(refs), "qtd_dia": volume_atual * len(refs),
-            "batido_fruta": bool(s.get("batido_fruta")), "unidade": "ml"
+            "data_inicio_evolucao": inicio, "agua_ml": agua, "agua_separada_ml": agua_separada_ml,
+            "refeicoes": refs, "preparacoes": preparacoes_norm,
+            "ofertas_dia": len(refs),
+            "qtd_dia": (qtd_dia_configurada if qtd_dia_configurada is not None else volume_atual * len(refs)),
+            "batido_fruta": bool(s.get("batido_fruta")), "unidade": str(s.get("unidade") or "ml")
         })
 
     try:
@@ -833,7 +881,7 @@ def norm(l):
     if id_ocupacao and not id_ocupacao.startswith(("offline:", "paciente:")):
         id_ocupacao = None
     n = {"id_paciente": id_paciente, "id_ocupacao": id_ocupacao, "nome": t("nome"), "idade_anos": i("idade_anos", 130), "idade_meses": i("idade_meses", 11),
-         "sexo": sexo, "dieta": t("dieta", 60), "diagnostico": t("diagnostico", 200),
+         "sexo": sexo, "dieta": t("dieta", 300), "diagnostico": t("diagnostico", 200),
          "pref_sim": t("pref_sim", 200), "pref_nao": t("pref_nao", 200),
          "acompanhante": int(bool(l.get("acompanhante"))), "cor": cor,
          "consistencia": consistencia, "via": via, "dm": flag("dm"), "has": flag("has"),
@@ -990,6 +1038,28 @@ def pendentes(c, tipo, data):
     return [r[0] for r in c.execute("SELECT chave FROM correcoes WHERE tipo=? AND data=? AND status='pendente'", (tipo, data))]
 
 
+def propostas_pendentes_mapa(c, sid, data):
+    """Retorna as alterações da Copa ainda não aprovadas, sem aplicá-las ao mapa oficial."""
+    resultado = []
+    for r in c.execute(
+            "SELECT id,chave,rotulo,valor_proposto,criado_em FROM correcoes "
+            "WHERE tipo='mapa' AND data=? AND id_setor=? AND status='pendente' ORDER BY id",
+            (data, sid)):
+        try:
+            valor = json.loads(r["valor_proposto"] or "{}")
+        except (TypeError, ValueError):
+            valor = {}
+        try:
+            id_leito = int(r["chave"])
+        except (TypeError, ValueError):
+            continue
+        resultado.append({
+            "id": r["id"], "id_leito": id_leito, "rotulo": r["rotulo"],
+            "valor_proposto": valor, "criado_em": r["criado_em"]
+        })
+    return resultado
+
+
 # ----------------------------------------- leituras (já com a base do dia anterior)
 def linhas_mapa(c, sid, d, rascunho=False):
     sql = ("SELECT l.id id_leito,l.codigo,h.id_paciente,h.id_ocupacao,COALESCE(h.ocupado,0) ocupado,COALESCE(h.acompanhante,0) acompanhante,COALESCE(h.dieta,'') dieta,"
@@ -1011,8 +1081,13 @@ def linhas_mapa(c, sid, d, rascunho=False):
         except (TypeError, ValueError):
             item["visita"] = {}
         for sup in item["suplementos"]:
-            sup["volume_atual_ml"] = _volume_suplemento_atual(sup, d)
-            sup["qtd_dia"] = round(sup["volume_atual_ml"] * len(sup.get("refeicoes") or []), 2)
+            if sup.get("preparacoes"):
+                sup["volume_atual_ml"] = float(sup["preparacoes"][0].get("dose") or 0)
+                sup["qtd_dia"] = round(sum(float(p.get("dose") or 0) for p in sup["preparacoes"]), 2)
+                sup["agua_ml"] = round(sum(float(p.get("agua_adicionada_ml") or 0) for p in sup["preparacoes"]), 2)
+            else:
+                sup["volume_atual_ml"] = _volume_suplemento_atual(sup, d)
+                sup["qtd_dia"] = round(sup["volume_atual_ml"] * len(sup.get("refeicoes") or []), 2)
         item.update(herdado=item["data_base"] not in (None, d), rascunho=False)
         out.append(item)
     if rascunho:  # visão da nutrição: o que está salvo + o que ainda não foi publicado para a copa
@@ -1052,9 +1127,13 @@ def resumo_estoque_suplementos(c, data_referencia=None):
                 sid = int(sup.get("id_suplemento") or 0)
                 if not sid:
                     continue
-                volume = _volume_suplemento_atual(sup, data_referencia)
                 refeicoes = sup.get("refeicoes") or []
-                diario = max(0.0, volume) * len(refeicoes)
+                preparacoes = sup.get("preparacoes") or []
+                if preparacoes:
+                    diario = sum(max(0.0, float(p.get("dose") or 0)) for p in preparacoes)
+                else:
+                    volume = _volume_suplemento_atual(sup, data_referencia)
+                    diario = max(0.0, volume) * len(refeicoes)
                 consumo[sid] = consumo.get(sid, 0.0) + diario
                 pacientes.setdefault(sid, set()).add((int(leito["id_leito"]), str(leito["nome"])))
     resultado = []
@@ -1189,8 +1268,8 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
         lid = int(l["id_leito"])
         if lid not in cods:
             raise Erro("Leito de outro setor.", 403)
-        n = norm(l)
-        n.pop("suplementos", None)
+        n = norm(l, permitir_selecao=(u["perfil"] == "copa"))
+        suplementos_solicitados = n.pop("suplementos", [])
         # Regras intestinais são aplicadas também no servidor, para que não
         # dependam apenas dos eventos da interface ou da conexão móvel.
         if u["perfil"] == "admin":
@@ -1210,12 +1289,38 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             # Perfis operacionais não apagam nem sobrescrevem dados clínicos já registrados pelo administrador.
             n["visita_json"] = atual_l.get("visita_json") or "{}"
             n["visita"] = atual_l.get("visita") or {}
-            # Suplementação e dieta enteral são configuradas exclusivamente pelo administrador.
-            # Os demais perfis preservam a configuração publicada; ao liberar/trocar o paciente,
-            # a prescrição anterior não é transferida para a nova ocupação.
+            # A Copa não altera doses nem remove prescrições: pode somente acrescentar
+            # suplementos do catálogo à lista do paciente. Os detalhes já configurados
+            # pelo administrador permanecem intactos.
             mesma_ocupacao = bool(atual_l.get("id_ocupacao") and n.get("id_ocupacao") == atual_l.get("id_ocupacao"))
             mesmo_nome = bool(n.get("nome") and n.get("nome") == atual_l.get("nome"))
-            if n.get("ocupado") and (mesma_ocupacao or mesmo_nome):
+            mesma_pessoa = bool(n.get("ocupado") and (mesma_ocupacao or mesmo_nome))
+            if u["perfil"] == "copa":
+                try:
+                    suplementos_atuais = json.loads(atual_l.get("suplementos_json") or "[]") if mesma_pessoa else []
+                except (TypeError, ValueError):
+                    suplementos_atuais = []
+                mesclados = list(suplementos_atuais)
+                ids_existentes = {int(x.get("id_suplemento") or 0) for x in mesclados if isinstance(x, dict)}
+                for selecionado in suplementos_solicitados:
+                    sid = int(selecionado.get("id_suplemento") or 0)
+                    if not sid or sid in ids_existentes:
+                        continue
+                    produto = c.execute(
+                        "SELECT nome,modulo FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
+                        (sid,)).fetchone()
+                    if not produto:
+                        raise Erro("O suplemento selecionado não está mais ativo no catálogo do computador.")
+                    mesclados.append({
+                        "id_suplemento": sid, "nome": produto["nome"], "modulo": produto["modulo"] or "",
+                        "ml_oferta": 0.0, "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0,
+                        "meta_ml_oferta": 0.0, "incremento_diario_ml": 30, "data_inicio_evolucao": d,
+                        "agua_ml": 0.0, "refeicoes": [], "ofertas_dia": 0, "qtd_dia": 0.0,
+                        "batido_fruta": False, "unidade": "ml", "pendente_configuracao": True
+                    })
+                    ids_existentes.add(sid)
+                n["suplementos_json"] = json.dumps(mesclados, ensure_ascii=False)
+            elif mesma_pessoa:
                 n["suplementos_json"] = atual_l.get("suplementos_json") or "[]"
             else:
                 n["suplementos_json"] = "[]"
@@ -1961,11 +2066,15 @@ def _rotear(c, ip, m, p, q, b, auth):
             s = dict(s)
             d = hoje()
             lin = linhas_mapa(c, s["id"], d, staff) if mapa else linhas_refeicoes(c, s["id"], d)
-            return {"data": d, "setor": s, "linhas": lin, "pendentes": pendentes(c, "mapa" if mapa else "refeicao", d)}
+            return {"data": d, "setor": s, "linhas": lin,
+                    "pendentes": pendentes(c, "mapa" if mapa else "refeicao", d),
+                    "propostas": propostas_pendentes_mapa(c, s["id"], d) if mapa else []}
         s, d = setor_alvo(c, u, q.get("setor") or b.get("setor")), dia_alvo(u, q.get("data") or b.get("data"))
         if m == "GET":
             lin = linhas_mapa(c, s["id"], d, staff) if mapa else linhas_refeicoes(c, s["id"], d)
-            return {"data": d, "setor": s, "linhas": lin, "pendentes": pendentes(c, "mapa" if mapa else "refeicao", d)}
+            return {"data": d, "setor": s, "linhas": lin,
+                    "pendentes": pendentes(c, "mapa" if mapa else "refeicao", d),
+                    "propostas": propostas_pendentes_mapa(c, s["id"], d) if mapa else []}
         return (post_mapa if mapa else post_refeicoes)(c, u, s, d, b.get("linhas", []), bool(b.get("completo"))) if mapa else post_refeicoes(c, u, s, d, b.get("linhas", []))
     if m == "POST" and p.startswith("/api/almox/itens/"):
         if perfil not in ("admin", "estoque_almox"):
