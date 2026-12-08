@@ -1122,7 +1122,7 @@ class ConfiguracoesUI:
                 "Os dados atuais não serão substituídos. Registros com IDs conflitantes serão preservados "
                 "no destino e listados no relatório. Será criado um backup verificado antes de cada banco. "
                 "A pasta antiga permanecerá intacta.\n\n"
-                "Arquivos auxiliares (planilhas, imagens e anexos) serão apenas listados nesta etapa.",
+                "Anexos de pacientes serão copiados para a pasta canônica; planilhas, catálogos e demais arquivos serão preservados em importados_versoes_anteriores. Arquivos existentes nunca serão substituídos.",
                 parent=self.app
             ):
                 return
