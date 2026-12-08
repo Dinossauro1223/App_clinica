@@ -6,8 +6,9 @@ Responsabilidades
   * backup consistente (API de backup do SQLite) e restauração SEMPRE precedida de cópia de segurança;
   * verificação de integridade.
 
-Compatibilidade: o caminho gravável preserva a convenção de `get_writable_path()` do código legado — a pasta do
-.exe quando empacotado e a pasta do projeto em desenvolvimento. O caminho "base" do PyInstaller (`_MEIPASS`,
+Compatibilidade: no executável Windows os dados ficam em `<unidade do sistema>\\NutriLab_Dados`; em desenvolvimento
+continuam na pasta do projeto. Arquivos legados ao lado do .exe são copiados de forma não destrutiva. O caminho
+"base" do PyInstaller (`_MEIPASS`,
 normalmente `_internal`) NUNCA é usado para dados. Nada aqui apaga, move ou sobrescreve dados existentes sem antes
 gerar um backup verificado.
 
