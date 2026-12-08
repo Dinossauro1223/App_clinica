@@ -64,6 +64,22 @@ class TestGestaoAlimentar(unittest.TestCase):
         wb.save(caminho)
         return str(caminho)
 
+    def test_checksum_tbca_e_cacheado_e_invalidado_quando_arquivo_muda(self):
+        arquivo = self.dir / "tbca_checksum.csv.gz"
+        arquivo.write_bytes(b"catalogo-versao-1")
+        ga._limpar_cache_checksum_tbca()
+
+        primeiro = ga._checksum_arquivo_cacheado(arquivo)
+        self.assertEqual(ga._checksum_arquivo_cacheado(arquivo), primeiro)
+        self.assertEqual(len(ga._CACHE_CHECKSUM_ARQUIVOS), 1)
+
+        arquivo.write_bytes(b"catalogo-versao-2-com-conteudo-alterado")
+        stat = arquivo.stat()
+        os.utime(arquivo, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000))
+        segundo = ga._checksum_arquivo_cacheado(arquivo)
+        self.assertNotEqual(primeiro, segundo)
+        self.assertEqual(len(ga._CACHE_CHECKSUM_ARQUIVOS), 1)
+
     def test_busca_resumida_tbca_devolve_apenas_campos_da_lista(self):
         arquivo = self.planilha_tbca()
         ga.importar_tbca_excel(self.db, arquivo)
