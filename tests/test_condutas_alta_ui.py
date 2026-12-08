@@ -576,6 +576,36 @@ class TestMapa(Base):
         self.assertEqual(self.ui.tree.tags[self.iid], ("visita",))
         self.assertEqual(self.ui.lbl_condutas.opts["text"], "")
 
+    def test_painel_alertas_reutiliza_cartoes_entre_atualizacoes(self):
+        self.ui.mostrar_mapa()
+        grupos = {
+            "evoluiram": [{
+                "id_leito": self.reg["id_leito"], "nome": "Paciente Sintético",
+                "leito": "L01", "volume_anterior_ml": 100,
+                "volume_atual_ml": 200, "incremento_ml": 100, "volume_meta_ml": 300,
+            }],
+            "nao_evoluiram": [],
+            "abaixo_meta": [],
+        }
+        with mock.patch("evolucao_nutricional.gerar_alertas_mapa", return_value=grupos):
+            self.ui._atualizar_painel_alertas()
+            cartao = self.ui._alerta_widgets["evoluiram"][0]["frame"]
+            texto = self.ui._alerta_widgets["evoluiram"][0]["texto"]
+            self.assertIn("Paciente Sintético", texto.opts["text"])
+            self.ui._atualizar_painel_alertas()
+            self.assertIs(self.ui._alerta_widgets["evoluiram"][0]["frame"], cartao)
+            self.assertEqual(len(self.ui._alerta_widgets["evoluiram"]), 1)
+
+            grupos_vazios = {"evoluiram": [], "nao_evoluiram": [], "abaixo_meta": []}
+            with mock.patch("evolucao_nutricional.gerar_alertas_mapa", return_value=grupos_vazios):
+                self.ui._atualizar_painel_alertas()
+                self.assertFalse(cartao.packed)
+                self.assertTrue(self.ui._alerta_vazios["evoluiram"].packed)
+
+            self.ui._atualizar_painel_alertas()
+            self.assertIs(self.ui._alerta_widgets["evoluiram"][0]["frame"], cartao)
+            self.assertTrue(cartao.packed)
+
     def test_catalogo_invalido_nao_derruba_o_mapa(self):
         with mock.patch.object(ca, "carregar_catalogo", side_effect=ca.ErroCatalogo(["g.json: erro de teste"])):
             self.ui.mostrar_mapa()
