@@ -74,6 +74,28 @@ class TestMesclagemRetroativa(unittest.TestCase):
             self.assertEqual(resultado["total_inseridos"], 2)
             self.assertGreaterEqual(resultado["total_conflitos"], 2)
 
+    def test_protege_historico_por_id_paciente_sem_foreign_key(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            origem = self._banco(raiz / "antigo.db", """
+                CREATE TABLE Pacientes (id_paciente INTEGER PRIMARY KEY, nome TEXT);
+                CREATE TABLE PA_Registros (id_pa INTEGER PRIMARY KEY, id_paciente INTEGER, valor INTEGER);
+                INSERT INTO Pacientes VALUES (5, 'Paciente antigo');
+                INSERT INTO PA_Registros VALUES (50, 5, 120);
+            """)
+            destino = self._banco(raiz / "atual.db", """
+                CREATE TABLE Pacientes (id_paciente INTEGER PRIMARY KEY, nome TEXT);
+                CREATE TABLE PA_Registros (id_pa INTEGER PRIMARY KEY, id_paciente INTEGER, valor INTEGER);
+                INSERT INTO Pacientes VALUES (5, 'Paciente atual diferente');
+            """)
+            with mock.patch.object(db_service, "criar_backup", return_value=raiz / "backup.db"):
+                resultado = migracao_retroativa.mesclar_banco_sqlite(origem, destino)
+            with sqlite3.connect(destino) as c:
+                self.assertEqual(c.execute("SELECT nome FROM Pacientes WHERE id_paciente=5").fetchone()[0],
+                                 "Paciente atual diferente")
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM PA_Registros").fetchone()[0], 0)
+            self.assertGreaterEqual(resultado["total_conflitos"], 1)
+
     def test_importacao_repetida_nao_duplica_registros(self):
         with tempfile.TemporaryDirectory() as pasta:
             raiz = Path(pasta)
