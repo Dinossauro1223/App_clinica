@@ -22,6 +22,9 @@ import sqlite3
 import sys
 import unicodedata
 import warnings
+from time import perf_counter_ns
+
+import perf_monitor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
@@ -114,6 +117,7 @@ def conectar(caminho=None, *, somente_leitura: bool = False, timeout: float = 5.
     `foreign_keys=None` NÃO altera o PRAGMA (preserva o comportamento do código legado); True/False o define.
     `somente_leitura=True` nunca cria nem altera o arquivo.
     """
+    inicio = perf_counter_ns() if perf_monitor.habilitado() else None
     if str(caminho) == ":memory:":
         conn = sqlite3.connect(":memory:", timeout=timeout)
     else:
@@ -129,6 +133,8 @@ def conectar(caminho=None, *, somente_leitura: bool = False, timeout: float = 5.
             conn = sqlite3.connect(str(destino), timeout=timeout)
     if foreign_keys is not None:
         conn.execute(f"PRAGMA foreign_keys = {'ON' if foreign_keys else 'OFF'}")
+    if inicio is not None:
+        perf_monitor.registrar_duracao("sqlite.conectar", (perf_counter_ns() - inicio) / 1_000_000)
     return conn
 
 
