@@ -847,9 +847,9 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             + (f" há {r.get('fi_dias_ausente')} dia(s)" if r.get("fi_dias_ausente") not in (None, "") else "")
         )
     if r.get("obs_sim"):
-        achados.append("Aceita: " + str(r["obs_sim"]).strip())
+        achados.append("Preferências: " + str(r["obs_sim"]).strip())
     if r.get("obs_nao"):
-        achados.append("Não aceita: " + str(r["obs_nao"]).strip())
+        achados.append("Aversões: " + str(r["obs_nao"]).strip())
     if escalas.get("aceitacao"):
         achados.append("Aceitação alimentar observada: " + str(escalas["aceitacao"]))
     if escalas.get("bristol"):
@@ -857,21 +857,138 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     if escalas.get("urina"):
         achados.append("Coloração da urina: " + str(escalas["urina"]))
 
+    from suplementos_planejamento import (
+        calcular_previsao_metas_enteral, prever_volumes_enteral,
+    )
+
     suplementos = []
+    suplementos_textos = []
+    data_referencia = data_iso or r.get("data") or date.today().isoformat()
     for item in r.get("suplementos") or []:
-        refeicoes = item.get("refeicoes") or []
+        nome = str(item.get("nome") or "Suplemento não identificado").strip()
+        unidade = str(item.get("unidade") or "unidade").strip().lower()
         preparacoes = item.get("preparacoes") or []
-        etapas = len(preparacoes) or len(refeicoes) or 1
-        qtd_dia = item.get("qtd_dia")
-        qtd_etapa = (float(qtd_dia) / etapas) if qtd_dia not in (None, "") else None
-        if qtd_etapa is None:
-            continue
-        suplementos.append({
-            "nome": item.get("nome") or "Suplemento não identificado",
-            "quantidade": qtd_etapa,
-            "etapas": etapas,
-            "unidade": item.get("unidade") or "unidade",
-        })
+        refeicoes = item.get("refeicoes") or [
+            p.get("refeicao") for p in preparacoes if p.get("refeicao")
+        ]
+        gramas_por_medida = item.get("gramas_por_medida")
+        rotulo_medida = str(item.get("rotulo_medida") or "medida").strip()
+        doses = []
+        for prep in preparacoes:
+            dose = _numero(prep.get("dose"), "Dose", minimo=0.000001)
+            if unidade == "g" and gramas_por_medida not in (None, ""):
+                medida = _numero(gramas_por_medida, "Gramas por medida", minimo=0.000001)
+                quantidade_medidas = dose / medida
+                medida_txt = formatar_numero_pt(quantidade_medidas, 2).rstrip("0").rstrip(",")
+                dose_txt = (f"{medida_txt} {rotulo_medida}(s) "
+                            f"({formatar_numero_pt(dose, 1)} g)")
+            else:
+                dose_txt = f"{formatar_numero_pt(dose, 1)} {'g' if unidade == 'g' else 'mL' if unidade == 'ml' else unidade}"
+            refeicao = str(prep.get("refeicao") or "").strip()
+            doses.append((dose_txt, refeicao))
+        if doses:
+            partes_dose = []
+            for dose_txt, refeicao in doses:
+                rotulo_refeicao = {
+                    "desjejum": "desjejum", "colacao": "colação", "colação": "colação",
+                    "almoco": "almoço", "almoço": "almoço", "lanche": "lanche da tarde",
+                    "jantar": "jantar", "ceia": "ceia",
+                }.get(refeicao.casefold(), refeicao.casefold())
+                partes_dose.append(f"{dose_txt} na {rotulo_refeicao}" if rotulo_refeicao else dose_txt)
+            dose_resumo = "; ".join(partes_dose)
+        else:
+            qtd_dia = item.get("qtd_dia")
+            if qtd_dia in (None, ""):
+                continue
+            qtd = _numero(qtd_dia, "Quantidade diária", minimo=0.000001)
+            if unidade == "g" and gramas_por_medida not in (None, ""):
+                medida = _numero(gramas_por_medida, "Gramas por medida", minimo=0.000001)
+                medida_txt = formatar_numero_pt(qtd / medida, 2).rstrip("0").rstrip(",")
+                dose_resumo = (f"{medida_txt} {rotulo_medida}(s) "
+                               f"({formatar_numero_pt(qtd, 1)} g/dia)")
+            else:
+                dose_resumo = f"{formatar_numero_pt(qtd, 1)} {'g/dia' if unidade == 'g' else 'mL/dia' if unidade == 'ml' else unidade + '/dia'}"
+            if refeicoes:
+                rotulos = [{
+                    "desjejum": "desjejum", "colacao": "colação", "colação": "colação",
+                    "almoco": "almoço", "almoço": "almoço", "lanche": "lanche da tarde",
+                    "jantar": "jantar", "ceia": "ceia",
+                }.get(str(ref).casefold(), str(ref).casefold()) for ref in refeicoes]
+                dose_resumo += " nas " + ", ".join(rotulos)
+        preparo = ", batido com frutas" if item.get("batido_fruta") else ""
+        prefixo = "Dieta enteral" if via.casefold() == "enteral" else "Suplemento"
+        texto_item = f"{prefixo}: {dose_resumo} de {nome}{preparo}"
+        qtd_nutricional = item.get("qtd_dia")
+        if qtd_nutricional in (None, "") and preparacoes:
+            qtd_nutricional = sum(_numero(p.get("dose"), "Dose", minimo=0) for p in preparacoes)
+        try:
+            qtd_nutricional = _numero(qtd_nutricional, "Quantidade diária", minimo=0.000001)
+        except (TypeError, ValueError):
+            qtd_nutricional = None
+        kcal_100 = item.get("kcal_100")
+        ptn_100 = item.get("ptn_100")
+        if qtd_nutricional is not None and unidade in ("g", "ml"):
+            if kcal_100 not in (None, "") and kcal_num:
+                aporte_kcal = _numero(kcal_100, "Energia da ficha") * qtd_nutricional / 100
+                texto_item += (f". Fornecendo {formatar_numero_pt(aporte_kcal / kcal_num * 100, 1)}% "
+                               "das necessidades energéticas")
+            if ptn_100 not in (None, "") and ptn_num:
+                aporte_ptn = _numero(ptn_100, "Proteína da ficha") * qtd_nutricional / 100
+                texto_item += (f" e {formatar_numero_pt(aporte_ptn / ptn_num * 100, 1)}% "
+                               "das necessidades proteicas")
+        suplementos_textos.append(texto_item + ".")
+
+        motivo_regressao = str(item.get("motivo_regressao") or "").strip()
+        volume_anterior = item.get("volume_anterior_ml")
+        volume_atual = item.get("ml_oferta")
+        if via.casefold() == "enteral" and motivo_regressao and volume_anterior not in (None, "") and volume_atual not in (None, ""):
+            suplementos_textos.append(
+                "Houve regressão da dieta enteral ofertada de "
+                f"{formatar_numero_pt(_numero(volume_anterior, 'Volume anterior'))} mL para "
+                f"{formatar_numero_pt(_numero(volume_atual, 'Volume atual'))} mL, devido a: "
+                f"{motivo_regressao}."
+            )
+        motivo_substituicao = str(item.get("motivo_substituicao") or "").strip()
+        suplemento_anterior = str(item.get("suplemento_anterior") or "").strip()
+        if via.casefold() == "enteral" and motivo_substituicao and suplemento_anterior:
+            suplementos_textos.append(
+                f"Foi realizada substituição da dieta enteral {suplemento_anterior} por {nome}, "
+                f"devido a: {motivo_substituicao}."
+            )
+
+    if via.casefold() == "enteral":
+        autorizados = [s for s in (r.get("suplementos") or []) if s.get("progressao_autorizada")]
+        if autorizados:
+            previsoes = [prever_volumes_enteral(s, data_referencia) for s in autorizados]
+            previsoes = [p for p in previsoes if p]
+            if previsoes:
+                total_amanha = sum(p["volume_amanha_ml_dia"] for p in previsoes)
+                total_depois = sum(p["volume_depois_amanha_ml_dia"] for p in previsoes)
+                total_atual = sum(p["volume_atual_ml_dia"] for p in previsoes)
+                total_faltante = sum(p["faltam_ml_dia"] for p in previsoes)
+                suplementos_textos.append(
+                    "Previsão de oferta enteral: "
+                    f"{formatar_numero_pt(total_amanha)} mL no dia seguinte e "
+                    f"{formatar_numero_pt(total_depois)} mL no segundo dia seguinte; "
+                    f"faltam {formatar_numero_pt(total_faltante)} mL/dia para atingir os volumes-meta "
+                    f"(oferta atual projetada: {formatar_numero_pt(total_atual)} mL/dia)."
+                )
+            metas_previstas = calcular_previsao_metas_enteral(
+                r.get("suplementos") or [], kcal_num, ptn_num, data_referencia
+            )
+            if metas_previstas:
+                partes_previsao = []
+                for chave, rotulo in (("dias_kcal", "energéticas"), ("dias_proteina", "proteicas")):
+                    dias = metas_previstas.get(chave)
+                    if dias is not None:
+                        data_meta = metas_previstas["datas"][chave]
+                        partes_previsao.append(
+                            f"{rotulo} em {dias} dia(s) ({data_meta})"
+                        )
+                if partes_previsao:
+                    suplementos_textos.append(
+                        "Previsão de adequação às metas " + " e ".join(partes_previsao) + "."
+                    )
 
     nrs = carregar_json("nrs2002_json")
     if nrs.get("rotulo") or r.get("nrs2002_classificacao"):
@@ -892,6 +1009,8 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "observacoes": " ".join(achados) if achados else None,
         "conduta": None,
     })
+    if suplementos_textos:
+        texto += "\n\n" + "\n".join(suplementos_textos)
     if linhas_extra:
         texto += "\n\n" + "\n".join(linhas_extra)
     return texto.replace("**", "")
