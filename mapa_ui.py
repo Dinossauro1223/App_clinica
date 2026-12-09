@@ -188,6 +188,27 @@ def _tornar_modal(janela):
         pass
 
 
+def _agrupar_linhas_por_setor(linhas):
+    """Agrupa leitos na ordem recebida, mantendo o setor como unidade visual."""
+    grupos = {}
+    for item in linhas or ():
+        leito = item.get("leito") or {}
+        setor_id = leito.get("id_setor")
+        chave = ("id", str(setor_id)) if setor_id is not None else (
+            "nome", str(leito.get("setor") or "Setor não identificado"),
+            str(leito.get("sigla_setor") or ""), str(leito.get("grupo_setor") or "Outros")
+        )
+        if chave not in grupos:
+            grupos[chave] = {
+                "chave": str(setor_id) if setor_id is not None else "_".join(chave[1:]),
+                "nome": leito.get("setor") or "Setor não identificado",
+                "sigla": leito.get("sigla_setor") or "",
+                "grupo": leito.get("grupo_setor") or "Outros",
+                "linhas": [],
+            }
+        grupos[chave]["linhas"].append(item)
+    return list(grupos.values())
+
 class MapaUI:
     """Ponto de entrada usado pelo main.py: mostrar_mapa, mostrar_graficos e mostrar_suplementos."""
 
@@ -361,12 +382,17 @@ class MapaUI:
                              ("condutas", "Condutas de alta", 120, "center")]
         colunas = self.colunas_mapa
         self._colunas_visiveis = self._carregar_colunas_visiveis()
-        self.tree = ttk.Treeview(area_tabela, columns=[c[0] for c in colunas], show="headings",
+        self.tree = ttk.Treeview(area_tabela, columns=[c[0] for c in colunas], show="tree headings",
                                  style=ESTILO_TREE, selectmode="browse")
+        self.tree.heading("#0", text="SETOR / GRUPO")
+        self.tree.column("#0", width=235, minwidth=170, stretch=True, anchor="w")
         for chave, titulo, larg, anc in colunas:
             self.tree.heading(chave, text=titulo)
             self.tree.column(chave, width=larg, anchor=anc, stretch=chave in ("paciente", "supl", "setor"))
         self._aplicar_colunas_visiveis()
+        self.tree.tag_configure("setor_header", background=tema.cor_atual(tema.FUNDO),
+                                foreground=tema.cor_atual(tema.VERDE_ESC),
+                                font=("Segoe UI", 10, "bold"))
         self.tree.tag_configure("vago", foreground=tema.cor_atual(tema.SUAVE))
         self.tree.tag_configure("condpend", font=("Segoe UI", 10, "bold"))
         self.tree.tag_configure("sync_pendente", background=tema.cor_atual(tema.STATUS_SYNC_PENDENTE),
@@ -464,7 +490,7 @@ class MapaUI:
     def _duplo_clique_leito(self, evento):
         """Seleciona a linha sob o ponteiro antes de abrir o formulário correspondente."""
         iid = self.tree.identify_row(evento.y)
-        if not iid:
+        if not iid or not self.tree.parent(iid):
             return "break"
         self.tree.selection_set(iid)
         self.tree.focus(iid)
@@ -505,69 +531,99 @@ class MapaUI:
             self._sync_status_data = data_sync
         self.linhas = mdb.mapa_do_dia(self.db, data_sync, self.id_setor)
         resumo = self._resumo_condutas()
-        # Mantém as linhas existentes e atualiza somente seus dados. Treeview é
-        # um dos componentes mais caros do mapa em computadores modestos; apagar
-        # e recriar todos os itens em cada refresh força trabalho desnecessário do Tk.
-        ids_anteriores = list(self.tree.get_children())
+        # Cada setor funciona como um grupo recolhível, semelhante aos cartões do mobile.
+        def todos_ids(pai=""):
+            encontrados = []
+            for iid in self.tree.get_children(pai):
+                encontrados.append(iid)
+                encontrados.extend(todos_ids(iid))
+            return encontrados
+
+        ids_anteriores = todos_ids()
         ids_existentes = set(ids_anteriores)
         selecao_anterior = tuple(self.tree.selection())
         ids_desejados = []
+        raizes_desejadas = []
         ocupados = past = acomp = sup_oral = oral_sem = enteral = com_pendencia = 0
         self._leitos_condutas_pendentes = set()
-        for it in self.linhas:
-            l, r = it["leito"], it["registro"]
-            cond = {}
-            if r is None:
-                vals = (l["codigo"], l.get("grupo_setor") or "Outros",
-                        f"{l.get('setor', '')} - {l.get('sigla_setor')}" if l.get("sigla_setor") else l.get("setor", ""),
-                        "", "— vago —", "", "", "", "", "", "", "")
-                tag = ("vago",)
+        grupos = _agrupar_linhas_por_setor(self.linhas)
+        valores_vazios = tuple("" for _ in self.colunas_mapa)
+
+        for grupo in grupos:
+            itens_setor = grupo["linhas"]
+            qtd_ocupados = sum(1 for item in itens_setor if item.get("registro"))
+            identificacao = f"{grupo['grupo']} · {grupo['nome']}" + (f" ({grupo['sigla']})" if grupo["sigla"] else "")
+            titulo_setor = f"{identificacao}   ·   {qtd_ocupados}/{len(itens_setor)} ocupados"
+            iid_setor = "setor_" + grupo["chave"]
+            raizes_desejadas.append(iid_setor)
+            ids_desejados.append(iid_setor)
+            aberto = bool(self.tree.item(iid_setor, "open")) if iid_setor in ids_existentes else True
+            if iid_setor in ids_existentes:
+                self.tree.item(iid_setor, text=titulo_setor, values=valores_vazios,
+                               tags=("setor_header",), open=aberto)
             else:
-                ocupados += 1
-                past += r.get("consistencia") == "Pastosa"
-                acomp += bool(r.get("acompanhante"))
-                if r.get("via") == "Enteral":
-                    enteral += 1
-                elif r.get("via") == "Oral":
-                    if r.get("suplementos"):
-                        sup_oral += 1
-                    else:
-                        oral_sem += 1
-                imc = f"{_fmt(r.get('imc'))} ({r['imc_class']})" if r.get("imc") and r.get("imc_class") else _fmt(r.get("imc"))
-                cond = resumo.get(r.get("id_paciente"), {})
-                itens_terapia = ", ".join(s["nome"] + (" (batido com fruta)" if s.get("batido_fruta") else "")
-                                           for s in r["suplementos"])
-                if r.get("via") == "Enteral":
-                    itens_terapia = "Dieta enteral" + (": " + itens_terapia if itens_terapia else " (fórmula não informada)")
-                elif r.get("via") == "Zero":
-                    itens_terapia = "Via zero"
-                elif itens_terapia:
-                    itens_terapia = "Suplementação oral: " + itens_terapia
-                vals = (l["codigo"], r.get("grupo_setor") or "Outros",
-                        f"{r.get('setor', '')} - {r.get('sigla_setor')}" if r.get("sigla_setor") else r.get("setor", ""),
-                        "Sim" if r.get("acompanhante") else "Não", r["nome_paciente"],
-                        "" if r.get("idade_anos") is None else r["idade_anos"], imc, r.get("via") or "",
-                        r.get("consistencia") or "", itens_terapia, self._fi_txt(r), cond.get("texto", ""))
-                com_pendencia += cond.get("estado") == "pendente"
-                if cond.get("estado") == "pendente":
-                    self._leitos_condutas_pendentes.add(str(l["id_leito"]))
-            chave_sync = self._chave_status_sync(l.get("setor") or r.get("setor") if r else l.get("setor"),
-                                                 l.get("codigo"))
-            tag = status_visual_leito(r, chave_sync in self._status_sync_pendentes)
-            tags = (tag, "condpend") if cond.get("estado") == "pendente" else (tag,)
-            iid = str(l["id_leito"])
-            ids_desejados.append(iid)
-            if iid in ids_existentes:
-                self.tree.item(iid, values=vals, tags=tags)
-            else:
-                self.tree.insert("", "end", iid=iid, values=vals, tags=tags)
+                self.tree.insert("", "end", iid=iid_setor, text=titulo_setor,
+                                 values=valores_vazios, tags=("setor_header",), open=True)
+
+            ids_leitos_setor = []
+            for it in itens_setor:
+                l, r = it["leito"], it["registro"]
+                cond = {}
+                if r is None:
+                    vals = (l["codigo"], l.get("grupo_setor") or "Outros",
+                            f"{l.get('setor', '')} - {l.get('sigla_setor')}" if l.get("sigla_setor") else l.get("setor", ""),
+                            "", "— vago —", "", "", "", "", "", "", "")
+                    tag = ("vago",)
+                else:
+                    ocupados += 1
+                    past += r.get("consistencia") == "Pastosa"
+                    acomp += bool(r.get("acompanhante"))
+                    if r.get("via") == "Enteral":
+                        enteral += 1
+                    elif r.get("via") == "Oral":
+                        if r.get("suplementos"):
+                            sup_oral += 1
+                        else:
+                            oral_sem += 1
+                    imc = f"{_fmt(r.get('imc'))} ({r['imc_class']})" if r.get("imc") and r.get("imc_class") else _fmt(r.get("imc"))
+                    cond = resumo.get(r.get("id_paciente"), {})
+                    itens_terapia = ", ".join(s["nome"] + (" (batido com fruta)" if s.get("batido_fruta") else "")
+                                               for s in r["suplementos"])
+                    if r.get("via") == "Enteral":
+                        itens_terapia = "Dieta enteral" + (": " + itens_terapia if itens_terapia else " (fórmula não informada)")
+                    elif r.get("via") == "Zero":
+                        itens_terapia = "Via zero"
+                    elif itens_terapia:
+                        itens_terapia = "Suplementação oral: " + itens_terapia
+                    vals = (l["codigo"], r.get("grupo_setor") or "Outros",
+                            f"{r.get('setor', '')} - {r.get('sigla_setor')}" if r.get("sigla_setor") else r.get("setor", ""),
+                            "Sim" if r.get("acompanhante") else "Não", r["nome_paciente"],
+                            "" if r.get("idade_anos") is None else r["idade_anos"], imc, r.get("via") or "",
+                            r.get("consistencia") or "", itens_terapia, self._fi_txt(r), cond.get("texto", ""))
+                    com_pendencia += cond.get("estado") == "pendente"
+                    if cond.get("estado") == "pendente":
+                        self._leitos_condutas_pendentes.add(str(l["id_leito"]))
+                chave_sync = self._chave_status_sync(l.get("setor") or (r or {}).get("setor"), l.get("codigo"))
+                tag = status_visual_leito(r, chave_sync in self._status_sync_pendentes)
+                tags = (tag, "condpend") if cond.get("estado") == "pendente" else (tag,)
+                iid = str(l["id_leito"])
+                ids_leitos_setor.append(iid)
+                ids_desejados.append(iid)
+                if iid in ids_existentes:
+                    self.tree.item(iid, text="", values=vals, tags=tags)
+                else:
+                    self.tree.insert(iid_setor, "end", iid=iid, text="", values=vals, tags=tags)
+            if list(self.tree.get_children(iid_setor)) != ids_leitos_setor:
+                for indice, iid in enumerate(ids_leitos_setor):
+                    self.tree.move(iid, iid_setor, indice)
+
         ids_desejados_set = set(ids_desejados)
-        removidos = [iid for iid in ids_anteriores if iid not in ids_desejados_set]
-        if removidos:
-            self.tree.delete(*removidos)
-        # Linhas novas são anexadas; só reordena quando a ordem real mudou.
-        if list(self.tree.get_children()) != ids_desejados:
-            for indice, iid in enumerate(ids_desejados):
+        removidos = set(ids_anteriores) - ids_desejados_set
+        excluir = [iid for iid in removidos if self.tree.parent(iid) not in removidos]
+        for iid in excluir:
+            self.tree.delete(iid)
+        if list(self.tree.get_children("")) != raizes_desejadas:
+            for indice, iid in enumerate(raizes_desejadas):
                 self.tree.move(iid, "", indice)
         self._mostrar_aviso_condutas(com_pendencia)
         self._aplicar_tags_status()

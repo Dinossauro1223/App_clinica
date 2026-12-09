@@ -594,8 +594,15 @@ class TestMapa(Base):
         self.assertEqual(self.ui.tree.selection(), [segundo_iid])
         self.assertEqual(self.ui.tree.items[segundo_iid][4], "Segundo Paciente Atualizado")
         self.assertIn(primeiro_iid, self.ui.tree.items)
+        # O primeiro nível agora contém os cabeçalhos dos setores;
+        # os leitos ficam no segundo nível da árvore.
+        leitos_visiveis = [
+            iid
+            for setor_iid in self.ui.tree.get_children()
+            for iid in self.ui.tree.get_children(setor_iid)
+        ]
         self.assertEqual(
-            list(self.ui.tree.get_children()),
+            leitos_visiveis,
             [str(item["leito"]["id_leito"]) for item in self.ui.linhas],
         )
 

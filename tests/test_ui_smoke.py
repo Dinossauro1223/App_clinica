@@ -175,29 +175,50 @@ class Tree(W):
         super().__init__(*a, **kw)
         self.items, self.tags, self._sel, self._n = {}, {}, [], 0
         self.inserted_iids = []
+        self.parents, self.texts, self.opens = {}, {}, {}
 
-    def insert(self, parent, index, iid=None, values=(), tags=()):
+    def insert(self, parent, index, iid=None, values=(), tags=(), text="", open=False):
         iid = iid if iid is not None else f"I{self._n}"
         self._n += 1
-        self.items[iid] = tuple(values)
+        # Cabeçalhos de setor não são leitos: mantêm texto/estado hierárquico,
+        # mas não entram no dicionário de valores usado pelos testes de leitos.
+        if any(values):
+            self.items[iid] = tuple(values)
         self.tags[iid] = tuple(tags)
+        self.parents[iid] = parent or ""
+        self.texts[iid] = text
+        self.opens[iid] = bool(open)
         self.inserted_iids.append(iid)
         return iid
 
     def delete(self, *ids):
         for i in ids:
+            for filho in [k for k, p in self.parents.items() if p == i]:
+                self.delete(filho)
             self.items.pop(i, None)
             self.tags.pop(i, None)
+            self.parents.pop(i, None)
+            self.texts.pop(i, None)
+            self.opens.pop(i, None)
 
     def item(self, iid, option=None, **kwargs):
         if "values" in kwargs:
-            self.items[iid] = tuple(kwargs["values"])
+            if any(kwargs["values"]):
+                self.items[iid] = tuple(kwargs["values"])
+            else:
+                self.items.pop(iid, None)
         if "tags" in kwargs:
             self.tags[iid] = tuple(kwargs["tags"])
-        dados = {"values": self.items.get(iid, ()), "tags": self.tags.get(iid, ())}
+        if "text" in kwargs:
+            self.texts[iid] = kwargs["text"]
+        if "open" in kwargs:
+            self.opens[iid] = bool(kwargs["open"])
+        dados = {"values": self.items.get(iid, ()), "tags": self.tags.get(iid, ()),
+                 "text": self.texts.get(iid, ""), "open": self.opens.get(iid, False)}
         return dados.get(option) if option else dados
 
     def move(self, iid, parent, index):
+        self.parents[iid] = parent or ""
         chaves = list(self.items)
         if iid not in self.items:
             return
@@ -210,7 +231,11 @@ class Tree(W):
         self.tags = {chave: self.tags[chave] for chave in chaves}
 
     def get_children(self, *a):
-        return list(self.items)
+        parent = a[0] if a else ""
+        return [iid for iid, pai in self.parents.items() if pai == parent]
+
+    def parent(self, iid):
+        return self.parents.get(iid, "")
 
     def selection(self):
         return list(self._sel)
