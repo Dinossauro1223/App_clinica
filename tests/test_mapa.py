@@ -880,8 +880,8 @@ class TestExportacao(unittest.TestCase):
                        "PREFERÊNCIAS", "DIAGNÓSTICOS"):
             self.assertIn(mex._l1(titulo), textos)
         self.assertTrue(any("Francisca Aparecida" in t[3] for t in pdf.textos))
-        self.assertTrue(any(t[4] == mex.VERMELHO_PDF and t[3].startswith("IMC:")
-                            for t in pdf.textos), "IMC e sua classificação devem permanecer destacados em vermelho")
+        self.assertTrue(any(t[4] == mex.VERDE_PDF and t[3].startswith("IMC:")
+                            for t in pdf.textos), "IMC e sua classificação devem permanecer legíveis em verde-escuro")
         # nada ultrapassa a largura da página
         for _, x, _, txt, _ in pdf.textos:
             self.assertLess(x, 297 - 8)
