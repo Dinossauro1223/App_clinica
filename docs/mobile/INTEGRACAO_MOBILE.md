@@ -17,8 +17,8 @@ O painel **Mobile (copa)** mostra se o servidor está ativo e o endereço de red
 
 A primeira conta é `admin`, com senha inicial `123456789`. Em bancos antigos, essa senha é aplicada uma única vez na atualização; depois que o
 administrador alterar a senha, a próxima inicialização não a sobrescreve. Altere a senha inicial após o primeiro acesso. O banco é compartilhado pelo
-servidor e pelo painel desktop: no desenvolvimento fica em `mobile/dados/mobile.db`; no executável instalado fica em
-`%LOCALAPPDATA%\NutriLab\mobile\mobile.db`. Não versionar bancos (`*.db` está no `.gitignore`).
+servidor e pelo painel desktop: no desenvolvimento fica em `mobile/dados/mobile.db`; no executável Windows fica em
+`%SystemDrive%\NutriLab_Dados\mobile\mobile.db`. Bancos legados no `LOCALAPPDATA` são copiados para o diretório persistente, sem apagar a origem. Não versionar bancos (`*.db` está no `.gitignore`).
 
 ## 2. Perfis e permissões
 

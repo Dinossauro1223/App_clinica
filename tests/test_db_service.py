@@ -50,7 +50,7 @@ class TestCaminhoUnico(BaseTmp):
     def test_desenvolvimento_usa_a_pasta_do_projeto(self):
         self.assertEqual(svc.caminho_banco(), Path(svc.__file__).resolve().parent / "clinica.db")
 
-    def test_empacotado_usa_a_pasta_do_exe_e_nunca_a_interna(self):
+    def test_empacotado_usa_pasta_persistente_no_windows_e_nunca_internal(self):
         exe = self.tmp / "NutriLab" / "NutriLab.exe"
         interna = exe.parent / "_internal"
         with mock.patch.object(sys, "frozen", True, create=True), \
@@ -58,7 +58,12 @@ class TestCaminhoUnico(BaseTmp):
                 mock.patch.object(sys, "_MEIPASS", str(interna), create=True):
             caminho = svc.caminho_banco()
             self.assertTrue(svc.esta_empacotado())
-        self.assertEqual(caminho, exe.parent.resolve() / "clinica.db")
+        if os.name == "nt":
+            unidade = os.environ.get("SystemDrive") or "C:"
+            esperado = Path(unidade + "\\\\") / "NutriLab_Dados" / "clinica.db"
+        else:
+            esperado = exe.parent.resolve() / "clinica.db"
+        self.assertEqual(caminho, esperado)
         self.assertNotIn("_internal", caminho.parts)
 
     def test_variaveis_de_ambiente_e_precedencia(self):

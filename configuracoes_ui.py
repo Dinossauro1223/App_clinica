@@ -23,6 +23,7 @@ import mapa_db as mdb
 import evolucao_nutricional as evregras
 import midias_usuario
 import integracao_mobile
+import migracao_retroativa
 import refeicoes_db as rdb
 from mobile import servidor as servidor_mobile
 
@@ -118,6 +119,8 @@ class ConfiguracoesUI:
         self._precos_refeicoes(conteudo)
         self._grupo(conteudo, "Dados e recuperação")
         self._backups(conteudo)
+        self._grupo(conteudo, "Migração de versão anterior")
+        self._migracao_versao_anterior(conteudo)
         self._grupo(conteudo, "Importação e exportação para testes")
         self._bases_teste(conteudo)
         self._recolher_cards_config(conteudo)
@@ -1062,6 +1065,138 @@ class ConfiguracoesUI:
 
         ctk.CTkButton(card, text="Restaurar backup selecionado", command=restaurar,
                       fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
+                      font=tema.fonte(12, "bold")).pack(anchor="w", padx=18, pady=(0, 14))
+
+    def _migracao_versao_anterior(self, raiz):
+        """Localiza e inventaria uma instalação anterior sem modificar sua pasta."""
+        card = ctk.CTkFrame(raiz, fg_color=tema.BRANCO, border_width=1,
+                            border_color=tema.BORDA, corner_radius=12)
+        card.pack(fill="x", padx=24, pady=(4, 12))
+        ctk.CTkLabel(card, text="Verificar dados de outra versão do NutriLab",
+                     font=tema.fonte(16, "bold"), text_color=tema.TEXTO).pack(
+                         anchor="w", padx=18, pady=(16, 4))
+        ctk.CTkLabel(
+            card,
+            text="Localize a pasta antiga (por exemplo, App_clinica-main). O NutriLab fará uma leitura dos bancos SQLite e arquivos auxiliares, mostrando tabelas, quantidades e integridade. Esta verificação não altera nem apaga a pasta selecionada e ainda não importa os dados.",
+            font=tema.fonte(12), text_color=tema.SUAVE, wraplength=800, justify="left"
+        ).pack(anchor="w", padx=18, pady=(0, 10))
+        status = ctk.CTkLabel(card, text="Nenhuma pasta anterior analisada.",
+                              font=tema.fonte(12), text_color=tema.SUAVE,
+                              wraplength=800, justify="left")
+        status.pack(anchor="w", padx=18, pady=(0, 8))
+
+        def verificar():
+            pasta = filedialog.askdirectory(
+                parent=self.app,
+                title="Selecione a pasta da versão anterior (ex.: App_clinica-main)"
+            )
+            if not pasta:
+                return
+            try:
+                inventario = migracao_retroativa.analisar_pasta_anterior(pasta)
+                resumo = migracao_retroativa.resumir_inventario(inventario)
+            except Exception as erro:
+                status.configure(text="Falha ao analisar a pasta: " + str(erro),
+                                 text_color=tema.LARANJA_TEXTO)
+                messagebox.showerror("Verificação da versão anterior", str(erro), parent=self.app)
+                return
+            total = len(inventario["bancos"])
+            validos = sum(1 for banco in inventario["bancos"] if banco["integro"])
+            status.configure(
+                text="Análise concluída: {} banco(s), {} íntegro(s), {} arquivo(s) auxiliar(es). "
+                     "Consulte o relatório para conferir os dados encontrados.".format(
+                         total, validos, len(inventario["arquivos_auxiliares"])
+                     ),
+                text_color=tema.VERDE if total else tema.LARANJA_TEXTO
+            )
+            messagebox.showinfo("Inventário da versão anterior", resumo, parent=self.app)
+            fontes_clinicas = [Path(pasta) / b["arquivo"] for b in inventario["bancos"]
+                               if (Path(b["arquivo"]).name.lower() == "clinica.db" or Path(b["arquivo"]).name.lower().startswith("clinica.backup_")) and b["integro"]]
+            fontes_mobile = [Path(pasta) / b["arquivo"] for b in inventario["bancos"]
+                             if (Path(b["arquivo"]).name.lower() == "mobile.db" or Path(b["arquivo"]).name.lower().startswith("mobile.backup_")) and b["integro"]]
+            if not fontes_clinicas and not fontes_mobile and not inventario["arquivos_auxiliares"]:
+                return
+            if not messagebox.askyesno(
+                "Confirmar importação",
+                "Foram encontrados bancos íntegros. Deseja mesclar os registros compatíveis agora?\n\n"
+                "Os dados atuais não serão substituídos. Registros com IDs conflitantes serão preservados "
+                "no destino e listados no relatório. Será criado um backup verificado antes de cada banco. "
+                "A pasta antiga permanecerá intacta.\n\n"
+                "Anexos de pacientes serão copiados para a pasta canônica; planilhas, catálogos e demais arquivos serão preservados em importados_versoes_anteriores. Arquivos existentes nunca serão substituídos.",
+                parent=self.app
+            ):
+                return
+
+            destinos = []
+            banco_atual = getattr(getattr(self.app, "mapa", None), "db", None)
+            if banco_atual and fontes_clinicas:
+                destinos.extend((origem, banco_atual, "banco clínico") for origem in fontes_clinicas)
+            if fontes_mobile:
+                try:
+                    destino_mobile = self._mobile_db_path()
+                    if Path(destino_mobile).is_file():
+                        destinos.extend((origem, destino_mobile, "banco mobile") for origem in fontes_mobile)
+                except Exception as erro:
+                    status.configure(text="Banco clínico verificado; não foi possível localizar o destino mobile: "
+                                     + str(erro), text_color=tema.LARANJA_TEXTO)
+
+            if not destinos and not inventario["arquivos_auxiliares"]:
+                messagebox.showwarning(
+                    "Importação não realizada",
+                    "Nenhum banco de destino ativo foi localizado. Abra o módulo correspondente e tente novamente.",
+                    parent=self.app
+                )
+                return
+
+            relatorios = []
+            for origem, destino, tipo in destinos:
+                try:
+                    resultado = migracao_retroativa.mesclar_banco_sqlite(origem, destino)
+                    detalhes_conflitos = " | ".join(
+                        str(x) for x in resultado["conflitos"][:10]
+                    ) or "nenhum"
+                    detalhes_pendentes = ", ".join(
+                        f"{nome}: {qtd}" for nome, qtd in resultado["pendentes"].items()
+                    ) or "nenhum"
+                    tabelas_ignoradas = ", ".join(
+                        x["tabela"] for x in resultado["tabelas_ignoradas"]
+                    ) or "nenhuma"
+                    relatorios.append(
+                        f"{tipo}: {origem.name}\n"
+                        f"Registros adicionados: {resultado['total_inseridos']}\n"
+                        f"Conflitos preservados: {resultado['total_conflitos']}\n"
+                        f"Detalhes (até 10): {detalhes_conflitos}\n"
+                        f"Dependências pendentes: {detalhes_pendentes}\n"
+                        f"Tabelas ignoradas: {tabelas_ignoradas}\n"
+                        f"Backup: {resultado['backup']}"
+                    )
+                except Exception as erro:
+                    relatorios.append(f"{tipo}: FALHA ao importar {origem}\n{type(erro).__name__}: {erro}")
+
+            try:
+                arquivos = migracao_retroativa.copiar_arquivos_auxiliares(
+                    pasta, db_service.diretorio_dados()
+                )
+                relatorios.append(
+                    "Arquivos auxiliares: {} copiado(s), {} já idêntico(s), {} conflito(s) preservado(s), {} erro(s)."
+                    .format(arquivos["total_copiados"], arquivos["total_iguais"],
+                            arquivos["total_conflitos"], arquivos["total_erros"]))
+                relatorios.append("Conflitos de arquivos: " + (
+                    ", ".join(x["arquivo"] for x in arquivos["conflitos"][:15]) or "nenhum"
+                ))
+                relatorios.append("Falhas de cópia: " + (
+                    ", ".join(x["arquivo"] for x in arquivos["erros"][:15]) or "nenhuma"
+                ))
+            except Exception as erro:
+                relatorios.append("Arquivos auxiliares: falha ao copiar: " + str(erro))
+            texto_resultado = "\n\n".join(relatorios)
+            status.configure(text="Importação concluída. Consulte o relatório para verificar registros "
+                             "adicionados, conflitos e backups.", text_color=tema.VERDE)
+            messagebox.showinfo("Resultado da importação", texto_resultado, parent=self.app)
+
+        ctk.CTkButton(card, text="Localizar pasta e verificar dados",
+                      command=verificar, fg_color=tema.VERDE,
+                      hover_color=tema.VERDE_HOVER,
                       font=tema.fonte(12, "bold")).pack(anchor="w", padx=18, pady=(0, 14))
 
     def _bases_teste(self, raiz):

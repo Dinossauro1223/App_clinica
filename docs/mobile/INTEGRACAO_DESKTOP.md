@@ -6,8 +6,8 @@ Precisa do servidor mobile atualizado (`mobile/servidor.py` da versão 2, que ve
 ## 1. Como o desktop conversa com o mobile
 
 Desktop e servidor ficam **no mesmo computador**. O desktop (`integracao_mobile.py`) usa as funções de `mobile/servidor.py` direto sobre o banco do servidor
-(`mobile/dados/mobile.db`): sem HTTP, sem senha, sem compartilhar arquivo pela rede (o `CLAUDE.md` proíbe SQLite em rede). O servidor pode estar ligado ou não.
-O caminho do banco fica na configuração `mobile_db` do `clinica.db` (padrão `mobile/dados/mobile.db`; botão "Trocar banco" na tela).
+(`NutriLab_Dados/mobile/mobile.db` no executável Windows; `mobile/dados/mobile.db` em desenvolvimento): sem HTTP, sem senha, sem compartilhar arquivo pela rede (SQLite não deve ser usado como arquivo compartilhado em rede). O servidor pode estar ligado ou não.
+O banco antigo configurado no `clinica.db` ou em `%LOCALAPPDATA%` é copiado para o diretório persistente quando o destino ainda não existe; a origem é preservada.
 
 ## 2. Tela "Mobile (copa)" (`mobile_ui.py`, botão novo no menu lateral)
 

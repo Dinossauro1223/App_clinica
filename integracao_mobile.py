@@ -65,15 +65,73 @@ def garantir_tabelas(db):
         c.commit()
 
 
+def _copiar_banco_sqlite_seguro(origem, destino):
+    """Copia um SQLite ativo pela API de backup, sem remover nem alterar a origem."""
+    origem, destino = os.path.abspath(origem), os.path.abspath(destino)
+    if origem == destino or not os.path.isfile(origem):
+        return False
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    src = sqlite3.connect(__import__("pathlib").Path(origem).resolve().as_uri() + "?mode=ro", uri=True, timeout=15)
+    try:
+        dst = sqlite3.connect(destino, timeout=15)
+        try:
+            src.backup(dst)
+            resultado = [r[0] for r in dst.execute("PRAGMA integrity_check")]
+            if resultado != ["ok"]:
+                raise ErroMobile("A cópia do banco mobile não passou na verificação de integridade: " + "; ".join(resultado[:3]))
+        except Exception:
+            dst.close()
+            try:
+                os.remove(destino)
+            except OSError:
+                pass
+            raise
+        else:
+            dst.close()
+    finally:
+        src.close()
+    return True
+
+
 def caminho_mobile_db(db, base_dir):
-    # No executável, _MEIPASS é temporário e não pode guardar o banco gravável.
+    """Retorna o banco mobile persistente e migra cópia legada quando necessário.
+
+    A origem antiga é mantida intacta. Se houver mais de uma origem possível,
+    a configuração explícita tem prioridade; nenhum banco existente no destino é sobrescrito.
+    """
+    import db_service
+
+    if getattr(sys, "frozen", False) or os.environ.get(db_service.VAR_DIRETORIO_DADOS):
+        padrao = os.path.join(str(db_service.diretorio_dados()), "mobile", "mobile.db")
+    else:
+        # Mantém o caminho histórico no desenvolvimento; o diretório externo é
+        # aplicado ao executável e quando o usuário define NUTRILAB_DATA_DIR.
+        padrao = os.path.join(base_dir, "mobile", "dados", "mobile.db")
+    configurado = mdb.obter_config(db, "mobile_db", "") or ""
     if getattr(sys, "frozen", False):
         raiz = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-        padrao = os.path.join(raiz, "NutriLab", "mobile", "mobile.db")
+        legado_padrao = os.path.join(raiz, "NutriLab", "mobile", "mobile.db")
+        legados_padrao = {os.path.abspath(legado_padrao)}
     else:
-        padrao = os.path.join(base_dir, "mobile", "dados", "mobile.db")
-    configurado = mdb.obter_config(db, "mobile_db", padrao)
-    return configurado or padrao
+        legado_padrao = os.path.join(base_dir, "mobile", "dados", "mobile.db")
+        legados_padrao = {os.path.abspath(legado_padrao)}
+
+    # Caminho explicitamente escolhido pelo usuário (ex.: botão "Trocar banco")
+    # continua prevalecendo. Só migramos automaticamente os caminhos legados padrão.
+    if configurado and os.path.abspath(configurado) not in legados_padrao and os.path.abspath(configurado) != os.path.abspath(padrao):
+        return configurado
+
+    if not os.path.isfile(padrao):
+        candidatos = []
+        if configurado and os.path.abspath(configurado) != os.path.abspath(padrao):
+            candidatos.append(configurado)
+        if os.path.abspath(legado_padrao) not in {os.path.abspath(x) for x in candidatos}:
+            candidatos.append(legado_padrao)
+        for origem in candidatos:
+            if os.path.isfile(origem):
+                _copiar_banco_sqlite_seguro(origem, padrao)
+                break
+    return padrao
 
 
 # ---------------------------------------------------------------- servidor mobile

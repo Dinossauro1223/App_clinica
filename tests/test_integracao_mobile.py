@@ -547,6 +547,7 @@ class TestTela(_Base):
     def test_tela_monta_sem_erro(self):
         ui = _importar_mobile_ui().MobileUI(mock.MagicMock(), self.db, os.path.dirname(self.db))
         ui.mostrar()
+        self.assertEqual(ui.mobile_db, im.caminho_mobile_db(self.db, os.path.dirname(self.db)))
         self.assertTrue(ui.mobile_db.endswith(os.path.join("mobile", "dados", "mobile.db")))
 
     @unittest.skipIf(not SERVIDOR_OK, "servidor mobile atualizado (pacote Mobile Completo) não instalado")

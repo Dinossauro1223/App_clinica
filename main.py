@@ -140,22 +140,54 @@ def get_base_path():
     return os.path.dirname(os.path.abspath(__file__))
 
 
-def get_writable_path(filename):
-    """Retorna um caminho gravável para arquivos como o banco de dados.
+def _copiar_arvore_sem_sobrescrever(origem, destino):
+    """Copia arquivos ausentes de uma pasta legada; nunca substitui arquivos atuais."""
+    if not os.path.isdir(origem):
+        return
+    os.makedirs(destino, exist_ok=True)
 
-    No executável, copia o arquivo embutido (_MEIPASS) para ao lado do
-    .exe na primeira execução, permitindo escrita sem tocar no bundle.
+    def copiar_se_ausente(src, dst):
+        if os.path.exists(dst):
+            return dst
+        return shutil.copy2(src, dst)
+
+    for raiz, diretorios, arquivos in os.walk(origem):
+        relativo = os.path.relpath(raiz, origem)
+        alvo = destino if relativo == "." else os.path.join(destino, relativo)
+        os.makedirs(alvo, exist_ok=True)
+        for diretorio in diretorios:
+            os.makedirs(os.path.join(alvo, diretorio), exist_ok=True)
+        for arquivo in arquivos:
+            copiar_se_ausente(os.path.join(raiz, arquivo), os.path.join(alvo, arquivo))
+
+
+def get_writable_path(filename):
+    """Resolve arquivos persistentes fora da instalação do executável.
+
+    No Windows empacotado, usa C:\\NutriLab_Dados (unidade do sistema). Dados
+    legados ao lado do executável e arquivos embutidos são copiados apenas quando
+    faltam no destino; arquivos já existentes nunca são substituídos.
     """
     if getattr(sys, 'frozen', False):
-        base_exe = os.path.dirname(sys.executable)
-        destino = os.path.join(base_exe, filename)
-        if not os.path.exists(destino):
-            embutido = os.path.join(get_base_path(), filename)
-            if os.path.exists(embutido):
-                try:
-                    shutil.copy2(embutido, destino)
-                except OSError:
-                    return embutido
+        raiz_dados = str(db_service.diretorio_dados())
+        destino = os.path.join(raiz_dados, filename)
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        legado_exe = os.path.join(os.path.dirname(sys.executable), filename)
+        legado_interno = os.path.join(get_base_path(), filename)
+
+        if os.path.isdir(destino):
+            _copiar_arvore_sem_sobrescrever(legado_exe, destino)
+            if os.path.abspath(legado_interno) != os.path.abspath(destino):
+                _copiar_arvore_sem_sobrescrever(legado_interno, destino)
+        elif not os.path.exists(destino):
+            if os.path.isdir(legado_exe) or os.path.isdir(legado_interno):
+                _copiar_arvore_sem_sobrescrever(legado_exe, destino)
+                if os.path.abspath(legado_interno) != os.path.abspath(destino):
+                    _copiar_arvore_sem_sobrescrever(legado_interno, destino)
+            else:
+                origem = legado_exe if os.path.isfile(legado_exe) else legado_interno
+                if os.path.isfile(origem):
+                    shutil.copy2(origem, destino)
         return destino
     return os.path.join(get_base_path(), filename)
 
@@ -163,18 +195,33 @@ def get_writable_path(filename):
 def caminho_do_banco():
     """Caminho ÚNICO do banco (db_service.caminho_banco; ADR-0001).
 
-    Em desenvolvimento é a pasta do projeto; no executável, a pasta do .exe — nunca `_internal`/`_MEIPASS`.
-    Na primeira execução do executável, se houver um banco-modelo embutido (em `_MEIPASS`), ele é copiado para o local
-    gravável; depois disso o banco do usuário nunca é sobrescrito.
+    Em desenvolvimento é a pasta do projeto; no executável Windows, o banco fica em NutriLab_Dados
+    na raiz da unidade do sistema. Bancos legados ao lado do .exe são copiados e verificados antes de uso.
     """
     destino = db_service.caminho_banco()
     if db_service.esta_empacotado() and not destino.exists():
-        embutido = os.path.join(get_base_path(), "modelo_banco", destino.name)
-        if os.path.exists(embutido):
-            try:
+        # Migra primeiro o banco gravável das versões anteriores (ao lado do .exe).
+        # A cópia usa a API SQLite, mantém a origem e não substitui um destino existente.
+        legado = db_service.Path(sys.executable).resolve().parent / destino.name
+        if legado.is_file() and legado.resolve() != destino.resolve():
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            db_service._copiar_com_api_de_backup(legado, destino)
+            ok, detalhes = db_service.verificar_integridade(destino)
+            if not ok:
+                try:
+                    destino.unlink()
+                except OSError:
+                    pass
+                raise db_service.IntegridadeError(
+                    "O banco antigo foi localizado, mas a cópia para a pasta persistente falhou na verificação. "
+                    "O arquivo antigo foi mantido intacto: " + "; ".join(detalhes[:3])
+                )
+        # Só usa o modelo sanitizado se não houver banco antigo para preservar.
+        if not destino.exists():
+            embutido = os.path.join(get_base_path(), "modelo_banco", destino.name)
+            if os.path.exists(embutido):
+                destino.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(embutido, destino)
-            except OSError:
-                pass  # sem permissão de escrita: o SQLite criará um banco novo (vazio) no destino
     return str(destino)
 
 
@@ -192,7 +239,9 @@ def banco_interno_com_dados(destino):
     if not db_service.esta_empacotado():
         return None
     interno = os.path.join(get_base_path(), os.path.basename(str(destino)))
-    if not os.path.exists(interno) or not os.path.exists(destino) or os.path.samefile(interno, destino):
+    if not os.path.exists(interno):
+        return None
+    if os.path.exists(destino) and os.path.samefile(interno, destino):
         return None
     try:
         conexao = sqlite3.connect(db_service.Path(interno).resolve().as_uri() + "?mode=ro", uri=True)
@@ -587,10 +636,8 @@ class AppClinica(ctk.CTk):
             self._registrar_progresso_servidor_mobile("módulo mobile carregado")
 
             # O banco é preparado antes de abrir o socket, evitando API sem esquema inicializado.
-            caminho_log = os.path.join(
-                os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__)),
-                "logs", "servidor_mobile.log"
-            )
+            caminho_log = os.path.join(get_writable_path("logs"), "servidor_mobile.log")
+            os.makedirs(os.path.dirname(caminho_log), exist_ok=True)
             with open(caminho_log, "a", encoding="utf-8") as log_diagnostico:
                 faulthandler.dump_traceback_later(12.0, file=log_diagnostico, repeat=False)
                 try:

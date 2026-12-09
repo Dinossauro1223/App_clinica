@@ -13,12 +13,24 @@ import sys
 import tempfile
 import types
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
 RAIZ = Path(__file__).resolve().parent.parent
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
+
+
+@contextmanager
+def conexao_sqlite(*args, **kwargs):
+    """Contexto de teste que também fecha a conexão (o with nativo só faz commit)."""
+    conn = sqlite3.connect(*args, **kwargs)
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 class _Falso:
@@ -43,7 +55,7 @@ def stub_gui():
 
 
 def tabelas(caminho):
-    with sqlite3.connect(str(caminho)) as c:
+    with conexao_sqlite(str(caminho)) as c:
         return {r[0] for r in c.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
 
@@ -119,23 +131,25 @@ class TestCaminhoDoBanco(BaseApp):
     def test_desenvolvimento_usa_a_pasta_do_projeto(self):
         self.assertEqual(Path(self.main.caminho_do_banco()), RAIZ / "clinica.db")
 
-    def test_executavel_usa_a_pasta_do_exe_e_nunca_a_interna(self):
+    def test_executavel_usa_a_pasta_persistente_e_nunca_a_interna(self):
+        os.environ["NUTRILAB_DATA_DIR"] = str(self.tmp / "NutriLab_Dados")
         exe = self.tmp / "app" / "app_clinica.exe"
         interna = exe.parent / "_internal"
         with mock.patch.object(sys, "frozen", True, create=True), \
                 mock.patch.object(sys, "executable", str(exe)), \
                 mock.patch.object(sys, "_MEIPASS", str(interna), create=True):
             caminho = Path(self.main.caminho_do_banco())
-        self.assertEqual(caminho, exe.parent.resolve() / "clinica.db")
+        self.assertEqual(caminho.resolve(), (self.tmp / "NutriLab_Dados" / "clinica.db").resolve())
         self.assertNotIn("_internal", caminho.parts)
 
     def test_executavel_copia_o_modelo_embutido_so_na_primeira_execucao(self):
+        os.environ["NUTRILAB_DATA_DIR"] = str(self.tmp / "NutriLab_Dados")
         exe = self.tmp / "app" / "app_clinica.exe"
         interna = exe.parent / "_internal"
         interna.mkdir(parents=True)
         modelo = interna / "modelo_banco" / "clinica.db"
         modelo.parent.mkdir(parents=True)
-        with sqlite3.connect(str(modelo)) as c:
+        with conexao_sqlite(str(modelo)) as c:
             c.execute("CREATE TABLE Modelo (x TEXT)")
             c.execute("INSERT INTO Modelo VALUES ('do-modelo')")
         with mock.patch.object(sys, "frozen", True, create=True), \
@@ -143,7 +157,7 @@ class TestCaminhoDoBanco(BaseApp):
                 mock.patch.object(sys, "_MEIPASS", str(interna), create=True):
             primeiro = Path(self.main.caminho_do_banco())
             self.assertEqual(consulta(primeiro, "SELECT x FROM Modelo"), [("do-modelo",)])
-            with sqlite3.connect(str(primeiro)) as c:
+            with conexao_sqlite(str(primeiro)) as c:
                 c.execute("INSERT INTO Modelo VALUES ('do-usuario')")
             segundo = Path(self.main.caminho_do_banco())
         self.assertEqual(primeiro, segundo)
@@ -184,7 +198,7 @@ class TestConfigurarBancoDados(BaseApp):
     def test_referencias_personalizadas_sao_persistidas_no_esquema(self):
         caminho = self.usar_banco()
         self.main.AppClinica.configurar_banco_dados(self.app)
-        with sqlite3.connect(str(caminho)) as conn:
+        with conexao_sqlite(str(caminho)) as conn:
             conn.execute(
                 """INSERT INTO Resultados_Exames_Referencias
                    (id_consulta,id_exame,ref_min,ref_max,ref_texto,unidade,origem,registrado_em)
@@ -208,7 +222,7 @@ class TestConfigurarBancoDados(BaseApp):
         caminho = self.usar_banco()
         self.main.AppClinica.configurar_banco_dados(self.app)
         self.main.mapa_db.inicializar(str(caminho))             # cria Pacientes e Mapa_* como no aplicativo
-        with sqlite3.connect(str(caminho)) as c:
+        with conexao_sqlite(str(caminho)) as c:
             c.execute("INSERT INTO Pacientes (nome, data_nascimento, sexo) VALUES ('Paciente Sintético 001', '01/01/1960', 'F')")
             c.execute("INSERT INTO Consultas (id_paciente, data_consulta, anamnese) VALUES (1, '01/11/2026', 'consulta sintética')")
             c.execute("DROP TABLE schema_migrations")             # simula um banco criado ANTES da Fase 0
@@ -250,10 +264,10 @@ class TestBancoDividido(BaseApp):
         interna = exe.parent / "_internal"
         interna.mkdir(parents=True)
         for pasta in (exe.parent, interna):
-            with sqlite3.connect(str(pasta / "clinica.db")) as c:
+            with conexao_sqlite(str(pasta / "clinica.db")) as c:
                 c.execute("CREATE TABLE Pacientes (id_paciente INTEGER PRIMARY KEY, nome TEXT)")
         if pacientes_no_interno:
-            with sqlite3.connect(str(interna / "clinica.db")) as c:
+            with conexao_sqlite(str(interna / "clinica.db")) as c:
                 c.execute("INSERT INTO Pacientes (nome) VALUES ('Paciente Sintético 001')")
         return exe, interna
 
@@ -267,6 +281,15 @@ class TestBancoDividido(BaseApp):
             achado = self.main.banco_interno_com_dados(str(exe.parent / "clinica.db"))
         self.assertEqual(Path(achado), interna / "clinica.db")
         self.assertEqual({p: p.read_bytes() for p in antes}, antes)
+
+    def test_detecta_banco_internal_mesmo_quando_destino_persistente_ainda_nao_existe(self):
+        exe, interna = self._cenario(pacientes_no_interno=True)
+        (exe.parent / "clinica.db").unlink()
+        destino_novo = self.tmp / "NutriLab_Dados" / "clinica.db"
+        with self._frozen(exe, interna):
+            achado = self.main.banco_interno_com_dados(str(destino_novo))
+        self.assertEqual(Path(achado), interna / "clinica.db")
+        self.assertFalse(destino_novo.exists())
 
     def test_modelo_sem_pacientes_em_internal_nao_e_divisao(self):
         exe, interna = self._cenario(pacientes_no_interno=False)
@@ -302,6 +325,50 @@ class TestSetupDb(BaseApp):
         self.assertTrue(caminho.is_file())
         self.assertFalse((outra_pasta / "clinica.db").exists())
         self.assertIn("Pacientes", tabelas(caminho))
+
+
+class TestMigracaoBancoLegadoParaPastaPersistente(BaseApp):
+    def test_migra_anexos_legados_sem_substituir_arquivos_atuais(self):
+        exe = self.tmp / "instalacao" / "NutriLab.exe"
+        exe.parent.mkdir(parents=True)
+        interna = exe.parent / "_internal"
+        interna.mkdir()
+        legado_exe = exe.parent / "arquivos_pacientes"
+        legado_exe.mkdir()
+        (legado_exe / "arquivo_antigo.pdf").write_bytes(b"anexo antigo")
+        legado_interno = interna / "arquivos_pacientes"
+        legado_interno.mkdir()
+        (legado_interno / "arquivo_interno.pdf").write_bytes(b"anexo interno")
+        dados = self.tmp / "C" / "NutriLab_Dados"
+        destino = dados / "arquivos_pacientes"
+        destino.mkdir(parents=True)
+        (destino / "arquivo_antigo.pdf").write_bytes(b"versao atual")
+        with mock.patch.object(self.main.db_service, "diretorio_dados", return_value=dados), \
+                mock.patch.multiple(sys, frozen=True, executable=str(exe), _MEIPASS=str(interna), create=True):
+            caminho = Path(self.main.get_writable_path("arquivos_pacientes"))
+        self.assertEqual(caminho, destino)
+        self.assertEqual((destino / "arquivo_antigo.pdf").read_bytes(), b"versao atual")
+        self.assertEqual((destino / "arquivo_interno.pdf").read_bytes(), b"anexo interno")
+        self.assertEqual((legado_exe / "arquivo_antigo.pdf").read_bytes(), b"anexo antigo")
+
+    def test_copia_banco_ao_lado_do_exe_sem_apagar_origem(self):
+        exe = self.tmp / "instalacao" / "NutriLab.exe"
+        exe.parent.mkdir(parents=True)
+        legado = exe.parent / "clinica.db"
+        with conexao_sqlite(legado) as conn:
+            conn.execute("CREATE TABLE Pacientes (id_paciente INTEGER PRIMARY KEY, nome TEXT)")
+            conn.execute("INSERT INTO Pacientes VALUES (7, 'Paciente Sintético Legado')")
+        antes = legado.read_bytes()
+        dados = self.tmp / "C" / "NutriLab_Dados"
+        with mock.patch.object(self.main.db_service, "diretorio_dados", return_value=dados), \
+                mock.patch.object(self.main.sys, "frozen", True, create=True), \
+                mock.patch.object(self.main.sys, "executable", str(exe)):
+            destino = Path(self.main.caminho_do_banco())
+        self.assertEqual(destino, dados / "clinica.db")
+        self.assertTrue(destino.is_file())
+        self.assertEqual(consulta(destino, "SELECT id_paciente,nome FROM Pacientes"),
+                         [(7, "Paciente Sintético Legado")])
+        self.assertEqual(legado.read_bytes(), antes)
 
 
 if __name__ == "__main__":
