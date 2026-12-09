@@ -158,6 +158,7 @@ h2{font-size:1.12rem;letter-spacing:-.015em;margin:18px 0 10px}
 .cartao{border-radius:14px;padding:16px;margin-bottom:12px;border-color:var(--linha);box-shadow:var(--sombra)}
 .grade{gap:12px}
 input[type=text],input[type=number],input[type=password],input[type=date],input[type=time],input[type=datetime-local],input[type=search],select,textarea{min-height:46px;padding:10px 12px;border-radius:10px;border-color:var(--linha);background:var(--campo);color:var(--campo-texto);outline:none;transition:border-color .15s ease,box-shadow .15s ease}
+textarea{height:auto;min-height:46px;overflow-y:hidden;resize:vertical;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 input:focus,select:focus,textarea:focus{border-color:var(--cor);box-shadow:0 0 0 3px color-mix(in srgb,var(--cor) 14%,transparent)}
 label.f{font-size:.88rem;font-weight:650;color:var(--suave);margin-bottom:10px}
 .btn{min-height:46px;padding:12px 17px;border-radius:10px;box-shadow:0 2px 5px rgba(22,61,43,.08)}
@@ -812,6 +813,27 @@ aplicaEscalasTextoMobile();
 </script>
 <script>
 const $=s=>document.querySelector(s),esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),v=x=>x==null?'':x;
+function ajustarAlturaTextarea(campo){
+ if(!campo||!campo.matches||!campo.matches('textarea'))return;
+ const minima=Number(campo.dataset.alturaInicial)||46;
+ campo.style.height='auto';
+ campo.style.height=Math.max(minima,campo.scrollHeight)+'px';
+}
+function ajustarTextareasInseridos(no){
+ if(!no||no.nodeType!==1)return;
+ if(no.matches('textarea'))ajustarAlturaTextarea(no);
+ if(no.querySelectorAll)no.querySelectorAll('textarea').forEach(ajustarAlturaTextarea);
+}
+document.addEventListener('input',evento=>ajustarAlturaTextarea(evento.target));
+document.addEventListener('focusin',evento=>ajustarAlturaTextarea(evento.target));
+window.addEventListener('resize',()=>document.querySelectorAll('textarea').forEach(ajustarAlturaTextarea));
+if(typeof MutationObserver!=='undefined'){
+ const observadorTextareas=new MutationObserver(registros=>{
+  registros.forEach(registro=>registro.addedNodes.forEach(ajustarTextareasInseridos));
+ });
+ observadorTextareas.observe(document.documentElement,{childList:true,subtree:true});
+}
+document.querySelectorAll('textarea').forEach(ajustarAlturaTextarea);
 const S={tok:null,u:null,hoje:'',aba:'',setor:'',est:'almox',data:'',setores:[],itens:[],suplementos:[],timer:null,statusTimer:null,servidorOnline:false};
 try{S.tok=(window.NLOffline&&NLOffline.get('token'))||sessionStorage.getItem('tok');if(window.NLOffline)NLOffline.remove('senha_lembrada')}catch(e){}
 const NOME={admin:'Administrador',nutricionista:'Nutrição',copa:'Copa',estoque_cozinha:'Cozinha',estoque_almox:'Almoxarifado'};
@@ -1594,8 +1616,8 @@ const leito=(l,P,propostas=[])=>`<details class="cartao leito" data-id=${l.id_le
    return `<label class=tg><input type=checkbox class="car-${k}" ${l[k]?'checked':''} ${atributos}>${t}</label>`;
   }).join('')}</div></div>
  <label class=f>Diagnóstico (opcional)<input type=text class=dg value="${esc(l.diagnostico)}"></label>
- <label class=f>Preferências: gosta (opcional)<input type=text class=ps value="${esc(l.pref_sim)}"></label>
- <label class=f>Preferências: não aceita (opcional)<input type=text class=pn value="${esc(l.pref_nao)}"></label>
+ <label class=f>Preferências (opcional)<textarea class="ps auto-grow" rows=1>${esc(l.pref_sim)}</textarea></label>
+ <label class=f>Aversões (opcional)<textarea class="pn auto-grow" rows=1>${esc(l.pref_nao)}</textarea></label>
  <label class=tg><input type=checkbox class=ac ${l.acompanhante?'checked':''}>Acompanhante</label>
  ${visitaHtml(l)}
  <h3>Suplementação</h3><div class=lista-sup>${(l.suplementos||[]).map((s,i)=>suplementoHtml(s,i)).join('')}</div>

@@ -72,9 +72,11 @@ if len(sys.argv) > 1 and sys.argv[1] == "--nutrilab-mobile-server":
 
 import customtkinter as ctk
 from ui_scroll import instalar_rolagem_mouse_suave
+from ui_text import instalar_textbox_autocrescimento
 
-# O ganho de rolagem é aplicado antes de construir qualquer tela rolável.
+# Ajustes globais de interface são aplicados antes de construir qualquer tela.
 instalar_rolagem_mouse_suave()
+instalar_textbox_autocrescimento()
 from importlib import import_module
 import types
 import tkinter as tk

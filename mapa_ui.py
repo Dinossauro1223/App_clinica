@@ -3502,7 +3502,7 @@ class FormRegistro(_Janela):
         self._etapa_montagem = 5
         self._etapa_container = self._etapas_containers[5]
         q = self._secao("Observações")
-        for attr, rot in (("t_sim", "Sim: (alimentos que consome)"), ("t_nao", "Não: (alimentos que não consome)")):
+        for attr, rot in (("t_sim", "Preferências:"), ("t_nao", "Aversões:")):
             l = self._linha(q)
             ctk.CTkLabel(l, text=rot, width=190, anchor="w").pack(side="left")
             t = self._reg(ctk.CTkTextbox(l, width=540, height=44))
