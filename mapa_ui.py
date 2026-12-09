@@ -1139,13 +1139,33 @@ class MapaUI:
 
     def _exportar_pdf(self):
         import mapa_export as mex
-        self._exportar(".pdf", "PDF",
-                       lambda c: mex.exportar_pdf(c, self.linhas, self.data.isoformat(), self._nome_setor(), db_path=self.db))
+        incluir_vagos = self.data >= date.today()
+        if self.data == date.today():
+            somente_ocupados = messagebox.askyesno(
+                "Exportar PDF",
+                "Deseja gerar o PDF somente com os leitos preenchidos?\n\n"
+                "Sim: somente leitos com pacientes\nNão: todos os leitos",
+                parent=self.app,
+            )
+            incluir_vagos = not somente_ocupados
+        self._exportar(
+            ".pdf", "PDF",
+            lambda c: mex.exportar_pdf(
+                c, self.linhas, self.data.isoformat(), self._nome_setor(),
+                incluir_vagos=incluir_vagos, db_path=self.db
+            )
+        )
 
     def _exportar_excel(self):
         import mapa_export as mex
-        self._exportar(".xlsx", "Excel",
-                       lambda c: mex.exportar_excel(c, self.linhas, self.data.isoformat(), self._nome_setor(), db_path=self.db))
+        incluir_vagos = self.data >= date.today()
+        self._exportar(
+            ".xlsx", "Excel",
+            lambda c: mex.exportar_excel(
+                c, self.linhas, self.data.isoformat(), self._nome_setor(),
+                incluir_vagos=incluir_vagos, db_path=self.db
+            )
+        )
 
     def _abrir_impressao(self):
         """Abre opções explícitas de setor, ocupação, papel e destino do PDF."""
@@ -1172,7 +1192,7 @@ class MapaUI:
 
         self._grupo_impressao = tk.StringVar(master=painel, value="Todos")
         self._incluir_outros_impressao = tk.BooleanVar(master=painel, value=True)
-        self._ocupacao_impressao = tk.StringVar(master=painel, value="Todos")
+        self._ocupacao_impressao = tk.StringVar(master=painel, value=("Ocupados" if self.data < date.today() else "Todos"))
         self._papel_impressao = tk.StringVar(master=painel, value="A4")
 
         rotulo_setor = ctk.CTkFrame(painel, fg_color="transparent")
@@ -1196,6 +1216,13 @@ class MapaUI:
 
         ctk.CTkLabel(painel, text="Ocupação", font=ctk.CTkFont(size=11, weight="bold"),
                      text_color=tema.TEXTO).pack(anchor="w", padx=18, pady=(2, 0))
+        if self.data < date.today():
+            ctk.CTkLabel(
+                painel,
+                text="Data anterior: somente leitos preenchidos selecionados por padrão. "
+                     "Você pode alterar o filtro abaixo.",
+                text_color=tema.SUAVE,
+            ).pack(anchor="w", padx=18, pady=(0, 3))
         linha_ocupacao = ctk.CTkFrame(painel, fg_color="transparent")
         linha_ocupacao.pack(fill="x", padx=16, pady=(0, 4))
         for rotulo, valor in (
