@@ -46,7 +46,8 @@ LEGENDA = ("Lt = leito; Ac. = possui acompanhante; Sx = sexo (H = homem, M = mul
            "DRC = doença renal; Consist. = consistência; Líq/Past = líquido-pastosa; "
            "F. Int. = função intestinal (Pres. = presente, em vezes por dia; Aus. = ausente, em dias).")
 
-VERMELHO_PDF = (200, 0, 0)
+VERDE_PDF = (15, 61, 46)
+LARANJA_PDF = (229, 138, 54)
 
 # ----------------------------------------------------------------- textos das células
 
@@ -345,17 +346,17 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
 
     ws.merge_cells(f"A1:{ultima}1")
     ws["A1"] = "SETOR DE NUTRIÇÃO"
-    ws["A1"].font = Font(name="Arial", size=14, bold=True)
+    ws["A1"].font = Font(name="Arial", size=14, bold=True, color="0F3D2E")
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 25
     ws.merge_cells(f"A2:{ultima}2")
     ws["A2"] = _titulo_mapa(setor_nome)
-    ws["A2"].font = Font(name="Arial", size=11, bold=True)
+    ws["A2"].font = Font(name="Arial", size=11, bold=True, color="0F3D2E")
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[2].height = 22
     ws.merge_cells(f"A3:{ultima}3")
     ws["A3"] = "DATA DO MAPA: " + _fmt_data(data_iso) + " · IMPRESSO EM " + datetime.now().strftime("%d/%m/%Y %H:%M")
-    ws["A3"].font = Font(name="Arial", size=8, italic=True)
+    ws["A3"].font = Font(name="Arial", size=8, italic=True, color="0F3D2E")
     ws["A3"].alignment = Alignment(horizontal="right", vertical="center")
     ws.row_dimensions[3].height = 18
 
@@ -378,13 +379,17 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
             celula = ws.cell(row=4, column=indice, value=title.upper())
         else:
             celula = ws.cell(row=5, column=indice, value=title.upper())
-        celula.font = Font(name="Arial", size=8, bold=True)
-        celula.fill = PatternFill("solid", fgColor="C8E6C9")
+        cor_cabecalho = "E58A36" if key in ("supl", "supl_inst") else "0F3D2E"
+        celula.font = Font(name="Arial", size=8, bold=True, color="FFFFFF")
+        celula.fill = PatternFill("solid", fgColor=cor_cabecalho)
         celula.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         celula.border = caixa
     for linha in ws.iter_rows(min_row=4, max_row=5, max_col=len(colunas)):
         for celula in linha:
-            celula.fill = PatternFill("solid", fgColor="C8E6C9")
+            key = chaves[celula.column - 1]
+            cor_cabecalho = "E58A36" if key in ("supl", "supl_inst") else "0F3D2E"
+            celula.font = Font(name="Arial", size=8, bold=True, color="FFFFFF")
+            celula.fill = PatternFill("solid", fgColor=cor_cabecalho)
             celula.border = caixa
             celula.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     ws.row_dimensions[4].height = 18
@@ -396,14 +401,13 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
         for col_idx, (key, _title, _wp, _wx) in enumerate(colunas, 1):
             valor = _valor_coluna(textos, key)
             celula = ws.cell(row=row_idx, column=col_idx, value=valor or None)
-            celula.font = Font(name="Arial", size=8)
-            esquerda = key in ("paciente", "supl", "supl_inst", "preferencias", "diagnosticos")
-            celula.alignment = Alignment(horizontal="left" if esquerda else "center",
-                                         vertical="top" if esquerda else "center",
+            celula.font = Font(name="Arial", size=8, color="0F3D2E")
+            celula.alignment = Alignment(horizontal="left" if key == "paciente" else "center",
+                                         vertical="top" if key == "paciente" else "center",
                                          wrap_text=True)
             celula.border = caixa
-            if key in ("supl", "supl_inst") and valor:
-                celula.fill = PatternFill("solid", fgColor="FCE4D6")
+            if key in ("supl", "supl_inst"):
+                celula.fill = PatternFill("solid", fgColor="E58A36")
             if valor:
                 max_linhas = max(max_linhas, str(valor).count("\n") + 1)
         ws.row_dimensions[row_idx].height = min(360, max(30, 12 * max_linhas + 4))
@@ -507,14 +511,14 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
         itens.append((textos, linhas_celulas))
 
     def cabecalho():
-        pdf.set_text_color(0, 0, 0)
+        pdf.set_text_color(*VERDE_PDF)
         pdf.set_font("Helvetica", "B", 12)
         pdf.text(5, 10, "SETOR DE NUTRICAO")
         pdf.set_font("Helvetica", "B", 10)
         pdf.text(5, 15, _l1(_titulo_mapa(setor_nome)))
         pdf.set_font("Helvetica", "", 7)
         pdf.text(5, 19, _l1("DATA DO MAPA: " + _fmt_data(data_iso)))
-        pdf.set_fill_color(200, 230, 201)
+        pdf.set_fill_color(*VERDE_PDF)
         pdf.set_draw_color(90, 90, 90)
         pdf.set_font("Helvetica", "B", 5)
         chaves = [coluna[0] for coluna in colunas]
@@ -526,18 +530,24 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
                 indices = [chaves.index(k) for k in keys]
                 inicio, fim = min(indices), max(indices)
                 x, largura = xs[inicio], sum(larguras[inicio:fim + 1])
+                pdf.set_fill_color(*VERDE_PDF)
                 pdf.rect(x, 23, largura, 4, "FD")
+                pdf.set_text_color(255, 255, 255)
                 texto = _l1(titulo)
                 pdf.text(x + max(0.3, (largura - pdf.get_string_width(texto)) / 2), 25.8, texto)
                 agrupadas.update(indices)
         for indice, (_key, title, _w, _x) in enumerate(colunas):
             x, largura = xs[indice], larguras[indice]
             if indice in agrupadas:
+                pdf.set_fill_color(*VERDE_PDF)
                 pdf.rect(x, 27, largura, 4, "FD")
+                pdf.set_text_color(255, 255, 255)
                 texto = _l1(title.upper())
                 pdf.text(x + max(0.2, (largura - pdf.get_string_width(texto)) / 2), 29.8, texto)
             else:
+                pdf.set_fill_color(*(LARANJA_PDF if _key in ("supl", "supl_inst") else VERDE_PDF))
                 pdf.rect(x, 23, largura, 8, "FD")
+                pdf.set_text_color(255, 255, 255)
                 linhas = _quebrar(pdf, _l1(title.upper()), max(1, largura - 1))[:2]
                 passo_cab = 2.2
                 inicio_y = 27 - ((len(linhas) - 1) * passo_cab / 2)
@@ -573,7 +583,10 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
                 cabecalho()
                 y = 33
             pdf.set_draw_color(130, 130, 130)
-            for x, largura in zip(xs, larguras):
+            for indice_coluna, (x, largura) in enumerate(zip(xs, larguras)):
+                if colunas[indice_coluna][0] in ("supl", "supl_inst"):
+                    pdf.set_fill_color(*LARANJA_PDF)
+                    pdf.rect(x, y, largura, altura, "F")
                 pdf.rect(x, y, largura, altura, "D")
             for indice, linhas in enumerate(linhas_bloco):
                 if not linhas:
@@ -584,17 +597,13 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
                         continue
                     estilo = "B" if key == "leito" or (key == "paciente" and j == 0) else ""
                     pdf.set_font("Helvetica", estilo, 6 if key == "paciente" and j == 0 else 5.2)
-                    if key == "paciente" and linha.startswith("IMC:"):
-                        pdf.set_text_color(*VERMELHO_PDF)
-                    else:
-                        pdf.set_text_color(0, 0, 0)
-                    esquerda = key in ("paciente", "supl", "supl_inst", "preferencias", "diagnosticos")
-                    if esquerda:
+                    pdf.set_text_color(*VERDE_PDF)
+                    if key == "paciente":
                         x_texto = xs[indice] + 0.5
                     else:
                         x_texto = xs[indice] + max(0.3, (larguras[indice] - pdf.get_string_width(linha)) / 2)
                     pdf.text(x_texto, y + 3.0 + j * passo, linha)
-            pdf.set_text_color(0, 0, 0)
+            pdf.set_text_color(*VERDE_PDF)
             y += altura
 
     pdf.output(caminho)
