@@ -47,6 +47,7 @@ LEGENDA = ("Lt = leito; Ac. = possui acompanhante; Sx = sexo (H = homem, M = mul
            "F. Int. = função intestinal (Pres. = presente, em vezes por dia; Aus. = ausente, em dias).")
 
 VERDE_PDF = (15, 61, 46)
+VERMELHO_PDF = (180, 35, 45)
 LARANJA_PDF = (229, 138, 54)
 
 # ----------------------------------------------------------------- textos das células
@@ -597,7 +598,11 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
                         continue
                     estilo = "B" if key == "leito" or (key == "paciente" and j == 0) else ""
                     pdf.set_font("Helvetica", estilo, 6 if key == "paciente" and j == 0 else 5.2)
-                    pdf.set_text_color(*VERDE_PDF)
+                    # O IMC e sua classificação mantêm o destaque clínico em vermelho.
+                    if key == "paciente" and (linha.startswith("IMC") or linha.startswith("(") or linha.startswith(" (")):
+                        pdf.set_text_color(*VERMELHO_PDF)
+                    else:
+                        pdf.set_text_color(*VERDE_PDF)
                     if key == "paciente":
                         x_texto = xs[indice] + 0.5
                     else:
