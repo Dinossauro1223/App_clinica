@@ -151,6 +151,20 @@ class TestExportacaoXLSX(unittest.TestCase):
         self.assertEqual(ws.print_title_cols.replace("$", ""), "A:E")
         self.assertGreater(ws.row_dimensions[6].height, 66)
 
+    def test_exportacao_historica_pode_excluir_leitos_vazios_sem_perder_dados(self):
+        mex.exportar_excel(
+            self.path,
+            [{"leito": leito(), "registro": registro()},
+             {"leito": leito("17"), "registro": None}],
+            "2026-11-24", "Clínica médica", incluir_vagos=False,
+        )
+        from openpyxl import load_workbook
+        ws = load_workbook(self.path).active
+        self.assertEqual(ws.max_row, 6)
+        texto = " ".join(str(cell.value) for row in ws.iter_rows() for cell in row if cell.value)
+        self.assertIn("Paciente Exemplo", texto)
+        self.assertNotIn("CM 17", texto)
+
     def test_suplementacao_colorida_apenas_quando_preenchida(self):
         mex.exportar_excel(self.path, [{"leito": leito(), "registro": registro()},
                                        {"leito": leito("17"), "registro": None}],
@@ -163,11 +177,45 @@ class TestExportacaoXLSX(unittest.TestCase):
         celulas = [ws.cell(r, col) for r in range(6, ws.max_row + 1)]
         preenchida = next(c for c in celulas if c.value)
         vazia = next(c for c in celulas if not c.value)
-        self.assertEqual(preenchida.fill.fgColor.rgb[-6:], "FCE4D6")
-        self.assertNotEqual(vazia.fill.fgColor.rgb[-6:], "FCE4D6")
+        self.assertEqual(preenchida.fill.fgColor.rgb[-6:], "E58A36")
+        self.assertEqual(vazia.fill.fgColor.rgb[-6:], "E58A36")
+        self.assertEqual(preenchida.font.color.rgb[-6:], "0F3D2E")
+        self.assertEqual(preenchida.alignment.horizontal, "center")
+        self.assertEqual(ws["A4"].fill.fgColor.rgb[-6:], "0F3D2E")
+        self.assertEqual(ws["A4"].font.color.rgb[-6:], "FFFFFF")
+        self.assertEqual(ws.cell(4, col).fill.fgColor.rgb[-6:], "E58A36")
+        self.assertEqual(ws.cell(4, col).font.color.rgb[-6:], "FFFFFF")
+        paciente_coluna = next(c.column for row in ws.iter_rows(min_row=1, max_row=5)
+                               for c in row if c.value == "PACIENTE")
+        self.assertEqual(ws.cell(6, paciente_coluna).alignment.horizontal, "left")
+        self.assertEqual(ws.cell(6, 1).alignment.horizontal, "center")
 
 
 class TestExportacaoPDF(unittest.TestCase):
+    def test_pdf_usa_paleta_institucional_e_alinhamento_por_coluna(self):
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            path = os.path.join(tmp.name, "mapa.pdf")
+            holder = {}
+            def factory(**kwargs):
+                holder["pdf"] = FakePDF(**kwargs)
+                return holder["pdf"]
+            mex.exportar_pdf(
+                path, [{"leito": leito(), "registro": registro()}],
+                "2026-11-24", "Clínica médica", pdf_factory=factory,
+            )
+            pdf = holder["pdf"]
+            cor_verde = (15, 61, 46)
+            cor_branca = (255, 255, 255)
+            self.assertIn(("SETOR DE NUTRICAO", cor_verde),
+                          [(item[3], item[4]) for item in pdf.textos])
+            self.assertTrue(any(item[3] == "SUPLEMENTOS" and item[4] == cor_branca
+                                for item in pdf.textos))
+            self.assertTrue(any(item[3].startswith("Trophic Soya") and item[4] == cor_verde
+                                for item in pdf.textos))
+        finally:
+            tmp.cleanup()
+
     def test_pdf_contem_cabecalho_hierarquico_e_campos_clinicos(self):
         tmp = tempfile.TemporaryDirectory()
         try:
