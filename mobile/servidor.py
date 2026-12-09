@@ -155,8 +155,7 @@ CREATE TABLE IF NOT EXISTS mapa_dia(data TEXT, id_leito INTEGER, id_paciente INT
   visita_json TEXT DEFAULT '{}', por_usuario INTEGER, por_perfil TEXT, atualizado_em TEXT, PRIMARY KEY(data, id_leito));
 CREATE TABLE IF NOT EXISTS suplementos_catalogo(
   id_suplemento INTEGER PRIMARY KEY, nome TEXT NOT NULL, modulo TEXT, emb_qtd REAL, emb_un TEXT,
-  kcal_100 REAL, ptn_100 REAL, lip_100 REAL, carb_100 REAL, sod_100 REAL,
-  gramas_por_medida REAL, rotulo_medida TEXT, ativo INTEGER DEFAULT 1);
+  kcal_100 REAL, ptn_100 REAL, lip_100 REAL, carb_100 REAL, sod_100 REAL, ativo INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS mapa_historico(
   id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, id_setor INTEGER, id_leito INTEGER NOT NULL,
   por_usuario INTEGER, por_nome TEXT NOT NULL, por_perfil TEXT NOT NULL, atualizado_em TEXT NOT NULL,
@@ -325,9 +324,6 @@ def migrar(c):
     # Avisos antigos eram exclusivos da Copa; manter esse destino nos bancos existentes.
     if "destinatarios_json" not in cols("avisos"):
         c.execute("ALTER TABLE avisos ADD COLUMN destinatarios_json TEXT NOT NULL DEFAULT '[\"copa\"]'")
-    for col, tipo in (("gramas_por_medida", "REAL"), ("rotulo_medida", "TEXT")):
-        if col not in cols("suplementos_catalogo"):
-            c.execute("ALTER TABLE suplementos_catalogo ADD COLUMN %s %s" % (col, tipo))
     if "id_paciente" not in cols("mapa_dia"):
         c.execute("ALTER TABLE mapa_dia ADD COLUMN id_paciente INTEGER")
     if "id_ocupacao" not in cols("mapa_dia"):
@@ -733,8 +729,6 @@ def _volume_suplemento_atual(item, data_referencia):
     """Calcula o volume por oferta pela evolução diária, sem arredondamento inteiro."""
     try:
         inicial = float(item.get("volume_inicial_ml") or item.get("ml_oferta") or 0)
-        if not item.get("progressao_autorizada"):
-            return inicial
         meta = float(item.get("meta_ml_oferta") or inicial)
         incremento = float(item.get("incremento_diario_ml") or 30)
         inicio = date.fromisoformat(str(item.get("data_inicio_evolucao") or data_referencia)[:10])
@@ -825,17 +819,6 @@ def norm(l, permitir_selecao=False):
                 "agua_adicionada_ml": agua_dose, "agua_separada_ml": agua_separada,
                 "horario": str(p.get("horario") or "")[:5] or None
             })
-        progressao_autorizada = bool(s.get("progressao_autorizada"))
-        if progressao_autorizada and via != "Enteral":
-            raise Erro("A progressão automática só pode ser autorizada para paciente em dieta enteral.")
-        volume_anterior = s.get("volume_anterior_ml")
-        try:
-            volume_anterior = float(volume_anterior) if volume_anterior not in (None, "") else None
-        except (TypeError, ValueError):
-            raise Erro("Volume anterior da dieta enteral inválido.")
-        motivo_regressao = str(s.get("motivo_regressao") or "").strip()[:1000]
-        motivo_substituicao = str(s.get("motivo_substituicao") or "").strip()[:1000]
-        suplemento_anterior = str(s.get("suplemento_anterior") or "").strip()[:120]
         if preparacoes_norm:
             refs = [p["refeicao"] for p in preparacoes_norm]
             ml = float(preparacoes_norm[0]["dose"])
@@ -862,18 +845,6 @@ def norm(l, permitir_selecao=False):
             continue
         if not refs:
             raise Erro("Selecione ao menos uma refeição para cada suplemento.")
-        if volume_anterior is not None and ml < volume_anterior - 0.01 and not motivo_regressao:
-            raise Erro("Informe o motivo da regressão do volume da dieta enteral.")
-        if suplemento_anterior and suplemento_anterior.casefold() != str(s.get("nome") or "").strip().casefold() and not motivo_substituicao:
-            raise Erro("Informe o motivo da substituição do suplemento ou da dieta.")
-        gramas_por_medida = s.get("gramas_por_medida")
-        try:
-            gramas_por_medida = float(gramas_por_medida) if gramas_por_medida not in (None, "") else None
-        except (TypeError, ValueError):
-            raise Erro("Gramatura por medida inválida.")
-        if gramas_por_medida is not None and not 0 < gramas_por_medida <= 1000:
-            raise Erro("A gramatura por medida deve ser positiva e válida.")
-        rotulo_medida = str(s.get("rotulo_medida") or "").strip()[:60]
         inicial = float(s.get("volume_inicial_ml") or ml)
         meta = float(s.get("meta_ml_oferta") or inicial)
         incremento = float(s.get("incremento_diario_ml") or 30)
@@ -886,8 +857,7 @@ def norm(l, permitir_selecao=False):
             raise Erro("Confira o volume inicial, a meta e o acréscimo diário (30 ou 40 mL).")
         volume_atual = _volume_suplemento_atual({
             "volume_inicial_ml": inicial, "meta_ml_oferta": meta,
-            "incremento_diario_ml": incremento, "data_inicio_evolucao": inicio,
-            "progressao_autorizada": progressao_autorizada
+            "incremento_diario_ml": incremento, "data_inicio_evolucao": inicio
         }, hoje())
         sup_norm.append({
             "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
@@ -898,11 +868,7 @@ def norm(l, permitir_selecao=False):
             "refeicoes": refs, "preparacoes": preparacoes_norm,
             "ofertas_dia": len(refs),
             "qtd_dia": (qtd_dia_configurada if qtd_dia_configurada is not None else volume_atual * len(refs)),
-            "batido_fruta": bool(s.get("batido_fruta")), "unidade": str(s.get("unidade") or "ml"),
-            "gramas_por_medida": gramas_por_medida, "rotulo_medida": rotulo_medida,
-            "progressao_autorizada": progressao_autorizada,
-            "volume_anterior_ml": volume_anterior, "motivo_regressao": motivo_regressao,
-            "motivo_substituicao": motivo_substituicao, "suplemento_anterior": suplemento_anterior
+            "batido_fruta": bool(s.get("batido_fruta")), "unidade": str(s.get("unidade") or "ml")
         })
 
     try:
@@ -1910,8 +1876,8 @@ def _rotear(c, ip, m, p, q, b, auth):
         return {"orientacoes": visiveis}
     if (m, p) == ("GET", "/api/suplementos"):
         return {"suplementos": [dict(r) for r in c.execute(
-            "SELECT id_suplemento,nome,modulo,emb_qtd,emb_un,kcal_100,ptn_100,lip_100,carb_100,sod_100,"
-            "gramas_por_medida,rotulo_medida FROM suplementos_catalogo WHERE ativo=1 ORDER BY nome")]}
+            "SELECT id_suplemento,nome,modulo,emb_qtd,emb_un,kcal_100,ptn_100,lip_100,carb_100,sod_100 "
+            "FROM suplementos_catalogo WHERE ativo=1 ORDER BY nome")]}
     if (m, p) == ("GET", "/api/suplementos/estoque"):
         if not adm:
             raise Erro("Somente o administrador pode consultar a projeção de estoque dos suplementos.", 403)
