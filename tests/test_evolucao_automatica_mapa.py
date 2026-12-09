@@ -83,6 +83,8 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertNotIn("Revisar e confirmar os achados, metas e conduta", texto)
         self.assertNotIn("**", texto)
         self.assertNotIn("DVA:", texto)
+        self.assertNotIn("Estimativa automática", texto)
+        self.assertNotIn("automaticamente", texto.casefold())
 
     def test_meta_parcial_nao_inventa_meta_proteica_igual_a_zero(self):
         registro = self._registro()
@@ -95,6 +97,17 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertNotIn("PTN/dia: 0", texto)
         self.assertNotIn("Meta proteica prescrita", texto)
 
+
+    def test_nao_afirma_progressao_que_nao_foi_registrada(self):
+        registro = self._registro()
+        registro["via"] = "Enteral"
+        registro["suplementos"] = []
+        registro["meta_kcal"] = 1800
+        registro["meta_proteina_g"] = 80
+        texto = ev.gerar_evolucao_mapa(registro, data_iso="2026-12-02", leito_codigo="EX-01")
+        self.assertNotIn("Progressão de aproximadamente 30–40 mL/dia", texto)
+        self.assertNotIn("progressão programada", texto)
+        self.assertNotIn("Estimativa automática", texto)
 
 class TestContratoUIEvolucaoMapa(unittest.TestCase):
     def test_formulario_tem_secao_final_e_botao_de_copia(self):
@@ -109,6 +122,9 @@ class TestContratoUIEvolucaoMapa(unittest.TestCase):
         self.assertIn("def _copiar_conduta(self):", fonte_editor)
         self.assertIn('self.t_conduta.get("1.0", "end-1c").strip()', fonte_editor)
         self.assertIn("evolucao.gerar_evolucao_mapa(", fonte)
+        self.assertIn("def _rolar_texto_evolucao(self, evento):", fonte)
+        self.assertIn('"<MouseWheel>", self._rolar_texto_evolucao', fonte)
+        self.assertIn('texto.yview_scroll(direcao * unidades, "units")', fonte)
 
 
 if __name__ == "__main__":
