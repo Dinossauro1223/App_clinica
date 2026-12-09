@@ -1977,24 +1977,10 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
         self.minsize(820, 480)
         self.transient(formulario.winfo_toplevel())
         self.grab_set()
-        self.enteral = formulario.seg_via.get() == "Enteral" and str(item.get("unidade") or "").lower() == "ml"
-        try:
-            from suplementos_planejamento import volume_atual_por_oferta
-            self.volume_anterior = volume_atual_por_oferta(item, formulario.data_iso) or 0.0
-        except Exception:
-            self.volume_anterior = item.get("ml_oferta") or item.get("volume_inicial_ml") or 0.0
         ctk.CTkLabel(self, text=f"Distribuição de {item.get('nome', 'suplemento')} por preparação",
                      font=tema.fonte(16, "bold"), text_color=tema.VERDE).pack(anchor="w", padx=16, pady=(14, 4))
         ctk.CTkLabel(self, text="Marque com um clique cada uma das seis refeições em que o suplemento será administrado. Informe a dose e os volumes de água separadamente para cada administração.",
                      wraplength=710, justify="left", text_color=tema.SUAVE).pack(anchor="w", padx=16, pady=(0, 10))
-        if str(item.get("unidade") or "").lower() == "g" and item.get("gramas_por_medida"):
-            medida = float(item["gramas_por_medida"])
-            rotulo_medida = item.get("rotulo_medida") or "medida"
-            ctk.CTkLabel(
-                self, text=f"Referência do cadastro: 1 {rotulo_medida} = {_fmt(medida, 2)} g. "
-                           "As doses digitadas em gramas serão apresentadas também em medidas.",
-                wraplength=710, justify="left", text_color=tema.SUAVE
-            ).pack(anchor="w", padx=16, pady=(0, 8))
         cab = ctk.CTkFrame(self, fg_color="transparent")
         cab.pack(fill="x", padx=16)
         for texto, largura in (("Refeição", 145), ("Dose por administração (" + str(item.get("unidade") or "un.") + ")", 145),
@@ -2027,53 +2013,6 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                 ent.bind("<KeyRelease>", lambda _e: self._atualizar_total())
                 campos.append(ent)
             self.linhas.append((refeicao, var, *campos))
-        self.frm_progressao = None
-        self.var_progressao = None
-        self.e_meta_ml = None
-        self.cb_incremento = None
-        self.e_data_inicio = None
-        self.lbl_previsao = None
-        self.lbl_motivo_regressao = None
-        self.t_motivo_regressao = None
-        if self.enteral:
-            self.frm_progressao = ctk.CTkFrame(self, fg_color="transparent")
-            self.frm_progressao.pack(fill="x", padx=16, pady=(4, 2))
-            self.var_progressao = tk.IntVar(value=int(bool(item.get("progressao_autorizada"))))
-            ctk.CTkCheckBox(
-                self.frm_progressao, text="Autorizar progressão enteral automática",
-                variable=self.var_progressao, command=self._atualizar_total
-            ).pack(anchor="w", pady=(0, 4))
-            linha_meta = ctk.CTkFrame(self.frm_progressao, fg_color="transparent")
-            linha_meta.pack(fill="x", pady=2)
-            ctk.CTkLabel(linha_meta, text="Meta por oferta (mL)", width=155, anchor="w").pack(side="left")
-            meta_atual = item.get("meta_ml_oferta") or item.get("volume_inicial_ml") or self.volume_anterior or ""
-            self.e_meta_ml = ctk.CTkEntry(linha_meta, width=100)
-            if meta_atual not in (None, ""):
-                self.e_meta_ml.insert(0, str(meta_atual).replace(".", ","))
-            self.e_meta_ml.pack(side="left", padx=(0, 12))
-            ctk.CTkLabel(linha_meta, text="Acréscimo diário").pack(side="left", padx=(0, 5))
-            self.cb_incremento = ctk.CTkComboBox(linha_meta, values=["30", "40"], width=75, state="readonly")
-            self.cb_incremento.set(str(item.get("incremento_diario_ml") or 30))
-            self.cb_incremento.pack(side="left")
-            linha_data = ctk.CTkFrame(self.frm_progressao, fg_color="transparent")
-            linha_data.pack(fill="x", pady=2)
-            ctk.CTkLabel(linha_data, text="Início da progressão (AAAA-MM-DD)", width=220, anchor="w").pack(side="left")
-            self.e_data_inicio = ctk.CTkEntry(linha_data, width=130)
-            self.e_data_inicio.insert(0, str(item.get("data_inicio_evolucao") or formulario.data_iso)[:10])
-            self.e_data_inicio.pack(side="left")
-            self.lbl_previsao = ctk.CTkLabel(
-                self.frm_progressao, text="", text_color=tema.SUAVE,
-                wraplength=710, justify="left"
-            )
-            self.lbl_previsao.pack(anchor="w", pady=(3, 2))
-            self.lbl_motivo_regressao = ctk.CTkLabel(
-                self, text="Motivo da regressão da dieta enteral:", text_color=tema.TEXTO
-            )
-            self.t_motivo_regressao = ctk.CTkTextbox(self, width=700, height=64, wrap="word")
-            if item.get("motivo_regressao"):
-                self.t_motivo_regressao.insert("1.0", str(item.get("motivo_regressao")))
-            self.lbl_motivo_regressao.pack_forget()
-            self.t_motivo_regressao.pack_forget()
         self.lbl_total = ctk.CTkLabel(self, text="", text_color=tema.TEXTO)
         self.lbl_total.pack(anchor="w", padx=18, pady=10)
         botoes = ctk.CTkFrame(self, fg_color="transparent")
@@ -2111,52 +2050,10 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             total = sum(p["dose"] for p in preparacoes)
             agua = sum(p["agua_adicionada_ml"] for p in preparacoes)
             separada = sum(p["agua_separada_ml"] for p in preparacoes)
-            texto_total = (f"Total: {_fmt(total)} {self.item.get('unidade') or ''} · "
-                           f"água misturada: {_fmt(agua)} mL · água separada: {_fmt(separada)} mL")
-            unidade = str(self.item.get("unidade") or "").lower()
-            gramas_medida = nc.parse_num(self.item.get("gramas_por_medida"))
-            if unidade == "g" and gramas_medida and gramas_medida > 0:
-                rotulo = self.item.get("rotulo_medida") or "medida"
-                doses_medidas = [
-                    f"{_fmt(p['dose'] / gramas_medida, 2).rstrip('0').rstrip(',')} {rotulo}(s) "
-                    f"({_fmt(p['dose'], 1)} g) — {p['refeicao']}"
-                    for p in preparacoes
-                ]
-                texto_total += "\nSugestão de medidas: " + "; ".join(doses_medidas)
-            self.lbl_total.configure(text=texto_total)
-            if self.enteral:
-                doses = [float(p["dose"]) for p in preparacoes]
-                atual = doses[0] if doses else 0.0
-                anterior = float(self.volume_anterior or 0)
-                regrediu = anterior > 0 and atual < anterior - 0.01
-                if regrediu:
-                    self.lbl_motivo_regressao.pack(anchor="w", padx=16, pady=(4, 2))
-                    self.t_motivo_regressao.pack(fill="x", padx=16, pady=(0, 5))
-                else:
-                    self.lbl_motivo_regressao.pack_forget()
-                    self.t_motivo_regressao.pack_forget()
-                if self.var_progressao.get():
-                    iguais = bool(doses) and all(abs(x - doses[0]) < 0.01 for x in doses)
-                    meta = nc.parse_num(self.e_meta_ml.get())
-                    incremento = nc.parse_num(self.cb_incremento.get())
-                    if not iguais:
-                        previsao = "A progressão automática exige o mesmo volume por administração em todas as refeições selecionadas."
-                    elif meta is None or meta < atual or incremento not in (30, 40):
-                        previsao = "Informe uma meta por oferta igual ou superior ao volume atual e acréscimo de 30 ou 40 mL/dia."
-                    else:
-                        n_ofertas = len(doses)
-                        previsao = (
-                            f"Previsão: amanhã {_fmt(min(meta, atual + incremento) * n_ofertas)} mL/dia; "
-                            f"depois de amanhã {_fmt(min(meta, atual + 2 * incremento) * n_ofertas)} mL/dia. "
-                            f"Faltam {_fmt(max(0, meta - atual) * n_ofertas)} mL/dia para a meta."
-                        )
-                else:
-                    previsao = "Progressão automática não autorizada; os volumes futuros não serão projetados."
-                self.lbl_previsao.configure(text=previsao)
+            self.lbl_total.configure(text=f"Total: {_fmt(total)} {self.item.get('unidade') or ''} · "
+                                          f"água misturada: {_fmt(agua)} mL · água separada: {_fmt(separada)} mL")
         except ValueError:
             self.lbl_total.configure(text="Preencha as doses das refeições marcadas.")
-            if self.enteral and self.lbl_previsao:
-                self.lbl_previsao.configure(text="Preencha as doses para calcular a previsão.")
 
     def _salvar(self):
         try:
@@ -2170,59 +2067,6 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
         novo["qtd_dia"] = round(sum(p["dose"] for p in preparacoes), 4)
         novo["agua_ml"] = round(sum(p["agua_adicionada_ml"] for p in preparacoes), 4)
         novo["agua_separada_ml"] = round(sum(p["agua_separada_ml"] for p in preparacoes), 4)
-        if self.enteral:
-            doses = [float(p["dose"]) for p in preparacoes]
-            atual = doses[0] if doses else 0.0
-            anterior = float(self.volume_anterior or 0)
-            regrediu = anterior > 0 and atual < anterior - 0.01
-            if regrediu:
-                motivo = self.t_motivo_regressao.get("1.0", "end-1c").strip()
-                if not motivo:
-                    messagebox.showwarning(
-                        "Justificativa obrigatória",
-                        "Informe o motivo da redução do volume da dieta enteral.",
-                        parent=self
-                    )
-                    return
-                novo["volume_anterior_ml"] = anterior
-                novo["motivo_regressao"] = motivo
-            else:
-                novo["volume_anterior_ml"] = None
-                novo["motivo_regressao"] = ""
-            if self.var_progressao.get():
-                if not all(abs(x - doses[0]) < 0.01 for x in doses):
-                    messagebox.showwarning(
-                        "Progressão enteral",
-                        "Para projetar o aumento de 30 ou 40 mL por oferta, todas as refeições precisam ter o mesmo volume.",
-                        parent=self
-                    )
-                    return
-                meta = nc.parse_num(self.e_meta_ml.get())
-                incremento = nc.parse_num(self.cb_incremento.get())
-                if meta is None or meta < atual or incremento not in (30, 40):
-                    messagebox.showwarning(
-                        "Progressão enteral",
-                        "Informe uma meta válida e um acréscimo de 30 ou 40 mL por dia.",
-                        parent=self
-                    )
-                    return
-                data_inicio = self.e_data_inicio.get().strip()
-                try:
-                    datetime.strptime(data_inicio, "%Y-%m-%d")
-                except ValueError:
-                    messagebox.showwarning("Progressão enteral", "Informe a data inicial no formato AAAA-MM-DD.", parent=self)
-                    return
-                novo.update(
-                    progressao_autorizada=True, ml_oferta=atual,
-                    volume_inicial_ml=atual, meta_ml_oferta=meta,
-                    incremento_diario_ml=incremento, data_inicio_evolucao=data_inicio
-                )
-            else:
-                novo.update(
-                    progressao_autorizada=False, ml_oferta=atual,
-                    volume_inicial_ml=atual, meta_ml_oferta=atual,
-                    incremento_diario_ml=30, data_inicio_evolucao=self.formulario.data_iso
-                )
         if self.ao_salvar:
             self.ao_salvar(novo)
         else:
@@ -2364,14 +2208,6 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
             self.cb.set(catalogo[0]["nome"])
         ctk.CTkLabel(self, text="Defina a dose e a água de cada administração nas seis refeições disponíveis.",
                      text_color=tema.SUAVE, wraplength=760).pack(anchor="w", padx=16, pady=(4, 6))
-        ctk.CTkLabel(self, text="Motivo da substituição (obrigatório):", text_color=tema.TEXTO).pack(
-            anchor="w", padx=16, pady=(2, 2))
-        self.t_motivo_substituicao = ctk.CTkTextbox(self, width=760, height=64, wrap="word")
-        self.t_motivo_substituicao.pack(fill="x", padx=16, pady=(0, 5))
-        ctk.CTkLabel(self, text="Motivo da regressão do volume, se também houver redução:", text_color=tema.TEXTO).pack(
-            anchor="w", padx=16, pady=(2, 2))
-        self.t_motivo_regressao = ctk.CTkTextbox(self, width=760, height=64, wrap="word")
-        self.t_motivo_regressao.pack(fill="x", padx=16, pady=(0, 5))
         self.btn_preps = ctk.CTkButton(self, text="Definir doses por refeição",
                                       command=self._preparacoes, fg_color="gray")
         self.btn_preps.pack(anchor="w", padx=16, pady=4)
@@ -2486,36 +2322,6 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
     def _confirmar(self):
         if not self.comparacao or not self.novo:
             return
-        motivo_substituicao = self.t_motivo_substituicao.get("1.0", "end-1c").strip()
-        if not motivo_substituicao:
-            messagebox.showwarning(
-                "Justificativa obrigatória",
-                "Informe por que a fórmula ou o suplemento está sendo substituído.",
-                parent=self
-            )
-            return
-        self.novo["motivo_substituicao"] = motivo_substituicao
-        self.novo["suplemento_anterior"] = self.atual.get("nome")
-        if self.formulario.seg_via.get() == "Enteral":
-            anterior_preps = self.atual.get("preparacoes") or []
-            novo_preps = self.novo.get("preparacoes") or []
-            volume_anterior = float(
-                (anterior_preps[0].get("dose") if anterior_preps else self.atual.get("ml_oferta") or 0) or 0
-            )
-            volume_novo = float(
-                (novo_preps[0].get("dose") if novo_preps else self.novo.get("ml_oferta") or 0) or 0
-            )
-            if volume_anterior > 0 and volume_novo < volume_anterior - 0.01:
-                motivo_regressao = self.t_motivo_regressao.get("1.0", "end-1c").strip()
-                if not motivo_regressao:
-                    messagebox.showwarning(
-                        "Justificativa obrigatória",
-                        "A substituição também reduz o volume. Informe o motivo da regressão.",
-                        parent=self
-                    )
-                    return
-                self.novo["volume_anterior_ml"] = volume_anterior
-                self.novo["motivo_regressao"] = motivo_regressao
         id_paciente = self.formulario._id_paciente
         if id_paciente:
             try:
@@ -2561,8 +2367,6 @@ class DialogSuplemento(_Janela):
                   ("fibra_g_100", "Fibra total (g) por 100 mL/g", 145),
                   ("osmolaridade_ref", "Osmolaridade da ficha", 120),
                   ("dose_ref", "Dose da referência", 120),
-                  ("gramas_por_medida", "Peso de uma medida dosadora (g)", 145),
-                  ("rotulo_medida", "Nome da medida (ex.: medida dosadora)", 230),
                   ("volume_final_ref_ml", "Volume final de preparo (mL)", 140),
                   ("agua_recomendada_ml", "Água recomendada (mL)", 140)]
         linha = 0
@@ -2575,7 +2379,7 @@ class DialogSuplemento(_Janela):
             ctk.CTkLabel(quadro, text=rotulo).grid(row=linha, column=0, sticky="w", pady=4, padx=(0, 10))
             self.e[chave] = ctk.CTkEntry(quadro, width=larg)
             self.e[chave].grid(row=linha, column=1, sticky="w", pady=4)
-            _set_entry(self.e[chave], self.sup.get(chave) if chave in ("nome", "rotulo_medida") else _fmt(self.sup.get(chave), 2).replace(",00", ""))
+            _set_entry(self.e[chave], self.sup.get(chave) if chave == "nome" else _fmt(self.sup.get(chave), 2).replace(",00", ""))
             if chave == "emb_qtd":
                 self.cb_un = ctk.CTkComboBox(quadro, values=["ml", "g"], width=70, state="readonly")
                 self.cb_un.grid(row=linha, column=2, padx=6)
@@ -5035,8 +4839,7 @@ class FormRegistro(_Janela):
             "refeicoes": [], "preparacoes": [],
             **{campo: s.get(campo) for campo in ("kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100",
                 "osmolaridade_ref", "unidade_osmolaridade", "dose_ref", "unidade_dose_ref",
-                "volume_final_ref_ml", "agua_recomendada_ml", "fonte_osmolaridade",
-                "gramas_por_medida", "rotulo_medida")},
+                "volume_final_ref_ml", "agua_recomendada_ml", "fonte_osmolaridade")},
             "ficha_observacao": s.get("observacao"),
         }
         self._dialog_preparacoes = DialogPreparacoesSuplemento(
