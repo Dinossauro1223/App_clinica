@@ -309,7 +309,8 @@ class TestEvolucaoNutricional(unittest.TestCase):
         texto = ev.gerar_evolucao(dados)
         self.assertIn("Fórmula sintética — 180 mL/etapa × 6 etapas, totalizando 1.080 mL/dia", texto)
         self.assertIn("Adequação da meta", texto)
-        self.assertIn("Progressão de aproximadamente 30–40 mL/dia", texto)
+        self.assertNotIn("Progressão de aproximadamente 30–40 mL/dia", texto)
+        self.assertNotIn("Evolução da dieta", texto)
         self.assertNotIn("horas adicionais", texto)
 
     def test_alertas_separam_progressao_real_sem_progressao_e_deficit_energetico(self):
@@ -354,8 +355,8 @@ class TestEvolucaoNutricional(unittest.TestCase):
             "altura_origem": "E", "peso_kg": 62, "peso_origem": "E",
             "aj_cm": 52, "pp_cm": 32, "pb_cm": 24,
         })
-        self.assertIn("ALT: 1,65 m (Estimativa automática)", texto)
-        self.assertIn("PESO: 62 kg (Estimativa automática)", texto)
+        self.assertIn("ALT: 1,65 m (Estimada)", texto)
+        self.assertIn("PESO: 62 kg (Estimado)", texto)
 
     def test_formatar_antropometria_identifica_origem_referida(self):
         texto = ev.formatar_antropometria({

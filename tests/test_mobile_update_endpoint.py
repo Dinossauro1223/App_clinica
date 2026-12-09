@@ -27,6 +27,11 @@ class TestAtualizacaoMobileServidor(unittest.TestCase):
         self.patch_raiz = mock.patch.object(servidor, "AQUI", self.raiz)
         self.patch_raiz.start()
         self.http = servidor.criar_servidor(self.db, 0, "127.0.0.1")
+        # Aguarda os handlers HTTP terminarem antes de remover o APK temporário.
+        # Sem isso, no Windows o cliente pode receber o último bloco antes de o
+        # handler sair do context manager que mantém o arquivo aberto.
+        self.http.daemon_threads = False
+        self.http.block_on_close = True
         self.thread = threading.Thread(target=self.http.serve_forever, daemon=True)
         self.thread.start()
         self.base = "http://127.0.0.1:%s" % self.http.server_address[1]
