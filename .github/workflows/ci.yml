@@ -27,7 +27,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        # Ubuntu 24.04 mantém o pacote python3-tk alinhado ao Python 3.12 usado no CI.
+        # ubuntu-latest migrou para 26.04, cujo python3-tk acompanha o Python 3.14.
+        os: [windows-latest, ubuntu-24.04]
         python: ["3.12"]
     steps:
       - name: Baixar o código (histórico completo, para a auditoria)

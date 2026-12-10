@@ -727,9 +727,63 @@ def gerar_evolucao(dados):
 
 
 
+def _comparar_dieta_oral_com_dia_anterior(registro, anterior, data_iso):
+    if not isinstance(anterior, dict):
+        return None
+    id_atual = str(registro.get("id_paciente") or "").strip()
+    id_anterior = str(anterior.get("id_paciente") or "").strip()
+    if not id_atual or id_atual != id_anterior:
+        return None
+    try:
+        data_atual = date.fromisoformat(str(data_iso or registro.get("data"))[:10])
+        data_anterior = date.fromisoformat(str(anterior.get("data"))[:10])
+    except (TypeError, ValueError):
+        return None
+    if data_anterior != data_atual - timedelta(days=1):
+        return None
+
+    via_atual = str(registro.get("via") or "").casefold()
+    via_anterior = str(anterior.get("via") or "").casefold()
+    oral_atual = "oral" in via_atual
+    oral_anterior = "oral" in via_anterior
+    atual = str(registro.get("consistencia") or "").strip()
+    anterior_consistencia = str(anterior.get("consistencia") or "").strip()
+    nomes = {"Líq/Past": "Líquida pastosa"}
+    atual_txt = nomes.get(atual, atual)
+    anterior_txt = nomes.get(anterior_consistencia, anterior_consistencia)
+
+    if oral_anterior and not oral_atual:
+        if "enteral" in via_atual:
+            return "Comparação com o dia anterior: dieta oral suspensa no registro atual; via enteral registrada."
+        if "zero" in via_atual:
+            return "Comparação com o dia anterior: dieta oral suspensa no registro atual; zero dieta registrada."
+        return "Comparação com o dia anterior: a dieta oral deixou de constar no registro atual."
+    if oral_atual and not oral_anterior:
+        if atual_txt:
+            return f"Comparação com o dia anterior: retorno à via oral registrado; consistência atual: {atual_txt}."
+        return "Comparação com o dia anterior: retorno à via oral registrado."
+    if not (oral_atual and oral_anterior) or not atual_txt or not anterior_txt:
+        return None
+    if atual_txt.casefold() == anterior_txt.casefold():
+        return f"Dieta oral mantida em relação ao dia anterior: {atual_txt}."
+    hierarquia = {
+        "líquida": 0, "líquida pastosa": 1, "pastosa": 2,
+        "branda": 3, "livre": 4,
+    }
+    chave_atual = atual_txt.casefold()
+    chave_anterior = anterior_txt.casefold()
+    if chave_atual in hierarquia and chave_anterior in hierarquia:
+        if hierarquia[chave_atual] > hierarquia[chave_anterior]:
+            classificacao = "evolução da consistência"
+        else:
+            classificacao = "regressão da consistência"
+        return f"Dieta oral: {anterior_txt} → {atual_txt} ({classificacao})."
+    return f"Dieta oral alterada de {anterior_txt} para {atual_txt}; direção não classificada."
+
+
 def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corrigido=None,
                         imc_class=None, metodo_energetico=None, descricao_metodo=None,
-                        condicoes_nomes=None):
+                        condicoes_nomes=None, historico_anterior=None):
     """Monta resumo automático do registro do Mapa para revisão/cópia no prontuário.
 
     Não infere diagnóstico, DVA, administração real ou conduta clínica que não
@@ -768,6 +822,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     }
     metas = None
     linhas_extra = []
+    referencias_usadas = set()
     kcal = r.get("meta_kcal")
     proteina = r.get("meta_proteina_g")
     kcal_num = _numero(kcal, "Meta energética", minimo=0.000001) if kcal not in (None, "") else None
@@ -798,7 +853,31 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 + (f" ({formatar_numero_pt(ptn_num / peso_ref, 1)} g/kg)" if peso_ref else "")
             )
 
+    metodo_texto = str(metodo_energetico or r.get("meta_kcal_metodo") or descricao_metodo or "")
+    metodo_casefold = metodo_texto.casefold()
+    if "dri 2023" in metodo_casefold or "dri/eer 2023" in metodo_casefold:
+        referencias_usadas.add(1)
+        if metas:
+            if "[1]" not in str(metas.get("metodo") or ""):
+                metas["metodo"] = str(metas.get("metodo") or "DRI 2023 (EER)") + " [1]"
+            if metas.get("descricao_metodo") and "[1]" not in str(metas["descricao_metodo"]):
+                metas["descricao_metodo"] = str(metas["descricao_metodo"]).rstrip() + " [1]"
+        else:
+            linhas_extra = [
+                (linha + " [1]" if linha.startswith("Método energético:") and "[1]" not in linha else
+                 linha + " [1]" if "DRI 2023" in linha and "[1]" not in linha else linha)
+                for linha in linhas_extra
+            ]
+    elif metodo_texto and "manual" not in metodo_casefold:
+        linhas_extra.append(
+            "Fundamentação bibliográfica pendente: a fonte do método energético registrado "
+            "não está cadastrada; revisar a referência antes de utilizar esta afirmação."
+        )
+
     via = str(r.get("via") or "")
+    comparacao_dieta_oral = _comparar_dieta_oral_com_dia_anterior(r, historico_anterior, data_iso or r.get("data"))
+    if comparacao_dieta_oral:
+        linhas_extra.append(comparacao_dieta_oral)
     data_formatada = antropometria["data"]
     caracteristicas = [str(x) for x in (condicoes_nomes or []) if x]
     caracteristicas_mapa = (
@@ -857,7 +936,10 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     if escalas.get("urina"):
         achados.append("Coloração da urina: " + str(escalas["urina"]))
 
-    from suplementos_planejamento import calcular_previsao_metas_enteral, prever_volumes_enteral
+    from suplementos_planejamento import (
+        calcular_previsao_metas_enteral, prever_volumes_enteral,
+        ml_equivalente_faltante,
+    )
 
     suplementos = []
     suplementos_textos = []
@@ -870,6 +952,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         gramas_por_medida = item.get("gramas_por_medida")
         rotulo_medida = str(item.get("rotulo_medida") or "medida").strip()
         doses = []
+        referencias_volume_faltante = []
         for prep in preparacoes:
             dose = _numero(prep.get("dose"), "Dose", minimo=0.000001)
             if unidade == "g" and gramas_por_medida not in (None, ""):
@@ -887,12 +970,24 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 "jantar": "jantar", "ceia": "ceia",
             }.get(refeicao.casefold(), refeicao.casefold())
             doses.append((dose_txt, rotulo_refeicao))
+            if unidade == "g":
+                volume_faltante = ml_equivalente_faltante(
+                    dose, item.get("dose_ref"), item.get("unidade_dose_ref"),
+                    item.get("volume_final_ref_ml"),
+                )
+                if volume_faltante is not None and volume_faltante > 0:
+                    referencias_volume_faltante.append(
+                        f"no preparo de {rotulo_refeicao or 'refeição não identificada'}, "
+                        f"faltam {formatar_numero_pt(volume_faltante, 1)} mL de volume final "
+                        f"equivalente para alcançar a dose técnica de "
+                        f"{formatar_numero_pt(_numero(item.get('dose_ref'), 'Dose de referência'), 1)} g"
+                    )
         locais = {
             "desjejum": "no desjejum", "colacao": "na colação", "colação": "na colação",
             "almoco": "no almoço", "almoço": "no almoço", "lanche": "no lanche da tarde",
             "lanche da tarde": "no lanche da tarde", "jantar": "no jantar", "ceia": "na ceia",
         }
-        preparo = ", batido com frutas" if item.get("batido_fruta") else ""
+        preparo = ", batido com frutas" if item.get("batido_fruta") and via.casefold() != "enteral" else ""
         prefixo = "Dieta enteral" if via.casefold() == "enteral" else "Suplemento"
         if doses:
             if len({dose for dose, _ in doses}) == 1:
@@ -942,7 +1037,22 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 partes_aporte.append(f"{formatar_numero_pt(aporte_ptn / ptn_num * 100, 1)}% das necessidades proteicas")
             if partes_aporte:
                 texto_item += ". Fornecendo " + " e ".join(partes_aporte)
+        if via.casefold() != "enteral" and qtd_nutricional is not None:
+            etapas = max(1, len(preparacoes) or len(refeicoes) or 1)
+            suplementos.append({
+                "nome": nome,
+                "quantidade": qtd_nutricional / etapas,
+                "unidade": unidade,
+                "etapas": etapas,
+            })
         suplementos_textos.append(texto_item + ".")
+        if referencias_volume_faltante:
+            suplementos_textos.append(
+                "Referência técnica de preparo: "
+                + "; ".join(referencias_volume_faltante)
+                + ". O volume informado corresponde ao volume final equivalente da preparação, "
+                  "não a água adicional."
+            )
 
         motivo_regressao = str(item.get("motivo_regressao") or "").strip()
         volume_anterior, volume_atual = item.get("volume_anterior_ml"), item.get("ml_oferta")
@@ -952,13 +1062,13 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 f"{formatar_numero_pt(_numero(volume_anterior, 'Volume anterior'))} mL para "
                 f"{formatar_numero_pt(_numero(volume_atual, 'Volume atual'))} mL "
                 f"(redução de {formatar_numero_pt(max(0, _numero(volume_anterior, 'Volume anterior') - _numero(volume_atual, 'Volume atual')))} mL), "
-                f"devido a: {motivo_regressao}."
+                f"devido ao seguinte motivo: {motivo_regressao}."
             )
         motivo_substituicao = str(item.get("motivo_substituicao") or "").strip()
         suplemento_anterior = str(item.get("suplemento_anterior") or "").strip()
         if via.casefold() == "enteral" and motivo_substituicao and suplemento_anterior:
             suplementos_textos.append(
-                f"Foi realizada substituição da dieta enteral {suplemento_anterior} por {nome}, devido a: {motivo_substituicao}."
+                f"Foi realizada substituição da dieta enteral {suplemento_anterior} por {nome}, devido ao seguinte motivo: {motivo_substituicao}."
             )
 
     if via.casefold() == "enteral":
@@ -1006,9 +1116,52 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
 
     nrs = carregar_json("nrs2002_json")
     if nrs.get("rotulo") or r.get("nrs2002_classificacao"):
-        linhas_extra.append("Triagem NRS-2002: " + str(nrs.get("rotulo") or r.get("nrs2002_classificacao")))
+        referencias_usadas.add(2)
+        linhas_extra.append(
+            "Triagem NRS-2002: " + str(nrs.get("rotulo") or r.get("nrs2002_classificacao")) + " [2]"
+        )
+    try:
+        idade_anos = float(r.get("idade_anos")) if r.get("idade_anos") not in (None, "") else None
+        if idade_anos is not None and (not isfinite(idade_anos) or idade_anos < 0):
+            idade_anos = None
+    except (TypeError, ValueError):
+        idade_anos = None
     if avaliacao.get("classe"):
-        linhas_extra.append("Avaliação antropométrica: " + str(avaliacao["classe"]))
+        if idade_anos is not None and idade_anos >= 18:
+            referencias_usadas.add(5)
+            linhas_extra.append("Avaliação antropométrica: " + str(avaliacao["classe"]) + " [5]")
+        else:
+            linhas_extra.append("Avaliação antropométrica: " + str(avaliacao["classe"]))
+    pediatria_oms = carregar_json("pediatria_oms_json")
+    def _tem_resultado_oms(valor):
+        if isinstance(valor, dict):
+            if str(valor.get("status") or "").casefold() in ("calculado", "ok"):
+                return True
+            return any(_tem_resultado_oms(v) for v in valor.values())
+        if isinstance(valor, list):
+            return any(_tem_resultado_oms(v) for v in valor)
+        return False
+    if pediatria_oms and _tem_resultado_oms(pediatria_oms):
+        idade_meses_total = None
+        meses_json = pediatria_oms.get("idade_meses_completos") or pediatria_oms.get("idade_meses")
+        if meses_json not in (None, ""):
+            try:
+                idade_meses_total = int(float(meses_json))
+            except (TypeError, ValueError):
+                idade_meses_total = None
+        if idade_meses_total is None and idade_anos is not None:
+            try:
+                meses_adicionais = float(r.get("idade_meses") or 0)
+                idade_meses_total = int(idade_anos * 12 + max(0, meses_adicionais))
+            except (TypeError, ValueError):
+                idade_meses_total = None
+        referencia_oms = 3 if idade_meses_total is not None and idade_meses_total <= 60 else 4 if idade_meses_total is not None and idade_meses_total <= 228 else None
+        if referencia_oms:
+            referencias_usadas.add(referencia_oms)
+            linhas_extra.append(
+                "Classificação antropométrica pediátrica calculada segundo a referência OMS "
+                + ("2006 [3]" if referencia_oms == 3 else "2007 [4]") + "."
+            )
     if r.get("data_reavaliacao"):
         linhas_extra.append("Próxima reavaliação: " + str(r["data_reavaliacao"]))
     if r.get("meta_fibras_g") not in (None, ""):
@@ -1027,6 +1180,15 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         texto += "\n\n" + "\n".join(suplementos_textos)
     if linhas_extra:
         texto += "\n\n" + "\n".join(linhas_extra)
+    if referencias_usadas:
+        referencias = {
+            1: "[1] NATIONAL ACADEMIES OF SCIENCES, ENGINEERING, AND MEDICINE. Dietary Reference Intakes for Energy. Washington, DC: The National Academies Press, 2023. DOI: 10.17226/26818.",
+            2: "[2] KONDRUP, J.; RASMUSSEN, H. H.; HAMBERG, O.; STANGA, Z. Nutritional risk screening (NRS 2002): a new method based on an analysis of controlled clinical trials. Clinical Nutrition, v. 22, n. 3, p. 321–336, 2003. DOI: 10.1016/S0261-5614(02)00214-5.",
+            3: "[3] WORLD HEALTH ORGANIZATION. WHO child growth standards: length/height-for-age, weight-for-age, weight-for-length, weight-for-height and body mass index-for-age: methods and development. Geneva: WHO, 2006. ISBN 92-4-154693-X.",
+            4: "[4] DE ONIS, M.; ONYANGO, A. W.; BORGHI, E.; SIYAM, A.; NISHIDA, C.; SIEKMANN, J. Development of a WHO growth reference for school-aged children and adolescents. Bulletin of the World Health Organization, v. 85, n. 9, p. 660–667, 2007. DOI: 10.2471/BLT.07.043497.",
+            5: "[5] WORLD HEALTH ORGANIZATION. Physical status: the use and interpretation of anthropometry: report of a WHO Expert Committee. Geneva: WHO, 1995. (WHO Technical Report Series, 854).",
+        }
+        texto += "\n\nReferências utilizadas:\n" + "\n".join(referencias[n] for n in sorted(referencias_usadas))
     return texto.replace("**", "")
 
 def _data_iso(valor):

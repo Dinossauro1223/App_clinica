@@ -126,6 +126,26 @@ class MobileTest(unittest.TestCase):
         self.assertEqual([p["dose"] for p in suplemento["preparacoes"]],
                          [suplemento["volume_atual_ml"], suplemento["volume_atual_ml"]])
 
+    def test_norm_calcula_progressao_pela_data_historica_do_mapa(self):
+        linha = {
+            "nome": "Paciente Teste", "via": "Enteral",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula", "unidade": "ml",
+                "volume_inicial_ml": 100, "meta_ml_oferta": 190,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": "2026-12-07",
+                "progressao_autorizada": True, "refeicoes": ["colacao", "lanche"],
+                "preparacoes": [
+                    {"refeicao": "colacao", "dose": 100},
+                    {"refeicao": "lanche", "dose": 100},
+                ],
+            }],
+        }
+        normalizado = sv.norm(linha, data_referencia="2026-12-09")
+        suplemento = normalizado["suplementos"][0]
+        self.assertEqual(suplemento["volume_atual_ml"], 160)
+        self.assertEqual(suplemento["qtd_dia"], 320)
+        self.assertEqual([p["dose"] for p in suplemento["preparacoes"]], [160, 160])
+
     def test_norm_rejeita_progressao_com_volumes_diferentes_por_refeicao(self):
         linha = {
             "nome": "Paciente Teste", "via": "Enteral",
@@ -901,7 +921,8 @@ class MobileTest(unittest.TestCase):
 
     def test_evolucao_de_volume_mantem_decimal_e_limita_meta(self):
         item = {"volume_inicial_ml": 72.5, "meta_ml_oferta": 162.5,
-                "incremento_diario_ml": 30, "data_inicio_evolucao": "2026-11-27"}
+                "incremento_diario_ml": 30, "data_inicio_evolucao": "2026-11-27",
+                "progressao_autorizada": True}
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-28"), 102.5)
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-29"), 132.5)
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-12-01"), 162.5)

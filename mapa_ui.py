@@ -69,11 +69,6 @@ def _set_entry(entry, texto):
         entry.insert(0, str(texto))
 
 
-def _habilitar_textbox_autoaltura(widget):
-    """Compatibilidade local; a expansão é implementada por AutoGrowTextbox."""
-    return widget
-
-
 def _fmt(v, casas=1):
     return nc.fmt_num(v, casas, vazio="")
 
@@ -2081,8 +2076,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             self.lbl_previsao.pack(anchor="w", pady=(3, 2))
             self.lbl_motivo_regressao = ctk.CTkLabel(self, text="Motivo da regressão da dieta enteral:",
                                                     text_color=tema.TEXTO)
-            self.t_motivo_regressao = _habilitar_textbox_autoaltura(
-                AutoGrowTextbox(self, width=700, height=64, wrap="word"))
+            self.t_motivo_regressao = AutoGrowTextbox(self, width=700, height=64, wrap="word")
             if item.get("motivo_regressao"):
                 self.t_motivo_regressao.insert("1.0", str(item.get("motivo_regressao")))
             self.lbl_motivo_regressao.pack_forget()
@@ -2135,6 +2129,27 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                     for p in preparacoes
                 ]
                 texto_total += "\nSugestão de medidas: " + "; ".join(doses_medidas)
+            # Referência técnica cadastrada: o mL calculado é o volume final equivalente,
+            # nunca água adicional. Só aparece para doses expressas em gramas.
+            if unidade == "g":
+                from suplementos_planejamento import ml_equivalente_faltante
+                dose_referencia = self.item.get("dose_ref")
+                faltantes = []
+                for prep in preparacoes:
+                    volume_faltante = ml_equivalente_faltante(
+                        prep["dose"], dose_referencia, self.item.get("unidade_dose_ref"),
+                        self.item.get("volume_final_ref_ml"),
+                    )
+                    if volume_faltante is not None and volume_faltante > 0:
+                        faltantes.append(
+                            f"{_fmt(volume_faltante, 1)} mL para alcançar "
+                            f"{_fmt(dose_referencia, 1)} g na {prep['refeicao']}"
+                        )
+                if faltantes:
+                    texto_total += (
+                        "\nVolume final equivalente que falta: " + "; ".join(faltantes)
+                        + ". Não representa água adicional."
+                    )
             self.lbl_total.configure(text=texto_total)
             if self.enteral:
                 doses = [float(p["dose"]) for p in preparacoes]
@@ -2364,21 +2379,21 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
             self.cb.set(catalogo[0]["nome"])
         ctk.CTkLabel(self, text="Defina a dose e a água de cada administração nas seis refeições disponíveis.",
                      text_color=tema.SUAVE, wraplength=760).pack(anchor="w", padx=16, pady=(4, 6))
-        ctk.CTkLabel(self, text="Motivo da substituição (obrigatório para dieta enteral):", text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
-        self.t_motivo_substituicao = _habilitar_textbox_autoaltura(
-            AutoGrowTextbox(self, width=760, height=64, wrap="word"))
-        self.t_motivo_substituicao.pack(fill="x", padx=16, pady=(0, 5))
-        ctk.CTkLabel(self, text="Motivo da regressão do volume, se também houver redução:", text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
-        self.t_motivo_regressao = _habilitar_textbox_autoaltura(
-            AutoGrowTextbox(self, width=760, height=64, wrap="word"))
-        self.t_motivo_regressao.pack(fill="x", padx=16, pady=(0, 5))
+        self.t_motivo_substituicao = AutoGrowTextbox(self, width=760, height=64, wrap="word")
+        self.t_motivo_regressao = AutoGrowTextbox(self, width=760, height=64, wrap="word")
+        if self.formulario.seg_via.get() == "Enteral":
+            ctk.CTkLabel(self, text="Motivo da substituição da dieta enteral (obrigatório):",
+                         text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
+            self.t_motivo_substituicao.pack(fill="x", padx=16, pady=(0, 5))
+            ctk.CTkLabel(self, text="Motivo da regressão do volume, se também houver redução:",
+                         text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
+            self.t_motivo_regressao.pack(fill="x", padx=16, pady=(0, 5))
         self.btn_preps = ctk.CTkButton(self, text="Definir doses por refeição",
                                       command=self._preparacoes, fg_color="gray")
         self.btn_preps.pack(anchor="w", padx=16, pady=4)
         self.btn_comparar = ctk.CTkButton(self, text="Calcular comparação", command=self._comparar)
         self.btn_comparar.pack(anchor="w", padx=16, pady=4)
-        self.resultado = _habilitar_textbox_autoaltura(
-            AutoGrowTextbox(self, width=780, height=390, wrap="word"))
+        self.resultado = AutoGrowTextbox(self, width=780, height=390, wrap="word")
         self.resultado.pack(fill="both", expand=True, padx=16, pady=8)
         self.btn_confirmar = ctk.CTkButton(self, text="Confirmar substituição", command=self._confirmar,
                                            state="disabled")
@@ -2626,7 +2641,7 @@ class DialogSuplemento(_Janela):
         _set_entry(self.e_fonte_classificacao, self.sup.get("fonte_classificacao") or "")
         linha += 1
         ctk.CTkLabel(quadro, text="Observações").grid(row=linha, column=0, sticky="nw", pady=4)
-        self.t_obs = _habilitar_textbox_autoaltura(AutoGrowTextbox(quadro, width=330, height=70))
+        self.t_obs = AutoGrowTextbox(quadro, width=330, height=70)
         self.t_obs.grid(row=linha, column=1, sticky="w", pady=4)
         self.t_obs.insert("1.0", self.sup.get("observacao") or "")
         _btn(self, "Salvar", self._salvar, 120).pack(pady=(0, 14))
@@ -2787,6 +2802,8 @@ class FormRegistro(_Janela):
         self._widgets = []
         self._secoes = []
         self._id_paciente = self.reg.get("id_paciente")
+        self._historico_anterior_chave = None
+        self._historico_anterior_cache = None
         self._data_nascimento = None
         paciente_vinculado = mdb.obter_paciente(ui.db, self._id_paciente)
         if paciente_vinculado:
@@ -2835,8 +2852,6 @@ class FormRegistro(_Janela):
     # ----------------------------------------------------------------- construção
     def _reg(self, w):
         self._widgets.append(w)
-        if isinstance(w, AutoGrowTextbox):
-            _habilitar_textbox_autoaltura(w)
         # Alguns widgets do CustomTkinter (ex.: CTkSegmentedButton)
         # sobrescrevem bind() e lançam NotImplementedError. O salvamento
         # desses controles já é acionado pelo próprio command do widget.
@@ -3236,6 +3251,8 @@ class FormRegistro(_Janela):
             "Dieta e metas",
             "Suplementação / dieta enteral",
             "Acompanhamento e escalas",
+            "Observações da Nutrição",
+            "Evolução Nutricional",
         ]
         self._orientacoes_etapas = [
             ("Confirme o nome do paciente e, quando possível, use Buscar cadastrado para vincular o histórico correto. "
@@ -3249,8 +3266,12 @@ class FormRegistro(_Janela):
              "Escolha uma referência hídrica ou informe um total manual. Em DRC, não aplique 500 mL/dia automaticamente."),
             ("Cadastre suplementos ou fórmula enteral, dose diária, diluição, água e horários/preparações. "
              "Confira o aporte energético, proteico e de fibras."),
-            ("Registre observações, funcionamento intestinal e as escalas de Bristol, urina e aceitação. "
-             "Use as imagens de apoio e finalize salvando o registro."),
+            ("Registre preferências, aversões, funcionamento intestinal e as escalas de Bristol, urina e aceitação. "
+             "Use as imagens de apoio e confira os dados registrados."),
+            ("Registre a conduta e as observações da Nutrição no formulário próprio. "
+             "O conteúdo clínico digitado nessa etapa permanece separado do texto automático da evolução."),
+            ("Revise a evolução nutricional gerada a partir dos dados do mapa. "
+             "Confira comparações, cálculos e referências antes de copiar para o prontuário."),
         ]
         barra_secoes = ctk.CTkFrame(self, fg_color="transparent")
         barra_secoes.pack(fill="x", padx=10, pady=(5, 1))
@@ -3798,8 +3819,26 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(q, text="Selecione a resposta indicada pelo paciente. As imagens podem ser ampliadas durante a conversa.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 8))
 
-        # Resumo final pronto para revisão e cópia para o prontuário/SUS.
-        q = self._secao("Evolução nutricional automática — revisar e copiar")
+        # Etapa 7: observações e conduta registradas pelo nutricionista.
+        self._etapa_montagem = 6
+        self._etapa_container = self._etapas_containers[6]
+        q = self._secao("Observações da Nutrição")
+        ctk.CTkLabel(
+            q,
+            text="Registre a conduta e as observações clínicas no formulário específico. "
+                 "Essas informações não são misturadas ao texto automático da evolução.",
+            text_color=tema.SUAVE, wraplength=720, justify="left"
+        ).pack(anchor="w", padx=12, pady=(2, 8))
+        self.b_evolucao = _btn(
+            q, "Registrar observações e conduta da Nutrição", self._abrir_evolucao,
+            285, tema.VERDE_ESC, tema.VERDE_HOVER, 30
+        )
+        self.b_evolucao.pack(anchor="w", padx=10, pady=(0, 10))
+
+        # Etapa 8: texto automático para revisão e cópia para o prontuário/SUS.
+        self._etapa_montagem = 7
+        self._etapa_container = self._etapas_containers[7]
+        q = self._secao("Evolução Nutricional — revisar e copiar")
         self.lbl_evolucao_status = ctk.CTkLabel(
             q, text="O resumo será atualizado conforme os campos do leito.",
             text_color=tema.SUAVE, wraplength=520, justify="left",
@@ -3869,8 +3908,6 @@ class FormRegistro(_Janela):
         rodape.pack(fill="x")
         self.b_alta = _btn(rodape, "Dar alta", self._dar_alta, 120, VERMELHO, VERMELHO_HOVER)
         self.b_alta.pack(side="left", padx=(0, 8))
-        self.b_evolucao = _btn(rodape, "Gerar evolução nutricional", self._abrir_evolucao, 210, tema.VERDE_ESC, tema.VERDE_HOVER)
-        self.b_evolucao.pack(side="right")
         self.b_salvar = _btn(rodape, "Salvar", self._salvar, 130)
         self.b_salvar.pack(side="right")
         _btn(rodape, "Fechar" if self.somente_leitura else "Cancelar", self.destroy, 110, CINZA_BTN, CINZA_HOVER
@@ -3964,6 +4001,8 @@ class FormRegistro(_Janela):
             var.set(1 if codigo in ativas else 0)
         if r.get("consistencia"):
             self.seg_cons.set(r["consistencia"])
+        # Revalida após carregar campos legados; mantém a evolução histórica intacta.
+        self._atualizar_campos_dieta_oral()
         self.t_sim.insert("1.0", r.get("obs_sim") or "")
         self.t_nao.insert("1.0", r.get("obs_nao") or "")
         if r.get("fi_estado"):
@@ -4999,7 +5038,24 @@ class FormRegistro(_Janela):
                      "O paciente permanece classificado como via oral com suplementação, separado dos pacientes enterais.")
         self._filtrar_sup()
         self._atualizar_sup()
+        self._atualizar_campos_dieta_oral()
         self._recalcular_oferta()
+
+    def _atualizar_campos_dieta_oral(self):
+        """Tipo e consistência orais só existem enquanto a via atual inclui oferta oral."""
+        via_atual = str(self.seg_via.get() or "").casefold()
+        via_oral = "oral" in via_atual
+        estado = "normal" if via_oral and not self.somente_leitura else "disabled"
+        self.e_tipo_dieta.configure(state=estado)
+        self.seg_cons.configure(state=estado)
+        if not via_oral:
+            tinha_dado = bool(self.e_tipo_dieta.get()) or bool(self.seg_cons.get())
+            self.e_tipo_dieta.set("")
+            self.seg_cons.set("")
+            self.reg["tipo_dieta"] = None
+            self.reg["consistencia"] = None
+            if tinha_dado:
+                self._agendar_salvamento_automatico()
 
     def _filtrar_sup(self):
         modulo = self.cb_mod.get()
@@ -5332,10 +5388,25 @@ class FormRegistro(_Janela):
                 nome for codigo, nome in mdb.CONDICOES
                 if self.var_cond.get(codigo) is not None and self.var_cond[codigo].get()
             ]
+            id_paciente = reg.get("id_paciente") or self._id_paciente
+            chave_historico = (str(id_paciente or ""), self.data_iso)
+            if chave_historico != self._historico_anterior_chave:
+                anterior = None
+                if id_paciente:
+                    try:
+                        data_anterior = (date.fromisoformat(self.data_iso) - timedelta(days=1)).isoformat()
+                        anterior = mdb.registro_paciente_em_data(
+                            self.ui.db, id_paciente, data_anterior
+                        )
+                    except (ValueError, sqlite3.Error):
+                        anterior = None
+                self._historico_anterior_cache = anterior
+                self._historico_anterior_chave = chave_historico
             classificacao = str(self.lbl_class.cget("text") or "").strip().strip("()")
             texto = evolucao.gerar_evolucao_mapa(
                 reg,
                 data_iso=self.data_iso,
+                historico_anterior=self._historico_anterior_cache,
                 leito_codigo=self.leito.get("codigo"),
                 peso_corrigido=getattr(self, "_peso_ajustado_calculo", None),
                 imc_class=classificacao,

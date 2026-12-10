@@ -750,7 +750,7 @@ def _volume_suplemento_atual(item, data_referencia):
     return round(min(meta, inicial + dias * incremento), 2)
 
 
-def norm(l, permitir_selecao=False):
+def norm(l, permitir_selecao=False, data_referencia=None):
     """Normaliza o mapa da Copa e os detalhes estruturados da dieta e suplementação."""
     def t(k, n=120):
         return str(l.get(k) or "").strip()[:n]
@@ -889,7 +889,7 @@ def norm(l, permitir_selecao=False):
                 "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
                 "modulo": str(s.get("modulo") or "").strip()[:80], "ml_oferta": 0.0,
                 "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0, "meta_ml_oferta": 0.0,
-                "incremento_diario_ml": 30, "data_inicio_evolucao": hoje(), "agua_ml": 0.0,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": str(data_referencia or l.get("data") or hoje())[:10], "agua_ml": 0.0,
                 "refeicoes": [], "preparacoes": [], "agua_separada_ml": 0.0,
                 "ofertas_dia": 0, "qtd_dia": 0.0,
                 "batido_fruta": False, "unidade": unidade_sup, "progressao_autorizada": False,
@@ -907,10 +907,12 @@ def norm(l, permitir_selecao=False):
             raise Erro("Informe o motivo da regressão do volume da dieta enteral.")
         if via == "Enteral" and suplemento_anterior and suplemento_anterior.casefold() != str(s.get("nome") or "").strip().casefold() and not motivo_substituicao:
             raise Erro("Informe o motivo da substituição do suplemento ou da dieta.")
-        inicial = float(s.get("volume_inicial_ml") or ml)
-        meta = float(s.get("meta_ml_oferta") or inicial)
+        data_ref = str(data_referencia or l.get("data") or hoje())[:10]
+        regrediu = via == "Enteral" and volume_anterior is not None and ml < volume_anterior - 0.01
+        inicial = ml if regrediu else float(s.get("volume_inicial_ml") or ml)
+        meta = max(float(s.get("meta_ml_oferta") or inicial), inicial) if regrediu else float(s.get("meta_ml_oferta") or inicial)
         incremento = float(s.get("incremento_diario_ml") or 30)
-        inicio = str(s.get("data_inicio_evolucao") or hoje())[:10]
+        inicio = data_ref if regrediu else str(s.get("data_inicio_evolucao") or data_ref)[:10]
         try:
             date.fromisoformat(inicio)
         except ValueError:
@@ -921,7 +923,7 @@ def norm(l, permitir_selecao=False):
             "volume_inicial_ml": inicial, "meta_ml_oferta": meta,
             "incremento_diario_ml": incremento, "data_inicio_evolucao": inicio,
             "progressao_autorizada": progressao_autorizada
-        }, hoje())
+        }, data_ref)
         if progressao_autorizada:
             for preparacao in preparacoes_norm:
                 preparacao["dose"] = volume_atual
@@ -1340,7 +1342,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
         lid = int(l["id_leito"])
         if lid not in cods:
             raise Erro("Leito de outro setor.", 403)
-        n = norm(l, permitir_selecao=(u["perfil"] == "copa"))
+        n = norm(l, permitir_selecao=(u["perfil"] == "copa"), data_referencia=d)
         suplementos_solicitados = n.pop("suplementos", [])
         # Regras intestinais são aplicadas também no servidor, para que não
         # dependam apenas dos eventos da interface ou da conexão móvel.
@@ -1379,7 +1381,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                     if not sid or sid in ids_existentes:
                         continue
                     produto = c.execute(
-                        "SELECT nome,modulo FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
+                        "SELECT * FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
                         (sid,)).fetchone()
                     if not produto:
                         raise Erro("O suplemento selecionado não está mais ativo no catálogo do computador.")
@@ -1388,7 +1390,14 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                         "ml_oferta": 0.0, "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0,
                         "meta_ml_oferta": 0.0, "incremento_diario_ml": 30, "data_inicio_evolucao": d,
                         "agua_ml": 0.0, "refeicoes": [], "ofertas_dia": 0, "qtd_dia": 0.0,
-                        "batido_fruta": False, "unidade": "ml", "pendente_configuracao": True
+                        "batido_fruta": False, "unidade": str(produto["emb_un"] or "ml"),
+                        "kcal_100": produto["kcal_100"], "ptn_100": produto["ptn_100"],
+                        "lip_100": produto["lip_100"], "carb_100": produto["carb_100"],
+                        "sod_100": produto["sod_100"], "gramas_por_medida": produto["gramas_por_medida"],
+                        "rotulo_medida": produto["rotulo_medida"], "dose_ref": produto["dose_ref"],
+                        "unidade_dose_ref": produto["unidade_dose_ref"],
+                        "volume_final_ref_ml": produto["volume_final_ref_ml"],
+                        "progressao_autorizada": False, "pendente_configuracao": True
                     })
                     ids_existentes.add(sid)
                 n["suplementos_json"] = json.dumps(mesclados, ensure_ascii=False)

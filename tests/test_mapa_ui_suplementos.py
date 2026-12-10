@@ -65,6 +65,10 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertIn("self.configure(height=desired)", textbox)
         self.assertIn("Sugestão de medidas:", self.source)
         self.assertIn("ml_equivalente_faltante(", self.source)
+        self.assertIn("Volume final equivalente que falta:", self.source)
+        self.assertIn("Não representa água adicional.", self.source)
+        planejamento = (ROOT / "suplementos_planejamento.py").read_text(encoding="utf-8")
+        self.assertIn("ml_equivalente_faltante(", planejamento)
 
     def test_individual_supplement_contribution_is_calculated_against_both_goals(self):
         result = sc.calcular_oferta(
@@ -79,13 +83,11 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertEqual(result["percentual_meta_proteina"], 13.33)
 
 
-    def test_preparacao_permite_marcar_batido_com_fruta_e_preserva_ao_editar(self):
-        self.assertIn('self.var_batido_fruta = tk.IntVar(value=int(bool(item.get("batido_fruta"))))', self.source)
-        self.assertIn('text="Bater com fruta"', self.source)
-        self.assertIn('novo["batido_fruta"] = bool(self.var_batido_fruta.get())', self.source)
-
-
 class TestMapaFormularioCompleto(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
+
     def test_editor_expoe_navegacao_para_todas_as_secoes(self):
         codigo = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
         for secao in ("Antropometria", "Dieta", "Suplementação oral / dieta enteral",
@@ -111,6 +113,12 @@ class TestMapaFormularioCompleto(unittest.TestCase):
         self.assertNotIn('yview_scroll(unidades, "units")', codigo)
         self.assertIn("ttk.Scrollbar(", codigo)
         self.assertIn("self._barra_rolagem_form.set", codigo)
+
+
+    def test_formulario_de_preparacao_persiste_batido_com_fruta_por_suplemento(self):
+        self.assertIn('self.var_batido_fruta = tk.IntVar(value=int(bool(item.get("batido_fruta"))))', self.source)
+        self.assertIn('text="Bater com fruta"', self.source)
+        self.assertIn('novo["batido_fruta"] = bool(self.var_batido_fruta.get())', self.source)
 
 
 if __name__ == "__main__":
