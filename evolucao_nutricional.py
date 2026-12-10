@@ -727,9 +727,63 @@ def gerar_evolucao(dados):
 
 
 
+def _comparar_dieta_oral_com_dia_anterior(registro, anterior, data_iso):
+    if not isinstance(anterior, dict):
+        return None
+    id_atual = str(registro.get("id_paciente") or "").strip()
+    id_anterior = str(anterior.get("id_paciente") or "").strip()
+    if not id_atual or id_atual != id_anterior:
+        return None
+    try:
+        data_atual = date.fromisoformat(str(data_iso or registro.get("data"))[:10])
+        data_anterior = date.fromisoformat(str(anterior.get("data"))[:10])
+    except (TypeError, ValueError):
+        return None
+    if data_anterior != data_atual - timedelta(days=1):
+        return None
+
+    via_atual = str(registro.get("via") or "").casefold()
+    via_anterior = str(anterior.get("via") or "").casefold()
+    oral_atual = "oral" in via_atual
+    oral_anterior = "oral" in via_anterior
+    atual = str(registro.get("consistencia") or "").strip()
+    anterior_consistencia = str(anterior.get("consistencia") or "").strip()
+    nomes = {"Líq/Past": "Líquida pastosa"}
+    atual_txt = nomes.get(atual, atual)
+    anterior_txt = nomes.get(anterior_consistencia, anterior_consistencia)
+
+    if oral_anterior and not oral_atual:
+        if "enteral" in via_atual:
+            return "Comparação com o dia anterior: dieta oral suspensa no registro atual; via enteral registrada."
+        if "zero" in via_atual:
+            return "Comparação com o dia anterior: dieta oral suspensa no registro atual; zero dieta registrada."
+        return "Comparação com o dia anterior: a dieta oral deixou de constar no registro atual."
+    if oral_atual and not oral_anterior:
+        if atual_txt:
+            return f"Comparação com o dia anterior: retorno à via oral registrado; consistência atual: {atual_txt}."
+        return "Comparação com o dia anterior: retorno à via oral registrado."
+    if not (oral_atual and oral_anterior) or not atual_txt or not anterior_txt:
+        return None
+    if atual_txt.casefold() == anterior_txt.casefold():
+        return f"Dieta oral mantida em relação ao dia anterior: {atual_txt}."
+    hierarquia = {
+        "líquida": 0, "líquida pastosa": 1, "pastosa": 2,
+        "branda": 3, "livre": 4,
+    }
+    chave_atual = atual_txt.casefold()
+    chave_anterior = anterior_txt.casefold()
+    if chave_atual in hierarquia and chave_anterior in hierarquia:
+        if hierarquia[chave_atual] > hierarquia[chave_anterior]:
+            classificacao = "evolução da consistência"
+        else:
+            classificacao = "regressão da consistência"
+        return f"Dieta oral: {anterior_txt} → {atual_txt} ({classificacao})."
+    return f"Dieta oral alterada de {anterior_txt} para {atual_txt}; direção não classificada."
+
+
 def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corrigido=None,
                         imc_class=None, metodo_energetico=None, descricao_metodo=None,
-                        condicoes_nomes=None):
+                        condicoes_nomes=None, historico_anterior=None):
     """Monta resumo automático do registro do Mapa para revisão/cópia no prontuário.
 
     Não infere diagnóstico, DVA, administração real ou conduta clínica que não
@@ -799,6 +853,9 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             )
 
     via = str(r.get("via") or "")
+    comparacao_dieta_oral = _comparar_dieta_oral_com_dia_anterior(r, historico_anterior, data_iso or r.get("data"))
+    if comparacao_dieta_oral:
+        linhas_extra.append(comparacao_dieta_oral)
     data_formatada = antropometria["data"]
     caracteristicas = [str(x) for x in (condicoes_nomes or []) if x]
     caracteristicas_mapa = (
