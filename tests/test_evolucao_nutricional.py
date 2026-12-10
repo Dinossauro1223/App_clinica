@@ -225,7 +225,7 @@ class TestEvolucaoNutricional(unittest.TestCase):
             "nrs2002_classificacao": "Risco nutricional",
             "avaliacao_json": {"classe": "Desnutrição pelo GLIM"},
         })
-        self.assertIn("Triagem NRS-2002: Risco nutricional [1]", texto)
+        self.assertIn("**Triagem NRS-2002:** Risco nutricional [1]", texto)
         self.assertIn("Desnutrição pelo GLIM [2] [3]", texto)
         self.assertIn("[1] KONDRUP, Jens", texto)
         self.assertIn("[2] CEDERHOLM, Tommy", texto)
