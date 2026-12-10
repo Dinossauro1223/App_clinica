@@ -63,6 +63,33 @@ class TestExportacaoRefeicoesPDF(unittest.TestCase):
         self.assertIn("CONSUMIDA", textos)
         self.assertIn("PENDENTE / NAO INFORMADO", textos)
 
+    def test_excel_cria_aba_com_estados_das_refeicoes(self):
+        from openpyxl import load_workbook
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = os.path.join(pasta, "mapa.xlsx")
+            rdb.salvar_status_refeicao_paciente(
+                self.db, id_paciente="paciente-xlsx", id_episodio="episodio-xlsx",
+                data_refeicao="2026-12-09", refeicao="almoco", status="consumida",
+                consumo_percentual=75, nome_paciente="Paciente XLSX", leito="H03",
+                setor="Clínica Médica",
+            )
+            mapa_export.exportar_excel(
+                caminho,
+                [{"leito": {"codigo": "H03", "setor": "Clínica médica",
+                            "sigla_setor": "CM", "grupo_setor": "Internos"},
+                  "registro": {"id_paciente": "paciente-xlsx",
+                               "nome_paciente": "Paciente XLSX", "via": "Oral",
+                               "data": "2026-12-09"}}],
+                "2026-12-09", "Clínica médica", db_path=self.db,
+            )
+            wb = load_workbook(caminho)
+            self.assertIn("Refeições orais", wb.sheetnames)
+            ws = wb["Refeições orais"]
+            valores = [str(c.value) for row in ws.iter_rows() for c in row if c.value is not None]
+            self.assertIn("CONSUMIDA", valores)
+            self.assertIn("PENDENTE / NAO INFORMADO", valores)
+            self.assertIn("75,0%", valores)
+
     def test_pdf_nao_inclui_consistencia_oral_para_via_enteral(self):
         linhas = mapa_export._linhas_refeicoes_orais_pdf(
             self.db,
