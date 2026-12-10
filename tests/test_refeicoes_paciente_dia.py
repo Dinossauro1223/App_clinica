@@ -85,6 +85,36 @@ class TestStatusDiarioRefeicoesPaciente(unittest.TestCase):
                 refeicao="almoco", status="consumida", nome_paciente="Homônimo",
             )
 
+    def test_relatorio_preserva_estados_e_nao_converte_ausencia_em_zero(self):
+        self.salvar("desjejum", "ofertada", setor="Clínica Médica")
+        self.salvar("almoco", "consumida", consumo_percentual=50, setor="Clínica Médica")
+        self.salvar("jantar", "nao_ofertada", setor="Clínica Médica")
+        linhas = rdb.listar_status_refeicoes_periodo(
+            self.db, "2026-12-09", "2026-12-09", setor="Clínica Médica"
+        )
+        resumo = rdb.resumo_status_refeicoes_periodo(
+            self.db, "2026-12-09", "2026-12-09", setor="Clínica Médica"
+        )
+        self.assertEqual(len(linhas), 3)
+        self.assertEqual(resumo["total_registros"], 3)
+        self.assertEqual(resumo["por_situacao"]["ofertada"], 1)
+        self.assertEqual(resumo["por_situacao"]["consumida"], 1)
+        self.assertEqual(resumo["por_situacao"]["nao_ofertada"], 1)
+        self.assertNotIn("ceia", resumo["por_refeicao"])
+        self.assertIn("Ausência de registro", resumo["observacao"])
+        filtrado = rdb.listar_status_refeicoes_periodo(
+            self.db, "2026-12-09", "2026-12-09",
+            setor="Clínica Médica", refeicao="almoco", status="consumida"
+        )
+        self.assertEqual(len(filtrado), 1)
+        self.assertEqual(filtrado[0]["consumo_percentual"], 50)
+
+    def test_relatorio_rejeita_intervalo_invertido(self):
+        with self.assertRaises(ValueError):
+            rdb.listar_status_refeicoes_periodo(
+                self.db, "2026-12-10", "2026-12-09"
+            )
+
     def test_permanencia_exige_intervalo_temporal_coerente(self):
         r = rdb.salvar_permanencia_paciente(
             self.db, id_paciente="paciente-17", id_episodio="internacao-1",
