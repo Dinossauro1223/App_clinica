@@ -11,6 +11,60 @@ from math import ceil, isfinite
 import json
 
 
+REFERENCIAS_EVOLUCAO = {
+    "dri2023": (
+        "NATIONAL ACADEMIES OF SCIENCES, ENGINEERING, AND MEDICINE. "
+        "Dietary Reference Intakes for Energy. Washington, DC: The National Academies Press, 2023. "
+        "Cap. 5, tabela 5-16. DOI: 10.17226/26818."
+    ),
+    "nrs2002": (
+        "KONDRUP, Jens et al. Nutritional risk screening (NRS 2002): a new method based on an analysis "
+        "of controlled clinical trials. Clinical Nutrition, v. 22, n. 3, p. 321-336, 2003."
+    ),
+    "glim2019": (
+        "CEDERHOLM, Tommy et al. GLIM criteria for the diagnosis of malnutrition: a consensus report "
+        "from the global clinical nutrition community. Clinical Nutrition, v. 38, n. 1, p. 1-9, 2019. "
+        "DOI: 10.1016/j.clnu.2018.08.002."
+    ),
+    "glim2025": (
+        "JENSEN, Gordon L. et al. GLIM consensus approach to diagnosis of malnutrition: a 5-year update. "
+        "JPEN Journal of Parenteral and Enteral Nutrition, v. 49, n. 4, p. 414-427, 2025. "
+        "DOI: 10.1002/jpen.2756."
+    ),
+    "mifflin1990": (
+        "MIFFLIN, Mark D. et al. A new predictive equation for resting energy expenditure in healthy "
+        "individuals. The American Journal of Clinical Nutrition, v. 51, n. 2, p. 241-247, 1990. "
+        "DOI: 10.1093/ajcn/51.2.241."
+    ),
+    "kdigo2024": (
+        "KIDNEY DISEASE: IMPROVING GLOBAL OUTCOMES (KDIGO). KDIGO 2024 clinical practice guideline "
+        "for the evaluation and management of chronic kidney disease. 2024."
+    ),
+    "kdoqi2020": (
+        "IKIZLER, T. Alp et al. KDOQI clinical practice guideline for nutrition in CKD: 2020 update. "
+        "American Journal of Kidney Diseases, v. 76, n. 3, supl. 1, p. S1-S107, 2020. "
+        "DOI: 10.1053/j.ajkd.2020.05.006."
+    ),
+}
+
+
+def _citar_fonte(fontes_usadas, chave):
+    if chave not in REFERENCIAS_EVOLUCAO:
+        return ""
+    if chave not in fontes_usadas:
+        fontes_usadas.append(chave)
+    return f" [{fontes_usadas.index(chave) + 1}]"
+
+
+def _formatar_referencias(fontes_usadas):
+    if not fontes_usadas:
+        return ""
+    return "\n\nReferências utilizadas:\n" + "\n".join(
+        f"[{indice}] {REFERENCIAS_EVOLUCAO[chave]}"
+        for indice, chave in enumerate(fontes_usadas, 1)
+    )
+
+
 TNO_PERCENTUAIS = {"Ruim": 25, "Baixa": 50, "Regular": 75, "Boa": 100, "Ótima": 100}
 TNE_MOTIVOS = {"retrolimentação", "vômitos", "diarreia"}
 
@@ -538,6 +592,10 @@ def _fmt_numero_evolucao(valor):
 
 def gerar_evolucao(dados):
     """Gera a evolução clínica a partir dos dados estruturados."""
+    fontes_usadas = dados.get("_fontes_usadas")
+    if not isinstance(fontes_usadas, list):
+        fontes_usadas = []
+    incluir_referencias = dados.get("_incluir_referencias", True)
     linhas = [formatar_antropometria(dados["antropometria"])]
     metas = dados.get("metas")
     if metas:
@@ -547,8 +605,17 @@ def gerar_evolucao(dados):
             f"PTN/dia: {formatar_numero_pt(metas['proteina_g_dia'], 1)} g "
             f"({formatar_numero_pt(metas['proteina_g_kg'], 1)} g/kg)."
         )
+        metodo_texto = str(metas.get("metodo") or "") + " " + str(metas.get("descricao_metodo") or "")
+        metodo_normalizado = metodo_texto.casefold()
+        fonte_metodo = (
+            "dri2023" if "dri 2023" in metodo_normalizado or "dri2023" in metodo_normalizado
+            else "mifflin1990" if "mifflin" in metodo_normalizado
+            else None
+        )
         if metas.get("metodo"):
             texto_metas += " Método energético: " + str(metas["metodo"]) + "."
+        if fonte_metodo:
+            texto_metas += _citar_fonte(fontes_usadas, fonte_metodo)
         if metas.get("descricao_metodo"):
             texto_metas += " " + str(metas["descricao_metodo"])
         linhas.append("**Metas nutricionais:** " + texto_metas)
@@ -578,6 +645,14 @@ def gerar_evolucao(dados):
         recomendacao_renal = renal.get("recomendacao_proteica") or {}
         if recomendacao_renal.get("texto"):
             texto_recomendacao = recomendacao_renal["texto"]
+            if recomendacao_renal.get("status") == "referencia":
+                chave_ref = (
+                    "kdigo2024" if renal.get("referencia") == "KDIGO 2024"
+                    else "kdoqi2020" if renal.get("referencia") == "KDOQI 2020"
+                    else None
+                )
+                if chave_ref:
+                    texto_recomendacao += _citar_fonte(fontes_usadas, chave_ref)
             if recomendacao_renal.get("g_kg_dia") is not None:
                 texto_recomendacao += f" Referência: {recomendacao_renal['g_kg_dia']} g/kg/dia"
                 if recomendacao_renal.get("g_dia") is not None:
@@ -732,7 +807,10 @@ def gerar_evolucao(dados):
     if dados.get("nutricionistas"):
         nomes = dados["nutricionistas"] if isinstance(dados["nutricionistas"], (list, tuple)) else [dados["nutricionistas"]]
         linhas.append("**Nutricionista responsável:** " + "; ".join(str(x) for x in nomes) + ".")
-    return "\n\n".join(linhas)
+    texto_final = "\n\n".join(linhas)
+    if incluir_referencias and fontes_usadas:
+        texto_final += _formatar_referencias(fontes_usadas)
+    return texto_final
 
 
 
