@@ -484,6 +484,7 @@ def _linhas_refeicoes_orais_pdf(db_path, linhas_mapa, data_iso):
         return []
     try:
         import refeicoes_db as rdb
+        rdb.inicializar(db_path)
         saida = []
         for item in _filtrar(linhas_mapa, incluir_vagos=False):
             registro = item.get("registro") or {}
