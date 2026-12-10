@@ -5178,8 +5178,8 @@ class FormRegistro(_Janela):
             anterior = None
         if anterior:
             chaves = (
-                "idade_anos", "idade_meses", "aj_cm", "pp_cm", "pb_cm",
-                "altura_cm", "peso_kg", "altura_origem", "peso_origem",
+                "aj_cm", "pp_cm", "pb_cm", "altura_cm", "peso_kg",
+                "altura_origem", "peso_origem",
                 "via", "tipo_dieta", "meta_kcal", "meta_kcal_metodo", "dri_pal",
                 "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional",
                 "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g",
@@ -5188,7 +5188,8 @@ class FormRegistro(_Janela):
             )
             campos = {
                 chave for chave in chaves
-                if self.reg.get(chave) in (None, "") and anterior.get(chave) not in (None, "", [])
+                if (self.reg.get(chave) in (None, "") or (chave == "suplementos" and not self.reg.get(chave)))
+                and anterior.get(chave) not in (None, "", [])
             }
             if campos:
                 resumo = [
