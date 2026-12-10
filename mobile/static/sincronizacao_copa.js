@@ -238,6 +238,7 @@
       +listaGrupos(resumo.grupos,{})
       +(resumo.semBase?'<p class=mini>Alguns setores não tinham uma cópia anterior completa; os leitos apresentados fazem parte do pacote, mas não foi possível afirmar quais campos mudaram.</p>':'')
       +(outros?'<p><b>Outros registros da fila offline</b></p><ul>'+outros+'</ul>':'')
+      +(conflitos>0&&NLOffline.detalhesConflitos?NLOffline.detalhesConflitos():'')
       +avisoConflito
       +(!S.servidorOnline?'<p style="color:var(--alerta);font-weight:700">O servidor está desconectado. O envio só poderá ocorrer após reconectar.</p>':'');
     const m=criarModal('Confirmar envio para todos os setores',conteudo,
