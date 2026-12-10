@@ -107,6 +107,15 @@ class TestComparacaoDietaOral(unittest.TestCase):
         self.assertNotIn("30–40 mL/dia", texto)
         self.assertNotIn("30 a 40 mL/dia", texto)
 
+    def test_citacao_dri_na_meta_energetica_sem_meta_proteica(self):
+        texto = ev.gerar_evolucao_mapa({
+            "nome_paciente": "Paciente Teste", "via": "Oral",
+            "peso_kg": 70, "meta_kcal": 1900,
+        }, data_iso="2026-12-09", metodo_energetico="DRI 2023 (EER)",
+           descricao_metodo="EER calculada conforme DRI 2023.")
+        self.assertIn("EER calculada conforme DRI 2023. [1]", texto)
+        self.assertIn("[1] NATIONAL ACADEMIES OF SCIENCES", texto)
+
     def test_nrs_e_glim_recebem_citacoes_e_referencias_no_texto(self):
         texto = ev.gerar_evolucao_mapa({
             "nome_paciente": "Paciente Teste", "via": "Oral",
