@@ -108,6 +108,25 @@ test('botões do mobile têm animação de clique e vibração curta', () => {
 });
 
 
+test('envio offline é bloqueado quando não existe comparação completa com o servidor', () => {
+  assert.match(html, /if\(nConflitos===null\|\|nConflitos<0\)return/);
+  assert.match(html, /Envio bloqueado até existir uma comparação completa e atual do servidor/);
+  const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
+  assert.match(controller, /const bloqueadoConferencia=conflitos===null\|\|conflitos<0/);
+  assert.match(controller, /!S\.servidorOnline\|\|bloqueadoConferencia\?'disabled'/);
+});
+
+test('divergências mostram campos alterados e preservam snapshots local/remoto antes da resolução', () => {
+  assert.match(html, /function camposAlteradosOffline/);
+  assert.match(html, /campos no servidor:/);
+  assert.match(html, /function arquivarConflitosOffline/);
+  assert.match(html, /local:item\.body\.linhas/);
+  assert.match(html, /servidor:item\.versaoServidorComparacao/);
+  assert.match(html, /As versões local e remota serão preservadas/);
+  const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
+  assert.match(controller, /NLOffline\.arquivarConflitos\('copa_confirmou_envio_local'\)/);
+});
+
 test('primeiro recebimento oferece o snapshot completo do servidor em vez de apenas inicializar a base local', () => {
   const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
   assert.match(controller, /Primeiro acesso ou instalação sem snapshot: oferecer o mapa remoto/);
