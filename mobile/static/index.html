@@ -1418,10 +1418,11 @@ function atualizaSup(el){
   }
   const originalId=Number(c.dataset.originalId||0),originalVolume=Number(c.dataset.originalVolume||0);
   const volumeDigitado=Number(c.querySelector('.sp-ml').value)||0;
+  const enteralAtual=card?.querySelector('.via')?.value==='Enteral'&&String(produto?.emb_un||'ml').toLowerCase()==='ml';
   const blocoRegressao=c.querySelector('.sp-bloco-regressao');
-  if(blocoRegressao)blocoRegressao.style.display=originalId>0&&volumeDigitado<originalVolume-0.01?'':'none';
+  if(blocoRegressao)blocoRegressao.style.display=enteralAtual&&originalId>0&&volumeDigitado<originalVolume-0.01?'':'none';
   const blocoSubstituicao=c.querySelector('.sp-bloco-substituicao');
-  if(blocoSubstituicao)blocoSubstituicao.style.display=originalId>0&&id!==originalId?'':'none';
+  if(blocoSubstituicao)blocoSubstituicao.style.display=enteralAtual&&originalId>0&&id!==originalId?'':'none';
   const projecao=c.querySelector('.sp-projecao');
   if(projecao){
     const autorizada=!!c.querySelector('.sp-progressao')?.checked;

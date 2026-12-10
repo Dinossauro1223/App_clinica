@@ -23,6 +23,8 @@ class TestDocumentoMobile(unittest.TestCase):
         self.assertIn("Aversões (opcional)", conteudo)
         self.assertIn("const podeProgressao=enteral&&unidadeSup==='ml'", conteudo)
         self.assertIn("Dose inicial por oferta", conteudo)
+        self.assertIn("enteralAtual&&originalId>0", conteudo)
+        self.assertIn("enteralAtual&&originalId>0&&id!==originalId", conteudo)
 
     def test_css_de_passos_permanece_no_documento(self):
         caminho = Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html"
