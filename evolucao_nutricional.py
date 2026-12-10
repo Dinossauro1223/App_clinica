@@ -290,14 +290,15 @@ def distribuir_volume_inicial_enteral(volume_por_etapa_ml, etapas, refeicoes=Non
 
 
 def planejar_progressao_enteral_percentual(volumes_refeicoes_ml, volume_meta_ml,
-                                            incremento_por_refeicao_ml=10,
+                                            incremento_por_refeicao_ml=None,
                                             maximo_diario_ml=None, *, habilitada=True,
                                             autorizada=True, tolerancia=True, restricao=False):
-    """Evolui a adequação energética em passos de 10 mL, uma refeição por vez."""
+    """Planeja passos por refeição somente com incremento explicitamente definido."""
     meta = _numero(volume_meta_ml, "Volume-meta", minimo=0.000001)
-    incremento = _numero(incremento_por_refeicao_ml, "Incremento por refeição", minimo=0.000001)
-    if incremento != 10:
-        raise ValueError("A progressão percentual utiliza incrementos fixos de 10 mL por refeição.")
+    incremento = (
+        _numero(incremento_por_refeicao_ml, "Incremento por refeição", minimo=0.000001)
+        if incremento_por_refeicao_ml not in (None, "") else None
+    )
     meta_arredondada = float(((int(meta / 10) + (1 if meta % 10 else 0)) * 10))
     limite = meta_arredondada if maximo_diario_ml in (None, "") else min(
         meta_arredondada, _numero(maximo_diario_ml, "Volume máximo"))
@@ -321,6 +322,8 @@ def planejar_progressao_enteral_percentual(volumes_refeicoes_ml, volume_meta_ml,
         motivo = "restrição clínica"
     elif atual >= limite:
         motivo = "meta ou volume máximo atingido"
+    elif incremento is None:
+        motivo = "incremento por refeição não informado; progressão não gerada"
     if motivo:
         return {"ativa": False, "motivo": motivo, "volume_atual_ml": atual,
                 "volume_total_ml": atual, "volume_meta_ml": meta,
@@ -329,7 +332,7 @@ def planejar_progressao_enteral_percentual(volumes_refeicoes_ml, volume_meta_ml,
                 "percentual_meta_atual": round(atual / meta * 100, 2),
                 "atinge_meta_no_prazo": False}
     # Primeiro almoço, depois jantar, desjejum, colação, lanche e ceia.
-    # Cada passo representa uma atualização automática de 10 mL em uma refeição.
+    # Cada passo usa somente o incremento por refeição informado no plano.
     passos = []
     indice = 0
     while atual < limite and len(passos) < 5000:
@@ -356,21 +359,27 @@ def planejar_progressao_enteral_percentual(volumes_refeicoes_ml, volume_meta_ml,
             "atinge_meta_no_prazo": True}
 
 
-def planejar_progressao_enteral(volume_atual_ml, volume_meta_ml, incremento_diario_ml=35,
+def planejar_progressao_enteral(volume_atual_ml, volume_meta_ml, incremento_diario_ml=None,
                                 maximo_diario_ml=None, dias_alvo=4, *, habilitada=True,
-                                autorizada=True, tolerancia=True, restricao=False, modo="volume", volumes_refeicoes_ml=None):
+                                autorizada=True, tolerancia=True, restricao=False, modo="volume",
+                                volumes_refeicoes_ml=None, incremento_por_refeicao_ml=None):
     """Plano matemático diário; só fica ativo com autorização e tolerância clínica."""
     atual = _numero(volume_atual_ml, "Volume atual")
     meta = _numero(volume_meta_ml, "Volume-meta")
     modo_percentual = str(modo or "volume").casefold() in ("percentual", "percentual_meta", "meta")
     if modo_percentual:
         return planejar_progressao_enteral_percentual(
-            volumes_refeicoes_ml or {}, meta, 10, maximo_diario_ml,
+            volumes_refeicoes_ml or {}, meta, incremento_por_refeicao_ml, maximo_diario_ml,
             habilitada=habilitada, autorizada=autorizada,
             tolerancia=tolerancia, restricao=restricao)
-    incremento = _numero(incremento_diario_ml, "Incremento diário", minimo=0.000001)
-    if not 30 <= incremento <= 40:
-        raise ValueError("O incremento diário padrão deve ficar entre 30 e 40 mL.")
+    if incremento_diario_ml in (None, ""):
+        incremento = None
+    else:
+        incremento = _numero(incremento_diario_ml, "Incremento diário", minimo=0.000001)
+    if incremento is None:
+        motivo = "incremento diário não informado; progressão não gerada"
+    elif not 30 <= incremento <= 40:
+        raise ValueError("O incremento diário deve ficar entre 30 e 40 mL.")
     if isinstance(dias_alvo, bool) or int(dias_alvo) != float(dias_alvo) or int(dias_alvo) not in (3, 4):
         raise ValueError("O prazo de referência deve ser de 3 ou 4 dias.")
     limite = meta if maximo_diario_ml in (None, "") else min(meta, _numero(maximo_diario_ml, "Volume máximo"))
