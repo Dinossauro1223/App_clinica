@@ -118,9 +118,9 @@ test('envio offline é bloqueado quando não existe comparação completa com o 
 
 test('divergências mostram campos alterados e preservam snapshots local/remoto antes da resolução', () => {
   assert.match(html, /function camposAlteradosOffline/);
-  assert.match(html, /no aparelho:/);
-  assert.match(html, /no servidor:/);
-  assert.match(html, /divergência nos mesmos campos:/);
+  assert.match(html, /<b>Neste aparelho<\/b>/);
+  assert.match(html, /<b>Servidor<\/b>/);
+  assert.match(html, /<b>Base<\/b>/);
   assert.match(html, /function arquivarConflitosOffline/);
   assert.match(html, /function valorCampoOffline/);
   assert.match(html, /<b>Base<\/b>/);
