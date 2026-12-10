@@ -122,6 +122,10 @@ test('divergências mostram campos alterados e preservam snapshots local/remoto 
   assert.match(html, /no servidor:/);
   assert.match(html, /divergência nos mesmos campos:/);
   assert.match(html, /function arquivarConflitosOffline/);
+  assert.match(html, /function valorCampoOffline/);
+  assert.match(html, /<b>Base<\/b>/);
+  assert.match(html, /<b>Neste aparelho<\/b>/);
+  assert.match(html, /<b>Servidor<\/b>/);
   assert.match(html, /local:selecionar\(item\.body\.linhas\)/);
   assert.match(html, /servidor:selecionar\(item\.versaoServidorComparacao\)/);
   assert.match(html, /As versões local e remota serão preservadas/);
