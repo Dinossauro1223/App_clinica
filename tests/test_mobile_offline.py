@@ -486,3 +486,31 @@ class TestBackendMobileSemAparelho(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPersistenciaOfflineFirst(unittest.TestCase):
+    def test_mapa_e_persistido_antes_de_qualquer_envio_online(self):
+        html = HTML.read_text(encoding="utf-8")
+        inicio = html.index("if(path.split('?')[0]==='/api/mapa'){", html.index("window.fetch=async function"))
+        fim = html.index("\n      }", html.index("return jsonResponse({ok:true,offline:true,queued:true,salvo_localmente:true});", inicio))
+        bloco = html[inicio:fim]
+        self.assertLess(bloco.index("guardarFila('/api/mapa',body);"),
+                        bloco.index("setTimeout(()=>{ready()"))
+        self.assertIn("salvo_localmente:true", bloco)
+
+    def test_fila_so_e_removida_apos_confirmacao_http(self):
+        html = HTML.read_text(encoding="utf-8")
+        inicio = html.index("async function enviarAutomaticamente(q)")
+        fim = html.index("async function ready()", inicio)
+        bloco = html[inicio:fim]
+        self.assertLess(bloco.index("if(!r.ok)throw new Error"),
+                        bloco.index("atual.splice(ix,1)"))
+        self.assertIn("if(!write('queue',JSON.stringify(atual)))", bloco)
+
+    def test_android_confirma_gravacao_duravel_da_fila(self):
+        java = JAVA.read_text(encoding="utf-8")
+        inicio = java.index("public boolean cacheSet")
+        fim = java.index("@JavascriptInterface", inicio + 30)
+        bloco = java[inicio:fim]
+        self.assertIn('"queue".equals(chave)', bloco)
+        self.assertIn("return editor.commit()", bloco)
