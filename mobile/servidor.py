@@ -1361,13 +1361,8 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             atual_l.get("id_paciente") and l.get("id_paciente")
             and str(atual_l.get("id_paciente")) == str(l.get("id_paciente"))
         )
-        mesmo_nome_antes = bool(
-            atual_l.get("ocupado") and l.get("nome")
-            and str(atual_l.get("nome") or "").strip().casefold()
-            == str(l.get("nome") or "").strip().casefold()
-        )
         mesma_pessoa_antes = bool(atual_l.get("ocupado") and (
-            mesma_ocupacao_antes or mesmo_paciente_antes or mesmo_nome_antes
+            mesma_ocupacao_antes or mesmo_paciente_antes
         ))
         try:
             suplementos_atuais = (
@@ -1402,9 +1397,15 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             # A Copa não altera doses nem remove prescrições: pode somente acrescentar
             # suplementos do catálogo à lista do paciente. Os detalhes já configurados
             # pelo administrador permanecem intactos.
-            mesma_ocupacao = bool(atual_l.get("id_ocupacao") and n.get("id_ocupacao") == atual_l.get("id_ocupacao"))
-            mesmo_nome = bool(n.get("nome") and n.get("nome") == atual_l.get("nome"))
-            mesma_pessoa = bool(n.get("ocupado") and (mesma_ocupacao or mesmo_nome))
+            mesma_ocupacao = bool(
+                atual_l.get("id_ocupacao") and n.get("id_ocupacao")
+                and str(n.get("id_ocupacao")) == str(atual_l.get("id_ocupacao"))
+            )
+            mesmo_paciente = bool(
+                atual_l.get("id_paciente") and n.get("id_paciente")
+                and str(n.get("id_paciente")) == str(atual_l.get("id_paciente"))
+            )
+            mesma_pessoa = bool(n.get("ocupado") and (mesma_ocupacao or mesmo_paciente))
             if u["perfil"] == "copa":
                 try:
                     suplementos_atuais = json.loads(atual_l.get("suplementos_json") or "[]") if mesma_pessoa else []
