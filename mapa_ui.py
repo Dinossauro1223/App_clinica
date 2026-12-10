@@ -4154,8 +4154,10 @@ class FormRegistro(_Janela):
         ativas = mdb.codigos_condicoes(r.get("condicoes"))
         for codigo, var in self.var_cond.items():
             var.set(1 if codigo in ativas else 0)
-        if r.get("consistencia"):
+        if r.get("consistencia") and (r.get("via") or "Oral") == "Oral":
             self.seg_cons.set(r["consistencia"])
+        else:
+            self.seg_cons.set("")
         # Revalida após carregar campos legados; mantém a evolução histórica intacta.
         self._atualizar_campos_dieta_oral()
         self.t_sim.insert("1.0", r.get("obs_sim") or "")
@@ -4498,7 +4500,7 @@ class FormRegistro(_Janela):
             "meta_hidrica_ml": getattr(self, "_meta_hidrica_ml", None),
             **{campo: var.get() for campo, var in self.var_carac.items()},
             "condicoes": ",".join(c for c, var in self.var_cond.items() if var.get()) or None,
-            "consistencia": self.seg_cons.get() or None,
+            "consistencia": (self.seg_cons.get() or None) if self.seg_via.get() == "Oral" else None,
             "obs_sim": self.t_sim.get("1.0", "end-1c").strip(), "obs_nao": self.t_nao.get("1.0", "end-1c").strip(),
             "fi_estado": fi, "fi_freq": n(self.e_fi_freq) if fi == "P" else None,
             "fi_dias_ausente": int(dias) if (fi == "A" and dias is not None) else None,
@@ -5718,13 +5720,13 @@ class FormRegistro(_Janela):
                 if self.var_cond.get(codigo) is not None and self.var_cond[codigo].get()
             ]
             id_paciente = reg.get("id_paciente") or self._id_paciente
+            data_anterior = (date.fromisoformat(self.data_iso) - timedelta(days=1)).isoformat()
             chave_historico = (str(id_paciente or ""), self.data_iso)
             if chave_historico != self._historico_anterior_chave:
                 anterior = None
                 if id_paciente:
                     try:
-                        data_anterior = (date.fromisoformat(self.data_iso) - timedelta(days=1)).isoformat()
-                        anterior = mdb.registro_paciente_em_data(
+                        anterior = mdb.obter_registro_paciente_data(
                             self.ui.db, id_paciente, data_anterior
                         )
                     except (ValueError, sqlite3.Error):
@@ -5732,10 +5734,57 @@ class FormRegistro(_Janela):
                 self._historico_anterior_cache = anterior
                 self._historico_anterior_chave = chave_historico
             classificacao = str(self.lbl_class.cget("text") or "").strip().strip("()")
+            registro_anterior = self._historico_anterior_cache
+            administracao_real = None
+            administracao_anterior_real = None
+            if str(reg.get("via") or "").strip().casefold() == "enteral" and id_paciente:
+                try:
+                    registro_atual_salvo = mdb.obter_registro(
+                        self.ui.db, self.data_iso, self.leito["id_leito"]
+                    )
+
+                    def _id_formula_enteral(registro_formula):
+                        if not isinstance(registro_formula, dict):
+                            return None
+                        formulas = [
+                            item for item in (registro_formula.get("suplementos") or [])
+                            if str(item.get("unidade") or "").strip().casefold() == "ml"
+                            and item.get("qtd_dia") not in (None, "")
+                        ]
+                        return formulas[0].get("id_suplemento") if len(formulas) == 1 else None
+
+                    formula_atual = _id_formula_enteral(reg)
+                    formula_salva = _id_formula_enteral(registro_atual_salvo)
+                    if (
+                        registro_atual_salvo
+                        and registro_atual_salvo.get("id_registro")
+                        and formula_atual not in (None, "")
+                        and str(formula_atual) == str(formula_salva)
+                    ):
+                        administracao_real = monitoramento_enteral.resumir_administracoes_dia(
+                            self.ui.db, id_paciente, self.data_iso,
+                            id_registro_mapa=registro_atual_salvo["id_registro"],
+                        )
+                    if (
+                        registro_anterior
+                        and str(registro_anterior.get("via") or "").strip().casefold() == "enteral"
+                        and registro_anterior.get("id_registro")
+                    ):
+                        administracao_anterior_real = monitoramento_enteral.resumir_administracoes_dia(
+                            self.ui.db, id_paciente, data_anterior,
+                            id_registro_mapa=registro_anterior["id_registro"],
+                        )
+                except (ValueError, TypeError, sqlite3.Error):
+                    administracao_real = None
+                    administracao_anterior_real = None
             texto = evolucao.gerar_evolucao_mapa(
                 reg,
                 data_iso=self.data_iso,
-                historico_anterior=self._historico_anterior_cache,
+                historico_anterior=registro_anterior,
+                registro_anterior=registro_anterior,
+                administracao_real=administracao_real,
+                administracao_anterior_real=administracao_anterior_real,
+                criterio_idoso=getattr(self.ui, "criterio_idoso", None),
                 leito_codigo=self.leito.get("codigo"),
                 peso_corrigido=getattr(self, "_peso_ajustado_calculo", None),
                 imc_class=classificacao,

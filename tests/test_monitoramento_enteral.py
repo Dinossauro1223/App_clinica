@@ -60,6 +60,23 @@ class TestMonitoramentoEnteral(unittest.TestCase):
         self.assertFalse(resumo["volume_calculavel"])
         self.assertEqual(len(resumo["administracoes_pendentes"]), 2)
 
+    def test_resumo_diario_filtra_o_registro_da_prescricao_atual(self):
+        me.salvar_administracao(
+            self.db, 7, "2026-11-27 08:00", "2026-11-27 10:00",
+            volume_administrado_ml=400, via_administracao="bomba",
+            id_registro_mapa=101,
+        )
+        me.salvar_administracao(
+            self.db, 7, "2026-11-27 11:00", "2026-11-27 12:00",
+            volume_administrado_ml=250, via_administracao="bomba",
+            id_registro_mapa=102,
+        )
+        atual = me.resumir_administracoes_dia(
+            self.db, 7, "2026-11-27", id_registro_mapa=102
+        )
+        self.assertEqual(atual["volume_administrado_ml"], 250)
+        self.assertEqual(len(atual["administracoes_completas"]), 1)
+
     def test_volume_real_sem_registro_nao_vira_zero(self):
         resumo = me.resumir_administracoes_dia(self.db, 7, "2026-11-27")
         self.assertEqual(resumo["volume_administrado_ml"], 0)
