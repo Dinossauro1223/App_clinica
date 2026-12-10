@@ -1303,8 +1303,8 @@ function suplementoHtml(s={},idx=0,enteral=false){
     <label class=f>Suplemento<select class=sp-id ${bloqueioDose} onchange="atualizaSup(this)"><option value="">Selecione</option>${catalogo}</select></label>
     <div class=filtros><label class=f>Dose inicial por oferta (${unidadeExibicao})<input class=sp-ml type=number min=0 step=0.1 inputmode=decimal value="${v(inicial)}" ${bloqueioDose} oninput="atualizaSup(this)"></label>
     <label class=f>Meta por oferta (${unidadeExibicao})<input class=sp-meta type=number min=0 step=0.1 inputmode=decimal value="${v(meta)}" oninput="atualizaSup(this)"></label></div>
-    ${podeProgressao?'<div class=filtros><label class=f>Data inicial da evolução<input class=sp-inicio type=date value="${esc(inicio)}" onchange="atualizaSup(this)"></label>
-    <label class=f>Acréscimo por oferta/dia<select class=sp-incremento onchange="atualizaSup(this)"><option value="30" ${incremento==='30'?'selected':''}>30 mL/dia</option><option value="40" ${incremento==='40'?'selected':''}>40 mL/dia</option></select></label></div>':''}
+    <div class=filtros style="${podeProgressao?'':'display:none'}"><label class=f>Data inicial da evolução<input class=sp-inicio type=date value="${esc(inicio)}" onchange="atualizaSup(this)"></label>
+    <label class=f>Acréscimo por oferta/dia<select class=sp-incremento onchange="atualizaSup(this)"><option value="30" ${incremento==='30'?'selected':''}>30 mL/dia</option><option value="40" ${incremento==='40'?'selected':''}>40 mL/dia</option></select></label></div>
     <p class=mini>Dose atual calculada por oferta: <b class=sp-atual>${fmtMl(atual)} ${unidadeExibicao}</b>.</p>
     ${podeProgressao?'<label class=tg><input class=sp-progressao type=checkbox '+(s.progressao_autorizada?'checked':'')+' onchange="atualizaSup(this)">Autorizar progressão enteral automática de 30 ou 40 mL por oferta/dia</label>':''}
     <p class="mini sp-projecao">${podeProgressao?(s.progressao_autorizada?'Previsão de progressão será calculada.':'Progressão automática não autorizada; sem previsão futura.'):'A previsão de progressão aplica-se somente à dieta enteral em mL, com autorização.'}</p>
