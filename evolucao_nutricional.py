@@ -657,6 +657,10 @@ def gerar_evolucao(dados):
                 classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
                 antropometria["imc_class"] = classe_imc
     linhas = [formatar_antropometria(antropometria)]
+    nrs = dados.get("nrs2002_json") or {}
+    nrs_classificacao = nrs.get("rotulo") or dados.get("nrs2002_classificacao")
+    if nrs_classificacao and str(nrs_classificacao).strip().casefold() not in ("não classificado", "nao classificado"):
+        linhas.append("**Triagem NRS-2002:** " + str(nrs_classificacao) + _citar_fonte(fontes_usadas, "nrs2002"))
     metas = dados.get("metas")
     if metas:
         texto_metas = (
