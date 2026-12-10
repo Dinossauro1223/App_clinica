@@ -8,14 +8,14 @@ class TestEtapasEvolucaoPEP(unittest.TestCase):
     def test_etapa_7_preserva_observacoes_conduta_e_copia(self):
         fonte = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
         self.assertIn('self._secao(raiz, "Etapa 7 — Observações da Nutrição")', fonte)
-        self.assertIn("self.t_observacoes = ctk.CTkTextbox", fonte)
-        self.assertIn("self.t_conduta = ctk.CTkTextbox", fonte)
+        self.assertIn("self.t_observacoes = AutoGrowTextbox", fonte)
+        self.assertIn("self.t_conduta = AutoGrowTextbox", fonte)
         self.assertIn('text="Copiar conduta", command=self._copiar_conduta', fonte)
 
     def test_etapa_8_tem_previa_geracao_copia_e_salvamento(self):
         fonte = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
         self.assertIn('self._secao(raiz, "Etapa 8 — Evolução Nutricional")', fonte)
-        self.assertIn("self.t_evolucao = ctk.CTkTextbox", fonte)
+        self.assertIn("self.t_evolucao = AutoGrowTextbox", fonte)
         self.assertIn("def _atualizar_previa_evolucao(self, dados=None):", fonte)
         self.assertIn("texto = ev.gerar_evolucao(dados)", fonte)
         self.assertIn("def _copiar_evolucao(self):", fonte)
