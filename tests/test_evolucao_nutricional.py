@@ -379,7 +379,11 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertIn("Planejamento de progressão enteral registrado", texto)
         self.assertNotIn("incremento previsto", texto)
         self.assertNotIn("35 mL/dia", texto)
+        base["progressao_enteral"]["incremento_diario_ml"] = 35
+        texto_legado = ev.gerar_evolucao(base)
+        self.assertNotIn("incremento previsto", texto_legado)
         base["progressao_enteral"]["incremento_diario_ml"] = 20
+        base["progressao_enteral"]["incremento_diario_informado"] = True
         texto_explicito = ev.gerar_evolucao(base)
         self.assertIn("Incremento previsto registrado: 20 mL/dia", texto_explicito)
 
