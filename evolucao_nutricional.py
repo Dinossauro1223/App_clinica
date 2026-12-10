@@ -892,7 +892,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             "almoco": "no almoço", "almoço": "no almoço", "lanche": "no lanche da tarde",
             "lanche da tarde": "no lanche da tarde", "jantar": "no jantar", "ceia": "na ceia",
         }
-        preparo = ", batido com frutas" if item.get("batido_fruta") else ""
+        preparo = ", batido com frutas" if item.get("batido_fruta") and via.casefold() != "enteral" else ""
         prefixo = "Dieta enteral" if via.casefold() == "enteral" else "Suplemento"
         if doses:
             if len({dose for dose, _ in doses}) == 1:
