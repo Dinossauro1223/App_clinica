@@ -2079,7 +2079,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
 
 
 
-class DialogRefeicoesPacienteDia(ctk.CTkToplevel):
+class DialogRefeicoesPacienteDia(_Janela):
     """Registro factual das seis refeições orais por paciente, data e episódio."""
 
     ROTULOS = {
@@ -2092,18 +2092,15 @@ class DialogRefeicoesPacienteDia(ctk.CTkToplevel):
     }
 
     def __init__(self, formulario):
-        super().__init__(formulario.winfo_toplevel())
         self.formulario = formulario
         self.db = formulario.ui.db
-        refeicoes_status_db.inicializar(self.db)
         self.id_paciente = str(formulario._id_paciente)
         self.data = formulario.data_iso
         self.nome = formulario.e_nome.get().strip()
-        self.title(f"Refeições orais — {self.nome}")
-        self.geometry("820x690")
-        self.minsize(760, 600)
-        self.transient(formulario.winfo_toplevel())
-        self.grab_set()
+        super().__init__(
+            formulario.ui, f"Refeições orais — {self.nome}", "820x690", largura=820
+        )
+        refeicoes_status_db.inicializar(self.db)
 
         permanencias = refeicoes_status_db.listar_permanencias_paciente(self.db, self.id_paciente)
         registros_dia = refeicoes_status_db.listar_status_refeicoes_paciente_data(
