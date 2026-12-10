@@ -311,7 +311,7 @@ def fechar_rascunho(db_path, id_rascunho, id_usuario, senha, *, confirmado=False
         if via == "enteral" and progressao.get("solicitada"):
             plano = regras.planejar_progressao_enteral(
                 progressao["volume_atual_ml"], progressao["volume_meta_ml"],
-                progressao.get("incremento_diario_ml", 35),
+                progressao.get("incremento_diario_ml"),
                 maximo_diario_ml=progressao.get("volume_maximo_ml"),
                 dias_alvo=progressao.get("dias_alvo", 4),
                 habilitada=True, autorizada=bool(autorizar_progressao),
