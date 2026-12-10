@@ -456,7 +456,7 @@ class TestBanco(unittest.TestCase):
         leito = self.leitos[0]["id_leito"]
         mdb.salvar_registro(self.db, registro_base(self.db, leito, "2026-10-24"))
         mdb.salvar_registro(self.db, registro_base(self.db, leito, "2026-10-25"))
-        with mdb.conectar(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn:
             conn.execute(
                 "UPDATE Mapa_Registros SET alta_em='2026-10-25 12:00:00', alta_por='teste', alta_motivo='transferência' "
                 "WHERE id_leito=? AND data='2026-10-25'", (leito,)
