@@ -457,3 +457,109 @@ def registrar_resultado_triagem(conn, id_consulta, instrumento, versao, pontuaca
          str(origem or "").strip(), datetime.now().isoformat(timespec="seconds")),
     )
     return int(cur.lastrowid)
+
+
+def detalhar_dri_2023_ciclo_vida(
+    idade_anos, sexo, peso_kg, altura_cm, nivel_atividade="inativo",
+    condicao_reprodutiva=None, semanas_gestacao=None,
+    imc_pre_gestacional=None, meses_posparto=None, tipo_amamentacao=None,
+):
+    """Retorna a memória reproduzível da mesma equação DRI 2023 usada no cálculo.
+
+    Os coeficientes e limites são os mesmos de calcular_dri_2023_ciclo_vida;
+    esta função não cria uma segunda regra clínica.
+    """
+    resultado = calcular_dri_2023_ciclo_vida(
+        idade_anos, sexo, peso_kg, altura_cm, nivel_atividade,
+        condicao_reprodutiva=condicao_reprodutiva,
+        semanas_gestacao=semanas_gestacao,
+        imc_pre_gestacional=imc_pre_gestacional,
+        meses_posparto=meses_posparto,
+        tipo_amamentacao=tipo_amamentacao,
+    )
+    idade = numero(idade_anos, "idade")
+    peso = numero(peso_kg, "peso em kg")
+    altura = numero(altura_cm, "altura em cm")
+    sexo_norm = normalizar_sexo(sexo)
+    pal = str(nivel_atividade or "").strip().casefold()
+    condicao = str(condicao_reprodutiva or "").strip().casefold()
+    aliases = {
+        "não se aplica": "nao_se_aplica", "nao se aplica": "nao_se_aplica",
+        "nao_se_aplica": "nao_se_aplica", "não gestante/não lactante": "nao_se_aplica",
+        "nao gestante/nao lactante": "nao_se_aplica",
+        "gestante": "gestante", "lactante": "lactante",
+    }
+    condicao = aliases.get(condicao, condicao)
+    if sexo_norm == "H" and not condicao:
+        condicao = "nao_se_aplica"
+
+    if condicao == "gestante" and numero(semanas_gestacao, "semanas de gestação") > 13:
+        semanas = numero(semanas_gestacao, "semanas de gestação")
+        deposito_por_imc = {
+            "baixo_peso": 300.0, "eutrofia": 200.0,
+            "sobrepeso": 150.0, "obesidade": -50.0,
+        }
+        categoria = str(imc_pre_gestacional or "").strip().casefold()
+        categoria = {
+            "baixo peso": "baixo_peso", "normal": "eutrofia",
+            "sobrepeso": "sobrepeso", "obesidade": "obesidade",
+        }.get(categoria, categoria)
+        deposito = deposito_por_imc[categoria]
+        coeficientes = {
+            "inativo": (1131.20, -2.04, 0.34, 12.15),
+            "pouco_ativo": (693.35, -2.04, 5.73, 10.20),
+            "ativo": (-223.84, -2.04, 13.23, 8.15),
+            "muito_ativo": (-779.72, -2.04, 18.45, 8.73),
+        }
+        a, b, c, d = coeficientes[pal]
+        formula = "EER = a + b × idade + c × estatura(cm) + d × peso(kg) + 9,16 × semanas + deposição"
+        substituicao = (
+            f"EER = {a:.2f} + ({b:.2f} × {idade:g}) + ({c:.2f} × {altura:g}) + "
+            f"({d:.2f} × {peso:g}) + (9,16 × {semanas:g}) + ({deposito:.0f})"
+        )
+        complemento = f"Deposição energética aplicada pela categoria de IMC pré-gestacional ({categoria}): {deposito:.0f} kcal/dia."
+        equacao = "EER DRI 2023 para gestação, 2º/3º trimestre."
+    else:
+        a, b, c, d = DRI_2023_ADULTOS[sexo_norm][pal]
+        base_formula = "EER = a + b × idade + c × estatura(cm) + d × peso(kg)"
+        base_substituicao = (
+            f"EER = {a:.2f} + ({b:.2f} × {idade:g}) + "
+            f"({c:.2f} × {altura:g}) + ({d:.2f} × {peso:g})"
+        )
+        base = a + b * idade + c * altura + d * peso
+        if condicao == "lactante":
+            meses = numero(meses_posparto, "meses pós-parto")
+            tipo = str(tipo_amamentacao or "").strip().casefold()
+            adicional = 400.0 if meses <= 6 and tipo == "exclusiva" else 380.0
+            formula = base_formula + " + adicional de lactação"
+            substituicao = base_substituicao + f" + {adicional:.0f}"
+            complemento = (
+                f"EER adulta de base: {base:.2f} kcal/dia; adicional de lactação: "
+                f"{adicional:.0f} kcal/dia ({tipo}, {meses:g} mês(es) pós-parto)."
+            )
+            equacao = "EER DRI 2023 para lactação, conforme período e padrão de amamentação."
+        elif condicao == "gestante":
+            formula = base_formula
+            substituicao = base_substituicao
+            complemento = "Até 13 semanas: equação feminina adulta de base, sem adicional gestacional."
+            equacao = "EER DRI 2023 para gestação até 13 semanas."
+        else:
+            formula = base_formula
+            substituicao = base_substituicao
+            complemento = "Equação EER para adultos, conforme sexo e nível de atividade física."
+            equacao = "EER DRI 2023 para adultos (Tabela 5-16)."
+
+    return {
+        "referencia": "NASEM, 2023 — Dietary Reference Intakes for Energy, Tabela 5-16 e equações específicas de ciclo de vida.",
+        "equacao": equacao,
+        "formula": formula,
+        "substituicao": substituicao,
+        "complemento": complemento,
+        "resultado_kcal_dia": resultado,
+        "resultado_arredondado_kcal_dia": round(resultado),
+        "entradas": {
+            "idade_anos": idade, "sexo": sexo_norm, "peso_kg": peso,
+            "altura_cm": altura, "nivel_atividade": pal,
+            "condicao_reprodutiva": condicao,
+        },
+    }
