@@ -2106,23 +2106,23 @@ class DialogRefeicoesPacienteDia(ctk.CTkToplevel):
         self.grab_set()
 
         permanencias = refeicoes_status_db.listar_permanencias_paciente(self.db, self.id_paciente)
-        ativa = next((x for x in permanencias if not x.get("fim_em")), None)
         registros_dia = refeicoes_status_db.listar_status_refeicoes_paciente_data(
             self.db, self.id_paciente, self.data
         )
-        if ativa:
-            self.id_episodio = ativa["id_episodio"]
-            self.permanencia = ativa
-        elif registros_dia:
+        permanencia_na_data = next(
+            (x for x in permanencias
+             if str(x.get("inicio_em") or "")[:10] <= self.data
+             and (not x.get("fim_em") or str(x["fim_em"])[:10] >= self.data)),
+            None,
+        )
+        if registros_dia:
             self.id_episodio = registros_dia[0]["id_episodio"]
             self.permanencia = next(
                 (x for x in permanencias if x["id_episodio"] == self.id_episodio), None
             )
-        elif next((x for x in permanencias if x.get("fim_em") and str(x["fim_em"])[:10] == self.data), None):
-            self.permanencia = next(
-                x for x in permanencias if x.get("fim_em") and str(x["fim_em"])[:10] == self.data
-            )
-            self.id_episodio = self.permanencia["id_episodio"]
+        elif permanencia_na_data:
+            self.id_episodio = permanencia_na_data["id_episodio"]
+            self.permanencia = permanencia_na_data
         else:
             self.id_episodio = f"patient:{self.id_paciente}:{self.data}"
             self.permanencia = None
