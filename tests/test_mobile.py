@@ -674,6 +674,58 @@ class MobileTest(unittest.TestCase):
         self.assertEqual((item["nome"], item["modulo"], item["emb_qtd"], item["emb_un"]),
                          ("Suplemento Teste", "Fórmula completa", 200.0, "ml"))
 
+    def test_atualizacao_legada_preserva_batido_com_fruta_e_false_explicito(self):
+        dia = sv.hoje()
+        suplemento = {
+            "id_suplemento": 901, "nome": "Suplemento Teste", "ml_oferta": 150,
+            "volume_inicial_ml": 150, "meta_ml_oferta": 300,
+            "incremento_diario_ml": 40, "data_inicio_evolucao": dia,
+            "agua_ml": 30, "refeicoes": ["desjejum", "ceia"],
+            "batido_fruta": True,
+        }
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501", "nome": "Paciente Fruta",
+                        "via": "Oral", "atualizado_em": sv.agora(),
+                        "suplementos": [suplemento]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+
+        legado = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501", "nome": "Paciente Fruta",
+                        "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=5)).isoformat(),
+                        "suplementos": [legado]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertTrue(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
+        legado["batido_fruta"] = False
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501", "nome": "Paciente Fruta",
+                        "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=10)).isoformat(),
+                        "suplementos": [legado]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
+        # Mesmo com o mesmo nome, uma nova identidade não pode herdar a preferência
+        # do paciente anterior quando o leito recebe outra ocupação.
+        legado_sem_fruta = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "id_paciente": 502, "id_ocupacao": "paciente:502", "nome": "Paciente Fruta",
+                        "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=15)).isoformat(),
+                        "suplementos": [legado_sem_fruta]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
     def test_copa_apenas_visualiza_e_nao_altera_suplementos_admin(self):
         dia = sv.hoje()
         configurados = [
@@ -688,7 +740,7 @@ class MobileTest(unittest.TestCase):
         ]
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": True,
-            "linhas": [{"id_leito": 6, "nome": "Paciente Suplementação",
+            "linhas": [{"id_leito": 6, "id_paciente": 601, "id_ocupacao": "paciente:601", "nome": "Paciente Suplementação",
                         "atualizado_em": sv.agora(), "suplementos": configurados}]
         })
         self.assertEqual(codigo, 200, resposta)
@@ -989,8 +1041,46 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(self.chamar(t["nut2"], "POST", "/api/nutri/correcoes/%d" % k["id"], {"acao": "aprovar"})[0], 403)
         self.assertEqual(self.chamar(t["nut"], "POST", "/api/nutri/correcoes/%d" % k["id"], {"acao": "aprovar"})[0], 200)
         self.assertEqual(self.leito(t["cop"], 3)["dieta"], "Pastosa")
+    def test_operacao_offline_reenviada_com_mesmo_id_nao_duplica_e_rejeita_reuso(self):
+        corpo = {
+            "nome": "Setor Idempotência Offline",
+            "prefixo": "IO",
+            "inicio": 1,
+            "fim": 1,
+        }
+        operation_id = "offline-retry-228-idempotente"
+        primeira = sv.rotear(
+            self.db, "127.0.0.1", "POST", "/api/admin/setores", {}, corpo,
+            "Bearer " + self.adm, operation_id,
+        )
+        repetida = sv.rotear(
+            self.db, "127.0.0.1", "POST", "/api/admin/setores", {}, corpo,
+            "Bearer " + self.adm, operation_id,
+        )
+        self.assertEqual(repetida, primeira)
+        with closing(sv.conectar(self.db)) as conn:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM setores WHERE nome=?",
+                (corpo["nome"],),
+            ).fetchone()[0]
+        self.assertEqual(total, 1)
+
+        alterada = {**corpo, "nome": "Outro setor"}
+        with self.assertRaises(sv.Erro) as erro:
+            sv.rotear(
+                self.db, "127.0.0.1", "POST", "/api/admin/setores", {}, alterada,
+                "Bearer " + self.adm, operation_id,
+            )
+        self.assertEqual(erro.exception.cod, 409)
+
 
     def test_publicacao_chega_a_copa_e_avisa_quais_leitos(self):
+        # Isola o cenário de publicação: os dois leitos devem iniciar vagos,
+        # independentemente dos registros criados por testes anteriores.
+        with closing(sv.conectar(self.db)) as c:
+            c.execute("DELETE FROM mapa_rascunho WHERE id_leito IN (4,5)")
+            c.execute("DELETE FROM mapa_dia WHERE id_leito IN (4,5)")
+            c.commit()
         cop, cop2, nut = self.t["cop"], self.t["cop2"], self.t["nut"]
         for tok in (cop, cop2):  # zera avisos deixados por outros testes
             ids = [a["id"] for a in self.chamar(tok, "GET", "/api/avisos")[1]["avisos"]]

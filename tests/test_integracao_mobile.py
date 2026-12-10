@@ -425,9 +425,9 @@ class TestComServidor(_Base):
             self.assertTrue(c.execute("SELECT 1 FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
                                       (s["id_suplemento"],)).fetchone())
         # A Copa não pode alterar a prescrição: o servidor preserva os valores do Administrador.
-        self.copa_salva({"A03": {"nome": "Paciente Completo", "cor": "B", "via": "Oral",
-                                  "consistencia": "Pastosa", "dm": 1, "has": 1, "laxativa": 1,
-                                  "constipante": 0, "drc": 1,
+        self.copa_salva({"A03": {"nome": "Paciente Completo", "id_paciente": self.reg("A03")["id_paciente"],
+                                  "cor": "B", "via": "Oral", "consistencia": "Pastosa",
+                                  "dm": 1, "has": 1, "laxativa": 1, "constipante": 0, "drc": 1,
                                   "suplementos": [{"id_suplemento": s["id_suplemento"], "nome": s["nome"],
                                                    "modulo": s.get("modulo"), "ml_oferta": 130, "agua_ml": 30,
                                                    "refeicoes": ["desjejum", "ceia"], "batido_fruta": False}]}})
@@ -463,6 +463,7 @@ class TestComServidor(_Base):
         im.enviar_mapa(self.db, self.mdb, DIA)
         self.copa_salva({"A03": {
             "nome": "Paciente Suplementado",
+            "id_paciente": self.reg("A03")["id_paciente"],
             "suplementos": [
                 {"id_suplemento": original["id_suplemento"], "nome": original["nome"],
                  "ml_oferta": 900, "agua_ml": 900, "refeicoes": ["ceia"], "batido_fruta": True},

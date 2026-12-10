@@ -8,7 +8,7 @@ const html = fs.readFileSync('mobile/static/index.html', 'utf8');
 const match = html.match(/\/\/ BEGIN OFFLINE MAP CONFLICT HELPERS[\s\S]*?\/\/ END OFFLINE MAP CONFLICT HELPERS/);
 assert.ok(match, 'helpers de conflito offline devem estar presentes no app');
 const helpers = vm.runInNewContext(match[0] +
-  '\n;({idsMapa,baseCompletaMapa,contarConflitosMapa,diferencasMapa,assinaturaCompletaMapa})');
+  '\n;({idsMapa,baseCompletaMapa,contarConflitosMapa,diferencasMapa,assinaturaCompletaMapa,idsParaArquivarOffline})');
 const snap = row => JSON.stringify({id_leito: row.id_leito, nome: row.nome || ''});
 const base = {
   '1': {id_leito: 1, nome: 'Ana'},
@@ -37,6 +37,42 @@ test('base offline incompleta nunca autoriza envio automático', () => {
   assert.equal(helpers.baseCompletaMapa({linhas: Object.values(base)}, null), false);
   assert.equal(helpers.baseCompletaMapa({linhas: Object.values(base)}, base), true);
 });
+ 
+test('base incompleta arquiva todos os leitos locais e remotos, não apenas diferenças conhecidas', () => {
+  const baseParcial = {'1': {id_leito: 1, nome: 'Ana'}};
+  const local = [
+    {id_leito: 1, nome: 'Ana local'},
+    {id_leito: 2, nome: 'Bia local'},
+  ];
+  const servidor = [
+    {id_leito: 1, nome: 'Ana servidor'},
+    {id_leito: 3, nome: 'Caio servidor'},
+  ];
+  const ids = helpers.idsParaArquivarOffline(
+    baseParcial, local, servidor, false, helpers.assinaturaCompletaMapa
+  );
+  assert.deepEqual(Array.from(ids).sort(), ['1', '2', '3']);
+});
+
+test('base completa arquiva apenas os leitos com alterações locais ou remotas', () => {
+  const baseCompleta = {
+    '1': {id_leito: 1, nome: 'Ana'},
+    '2': {id_leito: 2, nome: 'Bia'},
+  };
+  const local = [
+    {id_leito: 1, nome: 'Ana local'},
+    {id_leito: 2, nome: 'Bia'},
+  ];
+  const servidor = [
+    {id_leito: 1, nome: 'Ana'},
+    {id_leito: 2, nome: 'Bia servidor'},
+  ];
+  const ids = helpers.idsParaArquivarOffline(
+    baseCompleta, local, servidor, true, helpers.assinaturaCompletaMapa
+  );
+  assert.deepEqual(Array.from(ids).sort(), ['1', '2']);
+});
+
 
 
 test('diferenças de mapa identificam leito novo, alterado e removido', () => {
@@ -107,6 +143,48 @@ test('botões do mobile têm animação de clique e vibração curta', () => {
   assert.match(html, /pointerdown/);
 });
 
+
+test('envio offline é bloqueado quando não existe comparação completa com o servidor', () => {
+  assert.match(html, /if\(nConflitos===null\|\|nConflitos<0\)return/);
+  assert.match(html, /Envio bloqueado até existir uma comparação completa e atual do servidor/);
+  const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
+  assert.match(controller, /const bloqueadoConferencia=conflitos===null\|\|conflitos<0/);
+  assert.match(controller, /!S\.servidorOnline\|\|bloqueadoConferencia\?'disabled'/);
+});
+
+test('divergências mostram campos alterados e preservam snapshots local/remoto antes da resolução', () => {
+  assert.match(html, /function camposAlteradosOffline/);
+  assert.match(html, /<b>Neste aparelho<\/b>/);
+  assert.match(html, /<b>Servidor<\/b>/);
+  assert.match(html, /<b>Base<\/b>/);
+  assert.match(html, /function arquivarConflitosOffline/);
+  assert.match(html, /nConflitos!==0\?divergenciasOfflineHtml\(q\)/);
+  assert.match(html, /function valorCampoOffline/);
+  assert.match(html, /<b>Base<\/b>/);
+  assert.match(html, /<b>Neste aparelho<\/b>/);
+  assert.match(html, /<b>Servidor<\/b>/);
+  assert.match(html, /local:selecionar\(item\.body\.linhas\)/);
+  assert.match(html, /servidor:selecionar\(item\.versaoServidorComparacao\)/);
+  assert.match(html, /As versões local e remota serão preservadas/);
+  assert.match(html, /if\(nConflitos===null\)\{\s*botaoReverter\.disabled=true/);
+  assert.match(html, /if\(nConflitos===null\)return/);
+  assert.match(html, /if\(nConflitos>0\|\|nConflitos<0\)arquivarConflitosOffline/);
+  assert.match(html, /function idsParaArquivarOffline/);
+  assert.match(html, /base_completa:baseCompleta/);
+  assert.match(html, /mapas\.some\(x=>!Array\.isArray\(x\.versaoServidorComparacao\)\)/);
+  assert.match(html, /if\(!remoto\|\|!Array\.isArray\(remoto\.linhas\)\)return null/);
+  const inicioConflitos = html.indexOf('async function conflitos(q)');
+  const snapshotRemoto = html.indexOf('const linhas=cache[key].linhas||[]', inicioConflitos);
+  const validaBase = html.indexOf('if(!item.baseCompleta||!item.base', inicioConflitos);
+  assert.ok(snapshotRemoto >= 0 && validaBase > snapshotRemoto,
+    'o snapshot remoto deve ser obtido antes de bloquear por base incompleta');
+  assert.match(html, /catch\(e\)\{msg\.textContent=e\.message\|\|'Não foi possível arquivar as versões/);
+  assert.match(html, /detalhesConflitos:\(\)=>divergenciasOfflineHtml\(queue\(\)\)/);
+  const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
+  assert.match(controller, /NLOffline\.arquivarConflitos\('copa_confirmou_envio_local'\)/);
+  assert.match(controller, /NLOffline\.detalhesConflitos\(\)/);
+  assert.match(controller, /conflitos!==0&&conflitos!==null&&NLOffline\.detalhesConflitos/);
+});
 
 test('primeiro recebimento oferece o snapshot completo do servidor em vez de apenas inicializar a base local', () => {
   const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
