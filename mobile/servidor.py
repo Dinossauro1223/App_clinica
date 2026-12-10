@@ -750,7 +750,7 @@ def _volume_suplemento_atual(item, data_referencia):
     return round(min(meta, inicial + dias * incremento), 2)
 
 
-def norm(l, permitir_selecao=False):
+def norm(l, permitir_selecao=False, data_referencia=None):
     """Normaliza o mapa da Copa e os detalhes estruturados da dieta e suplementação."""
     def t(k, n=120):
         return str(l.get(k) or "").strip()[:n]
@@ -915,11 +915,12 @@ def norm(l, permitir_selecao=False):
             raise Erro("Data inicial da evolução do suplemento inválida.")
         if inicial <= 0 or meta < inicial or meta > 5000 or incremento not in (30, 40):
             raise Erro("Confira o volume inicial, a meta e o acréscimo diário (30 ou 40 mL).")
+        data_ref = str(data_referencia or l.get("data") or hoje())[:10]
         volume_atual = _volume_suplemento_atual({
             "volume_inicial_ml": inicial, "meta_ml_oferta": meta,
             "incremento_diario_ml": incremento, "data_inicio_evolucao": inicio,
             "progressao_autorizada": progressao_autorizada
-        }, hoje())
+        }, data_ref)
         sup_norm.append({
             "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
             "modulo": str(s.get("modulo") or "").strip()[:80],
@@ -1335,7 +1336,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
         lid = int(l["id_leito"])
         if lid not in cods:
             raise Erro("Leito de outro setor.", 403)
-        n = norm(l, permitir_selecao=(u["perfil"] == "copa"))
+        n = norm(l, permitir_selecao=(u["perfil"] == "copa"), data_referencia=d)
         suplementos_solicitados = n.pop("suplementos", [])
         # Regras intestinais são aplicadas também no servidor, para que não
         # dependam apenas dos eventos da interface ou da conexão móvel.
@@ -1374,7 +1375,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                     if not sid or sid in ids_existentes:
                         continue
                     produto = c.execute(
-                        "SELECT nome,modulo FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
+                        "SELECT * FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
                         (sid,)).fetchone()
                     if not produto:
                         raise Erro("O suplemento selecionado não está mais ativo no catálogo do computador.")
@@ -1383,7 +1384,14 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                         "ml_oferta": 0.0, "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0,
                         "meta_ml_oferta": 0.0, "incremento_diario_ml": 30, "data_inicio_evolucao": d,
                         "agua_ml": 0.0, "refeicoes": [], "ofertas_dia": 0, "qtd_dia": 0.0,
-                        "batido_fruta": False, "unidade": "ml", "pendente_configuracao": True
+                        "batido_fruta": False, "unidade": str(produto["emb_un"] or "ml"),
+                        "kcal_100": produto["kcal_100"], "ptn_100": produto["ptn_100"],
+                        "lip_100": produto["lip_100"], "carb_100": produto["carb_100"],
+                        "sod_100": produto["sod_100"], "gramas_por_medida": produto["gramas_por_medida"],
+                        "rotulo_medida": produto["rotulo_medida"], "dose_ref": produto["dose_ref"],
+                        "unidade_dose_ref": produto["unidade_dose_ref"],
+                        "volume_final_ref_ml": produto["volume_final_ref_ml"],
+                        "progressao_autorizada": False, "pendente_configuracao": True
                     })
                     ids_existentes.add(sid)
                 n["suplementos_json"] = json.dumps(mesclados, ensure_ascii=False)
