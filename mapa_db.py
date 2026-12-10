@@ -1349,3 +1349,31 @@ def listar_pacientes(db_path, filtro=""):
 
 def dias_do_mes(ano, mes):
     return calendar.monthrange(ano, mes)[1]
+
+
+def ultimo_registro_paciente(db_path, id_paciente, data_limite=None, excluir_id_registro=None):
+    """Busca o registro clínico mais recente por ID estável, nunca por nome/leito.
+
+    Considera todos os setores e leitos. O registro atual pode ser excluído para
+    recuperar apenas um episódio anterior do mesmo paciente.
+    """
+    if not id_paciente:
+        return None
+    parametros = [id_paciente]
+    filtro_data = ""
+    if data_limite:
+        filtro_data = " AND R.data<=?"
+        parametros.append(str(data_limite)[:10])
+    filtro_exclusao = ""
+    if excluir_id_registro not in (None, ""):
+        filtro_exclusao = " AND R.id_registro<>?"
+        parametros.append(int(excluir_id_registro))
+    with closing(conectar(db_path)) as c:
+        rows = _rows(c.execute(
+            _SEL_REG + "WHERE R.id_paciente=?" + filtro_data + filtro_exclusao +
+            " ORDER BY R.data DESC, R.id_registro DESC LIMIT 1",
+            parametros,
+        ))
+        if not rows:
+            return None
+        return _anexar_evolucao(c, _anexar_suplementos(c, rows))[0]
