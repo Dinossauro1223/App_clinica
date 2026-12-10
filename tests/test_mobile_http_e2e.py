@@ -104,7 +104,7 @@ class TestMobileHttpAteDesktop(unittest.TestCase):
             "linhas": [{
                 "id_leito": leito["id_leito"],
                 "id_paciente": 8101,
-                "id_ocupacao": "paciente:8101",
+                "id_ocupacao": ocupacao,
                 "nome": "Paciente Sintético E2E",
                 "idade_anos": 42, "idade_meses": 3, "cor": "B",
                 "via": "Oral", "consistencia": "Pastosa",
@@ -114,6 +114,11 @@ class TestMobileHttpAteDesktop(unittest.TestCase):
                 "atualizado_em": sv.agora()
             }]
         }, self.admin)
+        codigo, mapa_atual = self._chamar(
+            "GET", "/api/mapa?setor=%d&data=%s" % (self.id_setor, dia), token=self.admin
+        )
+        self.assertEqual(codigo, 200, mapa_atual)
+        ocupacao = next(x for x in mapa_atual["linhas"] if x["id_leito"] == leito["id_leito"])["id_ocupacao"]
         corpo = {
             "setor": self.id_setor,
             "data": dia,
@@ -121,7 +126,7 @@ class TestMobileHttpAteDesktop(unittest.TestCase):
             "linhas": [{
                 "id_leito": leito["id_leito"],
                 "id_paciente": 8101,
-                "id_ocupacao": "paciente:8101",
+                "id_ocupacao": ocupacao,
                 "nome": "Paciente Sintético E2E",
                 "atualizado_em": (sv.agora_dt() + timedelta(seconds=5)).isoformat(),
                 "idade_anos": 42,
