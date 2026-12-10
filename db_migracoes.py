@@ -606,6 +606,17 @@ def _almox_tbca_intencao_up(conn):
 _ALMOX_TBCA_INTENCAO_UP = (_almox_tbca_intencao_up,)
 
 
+def _condutas_alta_sem_condutas_up(conn):
+    colunas = {r[1] for r in conn.execute("PRAGMA table_info(Condutas_Alta_Docs)")}
+    if "decisao_geral" not in colunas:
+        conn.execute("ALTER TABLE Condutas_Alta_Docs ADD COLUMN decisao_geral TEXT CHECK (decisao_geral IN ('nao_realizar_condutas'))")
+    if "decisao_geral_em" not in colunas:
+        conn.execute("ALTER TABLE Condutas_Alta_Docs ADD COLUMN decisao_geral_em TEXT")
+
+
+_CONDUTAS_ALTA_SEM_CONDUTAS_UP = (_condutas_alta_sem_condutas_up,)
+
+
 MIGRACOES = (
     Migracao(versao=1, nome="baseline_esquema_legado", up=(), down=None, baseline=True),
     Migracao(versao=2, nome="condutas_alta", up=_CONDUTAS_ALTA_UP, down=_CONDUTAS_ALTA_DOWN),
@@ -623,6 +634,7 @@ MIGRACOES = (
     Migracao(versao=12, nome="referencias_personalizadas_resultados_exames", up=_RESULTADOS_EXAMES_REFERENCIAS_UP, down=_RESULTADOS_EXAMES_REFERENCIAS_DOWN),
     Migracao(versao=13, nome="almox_itens_vinculo_tbca", up=_ALMOX_TBCA_UP, down=None),
     Migracao(versao=14, nome="almox_itens_intencao_vinculo_tbca", up=_ALMOX_TBCA_INTENCAO_UP, down=None),
+    Migracao(versao=15, nome="condutas_alta_decisao_nao_realizar", up=_CONDUTAS_ALTA_SEM_CONDUTAS_UP, down=None),
 )
 
 
