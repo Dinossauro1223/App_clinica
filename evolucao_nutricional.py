@@ -1097,7 +1097,12 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         linhas_extra.append(
             "Triagem NRS-2002: " + str(nrs.get("rotulo") or r.get("nrs2002_classificacao")) + " [2]"
         )
-    idade_anos = _numero(r.get("idade_anos"), "Idade", minimo=0) if r.get("idade_anos") not in (None, "") else None
+    try:
+        idade_anos = float(r.get("idade_anos")) if r.get("idade_anos") not in (None, "") else None
+        if idade_anos is not None and (not math.isfinite(idade_anos) or idade_anos < 0):
+            idade_anos = None
+    except (TypeError, ValueError):
+        idade_anos = None
     if avaliacao.get("classe"):
         if idade_anos is not None and idade_anos >= 18:
             referencias_usadas.add(5)
@@ -1122,8 +1127,11 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             except (TypeError, ValueError):
                 idade_meses_total = None
         if idade_meses_total is None and idade_anos is not None:
-            meses_adicionais = _numero(r.get("idade_meses"), "Meses de idade", minimo=0) if r.get("idade_meses") not in (None, "") else 0
-            idade_meses_total = int(idade_anos * 12 + meses_adicionais)
+            try:
+                meses_adicionais = float(r.get("idade_meses") or 0)
+                idade_meses_total = int(idade_anos * 12 + max(0, meses_adicionais))
+            except (TypeError, ValueError):
+                idade_meses_total = None
         referencia_oms = 3 if idade_meses_total is not None and idade_meses_total <= 60 else 4 if idade_meses_total is not None and idade_meses_total <= 228 else None
         if referencia_oms:
             referencias_usadas.add(referencia_oms)
