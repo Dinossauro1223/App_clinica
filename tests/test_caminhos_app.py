@@ -40,11 +40,19 @@ class TestCaminhosApp(unittest.TestCase):
     def test_recursos_empacotados_usam_meipass(self):
         interna = self.base / "Instalação" / "_internal"
         interna.mkdir(parents=True)
-        with mock.patch.object(caminhos_app.sys, "frozen", True, create=True), \\
+        with mock.patch.object(caminhos_app.sys, "frozen", True, create=True), \
              mock.patch.object(caminhos_app.sys, "_MEIPASS", str(interna), create=True):
             self.assertEqual(caminhos_app.raiz_recursos(), interna.resolve())
             self.assertEqual(caminhos_app.caminho_recurso("assets", "imagem.png"),
                              interna / "assets" / "imagem.png")
+
+    def test_recursos_empacotados_sem_meipass_usam_pasta_do_executavel(self):
+        exe_dir = self.base / "Programas" / "NutriLab"
+        exe_dir.mkdir(parents=True)
+        with mock.patch.object(caminhos_app.sys, "frozen", True, create=True), \
+             mock.patch.object(caminhos_app.sys, "_MEIPASS", None, create=True), \
+             mock.patch.object(caminhos_app.sys, "executable", str(exe_dir / "NutriLab.exe")):
+            self.assertEqual(caminhos_app.raiz_recursos(), exe_dir.resolve())
 
     def test_instalacao_empacotada_usa_pasta_do_executavel_nao_meipass(self):
         exe_dir = self.base / "Programas" / "NutriLab"
@@ -52,8 +60,8 @@ class TestCaminhosApp(unittest.TestCase):
         interna = exe_dir / "_internal"
         interna.mkdir()
         executavel = exe_dir / "NutriLab.exe"
-        with mock.patch.object(caminhos_app.sys, "frozen", True, create=True), \\
-             mock.patch.object(caminhos_app.sys, "executable", str(executavel)), \\
+        with mock.patch.object(caminhos_app.sys, "frozen", True, create=True), \
+             mock.patch.object(caminhos_app.sys, "executable", str(executavel)), \
              mock.patch.object(caminhos_app.sys, "_MEIPASS", str(interna), create=True):
             self.assertEqual(caminhos_app.raiz_instalacao(), exe_dir.resolve())
             self.assertEqual(caminhos_app.caminho_instalacao("Atualizar_NutriLab.bat"),
@@ -86,8 +94,8 @@ class TestCaminhosApp(unittest.TestCase):
                 raise PermissionError("pasta de instalação sem permissão")
             return criar(caminho, *args, **kwargs)
 
-        with mock.patch.object(caminhos_app, "raiz_instalacao", return_value=install), \\
-             mock.patch.object(caminhos_app.tempfile, "gettempdir", return_value=str(temporario)), \\
+        with mock.patch.object(caminhos_app, "raiz_instalacao", return_value=install), \
+             mock.patch.object(caminhos_app.tempfile, "gettempdir", return_value=str(temporario)), \
              mock.patch.object(Path, "mkdir", new=mkdir_controlado):
             logs = caminhos_app.diretorio_logs()
         self.assertEqual(logs, temporario / "NutriLab" / "logs")

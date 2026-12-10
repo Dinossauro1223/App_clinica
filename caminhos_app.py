@@ -32,8 +32,8 @@ def raiz_codigo() -> Path:
 def raiz_recursos() -> Path:
     """Raiz somente leitura dos recursos; em PyInstaller é _MEIPASS/_internal."""
     interna = getattr(sys, "_MEIPASS", None)
-    if esta_empacotado() and interna:
-        return Path(interna).resolve()
+    if esta_empacotado():
+        return Path(interna).resolve() if interna else raiz_instalacao()
     return raiz_codigo()
 
 
