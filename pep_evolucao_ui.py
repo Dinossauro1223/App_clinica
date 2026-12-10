@@ -238,7 +238,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         ctk.CTkCheckBox(linha, text="Solicitar progressão enteral automática", variable=self.var_progressao).pack(side="left")
         linha = ctk.CTkFrame(self.q_enteral, fg_color="transparent")
         linha.pack(fill="x", padx=12, pady=(0, 8))
-        self.e_incremento = self._entry(linha, "incremento diário (mL, modo volume)", "", largura=150)
+        self.e_incremento = self._entry(linha, "incremento (mL/dia ou por refeição)", "", largura=150)
         self.e_dias = self._entry(linha, "prazo (dias, modo volume)", "4", largura=100)
         self.e_volume_maximo = self._entry(linha, "volume máximo/dia (mL)", "", largura=170)
         self.var_tolerancia = tk.IntVar(value=1)
@@ -246,7 +246,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.var_restricao = tk.IntVar(value=0)
         ctk.CTkCheckBox(linha, text="Restrição clínica", variable=self.var_restricao).pack(side="left")
         ctk.CTkLabel(self.q_enteral,
-                     text="O modo de evolução é definido em Configurações. No modo por volume, vale o incremento diário informado. No modo percentual, o sistema compara a oferta com as metas energética e proteica e acrescenta 10 mL por vez, nesta ordem: almoço, jantar, desjejum, colação, lanche da tarde e ceia, interrompendo ao atingir a meta ou o volume máximo. A execução exige boa tolerância e ausência de restrição clínica.",
+                     text="O modo de evolução é definido em Configurações. No modo por volume, informe o incremento diário. No modo percentual, informe o incremento em mL por refeição; o sistema compara a oferta com as metas energética e proteica e aplica esse incremento nesta ordem: almoço, jantar, desjejum, colação, lanche da tarde e ceia, interrompendo ao atingir a meta ou o volume máximo. A execução exige boa tolerância e ausência de restrição clínica.",
                      font=tema.fonte(10), text_color=tema.SUAVE, wraplength=760,
                      justify="left").pack(anchor="w", padx=12, pady=(0, 8))
 
