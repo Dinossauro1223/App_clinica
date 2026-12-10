@@ -927,6 +927,9 @@ class FormEvolucaoUI(ctk.CTkFrame):
             return
         try:
             dados = self._dados(para_fechamento=True)
+            texto_evolucao = self._atualizar_previa_evolucao(dados)
+            if texto_evolucao:
+                dados["texto_evolucao_gerada"] = texto_evolucao
             progressao = dados.get("progressao_enteral") or {}
             progressao["autorizada"] = False
             progressao.pop("plano", None)
