@@ -19,7 +19,8 @@ REFERENCIAS_EVOLUCAO = {
     ),
     "nrs2002": (
         "KONDRUP, Jens et al. Nutritional risk screening (NRS 2002): a new method based on an analysis "
-        "of controlled clinical trials. Clinical Nutrition, v. 22, n. 3, p. 321-336, 2003."
+        "of controlled clinical trials. Clinical Nutrition, v. 22, n. 3, p. 321-336, 2003. "
+        "DOI: 10.1016/S0261-5614(02)00214-5."
     ),
     "glim2019": (
         "CEDERHOLM, Tommy et al. GLIM criteria for the diagnosis of malnutrition: a consensus report "
@@ -65,7 +66,8 @@ REFERENCIAS_EVOLUCAO = {
     ),
     "who2007": (
         "DE ONIS, Mercedes et al. Development of a WHO growth reference for school-aged children and adolescents. "
-        "Bulletin of the World Health Organization, v. 85, p. 660-667, 2007."
+        "Bulletin of the World Health Organization, v. 85, p. 660-667, 2007. "
+        "DOI: 10.2471/BLT.07.043497."
     ),
 }
 
