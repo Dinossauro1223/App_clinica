@@ -1961,7 +1961,7 @@ async function vRef(){
     const linhaMapa=(mapaPacientes.linhas||[]).find(x=>String(x.id_leito)===String(p.id_leito)||String(x.codigo||'')===String(p.leito));
     const statusPaciente=(statusDia.pacientes||[]).find(x=>String(x.leito)===String(p.leito));
     const idPaciente=String(statusPaciente?.id_paciente||linhaMapa?.id_paciente||'');
-    const idEpisodio=String(statusPaciente?.id_episodio||linhaMapa?.id_ocupacao||'');
+    const idEpisodio=String(statusPaciente?.id_episodio||'');
     const permanencia=statusPaciente?.permanencia||{};
     const statusPorRefeicao=statusPaciente?.refeicoes||[];
     const controleRefeicoes=idPaciente&&idEpisodio?`<details style="margin-top:10px" class="rd-controle"><summary><b>Registro diário das seis refeições orais</b></summary>
