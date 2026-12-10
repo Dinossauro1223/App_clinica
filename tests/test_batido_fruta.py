@@ -16,6 +16,13 @@ class TestBatidoComFruta(unittest.TestCase):
         self.assertIn('novo["batido_fruta"] = bool(self.var_batido_fruta.get())', codigo)
         self.assertIn('" (batido com fruta)" if s.get("batido_fruta") else ""', codigo)
 
+    def test_mobile_exibe_estado_e_reserva_edicao_a_administracao(self):
+        html = (ROOT / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("class=sp-fruta type=checkbox", html)
+        self.assertIn("ehAdminMobile()?'':'disabled'", html)
+        self.assertIn("batido_fruta:c.querySelector('.sp-fruta').checked", html)
+        self.assertIn("batido_fruta:false", html)
+
     def test_evolucao_identifica_o_preparo_batido_com_fruta(self):
         texto = ev.gerar_evolucao_mapa({
             "nome_paciente": "Paciente Teste",
