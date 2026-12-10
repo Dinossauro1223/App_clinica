@@ -267,14 +267,18 @@ class FormEvolucaoUI(ctk.CTkFrame):
             self.sup_fields.append((s, qtd, etapas))
 
         q = self._secao(raiz, "Etapa 7 — Observações da Nutrição")
+        ctk.CTkLabel(
+            q, text="Observações clínicas", font=tema.fonte(11, "bold"),
+            text_color=tema.SUAVE,
+        ).pack(anchor="w", padx=12, pady=(0, 4))
         self.t_observacoes = AutoGrowTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
         self.t_observacoes.pack(fill="x", padx=12, pady=(0, 8))
+        ctk.CTkLabel(
+            q, text="Conduta nutricional", font=tema.fonte(11, "bold"),
+            text_color=tema.SUAVE,
+        ).pack(anchor="w", padx=12, pady=(0, 4))
         self.t_conduta = AutoGrowTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
         self.t_conduta.pack(fill="x", padx=12, pady=(0, 6))
-        ctk.CTkLabel(q, text="Observações clínicas", font=tema.fonte(11, "bold"),
-                     text_color=tema.SUAVE).place(x=16, y=30)
-        ctk.CTkLabel(q, text="Conduta nutricional", font=tema.fonte(11, "bold"),
-                     text_color=tema.SUAVE).place(x=16, y=115)
         ctk.CTkButton(
             q, text="Copiar conduta", command=self._copiar_conduta,
             width=160, height=38, corner_radius=9, fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
