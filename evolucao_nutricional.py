@@ -49,6 +49,10 @@ REFERENCIAS_EVOLUCAO = {
         "WORLD HEALTH ORGANIZATION. Obesity: preventing and managing the global epidemic. "
         "WHO Technical Report Series 894. Geneva: WHO, 2000."
     ),
+    "who1995": (
+        "WORLD HEALTH ORGANIZATION. Physical status: the use and interpretation of anthropometry: "
+        "report of a WHO Expert Committee. Geneva: WHO, 1995. (WHO Technical Report Series, 854)."
+    ),
     "lipschitz1994": (
         "LIPSCHITZ, David A. Screening for nutritional status in the elderly. "
         "Primary Care, v. 21, p. 55-67, 1994."
@@ -620,21 +624,33 @@ def gerar_evolucao(dados):
     incluir_referencias = dados.get("_incluir_referencias", True)
     antropometria = dict(dados["antropometria"])
     classe_imc = str(antropometria.get("imc_class") or "").strip()
-    if classe_imc and classe_imc.casefold() != "classificação pendente":
+    if (
+        classe_imc
+        and classe_imc.casefold() != "classificação pendente"
+        and "glim" not in classe_imc.casefold()
+    ):
         try:
             idade_imc = float(antropometria.get("idade_anos"))
-        except (TypeError, ValueError):
+            meses_adicionais = float(antropometria.get("idade_meses") or 0)
+            idade_meses_imc = int(idade_imc * 12 + max(0, meses_adicionais))
+        except (TypeError, ValueError, OverflowError):
             idade_imc = None
+            idade_meses_imc = None
         if idade_imc is not None and isfinite(idade_imc):
             if idade_imc >= 60:
-                criterio = str(antropometria.get("criterio_idoso") or dados.get("criterio_idoso") or "lipschitz").casefold()
+                criterio = str(
+                    antropometria.get("criterio_idoso") or dados.get("criterio_idoso") or "lipschitz"
+                ).casefold()
                 fonte_imc = "opas2001" if criterio == "opas" else "lipschitz1994"
-                classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
-            elif idade_imc >= 19:
-                classe_imc += _citar_fonte(fontes_usadas, "who2000")
+            elif idade_imc >= 18:
+                fonte_imc = "who1995"
+            elif idade_meses_imc is not None and idade_meses_imc <= 60:
+                fonte_imc = "who2006"
             else:
-                classe_imc += _citar_fonte(fontes_usadas, "who2006")
-                classe_imc += _citar_fonte(fontes_usadas, "who2007")
+                fonte_imc = "who2007"
+            citacao_imc = _citar_fonte(fontes_usadas, fonte_imc)
+            if citacao_imc.strip() not in classe_imc:
+                classe_imc += citacao_imc
             antropometria["imc_class"] = classe_imc
     linhas = [formatar_antropometria(antropometria)]
     metas = dados.get("metas")
@@ -655,7 +671,9 @@ def gerar_evolucao(dados):
         if metas.get("metodo"):
             texto_metas += " Método energético: " + str(metas["metodo"]) + "."
         if fonte_metodo:
-            texto_metas += _citar_fonte(fontes_usadas, fonte_metodo)
+            citacao_metodo = _citar_fonte(fontes_usadas, fonte_metodo)
+            if citacao_metodo.strip() not in texto_metas:
+                texto_metas += citacao_metodo
         if metas.get("descricao_metodo"):
             texto_metas += " " + str(metas["descricao_metodo"])
         linhas.append("**Metas nutricionais:** " + texto_metas)
@@ -1015,6 +1033,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "data": datetime.strptime(str(data_iso or r.get("data") or date.today().isoformat())[:10],
                                   "%Y-%m-%d").strftime("%d/%m/%Y"),
         "idade_anos": r.get("idade_anos"),
+        "idade_meses": r.get("idade_meses"),
         "peso_kg": peso,
         "peso_origem": r.get("peso_origem"),
         "peso_corrigido": (
@@ -1031,20 +1050,34 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     }
     fontes_usadas = []
     classe_antropometrica = str(antropometria.get("imc_class") or "").strip()
-    if classe_antropometrica and classe_antropometrica.casefold() != "classificação pendente":
+    if (
+        classe_antropometrica
+        and classe_antropometrica.casefold() != "classificação pendente"
+        and "glim" not in classe_antropometrica.casefold()
+    ):
         try:
             idade_classe = float(antropometria.get("idade_anos"))
-        except (TypeError, ValueError):
+            meses_adicionais = float(antropometria.get("idade_meses") or 0)
+            idade_meses_total = int(idade_classe * 12 + max(0, meses_adicionais))
+        except (TypeError, ValueError, OverflowError):
             idade_classe = None
+            idade_meses_total = None
         if idade_classe is not None and isfinite(idade_classe):
             if idade_classe >= 60:
-                chave_classe = "opas2001" if antropometria["criterio_idoso"].casefold() == "opas" else "lipschitz1994"
-                classe_antropometrica += _citar_fonte(fontes_usadas, chave_classe)
-            elif idade_classe >= 19:
-                classe_antropometrica += _citar_fonte(fontes_usadas, "who2000")
+                chave_classe = (
+                    "opas2001"
+                    if str(antropometria.get("criterio_idoso") or "lipschitz").casefold() == "opas"
+                    else "lipschitz1994"
+                )
+            elif idade_classe >= 18:
+                chave_classe = "who2000"
             else:
-                classe_antropometrica += _citar_fonte(fontes_usadas, "who2006")
-                classe_antropometrica += _citar_fonte(fontes_usadas, "who2007")
+                chave_classe = (
+                    "who2006"
+                    if idade_meses_total is not None and idade_meses_total <= 60
+                    else "who2007"
+                )
+            classe_antropometrica += _citar_fonte(fontes_usadas, chave_classe)
             antropometria["imc_class"] = classe_antropometrica
     metas = None
     linhas_extra = []
@@ -1369,11 +1402,31 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         idade_anos = None
     if avaliacao.get("classe"):
         classe_avaliacao = str(avaliacao["classe"])
-        citacao_glim = ""
+        citacoes_avaliacao = ""
         if "glim" in classe_avaliacao.casefold():
-            citacao_glim += _citar_fonte(fontes_usadas, "glim2019")
-            citacao_glim += _citar_fonte(fontes_usadas, "glim2025")
-        linhas_extra.append("Avaliação antropométrica: " + classe_avaliacao + citacao_glim)
+            citacoes_avaliacao += _citar_fonte(fontes_usadas, "glim2019")
+            citacoes_avaliacao += _citar_fonte(fontes_usadas, "glim2025")
+        elif idade_anos is not None:
+            if idade_anos >= 60:
+                chave_avaliacao = (
+                    "opas2001"
+                    if str(criterio_idoso or r.get("criterio_idoso") or "lipschitz").casefold() == "opas"
+                    else "lipschitz1994"
+                )
+            elif idade_anos >= 18:
+                chave_avaliacao = "who1995"
+            else:
+                try:
+                    meses_avaliacao = int(idade_anos * 12 + max(0, float(r.get("idade_meses") or 0)))
+                except (TypeError, ValueError, OverflowError):
+                    meses_avaliacao = None
+                chave_avaliacao = (
+                    "who2006"
+                    if meses_avaliacao is not None and meses_avaliacao <= 60
+                    else "who2007"
+                )
+            citacoes_avaliacao += _citar_fonte(fontes_usadas, chave_avaliacao)
+        linhas_extra.append("Avaliação antropométrica: " + classe_avaliacao + citacoes_avaliacao)
     pediatria_oms = carregar_json("pediatria_oms_json")
     def _tem_resultado_oms(valor):
         if isinstance(valor, dict):

@@ -115,6 +115,12 @@ class TestMapaFormularioCompleto(unittest.TestCase):
         self.assertIn("self._barra_rolagem_form.set", codigo)
 
 
+    def test_progressao_enteral_exige_incremento_explicitamente_selecionado(self):
+        self.assertIn('values=["Selecione", "30", "40"]', self.source)
+        self.assertIn('else "Selecione"', self.source)
+        self.assertIn('Selecione explicitamente o acréscimo de 30 ou 40 mL por oferta/dia.', self.source)
+        self.assertIn('meta_ml_oferta=atual, incremento_diario_ml=None', self.source)
+
     def test_formulario_de_preparacao_persiste_batido_com_fruta_por_suplemento(self):
         self.assertIn('self.var_batido_fruta = tk.IntVar(value=int(bool(item.get("batido_fruta"))))', self.source)
         self.assertIn('text="Bater com fruta"', self.source)
