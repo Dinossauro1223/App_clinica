@@ -119,6 +119,19 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertEqual(r["kcal_dia"], 1620)
         self.assertEqual(r["proteina_g_dia"], 81)
 
+    def test_planejamento_diario_sem_incremento_expresso_nao_gera_progressao(self):
+        plano = ev.planejar_progressao_enteral(
+            900, 1200, habilitada=True, autorizada=True, dias_alvo=4
+        )
+        self.assertFalse(plano["ativa"])
+        self.assertIn("incremento diário não informado", plano["motivo"])
+        self.assertEqual(plano["passos"], [])
+        plano_explicito = ev.planejar_progressao_enteral(
+            900, 1200, 25, habilitada=True, autorizada=True, dias_alvo=4
+        )
+        self.assertTrue(plano_explicito["ativa"])
+        self.assertEqual(plano_explicito["passos"][0]["incremento_ml"], 25)
+
     def test_progressao_diaria_respeita_autorizacao_tolerancia_e_volume_maximo(self):
         sem_autorizacao = ev.planejar_progressao_enteral(900, 1200, 35, autorizada=False)
         self.assertFalse(sem_autorizacao["ativa"])
