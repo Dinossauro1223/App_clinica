@@ -4343,7 +4343,7 @@ class FormRegistro(_Janela):
             "meta_hidrica_ml": getattr(self, "_meta_hidrica_ml", None),
             **{campo: var.get() for campo, var in self.var_carac.items()},
             "condicoes": ",".join(c for c, var in self.var_cond.items() if var.get()) or None,
-            "consistencia": self.seg_cons.get() or None,
+            "consistencia": (self.seg_cons.get() or None) if self.seg_via.get() == "Oral" else None,
             "obs_sim": self.t_sim.get("1.0", "end-1c").strip(), "obs_nao": self.t_nao.get("1.0", "end-1c").strip(),
             "fi_estado": fi, "fi_freq": n(self.e_fi_freq) if fi == "P" else None,
             "fi_dias_ausente": int(dias) if (fi == "A" and dias is not None) else None,
@@ -5059,9 +5059,12 @@ class FormRegistro(_Janela):
         """Tipo e consistência orais só existem enquanto a via atual inclui oferta oral."""
         via_atual = str(self.seg_via.get() or "").casefold()
         via_oral = "oral" in via_atual
-        estado = "normal" if via_oral and not self.somente_leitura else "disabled"
-        self.e_tipo_dieta.configure(state=estado)
-        self.seg_cons.configure(state=estado)
+        if via_oral and not self.somente_leitura:
+            self.e_tipo_dieta.configure(state="normal")
+            self.seg_cons.configure(state="normal")
+        else:
+            self.e_tipo_dieta.configure(state="disabled")
+            self.seg_cons.configure(state="disabled")
         if not via_oral:
             tinha_dado = bool(self.e_tipo_dieta.get()) or bool(self.seg_cons.get())
             self.e_tipo_dieta.set("")
