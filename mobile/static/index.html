@@ -1894,6 +1894,54 @@ function atualizaPrecoServico(sel,pub){
   const alvo=pub==='paciente'?card?.querySelector('.sr-valor'):pub==='acompanhante'?card?.querySelector('.ac-valor'):$('#rf-valor');
   if(alvo)alvo.value=preco==null?'':Number(preco).toFixed(2);
 }
+const STATUS_REFEICAO_DIA={
+  ofertada:'Ofertada — consumo não informado',
+  consumida:'Consumida',
+  nao_realizada:'Não realizada — ofertada, sem consumo',
+  nao_ofertada:'Não ofertada/não aplicável',
+  pendente:'Pendente/não informado',
+  fora_periodo:'Fora do período de internação'
+};
+async function salvarStatusRefeicaoPaciente(btn){
+  const card=btn.closest('[data-paciente]');
+  const idPaciente=card?.dataset.pacienteStableId,episodio=card?.dataset.pacienteEpisodeId;
+  if(!idPaciente||!episodio){aviso('Este paciente não possui vínculo estável para registrar as refeições. Vincule o cadastro no computador.',true);return}
+  let alteradas=0,pendentes=false;
+  try{
+    for(const linha of card.querySelectorAll('[data-refeicao-status]')){
+      const status=linha.querySelector('.rd-status').value;
+      const consumo=linha.querySelector('.rd-consumo').value.trim();
+      const observacao=linha.querySelector('.rd-obs').value.trim();
+      if(status===linha.dataset.originalStatus&&consumo===linha.dataset.originalConsumo&&observacao===linha.dataset.originalObs)continue;
+      const r=await api('/api/refeicoes/status',{
+        setor:S.setor,data:S.data,id_paciente:idPaciente,id_episodio:episodio,
+        refeicao:linha.dataset.refeicao,status,consumo_percentual:consumo||null,observacao
+      });
+      pendentes=pendentes||!!r.queued;
+      linha.dataset.originalStatus=status;
+      linha.dataset.originalConsumo=consumo;
+      linha.dataset.originalObs=observacao;
+      alteradas++;
+    }
+    if(alteradas)aviso(pendentes?'Refeições salvas neste aparelho e aguardando sincronização.':'Refeições atualizadas no servidor.',false);
+    else aviso('Nenhuma refeição foi alterada.',false);
+  }catch(e){aviso(e.message,true)}
+}
+async function salvarPermanenciaRefeicao(btn){
+  const card=btn.closest('[data-paciente]');
+  const idPaciente=card?.dataset.pacienteStableId,episodio=card?.dataset.pacienteEpisodeId;
+  if(!ehStaff()){aviso('Somente Nutrição e Administração podem registrar admissão e alta.',true);return}
+  if(!idPaciente||!episodio){aviso('Paciente sem vínculo estável; não é possível registrar a permanência.',true);return}
+  const inicio=card.querySelector('.rd-inicio').value,fim=card.querySelector('.rd-fim').value;
+  if(!inicio){aviso('Informe a data e hora de entrada antes de registrar a permanência.',true);return}
+  try{
+    const r=await api('/api/refeicoes/permanencia',{
+      setor:S.setor,data:S.data,id_paciente:idPaciente,id_episodio:episodio,
+      inicio_em:inicio,fim_em:fim||null
+    });
+    aviso(r.queued?'Permanência salva neste aparelho e aguardando sincronização.':'Permanência atualizada no servidor.',false);
+  }catch(e){aviso(e.message,true)}
+}
 async function vRef(){
   if(!S.setor){$('#vista').innerHTML=filtros('setor')+semSetor;return}
   const j=await api(`/api/refeicoes?setor=${S.setor}&data=${S.data}`),st=ehStaff();
