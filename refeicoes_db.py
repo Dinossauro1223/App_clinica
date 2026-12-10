@@ -686,3 +686,17 @@ def listar_permanencias_paciente(db_path, id_paciente):
             WHERE id_paciente=? ORDER BY inicio_em DESC,id_permanencia DESC
         """, (paciente,)).fetchall()
         return [dict(row) for row in rows]
+
+
+def listar_status_refeicoes_paciente_data(db_path, id_paciente, data_refeicao):
+    paciente = str(id_paciente or "").strip()
+    if not paciente:
+        return []
+    data = _data_iso(data_refeicao)
+    with conectar(db_path) as conn:
+        rows = conn.execute("""
+            SELECT * FROM Refeicoes_Paciente_Dia
+            WHERE id_paciente=? AND data_refeicao=?
+            ORDER BY atualizado_em DESC,id_status DESC
+        """, (paciente, data)).fetchall()
+        return [dict(row) for row in rows]
