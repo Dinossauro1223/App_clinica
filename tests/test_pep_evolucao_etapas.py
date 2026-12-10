@@ -10,6 +10,14 @@ class TestEtapasEvolucaoPEP(unittest.TestCase):
         self.assertIn('self._secao(raiz, "Etapa 7 — Observações da Nutrição")', fonte)
         self.assertIn("self.t_observacoes = AutoGrowTextbox", fonte)
         self.assertIn("self.t_conduta = AutoGrowTextbox", fonte)
+        rotulo_observacoes = fonte.index('q, text="Observações clínicas"')
+        campo_observacoes = fonte.index("self.t_observacoes = AutoGrowTextbox")
+        rotulo_conduta = fonte.index('q, text="Conduta nutricional"')
+        campo_conduta = fonte.index("self.t_conduta = AutoGrowTextbox")
+        self.assertLess(rotulo_observacoes, campo_observacoes)
+        self.assertLess(rotulo_conduta, campo_conduta)
+        self.assertNotIn('text_color=tema.SUAVE).place(x=16, y=30)', fonte)
+        self.assertNotIn('text_color=tema.SUAVE).place(x=16, y=115)', fonte)
         self.assertIn('text="Copiar conduta", command=self._copiar_conduta', fonte)
 
     def test_etapa_8_tem_previa_geracao_copia_e_salvamento(self):
