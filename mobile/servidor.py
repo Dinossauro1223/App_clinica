@@ -907,10 +907,12 @@ def norm(l, permitir_selecao=False, data_referencia=None):
             raise Erro("Informe o motivo da regressão do volume da dieta enteral.")
         if via == "Enteral" and suplemento_anterior and suplemento_anterior.casefold() != str(s.get("nome") or "").strip().casefold() and not motivo_substituicao:
             raise Erro("Informe o motivo da substituição do suplemento ou da dieta.")
-        inicial = float(s.get("volume_inicial_ml") or ml)
-        meta = float(s.get("meta_ml_oferta") or inicial)
+        data_ref = str(data_referencia or l.get("data") or hoje())[:10]
+        regrediu = via == "Enteral" and volume_anterior is not None and ml < volume_anterior - 0.01
+        inicial = ml if regrediu else float(s.get("volume_inicial_ml") or ml)
+        meta = max(float(s.get("meta_ml_oferta") or inicial), inicial) if regrediu else float(s.get("meta_ml_oferta") or inicial)
         incremento = float(s.get("incremento_diario_ml") or 30)
-        inicio = str(s.get("data_inicio_evolucao") or hoje())[:10]
+        inicio = data_ref if regrediu else str(s.get("data_inicio_evolucao") or data_ref)[:10]
         try:
             date.fromisoformat(inicio)
         except ValueError:
@@ -921,7 +923,7 @@ def norm(l, permitir_selecao=False, data_referencia=None):
             "volume_inicial_ml": inicial, "meta_ml_oferta": meta,
             "incremento_diario_ml": incremento, "data_inicio_evolucao": inicio,
             "progressao_autorizada": progressao_autorizada
-        }, str(data_referencia or l.get("data") or hoje())[:10])
+        }, data_ref)
         if progressao_autorizada:
             for preparacao in preparacoes_norm:
                 preparacao["dose"] = volume_atual
