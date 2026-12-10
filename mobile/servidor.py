@@ -2002,11 +2002,16 @@ def _rotear(c, ip, m, p, q, b, auth):
         linha = next((x for x in linhas_mapa(c, s["id"], d)
                       if str(x.get("id_paciente") or "") == id_paciente and x.get("ocupado")), None)
         permanencias = refeicoes_operacionais.listar_permanencias_paciente(db, id_paciente)
-        ativa = next((x for x in permanencias if not x.get("fim_em")), None)
         registros_dia = refeicoes_operacionais.listar_status_refeicoes_paciente_data(db, id_paciente, d)
+        permanencia_na_data = next(
+            (x for x in permanencias
+             if str(x.get("inicio_em") or "")[:10] <= d
+             and (not x.get("fim_em") or str(x["fim_em"])[:10] >= d)),
+            None,
+        )
         episodio_esperado = (
-            ativa["id_episodio"] if ativa else
             registros_dia[0]["id_episodio"] if registros_dia else
+            permanencia_na_data["id_episodio"] if permanencia_na_data else
             f"patient:{id_paciente}:{d}"
         )
         if not linha or id_episodio != episodio_esperado:
