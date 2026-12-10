@@ -889,7 +889,7 @@ def norm(l, permitir_selecao=False, data_referencia=None):
                 "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
                 "modulo": str(s.get("modulo") or "").strip()[:80], "ml_oferta": 0.0,
                 "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0, "meta_ml_oferta": 0.0,
-                "incremento_diario_ml": 30, "data_inicio_evolucao": hoje(), "agua_ml": 0.0,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": str(data_referencia or l.get("data") or hoje())[:10], "agua_ml": 0.0,
                 "refeicoes": [], "preparacoes": [], "agua_separada_ml": 0.0,
                 "ofertas_dia": 0, "qtd_dia": 0.0,
                 "batido_fruta": False, "unidade": unidade_sup, "progressao_autorizada": False,
