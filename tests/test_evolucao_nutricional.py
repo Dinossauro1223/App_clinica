@@ -298,6 +298,24 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertIn("51,4% kcal", texto)
         self.assertIn("53,6% PTN", texto)
 
+    def test_evolucao_nao_inventa_incremento_diario_quando_nao_foi_registrado(self):
+        base = {
+            "antropometria": {"idade_anos": 50, "altura_m": 1.7, "altura_origem": "A",
+                "peso_kg": 70, "peso_origem": "A"},
+            "via": "Enteral",
+            "progressao_enteral": {
+                "autorizada": True, "volume_atual_ml": 600, "volume_meta_ml": 900,
+                "plano": {"ativa": True, "dias_estimados": 3},
+            },
+        }
+        texto = ev.gerar_evolucao(base)
+        self.assertIn("Planejamento de progressão enteral registrado", texto)
+        self.assertNotIn("incremento previsto", texto)
+        self.assertNotIn("35 mL/dia", texto)
+        base["progressao_enteral"]["incremento_diario_ml"] = 20
+        texto_explicito = ev.gerar_evolucao(base)
+        self.assertIn("Incremento previsto registrado: 20 mL/dia", texto_explicito)
+
     def test_geracao_enteral_com_dieta_e_sem_tempo_de_bomba_sem_bomba(self):
         dados = {
             "antropometria": {"data": "25/11/2026", "idade_anos": 72, "altura_m": 1.65,
