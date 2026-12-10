@@ -183,6 +183,7 @@ test('divergências mostram campos alterados e preservam snapshots local/remoto 
   const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
   assert.match(controller, /NLOffline\.arquivarConflitos\('copa_confirmou_envio_local'\)/);
   assert.match(controller, /NLOffline\.detalhesConflitos\(\)/);
+  assert.match(controller, /conflitos!==0&&conflitos!==null&&NLOffline\.detalhesConflitos/);
 });
 
 test('primeiro recebimento oferece o snapshot completo do servidor em vez de apenas inicializar a base local', () => {
