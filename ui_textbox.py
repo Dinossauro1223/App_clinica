@@ -10,14 +10,21 @@ class AutoGrowTextbox(ctk.CTkTextbox):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._nl_auto_grow_min_height = max(44, int(float(self.cget("height"))))
+        try:
+            altura_inicial = float(self.cget("height") or 200)
+        except (tk.TclError, TypeError, ValueError, AttributeError):
+            altura_inicial = 200
+        self._nl_auto_grow_min_height = max(44, int(altura_inicial))
         self._nl_auto_grow_pending = False
         try:
             for sequence in ("<KeyRelease>", "<<Paste>>", "<<Cut>>", "<Configure>"):
                 self._textbox.bind(sequence, self._schedule_auto_grow, add="+")
         except (tk.TclError, AttributeError):
             pass
-        self.after_idle(self._resize_to_content)
+        try:
+            self.after_idle(self._resize_to_content)
+        except (tk.TclError, AttributeError):
+            pass
 
     def _schedule_auto_grow(self, _event=None):
         if self._nl_auto_grow_pending:
