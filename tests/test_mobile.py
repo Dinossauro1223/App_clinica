@@ -685,7 +685,7 @@ class MobileTest(unittest.TestCase):
         }
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": True,
-            "linhas": [{"id_leito": 5, "nome": "Paciente Fruta",
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501", "nome": "Paciente Fruta",
                         "via": "Oral", "atualizado_em": sv.agora(),
                         "suplementos": [suplemento]}],
         })
@@ -694,7 +694,7 @@ class MobileTest(unittest.TestCase):
         legado = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": True,
-            "linhas": [{"id_leito": 5, "nome": "Paciente Fruta",
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501", "nome": "Paciente Fruta",
                         "via": "Oral",
                         "atualizado_em": (sv.agora_dt() + timedelta(seconds=5)).isoformat(),
                         "suplementos": [legado]}],
@@ -705,7 +705,7 @@ class MobileTest(unittest.TestCase):
         legado["batido_fruta"] = False
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": True,
-            "linhas": [{"id_leito": 5, "nome": "Paciente Fruta",
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501", "nome": "Paciente Fruta",
                         "via": "Oral",
                         "atualizado_em": (sv.agora_dt() + timedelta(seconds=10)).isoformat(),
                         "suplementos": [legado]}],
@@ -713,12 +713,12 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(codigo, 200, resposta)
         self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
 
-        # A omissão do campo não herda a preferência de um paciente anterior
-        # quando o leito recebe uma nova ocupação.
+        # Mesmo com o mesmo nome, uma nova identidade não pode herdar a preferência
+        # do paciente anterior quando o leito recebe outra ocupação.
         legado_sem_fruta = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": True,
-            "linhas": [{"id_leito": 5, "nome": "Outro Paciente",
+            "linhas": [{"id_leito": 5, "id_paciente": 502, "id_ocupacao": "paciente:502", "nome": "Paciente Fruta",
                         "via": "Oral",
                         "atualizado_em": (sv.agora_dt() + timedelta(seconds=15)).isoformat(),
                         "suplementos": [legado_sem_fruta]}],
@@ -740,7 +740,7 @@ class MobileTest(unittest.TestCase):
         ]
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": True,
-            "linhas": [{"id_leito": 6, "nome": "Paciente Suplementação",
+            "linhas": [{"id_leito": 6, "id_paciente": 601, "id_ocupacao": "paciente:601", "nome": "Paciente Suplementação",
                         "atualizado_em": sv.agora(), "suplementos": configurados}]
         })
         self.assertEqual(codigo, 200, resposta)
