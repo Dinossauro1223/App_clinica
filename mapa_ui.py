@@ -3230,6 +3230,8 @@ class FormRegistro(_Janela):
             "Dieta e metas",
             "Suplementação / dieta enteral",
             "Acompanhamento e escalas",
+            "Observações da Nutrição",
+            "Evolução Nutricional",
         ]
         self._orientacoes_etapas = [
             ("Confirme o nome do paciente e, quando possível, use Buscar cadastrado para vincular o histórico correto. "
@@ -3243,8 +3245,12 @@ class FormRegistro(_Janela):
              "Escolha uma referência hídrica ou informe um total manual. Em DRC, não aplique 500 mL/dia automaticamente."),
             ("Cadastre suplementos ou fórmula enteral, dose diária, diluição, água e horários/preparações. "
              "Confira o aporte energético, proteico e de fibras."),
-            ("Registre observações, funcionamento intestinal e as escalas de Bristol, urina e aceitação. "
-             "Use as imagens de apoio e finalize salvando o registro."),
+            ("Registre preferências, aversões, funcionamento intestinal e as escalas de Bristol, urina e aceitação. "
+             "Use as imagens de apoio e confira os dados registrados."),
+            ("Registre a conduta e as observações da Nutrição no formulário próprio. "
+             "O conteúdo clínico digitado nessa etapa permanece separado do texto automático da evolução."),
+            ("Revise a evolução nutricional gerada a partir dos dados do mapa. "
+             "Confira comparações, cálculos e referências antes de copiar para o prontuário."),
         ]
         barra_secoes = ctk.CTkFrame(self, fg_color="transparent")
         barra_secoes.pack(fill="x", padx=10, pady=(5, 1))
@@ -3792,8 +3798,26 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(q, text="Selecione a resposta indicada pelo paciente. As imagens podem ser ampliadas durante a conversa.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 8))
 
-        # Resumo final pronto para revisão e cópia para o prontuário/SUS.
-        q = self._secao("Evolução nutricional automática — revisar e copiar")
+        # Etapa 7: observações e conduta registradas pelo nutricionista.
+        self._etapa_montagem = 6
+        self._etapa_container = self._etapas_containers[6]
+        q = self._secao("Observações da Nutrição")
+        ctk.CTkLabel(
+            q,
+            text="Registre a conduta e as observações clínicas no formulário específico. "
+                 "Essas informações não são misturadas ao texto automático da evolução.",
+            text_color=tema.SUAVE, wraplength=720, justify="left"
+        ).pack(anchor="w", padx=12, pady=(2, 8))
+        self.b_evolucao = _btn(
+            q, "Registrar observações e conduta da Nutrição", self._abrir_evolucao,
+            285, tema.VERDE_ESC, tema.VERDE_HOVER, 30
+        )
+        self.b_evolucao.pack(anchor="w", padx=10, pady=(0, 10))
+
+        # Etapa 8: texto automático para revisão e cópia para o prontuário/SUS.
+        self._etapa_montagem = 7
+        self._etapa_container = self._etapas_containers[7]
+        q = self._secao("Evolução Nutricional — revisar e copiar")
         self.lbl_evolucao_status = ctk.CTkLabel(
             q, text="O resumo será atualizado conforme os campos do leito.",
             text_color=tema.SUAVE, wraplength=520, justify="left",
@@ -3863,8 +3887,6 @@ class FormRegistro(_Janela):
         rodape.pack(fill="x")
         self.b_alta = _btn(rodape, "Dar alta", self._dar_alta, 120, VERMELHO, VERMELHO_HOVER)
         self.b_alta.pack(side="left", padx=(0, 8))
-        self.b_evolucao = _btn(rodape, "Gerar evolução nutricional", self._abrir_evolucao, 210, tema.VERDE_ESC, tema.VERDE_HOVER)
-        self.b_evolucao.pack(side="right")
         self.b_salvar = _btn(rodape, "Salvar", self._salvar, 130)
         self.b_salvar.pack(side="right")
         _btn(rodape, "Fechar" if self.somente_leitura else "Cancelar", self.destroy, 110, CINZA_BTN, CINZA_HOVER
