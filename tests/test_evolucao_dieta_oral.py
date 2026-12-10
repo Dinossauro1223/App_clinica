@@ -18,7 +18,7 @@ class TestComparacaoDietaOral(unittest.TestCase):
         registro.setdefault("altura_origem", "A")
         registro.setdefault("peso_kg", 70)
         registro.setdefault("peso_origem", "A")
-        return self.gerar_mapa(registro, **kwargs)
+        return ev.gerar_evolucao_mapa(registro, **kwargs)
 
     def test_evolucao_de_consistencia(self):
         texto = self.comparar(
