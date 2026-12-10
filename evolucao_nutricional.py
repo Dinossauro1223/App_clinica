@@ -532,6 +532,10 @@ def formatar_antropometria(dados):
     return f"**Antropometria {data}:** " + "; ".join(partes) + f"; IMC: {formatar_numero_pt(imc, 1)} kg/m² ({classificacao})."
 
 
+def _fmt_numero_evolucao(valor):
+    return formatar_numero_pt(_numero(valor, "Incremento diário", minimo=0.000001))
+
+
 def gerar_evolucao(dados):
     """Gera a evolução clínica a partir dos dados estruturados."""
     linhas = [formatar_antropometria(dados["antropometria"])]
@@ -649,12 +653,17 @@ def gerar_evolucao(dados):
         if progressao.get("autorizada") and progressao.get("plano", {}).get("ativa"):
             atual = _numero(progressao["volume_atual_ml"], "Volume atual")
             meta = _numero(progressao["volume_meta_ml"], "Volume-meta")
-            incremento = _numero(progressao.get("incremento_diario_ml", 35), "Incremento diário", minimo=0.000001)
+            incremento_registrado = progressao.get("incremento_diario_ml")
+            incremento_txt = (
+                f"Incremento previsto registrado: {_fmt_numero_evolucao(incremento_registrado)} mL/dia; "
+                if incremento_registrado not in (None, "") else ""
+            )
             prazo = progressao["plano"].get("dias_estimados")
             detalhe = f" Previsão matemática: {prazo} dia(s)." if prazo is not None else ""
             linhas.append("**Planejamento de progressão enteral registrado:** " +
-                f"Oferta de referência: {formatar_numero_pt(atual)} mL/dia; incremento previsto de " +
-                f"{formatar_numero_pt(incremento)} mL/dia; volume-meta definido: {formatar_numero_pt(meta)} mL/dia.{detalhe} "
+                f"Oferta de referência: {formatar_numero_pt(atual)} mL/dia; " +
+                incremento_txt +
+                f"volume-meta definido: {formatar_numero_pt(meta)} mL/dia.{detalhe} "
                 "Este planejamento não confirma que os volumes foram administrados ou que a progressão foi executada.")
         administracao = dados.get("administracao_enteral") or {}
         if administracao:
