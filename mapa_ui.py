@@ -5063,6 +5063,88 @@ class FormRegistro(_Janela):
     def _buscar_paciente(self):
         DialogBuscarPaciente(self.ui, self._paciente_escolhido)
 
+    def _aplicar_historico_paciente(self, historico, campos):
+        """Preenche somente campos vazios; nunca substitui informação já digitada."""
+        entradas = {
+            "idade_anos": "e_idade", "idade_meses": "e_meses",
+            "aj_cm": "e_aj", "pp_cm": "e_pp", "pb_cm": "e_pb",
+            "altura_cm": "e_altura", "peso_kg": "e_peso",
+            "meta_kcal": "e_meta_kcal", "meta_proteina_g": "e_meta_ptn",
+            "meta_fibras_g": "e_meta_fibras", "dri_semanas_gestacao": "e_dri_semanas",
+            "dri_meses_posparto": "e_dri_meses_posparto",
+            "fi_freq": "e_fi_freq", "fi_dias_ausente": "e_fi_dias",
+        }
+        for chave, atributo in entradas.items():
+            if chave in campos and hasattr(self, atributo):
+                _set_entry(getattr(self, atributo), historico.get(chave))
+                self.reg[chave] = historico.get(chave)
+
+        segmentados = {
+            "sexo": ("seg_sexo", {"H": "Homem", "M": "Mulher"}),
+            "cor": ("seg_cor", {"B": "Branco", "N": "Negro"}),
+            "via": ("seg_via", {}),
+            "consistencia": ("seg_cons", {}),
+            "fi_estado": ("seg_fi", {"P": "Presente", "A": "Ausente"}),
+        }
+        for chave, (atributo, opcoes) in segmentados.items():
+            valor = historico.get(chave)
+            if chave in campos and valor not in (None, "") and hasattr(self, atributo):
+                getattr(self, atributo).set(opcoes.get(valor, valor))
+                self.reg[chave] = valor
+
+        combos = {
+            "meta_kcal_metodo": ("cb_meta_kcal_metodo", {
+                "manual": "Manual", "bolso": "Fórmula de bolso", "dri2023": "DRI 2023 (EER)"}),
+            "dri_pal": ("cb_dri_pal", {
+                "inativo": "Inativo", "pouco_ativo": "Pouco ativo", "ativo": "Ativo", "muito_ativo": "Muito ativo"}),
+            "dri_condicao_reprodutiva": ("cb_dri_condicao", {
+                "nao_se_aplica": "Não se aplica", "gestante": "Gestante", "lactante": "Lactante"}),
+            "dri_imc_pre_gestacional": ("cb_dri_imc_pre", {
+                "baixo_peso": "Baixo peso", "eutrofia": "Eutrofia", "sobrepeso": "Sobrepeso", "obesidade": "Obesidade"}),
+            "dri_tipo_amamentacao": ("cb_dri_amamentacao", {
+                "exclusiva": "Exclusiva", "parcial": "Parcial"}),
+        }
+        for chave, (atributo, opcoes) in combos.items():
+            valor = historico.get(chave)
+            if chave in campos and valor not in (None, "") and hasattr(self, atributo):
+                getattr(self, atributo).set(opcoes.get(valor, valor))
+                self.reg[chave] = valor
+
+        for chave, atributo in (("tipo_dieta", "e_tipo_dieta"),):
+            if chave in campos and hasattr(self, atributo):
+                getattr(self, atributo).set(historico.get(chave) or "")
+                self.reg[chave] = historico.get(chave)
+
+        for chave, atributo in (("obs_sim", "t_sim"), ("obs_nao", "t_nao")):
+            valor = historico.get(chave)
+            if chave in campos and valor not in (None, "") and hasattr(self, atributo):
+                widget = getattr(self, atributo)
+                widget.delete("1.0", "end")
+                widget.insert("1.0", str(valor))
+                self.reg[chave] = valor
+
+        if "altura_origem" in campos:
+            self._altura_metodo = historico.get("altura_metodo")
+            origem = {"E": "Estimada", "A": "Aferida", "I": "Referida", "F": "Referida", "R": "Real (legado)"}
+            if historico.get("altura_origem") and hasattr(self, "seg_alt"):
+                self.seg_alt.set(origem.get(historico["altura_origem"], ""))
+            self.reg["altura_origem"] = historico.get("altura_origem")
+            self.reg["altura_metodo"] = historico.get("altura_metodo")
+        if "peso_origem" in campos:
+            self._peso_metodo = historico.get("peso_metodo")
+            origem = {"E": "Estimado", "A": "Aferido", "I": "Referido", "F": "Referido", "R": "Real (legado)"}
+            if historico.get("peso_origem") and hasattr(self, "seg_peso"):
+                self.seg_peso.set(origem.get(historico["peso_origem"], ""))
+            self.reg["peso_origem"] = historico.get("peso_origem")
+            self.reg["peso_metodo"] = historico.get("peso_metodo")
+
+        if "suplementos" in campos:
+            self._suplementos = [dict(x) for x in historico.get("suplementos") or []]
+            self.reg["suplementos"] = [dict(x) for x in self._suplementos]
+            self._atualizar_sup()
+        self._recalcular()
+        self._agendar_salvamento_automatico()
+
     def _paciente_escolhido(self, p):
         self._id_paciente = p["id_paciente"]
         self._data_nascimento = p.get("data_nascimento")
@@ -5085,6 +5167,61 @@ class FormRegistro(_Janela):
         except (ValueError, AttributeError):
             # Sem nascimento válido, preserva a idade que o profissional já informou.
             pass
+
+        # Recuperação sempre pelo ID estável; nome/leito não são chaves de associação.
+        try:
+            anterior = mdb.ultimo_registro_paciente(
+                self.ui.db, p["id_paciente"], self.data_iso,
+                excluir_id_registro=self.reg.get("id_registro"),
+            )
+        except (sqlite3.Error, ValueError, TypeError):
+            anterior = None
+        if anterior:
+            chaves = (
+                "idade_anos", "idade_meses", "aj_cm", "pp_cm", "pb_cm",
+                "altura_cm", "peso_kg", "altura_origem", "peso_origem",
+                "via", "tipo_dieta", "meta_kcal", "meta_kcal_metodo", "dri_pal",
+                "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional",
+                "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g",
+                "meta_fibras_g", "consistencia", "obs_sim", "obs_nao",
+                "fi_estado", "fi_freq", "fi_dias_ausente", "suplementos",
+            )
+            campos = {
+                chave for chave in chaves
+                if self.reg.get(chave) in (None, "") and anterior.get(chave) not in (None, "", [])
+            }
+            if campos:
+                resumo = [
+                    f"Origem: {anterior.get('data')} · leito {anterior.get('leito_codigo') or 'não identificado'}"
+                    + (f" · setor {anterior.get('setor')}" if anterior.get("setor") else ""),
+                    "Somente os campos abaixo serão sugeridos; informações já preenchidas no mapa atual serão preservadas:",
+                ]
+                rotulos = {
+                    "peso_kg": "Peso", "altura_cm": "Estatura", "aj_cm": "Altura do joelho",
+                    "pp_cm": "Perímetro da panturrilha", "pb_cm": "Perímetro do braço",
+                    "via": "Via", "tipo_dieta": "Tipo de dieta", "consistencia": "Consistência",
+                    "meta_kcal": "Meta energética", "meta_proteina_g": "Meta proteica",
+                    "meta_fibras_g": "Meta de fibras", "obs_sim": "Preferências",
+                    "obs_nao": "Aversões", "suplementos": "Suplementos",
+                }
+                for chave in chaves:
+                    if chave not in campos:
+                        continue
+                    valor = anterior.get(chave)
+                    if chave == "suplementos":
+                        valor = ", ".join(str(x.get("nome") or "Suplemento") for x in valor or [])
+                    elif chave in ("obs_sim", "obs_nao"):
+                        valor = str(valor).replace("\\n", " ")
+                    resumo.append(f"• {rotulos.get(chave, chave)}: {str(valor)[:110]}")
+                if messagebox.askyesno(
+                    "Recuperar dados clínicos anteriores",
+                    f"Foi encontrado um registro anterior deste paciente.\n\n"
+                    + "\n".join(resumo)
+                    + "\n\nDeseja preencher somente esses campos vazios com os dados anteriores? "
+                      "Revise e atualize as informações antes de salvar a avaliação atual.",
+                    parent=self,
+                ):
+                    self._aplicar_historico_paciente(anterior, campos)
         self._recalcular()
         self.focus_force()
 
