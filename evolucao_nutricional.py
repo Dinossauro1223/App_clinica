@@ -936,7 +936,10 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     if escalas.get("urina"):
         achados.append("Coloração da urina: " + str(escalas["urina"]))
 
-    from suplementos_planejamento import calcular_previsao_metas_enteral, prever_volumes_enteral
+    from suplementos_planejamento import (
+        calcular_previsao_metas_enteral, prever_volumes_enteral,
+        ml_equivalente_faltante,
+    )
 
     suplementos = []
     suplementos_textos = []
@@ -949,6 +952,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         gramas_por_medida = item.get("gramas_por_medida")
         rotulo_medida = str(item.get("rotulo_medida") or "medida").strip()
         doses = []
+        referencias_volume_faltante = []
         for prep in preparacoes:
             dose = _numero(prep.get("dose"), "Dose", minimo=0.000001)
             if unidade == "g" and gramas_por_medida not in (None, ""):
@@ -966,6 +970,18 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 "jantar": "jantar", "ceia": "ceia",
             }.get(refeicao.casefold(), refeicao.casefold())
             doses.append((dose_txt, rotulo_refeicao))
+            if unidade == "g":
+                volume_faltante = ml_equivalente_faltante(
+                    dose, item.get("dose_ref"), item.get("unidade_dose_ref"),
+                    item.get("volume_final_ref_ml"),
+                )
+                if volume_faltante is not None and volume_faltante > 0:
+                    referencias_volume_faltante.append(
+                        f"no preparo de {rotulo_refeicao or 'refeição não identificada'}, "
+                        f"faltam {formatar_numero_pt(volume_faltante, 1)} mL de volume final "
+                        f"equivalente para alcançar a dose técnica de "
+                        f"{formatar_numero_pt(_numero(item.get('dose_ref'), 'Dose de referência'), 1)} g"
+                    )
         locais = {
             "desjejum": "no desjejum", "colacao": "na colação", "colação": "na colação",
             "almoco": "no almoço", "almoço": "no almoço", "lanche": "no lanche da tarde",
@@ -1030,6 +1046,13 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 "etapas": etapas,
             })
         suplementos_textos.append(texto_item + ".")
+        if referencias_volume_faltante:
+            suplementos_textos.append(
+                "Referência técnica de preparo: "
+                + "; ".join(referencias_volume_faltante)
+                + ". O volume informado corresponde ao volume final equivalente da preparação, "
+                  "não a água adicional."
+            )
 
         motivo_regressao = str(item.get("motivo_regressao") or "").strip()
         volume_anterior, volume_atual = item.get("volume_anterior_ml"), item.get("ml_oferta")

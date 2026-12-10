@@ -1268,8 +1268,10 @@ def copiar_mapa(db_path, origem_iso, destino_iso, id_setor=None):
                               ficha_observacao, ficha_snapshot_em, osmolaridade_ref, unidade_osmolaridade, dose_ref,
                               unidade_dose_ref, volume_final_ref_ml, agua_recomendada_ml, fonte_osmolaridade,
                               classificacao_nutricional, grau_hidrolise, proteinas_hidrolisadas,
-                              fonte_classificacao, tipo_formula, fibra_g_100, tipo_fibra, descricao_fibra, fonte_fibra)
-                             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                              fonte_classificacao, tipo_formula, fibra_g_100, tipo_fibra, descricao_fibra, fonte_fibra,
+                              gramas_por_medida, rotulo_medida, progressao_autorizada, volume_anterior_ml,
+                              motivo_regressao, motivo_substituicao, suplemento_anterior)
+                             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                           (cur.lastrowid, s.get("id_suplemento"), s["nome"], s.get("modulo"), s["qtd_dia"],
                            s["unidade"], s.get("ml_oferta"), s.get("volume_inicial_ml"), s.get("meta_ml_oferta"),
                            s.get("incremento_diario_ml"), s.get("data_inicio_evolucao"), s.get("agua_ml"),
@@ -1281,7 +1283,11 @@ def copiar_mapa(db_path, origem_iso, destino_iso, id_setor=None):
                            s.get("volume_final_ref_ml"), s.get("agua_recomendada_ml"), s.get("fonte_osmolaridade"),
                            s.get("classificacao_nutricional"), s.get("grau_hidrolise"),
                            s.get("proteinas_hidrolisadas"), s.get("fonte_classificacao"), s.get("tipo_formula"),
-                           s.get("fibra_g_100"), s.get("tipo_fibra"), s.get("descricao_fibra"), s.get("fonte_fibra")))
+                           s.get("fibra_g_100"), s.get("tipo_fibra"), s.get("descricao_fibra"), s.get("fonte_fibra"),
+                           s.get("gramas_por_medida"), s.get("rotulo_medida"),
+                           int(bool(s.get("progressao_autorizada"))), s.get("volume_anterior_ml"),
+                           s.get("motivo_regressao"), s.get("motivo_substituicao"),
+                           s.get("suplemento_anterior")))
             copiados += 1
         c.commit()
     return copiados

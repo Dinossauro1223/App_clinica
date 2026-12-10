@@ -8,7 +8,8 @@ class TestReferenciasEvolucao(unittest.TestCase):
     def base(self, **extra):
         registro = {
             "data": "2026-12-09", "nome_paciente": "Paciente Teste",
-            "peso_kg": 60, "altura_cm": 165, "via": "Oral",
+            "peso_kg": 60, "peso_origem": "A",
+            "altura_cm": 165, "altura_origem": "A", "via": "Oral",
         }
         registro.update(extra)
         return registro

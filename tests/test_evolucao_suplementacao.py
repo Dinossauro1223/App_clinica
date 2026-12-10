@@ -27,6 +27,8 @@ class TestEvolucaoSuplementacao(unittest.TestCase):
     def test_indicacao_batido_com_fruta_nao_aparece_em_dieta_enteral(self):
         registro = {
             "data": "2026-12-09", "nome_paciente": "Paciente Teste", "via": "Enteral",
+            "idade_anos": 60, "peso_kg": 60, "peso_origem": "A",
+            "altura_cm": 160, "altura_origem": "A",
             "suplementos": [{
                 "nome": "Fórmula enteral", "unidade": "ml", "qtd_dia": 100,
                 "preparacoes": [{"dose": 100, "refeicao": "Colação"}],
@@ -35,6 +37,26 @@ class TestEvolucaoSuplementacao(unittest.TestCase):
         }
         texto = gerar_evolucao_mapa(registro, data_iso="2026-12-09")
         self.assertNotIn("batido com frutas", texto)
+
+
+    def test_evolucao_mostra_volume_final_equivalente_que_falta_para_dose_tecnica(self):
+        registro = {
+            "data": "2026-12-09", "nome_paciente": "Paciente Teste",
+            "idade_anos": 60, "via": "Oral",
+            "peso_kg": 60, "peso_origem": "A",
+            "altura_cm": 160, "altura_origem": "A",
+            "suplementos": [{
+                "nome": "Módulo proteico", "unidade": "g", "qtd_dia": 10,
+                "gramas_por_medida": 5, "rotulo_medida": "medida dosadora",
+                "dose_ref": 15, "unidade_dose_ref": "g", "volume_final_ref_ml": 200,
+                "preparacoes": [{"dose": 10, "refeicao": "Colação"}],
+            }],
+        }
+        texto = gerar_evolucao_mapa(registro, data_iso="2026-12-09")
+        self.assertIn("2 medidas (10 g) de Módulo proteico", texto)
+        self.assertIn("66,7 mL de volume final equivalente", texto)
+        self.assertIn("dose técnica de 15 g", texto)
+        self.assertIn("não a água adicional", texto)
 
     def test_previsao_e_regressao_somente_na_via_enteral(self):
         registro={

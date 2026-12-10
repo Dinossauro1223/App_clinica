@@ -64,6 +64,9 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertIn('self._textbox.count("1.0", "end-1c", "displaylines")', textbox)
         self.assertIn("self.configure(height=desired)", textbox)
         self.assertIn("Sugestão de medidas:", self.source)
+        self.assertIn("ml_equivalente_faltante(", self.source)
+        self.assertIn("Volume final equivalente que falta:", self.source)
+        self.assertIn("Não representa água adicional.", self.source)
         planejamento = (ROOT / "suplementos_planejamento.py").read_text(encoding="utf-8")
         self.assertIn("ml_equivalente_faltante(", planejamento)
 
@@ -81,6 +84,10 @@ class TestMapaNutricionalEditor(unittest.TestCase):
 
 
 class TestMapaFormularioCompleto(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
+
     def test_editor_expoe_navegacao_para_todas_as_secoes(self):
         codigo = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
         for secao in ("Antropometria", "Dieta", "Suplementação oral / dieta enteral",

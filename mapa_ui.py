@@ -2129,6 +2129,27 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                     for p in preparacoes
                 ]
                 texto_total += "\nSugestão de medidas: " + "; ".join(doses_medidas)
+            # Referência técnica cadastrada: o mL calculado é o volume final equivalente,
+            # nunca água adicional. Só aparece para doses expressas em gramas.
+            if unidade == "g":
+                from suplementos_planejamento import ml_equivalente_faltante
+                dose_referencia = self.item.get("dose_ref")
+                faltantes = []
+                for prep in preparacoes:
+                    volume_faltante = ml_equivalente_faltante(
+                        prep["dose"], dose_referencia, self.item.get("unidade_dose_ref"),
+                        self.item.get("volume_final_ref_ml"),
+                    )
+                    if volume_faltante is not None and volume_faltante > 0:
+                        faltantes.append(
+                            f"{_fmt(volume_faltante, 1)} mL para alcançar "
+                            f"{_fmt(dose_referencia, 1)} g na {prep['refeicao']}"
+                        )
+                if faltantes:
+                    texto_total += (
+                        "\nVolume final equivalente que falta: " + "; ".join(faltantes)
+                        + ". Não representa água adicional."
+                    )
             self.lbl_total.configure(text=texto_total)
             if self.enteral:
                 doses = [float(p["dose"]) for p in preparacoes]
