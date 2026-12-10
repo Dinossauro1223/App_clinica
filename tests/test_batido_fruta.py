@@ -11,7 +11,7 @@ import evolucao_nutricional as ev
 class TestBatidoComFruta(unittest.TestCase):
     def test_dialogo_desktop_persiste_opcao_por_suplemento(self):
         codigo = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
-        self.assertIn('self.var_batido_fruta = tk.IntVar(value=int(bool(self.item.get("batido_fruta", False))))', codigo)
+        self.assertIn('self.var_batido_fruta = tk.IntVar(value=int(bool(item.get("batido_fruta"))))', codigo)
         self.assertIn('text="Bater com fruta", variable=self.var_batido_fruta', codigo)
         self.assertIn('novo["batido_fruta"] = bool(self.var_batido_fruta.get())', codigo)
         self.assertIn('" (batido com fruta)" if s.get("batido_fruta") else ""', codigo)
