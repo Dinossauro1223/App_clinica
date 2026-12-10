@@ -373,6 +373,16 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     }
     return resultado.sort((a,b)=>String(a.codigo||a.id_leito).localeCompare(String(b.codigo||b.id_leito),'pt-BR',{numeric:true}));
   }
+  function idsParaArquivarOffline(base,local,servidor,baseCompleta,assinaturaFn=assinaturaCompletaMapa){
+    const baseLinhas=linhasMapaComoArray(base);
+    if(!baseCompleta){
+      return new Set([...baseLinhas,...linhasMapaComoArray(local),...linhasMapaComoArray(servidor)]
+        .filter(l=>l&&l.id_leito!=null).map(l=>String(l.id_leito)));
+    }
+    const mudancasServidor=diferencasMapa(baseLinhas,servidor,assinaturaFn);
+    const mudancasLocais=diferencasMapa(baseLinhas,local,assinaturaFn);
+    return new Set([...mudancasServidor,...mudancasLocais].map(x=>String(x.id_leito)));
+  }
   function assinaturaCompletaMapa(linha){
     const ignorar=new Set(['id_leito','codigo','data_base','herdado','rascunho','por_usuario','por_perfil','por_nome','atualizado_em','suplementos_json','visita_json']);
     const canon=v=>{
@@ -706,35 +716,43 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       +(itens.length>100?'<p class=mini>Lista limitada aos primeiros 100 leitos.</p>':'')+'</details>':'';
   }
   function arquivarConflitosOffline(itens,resolucao){
-    const conflitantes=(itens||[]).filter(x=>x.path==='/api/mapa'&&Array.isArray(x.versaoServidorComparacao));
-    if(!conflitantes.length)return true;
+    const mapas=(itens||[]).filter(x=>x.path==='/api/mapa');
+    if(!mapas.length)return true;
+    if(mapas.some(x=>!Array.isArray(x.versaoServidorComparacao)))
+      throw new Error('Não foi possível preservar as versões local e do servidor: atualize a comparação antes de resolver o conflito. A fila continua pendente.');
     let historico=[];
     try{historico=JSON.parse(read('conflicts')||'[]');if(!Array.isArray(historico))historico=[]}catch(e){historico=[]}
-    for(const item of conflitantes){
+    let registros=0;
+    for(const item of mapas){
       const baseLinhas=Object.values(item.base||{});
-      const mudancasServidor=diferencasMapa(baseLinhas,item.versaoServidorComparacao,assinaturaCompletaMapa);
-      const mudancasLocais=diferencasMapa(baseLinhas,item.body.linhas||[],assinaturaCompletaMapa);
-      const ids=new Set([...mudancasServidor,...mudancasLocais].map(x=>String(x.id_leito)));
+      const baseCompleta=!!(item.baseCompleta&&item.base&&Object.keys(item.base).length);
+      const ids=idsParaArquivarOffline(
+        item.base||{},item.body.linhas||[],item.versaoServidorComparacao,
+        baseCompleta,assinaturaCompletaMapa
+      );
+      if(!ids.size)continue;
       const selecionar=linhas=>(linhas||[]).filter(l=>ids.has(String(l.id_leito)));
       const baseReduzida={};
       for(const [id,linha] of Object.entries(item.base||{}))if(ids.has(String(id)))baseReduzida[id]=linha;
       historico.push({
         operationId:idOperacao(item),setor:item.body.setor,data:item.body.data,
         leitos:[...ids],base:baseReduzida,
+        base_completa:baseCompleta,
         local:selecionar(item.body.linhas),servidor:selecionar(item.versaoServidorComparacao),
         resolucao,resolvido_em:new Date().toISOString()
       });
+      registros++;
     }
+    if(!registros)return true;
     if(!write('conflicts',JSON.stringify(historico.slice(-30))))
       throw new Error('Não foi possível preservar as versões local e do servidor no histórico de conflitos. A fila continua pendente.');
     return true;
   }
 
   async function conflitos(q){
-    let total=0,cache={};
+    let total=0,cache={},baseIncompleta=false;
     for(const item of q){
       if(item.path!=='/api/mapa')continue;
-      if(!item.baseCompleta||!item.base||!Object.keys(item.base).length)return -1;
       const key=String(item.body.setor)+'|'+String(item.body.data);
       if(!cache[key]){
         try{
@@ -747,10 +765,14 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       const linhas=cache[key].linhas||[];
       item.versaoServidorComparacao=linhas;
       item.comparado_em=new Date().toISOString();
+      if(!item.baseCompleta||!item.base||!Object.keys(item.base).length){
+        baseIncompleta=true;
+        continue;
+      }
       total+=contarConflitosMapa(item.base,linhas,assinaturaCompletaMapa);
     }
     if(!write('queue',JSON.stringify(q)))return null;
-    return total;
+    return baseIncompleta?-1:total;
   }
   function fechar(){if(modal){modal.remove();modal=null}}
   function mostrar(q,nConflitos){
@@ -806,10 +828,13 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     modal.querySelector('#nl-reverter').onclick=async()=>{
       if(nConflitos===null)return;
       if(!confirm('Descartar todas as alterações locais pendentes e carregar novamente os dados do servidor? As versões local e remota serão preservadas no histórico deste aparelho.'))return;
-      const antes=queue();
-      if(nConflitos>0||nConflitos<0)arquivarConflitosOffline(antes,'servidor_escolhido');
+      const antes=queue(),msg=modal.querySelector('#nl-sync-msg');
+      try{
+        if(nConflitos>0||nConflitos<0)arquivarConflitosOffline(antes,'servidor_escolhido');
+      }catch(e){msg.textContent=e.message||'Não foi possível arquivar as versões. A fila permanece salva neste aparelho.';return;}
       clearData();
-      write('queue','[]');fechar();
+      if(!write('queue','[]')){msg.textContent='Não foi possível limpar a fila local. As alterações permanecem pendentes.';return;}
+      fechar();
       try{if(window.NL&&window.NL.refresh)await window.NL.refresh()}catch(e){}
       if(window.NL&&window.NL.aviso)window.NL.aviso('Cópia local descartada. As versões foram preservadas no histórico de conflitos e os dados serão carregados do servidor.',false);
     };
