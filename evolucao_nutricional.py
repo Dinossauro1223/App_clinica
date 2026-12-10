@@ -876,7 +876,8 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 medida = _numero(gramas_por_medida, "Gramas por medida", minimo=0.000001)
                 quantidade_medidas = dose / medida
                 medida_txt = formatar_numero_pt(quantidade_medidas, 2).rstrip("0").rstrip(",")
-                dose_txt = f"{medida_txt} {rotulo_medida}(s) ({formatar_numero_pt(dose, 1)} g)"
+                plural = "medida" if abs(quantidade_medidas - 1) < 0.01 else "medidas"
+                dose_txt = f"{medida_txt} {plural} ({formatar_numero_pt(dose, 1)} g)"
             else:
                 dose_txt = f"{formatar_numero_pt(dose, 1)} {'g' if unidade == 'g' else 'mL' if unidade == 'ml' else unidade}"
             refeicao = str(prep.get("refeicao") or "").strip()
@@ -886,12 +887,25 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 "jantar": "jantar", "ceia": "ceia",
             }.get(refeicao.casefold(), refeicao.casefold())
             doses.append((dose_txt, rotulo_refeicao))
+        locais = {
+            "desjejum": "no desjejum", "colacao": "na colação", "colação": "na colação",
+            "almoco": "no almoço", "almoço": "no almoço", "lanche": "no lanche da tarde",
+            "lanche da tarde": "no lanche da tarde", "jantar": "no jantar", "ceia": "na ceia",
+        }
+        preparo = ", batido com frutas" if item.get("batido_fruta") else ""
+        prefixo = "Dieta enteral" if via.casefold() == "enteral" else "Suplemento"
         if doses:
             if len({dose for dose, _ in doses}) == 1:
-                refeicoes_txt = [ref for _, ref in doses if ref]
-                dose_resumo = doses[0][0] + (", na " + " e ".join(refeicoes_txt) if refeicoes_txt else "")
+                lugares = [locais.get(ref.casefold(), f"na {ref}") for _, ref in doses if ref]
+                descricao_item = f"{doses[0][0]} de {nome}{preparo}"
+                if lugares:
+                    descricao_item += ", " + " e ".join(lugares)
             else:
-                dose_resumo = "; ".join(dose + (f" na {ref}" if ref else "") for dose, ref in doses)
+                partes_dose = []
+                for dose_txt, ref in doses:
+                    local = locais.get(ref.casefold(), f"na {ref}") if ref else ""
+                    partes_dose.append(f"{dose_txt} de {nome}{preparo}" + (f", {local}" if local else ""))
+                descricao_item = " e ".join(partes_dose)
         else:
             qtd_dia = item.get("qtd_dia")
             if qtd_dia in (None, ""):
@@ -899,20 +913,17 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             qtd = _numero(qtd_dia, "Quantidade diária", minimo=0.000001)
             if unidade == "g" and gramas_por_medida not in (None, ""):
                 medida = _numero(gramas_por_medida, "Gramas por medida", minimo=0.000001)
-                medida_txt = formatar_numero_pt(qtd / medida, 2).rstrip("0").rstrip(",")
-                dose_resumo = f"{medida_txt} {rotulo_medida}(s) ({formatar_numero_pt(qtd, 1)} g/dia)"
+                quantidade_medidas = qtd / medida
+                plural = "medida" if abs(quantidade_medidas - 1) < 0.01 else "medidas"
+                medida_txt = formatar_numero_pt(quantidade_medidas, 2).rstrip("0").rstrip(",")
+                dose_resumo = f"{medida_txt} {plural} ({formatar_numero_pt(qtd, 1)} g/dia)"
             else:
                 dose_resumo = f"{formatar_numero_pt(qtd, 1)} {'g/dia' if unidade == 'g' else 'mL/dia' if unidade == 'ml' else unidade + '/dia'}"
+            descricao_item = f"{dose_resumo} de {nome}{preparo}"
             if refeicoes:
-                rotulos = [{
-                    "desjejum": "desjejum", "colacao": "colação", "colação": "colação",
-                    "almoco": "almoço", "almoço": "almoço", "lanche": "lanche da tarde",
-                    "jantar": "jantar", "ceia": "ceia",
-                }.get(str(ref).casefold(), str(ref).casefold()) for ref in refeicoes]
-                dose_resumo += " nas " + ", ".join(rotulos)
-        preparo = ", batido com frutas" if item.get("batido_fruta") else ""
-        prefixo = "Dieta enteral" if via.casefold() == "enteral" else "Suplemento"
-        texto_item = f"{prefixo}: {dose_resumo} de {nome}{preparo}"
+                lugares = [locais.get(str(ref).casefold(), f"na {ref}") for ref in refeicoes]
+                descricao_item += ", " + " e ".join(lugares)
+        texto_item = f"{prefixo}: {descricao_item}"
         qtd_nutricional = item.get("qtd_dia")
         if qtd_nutricional in (None, "") and preparacoes:
             qtd_nutricional = sum(_numero(p.get("dose"), "Dose", minimo=0) for p in preparacoes)
@@ -922,12 +933,15 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             qtd_nutricional = None
         kcal_100, ptn_100 = item.get("kcal_100"), item.get("ptn_100")
         if qtd_nutricional is not None and unidade in ("g", "ml"):
+            partes_aporte = []
             if kcal_100 not in (None, "") and kcal_num:
                 aporte_kcal = _numero(kcal_100, "Energia da ficha") * qtd_nutricional / 100
-                texto_item += f". Fornecendo {formatar_numero_pt(aporte_kcal / kcal_num * 100, 1)}% das necessidades energéticas"
+                partes_aporte.append(f"{formatar_numero_pt(aporte_kcal / kcal_num * 100, 1)}% das necessidades energéticas")
             if ptn_100 not in (None, "") and ptn_num:
                 aporte_ptn = _numero(ptn_100, "Proteína da ficha") * qtd_nutricional / 100
-                texto_item += f" e {formatar_numero_pt(aporte_ptn / ptn_num * 100, 1)}% das necessidades proteicas"
+                partes_aporte.append(f"{formatar_numero_pt(aporte_ptn / ptn_num * 100, 1)}% das necessidades proteicas")
+            if partes_aporte:
+                texto_item += ". Fornecendo " + " e ".join(partes_aporte)
         suplementos_textos.append(texto_item + ".")
 
         motivo_regressao = str(item.get("motivo_regressao") or "").strip()

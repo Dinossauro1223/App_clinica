@@ -1,0 +1,63 @@
+import unittest
+from evolucao_nutricional import gerar_evolucao_mapa
+
+class TestEvolucaoSuplementacao(unittest.TestCase):
+    def test_suplemento_mostra_medidas_frutas_refeicoes_e_adequacao(self):
+        registro={
+            "data":"2026-12-09","nome_paciente":"Paciente Teste","via":"Oral",
+            "consistencia":"Branda","peso_kg":60,"meta_kcal":1000,"meta_proteina_g":50,
+            "obs_sim":"banana","obs_nao":"leite",
+            "suplementos":[{
+                "nome":"Tropic Soya pó","unidade":"g","qtd_dia":30,
+                "gramas_por_medida":5,"rotulo_medida":"medida",
+                "preparacoes":[{"dose":15,"refeicao":"Colação"},{"dose":15,"refeicao":"Lanche da tarde"}],
+                "kcal_100":400,"ptn_100":20,"batido_fruta":True,
+            }],
+        }
+        texto=gerar_evolucao_mapa(registro,data_iso="2026-12-09")
+        self.assertIn("Preferências: banana",texto)
+        self.assertIn("Aversões: leite",texto)
+        self.assertIn("3 medidas (15 g) de Tropic Soya pó",texto)
+        self.assertIn("batido com frutas",texto)
+        self.assertIn("na colação e no lanche da tarde",texto)
+        self.assertIn("12% das necessidades energéticas",texto)
+        self.assertIn("12% das necessidades proteicas",texto)
+
+    def test_previsao_e_regressao_somente_na_via_enteral(self):
+        registro={
+            "data":"2026-12-09","nome_paciente":"Paciente Teste","via":"Enteral",
+            "peso_kg":60,"meta_kcal":160,"meta_proteina_g":19,
+            "suplementos":[{
+                "nome":"Fórmula enteral","unidade":"ml","qtd_dia":100,
+                "ml_oferta":100,"volume_inicial_ml":100,"meta_ml_oferta":190,
+                "incremento_diario_ml":30,"data_inicio_evolucao":"2026-12-09",
+                "progressao_autorizada":True,"refeicoes":["Colação"],
+                "kcal_100":100,"ptn_100":10,"volume_anterior_ml":170,
+                "motivo_regressao":"intolerância gastrointestinal",
+            }],
+        }
+        texto=gerar_evolucao_mapa(registro,data_iso="2026-12-09")
+        self.assertIn("Dieta enteral:",texto)
+        self.assertIn("Houve regressão da dieta enteral ofertada de 170 mL para 100 mL",texto)
+        self.assertIn("devido a: intolerância gastrointestinal",texto)
+        self.assertIn("130 mL no dia seguinte",texto)
+        self.assertIn("160 mL no segundo dia seguinte",texto)
+        self.assertIn("energéticas em 2 dia(s)",texto)
+        self.assertIn("proteicas em 3 dia(s)",texto)
+
+    def test_substituicao_mostra_formula_anterior_e_motivo(self):
+        registro={
+            "data":"2026-12-09","nome_paciente":"Paciente Teste","via":"Enteral",
+            "peso_kg":60,"suplementos":[{
+                "nome":"Fórmula nova","unidade":"ml","qtd_dia":100,
+                "preparacoes":[{"dose":100,"refeicao":"Colação"}],
+                "suplemento_anterior":"Fórmula anterior",
+                "motivo_substituicao":"baixa tolerância à fórmula anterior",
+            }],
+        }
+        texto=gerar_evolucao_mapa(registro,data_iso="2026-12-09")
+        self.assertIn("substituição da dieta enteral Fórmula anterior por Fórmula nova",texto)
+        self.assertIn("baixa tolerância à fórmula anterior",texto)
+
+if __name__=="__main__":
+    unittest.main(verbosity=2)

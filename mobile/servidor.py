@@ -826,6 +826,7 @@ def norm(l, permitir_selecao=False):
                 "horario": str(p.get("horario") or "")[:5] or None
             })
         progressao_autorizada = bool(s.get("progressao_autorizada"))
+        unidade_sup = str(s.get("unidade") or s.get("emb_un") or "ml").strip().lower()
         if progressao_autorizada and via != "Enteral":
             raise Erro("A progressão automática só pode ser autorizada para paciente em dieta enteral.")
         volume_anterior = s.get("volume_anterior_ml")
@@ -836,6 +837,25 @@ def norm(l, permitir_selecao=False):
         motivo_regressao = str(s.get("motivo_regressao") or "").strip()[:1000]
         motivo_substituicao = str(s.get("motivo_substituicao") or "").strip()[:1000]
         suplemento_anterior = str(s.get("suplemento_anterior") or "").strip()[:120]
+        gramas_por_medida = s.get("gramas_por_medida")
+        try:
+            gramas_por_medida = float(gramas_por_medida) if gramas_por_medida not in (None, "") else None
+        except (TypeError, ValueError):
+            raise Erro("Gramatura por medida inválida.")
+        if gramas_por_medida is not None and not 0 < gramas_por_medida <= 1000:
+            raise Erro("A gramatura por medida deve ser positiva e válida.")
+        if gramas_por_medida is not None and unidade_sup != "g":
+            raise Erro("A referência de gramas por medida exige unidade do suplemento em gramas.")
+        rotulo_medida = str(s.get("rotulo_medida") or "").strip()[:60]
+        composicao = {}
+        for campo in ("kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100"):
+            valor = s.get(campo)
+            try:
+                composicao[campo] = float(valor) if valor not in (None, "") else None
+            except (TypeError, ValueError):
+                raise Erro("Composição nutricional inválida no suplemento.")
+            if composicao[campo] is not None and composicao[campo] < 0:
+                raise Erro("A composição nutricional não pode ser negativa.")
         if preparacoes_norm:
             refs = [p["refeicao"] for p in preparacoes_norm]
             ml = float(preparacoes_norm[0]["dose"])
@@ -857,25 +877,19 @@ def norm(l, permitir_selecao=False):
                 "incremento_diario_ml": 30, "data_inicio_evolucao": hoje(), "agua_ml": 0.0,
                 "refeicoes": [], "preparacoes": [], "agua_separada_ml": 0.0,
                 "ofertas_dia": 0, "qtd_dia": 0.0,
-                "batido_fruta": False, "unidade": "ml", "progressao_autorizada": False,
-                "gramas_por_medida": s.get("gramas_por_medida"), "rotulo_medida": s.get("rotulo_medida"),
-                "pendente_configuracao": True
+                "batido_fruta": False, "unidade": unidade_sup, "progressao_autorizada": False,
+                "gramas_por_medida": gramas_por_medida, "rotulo_medida": rotulo_medida,
+                **composicao, "pendente_configuracao": True
             })
             continue
         if not refs:
             raise Erro("Selecione ao menos uma refeição para cada suplemento.")
-        if volume_anterior is not None and ml < volume_anterior - 0.01 and not motivo_regressao:
+        if volume_anterior is not None and volume_anterior < 0:
+            raise Erro("O volume anterior não pode ser negativo.")
+        if via == "Enteral" and volume_anterior is not None and ml < volume_anterior - 0.01 and not motivo_regressao:
             raise Erro("Informe o motivo da regressão do volume da dieta enteral.")
-        if suplemento_anterior and suplemento_anterior.casefold() != str(s.get("nome") or "").strip().casefold() and not motivo_substituicao:
+        if via == "Enteral" and suplemento_anterior and suplemento_anterior.casefold() != str(s.get("nome") or "").strip().casefold() and not motivo_substituicao:
             raise Erro("Informe o motivo da substituição do suplemento ou da dieta.")
-        gramas_por_medida = s.get("gramas_por_medida")
-        try:
-            gramas_por_medida = float(gramas_por_medida) if gramas_por_medida not in (None, "") else None
-        except (TypeError, ValueError):
-            raise Erro("Gramatura por medida inválida.")
-        if gramas_por_medida is not None and not 0 < gramas_por_medida <= 1000:
-            raise Erro("A gramatura por medida deve ser positiva e válida.")
-        rotulo_medida = str(s.get("rotulo_medida") or "").strip()[:60]
         inicial = float(s.get("volume_inicial_ml") or ml)
         meta = float(s.get("meta_ml_oferta") or inicial)
         incremento = float(s.get("incremento_diario_ml") or 30)
@@ -894,14 +908,16 @@ def norm(l, permitir_selecao=False):
         sup_norm.append({
             "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
             "modulo": str(s.get("modulo") or "").strip()[:80],
-            "ml_oferta": ml, "volume_inicial_ml": inicial, "volume_atual_ml": volume_atual,
+            "ml_oferta": (volume_atual if progressao_autorizada else ml),
+            "volume_inicial_ml": inicial, "volume_atual_ml": volume_atual,
             "meta_ml_oferta": meta, "incremento_diario_ml": incremento,
             "data_inicio_evolucao": inicio, "agua_ml": agua, "agua_separada_ml": agua_separada_ml,
             "refeicoes": refs, "preparacoes": preparacoes_norm,
             "ofertas_dia": len(refs),
-            "qtd_dia": (qtd_dia_configurada if qtd_dia_configurada is not None else volume_atual * len(refs)),
-            "batido_fruta": bool(s.get("batido_fruta")), "unidade": str(s.get("unidade") or "ml"),
-            "gramas_por_medida": gramas_por_medida, "rotulo_medida": rotulo_medida,
+            "qtd_dia": (volume_atual * len(refs) if progressao_autorizada else
+                        (qtd_dia_configurada if qtd_dia_configurada is not None else volume_atual * len(refs))),
+            "batido_fruta": bool(s.get("batido_fruta")), "unidade": unidade_sup,
+            **composicao, "gramas_por_medida": gramas_por_medida, "rotulo_medida": rotulo_medida,
             "progressao_autorizada": progressao_autorizada,
             "volume_anterior_ml": volume_anterior, "motivo_regressao": motivo_regressao,
             "motivo_substituicao": motivo_substituicao, "suplemento_anterior": suplemento_anterior

@@ -1662,6 +1662,10 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
   if(!id)return null;
   const baseSup=suplementosDoSnapshot(e)[Number(c.dataset.sup)]||{};
   return {id_suplemento:id,nome:item?.nome||'',modulo:item?.modulo||'',ml_oferta:calcularVolumeSup(c),
+   unidade:item?.emb_un??baseSup.unidade??'ml',
+   kcal_100:item?.kcal_100??baseSup.kcal_100??null,ptn_100:item?.ptn_100??baseSup.ptn_100??null,
+   lip_100:item?.lip_100??baseSup.lip_100??null,carb_100:item?.carb_100??baseSup.carb_100??null,
+   sod_100:item?.sod_100??baseSup.sod_100??null,
    volume_inicial_ml:c.querySelector('.sp-ml').value,meta_ml_oferta:c.querySelector('.sp-meta').value,
    incremento_diario_ml:c.querySelector('.sp-incremento').value,data_inicio_evolucao:c.querySelector('.sp-inicio').value||S.data,
    progressao_autorizada:!!c.querySelector('.sp-progressao')?.checked,
@@ -1677,7 +1681,11 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
  }).filter(Boolean):(S.u?.perfil==='copa'?[...suplementosDoSnapshot(e),...([...e.querySelectorAll('.copa-sup-add:checked')].map(x=>{
   const id=Number(x.value),item=S.suplementos.find(s=>Number(s.id_suplemento)===id);
   return item?{id_suplemento:id,nome:item.nome||'',modulo:item.modulo||'',ml_oferta:0,volume_inicial_ml:0,meta_ml_oferta:0,
-    incremento_diario_ml:30,data_inicio_evolucao:S.data,agua_ml:0,refeicoes:[],qtd_dia:0,unidade:'ml',batido_fruta:false}:null;
+    incremento_diario_ml:30,data_inicio_evolucao:S.data,agua_ml:0,refeicoes:[],qtd_dia:0,
+    unidade:item.emb_un||'ml',kcal_100:item.kcal_100??null,ptn_100:item.ptn_100??null,
+    lip_100:item.lip_100??null,carb_100:item.carb_100??null,sod_100:item.sod_100??null,
+    gramas_por_medida:item.gramas_por_medida??null,rotulo_medida:item.rotulo_medida||'',
+    progressao_autorizada:false,batido_fruta:false}:null;
 }).filter(Boolean))]:suplementosDoSnapshot(e));
  return {id_leito:+e.dataset.id,id_paciente:e.dataset.pacienteId?Number(e.dataset.pacienteId):null,
   id_ocupacao:e.dataset.ocupacaoId||null,nome:e.querySelector('.nm').value,idade_anos:e.querySelector('.ia').value,

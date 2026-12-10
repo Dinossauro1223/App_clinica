@@ -635,6 +635,10 @@ def salvar_suplemento(db_path, d):
     un = (d.get("emb_un") or "ml").strip().lower()
     if un not in ("ml", "g"):
         raise ValueError("A unidade da embalagem deve ser ml ou g.")
+    if valores["gramas_por_medida"] is not None and un != "g":
+        raise ValueError("A referência de gramas por medida só pode ser usada em suplementos cadastrados em gramas.")
+    if valores["gramas_por_medida"] is not None and valores["gramas_por_medida"] <= 0:
+        raise ValueError("A gramatura por medida deve ser maior que zero.")
     if valores["dose_ref"] is not None and unidade_dose != un:
         raise ValueError("A unidade da dose de referência deve corresponder à unidade do suplemento (g ou ml).")
     garantir_modulo(db_path, modulo)

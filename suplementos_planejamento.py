@@ -78,12 +78,15 @@ def calcular_previsao_metas_enteral(itens, meta_kcal, meta_proteina, data_refere
         for item in itens or []:
             if not isinstance(item, dict):
                 continue
-            if str(item.get("unidade") or "ml").casefold() != "ml":
+            unidade = str(item.get("unidade") or "ml").casefold()
+            if unidade not in ("ml", "g") or (item.get("progressao_autorizada") and unidade != "ml"):
                 completo = False
                 break
             teor = _numero(item.get(campo))
             qtd = _numero(item.get("qtd_dia"))
             ofertas = _quantidade_ofertas(item)
+            if qtd is None and item.get("preparacoes"):
+                qtd = sum(_numero(p.get("dose")) or 0.0 for p in item.get("preparacoes") or [])
             if teor is None or (qtd is None and ofertas <= 0):
                 completo = False
                 break

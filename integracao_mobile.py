@@ -612,10 +612,12 @@ def _cmp(campo, v):
                   "incremento_diario_ml", "data_inicio_evolucao", "agua_ml", "agua_separada_ml",
                   "refeicoes", "preparacoes", "qtd_dia", "batido_fruta", "unidade",
                   "gramas_por_medida", "rotulo_medida", "progressao_autorizada",
-                  "volume_anterior_ml", "motivo_regressao", "motivo_substituicao", "suplemento_anterior")
+                  "volume_anterior_ml", "motivo_regressao", "motivo_substituicao", "suplemento_anterior",
+                  "kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100")
         numericos = {"ml_oferta", "volume_inicial_ml", "meta_ml_oferta",
                      "incremento_diario_ml", "agua_ml", "agua_separada_ml", "qtd_dia",
-                     "gramas_por_medida", "volume_anterior_ml"}
+                     "gramas_por_medida", "volume_anterior_ml", "kcal_100", "ptn_100",
+                     "lip_100", "carb_100", "sod_100"}
 
         def numero_equivalente(valor):
             if valor in (None, ""):

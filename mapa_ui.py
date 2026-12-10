@@ -2059,7 +2059,11 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             linha_data.pack(fill="x", pady=2)
             ctk.CTkLabel(linha_data, text="Início da progressão (AAAA-MM-DD)", width=220, anchor="w").pack(side="left")
             self.e_data_inicio = ctk.CTkEntry(linha_data, width=130)
-            self.e_data_inicio.insert(0, str(item.get("data_inicio_evolucao") or formulario.data_iso)[:10])
+            data_inicio_salva = str(item.get("data_inicio_evolucao") or formulario.data_iso)[:10]
+            volume_inicial_salvo = nc.parse_num(item.get("volume_inicial_ml"))
+            if item.get("progressao_autorizada") and volume_inicial_salvo is not None and self.volume_anterior > volume_inicial_salvo + 0.01:
+                data_inicio_salva = formulario.data_iso
+            self.e_data_inicio.insert(0, data_inicio_salva)
             self.e_data_inicio.pack(side="left")
             self.lbl_previsao = ctk.CTkLabel(self.frm_progressao, text="", text_color=tema.SUAVE,
                                             wraplength=710, justify="left")
@@ -2346,7 +2350,7 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
             self.cb.set(catalogo[0]["nome"])
         ctk.CTkLabel(self, text="Defina a dose e a água de cada administração nas seis refeições disponíveis.",
                      text_color=tema.SUAVE, wraplength=760).pack(anchor="w", padx=16, pady=(4, 6))
-        ctk.CTkLabel(self, text="Motivo da substituição (obrigatório):", text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
+        ctk.CTkLabel(self, text="Motivo da substituição (obrigatório para dieta enteral):", text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
         self.t_motivo_substituicao = ctk.CTkTextbox(self, width=760, height=64, wrap="word")
         self.t_motivo_substituicao.pack(fill="x", padx=16, pady=(0, 5))
         ctk.CTkLabel(self, text="Motivo da regressão do volume, se também houver redução:", text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
@@ -2467,9 +2471,9 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
         if not self.comparacao or not self.novo:
             return
         motivo_substituicao = self.t_motivo_substituicao.get("1.0", "end-1c").strip()
-        if not motivo_substituicao:
+        if self.formulario.seg_via.get() == "Enteral" and not motivo_substituicao:
             messagebox.showwarning("Justificativa obrigatória",
-                "Informe por que a fórmula ou o suplemento está sendo substituído.", parent=self)
+                "Informe por que a dieta enteral está sendo substituída.", parent=self)
             return
         self.novo["motivo_substituicao"] = motivo_substituicao
         self.novo["suplemento_anterior"] = self.atual.get("nome")
@@ -3668,7 +3672,7 @@ class FormRegistro(_Janela):
         self._etapa_montagem = 5
         self._etapa_container = self._etapas_containers[5]
         q = self._secao("Observações")
-        for attr, rot in (("t_sim", "Sim: (alimentos que consome)"), ("t_nao", "Não: (alimentos que não consome)")):
+        for attr, rot in (("t_sim", "Preferências:"), ("t_nao", "Aversões:")):
             l = self._linha(q)
             ctk.CTkLabel(l, text=rot, width=190, anchor="w").pack(side="left")
             t = self._reg(ctk.CTkTextbox(l, width=540, height=44))
@@ -3766,7 +3770,7 @@ class FormRegistro(_Janela):
         _btn(l, "Mostrar escala", lambda: self._mostrar_escala("urina"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
         l = self._linha(q)
         self._adicionar_previa_escala(q, "aceitacao")
-        ctk.CTkLabel(l, text="Aceitação alimentar").pack(side="left", padx=(0, 6))
+        ctk.CTkLabel(l, text="Preferências e aversões alimentares").pack(side="left", padx=(0, 6))
         self.cb_aceitacao = self._reg(ctk.CTkComboBox(
             l, values=["—", "0%", "25%", "50%", "75%", "100%"], width=130, state="readonly"))
         self.cb_aceitacao.set("—")
