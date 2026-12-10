@@ -2781,6 +2781,8 @@ class FormRegistro(_Janela):
         self._widgets = []
         self._secoes = []
         self._id_paciente = self.reg.get("id_paciente")
+        self._historico_anterior_chave = None
+        self._historico_anterior_cache = None
         self._data_nascimento = None
         paciente_vinculado = mdb.obter_paciente(ui.db, self._id_paciente)
         if paciente_vinculado:
@@ -5343,10 +5345,25 @@ class FormRegistro(_Janela):
                 nome for codigo, nome in mdb.CONDICOES
                 if self.var_cond.get(codigo) is not None and self.var_cond[codigo].get()
             ]
+            id_paciente = reg.get("id_paciente") or self._id_paciente
+            chave_historico = (str(id_paciente or ""), self.data_iso)
+            if chave_historico != self._historico_anterior_chave:
+                anterior = None
+                if id_paciente:
+                    try:
+                        data_anterior = (date.fromisoformat(self.data_iso) - timedelta(days=1)).isoformat()
+                        anterior = mdb.registro_paciente_em_data(
+                            self.ui.db, id_paciente, data_anterior
+                        )
+                    except (ValueError, sqlite3.Error):
+                        anterior = None
+                self._historico_anterior_cache = anterior
+                self._historico_anterior_chave = chave_historico
             classificacao = str(self.lbl_class.cget("text") or "").strip().strip("()")
             texto = evolucao.gerar_evolucao_mapa(
                 reg,
                 data_iso=self.data_iso,
+                historico_anterior=self._historico_anterior_cache,
                 leito_codigo=self.leito.get("codigo"),
                 peso_corrigido=getattr(self, "_peso_ajustado_calculo", None),
                 imc_class=classificacao,
