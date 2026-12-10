@@ -2058,8 +2058,11 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                 self.e_meta_ml.insert(0, str(meta_atual).replace(".", ","))
             self.e_meta_ml.pack(side="left", padx=(0, 12))
             ctk.CTkLabel(linha_meta, text="Acréscimo por oferta/dia").pack(side="left", padx=(0, 5))
-            self.cb_incremento = ctk.CTkComboBox(linha_meta, values=["30", "40"], width=75, state="readonly")
-            self.cb_incremento.set(str(item.get("incremento_diario_ml") or 30))
+            self.cb_incremento = ctk.CTkComboBox(
+                linha_meta, values=["Selecione", "30", "40"], width=95, state="readonly"
+            )
+            incremento_salvo = item.get("incremento_diario_ml") if item.get("progressao_autorizada") else None
+            self.cb_incremento.set(str(incremento_salvo) if incremento_salvo in (30, 40, "30", "40") else "Selecione")
             self.cb_incremento.pack(side="left")
             linha_data = ctk.CTkFrame(self.frm_progressao, fg_color="transparent")
             linha_data.pack(fill="x", pady=2)
@@ -2166,8 +2169,10 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                     meta = nc.parse_num(self.e_meta_ml.get())
                     incremento = nc.parse_num(self.cb_incremento.get())
                     if not iguais:
-                        previsao = "A progressão automática exige o mesmo volume por administração em todas as refeições selecionadas."
-                    elif meta is None or meta < atual or incremento not in (30, 40):
+                        previsao = "A progressão exige o mesmo volume por administração em todas as refeições selecionadas."
+                    elif incremento not in (30, 40):
+                        previsao = "Selecione explicitamente o acréscimo de 30 ou 40 mL por oferta/dia."
+                    elif meta is None or meta < atual:
                         previsao = "Informe uma meta por oferta igual ou superior ao volume atual e acréscimo de 30 ou 40 mL/dia."
                     else:
                         n_ofertas = len(doses)
@@ -2235,7 +2240,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                             data_inicio_evolucao=data_inicio)
             else:
                 novo.update(progressao_autorizada=False, ml_oferta=atual, volume_inicial_ml=atual,
-                            meta_ml_oferta=atual, incremento_diario_ml=30,
+                            meta_ml_oferta=atual, incremento_diario_ml=None,
                             data_inicio_evolucao=self.formulario.data_iso)
         if self.ao_salvar:
             self.ao_salvar(novo)
