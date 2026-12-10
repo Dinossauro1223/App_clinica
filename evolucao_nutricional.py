@@ -631,7 +631,6 @@ def gerar_evolucao(dados):
     nrs = dados.get("nrs2002_json") or {}
     nrs_classificacao = nrs.get("rotulo") or dados.get("nrs2002_classificacao")
     nrs_valido = bool(nrs_classificacao and str(nrs_classificacao).strip().casefold() not in ("não classificado", "nao classificado"))
-    citacao_nrs = _citar_fonte(fontes_usadas, "nrs2002") if nrs_valido else ""
     classe_imc = str(antropometria.get("imc_class") or "").strip()
     if classe_imc and classe_imc.casefold() != "classificação pendente" and "glim" not in classe_imc.casefold():
         try:
@@ -653,6 +652,7 @@ def gerar_evolucao(dados):
                 fonte_imc = "who2007"
             classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
             antropometria["imc_class"] = classe_imc
+    citacao_nrs = _citar_fonte(fontes_usadas, "nrs2002") if nrs_valido else ""
     linhas = [formatar_antropometria(antropometria)]
     if nrs_valido:
         linhas.append("**Triagem NRS-2002:** " + str(nrs_classificacao) + citacao_nrs)
@@ -1079,6 +1079,23 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     metas = None
     linhas_extra = []
     fontes_usadas = []
+    classe_imc_atual = str(imc_class or r.get("imc_class") or "").strip()
+    if classe_imc_atual and "glim" not in classe_imc_atual.casefold():
+        try:
+            idade_ref = float(r.get("idade_anos"))
+            meses_ref = float(r.get("idade_meses") or 0)
+        except (TypeError, ValueError):
+            idade_ref = None
+            meses_ref = 0
+        if idade_ref is not None:
+            if idade_ref >= 60:
+                criterio_ref = str(criterio_idoso or r.get("criterio_idoso") or "lipschitz").casefold()
+                chave_ref_imc = "opas2001" if criterio_ref == "opas" else "lipschitz1994"
+            elif idade_ref >= 18:
+                chave_ref_imc = "who2000"
+            else:
+                chave_ref_imc = "who2006" if idade_ref * 12 + meses_ref <= 60 else "who2007"
+            _citar_fonte(fontes_usadas, chave_ref_imc)
     kcal = r.get("meta_kcal")
     proteina = r.get("meta_proteina_g")
     kcal_num = _numero(kcal, "Meta energética", minimo=0.000001) if kcal not in (None, "") else None
