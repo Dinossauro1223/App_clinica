@@ -1078,7 +1078,7 @@ class MapaUI:
             "Liberar leito",
             f"O que deseja registrar para {r['nome_paciente']} no leito {it['leito']['codigo']}?\n\n"
             "Sim: transferência interna para outro leito (não exige condutas de alta)\n"
-            "Não: alta do hospital (verifica as condutas de alta pendentes)\n"
+            "Não: alta hospitalar (alta do hospital; verifica as condutas de alta pendentes)\n"
             "Cancelar: voltar ao mapa",
             parent=self.app,
         )
@@ -1767,11 +1767,11 @@ class DialogLeitos(_Janela):
         atual = next((mdb.rotulo_setor(s) for s in self.setores if s["id_setor"] == ui.id_setor),
                       mdb.rotulo_setor(self.setores[0]))
         self.cb_setor.set(atual)
-        self.var_mostrar_inativos = tk.BooleanVar(value=False)
-        ctk.CTkCheckBox(
+        self.chk_mostrar_inativos = ctk.CTkCheckBox(
             self, text="Mostrar leitos arquivados/inativos",
-            variable=self.var_mostrar_inativos, command=self._recarregar,
-        ).pack(anchor="w", padx=20, pady=(2, 4))
+            command=self._recarregar,
+        )
+        self.chk_mostrar_inativos.pack(anchor="w", padx=20, pady=(2, 4))
         self.e_novo_setor = ctk.CTkEntry(topo, width=130, placeholder_text="Novo setor")
         self.e_novo_setor.pack(side="left", padx=(12, 4))
         _btn(topo, "Criar", self._criar_setor, 60, CINZA_BTN, CINZA_HOVER).pack(side="left")
@@ -1814,7 +1814,7 @@ class DialogLeitos(_Janela):
 
     def _recarregar(self):
         self.tree.delete(*self.tree.get_children())
-        mostrar_inativos = bool(self.var_mostrar_inativos.get())
+        mostrar_inativos = bool(self.chk_mostrar_inativos.get())
         self.leitos = mdb.listar_leitos(
             self.ui.db, self._id_setor(), apenas_ativos=not mostrar_inativos
         )
