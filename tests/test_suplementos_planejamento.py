@@ -1,5 +1,5 @@
 import unittest
-from suplementos_planejamento import calcular_previsao_metas_enteral, medidas_equivalentes, prever_volumes_enteral, volume_atual_por_oferta
+from suplementos_planejamento import calcular_previsao_metas_enteral, medidas_equivalentes, ml_equivalente_faltante, prever_volumes_enteral, volume_atual_por_oferta
 
 class TestPlanejamentoSuplementos(unittest.TestCase):
     def test_nao_projeta_sem_autorizacao(self):
@@ -22,6 +22,13 @@ class TestPlanejamentoSuplementos(unittest.TestCase):
     def test_converte_gramas_em_medidas(self):
         self.assertEqual(medidas_equivalentes(15,5),3)
         self.assertIsNone(medidas_equivalentes(15,None))
+
+
+    def test_converte_gramatura_faltante_em_volume_final_equivalente(self):
+        self.assertEqual(ml_equivalente_faltante(10, 15, "g", 200), 66.67)
+        self.assertEqual(ml_equivalente_faltante(15, 15, "g", 200), 0)
+        self.assertIsNone(ml_equivalente_faltante(10, 15, "ml", 200))
+        self.assertIsNone(ml_equivalente_faltante(10, None, "g", 200))
 
     def test_prazos_energetico_e_proteico_sao_separados(self):
         item={"volume_inicial_ml":100,"meta_ml_oferta":190,"incremento_diario_ml":30,

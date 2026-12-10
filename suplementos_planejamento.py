@@ -125,3 +125,16 @@ def medidas_equivalentes(gramas, gramas_por_medida):
     if dose is None or medida is None or medida <= 0:
         return None
     return dose / medida
+
+def ml_equivalente_faltante(gramas_atual, dose_referencia, unidade_dose_referencia, volume_final_ref_ml):
+    """Converte a gramatura que falta em volume final equivalente, apenas com referência explícita."""
+    unidade = str(unidade_dose_referencia or "").strip().casefold()
+    if unidade not in ("g", "gr", "grama", "gramas"):
+        return None
+    atual = _numero(gramas_atual)
+    referencia = _numero(dose_referencia)
+    volume = _numero(volume_final_ref_ml)
+    if atual is None or referencia is None or volume is None or referencia <= 0 or volume <= 0:
+        return None
+    faltam = max(0.0, referencia - atual)
+    return round(faltam * volume / referencia, 2)

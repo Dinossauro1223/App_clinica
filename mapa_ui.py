@@ -2118,11 +2118,25 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             unidade = str(self.item.get("unidade") or "").lower()
             gramas_medida = nc.parse_num(self.item.get("gramas_por_medida"))
             if unidade == "g" and gramas_medida and gramas_medida > 0:
-                rotulo = self.item.get("rotulo_medida") or "medida"
-                doses_medidas = [
-                    f"{_fmt(p['dose'] / gramas_medida, 2).rstrip('0').rstrip(',')} {rotulo}(s) ({_fmt(p['dose'], 1)} g) — {p['refeicao']}"
-                    for p in preparacoes
-                ]
+                from suplementos_planejamento import ml_equivalente_faltante
+                dose_ref = nc.parse_num(self.item.get("dose_ref"))
+                unidade_ref = self.item.get("unidade_dose_ref")
+                volume_ref = nc.parse_num(self.item.get("volume_final_ref_ml"))
+                doses_medidas = []
+                for p in preparacoes:
+                    quantidade_medidas = p["dose"] / gramas_medida
+                    plural = "medida" if abs(quantidade_medidas - 1) < 0.01 else "medidas"
+                    texto_dose = (f"{_fmt(quantidade_medidas, 2).rstrip('0').rstrip(',')} {plural} "
+                                  f"({_fmt(p['dose'], 1)} g) — {p['refeicao']}")
+                    ml_faltantes = ml_equivalente_faltante(p["dose"], dose_ref, unidade_ref, volume_ref)
+                    if ml_faltantes is not None:
+                        if ml_faltantes > 0:
+                            texto_dose += f" · faltam {_fmt(ml_faltantes, 1)} mL equivalentes do volume final de referência"
+                        elif dose_ref is not None and p["dose"] > dose_ref + 0.01:
+                            texto_dose += " · dose acima da referência"
+                        else:
+                            texto_dose += " · dose de referência atingida"
+                    doses_medidas.append(texto_dose)
                 texto_total += "\nSugestão de medidas: " + "; ".join(doses_medidas)
             self.lbl_total.configure(text=texto_total)
             if self.enteral:

@@ -613,11 +613,12 @@ def _cmp(campo, v):
                   "refeicoes", "preparacoes", "qtd_dia", "batido_fruta", "unidade",
                   "gramas_por_medida", "rotulo_medida", "progressao_autorizada",
                   "volume_anterior_ml", "motivo_regressao", "motivo_substituicao", "suplemento_anterior",
-                  "kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100")
+                  "kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100",
+                  "dose_ref", "unidade_dose_ref", "volume_final_ref_ml")
         numericos = {"ml_oferta", "volume_inicial_ml", "meta_ml_oferta",
                      "incremento_diario_ml", "agua_ml", "agua_separada_ml", "qtd_dia",
                      "gramas_por_medida", "volume_anterior_ml", "kcal_100", "ptn_100",
-                     "lip_100", "carb_100", "sod_100"}
+                     "lip_100", "carb_100", "sod_100", "dose_ref", "volume_final_ref_ml"}
 
         def numero_equivalente(valor):
             if valor in (None, ""):
@@ -676,7 +677,7 @@ def _cmp(campo, v):
                     valor = str(valor or "").strip()
                 elif k in ("batido_fruta", "progressao_autorizada"):
                     valor = bool(valor)
-                elif k in ("rotulo_medida", "motivo_regressao", "motivo_substituicao", "suplemento_anterior"):
+                elif k in ("rotulo_medida", "unidade_dose_ref", "motivo_regressao", "motivo_substituicao", "suplemento_anterior"):
                     valor = str(valor or "").strip() or None
                 elif k == "refeicoes":
                     valor = [(_refeicao_para_mobile(x) or str(x).strip().casefold())
@@ -1138,11 +1139,12 @@ def sincronizar_catalogo_suplementos(db, mobile_db):
             for s in itens:
                 c.execute("""INSERT INTO suplementos_catalogo
                     (id_suplemento,nome,modulo,emb_qtd,emb_un,kcal_100,ptn_100,lip_100,carb_100,sod_100,
-                     gramas_por_medida,rotulo_medida,ativo)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)""",
+                     gramas_por_medida,rotulo_medida,dose_ref,unidade_dose_ref,volume_final_ref_ml,ativo)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
                     (s["id_suplemento"], s["nome"], s.get("modulo"), s.get("emb_qtd"), s.get("emb_un"),
                      s.get("kcal_100"), s.get("ptn_100"), s.get("lip_100"), s.get("carb_100"), s.get("sod_100"),
-                     s.get("gramas_por_medida"), s.get("rotulo_medida")))
+                     s.get("gramas_por_medida"), s.get("rotulo_medida"), s.get("dose_ref"),
+                     s.get("unidade_dose_ref"), s.get("volume_final_ref_ml")))
             c.commit()
     return len(itens)
 

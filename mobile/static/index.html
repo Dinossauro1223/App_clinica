@@ -1246,8 +1246,16 @@ function textoDoseSuplemento(s,p,produto){
   const unidade=String(s.unidade||produto?.emb_un||'mL').toLowerCase(),dose=Number((s.progressao_autorizada&&String(s.unidade||produto?.emb_un||'mL').toLowerCase()==='ml'&&s.volume_atual_ml!=null)?s.volume_atual_ml:p.dose)||0;
   const gramas=Number(s.gramas_por_medida??produto?.gramas_por_medida)||0;
   if(unidade==='g'&&gramas>0){
-    const rotulo=s.rotulo_medida||produto?.rotulo_medida||'medida';
-    return fmtMl(dose/gramas)+' '+esc(rotulo)+'(s) ('+fmtMl(dose)+' g)';
+    const quantidade=dose/gramas,plural=Math.abs(quantidade-1)<0.01?'medida':'medidas';
+    let texto=fmtMl(quantidade)+' '+plural+' ('+fmtMl(dose)+' g)';
+    const doseRef=Number(s.dose_ref??produto?.dose_ref)||0;
+    const unidadeRef=String((s.unidade_dose_ref??produto?.unidade_dose_ref)||'').toLowerCase();
+    const volumeRef=Number(s.volume_final_ref_ml??produto?.volume_final_ref_ml)||0;
+    if(doseRef>0&&volumeRef>0&&['g','gr','grama','gramas'].includes(unidadeRef)){
+      const faltam=Math.max(0,doseRef-dose)*volumeRef/doseRef;
+      texto+=faltam>0.01?' · faltam '+fmtMl(faltam)+' mL equivalentes do volume final de referência':(dose>doseRef+0.01?' · dose acima da referência':' · dose de referência atingida');
+    }
+    return texto;
   }
   return fmtMl(dose)+' '+esc(s.unidade||'mL');
 }
@@ -1671,6 +1679,9 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
    progressao_autorizada:!!c.querySelector('.sp-progressao')?.checked,
    gramas_por_medida:item?.gramas_por_medida??baseSup.gramas_por_medida??null,
    rotulo_medida:item?.rotulo_medida??baseSup.rotulo_medida??'',
+   dose_ref:item?.dose_ref??baseSup.dose_ref??null,
+   unidade_dose_ref:item?.unidade_dose_ref??baseSup.unidade_dose_ref??'',
+   volume_final_ref_ml:item?.volume_final_ref_ml??baseSup.volume_final_ref_ml??null,
    volume_anterior_ml:(Number(c.dataset.originalId||0)>0&&Number(c.querySelector('.sp-ml').value||0)<Number(c.dataset.originalVolume||0)-0.01)?Number(c.dataset.originalVolume):null,
    motivo_regressao:c.querySelector('.sp-motivo-regressao-input')?.value||'',
    motivo_substituicao:c.querySelector('.sp-motivo-substituicao-input')?.value||'',
@@ -1685,6 +1696,8 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
     unidade:item.emb_un||'ml',kcal_100:item.kcal_100??null,ptn_100:item.ptn_100??null,
     lip_100:item.lip_100??null,carb_100:item.carb_100??null,sod_100:item.sod_100??null,
     gramas_por_medida:item.gramas_por_medida??null,rotulo_medida:item.rotulo_medida||'',
+    dose_ref:item.dose_ref??null,unidade_dose_ref:item.unidade_dose_ref||'',
+    volume_final_ref_ml:item.volume_final_ref_ml??null,
     progressao_autorizada:false,batido_fruta:false}:null;
 }).filter(Boolean))]:suplementosDoSnapshot(e));
  return {id_leito:+e.dataset.id,id_paciente:e.dataset.pacienteId?Number(e.dataset.pacienteId):null,
