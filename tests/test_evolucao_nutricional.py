@@ -166,6 +166,29 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertIn("72 g", texto)
         self.assertIn("PTN/dia: 72 g", texto)
 
+    def test_classificacao_imc_cita_fonte_conforme_faixa_etaria_e_criterio(self):
+        base = {
+            "antropometria": {"idade_anos": 45, "altura_m": 1.7, "altura_origem": "A",
+                              "peso_kg": 70, "peso_origem": "A", "imc_class": "Eutrofia"},
+            "via": "Oral",
+        }
+        adulto = ev.gerar_evolucao(base)
+        self.assertIn("Eutrofia [1]", adulto)
+        self.assertIn("[1] WORLD HEALTH ORGANIZATION. Obesity", adulto)
+
+        idoso = dict(base)
+        idoso["antropometria"] = dict(base["antropometria"], idade_anos=70, criterio_idoso="OPAS")
+        texto_idoso = ev.gerar_evolucao(idoso)
+        self.assertIn("Eutrofia [1]", texto_idoso)
+        self.assertIn("[1] ORGANIZAÇÃO PAN-AMERICANA DA SAÚDE", texto_idoso)
+
+        pediatrico = dict(base)
+        pediatrico["antropometria"] = dict(base["antropometria"], idade_anos=8)
+        texto_pediatrico = ev.gerar_evolucao(pediatrico)
+        self.assertIn("Eutrofia [1] [2]", texto_pediatrico)
+        self.assertIn("[1] WHO MULTICENTRE GROWTH REFERENCE STUDY GROUP", texto_pediatrico)
+        self.assertIn("[2] DE ONIS, Mercedes", texto_pediatrico)
+
     def test_evolucao_cita_dri_e_referencia_renal_junto_as_afirmacoes(self):
         renal = ev.avaliar_contexto_renal({
             "referencia": "KDIGO 2024", "drc_confirmada": True, "tfge": 42,
