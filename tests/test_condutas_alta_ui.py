@@ -799,13 +799,17 @@ class TestMapa(Base):
         self.assertTrue(registro["alta_em"])
         self.assertIsNone(next(l["registro"] for l in self.ui.linhas if l["leito"]["id_leito"] == self.reg["id_leito"]))
 
-    def test_remover_sem_pendencia_nao_pergunta_das_condutas(self):
+    def test_alta_sem_pendencias_nao_abre_aviso_de_condutas(self):
         outro = registrar(self.db, nome="Sem Doença", leito="L02", via="Oral")
         self.ui.mostrar_mapa()
         self.ui.tree.selection_set(str(outro["id_leito"]))
-        self.ui._remover()
-        self.assertEqual(self.caixa_mapa("askyesnocancel"), [])
-        self.assertTrue(mdb.obter_registro(self.db, DATA.isoformat(), outro["id_leito"])["alta_em"])
+        with mock.patch.object(mapa_ui.messagebox, "askyesnocancel", return_value=False) as escolha, \
+                mock.patch.object(mapa_ui.messagebox, "askyesno", return_value=True):
+            self.ui._remover()
+        escolha.assert_called_once()  # somente a escolha entre transferência e alta
+        registro = mdb.obter_registro(self.db, DATA.isoformat(), outro["id_leito"])
+        self.assertEqual(registro["alta_motivo"], "alta hospitalar")
+        self.assertTrue(registro["alta_em"])
         self.assertIsNone(next(l["registro"] for l in self.ui.linhas if l["leito"]["id_leito"] == outro["id_leito"]))
 
     def test_formulario_grava_e_reabre_as_doencas_relatadas(self):
