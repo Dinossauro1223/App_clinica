@@ -950,7 +950,9 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             suplementos_textos.append(
                 "Houve regressão da dieta enteral ofertada de "
                 f"{formatar_numero_pt(_numero(volume_anterior, 'Volume anterior'))} mL para "
-                f"{formatar_numero_pt(_numero(volume_atual, 'Volume atual'))} mL, devido a: {motivo_regressao}."
+                f"{formatar_numero_pt(_numero(volume_atual, 'Volume atual'))} mL "
+                f"(redução de {formatar_numero_pt(max(0, _numero(volume_anterior, 'Volume anterior') - _numero(volume_atual, 'Volume atual')))} mL), "
+                f"devido a: {motivo_regressao}."
             )
         motivo_substituicao = str(item.get("motivo_substituicao") or "").strip()
         suplemento_anterior = str(item.get("suplemento_anterior") or "").strip()

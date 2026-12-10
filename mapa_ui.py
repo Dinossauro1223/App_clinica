@@ -2052,7 +2052,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             if meta_atual not in (None, ""):
                 self.e_meta_ml.insert(0, str(meta_atual).replace(".", ","))
             self.e_meta_ml.pack(side="left", padx=(0, 12))
-            ctk.CTkLabel(linha_meta, text="Acréscimo diário").pack(side="left", padx=(0, 5))
+            ctk.CTkLabel(linha_meta, text="Acréscimo por oferta/dia").pack(side="left", padx=(0, 5))
             self.cb_incremento = ctk.CTkComboBox(linha_meta, values=["30", "40"], width=75, state="readonly")
             self.cb_incremento.set(str(item.get("incremento_diario_ml") or 30))
             self.cb_incremento.pack(side="left")
