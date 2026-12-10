@@ -40,6 +40,9 @@ class TestFluxoMobileRefeicoesOffline(unittest.TestCase):
         self.assertIn('if not id_paciente or not linha or id_episodio != episodio_esperado:', servidor)
         self.assertIn("salvar_status_refeicao_paciente", servidor)
         self.assertIn("salvar_permanencia_paciente", servidor)
+        self.assertIn('if "oral" not in via_atual:', servidor)
+        self.assertIn('if "oral" not in str(linha.get("via") or "").casefold():', servidor)
+        self.assertIn("const viaOral=viaAtual.includes('oral')", (ROOT / "mobile" / "static" / "index.html").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
