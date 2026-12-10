@@ -1367,3 +1367,22 @@ def listar_pacientes(db_path, filtro=""):
 
 def dias_do_mes(ano, mes):
     return calendar.monthrange(ano, mes)[1]
+
+
+def registro_paciente_em_data(db_path, id_paciente, data_iso):
+    """Recupera o último registro do paciente em uma data exata, sem associar por leito/nome."""
+    if not id_paciente:
+        return None
+    try:
+        data = date.fromisoformat(str(data_iso)[:10]).isoformat()
+    except (TypeError, ValueError):
+        return None
+    with closing(conectar(db_path)) as c:
+        rows = _rows(c.execute(
+            _SEL_REG + "WHERE R.id_paciente=? AND R.data=? "
+            "ORDER BY R.id_registro DESC LIMIT 1",
+            (id_paciente, data),
+        ))
+        if not rows:
+            return None
+        return _anexar_evolucao(c, _anexar_suplementos(c, rows))[0]
