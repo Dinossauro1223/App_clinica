@@ -103,6 +103,8 @@ class TestMobileHttpAteDesktop(unittest.TestCase):
             "setor": self.id_setor, "data": dia, "completo": True,
             "linhas": [{
                 "id_leito": leito["id_leito"],
+                "id_paciente": 8101,
+                "id_ocupacao": "paciente:8101",
                 "nome": "Paciente Sintético E2E",
                 "idade_anos": 42, "idade_meses": 3, "cor": "B",
                 "via": "Oral", "consistencia": "Pastosa",
@@ -118,6 +120,8 @@ class TestMobileHttpAteDesktop(unittest.TestCase):
             "completo": True,
             "linhas": [{
                 "id_leito": leito["id_leito"],
+                "id_paciente": 8101,
+                "id_ocupacao": "paciente:8101",
                 "nome": "Paciente Sintético E2E",
                 "atualizado_em": (sv.agora_dt() + timedelta(seconds=5)).isoformat(),
                 "idade_anos": 42,
