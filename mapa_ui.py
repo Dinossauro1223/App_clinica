@@ -3773,8 +3773,10 @@ class FormRegistro(_Janela):
         ativas = mdb.codigos_condicoes(r.get("condicoes"))
         for codigo, var in self.var_cond.items():
             var.set(1 if codigo in ativas else 0)
-        if r.get("consistencia"):
+        if r.get("consistencia") and (r.get("via") or "Oral") == "Oral":
             self.seg_cons.set(r["consistencia"])
+        else:
+            self.seg_cons.set("")
         self.t_sim.insert("1.0", r.get("obs_sim") or "")
         self.t_nao.insert("1.0", r.get("obs_nao") or "")
         if r.get("fi_estado"):
@@ -4115,7 +4117,7 @@ class FormRegistro(_Janela):
             "meta_hidrica_ml": getattr(self, "_meta_hidrica_ml", None),
             **{campo: var.get() for campo, var in self.var_carac.items()},
             "condicoes": ",".join(c for c, var in self.var_cond.items() if var.get()) or None,
-            "consistencia": self.seg_cons.get() or None,
+            "consistencia": (self.seg_cons.get() or None) if self.seg_via.get() == "Oral" else None,
             "obs_sim": self.t_sim.get("1.0", "end-1c").strip(), "obs_nao": self.t_nao.get("1.0", "end-1c").strip(),
             "fi_estado": fi, "fi_freq": n(self.e_fi_freq) if fi == "P" else None,
             "fi_dias_ausente": int(dias) if (fi == "A" and dias is not None) else None,
@@ -4804,6 +4806,14 @@ class FormRegistro(_Janela):
         if self._via_anterior != nova_via and not preservar:
             self._suplementos = []
         self._via_anterior = nova_via
+        # Consistência é um dado vigente exclusivamente da via oral. Ao sair dela,
+        # limpar o estado e persistir a remoção; o histórico de dias anteriores fica intacto.
+        if hasattr(self, "seg_cons"):
+            if enteral or zero:
+                self.seg_cons.set("")
+                self.seg_cons.configure(state="disabled")
+            else:
+                self.seg_cons.configure(state="normal")
         # A via classifica o paciente e o tipo de terapia no mapa; não deve esconder produtos
         # do catálogo. A indicação de uso de cada produto continua registrada no seu módulo/ficha.
         self._catalogo_visivel = list(self._catalogo)
@@ -4825,6 +4835,8 @@ class FormRegistro(_Janela):
         self._filtrar_sup()
         self._atualizar_sup()
         self._recalcular_oferta()
+        if not preservar and hasattr(self, "_agendar_salvamento_automatico"):
+            self._agendar_salvamento_automatico()
 
     def _filtrar_sup(self):
         modulo = self.cb_mod.get()
