@@ -2047,7 +2047,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             self.frm_progressao = ctk.CTkFrame(self, fg_color="transparent")
             self.frm_progressao.pack(fill="x", padx=16, pady=(4, 2))
             self.var_progressao = tk.IntVar(value=int(bool(item.get("progressao_autorizada"))))
-            ctk.CTkCheckBox(self.frm_progressao, text="Autorizar progressão enteral automática",
+            ctk.CTkCheckBox(self.frm_progressao, text="Registrar plano de progressão enteral",
                             variable=self.var_progressao, command=self._atualizar_total).pack(anchor="w", pady=(0, 4))
             linha_meta = ctk.CTkFrame(self.frm_progressao, fg_color="transparent")
             linha_meta.pack(fill="x", pady=2)
@@ -2059,8 +2059,11 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                 self.e_meta_ml.insert(0, str(meta_atual).replace(".", ","))
             self.e_meta_ml.pack(side="left", padx=(0, 12))
             ctk.CTkLabel(linha_meta, text="Acréscimo por oferta/dia").pack(side="left", padx=(0, 5))
-            self.cb_incremento = ctk.CTkComboBox(linha_meta, values=["30", "40"], width=75, state="readonly")
-            self.cb_incremento.set(str(item.get("incremento_diario_ml") or 30))
+            self.cb_incremento = ctk.CTkComboBox(
+                linha_meta, values=["Selecione", "30", "40"], width=95, state="readonly"
+            )
+            incremento_salvo = item.get("incremento_diario_ml") if item.get("progressao_autorizada") else None
+            self.cb_incremento.set(str(incremento_salvo) if incremento_salvo in (30, 40, "30", "40") else "Selecione")
             self.cb_incremento.pack(side="left")
             linha_data = ctk.CTkFrame(self.frm_progressao, fg_color="transparent")
             linha_data.pack(fill="x", pady=2)
@@ -2167,8 +2170,10 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                     meta = nc.parse_num(self.e_meta_ml.get())
                     incremento = nc.parse_num(self.cb_incremento.get())
                     if not iguais:
-                        previsao = "A progressão automática exige o mesmo volume por administração em todas as refeições selecionadas."
-                    elif meta is None or meta < atual or incremento not in (30, 40):
+                        previsao = "O plano exige o mesmo volume por administração em todas as refeições selecionadas."
+                    elif incremento not in (30, 40):
+                        previsao = "Selecione explicitamente o acréscimo de 30 ou 40 mL por oferta/dia."
+                    elif meta is None or meta < atual:
                         previsao = "Informe uma meta por oferta igual ou superior ao volume atual e acréscimo de 30 ou 40 mL/dia."
                     else:
                         n_ofertas = len(doses)
@@ -2176,7 +2181,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                                     f"depois de amanhã {_fmt(min(meta, atual + 2 * incremento) * n_ofertas)} mL/dia. "
                                     f"Faltam {_fmt(max(0, meta - atual) * n_ofertas)} mL/dia para a meta.")
                 else:
-                    previsao = "Progressão automática não autorizada; os volumes futuros não serão projetados."
+                    previsao = "Plano de progressão não registrado; os volumes futuros não serão projetados."
                 self.lbl_previsao.configure(text=previsao)
         except ValueError:
             self.lbl_total.configure(text="Preencha as doses das refeições marcadas.")
@@ -2215,7 +2220,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             if self.var_progressao.get():
                 if not all(abs(x - doses[0]) < 0.01 for x in doses):
                     messagebox.showwarning("Progressão enteral",
-                        "Para projetar o aumento de 30 ou 40 mL por oferta, todas as refeições precisam ter o mesmo volume.",
+                        "Para projetar o plano de 30 ou 40 mL por oferta, todas as refeições precisam ter o mesmo volume.",
                         parent=self)
                     return
                 meta = nc.parse_num(self.e_meta_ml.get())
@@ -2236,7 +2241,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                             data_inicio_evolucao=data_inicio)
             else:
                 novo.update(progressao_autorizada=False, ml_oferta=atual, volume_inicial_ml=atual,
-                            meta_ml_oferta=atual, incremento_diario_ml=30,
+                            meta_ml_oferta=atual, incremento_diario_ml=None,
                             data_inicio_evolucao=self.formulario.data_iso)
         if self.ao_salvar:
             self.ao_salvar(novo)
@@ -4498,7 +4503,7 @@ class FormRegistro(_Janela):
             "meta_hidrica_ml": getattr(self, "_meta_hidrica_ml", None),
             **{campo: var.get() for campo, var in self.var_carac.items()},
             "condicoes": ",".join(c for c, var in self.var_cond.items() if var.get()) or None,
-            "consistencia": self.seg_cons.get() or None,
+            "consistencia": (self.seg_cons.get() or None) if self.seg_via.get() == "Oral" else None,
             "obs_sim": self.t_sim.get("1.0", "end-1c").strip(), "obs_nao": self.t_nao.get("1.0", "end-1c").strip(),
             "fi_estado": fi, "fi_freq": n(self.e_fi_freq) if fi == "P" else None,
             "fi_dias_ausente": int(dias) if (fi == "A" and dias is not None) else None,
@@ -5236,9 +5241,12 @@ class FormRegistro(_Janela):
         """Tipo e consistência orais só existem enquanto a via atual inclui oferta oral."""
         via_atual = str(self.seg_via.get() or "").casefold()
         via_oral = "oral" in via_atual
-        estado = "normal" if via_oral and not self.somente_leitura else "disabled"
-        self.e_tipo_dieta.configure(state=estado)
-        self.seg_cons.configure(state=estado)
+        if via_oral and not self.somente_leitura:
+            self.e_tipo_dieta.configure(state="normal")
+            self.seg_cons.configure(state="normal")
+        else:
+            self.e_tipo_dieta.configure(state="disabled")
+            self.seg_cons.configure(state="disabled")
         if not via_oral:
             tinha_dado = bool(self.e_tipo_dieta.get()) or bool(self.seg_cons.get())
             self.e_tipo_dieta.set("")
@@ -5732,10 +5740,50 @@ class FormRegistro(_Janela):
                 self._historico_anterior_cache = anterior
                 self._historico_anterior_chave = chave_historico
             classificacao = str(self.lbl_class.cget("text") or "").strip().strip("()")
+            registro_anterior = self._historico_anterior_cache
+            administracao_real = None
+            administracao_anterior_real = None
+            if str(reg.get("via") or "").strip().casefold() == "enteral" and reg.get("id_paciente"):
+                try:
+                    registro_atual_salvo = mdb.obter_registro(
+                        self.ui.db, self.data_iso, self.leito["id_leito"]
+                    )
+                    def _id_formula_enteral(registro_formula):
+                        formulas = [
+                            item for item in (registro_formula.get("suplementos") or [])
+                            if str(item.get("unidade") or "").strip().casefold() == "ml"
+                            and item.get("qtd_dia") not in (None, "")
+                        ]
+                        return formulas[0].get("id_suplemento") if len(formulas) == 1 else None
+                    if registro_atual_salvo and registro_atual_salvo.get("id_registro"):
+                        formula_atual = _id_formula_enteral(reg)
+                        formula_salva = _id_formula_enteral(registro_atual_salvo)
+                        if formula_atual not in (None, "") and str(formula_atual) == str(formula_salva):
+                            administracao_real = monitoramento_enteral.resumir_administracoes_dia(
+                                self.ui.db, reg["id_paciente"], self.data_iso,
+                                id_registro_mapa=registro_atual_salvo["id_registro"],
+                            )
+                    if (
+                        registro_anterior
+                        and str(registro_anterior.get("via") or "").strip().casefold() == "enteral"
+                        and registro_anterior.get("id_registro")
+                    ):
+                        administracao_anterior_real = monitoramento_enteral.resumir_administracoes_dia(
+                            self.ui.db, reg["id_paciente"],
+                            (date.fromisoformat(self.data_iso) - timedelta(days=1)).isoformat(),
+                            id_registro_mapa=registro_anterior["id_registro"],
+                        )
+                except (ValueError, TypeError, sqlite3.Error):
+                    administracao_real = None
+                    administracao_anterior_real = None
             texto = evolucao.gerar_evolucao_mapa(
                 reg,
                 data_iso=self.data_iso,
-                historico_anterior=self._historico_anterior_cache,
+                historico_anterior=registro_anterior,
+                registro_anterior=registro_anterior,
+                administracao_real=administracao_real,
+                administracao_anterior_real=administracao_anterior_real,
+                criterio_idoso=getattr(self.ui, "criterio_idoso", None),
                 leito_codigo=self.leito.get("codigo"),
                 peso_corrigido=getattr(self, "_peso_ajustado_calculo", None),
                 imc_class=classificacao,
