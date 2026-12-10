@@ -79,6 +79,12 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertEqual(result["percentual_meta_proteina"], 13.33)
 
 
+    def test_preparacao_permite_marcar_batido_com_fruta_e_preserva_ao_editar(self):
+        self.assertIn('self.var_batido_fruta = tk.IntVar(value=int(bool(item.get("batido_fruta"))))', self.source)
+        self.assertIn('text="Bater com fruta"', self.source)
+        self.assertIn('novo["batido_fruta"] = bool(self.var_batido_fruta.get())', self.source)
+
+
 class TestMapaFormularioCompleto(unittest.TestCase):
     def test_editor_expoe_navegacao_para_todas_as_secoes(self):
         codigo = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
