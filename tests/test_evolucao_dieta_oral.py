@@ -13,11 +13,12 @@ class TestComparacaoDietaOral(unittest.TestCase):
 
     def gerar_mapa(self, registro, **kwargs):
         registro = dict(registro)
-        registro.setdefault("antropometria", {
-            "idade_anos": 50, "altura_m": 1.70, "altura_origem": "A",
-            "peso_kg": 70, "peso_origem": "A",
-        })
-        return ev.gerar_evolucao_mapa(registro, **kwargs)
+        registro.setdefault("idade_anos", 50)
+        registro.setdefault("altura_cm", 170)
+        registro.setdefault("altura_origem", "A")
+        registro.setdefault("peso_kg", 70)
+        registro.setdefault("peso_origem", "A")
+        return self.gerar_mapa(registro, **kwargs)
 
     def test_evolucao_de_consistencia(self):
         texto = self.comparar(
@@ -102,7 +103,7 @@ class TestComparacaoDietaOral(unittest.TestCase):
                 "qtd_dia": 700, "refeicoes": ["desjejum", "almoco"],
             }],
         }
-        texto = ev.gerar_evolucao_mapa(
+        texto = self.gerar_mapa(
             registro, data_iso="2026-12-09", registro_anterior=anterior,
             administracao_real={"volume_administrado_ml": 800, "volume_calculavel": True,
                                 "administracoes_pendentes": []},
