@@ -53,6 +53,60 @@ class TestComparacaoDietaOral(unittest.TestCase):
         )
         self.assertEqual(texto, "Retorno à via oral; consistência atual: Pastosa.")
 
+    def test_volume_enteral_real_maior_menor_igual(self):
+        anterior = {"volume_administrado_ml": 600, "volume_calculavel": True}
+        atual_maior = {"volume_administrado_ml": 800, "volume_calculavel": True}
+        atual_menor = {"volume_administrado_ml": 400, "volume_calculavel": True}
+        atual_igual = {"volume_administrado_ml": 600, "volume_calculavel": True}
+        self.assertIn("progressão da dieta enteral",
+                      ev.comparar_volume_enteral_real(atual_maior, anterior, 10, 10))
+        self.assertIn("regressão da dieta enteral",
+                      ev.comparar_volume_enteral_real(atual_menor, anterior, 10, 10))
+        self.assertIn("manutenção do volume administrado",
+                      ev.comparar_volume_enteral_real(atual_igual, anterior, 10, 10))
+
+    def test_volume_enteral_nao_compara_ausencia_zero_pendente_ou_formula_diferente(self):
+        valido = {"volume_administrado_ml": 600, "volume_calculavel": True}
+        self.assertIsNone(ev.comparar_volume_enteral_real(None, valido, 10, 10))
+        self.assertIsNone(ev.comparar_volume_enteral_real(
+            {"volume_administrado_ml": 0, "volume_calculavel": True}, valido, 10, 10
+        ))
+        self.assertIsNone(ev.comparar_volume_enteral_real(
+            {"volume_administrado_ml": 700, "volume_calculavel": False}, valido, 10, 10
+        ))
+        self.assertIn("não são comparáveis",
+                      ev.comparar_volume_enteral_real(valido, valido, 11, 10))
+
+    def test_evolucao_mostra_prescricao_e_volume_real_sem_prever_incremento(self):
+        registro = {
+            "nome_paciente": "Paciente Enteral", "via": "Enteral",
+            "peso_kg": 60, "meta_kcal": 1800, "meta_proteina_g": 75,
+            "suplementos": [{
+                "id_suplemento": 10, "nome": "Fórmula X", "unidade": "ml",
+                "qtd_dia": 800, "refeicoes": ["desjejum", "almoco"],
+                "kcal_100": 100, "ptn_100": 4,
+            }],
+        }
+        anterior = {
+            "via": "Enteral",
+            "suplementos": [{
+                "id_suplemento": 10, "nome": "Fórmula X", "unidade": "ml",
+                "qtd_dia": 700, "refeicoes": ["desjejum", "almoco"],
+            }],
+        }
+        texto = ev.gerar_evolucao_mapa(
+            registro, data_iso="2026-12-09", registro_anterior=anterior,
+            administracao_real={"volume_administrado_ml": 800, "volume_calculavel": True,
+                                "administracoes_pendentes": []},
+            administracao_anterior_real={"volume_administrado_ml": 600, "volume_calculavel": True,
+                                         "administracoes_pendentes": []},
+        )
+        self.assertIn("800 mL", texto)
+        self.assertIn("600 mL no dia anterior", texto)
+        self.assertIn("progressão da dieta enteral", texto)
+        self.assertNotIn("30–40 mL/dia", texto)
+        self.assertNotIn("30 a 40 mL/dia", texto)
+
     def test_preferencias_e_aversoes_sao_rotulos_separados(self):
         texto = ev.gerar_evolucao_mapa({
             "nome_paciente": "Paciente Teste", "via": "Oral",
