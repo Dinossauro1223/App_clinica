@@ -758,7 +758,10 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
           const token=window.NL&&window.NL.token?window.NL.token():'';
           const url=`/api/mapa?setor=${encodeURIComponent(item.body.setor||'')}&data=${encodeURIComponent(item.body.data||'')}`;
           const r=await fetchOnline(url,{headers:token?{Authorization:'Bearer '+token}:{}});
-          if(!r.ok)return null;cache[key]=await r.json();
+          if(!r.ok)return null;
+          const remoto=await r.json();
+          if(!remoto||!Array.isArray(remoto.linhas))return null;
+          cache[key]=remoto;
         }catch(e){return null}
       }
       const linhas=cache[key].linhas||[];
