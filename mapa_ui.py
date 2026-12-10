@@ -5169,6 +5169,12 @@ class FormRegistro(_Janela):
                 if self.var_cond.get(codigo) is not None and self.var_cond[codigo].get()
             ]
             classificacao = str(self.lbl_class.cget("text") or "").strip().strip("()")
+            data_anterior = (
+                datetime.strptime(self.data_iso, "%Y-%m-%d").date() - timedelta(days=1)
+            ).isoformat()
+            registro_anterior = mdb.obter_registro_paciente_data(
+                self.ui.db, reg.get("id_paciente"), data_anterior
+            )
             texto = evolucao.gerar_evolucao_mapa(
                 reg,
                 data_iso=self.data_iso,
@@ -5178,6 +5184,7 @@ class FormRegistro(_Janela):
                 metodo_energetico=self.cb_meta_kcal_metodo.get(),
                 descricao_metodo=getattr(self, "_descricao_metodo_energetico", ""),
                 condicoes_nomes=condicoes,
+                registro_anterior=registro_anterior,
             ).replace("**", "")
             status = "Resumo atualizado com os campos atuais. Revise antes de copiar."
             cor = tema.SUAVE
