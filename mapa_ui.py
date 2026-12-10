@@ -3956,6 +3956,8 @@ class FormRegistro(_Janela):
             var.set(1 if codigo in ativas else 0)
         if r.get("consistencia"):
             self.seg_cons.set(r["consistencia"])
+        # Revalida após carregar campos legados; mantém a evolução histórica intacta.
+        self._atualizar_campos_dieta_oral()
         self.t_sim.insert("1.0", r.get("obs_sim") or "")
         self.t_nao.insert("1.0", r.get("obs_nao") or "")
         if r.get("fi_estado"):
@@ -4991,7 +4993,24 @@ class FormRegistro(_Janela):
                      "O paciente permanece classificado como via oral com suplementação, separado dos pacientes enterais.")
         self._filtrar_sup()
         self._atualizar_sup()
+        self._atualizar_campos_dieta_oral()
         self._recalcular_oferta()
+
+    def _atualizar_campos_dieta_oral(self):
+        """Tipo e consistência orais só existem enquanto a via atual inclui oferta oral."""
+        via_atual = str(self.seg_via.get() or "").casefold()
+        via_oral = "oral" in via_atual
+        estado = "normal" if via_oral and not self.somente_leitura else "disabled"
+        self.e_tipo_dieta.configure(state=estado)
+        self.seg_cons.configure(state=estado)
+        if not via_oral:
+            tinha_dado = bool(self.e_tipo_dieta.get()) or bool(self.seg_cons.get())
+            self.e_tipo_dieta.set("")
+            self.seg_cons.set("")
+            self.reg["tipo_dieta"] = None
+            self.reg["consistencia"] = None
+            if tinha_dado:
+                self._agendar_salvamento_automatico()
 
     def _filtrar_sup(self):
         modulo = self.cb_mod.get()
