@@ -32,6 +32,8 @@ class TestEtapasEvolucaoPEP(unittest.TestCase):
         banco = (ROOT / "pep_evolucao_db.py").read_text(encoding="utf-8")
         self.assertIn('progressao.get("incremento_diario_informado")', banco)
         self.assertNotIn('progressao.get("incremento_diario_ml", 35)', banco)
+        self.assertIn('incremento_por_refeicao_ml=(', banco)
+        self.assertIn('progressao.get("modo") == "percentual"', banco)
 
     def test_referencias_da_evolucao_sao_persistidas_no_texto_gerado(self):
         fonte = (ROOT / "evolucao_nutricional.py").read_text(encoding="utf-8")
