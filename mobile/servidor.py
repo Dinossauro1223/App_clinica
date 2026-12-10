@@ -1354,8 +1354,52 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
     staff = u["perfil"] in STAFF
     vivo = {l["id_leito"]: l for l in linhas_mapa(c, s["id"], d)}
     res = {"ok": 0, "igual": 0, "pendente": 0, "rascunho": 0, "ignorados": 0}
+
+    # Uma transferência interna no mesmo envio mantém a identidade da ocupação.
+    # Só é inferida quando o leito de origem é explicitamente liberado e o mesmo
+    # paciente (ID permanente + nome) aparece em exatamente um leito de destino
+    # que estava vago. Isso não confunde readmissões nem pacientes homônimos.
+    linhas_por_leito = {int(item["id_leito"]): item for item in linhas}
+    ocupacoes_transferidas = {}
+    for id_origem, anterior_origem in vivo.items():
+        if not anterior_origem.get("ocupado") or not anterior_origem.get("id_ocupacao"):
+            continue
+        saida = linhas_por_leito.get(int(id_origem))
+        id_paciente_origem = anterior_origem.get("id_paciente")
+        nome_origem = str(anterior_origem.get("nome") or "").strip().casefold()
+        if not saida or id_paciente_origem in (None, "") or not nome_origem:
+            continue
+        nome_saida = str(saida.get("nome") or "").strip().casefold()
+        saida_ocupada = bool(saida.get("ocupado", bool(nome_saida)))
+        mesma_origem = (
+            saida_ocupada
+            and str(saida.get("id_paciente") or "") == str(id_paciente_origem)
+            and nome_saida == nome_origem
+        )
+        if mesma_origem:
+            continue
+        destinos = []
+        for destino in linhas:
+            id_destino = int(destino["id_leito"])
+            if id_destino == int(id_origem) or destino.get("id_ocupacao"):
+                continue
+            if vivo.get(id_destino, {}).get("ocupado"):
+                continue
+            nome_destino = str(destino.get("nome") or "").strip().casefold()
+            if (
+                nome_destino
+                and nome_destino == nome_origem
+                and str(destino.get("id_paciente") or "") == str(id_paciente_origem)
+                and bool(destino.get("ocupado", True))
+            ):
+                destinos.append(id_destino)
+        if len(destinos) == 1:
+            ocupacoes_transferidas[destinos[0]] = anterior_origem["id_ocupacao"]
+
     for l in linhas:
         lid = int(l["id_leito"])
+        if not l.get("id_ocupacao") and lid in ocupacoes_transferidas:
+            l = {**l, "id_ocupacao": ocupacoes_transferidas[lid]}
         if lid not in cods:
             raise Erro("Leito de outro setor.", 403)
         atual_l = vivo.get(lid) or {}
