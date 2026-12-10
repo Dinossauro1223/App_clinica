@@ -63,7 +63,7 @@ class TestProgressaoPercentualEnteral(unittest.TestCase):
         plano = evregras.planejar_progressao_enteral(
             100, 155, 35, dias_alvo=4, habilitada=True, autorizada=True,
             tolerancia=True, restricao=False, modo="percentual",
-            volumes_refeicoes_ml={"almoco": 100})
+            volumes_refeicoes_ml={"almoco": 100}, incremento_por_refeicao_ml=10)
         self.assertTrue(plano["ativa"])
         self.assertEqual(plano["volume_limite_ml"], 160)
         self.assertEqual(
@@ -99,7 +99,8 @@ class TestProgressaoPercentualEnteral(unittest.TestCase):
         plano = evregras.planejar_progressao_enteral(
             100, 155, 35, maximo_diario_ml=153, dias_alvo=4,
             habilitada=True, autorizada=True, tolerancia=True, restricao=False,
-            modo="percentual", volumes_refeicoes_ml={"almoco": 100})
+            modo="percentual", volumes_refeicoes_ml={"almoco": 100},
+            incremento_por_refeicao_ml=10)
         self.assertEqual(plano["volume_limite_ml"], 153)
         self.assertEqual(plano["passos"][-1]["volume_total_ml"], 153)
 
