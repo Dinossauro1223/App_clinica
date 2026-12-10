@@ -4440,17 +4440,31 @@ class FormRegistro(_Janela):
                 tipo_amamentacao=amamentacao,
             )
             _set_entry(self.e_meta_kcal, str(round(total)))
-            componentes = [f"DRI 2023 (EER): {total:.0f} kcal/dia", f"PAL {self.cb_dri_pal.get()}"]
-            if condicao == "gestante":
-                componentes.append(f"gestação: {semanas:g} semanas")
-                if semanas >= 14:
-                    componentes.append("IMC pré-gestacional: " + self.cb_dri_imc_pre.get())
-            elif condicao == "lactante":
-                componentes.append(f"lactação: {meses_posparto:g} mês(es) pós-parto")
-                componentes.append("amamentação " + self.cb_dri_amamentacao.get().lower())
-            else:
-                componentes.append("condição reprodutiva: não se aplica")
-            self._descricao_metodo_energetico = "; ".join(componentes) + "."
+            memoria = amb.detalhar_dri_2023_ciclo_vida(
+                idade, sexo, peso, altura_cm, pal,
+                condicao_reprodutiva=condicao,
+                semanas_gestacao=semanas,
+                imc_pre_gestacional=imc_pre,
+                meses_posparto=meses_posparto,
+                tipo_amamentacao=amamentacao,
+            )
+            origem_peso = self.seg_peso.get() or "não informada"
+            origem_altura = self.seg_alt.get() or "não informada"
+            entradas = memoria["entradas"]
+            linhas_memoria = [
+                memoria["referencia"],
+                memoria["equacao"],
+                "Fórmula: " + memoria["formula"],
+                "Substituição: " + memoria["substituicao"],
+                memoria["complemento"],
+                (f"Entradas: {entradas['idade_anos']} anos; sexo {entradas['sexo']}; "
+                 f"peso corrigido considerado {peso:.1f} kg (origem registrada: {origem_peso}); "
+                 f"estatura {altura_cm:.1f} cm (origem registrada: {origem_altura}); "
+                 f"PAL {self.cb_dri_pal.get()}."),
+                f"Resultado: {total:.2f} kcal/dia; meta gravada: {round(total)} kcal/dia.",
+                "A equivalência em kcal/kg/dia, quando exibida, é derivada do resultado e não uma segunda equação.",
+            ]
+            self._descricao_metodo_energetico = "\n".join(linhas_memoria)
             if rotulo_dri is not None:
                 rotulo_dri.configure(
                     text=self._descricao_metodo_energetico,
