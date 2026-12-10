@@ -617,7 +617,7 @@ class MobileTest(unittest.TestCase):
         }
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": False,
-            "linhas": [{"id_leito": 6, "nome": "Paciente Fruta",
+            "linhas": [{"id_leito": 24, "nome": "Paciente Fruta",
                         "via": "Oral", "atualizado_em": sv.agora(),
                         "suplementos": [suplemento]}],
         })
@@ -625,26 +625,26 @@ class MobileTest(unittest.TestCase):
         legado = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": False,
-            "linhas": [{"id_leito": 6, "nome": "Paciente Fruta",
+            "linhas": [{"id_leito": 24, "nome": "Paciente Fruta",
                         "via": "Oral",
                         "atualizado_em": (sv.agora_dt() + timedelta(seconds=5)).isoformat(),
                         "suplementos": [legado]}],
         })
         self.assertEqual(codigo, 200, resposta)
-        atual = self.leito(self.adm, 6)["suplementos"][0]
+        atual = self.leito(self.adm, 24)["suplementos"][0]
         self.assertTrue(atual["batido_fruta"])
 
         # Um false explícito é uma alteração intencional e deve ser respeitado.
         legado["batido_fruta"] = False
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": False,
-            "linhas": [{"id_leito": 6, "nome": "Paciente Fruta",
+            "linhas": [{"id_leito": 24, "nome": "Paciente Fruta",
                         "via": "Oral",
                         "atualizado_em": (sv.agora_dt() + timedelta(seconds=10)).isoformat(),
                         "suplementos": [legado]}],
         })
         self.assertEqual(codigo, 200, resposta)
-        self.assertFalse(self.leito(self.adm, 6)["suplementos"][0]["batido_fruta"])
+        self.assertFalse(self.leito(self.adm, 24)["suplementos"][0]["batido_fruta"])
 
     def test_copa_apenas_visualiza_e_nao_altera_suplementos_admin(self):
         dia = sv.hoje()
