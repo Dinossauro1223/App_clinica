@@ -149,6 +149,15 @@ class TestTextos(Base):
         s.marcar_entregue()
         self.assertIn("entregue em 15/11/2026", cui.texto_status(s)[0])
 
+    def test_status_da_decisao_de_nao_realizar_condutas(self):
+        s = self.sessao()
+        s.salvar_cabecalho("Nutri Teste", "CRN-6 0000", "")
+        s.nao_realizar_condutas()
+        msg, cor = cui.texto_status(s)
+        self.assertIn("não realizar condutas", msg)
+        self.assertIn("Nutri Teste", msg)
+        self.assertEqual(cor, cui.VERDE_ESC)
+
     def test_sem_nenhuma_sugestao(self):
         outro = registrar(self.db, nome="Sem Doença", leito="L02", via="Oral")
         s = ca.SessaoCondutasAlta(self.db, outro["id_paciente"], catalogo=self.cat, agora=AGORA)
@@ -239,6 +248,17 @@ class TestPainel(Base):
 
 # ------------------------------------------------------------------------------------------------ janela
 class TestJanela(Base):
+    def test_botao_nao_realizar_condutas_registra_e_permite_retomar(self):
+        j = self.janela()
+        self.assertIn("Não realizar condutas", textos(j))
+        clicar(j, "Não realizar condutas")
+        self.assertTrue(j.sessao.sem_condutas)
+        self.assertEqual(j.sessao.cartoes(), [])
+        self.assertIn("Retomar condutas", textos(j))
+        clicar(j, "Retomar condutas")
+        self.assertFalse(j.sessao.sem_condutas)
+        self.assertEqual(len(j.sessao.cartoes()), 3)
+
     def test_condutas_usa_container_de_guia_e_nao_janela_modal(self):
         j = self.janela()
         self.assertIsInstance(j, cui.ctk.CTkFrame)
