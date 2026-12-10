@@ -38,6 +38,9 @@ class TestBatidoComFruta(unittest.TestCase):
         self.assertEqual(len(linhas), 1)
         self.assertIn("Fórmula Teste", linhas[0])
         self.assertIn("batido com fruta", linhas[0])
+        registro["suplementos"][0]["batido_fruta"] = False
+        linhas_sem_fruta = apresentacao.texto_suplementos(registro)
+        self.assertNotIn("batido com fruta", linhas_sem_fruta[0])
         fonte_pdf = (ROOT / "mapa_export.py").read_text(encoding="utf-8")
         self.assertIn('suplementos = resumo["suplementos"]', fonte_pdf)
         self.assertIn('supl="\\n".join(suplementos)', fonte_pdf)
