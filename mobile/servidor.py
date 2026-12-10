@@ -1353,8 +1353,27 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
         if lid not in cods:
             raise Erro("Leito de outro setor.", 403)
         atual_l = vivo.get(lid) or {}
+        mesma_ocupacao_antes = bool(
+            atual_l.get("id_ocupacao") and l.get("id_ocupacao")
+            and str(atual_l.get("id_ocupacao")) == str(l.get("id_ocupacao"))
+        )
+        mesmo_paciente_antes = bool(
+            atual_l.get("id_paciente") and l.get("id_paciente")
+            and str(atual_l.get("id_paciente")) == str(l.get("id_paciente"))
+        )
+        mesmo_nome_antes = bool(
+            atual_l.get("ocupado") and l.get("nome")
+            and str(atual_l.get("nome") or "").strip().casefold()
+            == str(l.get("nome") or "").strip().casefold()
+        )
+        mesma_pessoa_antes = bool(atual_l.get("ocupado") and (
+            mesma_ocupacao_antes or mesmo_paciente_antes or mesmo_nome_antes
+        ))
         try:
-            suplementos_atuais = json.loads(atual_l.get("suplementos_json") or "[]")
+            suplementos_atuais = (
+                json.loads(atual_l.get("suplementos_json") or "[]")
+                if mesma_pessoa_antes else []
+            )
         except (TypeError, ValueError):
             suplementos_atuais = []
         n = norm(

@@ -713,6 +713,19 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(codigo, 200, resposta)
         self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
 
+        # A omissão do campo não herda a preferência de um paciente anterior
+        # quando o leito recebe uma nova ocupação.
+        legado_sem_fruta = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "nome": "Outro Paciente",
+                        "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=15)).isoformat(),
+                        "suplementos": [legado_sem_fruta]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
     def test_copa_apenas_visualiza_e_nao_altera_suplementos_admin(self):
         dia = sv.hoje()
         configurados = [
