@@ -33,8 +33,8 @@ class TestReferenciasEvolucao(unittest.TestCase):
             ),
             data_iso="2026-12-09",
         )
-        self.assertIn("Triagem NRS-2002: Risco nutricional [2]", texto)
-        self.assertIn("referência OMS 2006 [3]", texto)
+        self.assertIn("Triagem NRS-2002: Risco nutricional [1]", texto)
+        self.assertIn("referência OMS 2006 [2]", texto)
         self.assertIn("10.1016/S0261-5614(02)00214-5", texto)
         self.assertIn("WHO child growth standards", texto)
         self.assertNotIn("Growth reference for school-aged", texto)
@@ -47,7 +47,7 @@ class TestReferenciasEvolucao(unittest.TestCase):
             ),
             data_iso="2026-12-09",
         )
-        self.assertIn("referência OMS 2007 [4]", texto)
+        self.assertIn("referência OMS 2007 [1]", texto)
         self.assertIn("10.2471/BLT.07.043497", texto)
         self.assertNotIn("WHO child growth standards:", texto)
 
@@ -56,7 +56,7 @@ class TestReferenciasEvolucao(unittest.TestCase):
             self.base(idade_anos=35, avaliacao_json={"classe": "Eutrofia"}),
             data_iso="2026-12-09",
         )
-        self.assertIn("Avaliação antropométrica: Eutrofia [5]", texto)
+        self.assertIn("Avaliação antropométrica: Eutrofia [1]", texto)
         self.assertIn("WHO Technical Report Series, 854", texto)
 
     def test_formula_de_bolso_sem_fonte_cadastrada_sinaliza_revisao(self):
