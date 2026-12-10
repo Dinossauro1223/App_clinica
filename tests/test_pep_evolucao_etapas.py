@@ -26,6 +26,8 @@ class TestEtapasEvolucaoPEP(unittest.TestCase):
         self.assertIn('self._entry(linha, "incremento diário (mL, modo volume)", "", largura=150)', fonte)
         self.assertIn('_set(self.e_incremento, progressao.get("incremento_diario_ml"))', fonte)
         self.assertIn('float(incremento_txt.replace(",", ".")) if incremento_txt else None', fonte)
+        self.assertIn('"incremento_diario_informado": bool(incremento_txt)', fonte)
+        self.assertIn('progressao.get("incremento_diario_informado")', fonte)
         self.assertNotIn('self.e_incremento.get().strip() or "35"', fonte)
 
     def test_referencias_da_evolucao_sao_persistidas_no_texto_gerado(self):
