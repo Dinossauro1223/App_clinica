@@ -30,6 +30,13 @@ class TestFluxoMobileRefeicoesOffline(unittest.TestCase):
         self.assertIn("STATUS_REFEICAO_DIA", html)
         self.assertIn("salvarStatusRefeicaoPaciente", html)
         self.assertIn("salvarPermanenciaRefeicao", html)
+        self.assertIn("carregarRelatorioStatusRefeicoes", html)
+        self.assertIn("rr-inicio", html)
+        self.assertIn("A ausência de registro permanece", html)
+        self.assertIn('if p == "/api/refeicoes/relatorio":', servidor)
+        self.assertIn("listar_status_refeicoes_periodo", servidor)
+        self.assertIn("resumo_status_refeicoes_periodo", servidor)
+        self.assertIn("resumo_custos(db, inicio, fim)", servidor)
         for chave in ("ofertada", "consumida", "nao_realizada", "nao_ofertada", "pendente", "fora_periodo"):
             self.assertIn(chave, html)
 
