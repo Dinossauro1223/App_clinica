@@ -34,6 +34,7 @@ import pediatria_oms as oms
 import integracao_mobile as im
 import ui_workers
 import monitoramento_enteral as monitoramento_enteral
+import refeicoes_db as refeicoes_status_db
 import gestao_alimentar_db as ga
 import ambulatorial as amb
 import evolucao_nutricional as evolucao
@@ -2076,6 +2077,147 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
         self.destroy()
 
 
+
+
+class DialogRefeicoesPacienteDia(ctk.CTkToplevel):
+    """Registro factual das seis refeições orais por paciente, data e episódio."""
+
+    ROTULOS = {
+        "ofertada": "Ofertada — consumo não informado",
+        "consumida": "Consumida",
+        "nao_realizada": "Não realizada",
+        "nao_ofertada": "Não ofertada/não aplicável",
+        "pendente": "Pendente/não informado",
+        "fora_periodo": "Fora do período de internação",
+    }
+
+    def __init__(self, formulario):
+        super().__init__(formulario.winfo_toplevel())
+        self.formulario = formulario
+        self.db = formulario.ui.db
+        self.id_paciente = str(formulario._id_paciente)
+        self.data = formulario.data_iso
+        self.nome = formulario.e_nome.get().strip()
+        self.title(f"Refeições orais — {self.nome}")
+        self.geometry("820x690")
+        self.minsize(760, 600)
+        self.transient(formulario.winfo_toplevel())
+        self.grab_set()
+
+        permanencias = refeicoes_status_db.listar_permanencias_paciente(self.db, self.id_paciente)
+        ativa = next((x for x in permanencias if not x.get("fim_em")), None)
+        registros_dia = refeicoes_status_db.listar_status_refeicoes_paciente_data(
+            self.db, self.id_paciente, self.data
+        )
+        if ativa:
+            self.id_episodio = ativa["id_episodio"]
+            self.permanencia = ativa
+        elif registros_dia:
+            self.id_episodio = registros_dia[0]["id_episodio"]
+            self.permanencia = next(
+                (x for x in permanencias if x["id_episodio"] == self.id_episodio), None
+            )
+        else:
+            self.id_episodio = f"desktop:{self.id_paciente}:{self.data}"
+            self.permanencia = None
+
+        existentes = refeicoes_status_db.listar_status_refeicoes_paciente(
+            self.db, self.id_paciente, self.data, self.id_episodio
+        )
+        por_refeicao = {x["refeicao"]: x for x in existentes}
+        corpo = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        corpo.pack(fill="both", expand=True, padx=10, pady=10)
+        ctk.CTkLabel(
+            corpo, text=f"{self.nome} · {self.data}",
+            font=tema.fonte(16, "bold"), text_color=tema.VERDE
+        ).pack(anchor="w", padx=10, pady=(4, 2))
+        ctk.CTkLabel(
+            corpo,
+            text="Registre o que ocorreu em cada refeição. Oferta não comprova consumo; "
+                 "ausência de registro permanece pendente e não será convertida em refeição não realizada.",
+            wraplength=740, justify="left", text_color=tema.SUAVE,
+        ).pack(anchor="w", padx=10, pady=(0, 8))
+
+        q = self._secao(corpo, "Permanência na unidade")
+        linha = ctk.CTkFrame(q, fg_color="transparent")
+        linha.pack(fill="x", padx=10, pady=4)
+        ctk.CTkLabel(linha, text="Entrada (AAAA-MM-DD HH:MM)", width=190, anchor="w").pack(side="left")
+        self.e_inicio = ctk.CTkEntry(linha, width=190, placeholder_text="Data e hora da admissão")
+        self.e_inicio.pack(side="left", padx=4)
+        linha = ctk.CTkFrame(q, fg_color="transparent")
+        linha.pack(fill="x", padx=10, pady=4)
+        ctk.CTkLabel(linha, text="Saída/alta (AAAA-MM-DD HH:MM)", width=190, anchor="w").pack(side="left")
+        self.e_fim = ctk.CTkEntry(linha, width=190, placeholder_text="Deixe vazio enquanto internado")
+        self.e_fim.pack(side="left", padx=4)
+        if self.permanencia:
+            _set_entry(self.e_inicio, self.permanencia.get("inicio_em"))
+            _set_entry(self.e_fim, self.permanencia.get("fim_em") or "")
+
+        q = self._secao(corpo, "Registro individual por refeição")
+        self.campos = {}
+        for refeicao in refeicoes_status_db.REFEICOES:
+            atual = por_refeicao.get(refeicao, {})
+            linha = ctk.CTkFrame(q, fg_color="transparent")
+            linha.pack(fill="x", padx=8, pady=4)
+            ctk.CTkLabel(
+                linha, text=refeicao.capitalize(), width=115, anchor="w",
+                font=tema.fonte(11, "bold")
+            ).pack(side="left")
+            cb = ctk.CTkComboBox(
+                linha, values=list(self.ROTULOS.values()), width=250, state="readonly"
+            )
+            cb.set(self.ROTULOS.get(atual.get("status"), self.ROTULOS["pendente"]))
+            cb.pack(side="left", padx=4)
+            pct = ctk.CTkEntry(linha, width=90, placeholder_text="Consumo %")
+            if atual.get("consumo_percentual") is not None:
+                _set_entry(pct, atual["consumo_percentual"])
+            pct.pack(side="left", padx=4)
+            obs = ctk.CTkEntry(linha, width=210, placeholder_text="Observação opcional")
+            if atual.get("observacao"):
+                _set_entry(obs, atual["observacao"])
+            obs.pack(side="left", padx=4)
+            self.campos[refeicao] = (cb, pct, obs)
+
+        acoes = ctk.CTkFrame(corpo, fg_color="transparent")
+        acoes.pack(fill="x", padx=10, pady=10)
+        _btn(acoes, "Salvar refeições", self._salvar, 160, VERDE_ESC, tema.VERDE_HOVER).pack(side="left")
+        _btn(acoes, "Cancelar", self.destroy, 110, CINZA_BTN, CINZA_HOVER).pack(side="right")
+
+    def _secao(self, pai, titulo):
+        quadro = tema.cartao(pai, corner_radius=12)
+        quadro.pack(fill="x", padx=4, pady=6)
+        ctk.CTkLabel(quadro, text=titulo, font=tema.fonte(13, "bold"),
+                     text_color=tema.VERDE).pack(anchor="w", padx=10, pady=(8, 4))
+        return quadro
+
+    def _salvar(self):
+        inicio = self.e_inicio.get().strip()
+        fim = self.e_fim.get().strip()
+        if fim and not inicio:
+            messagebox.showwarning("Permanência", "Informe a entrada antes da saída/alta.", parent=self)
+            return
+        try:
+            if inicio:
+                self.permanencia = refeicoes_status_db.salvar_permanencia_paciente(
+                    self.db, id_paciente=self.id_paciente, id_episodio=self.id_episodio,
+                    inicio_em=inicio, fim_em=fim or None, nome_paciente=self.nome,
+                )
+            elif fim:
+                raise ValueError("Informe a entrada antes da saída/alta.")
+            for refeicao, (cb, pct, obs) in self.campos.items():
+                status = next(k for k, v in self.ROTULOS.items() if v == cb.get())
+                refeicoes_status_db.salvar_status_refeicao_paciente(
+                    self.db, id_paciente=self.id_paciente, id_episodio=self.id_episodio,
+                    data_refeicao=self.data, refeicao=refeicao, status=status,
+                    nome_paciente=self.nome, consumo_percentual=pct.get().strip() or None,
+                    observacao=obs.get().strip(), leito=self.formulario.leito.get("codigo"),
+                )
+        except (ValueError, sqlite3.Error) as exc:
+            messagebox.showwarning("Refeições", str(exc), parent=self)
+            return
+        messagebox.showinfo("Refeições", "Os registros das refeições foram salvos para este paciente e data.", parent=self)
+        self.destroy()
+
 class DialogAdministracaoEnteral(_Janela):
     """Registro factual da administração enteral, separado da prescrição do mapa."""
 
@@ -3277,6 +3419,16 @@ class FormRegistro(_Janela):
         l = self._linha(q)
         self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS,
                                   cmd=lambda _v: self._recalcular_oferta())
+        l = self._linha(q)
+        self.btn_refeicoes_dia = self._reg(_btn(
+            l, "Registrar refeições orais do dia", self._abrir_refeicoes_dia,
+            230, VERDE_ESC, tema.VERDE_HOVER, 28
+        ))
+        self.btn_refeicoes_dia.pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(
+            l, text="Registro por paciente e data; oferta e consumo são situações diferentes.",
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=10)
+        ).pack(side="left")
         l = self._linha(q)
         ctk.CTkLabel(q, text="1. Meta energética", font=ctk.CTkFont(size=13, weight="bold"),
                      text_color=VERDE_ESC).pack(anchor="w", padx=12, pady=(8, 2))
@@ -4811,6 +4963,29 @@ class FormRegistro(_Janela):
         self._filtrar_sup()
         self._atualizar_sup()
         self._recalcular_oferta()
+        if hasattr(self, "btn_refeicoes_dia"):
+            self.btn_refeicoes_dia.configure(
+                state="normal" if self.seg_via.get() == "Oral" else "disabled"
+            )
+
+    def _abrir_refeicoes_dia(self):
+        if self.somente_leitura:
+            return
+        if self.seg_via.get() != "Oral":
+            messagebox.showinfo(
+                "Refeições orais", "O registro de refeições orais fica disponível somente quando a via atual é oral.",
+                parent=self,
+            )
+            return
+        if not self._salvar(manter_aberto=True):
+            return
+        if not self._id_paciente:
+            messagebox.showwarning(
+                "Refeições orais", "Vincule o registro a um paciente cadastrado antes de registrar as refeições.",
+                parent=self,
+            )
+            return
+        DialogRefeicoesPacienteDia(self)
 
     def _filtrar_sup(self):
         modulo = self.cb_mod.get()
