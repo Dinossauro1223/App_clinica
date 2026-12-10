@@ -172,6 +172,7 @@ test('divergências mostram campos alterados e preservam snapshots local/remoto 
   assert.match(html, /function idsParaArquivarOffline/);
   assert.match(html, /base_completa:baseCompleta/);
   assert.match(html, /mapas\.some\(x=>!Array\.isArray\(x\.versaoServidorComparacao\)\)/);
+  assert.match(html, /if\(!remoto\|\|!Array\.isArray\(remoto\.linhas\)\)return null/);
   const inicioConflitos = html.indexOf('async function conflitos(q)');
   const snapshotRemoto = html.indexOf('const linhas=cache[key].linhas||[]', inicioConflitos);
   const validaBase = html.indexOf('if(!item.baseCompleta||!item.base', inicioConflitos);
