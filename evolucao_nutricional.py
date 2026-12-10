@@ -635,24 +635,24 @@ def gerar_evolucao(dados):
     classe_imc = str(antropometria.get("imc_class") or "").strip()
     if classe_imc and classe_imc.casefold() != "classificação pendente" and "glim" not in classe_imc.casefold():
         try:
-                idade_imc = float(antropometria.get("idade_anos"))
-                meses_adicionais = float(antropometria.get("idade_meses") or 0)
-                idade_meses_imc = int(idade_imc * 12 + max(0, meses_adicionais))
-            except (TypeError, ValueError):
-                idade_imc = None
-                idade_meses_imc = None
-            if idade_imc is not None:
-                if idade_imc >= 60:
-                    criterio = str(antropometria.get("criterio_idoso") or dados.get("criterio_idoso") or "lipschitz").casefold()
-                    fonte_imc = "opas2001" if criterio == "opas" else "lipschitz1994"
-                elif idade_imc >= 18:
-                    fonte_imc = "who2000"
-                elif idade_meses_imc is not None and idade_meses_imc <= 60:
-                    fonte_imc = "who2006"
-                else:
-                    fonte_imc = "who2007"
-                classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
-                antropometria["imc_class"] = classe_imc
+            idade_imc = float(antropometria.get("idade_anos"))
+            meses_adicionais = float(antropometria.get("idade_meses") or 0)
+            idade_meses_imc = int(idade_imc * 12 + max(0, meses_adicionais))
+        except (TypeError, ValueError):
+            idade_imc = None
+            idade_meses_imc = None
+        if idade_imc is not None:
+            if idade_imc >= 60:
+                criterio = str(antropometria.get("criterio_idoso") or dados.get("criterio_idoso") or "lipschitz").casefold()
+                fonte_imc = "opas2001" if criterio == "opas" else "lipschitz1994"
+            elif idade_imc >= 18:
+                fonte_imc = "who2000"
+            elif idade_meses_imc is not None and idade_meses_imc <= 60:
+                fonte_imc = "who2006"
+            else:
+                fonte_imc = "who2007"
+            classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
+            antropometria["imc_class"] = classe_imc
     linhas = [formatar_antropometria(antropometria)]
     if nrs_valido:
         linhas.append("**Triagem NRS-2002:** " + str(nrs_classificacao) + citacao_nrs)
