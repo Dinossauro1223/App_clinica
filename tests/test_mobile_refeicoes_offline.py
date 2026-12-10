@@ -37,7 +37,7 @@ class TestFluxoMobileRefeicoesOffline(unittest.TestCase):
         servidor = (ROOT / "mobile" / "servidor.py").read_text(encoding="utf-8")
         self.assertIn('if p == "/api/refeicoes/status":', servidor)
         self.assertIn('if p == "/api/refeicoes/permanencia":', servidor)
-        self.assertIn('if not id_paciente or not id_episodio or not linha:', servidor)
+        self.assertIn('if not id_paciente or not linha or id_episodio != episodio_esperado:', servidor)
         self.assertIn("salvar_status_refeicao_paciente", servidor)
         self.assertIn("salvar_permanencia_paciente", servidor)
 
