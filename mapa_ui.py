@@ -2046,7 +2046,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             self.frm_progressao = ctk.CTkFrame(self, fg_color="transparent")
             self.frm_progressao.pack(fill="x", padx=16, pady=(4, 2))
             self.var_progressao = tk.IntVar(value=int(bool(item.get("progressao_autorizada"))))
-            ctk.CTkCheckBox(self.frm_progressao, text="Autorizar progressão enteral automática",
+            ctk.CTkCheckBox(self.frm_progressao, text="Registrar plano de progressão enteral",
                             variable=self.var_progressao, command=self._atualizar_total).pack(anchor="w", pady=(0, 4))
             linha_meta = ctk.CTkFrame(self.frm_progressao, fg_color="transparent")
             linha_meta.pack(fill="x", pady=2)
@@ -2169,7 +2169,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                     meta = nc.parse_num(self.e_meta_ml.get())
                     incremento = nc.parse_num(self.cb_incremento.get())
                     if not iguais:
-                        previsao = "A progressão exige o mesmo volume por administração em todas as refeições selecionadas."
+                        previsao = "O plano exige o mesmo volume por administração em todas as refeições selecionadas."
                     elif incremento not in (30, 40):
                         previsao = "Selecione explicitamente o acréscimo de 30 ou 40 mL por oferta/dia."
                     elif meta is None or meta < atual:
@@ -2180,7 +2180,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                                     f"depois de amanhã {_fmt(min(meta, atual + 2 * incremento) * n_ofertas)} mL/dia. "
                                     f"Faltam {_fmt(max(0, meta - atual) * n_ofertas)} mL/dia para a meta.")
                 else:
-                    previsao = "Progressão automática não autorizada; os volumes futuros não serão projetados."
+                    previsao = "Plano de progressão não registrado; os volumes futuros não serão projetados."
                 self.lbl_previsao.configure(text=previsao)
         except ValueError:
             self.lbl_total.configure(text="Preencha as doses das refeições marcadas.")
@@ -2219,7 +2219,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             if self.var_progressao.get():
                 if not all(abs(x - doses[0]) < 0.01 for x in doses):
                     messagebox.showwarning("Progressão enteral",
-                        "Para projetar o aumento de 30 ou 40 mL por oferta, todas as refeições precisam ter o mesmo volume.",
+                        "Para projetar o plano de 30 ou 40 mL por oferta, todas as refeições precisam ter o mesmo volume.",
                         parent=self)
                     return
                 meta = nc.parse_num(self.e_meta_ml.get())
