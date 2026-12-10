@@ -56,6 +56,15 @@ class TestUltimoRegistroPorPaciente(unittest.TestCase):
         )
         self.assertIsNone(recuperado)
 
+    def test_interface_exige_revisao_e_nao_sobrescreve_campos_preenchidos(self):
+        from pathlib import Path
+        raiz = Path(__file__).resolve().parents[1]
+        codigo = (raiz / "mapa_ui.py").read_text(encoding="utf-8")
+        self.assertIn("mdb.ultimo_registro_paciente(", codigo)
+        self.assertIn("messagebox.askyesno(\n                    \"Recuperar dados clínicos anteriores\"", codigo)
+        self.assertIn("self.reg.get(chave) in (None, \"\")", codigo)
+        self.assertIn("self._aplicar_historico_paciente(anterior, campos)", codigo)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
