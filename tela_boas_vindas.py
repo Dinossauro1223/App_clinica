@@ -13,6 +13,7 @@ import tkinter as tk
 import customtkinter as ctk
 from PIL import Image, ImageTk
 import tema
+import caminhos_app
 
 
 FUNDO = tema.FUNDO
@@ -58,10 +59,8 @@ class TelaBoasVindas:
 
     @staticmethod
     def _base_path():
-        import sys
-        if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-            return sys._MEIPASS
-        return os.path.dirname(os.path.abspath(__file__))
+        """Compatibilidade: recursos vêm do pacote ou da raiz do projeto, nunca do CWD."""
+        return str(caminhos_app.raiz_recursos())
 
     def _carregar_imagens(self):
         nomes = (

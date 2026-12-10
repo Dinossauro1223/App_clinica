@@ -18,6 +18,7 @@ import sqlite3
 import threading
 
 import db_service
+import caminhos_app
 import perf_monitor
 import sys
 import unicodedata
@@ -474,17 +475,10 @@ def _localizar_tbca_nativa(caminho_arquivo=None):
     if configurado:
         return Path(configurado).expanduser()
 
-    candidatos = []
-    # Desenvolvimento: <raiz>/dados/tbca_2024.csv.gz.
-    candidatos.append(Path(__file__).resolve().parent / "dados" / ARQUIVO_TBCA_NATIVA)
-
-    # PyInstaller onedir: o conteúdo de datas fica dentro de _MEIPASS/_internal.
-    pasta_interna = getattr(sys, "_MEIPASS", None)
-    if pasta_interna:
-        candidatos.append(Path(pasta_interna) / "dados" / ARQUIVO_TBCA_NATIVA)
-
-    # Compatibilidade com pacotes que mantenham a pasta dados ao lado do executável.
-    candidatos.append(Path(sys.executable).resolve().parent / "dados" / ARQUIVO_TBCA_NATIVA)
+    candidatos = [
+        caminhos_app.caminho_recurso("dados", ARQUIVO_TBCA_NATIVA),
+        caminhos_app.caminho_instalacao("dados", ARQUIVO_TBCA_NATIVA),
+    ]
     for candidato in candidatos:
         if candidato.is_file():
             return candidato

@@ -25,6 +25,7 @@ import unicodedata
 import warnings
 from time import perf_counter_ns
 
+import caminhos_app
 import perf_monitor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -60,10 +61,8 @@ def esta_empacotado() -> bool:
 
 
 def raiz_aplicacao() -> Path:
-    """Pasta do .exe (empacotado) ou pasta do projeto (desenvolvimento). Nunca `_internal`/`_MEIPASS`."""
-    if esta_empacotado():
-        return Path(sys.executable).resolve().parent
-    return Path(__file__).resolve().parent
+    """Pasta de instalação (EXE) ou raiz do código-fonte; nunca retorna _MEIPASS."""
+    return caminhos_app.raiz_instalacao()
 
 
 def diretorio_dados() -> Path:

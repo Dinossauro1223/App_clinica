@@ -27,6 +27,7 @@ from datetime import datetime
 from pathlib import Path
 
 import mapa_db as mdb
+import caminhos_app
 
 PASTA_CATALOGO = "condutas_alta"
 DECISOES = ("confirmada", "nao_se_aplica")
@@ -94,10 +95,10 @@ def tokens_validos():
 
 
 def pasta_catalogo(base_dir=None):
+    """Localiza o catálogo empacotado ou no projeto sem depender do diretório atual."""
     if base_dir:
         return Path(base_dir) / PASTA_CATALOGO
-    base = getattr(sys, "_MEIPASS", None) if getattr(sys, "frozen", False) else None
-    return Path(base or os.path.dirname(os.path.abspath(__file__))) / PASTA_CATALOGO
+    return caminhos_app.caminho_recurso(PASTA_CATALOGO)
 
 
 def _como_texto(valor):

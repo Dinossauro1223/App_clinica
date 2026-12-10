@@ -5,21 +5,11 @@ import threading
 import traceback
 from datetime import datetime
 
-# Log de diagnóstico do programa.
-# Fica fora de _internal/_MEIPASS para sobreviver a atualizações do executável.
+import caminhos_app
+
+# Log de diagnóstico: grava fora de _MEIPASS para sobreviver a atualizações.
 def _diretorio_logs():
-    if getattr(sys, "frozen", False):
-        base = os.path.dirname(os.path.abspath(sys.executable))
-    else:
-        base = os.path.dirname(os.path.abspath(__file__))
-    pasta = os.path.join(base, "logs")
-    try:
-        os.makedirs(pasta, exist_ok=True)
-    except OSError:
-        import tempfile
-        pasta = os.path.join(tempfile.gettempdir(), "NutriLab", "logs")
-        os.makedirs(pasta, exist_ok=True)
-    return pasta
+    return str(caminhos_app.diretorio_logs())
 
 
 _PASTA_LOGS = _diretorio_logs()
@@ -129,17 +119,8 @@ def _normalizar_texto_exame(texto):
 
 
 def get_base_path():
-    """Retorna o diretório de recursos da aplicação.
-
-    Em executável PyInstaller (--onedir), os arquivos embutidos via
-    datas=[] ficam em sys._MEIPASS (pasta _internal); caso contrário,
-    o diretório do próprio script.
-    """
-    if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
-        return sys._MEIPASS
-    if getattr(sys, 'frozen', False):
-        return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.abspath(__file__))
+    """Compatibilidade: devolve a raiz dos recursos do código ou do pacote PyInstaller."""
+    return str(caminhos_app.raiz_recursos())
 
 
 def _copiar_arvore_sem_sobrescrever(origem, destino):

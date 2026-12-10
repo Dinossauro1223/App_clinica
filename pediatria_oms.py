@@ -10,6 +10,8 @@ import math
 from datetime import date, datetime
 from pathlib import Path
 
+import caminhos_app
+
 
 _INDICADORES_JSON = {
     "imc_idade": "bmi_for_age",
@@ -19,7 +21,7 @@ _INDICADORES_JSON = {
 
 
 def _carregar_classificacoes_oms():
-    caminho = Path(__file__).resolve().parent / "dados" / "oms_classificacoes_pediatricas.json"
+    caminho = caminhos_app.caminho_recurso("dados", "oms_classificacoes_pediatricas.json")
     try:
         with caminho.open(encoding="utf-8") as arquivo:
             dados = json.load(arquivo)
