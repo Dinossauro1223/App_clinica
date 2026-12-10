@@ -739,7 +739,10 @@ def _volume_suplemento_atual(item, data_referencia):
         if not item.get("progressao_autorizada"):
             return inicial
         meta = float(item.get("meta_ml_oferta") or inicial)
-        incremento = float(item.get("incremento_diario_ml") or 30)
+        incremento_txt = item.get("incremento_diario_ml")
+        if incremento_txt in (None, ""):
+            return inicial
+        incremento = float(incremento_txt)
         inicio = date.fromisoformat(str(item.get("data_inicio_evolucao") or data_referencia)[:10])
         referencia = date.fromisoformat(str(data_referencia)[:10])
     except (TypeError, ValueError):
@@ -889,7 +892,7 @@ def norm(l, permitir_selecao=False, data_referencia=None):
                 "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
                 "modulo": str(s.get("modulo") or "").strip()[:80], "ml_oferta": 0.0,
                 "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0, "meta_ml_oferta": 0.0,
-                "incremento_diario_ml": 30, "data_inicio_evolucao": str(data_referencia or l.get("data") or hoje())[:10], "agua_ml": 0.0,
+                "incremento_diario_ml": None, "data_inicio_evolucao": str(data_referencia or l.get("data") or hoje())[:10], "agua_ml": 0.0,
                 "refeicoes": [], "preparacoes": [], "agua_separada_ml": 0.0,
                 "ofertas_dia": 0, "qtd_dia": 0.0,
                 "batido_fruta": False, "unidade": unidade_sup, "progressao_autorizada": False,
@@ -911,14 +914,21 @@ def norm(l, permitir_selecao=False, data_referencia=None):
         regrediu = via == "Enteral" and volume_anterior is not None and ml < volume_anterior - 0.01
         inicial = ml if regrediu else float(s.get("volume_inicial_ml") or ml)
         meta = max(float(s.get("meta_ml_oferta") or inicial), inicial) if regrediu else float(s.get("meta_ml_oferta") or inicial)
-        incremento = float(s.get("incremento_diario_ml") or 30)
+        incremento = None
+        if progressao_autorizada:
+            try:
+                incremento = float(s.get("incremento_diario_ml"))
+            except (TypeError, ValueError):
+                raise Erro("Selecione explicitamente o acréscimo de 30 ou 40 mL por oferta/dia.")
+            if incremento not in (30, 40):
+                raise Erro("Selecione explicitamente o acréscimo de 30 ou 40 mL por oferta/dia.")
         inicio = data_ref if regrediu else str(s.get("data_inicio_evolucao") or data_ref)[:10]
         try:
             date.fromisoformat(inicio)
         except ValueError:
             raise Erro("Data inicial da evolução do suplemento inválida.")
-        if inicial <= 0 or meta < inicial or meta > 5000 or incremento not in (30, 40):
-            raise Erro("Confira o volume inicial, a meta e o acréscimo diário (30 ou 40 mL).")
+        if inicial <= 0 or meta < inicial or meta > 5000:
+            raise Erro("Confira o volume inicial e a meta da dieta enteral.")
         volume_atual = _volume_suplemento_atual({
             "volume_inicial_ml": inicial, "meta_ml_oferta": meta,
             "incremento_diario_ml": incremento, "data_inicio_evolucao": inicio,
@@ -1388,7 +1398,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                     mesclados.append({
                         "id_suplemento": sid, "nome": produto["nome"], "modulo": produto["modulo"] or "",
                         "ml_oferta": 0.0, "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0,
-                        "meta_ml_oferta": 0.0, "incremento_diario_ml": 30, "data_inicio_evolucao": d,
+                        "meta_ml_oferta": 0.0, "incremento_diario_ml": None, "data_inicio_evolucao": d,
                         "agua_ml": 0.0, "refeicoes": [], "ofertas_dia": 0, "qtd_dia": 0.0,
                         "batido_fruta": False, "unidade": str(produto["emb_un"] or "ml"),
                         "kcal_100": produto["kcal_100"], "ptn_100": produto["ptn_100"],
