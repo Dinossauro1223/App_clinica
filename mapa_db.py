@@ -527,19 +527,29 @@ def alterar_leito_ativo(db_path, id_leito, ativo):
 
 
 def remover_leito(db_path, id_leito):
-    """Remove o leito se nunca foi usado; senão apenas desativa. Retorna True se removeu."""
+    """Exclui leitos sem histórico; arquiva os usados sem alterar dados clínicos.
+
+    Um leito com histórico só pode ser arquivado depois que seu último registro
+    tiver alta. A numeração antiga permanece vinculada aos registros históricos.
+    Retorna True quando a linha de cadastro é excluída fisicamente e False
+    quando é apenas arquivada.
+    """
     with closing(conectar(db_path)) as c:
-        usado = c.execute("SELECT COUNT(*) FROM Mapa_Registros WHERE id_leito=?", (id_leito,)).fetchone()[0]
-        if usado:
-            agora = _agora()
+        ultimo = c.execute(
+            "SELECT id_registro, alta_em FROM Mapa_Registros "
+            "WHERE id_leito=? ORDER BY data DESC, id_registro DESC LIMIT 1",
+            (id_leito,),
+        ).fetchone()
+        if ultimo:
+            if not ultimo["alta_em"]:
+                raise ValueError(
+                    "Este leito ainda possui um paciente sem alta registrada. "
+                    "Transfira o paciente para o novo leito ou registre a alta antes de arquivar."
+                )
             c.execute("UPDATE Mapa_Leitos SET ativo=0 WHERE id_leito=?", (id_leito,))
-            c.execute("""UPDATE Mapa_Registros SET alta_em=?, alta_por=?, alta_motivo=?, atualizado_em=?
-                         WHERE id_registro=(SELECT id_registro FROM Mapa_Registros
-                         WHERE id_leito=? ORDER BY data DESC, id_registro DESC LIMIT 1)""",
-                      (agora, os.environ.get("USERNAME") or os.environ.get("USER") or "usuário local",
-                       "leito desativado", agora, id_leito))
             c.commit()
             return False
+        c.execute("DELETE FROM Mapa_Liberacoes WHERE id_leito=?", (id_leito,))
         c.execute("DELETE FROM Mapa_Leitos WHERE id_leito=?", (id_leito,))
         c.commit()
         return True

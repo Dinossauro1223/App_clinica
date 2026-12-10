@@ -453,25 +453,37 @@ class TestBanco(unittest.TestCase):
         mdb.remover_registro(self.db, r25["id_registro"])
         self.assertIsNone(mdb.obter_registro(self.db, "2026-10-25", a))
 
-    def test_leito_desativado_com_historico_em_outra_data_mantem_regra_legada(self):
+    def test_leito_com_historico_e_alta_e_arquivado_sem_alterar_historico(self):
         leito = self.leitos[0]["id_leito"]
         mdb.salvar_registro(self.db, registro_base(self.db, leito, "2026-10-24"))
         mdb.salvar_registro(self.db, registro_base(self.db, leito, "2026-10-25"))
+        with closing(sqlite3.connect(self.db)) as conn:
+            conn.execute(
+                "UPDATE Mapa_Registros SET alta_em='2026-10-25 12:00:00', alta_por='teste', alta_motivo='transferência' "
+                "WHERE id_leito=? AND data='2026-10-25'", (leito,)
+            )
+            conn.commit()
         self.assertFalse(mdb.remover_leito(self.db, leito))
+        antigo = mdb.obter_registro(self.db, "2026-10-25", leito)
+        self.assertEqual(antigo["alta_motivo"], "transferência")
+        self.assertEqual(antigo["alta_por"], "teste")
+        self.assertEqual(mdb.listar_leitos(self.db, self.setor, apenas_ativos=True).__len__(), 4)
 
-        # A regra legada oculta um leito desativado quando seu histórico inclui
-        # qualquer outra data, mesmo que exista registro no dia consultado.
-        dia = mdb.mapa_do_dia(self.db, "2026-10-25", self.setor)
-        self.assertEqual(len(dia), 4)
-        self.assertNotIn(leito, {linha["leito"]["id_leito"] for linha in dia})
+    def test_leito_ocupado_nao_pode_ser_arquivado_ou_receber_alta_automatica(self):
+        leito = self.leitos[0]["id_leito"]
+        mdb.salvar_registro(self.db, registro_base(self.db, leito, "2026-10-25"))
+        with self.assertRaisesRegex(ValueError, "paciente sem alta registrada"):
+            mdb.remover_leito(self.db, leito)
+        cadastro = next(x for x in mdb.listar_leitos(self.db, self.setor, apenas_ativos=False)
+                        if x["id_leito"] == leito)
+        self.assertEqual(cadastro["ativo"], 1)
+        registro = mdb.obter_registro(self.db, "2026-10-25", leito)
+        self.assertFalse(registro.get("alta_em"))
 
-    def test_leito_desativado_com_registro_aparece(self):
-        a = self.leitos[0]["id_leito"]
-        mdb.salvar_registro(self.db, registro_base(self.db, a, "2026-10-25"))
-        self.assertFalse(mdb.remover_leito(self.db, a))  # tem histórico: só desativa
-        dia = mdb.mapa_do_dia(self.db, "2026-10-25", self.setor)
-        self.assertEqual(len(dia), 5)  # os 4 ativos + o desativado que tem registro nesse dia
-        self.assertEqual(len(mdb.mapa_do_dia(self.db, "2026-10-26", self.setor)), 4)
+    def test_leito_sem_historico_e_excluido_definitivamente(self):
+        leito = self.leitos[0]["id_leito"]
+        self.assertTrue(mdb.remover_leito(self.db, leito))
+        self.assertNotIn(leito, {x["id_leito"] for x in mdb.listar_leitos(self.db, self.setor, apenas_ativos=False)})
 
     def test_suplementos(self):
         novo = mdb.salvar_suplemento(self.db, dict(nome="Módulo X", modulo="Módulo de fibras", preco="12,50",
