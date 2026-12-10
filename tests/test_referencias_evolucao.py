@@ -59,6 +59,23 @@ class TestReferenciasEvolucao(unittest.TestCase):
         self.assertIn("Avaliação antropométrica: Eutrofia [1]", texto)
         self.assertIn("WHO Technical Report Series 894", texto)
 
+    def test_imc_com_18_anos_usa_referencia_oms_2007(self):
+        texto = gerar_evolucao_mapa(
+            self.base(idade_anos=18, avaliacao_json={"classe": "Eutrofia"}),
+            data_iso="2026-12-09",
+        )
+        self.assertIn("Avaliação antropométrica: Eutrofia [1]", texto)
+        self.assertIn("10.2471/BLT.07.043497", texto)
+        self.assertNotIn("WHO Technical Report Series 894", texto)
+
+    def test_imc_a_partir_de_19_anos_usa_referencia_adulta(self):
+        texto = gerar_evolucao_mapa(
+            self.base(idade_anos=19, avaliacao_json={"classe": "Eutrofia"}),
+            data_iso="2026-12-09",
+        )
+        self.assertIn("WHO Technical Report Series 894", texto)
+        self.assertNotIn("10.2471/BLT.07.043497", texto)
+
     def test_formula_de_bolso_sem_fonte_cadastrada_sinaliza_revisao(self):
         texto = gerar_evolucao_mapa(
             self.base(meta_kcal=1800, meta_proteina_g=75),
