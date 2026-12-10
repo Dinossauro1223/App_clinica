@@ -883,7 +883,7 @@ def comparar_volume_enteral_real(administracao_atual, administracao_anterior,
         volume_atual = float(atual.get("volume_administrado_ml"))
     except (TypeError, ValueError):
         return None
-    if not all(math.isfinite(x) and x > 0 for x in (volume_anterior, volume_atual)):
+    if not all(isfinite(x) and x > 0 for x in (volume_anterior, volume_atual)):
         return None
     if volume_atual > volume_anterior:
         classificacao = "progressão da dieta enteral"
@@ -1017,7 +1017,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             except (TypeError, ValueError):
                 volume_prescrito = None
                 etapas_formula = 1
-            if volume_prescrito is not None and math.isfinite(volume_prescrito) and volume_prescrito > 0:
+            if volume_prescrito is not None and isfinite(volume_prescrito) and volume_prescrito > 0:
                 dieta_enteral = {
                     "nome": formula.get("nome") or "Fórmula enteral",
                     "volume_por_etapa_ml": volume_prescrito / etapas_formula,
