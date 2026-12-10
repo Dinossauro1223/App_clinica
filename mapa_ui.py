@@ -5183,10 +5183,20 @@ class FormRegistro(_Janela):
                         self.ui.db, self.data_iso, self.leito["id_leito"]
                     )
                     if registro_atual_salvo and registro_atual_salvo.get("id_registro"):
-                        administracao_real = monitoramento_enteral.resumir_administracoes_dia(
-                            self.ui.db, reg["id_paciente"], self.data_iso,
-                            id_registro_mapa=registro_atual_salvo["id_registro"],
-                        )
+                        def _id_formula_enteral(registro_formula):
+                            formulas = [
+                                item for item in (registro_formula.get("suplementos") or [])
+                                if str(item.get("unidade") or "").strip().casefold() == "ml"
+                                and item.get("qtd_dia") not in (None, "")
+                            ]
+                            return formulas[0].get("id_suplemento") if len(formulas) == 1 else None
+                        formula_atual = _id_formula_enteral(reg)
+                        formula_salva = _id_formula_enteral(registro_atual_salvo)
+                        if formula_atual not in (None, "") and str(formula_atual) == str(formula_salva):
+                            administracao_real = monitoramento_enteral.resumir_administracoes_dia(
+                                self.ui.db, reg["id_paciente"], self.data_iso,
+                                id_registro_mapa=registro_atual_salvo["id_registro"],
+                            )
                     if (
                         registro_anterior
                         and str(registro_anterior.get("via") or "").strip().casefold() == "enteral"
