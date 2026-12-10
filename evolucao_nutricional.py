@@ -1043,6 +1043,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "data": datetime.strptime(str(data_iso or r.get("data") or date.today().isoformat())[:10],
                                   "%Y-%m-%d").strftime("%d/%m/%Y"),
         "idade_anos": r.get("idade_anos"),
+        "idade_meses": r.get("idade_meses"),
         "peso_kg": peso,
         "peso_origem": r.get("peso_origem"),
         "peso_corrigido": (
@@ -1059,7 +1060,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     }
     metas = None
     linhas_extra = []
-    referencias_usadas = set()
+    fontes_usadas = []
     kcal = r.get("meta_kcal")
     proteina = r.get("meta_proteina_g")
     kcal_num = _numero(kcal, "Meta energética", minimo=0.000001) if kcal not in (None, "") else None
@@ -1092,19 +1093,26 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
 
     metodo_texto = str(metodo_energetico or r.get("meta_kcal_metodo") or descricao_metodo or "")
     metodo_casefold = metodo_texto.casefold()
-    if "dri 2023" in metodo_casefold or "dri/eer 2023" in metodo_casefold:
-        referencias_usadas.add(1)
+    if "dri 2023" in metodo_casefold or "dri/eer 2023" in metodo_casefold or "dri2023" in metodo_casefold:
+        citacao = _citar_fonte(fontes_usadas, "dri2023")
         if metas:
-            if "[1]" not in str(metas.get("metodo") or ""):
-                metas["metodo"] = str(metas.get("metodo") or "DRI 2023 (EER)") + " [1]"
-            if metas.get("descricao_metodo") and "[1]" not in str(metas["descricao_metodo"]):
-                metas["descricao_metodo"] = str(metas["descricao_metodo"]).rstrip() + " [1]"
+            if citacao.strip() not in str(metas.get("metodo") or ""):
+                metas["metodo"] = str(metas.get("metodo") or "DRI 2023 (EER)") + citacao
+            if metas.get("descricao_metodo") and citacao.strip() not in str(metas["descricao_metodo"]):
+                metas["descricao_metodo"] = str(metas["descricao_metodo"]).rstrip() + citacao
         else:
             linhas_extra = [
-                (linha + " [1]" if linha.startswith("Método energético:") and "[1]" not in linha else
-                 linha + " [1]" if "DRI 2023" in linha and "[1]" not in linha else linha)
+                (linha + citacao if (linha.startswith("Método energético:") or "DRI 2023" in linha or "EER" in linha)
+                 and citacao.strip() not in linha else linha)
                 for linha in linhas_extra
             ]
+    elif "mifflin" in metodo_casefold:
+        citacao = _citar_fonte(fontes_usadas, "mifflin1990")
+        if metas and metas.get("metodo") and citacao.strip() not in str(metas["metodo"]):
+            metas["metodo"] = str(metas["metodo"]) + citacao
+        elif not metas:
+            linhas_extra = [linha + citacao if "mifflin" in linha.casefold() and citacao.strip() not in linha else linha
+                            for linha in linhas_extra]
     elif metodo_texto and "manual" not in metodo_casefold:
         linhas_extra.append(
             "Fundamentação bibliográfica pendente: a fonte do método energético registrado "
@@ -1381,9 +1389,9 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
 
     nrs = carregar_json("nrs2002_json")
     if nrs.get("rotulo") or r.get("nrs2002_classificacao"):
-        referencias_usadas.add(2)
+        citacao_nrs = _citar_fonte(fontes_usadas, "nrs2002")
         linhas_extra.append(
-            "Triagem NRS-2002: " + str(nrs.get("rotulo") or r.get("nrs2002_classificacao")) + " [2]"
+            "Triagem NRS-2002: " + str(nrs.get("rotulo") or r.get("nrs2002_classificacao")) + citacao_nrs
         )
     try:
         idade_anos = float(r.get("idade_anos")) if r.get("idade_anos") not in (None, "") else None
@@ -1392,11 +1400,23 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     except (TypeError, ValueError):
         idade_anos = None
     if avaliacao.get("classe"):
-        if idade_anos is not None and idade_anos >= 18:
-            referencias_usadas.add(5)
-            linhas_extra.append("Avaliação antropométrica: " + str(avaliacao["classe"]) + " [5]")
+        classe_avaliacao = str(avaliacao["classe"])
+        if "glim" in classe_avaliacao.casefold():
+            citacao_glim_2019 = _citar_fonte(fontes_usadas, "glim2019")
+            citacao_glim_2025 = _citar_fonte(fontes_usadas, "glim2025")
+            citacoes = citacao_glim_2019 + citacao_glim_2025
         else:
-            linhas_extra.append("Avaliação antropométrica: " + str(avaliacao["classe"]))
+            citacoes = ""
+            if idade_anos is not None:
+                if idade_anos >= 60:
+                    chave_imc = "opas2001" if str(criterio_idoso or r.get("criterio_idoso") or "lipschitz").casefold() == "opas" else "lipschitz1994"
+                elif idade_anos >= 18:
+                    chave_imc = "who1995"
+                else:
+                    meses = idade_anos * 12 + float(r.get("idade_meses") or 0)
+                    chave_imc = "who2006" if meses <= 60 else "who2007"
+                citacoes = _citar_fonte(fontes_usadas, chave_imc)
+        linhas_extra.append("Avaliação antropométrica: " + classe_avaliacao + citacoes)
     pediatria_oms = carregar_json("pediatria_oms_json")
     def _tem_resultado_oms(valor):
         if isinstance(valor, dict):
@@ -1420,12 +1440,13 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 idade_meses_total = int(idade_anos * 12 + max(0, meses_adicionais))
             except (TypeError, ValueError):
                 idade_meses_total = None
-        referencia_oms = 3 if idade_meses_total is not None and idade_meses_total <= 60 else 4 if idade_meses_total is not None and idade_meses_total <= 228 else None
+        referencia_oms = "who2006" if idade_meses_total is not None and idade_meses_total <= 60 else "who2007" if idade_meses_total is not None and idade_meses_total <= 228 else None
         if referencia_oms:
-            referencias_usadas.add(referencia_oms)
+            citacao_oms = _citar_fonte(fontes_usadas, referencia_oms)
+            ano_oms = "2006" if referencia_oms == "who2006" else "2007"
             linhas_extra.append(
                 "Classificação antropométrica pediátrica calculada segundo a referência OMS "
-                + ("2006 [3]" if referencia_oms == 3 else "2007 [4]") + "."
+                + ano_oms + citacao_oms + "."
             )
     if r.get("data_reavaliacao"):
         linhas_extra.append("Próxima reavaliação: " + str(r["data_reavaliacao"]))
@@ -1440,21 +1461,14 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "suplementacao": suplementos,
         "observacoes": " ".join(achados) if achados else None,
         "conduta": None,
+        "_fontes_usadas": fontes_usadas,
         "_incluir_referencias": False,
     })
     if suplementos_textos:
         texto += "\n\n" + "\n".join(suplementos_textos)
     if linhas_extra:
         texto += "\n\n" + "\n".join(linhas_extra)
-    if referencias_usadas:
-        referencias = {
-            1: "[1] NATIONAL ACADEMIES OF SCIENCES, ENGINEERING, AND MEDICINE. Dietary Reference Intakes for Energy. Washington, DC: The National Academies Press, 2023. DOI: 10.17226/26818.",
-            2: "[2] KONDRUP, J.; RASMUSSEN, H. H.; HAMBERG, O.; STANGA, Z. Nutritional risk screening (NRS 2002): a new method based on an analysis of controlled clinical trials. Clinical Nutrition, v. 22, n. 3, p. 321–336, 2003. DOI: 10.1016/S0261-5614(02)00214-5.",
-            3: "[3] WORLD HEALTH ORGANIZATION. WHO child growth standards: length/height-for-age, weight-for-age, weight-for-length, weight-for-height and body mass index-for-age: methods and development. Geneva: WHO, 2006. ISBN 92-4-154693-X.",
-            4: "[4] DE ONIS, M.; ONYANGO, A. W.; BORGHI, E.; SIYAM, A.; NISHIDA, C.; SIEKMANN, J. Development of a WHO growth reference for school-aged children and adolescents. Bulletin of the World Health Organization, v. 85, n. 9, p. 660–667, 2007. DOI: 10.2471/BLT.07.043497.",
-            5: "[5] WORLD HEALTH ORGANIZATION. Physical status: the use and interpretation of anthropometry: report of a WHO Expert Committee. Geneva: WHO, 1995. (WHO Technical Report Series, 854).",
-        }
-        texto += "\n\nReferências utilizadas:\n" + "\n".join(referencias[n] for n in sorted(referencias_usadas))
+    texto += _formatar_referencias(fontes_usadas)
     return texto.replace("**", "")
 
 def _data_iso(valor):
