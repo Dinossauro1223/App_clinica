@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from contextlib import closing
 
 import mapa_db as mdb
 
@@ -24,9 +25,10 @@ class TestUltimoRegistroPorPaciente(unittest.TestCase):
         })
         anterior = mdb.obter_registro(self.db, "2026-12-08", self.leitos["H01"])
         paciente_id = anterior["id_paciente"]
-        with mdb.conectar(self.db) as conn:
+        with closing(mdb.conectar(self.db)) as conn:
             cursor = conn.execute("INSERT INTO Pacientes(nome) VALUES(?)", ("Paciente Homônimo",))
             homonimo_id = cursor.lastrowid
+            conn.commit()
         atual_id = mdb.salvar_registro(self.db, {
             "data": "2026-12-09", "id_leito": self.leitos["H02"],
             "id_paciente": paciente_id, "nome_paciente": "Paciente Homônimo",
@@ -45,9 +47,10 @@ class TestUltimoRegistroPorPaciente(unittest.TestCase):
         self.assertNotEqual(recuperado["id_registro"], outro)
 
     def test_nao_recupera_homonimo_sem_identificador_compartilhado(self):
-        with mdb.conectar(self.db) as conn:
+        with closing(mdb.conectar(self.db)) as conn:
             id1 = conn.execute("INSERT INTO Pacientes(nome) VALUES(?)", ("Mesmo Nome",)).lastrowid
             id2 = conn.execute("INSERT INTO Pacientes(nome) VALUES(?)", ("Mesmo Nome",)).lastrowid
+            conn.commit()
         a = mdb.salvar_registro(self.db, {
             "data": "2026-12-08", "id_leito": self.leitos["H01"],
             "id_paciente": id1, "nome_paciente": "Mesmo Nome", "peso_kg": 70,
