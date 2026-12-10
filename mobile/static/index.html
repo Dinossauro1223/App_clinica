@@ -455,11 +455,21 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     for(const l of linhas||[]){
       const prev=(anteriores||[]).find(x=>String(x.id_leito)===String(l.id_leito));
       if(l.nome){
-        const mesma=prev&&String(prev.nome||'').trim().toLowerCase()===String(l.nome).trim().toLowerCase();
-        const idDiferente=prev&&String(prev.id_paciente||'')!==String(l.id_paciente||'');
-        if(l.id_paciente&&(!prev||mesma||idDiferente))l.id_ocupacao='paciente:'+l.id_paciente;
-        else if(mesma&&prev.id_ocupacao){l.id_paciente=prev.id_paciente??null;l.id_ocupacao=prev.id_ocupacao}
-        else if(!l.id_ocupacao)l.id_ocupacao='local:'+Date.now()+'-'+Math.random().toString(36).slice(2);
+        const idAnterior=String(prev&&prev.id_ocupacao||'');
+        const idRecebido=String(l.id_ocupacao||'');
+        const mesmoPaciente=!!(prev&&prev.ocupado&&prev.id_paciente!=null&&l.id_paciente!=null
+          &&String(prev.id_paciente)===String(l.id_paciente)
+          &&String(prev.nome||'').trim().toLowerCase()===String(l.nome).trim().toLowerCase());
+        if(idAnterior&&idRecebido===idAnterior){
+          l.id_ocupacao=idAnterior;
+        }else if(idRecebido.startsWith('offline:')){
+          l.id_ocupacao=idRecebido;
+        }else if(mesmoPaciente&&idAnterior){
+          // Mantém o episódio em clientes antigos que ainda enviam paciente:<id>.
+          l.id_ocupacao=idAnterior;
+        }else{
+          l.id_ocupacao='offline:'+Date.now()+'-'+Math.random().toString(36).slice(2);
+        }
       }else{l.id_ocupacao=null;l.id_paciente=null}
     }
   }
