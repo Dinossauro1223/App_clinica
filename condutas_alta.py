@@ -368,9 +368,9 @@ def abrir_rascunho(db_path, id_paciente, agora=None):
         if ultimo:
             cur = c.execute(
                 "INSERT INTO Condutas_Alta_Docs (id_paciente, criado_em, atualizado_em, nutricionista, crn, recado, "
-                "substitui_id_doc) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "substitui_id_doc, decisao_geral, decisao_geral_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (id_paciente, quando, quando, ultimo["nutricionista"], ultimo["crn"], ultimo["recado"],
-                 ultimo["id_doc"]))
+                 ultimo["id_doc"], ultimo.get("decisao_geral"), ultimo.get("decisao_geral_em")))
             novo = cur.lastrowid
             c.execute(
                 "INSERT INTO Condutas_Alta_Itens (id_doc, codigo, versao_catalogo, decisao, origem, titulo, "
@@ -473,9 +473,41 @@ def salvar_cabecalho(db_path, id_doc, nutricionista, crn, recado, agora=None):
         pass
 
 
+def registrar_nao_realizar_condutas(db_path, id_doc, agora=None):
+    """Registra a decisão explícita de não emitir condutas, preservando qualquer decisão individual existente."""
+    quando = _agora(agora)
+    with _conn(db_path) as c:
+        doc = c.execute("SELECT * FROM Condutas_Alta_Docs WHERE id_doc=?", (id_doc,)).fetchone()
+        if not doc:
+            raise ErroCondutasAlta("Documento não encontrado.")
+        if doc["status"] == "entregue":
+            raise ErroCondutasAlta(MSG_ENTREGUE)
+        if not (doc["nutricionista"] or "").strip():
+            raise ErroCondutasAlta("Informe o nome da nutricionista responsável antes de registrar esta decisão.")
+        n = c.execute("SELECT COUNT(*) FROM Condutas_Alta_Itens WHERE id_doc=?", (id_doc,)).fetchone()[0]
+        if n:
+            raise ErroCondutasAlta("Esta decisão só pode ser registrada antes de decidir ou adicionar condutas. Desfaça as decisões individuais primeiro.")
+        c.execute("UPDATE Condutas_Alta_Docs SET decisao_geral='nao_realizar_condutas', decisao_geral_em=?, atualizado_em=? WHERE id_doc=?",
+                  (quando, quando, id_doc))
+        c.commit()
+
+
+def retomar_condutas(db_path, id_doc, agora=None):
+    """Retira a decisão geral em um rascunho para voltar a avaliar as sugestões do catálogo."""
+    quando = _agora(agora)
+    with _conn(db_path) as c:
+        doc = c.execute("SELECT status FROM Condutas_Alta_Docs WHERE id_doc=?", (id_doc,)).fetchone()
+        if not doc:
+            raise ErroCondutasAlta("Documento não encontrado.")
+        if doc["status"] == "entregue":
+            raise ErroCondutasAlta(MSG_ENTREGUE)
+        c.execute("UPDATE Condutas_Alta_Docs SET decisao_geral=NULL, decisao_geral_em=NULL, atualizado_em=? WHERE id_doc=?",
+                  (quando, id_doc))
+        c.commit()
+
+
 def marcar_entregue(db_path, id_doc, agora=None):
-    """Fecha o documento: depois disso ele não pode mais ser alterado (só nova versão). Exige nutricionista e pelo
-    menos uma conduta confirmada."""
+    """Fecha o documento; exige nutricionista e decisão completa (condutas ou dispensa explícita)."""
     with _conn(db_path) as c:
         doc = c.execute("SELECT * FROM Condutas_Alta_Docs WHERE id_doc=?", (id_doc,)).fetchone()
         if not doc:
@@ -486,8 +518,8 @@ def marcar_entregue(db_path, id_doc, agora=None):
             raise ErroCondutasAlta("Informe o nome da nutricionista responsável antes de marcar como entregue.")
         n = c.execute("SELECT COUNT(*) FROM Condutas_Alta_Itens WHERE id_doc=? AND decisao='confirmada'",
                       (id_doc,)).fetchone()[0]
-        if not n:
-            raise ErroCondutasAlta("Confirme pelo menos uma conduta antes de marcar como entregue.")
+        if not n and doc["decisao_geral"] != "nao_realizar_condutas":
+            raise ErroCondutasAlta("Confirme pelo menos uma conduta ou registre explicitamente 'Não realizar condutas'.")
         quando = _agora(agora)
         c.execute("UPDATE Condutas_Alta_Docs SET status='entregue', entregue_em=?, atualizado_em=? WHERE id_doc=?",
                   (quando, quando, id_doc))
@@ -559,6 +591,7 @@ class SessaoCondutasAlta:
         if not self.nome_paciente and self.registro:
             self.nome_paciente = self.registro.get("nome_paciente") or ""
         self.doc = documento_atual(self.db, self.id_paciente)
+        self.sem_condutas = bool(self.doc and self.doc.get("decisao_geral") == "nao_realizar_condutas")
         self.itens = {i["codigo"]: i for i in listar_itens(self.db, self.doc["id_doc"])} if self.doc else {}
 
     @property
@@ -578,9 +611,13 @@ class SessaoCondutasAlta:
         return condutas_aplicaveis(self.catalogo, self.tokens)
 
     def pendentes(self):
+        if self.sem_condutas:
+            return []
         return [c.codigo for c in self.aplicaveis() if c.codigo not in self.itens]
 
     def cartoes(self):
+        if self.sem_condutas:
+            return []
         """Um dict por conduta: sugeridas pelo Mapa, já decididas (mesmo que a regra tenha mudado) e adicionadas à mão."""
         sugeridas = [c.codigo for c in self.aplicaveis()]
         ordem = list(sugeridas)
@@ -628,6 +665,8 @@ class SessaoCondutasAlta:
         return "regra" if codigo in sugeridas else "manual"
 
     def confirmar(self, codigo, texto_paciente=None, texto_profissional=None):
+        if self.sem_condutas:
+            raise ErroCondutasAlta("A decisão atual é não realizar condutas. Retome a avaliação antes de confirmar uma conduta.")
         cond = self._conduta(codigo)
         decidir(self.db, self._rascunho()["id_doc"], cond, "confirmada", texto_paciente=texto_paciente,
                 texto_profissional=texto_profissional, origem=self._origem(codigo), agora=self._agora)
@@ -642,6 +681,8 @@ class SessaoCondutasAlta:
         self.carregar()
 
     def nao_se_aplica(self, codigo, justificativa):
+        if self.sem_condutas:
+            raise ErroCondutasAlta("A decisão atual é não realizar condutas. Retome a avaliação antes de decidir itens individualmente.")
         cond = self._conduta(codigo)
         decidir(self.db, self._rascunho()["id_doc"], cond, "nao_se_aplica", justificativa=justificativa,
                 origem=self._origem(codigo), agora=self._agora)
@@ -656,6 +697,8 @@ class SessaoCondutasAlta:
 
     def adicionar_manual(self, codigo):
         """Põe uma conduta do catálogo na lista (como pendente) mesmo sem gatilho no Mapa."""
+        if self.sem_condutas:
+            raise ErroCondutasAlta("Retome a avaliação das condutas antes de adicionar um item.")
         self._conduta(codigo)
         if codigo not in self.manuais:
             self.manuais.append(codigo)
@@ -668,6 +711,18 @@ class SessaoCondutasAlta:
         if not self.entregue:
             raise ErroCondutasAlta("Só um documento entregue precisa de nova versão.")
         abrir_rascunho(self.db, self.id_paciente, self._agora)
+        self.carregar()
+
+    def nao_realizar_condutas(self):
+        if self.sem_condutas:
+            return
+        registrar_nao_realizar_condutas(self.db, self._rascunho()["id_doc"], self._agora)
+        self.carregar()
+
+    def retomar_condutas(self):
+        if not self.doc:
+            return
+        retomar_condutas(self.db, self.doc["id_doc"], self._agora)
         self.carregar()
 
     def marcar_entregue(self):
@@ -697,6 +752,8 @@ class SessaoCondutasAlta:
             "sem_registro": self.sem_registro,
             "nutricionista": cab["nutricionista"], "crn": cab["crn"], "recado": cab["recado"],
             "status": (self.doc or {}).get("status", "rascunho"),
+            "decisao_geral": (self.doc or {}).get("decisao_geral"),
+            "decisao_geral_em": (self.doc or {}).get("decisao_geral_em"),
             "catalogo": [f"{g['titulo']} ({g['versao']})" for g in self.catalogo.grupos.values()],
             "itens": self.cartoes()}
 
