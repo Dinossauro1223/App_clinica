@@ -2353,12 +2353,15 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
             self.cb.set(catalogo[0]["nome"])
         ctk.CTkLabel(self, text="Defina a dose e a água de cada administração nas seis refeições disponíveis.",
                      text_color=tema.SUAVE, wraplength=760).pack(anchor="w", padx=16, pady=(4, 6))
-        ctk.CTkLabel(self, text="Motivo da substituição (obrigatório para dieta enteral):", text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
         self.t_motivo_substituicao = AutoGrowTextbox(self, width=760, height=64, wrap="word")
-        self.t_motivo_substituicao.pack(fill="x", padx=16, pady=(0, 5))
-        ctk.CTkLabel(self, text="Motivo da regressão do volume, se também houver redução:", text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
         self.t_motivo_regressao = AutoGrowTextbox(self, width=760, height=64, wrap="word")
-        self.t_motivo_regressao.pack(fill="x", padx=16, pady=(0, 5))
+        if self.formulario.seg_via.get() == "Enteral":
+            ctk.CTkLabel(self, text="Motivo da substituição da dieta enteral (obrigatório):",
+                         text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
+            self.t_motivo_substituicao.pack(fill="x", padx=16, pady=(0, 5))
+            ctk.CTkLabel(self, text="Motivo da regressão do volume, se também houver redução:",
+                         text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
+            self.t_motivo_regressao.pack(fill="x", padx=16, pady=(0, 5))
         self.btn_preps = ctk.CTkButton(self, text="Definir doses por refeição",
                                       command=self._preparacoes, fg_color="gray")
         self.btn_preps.pack(anchor="w", padx=16, pady=4)
