@@ -119,18 +119,19 @@ class TestComparacaoDietaOral(unittest.TestCase):
 
     def test_preferencias_e_aversoes_independentes_com_campos_vazios(self):
         casos = [
-            ({"obs_sim": "Prefere frutas", "obs_nao": ""}, "Preferências: Prefere frutas", "Aversões:"),
-            ({"obs_sim": "", "obs_nao": "Evita leite"}, "Aversões: Evita leite", "Preferências:"),
-            ({"obs_sim": "", "obs_nao": ""}, None, "Preferências:"),
+            ({"obs_sim": "Prefere frutas", "obs_nao": ""}, "Preferências: Prefere frutas", ("Aversões:",)),
+            ({"obs_sim": "", "obs_nao": "Evita leite"}, "Aversões: Evita leite", ("Preferências:",)),
+            ({"obs_sim": "", "obs_nao": ""}, None, ("Preferências:", "Aversões:")),
         ]
-        for campos, esperado, ausente in casos:
+        for campos, esperado, ausentes in casos:
             with self.subTest(campos=campos):
                 texto = ev.gerar_evolucao_mapa({
                     "nome_paciente": "Paciente Teste", "via": "Oral", **campos,
                 }, data_iso="2026-12-09")
                 if esperado:
                     self.assertIn(esperado, texto)
-                self.assertNotIn(ausente, texto)
+                for ausente in ausentes:
+                    self.assertNotIn(ausente, texto)
 
     def test_consistencia_legada_nao_aparece_em_enteral_ou_zero(self):
         for via in ("Enteral", "Zero"):
