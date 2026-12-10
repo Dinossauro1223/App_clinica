@@ -96,6 +96,101 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertEqual(nc.parse_num(formulario.e_meta_kcal.get()), round(esperado * 30))
         self.assertAlmostEqual(nc.parse_num(formulario.e_meta_ptn.get()), esperado * 1.4, places=1)
 
+    def test_dri_2023_atualiza_meta_e_exibe_memoria_de_calculo_no_editor(self):
+        from types import SimpleNamespace
+        from mapa_ui import FormRegistro
+        import ambulatorial as amb
+
+        class Valor:
+            def __init__(self, valor):
+                self.valor = valor
+            def get(self):
+                return self.valor
+
+        class Entrada(Valor):
+            def delete(self, *_args):
+                self.valor = ""
+            def insert(self, _indice, valor):
+                self.valor = str(valor)
+
+        class Rotulo:
+            def configure(self, **kwargs):
+                self.config = kwargs
+
+        formulario = SimpleNamespace(
+            cb_meta_kcal_metodo=Valor("DRI 2023 (EER)"),
+            e_meta_kcal=Entrada(""),
+            _peso_ajustado_calculo=65.0,
+            _idade_para_oms=lambda: (360, 0, 30.0, None),
+            e_altura=Valor("165"),
+            seg_sexo=Valor("Homem"),
+            cb_dri_pal=Valor("Inativo"),
+            cb_dri_condicao=Valor("Não se aplica"),
+            e_dri_semanas=Valor(""),
+            cb_dri_imc_pre=Valor("Eutrofia"),
+            e_dri_meses_posparto=Valor(""),
+            cb_dri_amamentacao=Valor("Exclusiva"),
+            seg_peso=Valor("Aferida"),
+            seg_alt=Valor("Aferida"),
+            lbl_dri_resultado=Rotulo(),
+        )
+
+        resultado = FormRegistro._atualizar_meta_energetica(formulario)
+        esperado = amb.calcular_dri_2023_ciclo_vida(
+            30, "H", 65, 165, "inativo", condicao_reprodutiva="nao_se_aplica"
+        )
+        self.assertAlmostEqual(resultado, esperado)
+        self.assertEqual(formulario.e_meta_kcal.get(), str(round(esperado)))
+        memoria = formulario.lbl_dri_resultado.config["text"]
+        self.assertIn("Tabela 5-16", memoria)
+        self.assertIn("Fórmula:", memoria)
+        self.assertIn("Substituição:", memoria)
+        self.assertIn("65,0 kg", memoria)
+        self.assertIn("165,0 cm", memoria)
+        self.assertIn("kcal/dia", memoria)
+
+    def test_dri_2023_sem_altura_nao_gera_meta_ficticia(self):
+        from types import SimpleNamespace
+        from mapa_ui import FormRegistro
+
+        class Valor:
+            def __init__(self, valor):
+                self.valor = valor
+            def get(self):
+                return self.valor
+
+        class Entrada(Valor):
+            def delete(self, *_args):
+                self.valor = ""
+            def insert(self, _indice, valor):
+                self.valor = str(valor)
+
+        class Rotulo:
+            def configure(self, **kwargs):
+                self.config = kwargs
+
+        formulario = SimpleNamespace(
+            cb_meta_kcal_metodo=Valor("DRI 2023 (EER)"),
+            e_meta_kcal=Entrada("1800"),
+            _peso_ajustado_calculo=65.0,
+            _idade_para_oms=lambda: (360, 0, 30.0, None),
+            e_altura=Valor(""),
+            seg_sexo=Valor("Homem"),
+            cb_dri_pal=Valor("Inativo"),
+            cb_dri_condicao=Valor("Não se aplica"),
+            e_dri_semanas=Valor(""),
+            cb_dri_imc_pre=Valor("Eutrofia"),
+            e_dri_meses_posparto=Valor(""),
+            cb_dri_amamentacao=Valor("Exclusiva"),
+            seg_peso=Valor("Aferida"),
+            seg_alt=Valor("Aferida"),
+            lbl_dri_resultado=Rotulo(),
+        )
+
+        self.assertIsNone(FormRegistro._atualizar_meta_energetica(formulario))
+        self.assertEqual(formulario.e_meta_kcal.get(), "")
+        self.assertIn("Informe uma altura válida", formulario.lbl_dri_resultado.config["text"])
+
     def test_imc_do_mapa_usa_o_peso_corrigido_salvo_na_avaliacao(self):
         import avaliacao_nutri as av
         dados = {
