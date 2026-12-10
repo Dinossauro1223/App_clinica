@@ -180,7 +180,8 @@ class TestEvolucaoNutricional(unittest.TestCase):
             "avaliacao_renal": renal,
         })
         self.assertIn("Método energético: DRI 2023 (EER). [1]", texto)
-        self.assertIn("KDIGO 2024: aproximadamente 0,8 g/kg/dia [2]", texto)
+        self.assertIn("KDIGO 2024: aproximadamente 0,8 g/kg/dia em adultos com DRC G3–G5;", texto)
+        self.assertIn("risco de progressão. [2]", texto)
         self.assertIn("[1] NATIONAL ACADEMIES OF SCIENCES", texto)
         self.assertIn("[2] KIDNEY DISEASE: IMPROVING GLOBAL OUTCOMES", texto)
 
