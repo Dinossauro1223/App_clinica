@@ -1931,13 +1931,15 @@ def _rotear(c, ip, m, p, q, b, auth):
         if m != "GET":
             raise Erro("Método não permitido.", 405)
         refeicoes_operacionais.inicializar(db)
-        setor = setor_alvo(c, u, q.get("setor"))
+        setor = None
+        if q.get("setor") or perfil == "copa":
+            setor = setor_alvo(c, u, q.get("setor"))
         inicio = dia_alvo(u, q.get("inicio") or q.get("data"))
         fim = dia_alvo(u, q.get("fim") or q.get("data"))
         if inicio > fim:
             raise Erro("A data inicial não pode ser posterior à data final.")
         registros = refeicoes_operacionais.listar_status_refeicoes_periodo(
-            db, inicio, fim, setor=setor.get("nome"),
+            db, inicio, fim, setor=setor.get("nome") if setor else None,
             refeicao=q.get("refeicao"), status=q.get("status"),
         )
         por_situacao = {}
