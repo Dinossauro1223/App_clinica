@@ -725,6 +725,11 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       botaoEnviar.title='Envio bloqueado: não foi possível comparar a cópia local com o servidor.';
       modal.querySelector('#nl-sync-msg').textContent='Envio bloqueado até existir uma comparação completa e atual do servidor. As alterações permanecem salvas neste aparelho.';
     }
+    const botaoReverter=modal.querySelector('#nl-reverter');
+    if(nConflitos===null){
+      botaoReverter.disabled=true;
+      botaoReverter.title='Não é possível descartar a cópia local sem consultar e preservar a versão atual do servidor.';
+    }
     modal.querySelector('#nl-adiar').onclick=()=>{adiado=true;fechar()};
     modal.querySelector('#nl-enviar').onclick=async()=>{
       const botao=modal.querySelector('#nl-enviar'),msg=modal.querySelector('#nl-sync-msg');
@@ -750,9 +755,10 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       }catch(e){msg.textContent=e.message;botao.disabled=false}
     };
     modal.querySelector('#nl-reverter').onclick=async()=>{
+      if(nConflitos===null)return;
       if(!confirm('Descartar todas as alterações locais pendentes e carregar novamente os dados do servidor? As versões local e remota serão preservadas no histórico deste aparelho.'))return;
       const antes=queue();
-      if(nConflitos>0)arquivarConflitosOffline(antes,'servidor_escolhido');
+      if(nConflitos>0||nConflitos<0)arquivarConflitosOffline(antes,'servidor_escolhido');
       clearData();
       write('queue','[]');fechar();
       try{if(window.NL&&window.NL.refresh)await window.NL.refresh()}catch(e){}
