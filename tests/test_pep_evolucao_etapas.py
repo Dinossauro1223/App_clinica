@@ -24,7 +24,7 @@ class TestEtapasEvolucaoPEP(unittest.TestCase):
     def test_incremento_enteral_diario_nao_tem_valor_padrao(self):
         fonte = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
         self.assertIn('self._entry(linha, "incremento diário (mL, modo volume)", "", largura=150)', fonte)
-        self.assertIn('_set(self.e_incremento, progressao.get("incremento_diario_ml"))', fonte)
+        self.assertIn('progressao.get("incremento_diario_ml") if progressao.get("incremento_diario_informado") else None', fonte)
         self.assertIn('float(incremento_txt.replace(",", ".")) if incremento_txt else None', fonte)
         self.assertIn('"incremento_diario_informado": bool(incremento_txt)', fonte)
         self.assertIn('progressao.get("incremento_diario_informado")', fonte)
