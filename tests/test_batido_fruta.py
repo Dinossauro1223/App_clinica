@@ -23,6 +23,25 @@ class TestBatidoComFruta(unittest.TestCase):
         self.assertIn("batido_fruta:c.querySelector('.sp-fruta').checked", html)
         self.assertIn("batido_fruta:false", html)
 
+    def test_resumo_compartilhado_com_pdf_exibe_preparo_com_fruta(self):
+        import mapa_apresentacao as apresentacao
+        import mapa_export
+
+        registro = {
+            "suplementos": [{
+                "nome": "Fórmula Teste", "unidade": "ml", "ml_oferta": 100,
+                "qtd_dia": 200, "refeicoes": ["desjejum", "ceia"],
+                "agua_ml": 20, "batido_fruta": True,
+            }]
+        }
+        linhas = apresentacao.texto_suplementos(registro)
+        self.assertEqual(len(linhas), 1)
+        self.assertIn("Fórmula Teste", linhas[0])
+        self.assertIn("batido com fruta", linhas[0])
+        fonte_pdf = (ROOT / "mapa_export.py").read_text(encoding="utf-8")
+        self.assertIn('suplementos = resumo["suplementos"]', fonte_pdf)
+        self.assertIn('supl="\\n".join(suplementos)', fonte_pdf)
+
     def test_evolucao_identifica_o_preparo_batido_com_fruta(self):
         texto = ev.gerar_evolucao_mapa({
             "nome_paciente": "Paciente Teste",
