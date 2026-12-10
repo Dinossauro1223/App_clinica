@@ -27,6 +27,7 @@ class TestFluxoMobileRefeicoesOffline(unittest.TestCase):
 
     def test_mobile_apresenta_seis_refeicoes_e_distingue_oferta_de_consumo(self):
         html = (ROOT / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        servidor = (ROOT / "mobile" / "servidor.py").read_text(encoding="utf-8")
         self.assertIn("STATUS_REFEICAO_DIA", html)
         self.assertIn("salvarStatusRefeicaoPaciente", html)
         self.assertIn("salvarPermanenciaRefeicao", html)
