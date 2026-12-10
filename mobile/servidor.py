@@ -1363,7 +1363,15 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             atual_l.get("ocupado") and atual_l.get("id_ocupacao") and l.get("id_ocupacao")
             and str(atual_l.get("id_ocupacao")) == str(l.get("id_ocupacao"))
         )
-        mesma_pessoa_antes = mesma_ocupacao_antes
+        # Compatibilidade limitada: clientes antigos ainda enviam paciente:<id>.
+        # Clientes atuais enviam offline:<episódio> e não usam esta exceção.
+        legado_mesma_pessoa_antes = bool(
+            atual_l.get("ocupado") and str(l.get("id_ocupacao") or "").startswith("paciente:")
+            and atual_l.get("id_paciente") is not None and l.get("id_paciente") is not None
+            and str(atual_l.get("id_paciente")) == str(l.get("id_paciente"))
+            and str(atual_l.get("nome") or "").strip().casefold() == str(l.get("nome") or "").strip().casefold()
+        )
+        mesma_pessoa_antes = mesma_ocupacao_antes or legado_mesma_pessoa_antes
         try:
             suplementos_atuais = (
                 json.loads(atual_l.get("suplementos_json") or "[]")
@@ -1402,7 +1410,14 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                 and atual_l.get("id_ocupacao") and n.get("id_ocupacao")
                 and str(n.get("id_ocupacao")) == str(atual_l.get("id_ocupacao"))
             )
-            mesma_pessoa = mesma_ocupacao
+            legado_mesma_pessoa = bool(
+                atual_l.get("ocupado") and n.get("ocupado")
+                and str(n.get("id_ocupacao") or "").startswith("paciente:")
+                and atual_l.get("id_paciente") is not None and n.get("id_paciente") is not None
+                and str(n.get("id_paciente")) == str(atual_l.get("id_paciente"))
+                and str(n.get("nome") or "").strip().casefold() == str(atual_l.get("nome") or "").strip().casefold()
+            )
+            mesma_pessoa = mesma_ocupacao or legado_mesma_pessoa
             if u["perfil"] == "copa":
                 try:
                     suplementos_atuais = json.loads(atual_l.get("suplementos_json") or "[]") if mesma_pessoa else []
