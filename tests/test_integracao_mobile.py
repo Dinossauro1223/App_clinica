@@ -311,8 +311,23 @@ class TestComServidor(_Base):
             if u is None:  # a correção só aparece com um usuário de verdade (o painel mostra quem pediu)
                 sv.criar_usuario(c, "copa1", "Copa Teste", "copa", sid, "senha123")
                 u = c.execute("SELECT * FROM usuarios WHERE login='copa1'").fetchone()
-            res = sv.post_mapa(c, dict(u), {"id": sid, "nome": "Clinica A"}, DIA,
-                               [{"id_leito": ids[cod], **campos} for cod, campos in linhas.items()])
+            linhas_envio = []
+            for cod, campos in linhas.items():
+                payload = dict(campos)
+                atual = c.execute(
+                    "SELECT id_paciente,id_ocupacao,nome,ocupado FROM mapa_dia WHERE data=? AND id_leito=?",
+                    (DIA, ids[cod]),
+                ).fetchone()
+                mesmo_paciente = bool(
+                    atual and atual["ocupado"] and atual["id_ocupacao"]
+                    and str(atual["nome"] or "").strip().casefold()
+                    == str(payload.get("nome") or "").strip().casefold()
+                )
+                if mesmo_paciente:
+                    payload.setdefault("id_paciente", atual["id_paciente"])
+                    payload.setdefault("id_ocupacao", atual["id_ocupacao"])
+                linhas_envio.append({"id_leito": ids[cod], **payload})
+            res = sv.post_mapa(c, dict(u), {"id": sid, "nome": "Clinica A"}, DIA, linhas_envio)
             c.commit()
             return res
         finally:
