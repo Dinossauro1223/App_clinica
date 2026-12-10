@@ -42,6 +42,8 @@ input[type=text],input[type=number],input[type=password],input[type=date],input[
 .botao-ver-senha svg{width:21px;height:21px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .botao-ver-senha[aria-pressed=true]{color:var(--cor)}
 input[type=number]{font-variant-numeric:tabular-nums}
+textarea{overflow-y:hidden;resize:none}
+textarea.auto-grow{display:block;min-height:44px;line-height:1.4}
 label.f{display:block;font-size:.85rem;color:var(--suave);margin-bottom:8px}
 .filtros{display:flex;gap:10px;flex-wrap:wrap}.filtros label{flex:1;min-width:120px}
 .btn{background:var(--cor);color:#fff;border:0;border-radius:6px;padding:12px 16px;font:inherit;font-weight:700;min-height:44px}
@@ -818,7 +820,7 @@ const NOME={admin:'Administrador',nutricionista:'Nutrição',copa:'Copa',estoque
 const COR={admin:'#1d6549',nutricionista:'#287b57',copa:'#9a6828',estoque_cozinha:'#a4513c',estoque_almox:'#655b96'};
 const REF={desjejum:'Desjejum',colacao:'Colação',almoco:'Almoço',lanche:'Lanche da tarde',jantar:'Jantar',ceia:'Ceia'};
 const ORI={externo:'Entrada de fornecedor/compra',almox:'Almoxarifado',cozinha:'Cozinha'};
-const LB={nome:'paciente',idade_anos:'idade (anos)',idade_meses:'meses',dieta:'dieta',diagnostico:'diagnóstico',pref_sim:'gosta',pref_nao:'não aceita',acompanhante:'acompanhante'};
+const LB={nome:'paciente',idade_anos:'idade (anos)',idade_meses:'meses',dieta:'dieta',diagnostico:'diagnóstico',pref_sim:'preferências',pref_nao:'aversões',acompanhante:'acompanhante'};
 const ABAS={admin:[['painel','Painel'],['menu','Menu do Dia'],['mapa','Mapa'],['refeicoes','Refeições'],['estoque','Estoques'],['avisos','Avisos'],['cadastros','Cadastros'],['orientacoes','Orientações']],
  nutricionista:[['painel','Painel'],['menu','Menu do Dia'],['mapa','Mapa'],['refeicoes','Refeições'],['avisos','Avisos'],['orientacoes','Orientações']],
  copa:[['menu','Menu do Dia'],['mapa','Mapa'],['refeicoes','Refeições'],['estoque','Estoque'],['orientacoes','Orientações']],
@@ -1220,7 +1222,7 @@ function propostaMapaHtml(l,propostas=[]){
   const v=proposta.valor_proposto||{};
   const campos=[
     ['nome','Paciente'],['idade_anos','Idade (anos)'],['idade_meses','Idade (meses)'],['dieta','Dieta'],
-    ['diagnostico','Diagnóstico'],['pref_sim','Aceita'],['pref_nao','Não aceita'],['cor','Cor'],
+    ['diagnostico','Diagnóstico'],['pref_sim','Preferências'],['pref_nao','Aversões'],['cor','Cor'],
     ['consistencia','Consistência'],['via','Via']
   ];
   const itens=campos.filter(([k])=>v[k]!==undefined&&v[k]!==null&&String(v[k]).trim()!=='')
@@ -1306,14 +1308,33 @@ function suplementoHtml(s={},idx=0,enteral=false){
     <div class=filtros><label class=f>Água adicionada (mL)<input class=sp-agua type=number min=0 step=0.1 inputmode=decimal value="${v(s.agua_ml)}" ${bloqueioDose}></label></div>
     <div class=f><b>Refeições em que será oferecido</b><div class=filtros>${REFS_SUP.map(r=>`<label class=tg><input class=sp-ref type=checkbox value="${r}" ${refs.includes(r)?'checked':''} ${bloqueioDose} onchange="atualizaSup(this)">${REF[r]}</label>`).join('')}</div></div>
     <label class=tg><input class=sp-fruta type=checkbox ${s.batido_fruta?'checked':''}>Batido com fruta?</label>
-    <div class="sp-bloco-regressao" style="display:none"><label class=f>Motivo da regressão da dieta enteral<textarea class="sp-motivo-regressao-input auto-grow" rows=1>${esc(s.motivo_regressao||'')}</textarea></label></div>
-    <div class="sp-bloco-substituicao" style="display:none"><label class=f>Motivo da substituição do suplemento/dieta<textarea class="sp-motivo-substituicao-input auto-grow" rows=1>${esc(s.motivo_substituicao||'')}</textarea></label></div>
+    <div class="sp-bloco-regressao" style="display:none"><label class=f>Motivo da regressão da dieta enteral<textarea class="sp-motivo-regressao-input auto-grow" rows=1 onfocus="autoGrowTextarea(this)" oninput="autoGrowTextarea(this)">${esc(s.motivo_regressao||'')}</textarea></label></div>
+    <div class="sp-bloco-substituicao" style="display:none"><label class=f>Motivo da substituição do suplemento/dieta<textarea class="sp-motivo-substituicao-input auto-grow" rows=1 onfocus="autoGrowTextarea(this)" oninput="autoGrowTextarea(this)">${esc(s.motivo_substituicao||'')}</textarea></label></div>
     <p class=mini>Volume diário planejado: <b class=sp-total>${fmtMl(Number(atual||0)*refs.length)} mL</b> · Água adicional não incluída nesse total.</p>
     <div class="mini sp-estoque">Calculando saldo e duração no almoxarifado…</div>
     ${ehAdminMobile()?'<div class="mini sp-aporte"></div>':''}
     <button type=button class="btn sec peq" onclick="removeSup(this)">Remover suplemento</button>
   </div>`;
 }
+function autoGrowTextarea(el){
+  if(!el||el.tagName!=='TEXTAREA')return;
+  if(!el.dataset.autoGrowBase){
+    const alturaInicial=el.getBoundingClientRect().height;
+    el.dataset.autoGrowBase=String(Math.max(44,alturaInicial||44));
+  }
+  const alturaInicial=Number(el.dataset.autoGrowBase)||44;
+  el.style.height='auto';
+  el.style.height=Math.max(alturaInicial,el.scrollHeight)+'px';
+}
+document.addEventListener('input',e=>{if(e.target?.tagName==='TEXTAREA')autoGrowTextarea(e.target);});
+document.addEventListener('focusin',e=>{if(e.target?.tagName==='TEXTAREA')autoGrowTextarea(e.target);});
+document.addEventListener('toggle',e=>{
+  const card=e.target;
+  if(card?.matches?.('details.leito[open]')){
+    requestAnimationFrame(()=>card.querySelectorAll('textarea').forEach(autoGrowTextarea));
+  }
+},true);
+
 function calcularVolumeSup(c){
   const inicial=Number(c.querySelector('.sp-ml').value)||0,meta=Number(c.querySelector('.sp-meta').value)||inicial;
   if(!c.querySelector('.sp-progressao')?.checked)return inicial;
@@ -1635,8 +1656,8 @@ const leito=(l,P,propostas=[])=>`<details class="cartao leito" data-id=${l.id_le
    return `<label class=tg><input type=checkbox class="car-${k}" ${l[k]?'checked':''} ${atributos}>${t}</label>`;
   }).join('')}</div></div>
  <label class=f>Diagnóstico (opcional)<input type=text class=dg value="${esc(l.diagnostico)}"></label>
- <label class=f>Preferências: gosta (opcional)<input type=text class=ps value="${esc(l.pref_sim)}"></label>
- <label class=f>Preferências: não aceita (opcional)<input type=text class=pn value="${esc(l.pref_nao)}"></label>
+ <label class=f>Preferências (opcional)<textarea rows=1 class="ps auto-grow" onfocus="autoGrowTextarea(this)" oninput="autoGrowTextarea(this)">${esc(l.pref_sim)}</textarea></label>
+ <label class=f>Aversões (opcional)<textarea rows=1 class="pn auto-grow" onfocus="autoGrowTextarea(this)" oninput="autoGrowTextarea(this)">${esc(l.pref_nao)}</textarea></label>
  <label class=tg><input type=checkbox class=ac ${l.acompanhante?'checked':''}>Acompanhante</label>
  ${visitaHtml(l)}
  <h3>Suplementação</h3><div class=lista-sup>${(l.suplementos||[]).map((s,i)=>suplementoHtml(s,i,l.via==='Enteral')).join('')}</div>

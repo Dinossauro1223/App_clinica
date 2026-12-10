@@ -899,6 +899,8 @@ def norm(l, permitir_selecao=False):
             continue
         if not refs:
             raise Erro("Selecione ao menos uma refeição para cada suplemento.")
+        if progressao_autorizada and (unidade_sup != "ml" or any(abs(p["dose"] - ml) > 0.01 for p in preparacoes_norm)):
+            raise Erro("A progressão enteral exige a mesma dose em mL para cada administração.")
         if volume_anterior is not None and volume_anterior < 0:
             raise Erro("O volume anterior não pode ser negativo.")
         if via == "Enteral" and volume_anterior is not None and ml < volume_anterior - 0.01 and not motivo_regressao:
@@ -920,6 +922,9 @@ def norm(l, permitir_selecao=False):
             "incremento_diario_ml": incremento, "data_inicio_evolucao": inicio,
             "progressao_autorizada": progressao_autorizada
         }, hoje())
+        if progressao_autorizada:
+            for preparacao in preparacoes_norm:
+                preparacao["dose"] = volume_atual
         sup_norm.append({
             "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
             "modulo": str(s.get("modulo") or "").strip()[:80],

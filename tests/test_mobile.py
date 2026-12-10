@@ -95,6 +95,54 @@ class MobileTest(unittest.TestCase):
         finally:
             c.close()
 
+    def test_norm_preserva_progressao_regressao_substituicao_e_composicao(self):
+        linha = {
+            "nome": "Paciente Teste", "via": "Enteral",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula nova", "unidade": "ml",
+                "volume_inicial_ml": 100, "meta_ml_oferta": 190,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": sv.hoje(),
+                "progressao_autorizada": True, "volume_anterior_ml": 170,
+                "motivo_regressao": "intolerância gastrointestinal",
+                "motivo_substituicao": "baixa tolerância à fórmula anterior",
+                "suplemento_anterior": "Fórmula anterior",
+                "kcal_100": 100, "ptn_100": 10,
+                "refeicoes": ["colacao", "lanche"],
+                "preparacoes": [
+                    {"refeicao": "colacao", "dose": 100, "agua_adicionada_ml": 10},
+                    {"refeicao": "lanche", "dose": 100, "agua_adicionada_ml": 10},
+                ],
+            }],
+        }
+        normalizado = sv.norm(linha)
+        suplemento = normalizado["suplementos"][0]
+        self.assertTrue(suplemento["progressao_autorizada"])
+        self.assertEqual(suplemento["volume_anterior_ml"], 170)
+        self.assertEqual(suplemento["motivo_regressao"], "intolerância gastrointestinal")
+        self.assertEqual(suplemento["motivo_substituicao"], "baixa tolerância à fórmula anterior")
+        self.assertEqual(suplemento["suplemento_anterior"], "Fórmula anterior")
+        self.assertEqual(suplemento["kcal_100"], 100)
+        self.assertEqual(suplemento["ptn_100"], 10)
+        self.assertEqual([p["dose"] for p in suplemento["preparacoes"]],
+                         [suplemento["volume_atual_ml"], suplemento["volume_atual_ml"]])
+
+    def test_norm_rejeita_progressao_com_volumes_diferentes_por_refeicao(self):
+        linha = {
+            "nome": "Paciente Teste", "via": "Enteral",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula", "unidade": "ml",
+                "volume_inicial_ml": 100, "meta_ml_oferta": 190,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": sv.hoje(),
+                "progressao_autorizada": True, "refeicoes": ["colacao", "lanche"],
+                "preparacoes": [
+                    {"refeicao": "colacao", "dose": 100},
+                    {"refeicao": "lanche", "dose": 120},
+                ],
+            }],
+        }
+        with self.assertRaises(sv.Erro):
+            sv.norm(linha)
+
     def test_norm_preserva_dose_e_agua_por_refeicao(self):
         linha = {
             "nome": "Paciente Teste",
