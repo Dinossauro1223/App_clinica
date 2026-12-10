@@ -749,9 +749,11 @@ def listar_status_refeicoes_periodo(db_path, inicio, fim, *, setor=None, refeica
         return [dict(row) for row in conn.execute(sql, args)]
 
 
-def resumo_status_refeicoes_periodo(db_path, inicio, fim, *, setor=None):
+def resumo_status_refeicoes_periodo(db_path, inicio, fim, *, setor=None, refeicao=None, status=None):
     """Agrega somente registros existentes, mantendo oferta e consumo separados."""
-    linhas = listar_status_refeicoes_periodo(db_path, inicio, fim, setor=setor)
+    linhas = listar_status_refeicoes_periodo(
+        db_path, inicio, fim, setor=setor, refeicao=refeicao, status=status
+    )
     por_situacao = {}
     por_refeicao = {}
     for linha in linhas:
