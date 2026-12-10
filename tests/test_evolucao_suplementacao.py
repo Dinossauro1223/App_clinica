@@ -39,7 +39,7 @@ class TestEvolucaoSuplementacao(unittest.TestCase):
         texto=gerar_evolucao_mapa(registro,data_iso="2026-12-09")
         self.assertIn("Dieta enteral:",texto)
         self.assertIn("Houve regressão da dieta enteral ofertada de 170 mL para 100 mL",texto)
-        self.assertIn("devido a: intolerância gastrointestinal",texto)
+        self.assertIn("devido ao seguinte motivo: intolerância gastrointestinal",texto)
         self.assertIn("130 mL no dia seguinte",texto)
         self.assertIn("160 mL no segundo dia seguinte",texto)
         self.assertIn("metas energéticas em 2 dias",texto)

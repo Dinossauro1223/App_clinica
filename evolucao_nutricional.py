@@ -952,13 +952,13 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 f"{formatar_numero_pt(_numero(volume_anterior, 'Volume anterior'))} mL para "
                 f"{formatar_numero_pt(_numero(volume_atual, 'Volume atual'))} mL "
                 f"(redução de {formatar_numero_pt(max(0, _numero(volume_anterior, 'Volume anterior') - _numero(volume_atual, 'Volume atual')))} mL), "
-                f"devido a: {motivo_regressao}."
+                f"devido ao seguinte motivo: {motivo_regressao}."
             )
         motivo_substituicao = str(item.get("motivo_substituicao") or "").strip()
         suplemento_anterior = str(item.get("suplemento_anterior") or "").strip()
         if via.casefold() == "enteral" and motivo_substituicao and suplemento_anterior:
             suplementos_textos.append(
-                f"Foi realizada substituição da dieta enteral {suplemento_anterior} por {nome}, devido a: {motivo_substituicao}."
+                f"Foi realizada substituição da dieta enteral {suplemento_anterior} por {nome}, devido ao seguinte motivo: {motivo_substituicao}."
             )
 
     if via.casefold() == "enteral":
