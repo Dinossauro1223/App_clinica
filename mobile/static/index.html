@@ -811,7 +811,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     fila:()=>queue(),enviarAgora,requestOnline:(input,init)=>fetchOnline(input,init),receberMapa:salvarMapaRecebido,
     diferencasMapa:(antes,depois,completa)=>diferencasMapa(antes,depois,completa?assinaturaCompletaMapa:snapshot),
     verificarConflitos:conflitos,
-    sincronizando:()=>sincronizando,erro:()=>ultimoErro,arquivarConflitos:resolucao=>arquivarConflitosOffline(queue(),resolucao||'local_enviada'),temPendente:path=>queue().some(x=>x.path===path),
+    sincronizando:()=>sincronizando,erro:()=>ultimoErro,arquivarConflitos:resolucao=>arquivarConflitosOffline(queue(),resolucao||'local_enviada'),detalhesConflitos:()=>divergenciasOfflineHtml(queue()),temPendente:path=>queue().some(x=>x.path===path),
     temPendenteMapa:(setor,data)=>queue().some(x=>x.path==='/api/mapa'&&String(x.body.setor)===String(setor)&&String(x.body.data)===String(data)),
     temPendenteEstoque:()=>queue().some(x=>x.path==='/api/estoque'||x.path==='/api/estoque/reposicao'||x.path.startsWith('/api/admin/almox/pedidos/'))};
 const lerTemaMobile=()=>{try{return (window.NLOffline&&NLOffline.get('aparencia'))||localStorage.getItem('nl:aparencia')||'sistema'}catch(e){return 'sistema'}};
