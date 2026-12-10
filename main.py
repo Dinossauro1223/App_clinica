@@ -71,6 +71,8 @@ if len(sys.argv) > 1 and sys.argv[1] == "--nutrilab-mobile-server":
     raise SystemExit(0)
 
 import customtkinter as ctk
+
+from ui_textbox import AutoGrowTextbox
 from ui_scroll import instalar_rolagem_mouse_suave
 
 # O ganho de rolagem é aplicado antes de construir qualquer tela rolável.
@@ -2147,7 +2149,7 @@ class AppClinica(ctk.CTk):
         ctk.CTkLabel(frame_anamnese, text="Anamnese e Evolução", font=ctk.CTkFont(weight="bold", size=17), text_color=tema.TEXTO).pack(side="left")
         if not getattr(sys, 'frozen', False):
             ctk.CTkButton(frame_anamnese, text="Importar Sintomas", width=120, fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, text_color=tema.BRANCO, font=ctk.CTkFont(size=14, weight="bold"), command=lambda: self.abrir_modal_padroes("anamnese")).pack(side="right")
-        self.txt_anamnese = ctk.CTkTextbox(scroll_frame, width=600, height=100, font=ctk.CTkFont(size=15), fg_color=tema.BRANCO, text_color=tema.TEXTO, border_width=1, border_color=tema.BORDA)
+        self.txt_anamnese = AutoGrowTextbox(scroll_frame, width=600, height=100, font=ctk.CTkFont(size=15), fg_color=tema.BRANCO, text_color=tema.TEXTO, border_width=1, border_color=tema.BORDA)
         self.txt_anamnese.pack(padx=20, pady=5)
 
         # Campos guiados, medicamentos/metas separados, recordatório opcional e biblioteca DOCX.
@@ -2250,7 +2252,7 @@ class AppClinica(ctk.CTk):
         ctk.CTkLabel(frame_conduta, text="Conduta Dietoterápica", font=ctk.CTkFont(weight="bold", size=17), text_color=tema.TEXTO).pack(side="left")
         if not getattr(sys, 'frozen', False):
             ctk.CTkButton(frame_conduta, text="Importar Padrão", width=120, fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, text_color=tema.BRANCO, font=ctk.CTkFont(size=14, weight="bold"), command=lambda: self.abrir_modal_padroes("conduta")).pack(side="right")
-        self.txt_conduta = ctk.CTkTextbox(scroll_frame, width=600, height=100, font=ctk.CTkFont(size=15), fg_color=tema.BRANCO, text_color=tema.TEXTO, border_width=1, border_color=tema.BORDA)
+        self.txt_conduta = AutoGrowTextbox(scroll_frame, width=600, height=100, font=ctk.CTkFont(size=15), fg_color=tema.BRANCO, text_color=tema.TEXTO, border_width=1, border_color=tema.BORDA)
         self.txt_conduta.pack(padx=20, pady=5)
 
         # Condutas de alta: sugeridas pelas doenças relatadas no Mapa; só valem depois de confirmadas pela nutricionista.
@@ -2291,7 +2293,7 @@ class AppClinica(ctk.CTk):
         ctk.CTkLabel(frame_analise_exames, text="Análise e Valores de Referência", font=ctk.CTkFont(weight="bold", size=17), text_color=tema.TEXTO).pack(side="left")
         if not getattr(sys, 'frozen', False):
             ctk.CTkButton(frame_analise_exames, text="Importar Referências", width=160, fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, text_color=tema.BRANCO, font=ctk.CTkFont(size=14, weight="bold"), command=lambda: self.abrir_modal_padroes("exames")).pack(side="right")
-        self.txt_analise_exames = ctk.CTkTextbox(scroll_frame, width=600, height=100, font=ctk.CTkFont(size=15), fg_color=tema.BRANCO, text_color=tema.TEXTO, border_width=1, border_color=tema.BORDA)
+        self.txt_analise_exames = AutoGrowTextbox(scroll_frame, width=600, height=100, font=ctk.CTkFont(size=15), fg_color=tema.BRANCO, text_color=tema.TEXTO, border_width=1, border_color=tema.BORDA)
         self.txt_analise_exames.pack(padx=20, pady=5)
 
         self.frame_lista_exames = ctk.CTkFrame(scroll_frame, fg_color=tema.BRANCO, border_width=1, border_color=tema.VERDE_CLARO)

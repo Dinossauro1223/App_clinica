@@ -16,11 +16,11 @@ import perf_monitor
 import image_cache
 from datetime import date, datetime, timedelta
 import tkinter as tk
-import tkinter.font as tkfont
 from tkinter import ttk, messagebox, filedialog, simpledialog
 
 import customtkinter as ctk
 
+from ui_textbox import AutoGrowTextbox
 import nutri_calculos as nc
 import nrs2002 as nrs
 import suplementos_calculos as sc
@@ -70,44 +70,7 @@ def _set_entry(entry, texto):
 
 
 def _habilitar_textbox_autoaltura(widget):
-    """Mantém a altura inicial e expande a caixa conforme as linhas visíveis digitadas."""
-    try:
-        interno = widget._textbox
-        altura_inicial = max(44, int(float(widget.cget("height"))))
-        estado = {"agendado": False}
-
-        def ajustar():
-            estado["agendado"] = False
-            try:
-                contagem = interno.count("1.0", "end-1c", "displaylines")
-                linhas = int(contagem[0] if isinstance(contagem, tuple) else (contagem or 1))
-                linhas = max(1, linhas)
-                fonte = tkfont.Font(root=widget, font=interno.cget("font"))
-                altura_linha = max(14, int(fonte.metrics("linespace")))
-                desejada = max(altura_inicial, linhas * altura_linha + 18)
-                atual = int(float(widget.cget("height")))
-                if abs(desejada - atual) >= altura_linha:
-                    widget.configure(height=desejada)
-            except (tk.TclError, TypeError, ValueError, AttributeError):
-                pass
-
-        def agendar(_evento=None):
-            if estado["agendado"]:
-                return
-            estado["agendado"] = True
-            try:
-                widget.after_idle(ajustar)
-            except (tk.TclError, AttributeError):
-                estado["agendado"] = False
-
-        for sequencia in ("<KeyRelease>", "<<Paste>>", "<<Cut>>", "<Configure>"):
-            try:
-                interno.bind(sequencia, agendar, add="+")
-            except (tk.TclError, AttributeError):
-                pass
-        agendar()
-    except (tk.TclError, AttributeError, TypeError, ValueError):
-        pass
+    """Compatibilidade local; a expansão é implementada por AutoGrowTextbox."""
     return widget
 
 
@@ -2115,7 +2078,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             self.lbl_motivo_regressao = ctk.CTkLabel(self, text="Motivo da regressão da dieta enteral:",
                                                     text_color=tema.TEXTO)
             self.t_motivo_regressao = _habilitar_textbox_autoaltura(
-                ctk.CTkTextbox(self, width=700, height=64, wrap="word"))
+                AutoGrowTextbox(self, width=700, height=64, wrap="word"))
             if item.get("motivo_regressao"):
                 self.t_motivo_regressao.insert("1.0", str(item.get("motivo_regressao")))
             self.lbl_motivo_regressao.pack_forget()
@@ -2398,11 +2361,11 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
                      text_color=tema.SUAVE, wraplength=760).pack(anchor="w", padx=16, pady=(4, 6))
         ctk.CTkLabel(self, text="Motivo da substituição (obrigatório para dieta enteral):", text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
         self.t_motivo_substituicao = _habilitar_textbox_autoaltura(
-            ctk.CTkTextbox(self, width=760, height=64, wrap="word"))
+            AutoGrowTextbox(self, width=760, height=64, wrap="word"))
         self.t_motivo_substituicao.pack(fill="x", padx=16, pady=(0, 5))
         ctk.CTkLabel(self, text="Motivo da regressão do volume, se também houver redução:", text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
         self.t_motivo_regressao = _habilitar_textbox_autoaltura(
-            ctk.CTkTextbox(self, width=760, height=64, wrap="word"))
+            AutoGrowTextbox(self, width=760, height=64, wrap="word"))
         self.t_motivo_regressao.pack(fill="x", padx=16, pady=(0, 5))
         self.btn_preps = ctk.CTkButton(self, text="Definir doses por refeição",
                                       command=self._preparacoes, fg_color="gray")
@@ -2410,7 +2373,7 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
         self.btn_comparar = ctk.CTkButton(self, text="Calcular comparação", command=self._comparar)
         self.btn_comparar.pack(anchor="w", padx=16, pady=4)
         self.resultado = _habilitar_textbox_autoaltura(
-            ctk.CTkTextbox(self, width=780, height=390, wrap="word"))
+            AutoGrowTextbox(self, width=780, height=390, wrap="word"))
         self.resultado.pack(fill="both", expand=True, padx=16, pady=8)
         self.btn_confirmar = ctk.CTkButton(self, text="Confirmar substituição", command=self._confirmar,
                                            state="disabled")
@@ -2658,7 +2621,7 @@ class DialogSuplemento(_Janela):
         _set_entry(self.e_fonte_classificacao, self.sup.get("fonte_classificacao") or "")
         linha += 1
         ctk.CTkLabel(quadro, text="Observações").grid(row=linha, column=0, sticky="nw", pady=4)
-        self.t_obs = _habilitar_textbox_autoaltura(ctk.CTkTextbox(quadro, width=330, height=70))
+        self.t_obs = _habilitar_textbox_autoaltura(AutoGrowTextbox(quadro, width=330, height=70))
         self.t_obs.grid(row=linha, column=1, sticky="w", pady=4)
         self.t_obs.insert("1.0", self.sup.get("observacao") or "")
         _btn(self, "Salvar", self._salvar, 120).pack(pady=(0, 14))
@@ -2867,7 +2830,7 @@ class FormRegistro(_Janela):
     # ----------------------------------------------------------------- construção
     def _reg(self, w):
         self._widgets.append(w)
-        if isinstance(w, ctk.CTkTextbox):
+        if isinstance(w, AutoGrowTextbox):
             _habilitar_textbox_autoaltura(w)
         # Alguns widgets do CustomTkinter (ex.: CTkSegmentedButton)
         # sobrescrevem bind() e lançam NotImplementedError. O salvamento
@@ -3726,7 +3689,7 @@ class FormRegistro(_Janela):
         for attr, rot in (("t_sim", "Preferências:"), ("t_nao", "Aversões:")):
             l = self._linha(q)
             ctk.CTkLabel(l, text=rot, width=190, anchor="w").pack(side="left")
-            t = self._reg(ctk.CTkTextbox(l, width=540, height=44))
+            t = self._reg(AutoGrowTextbox(l, width=540, height=44))
             t.pack(side="left")
             setattr(self, attr, t)
 
@@ -3838,7 +3801,7 @@ class FormRegistro(_Janela):
             font=ctk.CTkFont(size=11)
         )
         self.lbl_evolucao_status.pack(anchor="w", padx=12, pady=(2, 4))
-        self.txt_evolucao_auto = self._reg(ctk.CTkTextbox(
+        self.txt_evolucao_auto = self._reg(AutoGrowTextbox(
             q, height=190, wrap="word", font=ctk.CTkFont(size=11),
             fg_color=tema.BRANCO, text_color=tema.TEXTO,
             border_width=1, border_color=tema.BORDA

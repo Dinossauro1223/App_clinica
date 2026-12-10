@@ -57,10 +57,12 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertIn("Total alimentação + suplementação", self.source)
 
     def test_textboxes_expand_with_wrapped_content_without_shrinking_initial_size(self):
-        self.assertIn("def _habilitar_textbox_autoaltura(widget):", self.source)
-        self.assertIn('interno.count("1.0", "end-1c", "displaylines")', self.source)
-        self.assertIn("widget.configure(height=desejada)", self.source)
-        self.assertIn("if isinstance(w, ctk.CTkTextbox):", self.source)
+        self.assertIn("from ui_textbox import AutoGrowTextbox", self.source)
+        self.assertIn("AutoGrowTextbox(", self.source)
+        textbox = (ROOT / "ui_textbox.py").read_text(encoding="utf-8")
+        self.assertIn("class AutoGrowTextbox(ctk.CTkTextbox)", textbox)
+        self.assertIn('self._textbox.count("1.0", "end-1c", "displaylines")', textbox)
+        self.assertIn("self.configure(height=desired)", textbox)
         self.assertIn("Sugestão de medidas:", self.source)
         self.assertIn("ml_equivalente_faltante(", self.source)
 

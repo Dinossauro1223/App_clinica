@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from contextlib import closing
 import customtkinter as ctk
+
+from ui_textbox import AutoGrowTextbox
 import db_service
 import nutri_calculos as nc
 import avaliacao_nutri as av
@@ -53,7 +55,7 @@ class AvaliacaoUI:
                       command=self.limpar).pack(side="left", padx=8)
         ctk.CTkButton(botoes, text="Copiar", fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
                       command=self.copiar).pack(side="left", padx=8)
-        self.saida = ctk.CTkTextbox(scroll, height=210, border_width=1, border_color=tema.BORDA,
+        self.saida = AutoGrowTextbox(scroll, height=210, border_width=1, border_color=tema.BORDA,
                                    fg_color=tema.BRANCO, text_color=tema.TEXTO)
         self.saida.pack(fill="x", pady=(8, 4))
         self.saida.insert("1.0", "Preencha os dados e clique em Calcular. Valores estimados serão identificados.")
