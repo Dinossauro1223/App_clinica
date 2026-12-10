@@ -713,15 +713,15 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       <p class=mini id=nl-sync-msg></p></div>`;
     document.body.appendChild(modal);
     const botaoEnviar=modal.querySelector('#nl-enviar');
-    if(nConflitos<0){
+    if(nConflitos===null||nConflitos<0){
       botaoEnviar.disabled=true;
-      botaoEnviar.title='Envio bloqueado: não há cópia-base completa para comparar com segurança.';
-      modal.querySelector('#nl-sync-msg').textContent='Envio bloqueado até existir uma comparação completa. As alterações permanecem salvas neste aparelho.';
+      botaoEnviar.title='Envio bloqueado: não foi possível comparar a cópia local com o servidor.';
+      modal.querySelector('#nl-sync-msg').textContent='Envio bloqueado até existir uma comparação completa e atual do servidor. As alterações permanecem salvas neste aparelho.';
     }
     modal.querySelector('#nl-adiar').onclick=()=>{adiado=true;fechar()};
     modal.querySelector('#nl-enviar').onclick=async()=>{
       const botao=modal.querySelector('#nl-enviar'),msg=modal.querySelector('#nl-sync-msg');
-      if(nConflitos<0)return;
+      if(nConflitos===null||nConflitos<0)return;
       if(nConflitos>0&&!confirm('Foram encontradas divergências no servidor. A versão deste aparelho será enviada, e as versões local e remota serão preservadas no histórico de conflitos deste aparelho. Deseja continuar?'))return;
       botao.disabled=true;msg.textContent='Enviando...';
       try{
@@ -804,7 +804,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     fila:()=>queue(),enviarAgora,requestOnline:(input,init)=>fetchOnline(input,init),receberMapa:salvarMapaRecebido,
     diferencasMapa:(antes,depois,completa)=>diferencasMapa(antes,depois,completa?assinaturaCompletaMapa:snapshot),
     verificarConflitos:conflitos,
-    sincronizando:()=>sincronizando,erro:()=>ultimoErro,temPendente:path=>queue().some(x=>x.path===path),
+    sincronizando:()=>sincronizando,erro:()=>ultimoErro,arquivarConflitos:resolucao=>arquivarConflitosOffline(queue(),resolucao||'local_enviada'),temPendente:path=>queue().some(x=>x.path===path),
     temPendenteMapa:(setor,data)=>queue().some(x=>x.path==='/api/mapa'&&String(x.body.setor)===String(setor)&&String(x.body.data)===String(data)),
     temPendenteEstoque:()=>queue().some(x=>x.path==='/api/estoque'||x.path==='/api/estoque/reposicao'||x.path.startsWith('/api/admin/almox/pedidos/'))};
 const lerTemaMobile=()=>{try{return (window.NLOffline&&NLOffline.get('aparencia'))||localStorage.getItem('nl:aparencia')||'sistema'}catch(e){return 'sistema'}};
