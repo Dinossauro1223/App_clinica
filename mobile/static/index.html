@@ -636,14 +636,19 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       if(item.path!=='/api/mapa'||!Array.isArray(item.versaoServidorComparacao))continue;
       const base=item.base||{},remoto=item.versaoServidorComparacao;
       const servidor=new Map(remoto.map(l=>[String(l.id_leito),l]));
-      for(const id of new Set([...Object.keys(base),...servidor.keys()])){
-        const a=base[id],b=servidor.get(id);
-        if(!a||!b||assinaturaCompletaMapa(a)!==assinaturaCompletaMapa(b)){
-          const campos=camposAlteradosOffline(a||{},b||{});
-          const linha=b||a||{};
+      const local=new Map((item.body.linhas||[]).map(l=>[String(l.id_leito),l]));
+      for(const id of new Set([...Object.keys(base),...servidor.keys(),...local.keys()])){
+        const a=base[id],b=servidor.get(id),l=local.get(id);
+        const camposLocal=camposAlteradosOffline(a||{},l||{});
+        const camposServidor=camposAlteradosOffline(a||{},b||{});
+        if(camposLocal.length||camposServidor.length||(!a&& (l||b))||(a&&(!l||!b))){
+          const linha=l||b||a||{};
+          const sobrepostos=camposLocal.filter(c=>camposServidor.includes(c));
           itens.push('<li><b>Leito '+textoSeguroOffline(linha.codigo||id)+'</b> — '
             +textoSeguroOffline(linha.nome||'sem paciente identificado')
-            +(campos.length?' · campos no servidor: '+textoSeguroOffline(campos.join(', ')):' · inclusão/remoção')
+            +(camposLocal.length?' · no aparelho: '+textoSeguroOffline(camposLocal.join(', ')):'')
+            +(camposServidor.length?' · no servidor: '+textoSeguroOffline(camposServidor.join(', ')):'')
+            +(sobrepostos.length?' · divergência nos mesmos campos: '+textoSeguroOffline(sobrepostos.join(', ')):'')
             +'</li>');
         }
       }
@@ -657,8 +662,10 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     let historico=[];
     try{historico=JSON.parse(read('conflicts')||'[]');if(!Array.isArray(historico))historico=[]}catch(e){historico=[]}
     for(const item of conflitantes){
-      const mudancas=diferencasMapa(Object.values(item.base||{}),item.versaoServidorComparacao,assinaturaCompletaMapa);
-      const ids=new Set(mudancas.map(x=>String(x.id_leito)));
+      const baseLinhas=Object.values(item.base||{});
+      const mudancasServidor=diferencasMapa(baseLinhas,item.versaoServidorComparacao,assinaturaCompletaMapa);
+      const mudancasLocais=diferencasMapa(baseLinhas,item.body.linhas||[],assinaturaCompletaMapa);
+      const ids=new Set([...mudancasServidor,...mudancasLocais].map(x=>String(x.id_leito)));
       const selecionar=linhas=>(linhas||[]).filter(l=>ids.has(String(l.id_leito)));
       const baseReduzida={};
       for(const [id,linha] of Object.entries(item.base||{}))if(ids.has(String(id)))baseReduzida[id]=linha;
