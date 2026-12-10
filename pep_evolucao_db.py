@@ -319,7 +319,12 @@ def fechar_rascunho(db_path, id_rascunho, id_usuario, senha, *, confirmado=False
                 tolerancia=progressao.get("tolerancia", True),
                 restricao=progressao.get("restricao", False),
                 modo=progressao.get("modo", "volume"),
-                volumes_refeicoes_ml=progressao.get("volumes_refeicoes_ml"))
+                volumes_refeicoes_ml=progressao.get("volumes_refeicoes_ml"),
+                incremento_por_refeicao_ml=(
+                    progressao.get("incremento_diario_ml")
+                    if progressao.get("incremento_diario_informado")
+                    and progressao.get("modo") == "percentual" else None
+                ))
             progressao["plano"] = plano
             progressao["autorizada"] = bool(plano.get("ativa"))
             if not progressao["autorizada"]:
