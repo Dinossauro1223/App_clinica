@@ -44,6 +44,19 @@ class TestEtapasEvolucaoPEP(unittest.TestCase):
         self.assertIn('incremento_por_refeicao_ml=(', banco)
         self.assertIn('progressao.get("modo") == "percentual"', banco)
 
+    def test_fechamento_regenera_e_persiste_a_previa_antes_do_snapshot_final(self):
+        fonte = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
+        inicio = fonte.index("    def _fechar(self):")
+        fim = fonte.index("    def _somente_leitura(self):", inicio)
+        fechamento = fonte[inicio:fim]
+        self.assertIn("dados = self._dados(para_fechamento=True)", fechamento)
+        self.assertIn("texto_evolucao = self._atualizar_previa_evolucao(dados)", fechamento)
+        self.assertIn('dados["texto_evolucao_gerada"] = texto_evolucao', fechamento)
+        self.assertLess(
+            fechamento.index('dados["texto_evolucao_gerada"] = texto_evolucao'),
+            fechamento.index("evdb.salvar_rascunho("),
+        )
+
     def test_referencias_da_evolucao_sao_persistidas_no_texto_gerado(self):
         fonte = (ROOT / "evolucao_nutricional.py").read_text(encoding="utf-8")
         self.assertIn("REFERENCIAS_EVOLUCAO", fonte)
