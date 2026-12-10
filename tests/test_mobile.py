@@ -726,7 +726,18 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(codigo, 200, resposta)
         self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
 
-        # Mesmo com o mesmo nome, uma nova identidade não pode herdar a preferência
+        # O mesmo paciente pode retornar em outro episódio; a preferência não acompanha a readmissão.
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "offline:novo-episodio",
+                        "nome": "Paciente Fruta", "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=20)).isoformat(),
+                        "suplementos": [legado_sem_fruta]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
+# Mesmo com o mesmo nome, uma nova identidade não pode herdar a preferência
         # do paciente anterior quando o leito recebe outra ocupação.
         legado_sem_fruta = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
@@ -739,16 +750,7 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(codigo, 200, resposta)
         self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
 
-        # O mesmo paciente pode retornar em outro episódio; a preferência não acompanha a readmissão.
-        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
-            "setor": 1, "data": dia, "completo": True,
-            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "offline:novo-episodio",
-                        "nome": "Paciente Fruta", "via": "Oral",
-                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=20)).isoformat(),
-                        "suplementos": [legado_sem_fruta]}],
-        })
-        self.assertEqual(codigo, 200, resposta)
-        self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
 
     def test_copa_apenas_visualiza_e_nao_altera_suplementos_admin(self):
         dia = sv.hoje()
