@@ -2085,7 +2085,7 @@ class DialogRefeicoesPacienteDia(ctk.CTkToplevel):
     ROTULOS = {
         "ofertada": "Ofertada — consumo não informado",
         "consumida": "Consumida",
-        "nao_realizada": "Não realizada",
+        "nao_realizada": "Não realizada — ofertada, sem consumo",
         "nao_ofertada": "Não ofertada/não aplicável",
         "pendente": "Pendente/não informado",
         "fora_periodo": "Fora do período de internação",
@@ -2095,6 +2095,7 @@ class DialogRefeicoesPacienteDia(ctk.CTkToplevel):
         super().__init__(formulario.winfo_toplevel())
         self.formulario = formulario
         self.db = formulario.ui.db
+        refeicoes_status_db.inicializar(self.db)
         self.id_paciente = str(formulario._id_paciente)
         self.data = formulario.data_iso
         self.nome = formulario.e_nome.get().strip()
@@ -2113,10 +2114,16 @@ class DialogRefeicoesPacienteDia(ctk.CTkToplevel):
             self.id_episodio = ativa["id_episodio"]
             self.permanencia = ativa
         elif registros_dia:
-            self.id_episodio = registros_dia[0]["id_episodio"]
-            self.permanencia = next(
-                (x for x in permanencias if x["id_episodio"] == self.id_episodio), None
+            episodio_candidato = registros_dia[0]["id_episodio"]
+            permanencia_candidata = next(
+                (x for x in permanencias if x["id_episodio"] == episodio_candidato), None
             )
+            if permanencia_candidata and permanencia_candidata.get("fim_em"):
+                self.id_episodio = f"desktop:{self.id_paciente}:{self.data}:{datetime.now().strftime('%H%M%S%f')}"
+                self.permanencia = None
+            else:
+                self.id_episodio = episodio_candidato
+                self.permanencia = permanencia_candidata
         else:
             self.id_episodio = f"desktop:{self.id_paciente}:{self.data}"
             self.permanencia = None
@@ -2160,7 +2167,7 @@ class DialogRefeicoesPacienteDia(ctk.CTkToplevel):
             linha = ctk.CTkFrame(q, fg_color="transparent")
             linha.pack(fill="x", padx=8, pady=4)
             ctk.CTkLabel(
-                linha, text=refeicao.capitalize(), width=115, anchor="w",
+                linha, text={"lanche": "Lanche da tarde"}.get(refeicao, refeicao.capitalize()), width=115, anchor="w",
                 font=tema.fonte(11, "bold")
             ).pack(side="left")
             cb = ctk.CTkComboBox(
