@@ -23,6 +23,18 @@ class TestEvolucaoSuplementacao(unittest.TestCase):
         self.assertIn("12% das necessidades energéticas",texto)
         self.assertIn("12% das necessidades proteicas",texto)
 
+    def test_indicacao_batido_com_fruta_nao_aparece_em_dieta_enteral(self):
+        registro = {
+            "data": "2026-12-09", "nome_paciente": "Paciente Teste", "via": "Enteral",
+            "suplementos": [{
+                "nome": "Fórmula enteral", "unidade": "ml", "qtd_dia": 100,
+                "preparacoes": [{"dose": 100, "refeicao": "Colação"}],
+                "batido_fruta": True,
+            }],
+        }
+        texto = gerar_evolucao_mapa(registro, data_iso="2026-12-09")
+        self.assertNotIn("batido com frutas", texto)
+
     def test_previsao_e_regressao_somente_na_via_enteral(self):
         registro={
             "data":"2026-12-09","nome_paciente":"Paciente Teste","via":"Enteral",
