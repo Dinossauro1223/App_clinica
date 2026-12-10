@@ -31,7 +31,7 @@ class TestExportacaoRefeicoesPDF(unittest.TestCase):
         almoco = next(x for x in linhas if x["refeicao"] == "almoco")
         desjejum = next(x for x in linhas if x["refeicao"] == "desjejum")
         self.assertEqual(almoco["status"], "CONSUMIDA")
-        self.assertEqual(almoco["consumo"], "50,0%")
+        self.assertEqual(almoco["consumo"], "50%")
         self.assertEqual(desjejum["status"], "PENDENTE / NAO INFORMADO")
         self.assertEqual(desjejum["oferta"], "NAO INFORMADO")
         self.assertEqual(len(linhas), 6)
@@ -88,7 +88,7 @@ class TestExportacaoRefeicoesPDF(unittest.TestCase):
             valores = [str(c.value) for row in ws.iter_rows() for c in row if c.value is not None]
             self.assertIn("CONSUMIDA", valores)
             self.assertIn("PENDENTE / NAO INFORMADO", valores)
-            self.assertIn("75,0%", valores)
+            self.assertIn("75%", valores)
 
     def test_pdf_nao_inclui_consistencia_oral_para_via_enteral(self):
         linhas = mapa_export._linhas_refeicoes_orais_pdf(
