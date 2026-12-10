@@ -1153,6 +1153,10 @@ async function prepararCacheOffline(usuario, data, setores){
     const url='/api/mapa?setor='+encodeURIComponent(setor.id)+'&data='+encodeURIComponent(data||'');
     const mapaPendente=window.NLOffline&&NLOffline.temPendenteMapa&&NLOffline.temPendenteMapa(setor.id,data);
     if(!mapaPendente)tarefas.push(()=>api(url).catch(()=>null));
+    if(usuario&&['admin','nutricionista','copa'].includes(usuario.perfil)){
+      const statusUrl='/api/refeicoes/status?setor='+encodeURIComponent(setor.id)+'&data='+encodeURIComponent(data||'');
+      tarefas.push(()=>api(statusUrl).catch(()=>null));
+    }
   }
   // A equipe do almoxarifado precisa ter catálogo e saldo local antes da queda de rede.
   const estoquePendente=window.NLOffline&&NLOffline.temPendenteEstoque&&NLOffline.temPendenteEstoque();
