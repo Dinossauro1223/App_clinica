@@ -211,9 +211,9 @@ class TestEvolucaoNutricional(unittest.TestCase):
         pediatrico = dict(base)
         pediatrico["antropometria"] = dict(base["antropometria"], idade_anos=8)
         texto_pediatrico = ev.gerar_evolucao(pediatrico)
-        self.assertIn("Eutrofia [1] [2]", texto_pediatrico)
-        self.assertIn("[1] WHO MULTICENTRE GROWTH REFERENCE STUDY GROUP", texto_pediatrico)
-        self.assertIn("[2] DE ONIS, Mercedes", texto_pediatrico)
+        self.assertIn("Eutrofia [1]", texto_pediatrico)
+        self.assertIn("[1] DE ONIS, Mercedes", texto_pediatrico)
+        self.assertNotIn("WHO MULTICENTRE GROWTH REFERENCE STUDY GROUP", texto_pediatrico)
 
     def test_evolucao_cita_dri_e_referencia_renal_junto_as_afirmacoes(self):
         renal = ev.avaliar_contexto_renal({
