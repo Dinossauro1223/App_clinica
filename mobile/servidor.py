@@ -1935,9 +1935,16 @@ def _rotear(c, ip, m, p, q, b, auth):
             pacientes = []
             for linha in linhas_mapa(c, s["id"], d):
                 id_paciente = str(linha.get("id_paciente") or "").strip()
-                id_episodio = str(linha.get("id_ocupacao") or "").strip()
-                if not linha.get("ocupado") or not id_paciente or not id_episodio:
+                if not linha.get("ocupado") or not id_paciente:
                     continue
+                permanencias = refeicoes_operacionais.listar_permanencias_paciente(db, id_paciente)
+                ativa = next((x for x in permanencias if not x.get("fim_em")), None)
+                registros_dia = refeicoes_operacionais.listar_status_refeicoes_paciente_data(db, id_paciente, d)
+                id_episodio = (
+                    ativa["id_episodio"] if ativa else
+                    registros_dia[0]["id_episodio"] if registros_dia else
+                    f"patient:{id_paciente}:{d}"
+                )
                 pacientes.append({
                     "id_paciente": id_paciente, "id_episodio": id_episodio,
                     "nome": linha.get("nome"), "leito": linha.get("codigo"),
@@ -1953,11 +1960,17 @@ def _rotear(c, ip, m, p, q, b, auth):
             id_paciente = str(b.get("id_paciente") or "").strip()
             id_episodio = str(b.get("id_episodio") or "").strip()
             linha = next((x for x in linhas_mapa(c, s["id"], d)
-                          if str(x.get("id_paciente") or "") == id_paciente
-                          and str(x.get("id_ocupacao") or "") == id_episodio
-                          and x.get("ocupado")), None)
-            if not id_paciente or not id_episodio or not linha:
-                raise Erro("O paciente e o episódio informados não correspondem ao registro do mapa desta data.")
+                          if str(x.get("id_paciente") or "") == id_paciente and x.get("ocupado")), None)
+            permanencias = refeicoes_operacionais.listar_permanencias_paciente(db, id_paciente)
+            ativa = next((x for x in permanencias if not x.get("fim_em")), None)
+            registros_dia = refeicoes_operacionais.listar_status_refeicoes_paciente_data(db, id_paciente, d)
+            episodio_esperado = (
+                ativa["id_episodio"] if ativa else
+                registros_dia[0]["id_episodio"] if registros_dia else
+                f"patient:{id_paciente}:{d}"
+            )
+            if not id_paciente or not linha or id_episodio != episodio_esperado:
+                raise Erro("O paciente ou episódio não corresponde ao vínculo estável deste registro do mapa.")
             resultado = _regra_refeicao(
                 refeicoes_operacionais.salvar_status_refeicao_paciente, db,
                 id_paciente=id_paciente, id_episodio=id_episodio,
@@ -1977,11 +1990,17 @@ def _rotear(c, ip, m, p, q, b, auth):
         id_paciente = str(q.get("id_paciente") or b.get("id_paciente") or "").strip()
         id_episodio = str(q.get("id_episodio") or b.get("id_episodio") or "").strip()
         linha = next((x for x in linhas_mapa(c, s["id"], d)
-                      if str(x.get("id_paciente") or "") == id_paciente
-                      and str(x.get("id_ocupacao") or "") == id_episodio
-                      and x.get("ocupado")), None)
-        if not linha:
-            raise Erro("O paciente e o episódio informados não correspondem ao registro do mapa desta data.")
+                      if str(x.get("id_paciente") or "") == id_paciente and x.get("ocupado")), None)
+        permanencias = refeicoes_operacionais.listar_permanencias_paciente(db, id_paciente)
+        ativa = next((x for x in permanencias if not x.get("fim_em")), None)
+        registros_dia = refeicoes_operacionais.listar_status_refeicoes_paciente_data(db, id_paciente, d)
+        episodio_esperado = (
+            ativa["id_episodio"] if ativa else
+            registros_dia[0]["id_episodio"] if registros_dia else
+            f"patient:{id_paciente}:{d}"
+        )
+        if not linha or id_episodio != episodio_esperado:
+            raise Erro("O paciente ou episódio não corresponde ao vínculo estável deste registro do mapa.")
         if m == "GET":
             return {"permanencia": refeicoes_operacionais.obter_permanencia_paciente(
                 db, id_paciente, id_episodio
