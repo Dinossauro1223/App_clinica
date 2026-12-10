@@ -119,6 +119,32 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertEqual(r["kcal_dia"], 1620)
         self.assertEqual(r["proteina_g_dia"], 81)
 
+    def test_progressao_por_refeicao_exige_incremento_expresso_sem_padrao_de_10ml(self):
+        volumes = {"almoco": 100, "jantar": 100}
+        sem_incremento = ev.planejar_progressao_enteral_percentual(
+            volumes, 600, habilitada=True, autorizada=True
+        )
+        self.assertFalse(sem_incremento["ativa"])
+        self.assertIn("incremento por refeição não informado", sem_incremento["motivo"])
+        explicito = ev.planejar_progressao_enteral_percentual(
+            volumes, 600, 15, habilitada=True, autorizada=True
+        )
+        self.assertTrue(explicito["ativa"])
+        self.assertEqual(explicito["passos"][0]["incremento_ml"], 15)
+
+    def test_planejamento_diario_sem_incremento_expresso_nao_gera_progressao(self):
+        plano = ev.planejar_progressao_enteral(
+            900, 1200, habilitada=True, autorizada=True, dias_alvo=4
+        )
+        self.assertFalse(plano["ativa"])
+        self.assertIn("incremento diário não informado", plano["motivo"])
+        self.assertEqual(plano["passos"], [])
+        plano_explicito = ev.planejar_progressao_enteral(
+            900, 1200, 25, habilitada=True, autorizada=True, dias_alvo=4
+        )
+        self.assertTrue(plano_explicito["ativa"])
+        self.assertEqual(plano_explicito["passos"][0]["incremento_ml"], 25)
+
     def test_progressao_diaria_respeita_autorizacao_tolerancia_e_volume_maximo(self):
         sem_autorizacao = ev.planejar_progressao_enteral(900, 1200, 35, autorizada=False)
         self.assertFalse(sem_autorizacao["ativa"])
@@ -165,6 +191,64 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertIn("0,8 g/kg/dia", texto)
         self.assertIn("72 g", texto)
         self.assertIn("PTN/dia: 72 g", texto)
+
+    def test_classificacao_imc_cita_fonte_conforme_faixa_etaria_e_criterio(self):
+        base = {
+            "antropometria": {"idade_anos": 45, "altura_m": 1.7, "altura_origem": "A",
+                              "peso_kg": 70, "peso_origem": "A", "imc_class": "Eutrofia"},
+            "via": "Oral",
+        }
+        adulto = ev.gerar_evolucao(base)
+        self.assertIn("Eutrofia [1]", adulto)
+        self.assertIn("[1] WORLD HEALTH ORGANIZATION. Obesity", adulto)
+
+        idoso = dict(base)
+        idoso["antropometria"] = dict(base["antropometria"], idade_anos=70, criterio_idoso="OPAS")
+        texto_idoso = ev.gerar_evolucao(idoso)
+        self.assertIn("Eutrofia [1]", texto_idoso)
+        self.assertIn("[1] ORGANIZAÇÃO PAN-AMERICANA DA SAÚDE", texto_idoso)
+
+        pediatrico = dict(base)
+        pediatrico["antropometria"] = dict(base["antropometria"], idade_anos=8)
+        texto_pediatrico = ev.gerar_evolucao(pediatrico)
+        self.assertIn("Eutrofia [1]", texto_pediatrico)
+        self.assertIn("[1] DE ONIS, Mercedes", texto_pediatrico)
+        self.assertNotIn("WHO MULTICENTRE GROWTH REFERENCE STUDY GROUP", texto_pediatrico)
+
+    def test_evolucao_individual_cita_nrs_e_glim_quando_informados(self):
+        texto = ev.gerar_evolucao({
+            "antropometria": {
+                "idade_anos": 45, "altura_m": 1.7, "altura_origem": "A",
+                "peso_kg": 70, "peso_origem": "A",
+            },
+            "via": "Oral",
+            "nrs2002_classificacao": "Risco nutricional",
+            "avaliacao_json": {"classe": "Desnutrição pelo GLIM"},
+        })
+        self.assertIn("**Triagem NRS-2002:** Risco nutricional [1]", texto)
+        self.assertIn("Desnutrição pelo GLIM [2] [3]", texto)
+        self.assertIn("[1] KONDRUP, Jens", texto)
+        self.assertIn("[2] CEDERHOLM, Tommy", texto)
+        self.assertIn("[3] JENSEN, Gordon L.", texto)
+
+    def test_evolucao_cita_dri_e_referencia_renal_junto_as_afirmacoes(self):
+        renal = ev.avaliar_contexto_renal({
+            "referencia": "KDIGO 2024", "drc_confirmada": True, "tfge": 42,
+            "estagio": "G3b", "dialise": "nao", "estabilidade_metabolica": "estavel",
+        }, peso_kg=60, idade_anos=65)
+        texto = ev.gerar_evolucao({
+            "antropometria": {"idade_anos": 30, "altura_m": 1.7, "altura_origem": "A",
+                              "peso_kg": 70, "peso_origem": "A"},
+            "via": "Oral",
+            "metas": {"kcal_dia": 2000, "kcal_kg": 28.6, "proteina_g_dia": 80,
+                      "proteina_g_kg": 1.14, "metodo": "DRI 2023 (EER)"},
+            "avaliacao_renal": renal,
+        })
+        self.assertIn("Método energético: DRI 2023 (EER). [1]", texto)
+        self.assertIn("KDIGO 2024: aproximadamente 0,8 g/kg/dia em adultos com DRC G3–G5;", texto)
+        self.assertIn("risco de progressão. [2]", texto)
+        self.assertIn("[1] NATIONAL ACADEMIES OF SCIENCES", texto)
+        self.assertIn("[2] KIDNEY DISEASE: IMPROVING GLOBAL OUTCOMES", texto)
 
     def test_classificacao_tfge_e_albuminuria_kdigo(self):
         self.assertEqual(ev.classificar_categoria_tfge(52), "G3a")
@@ -297,6 +381,40 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertIn("900 kcal", texto)
         self.assertIn("51,4% kcal", texto)
         self.assertIn("53,6% PTN", texto)
+
+    def test_dieta_oral_legada_nao_aparece_em_via_enteral_ou_zero(self):
+        antropometria = {"idade_anos": 50, "altura_m": 1.7, "altura_origem": "A",
+                         "peso_kg": 70, "peso_origem": "A"}
+        for via in ("Enteral", "Zero"):
+            with self.subTest(via=via):
+                texto = ev.gerar_evolucao({
+                    "antropometria": antropometria, "via": via,
+                    "dieta_oral": {"consistencia": "Pastosa"},
+                })
+                self.assertNotIn("Dieta oral ofertada", texto)
+                self.assertNotIn("Pastosa", texto)
+
+    def test_evolucao_nao_inventa_incremento_diario_quando_nao_foi_registrado(self):
+        base = {
+            "antropometria": {"idade_anos": 50, "altura_m": 1.7, "altura_origem": "A",
+                "peso_kg": 70, "peso_origem": "A"},
+            "via": "Enteral",
+            "progressao_enteral": {
+                "autorizada": True, "volume_atual_ml": 600, "volume_meta_ml": 900,
+                "plano": {"ativa": True, "dias_estimados": 3},
+            },
+        }
+        texto = ev.gerar_evolucao(base)
+        self.assertIn("Planejamento de progressão enteral registrado", texto)
+        self.assertNotIn("incremento previsto", texto)
+        self.assertNotIn("35 mL/dia", texto)
+        base["progressao_enteral"]["incremento_diario_ml"] = 35
+        texto_legado = ev.gerar_evolucao(base)
+        self.assertNotIn("incremento previsto", texto_legado)
+        base["progressao_enteral"]["incremento_diario_ml"] = 20
+        base["progressao_enteral"]["incremento_diario_informado"] = True
+        texto_explicito = ev.gerar_evolucao(base)
+        self.assertIn("Incremento previsto registrado: 20 mL/dia", texto_explicito)
 
     def test_geracao_enteral_com_dieta_e_sem_tempo_de_bomba_sem_bomba(self):
         dados = {

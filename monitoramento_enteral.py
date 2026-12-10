@@ -161,14 +161,15 @@ def gotas_por_minuto(taxa_ml_h, fator_gotas_ml):
 
 
 
-def resumir_administracoes_dia(caminho, id_paciente, data):
-    """Resume eventos enterais que intersectam o dia solicitado.
+def resumir_administracoes_dia(caminho, id_paciente, data, *, id_registro_mapa=None):
+    """Resume eventos enterais do dia, opcionalmente vinculados a um mapa específico.
 
     Inclui administrações iniciadas antes da data e ainda sem término, para que
     permaneçam visíveis como pendentes no resumo atual. Eventos abertos, sem volume
     real ou que atravessam a meia-noite não têm o volume rateado automaticamente:
     são retornados para revisão manual, sem inventar a parcela diária.
     """
+
     try:
         dia = datetime.strptime(str(data), "%Y-%m-%d").date()
     except (TypeError, ValueError):
@@ -176,6 +177,11 @@ def resumir_administracoes_dia(caminho, id_paciente, data):
     inicio = f"{dia.isoformat()} 00:00:00"
     fim = f"{dia.isoformat()} 23:59:59"
     eventos = listar_administracoes(caminho, id_paciente, inicio, fim)
+    if id_registro_mapa not in (None, ""):
+        eventos = [
+            evento for evento in eventos
+            if str(evento.get("id_registro_mapa") or "") == str(id_registro_mapa)
+        ]
     completos, pendentes = [], []
     for evento in eventos:
         inicio_evento = _dt(evento.get("inicio_em"), "o início da administração")
