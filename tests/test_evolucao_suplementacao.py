@@ -42,8 +42,8 @@ class TestEvolucaoSuplementacao(unittest.TestCase):
         self.assertIn("devido a: intolerância gastrointestinal",texto)
         self.assertIn("130 mL no dia seguinte",texto)
         self.assertIn("160 mL no segundo dia seguinte",texto)
-        self.assertIn("energéticas em 2 dia(s)",texto)
-        self.assertIn("proteicas em 3 dia(s)",texto)
+        self.assertIn("metas energéticas em 2 dias",texto)
+        self.assertIn("metas proteicas em 3 dias",texto)
 
     def test_substituicao_mostra_formula_anterior_e_motivo(self):
         registro={

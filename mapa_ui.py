@@ -1973,8 +1973,9 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
         self.formulario, self.indice, self.item = formulario, indice, dict(item)
         self.ao_salvar = ao_salvar
         self.title("Preparações e diluições")
-        self.geometry("900x560")
+        self.geometry("900x680")
         self.minsize(820, 480)
+        self.resizable(True, True)
         self.transient(formulario.winfo_toplevel())
         self.grab_set()
         self.enteral = formulario.seg_via.get() == "Enteral" and str(item.get("unidade") or "").lower() == "ml"
@@ -2333,8 +2334,9 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
         self.novo = None
         self.comparacao = None
         self.title("Substituir suplemento — comparação prévia")
-        self.geometry("820x720")
+        self.geometry("900x860")
         self.minsize(720, 620)
+        self.resizable(True, True)
         self.transient(formulario.winfo_toplevel())
         self.grab_set()
         ctk.CTkLabel(self, text="Comparar antes de substituir",

@@ -978,13 +978,29 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 )
             metas_previstas = calcular_previsao_metas_enteral(r.get("suplementos") or [], kcal_num, ptn_num, data_referencia)
             if metas_previstas:
-                partes_previsao = []
-                for chave, rotulo in (("dias_kcal", "energéticas"), ("dias_proteina", "proteicas")):
-                    dias = metas_previstas.get(chave)
-                    if dias is not None:
-                        partes_previsao.append(f"{rotulo} em {dias} dia(s) ({metas_previstas['datas'][chave]})")
-                if partes_previsao:
-                    suplementos_textos.append("Previsão de adequação às metas " + " e ".join(partes_previsao) + ".")
+                dias_kcal = metas_previstas.get("dias_kcal")
+                dias_proteina = metas_previstas.get("dias_proteina")
+                if dias_kcal is not None and dias_proteina is not None and dias_kcal == dias_proteina:
+                    dias = dias_kcal
+                    plural = "dia" if dias == 1 else "dias"
+                    data_meta = metas_previstas["datas"]["dias_kcal"]
+                    if dias == 0:
+                        texto_previsao = f"As metas energéticas e proteicas já estão adequadas ({data_meta})."
+                    else:
+                        texto_previsao = f"Previsão de adequação às metas energéticas e proteicas em {dias} {plural} ({data_meta})."
+                    suplementos_textos.append(texto_previsao)
+                else:
+                    partes_previsao = []
+                    for chave, rotulo in (("dias_kcal", "energéticas"), ("dias_proteina", "proteicas")):
+                        dias = metas_previstas.get(chave)
+                        if dias is not None:
+                            if dias == 0:
+                                partes_previsao.append(f"metas {rotulo} já atingidas ({metas_previstas['datas'][chave]})")
+                            else:
+                                plural = "dia" if dias == 1 else "dias"
+                                partes_previsao.append(f"metas {rotulo} em {dias} {plural} ({metas_previstas['datas'][chave]})")
+                    if partes_previsao:
+                        suplementos_textos.append("Previsão de adequação: " + " e ".join(partes_previsao) + ".")
 
     nrs = carregar_json("nrs2002_json")
     if nrs.get("rotulo") or r.get("nrs2002_classificacao"):

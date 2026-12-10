@@ -1243,7 +1243,7 @@ function suplementosCopaHtml(l,P=[]){
     disponiveis.map(s=>'<label class=tg><input type=checkbox class=copa-sup-add value="'+Number(s.id_suplemento)+'">'+esc(s.nome)+(s.modulo?' · '+esc(s.modulo):'')+'</label>').join('')+'</div>';
 }
 function textoDoseSuplemento(s,p,produto){
-  const unidade=String(s.unidade||'mL').toLowerCase(),dose=Number(p.dose)||0;
+  const unidade=String(s.unidade||produto?.emb_un||'mL').toLowerCase(),dose=Number((s.progressao_autorizada&&String(s.unidade||produto?.emb_un||'mL').toLowerCase()==='ml'&&s.volume_atual_ml!=null)?s.volume_atual_ml:p.dose)||0;
   const gramas=Number(s.gramas_por_medida??produto?.gramas_por_medida)||0;
   if(unidade==='g'&&gramas>0){
     const rotulo=s.rotulo_medida||produto?.rotulo_medida||'medida';
@@ -1257,12 +1257,12 @@ function suplementoHtml(s={},idx=0,enteral=false){
   const incremento=String(s.incremento_diario_ml||30);
   const inicio=(s.progressao_autorizada&&s.volume_atual_ml!=null)?S.data:(s.data_inicio_evolucao||S.data);
   const originalVolume=Number(atual||0),originalName=String(s.nome||'');
-  const originalDaily=Number(s.qtd_dia??(Number(atual||0)*refs.length))||0;
+  const originalDaily=Number(s.progressao_autorizada?(Number(atual||0)*refs.length):(s.qtd_dia??(Number(atual||0)*refs.length)))||0;
   const produto=S.suplementos.find(x=>Number(x.id_suplemento)===Number(id));
   if(!ehAdminMobile()){
     const nome=s.nome||produto?.nome||'Suplemento';
     const volumeAtual=Number(s.volume_atual_ml??s.ml_oferta??atual??0);
-    const volumeDiario=Number(s.qtd_dia??(volumeAtual*refs.length))||0;
+    const volumeDiario=Number(s.progressao_autorizada?(volumeAtual*refs.length):(s.qtd_dia??(volumeAtual*refs.length)))||0;
     const refeicoes=refs.length?refs.map(r=>REF[r]||r).join(', '):'Não definidas';
     const preparacoes=s.preparacoes||[];
     const resumoDoses=preparacoes.length
