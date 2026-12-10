@@ -690,13 +690,26 @@ class MobileTest(unittest.TestCase):
                         "suplementos": [suplemento]}],
         })
         self.assertEqual(codigo, 200, resposta)
+        ocupacao = self.leito(self.adm, 5)["id_ocupacao"]
 
         legado = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": True,
-            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501", "nome": "Paciente Fruta",
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": ocupacao, "nome": "Paciente Fruta",
                         "via": "Oral",
                         "atualizado_em": (sv.agora_dt() + timedelta(seconds=5)).isoformat(),
+                        "suplementos": [legado]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertTrue(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
+        # Clientes antigos ainda enviam paciente:<id>; a compatibilidade preserva
+        # a preferência durante uma atualização da mesma ocupação.
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501",
+                        "nome": "Paciente Fruta", "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=8)).isoformat(),
                         "suplementos": [legado]}],
         })
         self.assertEqual(codigo, 200, resposta)
@@ -705,7 +718,7 @@ class MobileTest(unittest.TestCase):
         legado["batido_fruta"] = False
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": True,
-            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501", "nome": "Paciente Fruta",
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": ocupacao, "nome": "Paciente Fruta",
                         "via": "Oral",
                         "atualizado_em": (sv.agora_dt() + timedelta(seconds=10)).isoformat(),
                         "suplementos": [legado]}],
@@ -725,6 +738,19 @@ class MobileTest(unittest.TestCase):
         })
         self.assertEqual(codigo, 200, resposta)
         self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
+        # O mesmo paciente pode retornar em outro episódio; a preferência não acompanha a readmissão.
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "offline:novo-episodio",
+                        "nome": "Paciente Fruta", "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=20)).isoformat(),
+                        "suplementos": [legado_sem_fruta]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
+
 
     def test_copa_apenas_visualiza_e_nao_altera_suplementos_admin(self):
         dia = sv.hoje()
@@ -1300,12 +1326,12 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(mapa["setor"]["id"], 2)
         leito_id = mapa["linhas"][0]["id_leito"]
         codigo, resultado = self.chamar(cop, "POST", "/api/mapa", {
-            "setor": 2, "linhas": [{"id_leito": leito_id, "nome": "Paciente compartilhado"}]
+            "setor": 2, "linhas": [{"id_leito": leito_id, "nome": "Paciente compartilhado - auditoria"}]
         })
         self.assertEqual(codigo, 200, resultado)
         leitura = self.chamar(cop2, "GET", "/api/mapa?setor=2")[1]
         linha = next(x for x in leitura["linhas"] if x["id_leito"] == leito_id)
-        self.assertEqual(linha["nome"], "Paciente compartilhado")
+        self.assertEqual(linha["nome"], "Paciente compartilhado - auditoria")
         self.assertEqual(linha["por_nome"], "cop")
         self.assertEqual(linha["por_perfil"], "copa")
         with closing(sv.conectar(self.db)) as c:
