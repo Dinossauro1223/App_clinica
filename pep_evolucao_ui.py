@@ -12,6 +12,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 import customtkinter as ctk
+from ui_textbox import AutoGrowTextbox
 
 import avaliacao_nutri as avaliacao
 import evolucao_nutricional as regras
@@ -266,9 +267,9 @@ class FormEvolucaoUI(ctk.CTkFrame):
             self.sup_fields.append((s, qtd, etapas))
 
         q = self._secao(raiz, "Etapa 7 — Observações da Nutrição")
-        self.t_observacoes = ctk.CTkTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
+        self.t_observacoes = AutoGrowTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
         self.t_observacoes.pack(fill="x", padx=12, pady=(0, 8))
-        self.t_conduta = ctk.CTkTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
+        self.t_conduta = AutoGrowTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
         self.t_conduta.pack(fill="x", padx=12, pady=(0, 6))
         ctk.CTkLabel(q, text="Observações clínicas", font=tema.fonte(11, "bold"),
                      text_color=tema.SUAVE).place(x=16, y=30)
@@ -315,7 +316,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             text="Prévia gerada a partir dos dados estruturados, observações e conduta. Revise antes de copiar ou fechar.",
             font=tema.fonte(10), text_color=tema.SUAVE, wraplength=760, justify="left",
         ).pack(anchor="w", padx=12, pady=(0, 6))
-        self.t_evolucao = ctk.CTkTextbox(
+        self.t_evolucao = AutoGrowTextbox(
             q_evolucao, height=190, border_width=1, border_color=tema.BORDA,
         )
         self.t_evolucao.pack(fill="x", padx=12, pady=(0, 8))
