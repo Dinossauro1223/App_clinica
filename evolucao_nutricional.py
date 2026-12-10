@@ -628,6 +628,10 @@ def gerar_evolucao(dados):
         fontes_usadas = []
     incluir_referencias = dados.get("_incluir_referencias", True)
     antropometria = dict(dados["antropometria"])
+    nrs = dados.get("nrs2002_json") or {}
+    nrs_classificacao = nrs.get("rotulo") or dados.get("nrs2002_classificacao")
+    nrs_valido = bool(nrs_classificacao and str(nrs_classificacao).strip().casefold() not in ("não classificado", "nao classificado"))
+    citacao_nrs = _citar_fonte(fontes_usadas, "nrs2002") if nrs_valido else ""
     classe_imc = str(antropometria.get("imc_class") or "").strip()
     if classe_imc and classe_imc.casefold() != "classificação pendente":
         if "glim" in classe_imc.casefold():
@@ -657,10 +661,8 @@ def gerar_evolucao(dados):
                 classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
                 antropometria["imc_class"] = classe_imc
     linhas = [formatar_antropometria(antropometria)]
-    nrs = dados.get("nrs2002_json") or {}
-    nrs_classificacao = nrs.get("rotulo") or dados.get("nrs2002_classificacao")
-    if nrs_classificacao and str(nrs_classificacao).strip().casefold() not in ("não classificado", "nao classificado"):
-        linhas.append("**Triagem NRS-2002:** " + str(nrs_classificacao) + _citar_fonte(fontes_usadas, "nrs2002"))
+    if nrs_valido:
+        linhas.append("**Triagem NRS-2002:** " + str(nrs_classificacao) + citacao_nrs)
     metas = dados.get("metas")
     if metas:
         texto_metas = (
