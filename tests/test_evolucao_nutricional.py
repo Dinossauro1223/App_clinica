@@ -215,6 +215,21 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertIn("[1] DE ONIS, Mercedes", texto_pediatrico)
         self.assertNotIn("WHO MULTICENTRE GROWTH REFERENCE STUDY GROUP", texto_pediatrico)
 
+    def test_evolucao_individual_cita_nrs_e_glim_quando_informados(self):
+        texto = ev.gerar_evolucao({
+            "antropometria": {
+                "idade_anos": 45, "altura_m": 1.7, "altura_origem": "A",
+                "peso_kg": 70, "peso_origem": "A", "imc_class": "Desnutrição pelo GLIM",
+            },
+            "via": "Oral",
+            "nrs2002_classificacao": "Risco nutricional",
+        })
+        self.assertIn("Triagem NRS-2002: Risco nutricional [1]", texto)
+        self.assertIn("Desnutrição pelo GLIM [2] [3]", texto)
+        self.assertIn("[1] KONDRUP, Jens", texto)
+        self.assertIn("[2] CEDERHOLM, Tommy", texto)
+        self.assertIn("[3] JENSEN, Gordon L.", texto)
+
     def test_evolucao_cita_dri_e_referencia_renal_junto_as_afirmacoes(self):
         renal = ev.avaliar_contexto_renal({
             "referencia": "KDIGO 2024", "drc_confirmada": True, "tfge": 42,
