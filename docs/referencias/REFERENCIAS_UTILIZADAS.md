@@ -33,6 +33,9 @@ KIDNEY DISEASE: IMPROVING GLOBAL OUTCOMES (KDIGO). *KDIGO 2024 clinical practice
 KONDRUP, Jens et al. Nutritional risk screening (NRS 2002): a new method based on an analysis of controlled clinical trials. *Clinical Nutrition*, v. 22, n. 3, p. 321-336, 2003. Disponível em: https://pubmed.ncbi.nlm.nih.gov/?term=Nutritional+risk+screening+NRS+2002+Kondrup. Acesso em: 27 nov. 2026.  
 **Aplicação no NutriLab:** triagem de risco nutricional e programação da reavaliação conforme o fluxo NRS-2002.
 
+NATIONAL ACADEMIES OF SCIENCES, ENGINEERING, AND MEDICINE. *Dietary Reference Intakes for Energy*. Washington, DC: The National Academies Press, 2023. Cap. 5, tabela 5-16 (equações de EER para adultos). DOI: https://doi.org/10.17226/26818. Disponível em: https://nap.nationalacademies.org/catalog/26818/dietary-reference-intakes-for-energy. Acesso em: 9 dez. 2026.  
+**Aplicação no NutriLab:** cálculo estimado da necessidade energética (EER) para adultos, quando esse método é selecionado pelo profissional; não substitui avaliação clínica individual.  
+
 MIFFLIN, Mark D. et al. A new predictive equation for resting energy expenditure in healthy individuals. *The American Journal of Clinical Nutrition*, v. 51, n. 2, p. 241-247, 1990. DOI: https://doi.org/10.1093/ajcn/51.2.241. Disponível em: https://pubmed.ncbi.nlm.nih.gov/2305711/. Acesso em: 27 nov. 2026.  
 **Aplicação no NutriLab:** equação preditiva de gasto energético em repouso; o resultado é estimativa e não substitui calorimetria indireta.
 
