@@ -428,10 +428,10 @@ def planejar_progressao_enteral_percentual(volumes_refeicoes_ml, volume_meta_ml,
             "atinge_meta_no_prazo": True}
 
 
-def planejar_progressao_enteral(volume_atual_ml, volume_meta_ml, incremento_diario_ml=35,
+def planejar_progressao_enteral(volume_atual_ml, volume_meta_ml, incremento_diario_ml=None,
                                 maximo_diario_ml=None, dias_alvo=4, *, habilitada=True,
                                 autorizada=True, tolerancia=True, restricao=False, modo="volume", volumes_refeicoes_ml=None):
-    """Plano matemático diário; só fica ativo com autorização e tolerância clínica."""
+    """Plano matemático diário; exige incremento informado e autorização clínica."""
     atual = _numero(volume_atual_ml, "Volume atual")
     meta = _numero(volume_meta_ml, "Volume-meta")
     modo_percentual = str(modo or "volume").casefold() in ("percentual", "percentual_meta", "meta")
@@ -440,11 +440,8 @@ def planejar_progressao_enteral(volume_atual_ml, volume_meta_ml, incremento_diar
             volumes_refeicoes_ml or {}, meta, 10, maximo_diario_ml,
             habilitada=habilitada, autorizada=autorizada,
             tolerancia=tolerancia, restricao=restricao)
-    incremento = _numero(incremento_diario_ml, "Incremento diário", minimo=0.000001)
-    if not 30 <= incremento <= 40:
-        raise ValueError("O incremento diário padrão deve ficar entre 30 e 40 mL.")
     if isinstance(dias_alvo, bool) or int(dias_alvo) != float(dias_alvo) or int(dias_alvo) not in (3, 4):
-        raise ValueError("O prazo de referência deve ser de 3 ou 4 dias.")
+        raise ValueError("O prazo do planejamento deve ser de 3 ou 4 dias.")
     limite = meta if maximo_diario_ml in (None, "") else min(meta, _numero(maximo_diario_ml, "Volume máximo"))
     if atual > limite:
         raise ValueError("Oferta atual excede o limite/meta configurado.")
@@ -459,10 +456,13 @@ def planejar_progressao_enteral(volume_atual_ml, volume_meta_ml, incremento_diar
         motivo = "restrição clínica"
     elif atual >= limite:
         motivo = "meta ou volume máximo atingido"
+    elif incremento_diario_ml in (None, ""):
+        motivo = "incremento diário não informado; progressão não gerada"
     if motivo:
         return {"ativa": False, "motivo": motivo, "volume_atual_ml": atual,
                 "volume_meta_ml": meta, "volume_limite_ml": limite, "passos": [],
                 "dias_estimados": 0, "atinge_meta_no_prazo": False}
+    incremento = _numero(incremento_diario_ml, "Incremento diário", minimo=0.000001)
     # Calcula o prazo total para atingir o limite, mas expõe somente os passos
     # dentro da janela solicitada (3 ou 4 dias). O restante continua estimado em dias.
     dias_estimados = 0
