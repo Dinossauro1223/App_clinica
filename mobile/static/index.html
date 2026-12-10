@@ -724,7 +724,6 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     try{historico=JSON.parse(read('conflicts')||'[]');if(!Array.isArray(historico))historico=[]}catch(e){historico=[]}
     let registros=0;
     for(const item of mapas){
-      const baseLinhas=Object.values(item.base||{});
       const baseCompleta=!!(item.baseCompleta&&item.base&&Object.keys(item.base).length);
       const ids=idsParaArquivarOffline(
         item.base||{},item.body.linhas||[],item.versaoServidorComparacao,
