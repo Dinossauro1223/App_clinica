@@ -7,6 +7,8 @@ from contextlib import closing
 import tkinter as tk
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
+
+from ui_textbox import AutoGrowTextbox
 import ambulatorial as amb
 import tema
 
@@ -115,7 +117,7 @@ class PainelConsultaEstruturada(ctk.CTkFrame):
                 bloco.pack(fill="x", padx=6, pady=4)
                 ctk.CTkLabel(bloco, text=rotulo, text_color=tema.VERDE_ESC,
                              font=tema.fonte(13, "bold")).pack(anchor="w", pady=(2, 4))
-                campo = ctk.CTkTextbox(bloco, height=altura * 28, fg_color=tema.BRANCO,
+                campo = AutoGrowTextbox(bloco, height=altura * 28, fg_color=tema.BRANCO,
                                        border_width=1, border_color=tema.BORDA,
                                        corner_radius=9, text_color=tema.TEXTO)
                 campo.pack(fill="x")
@@ -177,7 +179,7 @@ class PainelConsultaEstruturada(ctk.CTkFrame):
     def _recordatorio(self, master):
         ctk.CTkLabel(master, text="Opcional: horário/refeição, alimentos e bebidas, quantidades, preparo e local de consumo.",
                      text_color=tema.SUAVE, wraplength=720).pack(anchor="w", padx=8, pady=8)
-        self.recordatorio = ctk.CTkTextbox(master, height=250, fg_color=BRANCO,
+        self.recordatorio = AutoGrowTextbox(master, height=250, fg_color=BRANCO,
                                            border_width=1, border_color=BORDA, text_color=tema.TEXTO)
         self.recordatorio.pack(fill="both", expand=True, padx=8, pady=8)
 
@@ -357,7 +359,7 @@ class DialogoAssociacoesExames(ctk.CTkFrame):
         self.fonte.pack(anchor="w", padx=14, pady=4)
         ctk.CTkButton(self, text="Adicionar associação", command=self.salvar,
                       fg_color=BOTAO, hover_color=HOVER).pack(anchor="w", padx=14, pady=8)
-        self.lista = ctk.CTkTextbox(self, height=220, fg_color=BRANCO, text_color=tema.TEXTO)
+        self.lista = AutoGrowTextbox(self, height=220, fg_color=BRANCO, text_color=tema.TEXTO)
         self.lista.pack(fill="both", expand=True, padx=14, pady=10)
         self.atualizar()
 

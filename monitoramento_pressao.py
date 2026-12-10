@@ -9,6 +9,8 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 import customtkinter as ctk
+
+from ui_textbox import AutoGrowTextbox
 import tema
 
 
@@ -307,7 +309,7 @@ class PainelMonitoramentoPressao(ctk.CTkFrame):
         combo=ctk.CTkComboBox(win,values=list(opcoes),width=510,state="readonly")
         combo.pack(padx=20,pady=6)
         combo.set(next(iter(opcoes)))
-        resultado=ctk.CTkTextbox(win,width=520,height=390,wrap="word")
+        resultado=AutoGrowTextbox(win,width=520,height=390,wrap="word")
         resultado.pack(fill="both",expand=True,padx=20,pady=10)
         def fmt(periodo,chave):
             x=periodo[chave]

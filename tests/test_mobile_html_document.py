@@ -11,6 +11,21 @@ class TestDocumentoMobile(unittest.TestCase):
         self.assertLess(conteudo.index(".passos-imagem{"), conteudo.index("</style>"))
         self.assertNotIn("\n.passos-imagem{", conteudo[:conteudo.index("<html")])
 
+    def test_textareas_mobile_expandem_e_preferencias_sao_separadas_de_aversoes(self):
+        caminho = Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html"
+        conteudo = caminho.read_text(encoding="utf-8")
+        self.assertIn("function autoGrowTextarea(el)", conteudo)
+        self.assertIn("el.style.height=Math.max(alturaInicial,el.scrollHeight)+'px'", conteudo)
+        self.assertIn("e.target?.tagName==='TEXTAREA'", conteudo)
+        self.assertIn('class="ps auto-grow"', conteudo)
+        self.assertIn('class="pn auto-grow"', conteudo)
+        self.assertIn("Preferências (opcional)", conteudo)
+        self.assertIn("Aversões (opcional)", conteudo)
+        self.assertIn("const podeProgressao=enteral&&unidadeSup==='ml'", conteudo)
+        self.assertIn("Dose inicial por oferta", conteudo)
+        self.assertIn("enteralAtual&&originalId>0", conteudo)
+        self.assertIn("enteralAtual&&originalId>0&&id!==originalId", conteudo)
+
     def test_css_de_passos_permanece_no_documento(self):
         caminho = Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html"
         conteudo = caminho.read_text(encoding="utf-8")

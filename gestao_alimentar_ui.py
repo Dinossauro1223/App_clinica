@@ -9,6 +9,8 @@ from tkinter import filedialog, messagebox, ttk
 
 import customtkinter as ctk
 
+from ui_textbox import AutoGrowTextbox
+
 import gestao_alimentar_db as ga
 import refeicoes_db as rdb
 import integracao_mobile as im
@@ -1713,7 +1715,7 @@ class FichaDialog:
         self.publico.grid(row=2, column=1, columnspan=3, sticky="ew", padx=3, pady=6)
         ctk.CTkLabel(tela, text="Descrição ou observação (opcional)",
                      font=ctk.CTkFont(size=11, weight="bold")).pack(anchor="w", padx=6, pady=(12, 2))
-        self.descricao = ctk.CTkTextbox(tela, height=95)
+        self.descricao = AutoGrowTextbox(tela, height=95)
         self.descricao.pack(fill="x", padx=5, pady=(0, 5))
 
         # Etapa 2: ingredientes e respectivas referências nutricionais/estoque.
@@ -1967,12 +1969,12 @@ class FichaDialog:
         bloco.pack(fill="x", padx=16, pady=(2, 5))
         ctk.CTkLabel(bloco, text="Modo de preparo", font=ctk.CTkFont(size=12, weight="bold"),
                      text_color=VERDE_ESC).pack(anchor="w", padx=9, pady=(6, 0))
-        self.modo_preparo = ctk.CTkTextbox(bloco, height=48)
+        self.modo_preparo = AutoGrowTextbox(bloco, height=48)
         self.modo_preparo.pack(fill="x", padx=8, pady=(2, 5))
         ctk.CTkLabel(bloco, text="Etapas (uma por linha; a ordem será preservada)",
                      font=ctk.CTkFont(size=11, weight="bold"), text_color=VERDE_ESC).pack(
                          anchor="w", padx=9, pady=(2, 0))
-        self.etapas_preparo = ctk.CTkTextbox(bloco, height=66)
+        self.etapas_preparo = AutoGrowTextbox(bloco, height=66)
         self.etapas_preparo.pack(fill="x", padx=8, pady=(2, 5))
         ctk.CTkLabel(bloco,
                      text="Imagens de referência (opcionais): prefira fotos nítidas, com boa iluminação. A foto individual orienta a porção servida; a foto da cuba orienta o volume e a apresentação coletiva. Formatos aceitos: PNG, JPG ou WebP, até 5 MB por imagem.",
@@ -2813,7 +2815,7 @@ class RegistroProducaoDialog:
         self.cubas_frame.pack(fill="both", expand=True, padx=7, pady=(2, 8))
         self._adicionar_cuba()
         ctk.CTkLabel(area, text="Observação operacional").pack(anchor="w", padx=16, pady=(5, 1))
-        self.txt_observacao = ctk.CTkTextbox(area, height=50)
+        self.txt_observacao = AutoGrowTextbox(area, height=50)
         self.txt_observacao.pack(fill="x", padx=14, pady=(0, 8))
         rodape = ctk.CTkFrame(area, fg_color="transparent")
         rodape.pack(fill="x", padx=14, pady=(0, 14))

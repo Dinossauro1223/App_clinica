@@ -95,6 +95,74 @@ class MobileTest(unittest.TestCase):
         finally:
             c.close()
 
+    def test_norm_preserva_progressao_regressao_substituicao_e_composicao(self):
+        linha = {
+            "nome": "Paciente Teste", "via": "Enteral",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula nova", "unidade": "ml",
+                "volume_inicial_ml": 100, "meta_ml_oferta": 190,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": sv.hoje(),
+                "progressao_autorizada": True, "volume_anterior_ml": 170,
+                "motivo_regressao": "intolerância gastrointestinal",
+                "motivo_substituicao": "baixa tolerância à fórmula anterior",
+                "suplemento_anterior": "Fórmula anterior",
+                "kcal_100": 100, "ptn_100": 10,
+                "refeicoes": ["colacao", "lanche"],
+                "preparacoes": [
+                    {"refeicao": "colacao", "dose": 100, "agua_adicionada_ml": 10},
+                    {"refeicao": "lanche", "dose": 100, "agua_adicionada_ml": 10},
+                ],
+            }],
+        }
+        normalizado = sv.norm(linha)
+        suplemento = normalizado["suplementos"][0]
+        self.assertTrue(suplemento["progressao_autorizada"])
+        self.assertEqual(suplemento["volume_anterior_ml"], 170)
+        self.assertEqual(suplemento["motivo_regressao"], "intolerância gastrointestinal")
+        self.assertEqual(suplemento["motivo_substituicao"], "baixa tolerância à fórmula anterior")
+        self.assertEqual(suplemento["suplemento_anterior"], "Fórmula anterior")
+        self.assertEqual(suplemento["kcal_100"], 100)
+        self.assertEqual(suplemento["ptn_100"], 10)
+        self.assertEqual([p["dose"] for p in suplemento["preparacoes"]],
+                         [suplemento["volume_atual_ml"], suplemento["volume_atual_ml"]])
+
+    def test_norm_calcula_progressao_pela_data_historica_do_mapa(self):
+        linha = {
+            "nome": "Paciente Teste", "via": "Enteral",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula", "unidade": "ml",
+                "volume_inicial_ml": 100, "meta_ml_oferta": 190,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": "2026-12-07",
+                "progressao_autorizada": True, "refeicoes": ["colacao", "lanche"],
+                "preparacoes": [
+                    {"refeicao": "colacao", "dose": 100},
+                    {"refeicao": "lanche", "dose": 100},
+                ],
+            }],
+        }
+        normalizado = sv.norm(linha, data_referencia="2026-12-09")
+        suplemento = normalizado["suplementos"][0]
+        self.assertEqual(suplemento["volume_atual_ml"], 160)
+        self.assertEqual(suplemento["qtd_dia"], 320)
+        self.assertEqual([p["dose"] for p in suplemento["preparacoes"]], [160, 160])
+
+    def test_norm_rejeita_progressao_com_volumes_diferentes_por_refeicao(self):
+        linha = {
+            "nome": "Paciente Teste", "via": "Enteral",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula", "unidade": "ml",
+                "volume_inicial_ml": 100, "meta_ml_oferta": 190,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": sv.hoje(),
+                "progressao_autorizada": True, "refeicoes": ["colacao", "lanche"],
+                "preparacoes": [
+                    {"refeicao": "colacao", "dose": 100},
+                    {"refeicao": "lanche", "dose": 120},
+                ],
+            }],
+        }
+        with self.assertRaises(sv.Erro):
+            sv.norm(linha)
+
     def test_norm_preserva_dose_e_agua_por_refeicao(self):
         linha = {
             "nome": "Paciente Teste",
@@ -853,7 +921,8 @@ class MobileTest(unittest.TestCase):
 
     def test_evolucao_de_volume_mantem_decimal_e_limita_meta(self):
         item = {"volume_inicial_ml": 72.5, "meta_ml_oferta": 162.5,
-                "incremento_diario_ml": 30, "data_inicio_evolucao": "2026-11-27"}
+                "incremento_diario_ml": 30, "data_inicio_evolucao": "2026-11-27",
+                "progressao_autorizada": True}
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-28"), 102.5)
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-29"), 132.5)
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-12-01"), 162.5)

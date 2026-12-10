@@ -114,7 +114,7 @@ class TestContratoUIEvolucaoMapa(unittest.TestCase):
         from pathlib import Path
         fonte = (Path(__file__).resolve().parents[1] / "mapa_ui.py").read_text(encoding="utf-8")
         fonte_editor = (Path(__file__).resolve().parents[1] / "pep_evolucao_ui.py").read_text(encoding="utf-8")
-        self.assertIn("Evolução nutricional automática — revisar e copiar", fonte)
+        self.assertIn("Evolução Nutricional — revisar e copiar", fonte)
         self.assertIn("def _atualizar_evolucao_automatica(self):", fonte)
         self.assertIn("def _copiar_evolucao_automatica(self):", fonte)
         self.assertIn("self.clipboard_append(texto)", fonte)
