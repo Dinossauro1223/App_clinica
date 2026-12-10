@@ -674,3 +674,15 @@ def historico_status_refeicoes_paciente(db_path, id_paciente, data_refeicao, id_
             ORDER BY alterado_em,id_historico
         """, (paciente, str(id_episodio or "").strip(), data)).fetchall()
         return [dict(row) for row in rows]
+
+
+def listar_permanencias_paciente(db_path, id_paciente):
+    paciente = str(id_paciente or "").strip()
+    if not paciente:
+        return []
+    with conectar(db_path) as conn:
+        rows = conn.execute("""
+            SELECT * FROM Refeicoes_Permanencias_Paciente
+            WHERE id_paciente=? ORDER BY inicio_em DESC,id_permanencia DESC
+        """, (paciente,)).fetchall()
+        return [dict(row) for row in rows]
