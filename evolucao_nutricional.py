@@ -963,7 +963,16 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             if metodo_energetico or r.get("meta_kcal_metodo"):
                 linhas_extra.append("Método energético: " + str(metodo_energetico or r.get("meta_kcal_metodo")))
             if descricao_metodo:
-                linhas_extra.append(str(descricao_metodo))
+                descricao = str(descricao_metodo)
+                metodo_normalizado = (
+                    str(metodo_energetico or r.get("meta_kcal_metodo") or "")
+                    + " " + descricao
+                ).casefold()
+                if "dri 2023" in metodo_normalizado or "dri2023" in metodo_normalizado:
+                    descricao += _citar_fonte(fontes_usadas, "dri2023")
+                elif "mifflin" in metodo_normalizado:
+                    descricao += _citar_fonte(fontes_usadas, "mifflin1990")
+                linhas_extra.append(descricao)
         if ptn_num is not None:
             linhas_extra.append(
                 f"Meta proteica prescrita: {formatar_numero_pt(ptn_num, 1)} g/dia"
@@ -1091,11 +1100,21 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             "unidade": item.get("unidade") or "unidade",
         })
 
+    fontes_usadas = []
     nrs = carregar_json("nrs2002_json")
     if nrs.get("rotulo") or r.get("nrs2002_classificacao"):
-        linhas_extra.append("Triagem NRS-2002: " + str(nrs.get("rotulo") or r.get("nrs2002_classificacao")))
+        linhas_extra.append(
+            "Triagem NRS-2002: "
+            + str(nrs.get("rotulo") or r.get("nrs2002_classificacao"))
+            + _citar_fonte(fontes_usadas, "nrs2002")
+        )
     if avaliacao.get("classe"):
-        linhas_extra.append("Avaliação antropométrica: " + str(avaliacao["classe"]))
+        classe_avaliacao = str(avaliacao["classe"])
+        citacao_glim = ""
+        if "glim" in classe_avaliacao.casefold():
+            citacao_glim += _citar_fonte(fontes_usadas, "glim2019")
+            citacao_glim += _citar_fonte(fontes_usadas, "glim2025")
+        linhas_extra.append("Avaliação antropométrica: " + classe_avaliacao + citacao_glim)
     if r.get("data_reavaliacao"):
         linhas_extra.append("Próxima reavaliação: " + str(r["data_reavaliacao"]))
     if r.get("meta_fibras_g") not in (None, ""):
@@ -1111,9 +1130,12 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "suplementacao": suplementos,
         "observacoes": " ".join(achados) if achados else None,
         "conduta": None,
+        "_fontes_usadas": fontes_usadas,
+        "_incluir_referencias": False,
     })
     if linhas_extra:
         texto += "\n\n" + "\n".join(linhas_extra)
+    texto += _formatar_referencias(fontes_usadas)
     return texto.replace("**", "")
 
 def _data_iso(valor):
