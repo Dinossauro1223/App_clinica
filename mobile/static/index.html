@@ -572,24 +572,30 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       }
     }
     if(method==='POST'){
-      // Alterações da Copa permanecem locais até o envio global confirmado.
-      if(path.split('?')[0]==='/api/mapa'&&perfilCache()==='copa'){
+      // Mapa offline-first para todos os perfis: persistir no aparelho ANTES
+      // de tentar a rede. A fila só é removida após confirmação HTTP do servidor.
+      if(path.split('?')[0]==='/api/mapa'){
         let body={};try{body=JSON.parse(init.body||'{}')}catch(e){}
         const url='/api/mapa?setor='+encodeURIComponent(body.setor||'')+'&data='+encodeURIComponent(body.data||'');
-        try{
-          const cached=JSON.parse(read('GET:'+url)||'{}');
-          if(cached.linhas&&diferencasMapa(cached.linhas,body.linhas||[],snapshot).length===0)
-            return jsonResponse({ok:true,igual:true,offline:true,queued:false});
-        }catch(e){}
+        if(perfilCache()==='copa'){
+          try{
+            const cached=JSON.parse(read('GET:'+url)||'{}');
+            if(cached.linhas&&diferencasMapa(cached.linhas,body.linhas||[],snapshot).length===0)
+              return jsonResponse({ok:true,igual:true,offline:true,queued:false});
+          }catch(e){}
+        }
+        // guardarFila falha explicitamente se o armazenamento durável não confirmar.
+        // Nunca enviar uma edição que ainda não esteja protegida na fila local.
         guardarFila('/api/mapa',body);
-        return jsonResponse({ok:true,offline:true,queued:true});
+        if(perfilCache()!=='copa'){
+          // Equipe técnica pode sincronizar automaticamente quando não houver conflito.
+          // A rotina mantém a operação pendente até receber confirmação inequívoca.
+          setTimeout(()=>{ready().catch(()=>{});},0);
+        }
+        return jsonResponse({ok:true,offline:true,queued:true,salvo_localmente:true});
       }
       try{
         const response=await fetchOnline(input,init);
-        if(response.ok&&path==='/api/mapa'){
-          let body={};try{body=JSON.parse(init.body||'{}')}catch(e){}
-          aplicarMapaCacheLocal(body);
-        }
         return response;
       }catch(err){
         if(path==='/api/login')throw err;
