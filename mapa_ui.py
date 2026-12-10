@@ -2114,18 +2114,12 @@ class DialogRefeicoesPacienteDia(ctk.CTkToplevel):
             self.id_episodio = ativa["id_episodio"]
             self.permanencia = ativa
         elif registros_dia:
-            episodio_candidato = registros_dia[0]["id_episodio"]
-            permanencia_candidata = next(
-                (x for x in permanencias if x["id_episodio"] == episodio_candidato), None
+            self.id_episodio = registros_dia[0]["id_episodio"]
+            self.permanencia = next(
+                (x for x in permanencias if x["id_episodio"] == self.id_episodio), None
             )
-            if permanencia_candidata and permanencia_candidata.get("fim_em"):
-                self.id_episodio = f"desktop:{self.id_paciente}:{self.data}:{datetime.now().strftime('%H%M%S%f')}"
-                self.permanencia = None
-            else:
-                self.id_episodio = episodio_candidato
-                self.permanencia = permanencia_candidata
         else:
-            self.id_episodio = f"desktop:{self.id_paciente}:{self.data}"
+            self.id_episodio = f"patient:{self.id_paciente}:{self.data}"
             self.permanencia = None
 
         existentes = refeicoes_status_db.listar_status_refeicoes_paciente(
