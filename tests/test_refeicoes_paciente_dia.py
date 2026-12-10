@@ -52,6 +52,14 @@ class TestStatusDiarioRefeicoesPaciente(unittest.TestCase):
         self.assertEqual(len(historico), 2)
         self.assertIn('"status": "ofertada"', historico[1]["antes_json"])
 
+    def test_repetir_estado_identico_nao_cria_auditoria_falsa(self):
+        self.salvar("desjejum", "ofertada")
+        self.salvar("desjejum", "ofertada")
+        historico = rdb.historico_status_refeicoes_paciente(
+            self.db, "paciente-17", "2026-12-09", "internacao-2026-12-09"
+        )
+        self.assertEqual(len(historico), 1)
+
     def test_episodios_diferentes_nao_compartilham_registros(self):
         self.salvar("desjejum", "ofertada")
         rdb.salvar_status_refeicao_paciente(
