@@ -223,7 +223,7 @@ class TestRefeicoesAPI(unittest.TestCase):
         dia = agora.date().isoformat()
         self.api("POST", "/api/mapa", {
             "setor": sid, "data": dia, "completo": True,
-            "linhas": [{"id_leito": lid, "nome": "Paciente Relatório",
+            "linhas": [{"id_leito": lid, "nome": "Paciente Relatório", "via": "Oral",
                         "atualizado_em": agora.isoformat()}]})
         status = self.api("GET", "/api/refeicoes/status",
                           query={"setor": str(sid), "data": dia})["pacientes"][0]
