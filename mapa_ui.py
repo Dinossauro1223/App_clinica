@@ -1748,6 +1748,11 @@ class DialogLeitos(_Janela):
         atual = next((mdb.rotulo_setor(s) for s in self.setores if s["id_setor"] == ui.id_setor),
                       mdb.rotulo_setor(self.setores[0]))
         self.cb_setor.set(atual)
+        self.var_mostrar_inativos = tk.BooleanVar(value=False)
+        ctk.CTkCheckBox(
+            self, text="Mostrar leitos arquivados/inativos",
+            variable=self.var_mostrar_inativos, command=self._recarregar,
+        ).pack(anchor="w", padx=20, pady=(2, 4))
         self.e_novo_setor = ctk.CTkEntry(topo, width=130, placeholder_text="Novo setor")
         self.e_novo_setor.pack(side="left", padx=(12, 4))
         _btn(topo, "Criar", self._criar_setor, 60, CINZA_BTN, CINZA_HOVER).pack(side="left")
@@ -1769,7 +1774,7 @@ class DialogLeitos(_Janela):
         self.e_codigo.pack(side="left")
         _btn(um, "Adicionar", self._adicionar, 100).pack(side="left", padx=6)
         _btn(um, "Ativar/Desativar", self._alternar, 130, CINZA_BTN, CINZA_HOVER).pack(side="left")
-        _btn(um, "Remover", self._remover, 90, VERMELHO, VERMELHO_HOVER).pack(side="left", padx=6)
+        _btn(um, "Excluir/arquivar", self._remover, 125, VERMELHO, VERMELHO_HOVER).pack(side="left", padx=6)
 
         seq = ctk.CTkFrame(self, fg_color="transparent")
         seq.pack(fill="x", padx=16, pady=(8, 14))
@@ -1790,7 +1795,10 @@ class DialogLeitos(_Janela):
 
     def _recarregar(self):
         self.tree.delete(*self.tree.get_children())
-        self.leitos = mdb.listar_leitos(self.ui.db, self._id_setor(), apenas_ativos=False)
+        mostrar_inativos = bool(self.var_mostrar_inativos.get())
+        self.leitos = mdb.listar_leitos(
+            self.ui.db, self._id_setor(), apenas_ativos=not mostrar_inativos
+        )
         for l in self.leitos:
             self.tree.insert("", "end", iid=str(l["id_leito"]), values=(l["codigo"], "Ativo" if l["ativo"] else "Inativo"),
                              tags=() if l["ativo"] else ("inativo",))
@@ -1850,11 +1858,29 @@ class DialogLeitos(_Janela):
 
     def _remover(self):
         l = self._leito_sel()
-        if l and messagebox.askyesno("Remover leito", f"Remover o leito {l['codigo']}?\n\nSe tiver histórico, "
-                                     "será apenas desativado.", parent=self):
-            if not mdb.remover_leito(self.ui.db, l["id_leito"]):
-                messagebox.showinfo("Leitos", "O leito tem histórico e foi apenas desativado.", parent=self)
-            self._recarregar()
+        if not l:
+            return
+        pergunta = (
+            f"Retirar o leito {l['codigo']} do cadastro ativo?\n\n"
+            "Se nunca teve histórico, o cadastro será excluído. "
+            "Se já teve pacientes, será arquivado para preservar os registros antigos. "
+            "Leitos arquivados ficam ocultos; marque 'Mostrar leitos arquivados/inativos' para consultá-los."
+        )
+        if not messagebox.askyesno("Excluir/arquivar leito", pergunta, parent=self):
+            return
+        try:
+            excluido = mdb.remover_leito(self.ui.db, l["id_leito"])
+        except ValueError as erro:
+            messagebox.showwarning("Leito em uso", str(erro), parent=self)
+            return
+        if excluido:
+            messagebox.showinfo("Leitos", f"Leito {l['codigo']} excluído do cadastro.", parent=self)
+        else:
+            messagebox.showinfo(
+                "Leitos", f"Leito {l['codigo']} arquivado. O histórico clínico foi preservado.",
+                parent=self,
+            )
+        self._recarregar()
 
 
 class DialogAdicionarLeitos(_Janela):
