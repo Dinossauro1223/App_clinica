@@ -822,6 +822,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     }
     metas = None
     linhas_extra = []
+    referencias_usadas = set()
     kcal = r.get("meta_kcal")
     proteina = r.get("meta_proteina_g")
     kcal_num = _numero(kcal, "Meta energética", minimo=0.000001) if kcal not in (None, "") else None
@@ -851,6 +852,27 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 f"Meta proteica prescrita: {formatar_numero_pt(ptn_num, 1)} g/dia"
                 + (f" ({formatar_numero_pt(ptn_num / peso_ref, 1)} g/kg)" if peso_ref else "")
             )
+
+    metodo_texto = str(metodo_energetico or r.get("meta_kcal_metodo") or descricao_metodo or "")
+    metodo_casefold = metodo_texto.casefold()
+    if "dri 2023" in metodo_casefold or "dri/eer 2023" in metodo_casefold:
+        referencias_usadas.add(1)
+        if metas:
+            if "[1]" not in str(metas.get("metodo") or ""):
+                metas["metodo"] = str(metas.get("metodo") or "DRI 2023 (EER)") + " [1]"
+            if metas.get("descricao_metodo") and "[1]" not in str(metas["descricao_metodo"]):
+                metas["descricao_metodo"] = str(metas["descricao_metodo"]).rstrip() + " [1]"
+        else:
+            linhas_extra = [
+                (linha + " [1]" if linha.startswith("Método energético:") and "[1]" not in linha else
+                 linha + " [1]" if "DRI 2023" in linha and "[1]" not in linha else linha)
+                for linha in linhas_extra
+            ]
+    elif metodo_texto and "manual" not in metodo_casefold:
+        linhas_extra.append(
+            "Fundamentação bibliográfica pendente: a fonte do método energético registrado "
+            "não está cadastrada; revisar a referência antes de utilizar esta afirmação."
+        )
 
     via = str(r.get("via") or "")
     comparacao_dieta_oral = _comparar_dieta_oral_com_dia_anterior(r, historico_anterior, data_iso or r.get("data"))
@@ -1071,9 +1093,44 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
 
     nrs = carregar_json("nrs2002_json")
     if nrs.get("rotulo") or r.get("nrs2002_classificacao"):
-        linhas_extra.append("Triagem NRS-2002: " + str(nrs.get("rotulo") or r.get("nrs2002_classificacao")))
+        referencias_usadas.add(2)
+        linhas_extra.append(
+            "Triagem NRS-2002: " + str(nrs.get("rotulo") or r.get("nrs2002_classificacao")) + " [2]"
+        )
+    idade_anos = _numero(r.get("idade_anos"), "Idade", minimo=0) if r.get("idade_anos") not in (None, "") else None
     if avaliacao.get("classe"):
-        linhas_extra.append("Avaliação antropométrica: " + str(avaliacao["classe"]))
+        if idade_anos is not None and idade_anos >= 18:
+            referencias_usadas.add(5)
+            linhas_extra.append("Avaliação antropométrica: " + str(avaliacao["classe"]) + " [5]")
+        else:
+            linhas_extra.append("Avaliação antropométrica: " + str(avaliacao["classe"]))
+    pediatria_oms = carregar_json("pediatria_oms_json")
+    def _tem_resultado_oms(valor):
+        if isinstance(valor, dict):
+            if str(valor.get("status") or "").casefold() in ("calculado", "ok"):
+                return True
+            return any(_tem_resultado_oms(v) for v in valor.values())
+        if isinstance(valor, list):
+            return any(_tem_resultado_oms(v) for v in valor)
+        return False
+    if pediatria_oms and _tem_resultado_oms(pediatria_oms):
+        idade_meses_total = None
+        meses_json = pediatria_oms.get("idade_meses_completos") or pediatria_oms.get("idade_meses")
+        if meses_json not in (None, ""):
+            try:
+                idade_meses_total = int(float(meses_json))
+            except (TypeError, ValueError):
+                idade_meses_total = None
+        if idade_meses_total is None and idade_anos is not None:
+            meses_adicionais = _numero(r.get("idade_meses"), "Meses de idade", minimo=0) if r.get("idade_meses") not in (None, "") else 0
+            idade_meses_total = int(idade_anos * 12 + meses_adicionais)
+        referencia_oms = 3 if idade_meses_total is not None and idade_meses_total <= 60 else 4 if idade_meses_total is not None and idade_meses_total <= 228 else None
+        if referencia_oms:
+            referencias_usadas.add(referencia_oms)
+            linhas_extra.append(
+                "Classificação antropométrica pediátrica calculada segundo a referência OMS "
+                + ("2006 [3]" if referencia_oms == 3 else "2007 [4]") + "."
+            )
     if r.get("data_reavaliacao"):
         linhas_extra.append("Próxima reavaliação: " + str(r["data_reavaliacao"]))
     if r.get("meta_fibras_g") not in (None, ""):
@@ -1092,6 +1149,15 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         texto += "\n\n" + "\n".join(suplementos_textos)
     if linhas_extra:
         texto += "\n\n" + "\n".join(linhas_extra)
+    if referencias_usadas:
+        referencias = {
+            1: "[1] NATIONAL ACADEMIES OF SCIENCES, ENGINEERING, AND MEDICINE. Dietary Reference Intakes for Energy. Washington, DC: The National Academies Press, 2023. DOI: 10.17226/26818.",
+            2: "[2] KONDRUP, J.; RASMUSSEN, H. H.; HAMBERG, O.; STANGA, Z. Nutritional risk screening (NRS 2002): a new method based on an analysis of controlled clinical trials. Clinical Nutrition, v. 22, n. 3, p. 321–336, 2003. DOI: 10.1016/S0261-5614(02)00214-5.",
+            3: "[3] WORLD HEALTH ORGANIZATION. WHO child growth standards: length/height-for-age, weight-for-age, weight-for-length, weight-for-height and body mass index-for-age: methods and development. Geneva: WHO, 2006. ISBN 92-4-154693-X.",
+            4: "[4] DE ONIS, M.; ONYANGO, A. W.; BORGHI, E.; SIYAM, A.; NISHIDA, C.; SIEKMANN, J. Development of a WHO growth reference for school-aged children and adolescents. Bulletin of the World Health Organization, v. 85, n. 9, p. 660–667, 2007. DOI: 10.2471/BLT.07.043497.",
+            5: "[5] WORLD HEALTH ORGANIZATION. Physical status: the use and interpretation of anthropometry: report of a WHO Expert Committee. Geneva: WHO, 1995. (WHO Technical Report Series, 854).",
+        }
+        texto += "\n\nReferências utilizadas:\n" + "\n".join(referencias[n] for n in sorted(referencias_usadas))
     return texto.replace("**", "")
 
 def _data_iso(valor):
