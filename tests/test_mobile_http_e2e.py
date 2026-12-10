@@ -104,7 +104,7 @@ class TestMobileHttpAteDesktop(unittest.TestCase):
             "linhas": [{
                 "id_leito": leito["id_leito"],
                 "id_paciente": 8101,
-                "id_ocupacao": ocupacao,
+                "id_ocupacao": "paciente:8101",
                 "nome": "Paciente Sintético E2E",
                 "idade_anos": 42, "idade_meses": 3, "cor": "B",
                 "via": "Oral", "consistencia": "Pastosa",
