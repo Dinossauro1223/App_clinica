@@ -426,6 +426,57 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
     ws.oddFooter.center.text = "Página &P de &N"
     ws.oddFooter.left.text = "NutriLab"
     ws.print_area = f"A1:{ultima}{ws.max_row}"
+
+    if db_path:
+        ws_ref = wb.create_sheet("Refeições orais")
+        cab_ref = [
+            "Paciente", "Leito", "Refeição", "Situação registrada",
+            "Oferta confirmada", "Consumo percentual informado", "Observação",
+        ]
+        ws_ref.merge_cells("A1:G1")
+        ws_ref["A1"] = (
+            "REGISTRO DIÁRIO DAS REFEIÇÕES ORAIS — "
+            + _fmt_data(data_iso)
+            + " | Ausência de registro permanece pendente/não informada."
+        )
+        ws_ref["A1"].font = Font(name="Arial", size=11, bold=True, color="0F3D2E")
+        ws_ref["A1"].alignment = Alignment(wrap_text=True, vertical="center")
+        ws_ref.row_dimensions[1].height = 30
+        for col_idx, titulo in enumerate(cab_ref, 1):
+            celula = ws_ref.cell(row=3, column=col_idx, value=titulo)
+            celula.font = Font(name="Arial", size=8, bold=True, color="FFFFFF")
+            celula.fill = PatternFill("solid", fgColor="0F3D2E")
+            celula.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            celula.border = caixa
+        larguras_ref = [34, 12, 18, 34, 20, 25, 48]
+        for col_idx, largura in enumerate(larguras_ref, 1):
+            ws_ref.column_dimensions[ws_ref.cell(row=3, column=col_idx).column_letter].width = largura
+        for row_idx, item_ref in enumerate(
+            _linhas_refeicoes_orais_pdf(db_path, linhas_mapa, data_iso), start=4
+        ):
+            valores_ref = [
+                item_ref["paciente"], item_ref["leito"], item_ref["refeicao"],
+                item_ref["status"], item_ref["oferta"], item_ref["consumo"],
+                item_ref["observacao"],
+            ]
+            for col_idx, valor_ref in enumerate(valores_ref, 1):
+                celula = ws_ref.cell(row=row_idx, column=col_idx, value=valor_ref or None)
+                celula.font = Font(name="Arial", size=8, color="0F3D2E")
+                celula.alignment = Alignment(vertical="top", wrap_text=True)
+                celula.border = caixa
+            ws_ref.row_dimensions[row_idx].height = 30
+        ws_ref.freeze_panes = "A4"
+        ws_ref.auto_filter.ref = f"A3:G{ws_ref.max_row}"
+        ws_ref.page_setup.orientation = "landscape"
+        ws_ref.page_setup.paperSize = ws_ref.PAPERSIZE_A4
+        ws_ref.page_setup.fitToWidth = 1
+        ws_ref.page_setup.fitToHeight = 0
+        ws_ref.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+        ws_ref.page_margins = PageMargins(left=0.25, right=0.25, top=0.35, bottom=0.4)
+        ws_ref.print_title_rows = "1:3"
+        ws_ref.oddFooter.center.text = "Página &P de &N"
+        ws_ref.oddFooter.left.text = "NutriLab"
+
     wb.save(caminho)
     return caminho
 
