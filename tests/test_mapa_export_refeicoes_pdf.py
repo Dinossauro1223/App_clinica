@@ -36,6 +36,33 @@ class TestExportacaoRefeicoesPDF(unittest.TestCase):
         self.assertEqual(desjejum["oferta"], "NAO INFORMADO")
         self.assertEqual(len(linhas), 6)
 
+    def test_pdf_do_mapa_anexa_folha_com_estados_e_pendencias(self):
+        from fake_fpdf import FakePDF
+        holder = {}
+        def factory(**kwargs):
+            holder["pdf"] = FakePDF(**kwargs)
+            return holder["pdf"]
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = os.path.join(pasta, "mapa.pdf")
+            rdb.salvar_status_refeicao_paciente(
+                self.db, id_paciente="paciente-pdf", id_episodio="episodio-pdf",
+                data_refeicao="2026-12-09", refeicao="almoco", status="consumida",
+                consumo_percentual=50, nome_paciente="Paciente PDF", leito="H01",
+                setor="Clínica Médica",
+            )
+            mapa_export.exportar_pdf(
+                caminho,
+                [{"leito": {"codigo": "H01", "setor": "Clínica médica",
+                            "sigla_setor": "CM", "grupo_setor": "Internos"},
+                  "registro": {"id_paciente": "paciente-pdf",
+                               "nome_paciente": "Paciente PDF", "via": "Oral"}}],
+                "2026-12-09", "Clínica médica", pdf_factory=factory, db_path=self.db,
+            )
+        textos = [x[3] for x in holder["pdf"].textos]
+        self.assertIn("REGISTRO DIARIO DAS REFEICOES ORAIS", textos)
+        self.assertIn("CONSUMIDA", textos)
+        self.assertIn("PENDENTE / NAO INFORMADO", textos)
+
     def test_pdf_nao_inclui_consistencia_oral_para_via_enteral(self):
         linhas = mapa_export._linhas_refeicoes_orais_pdf(
             self.db,
