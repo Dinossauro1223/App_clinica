@@ -387,6 +387,7 @@ def fechar_rascunho(db_path, id_rascunho, id_usuario, senha, *, confirmado=False
             nutricionistas.append(assinatura)
         dados["nutricionistas"] = nutricionistas
         texto = regras.gerar_evolucao(dados)
+        dados["texto_evolucao_gerada"] = texto
         dados_json = json.dumps(dados, ensure_ascii=False, sort_keys=True, allow_nan=False)
         confirmacao = json.dumps({
             "confirmado": True, "confirmado_por": conta[0], "crn": conta[1],
