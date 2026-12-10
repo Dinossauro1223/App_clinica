@@ -1925,6 +1925,29 @@ def _rotear(c, ip, m, p, q, b, auth):
                 return {"removido": _regra_refeicao(refeicoes_operacionais.remover_preco_refeicao, db, publico, ref)}
             _regra_refeicao(refeicoes_operacionais.salvar_preco_refeicao, db, publico, ref, b.get("valor_unitario"))
             return {"ok": True}
+    if p == "/api/refeicoes/relatorio":
+        if perfil not in ("admin", "nutricionista", "copa"):
+            raise Erro("Sem permissão.", 403)
+        if m != "GET":
+            raise Erro("Método não permitido.", 405)
+        refeicoes_operacionais.inicializar(db)
+        setor = setor_alvo(c, u, q.get("setor"))
+        inicio = dia_alvo(u, q.get("inicio") or q.get("data"))
+        fim = dia_alvo(u, q.get("fim") or q.get("data"))
+        if inicio > fim:
+            raise Erro("A data inicial não pode ser posterior à data final.")
+        registros = refeicoes_operacionais.listar_status_refeicoes_periodo(
+            db, inicio, fim, setor=setor.get("nome"),
+            refeicao=q.get("refeicao"), status=q.get("status"),
+        )
+        resumo = refeicoes_operacionais.resumo_status_refeicoes_periodo(
+            db, inicio, fim, setor=setor.get("nome")
+        )
+        return {
+            "inicio": inicio, "fim": fim, "setor": setor,
+            "filtros": {"refeicao": q.get("refeicao"), "status": q.get("status")},
+            "registros": registros, "resumo": resumo,
+        }
     if p == "/api/refeicoes/status":
         if perfil not in ("admin", "nutricionista", "copa"):
             raise Erro("Sem permissão.", 403)
