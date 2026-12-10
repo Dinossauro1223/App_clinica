@@ -48,6 +48,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self._preencher()
         self._atualizar_correcao()
         self._atualizar_progressao_antropometrica()
+        self._atualizar_previa_evolucao()
 
     def _secao(self, pai, titulo):
         card = tema.cartao(pai, corner_radius=14)
@@ -264,7 +265,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             etapas = self._entry(linha, "etapas/dia", str(etapas_padrao), 85)
             self.sup_fields.append((s, qtd, etapas))
 
-        q = self._secao(raiz, "Observações e conduta")
+        q = self._secao(raiz, "Etapa 7 — Observações da Nutrição")
         self.t_observacoes = ctk.CTkTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
         self.t_observacoes.pack(fill="x", padx=12, pady=(0, 8))
         self.t_conduta = ctk.CTkTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
@@ -307,6 +308,29 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.var_autorizar_porcao = tk.IntVar(value=0)
         ctk.CTkCheckBox(q, text="Na revisão, autorizar porção oral solicitada",
                         variable=self.var_autorizar_porcao).pack(anchor="w", padx=12, pady=(2, 10))
+
+        q_evolucao = self._secao(raiz, "Etapa 8 — Evolução Nutricional")
+        ctk.CTkLabel(
+            q_evolucao,
+            text="Prévia gerada a partir dos dados estruturados, observações e conduta. Revise antes de copiar ou fechar.",
+            font=tema.fonte(10), text_color=tema.SUAVE, wraplength=760, justify="left",
+        ).pack(anchor="w", padx=12, pady=(0, 6))
+        self.t_evolucao = ctk.CTkTextbox(
+            q_evolucao, height=190, border_width=1, border_color=tema.BORDA,
+        )
+        self.t_evolucao.pack(fill="x", padx=12, pady=(0, 8))
+        botoes_evolucao = ctk.CTkFrame(q_evolucao, fg_color="transparent")
+        botoes_evolucao.pack(fill="x", padx=12, pady=(0, 10))
+        ctk.CTkButton(
+            botoes_evolucao, text="Gerar/atualizar evolução",
+            command=self._atualizar_previa_evolucao, width=190,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+        ).pack(side="left")
+        ctk.CTkButton(
+            botoes_evolucao, text="Copiar evolução",
+            command=self._copiar_evolucao, width=150,
+            fg_color=tema.SUAVE, hover_color=tema.VERDE_ESC,
+        ).pack(side="right")
 
         self.lbl_status = ctk.CTkLabel(raiz, text="", font=tema.fonte(11), text_color=tema.SUAVE,
                                        wraplength=760, justify="left")
@@ -782,6 +806,42 @@ class FormEvolucaoUI(ctk.CTkFrame):
             ids.append(membro["id_membro"])
         return membro["id_membro"], ids
 
+    def _atualizar_previa_evolucao(self, dados=None):
+        """Gera a evolução estruturada e a apresenta na etapa 8."""
+        try:
+            dados = dados if dados is not None else self._dados()
+            texto = ev.gerar_evolucao(dados)
+            self.t_evolucao.configure(state="normal")
+            self.t_evolucao.delete("1.0", "end")
+            self.t_evolucao.insert("1.0", texto)
+            self.t_evolucao.configure(state="disabled")
+            return texto
+        except (ValueError, TypeError, KeyError) as exc:
+            if hasattr(self, "t_evolucao"):
+                self.t_evolucao.configure(state="normal")
+                self.t_evolucao.delete("1.0", "end")
+                self.t_evolucao.insert("1.0", "Não foi possível gerar a evolução: " + str(exc))
+                self.t_evolucao.configure(state="disabled")
+            return None
+
+    def _copiar_evolucao(self):
+        texto = self._atualizar_previa_evolucao()
+        if not texto:
+            return
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(texto)
+            self.update_idletasks()
+            self.lbl_status.configure(
+                text="Evolução nutricional copiada para a área de transferência.",
+                text_color=tema.VERDE,
+            )
+        except tk.TclError as exc:
+            messagebox.showerror(
+                "Copiar evolução", f"Não foi possível copiar a evolução: {exc}",
+                parent=self.app,
+            )
+
     def _copiar_conduta(self):
         """Copia somente o texto digitado no campo Conduta nutricional."""
         texto = self.t_conduta.get("1.0", "end-1c").strip()
@@ -810,6 +870,9 @@ class FormEvolucaoUI(ctk.CTkFrame):
             if not self.reg.get("id_paciente"):
                 raise ValueError("Vincule o paciente ao cadastro clínico antes de salvar a evolução.")
             dados = self._dados()
+            texto_evolucao = self._atualizar_previa_evolucao(dados)
+            if texto_evolucao:
+                dados["texto_evolucao_gerada"] = texto_evolucao
             if dados.get("metas"):
                 self.form_registro.e_meta_kcal.delete(0, "end")
                 self.form_registro.e_meta_kcal.insert(0, str(round(dados["metas"]["kcal_dia"], 1)))
