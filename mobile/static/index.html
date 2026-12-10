@@ -2020,13 +2020,13 @@ async function vRef(){
     <button class="btn sec" style="width:100%" onclick="salvaPrecosRefeicoes()">Salvar custos por público</button></div>`: '';
   const relatorio=st?`<h2>Relatório de custos das refeições</h2><div class=cartao><p class=mini>Apuração baseada somente nas refeições efetivamente registradas como servidas.</p>
     <button class="btn sec" style="width:100%" onclick="carregarRelatorioRefeicoes()">Atualizar custos de ${br(S.data)}</button><div id=rel-ref class=mini></div></div>`: '';
-  const relatorioStatus=st?\`<h2>Relatório de produção e consumo oral</h2><div class=cartao>
+  const relatorioStatus=st?`<h2>Relatório de produção e consumo oral</h2><div class=cartao>
     <p class=mini>Consulta os estados registrados por paciente e refeição. Ausência de registro permanece sem classificação; oferta não comprova consumo integral. Os custos financeiros são apurados separadamente a partir das refeições efetivamente registradas como servidas.</p>
     <div class=filtros><label class=f>De<input id=rr-inicio type=date value="\${S.data}"></label><label class=f>Até<input id=rr-fim type=date value="\${S.data}"></label></div>
-    <div class=filtros><label class=f>Refeição<select id=rr-ref><option value="">Todas</option>\${refs.map(r=>\`<option value="\${r}">\${REF[r]}</option>\`).join('')}</select></label>
-    <label class=f>Situação<select id=rr-status><option value="">Todas</option>\${Object.entries(STATUS_REFEICAO_DIA).map(([k,v])=>\`<option value="\${k}">\${v}</option>\`).join('')}</select></label></div>
+    <div class=filtros><label class=f>Refeição<select id=rr-ref><option value="">Todas</option>\${refs.map(r=>`<option value="\${r}">\${REF[r]}</option>`).join('')}</select></label>
+    <label class=f>Situação<select id=rr-status><option value="">Todas</option>\${Object.entries(STATUS_REFEICAO_DIA).map(([k,v])=>`<option value="\${k}">\${v}</option>`).join('')}</select></label></div>
     <button class="btn sec" style="width:100%" onclick="carregarRelatorioStatusRefeicoes()">Consultar produção e consumo</button>
-    <button class="btn sec" style="width:100%;margin-top:6px" onclick="exportarRelatorioStatusRefeicoes()">Exportar registros em CSV</button><div id=rel-status class=mini></div></div>\`:"";
+    <button class="btn sec" style="width:100%;margin-top:6px" onclick="exportarRelatorioStatusRefeicoes()">Exportar registros em CSV</button><div id=rel-status class=mini></div></div>`:"";
   $('#vista').innerHTML=filtros('setor')+'<h2>Contagem geral</h2><p class=mini>Contagem agregada por refeição, mantida para conferência operacional.</p>'+
   j.linhas.map(l=>{const ab=st||l.aberta,d=ab?'':'disabled';return `<div class=cartao data-r=${l.refeicao}><b>${REF[l.refeicao]}</b> <span class=mini>contagem das ${l.abre} às ${l.fecha}</span> ${ab?'':'<span class="chip pen">fechada agora</span>'} ${chips(l,S.setor+'|'+l.refeicao,j.pendentes)}
    <div class=passo style="margin-top:6px"><button class="btn sec" onclick="passo(this,-1)" ${d}>−</button><input type=number inputmode=numeric min=0 step=1 value="${l.qtd}" ${d}><button class="btn sec" onclick="passo(this,1)" ${d}>+</button></div></div>`}).join('')+
@@ -2052,9 +2052,9 @@ const carregarRelatorioStatusRefeicoes=tenta(async()=>{
   const r=await api('/api/refeicoes/relatorio?'+qs.toString());
   window._relatorioStatusRefeicoesAtual=r;
   const resumo=r.resumo||{},situacoes=resumo.por_situacao||{},porRef=resumo.por_refeicao||{};
-  const linhas=Object.entries(porRef).map(([ref,estados])=>\`<div class=cartao><b>\${REF[ref]||esc(ref)}</b><p class=mini>\${Object.entries(estados).map(([k,n])=>\`\${STATUS_REFEICAO_DIA[k]||k}: \${n}\`).join(' · ')}</p></div>\`).join('');
-  const detalhes=(r.registros||[]).map(x=>\`<div class=cartao><b>\${br(x.data_refeicao)} · \${REF[x.refeicao]||esc(x.refeicao)}</b><p class=mini>\${esc(x.nome_paciente_snapshot)} · Leito \${esc(x.leito_snapshot||'—')} · \${STATUS_REFEICAO_DIA[x.status]||esc(x.status)}\${x.consumo_percentual!=null?' · Consumo registrado: '+x.consumo_percentual+'%':''}</p>\${x.observacao?\`<p class=mini>\${esc(x.observacao)}</p>\`:''}</div>\`).join('');
-  $('#rel-status').innerHTML=\`<p><b>\${resumo.total_registros||0} registro(s) encontrado(s)</b></p><p class=mini>\${Object.entries(situacoes).map(([k,n])=>\`\${STATUS_REFEICAO_DIA[k]||k}: \${n}\`).join(' · ')||'Nenhuma situação registrada no período.'}</p>\${linhas||'<p class=mini>Sem registros por refeição.</p>'}<h3>Detalhamento</h3>\${detalhes||'<p class=mini>Nenhum registro para os filtros selecionados.</p>'}<p class=mini>\${esc(resumo.observacao||'')}</p>\`;
+  const linhas=Object.entries(porRef).map(([ref,estados])=>`<div class=cartao><b>\${REF[ref]||esc(ref)}</b><p class=mini>\${Object.entries(estados).map(([k,n])=>`\${STATUS_REFEICAO_DIA[k]||k}: \${n}`).join(' · ')}</p></div>`).join('');
+  const detalhes=(r.registros||[]).map(x=>`<div class=cartao><b>\${br(x.data_refeicao)} · \${REF[x.refeicao]||esc(x.refeicao)}</b><p class=mini>\${esc(x.nome_paciente_snapshot)} · Leito \${esc(x.leito_snapshot||'—')} · \${STATUS_REFEICAO_DIA[x.status]||esc(x.status)}\${x.consumo_percentual!=null?' · Consumo registrado: '+x.consumo_percentual+'%':''}</p>\${x.observacao?`<p class=mini>\${esc(x.observacao)}</p>`:''}</div>`).join('');
+  $('#rel-status').innerHTML=`<p><b>\${resumo.total_registros||0} registro(s) encontrado(s)</b></p><p class=mini>\${Object.entries(situacoes).map(([k,n])=>`\${STATUS_REFEICAO_DIA[k]||k}: \${n}`).join(' · ')||'Nenhuma situação registrada no período.'}</p>\${linhas||'<p class=mini>Sem registros por refeição.</p>'}<h3>Detalhamento</h3>\${detalhes||'<p class=mini>Nenhum registro para os filtros selecionados.</p>'}<p class=mini>\${esc(resumo.observacao||'')}</p>`;
 });
 const exportarRelatorioStatusRefeicoes=()=>{
   const r=window._relatorioStatusRefeicoesAtual;
