@@ -1269,6 +1269,9 @@ function suplementoHtml(s={},idx=0,enteral=false){
   const originalVolume=Number(atual||0),originalName=String(s.nome||'');
   const originalDaily=Number(s.progressao_autorizada?(Number(atual||0)*refs.length):(s.qtd_dia??(Number(atual||0)*refs.length)))||0;
   const produto=S.suplementos.find(x=>Number(x.id_suplemento)===Number(id));
+  const unidadeSup=String(s.unidade||produto?.emb_un||'ml').toLowerCase();
+  const unidadeExibicao=unidadeSup==='g'?'g':'mL';
+  const podeProgressao=enteral&&unidadeSup==='ml';
   if(!ehAdminMobile()){
     const nome=s.nome||produto?.nome||'Suplemento';
     const volumeAtual=Number(s.volume_atual_ml??s.ml_oferta??atual??0);
@@ -1298,19 +1301,19 @@ function suplementoHtml(s={},idx=0,enteral=false){
   return `<div class="cartao sup-linha" data-sup="${idx}" data-original-id="${id}" data-original-name="${esc(originalName)}" data-original-volume="${v(originalVolume)}" data-original-daily="${originalDaily}" style="margin:8px 0;background:#f7f9fa">
     ${resumoDoses}
     <label class=f>Suplemento<select class=sp-id ${bloqueioDose} onchange="atualizaSup(this)"><option value="">Selecione</option>${catalogo}</select></label>
-    <div class=filtros><label class=f>Volume inicial por oferta (mL)<input class=sp-ml type=number min=0 step=0.1 inputmode=decimal value="${v(inicial)}" ${bloqueioDose} oninput="atualizaSup(this)"></label>
-    <label class=f>Meta por oferta (mL)<input class=sp-meta type=number min=0 step=0.1 inputmode=decimal value="${v(meta)}" oninput="atualizaSup(this)"></label></div>
-    <div class=filtros><label class=f>Data inicial da evolução<input class=sp-inicio type=date value="${esc(inicio)}" onchange="atualizaSup(this)"></label>
-    <label class=f>Acréscimo por oferta/dia<select class=sp-incremento onchange="atualizaSup(this)"><option value="30" ${incremento==='30'?'selected':''}>30 mL/dia</option><option value="40" ${incremento==='40'?'selected':''}>40 mL/dia</option></select></label></div>
-    <p class=mini>Volume atual calculado por oferta: <b class=sp-atual>${fmtMl(atual)} mL</b>.</p>
-    ${enteral?'<label class=tg><input class=sp-progressao type=checkbox '+(s.progressao_autorizada?'checked':'')+' onchange="atualizaSup(this)">Autorizar progressão enteral automática de 30 ou 40 mL por oferta/dia</label>':''}
-    <p class="mini sp-projecao">${enteral?(s.progressao_autorizada?'Previsão de progressão será calculada.':'Progressão automática não autorizada; sem previsão futura.'):'A previsão de progressão é exibida somente para dieta enteral autorizada.'}</p>
+    <div class=filtros><label class=f>Dose inicial por oferta (${unidadeExibicao})<input class=sp-ml type=number min=0 step=0.1 inputmode=decimal value="${v(inicial)}" ${bloqueioDose} oninput="atualizaSup(this)"></label>
+    <label class=f>Meta por oferta (${unidadeExibicao})<input class=sp-meta type=number min=0 step=0.1 inputmode=decimal value="${v(meta)}" oninput="atualizaSup(this)"></label></div>
+    ${podeProgressao?'<div class=filtros><label class=f>Data inicial da evolução<input class=sp-inicio type=date value="${esc(inicio)}" onchange="atualizaSup(this)"></label>
+    <label class=f>Acréscimo por oferta/dia<select class=sp-incremento onchange="atualizaSup(this)"><option value="30" ${incremento==='30'?'selected':''}>30 mL/dia</option><option value="40" ${incremento==='40'?'selected':''}>40 mL/dia</option></select></label></div>':''}
+    <p class=mini>Dose atual calculada por oferta: <b class=sp-atual>${fmtMl(atual)} ${unidadeExibicao}</b>.</p>
+    ${podeProgressao?'<label class=tg><input class=sp-progressao type=checkbox '+(s.progressao_autorizada?'checked':'')+' onchange="atualizaSup(this)">Autorizar progressão enteral automática de 30 ou 40 mL por oferta/dia</label>':''}
+    <p class="mini sp-projecao">${podeProgressao?(s.progressao_autorizada?'Previsão de progressão será calculada.':'Progressão automática não autorizada; sem previsão futura.'):'A previsão de progressão aplica-se somente à dieta enteral em mL, com autorização.'}</p>
     <div class=filtros><label class=f>Água adicionada (mL)<input class=sp-agua type=number min=0 step=0.1 inputmode=decimal value="${v(s.agua_ml)}" ${bloqueioDose}></label></div>
     <div class=f><b>Refeições em que será oferecido</b><div class=filtros>${REFS_SUP.map(r=>`<label class=tg><input class=sp-ref type=checkbox value="${r}" ${refs.includes(r)?'checked':''} ${bloqueioDose} onchange="atualizaSup(this)">${REF[r]}</label>`).join('')}</div></div>
     <label class=tg><input class=sp-fruta type=checkbox ${s.batido_fruta?'checked':''}>Batido com fruta?</label>
     <div class="sp-bloco-regressao" style="display:none"><label class=f>Motivo da regressão da dieta enteral<textarea class="sp-motivo-regressao-input auto-grow" rows=1 onfocus="autoGrowTextarea(this)" oninput="autoGrowTextarea(this)">${esc(s.motivo_regressao||'')}</textarea></label></div>
     <div class="sp-bloco-substituicao" style="display:none"><label class=f>Motivo da substituição do suplemento/dieta<textarea class="sp-motivo-substituicao-input auto-grow" rows=1 onfocus="autoGrowTextarea(this)" oninput="autoGrowTextarea(this)">${esc(s.motivo_substituicao||'')}</textarea></label></div>
-    <p class=mini>Volume diário planejado: <b class=sp-total>${fmtMl(Number(atual||0)*refs.length)} mL</b> · Água adicional não incluída nesse total.</p>
+    <p class=mini>Total diário planejado: <b class=sp-total>${fmtMl(Number(atual||0)*refs.length)} ${unidadeExibicao}</b> · Água adicional não incluída nesse total.</p>
     <div class="mini sp-estoque">Calculando saldo e duração no almoxarifado…</div>
     ${ehAdminMobile()?'<div class="mini sp-aporte"></div>':''}
     <button type=button class="btn sec peq" onclick="removeSup(this)">Remover suplemento</button>
@@ -1400,8 +1403,9 @@ function atualizaSup(el){
   if(!ehAdminMobile())return;
   const c=el.closest('[data-sup]'),id=Number(c.querySelector('.sp-id').value),produto=S.suplementos.find(x=>Number(x.id_suplemento)===id);
   const ml=calcularVolumeSup(c),n=c.querySelectorAll('.sp-ref:checked').length,diario=ml*n;
-  c.querySelector('.sp-atual').textContent=fmtMl(ml)+' mL';
-  c.querySelector('.sp-total').textContent=fmtMl(diario)+' mL';
+  const unidadeExibicao=String(produto?.emb_un||'ml').toLowerCase()==='g'?'g':'mL';
+  c.querySelector('.sp-atual').textContent=fmtMl(ml)+' '+unidadeExibicao;
+  c.querySelector('.sp-total').textContent=fmtMl(diario)+' '+unidadeExibicao;
   const card=c.closest('details.leito'),aporte=c.querySelector('.sp-aporte');
   if(aporte&&ehAdminMobile()){
     if(produto){
@@ -1421,8 +1425,8 @@ function atualizaSup(el){
   const projecao=c.querySelector('.sp-projecao');
   if(projecao){
     const autorizada=!!c.querySelector('.sp-progressao')?.checked;
-    const meta=Number(c.querySelector('.sp-meta').value)||ml,incremento=Number(c.querySelector('.sp-incremento').value)||30;
-    if(autorizada&&card.querySelector('.via')?.value==='Enteral'){
+    const meta=Number(c.querySelector('.sp-meta').value)||ml,incremento=Number(c.querySelector('.sp-incremento')?.value)||30;
+    if(autorizada&&card.querySelector('.via')?.value==='Enteral'&&String(produto?.emb_un||'ml').toLowerCase()==='ml'){
       projecao.textContent='Previsão: amanhã '+fmtMl(Math.min(meta,ml+incremento)*n)+' mL/dia; depois de amanhã '+fmtMl(Math.min(meta,ml+2*incremento)*n)+' mL/dia; faltam '+fmtMl(Math.max(0,meta-ml)*n)+' mL/dia para atingir a meta.';
     }else{
       projecao.textContent='Progressão automática não autorizada; sem previsão futura.';
@@ -1696,7 +1700,7 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
    lip_100:item?.lip_100??baseSup.lip_100??null,carb_100:item?.carb_100??baseSup.carb_100??null,
    sod_100:item?.sod_100??baseSup.sod_100??null,
    volume_inicial_ml:c.querySelector('.sp-ml').value,meta_ml_oferta:c.querySelector('.sp-meta').value,
-   incremento_diario_ml:c.querySelector('.sp-incremento').value,data_inicio_evolucao:c.querySelector('.sp-inicio').value||S.data,
+   incremento_diario_ml:c.querySelector('.sp-incremento')?.value||30,data_inicio_evolucao:c.querySelector('.sp-inicio')?.value||S.data,
    progressao_autorizada:!!c.querySelector('.sp-progressao')?.checked,
    gramas_por_medida:item?.gramas_por_medida??baseSup.gramas_por_medida??null,
    rotulo_medida:item?.rotulo_medida??baseSup.rotulo_medida??'',
