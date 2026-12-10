@@ -166,6 +166,24 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertIn("72 g", texto)
         self.assertIn("PTN/dia: 72 g", texto)
 
+    def test_evolucao_cita_dri_e_referencia_renal_junto_as_afirmacoes(self):
+        renal = ev.avaliar_contexto_renal({
+            "referencia": "KDIGO 2024", "drc_confirmada": True, "tfge": 42,
+            "estagio": "G3b", "dialise": "nao", "estabilidade_metabolica": "estavel",
+        }, peso_kg=60, idade_anos=65)
+        texto = ev.gerar_evolucao({
+            "antropometria": {"idade_anos": 30, "altura_m": 1.7, "altura_origem": "A",
+                              "peso_kg": 70, "peso_origem": "A"},
+            "via": "Oral",
+            "metas": {"kcal_dia": 2000, "kcal_kg": 28.6, "proteina_g_dia": 80,
+                      "proteina_g_kg": 1.14, "metodo": "DRI 2023 (EER)"},
+            "avaliacao_renal": renal,
+        })
+        self.assertIn("Método energético: DRI 2023 (EER). [1]", texto)
+        self.assertIn("KDIGO 2024: aproximadamente 0,8 g/kg/dia [2]", texto)
+        self.assertIn("[1] NATIONAL ACADEMIES OF SCIENCES", texto)
+        self.assertIn("[2] KIDNEY DISEASE: IMPROVING GLOBAL OUTCOMES", texto)
+
     def test_classificacao_tfge_e_albuminuria_kdigo(self):
         self.assertEqual(ev.classificar_categoria_tfge(52), "G3a")
         self.assertEqual(ev.classificar_categoria_tfge(29), "G4")
