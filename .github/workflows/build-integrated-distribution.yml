@@ -12,6 +12,16 @@ on:
       - Gerar_e_Abrir_NutriLab.bat
       - mobile/version.properties
       - mobile/apk/Gerar_APK.bat
+      # Alterações no bootstrap e nos resolvedores de recursos precisam passar
+      # pelo launcher integrado, não apenas pelos builds independentes.
+      - caminhos_app.py
+      - main.py
+      - db_service.py
+      - tela_boas_vindas.py
+      - condutas_alta.py
+      - pediatria_oms.py
+      - gestao_alimentar_db.py
+      - tests/test_caminhos_app.py
       - app_clinica.spec
       - requirements-build.txt
       - tests/test_launcher_bootstrap.py
