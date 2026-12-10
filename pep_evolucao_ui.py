@@ -238,7 +238,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         ctk.CTkCheckBox(linha, text="Solicitar progressão enteral automática", variable=self.var_progressao).pack(side="left")
         linha = ctk.CTkFrame(self.q_enteral, fg_color="transparent")
         linha.pack(fill="x", padx=12, pady=(0, 8))
-        self.e_incremento = self._entry(linha, "incremento diário (mL, modo volume)", "35", largura=150)
+        self.e_incremento = self._entry(linha, "incremento diário (mL, modo volume)", "", largura=150)
         self.e_dias = self._entry(linha, "prazo (dias, modo volume)", "4", largura=100)
         self.e_volume_maximo = self._entry(linha, "volume máximo/dia (mL)", "", largura=170)
         self.var_tolerancia = tk.IntVar(value=1)
@@ -408,7 +408,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         _set(self.e_etapas, dieta.get("etapas", 1))
         progressao = dados.get("progressao_enteral") or {}
         self.var_progressao.set(int(bool(progressao.get("solicitada"))))
-        _set(self.e_incremento, progressao.get("incremento_por_etapa_ml", 10))
+        _set(self.e_incremento, progressao.get("incremento_diario_ml"))
         _set(self.e_dias, progressao.get("dias_alvo", 4))
         bomba_salva = dados.get("bomba") or {}
         self.var_bomba.set(int(bool(bomba_salva.get("usa_bomba"))))
@@ -779,13 +779,17 @@ class FormEvolucaoUI(ctk.CTkFrame):
                 volumes_refeicoes = (regras.distribuir_volume_inicial_enteral(
                     volume_etapa, etapas, ficha.get("refeicoes"))
                     if modo_progressao == "percentual" else {})
+                incremento_txt = self.e_incremento.get().strip()
+                incremento_diario = (
+                    float(incremento_txt.replace(",", ".")) if incremento_txt else None
+                )
                 dados["progressao_enteral"] = {
                     "solicitada": bool(self.var_progressao.get()), "autorizada": False,
                     "modo": modo_progressao,
                     "volumes_refeicoes_ml": volumes_refeicoes,
                     "volume_atual_ml": oferta["volume_total_ml"], "volume_meta_ml": volume_meta,
                     "volume_etapa_atual_ml": volume_etapa, "etapas": etapas,
-                    "incremento_diario_ml": float((self.e_incremento.get().strip() or "35").replace(",", ".")),
+                    "incremento_diario_ml": incremento_diario,
                     "dias_alvo": int(dias_num),
                     "volume_maximo_ml": (float(self.e_volume_maximo.get().strip().replace(",", "."))
                                          if self.e_volume_maximo.get().strip() else None),
