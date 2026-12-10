@@ -122,8 +122,8 @@ test('divergências mostram campos alterados e preservam snapshots local/remoto 
   assert.match(html, /no servidor:/);
   assert.match(html, /divergência nos mesmos campos:/);
   assert.match(html, /function arquivarConflitosOffline/);
-  assert.match(html, /local:item\.body\.linhas/);
-  assert.match(html, /servidor:item\.versaoServidorComparacao/);
+  assert.match(html, /local:selecionar\(item\.body\.linhas\)/);
+  assert.match(html, /servidor:selecionar\(item\.versaoServidorComparacao\)/);
   assert.match(html, /As versões local e remota serão preservadas/);
   assert.match(html, /detalhesConflitos:\(\)=>divergenciasOfflineHtml\(queue\(\)\)/);
   const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
