@@ -921,6 +921,38 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(self.chamar(t["nut"], "POST", "/api/nutri/correcoes/%d" % k["id"], {"acao": "aprovar"})[0], 200)
         self.assertEqual(self.leito(t["cop"], 3)["dieta"], "Pastosa")
 
+    def test_operacao_offline_reenviada_com_mesmo_id_nao_duplica_e_rejeita_reuso(self):
+        corpo = {
+            "nome": "Setor Idempotência Offline",
+            "prefixo": "IO",
+            "inicio": 1,
+            "fim": 1,
+        }
+        operation_id = "offline-retry-228-idempotente"
+        primeira = sv.rotear(
+            self.db, "127.0.0.1", "POST", "/api/admin/setores", {}, corpo,
+            "Bearer " + self.adm, operation_id,
+        )
+        repetida = sv.rotear(
+            self.db, "127.0.0.1", "POST", "/api/admin/setores", {}, corpo,
+            "Bearer " + self.adm, operation_id,
+        )
+        self.assertEqual(repetida, primeira)
+        with closing(sv.conectar(self.db)) as conn:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM setores WHERE nome=?",
+                (corpo["nome"],),
+            ).fetchone()[0]
+        self.assertEqual(total, 1)
+
+        alterada = {**corpo, "nome": "Outro setor"}
+        with self.assertRaises(sv.Erro) as erro:
+            sv.rotear(
+                self.db, "127.0.0.1", "POST", "/api/admin/setores", {}, alterada,
+                "Bearer " + self.adm, operation_id,
+            )
+        self.assertEqual(erro.exception.cod, 409)
+
     def test_publicacao_chega_a_copa_e_avisa_quais_leitos(self):
         cop, cop2, nut = self.t["cop"], self.t["cop2"], self.t["nut"]
         for tok in (cop, cop2):  # zera avisos deixados por outros testes
