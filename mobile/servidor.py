@@ -1925,6 +1925,78 @@ def _rotear(c, ip, m, p, q, b, auth):
                 return {"removido": _regra_refeicao(refeicoes_operacionais.remover_preco_refeicao, db, publico, ref)}
             _regra_refeicao(refeicoes_operacionais.salvar_preco_refeicao, db, publico, ref, b.get("valor_unitario"))
             return {"ok": True}
+    if p == "/api/refeicoes/status":
+        if perfil not in ("admin", "nutricionista", "copa"):
+            raise Erro("Sem permissão.", 403)
+        refeicoes_operacionais.inicializar(db)
+        s = setor_alvo(c, u, q.get("setor") or b.get("setor"))
+        d = dia_alvo(u, q.get("data") or b.get("data"))
+        if m == "GET":
+            pacientes = []
+            for linha in linhas_mapa(c, s["id"], d):
+                id_paciente = str(linha.get("id_paciente") or "").strip()
+                id_episodio = str(linha.get("id_ocupacao") or "").strip()
+                if not linha.get("ocupado") or not id_paciente or not id_episodio:
+                    continue
+                pacientes.append({
+                    "id_paciente": id_paciente, "id_episodio": id_episodio,
+                    "nome": linha.get("nome"), "leito": linha.get("codigo"),
+                    "refeicoes": refeicoes_operacionais.listar_status_refeicoes_paciente(
+                        db, id_paciente, d, id_episodio
+                    ),
+                    "permanencia": refeicoes_operacionais.obter_permanencia_paciente(
+                        db, id_paciente, id_episodio
+                    ),
+                })
+            return {"data": d, "setor": s, "pacientes": pacientes}
+        if m == "POST":
+            id_paciente = str(b.get("id_paciente") or "").strip()
+            id_episodio = str(b.get("id_episodio") or "").strip()
+            linha = next((x for x in linhas_mapa(c, s["id"], d)
+                          if str(x.get("id_paciente") or "") == id_paciente
+                          and str(x.get("id_ocupacao") or "") == id_episodio
+                          and x.get("ocupado")), None)
+            if not id_paciente or not id_episodio or not linha:
+                raise Erro("O paciente e o episódio informados não correspondem ao registro do mapa desta data.")
+            resultado = _regra_refeicao(
+                refeicoes_operacionais.salvar_status_refeicao_paciente, db,
+                id_paciente=id_paciente, id_episodio=id_episodio,
+                data_refeicao=d, refeicao=b.get("refeicao"), status=b.get("status"),
+                nome_paciente=linha.get("nome") or "", leito=linha.get("codigo"),
+                setor=s.get("nome"), ofertada=b.get("ofertada"),
+                consumo_percentual=b.get("consumo_percentual"),
+                observacao=b.get("observacao"), usuario_registro=u["nome"],
+            )
+            return {"ok": True, "refeicao": resultado}
+    if p == "/api/refeicoes/permanencia":
+        if perfil not in ("admin", "nutricionista", "copa"):
+            raise Erro("Sem permissão.", 403)
+        refeicoes_operacionais.inicializar(db)
+        s = setor_alvo(c, u, q.get("setor") or b.get("setor"))
+        d = dia_alvo(u, q.get("data") or b.get("data"))
+        id_paciente = str(q.get("id_paciente") or b.get("id_paciente") or "").strip()
+        id_episodio = str(q.get("id_episodio") or b.get("id_episodio") or "").strip()
+        linha = next((x for x in linhas_mapa(c, s["id"], d)
+                      if str(x.get("id_paciente") or "") == id_paciente
+                      and str(x.get("id_ocupacao") or "") == id_episodio
+                      and x.get("ocupado")), None)
+        if not linha:
+            raise Erro("O paciente e o episódio informados não correspondem ao registro do mapa desta data.")
+        if m == "GET":
+            return {"permanencia": refeicoes_operacionais.obter_permanencia_paciente(
+                db, id_paciente, id_episodio
+            )}
+        if m == "POST":
+            if not staff:
+                raise Erro("Somente a nutrição e o administrador podem definir admissão e alta.", 403)
+            permanencia = _regra_refeicao(
+                refeicoes_operacionais.salvar_permanencia_paciente, db,
+                id_paciente=id_paciente, id_episodio=id_episodio,
+                inicio_em=b.get("inicio_em"), fim_em=b.get("fim_em"),
+                nome_paciente=linha.get("nome") or "", setor=s.get("nome"),
+                usuario_registro=u["nome"],
+            )
+            return {"ok": True, "permanencia": permanencia}
     if p == "/api/refeicoes/servicos":
         if perfil not in ("admin", "nutricionista", "copa"):
             raise Erro("Sem permissão.", 403)
