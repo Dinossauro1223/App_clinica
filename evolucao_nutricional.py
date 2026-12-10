@@ -633,15 +633,8 @@ def gerar_evolucao(dados):
     nrs_valido = bool(nrs_classificacao and str(nrs_classificacao).strip().casefold() not in ("não classificado", "nao classificado"))
     citacao_nrs = _citar_fonte(fontes_usadas, "nrs2002") if nrs_valido else ""
     classe_imc = str(antropometria.get("imc_class") or "").strip()
-    if classe_imc and classe_imc.casefold() != "classificação pendente":
-        if "glim" in classe_imc.casefold():
-            for fonte_glim in ("glim2019", "glim2025"):
-                citacao_glim = _citar_fonte(fontes_usadas, fonte_glim)
-                if citacao_glim.strip() not in classe_imc:
-                    classe_imc += citacao_glim
-            antropometria["imc_class"] = classe_imc
-        else:
-            try:
+    if classe_imc and classe_imc.casefold() != "classificação pendente" and "glim" not in classe_imc.casefold():
+        try:
                 idade_imc = float(antropometria.get("idade_anos"))
                 meses_adicionais = float(antropometria.get("idade_meses") or 0)
                 idade_meses_imc = int(idade_imc * 12 + max(0, meses_adicionais))
@@ -663,6 +656,16 @@ def gerar_evolucao(dados):
     linhas = [formatar_antropometria(antropometria)]
     if nrs_valido:
         linhas.append("**Triagem NRS-2002:** " + str(nrs_classificacao) + citacao_nrs)
+    avaliacao = dados.get("avaliacao_json") or {}
+    if isinstance(avaliacao, str):
+        try:
+            avaliacao = json.loads(avaliacao)
+        except (TypeError, ValueError):
+            avaliacao = {}
+    classe_avaliacao = str(avaliacao.get("classe") or "").strip() if isinstance(avaliacao, dict) else ""
+    if "glim" in classe_avaliacao.casefold():
+        citacao_glim = _citar_fonte(fontes_usadas, "glim2019") + _citar_fonte(fontes_usadas, "glim2025")
+        linhas.append("**Avaliação nutricional:** " + classe_avaliacao + citacao_glim)
     metas = dados.get("metas")
     if metas:
         texto_metas = (
