@@ -250,6 +250,7 @@ class TestPainel(Base):
 class TestJanela(Base):
     def test_botao_nao_realizar_condutas_registra_e_permite_retomar(self):
         j = self.janela()
+        j.e_nutri.insert(0, "Nutri Teste")
         self.assertIn("Não realizar condutas", textos(j))
         clicar(j, "Não realizar condutas")
         self.assertTrue(j.sessao.sem_condutas)
