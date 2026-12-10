@@ -228,9 +228,10 @@
     let conflitos=null;
     try{conflitos=await NLOffline.verificarConflitos(resumo.q)}catch(e){}
     let avisoConflito='';
-    if(conflitos===null)avisoConflito='<p class=mini style="color:var(--alerta)">Não foi possível conferir divergências no servidor antes do envio. A confirmação continuará necessária.</p>';
-    else if(conflitos<0)avisoConflito='<p class=mini style="color:var(--alerta)">Não havia uma cópia anterior completa para comparar. Revise a lista com atenção.</p>';
-    else if(conflitos>0)avisoConflito='<p class=mini style="color:var(--alerta);font-weight:700">O servidor apresenta '+conflitos+' divergência(s) desde a última cópia local. O servidor preservará registros mais recentes conforme os horários de alteração.</p>';
+    const bloqueadoConferencia=conflitos===null||conflitos<0;
+    if(conflitos===null)avisoConflito='<p class=mini style="color:var(--alerta);font-weight:700">Envio bloqueado: não foi possível comparar a cópia local com o servidor. As alterações permanecem salvas neste aparelho.</p>';
+    else if(conflitos<0)avisoConflito='<p class=mini style="color:var(--alerta);font-weight:700">Envio bloqueado: não havia uma cópia anterior completa para comparar. As alterações permanecem salvas neste aparelho.</p>';
+    else if(conflitos>0)avisoConflito='<p class=mini style="color:var(--alerta);font-weight:700">O servidor apresenta '+conflitos+' divergência(s) desde a última cópia local. As versões local e remota serão preservadas no histórico deste aparelho se você confirmar o envio.</p>';
     const outros=Object.entries(resumo.outros).map(([nome,n])=>'<li>'+n+' '+safe(nome)+'</li>').join('');
     const conteudo='<p>Confirme o envio de todas as alterações locais de todos os setores disponíveis para esta conta.</p>'
       +'<p><b>'+resumo.leitos+' leito(s) com diferença identificada</b> em '+resumo.grupos.length+' setor(es). '+resumo.q.length+' operação(ões) serão processadas.</p>'
@@ -240,7 +241,7 @@
       +avisoConflito
       +(!S.servidorOnline?'<p style="color:var(--alerta);font-weight:700">O servidor está desconectado. O envio só poderá ocorrer após reconectar.</p>':'');
     const m=criarModal('Confirmar envio para todos os setores',conteudo,
-      '<button type=button class=btn id=sync-confirmar-envio '+(!S.servidorOnline?'disabled':'')+'>Confirmar envio</button>'
+      '<button type=button class=btn id=sync-confirmar-envio '+(!S.servidorOnline||bloqueadoConferencia?'disabled':'')+'>Confirmar envio</button>'
       +'<button type=button class="btn sec" id=sync-cancelar>Voltar sem enviar</button>');
     const confirmacao=assinaturaFila(resumo.q);
     m.querySelector('#sync-cancelar').onclick=fecharModal;
@@ -251,8 +252,10 @@
         return;
       }
       if(!S.servidorOnline){const msg=$id('sync-modal-msg');if(msg)msg.textContent='Reconecte ao servidor antes de enviar.';return;}
+      if(bloqueadoConferencia){const msg=$id('sync-modal-msg');if(msg)msg.textContent='Envio bloqueado: atualize a comparação com o servidor antes de tentar novamente.';return;}
       fecharModal();busy=true;atualizarPainel();
       try{
+        if(conflitos>0)NLOffline.arquivarConflitos('copa_confirmou_envio_local');
         const resultado=await NLOffline.enviarAgora();
         if(!resultado.ok)throw new Error(resultado.erro||'Parte das alterações ainda não foi confirmada pelo servidor.');
         await verificarRecebimentos(true);
