@@ -793,6 +793,20 @@ class TestExportacao(unittest.TestCase):
         os.remove(cls.db)
         shutil.rmtree(cls.saida, ignore_errors=True)
 
+    def test_batido_com_fruta_persiste_no_banco_do_mapa(self):
+        id_leito = self.leitos[0]["id_leito"]
+        registro = registro_base(
+            self.db, id_leito, "2026-10-15",
+            suplementos=[{
+                "id_suplemento": 901, "nome": "Fórmula", "modulo": "Fórmula completa",
+                "qtd_dia": 200, "unidade": "ml", "ml_oferta": 100,
+                "refeicoes": ["desjejum", "ceia"], "batido_fruta": True,
+            }],
+        )
+        mdb.salvar_registro(self.db, registro)
+        salvo = mdb.obter_registro(self.db, "2026-10-15", id_leito)
+        self.assertTrue(salvo["suplementos"][0]["batido_fruta"])
+
     def test_suplemento_mostra_volume_refeicoes_agua_e_fruta_no_mapa(self):
         linha = mex.textos_linha({"codigo": "A01"}, {
             "nome_paciente": "Paciente", "suplementos": [
