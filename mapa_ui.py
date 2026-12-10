@@ -1767,9 +1767,10 @@ class DialogLeitos(_Janela):
         atual = next((mdb.rotulo_setor(s) for s in self.setores if s["id_setor"] == ui.id_setor),
                       mdb.rotulo_setor(self.setores[0]))
         self.cb_setor.set(atual)
+        self._mostrar_inativos = False
         self.chk_mostrar_inativos = ctk.CTkCheckBox(
             self, text="Mostrar leitos arquivados/inativos",
-            command=self._recarregar,
+            command=self._alternar_mostrar_inativos,
         )
         self.chk_mostrar_inativos.pack(anchor="w", padx=20, pady=(2, 4))
         self.e_novo_setor = ctk.CTkEntry(topo, width=130, placeholder_text="Novo setor")
@@ -1812,9 +1813,13 @@ class DialogLeitos(_Janela):
     def _id_setor(self):
         return next(s["id_setor"] for s in self.setores if mdb.rotulo_setor(s) == self.cb_setor.get())
 
+    def _alternar_mostrar_inativos(self):
+        self._mostrar_inativos = not self._mostrar_inativos
+        self._recarregar()
+
     def _recarregar(self):
         self.tree.delete(*self.tree.get_children())
-        mostrar_inativos = bool(self.chk_mostrar_inativos.get())
+        mostrar_inativos = self._mostrar_inativos
         self.leitos = mdb.listar_leitos(
             self.ui.db, self._id_setor(), apenas_ativos=not mostrar_inativos
         )
