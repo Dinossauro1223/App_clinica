@@ -421,6 +421,8 @@ def instalar_falsos():
 
 
 MB, FD = instalar_falsos()
+# Recria a classe de textbox com o CustomTkinter simulado deste teste.
+sys.modules.pop("ui_textbox", None)
 import mapa_db as mdb  # noqa: E402
 import mapa_ui  # noqa: E402
 import tema  # noqa: E402
