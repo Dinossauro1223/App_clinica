@@ -657,7 +657,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     let historico=[];
     try{historico=JSON.parse(read('conflicts')||'[]');if(!Array.isArray(historico))historico=[]}catch(e){historico=[]}
     for(const item of conflitantes){
-      const mudancas=diferencasMapa(Object.values(item.base||{}),item.versaoServidorComparacao,true);
+      const mudancas=diferencasMapa(Object.values(item.base||{}),item.versaoServidorComparacao,assinaturaCompletaMapa);
       const ids=new Set(mudancas.map(x=>String(x.id_leito)));
       const selecionar=linhas=>(linhas||[]).filter(l=>ids.has(String(l.id_leito)));
       const baseReduzida={};
