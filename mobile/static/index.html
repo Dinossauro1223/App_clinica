@@ -617,6 +617,57 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       return r.status===200;
     }catch(e){return false}
   }
+  function textoSeguroOffline(valor){
+    return String(valor==null?'':valor).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function camposAlteradosOffline(antes,depois){
+    const ignorar=new Set(['id_leito','codigo','data_base','herdado','rascunho','por_usuario','por_perfil','por_nome','atualizado_em','suplementos_json','visita_json']);
+    const canon=v=>{
+      if(Array.isArray(v))return v.map(canon);
+      if(v&&typeof v==='object'){const out={};Object.keys(v).sort().forEach(k=>{out[k]=canon(v[k])});return out;}
+      return v;
+    };
+    const chaves=new Set([...Object.keys(antes||{}),...Object.keys(depois||{})]);
+    return [...chaves].filter(k=>!ignorar.has(k)&&JSON.stringify(canon((antes||{})[k]))!==JSON.stringify(canon((depois||{})[k])));
+  }
+  function divergenciasOfflineHtml(q){
+    const itens=[];
+    for(const item of q||[]){
+      if(item.path!=='/api/mapa'||!Array.isArray(item.versaoServidorComparacao))continue;
+      const base=item.base||{},remoto=item.versaoServidorComparacao;
+      const servidor=new Map(remoto.map(l=>[String(l.id_leito),l]));
+      for(const id of new Set([...Object.keys(base),...servidor.keys()])){
+        const a=base[id],b=servidor.get(id);
+        if(!a||!b||assinaturaCompletaMapa(a)!==assinaturaCompletaMapa(b)){
+          const campos=camposAlteradosOffline(a||{},b||{});
+          const linha=b||a||{};
+          itens.push('<li><b>Leito '+textoSeguroOffline(linha.codigo||id)+'</b> — '
+            +textoSeguroOffline(linha.nome||'sem paciente identificado')
+            +(campos.length?' · campos no servidor: '+textoSeguroOffline(campos.join(', ')):' · inclusão/remoção')
+            +'</li>');
+        }
+      }
+    }
+    return itens.length?'<details style="margin:10px 0"><summary>Ver leitos e campos alterados no servidor ('+itens.length+')</summary><ul>'+itens.slice(0,100).join('')+'</ul>'
+      +(itens.length>100?'<p class=mini>Lista limitada aos primeiros 100 leitos.</p>':'')+'</details>':'';
+  }
+  function arquivarConflitosOffline(itens,resolucao){
+    const conflitantes=(itens||[]).filter(x=>x.path==='/api/mapa'&&Array.isArray(x.versaoServidorComparacao));
+    if(!conflitantes.length)return true;
+    let historico=[];
+    try{historico=JSON.parse(read('conflicts')||'[]');if(!Array.isArray(historico))historico=[]}catch(e){historico=[]}
+    for(const item of conflitantes){
+      historico.push({
+        operationId:idOperacao(item),setor:item.body.setor,data:item.body.data,
+        base:item.base||{},local:item.body.linhas||[],servidor:item.versaoServidorComparacao,
+        resolucao,resolvido_em:new Date().toISOString()
+      });
+    }
+    if(!write('conflicts',JSON.stringify(historico.slice(-30))))
+      throw new Error('Não foi possível preservar as versões local e do servidor no histórico de conflitos. A fila continua pendente.');
+    return true;
+  }
+
   async function conflitos(q){
     let total=0,cache={};
     for(const item of q){
@@ -632,8 +683,11 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
         }catch(e){return null}
       }
       const linhas=cache[key].linhas||[];
-      total+=contarConflitosMapa(item.base,linhas,snapshot);
+      item.versaoServidorComparacao=linhas;
+      item.comparado_em=new Date().toISOString();
+      total+=contarConflitosMapa(item.base,linhas,assinaturaCompletaMapa);
     }
+    if(!write('queue',JSON.stringify(q)))return null;
     return total;
   }
   function fechar(){if(modal){modal.remove();modal=null}}
@@ -646,17 +700,27 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       'Há alterações feitas sem conexão que ainda não foram enviadas ao servidor.';
     modal.innerHTML=`<div class=caixa style="max-width:520px;width:100%;background:white;padding:20px;border-radius:12px">
       <h2 style="margin-top:0">Sincronização pendente</h2><p>${texto}</p><p class=mini>${q.length} operação(ões) aguardando envio.</p>
-      <button class=btn id=nl-enviar style="width:100%;margin:5px 0">Enviar atualizações</button>
+      ${nConflitos>0?divergenciasOfflineHtml(q):''}
+      <button class=btn id=nl-enviar style="width:100%;margin:5px 0">${nConflitos>0?'Enviar minha versão e arquivar as duas versões':'Enviar atualizações'}</button>
       <button class="btn sec" id=nl-adiar style="width:100%;margin:5px 0">Adiar até o próximo acesso ao servidor</button>
       <button class="btn no" id=nl-reverter style="width:100%;margin:5px 0">Reverter cópia local para a versão do servidor</button>
       <p class=mini id=nl-sync-msg></p></div>`;
     document.body.appendChild(modal);
+    const botaoEnviar=modal.querySelector('#nl-enviar');
+    if(nConflitos<0){
+      botaoEnviar.disabled=true;
+      botaoEnviar.title='Envio bloqueado: não há cópia-base completa para comparar com segurança.';
+      modal.querySelector('#nl-sync-msg').textContent='Envio bloqueado até existir uma comparação completa. As alterações permanecem salvas neste aparelho.';
+    }
     modal.querySelector('#nl-adiar').onclick=()=>{adiado=true;fechar()};
     modal.querySelector('#nl-enviar').onclick=async()=>{
       const botao=modal.querySelector('#nl-enviar'),msg=modal.querySelector('#nl-sync-msg');
+      if(nConflitos<0)return;
+      if(nConflitos>0&&!confirm('Foram encontradas divergências no servidor. A versão deste aparelho será enviada, e as versões local e remota serão preservadas no histórico de conflitos deste aparelho. Deseja continuar?'))return;
       botao.disabled=true;msg.textContent='Enviando...';
       try{
         const atual=queue(),token=window.NL&&window.NL.token?window.NL.token():'',uid=window.NL&&window.NL.userId?window.NL.userId():null;
+        if(nConflitos>0)arquivarConflitosOffline(atual,'local_enviada');
         if(atual.some(x=>x.userId&&uid&&x.userId!==uid))throw new Error('As alterações pendentes pertencem a outro usuário. Entre com a conta que as criou.');
         for(let i=0;i<atual.length;i++){
           const item=atual[i];
@@ -673,10 +737,13 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       }catch(e){msg.textContent=e.message;botao.disabled=false}
     };
     modal.querySelector('#nl-reverter').onclick=async()=>{
-      if(!confirm('Descartar todas as alterações locais pendentes e carregar novamente os dados do servidor?'))return;
-      write('queue','[]');clearData();fechar();
+      if(!confirm('Descartar todas as alterações locais pendentes e carregar novamente os dados do servidor? As versões local e remota serão preservadas no histórico deste aparelho.'))return;
+      const antes=queue();
+      clearData();
+      if(nConflitos>0)arquivarConflitosOffline(antes,'servidor_escolhido');
+      write('queue','[]');fechar();
       try{if(window.NL&&window.NL.refresh)await window.NL.refresh()}catch(e){}
-      if(window.NL&&window.NL.aviso)window.NL.aviso('Cópia local descartada. Os dados serão carregados do servidor.',false);
+      if(window.NL&&window.NL.aviso)window.NL.aviso('Cópia local descartada. As versões foram preservadas no histórico de conflitos e os dados serão carregados do servidor.',false);
     };
   }
   async function enviarAutomaticamente(q){
