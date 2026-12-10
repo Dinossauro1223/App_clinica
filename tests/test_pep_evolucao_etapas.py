@@ -57,6 +57,17 @@ class TestEtapasEvolucaoPEP(unittest.TestCase):
             fechamento.index("evdb.salvar_rascunho("),
         )
 
+    def test_banco_persiste_exatamente_o_texto_assinado_no_snapshot_final(self):
+        banco = (ROOT / "pep_evolucao_db.py").read_text(encoding="utf-8")
+        inicio = banco.index("def fechar_rascunho(")
+        fim = banco.index("\ndef ", inicio + 1)
+        fechamento = banco[inicio:fim]
+        gerar = fechamento.index("texto = regras.gerar_evolucao(dados)")
+        persistir_texto = fechamento.index('dados["texto_evolucao_gerada"] = texto', gerar)
+        persistir_json = fechamento.index("dados_json = json.dumps(dados", gerar)
+        self.assertLess(gerar, persistir_texto)
+        self.assertLess(persistir_texto, persistir_json)
+
     def test_referencias_da_evolucao_sao_persistidas_no_texto_gerado(self):
         fonte = (ROOT / "evolucao_nutricional.py").read_text(encoding="utf-8")
         self.assertIn("REFERENCIAS_EVOLUCAO", fonte)
