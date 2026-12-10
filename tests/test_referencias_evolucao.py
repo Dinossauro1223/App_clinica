@@ -36,7 +36,7 @@ class TestReferenciasEvolucao(unittest.TestCase):
         self.assertIn("Triagem NRS-2002: Risco nutricional [1]", texto)
         self.assertIn("referência OMS 2006 [2]", texto)
         self.assertIn("10.1016/S0261-5614(02)00214-5", texto)
-        self.assertIn("WHO child growth standards", texto)
+        self.assertIn("WHO Child Growth Standards", texto)
         self.assertNotIn("Growth reference for school-aged", texto)
 
     def test_oms_2007_e_selecionada_a_partir_de_61_meses(self):
