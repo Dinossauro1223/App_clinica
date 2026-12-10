@@ -170,27 +170,6 @@ CREATE INDEX IF NOT EXISTS ix_mapa_reg_data_id ON Mapa_Registros(data DESC, id_r
 CREATE INDEX IF NOT EXISTS ix_mapa_reg_leito_data ON Mapa_Registros(id_leito, data DESC, id_registro DESC);
 CREATE INDEX IF NOT EXISTS ix_mapa_reg_pac ON Mapa_Registros(id_paciente);
 CREATE INDEX IF NOT EXISTS ix_mapa_regsup_reg ON Mapa_Registro_Suplementos(id_registro);
-CREATE TABLE IF NOT EXISTS Mapa_Refeicoes_Paciente (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    id_paciente INTEGER NOT NULL,
-    data TEXT NOT NULL,
-    refeicao TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pendente',
-    ofertada INTEGER,
-    consumo_percentual REAL,
-    observacao TEXT,
-    origem_id_registro INTEGER,
-    id_setor INTEGER,
-    id_leito INTEGER,
-    criado_em TEXT NOT NULL,
-    atualizado_em TEXT NOT NULL,
-    alterado_por TEXT,
-    UNIQUE(id_paciente, data, refeicao)
-);
-CREATE INDEX IF NOT EXISTS ix_mapa_refeicao_paciente_data
-    ON Mapa_Refeicoes_Paciente(id_paciente, data DESC);
-CREATE INDEX IF NOT EXISTS ix_mapa_refeicao_data_status
-    ON Mapa_Refeicoes_Paciente(data, status);
 """
 
 _CAMPOS_REG = [
@@ -1312,99 +1291,6 @@ def copiar_mapa(db_path, origem_iso, destino_iso, id_setor=None):
             copiados += 1
         c.commit()
     return copiados
-
-
-REFEICOES_PACIENTE = (
-    "desjejum", "colacao", "almoco", "lanche_tarde", "jantar", "ceia",
-)
-STATUS_REFEICAO_PACIENTE = (
-    "pendente", "realizada", "nao_realizada", "nao_ofertada", "nao_aplicavel",
-)
-
-
-def salvar_refeicao_paciente(db_path, id_paciente, data, refeicao, status="pendente",
-                             ofertada=None, consumo_percentual=None, observacao=None,
-                             origem_id_registro=None, id_setor=None, id_leito=None,
-                             alterado_por=None):
-    """Registra uma refeição por paciente/data, independente de leito ou setor.
-
-    'realizada' é um status operacional; não presume consumo integral. Oferta e
-    percentual consumido permanecem campos independentes e opcionais.
-    """
-    if isinstance(id_paciente, bool) or not str(id_paciente or "").isdigit() or int(id_paciente) <= 0:
-        raise ValueError("Paciente inválido para registrar a refeição.")
-    try:
-        data_iso = datetime.strptime(str(data), "%Y-%m-%d").date().isoformat()
-    except (TypeError, ValueError):
-        raise ValueError("Data inválida; use AAAA-MM-DD.")
-    refeicao = str(refeicao or "").strip().casefold()
-    if refeicao not in REFEICOES_PACIENTE:
-        raise ValueError("Refeição inválida.")
-    status = str(status or "").strip().casefold()
-    if status not in STATUS_REFEICAO_PACIENTE:
-        raise ValueError("Situação da refeição inválida.")
-    if ofertada not in (None, True, False, 0, 1):
-        raise ValueError("Informe se a refeição foi ofertada, não ofertada ou não informado.")
-    if consumo_percentual not in (None, ""):
-        try:
-            consumo_percentual = float(consumo_percentual)
-        except (TypeError, ValueError):
-            raise ValueError("Percentual de consumo inválido.")
-        if not 0 <= consumo_percentual <= 100:
-            raise ValueError("O consumo deve estar entre 0 e 100%.")
-    else:
-        consumo_percentual = None
-    agora = _agora()
-    with closing(conectar(db_path)) as c:
-        if not c.execute("SELECT 1 FROM Pacientes WHERE id=?", (int(id_paciente),)).fetchone():
-            raise ValueError("Paciente não encontrado.")
-        c.execute(
-            """INSERT INTO Mapa_Refeicoes_Paciente
-               (id_paciente,data,refeicao,status,ofertada,consumo_percentual,observacao,
-                origem_id_registro,id_setor,id_leito,criado_em,atualizado_em,alterado_por)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
-               ON CONFLICT(id_paciente,data,refeicao) DO UPDATE SET
-                 status=excluded.status, ofertada=excluded.ofertada,
-                 consumo_percentual=excluded.consumo_percentual,
-                 observacao=excluded.observacao,
-                 origem_id_registro=COALESCE(excluded.origem_id_registro,Mapa_Refeicoes_Paciente.origem_id_registro),
-                 id_setor=COALESCE(excluded.id_setor,Mapa_Refeicoes_Paciente.id_setor),
-                 id_leito=COALESCE(excluded.id_leito,Mapa_Refeicoes_Paciente.id_leito),
-                 atualizado_em=excluded.atualizado_em, alterado_por=excluded.alterado_por""",
-            (int(id_paciente), data_iso, refeicao, status,
-             None if ofertada is None else int(bool(ofertada)), consumo_percentual,
-             str(observacao or "").strip() or None, origem_id_registro, id_setor, id_leito,
-             agora, agora, str(alterado_por or "").strip() or None),
-        )
-        row = c.execute(
-            "SELECT * FROM Mapa_Refeicoes_Paciente WHERE id_paciente=? AND data=? AND refeicao=?",
-            (int(id_paciente), data_iso, refeicao),
-        ).fetchone()
-        return dict(row)
-
-
-def listar_refeicoes_paciente(db_path, id_paciente, data_inicio=None, data_fim=None):
-    """Lista somente refeições registradas; ausência de linha significa pendente/não informado."""
-    if isinstance(id_paciente, bool) or not str(id_paciente or "").isdigit() or int(id_paciente) <= 0:
-        raise ValueError("Paciente inválido para consultar refeições.")
-    filtros = ["id_paciente=?"]
-    params = [int(id_paciente)]
-    for coluna, valor, operador in (("data", data_inicio, ">="), ("data", data_fim, "<=")):
-        if valor:
-            try:
-                valor = datetime.strptime(str(valor), "%Y-%m-%d").date().isoformat()
-            except (TypeError, ValueError):
-                raise ValueError("Período inválido; use AAAA-MM-DD.")
-            filtros.append(f"{coluna}{operador}?")
-            params.append(valor)
-    with closing(conectar(db_path)) as c:
-        return _rows(c.execute(
-            "SELECT * FROM Mapa_Refeicoes_Paciente WHERE " + " AND ".join(filtros)
-            + " ORDER BY data DESC, CASE refeicao "
-              "WHEN 'desjejum' THEN 1 WHEN 'colacao' THEN 2 WHEN 'almoco' THEN 3 "
-              "WHEN 'lanche_tarde' THEN 4 WHEN 'jantar' THEN 5 WHEN 'ceia' THEN 6 END",
-            params,
-        ))
 
 
 def historico_paciente(db_path, id_paciente=None, nome=None):
