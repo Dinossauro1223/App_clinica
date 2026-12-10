@@ -107,6 +107,18 @@ class TestComparacaoDietaOral(unittest.TestCase):
         self.assertNotIn("30–40 mL/dia", texto)
         self.assertNotIn("30 a 40 mL/dia", texto)
 
+    def test_nrs_e_glim_recebem_citacoes_e_referencias_no_texto(self):
+        texto = ev.gerar_evolucao_mapa({
+            "nome_paciente": "Paciente Teste", "via": "Oral",
+            "nrs2002_json": {"rotulo": "Risco nutricional"},
+            "avaliacao_json": {"classe": "Desnutrição pelo GLIM", "dados": {}},
+        }, data_iso="2026-12-09")
+        self.assertIn("Triagem NRS-2002: Risco nutricional [1]", texto)
+        self.assertIn("Avaliação antropométrica: Desnutrição pelo GLIM [2] [3]", texto)
+        self.assertIn("[1] KONDRUP, Jens", texto)
+        self.assertIn("[2] CEDERHOLM, Tommy", texto)
+        self.assertIn("[3] JENSEN, Gordon L.", texto)
+
     def test_preferencias_e_aversoes_sao_rotulos_separados(self):
         texto = ev.gerar_evolucao_mapa({
             "nome_paciente": "Paciente Teste", "via": "Oral",
