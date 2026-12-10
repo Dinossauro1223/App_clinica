@@ -304,6 +304,35 @@ class TestSessao(Base):
             self.s.confirmar("TST-01", texto_paciente="   \n ")
         self.assertEqual(self.s.pendentes()[0], "TST-01")
 
+    def test_nao_realizar_condutas_permite_entrega_sem_itens_e_registra_responsavel_data(self):
+        self.s.salvar_cabecalho("Nutri Teste", "CRN-6 0000", "")
+        self.s.nao_realizar_condutas()
+        self.assertTrue(self.s.sem_condutas)
+        self.assertEqual(self.s.cartoes(), [])
+        self.assertEqual(self.s.pendentes(), [])
+        self.assertEqual(self.s.doc["nutricionista"], "Nutri Teste")
+        self.assertEqual(self.s.doc["decisao_geral"], "nao_realizar_condutas")
+        self.assertTrue(self.s.doc["decisao_geral_em"])
+        self.s.marcar_entregue()
+        self.assertTrue(self.s.entregue)
+        self.assertTrue(self.s.sem_condutas)
+
+    def test_nao_realizar_condutas_exige_responsavel_e_preserva_decisoes(self):
+        with self.assertRaisesRegex(ca.ErroCondutasAlta, "Informe o nome"):
+            self.s.nao_realizar_condutas()
+        self.s.salvar_cabecalho("Nutri Teste", "", "")
+        self.s.confirmar("TST-01")
+        with self.assertRaisesRegex(ca.ErroCondutasAlta, "antes de decidir"):
+            self.s.nao_realizar_condutas()
+        self.assertIn("TST-01", self.s.itens)
+
+    def test_retomar_condutas_remove_decisao_geral(self):
+        self.s.salvar_cabecalho("Nutri Teste", "", "")
+        self.s.nao_realizar_condutas()
+        self.s.retomar_condutas()
+        self.assertFalse(self.s.sem_condutas)
+        self.assertEqual(len(self.s.pendentes()), 3)
+
     def test_nao_se_aplica_exige_motivo(self):
         with self.assertRaises(ca.ErroCondutasAlta):
             self.s.nao_se_aplica("TST-03", " ")

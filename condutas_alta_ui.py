@@ -41,6 +41,13 @@ def _plural(n, singular, plural):
 def texto_status(sessao):
     """(mensagem, cor) que resume a situação das condutas de alta do paciente."""
     pend = sessao.pendentes()
+    if sessao.sem_condutas:
+        quando = mdb.iso_para_br(((sessao.doc or {}).get("decisao_geral_em") or "")[:10])
+        responsavel = (sessao.doc or {}).get("nutricionista") or "responsável não identificado"
+        texto = f"Decisão registrada: não realizar condutas. Responsável: {responsavel}. Data: {quando}."
+        if sessao.entregue:
+            texto += " Documento marcado como entregue."
+        return texto, VERDE_ESC
     if pend:
         n = len(pend)
         sufixo = " (nova versão)" if sessao.entregue else ""
@@ -270,6 +277,8 @@ class JanelaCondutasAlta(ctk.CTkFrame):
         _btn(rodape, "Fechar", self._fechar, 90, CINZA_BTN, CINZA_HOVER).pack(side="right")
         self.b_entregue = _btn(rodape, "Marcar como entregue", self._entregar, 170, VERDE, VERDE_HOVER)
         self.b_entregue.pack(side="right", padx=6)
+        self.b_sem_condutas = _btn(rodape, "Não realizar condutas", self._alternar_sem_condutas, 175, CINZA_BTN, CINZA_HOVER)
+        self.b_sem_condutas.pack(side="right", padx=6)
         self.b_nova = _btn(rodape, "Criar nova versão", self._nova_versao, 140, LARANJA, LARANJA_HOVER)
         _btn(rodape, "Imprimir folha do paciente", self._imprimir, 190, AZUL, AZUL_HOVER).pack(side="left", padx=(0, 6))
         _btn(rodape, "PDF do paciente", lambda: self._exportar("paciente"), 130, AZUL, AZUL_HOVER
@@ -430,6 +439,7 @@ class JanelaCondutasAlta(ctk.CTkFrame):
         self.cb_catalogo.set("")
         if s.entregue:
             self.b_entregue.pack_forget()
+            self.b_sem_condutas.pack_forget()
             self.b_nova.pack(side="right", padx=6)
             self.b_add.configure(state="disabled")
             for campo in (self.e_nutri, self.e_crn, self.t_recado):
@@ -437,11 +447,17 @@ class JanelaCondutasAlta(ctk.CTkFrame):
         else:
             self.b_nova.pack_forget()
             self.b_entregue.pack(side="right", padx=6)
-            self.b_add.configure(state="normal")
+            self.b_sem_condutas.pack(side="right", padx=6)
+            self.b_sem_condutas.configure(text="Retomar condutas" if s.sem_condutas else "Não realizar condutas")
+            self.b_add.configure(state="disabled" if s.sem_condutas else "normal")
+            self.cb_catalogo.configure(state="disabled" if s.sem_condutas else "readonly")
         self._atualizar_paginas()
         _restaurar_rolagem(self.corpo, posicao)
 
     def _atualizar_paginas(self):
+        if self.sessao.sem_condutas:
+            self.lbl_paginas.configure(text="Não será gerada folha de orientações ao paciente: foi registrada a decisão de não realizar condutas.")
+            return
         try:
             n = ex.contar_paginas(self.sessao.modelo_exportacao(), "paciente")
         except ca.ErroCondutasAlta:
@@ -457,6 +473,25 @@ class JanelaCondutasAlta(ctk.CTkFrame):
 
     def _msg(self, texto, cor=VERDE_ESC):
         self.lbl_msg.configure(text=texto, text_color=cor)
+
+    def _alternar_sem_condutas(self):
+        if self.sessao.sem_condutas:
+            if self._tentar(self.sessao.retomar_condutas):
+                self._msg("Avaliação das condutas retomada.", LARANJA)
+                self._atualizar()
+            return
+        if not self._salvar_cabecalho():
+            return
+        if not messagebox.askyesno(
+            "Não realizar condutas",
+            "Registrar que a nutricionista decidiu não realizar nenhuma conduta de alta para este paciente? "
+            "A decisão ficará no histórico e poderá ser revista enquanto o documento não for entregue.",
+            parent=self
+        ):
+            return
+        if self._tentar(self.sessao.nao_realizar_condutas):
+            self._msg("Decisão registrada: não realizar condutas.", VERDE_ESC)
+            self._atualizar()
 
     # ----------------------------------------------------------------------------------- ações
     def _tentar(self, funcao, *args, **kw):
@@ -522,6 +557,9 @@ class JanelaCondutasAlta(ctk.CTkFrame):
         if not self.sessao.entregue and not self._salvar_cabecalho():
             return None
         if perfil == "paciente":
+            if self.sessao.sem_condutas:
+                messagebox.showinfo("Folha do paciente", "Não há folha de orientações: foi registrada a decisão de não realizar condutas.", parent=self)
+                return None
             if not any(c["estado"] == "confirmada" for c in self.sessao.cartoes()):
                 messagebox.showinfo("Folha do paciente", "Confirme pelo menos uma conduta antes de gerar a folha.",
                                     parent=self)
@@ -599,10 +637,11 @@ class JanelaCondutasAlta(ctk.CTkFrame):
                 "Condutas de alta", "Há textos corrigidos que ainda não foram confirmados: " + ", ".join(nao_salvas)
                 + ".\nConfirme cada um (botão verde) antes de marcar como entregue.", parent=self)
             return
-        if not messagebox.askyesno(
-                "Marcar como entregue",
-                "Depois de marcar como entregue, este documento não poderá mais ser alterado: correções viram uma nova "
-                "versão e a anterior fica guardada.\n\nA folha do paciente já foi conferida e entregue?", parent=self):
+        pergunta = ("Depois de marcar como entregue, este documento não poderá mais ser alterado: correções viram uma "
+                    "versão e a anterior fica guardada.\n\n")
+        pergunta += ("A decisão de não realizar condutas está correta e foi conferida?" if self.sessao.sem_condutas
+                     else "A folha do paciente já foi conferida e entregue?")
+        if not messagebox.askyesno("Marcar como entregue", pergunta, parent=self):
             return
         if self._tentar(self.sessao.marcar_entregue):
             self._msg("Documento marcado como entregue.")
