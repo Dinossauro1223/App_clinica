@@ -703,6 +703,18 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(codigo, 200, resposta)
         self.assertTrue(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
 
+        # Clientes antigos ainda enviam paciente:<id>; a compatibilidade preserva
+        # a preferência durante uma atualização da mesma ocupação.
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501",
+                        "nome": "Paciente Fruta", "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=8)).isoformat(),
+                        "suplementos": [legado]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertTrue(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
         legado["batido_fruta"] = False
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": True,
