@@ -1943,10 +1943,15 @@ def _rotear(c, ip, m, p, q, b, auth):
         resumo = refeicoes_operacionais.resumo_status_refeicoes_periodo(
             db, inicio, fim, setor=setor.get("nome")
         )
+        # Mantém o relatório financeiro legado: custo é calculado apenas a partir
+        # dos serviços efetivamente registrados, nunca a partir do status oral.
+        servicos = refeicoes_operacionais.listar_refeicoes_servidas(db, inicio, fim)
+        custos = refeicoes_operacionais.resumo_custos(db, inicio, fim)
         return {
             "inicio": inicio, "fim": fim, "setor": setor,
             "filtros": {"refeicao": q.get("refeicao"), "status": q.get("status")},
             "registros": registros, "resumo": resumo,
+            "servicos": servicos, "custos": custos,
         }
     if p == "/api/refeicoes/status":
         if perfil not in ("admin", "nutricionista", "copa"):
