@@ -643,7 +643,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
         const camposServidor=camposAlteradosOffline(a||{},b||{});
         if(camposLocal.length||camposServidor.length||(!a&& (l||b))||(a&&(!l||!b))){
           const linha=l||b||a||{};
-          const sobrepostos=camposLocal.filter(c=>camposServidor.includes(c));
+          const sobrepostos=camposLocal.filter(c=>camposServidor.includes(c)&&JSON.stringify(l&&l[c])!==JSON.stringify(b&&b[c]));
           itens.push('<li><b>Leito '+textoSeguroOffline(linha.codigo||id)+'</b> — '
             +textoSeguroOffline(linha.nome||'sem paciente identificado')
             +(camposLocal.length?' · no aparelho: '+textoSeguroOffline(camposLocal.join(', ')):'')
