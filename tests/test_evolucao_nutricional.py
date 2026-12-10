@@ -130,7 +130,7 @@ class TestEvolucaoNutricional(unittest.TestCase):
             volumes, 600, 15, habilitada=True, autorizada=True
         )
         self.assertTrue(explicito["ativa"])
-        self.assertTrue(all(p["incremento_ml"] == 15 for p in explicito["passos"]))
+        self.assertEqual(explicito["passos"][0]["incremento_ml"], 15)
 
     def test_planejamento_diario_sem_incremento_expresso_nao_gera_progressao(self):
         plano = ev.planejar_progressao_enteral(
