@@ -229,7 +229,7 @@ class TestComparacaoDietaOral(unittest.TestCase):
 
     def test_evolucao_automatica_nao_usa_leito_para_comparar_dias(self):
         fonte = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
-        self.assertIn("mdb.obter_registro_paciente_data(", fonte)
+        self.assertIn("mdb.registro_paciente_em_data(", fonte)
         self.assertIn("registro_anterior=registro_anterior", fonte)
         self.assertIn("monitoramento_enteral.resumir_administracoes_dia(", fonte)
         self.assertIn('id_registro_mapa=registro_atual_salvo["id_registro"]', fonte)
@@ -242,6 +242,7 @@ class TestComparacaoDietaOral(unittest.TestCase):
         fonte = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
         self.assertIn('self.seg_cons.set("")', fonte)
         self.assertIn('self.seg_cons.configure(state="disabled")', fonte)
+        self.assertIn('"consistencia": (self.seg_cons.get() or None) if self.seg_via.get() == "Oral" else None', fonte)
         self.assertIn('"consistencia": (self.seg_cons.get() or None) if self.seg_via.get() == "Oral" else None', fonte)
 
 
