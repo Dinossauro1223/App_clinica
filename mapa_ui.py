@@ -4333,6 +4333,17 @@ class FormRegistro(_Janela):
             "DRI 2023 (EER)": "dri2023",
         }.get(str(rotulo or ""), "manual")
 
+    def _persistir_memoria_metodo_energetico(self, memoria=None):
+        """Mantém a memória exata do cálculo junto à avaliação salva no mapa."""
+        self._memoria_dri_2023 = memoria
+        avaliacao_atual = getattr(self, "_resultado_avaliacao", None)
+        if not isinstance(avaliacao_atual, dict):
+            return
+        fatores = dict(avaliacao_atual.get("fatores_metas") or {})
+        fatores["memoria_dri_2023"] = memoria
+        fatores["descricao_metodo_energetico"] = self._descricao_metodo_energetico
+        avaliacao_atual["fatores_metas"] = fatores
+
     @perf_monitor.medir_funcao()
     def _atualizar_meta_energetica(self):
         """Atualiza meta selecionada com o peso corrigido e os dados exigidos pela equação."""
@@ -4359,6 +4370,7 @@ class FormRegistro(_Janela):
         if callable(atualizar_campos):
             atualizar_campos()
         self._descricao_metodo_energetico = ""
+        self._persistir_memoria_metodo_energetico(None)
         rotulo_dri = getattr(self, "lbl_dri_resultado", None)
         if metodo == "Manual":
             if rotulo_dri is not None:
@@ -4389,6 +4401,7 @@ class FormRegistro(_Janela):
             self._descricao_metodo_energetico = (
                 f"Fórmula de bolso: {fator:g} kcal/kg/dia × {peso:.1f} kg de peso considerado."
             )
+            self._persistir_memoria_metodo_energetico(None)
             if rotulo_dri is not None:
                 rotulo_dri.configure(
                     text=f"Meta pela fórmula de bolso: {total:.0f} kcal/dia ({fator:g} kcal/kg/dia; "
@@ -4465,6 +4478,7 @@ class FormRegistro(_Janela):
                 "A equivalência em kcal/kg/dia, quando exibida, é derivada do resultado e não uma segunda equação.",
             ]
             self._descricao_metodo_energetico = "\n".join(linhas_memoria)
+            self._persistir_memoria_metodo_energetico(memoria)
             if rotulo_dri is not None:
                 rotulo_dri.configure(
                     text=self._descricao_metodo_energetico,
@@ -4474,6 +4488,7 @@ class FormRegistro(_Janela):
         except (ValueError, TypeError) as exc:
             _set_entry(self.e_meta_kcal, "")
             self._descricao_metodo_energetico = ""
+            self._persistir_memoria_metodo_energetico(None)
             if rotulo_dri is not None:
                 rotulo_dri.configure(
                     text=f"DRI 2023 pendente: {exc}",
