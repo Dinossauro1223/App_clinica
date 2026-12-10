@@ -1968,7 +1968,9 @@ async function vRef(){
     const idEpisodio=String(statusPaciente?.id_episodio||'');
     const permanencia=statusPaciente?.permanencia||{};
     const statusPorRefeicao=statusPaciente?.refeicoes||[];
-    const controleRefeicoes=idPaciente&&idEpisodio?`<details style="margin-top:10px" class="rd-controle"><summary><b>Registro diário das seis refeições orais</b></summary>
+    const viaAtual=String(statusPaciente?.via||linhaMapa?.via||'').toLowerCase();
+    const viaOral=viaAtual.includes('oral');
+    const controleRefeicoes=viaOral&&idPaciente&&idEpisodio?`<details style="margin-top:10px" class="rd-controle"><summary><b>Registro diário das seis refeições orais</b></summary>
       <p class=mini>Oferta e consumo são registros diferentes. Não altere a situação apenas porque a refeição estava prescrita.</p>
       <div class=filtros><label class=f>Entrada na unidade<input class=rd-inicio type=datetime-local value="${esc(String(permanencia.inicio_em||'').slice(0,16))}" ${st?'':'disabled'}></label>
       <label class=f>Saída/alta<input class=rd-fim type=datetime-local value="${esc(String(permanencia.fim_em||'').slice(0,16))}" ${st?'':'disabled'}></label></div>
@@ -1984,7 +1986,7 @@ async function vRef(){
         </div>`;
       }).join('')}
       <button class=btn style="width:100%" onclick="salvarStatusRefeicaoPaciente(this)">Salvar estados das refeições</button>
-    </details>`:'<p class=mini>Controle diário indisponível: paciente sem identificador estável ou episódio vinculado no mapa.</p>';
+    </details>`:viaOral?'<p class=mini>Controle diário indisponível: paciente sem identificador estável ou episódio vinculado no mapa.</p>':'<p class=mini>Registro de refeições orais não aplicável à via atual.</p>';
     return `<div class=cartao data-paciente="${p.id_leito}" data-paciente-id="${esc(p.id_paciente)}" data-paciente-stable-id="${esc(idPaciente)}" data-paciente-episode-id="${esc(idEpisodio)}" data-paciente-nome="${esc(p.nome)}" data-leito="${esc(p.leito)}">
       <b>Leito ${esc(p.leito)} · ${esc(p.nome)}</b><p class=mini>O registro ficará associado a esta internação, mesmo após a troca do paciente no leito.</p>
       <label class=f>Data e hora da entrega<input class=sr-momento type=datetime-local value="${agoraLocalInput()}"></label>
