@@ -495,6 +495,42 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     return true;
   }
 
+  function aplicarStatusRefeicaoCacheLocal(body){
+    const url='/api/refeicoes/status?setor='+encodeURIComponent(body.setor||'')+'&data='+encodeURIComponent(body.data||'');
+    try{
+      const dados=JSON.parse(read('GET:'+url)||'{}');
+      const paciente=(dados.pacientes||[]).find(p=>String(p.id_paciente)===String(body.id_paciente)&&String(p.id_episodio)===String(body.id_episodio));
+      if(!paciente)return;
+      const linhas=paciente.refeicoes||(paciente.refeicoes=[]);
+      const oferta=['ofertada','consumida','nao_realizada'].includes(body.status)?1:
+        ['nao_ofertada','fora_periodo'].includes(body.status)?0:null;
+      const atual={
+        id_paciente:String(body.id_paciente),id_episodio:String(body.id_episodio),
+        data_refeicao:body.data,refeicao:body.refeicao,status:body.status,
+        oferta_confirmada:oferta,
+        consumo_percentual:body.consumo_percentual==null||body.consumo_percentual===''?null:Number(body.consumo_percentual),
+        observacao:body.observacao||null,nome_paciente_snapshot:paciente.nome,
+        leito_snapshot:paciente.leito||null,atualizado_em:new Date().toISOString()
+      };
+      const ix=linhas.findIndex(x=>x.refeicao===body.refeicao);
+      if(ix>=0){atual.criado_em=linhas[ix].criado_em;linhas[ix]=atual}else linhas.push(atual);
+      write('GET:'+url,JSON.stringify(dados));
+    }catch(e){}
+  }
+  function aplicarPermanenciaRefeicaoCacheLocal(body){
+    const url='/api/refeicoes/status?setor='+encodeURIComponent(body.setor||'')+'&data='+encodeURIComponent(body.data||'');
+    try{
+      const dados=JSON.parse(read('GET:'+url)||'{}');
+      const paciente=(dados.pacientes||[]).find(p=>String(p.id_paciente)===String(body.id_paciente)&&String(p.id_episodio)===String(body.id_episodio));
+      if(!paciente)return;
+      paciente.permanencia={
+        id_paciente:String(body.id_paciente),id_episodio:String(body.id_episodio),
+        inicio_em:body.inicio_em,fim_em:body.fim_em||null,nome_paciente_snapshot:paciente.nome,
+        atualizado_em:new Date().toISOString()
+      };
+      write('GET:'+url,JSON.stringify(dados));
+    }catch(e){}
+  }
   function guardarFila(path,body){
     const q=queue(),key=path+'|'+(body.setor||'')+'|'+(body.data||'');
     let base=null;
@@ -519,6 +555,10 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     try{window.dispatchEvent(new Event('nl:sync-queue-changed'))}catch(e){}
     if(path==='/api/mapa'){
       aplicarMapaCacheLocal(body);
+    }else if(path==='/api/refeicoes/status'){
+      aplicarStatusRefeicaoCacheLocal(body);
+    }else if(path==='/api/refeicoes/permanencia'){
+      aplicarPermanenciaRefeicaoCacheLocal(body);
     }else if(path==='/api/estoque'){
       aplicarContagemLocalEstoque(body);
     }else if(path==='/api/estoque/reposicao'||(path.startsWith('/api/admin/almox/pedidos/')&&path.endsWith('/receber'))){
@@ -572,24 +612,26 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       }
     }
     if(method==='POST'){
-      // Alterações da Copa permanecem locais até o envio global confirmado.
-      if(path.split('?')[0]==='/api/mapa'&&perfilCache()==='copa'){
+      const rota=path.split('?')[0];
+      if(['/api/mapa','/api/refeicoes/status','/api/refeicoes/permanencia'].includes(rota)){
         let body={};try{body=JSON.parse(init.body||'{}')}catch(e){}
-        const url='/api/mapa?setor='+encodeURIComponent(body.setor||'')+'&data='+encodeURIComponent(body.data||'');
-        try{
-          const cached=JSON.parse(read('GET:'+url)||'{}');
-          if(cached.linhas&&diferencasMapa(cached.linhas,body.linhas||[],snapshot).length===0)
-            return jsonResponse({ok:true,igual:true,offline:true,queued:false});
-        }catch(e){}
-        guardarFila('/api/mapa',body);
-        return jsonResponse({ok:true,offline:true,queued:true});
+        // A Copa mantém o envio do mapa sob confirmação global; os registros
+        // operacionais entram na mesma fila durável e seguem no próximo envio.
+        if(rota==='/api/mapa'&&perfilCache()==='copa'){
+          const url='/api/mapa?setor='+encodeURIComponent(body.setor||'')+'&data='+encodeURIComponent(body.data||'');
+          try{
+            const cached=JSON.parse(read('GET:'+url)||'{}');
+            if(cached.linhas&&diferencasMapa(cached.linhas,body.linhas||[],snapshot).length===0)
+              return jsonResponse({ok:true,igual:true,offline:true,queued:false});
+          }catch(e){}
+        }
+        // Primeiro grava no armazenamento local durável; só depois a fila pode enviar.
+        guardarFila(rota,body);
+        if(perfilCache()!=='copa')setTimeout(()=>{ready().catch(()=>{});},0);
+        return jsonResponse({ok:true,offline:true,queued:true,salvo_localmente:true});
       }
       try{
         const response=await fetchOnline(input,init);
-        if(response.ok&&path==='/api/mapa'){
-          let body={};try{body=JSON.parse(init.body||'{}')}catch(e){}
-          aplicarMapaCacheLocal(body);
-        }
         return response;
       }catch(err){
         if(path==='/api/login')throw err;
@@ -683,7 +725,8 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
         throw new Error('As alterações pendentes pertencem a outro usuário. Entre com a conta que as criou.');
       for(const item of q){
         const operationId=idOperacao(item);
-        if(!write('queue',JSON.stringify(q)))throw new Error('Não foi possível confirmar a persistência da fila offline neste aparelho.');
+        const filaAtual=queue();
+        if(!write('queue',JSON.stringify(filaAtual)))throw new Error('Não foi possível confirmar a persistência da fila offline neste aparelho.');
         const r=await fetchOnline(item.path,{method:'POST',headers:{
           'Content-Type':'application/json','X-Nutrilab-Operation-Id':operationId,
           ...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(item.body)});
