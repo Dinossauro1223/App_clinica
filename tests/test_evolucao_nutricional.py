@@ -219,10 +219,11 @@ class TestEvolucaoNutricional(unittest.TestCase):
         texto = ev.gerar_evolucao({
             "antropometria": {
                 "idade_anos": 45, "altura_m": 1.7, "altura_origem": "A",
-                "peso_kg": 70, "peso_origem": "A", "imc_class": "Desnutrição pelo GLIM",
+                "peso_kg": 70, "peso_origem": "A",
             },
             "via": "Oral",
             "nrs2002_classificacao": "Risco nutricional",
+            "avaliacao_json": {"classe": "Desnutrição pelo GLIM"},
         })
         self.assertIn("Triagem NRS-2002: Risco nutricional [1]", texto)
         self.assertIn("Desnutrição pelo GLIM [2] [3]", texto)
