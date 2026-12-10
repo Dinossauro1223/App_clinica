@@ -346,7 +346,7 @@ def migrar(c):
         nome = str(row["nome"] or "").strip().casefold()
         anterior = ocupacao_atual.get(lid)
         if anterior and anterior[0] == nome:
-            identificador = row["id_ocupacao"] or anterior[1]
+            identificador = row["id_ocupacao"] or anterior[1] or ("offline:" + secrets.token_hex(16))
         else:
             identificador = row["id_ocupacao"] or secrets.token_hex(16)
         ocupacao_atual[lid] = (nome, identificador)
@@ -962,8 +962,8 @@ def norm(l, permitir_selecao=False, data_referencia=None, suplementos_atuais=Non
     if id_paciente is not None and id_paciente <= 0:
         raise Erro("Identificador do paciente inválido.")
     id_ocupacao = str(l.get("id_ocupacao") or "").strip()[:100] or None
-    if id_ocupacao and not id_ocupacao.startswith(("offline:", "paciente:")):
-        id_ocupacao = None
+    if id_ocupacao and any(ord(ch) < 32 for ch in id_ocupacao):
+        raise Erro("Identificador da ocupação inválido.")
     n = {"id_paciente": id_paciente, "id_ocupacao": id_ocupacao, "nome": t("nome"), "idade_anos": i("idade_anos", 130), "idade_meses": i("idade_meses", 11),
          "sexo": sexo, "dieta": t("dieta", 300), "diagnostico": t("diagnostico", 200),
          "pref_sim": t("pref_sim", 200), "pref_nao": t("pref_nao", 200),
@@ -1042,22 +1042,28 @@ def gravar(c, tipo, data, chave, v, uid, perfil, origem="mobile"):
         nome_novo = str(v.get("nome") or "").strip()
         if v.get("ocupado") and nome_novo:
             id_paciente = v.get("id_paciente")
-            mesmo_paciente = (anterior_ocupacao and anterior_ocupacao["ocupado"]
-                              and str(anterior_ocupacao["nome"] or "").strip().casefold() == nome_novo.casefold())
-            if (not v.get("_origem_desktop") and id_paciente is not None
-                    and anterior_ocupacao and anterior_ocupacao["id_paciente"] == id_paciente
-                    and not mesmo_paciente):
-                id_paciente = None
-                v["id_paciente"] = None
-            if id_paciente is None and mesmo_paciente and anterior_ocupacao["id_paciente"]:
-                id_paciente = anterior_ocupacao["id_paciente"]
-                v["id_paciente"] = id_paciente
-            if id_paciente is not None:
-                id_ocupacao = "paciente:" + str(id_paciente)
-            elif (v.get("id_ocupacao") or "").startswith("offline:") and not mesmo_paciente:
-                id_ocupacao = v["id_ocupacao"]
+            id_informado = str(v.get("id_ocupacao") or "").strip()
+            mesma_ocupacao = bool(
+                anterior_ocupacao and anterior_ocupacao["ocupado"]
+                and anterior_ocupacao["id_ocupacao"] and id_informado
+                and str(anterior_ocupacao["id_ocupacao"]) == id_informado
+            )
+            mesma_pessoa = bool(
+                anterior_ocupacao and anterior_ocupacao["ocupado"]
+                and id_paciente is not None and anterior_ocupacao["id_paciente"] is not None
+                and str(anterior_ocupacao["id_paciente"]) == str(id_paciente)
+                and str(anterior_ocupacao["nome"] or "").strip().casefold() == nome_novo.casefold()
+            )
+            if mesma_ocupacao:
+                id_ocupacao = id_informado
+            elif id_informado.startswith("offline:"):
+                # O cliente cria um identificador próprio ao iniciar uma nova ocupação.
+                id_ocupacao = id_informado
+            elif mesma_pessoa and anterior_ocupacao["id_ocupacao"]:
+                # Compatibilidade com clientes antigos que ainda enviam paciente:<id>.
+                id_ocupacao = anterior_ocupacao["id_ocupacao"]
             else:
-                id_ocupacao = (anterior_ocupacao["id_ocupacao"] if mesmo_paciente else None) or secrets.token_hex(16)
+                id_ocupacao = "offline:" + secrets.token_hex(16)
         else:
             v["id_paciente"] = None
             id_ocupacao = None
@@ -1354,16 +1360,10 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             raise Erro("Leito de outro setor.", 403)
         atual_l = vivo.get(lid) or {}
         mesma_ocupacao_antes = bool(
-            atual_l.get("id_ocupacao") and l.get("id_ocupacao")
+            atual_l.get("ocupado") and atual_l.get("id_ocupacao") and l.get("id_ocupacao")
             and str(atual_l.get("id_ocupacao")) == str(l.get("id_ocupacao"))
         )
-        mesmo_paciente_antes = bool(
-            atual_l.get("id_paciente") and l.get("id_paciente")
-            and str(atual_l.get("id_paciente")) == str(l.get("id_paciente"))
-        )
-        mesma_pessoa_antes = bool(atual_l.get("ocupado") and (
-            mesma_ocupacao_antes or mesmo_paciente_antes
-        ))
+        mesma_pessoa_antes = mesma_ocupacao_antes
         try:
             suplementos_atuais = (
                 json.loads(atual_l.get("suplementos_json") or "[]")
@@ -1398,14 +1398,11 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             # suplementos do catálogo à lista do paciente. Os detalhes já configurados
             # pelo administrador permanecem intactos.
             mesma_ocupacao = bool(
-                atual_l.get("id_ocupacao") and n.get("id_ocupacao")
+                atual_l.get("ocupado") and n.get("ocupado")
+                and atual_l.get("id_ocupacao") and n.get("id_ocupacao")
                 and str(n.get("id_ocupacao")) == str(atual_l.get("id_ocupacao"))
             )
-            mesmo_paciente = bool(
-                atual_l.get("id_paciente") and n.get("id_paciente")
-                and str(n.get("id_paciente")) == str(atual_l.get("id_paciente"))
-            )
-            mesma_pessoa = bool(n.get("ocupado") and (mesma_ocupacao or mesmo_paciente))
+            mesma_pessoa = mesma_ocupacao
             if u["perfil"] == "copa":
                 try:
                     suplementos_atuais = json.loads(atual_l.get("suplementos_json") or "[]") if mesma_pessoa else []
