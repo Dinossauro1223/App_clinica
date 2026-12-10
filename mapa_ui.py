@@ -1074,26 +1074,45 @@ class MapaUI:
             messagebox.showinfo("Mapa", "Este leito já está vago neste dia.")
             return
         r = it["registro"]
-        pend = self._pendencias_condutas(r)
-        if pend:
-            resp = messagebox.askyesnocancel(
-                "Condutas de alta pendentes",
-                f"{r['nome_paciente']} tem {pend} "
-                f"{'conduta de alta' if pend == 1 else 'condutas de alta'} aguardando confirmação da nutricionista.\n\n"
-                "Sim: abrir as condutas de alta agora (o paciente continua no mapa)\n"
-                "Não: remover do mapa mesmo assim\nCancelar: voltar")
-            if resp is None:
-                return
-            if resp:
-                self._abrir_condutas(it)
-                return
-        if messagebox.askyesno("Liberar leito",
-                               f"Dar alta/liberar {r['nome_paciente']} do leito {it['leito']['codigo']} em "
-                               f"{self.data.strftime('%d/%m/%Y')}?\n\nO histórico será preservado e o leito não "
-                               "voltará a herdar este paciente nos próximos dias."):
+        tipo_saida = messagebox.askyesnocancel(
+            "Liberar leito",
+            f"O que deseja registrar para {r['nome_paciente']} no leito {it['leito']['codigo']}?\n\n"
+            "Sim: transferência interna para outro leito (não exige condutas de alta)\n"
+            "Não: alta do hospital (verifica as condutas de alta pendentes)\n"
+            "Cancelar: voltar ao mapa",
+            parent=self.app,
+        )
+        if tipo_saida is None:
+            return
+        transferencia = bool(tipo_saida)
+        if not transferencia:
+            pend = self._pendencias_condutas(r)
+            if pend:
+                resp = messagebox.askyesnocancel(
+                    "Condutas de alta pendentes",
+                    f"{r['nome_paciente']} tem {pend} "
+                    f"{'conduta de alta' if pend == 1 else 'condutas de alta'} aguardando confirmação da nutricionista.\n\n"
+                    "Sim: abrir as condutas de alta agora (o paciente continua no mapa)\n"
+                    "Não: continuar com a alta mesmo assim\nCancelar: voltar")
+                if resp is None:
+                    return
+                if resp:
+                    self._abrir_condutas(it)
+                    return
+        acao = "transferir" if transferencia else "dar alta"
+        destino = "transferência interna" if transferencia else "alta hospitalar"
+        if messagebox.askyesno(
+            "Confirmar saída",
+            f"Deseja {acao} {r['nome_paciente']} do leito {it['leito']['codigo']} em "
+            f"{self.data.strftime('%d/%m/%Y')}?\n\n"
+            f"Motivo registrado: {destino}. O histórico será preservado e o leito não "
+            "voltará a herdar este paciente nos próximos dias.",
+            parent=self.app,
+        ):
             por = os.environ.get("USERNAME") or os.environ.get("USER") or "usuário local"
             quando = f"{self.data.isoformat()} {datetime.now().strftime('%H:%M:%S')}"
-            mdb.registrar_alta(self.db, r, por=por, quando=quando)
+            motivo = "transferência interna" if transferencia else "alta hospitalar"
+            mdb.registrar_alta(self.db, r, por=por, motivo=motivo, quando=quando)
             self._recarregar()
 
     def _copiar_ultimo(self):
