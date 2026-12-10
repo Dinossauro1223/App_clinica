@@ -444,7 +444,7 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(cod, 200, resultado)
         leitura = self.chamar(self.t["cop2"], "GET", "/api/mapa?setor=2")[1]
         linha = next(x for x in leitura["linhas"] if x["id_leito"] == 7)
-        self.assertEqual(linha["nome"], "Paciente compartilhado - auditoria")
+        self.assertEqual(linha["nome"], "Paciente compartilhado")
         self.assertEqual(linha["por_nome"], "cop")
 
 
@@ -1329,7 +1329,7 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(codigo, 200, resultado)
         leitura = self.chamar(cop2, "GET", "/api/mapa?setor=2")[1]
         linha = next(x for x in leitura["linhas"] if x["id_leito"] == leito_id)
-        self.assertEqual(linha["nome"], "Paciente compartilhado")
+        self.assertEqual(linha["nome"], "Paciente compartilhado - auditoria")
         self.assertEqual(linha["por_nome"], "cop")
         self.assertEqual(linha["por_perfil"], "copa")
         with closing(sv.conectar(self.db)) as c:
