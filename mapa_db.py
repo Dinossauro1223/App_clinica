@@ -990,6 +990,30 @@ def obter_registro(db_path, data_iso, id_leito):
         return _anexar_evolucao(c, _anexar_suplementos(c, rows))[0] if rows else None
 
 
+def obter_registro_paciente_data(db_path, id_paciente, data_iso):
+    """Retorna o registro mais recentemente atualizado do paciente naquela data.
+
+    A busca usa o identificador estável do paciente, nunca leito ou nome.
+    Em caso de múltiplos registros no mesmo dia (transferência), escolhe a
+    última atualização e desempata pelo identificador do registro.
+    """
+    if id_paciente in (None, "") or not data_iso:
+        return None
+    with closing(conectar(db_path)) as c:
+        row = c.execute(
+            "SELECT id_registro FROM Mapa_Registros "
+            "WHERE id_paciente=? AND data=? "
+            "ORDER BY COALESCE(atualizado_em, criado_em, '') DESC, id_registro DESC LIMIT 1",
+            (id_paciente, str(data_iso)[:10]),
+        ).fetchone()
+        if not row:
+            return None
+        rows = _rows(c.execute(_SEL_REG + "WHERE R.id_registro=?", (row["id_registro"],)))
+        if not rows:
+            return None
+        return _anexar_evolucao(c, _anexar_suplementos(c, rows))[0]
+
+
 def remover_registro(db_path, id_registro):
     """Remove o registro do dia, mas cria um tombstone para impedir a herança automática do paciente."""
     with closing(conectar(db_path)) as c:

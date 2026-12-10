@@ -311,14 +311,20 @@ def fechar_rascunho(db_path, id_rascunho, id_usuario, senha, *, confirmado=False
         if via == "enteral" and progressao.get("solicitada"):
             plano = regras.planejar_progressao_enteral(
                 progressao["volume_atual_ml"], progressao["volume_meta_ml"],
-                progressao.get("incremento_diario_ml", 35),
+                (progressao.get("incremento_diario_ml")
+                 if progressao.get("incremento_diario_informado") else None),
                 maximo_diario_ml=progressao.get("volume_maximo_ml"),
                 dias_alvo=progressao.get("dias_alvo", 4),
                 habilitada=True, autorizada=bool(autorizar_progressao),
                 tolerancia=progressao.get("tolerancia", True),
                 restricao=progressao.get("restricao", False),
                 modo=progressao.get("modo", "volume"),
-                volumes_refeicoes_ml=progressao.get("volumes_refeicoes_ml"))
+                volumes_refeicoes_ml=progressao.get("volumes_refeicoes_ml"),
+                incremento_por_refeicao_ml=(
+                    progressao.get("incremento_diario_ml")
+                    if progressao.get("incremento_diario_informado")
+                    and progressao.get("modo") == "percentual" else None
+                ))
             progressao["plano"] = plano
             progressao["autorizada"] = bool(plano.get("ativa"))
             if not progressao["autorizada"]:
@@ -381,6 +387,7 @@ def fechar_rascunho(db_path, id_rascunho, id_usuario, senha, *, confirmado=False
             nutricionistas.append(assinatura)
         dados["nutricionistas"] = nutricionistas
         texto = regras.gerar_evolucao(dados)
+        dados["texto_evolucao_gerada"] = texto
         dados_json = json.dumps(dados, ensure_ascii=False, sort_keys=True, allow_nan=False)
         confirmacao = json.dumps({
             "confirmado": True, "confirmado_por": conta[0], "crn": conta[1],

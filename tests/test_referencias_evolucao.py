@@ -33,10 +33,10 @@ class TestReferenciasEvolucao(unittest.TestCase):
             ),
             data_iso="2026-12-09",
         )
-        self.assertIn("NRS-2002: Risco nutricional [2]", texto)
-        self.assertIn("referência OMS 2006 [3]", texto)
+        self.assertIn("Triagem NRS-2002: Risco nutricional [1]", texto)
+        self.assertIn("referência OMS 2006 [2]", texto)
         self.assertIn("10.1016/S0261-5614(02)00214-5", texto)
-        self.assertIn("WHO child growth standards", texto)
+        self.assertIn("WHO Child Growth Standards", texto)
         self.assertNotIn("Growth reference for school-aged", texto)
 
     def test_oms_2007_e_selecionada_a_partir_de_61_meses(self):
@@ -47,17 +47,34 @@ class TestReferenciasEvolucao(unittest.TestCase):
             ),
             data_iso="2026-12-09",
         )
-        self.assertIn("referência OMS 2007 [4]", texto)
+        self.assertIn("referência OMS 2007 [1]", texto)
         self.assertIn("10.2471/BLT.07.043497", texto)
         self.assertNotIn("WHO child growth standards:", texto)
 
-    def test_imc_adulto_cita_who_1995(self):
+    def test_imc_adulto_cita_who_2000(self):
         texto = gerar_evolucao_mapa(
             self.base(idade_anos=35, avaliacao_json={"classe": "Eutrofia"}),
             data_iso="2026-12-09",
         )
-        self.assertIn("Avaliação antropométrica: Eutrofia [5]", texto)
-        self.assertIn("WHO Technical Report Series, 854", texto)
+        self.assertIn("Avaliação antropométrica: Eutrofia [1]", texto)
+        self.assertIn("WHO Technical Report Series 894", texto)
+
+    def test_imc_com_18_anos_usa_referencia_oms_2007(self):
+        texto = gerar_evolucao_mapa(
+            self.base(idade_anos=18, avaliacao_json={"classe": "Eutrofia"}),
+            data_iso="2026-12-09",
+        )
+        self.assertIn("Avaliação antropométrica: Eutrofia [1]", texto)
+        self.assertIn("10.2471/BLT.07.043497", texto)
+        self.assertNotIn("WHO Technical Report Series 894", texto)
+
+    def test_imc_a_partir_de_19_anos_usa_referencia_adulta(self):
+        texto = gerar_evolucao_mapa(
+            self.base(idade_anos=19, avaliacao_json={"classe": "Eutrofia"}),
+            data_iso="2026-12-09",
+        )
+        self.assertIn("WHO Technical Report Series 894", texto)
+        self.assertNotIn("10.2471/BLT.07.043497", texto)
 
     def test_formula_de_bolso_sem_fonte_cadastrada_sinaliza_revisao(self):
         texto = gerar_evolucao_mapa(
