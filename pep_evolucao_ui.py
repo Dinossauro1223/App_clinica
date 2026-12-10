@@ -678,6 +678,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             ),
             "via": self.reg.get("via"),
             "nrs2002_classificacao": self.reg.get("nrs2002_classificacao"),
+            "avaliacao_json": self.reg.get("avaliacao_json"),
             "dva": True if self.seg_dva.get() == "Sim" else False if self.seg_dva.get() == "Não" else None,
             "tno": self.cb_tno.get() if via == "oral" and self.cb_tno.get() != "—" else None,
             "tne_motivos": [m for m, v in self.tne_vars.items() if v.get()] if via == "enteral" else [],
