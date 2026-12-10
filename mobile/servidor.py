@@ -1940,9 +1940,13 @@ def _rotear(c, ip, m, p, q, b, auth):
                 permanencias = refeicoes_operacionais.listar_permanencias_paciente(db, id_paciente)
                 ativa = next((x for x in permanencias if not x.get("fim_em")), None)
                 registros_dia = refeicoes_operacionais.listar_status_refeicoes_paciente_data(db, id_paciente, d)
+                encerrada_no_dia = next(
+                    (x for x in permanencias if x.get("fim_em") and str(x["fim_em"])[:10] == d), None
+                )
                 id_episodio = (
                     ativa["id_episodio"] if ativa else
                     registros_dia[0]["id_episodio"] if registros_dia else
+                    encerrada_no_dia["id_episodio"] if encerrada_no_dia else
                     f"patient:{id_paciente}:{d}"
                 )
                 pacientes.append({
@@ -1964,9 +1968,13 @@ def _rotear(c, ip, m, p, q, b, auth):
             permanencias = refeicoes_operacionais.listar_permanencias_paciente(db, id_paciente)
             ativa = next((x for x in permanencias if not x.get("fim_em")), None)
             registros_dia = refeicoes_operacionais.listar_status_refeicoes_paciente_data(db, id_paciente, d)
+            encerrada_no_dia = next(
+                (x for x in permanencias if x.get("fim_em") and str(x["fim_em"])[:10] == d), None
+            )
             episodio_esperado = (
                 ativa["id_episodio"] if ativa else
                 registros_dia[0]["id_episodio"] if registros_dia else
+                encerrada_no_dia["id_episodio"] if encerrada_no_dia else
                 f"patient:{id_paciente}:{d}"
             )
             if not id_paciente or not linha or id_episodio != episodio_esperado:
