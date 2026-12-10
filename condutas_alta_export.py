@@ -182,6 +182,8 @@ def _linha_assinatura(modelo):
 
 def _montar_paciente(pdf, modelo):
     itens = [i for i in modelo["itens"] if i["estado"] == "confirmada"]
+    if modelo.get("decisao_geral") == "nao_realizar_condutas":
+        raise ca.ErroCondutasAlta("Não há folha de orientações: foi registrada a decisão de não realizar condutas.")
     if not itens:
         raise ca.ErroCondutasAlta("Não há condutas confirmadas para imprimir na folha do paciente.")
     m = _Montador(pdf, "paciente")
@@ -217,6 +219,12 @@ def _montar_profissional(pdf, modelo):
     m.paragrafo(f"Paciente: {modelo['paciente'] or '-'}  |  Data: {modelo['data']}  |  Situação: "
                 + ("entregue" if modelo.get("status") == "entregue" else "rascunho"), "sub", PRETO, 0.8)
     m.paragrafo(ca.frase_doencas_do_mapa(modelo["condicoes"], modelo.get("sem_registro", False)), "sub", PRETO)
+    if modelo.get("decisao_geral") == "nao_realizar_condutas":
+        responsavel = (modelo.get("nutricionista") or "não informado")
+        data_decisao = (modelo.get("decisao_geral_em") or "")
+        m.cabecalho("Decisão da nutricionista", LARANJA)
+        m.paragrafo("Não realizar condutas de alta para este paciente.", "p", PRETO)
+        m.paragrafo(f"Responsável: {responsavel}  |  Data da decisão: {data_decisao}", "sub", CINZA)
     cont = {k: sum(1 for i in itens if i["estado"] == k) for k in ("confirmada", "nao_se_aplica", "pendente")}
     m.paragrafo(f"Confirmadas: {cont['confirmada']}  |  Não se aplicam: {cont['nao_se_aplica']}  |  "
                 f"Pendentes: {cont['pendente']}", "sub", PRETO)
