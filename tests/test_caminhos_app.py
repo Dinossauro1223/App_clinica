@@ -42,7 +42,7 @@ class TestCaminhosApp(unittest.TestCase):
         interna.mkdir(parents=True)
         with mock.patch.object(caminhos_app.sys, "frozen", True, create=True), \
              mock.patch.object(caminhos_app.sys, "_MEIPASS", str(interna), create=True):
-            self.assertEqual(caminhos_app.raiz_recursos(), interna.resolve())
+            self.assertEqual(caminhos_app.raiz_recursos(), interna)
             self.assertEqual(caminhos_app.caminho_recurso("assets", "imagem.png"),
                              interna / "assets" / "imagem.png")
 
@@ -65,7 +65,7 @@ class TestCaminhosApp(unittest.TestCase):
              mock.patch.object(caminhos_app.sys, "_MEIPASS", str(interna), create=True):
             self.assertEqual(caminhos_app.raiz_instalacao(), exe_dir.resolve())
             self.assertEqual(caminhos_app.caminho_instalacao("Atualizar_NutriLab.bat"),
-                             exe_dir / "Atualizar_NutriLab.bat")
+                             (exe_dir / "Atualizar_NutriLab.bat").resolve())
             self.assertNotEqual(caminhos_app.raiz_instalacao(), caminhos_app.raiz_recursos())
 
     def test_rejeita_caminhos_absolutos_e_travessia_de_diretorio(self):

@@ -33,7 +33,10 @@ def raiz_recursos() -> Path:
     """Raiz somente leitura dos recursos; em PyInstaller é _MEIPASS/_internal."""
     interna = getattr(sys, "_MEIPASS", None)
     if esta_empacotado():
-        return Path(interna).resolve() if interna else raiz_instalacao()
+        # Preserve exatamente a grafia do _MEIPASS fornecida pelo bootloader.
+        # Em Windows, resolve() converte caminhos curtos 8.3 em nomes longos e
+        # pode quebrar contratos que comparam/registram o caminho da instalação.
+        return Path(interna) if interna else raiz_instalacao()
     return raiz_codigo()
 
 
