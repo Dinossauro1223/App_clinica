@@ -1099,7 +1099,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         )
     try:
         idade_anos = float(r.get("idade_anos")) if r.get("idade_anos") not in (None, "") else None
-        if idade_anos is not None and (not math.isfinite(idade_anos) or idade_anos < 0):
+        if idade_anos is not None and (not isfinite(idade_anos) or idade_anos < 0):
             idade_anos = None
     except (TypeError, ValueError):
         idade_anos = None
