@@ -2118,6 +2118,11 @@ class DialogRefeicoesPacienteDia(ctk.CTkToplevel):
             self.permanencia = next(
                 (x for x in permanencias if x["id_episodio"] == self.id_episodio), None
             )
+        elif next((x for x in permanencias if x.get("fim_em") and str(x["fim_em"])[:10] == self.data), None):
+            self.permanencia = next(
+                x for x in permanencias if x.get("fim_em") and str(x["fim_em"])[:10] == self.data
+            )
+            self.id_episodio = self.permanencia["id_episodio"]
         else:
             self.id_episodio = f"patient:{self.id_paciente}:{self.data}"
             self.permanencia = None
