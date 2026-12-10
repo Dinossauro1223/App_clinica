@@ -11,6 +11,14 @@ class TestComparacaoDietaOral(unittest.TestCase):
     def comparar(self, anterior, atual):
         return ev.comparar_dieta_oral(atual, anterior)
 
+    def gerar_mapa(self, registro, **kwargs):
+        registro = dict(registro)
+        registro.setdefault("antropometria", {
+            "idade_anos": 50, "altura_m": 1.70, "altura_origem": "A",
+            "peso_kg": 70, "peso_origem": "A",
+        })
+        return ev.gerar_evolucao_mapa(registro, **kwargs)
+
     def test_evolucao_de_consistencia(self):
         texto = self.comparar(
             {"via": "Oral", "consistencia": "Pastosa"},
@@ -108,7 +116,7 @@ class TestComparacaoDietaOral(unittest.TestCase):
         self.assertNotIn("30 a 40 mL/dia", texto)
 
     def test_citacao_dri_na_meta_energetica_sem_meta_proteica(self):
-        texto = ev.gerar_evolucao_mapa({
+        texto = self.gerar_mapa({
             "nome_paciente": "Paciente Teste", "via": "Oral",
             "peso_kg": 70, "meta_kcal": 1900,
         }, data_iso="2026-12-09", metodo_energetico="DRI 2023 (EER)",
@@ -117,7 +125,7 @@ class TestComparacaoDietaOral(unittest.TestCase):
         self.assertIn("[1] NATIONAL ACADEMIES OF SCIENCES", texto)
 
     def test_nrs_e_glim_recebem_citacoes_e_referencias_no_texto(self):
-        texto = ev.gerar_evolucao_mapa({
+        texto = self.gerar_mapa({
             "nome_paciente": "Paciente Teste", "via": "Oral",
             "nrs2002_json": {"rotulo": "Risco nutricional"},
             "avaliacao_json": {"classe": "Desnutrição pelo GLIM", "dados": {}},
@@ -129,7 +137,7 @@ class TestComparacaoDietaOral(unittest.TestCase):
         self.assertIn("[3] JENSEN, Gordon L.", texto)
 
     def test_preferencias_e_aversoes_sao_rotulos_separados(self):
-        texto = ev.gerar_evolucao_mapa({
+        texto = self.gerar_mapa({
             "nome_paciente": "Paciente Teste", "via": "Oral",
             "obs_sim": "gosta de frutas", "obs_nao": "recusa leite",
         }, data_iso="2026-12-09")
@@ -146,7 +154,7 @@ class TestComparacaoDietaOral(unittest.TestCase):
         ]
         for campos, esperado, ausentes in casos:
             with self.subTest(campos=campos):
-                texto = ev.gerar_evolucao_mapa({
+                texto = self.gerar_mapa({
                     "nome_paciente": "Paciente Teste", "via": "Oral", **campos,
                 }, data_iso="2026-12-09")
                 if esperado:
@@ -156,7 +164,7 @@ class TestComparacaoDietaOral(unittest.TestCase):
 
     def test_consistencia_legada_nao_aparece_em_enteral_ou_zero(self):
         for via in ("Enteral", "Zero"):
-            texto = ev.gerar_evolucao_mapa({
+            texto = self.gerar_mapa({
                 "nome_paciente": "Paciente Teste", "via": via,
                 "consistencia": "Pastosa",
             }, data_iso="2026-12-09")
