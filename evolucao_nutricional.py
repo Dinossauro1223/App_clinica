@@ -727,9 +727,60 @@ def gerar_evolucao(dados):
 
 
 
+HIERARQUIA_CONSISTENCIA_ORAL = {
+    "Livre": 0,
+    "Branda": 1,
+    "Pastosa": 2,
+    "Líq/Past": 3,
+    "Líquida": 4,
+}
+
+
+def comparar_dieta_oral(registro_atual, registro_anterior):
+    """Compara a via/consistência oral do mesmo paciente em dias consecutivos.
+
+    A ordem é explícita e baseada nas opções de consistência do mapa. Quando
+    uma combinação não estiver cadastrada, descreve a mudança sem classificar
+    sua direção.
+    """
+    atual = dict(registro_atual or {})
+    anterior = dict(registro_anterior or {})
+    via_atual = str(atual.get("via") or "").strip().casefold()
+    via_anterior = str(anterior.get("via") or "").strip().casefold()
+    consistencia_atual = str(atual.get("consistencia") or "").strip()
+    consistencia_anterior = str(anterior.get("consistencia") or "").strip()
+
+    if via_anterior == "oral" and via_atual in ("enteral", "zero"):
+        destino = "dieta enteral" if via_atual == "enteral" else "zero dieta"
+        return f"Dieta oral suspensa; mudança registrada para {destino}."
+    if via_atual == "oral" and via_anterior and via_anterior != "oral":
+        atual_txt = consistencia_atual or "não informada"
+        return f"Retorno à via oral; consistência atual: {atual_txt}."
+    if via_atual != "oral" or via_anterior != "oral":
+        return None
+    if not consistencia_atual or not consistencia_anterior:
+        return None
+    if consistencia_atual == consistencia_anterior:
+        return f"Dieta oral mantida: {consistencia_atual}."
+    anterior_nivel = HIERARQUIA_CONSISTENCIA_ORAL.get(consistencia_anterior)
+    atual_nivel = HIERARQUIA_CONSISTENCIA_ORAL.get(consistencia_atual)
+    if anterior_nivel is None or atual_nivel is None:
+        return (
+            f"Dieta oral: {consistencia_anterior} → {consistencia_atual} "
+            "(mudança de consistência; direção não classificada)."
+        )
+    if atual_nivel < anterior_nivel:
+        classificacao = "evolução da consistência"
+    elif atual_nivel > anterior_nivel:
+        classificacao = "regressão da consistência"
+    else:
+        classificacao = "manutenção da consistência"
+    return f"Dieta oral: {consistencia_anterior} → {consistencia_atual} ({classificacao})."
+
+
 def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corrigido=None,
                         imc_class=None, metodo_energetico=None, descricao_metodo=None,
-                        condicoes_nomes=None):
+                        condicoes_nomes=None, registro_anterior=None):
     """Monta resumo automático do registro do Mapa para revisão/cópia no prontuário.
 
     Não infere diagnóstico, DVA, administração real ou conduta clínica que não
@@ -815,6 +866,9 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         {"consistencia": r.get("consistencia")}
         if via.strip().casefold() == "oral" else None
     )
+    comparacao_dieta = comparar_dieta_oral(r, registro_anterior) if registro_anterior else None
+    if comparacao_dieta:
+        linhas_extra.append(comparacao_dieta)
     escalas = carregar_json("escalas_visita_json")
     avaliacao = carregar_json("avaliacao_json")
     dados_av = avaliacao.get("dados") or {}
