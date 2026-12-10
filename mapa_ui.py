@@ -35,6 +35,7 @@ import pediatria_oms as oms
 import integracao_mobile as im
 import ui_workers
 import monitoramento_enteral as monitoramento_enteral
+import refeicoes_db as refeicoes_status_db
 import gestao_alimentar_db as ga
 import ambulatorial as amb
 import evolucao_nutricional as evolucao
@@ -2246,6 +2247,150 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
         self.destroy()
 
 
+
+
+class DialogRefeicoesPacienteDia(_Janela):
+    """Registro factual das seis refeições orais por paciente, data e episódio."""
+
+    ROTULOS = {
+        "ofertada": "Ofertada — consumo não informado",
+        "consumida": "Consumida",
+        "nao_realizada": "Não realizada — ofertada, sem consumo",
+        "nao_ofertada": "Não ofertada/não aplicável",
+        "pendente": "Pendente/não informado",
+        "fora_periodo": "Fora do período de internação",
+    }
+
+    def __init__(self, formulario):
+        self.formulario = formulario
+        self.db = formulario.ui.db
+        self.id_paciente = str(formulario._id_paciente)
+        self.data = formulario.data_iso
+        self.nome = formulario.e_nome.get().strip()
+        super().__init__(
+            formulario.ui, f"Refeições orais — {self.nome}", "820x690", largura=820
+        )
+        refeicoes_status_db.inicializar(self.db)
+
+        permanencias = refeicoes_status_db.listar_permanencias_paciente(self.db, self.id_paciente)
+        registros_dia = refeicoes_status_db.listar_status_refeicoes_paciente_data(
+            self.db, self.id_paciente, self.data
+        )
+        permanencia_na_data = next(
+            (x for x in permanencias
+             if str(x.get("inicio_em") or "")[:10] <= self.data
+             and (not x.get("fim_em") or str(x["fim_em"])[:10] >= self.data)),
+            None,
+        )
+        if registros_dia:
+            self.id_episodio = registros_dia[0]["id_episodio"]
+            self.permanencia = next(
+                (x for x in permanencias if x["id_episodio"] == self.id_episodio), None
+            )
+        elif permanencia_na_data:
+            self.id_episodio = permanencia_na_data["id_episodio"]
+            self.permanencia = permanencia_na_data
+        else:
+            self.id_episodio = f"patient:{self.id_paciente}:{self.data}"
+            self.permanencia = None
+
+        existentes = refeicoes_status_db.listar_status_refeicoes_paciente(
+            self.db, self.id_paciente, self.data, self.id_episodio
+        )
+        por_refeicao = {x["refeicao"]: x for x in existentes}
+        corpo = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        corpo.pack(fill="both", expand=True, padx=10, pady=10)
+        ctk.CTkLabel(
+            corpo, text=f"{self.nome} · {self.data}",
+            font=tema.fonte(16, "bold"), text_color=tema.VERDE
+        ).pack(anchor="w", padx=10, pady=(4, 2))
+        ctk.CTkLabel(
+            corpo,
+            text="Registre o que ocorreu em cada refeição. Oferta não comprova consumo; "
+                 "ausência de registro permanece pendente e não será convertida em refeição não realizada.",
+            wraplength=740, justify="left", text_color=tema.SUAVE,
+        ).pack(anchor="w", padx=10, pady=(0, 8))
+
+        q = self._secao(corpo, "Permanência na unidade")
+        linha = ctk.CTkFrame(q, fg_color="transparent")
+        linha.pack(fill="x", padx=10, pady=4)
+        ctk.CTkLabel(linha, text="Entrada (AAAA-MM-DD HH:MM)", width=190, anchor="w").pack(side="left")
+        self.e_inicio = ctk.CTkEntry(linha, width=190, placeholder_text="Data e hora da admissão")
+        self.e_inicio.pack(side="left", padx=4)
+        linha = ctk.CTkFrame(q, fg_color="transparent")
+        linha.pack(fill="x", padx=10, pady=4)
+        ctk.CTkLabel(linha, text="Saída/alta (AAAA-MM-DD HH:MM)", width=190, anchor="w").pack(side="left")
+        self.e_fim = ctk.CTkEntry(linha, width=190, placeholder_text="Deixe vazio enquanto internado")
+        self.e_fim.pack(side="left", padx=4)
+        if self.permanencia:
+            _set_entry(self.e_inicio, self.permanencia.get("inicio_em"))
+            _set_entry(self.e_fim, self.permanencia.get("fim_em") or "")
+
+        q = self._secao(corpo, "Registro individual por refeição")
+        self.campos = {}
+        for refeicao in refeicoes_status_db.REFEICOES:
+            atual = por_refeicao.get(refeicao, {})
+            linha = ctk.CTkFrame(q, fg_color="transparent")
+            linha.pack(fill="x", padx=8, pady=4)
+            ctk.CTkLabel(
+                linha, text={"lanche": "Lanche da tarde"}.get(refeicao, refeicao.capitalize()), width=115, anchor="w",
+                font=tema.fonte(11, "bold")
+            ).pack(side="left")
+            cb = ctk.CTkComboBox(
+                linha, values=list(self.ROTULOS.values()), width=250, state="readonly"
+            )
+            cb.set(self.ROTULOS.get(atual.get("status"), self.ROTULOS["pendente"]))
+            cb.pack(side="left", padx=4)
+            pct = ctk.CTkEntry(linha, width=90, placeholder_text="Consumo %")
+            if atual.get("consumo_percentual") is not None:
+                _set_entry(pct, atual["consumo_percentual"])
+            pct.pack(side="left", padx=4)
+            obs = ctk.CTkEntry(linha, width=210, placeholder_text="Observação opcional")
+            if atual.get("observacao"):
+                _set_entry(obs, atual["observacao"])
+            obs.pack(side="left", padx=4)
+            self.campos[refeicao] = (cb, pct, obs)
+
+        acoes = ctk.CTkFrame(corpo, fg_color="transparent")
+        acoes.pack(fill="x", padx=10, pady=10)
+        _btn(acoes, "Salvar refeições", self._salvar, 160, VERDE_ESC, tema.VERDE_HOVER).pack(side="left")
+        _btn(acoes, "Cancelar", self.destroy, 110, CINZA_BTN, CINZA_HOVER).pack(side="right")
+
+    def _secao(self, pai, titulo):
+        quadro = tema.cartao(pai, corner_radius=12)
+        quadro.pack(fill="x", padx=4, pady=6)
+        ctk.CTkLabel(quadro, text=titulo, font=tema.fonte(13, "bold"),
+                     text_color=tema.VERDE).pack(anchor="w", padx=10, pady=(8, 4))
+        return quadro
+
+    def _salvar(self):
+        inicio = self.e_inicio.get().strip()
+        fim = self.e_fim.get().strip()
+        if fim and not inicio:
+            messagebox.showwarning("Permanência", "Informe a entrada antes da saída/alta.", parent=self)
+            return
+        try:
+            if inicio:
+                self.permanencia = refeicoes_status_db.salvar_permanencia_paciente(
+                    self.db, id_paciente=self.id_paciente, id_episodio=self.id_episodio,
+                    inicio_em=inicio, fim_em=fim or None, nome_paciente=self.nome,
+                )
+            elif fim:
+                raise ValueError("Informe a entrada antes da saída/alta.")
+            for refeicao, (cb, pct, obs) in self.campos.items():
+                status = next(k for k, v in self.ROTULOS.items() if v == cb.get())
+                refeicoes_status_db.salvar_status_refeicao_paciente(
+                    self.db, id_paciente=self.id_paciente, id_episodio=self.id_episodio,
+                    data_refeicao=self.data, refeicao=refeicao, status=status,
+                    nome_paciente=self.nome, consumo_percentual=pct.get().strip() or None,
+                    observacao=obs.get().strip(), leito=self.formulario.leito.get("codigo"),
+                )
+        except (ValueError, sqlite3.Error) as exc:
+            messagebox.showwarning("Refeições", str(exc), parent=self)
+            return
+        messagebox.showinfo("Refeições", "Os registros das refeições foram salvos para este paciente e data.", parent=self)
+        self.destroy()
+
 class DialogAdministracaoEnteral(_Janela):
     """Registro factual da administração enteral, separado da prescrição do mapa."""
 
@@ -3488,6 +3633,16 @@ class FormRegistro(_Janela):
         self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS,
                                   cmd=lambda _v: self._recalcular_oferta())
         l = self._linha(q)
+        self.btn_refeicoes_dia = self._reg(_btn(
+            l, "Registrar refeições orais do dia", self._abrir_refeicoes_dia,
+            230, VERDE_ESC, tema.VERDE_HOVER, 28
+        ))
+        self.btn_refeicoes_dia.pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(
+            l, text="Registro por paciente e data; oferta e consumo são situações diferentes.",
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=10)
+        ).pack(side="left")
+        l = self._linha(q)
         ctk.CTkLabel(q, text="1. Meta energética", font=ctk.CTkFont(size=13, weight="bold"),
                      text_color=VERDE_ESC).pack(anchor="w", padx=12, pady=(8, 2))
         ctk.CTkLabel(q, text="1) Escolha o método. 2) Preencha somente os dados solicitados para esse método. 3) Confira a conta e o total antes de salvar.",
@@ -4667,7 +4822,6 @@ class FormRegistro(_Janela):
                 meses_posparto=meses_posparto,
                 tipo_amamentacao=amamentacao,
             )
-            _set_entry(self.e_meta_kcal, str(round(total)))
             memoria = amb.detalhar_dri_2023_ciclo_vida(
                 idade, sexo, peso, altura_cm, pal,
                 condicao_reprodutiva=condicao,
@@ -5054,6 +5208,29 @@ class FormRegistro(_Janela):
         self._atualizar_sup()
         self._atualizar_campos_dieta_oral()
         self._recalcular_oferta()
+        if hasattr(self, "btn_refeicoes_dia"):
+            self.btn_refeicoes_dia.configure(
+                state="normal" if self.seg_via.get() == "Oral" else "disabled"
+            )
+
+    def _abrir_refeicoes_dia(self):
+        if self.somente_leitura:
+            return
+        if self.seg_via.get() != "Oral":
+            messagebox.showinfo(
+                "Refeições orais", "O registro de refeições orais fica disponível somente quando a via atual é oral.",
+                parent=self,
+            )
+            return
+        if not self._salvar(manter_aberto=True):
+            return
+        if not self._id_paciente:
+            messagebox.showwarning(
+                "Refeições orais", "Vincule o registro a um paciente cadastrado antes de registrar as refeições.",
+                parent=self,
+            )
+            return
+        DialogRefeicoesPacienteDia(self)
 
     def _atualizar_campos_dieta_oral(self):
         """Tipo e consistência orais só existem enquanto a via atual inclui oferta oral."""
@@ -5323,6 +5500,88 @@ class FormRegistro(_Janela):
     def _buscar_paciente(self):
         DialogBuscarPaciente(self.ui, self._paciente_escolhido)
 
+    def _aplicar_historico_paciente(self, historico, campos):
+        """Preenche somente campos vazios; nunca substitui informação já digitada."""
+        entradas = {
+            "idade_anos": "e_idade", "idade_meses": "e_meses",
+            "aj_cm": "e_aj", "pp_cm": "e_pp", "pb_cm": "e_pb",
+            "altura_cm": "e_altura", "peso_kg": "e_peso",
+            "meta_kcal": "e_meta_kcal", "meta_proteina_g": "e_meta_ptn",
+            "meta_fibras_g": "e_meta_fibras", "dri_semanas_gestacao": "e_dri_semanas",
+            "dri_meses_posparto": "e_dri_meses_posparto",
+            "fi_freq": "e_fi_freq", "fi_dias_ausente": "e_fi_dias",
+        }
+        for chave, atributo in entradas.items():
+            if chave in campos and hasattr(self, atributo):
+                _set_entry(getattr(self, atributo), historico.get(chave))
+                self.reg[chave] = historico.get(chave)
+
+        segmentados = {
+            "sexo": ("seg_sexo", {"H": "Homem", "M": "Mulher"}),
+            "cor": ("seg_cor", {"B": "Branco", "N": "Negro"}),
+            "via": ("seg_via", {}),
+            "consistencia": ("seg_cons", {}),
+            "fi_estado": ("seg_fi", {"P": "Presente", "A": "Ausente"}),
+        }
+        for chave, (atributo, opcoes) in segmentados.items():
+            valor = historico.get(chave)
+            if chave in campos and valor not in (None, "") and hasattr(self, atributo):
+                getattr(self, atributo).set(opcoes.get(valor, valor))
+                self.reg[chave] = valor
+
+        combos = {
+            "meta_kcal_metodo": ("cb_meta_kcal_metodo", {
+                "manual": "Manual", "bolso": "Fórmula de bolso", "dri2023": "DRI 2023 (EER)"}),
+            "dri_pal": ("cb_dri_pal", {
+                "inativo": "Inativo", "pouco_ativo": "Pouco ativo", "ativo": "Ativo", "muito_ativo": "Muito ativo"}),
+            "dri_condicao_reprodutiva": ("cb_dri_condicao", {
+                "nao_se_aplica": "Não se aplica", "gestante": "Gestante", "lactante": "Lactante"}),
+            "dri_imc_pre_gestacional": ("cb_dri_imc_pre", {
+                "baixo_peso": "Baixo peso", "eutrofia": "Eutrofia", "sobrepeso": "Sobrepeso", "obesidade": "Obesidade"}),
+            "dri_tipo_amamentacao": ("cb_dri_amamentacao", {
+                "exclusiva": "Exclusiva", "parcial": "Parcial"}),
+        }
+        for chave, (atributo, opcoes) in combos.items():
+            valor = historico.get(chave)
+            if chave in campos and valor not in (None, "") and hasattr(self, atributo):
+                getattr(self, atributo).set(opcoes.get(valor, valor))
+                self.reg[chave] = valor
+
+        for chave, atributo in (("tipo_dieta", "e_tipo_dieta"),):
+            if chave in campos and hasattr(self, atributo):
+                getattr(self, atributo).set(historico.get(chave) or "")
+                self.reg[chave] = historico.get(chave)
+
+        for chave, atributo in (("obs_sim", "t_sim"), ("obs_nao", "t_nao")):
+            valor = historico.get(chave)
+            if chave in campos and valor not in (None, "") and hasattr(self, atributo):
+                widget = getattr(self, atributo)
+                widget.delete("1.0", "end")
+                widget.insert("1.0", str(valor))
+                self.reg[chave] = valor
+
+        if "altura_origem" in campos:
+            self._altura_metodo = historico.get("altura_metodo")
+            origem = {"E": "Estimada", "A": "Aferida", "I": "Referida", "F": "Referida", "R": "Real (legado)"}
+            if historico.get("altura_origem") and hasattr(self, "seg_alt"):
+                self.seg_alt.set(origem.get(historico["altura_origem"], ""))
+            self.reg["altura_origem"] = historico.get("altura_origem")
+            self.reg["altura_metodo"] = historico.get("altura_metodo")
+        if "peso_origem" in campos:
+            self._peso_metodo = historico.get("peso_metodo")
+            origem = {"E": "Estimado", "A": "Aferido", "I": "Referido", "F": "Referido", "R": "Real (legado)"}
+            if historico.get("peso_origem") and hasattr(self, "seg_peso"):
+                self.seg_peso.set(origem.get(historico["peso_origem"], ""))
+            self.reg["peso_origem"] = historico.get("peso_origem")
+            self.reg["peso_metodo"] = historico.get("peso_metodo")
+
+        if "suplementos" in campos:
+            self._suplementos = [dict(x) for x in historico.get("suplementos") or []]
+            self.reg["suplementos"] = [dict(x) for x in self._suplementos]
+            self._atualizar_sup()
+        self._recalcular()
+        self._agendar_salvamento_automatico()
+
     def _paciente_escolhido(self, p):
         self._id_paciente = p["id_paciente"]
         self._data_nascimento = p.get("data_nascimento")
@@ -5345,6 +5604,62 @@ class FormRegistro(_Janela):
         except (ValueError, AttributeError):
             # Sem nascimento válido, preserva a idade que o profissional já informou.
             pass
+
+        # Recuperação sempre pelo ID estável; nome/leito não são chaves de associação.
+        try:
+            anterior = mdb.ultimo_registro_paciente(
+                self.ui.db, p["id_paciente"], self.data_iso,
+                excluir_id_registro=self.reg.get("id_registro"),
+            )
+        except (sqlite3.Error, ValueError, TypeError):
+            anterior = None
+        if anterior:
+            chaves = (
+                "aj_cm", "pp_cm", "pb_cm", "altura_cm", "peso_kg",
+                "altura_origem", "peso_origem",
+                "via", "tipo_dieta", "meta_kcal", "meta_kcal_metodo", "dri_pal",
+                "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional",
+                "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g",
+                "meta_fibras_g", "consistencia", "obs_sim", "obs_nao",
+                "fi_estado", "fi_freq", "fi_dias_ausente", "suplementos",
+            )
+            campos = {
+                chave for chave in chaves
+                if (self.reg.get(chave) in (None, "") or (chave == "suplementos" and not self.reg.get(chave)))
+                and anterior.get(chave) not in (None, "", [])
+            }
+            if campos:
+                resumo = [
+                    f"Origem: {anterior.get('data')} · leito {anterior.get('leito_codigo') or 'não identificado'}"
+                    + (f" · setor {anterior.get('setor')}" if anterior.get("setor") else ""),
+                    "Somente os campos abaixo serão sugeridos; informações já preenchidas no mapa atual serão preservadas:",
+                ]
+                rotulos = {
+                    "peso_kg": "Peso", "altura_cm": "Estatura", "aj_cm": "Altura do joelho",
+                    "pp_cm": "Perímetro da panturrilha", "pb_cm": "Perímetro do braço",
+                    "via": "Via", "tipo_dieta": "Tipo de dieta", "consistencia": "Consistência",
+                    "meta_kcal": "Meta energética", "meta_proteina_g": "Meta proteica",
+                    "meta_fibras_g": "Meta de fibras", "obs_sim": "Preferências",
+                    "obs_nao": "Aversões", "suplementos": "Suplementos",
+                }
+                for chave in chaves:
+                    if chave not in campos:
+                        continue
+                    valor = anterior.get(chave)
+                    if chave == "suplementos":
+                        valor = ", ".join(str(x.get("nome") or "Suplemento") for x in valor or [])
+                    elif chave in ("obs_sim", "obs_nao"):
+                        valor = str(valor).replace("\\n", " ")
+                    resumo.append(f"• {rotulos.get(chave, chave)}: {str(valor)[:110]}")
+                if messagebox.askyesno(
+                    "Recuperar dados clínicos anteriores",
+                    f"Foi encontrado um registro anterior deste paciente.\n\n"
+                    + "\n".join(resumo)
+                    + "\n\nDeseja preencher somente esses campos vazios com os dados anteriores? "
+                      "Revise e atualize as informações antes de salvar a avaliação atual.",
+                    parent=self,
+                ):
+                    self._aplicar_historico_paciente(anterior, campos)
         self._recalcular()
         self.focus_force()
 

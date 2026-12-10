@@ -426,6 +426,57 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
     ws.oddFooter.center.text = "Página &P de &N"
     ws.oddFooter.left.text = "NutriLab"
     ws.print_area = f"A1:{ultima}{ws.max_row}"
+
+    if db_path:
+        ws_ref = wb.create_sheet("Refeições orais")
+        cab_ref = [
+            "Paciente", "Leito", "Refeição", "Situação registrada",
+            "Oferta confirmada", "Consumo percentual informado", "Observação",
+        ]
+        ws_ref.merge_cells("A1:G1")
+        ws_ref["A1"] = (
+            "REGISTRO DIÁRIO DAS REFEIÇÕES ORAIS — "
+            + _fmt_data(data_iso)
+            + " | Ausência de registro permanece pendente/não informada."
+        )
+        ws_ref["A1"].font = Font(name="Arial", size=11, bold=True, color="0F3D2E")
+        ws_ref["A1"].alignment = Alignment(wrap_text=True, vertical="center")
+        ws_ref.row_dimensions[1].height = 30
+        for col_idx, titulo in enumerate(cab_ref, 1):
+            celula = ws_ref.cell(row=3, column=col_idx, value=titulo)
+            celula.font = Font(name="Arial", size=8, bold=True, color="FFFFFF")
+            celula.fill = PatternFill("solid", fgColor="0F3D2E")
+            celula.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            celula.border = caixa
+        larguras_ref = [34, 12, 18, 34, 20, 25, 48]
+        for col_idx, largura in enumerate(larguras_ref, 1):
+            ws_ref.column_dimensions[ws_ref.cell(row=3, column=col_idx).column_letter].width = largura
+        for row_idx, item_ref in enumerate(
+            _linhas_refeicoes_orais_pdf(db_path, linhas_mapa, data_iso), start=4
+        ):
+            valores_ref = [
+                item_ref["paciente"], item_ref["leito"], item_ref["refeicao"],
+                item_ref["status"], item_ref["oferta"], item_ref["consumo"],
+                item_ref["observacao"],
+            ]
+            for col_idx, valor_ref in enumerate(valores_ref, 1):
+                celula = ws_ref.cell(row=row_idx, column=col_idx, value=valor_ref or None)
+                celula.font = Font(name="Arial", size=8, color="0F3D2E")
+                celula.alignment = Alignment(vertical="top", wrap_text=True)
+                celula.border = caixa
+            ws_ref.row_dimensions[row_idx].height = 30
+        ws_ref.freeze_panes = "A4"
+        ws_ref.auto_filter.ref = f"A3:G{ws_ref.max_row}"
+        ws_ref.page_setup.orientation = "landscape"
+        ws_ref.page_setup.paperSize = ws_ref.PAPERSIZE_A4
+        ws_ref.page_setup.fitToWidth = 1
+        ws_ref.page_setup.fitToHeight = 0
+        ws_ref.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+        ws_ref.page_margins = PageMargins(left=0.25, right=0.25, top=0.35, bottom=0.4)
+        ws_ref.print_title_rows = "1:3"
+        ws_ref.oddFooter.center.text = "Página &P de &N"
+        ws_ref.oddFooter.left.text = "NutriLab"
+
     wb.save(caminho)
     return caminho
 
@@ -476,6 +527,79 @@ _LIN = 3.3
 _H_LIN_PAC = [4.4, 3.6, 3.6, 3.6]
 _H_MIN = sum(_H_LIN_PAC) + 0.8
 _CAP_LINHAS = 9
+
+
+def _linhas_refeicoes_orais_pdf(db_path, linhas_mapa, data_iso):
+    """Monta snapshots diários das seis refeições orais sem inferir oferta/consumo."""
+    if not db_path:
+        return []
+    try:
+        import refeicoes_db as rdb
+        rdb.inicializar(db_path)
+        saida = []
+        for item in _filtrar(linhas_mapa, incluir_vagos=False):
+            registro = item.get("registro") or {}
+            if str(registro.get("via") or "").strip().casefold() != "oral":
+                continue
+            id_paciente = registro.get("id_paciente")
+            if id_paciente in (None, ""):
+                continue
+            paciente = str(id_paciente)
+            registros_dia = rdb.listar_status_refeicoes_paciente_data(
+                db_path, paciente, data_iso
+            )
+            permanencias = rdb.listar_permanencias_paciente(db_path, paciente)
+            permanencia_na_data = next(
+                (x for x in permanencias
+                 if str(x.get("inicio_em") or "")[:10] <= str(data_iso)[:10]
+                 and (not x.get("fim_em") or str(x["fim_em"])[:10] >= str(data_iso)[:10])),
+                None,
+            )
+            episodio = (
+                registros_dia[0]["id_episodio"] if registros_dia else
+                permanencia_na_data["id_episodio"] if permanencia_na_data else
+                f"patient:{paciente}:{str(data_iso)[:10]}"
+            )
+            status_por_refeicao = {
+                x["refeicao"]: x for x in registros_dia
+                if str(x.get("id_episodio") or "") == str(episodio)
+            }
+            leito = item.get("leito") or {}
+            codigo_leito = leito.get("codigo") or registro.get("leito_codigo") or ""
+            for refeicao in rdb.REFEICOES:
+                atual = status_por_refeicao.get(refeicao) or {}
+                status = atual.get("status") or "pendente"
+                rotulos = {
+                    "ofertada": "OFERTADA - CONSUMO NAO INFORMADO",
+                    "consumida": "CONSUMIDA",
+                    "nao_realizada": "NAO REALIZADA - SEM CONSUMO",
+                    "nao_ofertada": "NAO OFERTADA / NAO APLICAVEL",
+                    "pendente": "PENDENTE / NAO INFORMADO",
+                    "fora_periodo": "FORA DO PERIODO DE INTERNACAO",
+                }
+                oferta = (
+                    "SIM" if atual.get("oferta_confirmada") == 1 else
+                    "NAO" if atual.get("oferta_confirmada") == 0 else
+                    "NAO INFORMADO"
+                )
+                consumo = (
+                    _fmt_num_pt(atual["consumo_percentual"], 1) + "%"
+                    if atual.get("consumo_percentual") is not None else "NAO INFORMADO"
+                )
+                saida.append({
+                    "paciente": registro.get("nome_paciente") or "",
+                    "leito": codigo_leito,
+                    "refeicao": refeicao,
+                    "status": rotulos.get(status, "NAO INFORMADO"),
+                    "oferta": oferta,
+                    "consumo": consumo,
+                    "observacao": atual.get("observacao") or "",
+                })
+        return saida
+    except (ImportError, OSError, ValueError, TypeError):
+        # A exportação principal do mapa não deve falhar por ausência de módulo
+        # ou de banco de refeições; não substitui o registro clínico.
+        return []
 
 
 def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
@@ -611,6 +735,69 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
             pdf.set_text_color(*VERDE_PDF)
             y += altura
 
+    # Anexa uma folha operacional específica: as seis refeições orais por
+    # paciente/data, mantendo "não informado" quando não existe marcação.
+    refeicoes_pdf = _linhas_refeicoes_orais_pdf(db_path, linhas_mapa, data_iso)
+    pdf.add_page()
+    pdf.set_text_color(*VERDE_PDF)
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.text(5, 10, _l1("REGISTRO DIARIO DAS REFEICOES ORAIS"))
+    pdf.set_font("Helvetica", "", 7)
+    pdf.text(5, 15, _l1("SETOR: " + setor_nome + " | DATA: " + _fmt_data(data_iso)))
+    colunas_ref = [
+        ("PACIENTE", 43), ("LEITO", 14), ("REFEICAO", 24),
+        ("SITUACAO REGISTRADA", 54), ("OFERTA", 22),
+        ("CONSUMO INFORMADO", 34), ("OBSERVACAO", 95),
+    ]
+    x = 5.0
+    pdf.set_fill_color(*VERDE_PDF)
+    pdf.set_draw_color(90, 90, 90)
+    pdf.set_font("Helvetica", "B", 6)
+    posicoes_ref = []
+    for titulo, largura in colunas_ref:
+        posicoes_ref.append((x, largura))
+        pdf.rect(x, 20, largura, 7, "FD")
+        pdf.set_text_color(255, 255, 255)
+        texto = _l1(titulo)
+        pdf.text(x + 0.8, 24.5, texto)
+        x += largura
+    y_ref = 27
+    if not refeicoes_pdf:
+        pdf.set_text_color(*VERDE_PDF)
+        pdf.set_font("Helvetica", "", 8)
+        pdf.text(5, 34, _l1("Nenhum registro oral vinculado a paciente com identificador estavel foi encontrado para esta data."))
+    for registro_ref in refeicoes_pdf:
+        valores = [
+            registro_ref["paciente"], registro_ref["leito"],
+            registro_ref["refeicao"].replace("_", " ").upper(),
+            registro_ref["status"], registro_ref["oferta"],
+            registro_ref["consumo"], registro_ref["observacao"],
+        ]
+        quebradas = []
+        pdf.set_font("Helvetica", "", 5.5)
+        for valor, (_x, largura) in zip(valores, posicoes_ref):
+            quebradas.append(_quebrar(pdf, _l1(valor), max(1, largura - 1.5)) or [""])
+        altura_ref = max(6.5, max(len(x) for x in quebradas) * 2.3 + 1.5)
+        if y_ref + altura_ref > 198:
+            pdf.add_page()
+            pdf.set_text_color(*VERDE_PDF)
+            pdf.set_font("Helvetica", "B", 12)
+            pdf.text(5, 10, _l1("REGISTRO DIARIO DAS REFEICOES ORAIS - CONTINUACAO"))
+            pdf.set_font("Helvetica", "B", 6)
+            for titulo, (x, largura) in zip((x[0] for x in colunas_ref), posicoes_ref):
+                pdf.set_fill_color(*VERDE_PDF)
+                pdf.rect(x, 20, largura, 7, "FD")
+                pdf.set_text_color(255, 255, 255)
+                pdf.text(x + 0.8, 24.5, _l1(titulo))
+            y_ref = 27
+        for (x, largura), linhas_valor in zip(posicoes_ref, quebradas):
+            pdf.set_draw_color(130, 130, 130)
+            pdf.rect(x, y_ref, largura, altura_ref, "D")
+            pdf.set_text_color(*VERDE_PDF)
+            pdf.set_font("Helvetica", "", 5.5)
+            for indice_linha, linha in enumerate(linhas_valor):
+                pdf.text(x + 0.6, y_ref + 2.8 + indice_linha * 2.3, linha)
+        y_ref += altura_ref
     pdf.output(caminho)
     return caminho
 

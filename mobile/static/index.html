@@ -497,6 +497,42 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     return true;
   }
 
+  function aplicarStatusRefeicaoCacheLocal(body){
+    const url='/api/refeicoes/status?setor='+encodeURIComponent(body.setor||'')+'&data='+encodeURIComponent(body.data||'');
+    try{
+      const dados=JSON.parse(read('GET:'+url)||'{}');
+      const paciente=(dados.pacientes||[]).find(p=>String(p.id_paciente)===String(body.id_paciente)&&String(p.id_episodio)===String(body.id_episodio));
+      if(!paciente)return;
+      const linhas=paciente.refeicoes||(paciente.refeicoes=[]);
+      const oferta=['ofertada','consumida','nao_realizada'].includes(body.status)?1:
+        ['nao_ofertada','fora_periodo'].includes(body.status)?0:null;
+      const atual={
+        id_paciente:String(body.id_paciente),id_episodio:String(body.id_episodio),
+        data_refeicao:body.data,refeicao:body.refeicao,status:body.status,
+        oferta_confirmada:oferta,
+        consumo_percentual:body.consumo_percentual==null||body.consumo_percentual===''?null:Number(body.consumo_percentual),
+        observacao:body.observacao||null,nome_paciente_snapshot:paciente.nome,
+        leito_snapshot:paciente.leito||null,atualizado_em:new Date().toISOString()
+      };
+      const ix=linhas.findIndex(x=>x.refeicao===body.refeicao);
+      if(ix>=0){atual.criado_em=linhas[ix].criado_em;linhas[ix]=atual}else linhas.push(atual);
+      write('GET:'+url,JSON.stringify(dados));
+    }catch(e){}
+  }
+  function aplicarPermanenciaRefeicaoCacheLocal(body){
+    const url='/api/refeicoes/status?setor='+encodeURIComponent(body.setor||'')+'&data='+encodeURIComponent(body.data||'');
+    try{
+      const dados=JSON.parse(read('GET:'+url)||'{}');
+      const paciente=(dados.pacientes||[]).find(p=>String(p.id_paciente)===String(body.id_paciente)&&String(p.id_episodio)===String(body.id_episodio));
+      if(!paciente)return;
+      paciente.permanencia={
+        id_paciente:String(body.id_paciente),id_episodio:String(body.id_episodio),
+        inicio_em:body.inicio_em,fim_em:body.fim_em||null,nome_paciente_snapshot:paciente.nome,
+        atualizado_em:new Date().toISOString()
+      };
+      write('GET:'+url,JSON.stringify(dados));
+    }catch(e){}
+  }
   function guardarFila(path,body){
     const q=queue(),key=path+'|'+(body.setor||'')+'|'+(body.data||'');
     let base=null;
@@ -521,6 +557,10 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     try{window.dispatchEvent(new Event('nl:sync-queue-changed'))}catch(e){}
     if(path==='/api/mapa'){
       aplicarMapaCacheLocal(body);
+    }else if(path==='/api/refeicoes/status'){
+      aplicarStatusRefeicaoCacheLocal(body);
+    }else if(path==='/api/refeicoes/permanencia'){
+      aplicarPermanenciaRefeicaoCacheLocal(body);
     }else if(path==='/api/estoque'){
       aplicarContagemLocalEstoque(body);
     }else if(path==='/api/estoque/reposicao'||(path.startsWith('/api/admin/almox/pedidos/')&&path.endsWith('/receber'))){
@@ -574,26 +614,22 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       }
     }
     if(method==='POST'){
-      // Mapa offline-first para todos os perfis: persistir no aparelho ANTES
-      // de tentar a rede. A fila só é removida após confirmação HTTP do servidor.
-      if(path.split('?')[0]==='/api/mapa'){
+      const rota=path.split('?')[0];
+      if(['/api/mapa','/api/refeicoes/status','/api/refeicoes/permanencia'].includes(rota)){
         let body={};try{body=JSON.parse(init.body||'{}')}catch(e){}
-        const url='/api/mapa?setor='+encodeURIComponent(body.setor||'')+'&data='+encodeURIComponent(body.data||'');
-        if(perfilCache()==='copa'){
+        // A Copa mantém o envio do mapa sob confirmação global; os registros
+        // operacionais entram na mesma fila durável e seguem no próximo envio.
+        if(rota==='/api/mapa'&&perfilCache()==='copa'){
+          const url='/api/mapa?setor='+encodeURIComponent(body.setor||'')+'&data='+encodeURIComponent(body.data||'');
           try{
             const cached=JSON.parse(read('GET:'+url)||'{}');
             if(cached.linhas&&diferencasMapa(cached.linhas,body.linhas||[],snapshot).length===0)
               return jsonResponse({ok:true,igual:true,offline:true,queued:false});
           }catch(e){}
         }
-        // guardarFila falha explicitamente se o armazenamento durável não confirmar.
-        // Nunca enviar uma edição que ainda não esteja protegida na fila local.
-        guardarFila('/api/mapa',body);
-        if(perfilCache()!=='copa'){
-          // Equipe técnica pode sincronizar automaticamente quando não houver conflito.
-          // A rotina mantém a operação pendente até receber confirmação inequívoca.
-          setTimeout(()=>{ready().catch(()=>{});},0);
-        }
+        // Primeiro grava no armazenamento local durável; só depois a fila pode enviar.
+        guardarFila(rota,body);
+        if(perfilCache()!=='copa')setTimeout(()=>{ready().catch(()=>{});},0);
         return jsonResponse({ok:true,offline:true,queued:true,salvo_localmente:true});
       }
       try{
@@ -691,7 +727,8 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
         throw new Error('As alterações pendentes pertencem a outro usuário. Entre com a conta que as criou.');
       for(const item of q){
         const operationId=idOperacao(item);
-        if(!write('queue',JSON.stringify(q)))throw new Error('Não foi possível confirmar a persistência da fila offline neste aparelho.');
+        const filaAtual=queue();
+        if(!write('queue',JSON.stringify(filaAtual)))throw new Error('Não foi possível confirmar a persistência da fila offline neste aparelho.');
         const r=await fetchOnline(item.path,{method:'POST',headers:{
           'Content-Type':'application/json','X-Nutrilab-Operation-Id':operationId,
           ...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(item.body)});
@@ -1118,6 +1155,10 @@ async function prepararCacheOffline(usuario, data, setores){
     const url='/api/mapa?setor='+encodeURIComponent(setor.id)+'&data='+encodeURIComponent(data||'');
     const mapaPendente=window.NLOffline&&NLOffline.temPendenteMapa&&NLOffline.temPendenteMapa(setor.id,data);
     if(!mapaPendente)tarefas.push(()=>api(url).catch(()=>null));
+    if(usuario&&['admin','nutricionista','copa'].includes(usuario.perfil)){
+      const statusUrl='/api/refeicoes/status?setor='+encodeURIComponent(setor.id)+'&data='+encodeURIComponent(data||'');
+      tarefas.push(()=>api(statusUrl).catch(()=>null));
+    }
   }
   // A equipe do almoxarifado precisa ter catálogo e saldo local antes da queda de rede.
   const estoquePendente=window.NLOffline&&NLOffline.temPendenteEstoque&&NLOffline.temPendenteEstoque();
@@ -1944,10 +1985,61 @@ function atualizaPrecoServico(sel,pub){
   const alvo=pub==='paciente'?card?.querySelector('.sr-valor'):pub==='acompanhante'?card?.querySelector('.ac-valor'):$('#rf-valor');
   if(alvo)alvo.value=preco==null?'':Number(preco).toFixed(2);
 }
+const STATUS_REFEICAO_DIA={
+  ofertada:'Ofertada — consumo não informado',
+  consumida:'Consumida',
+  nao_realizada:'Não realizada — ofertada, sem consumo',
+  nao_ofertada:'Não ofertada/não aplicável',
+  pendente:'Pendente/não informado',
+  fora_periodo:'Fora do período de internação'
+};
+async function salvarStatusRefeicaoPaciente(btn){
+  const card=btn.closest('[data-paciente]');
+  const idPaciente=card?.dataset.pacienteStableId,episodio=card?.dataset.pacienteEpisodeId;
+  if(!idPaciente||!episodio){aviso('Este paciente não possui vínculo estável para registrar as refeições. Vincule o cadastro no computador.',true);return}
+  let alteradas=0,pendentes=false;
+  try{
+    for(const linha of card.querySelectorAll('[data-refeicao-status]')){
+      const status=linha.querySelector('.rd-status').value;
+      const consumo=linha.querySelector('.rd-consumo').value.trim();
+      const observacao=linha.querySelector('.rd-obs').value.trim();
+      if(status===linha.dataset.originalStatus&&consumo===linha.dataset.originalConsumo&&observacao===linha.dataset.originalObs)continue;
+      const r=await api('/api/refeicoes/status',{
+        setor:S.setor,data:S.data,id_paciente:idPaciente,id_episodio:episodio,
+        refeicao:linha.dataset.refeicao,status,consumo_percentual:consumo||null,observacao
+      });
+      pendentes=pendentes||!!r.queued;
+      linha.dataset.originalStatus=status;
+      linha.dataset.originalConsumo=consumo;
+      linha.dataset.originalObs=observacao;
+      alteradas++;
+    }
+    if(alteradas)aviso(pendentes?'Refeições salvas neste aparelho e aguardando sincronização.':'Refeições atualizadas no servidor.',false);
+    else aviso('Nenhuma refeição foi alterada.',false);
+  }catch(e){aviso(e.message,true)}
+}
+async function salvarPermanenciaRefeicao(btn){
+  const card=btn.closest('[data-paciente]');
+  const idPaciente=card?.dataset.pacienteStableId,episodio=card?.dataset.pacienteEpisodeId;
+  if(!ehStaff()){aviso('Somente Nutrição e Administração podem registrar admissão e alta.',true);return}
+  if(!idPaciente||!episodio){aviso('Paciente sem vínculo estável; não é possível registrar a permanência.',true);return}
+  const inicio=card.querySelector('.rd-inicio').value,fim=card.querySelector('.rd-fim').value;
+  if(!inicio){aviso('Informe a data e hora de entrada antes de registrar a permanência.',true);return}
+  try{
+    const r=await api('/api/refeicoes/permanencia',{
+      setor:S.setor,data:S.data,id_paciente:idPaciente,id_episodio:episodio,
+      inicio_em:inicio,fim_em:fim||null
+    });
+    aviso(r.queued?'Permanência salva neste aparelho e aguardando sincronização.':'Permanência atualizada no servidor.',false);
+  }catch(e){aviso(e.message,true)}
+}
 async function vRef(){
   if(!S.setor){$('#vista').innerHTML=filtros('setor')+semSetor;return}
   const j=await api(`/api/refeicoes?setor=${S.setor}&data=${S.data}`),st=ehStaff();
   const serv=await api(`/api/refeicoes/servicos?setor=${S.setor}&data=${S.data}`);
+  let mapaPacientes={linhas:[]},statusDia={pacientes:[]};
+  try{mapaPacientes=await api(`/api/mapa?setor=${S.setor}&data=${S.data}`)}catch(e){}
+  try{statusDia=await api(`/api/refeicoes/status?setor=${S.setor}&data=${S.data}`)}catch(e){}
   const pacientes=serv.pacientes||[],aut=serv.autorizacoes||[],janelas=serv.janelas||[],precos=serv.precos||[];
   window._precosRefeicoes=precos;
   const preco=(pub,ref)=>precos.find(x=>x.publico===pub&&x.refeicao===ref)?.valor_unitario;
@@ -1956,7 +2048,33 @@ async function vRef(){
   const htmlPacientes=pacientes.map(p=>{
     const minhas=aut.filter(a=>a.id_paciente===p.id_paciente);
     const opcoes=minhas.map(a=>`<option value="${a.id_autorizacao}" data-refeicoes="${a.refeicoes.join(',')}" data-max="${a.quantidade_acompanhantes}">Autorização #${a.id_autorizacao} · até ${a.fim_vigencia?esc(a.fim_vigencia.replace('T',' ')):'sem término'} · ${a.quantidade_acompanhantes} acompanhante(s)</option>`).join('');
-    return `<div class=cartao data-paciente="${p.id_leito}" data-paciente-id="${esc(p.id_paciente)}" data-paciente-nome="${esc(p.nome)}" data-leito="${esc(p.leito)}">
+
+    const linhaMapa=(mapaPacientes.linhas||[]).find(x=>String(x.id_leito)===String(p.id_leito)||String(x.codigo||'')===String(p.leito));
+    const statusPaciente=(statusDia.pacientes||[]).find(x=>String(x.leito)===String(p.leito));
+    const idPaciente=String(statusPaciente?.id_paciente||linhaMapa?.id_paciente||'');
+    const idEpisodio=String(statusPaciente?.id_episodio||'');
+    const permanencia=statusPaciente?.permanencia||{};
+    const statusPorRefeicao=statusPaciente?.refeicoes||[];
+    const viaAtual=String(statusPaciente?.via||linhaMapa?.via||'').toLowerCase();
+    const viaOral=viaAtual.includes('oral');
+    const controleRefeicoes=viaOral&&idPaciente&&idEpisodio?`<details style="margin-top:10px" class="rd-controle"><summary><b>Registro diário das seis refeições orais</b></summary>
+      <p class=mini>Oferta e consumo são registros diferentes. Não altere a situação apenas porque a refeição estava prescrita.</p>
+      <div class=filtros><label class=f>Entrada na unidade<input class=rd-inicio type=datetime-local value="${esc(String(permanencia.inicio_em||'').slice(0,16))}" ${st?'':'disabled'}></label>
+      <label class=f>Saída/alta<input class=rd-fim type=datetime-local value="${esc(String(permanencia.fim_em||'').slice(0,16))}" ${st?'':'disabled'}></label></div>
+      ${st?'<button class="btn sec" style="width:100%;margin-bottom:8px" onclick="salvarPermanenciaRefeicao(this)">Salvar admissão/alta</button>':''}
+      ${refs.map(ref=>{
+        const atual=statusPorRefeicao.find(x=>x.refeicao===ref)||{};
+        const estado=atual.status||'pendente';
+        return `<div class=cartao data-refeicao-status="${ref}" data-refeicao="${ref}" data-original-status="${estado}" data-original-consumo="${atual.consumo_percentual??''}" data-original-obs="${esc(atual.observacao||'')}">
+          <b>${REF[ref]}</b>
+          <label class=f>Situação<select class=rd-status>${Object.entries(STATUS_REFEICAO_DIA).map(([k,v])=>`<option value="${k}" ${k===estado?'selected':''}>${v}</option>`).join('')}</select></label>
+          <div class=filtros><label class=f>Consumo (%), se conhecido<input class=rd-consumo type=number min=1 max=100 step=1 value="${atual.consumo_percentual??''}" placeholder="Opcional"></label>
+          <label class=f>Observação<input class=rd-obs type=text value="${esc(atual.observacao||'')}" placeholder="Opcional"></label></div>
+        </div>`;
+      }).join('')}
+      <button class=btn style="width:100%" onclick="salvarStatusRefeicaoPaciente(this)">Salvar estados das refeições</button>
+    </details>`:viaOral?'<p class=mini>Controle diário indisponível: paciente sem identificador estável ou episódio vinculado no mapa.</p>':'<p class=mini>Registro de refeições orais não aplicável à via atual.</p>';
+    return `<div class=cartao data-paciente="${p.id_leito}" data-paciente-id="${esc(p.id_paciente)}" data-paciente-stable-id="${esc(idPaciente)}" data-paciente-episode-id="${esc(idEpisodio)}" data-paciente-nome="${esc(p.nome)}" data-leito="${esc(p.leito)}">
       <b>Leito ${esc(p.leito)} · ${esc(p.nome)}</b><p class=mini>O registro ficará associado a esta internação, mesmo após a troca do paciente no leito.</p>
       <label class=f>Data e hora da entrega<input class=sr-momento type=datetime-local value="${agoraLocalInput()}"></label>
       <div class=filtros><label class=f>Refeição<select class=sr-ref onchange="atualizaPrecoServico(this,'paciente')">${refs.map(r=>`<option value="${r}">${REF[r]}</option>`).join('')}</select></label>
@@ -1978,6 +2096,7 @@ async function vRef(){
         <button class="btn sec" style="width:100%" onclick="criarAutorizacao(this)">Salvar autorização</button>
       </details>`:''}
       ${minhas.length?`<div class=mini><b>Autorizações ativas</b>${minhas.map(a=>`<p>#${a.id_autorizacao} · ${a.quantidade_acompanhantes} acompanhante(s) · ${a.refeicoes.map(r=>REF[r]).join(', ')} ${st?`<button class="btn no peq" onclick="encerrarAutorizacao(${a.id_autorizacao},'encerrada')">Encerrar</button><button class="btn no peq" onclick="encerrarAutorizacao(${a.id_autorizacao},'cancelada')">Cancelar</button>`:''}</p>`).join('')}</div>`:''}
+      ${controleRefeicoes}
     </div>`;
   }).join('');
   const janelaUi=st?`<h2>Janelas por público</h2><p class=mini>Sem janela configurada, o registro fica bloqueado. Os horários de pacientes e funcionários são independentes.</p><div class=cartao>
@@ -1988,6 +2107,13 @@ async function vRef(){
     <button class="btn sec" style="width:100%" onclick="salvaPrecosRefeicoes()">Salvar custos por público</button></div>`: '';
   const relatorio=st?`<h2>Relatório de custos das refeições</h2><div class=cartao><p class=mini>Apuração baseada somente nas refeições efetivamente registradas como servidas.</p>
     <button class="btn sec" style="width:100%" onclick="carregarRelatorioRefeicoes()">Atualizar custos de ${br(S.data)}</button><div id=rel-ref class=mini></div></div>`: '';
+  const relatorioStatus=st?`<h2>Relatório de produção e consumo oral</h2><div class=cartao>
+    <p class=mini>Consulta os estados registrados por paciente e refeição. Ausência de registro permanece sem classificação; oferta não comprova consumo integral. Os custos financeiros são apurados separadamente a partir das refeições efetivamente registradas como servidas.</p>
+    <div class=filtros><label class=f>De<input id=rr-inicio type=date value="${S.data}"></label><label class=f>Até<input id=rr-fim type=date value="${S.data}"></label></div>
+    <div class=filtros><label class=f>Refeição<select id=rr-ref><option value="">Todas</option>${refs.map(r=>`<option value="${r}">${REF[r]}</option>`).join('')}</select></label>
+    <label class=f>Situação<select id=rr-status><option value="">Todas</option>${Object.entries(STATUS_REFEICAO_DIA).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label></div>
+    <button class="btn sec" style="width:100%" onclick="carregarRelatorioStatusRefeicoes()">Consultar produção e consumo</button>
+    <button class="btn sec" style="width:100%;margin-top:6px" onclick="exportarRelatorioStatusRefeicoes()">Exportar registros em CSV</button><div id=rel-status class=mini></div></div>`:"";
   $('#vista').innerHTML=filtros('setor')+'<h2>Contagem geral</h2><p class=mini>Contagem agregada por refeição, mantida para conferência operacional.</p>'+
   j.linhas.map(l=>{const ab=st||l.aberta,d=ab?'':'disabled';return `<div class=cartao data-r=${l.refeicao}><b>${REF[l.refeicao]}</b> <span class=mini>contagem das ${l.abre} às ${l.fecha}</span> ${ab?'':'<span class="chip pen">fechada agora</span>'} ${chips(l,S.setor+'|'+l.refeicao,j.pendentes)}
    <div class=passo style="margin-top:6px"><button class="btn sec" onclick="passo(this,-1)" ${d}>−</button><input type=number inputmode=numeric min=0 step=1 value="${l.qtd}" ${d}><button class="btn sec" onclick="passo(this,1)" ${d}>+</button></div></div>`}).join('')+
@@ -2000,8 +2126,40 @@ async function vRef(){
   '<div class=filtros><label class=f>Refeição<select id=rf-ref onchange="atualizaPrecoServico(this,&quot;funcionario&quot;)">'+refs.map(r=>`<option value="${r}">${REF[r]}</option>`).join('')+'</select></label>'+
   '<label class=f>Quantidade<input id=rf-qtd type=number min=1 value=1></label><label class=f>Preço por porção (R$)<input id=rf-valor type=number min=0 step=0.01 value="'+(preco("funcionario",refs[0])??"")+'" placeholder="Use o preço cadastrado"></label></div>'+
   '<button class=btn style="width:100%" onclick="registrarServicoFuncionario()">Registrar refeição de funcionário</button></div>'+
-  janelaUi+relatorio+barra('salvaRef','Salvar contagem de '+br(j.data));
+  janelaUi+relatorio+relatorioStatus+barra('salvaRef','Salvar contagem de '+br(j.data));
 }
+const carregarRelatorioStatusRefeicoes=tenta(async()=>{
+  const inicio=$('#rr-inicio').value,fim=$('#rr-fim').value;
+  if(!inicio||!fim)throw new Error('Informe o período do relatório.');
+  if(inicio>fim)throw new Error('A data inicial não pode ser posterior à data final.');
+  const refeicao=$('#rr-ref').value,status=$('#rr-status').value;
+  const qs=new URLSearchParams({setor:S.setor,inicio,fim});
+  if(refeicao)qs.set('refeicao',refeicao);
+  if(status)qs.set('status',status);
+  const r=await api('/api/refeicoes/relatorio?'+qs.toString());
+  window._relatorioStatusRefeicoesAtual=r;
+  const resumo=r.resumo||{},situacoes=resumo.por_situacao||{},porRef=resumo.por_refeicao||{};
+  const linhas=Object.entries(porRef).map(([ref,estados])=>`<div class=cartao><b>${REF[ref]||esc(ref)}</b><p class=mini>${Object.entries(estados).map(([k,n])=>`${STATUS_REFEICAO_DIA[k]||k}: ${n}`).join(' · ')}</p></div>`).join('');
+  const detalhes=(r.registros||[]).map(x=>`<div class=cartao><b>${br(x.data_refeicao)} · ${REF[x.refeicao]||esc(x.refeicao)}</b><p class=mini>${esc(x.nome_paciente_snapshot)} · Leito ${esc(x.leito_snapshot||'—')} · ${STATUS_REFEICAO_DIA[x.status]||esc(x.status)}${x.consumo_percentual!=null?' · Consumo registrado: '+x.consumo_percentual+'%':''}</p>${x.observacao?`<p class=mini>${esc(x.observacao)}</p>`:''}</div>`).join('');
+  $('#rel-status').innerHTML=`<p><b>${resumo.total_registros||0} registro(s) encontrado(s)</b></p><p class=mini>${Object.entries(situacoes).map(([k,n])=>`${STATUS_REFEICAO_DIA[k]||k}: ${n}`).join(' · ')||'Nenhuma situação registrada no período.'}</p>${linhas||'<p class=mini>Sem registros por refeição.</p>'}<h3>Detalhamento</h3>${detalhes||'<p class=mini>Nenhum registro para os filtros selecionados.</p>'}<p class=mini>${esc(resumo.observacao||'')}</p>`;
+});
+const exportarRelatorioStatusRefeicoes=()=>{
+  const r=window._relatorioStatusRefeicoesAtual;
+  if(!r)throw new Error('Consulte o relatório antes de exportar.');
+  const colunas=['Data','Setor','Paciente','ID do paciente','Episódio','Leito','Refeição','Situação registrada','Oferta confirmada','Consumo percentual informado','Observação','Usuário responsável','Atualizado em'];
+  const linhas=(r.registros||[]).map(x=>[
+    x.data_refeicao,x.setor_snapshot,x.nome_paciente_snapshot,x.id_paciente,x.id_episodio,
+    x.leito_snapshot,x.refeicao,STATUS_REFEICAO_DIA[x.status]||x.status,
+    x.oferta_confirmada===1?'Sim':x.oferta_confirmada===0?'Não':'Não informado',
+    x.consumo_percentual==null?'':x.consumo_percentual,x.observacao||'',
+    x.usuario_registro||'',x.atualizado_em||''
+  ]);
+  const csv='\ufeff'+[colunas,...linhas].map(l=>l.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='refeicoes-orais-'+r.inicio+'-'+r.fim+'.csv';
+  document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+};
 const registrarServicoPaciente=tenta(async(botao,pub)=>{
   const card=botao.closest('[data-paciente]'),lid=Number(card.dataset.paciente),refInput=pub==='paciente'?card.querySelector('.sr-ref').value:card.querySelector('.ac-ref').value;
   const ref=Object.keys(REF).find(k=>REF[k].toLowerCase()===String(refInput).toLowerCase())||refInput;
