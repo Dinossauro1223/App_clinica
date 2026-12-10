@@ -186,7 +186,8 @@ class TestComparacaoDietaOral(unittest.TestCase):
     def test_mudar_para_via_nao_oral_limpa_e_desabilita_consistencia(self):
         fonte = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
         self.assertIn('self.seg_cons.set("")', fonte)
-        self.assertIn('self.seg_cons.configure(state="disabled")', fonte)
+        self.assertIn('estado = "normal" if via_oral and not self.somente_leitura else "disabled"', fonte)
+        self.assertIn("self.seg_cons.configure(state=estado)", fonte)
         self.assertIn('"consistencia": (self.seg_cons.get() or None) if self.seg_via.get() == "Oral" else None', fonte)
 
 
