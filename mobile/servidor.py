@@ -348,7 +348,7 @@ def migrar(c):
         if anterior and anterior[0] == nome:
             identificador = row["id_ocupacao"] or anterior[1] or ("offline:" + secrets.token_hex(16))
         else:
-            identificador = row["id_ocupacao"] or secrets.token_hex(16)
+            identificador = row["id_ocupacao"] or ("offline:" + secrets.token_hex(16))
         ocupacao_atual[lid] = (nome, identificador)
         if not row["id_ocupacao"]:
             c.execute("UPDATE mapa_dia SET id_ocupacao=? WHERE data=? AND id_leito=?",
