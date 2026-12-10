@@ -155,7 +155,9 @@ CREATE TABLE IF NOT EXISTS mapa_dia(data TEXT, id_leito INTEGER, id_paciente INT
   visita_json TEXT DEFAULT '{}', por_usuario INTEGER, por_perfil TEXT, atualizado_em TEXT, PRIMARY KEY(data, id_leito));
 CREATE TABLE IF NOT EXISTS suplementos_catalogo(
   id_suplemento INTEGER PRIMARY KEY, nome TEXT NOT NULL, modulo TEXT, emb_qtd REAL, emb_un TEXT,
-  kcal_100 REAL, ptn_100 REAL, lip_100 REAL, carb_100 REAL, sod_100 REAL, ativo INTEGER DEFAULT 1);
+  kcal_100 REAL, ptn_100 REAL, lip_100 REAL, carb_100 REAL, sod_100 REAL,
+  gramas_por_medida REAL, rotulo_medida TEXT, dose_ref REAL, unidade_dose_ref TEXT,
+  volume_final_ref_ml REAL, ativo INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS mapa_historico(
   id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, id_setor INTEGER, id_leito INTEGER NOT NULL,
   por_usuario INTEGER, por_nome TEXT NOT NULL, por_perfil TEXT NOT NULL, atualizado_em TEXT NOT NULL,
@@ -324,6 +326,11 @@ def migrar(c):
     # Avisos antigos eram exclusivos da Copa; manter esse destino nos bancos existentes.
     if "destinatarios_json" not in cols("avisos"):
         c.execute("ALTER TABLE avisos ADD COLUMN destinatarios_json TEXT NOT NULL DEFAULT '[\"copa\"]'")
+    for col, tipo in (("gramas_por_medida", "REAL"), ("rotulo_medida", "TEXT"),
+                      ("dose_ref", "REAL"), ("unidade_dose_ref", "TEXT"),
+                      ("volume_final_ref_ml", "REAL")):
+        if col not in cols("suplementos_catalogo"):
+            c.execute("ALTER TABLE suplementos_catalogo ADD COLUMN %s %s" % (col, tipo))
     if "id_paciente" not in cols("mapa_dia"):
         c.execute("ALTER TABLE mapa_dia ADD COLUMN id_paciente INTEGER")
     if "id_ocupacao" not in cols("mapa_dia"):
@@ -729,6 +736,8 @@ def _volume_suplemento_atual(item, data_referencia):
     """Calcula o volume por oferta pela evolução diária, sem arredondamento inteiro."""
     try:
         inicial = float(item.get("volume_inicial_ml") or item.get("ml_oferta") or 0)
+        if not item.get("progressao_autorizada"):
+            return inicial
         meta = float(item.get("meta_ml_oferta") or inicial)
         incremento = float(item.get("incremento_diario_ml") or 30)
         inicio = date.fromisoformat(str(item.get("data_inicio_evolucao") or data_referencia)[:10])
@@ -741,7 +750,7 @@ def _volume_suplemento_atual(item, data_referencia):
     return round(min(meta, inicial + dias * incremento), 2)
 
 
-def norm(l, permitir_selecao=False):
+def norm(l, permitir_selecao=False, data_referencia=None, suplementos_atuais=None):
     """Normaliza o mapa da Copa e os detalhes estruturados da dieta e suplementação."""
     def t(k, n=120):
         return str(l.get(k) or "").strip()[:n]
@@ -785,6 +794,10 @@ def norm(l, permitir_selecao=False):
         raise Erro("Lista de suplementos inválida.")
     sup_norm = []
     refeicoes_validas = set(REFEICOES)
+    suplementos_atuais_por_id = {
+        str(item.get("id_suplemento")): item
+        for item in (suplementos_atuais or []) if isinstance(item, dict)
+    }
     for s in suplementos:
         if not isinstance(s, dict):
             raise Erro("Suplemento inválido.")
@@ -819,6 +832,49 @@ def norm(l, permitir_selecao=False):
                 "agua_adicionada_ml": agua_dose, "agua_separada_ml": agua_separada,
                 "horario": str(p.get("horario") or "")[:5] or None
             })
+        progressao_autorizada = bool(s.get("progressao_autorizada"))
+        unidade_sup = str(s.get("unidade") or s.get("emb_un") or "ml").strip().lower()
+        if progressao_autorizada and via != "Enteral":
+            raise Erro("A progressão automática só pode ser autorizada para paciente em dieta enteral.")
+        volume_anterior = s.get("volume_anterior_ml")
+        try:
+            volume_anterior = float(volume_anterior) if volume_anterior not in (None, "") else None
+        except (TypeError, ValueError):
+            raise Erro("Volume anterior da dieta enteral inválido.")
+        motivo_regressao = str(s.get("motivo_regressao") or "").strip()[:1000]
+        motivo_substituicao = str(s.get("motivo_substituicao") or "").strip()[:1000]
+        suplemento_anterior = str(s.get("suplemento_anterior") or "").strip()[:120]
+        gramas_por_medida = s.get("gramas_por_medida")
+        try:
+            gramas_por_medida = float(gramas_por_medida) if gramas_por_medida not in (None, "") else None
+        except (TypeError, ValueError):
+            raise Erro("Gramatura por medida inválida.")
+        if gramas_por_medida is not None and not 0 < gramas_por_medida <= 1000:
+            raise Erro("A gramatura por medida deve ser positiva e válida.")
+        if gramas_por_medida is not None and unidade_sup != "g":
+            raise Erro("A referência de gramas por medida exige unidade do suplemento em gramas.")
+        rotulo_medida = str(s.get("rotulo_medida") or "").strip()[:60]
+        composicao = {}
+        for campo in ("kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100"):
+            valor = s.get(campo)
+            try:
+                composicao[campo] = float(valor) if valor not in (None, "") else None
+            except (TypeError, ValueError):
+                raise Erro("Composição nutricional inválida no suplemento.")
+            if composicao[campo] is not None and composicao[campo] < 0:
+                raise Erro("A composição nutricional não pode ser negativa.")
+        referencia = {}
+        for campo in ("dose_ref", "volume_final_ref_ml"):
+            valor = s.get(campo)
+            try:
+                referencia[campo] = float(valor) if valor not in (None, "") else None
+            except (TypeError, ValueError):
+                raise Erro("Dados de diluição da referência inválidos.")
+            if referencia[campo] is not None and referencia[campo] < 0:
+                raise Erro("Dose e volume final de referência não podem ser negativos.")
+            if referencia[campo] == 0:
+                referencia[campo] = None
+        referencia["unidade_dose_ref"] = str(s.get("unidade_dose_ref") or "").strip()[:12]
         if preparacoes_norm:
             refs = [p["refeicao"] for p in preparacoes_norm]
             ml = float(preparacoes_norm[0]["dose"])
@@ -837,18 +893,33 @@ def norm(l, permitir_selecao=False):
                 "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
                 "modulo": str(s.get("modulo") or "").strip()[:80], "ml_oferta": 0.0,
                 "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0, "meta_ml_oferta": 0.0,
-                "incremento_diario_ml": 30, "data_inicio_evolucao": hoje(), "agua_ml": 0.0,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": str(data_referencia or l.get("data") or hoje())[:10], "agua_ml": 0.0,
                 "refeicoes": [], "preparacoes": [], "agua_separada_ml": 0.0,
                 "ofertas_dia": 0, "qtd_dia": 0.0,
-                "batido_fruta": False, "unidade": "ml", "pendente_configuracao": True
+                "batido_fruta": (
+                    bool(s.get("batido_fruta")) if "batido_fruta" in s
+                    else bool(suplementos_atuais_por_id.get(str(sid), {}).get("batido_fruta", False))
+                ), "unidade": unidade_sup, "progressao_autorizada": False,
+                "gramas_por_medida": gramas_por_medida, "rotulo_medida": rotulo_medida,
+                **composicao, **referencia, "pendente_configuracao": True
             })
             continue
         if not refs:
             raise Erro("Selecione ao menos uma refeição para cada suplemento.")
-        inicial = float(s.get("volume_inicial_ml") or ml)
-        meta = float(s.get("meta_ml_oferta") or inicial)
+        if progressao_autorizada and (unidade_sup != "ml" or any(abs(p["dose"] - ml) > 0.01 for p in preparacoes_norm)):
+            raise Erro("A progressão enteral exige a mesma dose em mL para cada administração.")
+        if volume_anterior is not None and volume_anterior < 0:
+            raise Erro("O volume anterior não pode ser negativo.")
+        if via == "Enteral" and volume_anterior is not None and ml < volume_anterior - 0.01 and not motivo_regressao:
+            raise Erro("Informe o motivo da regressão do volume da dieta enteral.")
+        if via == "Enteral" and suplemento_anterior and suplemento_anterior.casefold() != str(s.get("nome") or "").strip().casefold() and not motivo_substituicao:
+            raise Erro("Informe o motivo da substituição do suplemento ou da dieta.")
+        data_ref = str(data_referencia or l.get("data") or hoje())[:10]
+        regrediu = via == "Enteral" and volume_anterior is not None and ml < volume_anterior - 0.01
+        inicial = ml if regrediu else float(s.get("volume_inicial_ml") or ml)
+        meta = max(float(s.get("meta_ml_oferta") or inicial), inicial) if regrediu else float(s.get("meta_ml_oferta") or inicial)
         incremento = float(s.get("incremento_diario_ml") or 30)
-        inicio = str(s.get("data_inicio_evolucao") or hoje())[:10]
+        inicio = data_ref if regrediu else str(s.get("data_inicio_evolucao") or data_ref)[:10]
         try:
             date.fromisoformat(inicio)
         except ValueError:
@@ -857,18 +928,31 @@ def norm(l, permitir_selecao=False):
             raise Erro("Confira o volume inicial, a meta e o acréscimo diário (30 ou 40 mL).")
         volume_atual = _volume_suplemento_atual({
             "volume_inicial_ml": inicial, "meta_ml_oferta": meta,
-            "incremento_diario_ml": incremento, "data_inicio_evolucao": inicio
-        }, hoje())
+            "incremento_diario_ml": incremento, "data_inicio_evolucao": inicio,
+            "progressao_autorizada": progressao_autorizada
+        }, data_ref)
+        if progressao_autorizada:
+            for preparacao in preparacoes_norm:
+                preparacao["dose"] = volume_atual
         sup_norm.append({
             "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
             "modulo": str(s.get("modulo") or "").strip()[:80],
-            "ml_oferta": ml, "volume_inicial_ml": inicial, "volume_atual_ml": volume_atual,
+            "ml_oferta": (volume_atual if progressao_autorizada else ml),
+            "volume_inicial_ml": inicial, "volume_atual_ml": volume_atual,
             "meta_ml_oferta": meta, "incremento_diario_ml": incremento,
             "data_inicio_evolucao": inicio, "agua_ml": agua, "agua_separada_ml": agua_separada_ml,
             "refeicoes": refs, "preparacoes": preparacoes_norm,
             "ofertas_dia": len(refs),
-            "qtd_dia": (qtd_dia_configurada if qtd_dia_configurada is not None else volume_atual * len(refs)),
-            "batido_fruta": bool(s.get("batido_fruta")), "unidade": str(s.get("unidade") or "ml")
+            "qtd_dia": (volume_atual * len(refs) if progressao_autorizada else
+                        (qtd_dia_configurada if qtd_dia_configurada is not None else volume_atual * len(refs))),
+            "batido_fruta": (
+                bool(s.get("batido_fruta")) if "batido_fruta" in s
+                else bool(suplementos_atuais_por_id.get(str(sid), {}).get("batido_fruta", False))
+            ), "unidade": unidade_sup,
+            **composicao, **referencia, "gramas_por_medida": gramas_por_medida, "rotulo_medida": rotulo_medida,
+            "progressao_autorizada": progressao_autorizada,
+            "volume_anterior_ml": volume_anterior, "motivo_regressao": motivo_regressao,
+            "motivo_substituicao": motivo_substituicao, "suplemento_anterior": suplemento_anterior
         })
 
     try:
@@ -1268,7 +1352,34 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
         lid = int(l["id_leito"])
         if lid not in cods:
             raise Erro("Leito de outro setor.", 403)
-        n = norm(l, permitir_selecao=(u["perfil"] == "copa"))
+        atual_l = vivo.get(lid) or {}
+        mesma_ocupacao_antes = bool(
+            atual_l.get("id_ocupacao") and l.get("id_ocupacao")
+            and str(atual_l.get("id_ocupacao")) == str(l.get("id_ocupacao"))
+        )
+        mesmo_paciente_antes = bool(
+            atual_l.get("id_paciente") and l.get("id_paciente")
+            and str(atual_l.get("id_paciente")) == str(l.get("id_paciente"))
+        )
+        mesmo_nome_antes = bool(
+            atual_l.get("ocupado") and l.get("nome")
+            and str(atual_l.get("nome") or "").strip().casefold()
+            == str(l.get("nome") or "").strip().casefold()
+        )
+        mesma_pessoa_antes = bool(atual_l.get("ocupado") and (
+            mesma_ocupacao_antes or mesmo_paciente_antes or mesmo_nome_antes
+        ))
+        try:
+            suplementos_atuais = (
+                json.loads(atual_l.get("suplementos_json") or "[]")
+                if mesma_pessoa_antes else []
+            )
+        except (TypeError, ValueError):
+            suplementos_atuais = []
+        n = norm(
+            l, permitir_selecao=(u["perfil"] == "copa"), data_referencia=d,
+            suplementos_atuais=suplementos_atuais,
+        )
         suplementos_solicitados = n.pop("suplementos", [])
         # Regras intestinais são aplicadas também no servidor, para que não
         # dependam apenas dos eventos da interface ou da conexão móvel.
@@ -1282,7 +1393,6 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             if visita.get("fi_estado") == "A" and dias_ausente is not None and dias_ausente >= 4:
                 n["laxativa"] = 1
         n["_origem_desktop"] = bool(origem_desktop)
-        atual_l = vivo.get(lid) or {}
         if u["perfil"] != "admin":
             if l.get("visita"):
                 raise Erro("Antropometria, metas, NRS-2002 e escalas clínicas só podem ser alterados pelo administrador.", 403)
@@ -1307,7 +1417,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                     if not sid or sid in ids_existentes:
                         continue
                     produto = c.execute(
-                        "SELECT nome,modulo FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
+                        "SELECT * FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
                         (sid,)).fetchone()
                     if not produto:
                         raise Erro("O suplemento selecionado não está mais ativo no catálogo do computador.")
@@ -1316,7 +1426,14 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                         "ml_oferta": 0.0, "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0,
                         "meta_ml_oferta": 0.0, "incremento_diario_ml": 30, "data_inicio_evolucao": d,
                         "agua_ml": 0.0, "refeicoes": [], "ofertas_dia": 0, "qtd_dia": 0.0,
-                        "batido_fruta": False, "unidade": "ml", "pendente_configuracao": True
+                        "batido_fruta": False, "unidade": str(produto["emb_un"] or "ml"),
+                        "kcal_100": produto["kcal_100"], "ptn_100": produto["ptn_100"],
+                        "lip_100": produto["lip_100"], "carb_100": produto["carb_100"],
+                        "sod_100": produto["sod_100"], "gramas_por_medida": produto["gramas_por_medida"],
+                        "rotulo_medida": produto["rotulo_medida"], "dose_ref": produto["dose_ref"],
+                        "unidade_dose_ref": produto["unidade_dose_ref"],
+                        "volume_final_ref_ml": produto["volume_final_ref_ml"],
+                        "progressao_autorizada": False, "pendente_configuracao": True
                     })
                     ids_existentes.add(sid)
                 n["suplementos_json"] = json.dumps(mesclados, ensure_ascii=False)
@@ -1876,7 +1993,8 @@ def _rotear(c, ip, m, p, q, b, auth):
         return {"orientacoes": visiveis}
     if (m, p) == ("GET", "/api/suplementos"):
         return {"suplementos": [dict(r) for r in c.execute(
-            "SELECT id_suplemento,nome,modulo,emb_qtd,emb_un,kcal_100,ptn_100,lip_100,carb_100,sod_100 "
+            "SELECT id_suplemento,nome,modulo,emb_qtd,emb_un,kcal_100,ptn_100,lip_100,carb_100,sod_100,"
+            "gramas_por_medida,rotulo_medida,dose_ref,unidade_dose_ref,volume_final_ref_ml "
             "FROM suplementos_catalogo WHERE ativo=1 ORDER BY nome")]}
     if (m, p) == ("GET", "/api/suplementos/estoque"):
         if not adm:
@@ -1925,6 +2043,148 @@ def _rotear(c, ip, m, p, q, b, auth):
                 return {"removido": _regra_refeicao(refeicoes_operacionais.remover_preco_refeicao, db, publico, ref)}
             _regra_refeicao(refeicoes_operacionais.salvar_preco_refeicao, db, publico, ref, b.get("valor_unitario"))
             return {"ok": True}
+    if p == "/api/refeicoes/relatorio":
+        if perfil not in ("admin", "nutricionista", "copa"):
+            raise Erro("Sem permissão.", 403)
+        if m != "GET":
+            raise Erro("Método não permitido.", 405)
+        refeicoes_operacionais.inicializar(db)
+        setor = None
+        if q.get("setor") or perfil == "copa":
+            setor = setor_alvo(c, u, q.get("setor"))
+        inicio = dia_alvo(u, q.get("inicio") or q.get("data"))
+        fim = dia_alvo(u, q.get("fim") or q.get("data"))
+        if inicio > fim:
+            raise Erro("A data inicial não pode ser posterior à data final.")
+        registros = refeicoes_operacionais.listar_status_refeicoes_periodo(
+            db, inicio, fim, setor=setor.get("nome") if setor else None,
+            refeicao=q.get("refeicao"), status=q.get("status"),
+        )
+        resumo = refeicoes_operacionais.resumo_status_refeicoes_periodo(
+            db, inicio, fim, setor=setor.get("nome") if setor else None,
+            refeicao=q.get("refeicao"), status=q.get("status"),
+        )
+        # Mantém o relatório financeiro legado: custo é calculado apenas a partir
+        # dos serviços efetivamente registrados, nunca a partir do status oral.
+        servicos = refeicoes_operacionais.listar_refeicoes_servidas(db, inicio, fim)
+        custos = refeicoes_operacionais.resumo_custos(db, inicio, fim)
+        return {
+            "inicio": inicio, "fim": fim, "setor": setor,
+            "filtros": {"refeicao": q.get("refeicao"), "status": q.get("status")},
+            "registros": registros, "resumo": resumo,
+            "servicos": servicos, "custos": custos,
+        }
+    if p == "/api/refeicoes/status":
+        if perfil not in ("admin", "nutricionista", "copa"):
+            raise Erro("Sem permissão.", 403)
+        refeicoes_operacionais.inicializar(db)
+        s = setor_alvo(c, u, q.get("setor") or b.get("setor"))
+        d = dia_alvo(u, q.get("data") or b.get("data"))
+        if m == "GET":
+            pacientes = []
+            for linha in linhas_mapa(c, s["id"], d):
+                id_paciente = str(linha.get("id_paciente") or "").strip()
+                if not linha.get("ocupado") or not id_paciente:
+                    continue
+                via_atual = str(linha.get("via") or "").casefold()
+                if "oral" not in via_atual:
+                    continue
+                permanencias = refeicoes_operacionais.listar_permanencias_paciente(db, id_paciente)
+                registros_dia = refeicoes_operacionais.listar_status_refeicoes_paciente_data(db, id_paciente, d)
+                permanencia_na_data = next(
+                    (x for x in permanencias
+                     if str(x.get("inicio_em") or "")[:10] <= d
+                     and (not x.get("fim_em") or str(x["fim_em"])[:10] >= d)),
+                    None,
+                )
+                id_episodio = (
+                    registros_dia[0]["id_episodio"] if registros_dia else
+                    permanencia_na_data["id_episodio"] if permanencia_na_data else
+                    f"patient:{id_paciente}:{d}"
+                )
+                pacientes.append({
+                    "id_paciente": id_paciente, "id_episodio": id_episodio,
+                    "nome": linha.get("nome"), "leito": linha.get("codigo"), "via": linha.get("via"),
+                    "refeicoes": refeicoes_operacionais.listar_status_refeicoes_paciente(
+                        db, id_paciente, d, id_episodio
+                    ),
+                    "permanencia": refeicoes_operacionais.obter_permanencia_paciente(
+                        db, id_paciente, id_episodio
+                    ),
+                })
+            return {"data": d, "setor": s, "pacientes": pacientes}
+        if m == "POST":
+            id_paciente = str(b.get("id_paciente") or "").strip()
+            id_episodio = str(b.get("id_episodio") or "").strip()
+            linha = next((x for x in linhas_mapa(c, s["id"], d)
+                          if str(x.get("id_paciente") or "") == id_paciente and x.get("ocupado")), None)
+            permanencias = refeicoes_operacionais.listar_permanencias_paciente(db, id_paciente)
+            registros_dia = refeicoes_operacionais.listar_status_refeicoes_paciente_data(db, id_paciente, d)
+            permanencia_na_data = next(
+                (x for x in permanencias
+                 if str(x.get("inicio_em") or "")[:10] <= d
+                 and (not x.get("fim_em") or str(x["fim_em"])[:10] >= d)),
+                None,
+            )
+            episodio_esperado = (
+                registros_dia[0]["id_episodio"] if registros_dia else
+                permanencia_na_data["id_episodio"] if permanencia_na_data else
+                f"patient:{id_paciente}:{d}"
+            )
+            if not id_paciente or not linha or id_episodio != episodio_esperado:
+                raise Erro("O paciente ou episódio não corresponde ao vínculo estável deste registro do mapa.")
+            if "oral" not in str(linha.get("via") or "").casefold():
+                raise Erro("O registro diário só se aplica a pacientes com via oral.")
+            resultado = _regra_refeicao(
+                refeicoes_operacionais.salvar_status_refeicao_paciente, db,
+                id_paciente=id_paciente, id_episodio=id_episodio,
+                data_refeicao=d, refeicao=b.get("refeicao"), status=b.get("status"),
+                nome_paciente=linha.get("nome") or "", leito=linha.get("codigo"),
+                setor=s.get("nome"), ofertada=b.get("ofertada"),
+                consumo_percentual=b.get("consumo_percentual"),
+                observacao=b.get("observacao"), usuario_registro=u["nome"],
+            )
+            return {"ok": True, "refeicao": resultado}
+    if p == "/api/refeicoes/permanencia":
+        if perfil not in ("admin", "nutricionista", "copa"):
+            raise Erro("Sem permissão.", 403)
+        refeicoes_operacionais.inicializar(db)
+        s = setor_alvo(c, u, q.get("setor") or b.get("setor"))
+        d = dia_alvo(u, q.get("data") or b.get("data"))
+        id_paciente = str(q.get("id_paciente") or b.get("id_paciente") or "").strip()
+        id_episodio = str(q.get("id_episodio") or b.get("id_episodio") or "").strip()
+        linha = next((x for x in linhas_mapa(c, s["id"], d)
+                      if str(x.get("id_paciente") or "") == id_paciente and x.get("ocupado")), None)
+        permanencias = refeicoes_operacionais.listar_permanencias_paciente(db, id_paciente)
+        registros_dia = refeicoes_operacionais.listar_status_refeicoes_paciente_data(db, id_paciente, d)
+        permanencia_na_data = next(
+            (x for x in permanencias
+             if str(x.get("inicio_em") or "")[:10] <= d
+             and (not x.get("fim_em") or str(x["fim_em"])[:10] >= d)),
+            None,
+        )
+        episodio_esperado = (
+            registros_dia[0]["id_episodio"] if registros_dia else
+            permanencia_na_data["id_episodio"] if permanencia_na_data else
+            f"patient:{id_paciente}:{d}"
+        )
+        if not linha or id_episodio != episodio_esperado:
+            raise Erro("O paciente ou episódio não corresponde ao vínculo estável deste registro do mapa.")
+        if m == "GET":
+            return {"permanencia": refeicoes_operacionais.obter_permanencia_paciente(
+                db, id_paciente, id_episodio
+            )}
+        if m == "POST":
+            if not staff:
+                raise Erro("Somente a nutrição e o administrador podem definir admissão e alta.", 403)
+            permanencia = _regra_refeicao(
+                refeicoes_operacionais.salvar_permanencia_paciente, db,
+                id_paciente=id_paciente, id_episodio=id_episodio,
+                inicio_em=b.get("inicio_em"), fim_em=b.get("fim_em"),
+                nome_paciente=linha.get("nome") or "", setor=s.get("nome"),
+                usuario_registro=u["nome"],
+            )
+            return {"ok": True, "permanencia": permanencia}
     if p == "/api/refeicoes/servicos":
         if perfil not in ("admin", "nutricionista", "copa"):
             raise Erro("Sem permissão.", 403)

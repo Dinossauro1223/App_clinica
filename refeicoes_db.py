@@ -10,7 +10,7 @@ import json
 import math
 import os
 import sqlite3
-from datetime import datetime, time
+from datetime import date, datetime, time
 
 PUBLICOS = ("paciente", "funcionario", "acompanhante")
 REFEICOES = ("desjejum", "colacao", "almoco", "lanche", "jantar", "ceia")
@@ -98,6 +98,82 @@ def inicializar(db_path):
             ON Refeicoes_Servidas(servido_em, publico, refeicao);
         CREATE INDEX IF NOT EXISTS idx_ref_serv_paciente
             ON Refeicoes_Servidas(id_paciente, data_refeicao);
+        CREATE TABLE IF NOT EXISTS Refeicoes_Paciente_Dia (
+            id_status INTEGER PRIMARY KEY AUTOINCREMENT,
+            id_paciente TEXT NOT NULL,
+            id_episodio TEXT NOT NULL DEFAULT '',
+            data_refeicao TEXT NOT NULL,
+            refeicao TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN
+                ('ofertada','consumida','nao_realizada','nao_ofertada','pendente','fora_periodo')),
+            oferta_confirmada INTEGER CHECK(oferta_confirmada IN (0,1) OR oferta_confirmada IS NULL),
+            consumo_percentual REAL CHECK(consumo_percentual BETWEEN 0 AND 100 OR consumo_percentual IS NULL),
+            observacao TEXT,
+            nome_paciente_snapshot TEXT NOT NULL,
+            leito_snapshot TEXT,
+            setor_snapshot TEXT,
+            usuario_registro TEXT,
+            criado_em TEXT NOT NULL,
+            atualizado_em TEXT NOT NULL,
+            UNIQUE(id_paciente,id_episodio,data_refeicao,refeicao)
+        );
+        CREATE INDEX IF NOT EXISTS idx_ref_paciente_dia
+            ON Refeicoes_Paciente_Dia(id_paciente,data_refeicao);
+        CREATE TABLE IF NOT EXISTS Refeicoes_Paciente_Dia_Historico (
+            id_historico INTEGER PRIMARY KEY AUTOINCREMENT,
+            id_status INTEGER,
+            id_paciente TEXT NOT NULL,
+            id_episodio TEXT NOT NULL,
+            data_refeicao TEXT NOT NULL,
+            refeicao TEXT NOT NULL,
+            antes_json TEXT,
+            depois_json TEXT NOT NULL,
+            usuario_registro TEXT,
+            alterado_em TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS Refeicoes_Permanencias_Paciente (
+            id_permanencia INTEGER PRIMARY KEY AUTOINCREMENT,
+            id_paciente TEXT NOT NULL,
+            id_episodio TEXT NOT NULL,
+            inicio_em TEXT NOT NULL,
+            fim_em TEXT,
+            nome_paciente_snapshot TEXT NOT NULL,
+            setor_snapshot TEXT,
+            usuario_registro TEXT,
+            criado_em TEXT NOT NULL,
+            atualizado_em TEXT NOT NULL,
+            UNIQUE(id_paciente,id_episodio)
+        );
+        CREATE TABLE IF NOT EXISTS Refeicoes_Permanencias_Historico (
+            id_historico INTEGER PRIMARY KEY AUTOINCREMENT,
+            id_permanencia INTEGER,
+            id_paciente TEXT NOT NULL,
+            id_episodio TEXT NOT NULL,
+            antes_json TEXT,
+            depois_json TEXT NOT NULL,
+            usuario_registro TEXT,
+            alterado_em TEXT NOT NULL
+        );
+        CREATE TRIGGER IF NOT EXISTS trg_refeicoes_permanencia_hist_sem_update
+        BEFORE UPDATE ON Refeicoes_Permanencias_Historico
+        BEGIN
+            SELECT RAISE(ABORT, 'O histórico de permanências é imutável.');
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_refeicoes_permanencia_hist_sem_delete
+        BEFORE DELETE ON Refeicoes_Permanencias_Historico
+        BEGIN
+            SELECT RAISE(ABORT, 'O histórico de permanências é imutável.');
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_refeicoes_status_hist_sem_update
+        BEFORE UPDATE ON Refeicoes_Paciente_Dia_Historico
+        BEGIN
+            SELECT RAISE(ABORT, 'O histórico de alterações das refeições é imutável.');
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_refeicoes_status_hist_sem_delete
+        BEFORE DELETE ON Refeicoes_Paciente_Dia_Historico
+        BEGIN
+            SELECT RAISE(ABORT, 'O histórico de alterações das refeições é imutável.');
+        END;
         CREATE TRIGGER IF NOT EXISTS trg_refeicoes_servidas_sem_update
         BEFORE UPDATE ON Refeicoes_Servidas
         BEGIN
@@ -425,3 +501,287 @@ def remover_preco_refeicao(db_path, publico, refeicao):
         cur = conn.execute("DELETE FROM Refeicoes_Precos WHERE publico=? AND refeicao=?",
                            (publico, refeicao))
         return cur.rowcount == 1
+
+
+STATUS_REFEICAO_DIA = (
+    "ofertada", "consumida", "nao_realizada",
+    "nao_ofertada", "pendente", "fora_periodo",
+)
+
+
+def _data_iso(valor):
+    try:
+        return date.fromisoformat(str(valor)[:10]).isoformat()
+    except (TypeError, ValueError):
+        raise ValueError("Informe uma data válida no formato AAAA-MM-DD.") from None
+
+
+def _instante_iso(valor, campo):
+    try:
+        instante = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        raise ValueError(f"Informe {campo} em data e hora válidas.") from None
+    return instante.isoformat(timespec="seconds")
+
+
+def salvar_permanencia_paciente(
+    db_path, *, id_paciente, id_episodio, inicio_em, nome_paciente,
+    fim_em=None, setor=None, usuario_registro=None
+):
+    """Registra início e saída de um episódio de internação, sem inferir refeições."""
+    paciente = str(id_paciente or "").strip()
+    episodio = str(id_episodio or "").strip()
+    nome = str(nome_paciente or "").strip()
+    if not paciente or not episodio or not nome:
+        raise ValueError("Identificador do paciente, episódio e nome são obrigatórios.")
+    inicio = _instante_iso(inicio_em, "início da permanência")
+    fim = _instante_iso(fim_em, "fim da permanência") if fim_em else None
+    dt_inicio = datetime.fromisoformat(inicio)
+    dt_fim = datetime.fromisoformat(fim) if fim else None
+    if dt_fim and dt_fim <= dt_inicio:
+        raise ValueError("A saída/alta deve ocorrer depois do início da permanência.")
+    agora = _agora()
+    with conectar(db_path) as conn:
+        anterior = conn.execute(
+            "SELECT * FROM Refeicoes_Permanencias_Paciente WHERE id_paciente=? AND id_episodio=?",
+            (paciente, episodio),
+        ).fetchone()
+        if anterior and all((
+            anterior["inicio_em"] == inicio, anterior["fim_em"] == fim,
+            anterior["nome_paciente_snapshot"] == nome,
+            anterior["setor_snapshot"] == (str(setor or "").strip() or None),
+        )):
+            return dict(anterior)
+        conn.execute("""
+            INSERT INTO Refeicoes_Permanencias_Paciente(
+                id_paciente,id_episodio,inicio_em,fim_em,nome_paciente_snapshot,
+                setor_snapshot,usuario_registro,criado_em,atualizado_em
+            ) VALUES(?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(id_paciente,id_episodio) DO UPDATE SET
+                inicio_em=excluded.inicio_em,fim_em=excluded.fim_em,
+                nome_paciente_snapshot=excluded.nome_paciente_snapshot,
+                setor_snapshot=excluded.setor_snapshot,
+                usuario_registro=excluded.usuario_registro,atualizado_em=excluded.atualizado_em
+        """, (paciente, episodio, inicio, fim, nome, str(setor or "").strip() or None,
+              str(usuario_registro or "").strip() or None, agora, agora))
+        atual = conn.execute(
+            "SELECT * FROM Refeicoes_Permanencias_Paciente WHERE id_paciente=? AND id_episodio=?",
+            (paciente, episodio),
+        ).fetchone()
+        conn.execute("""
+            INSERT INTO Refeicoes_Permanencias_Historico(
+                id_permanencia,id_paciente,id_episodio,antes_json,depois_json,usuario_registro,alterado_em
+            ) VALUES(?,?,?,?,?,?,?)
+        """, (atual["id_permanencia"], paciente, episodio,
+              json.dumps(dict(anterior) if anterior else None, ensure_ascii=False),
+              json.dumps(dict(atual), ensure_ascii=False),
+              str(usuario_registro or "").strip() or None, agora))
+        return dict(atual)
+
+
+def obter_permanencia_paciente(db_path, id_paciente, id_episodio):
+    with conectar(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM Refeicoes_Permanencias_Paciente WHERE id_paciente=? AND id_episodio=?",
+            (str(id_paciente or ""), str(id_episodio or "")),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def salvar_status_refeicao_paciente(
+    db_path, *, id_paciente, data_refeicao, refeicao, status,
+    nome_paciente, id_episodio="", ofertada=None, consumo_percentual=None,
+    observacao=None, leito=None, setor=None, usuario_registro=None
+):
+    """Cria/atualiza o estado diário por paciente, data, refeição e episódio.
+
+    'ofertada' e 'consumida' são estados distintos. Ausência de registro continua pendente.
+    """
+    paciente = str(id_paciente or "").strip()
+    episodio = str(id_episodio or "").strip()
+    nome = str(nome_paciente or "").strip()
+    if not paciente or not nome:
+        raise ValueError("O registro exige identificador estável e nome do paciente.")
+    data = _data_iso(data_refeicao)
+    _validar_refeicao(refeicao)
+    if status not in STATUS_REFEICAO_DIA:
+        raise ValueError("Situação da refeição inválida.")
+    if status in ("ofertada", "consumida", "nao_realizada"):
+        ofertada = True
+    elif status in ("nao_ofertada", "fora_periodo"):
+        ofertada = False
+    elif ofertada not in (None, True, False, 0, 1):
+        raise ValueError("Informe se a refeição foi ofertada.")
+    if consumo_percentual in (None, ""):
+        consumo = None
+    else:
+        try:
+            consumo = float(consumo_percentual)
+        except (TypeError, ValueError):
+            raise ValueError("Percentual de consumo inválido.") from None
+        if not math.isfinite(consumo) or not 0 <= consumo <= 100:
+            raise ValueError("O consumo deve ficar entre 0 e 100%.")
+        if status != "consumida":
+            raise ValueError("Percentual de consumo só pode ser informado quando o estado é consumida.")
+        if consumo <= 0:
+            raise ValueError("Consumo de 0% deve ser registrado como não realizada, não como consumida.")
+    if status == "consumida" and ofertada is not True:
+        raise ValueError("Uma refeição consumida precisa estar registrada como ofertada.")
+    agora = _agora()
+    oferta = None if ofertada is None else int(bool(ofertada))
+    obs = str(observacao or "").strip()[:1000] or None
+    usuario = str(usuario_registro or "").strip() or None
+    with conectar(db_path) as conn:
+        anterior = conn.execute("""
+            SELECT * FROM Refeicoes_Paciente_Dia
+            WHERE id_paciente=? AND id_episodio=? AND data_refeicao=? AND refeicao=?
+        """, (paciente, episodio, data, refeicao)).fetchone()
+        if anterior and all((
+            anterior["status"] == status,
+            anterior["oferta_confirmada"] == oferta,
+            anterior["consumo_percentual"] == consumo,
+            anterior["observacao"] == obs,
+            anterior["nome_paciente_snapshot"] == nome,
+            anterior["leito_snapshot"] == (str(leito or "").strip() or None),
+            anterior["setor_snapshot"] == (str(setor or "").strip() or None),
+        )):
+            return dict(anterior)
+        conn.execute("""
+            INSERT INTO Refeicoes_Paciente_Dia(
+                id_paciente,id_episodio,data_refeicao,refeicao,status,oferta_confirmada,
+                consumo_percentual,observacao,nome_paciente_snapshot,leito_snapshot,
+                setor_snapshot,usuario_registro,criado_em,atualizado_em
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(id_paciente,id_episodio,data_refeicao,refeicao) DO UPDATE SET
+                status=excluded.status,oferta_confirmada=excluded.oferta_confirmada,
+                consumo_percentual=excluded.consumo_percentual,observacao=excluded.observacao,
+                nome_paciente_snapshot=excluded.nome_paciente_snapshot,
+                leito_snapshot=excluded.leito_snapshot,setor_snapshot=excluded.setor_snapshot,
+                usuario_registro=excluded.usuario_registro,atualizado_em=excluded.atualizado_em
+        """, (paciente, episodio, data, refeicao, status, oferta, consumo, obs, nome,
+              str(leito or "").strip() or None, str(setor or "").strip() or None,
+              usuario, agora, agora))
+        atual = conn.execute("""
+            SELECT * FROM Refeicoes_Paciente_Dia
+            WHERE id_paciente=? AND id_episodio=? AND data_refeicao=? AND refeicao=?
+        """, (paciente, episodio, data, refeicao)).fetchone()
+        conn.execute("""
+            INSERT INTO Refeicoes_Paciente_Dia_Historico(
+                id_status,id_paciente,id_episodio,data_refeicao,refeicao,
+                antes_json,depois_json,usuario_registro,alterado_em
+            ) VALUES(?,?,?,?,?,?,?,?,?)
+        """, (atual["id_status"], paciente, episodio, data, refeicao,
+              json.dumps(dict(anterior) if anterior else None, ensure_ascii=False),
+              json.dumps(dict(atual), ensure_ascii=False), usuario, agora))
+        return dict(atual)
+
+
+def listar_status_refeicoes_paciente(db_path, id_paciente, data_refeicao, id_episodio=""):
+    paciente = str(id_paciente or "").strip()
+    if not paciente:
+        return []
+    data = _data_iso(data_refeicao)
+    with conectar(db_path) as conn:
+        rows = conn.execute("""
+            SELECT * FROM Refeicoes_Paciente_Dia
+            WHERE id_paciente=? AND id_episodio=? AND data_refeicao=?
+            ORDER BY CASE refeicao
+                WHEN 'desjejum' THEN 1 WHEN 'colacao' THEN 2 WHEN 'almoco' THEN 3
+                WHEN 'lanche' THEN 4 WHEN 'jantar' THEN 5 WHEN 'ceia' THEN 6 ELSE 7 END
+        """, (paciente, str(id_episodio or "").strip(), data)).fetchall()
+        return [dict(row) for row in rows]
+
+
+def historico_status_refeicoes_paciente(db_path, id_paciente, data_refeicao, id_episodio=""):
+    paciente = str(id_paciente or "").strip()
+    data = _data_iso(data_refeicao)
+    with conectar(db_path) as conn:
+        rows = conn.execute("""
+            SELECT * FROM Refeicoes_Paciente_Dia_Historico
+            WHERE id_paciente=? AND id_episodio=? AND data_refeicao=?
+            ORDER BY alterado_em,id_historico
+        """, (paciente, str(id_episodio or "").strip(), data)).fetchall()
+        return [dict(row) for row in rows]
+
+
+def listar_permanencias_paciente(db_path, id_paciente):
+    paciente = str(id_paciente or "").strip()
+    if not paciente:
+        return []
+    with conectar(db_path) as conn:
+        rows = conn.execute("""
+            SELECT * FROM Refeicoes_Permanencias_Paciente
+            WHERE id_paciente=? ORDER BY inicio_em DESC,id_permanencia DESC
+        """, (paciente,)).fetchall()
+        return [dict(row) for row in rows]
+
+
+def listar_status_refeicoes_periodo(db_path, inicio, fim, *, setor=None, refeicao=None, status=None):
+    """Lista estados efetivamente registrados, sem converter ausência em zero.
+
+    A consulta é exclusivamente operacional; não transforma status de refeição
+    em custo financeiro nem presume consumo integral a partir da oferta.
+    """
+    data_inicio = _data_iso(inicio)
+    data_fim = _data_iso(fim)
+    if not data_inicio or not data_fim or data_inicio > data_fim:
+        raise ValueError("Informe um intervalo de datas válido.")
+    if refeicao:
+        _validar_refeicao(refeicao)
+    if status and status not in STATUS_REFEICAO_DIA:
+        raise ValueError("Situação da refeição inválida.")
+    sql = (
+        "SELECT * FROM Refeicoes_Paciente_Dia "
+        "WHERE data_refeicao BETWEEN ? AND ?"
+    )
+    args = [data_inicio, data_fim]
+    if setor:
+        sql += " AND setor_snapshot=?"
+        args.append(str(setor))
+    if refeicao:
+        sql += " AND refeicao=?"
+        args.append(refeicao)
+    if status:
+        sql += " AND status=?"
+        args.append(status)
+    sql += " ORDER BY data_refeicao,setor_snapshot,refeicao,nome_paciente_snapshot,id_status"
+    with conectar(db_path) as conn:
+        return [dict(row) for row in conn.execute(sql, args)]
+
+
+def resumo_status_refeicoes_periodo(db_path, inicio, fim, *, setor=None, refeicao=None, status=None):
+    """Agrega somente registros existentes, mantendo oferta e consumo separados."""
+    linhas = listar_status_refeicoes_periodo(
+        db_path, inicio, fim, setor=setor, refeicao=refeicao, status=status
+    )
+    por_situacao = {}
+    por_refeicao = {}
+    for linha in linhas:
+        status = linha["status"]
+        refeicao = linha["refeicao"]
+        por_situacao[status] = por_situacao.get(status, 0) + 1
+        por_refeicao.setdefault(refeicao, {})
+        por_refeicao[refeicao][status] = por_refeicao[refeicao].get(status, 0) + 1
+    return {
+        "total_registros": len(linhas),
+        "por_situacao": por_situacao,
+        "por_refeicao": por_refeicao,
+        "observacao": (
+            "Totais representam registros existentes. Ausência de registro não é "
+            "contabilizada como não realizada, não ofertada ou consumo zero."
+        ),
+    }
+
+
+def listar_status_refeicoes_paciente_data(db_path, id_paciente, data_refeicao):
+    paciente = str(id_paciente or "").strip()
+    if not paciente:
+        return []
+    data = _data_iso(data_refeicao)
+    with conectar(db_path) as conn:
+        rows = conn.execute("""
+            SELECT * FROM Refeicoes_Paciente_Dia
+            WHERE id_paciente=? AND data_refeicao=?
+            ORDER BY atualizado_em DESC,id_status DESC
+        """, (paciente, data)).fetchall()
+        return [dict(row) for row in rows]

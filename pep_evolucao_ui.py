@@ -13,6 +13,8 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
+from ui_textbox import AutoGrowTextbox
+
 import avaliacao_nutri as avaliacao
 import evolucao_nutricional as regras
 import mapa_db as mdb
@@ -265,9 +267,9 @@ class FormEvolucaoUI(ctk.CTkFrame):
             self.sup_fields.append((s, qtd, etapas))
 
         q = self._secao(raiz, "Observações e conduta")
-        self.t_observacoes = ctk.CTkTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
+        self.t_observacoes = AutoGrowTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
         self.t_observacoes.pack(fill="x", padx=12, pady=(0, 8))
-        self.t_conduta = ctk.CTkTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
+        self.t_conduta = AutoGrowTextbox(q, height=75, border_width=1, border_color=tema.BORDA)
         self.t_conduta.pack(fill="x", padx=12, pady=(0, 6))
         ctk.CTkLabel(q, text="Observações clínicas", font=tema.fonte(11, "bold"),
                      text_color=tema.SUAVE).place(x=16, y=30)

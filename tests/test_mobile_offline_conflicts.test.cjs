@@ -90,9 +90,9 @@ test('interface apresenta os dois comandos globais e carrega controlador da Copa
 
 test('a Copa não envia a fila automaticamente e mantém alterações de mapa locais até confirmação', () => {
   assert.match(html, /if\(perfilCache\(\)==='copa'\)return/);
-  assert.match(html, /Mapa offline-first para todos os perfis/);
-  assert.match(html, /if\(perfilCache\(\)==='copa'\)/);
-  assert.match(html, /guardarFila\('\/api\/mapa',body\)/);
+  assert.match(html, /A Copa mantém o envio do mapa sob confirmação global/);
+  assert.match(html, /\/api\/refeicoes\/status/);
+  assert.match(html, /salvo_localmente:true/);
   assert.match(html, /Use “Enviar atualizações” para encaminhar todos os setores/);
 });
 

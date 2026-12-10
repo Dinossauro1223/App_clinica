@@ -95,6 +95,74 @@ class MobileTest(unittest.TestCase):
         finally:
             c.close()
 
+    def test_norm_preserva_progressao_regressao_substituicao_e_composicao(self):
+        linha = {
+            "nome": "Paciente Teste", "via": "Enteral",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula nova", "unidade": "ml",
+                "volume_inicial_ml": 100, "meta_ml_oferta": 190,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": sv.hoje(),
+                "progressao_autorizada": True, "volume_anterior_ml": 170,
+                "motivo_regressao": "intolerância gastrointestinal",
+                "motivo_substituicao": "baixa tolerância à fórmula anterior",
+                "suplemento_anterior": "Fórmula anterior",
+                "kcal_100": 100, "ptn_100": 10,
+                "refeicoes": ["colacao", "lanche"],
+                "preparacoes": [
+                    {"refeicao": "colacao", "dose": 100, "agua_adicionada_ml": 10},
+                    {"refeicao": "lanche", "dose": 100, "agua_adicionada_ml": 10},
+                ],
+            }],
+        }
+        normalizado = sv.norm(linha)
+        suplemento = normalizado["suplementos"][0]
+        self.assertTrue(suplemento["progressao_autorizada"])
+        self.assertEqual(suplemento["volume_anterior_ml"], 170)
+        self.assertEqual(suplemento["motivo_regressao"], "intolerância gastrointestinal")
+        self.assertEqual(suplemento["motivo_substituicao"], "baixa tolerância à fórmula anterior")
+        self.assertEqual(suplemento["suplemento_anterior"], "Fórmula anterior")
+        self.assertEqual(suplemento["kcal_100"], 100)
+        self.assertEqual(suplemento["ptn_100"], 10)
+        self.assertEqual([p["dose"] for p in suplemento["preparacoes"]],
+                         [suplemento["volume_atual_ml"], suplemento["volume_atual_ml"]])
+
+    def test_norm_calcula_progressao_pela_data_historica_do_mapa(self):
+        linha = {
+            "nome": "Paciente Teste", "via": "Enteral",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula", "unidade": "ml",
+                "volume_inicial_ml": 100, "meta_ml_oferta": 190,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": "2026-12-07",
+                "progressao_autorizada": True, "refeicoes": ["colacao", "lanche"],
+                "preparacoes": [
+                    {"refeicao": "colacao", "dose": 100},
+                    {"refeicao": "lanche", "dose": 100},
+                ],
+            }],
+        }
+        normalizado = sv.norm(linha, data_referencia="2026-12-09")
+        suplemento = normalizado["suplementos"][0]
+        self.assertEqual(suplemento["volume_atual_ml"], 160)
+        self.assertEqual(suplemento["qtd_dia"], 320)
+        self.assertEqual([p["dose"] for p in suplemento["preparacoes"]], [160, 160])
+
+    def test_norm_rejeita_progressao_com_volumes_diferentes_por_refeicao(self):
+        linha = {
+            "nome": "Paciente Teste", "via": "Enteral",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula", "unidade": "ml",
+                "volume_inicial_ml": 100, "meta_ml_oferta": 190,
+                "incremento_diario_ml": 30, "data_inicio_evolucao": sv.hoje(),
+                "progressao_autorizada": True, "refeicoes": ["colacao", "lanche"],
+                "preparacoes": [
+                    {"refeicao": "colacao", "dose": 100},
+                    {"refeicao": "lanche", "dose": 120},
+                ],
+            }],
+        }
+        with self.assertRaises(sv.Erro):
+            sv.norm(linha)
+
     def test_norm_preserva_dose_e_agua_por_refeicao(self):
         linha = {
             "nome": "Paciente Teste",
@@ -606,6 +674,58 @@ class MobileTest(unittest.TestCase):
         self.assertEqual((item["nome"], item["modulo"], item["emb_qtd"], item["emb_un"]),
                          ("Suplemento Teste", "Fórmula completa", 200.0, "ml"))
 
+    def test_atualizacao_legada_preserva_batido_com_fruta_e_false_explicito(self):
+        dia = sv.hoje()
+        suplemento = {
+            "id_suplemento": 901, "nome": "Suplemento Teste", "ml_oferta": 150,
+            "volume_inicial_ml": 150, "meta_ml_oferta": 300,
+            "incremento_diario_ml": 40, "data_inicio_evolucao": dia,
+            "agua_ml": 30, "refeicoes": ["desjejum", "ceia"],
+            "batido_fruta": True,
+        }
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "nome": "Paciente Fruta",
+                        "via": "Oral", "atualizado_em": sv.agora(),
+                        "suplementos": [suplemento]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+
+        legado = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "nome": "Paciente Fruta",
+                        "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=5)).isoformat(),
+                        "suplementos": [legado]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertTrue(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
+        legado["batido_fruta"] = False
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "nome": "Paciente Fruta",
+                        "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=10)).isoformat(),
+                        "suplementos": [legado]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
+        # A omissão do campo não herda a preferência de um paciente anterior
+        # quando o leito recebe uma nova ocupação.
+        legado_sem_fruta = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": True,
+            "linhas": [{"id_leito": 5, "nome": "Outro Paciente",
+                        "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=15)).isoformat(),
+                        "suplementos": [legado_sem_fruta]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertFalse(self.leito(self.adm, 5)["suplementos"][0]["batido_fruta"])
+
     def test_copa_apenas_visualiza_e_nao_altera_suplementos_admin(self):
         dia = sv.hoje()
         configurados = [
@@ -853,7 +973,8 @@ class MobileTest(unittest.TestCase):
 
     def test_evolucao_de_volume_mantem_decimal_e_limita_meta(self):
         item = {"volume_inicial_ml": 72.5, "meta_ml_oferta": 162.5,
-                "incremento_diario_ml": 30, "data_inicio_evolucao": "2026-11-27"}
+                "incremento_diario_ml": 30, "data_inicio_evolucao": "2026-11-27",
+                "progressao_autorizada": True}
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-28"), 102.5)
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-29"), 132.5)
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-12-01"), 162.5)
@@ -920,7 +1041,6 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(self.chamar(t["nut2"], "POST", "/api/nutri/correcoes/%d" % k["id"], {"acao": "aprovar"})[0], 403)
         self.assertEqual(self.chamar(t["nut"], "POST", "/api/nutri/correcoes/%d" % k["id"], {"acao": "aprovar"})[0], 200)
         self.assertEqual(self.leito(t["cop"], 3)["dieta"], "Pastosa")
-
     def test_operacao_offline_reenviada_com_mesmo_id_nao_duplica_e_rejeita_reuso(self):
         corpo = {
             "nome": "Setor Idempotência Offline",
@@ -953,7 +1073,14 @@ class MobileTest(unittest.TestCase):
             )
         self.assertEqual(erro.exception.cod, 409)
 
+
     def test_publicacao_chega_a_copa_e_avisa_quais_leitos(self):
+        # Isola o cenário de publicação: os dois leitos devem iniciar vagos,
+        # independentemente dos registros criados por testes anteriores.
+        with closing(sv.conectar(self.db)) as c:
+            c.execute("DELETE FROM mapa_rascunho WHERE id_leito IN (4,5)")
+            c.execute("DELETE FROM mapa_dia WHERE id_leito IN (4,5)")
+            c.commit()
         cop, cop2, nut = self.t["cop"], self.t["cop2"], self.t["nut"]
         for tok in (cop, cop2):  # zera avisos deixados por outros testes
             ids = [a["id"] for a in self.chamar(tok, "GET", "/api/avisos")[1]["avisos"]]

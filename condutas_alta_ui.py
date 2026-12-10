@@ -17,6 +17,8 @@ from tkinter import messagebox, filedialog
 
 import customtkinter as ctk
 
+from ui_textbox import AutoGrowTextbox
+
 import condutas_alta as ca
 import midias_usuario
 import condutas_alta_export as ex
@@ -262,7 +264,7 @@ class JanelaCondutasAlta(ctk.CTkFrame):
         self.e_crn.pack(side="left")
 
         ctk.CTkLabel(cab2, text="Recado ao paciente (opcional; sai na folha):", width=250, anchor="w").pack(side="left")
-        self.t_recado = ctk.CTkTextbox(cab2, width=640, height=48, wrap="word")
+        self.t_recado = AutoGrowTextbox(cab2, width=640, height=48, wrap="word")
         self.t_recado.pack(side="left")
 
         _btn(rodape, "Fechar", self._fechar, 90, CINZA_BTN, CINZA_HOVER).pack(side="right")
@@ -352,7 +354,7 @@ class JanelaCondutasAlta(ctk.CTkFrame):
                          wraplength=860, font=ctk.CTkFont(size=12), text_color=tema.SUAVE
                          ).pack(fill="x", padx=12, pady=(0, 0))
         linhas = sum(max(1, -(-len(ln) // 105)) for ln in texto.split("\n")) + 1
-        t = ctk.CTkTextbox(q, width=860, height=min(380, max(84, 21 * linhas)), wrap="word")
+        t = AutoGrowTextbox(q, width=860, height=min(380, max(84, 21 * linhas)), wrap="word")
         t.insert("1.0", texto)
         if self.sessao.entregue:
             t.configure(state="disabled")

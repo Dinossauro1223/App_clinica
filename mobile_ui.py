@@ -14,6 +14,8 @@ from tkinter import filedialog, messagebox, ttk
 
 import customtkinter as ctk
 
+from ui_textbox import AutoGrowTextbox
+
 import integracao_mobile as im
 import mapa_db as mdb
 import ui_workers
@@ -154,7 +156,7 @@ class MobileUI:
         ctk.CTkLabel(dec, text="Marque com Ctrl/Shift. Trocar de paciente zera os dados clínicos do leito; ignorar uma "
                                "correção da copa a recusa no mobile.", font=ctk.CTkFont(size=12), text_color=tema.SUAVE,
                      wraplength=520, justify="left").pack(side="left", padx=10)
-        self.txt = ctk.CTkTextbox(area, height=130, font=ctk.CTkFont(size=12))
+        self.txt = AutoGrowTextbox(area, height=130, font=ctk.CTkFont(size=12))
         self.txt.pack(fill="x", padx=20, pady=(4, 12))
         self._mostrar_data()
         self._atualizar_banco()

@@ -491,10 +491,12 @@ if __name__ == "__main__":
 class TestPersistenciaOfflineFirst(unittest.TestCase):
     def test_mapa_e_persistido_antes_de_qualquer_envio_online(self):
         html = HTML.read_text(encoding="utf-8")
-        inicio = html.index("if(path.split('?')[0]==='/api/mapa'){", html.index("window.fetch=async function"))
+        inicio = html.index("const rota=path.split('?')[0];", html.index("window.fetch=async function"))
         fim = html.index("\n      }", html.index("return jsonResponse({ok:true,offline:true,queued:true,salvo_localmente:true});", inicio))
         bloco = html[inicio:fim]
-        self.assertLess(bloco.index("guardarFila('/api/mapa',body);"),
+        self.assertIn("'/api/refeicoes/status'", bloco)
+        self.assertIn("'/api/refeicoes/permanencia'", bloco)
+        self.assertLess(bloco.index("guardarFila(rota,body);"),
                         bloco.index("setTimeout(()=>{ready()"))
         self.assertIn("salvo_localmente:true", bloco)
 

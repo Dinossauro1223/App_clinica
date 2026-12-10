@@ -214,5 +214,32 @@ class TestRefeicoesAPI(unittest.TestCase):
                 "id_autorizacao_acompanhante": auth["id_autorizacao"]})
 
 
+    def test_relatorio_de_estados_orais_filtra_sem_alterar_custos(self):
+        setor = self.api("POST", "/api/admin/setores",
+                         {"nome": "Setor Teste Relatorio Oral", "codigos": ["RO1"]})
+        sid = setor["id"]
+        lid = self.api("GET", "/api/mapa", query={"setor": str(sid)})["linhas"][0]["id_leito"]
+        agora = sv.agora_dt().replace(hour=12, minute=0, second=0, microsecond=0)
+        dia = agora.date().isoformat()
+        self.api("POST", "/api/mapa", {
+            "setor": sid, "data": dia, "completo": True,
+            "linhas": [{"id_leito": lid, "id_paciente": 9001,
+                        "nome": "Paciente Relatório", "via": "Oral", "ocupado": 1,
+                        "atualizado_em": agora.isoformat()}]})
+        status = self.api("GET", "/api/refeicoes/status",
+                          query={"setor": str(sid), "data": dia})["pacientes"][0]
+        self.api("POST", "/api/refeicoes/status", {
+            "setor": sid, "data": dia, "id_paciente": status["id_paciente"],
+            "id_episodio": status["id_episodio"], "refeicao": "almoco",
+            "status": "consumida", "consumo_percentual": 50})
+        relatorio = self.api("GET", "/api/refeicoes/relatorio", query={
+            "setor": str(sid), "inicio": dia, "fim": dia,
+            "refeicao": "almoco", "status": "consumida"})
+        self.assertEqual(relatorio["resumo"]["total_registros"], 1)
+        self.assertEqual(relatorio["registros"][0]["nome_paciente_snapshot"], "Paciente Relatório")
+        self.assertEqual(relatorio["registros"][0]["consumo_percentual"], 50)
+        self.assertEqual(relatorio["custos"], {})
+        self.assertEqual(relatorio["servicos"], [])
+
 if __name__ == "__main__":
     unittest.main()
