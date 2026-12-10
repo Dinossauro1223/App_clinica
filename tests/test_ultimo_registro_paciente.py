@@ -24,6 +24,9 @@ class TestUltimoRegistroPorPaciente(unittest.TestCase):
         })
         anterior = mdb.obter_registro(self.db, "2026-12-08", self.leitos["H01"])
         paciente_id = anterior["id_paciente"]
+        with mdb.conectar(self.db) as conn:
+            cursor = conn.execute("INSERT INTO Pacientes(nome) VALUES(?)", ("Paciente Homônimo",))
+            homonimo_id = cursor.lastrowid
         atual_id = mdb.salvar_registro(self.db, {
             "data": "2026-12-09", "id_leito": self.leitos["H02"],
             "id_paciente": paciente_id, "nome_paciente": "Paciente Homônimo",
@@ -31,7 +34,7 @@ class TestUltimoRegistroPorPaciente(unittest.TestCase):
         })
         outro = mdb.salvar_registro(self.db, {
             "data": "2026-12-09", "id_leito": self.leitos["H01"],
-            "nome_paciente": "Paciente Homônimo", "peso_kg": 91,
+            "id_paciente": homonimo_id, "nome_paciente": "Paciente Homônimo", "peso_kg": 91,
         })
         recuperado = mdb.ultimo_registro_paciente(
             self.db, paciente_id, "2026-12-09", excluir_id_registro=atual_id
@@ -42,17 +45,19 @@ class TestUltimoRegistroPorPaciente(unittest.TestCase):
         self.assertNotEqual(recuperado["id_registro"], outro)
 
     def test_nao_recupera_homonimo_sem_identificador_compartilhado(self):
+        with mdb.conectar(self.db) as conn:
+            id1 = conn.execute("INSERT INTO Pacientes(nome) VALUES(?)", ("Mesmo Nome",)).lastrowid
+            id2 = conn.execute("INSERT INTO Pacientes(nome) VALUES(?)", ("Mesmo Nome",)).lastrowid
         a = mdb.salvar_registro(self.db, {
             "data": "2026-12-08", "id_leito": self.leitos["H01"],
-            "nome_paciente": "Mesmo Nome", "peso_kg": 70,
+            "id_paciente": id1, "nome_paciente": "Mesmo Nome", "peso_kg": 70,
         })
-        paciente = mdb.obter_registro(self.db, "2026-12-08", self.leitos["H01"])
         mdb.salvar_registro(self.db, {
             "data": "2026-12-09", "id_leito": self.leitos["H02"],
-            "nome_paciente": "Mesmo Nome", "peso_kg": 92,
+            "id_paciente": id2, "nome_paciente": "Mesmo Nome", "peso_kg": 92,
         })
         recuperado = mdb.ultimo_registro_paciente(
-            self.db, paciente["id_paciente"], "2026-12-09", excluir_id_registro=a
+            self.db, id1, "2026-12-09", excluir_id_registro=a
         )
         self.assertIsNone(recuperado)
 
