@@ -154,6 +154,16 @@ def inicializar(db_path):
             usuario_registro TEXT,
             alterado_em TEXT NOT NULL
         );
+        CREATE TRIGGER IF NOT EXISTS trg_refeicoes_permanencia_hist_sem_update
+        BEFORE UPDATE ON Refeicoes_Permanencias_Historico
+        BEGIN
+            SELECT RAISE(ABORT, 'O histórico de permanências é imutável.');
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_refeicoes_permanencia_hist_sem_delete
+        BEFORE DELETE ON Refeicoes_Permanencias_Historico
+        BEGIN
+            SELECT RAISE(ABORT, 'O histórico de permanências é imutável.');
+        END;
         CREATE TRIGGER IF NOT EXISTS trg_refeicoes_status_hist_sem_update
         BEFORE UPDATE ON Refeicoes_Paciente_Dia_Historico
         BEGIN
@@ -590,7 +600,7 @@ def salvar_status_refeicao_paciente(
     _validar_refeicao(refeicao)
     if status not in STATUS_REFEICAO_DIA:
         raise ValueError("Situação da refeição inválida.")
-    if status in ("ofertada", "consumida"):
+    if status in ("ofertada", "consumida", "nao_realizada"):
         ofertada = True
     elif status in ("nao_ofertada", "fora_periodo"):
         ofertada = False
@@ -607,6 +617,8 @@ def salvar_status_refeicao_paciente(
             raise ValueError("O consumo deve ficar entre 0 e 100%.")
         if status != "consumida":
             raise ValueError("Percentual de consumo só pode ser informado quando o estado é consumida.")
+        if consumo <= 0:
+            raise ValueError("Consumo de 0% deve ser registrado como não realizada, não como consumida.")
     if status == "consumida" and ofertada is not True:
         raise ValueError("Uma refeição consumida precisa estar registrada como ofertada.")
     agora = _agora()
