@@ -685,16 +685,17 @@ class MobileTest(unittest.TestCase):
         }
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": True,
-            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501", "nome": "Paciente Fruta",
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": ocupacao, "nome": "Paciente Fruta",
                         "via": "Oral", "atualizado_em": sv.agora(),
                         "suplementos": [suplemento]}],
         })
         self.assertEqual(codigo, 200, resposta)
+        ocupacao = self.leito(self.adm, 5)["id_ocupacao"]
 
         legado = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": True,
-            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501", "nome": "Paciente Fruta",
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": ocupacao, "nome": "Paciente Fruta",
                         "via": "Oral",
                         "atualizado_em": (sv.agora_dt() + timedelta(seconds=5)).isoformat(),
                         "suplementos": [legado]}],
@@ -705,7 +706,7 @@ class MobileTest(unittest.TestCase):
         legado["batido_fruta"] = False
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
             "setor": 1, "data": dia, "completo": True,
-            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": "paciente:501", "nome": "Paciente Fruta",
+            "linhas": [{"id_leito": 5, "id_paciente": 501, "id_ocupacao": ocupacao, "nome": "Paciente Fruta",
                         "via": "Oral",
                         "atualizado_em": (sv.agora_dt() + timedelta(seconds=10)).isoformat(),
                         "suplementos": [legado]}],
