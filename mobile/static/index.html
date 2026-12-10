@@ -2025,7 +2025,8 @@ async function vRef(){
     <div class=filtros><label class=f>De<input id=rr-inicio type=date value="\${S.data}"></label><label class=f>Até<input id=rr-fim type=date value="\${S.data}"></label></div>
     <div class=filtros><label class=f>Refeição<select id=rr-ref><option value="">Todas</option>\${refs.map(r=>\`<option value="\${r}">\${REF[r]}</option>\`).join('')}</select></label>
     <label class=f>Situação<select id=rr-status><option value="">Todas</option>\${Object.entries(STATUS_REFEICAO_DIA).map(([k,v])=>\`<option value="\${k}">\${v}</option>\`).join('')}</select></label></div>
-    <button class="btn sec" style="width:100%" onclick="carregarRelatorioStatusRefeicoes()">Consultar produção e consumo</button><div id=rel-status class=mini></div></div>\`:"";
+    <button class="btn sec" style="width:100%" onclick="carregarRelatorioStatusRefeicoes()">Consultar produção e consumo</button>
+    <button class="btn sec" style="width:100%;margin-top:6px" onclick="exportarRelatorioStatusRefeicoes()">Exportar registros em CSV</button><div id=rel-status class=mini></div></div>\`:"";
   $('#vista').innerHTML=filtros('setor')+'<h2>Contagem geral</h2><p class=mini>Contagem agregada por refeição, mantida para conferência operacional.</p>'+
   j.linhas.map(l=>{const ab=st||l.aberta,d=ab?'':'disabled';return `<div class=cartao data-r=${l.refeicao}><b>${REF[l.refeicao]}</b> <span class=mini>contagem das ${l.abre} às ${l.fecha}</span> ${ab?'':'<span class="chip pen">fechada agora</span>'} ${chips(l,S.setor+'|'+l.refeicao,j.pendentes)}
    <div class=passo style="margin-top:6px"><button class="btn sec" onclick="passo(this,-1)" ${d}>−</button><input type=number inputmode=numeric min=0 step=1 value="${l.qtd}" ${d}><button class="btn sec" onclick="passo(this,1)" ${d}>+</button></div></div>`}).join('')+
@@ -2049,11 +2050,29 @@ const carregarRelatorioStatusRefeicoes=tenta(async()=>{
   if(refeicao)qs.set('refeicao',refeicao);
   if(status)qs.set('status',status);
   const r=await api('/api/refeicoes/relatorio?'+qs.toString());
+  window._relatorioStatusRefeicoesAtual=r;
   const resumo=r.resumo||{},situacoes=resumo.por_situacao||{},porRef=resumo.por_refeicao||{};
   const linhas=Object.entries(porRef).map(([ref,estados])=>\`<div class=cartao><b>\${REF[ref]||esc(ref)}</b><p class=mini>\${Object.entries(estados).map(([k,n])=>\`\${STATUS_REFEICAO_DIA[k]||k}: \${n}\`).join(' · ')}</p></div>\`).join('');
   const detalhes=(r.registros||[]).map(x=>\`<div class=cartao><b>\${br(x.data_refeicao)} · \${REF[x.refeicao]||esc(x.refeicao)}</b><p class=mini>\${esc(x.nome_paciente_snapshot)} · Leito \${esc(x.leito_snapshot||'—')} · \${STATUS_REFEICAO_DIA[x.status]||esc(x.status)}\${x.consumo_percentual!=null?' · Consumo registrado: '+x.consumo_percentual+'%':''}</p>\${x.observacao?\`<p class=mini>\${esc(x.observacao)}</p>\`:''}</div>\`).join('');
   $('#rel-status').innerHTML=\`<p><b>\${resumo.total_registros||0} registro(s) encontrado(s)</b></p><p class=mini>\${Object.entries(situacoes).map(([k,n])=>\`\${STATUS_REFEICAO_DIA[k]||k}: \${n}\`).join(' · ')||'Nenhuma situação registrada no período.'}</p>\${linhas||'<p class=mini>Sem registros por refeição.</p>'}<h3>Detalhamento</h3>\${detalhes||'<p class=mini>Nenhum registro para os filtros selecionados.</p>'}<p class=mini>\${esc(resumo.observacao||'')}</p>\`;
 });
+const exportarRelatorioStatusRefeicoes=()=>{
+  const r=window._relatorioStatusRefeicoesAtual;
+  if(!r)throw new Error('Consulte o relatório antes de exportar.');
+  const colunas=['Data','Setor','Paciente','ID do paciente','Episódio','Leito','Refeição','Situação registrada','Oferta confirmada','Consumo percentual informado','Observação','Usuário responsável','Atualizado em'];
+  const linhas=(r.registros||[]).map(x=>[
+    x.data_refeicao,x.setor_snapshot,x.nome_paciente_snapshot,x.id_paciente,x.id_episodio,
+    x.leito_snapshot,x.refeicao,STATUS_REFEICAO_DIA[x.status]||x.status,
+    x.oferta_confirmada===1?'Sim':x.oferta_confirmada===0?'Não':'Não informado',
+    x.consumo_percentual==null?'':x.consumo_percentual,x.observacao||'',
+    x.usuario_registro||'',x.atualizado_em||''
+  ]);
+  const csv='\ufeff'+[colunas,...linhas].map(l=>l.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='refeicoes-orais-'+r.inicio+'-'+r.fim+'.csv';
+  document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+};
 const registrarServicoPaciente=tenta(async(botao,pub)=>{
   const card=botao.closest('[data-paciente]'),lid=Number(card.dataset.paciente),refInput=pub==='paciente'?card.querySelector('.sr-ref').value:card.querySelector('.ac-ref').value;
   const ref=Object.keys(REF).find(k=>REF[k].toLowerCase()===String(refInput).toLowerCase())||refInput;
