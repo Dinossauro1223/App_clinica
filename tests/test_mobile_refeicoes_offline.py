@@ -32,7 +32,7 @@ class TestFluxoMobileRefeicoesOffline(unittest.TestCase):
         self.assertIn("salvarPermanenciaRefeicao", html)
         self.assertIn("carregarRelatorioStatusRefeicoes", html)
         self.assertIn("rr-inicio", html)
-        self.assertIn("A ausência de registro permanece", html)
+        self.assertIn("Ausência de registro permanece", html)
         self.assertIn('if p == "/api/refeicoes/relatorio":', servidor)
         self.assertIn("listar_status_refeicoes_periodo", servidor)
         self.assertIn("resumo_status_refeicoes_periodo", servidor)
