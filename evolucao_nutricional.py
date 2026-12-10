@@ -45,6 +45,24 @@ REFERENCIAS_EVOLUCAO = {
         "American Journal of Kidney Diseases, v. 76, n. 3, supl. 1, p. S1-S107, 2020. "
         "DOI: 10.1053/j.ajkd.2020.05.006."
     ),
+    "who2000": (
+        "WORLD HEALTH ORGANIZATION. Obesity: preventing and managing the global epidemic. "
+        "WHO Technical Report Series 894. Geneva: WHO, 2000."
+    ),
+    "lipschitz1994": (
+        "LIPSCHITZ, David A. Screening for nutritional status in the elderly. "
+        "Primary Care, v. 21, p. 55-67, 1994."
+    ),
+    "opas2001": (
+        "ORGANIZAÇÃO PAN-AMERICANA DA SAÚDE. Encuesta multicéntrica Salud, Bienestar y Envejecimiento (SABE). 2001."
+    ),
+    "who2006": (
+        "WHO MULTICENTRE GROWTH REFERENCE STUDY GROUP. WHO Child Growth Standards. Geneva: WHO, 2006."
+    ),
+    "who2007": (
+        "DE ONIS, Mercedes et al. Development of a WHO growth reference for school-aged children and adolescents. "
+        "Bulletin of the World Health Organization, v. 85, p. 660-667, 2007."
+    ),
 }
 
 
@@ -596,7 +614,25 @@ def gerar_evolucao(dados):
     if not isinstance(fontes_usadas, list):
         fontes_usadas = []
     incluir_referencias = dados.get("_incluir_referencias", True)
-    linhas = [formatar_antropometria(dados["antropometria"])]
+    antropometria = dict(dados["antropometria"])
+    classe_imc = str(antropometria.get("imc_class") or "").strip()
+    if classe_imc and classe_imc.casefold() != "classificação pendente":
+        try:
+            idade_imc = float(antropometria.get("idade_anos"))
+        except (TypeError, ValueError):
+            idade_imc = None
+        if idade_imc is not None:
+            if idade_imc >= 60:
+                criterio = str(antropometria.get("criterio_idoso") or dados.get("criterio_idoso") or "lipschitz")
+                fonte_imc = "opas2001" if criterio == "opas" else "lipschitz1994"
+                classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
+            elif idade_imc >= 19:
+                classe_imc += _citar_fonte(fontes_usadas, "who2000")
+            else:
+                classe_imc += _citar_fonte(fontes_usadas, "who2006")
+                classe_imc += _citar_fonte(fontes_usadas, "who2007")
+            antropometria["imc_class"] = classe_imc
+    linhas = [formatar_antropometria(antropometria)]
     metas = dados.get("metas")
     if metas:
         texto_metas = (
@@ -901,7 +937,8 @@ def comparar_volume_enteral_real(administracao_atual, administracao_anterior,
 
 def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corrigido=None,
                         imc_class=None, metodo_energetico=None, descricao_metodo=None,
-                        condicoes_nomes=None, registro_anterior=None, administracao_real=None, administracao_anterior_real=None):
+                        condicoes_nomes=None, registro_anterior=None, administracao_real=None,
+                        administracao_anterior_real=None, criterio_idoso=None):
     """Monta resumo automático do registro do Mapa para revisão/cópia no prontuário.
 
     Não infere diagnóstico, DVA, administração real ou conduta clínica que não
@@ -937,6 +974,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "pp_cm": r.get("pp_cm"),
         "pb_cm": r.get("pb_cm"),
         "imc_class": imc_class or r.get("imc_class") or "",
+        "criterio_idoso": criterio_idoso or r.get("criterio_idoso") or "lipschitz",
     }
     metas = None
     linhas_extra = []
