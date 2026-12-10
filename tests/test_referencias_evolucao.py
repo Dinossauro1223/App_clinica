@@ -51,13 +51,13 @@ class TestReferenciasEvolucao(unittest.TestCase):
         self.assertIn("10.2471/BLT.07.043497", texto)
         self.assertNotIn("WHO child growth standards:", texto)
 
-    def test_imc_adulto_cita_who_1995(self):
+    def test_imc_adulto_cita_who_2000(self):
         texto = gerar_evolucao_mapa(
             self.base(idade_anos=35, avaliacao_json={"classe": "Eutrofia"}),
             data_iso="2026-12-09",
         )
         self.assertIn("Avaliação antropométrica: Eutrofia [1]", texto)
-        self.assertIn("WHO Technical Report Series, 854", texto)
+        self.assertIn("WHO Technical Report Series 894", texto)
 
     def test_formula_de_bolso_sem_fonte_cadastrada_sinaliza_revisao(self):
         texto = gerar_evolucao_mapa(
