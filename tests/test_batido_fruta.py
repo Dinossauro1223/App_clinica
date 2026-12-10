@@ -26,6 +26,8 @@ class TestBatidoComFruta(unittest.TestCase):
     def test_evolucao_identifica_o_preparo_batido_com_fruta(self):
         texto = ev.gerar_evolucao_mapa({
             "nome_paciente": "Paciente Teste",
+            "antropometria": {"idade_anos": 50, "altura_m": 1.70, "altura_origem": "A",
+                              "peso_kg": 70, "peso_origem": "A"},
             "via": "Oral",
             "suplementos": [{
                 "id_suplemento": 901, "nome": "Fórmula Teste", "modulo": "Fórmula completa",
