@@ -1937,6 +1937,9 @@ def _rotear(c, ip, m, p, q, b, auth):
                 id_paciente = str(linha.get("id_paciente") or "").strip()
                 if not linha.get("ocupado") or not id_paciente:
                     continue
+                via_atual = str(linha.get("via") or "").casefold()
+                if "oral" not in via_atual:
+                    continue
                 permanencias = refeicoes_operacionais.listar_permanencias_paciente(db, id_paciente)
                 registros_dia = refeicoes_operacionais.listar_status_refeicoes_paciente_data(db, id_paciente, d)
                 permanencia_na_data = next(
@@ -1952,7 +1955,7 @@ def _rotear(c, ip, m, p, q, b, auth):
                 )
                 pacientes.append({
                     "id_paciente": id_paciente, "id_episodio": id_episodio,
-                    "nome": linha.get("nome"), "leito": linha.get("codigo"),
+                    "nome": linha.get("nome"), "leito": linha.get("codigo"), "via": linha.get("via"),
                     "refeicoes": refeicoes_operacionais.listar_status_refeicoes_paciente(
                         db, id_paciente, d, id_episodio
                     ),
@@ -1981,6 +1984,8 @@ def _rotear(c, ip, m, p, q, b, auth):
             )
             if not id_paciente or not linha or id_episodio != episodio_esperado:
                 raise Erro("O paciente ou episódio não corresponde ao vínculo estável deste registro do mapa.")
+            if "oral" not in str(linha.get("via") or "").casefold():
+                raise Erro("O registro diário só se aplica a pacientes com via oral.")
             resultado = _regra_refeicao(
                 refeicoes_operacionais.salvar_status_refeicao_paciente, db,
                 id_paciente=id_paciente, id_episodio=id_episodio,
