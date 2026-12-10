@@ -33,7 +33,7 @@ class TestReferenciasEvolucao(unittest.TestCase):
             ),
             data_iso="2026-12-09",
         )
-        self.assertIn("NRS-2002: Risco nutricional [2]", texto)
+        self.assertIn("Triagem NRS-2002: Risco nutricional [2]", texto)
         self.assertIn("referência OMS 2006 [3]", texto)
         self.assertIn("10.1016/S0261-5614(02)00214-5", texto)
         self.assertIn("WHO child growth standards", texto)
