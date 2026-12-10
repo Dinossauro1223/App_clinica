@@ -778,9 +778,43 @@ def comparar_dieta_oral(registro_atual, registro_anterior):
     return f"Dieta oral: {consistencia_anterior} → {consistencia_atual} ({classificacao})."
 
 
+def comparar_volume_enteral_real(administracao_atual, administracao_anterior,
+                                  id_formula_atual, id_formula_anterior):
+    """Compara somente volumes realmente administrados, completos e da mesma fórmula."""
+    atual = dict(administracao_atual or {})
+    anterior = dict(administracao_anterior or {})
+    if not atual or not anterior:
+        return None
+    if id_formula_atual in (None, "") or id_formula_anterior in (None, ""):
+        return None
+    if str(id_formula_atual) != str(id_formula_anterior):
+        return "Houve alteração da fórmula enteral; os volumes administrados não são comparáveis."
+    if not atual.get("volume_calculavel") or not anterior.get("volume_calculavel"):
+        return None
+    try:
+        volume_anterior = float(anterior.get("volume_administrado_ml"))
+        volume_atual = float(atual.get("volume_administrado_ml"))
+    except (TypeError, ValueError):
+        return None
+    if not all(math.isfinite(x) and x > 0 for x in (volume_anterior, volume_atual)):
+        return None
+    if volume_atual > volume_anterior:
+        classificacao = "progressão da dieta enteral"
+    elif volume_atual < volume_anterior:
+        classificacao = "regressão da dieta enteral"
+    else:
+        classificacao = "manutenção do volume administrado"
+    return (
+        f"Volume efetivamente administrado na mesma fórmula: "
+        f"{formatar_numero_pt(volume_anterior)} mL no dia anterior e "
+        f"{formatar_numero_pt(volume_atual)} mL no dia atual "
+        f"({classificacao})."
+    )
+
+
 def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corrigido=None,
                         imc_class=None, metodo_energetico=None, descricao_metodo=None,
-                        condicoes_nomes=None, registro_anterior=None):
+                        condicoes_nomes=None, registro_anterior=None, administracao_real=None, administracao_anterior_real=None):
     """Monta resumo automático do registro do Mapa para revisão/cópia no prontuário.
 
     Não infere diagnóstico, DVA, administração real ou conduta clínica que não
@@ -869,6 +903,46 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     comparacao_dieta = comparar_dieta_oral(r, registro_anterior) if registro_anterior else None
     if comparacao_dieta:
         linhas_extra.append(comparacao_dieta)
+    dieta_enteral = None
+    id_formula_atual = None
+    id_formula_anterior = None
+    if via.strip().casefold() == "enteral":
+        formulas_ml = [
+            item for item in (r.get("suplementos") or [])
+            if str(item.get("unidade") or "").strip().casefold() == "ml"
+            and item.get("qtd_dia") not in (None, "")
+        ]
+        if len(formulas_ml) == 1:
+            formula = formulas_ml[0]
+            try:
+                volume_prescrito = float(formula["qtd_dia"])
+                etapas_formula = max(1, len(formula.get("preparacoes") or formula.get("refeicoes") or []) or 1)
+            except (TypeError, ValueError):
+                volume_prescrito = None
+                etapas_formula = 1
+            if volume_prescrito is not None and math.isfinite(volume_prescrito) and volume_prescrito > 0:
+                dieta_enteral = {
+                    "nome": formula.get("nome") or "Fórmula enteral",
+                    "volume_por_etapa_ml": volume_prescrito / etapas_formula,
+                    "etapas": etapas_formula,
+                    "kcal_100": formula.get("kcal_100"),
+                    "ptn_100": formula.get("ptn_100"),
+                }
+                id_formula_atual = formula.get("id_suplemento")
+    if registro_anterior and str(registro_anterior.get("via") or "").strip().casefold() == "enteral":
+        formulas_anteriores = [
+            item for item in (registro_anterior.get("suplementos") or [])
+            if str(item.get("unidade") or "").strip().casefold() == "ml"
+            and item.get("qtd_dia") not in (None, "")
+        ]
+        if len(formulas_anteriores) == 1:
+            id_formula_anterior = formulas_anteriores[0].get("id_suplemento")
+    comparacao_volume = comparar_volume_enteral_real(
+        administracao_real, administracao_anterior_real,
+        id_formula_atual, id_formula_anterior,
+    ) if via.strip().casefold() == "enteral" else None
+    if comparacao_volume:
+        linhas_extra.append(comparacao_volume)
     escalas = carregar_json("escalas_visita_json")
     avaliacao = carregar_json("avaliacao_json")
     dados_av = avaliacao.get("dados") or {}
@@ -945,6 +1019,8 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "metas": metas,
         "via": via,
         "dieta_oral": dieta_oral,
+        "dieta_enteral": dieta_enteral,
+        "administracao_real": administracao_real,
         "suplementacao": suplementos,
         "observacoes": " ".join(achados) if achados else None,
         "conduta": None,
