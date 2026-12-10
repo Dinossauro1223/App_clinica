@@ -1,5 +1,5 @@
-# NutriLab — dependências para GERAR O EXECUTÁVEL (PyInstaller). Não usar no ambiente de testes comum.
+# NutriLab — dependências para GERAR O EXECUTÁVEL (PyInstaller).
+# Este arquivo herda as dependências de execução e acrescenta somente ferramentas de build.
 -r requirements.txt
 pyinstaller==6.22.3
 resvg_py==0.5.0
-Pillow>=10,<13
