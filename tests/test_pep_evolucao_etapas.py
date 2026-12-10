@@ -21,6 +21,13 @@ class TestEtapasEvolucaoPEP(unittest.TestCase):
         self.assertIn("def _copiar_evolucao(self):", fonte)
         self.assertIn('dados["texto_evolucao_gerada"] = texto_evolucao', fonte)
 
+    def test_incremento_enteral_diario_nao_tem_valor_padrao(self):
+        fonte = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
+        self.assertIn('self._entry(linha, "incremento diário (mL, modo volume)", "", largura=150)', fonte)
+        self.assertIn('_set(self.e_incremento, progressao.get("incremento_diario_ml"))', fonte)
+        self.assertIn('float(incremento_txt.replace(",", ".")) if incremento_txt else None', fonte)
+        self.assertNotIn('self.e_incremento.get().strip() or "35"', fonte)
+
     def test_referencias_da_evolucao_sao_persistidas_no_texto_gerado(self):
         fonte = (ROOT / "evolucao_nutricional.py").read_text(encoding="utf-8")
         self.assertIn("REFERENCIAS_EVOLUCAO", fonte)
