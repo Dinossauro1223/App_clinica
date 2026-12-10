@@ -866,8 +866,11 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         qtd_etapa = (float(qtd_dia) / etapas) if qtd_dia not in (None, "") else None
         if qtd_etapa is None:
             continue
+        nome_suplemento = item.get("nome") or "Suplemento não identificado"
+        if item.get("batido_fruta"):
+            nome_suplemento += " (batido com fruta)"
         suplementos.append({
-            "nome": item.get("nome") or "Suplemento não identificado",
+            "nome": nome_suplemento,
             "quantidade": qtd_etapa,
             "etapas": etapas,
             "unidade": item.get("unidade") or "unidade",
