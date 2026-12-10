@@ -809,9 +809,12 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     for campo, rotulo in caracteristicas_mapa:
         if r.get(campo):
             caracteristicas.append(rotulo)
-    dieta_oral = {
-        "consistencia": r.get("consistencia"),
-    }
+    # A consistência oral só pertence ao estado atual quando a via é Oral.
+    # Valores legados incompatíveis não são exibidos como prescrição vigente.
+    dieta_oral = (
+        {"consistencia": r.get("consistencia")}
+        if via.strip().casefold() == "oral" else None
+    )
     escalas = carregar_json("escalas_visita_json")
     avaliacao = carregar_json("avaliacao_json")
     dados_av = avaliacao.get("dados") or {}
@@ -847,9 +850,9 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             + (f" há {r.get('fi_dias_ausente')} dia(s)" if r.get("fi_dias_ausente") not in (None, "") else "")
         )
     if r.get("obs_sim"):
-        achados.append("Aceita: " + str(r["obs_sim"]).strip())
+        achados.append("Preferências: " + str(r["obs_sim"]).strip())
     if r.get("obs_nao"):
-        achados.append("Não aceita: " + str(r["obs_nao"]).strip())
+        achados.append("Aversões: " + str(r["obs_nao"]).strip())
     if escalas.get("aceitacao"):
         achados.append("Aceitação alimentar observada: " + str(escalas["aceitacao"]))
     if escalas.get("bristol"):
