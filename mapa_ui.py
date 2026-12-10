@@ -2001,6 +2001,10 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                            "As doses digitadas em gramas serão apresentadas também em medidas.",
                 wraplength=710, justify="left", text_color=tema.SUAVE
             ).pack(anchor="w", padx=16, pady=(0, 8))
+        self.var_batido_fruta = tk.IntVar(value=int(bool(item.get("batido_fruta"))))
+        ctk.CTkCheckBox(
+            self, text="Bater com fruta", variable=self.var_batido_fruta,
+        ).pack(anchor="w", padx=18, pady=(0, 8))
         cab = ctk.CTkFrame(self, fg_color="transparent")
         cab.pack(fill="x", padx=16)
         for texto, largura in (("Refeição", 145), ("Dose por administração (" + str(item.get("unidade") or "un.") + ")", 145),
@@ -2170,6 +2174,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             messagebox.showwarning("Preparações", str(exc), parent=self)
             return
         novo = dict(self.item)
+        novo["batido_fruta"] = bool(self.var_batido_fruta.get())
         novo["preparacoes"] = preparacoes
         novo["refeicoes"] = [p["refeicao"] for p in preparacoes]
         novo["qtd_dia"] = round(sum(p["dose"] for p in preparacoes), 4)
