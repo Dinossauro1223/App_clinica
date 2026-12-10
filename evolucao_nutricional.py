@@ -11,6 +11,77 @@ from math import ceil, isfinite
 import json
 
 
+REFERENCIAS_EVOLUCAO = {
+    "dri2023": (
+        "NATIONAL ACADEMIES OF SCIENCES, ENGINEERING, AND MEDICINE. "
+        "Dietary Reference Intakes for Energy. Washington, DC: The National Academies Press, 2023. "
+        "Cap. 5, tabela 5-16. DOI: 10.17226/26818."
+    ),
+    "nrs2002": (
+        "KONDRUP, Jens et al. Nutritional risk screening (NRS 2002): a new method based on an analysis "
+        "of controlled clinical trials. Clinical Nutrition, v. 22, n. 3, p. 321-336, 2003."
+    ),
+    "glim2019": (
+        "CEDERHOLM, Tommy et al. GLIM criteria for the diagnosis of malnutrition: a consensus report "
+        "from the global clinical nutrition community. Clinical Nutrition, v. 38, n. 1, p. 1-9, 2019. "
+        "DOI: 10.1016/j.clnu.2018.08.002."
+    ),
+    "glim2025": (
+        "JENSEN, Gordon L. et al. GLIM consensus approach to diagnosis of malnutrition: a 5-year update. "
+        "JPEN Journal of Parenteral and Enteral Nutrition, v. 49, n. 4, p. 414-427, 2025. "
+        "DOI: 10.1002/jpen.2756."
+    ),
+    "mifflin1990": (
+        "MIFFLIN, Mark D. et al. A new predictive equation for resting energy expenditure in healthy "
+        "individuals. The American Journal of Clinical Nutrition, v. 51, n. 2, p. 241-247, 1990. "
+        "DOI: 10.1093/ajcn/51.2.241."
+    ),
+    "kdigo2024": (
+        "KIDNEY DISEASE: IMPROVING GLOBAL OUTCOMES (KDIGO). KDIGO 2024 clinical practice guideline "
+        "for the evaluation and management of chronic kidney disease. 2024."
+    ),
+    "kdoqi2020": (
+        "IKIZLER, T. Alp et al. KDOQI clinical practice guideline for nutrition in CKD: 2020 update. "
+        "American Journal of Kidney Diseases, v. 76, n. 3, supl. 1, p. S1-S107, 2020. "
+        "DOI: 10.1053/j.ajkd.2020.05.006."
+    ),
+    "who2000": (
+        "WORLD HEALTH ORGANIZATION. Obesity: preventing and managing the global epidemic. "
+        "WHO Technical Report Series 894. Geneva: WHO, 2000."
+    ),
+    "lipschitz1994": (
+        "LIPSCHITZ, David A. Screening for nutritional status in the elderly. "
+        "Primary Care, v. 21, p. 55-67, 1994."
+    ),
+    "opas2001": (
+        "ORGANIZAÇÃO PAN-AMERICANA DA SAÚDE. Encuesta multicéntrica Salud, Bienestar y Envejecimiento (SABE). 2001."
+    ),
+    "who2006": (
+        "WHO MULTICENTRE GROWTH REFERENCE STUDY GROUP. WHO Child Growth Standards. Geneva: WHO, 2006."
+    ),
+    "who2007": (
+        "DE ONIS, Mercedes et al. Development of a WHO growth reference for school-aged children and adolescents. "
+        "Bulletin of the World Health Organization, v. 85, p. 660-667, 2007."
+    ),
+}
+
+
+def _citar_fonte(fontes_usadas, chave):
+    if chave not in REFERENCIAS_EVOLUCAO:
+        return ""
+    if chave not in fontes_usadas:
+        fontes_usadas.append(chave)
+    return f" [{fontes_usadas.index(chave) + 1}]"
+
+
+def _formatar_referencias(fontes_usadas):
+    if not fontes_usadas:
+        return ""
+    return "\n\nReferências utilizadas:\n" + "\n".join(
+        f"[{indice}] {REFERENCIAS_EVOLUCAO[chave]}"
+        for indice, chave in enumerate(fontes_usadas, 1)
+    )
+
 TNO_PERCENTUAIS = {"Ruim": 25, "Baixa": 50, "Regular": 75, "Boa": 100, "Ótima": 100}
 TNE_MOTIVOS = {"retrolimentação", "vômitos", "diarreia"}
 
@@ -376,8 +447,8 @@ def planejar_progressao_enteral(volume_atual_ml, volume_meta_ml, incremento_diar
         incremento = None
     else:
         incremento = _numero(incremento_diario_ml, "Incremento diário", minimo=0.000001)
-    if incremento is not None and not 30 <= incremento <= 40:
-        raise ValueError("O incremento diário deve ficar entre 30 e 40 mL.")
+    if incremento is not None and incremento <= 0:
+        raise ValueError("O incremento diário deve ser maior que zero.")
     if isinstance(dias_alvo, bool) or int(dias_alvo) != float(dias_alvo) or int(dias_alvo) not in (3, 4):
         raise ValueError("O prazo de referência deve ser de 3 ou 4 dias.")
     limite = meta if maximo_diario_ml in (None, "") else min(meta, _numero(maximo_diario_ml, "Volume máximo"))
@@ -543,7 +614,29 @@ def formatar_antropometria(dados):
 
 def gerar_evolucao(dados):
     """Gera a evolução clínica a partir dos dados estruturados."""
-    linhas = [formatar_antropometria(dados["antropometria"])]
+    fontes_usadas = dados.get("_fontes_usadas")
+    if not isinstance(fontes_usadas, list):
+        fontes_usadas = []
+    incluir_referencias = dados.get("_incluir_referencias", True)
+    antropometria = dict(dados["antropometria"])
+    classe_imc = str(antropometria.get("imc_class") or "").strip()
+    if classe_imc and classe_imc.casefold() != "classificação pendente":
+        try:
+            idade_imc = float(antropometria.get("idade_anos"))
+        except (TypeError, ValueError):
+            idade_imc = None
+        if idade_imc is not None:
+            if idade_imc >= 60:
+                criterio = str(antropometria.get("criterio_idoso") or dados.get("criterio_idoso") or "lipschitz").casefold()
+                fonte_imc = "opas2001" if criterio == "opas" else "lipschitz1994"
+                classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
+            elif idade_imc >= 19:
+                classe_imc += _citar_fonte(fontes_usadas, "who2000")
+            else:
+                classe_imc += _citar_fonte(fontes_usadas, "who2006")
+                classe_imc += _citar_fonte(fontes_usadas, "who2007")
+            antropometria["imc_class"] = classe_imc
+    linhas = [formatar_antropometria(antropometria)]
     metas = dados.get("metas")
     if metas:
         texto_metas = (
@@ -552,8 +645,17 @@ def gerar_evolucao(dados):
             f"PTN/dia: {formatar_numero_pt(metas['proteina_g_dia'], 1)} g "
             f"({formatar_numero_pt(metas['proteina_g_kg'], 1)} g/kg)."
         )
+        metodo_texto = str(metas.get("metodo") or "") + " " + str(metas.get("descricao_metodo") or "")
+        metodo_normalizado = metodo_texto.casefold()
+        fonte_metodo = (
+            "dri2023" if "dri 2023" in metodo_normalizado or "dri2023" in metodo_normalizado
+            else "mifflin1990" if "mifflin" in metodo_normalizado
+            else None
+        )
         if metas.get("metodo"):
             texto_metas += " Método energético: " + str(metas["metodo"]) + "."
+        if fonte_metodo:
+            texto_metas += _citar_fonte(fontes_usadas, fonte_metodo)
         if metas.get("descricao_metodo"):
             texto_metas += " " + str(metas["descricao_metodo"])
         linhas.append("**Metas nutricionais:** " + texto_metas)
@@ -583,6 +685,14 @@ def gerar_evolucao(dados):
         recomendacao_renal = renal.get("recomendacao_proteica") or {}
         if recomendacao_renal.get("texto"):
             texto_recomendacao = recomendacao_renal["texto"]
+            if recomendacao_renal.get("status") == "referencia":
+                chave_ref = (
+                    "kdigo2024" if renal.get("referencia") == "KDIGO 2024"
+                    else "kdoqi2020" if renal.get("referencia") == "KDOQI 2020"
+                    else None
+                )
+                if chave_ref:
+                    texto_recomendacao += _citar_fonte(fontes_usadas, chave_ref)
             if recomendacao_renal.get("g_kg_dia") is not None:
                 texto_recomendacao += f" Referência: {recomendacao_renal['g_kg_dia']} g/kg/dia"
                 if recomendacao_renal.get("g_dia") is not None:
@@ -658,12 +768,20 @@ def gerar_evolucao(dados):
         if progressao.get("autorizada") and progressao.get("plano", {}).get("ativa"):
             atual = _numero(progressao["volume_atual_ml"], "Volume atual")
             meta = _numero(progressao["volume_meta_ml"], "Volume-meta")
-            incremento = _numero(progressao.get("incremento_diario_ml", 35), "Incremento diário", minimo=0.000001)
+            incremento_registrado = (
+                progressao.get("incremento_diario_ml")
+                if progressao.get("incremento_diario_informado") else None
+            )
+            incremento_txt = (
+                f"Incremento previsto registrado: {_fmt_numero_evolucao(incremento_registrado)} mL/dia; "
+                if incremento_registrado not in (None, "") else ""
+            )
             prazo = progressao["plano"].get("dias_estimados")
             detalhe = f" Previsão matemática: {prazo} dia(s)." if prazo is not None else ""
             linhas.append("**Planejamento de progressão enteral registrado:** " +
-                f"Oferta de referência: {formatar_numero_pt(atual)} mL/dia; incremento previsto de " +
-                f"{formatar_numero_pt(incremento)} mL/dia; volume-meta definido: {formatar_numero_pt(meta)} mL/dia.{detalhe} "
+                f"Oferta de referência: {formatar_numero_pt(atual)} mL/dia; " +
+                incremento_txt +
+                f"volume-meta definido: {formatar_numero_pt(meta)} mL/dia.{detalhe} "
                 "Este planejamento não confirma que os volumes foram administrados ou que a progressão foi executada.")
         administracao = dados.get("administracao_enteral") or {}
         if administracao:
@@ -701,7 +819,7 @@ def gerar_evolucao(dados):
         porcao = dados.get("porcao_oral_ml")
         if dados.get("porcao_oral_autorizada") and porcao not in (None, ""):
             linhas.append(f"**Porção oral autorizada pelo nutricionista:** {formatar_numero_pt(_numero(porcao, 'Porção oral'))} mL.")
-    if dados.get("dieta_oral"):
+    if via == "oral" and dados.get("dieta_oral"):
         dieta = dados["dieta_oral"]
         consistencia = dieta.get("consistencia")
         if consistencia == "Líq/Past":
@@ -732,8 +850,20 @@ def gerar_evolucao(dados):
     if dados.get("nutricionistas"):
         nomes = dados["nutricionistas"] if isinstance(dados["nutricionistas"], (list, tuple)) else [dados["nutricionistas"]]
         linhas.append("**Nutricionista responsável:** " + "; ".join(str(x) for x in nomes) + ".")
-    return "\n\n".join(linhas)
+    texto_final = "\n\n".join(linhas)
+    if incluir_referencias and fontes_usadas:
+        texto_final += _formatar_referencias(fontes_usadas)
+    return texto_final
 
+
+
+HIERARQUIA_CONSISTENCIA_ORAL = {
+    "Livre": 0,
+    "Branda": 1,
+    "Pastosa": 2,
+    "Líq/Past": 3,
+    "Líquida": 4,
+}
 
 
 def _comparar_dieta_oral_com_dia_anterior(registro, anterior, data_iso):
