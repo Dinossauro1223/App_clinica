@@ -64,7 +64,8 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertIn('self._textbox.count("1.0", "end-1c", "displaylines")', textbox)
         self.assertIn("self.configure(height=desired)", textbox)
         self.assertIn("Sugestão de medidas:", self.source)
-        self.assertIn("ml_equivalente_faltante(", self.source)
+        planejamento = (ROOT / "suplementos_planejamento.py").read_text(encoding="utf-8")
+        self.assertIn("ml_equivalente_faltante(", planejamento)
 
     def test_individual_supplement_contribution_is_calculated_against_both_goals(self):
         result = sc.calcular_oferta(

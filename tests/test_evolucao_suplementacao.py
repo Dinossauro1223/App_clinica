@@ -4,8 +4,9 @@ from evolucao_nutricional import gerar_evolucao_mapa
 class TestEvolucaoSuplementacao(unittest.TestCase):
     def test_suplemento_mostra_medidas_frutas_refeicoes_e_adequacao(self):
         registro={
-            "data":"2026-12-09","nome_paciente":"Paciente Teste","via":"Oral",
-            "consistencia":"Branda","peso_kg":60,"meta_kcal":1000,"meta_proteina_g":50,
+            "data":"2026-12-09","nome_paciente":"Paciente Teste","idade_anos":60,"via":"Oral",
+            "consistencia":"Branda","peso_kg":60,"peso_origem":"A","altura_cm":160,
+            "altura_origem":"A","imc_class":"Eutrofia","meta_kcal":1000,"meta_proteina_g":50,
             "obs_sim":"banana","obs_nao":"leite",
             "suplementos":[{
                 "nome":"Tropic Soya pó","unidade":"g","qtd_dia":30,
@@ -37,8 +38,8 @@ class TestEvolucaoSuplementacao(unittest.TestCase):
 
     def test_previsao_e_regressao_somente_na_via_enteral(self):
         registro={
-            "data":"2026-12-09","nome_paciente":"Paciente Teste","via":"Enteral",
-            "peso_kg":60,"meta_kcal":160,"meta_proteina_g":19,
+            "data":"2026-12-09","nome_paciente":"Paciente Teste","idade_anos":60,"via":"Enteral",
+            "peso_kg":60,"peso_origem":"A","altura_cm":160,"altura_origem":"A","imc_class":"Eutrofia","meta_kcal":160,"meta_proteina_g":19,
             "suplementos":[{
                 "nome":"Fórmula enteral","unidade":"ml","qtd_dia":100,
                 "ml_oferta":100,"volume_inicial_ml":100,"meta_ml_oferta":190,
@@ -59,8 +60,8 @@ class TestEvolucaoSuplementacao(unittest.TestCase):
 
     def test_substituicao_mostra_formula_anterior_e_motivo(self):
         registro={
-            "data":"2026-12-09","nome_paciente":"Paciente Teste","via":"Enteral",
-            "peso_kg":60,"suplementos":[{
+            "data":"2026-12-09","nome_paciente":"Paciente Teste","idade_anos":60,"via":"Enteral",
+            "peso_kg":60,"peso_origem":"A","altura_cm":160,"altura_origem":"A","imc_class":"Eutrofia","suplementos":[{
                 "nome":"Fórmula nova","unidade":"ml","qtd_dia":100,
                 "preparacoes":[{"dose":100,"refeicao":"Colação"}],
                 "suplemento_anterior":"Fórmula anterior",

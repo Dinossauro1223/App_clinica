@@ -921,7 +921,8 @@ class MobileTest(unittest.TestCase):
 
     def test_evolucao_de_volume_mantem_decimal_e_limita_meta(self):
         item = {"volume_inicial_ml": 72.5, "meta_ml_oferta": 162.5,
-                "incremento_diario_ml": 30, "data_inicio_evolucao": "2026-11-27"}
+                "incremento_diario_ml": 30, "data_inicio_evolucao": "2026-11-27",
+                "progressao_autorizada": True}
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-28"), 102.5)
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-29"), 132.5)
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-12-01"), 162.5)

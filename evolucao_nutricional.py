@@ -942,6 +942,14 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 partes_aporte.append(f"{formatar_numero_pt(aporte_ptn / ptn_num * 100, 1)}% das necessidades proteicas")
             if partes_aporte:
                 texto_item += ". Fornecendo " + " e ".join(partes_aporte)
+        if via.casefold() != "enteral" and qtd_nutricional is not None:
+            etapas = max(1, len(preparacoes) or len(refeicoes) or 1)
+            suplementos.append({
+                "nome": nome,
+                "quantidade": qtd_nutricional / etapas,
+                "unidade": unidade,
+                "etapas": etapas,
+            })
         suplementos_textos.append(texto_item + ".")
 
         motivo_regressao = str(item.get("motivo_regressao") or "").strip()

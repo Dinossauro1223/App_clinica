@@ -89,6 +89,9 @@ class W:
     def geometry(self, *a):
         pass
 
+    def resizable(self, *a):
+        pass
+
     def attributes(self, *a):
         pass
 

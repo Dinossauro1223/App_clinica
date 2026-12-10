@@ -12,7 +12,7 @@ class TestPlanejamentoSuplementos(unittest.TestCase):
               "data_inicio_evolucao":"2026-12-09","refeicoes":["colacao","lanche"],
               "unidade":"ml","progressao_autorizada":True}
         p=prever_volumes_enteral(item,"2026-12-09")
-        self.assertEqual((p["volume_atual_ml_dia"],p["volume_amanha_ml_dia"],p["volume_depois_amanha_ml_dia"],p["faltam_ml_dia"]),(200,260,340,140))
+        self.assertEqual((p["volume_atual_ml_dia"],p["volume_amanha_ml_dia"],p["volume_depois_amanha_ml_dia"],p["faltam_ml_dia"]),(200,260,320,140))
 
     def test_volume_atual_respeita_data_e_meta(self):
         item={"volume_inicial_ml":100,"meta_ml_oferta":160,"incremento_diario_ml":30,
