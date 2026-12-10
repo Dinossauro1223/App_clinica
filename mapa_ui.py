@@ -1980,7 +1980,11 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
         ctk.CTkLabel(self, text=f"Distribuição de {item.get('nome', 'suplemento')} por preparação",
                      font=tema.fonte(16, "bold"), text_color=tema.VERDE).pack(anchor="w", padx=16, pady=(14, 4))
         ctk.CTkLabel(self, text="Marque com um clique cada uma das seis refeições em que o suplemento será administrado. Informe a dose e os volumes de água separadamente para cada administração.",
-                     wraplength=710, justify="left", text_color=tema.SUAVE).pack(anchor="w", padx=16, pady=(0, 10))
+                     wraplength=710, justify="left", text_color=tema.SUAVE).pack(anchor="w", padx=16, pady=(0, 8))
+        self.var_batido_fruta = tk.IntVar(value=int(bool(self.item.get("batido_fruta", False))))
+        ctk.CTkCheckBox(
+            self, text="Bater com fruta", variable=self.var_batido_fruta,
+        ).pack(anchor="w", padx=16, pady=(0, 10))
         cab = ctk.CTkFrame(self, fg_color="transparent")
         cab.pack(fill="x", padx=16)
         for texto, largura in (("Refeição", 145), ("Dose por administração (" + str(item.get("unidade") or "un.") + ")", 145),
@@ -2067,6 +2071,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
         novo["qtd_dia"] = round(sum(p["dose"] for p in preparacoes), 4)
         novo["agua_ml"] = round(sum(p["agua_adicionada_ml"] for p in preparacoes), 4)
         novo["agua_separada_ml"] = round(sum(p["agua_separada_ml"] for p in preparacoes), 4)
+        novo["batido_fruta"] = bool(self.var_batido_fruta.get())
         if self.ao_salvar:
             self.ao_salvar(novo)
         else:
@@ -4995,8 +5000,9 @@ class FormRegistro(_Janela):
                        if aporte.get("percentual_meta_proteina") is not None else "—")
             self.tree_sup.insert(
                 "", "end", iid=str(i),
-                values=(s.get("modulo") or "", s.get("nome") or "Suplemento", qtd,
-                        kcal, pct_kcal, ptn, pct_ptn))
+                values=(s.get("modulo") or "",
+                        (s.get("nome") or "Suplemento") + (" (batido com fruta)" if s.get("batido_fruta") else ""),
+                        qtd, kcal, pct_kcal, ptn, pct_ptn))
 
     @perf_monitor.medir_funcao()
     def _recalcular_oferta(self):
