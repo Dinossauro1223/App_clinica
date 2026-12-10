@@ -49,6 +49,10 @@ REFERENCIAS_EVOLUCAO = {
         "WORLD HEALTH ORGANIZATION. Obesity: preventing and managing the global epidemic. "
         "WHO Technical Report Series 894. Geneva: WHO, 2000."
     ),
+    "who1995": (
+        "WORLD HEALTH ORGANIZATION. Physical status: the use and interpretation of anthropometry: "
+        "report of a WHO Expert Committee. Geneva: WHO, 1995. (WHO Technical Report Series, 854)."
+    ),
     "lipschitz1994": (
         "LIPSCHITZ, David A. Screening for nutritional status in the elderly. "
         "Primary Care, v. 21, p. 55-67, 1994."
@@ -612,6 +616,9 @@ def formatar_antropometria(dados):
     return f"**Antropometria {data}:** " + "; ".join(partes) + f"; IMC: {formatar_numero_pt(imc, 1)} kg/m² ({classificacao})."
 
 
+def _fmt_numero_evolucao(valor):
+    return formatar_numero_pt(_numero(valor, "Incremento diário", minimo=0.000001))
+
 def gerar_evolucao(dados):
     """Gera a evolução clínica a partir dos dados estruturados."""
     fontes_usadas = dados.get("_fontes_usadas")
@@ -620,21 +627,25 @@ def gerar_evolucao(dados):
     incluir_referencias = dados.get("_incluir_referencias", True)
     antropometria = dict(dados["antropometria"])
     classe_imc = str(antropometria.get("imc_class") or "").strip()
-    if classe_imc and classe_imc.casefold() != "classificação pendente":
+    if classe_imc and classe_imc.casefold() != "classificação pendente" and "glim" not in classe_imc.casefold():
         try:
             idade_imc = float(antropometria.get("idade_anos"))
+            meses_adicionais = float(antropometria.get("idade_meses") or 0)
+            idade_meses_imc = int(idade_imc * 12 + max(0, meses_adicionais))
         except (TypeError, ValueError):
             idade_imc = None
+            idade_meses_imc = None
         if idade_imc is not None:
             if idade_imc >= 60:
                 criterio = str(antropometria.get("criterio_idoso") or dados.get("criterio_idoso") or "lipschitz").casefold()
                 fonte_imc = "opas2001" if criterio == "opas" else "lipschitz1994"
-                classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
-            elif idade_imc >= 19:
-                classe_imc += _citar_fonte(fontes_usadas, "who2000")
+            elif idade_imc >= 18:
+                fonte_imc = "who1995"
+            elif idade_meses_imc is not None and idade_meses_imc <= 60:
+                fonte_imc = "who2006"
             else:
-                classe_imc += _citar_fonte(fontes_usadas, "who2006")
-                classe_imc += _citar_fonte(fontes_usadas, "who2007")
+                fonte_imc = "who2007"
+            classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
             antropometria["imc_class"] = classe_imc
     linhas = [formatar_antropometria(antropometria)]
     metas = dados.get("metas")
@@ -921,6 +932,55 @@ def _comparar_dieta_oral_com_dia_anterior(registro, anterior, data_iso):
         return f"Dieta oral: {anterior_txt} → {atual_txt} ({classificacao})."
     return f"Dieta oral alterada de {anterior_txt} para {atual_txt}; direção não classificada."
 
+
+HIERARQUIA_CONSISTENCIA_ORAL = {
+    "Livre": 0,
+    "Branda": 1,
+    "Pastosa": 2,
+    "Líq/Past": 3,
+    "Líquida": 4,
+}
+
+def comparar_dieta_oral(registro_atual, registro_anterior):
+    """Compara a via/consistência oral do mesmo paciente em dias consecutivos.
+
+    A ordem é explícita e baseada nas opções de consistência do mapa. Quando
+    uma combinação não estiver cadastrada, descreve a mudança sem classificar
+    sua direção.
+    """
+    atual = dict(registro_atual or {})
+    anterior = dict(registro_anterior or {})
+    via_atual = str(atual.get("via") or "").strip().casefold()
+    via_anterior = str(anterior.get("via") or "").strip().casefold()
+    consistencia_atual = str(atual.get("consistencia") or "").strip()
+    consistencia_anterior = str(anterior.get("consistencia") or "").strip()
+
+    if via_anterior == "oral" and via_atual in ("enteral", "zero"):
+        destino = "dieta enteral" if via_atual == "enteral" else "zero dieta"
+        return f"Dieta oral suspensa; mudança registrada para {destino}."
+    if via_atual == "oral" and via_anterior and via_anterior != "oral":
+        atual_txt = consistencia_atual or "não informada"
+        return f"Retorno à via oral; consistência atual: {atual_txt}."
+    if via_atual != "oral" or via_anterior != "oral":
+        return None
+    if not consistencia_atual or not consistencia_anterior:
+        return None
+    if consistencia_atual == consistencia_anterior:
+        return f"Dieta oral mantida: {consistencia_atual}."
+    anterior_nivel = HIERARQUIA_CONSISTENCIA_ORAL.get(consistencia_anterior)
+    atual_nivel = HIERARQUIA_CONSISTENCIA_ORAL.get(consistencia_atual)
+    if anterior_nivel is None or atual_nivel is None:
+        return (
+            f"Dieta oral: {consistencia_anterior} → {consistencia_atual} "
+            "(mudança de consistência; direção não classificada)."
+        )
+    if atual_nivel < anterior_nivel:
+        classificacao = "evolução da consistência"
+    elif atual_nivel > anterior_nivel:
+        classificacao = "regressão da consistência"
+    else:
+        classificacao = "manutenção da consistência"
+    return f"Dieta oral: {consistencia_anterior} → {consistencia_atual} ({classificacao})."
 
 def comparar_volume_enteral_real(administracao_atual, administracao_anterior,
                                   id_formula_atual, id_formula_anterior):
