@@ -117,6 +117,21 @@ class TestComparacaoDietaOral(unittest.TestCase):
         self.assertNotIn("Aceita:", texto)
         self.assertNotIn("Não aceita:", texto)
 
+    def test_preferencias_e_aversoes_independentes_com_campos_vazios(self):
+        casos = [
+            ({"obs_sim": "Prefere frutas", "obs_nao": ""}, "Preferências: Prefere frutas", "Aversões:"),
+            ({"obs_sim": "", "obs_nao": "Evita leite"}, "Aversões: Evita leite", "Preferências:"),
+            ({"obs_sim": "", "obs_nao": ""}, None, "Preferências:"),
+        ]
+        for campos, esperado, ausente in casos:
+            with self.subTest(campos=campos):
+                texto = ev.gerar_evolucao_mapa({
+                    "nome_paciente": "Paciente Teste", "via": "Oral", **campos,
+                }, data_iso="2026-12-09")
+                if esperado:
+                    self.assertIn(esperado, texto)
+                self.assertNotIn(ausente, texto)
+
     def test_consistencia_legada_nao_aparece_em_enteral_ou_zero(self):
         for via in ("Enteral", "Zero"):
             texto = ev.gerar_evolucao_mapa({
@@ -130,6 +145,9 @@ class TestComparacaoDietaOral(unittest.TestCase):
         fonte = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
         self.assertIn("mdb.obter_registro_paciente_data(", fonte)
         self.assertIn("registro_anterior=registro_anterior", fonte)
+        self.assertIn("monitoramento_enteral.resumir_administracoes_dia(", fonte)
+        self.assertIn('id_registro_mapa=registro_atual_salvo["id_registro"]', fonte)
+        self.assertIn('id_registro_mapa=registro_anterior["id_registro"]', fonte)
         db = (ROOT / "mapa_db.py").read_text(encoding="utf-8")
         self.assertIn("WHERE id_paciente=? AND data=?", db)
         self.assertIn("ORDER BY COALESCE(atualizado_em, criado_em, '') DESC, id_registro DESC", db)
