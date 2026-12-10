@@ -5175,6 +5175,30 @@ class FormRegistro(_Janela):
             registro_anterior = mdb.obter_registro_paciente_data(
                 self.ui.db, reg.get("id_paciente"), data_anterior
             )
+            administracao_real = None
+            administracao_anterior_real = None
+            if str(reg.get("via") or "").strip().casefold() == "enteral" and reg.get("id_paciente"):
+                try:
+                    registro_atual_salvo = mdb.obter_registro(
+                        self.ui.db, self.data_iso, self.leito["id_leito"]
+                    )
+                    if registro_atual_salvo and registro_atual_salvo.get("id_registro"):
+                        administracao_real = monitoramento_enteral.resumir_administracoes_dia(
+                            self.ui.db, reg["id_paciente"], self.data_iso,
+                            id_registro_mapa=registro_atual_salvo["id_registro"],
+                        )
+                    if (
+                        registro_anterior
+                        and str(registro_anterior.get("via") or "").strip().casefold() == "enteral"
+                        and registro_anterior.get("id_registro")
+                    ):
+                        administracao_anterior_real = monitoramento_enteral.resumir_administracoes_dia(
+                            self.ui.db, reg["id_paciente"], data_anterior,
+                            id_registro_mapa=registro_anterior["id_registro"],
+                        )
+                except (ValueError, TypeError, sqlite3.Error):
+                    administracao_real = None
+                    administracao_anterior_real = None
             texto = evolucao.gerar_evolucao_mapa(
                 reg,
                 data_iso=self.data_iso,
@@ -5185,6 +5209,8 @@ class FormRegistro(_Janela):
                 descricao_metodo=getattr(self, "_descricao_metodo_energetico", ""),
                 condicoes_nomes=condicoes,
                 registro_anterior=registro_anterior,
+                administracao_real=administracao_real,
+                administracao_anterior_real=administracao_anterior_real,
             ).replace("**", "")
             status = "Resumo atualizado com os campos atuais. Revise antes de copiar."
             cor = tema.SUAVE
