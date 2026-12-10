@@ -1289,7 +1289,7 @@ function suplementoHtml(s={},idx=0){
     <p class=mini>Volume atual calculado por oferta: <b class=sp-atual>${fmtMl(atual)} mL</b>. O acréscimo é calculado pelos dias decorridos e para ao atingir a meta.</p>
     <div class=filtros><label class=f>Água adicionada (mL)<input class=sp-agua type=number min=0 step=0.1 inputmode=decimal value="${v(s.agua_ml)}" ${bloqueioDose}></label></div>
     <div class=f><b>Refeições em que será oferecido</b><div class=filtros>${REFS_SUP.map(r=>`<label class=tg><input class=sp-ref type=checkbox value="${r}" ${refs.includes(r)?'checked':''} ${bloqueioDose} onchange="atualizaSup(this)">${REF[r]}</label>`).join('')}</div></div>
-    <label class=tg><input class=sp-fruta type=checkbox ${s.batido_fruta?'checked':''}>Batido com fruta?</label>
+    <label class=tg><input class=sp-fruta type=checkbox ${s.batido_fruta?'checked':''} ${ehAdminMobile()?'':'disabled'}>Batido com fruta?</label>
     <p class=mini>Volume diário planejado: <b class=sp-total>${fmtMl(Number(atual||0)*refs.length)} mL</b> · Água adicional não incluída nesse total.</p>
     <div class="mini sp-estoque">Calculando saldo e duração no almoxarifado…</div>
     ${ehAdminMobile()?'<div class="mini sp-aporte"></div>':''}
