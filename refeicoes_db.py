@@ -716,6 +716,61 @@ def listar_permanencias_paciente(db_path, id_paciente):
         return [dict(row) for row in rows]
 
 
+def listar_status_refeicoes_periodo(db_path, inicio, fim, *, setor=None, refeicao=None, status=None):
+    """Lista estados efetivamente registrados, sem converter ausência em zero.
+
+    A consulta é exclusivamente operacional; não transforma status de refeição
+    em custo financeiro nem presume consumo integral a partir da oferta.
+    """
+    data_inicio = _data_iso(inicio)
+    data_fim = _data_iso(fim)
+    if not data_inicio or not data_fim or data_inicio > data_fim:
+        raise ValueError("Informe um intervalo de datas válido.")
+    if refeicao:
+        _validar_refeicao(refeicao)
+    if status and status not in STATUS_REFEICAO_DIA:
+        raise ValueError("Situação da refeição inválida.")
+    sql = (
+        "SELECT * FROM Refeicoes_Paciente_Dia "
+        "WHERE data_refeicao BETWEEN ? AND ?"
+    )
+    args = [data_inicio, data_fim]
+    if setor:
+        sql += " AND setor_snapshot=?"
+        args.append(str(setor))
+    if refeicao:
+        sql += " AND refeicao=?"
+        args.append(refeicao)
+    if status:
+        sql += " AND status=?"
+        args.append(status)
+    sql += " ORDER BY data_refeicao,setor_snapshot,refeicao,nome_paciente_snapshot,id_status"
+    with conectar(db_path) as conn:
+        return [dict(row) for row in conn.execute(sql, args)]
+
+
+def resumo_status_refeicoes_periodo(db_path, inicio, fim, *, setor=None):
+    """Agrega somente registros existentes, mantendo oferta e consumo separados."""
+    linhas = listar_status_refeicoes_periodo(db_path, inicio, fim, setor=setor)
+    por_situacao = {}
+    por_refeicao = {}
+    for linha in linhas:
+        status = linha["status"]
+        refeicao = linha["refeicao"]
+        por_situacao[status] = por_situacao.get(status, 0) + 1
+        por_refeicao.setdefault(refeicao, {})
+        por_refeicao[refeicao][status] = por_refeicao[refeicao].get(status, 0) + 1
+    return {
+        "total_registros": len(linhas),
+        "por_situacao": por_situacao,
+        "por_refeicao": por_refeicao,
+        "observacao": (
+            "Totais representam registros existentes. Ausência de registro não é "
+            "contabilizada como não realizada, não ofertada ou consumo zero."
+        ),
+    }
+
+
 def listar_status_refeicoes_paciente_data(db_path, id_paciente, data_refeicao):
     paciente = str(id_paciente or "").strip()
     if not paciente:
