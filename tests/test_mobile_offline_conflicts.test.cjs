@@ -125,8 +125,10 @@ test('divergências mostram campos alterados e preservam snapshots local/remoto 
   assert.match(html, /local:item\.body\.linhas/);
   assert.match(html, /servidor:item\.versaoServidorComparacao/);
   assert.match(html, /As versões local e remota serão preservadas/);
+  assert.match(html, /detalhesConflitos:\(\)=>divergenciasOfflineHtml\(queue\(\)\)/);
   const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
   assert.match(controller, /NLOffline\.arquivarConflitos\('copa_confirmou_envio_local'\)/);
+  assert.match(controller, /NLOffline\.detalhesConflitos\(\)/);
 });
 
 test('primeiro recebimento oferece o snapshot completo do servidor em vez de apenas inicializar a base local', () => {
