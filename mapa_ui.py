@@ -5221,6 +5221,7 @@ class FormRegistro(_Janela):
                 registro_anterior=registro_anterior,
                 administracao_real=administracao_real,
                 administracao_anterior_real=administracao_anterior_real,
+                criterio_idoso=getattr(self.ui, "criterio_idoso", None),
             ).replace("**", "")
             status = "Resumo atualizado com os campos atuais. Revise antes de copiar."
             cor = tema.SUAVE
