@@ -642,7 +642,7 @@ def gerar_evolucao(dados):
                 criterio = str(antropometria.get("criterio_idoso") or dados.get("criterio_idoso") or "lipschitz").casefold()
                 fonte_imc = "opas2001" if criterio == "opas" else "lipschitz1994"
             elif idade_imc >= 18:
-                fonte_imc = "who1995"
+                fonte_imc = "who2000"
             elif idade_meses_imc is not None and idade_meses_imc <= 60:
                 fonte_imc = "who2006"
             else:
@@ -1413,7 +1413,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 if idade_anos >= 60:
                     chave_imc = "opas2001" if str(criterio_idoso or r.get("criterio_idoso") or "lipschitz").casefold() == "opas" else "lipschitz1994"
                 elif idade_anos >= 18:
-                    chave_imc = "who1995"
+                    chave_imc = "who2000"
                 else:
                     meses = idade_anos * 12 + float(r.get("idade_meses") or 0)
                     chave_imc = "who2006" if meses <= 60 else "who2007"
