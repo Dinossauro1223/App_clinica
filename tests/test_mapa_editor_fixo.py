@@ -133,6 +133,10 @@ class TestMapaEditorFixo(unittest.TestCase):
             seg_peso=Valor("Aferida"),
             seg_alt=Valor("Aferida"),
             lbl_dri_resultado=Rotulo(),
+            _resultado_avaliacao={"fatores_metas": {}},
+        )
+        formulario._persistir_memoria_metodo_energetico = (
+            lambda memoria: FormRegistro._persistir_memoria_metodo_energetico(formulario, memoria)
         )
 
         resultado = FormRegistro._atualizar_meta_energetica(formulario)
@@ -148,6 +152,10 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertIn("65,0 kg", memoria)
         self.assertIn("165,0 cm", memoria)
         self.assertIn("kcal/dia", memoria)
+        salvo = json.loads(json.dumps(formulario._resultado_avaliacao))
+        memoria_salva = salvo["fatores_metas"]["memoria_dri_2023"]
+        self.assertEqual(memoria_salva["resultado_kcal_dia"], esperado)
+        self.assertIn("Tabela 5-16", salvo["fatores_metas"]["descricao_metodo_energetico"])
 
     def test_dri_2023_sem_altura_nao_gera_meta_ficticia(self):
         from types import SimpleNamespace
@@ -185,6 +193,10 @@ class TestMapaEditorFixo(unittest.TestCase):
             seg_peso=Valor("Aferida"),
             seg_alt=Valor("Aferida"),
             lbl_dri_resultado=Rotulo(),
+            _resultado_avaliacao={"fatores_metas": {}},
+        )
+        formulario._persistir_memoria_metodo_energetico = (
+            lambda memoria: FormRegistro._persistir_memoria_metodo_energetico(formulario, memoria)
         )
 
         self.assertIsNone(FormRegistro._atualizar_meta_energetica(formulario))
