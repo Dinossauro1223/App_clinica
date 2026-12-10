@@ -125,6 +125,9 @@ test('divergências mostram campos alterados e preservam snapshots local/remoto 
   assert.match(html, /local:selecionar\(item\.body\.linhas\)/);
   assert.match(html, /servidor:selecionar\(item\.versaoServidorComparacao\)/);
   assert.match(html, /As versões local e remota serão preservadas/);
+  assert.match(html, /if\(nConflitos===null\)\{\s*botaoReverter\.disabled=true/);
+  assert.match(html, /if\(nConflitos===null\)return/);
+  assert.match(html, /if\(nConflitos>0\|\|nConflitos<0\)arquivarConflitosOffline/);
   assert.match(html, /detalhesConflitos:\(\)=>divergenciasOfflineHtml\(queue\(\)\)/);
   const controller = fs.readFileSync('mobile/static/sincronizacao_copa.js', 'utf8');
   assert.match(controller, /NLOffline\.arquivarConflitos\('copa_confirmou_envio_local'\)/);
