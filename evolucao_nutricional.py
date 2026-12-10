@@ -776,7 +776,7 @@ def gerar_evolucao(dados):
         porcao = dados.get("porcao_oral_ml")
         if dados.get("porcao_oral_autorizada") and porcao not in (None, ""):
             linhas.append(f"**Porção oral autorizada pelo nutricionista:** {formatar_numero_pt(_numero(porcao, 'Porção oral'))} mL.")
-    if dados.get("dieta_oral"):
+    if via == "oral" and dados.get("dieta_oral"):
         dieta = dados["dieta_oral"]
         consistencia = dieta.get("consistencia")
         if consistencia == "Líq/Past":
