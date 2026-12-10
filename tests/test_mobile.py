@@ -606,6 +606,46 @@ class MobileTest(unittest.TestCase):
         self.assertEqual((item["nome"], item["modulo"], item["emb_qtd"], item["emb_un"]),
                          ("Suplemento Teste", "Fórmula completa", 200.0, "ml"))
 
+    def test_atualizacao_parcial_legada_preserva_batido_com_fruta(self):
+        dia = sv.hoje()
+        suplemento = {
+            "id_suplemento": 901, "nome": "Suplemento Teste", "ml_oferta": 150,
+            "volume_inicial_ml": 150, "meta_ml_oferta": 300,
+            "incremento_diario_ml": 40, "data_inicio_evolucao": dia,
+            "agua_ml": 30, "refeicoes": ["desjejum", "ceia"],
+            "batido_fruta": True,
+        }
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": False,
+            "linhas": [{"id_leito": 6, "nome": "Paciente Fruta",
+                        "via": "Oral", "atualizado_em": sv.agora(),
+                        "suplementos": [suplemento]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        legado = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": False,
+            "linhas": [{"id_leito": 6, "nome": "Paciente Fruta",
+                        "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=5)).isoformat(),
+                        "suplementos": [legado]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        atual = self.leito(self.adm, 6)["suplementos"][0]
+        self.assertTrue(atual["batido_fruta"])
+
+        # Um false explícito é uma alteração intencional e deve ser respeitado.
+        legado["batido_fruta"] = False
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "data": dia, "completo": False,
+            "linhas": [{"id_leito": 6, "nome": "Paciente Fruta",
+                        "via": "Oral",
+                        "atualizado_em": (sv.agora_dt() + timedelta(seconds=10)).isoformat(),
+                        "suplementos": [legado]}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertFalse(self.leito(self.adm, 6)["suplementos"][0]["batido_fruta"])
+
     def test_copa_apenas_visualiza_e_nao_altera_suplementos_admin(self):
         dia = sv.hoje()
         configurados = [
