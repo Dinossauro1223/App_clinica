@@ -616,7 +616,7 @@ class MobileTest(unittest.TestCase):
             "batido_fruta": True,
         }
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
-            "setor": 1, "data": dia, "completo": False,
+            "setor": 1, "data": dia, "completo": True,
             "linhas": [{"id_leito": 5, "nome": "Paciente Fruta",
                         "via": "Oral", "atualizado_em": sv.agora(),
                         "suplementos": [suplemento]}],
@@ -624,7 +624,7 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(codigo, 200, resposta)
         legado = {k: v for k, v in suplemento.items() if k != "batido_fruta"}
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
-            "setor": 1, "data": dia, "completo": False,
+            "setor": 1, "data": dia, "completo": True,
             "linhas": [{"id_leito": 5, "nome": "Paciente Fruta",
                         "via": "Oral",
                         "atualizado_em": (sv.agora_dt() + timedelta(seconds=5)).isoformat(),
@@ -637,7 +637,7 @@ class MobileTest(unittest.TestCase):
         # Um false explícito é uma alteração intencional e deve ser respeitado.
         legado["batido_fruta"] = False
         codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
-            "setor": 1, "data": dia, "completo": False,
+            "setor": 1, "data": dia, "completo": True,
             "linhas": [{"id_leito": 5, "nome": "Paciente Fruta",
                         "via": "Oral",
                         "atualizado_em": (sv.agora_dt() + timedelta(seconds=10)).isoformat(),
