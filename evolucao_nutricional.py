@@ -623,7 +623,7 @@ def gerar_evolucao(dados):
             idade_imc = None
         if idade_imc is not None:
             if idade_imc >= 60:
-                criterio = str(antropometria.get("criterio_idoso") or dados.get("criterio_idoso") or "lipschitz")
+                criterio = str(antropometria.get("criterio_idoso") or dados.get("criterio_idoso") or "lipschitz").casefold()
                 fonte_imc = "opas2001" if criterio == "opas" else "lipschitz1994"
                 classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
             elif idade_imc >= 19:
