@@ -5417,10 +5417,50 @@ class FormRegistro(_Janela):
                 self._historico_anterior_cache = anterior
                 self._historico_anterior_chave = chave_historico
             classificacao = str(self.lbl_class.cget("text") or "").strip().strip("()")
+            registro_anterior = self._historico_anterior_cache
+            administracao_real = None
+            administracao_anterior_real = None
+            if str(reg.get("via") or "").strip().casefold() == "enteral" and reg.get("id_paciente"):
+                try:
+                    registro_atual_salvo = mdb.obter_registro(
+                        self.ui.db, self.data_iso, self.leito["id_leito"]
+                    )
+                    def _id_formula_enteral(registro_formula):
+                        formulas = [
+                            item for item in (registro_formula.get("suplementos") or [])
+                            if str(item.get("unidade") or "").strip().casefold() == "ml"
+                            and item.get("qtd_dia") not in (None, "")
+                        ]
+                        return formulas[0].get("id_suplemento") if len(formulas) == 1 else None
+                    if registro_atual_salvo and registro_atual_salvo.get("id_registro"):
+                        formula_atual = _id_formula_enteral(reg)
+                        formula_salva = _id_formula_enteral(registro_atual_salvo)
+                        if formula_atual not in (None, "") and str(formula_atual) == str(formula_salva):
+                            administracao_real = monitoramento_enteral.resumir_administracoes_dia(
+                                self.ui.db, reg["id_paciente"], self.data_iso,
+                                id_registro_mapa=registro_atual_salvo["id_registro"],
+                            )
+                    if (
+                        registro_anterior
+                        and str(registro_anterior.get("via") or "").strip().casefold() == "enteral"
+                        and registro_anterior.get("id_registro")
+                    ):
+                        administracao_anterior_real = monitoramento_enteral.resumir_administracoes_dia(
+                            self.ui.db, reg["id_paciente"],
+                            (date.fromisoformat(self.data_iso) - timedelta(days=1)).isoformat(),
+                            id_registro_mapa=registro_anterior["id_registro"],
+                        )
+                except (ValueError, TypeError, sqlite3.Error):
+                    administracao_real = None
+                    administracao_anterior_real = None
             texto = evolucao.gerar_evolucao_mapa(
                 reg,
                 data_iso=self.data_iso,
-                historico_anterior=self._historico_anterior_cache,
+                historico_anterior=registro_anterior,
+                registro_anterior=registro_anterior,
+                administracao_real=administracao_real,
+                administracao_anterior_real=administracao_anterior_real,
+                criterio_idoso=getattr(self.ui, "criterio_idoso", None),
                 leito_codigo=self.leito.get("codigo"),
                 peso_corrigido=getattr(self, "_peso_ajustado_calculo", None),
                 imc_class=classificacao,
