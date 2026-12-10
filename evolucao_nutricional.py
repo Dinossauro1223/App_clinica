@@ -655,7 +655,9 @@ def gerar_evolucao(dados):
         if metas.get("metodo"):
             texto_metas += " Método energético: " + str(metas["metodo"]) + "."
         if fonte_metodo:
-            texto_metas += _citar_fonte(fontes_usadas, fonte_metodo)
+            citacao_metodo = _citar_fonte(fontes_usadas, fonte_metodo)
+            if citacao_metodo.strip() not in texto_metas:
+                texto_metas += citacao_metodo
         if metas.get("descricao_metodo"):
             texto_metas += " " + str(metas["descricao_metodo"])
         linhas.append("**Metas nutricionais:** " + texto_metas)
@@ -1378,6 +1380,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "suplementacao": suplementos,
         "observacoes": " ".join(achados) if achados else None,
         "conduta": None,
+        "_incluir_referencias": False,
     })
     if suplementos_textos:
         texto += "\n\n" + "\n".join(suplementos_textos)
