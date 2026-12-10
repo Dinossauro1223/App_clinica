@@ -1940,9 +1940,26 @@ def _rotear(c, ip, m, p, q, b, auth):
             db, inicio, fim, setor=setor.get("nome"),
             refeicao=q.get("refeicao"), status=q.get("status"),
         )
-        resumo = refeicoes_operacionais.resumo_status_refeicoes_periodo(
-            db, inicio, fim, setor=setor.get("nome")
-        )
+        por_situacao = {}
+        por_refeicao = {}
+        for registro in registros:
+            situacao = registro["status"]
+            refeicao_registrada = registro["refeicao"]
+            por_situacao[situacao] = por_situacao.get(situacao, 0) + 1
+            por_refeicao.setdefault(refeicao_registrada, {})
+            por_refeicao[refeicao_registrada][situacao] = (
+                por_refeicao[refeicao_registrada].get(situacao, 0) + 1
+            )
+        resumo = {
+            "total_registros": len(registros),
+            "por_situacao": por_situacao,
+            "por_refeicao": por_refeicao,
+            "observacao": (
+                "Totais representam registros existentes após aplicar os filtros. "
+                "Ausência de registro não é contabilizada como não realizada, "
+                "não ofertada ou consumo zero."
+            ),
+        }
         # Mantém o relatório financeiro legado: custo é calculado apenas a partir
         # dos serviços efetivamente registrados, nunca a partir do status oral.
         servicos = refeicoes_operacionais.listar_refeicoes_servidas(db, inicio, fim)
