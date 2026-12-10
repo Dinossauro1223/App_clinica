@@ -215,6 +215,18 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertIn("[1] DE ONIS, Mercedes", texto_pediatrico)
         self.assertNotIn("WHO MULTICENTRE GROWTH REFERENCE STUDY GROUP", texto_pediatrico)
 
+        adolescente = dict(base)
+        adolescente["antropometria"] = dict(base["antropometria"], idade_anos=18)
+        texto_adolescente = ev.gerar_evolucao(adolescente)
+        self.assertIn("[1] DE ONIS, Mercedes", texto_adolescente)
+        self.assertNotIn("WHO Technical Report Series 894", texto_adolescente)
+
+        adulto_19 = dict(base)
+        adulto_19["antropometria"] = dict(base["antropometria"], idade_anos=19)
+        texto_adulto_19 = ev.gerar_evolucao(adulto_19)
+        self.assertIn("[1] WORLD HEALTH ORGANIZATION. Obesity", texto_adulto_19)
+        self.assertNotIn("DE ONIS, Mercedes", texto_adulto_19)
+
     def test_evolucao_individual_cita_nrs_e_glim_quando_informados(self):
         texto = ev.gerar_evolucao({
             "antropometria": {
