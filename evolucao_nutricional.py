@@ -764,7 +764,10 @@ def gerar_evolucao(dados):
         if progressao.get("autorizada") and progressao.get("plano", {}).get("ativa"):
             atual = _numero(progressao["volume_atual_ml"], "Volume atual")
             meta = _numero(progressao["volume_meta_ml"], "Volume-meta")
-            incremento_registrado = progressao.get("incremento_diario_ml")
+            incremento_registrado = (
+                progressao.get("incremento_diario_ml")
+                if progressao.get("incremento_diario_informado") else None
+            )
             incremento_txt = (
                 f"Incremento previsto registrado: {_fmt_numero_evolucao(incremento_registrado)} mL/dia; "
                 if incremento_registrado not in (None, "") else ""
