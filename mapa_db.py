@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS Mapa_Suplementos (
     osmolaridade_ref REAL, fibra_g_100 REAL, tipo_fibra TEXT, descricao_fibra TEXT, fonte_fibra TEXT, unidade_osmolaridade TEXT DEFAULT 'mOsm/L', dose_ref REAL,
     unidade_dose_ref TEXT, volume_final_ref_ml REAL, agua_recomendada_ml REAL, fonte_osmolaridade TEXT,
     classificacao_nutricional TEXT, grau_hidrolise TEXT, proteinas_hidrolisadas TEXT,
-    fonte_classificacao TEXT, tipo_formula TEXT);
+    fonte_classificacao TEXT, tipo_formula TEXT, gramas_por_medida REAL, rotulo_medida TEXT);
 CREATE TABLE IF NOT EXISTS Mapa_Registros (
     id_registro INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, id_leito INTEGER NOT NULL,
     id_paciente INTEGER, nome_paciente TEXT NOT NULL, acompanhante INTEGER DEFAULT 0,
@@ -158,7 +158,9 @@ CREATE TABLE IF NOT EXISTS Mapa_Registro_Suplementos (
     osmolaridade_ref REAL, unidade_osmolaridade TEXT, dose_ref REAL, unidade_dose_ref TEXT,
     volume_final_ref_ml REAL, agua_recomendada_ml REAL, fonte_osmolaridade TEXT,
     classificacao_nutricional TEXT, grau_hidrolise TEXT, proteinas_hidrolisadas TEXT,
-    fonte_classificacao TEXT, tipo_formula TEXT, fibra_g_100 REAL, tipo_fibra TEXT, descricao_fibra TEXT, fonte_fibra TEXT);
+    fonte_classificacao TEXT, tipo_formula TEXT, fibra_g_100 REAL, tipo_fibra TEXT, descricao_fibra TEXT, fonte_fibra TEXT,
+    gramas_por_medida REAL, rotulo_medida TEXT, progressao_autorizada INTEGER DEFAULT 0,
+    volume_anterior_ml REAL, motivo_regressao TEXT, motivo_substituicao TEXT, suplemento_anterior TEXT);
 CREATE TABLE IF NOT EXISTS Mapa_Evolucao_Dados (
     id_registro INTEGER PRIMARY KEY REFERENCES Mapa_Registros(id_registro) ON DELETE CASCADE,
     dados_json TEXT NOT NULL, criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL
@@ -259,7 +261,8 @@ def inicializar(db_path):
                            ("volume_final_ref_ml", "REAL"), ("agua_recomendada_ml", "REAL"),
                            ("fonte_osmolaridade", "TEXT"), ("classificacao_nutricional", "TEXT"),
                            ("grau_hidrolise", "TEXT"), ("proteinas_hidrolisadas", "TEXT"),
-                           ("fonte_classificacao", "TEXT"), ("tipo_formula", "TEXT")):
+                           ("fonte_classificacao", "TEXT"), ("tipo_formula", "TEXT"),
+                           ("gramas_por_medida", "REAL"), ("rotulo_medida", "TEXT")):
             if nome not in colunas_catalogo:
                 c.execute(f"ALTER TABLE Mapa_Suplementos ADD COLUMN {nome} {tipo}")
         colunas_sup = {r["name"] for r in c.execute("PRAGMA table_info(Mapa_Registro_Suplementos)")}
@@ -276,7 +279,11 @@ def inicializar(db_path):
                            ("classificacao_nutricional", "TEXT"), ("grau_hidrolise", "TEXT"),
                            ("proteinas_hidrolisadas", "TEXT"), ("fonte_classificacao", "TEXT"),
                            ("tipo_formula", "TEXT"), ("fibra_g_100", "REAL"), ("tipo_fibra", "TEXT"),
-                           ("descricao_fibra", "TEXT"), ("fonte_fibra", "TEXT")):
+                           ("descricao_fibra", "TEXT"), ("fonte_fibra", "TEXT"),
+                           ("gramas_por_medida", "REAL"), ("rotulo_medida", "TEXT"),
+                           ("progressao_autorizada", "INTEGER DEFAULT 0"), ("volume_anterior_ml", "REAL"),
+                           ("motivo_regressao", "TEXT"), ("motivo_substituicao", "TEXT"),
+                           ("suplemento_anterior", "TEXT")):
             if nome not in colunas_sup:
                 c.execute(f"ALTER TABLE Mapa_Registro_Suplementos ADD COLUMN {nome} {tipo}")
         # Pacientes pertence ao programa principal; garante existência em bancos novos.
@@ -571,7 +578,7 @@ def listar_suplementos(db_path, apenas_ativos=True, modulo=None):
 
 
 _NUM_SUP = ["preco", "emb_qtd", "kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100",
-            "osmolaridade_ref", "dose_ref", "volume_final_ref_ml", "agua_recomendada_ml", "fibra_g_100"]
+            "osmolaridade_ref", "dose_ref", "volume_final_ref_ml", "agua_recomendada_ml", "fibra_g_100", "gramas_por_medida"]
 
 
 def salvar_suplemento(db_path, d):
@@ -638,14 +645,16 @@ def salvar_suplemento(db_path, d):
                 valores["dose_ref"], unidade_dose, valores["volume_final_ref_ml"],
                 valores["agua_recomendada_ml"], fonte_osm, classificacao, hidrolise,
                 proteinas_hidrolisadas, fonte_classificacao, tipo_formula, valores["fibra_g_100"],
-                tipo_fibra, descricao_fibra, fonte_fibra)
+                tipo_fibra, descricao_fibra, fonte_fibra, valores["gramas_por_medida"],
+                (d.get("rotulo_medida") or "").strip() or None)
         if d.get("id_suplemento"):
             c.execute("""UPDATE Mapa_Suplementos SET nome=?, modulo=?, preco=?, emb_qtd=?, emb_un=?,
                          kcal_100=?, ptn_100=?, lip_100=?, carb_100=?, sod_100=?, observacao=?,
                          osmolaridade_ref=?, unidade_osmolaridade=?, dose_ref=?, unidade_dose_ref=?,
                          volume_final_ref_ml=?, agua_recomendada_ml=?, fonte_osmolaridade=?, classificacao_nutricional=?,
                          grau_hidrolise=?, proteinas_hidrolisadas=?, fonte_classificacao=?, tipo_formula=?,
-                         fibra_g_100=?, tipo_fibra=?, descricao_fibra=?, fonte_fibra=?
+                         fibra_g_100=?, tipo_fibra=?, descricao_fibra=?, fonte_fibra=?,
+                         gramas_por_medida=?, rotulo_medida=?
                          WHERE id_suplemento=?""", base + (d["id_suplemento"],))
             novo = d["id_suplemento"]
         else:
@@ -653,8 +662,9 @@ def salvar_suplemento(db_path, d):
                                ptn_100, lip_100, carb_100, sod_100, observacao, osmolaridade_ref,
                                unidade_osmolaridade, dose_ref, unidade_dose_ref, volume_final_ref_ml,
                                agua_recomendada_ml, fonte_osmolaridade, classificacao_nutricional, grau_hidrolise, proteinas_hidrolisadas,
-                               fonte_classificacao, tipo_formula, fibra_g_100, tipo_fibra, descricao_fibra, fonte_fibra)
-                               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                               fonte_classificacao, tipo_formula, fibra_g_100, tipo_fibra, descricao_fibra, fonte_fibra,
+                               gramas_por_medida, rotulo_medida)
+                               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             base)
             novo = cur.lastrowid
         c.commit()
@@ -849,7 +859,7 @@ def salvar_registro(db_path, reg, criterio_idoso="lipschitz", lms=None):
                                   "osmolaridade_ref,unidade_osmolaridade,dose_ref,unidade_dose_ref, "
                                   "volume_final_ref_ml,agua_recomendada_ml,fonte_osmolaridade, "
                                   "classificacao_nutricional,grau_hidrolise,proteinas_hidrolisadas,fonte_classificacao,tipo_formula,"
-                                  "fibra_g_100,tipo_fibra,descricao_fibra,fonte_fibra "
+                                  "fibra_g_100,tipo_fibra,descricao_fibra,fonte_fibra,gramas_por_medida,rotulo_medida "
                                   "FROM Mapa_Suplementos WHERE id_suplemento=?", (s["id_suplemento"],)).fetchone()
             campos_ficha = ("kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100")
             valores_ficha = [s[campo] if campo in s else (ficha[campo] if ficha else None)
@@ -858,7 +868,7 @@ def salvar_registro(db_path, reg, criterio_idoso="lipschitz", lms=None):
             campos_osm = ("osmolaridade_ref", "unidade_osmolaridade", "dose_ref", "unidade_dose_ref",
                           "volume_final_ref_ml", "agua_recomendada_ml", "fonte_osmolaridade", "classificacao_nutricional",
                           "grau_hidrolise", "proteinas_hidrolisadas", "fonte_classificacao", "tipo_formula",
-                          "fibra_g_100", "tipo_fibra", "descricao_fibra", "fonte_fibra")
+                          "fibra_g_100", "tipo_fibra", "descricao_fibra", "fonte_fibra", "gramas_por_medida", "rotulo_medida")
             valores_osm = [s[campo] if campo in s else (ficha[campo] if ficha else None) for campo in campos_osm]
             snapshot_em = s.get("ficha_snapshot_em") or (_agora() if any(v is not None for v in valores_ficha + valores_osm) else None)
             c.execute("""INSERT INTO Mapa_Registro_Suplementos
@@ -868,14 +878,18 @@ def salvar_registro(db_path, reg, criterio_idoso="lipschitz", lms=None):
                           ficha_observacao, ficha_snapshot_em, osmolaridade_ref, unidade_osmolaridade,
                           dose_ref, unidade_dose_ref, volume_final_ref_ml, agua_recomendada_ml, fonte_osmolaridade, classificacao_nutricional,
                           grau_hidrolise, proteinas_hidrolisadas, fonte_classificacao, tipo_formula,
-                          fibra_g_100, tipo_fibra, descricao_fibra, fonte_fibra)
-                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                          fibra_g_100, tipo_fibra, descricao_fibra, fonte_fibra,
+                          gramas_por_medida, rotulo_medida, progressao_autorizada, volume_anterior_ml,
+                          motivo_regressao, motivo_substituicao, suplemento_anterior)
+                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                       (id_reg, s.get("id_suplemento"), s["nome"], s.get("modulo"), s.get("qtd_dia"),
                        s.get("unidade"), s.get("ml_oferta"), s.get("volume_inicial_ml"),
                        s.get("meta_ml_oferta"), s.get("incremento_diario_ml"), s.get("data_inicio_evolucao"), s.get("agua_ml"),
                        json.dumps(s.get("refeicoes") or [], ensure_ascii=False),
                        json.dumps(s.get("preparacoes") or [], ensure_ascii=False), int(bool(s.get("batido_fruta"))),
-                       *valores_ficha, observacao_ficha, snapshot_em, *valores_osm))
+                       *valores_ficha, observacao_ficha, snapshot_em, *valores_osm,
+                       int(bool(s.get("progressao_autorizada"))), s.get("volume_anterior_ml"),
+                       s.get("motivo_regressao"), s.get("motivo_substituicao"), s.get("suplemento_anterior")))
         dados_evolucao = reg.get("evolucao_json")
         if dados_evolucao not in (None, ""):
             try:
