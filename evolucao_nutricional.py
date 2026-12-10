@@ -629,26 +629,33 @@ def gerar_evolucao(dados):
     incluir_referencias = dados.get("_incluir_referencias", True)
     antropometria = dict(dados["antropometria"])
     classe_imc = str(antropometria.get("imc_class") or "").strip()
-    if classe_imc and classe_imc.casefold() != "classificação pendente" and "glim" not in classe_imc.casefold():
-        try:
-            idade_imc = float(antropometria.get("idade_anos"))
-            meses_adicionais = float(antropometria.get("idade_meses") or 0)
-            idade_meses_imc = int(idade_imc * 12 + max(0, meses_adicionais))
-        except (TypeError, ValueError):
-            idade_imc = None
-            idade_meses_imc = None
-        if idade_imc is not None:
-            if idade_imc >= 60:
-                criterio = str(antropometria.get("criterio_idoso") or dados.get("criterio_idoso") or "lipschitz").casefold()
-                fonte_imc = "opas2001" if criterio == "opas" else "lipschitz1994"
-            elif idade_imc >= 18:
-                fonte_imc = "who2000"
-            elif idade_meses_imc is not None and idade_meses_imc <= 60:
-                fonte_imc = "who2006"
-            else:
-                fonte_imc = "who2007"
-            classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
+    if classe_imc and classe_imc.casefold() != "classificação pendente":
+        if "glim" in classe_imc.casefold():
+            for fonte_glim in ("glim2019", "glim2025"):
+                citacao_glim = _citar_fonte(fontes_usadas, fonte_glim)
+                if citacao_glim.strip() not in classe_imc:
+                    classe_imc += citacao_glim
             antropometria["imc_class"] = classe_imc
+        else:
+            try:
+                idade_imc = float(antropometria.get("idade_anos"))
+                meses_adicionais = float(antropometria.get("idade_meses") or 0)
+                idade_meses_imc = int(idade_imc * 12 + max(0, meses_adicionais))
+            except (TypeError, ValueError):
+                idade_imc = None
+                idade_meses_imc = None
+            if idade_imc is not None:
+                if idade_imc >= 60:
+                    criterio = str(antropometria.get("criterio_idoso") or dados.get("criterio_idoso") or "lipschitz").casefold()
+                    fonte_imc = "opas2001" if criterio == "opas" else "lipschitz1994"
+                elif idade_imc >= 18:
+                    fonte_imc = "who2000"
+                elif idade_meses_imc is not None and idade_meses_imc <= 60:
+                    fonte_imc = "who2006"
+                else:
+                    fonte_imc = "who2007"
+                classe_imc += _citar_fonte(fontes_usadas, fonte_imc)
+                antropometria["imc_class"] = classe_imc
     linhas = [formatar_antropometria(antropometria)]
     metas = dados.get("metas")
     if metas:
