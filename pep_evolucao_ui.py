@@ -408,7 +408,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         _set(self.e_etapas, dieta.get("etapas", 1))
         progressao = dados.get("progressao_enteral") or {}
         self.var_progressao.set(int(bool(progressao.get("solicitada"))))
-        _set(self.e_incremento, progressao.get("incremento_diario_ml"))
+        _set(self.e_incremento, progressao.get("incremento_diario_ml") if progressao.get("incremento_diario_informado") else None)
         _set(self.e_dias, progressao.get("dias_alvo", 4))
         bomba_salva = dados.get("bomba") or {}
         self.var_bomba.set(int(bool(bomba_salva.get("usa_bomba"))))
@@ -790,6 +790,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
                     "volume_atual_ml": oferta["volume_total_ml"], "volume_meta_ml": volume_meta,
                     "volume_etapa_atual_ml": volume_etapa, "etapas": etapas,
                     "incremento_diario_ml": incremento_diario,
+                    "incremento_diario_informado": bool(incremento_txt),
                     "dias_alvo": int(dias_num),
                     "volume_maximo_ml": (float(self.e_volume_maximo.get().strip().replace(",", "."))
                                          if self.e_volume_maximo.get().strip() else None),
