@@ -546,6 +546,12 @@ def salvar_permanencia_paciente(
             "SELECT * FROM Refeicoes_Permanencias_Paciente WHERE id_paciente=? AND id_episodio=?",
             (paciente, episodio),
         ).fetchone()
+        if anterior and all((
+            anterior["inicio_em"] == inicio, anterior["fim_em"] == fim,
+            anterior["nome_paciente_snapshot"] == nome,
+            anterior["setor_snapshot"] == (str(setor or "").strip() or None),
+        )):
+            return dict(anterior)
         conn.execute("""
             INSERT INTO Refeicoes_Permanencias_Paciente(
                 id_paciente,id_episodio,inicio_em,fim_em,nome_paciente_snapshot,
@@ -630,6 +636,16 @@ def salvar_status_refeicao_paciente(
             SELECT * FROM Refeicoes_Paciente_Dia
             WHERE id_paciente=? AND id_episodio=? AND data_refeicao=? AND refeicao=?
         """, (paciente, episodio, data, refeicao)).fetchone()
+        if anterior and all((
+            anterior["status"] == status,
+            anterior["oferta_confirmada"] == oferta,
+            anterior["consumo_percentual"] == consumo,
+            anterior["observacao"] == obs,
+            anterior["nome_paciente_snapshot"] == nome,
+            anterior["leito_snapshot"] == (str(leito or "").strip() or None),
+            anterior["setor_snapshot"] == (str(setor or "").strip() or None),
+        )):
+            return dict(anterior)
         conn.execute("""
             INSERT INTO Refeicoes_Paciente_Dia(
                 id_paciente,id_episodio,data_refeicao,refeicao,status,oferta_confirmada,
