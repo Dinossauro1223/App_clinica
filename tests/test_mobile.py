@@ -962,6 +962,11 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(self.leito(t["cop"], 3)["dieta"], "Pastosa")
 
     def test_publicacao_chega_a_copa_e_avisa_quais_leitos(self):
+        # O teste precisa começar com os dois leitos realmente vagos, sem herdar
+        # ocupações gravadas por outros testes no banco compartilhado da classe.
+        with sv.conectar(self.db) as c:
+            c.execute("DELETE FROM mapa_rascunho WHERE id_leito IN (4,5)")
+            c.execute("DELETE FROM mapa_dia WHERE id_leito IN (4,5)")
         cop, cop2, nut = self.t["cop"], self.t["cop2"], self.t["nut"]
         for tok in (cop, cop2):  # zera avisos deixados por outros testes
             ids = [a["id"] for a in self.chamar(tok, "GET", "/api/avisos")[1]["avisos"]]
