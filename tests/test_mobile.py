@@ -725,8 +725,8 @@ class MobileTest(unittest.TestCase):
               s["agua_ml"], s["refeicoes"], s["batido_fruta"],
               s["meta_ml_oferta"], s["incremento_diario_ml"], s["data_inicio_evolucao"])
              for s in preservados],
-            [(901, 150.0, 150.0, 30.0, ["desjejum", "ceia"], True, 300.0, 40.0, dia),
-             (902, 50.0, 50.0, 5.0, ["almoco"], False, 80.0, 30.0, dia)]
+            [(901, 150.0, 150.0, 30.0, ["desjejum", "ceia"], True, 300.0, None, dia),
+             (902, 50.0, 50.0, 5.0, ["almoco"], False, 80.0, None, dia)]
         )
 
     def test_copa_pode_informar_sexo_do_paciente_no_mapa(self):
@@ -928,6 +928,8 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-12-01"), 162.5)
         item["incremento_diario_ml"] = 40
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-28"), 112.5)
+        item["incremento_diario_ml"] = None
+        self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-28"), 72.5)
 
     def test_curvas_oms_oficiais_disponiveis_para_admin(self):
         codigo, dados = self.chamar(
