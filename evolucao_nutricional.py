@@ -404,7 +404,7 @@ def planejar_progressao_enteral_percentual(volumes_refeicoes_ml, volume_meta_ml,
                 "percentual_meta_atual": round(atual / meta * 100, 2),
                 "atinge_meta_no_prazo": False}
     # Primeiro almoço, depois jantar, desjejum, colação, lanche e ceia.
-    # Cada passo representa uma atualização automática de 10 mL em uma refeição.
+    # Cada passo usa somente o incremento por refeição informado no plano.
     passos = []
     indice = 0
     while atual < limite and len(passos) < 5000:
