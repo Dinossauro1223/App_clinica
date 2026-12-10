@@ -750,7 +750,7 @@ def _volume_suplemento_atual(item, data_referencia):
     return round(min(meta, inicial + dias * incremento), 2)
 
 
-def norm(l, permitir_selecao=False, data_referencia=None):
+def norm(l, permitir_selecao=False, data_referencia=None, suplementos_atuais=None):
     """Normaliza o mapa da Copa e os detalhes estruturados da dieta e suplementação."""
     def t(k, n=120):
         return str(l.get(k) or "").strip()[:n]
@@ -794,6 +794,10 @@ def norm(l, permitir_selecao=False, data_referencia=None):
         raise Erro("Lista de suplementos inválida.")
     sup_norm = []
     refeicoes_validas = set(REFEICOES)
+    suplementos_atuais_por_id = {
+        str(item.get("id_suplemento")): item
+        for item in (suplementos_atuais or []) if isinstance(item, dict)
+    }
     for s in suplementos:
         if not isinstance(s, dict):
             raise Erro("Suplemento inválido.")
@@ -892,7 +896,10 @@ def norm(l, permitir_selecao=False, data_referencia=None):
                 "incremento_diario_ml": 30, "data_inicio_evolucao": str(data_referencia or l.get("data") or hoje())[:10], "agua_ml": 0.0,
                 "refeicoes": [], "preparacoes": [], "agua_separada_ml": 0.0,
                 "ofertas_dia": 0, "qtd_dia": 0.0,
-                "batido_fruta": False, "unidade": unidade_sup, "progressao_autorizada": False,
+                "batido_fruta": (
+                    bool(s.get("batido_fruta")) if "batido_fruta" in s
+                    else bool(suplementos_atuais_por_id.get(str(sid), {}).get("batido_fruta", False))
+                ), "unidade": unidade_sup, "progressao_autorizada": False,
                 "gramas_por_medida": gramas_por_medida, "rotulo_medida": rotulo_medida,
                 **composicao, **referencia, "pendente_configuracao": True
             })
@@ -938,7 +945,10 @@ def norm(l, permitir_selecao=False, data_referencia=None):
             "ofertas_dia": len(refs),
             "qtd_dia": (volume_atual * len(refs) if progressao_autorizada else
                         (qtd_dia_configurada if qtd_dia_configurada is not None else volume_atual * len(refs))),
-            "batido_fruta": bool(s.get("batido_fruta")), "unidade": unidade_sup,
+            "batido_fruta": (
+                bool(s.get("batido_fruta")) if "batido_fruta" in s
+                else bool(suplementos_atuais_por_id.get(str(sid), {}).get("batido_fruta", False))
+            ), "unidade": unidade_sup,
             **composicao, **referencia, "gramas_por_medida": gramas_por_medida, "rotulo_medida": rotulo_medida,
             "progressao_autorizada": progressao_autorizada,
             "volume_anterior_ml": volume_anterior, "motivo_regressao": motivo_regressao,
@@ -1342,7 +1352,15 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
         lid = int(l["id_leito"])
         if lid not in cods:
             raise Erro("Leito de outro setor.", 403)
-        n = norm(l, permitir_selecao=(u["perfil"] == "copa"), data_referencia=d)
+        atual_l = vivo.get(lid) or {}
+        try:
+            suplementos_atuais = json.loads(atual_l.get("suplementos_json") or "[]")
+        except (TypeError, ValueError):
+            suplementos_atuais = []
+        n = norm(
+            l, permitir_selecao=(u["perfil"] == "copa"), data_referencia=d,
+            suplementos_atuais=suplementos_atuais,
+        )
         suplementos_solicitados = n.pop("suplementos", [])
         # Regras intestinais são aplicadas também no servidor, para que não
         # dependam apenas dos eventos da interface ou da conexão móvel.
@@ -1356,7 +1374,6 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             if visita.get("fi_estado") == "A" and dias_ausente is not None and dias_ausente >= 4:
                 n["laxativa"] = 1
         n["_origem_desktop"] = bool(origem_desktop)
-        atual_l = vivo.get(lid) or {}
         if u["perfil"] != "admin":
             if l.get("visita"):
                 raise Erro("Antropometria, metas, NRS-2002 e escalas clínicas só podem ser alterados pelo administrador.", 403)
