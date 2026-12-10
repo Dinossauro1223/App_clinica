@@ -630,6 +630,13 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     const chaves=new Set([...Object.keys(antes||{}),...Object.keys(depois||{})]);
     return [...chaves].filter(k=>!ignorar.has(k)&&JSON.stringify(canon((antes||{})[k]))!==JSON.stringify(canon((depois||{})[k])));
   }
+  function valorCampoOffline(valor){
+    if(valor===undefined||valor===null||valor==='')return '—';
+    let texto;
+    try{texto=typeof valor==='string'?valor:JSON.stringify(valor)}catch(e){texto=String(valor)}
+    if(texto.length>220)texto=texto.slice(0,217)+'…';
+    return textoSeguroOffline(texto);
+  }
   function divergenciasOfflineHtml(q){
     const itens=[];
     for(const item of q||[]){
@@ -641,19 +648,23 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
         const a=base[id],b=servidor.get(id),l=local.get(id);
         const camposLocal=camposAlteradosOffline(a||{},l||{});
         const camposServidor=camposAlteradosOffline(a||{},b||{});
-        if(camposLocal.length||camposServidor.length||(!a&& (l||b))||(a&&(!l||!b))){
+        if(camposLocal.length||camposServidor.length||(!a&&(l||b))||(a&&(!l||!b))){
           const linha=l||b||a||{};
-          const sobrepostos=camposLocal.filter(c=>camposServidor.includes(c)&&JSON.stringify(l&&l[c])!==JSON.stringify(b&&b[c]));
-          itens.push('<li><b>Leito '+textoSeguroOffline(linha.codigo||id)+'</b> — '
+          const campos=[...new Set([...camposLocal,...camposServidor])];
+          const detalhes=campos.map(c=>'<div style="border-top:1px solid #ddd;padding:6px 0">'
+            +'<b>'+textoSeguroOffline(c)+'</b>'
+            +'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">'
+            +'<div class=mini><b>Base</b><br>'+valorCampoOffline(a&&a[c])+'</div>'
+            +'<div class=mini><b>Neste aparelho</b><br>'+valorCampoOffline(l&&l[c])+'</div>'
+            +'<div class=mini><b>Servidor</b><br>'+valorCampoOffline(b&&b[c])+'</div>'
+            +'</div></div>').join('');
+          itens.push('<li style="margin:8px 0"><b>Leito '+textoSeguroOffline(linha.codigo||id)+'</b> — '
             +textoSeguroOffline(linha.nome||'sem paciente identificado')
-            +(camposLocal.length?' · no aparelho: '+textoSeguroOffline(camposLocal.join(', ')):'')
-            +(camposServidor.length?' · no servidor: '+textoSeguroOffline(camposServidor.join(', ')):'')
-            +(sobrepostos.length?' · divergência nos mesmos campos: '+textoSeguroOffline(sobrepostos.join(', ')):'')
-            +'</li>');
+            +'<div style="margin-top:5px">'+detalhes+'</div></li>');
         }
       }
     }
-    return itens.length?'<details style="margin:10px 0"><summary>Ver leitos e campos alterados no servidor ('+itens.length+')</summary><ul>'+itens.slice(0,100).join('')+'</ul>'
+    return itens.length?'<details style="margin:10px 0"><summary>Comparar valores por leito ('+itens.length+')</summary><ul>'+itens.slice(0,100).join('')+'</ul>'
       +(itens.length>100?'<p class=mini>Lista limitada aos primeiros 100 leitos.</p>':'')+'</details>':'';
   }
   function arquivarConflitosOffline(itens,resolucao){
