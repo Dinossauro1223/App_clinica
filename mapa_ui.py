@@ -69,11 +69,6 @@ def _set_entry(entry, texto):
         entry.insert(0, str(texto))
 
 
-def _habilitar_textbox_autoaltura(widget):
-    """Compatibilidade local; a expansão é implementada por AutoGrowTextbox."""
-    return widget
-
-
 def _fmt(v, casas=1):
     return nc.fmt_num(v, casas, vazio="")
 
@@ -2077,8 +2072,7 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             self.lbl_previsao.pack(anchor="w", pady=(3, 2))
             self.lbl_motivo_regressao = ctk.CTkLabel(self, text="Motivo da regressão da dieta enteral:",
                                                     text_color=tema.TEXTO)
-            self.t_motivo_regressao = _habilitar_textbox_autoaltura(
-                AutoGrowTextbox(self, width=700, height=64, wrap="word"))
+            self.t_motivo_regressao = AutoGrowTextbox(self, width=700, height=64, wrap="word")
             if item.get("motivo_regressao"):
                 self.t_motivo_regressao.insert("1.0", str(item.get("motivo_regressao")))
             self.lbl_motivo_regressao.pack_forget()
@@ -2360,20 +2354,17 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
         ctk.CTkLabel(self, text="Defina a dose e a água de cada administração nas seis refeições disponíveis.",
                      text_color=tema.SUAVE, wraplength=760).pack(anchor="w", padx=16, pady=(4, 6))
         ctk.CTkLabel(self, text="Motivo da substituição (obrigatório para dieta enteral):", text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
-        self.t_motivo_substituicao = _habilitar_textbox_autoaltura(
-            AutoGrowTextbox(self, width=760, height=64, wrap="word"))
+        self.t_motivo_substituicao = AutoGrowTextbox(self, width=760, height=64, wrap="word")
         self.t_motivo_substituicao.pack(fill="x", padx=16, pady=(0, 5))
         ctk.CTkLabel(self, text="Motivo da regressão do volume, se também houver redução:", text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
-        self.t_motivo_regressao = _habilitar_textbox_autoaltura(
-            AutoGrowTextbox(self, width=760, height=64, wrap="word"))
+        self.t_motivo_regressao = AutoGrowTextbox(self, width=760, height=64, wrap="word")
         self.t_motivo_regressao.pack(fill="x", padx=16, pady=(0, 5))
         self.btn_preps = ctk.CTkButton(self, text="Definir doses por refeição",
                                       command=self._preparacoes, fg_color="gray")
         self.btn_preps.pack(anchor="w", padx=16, pady=4)
         self.btn_comparar = ctk.CTkButton(self, text="Calcular comparação", command=self._comparar)
         self.btn_comparar.pack(anchor="w", padx=16, pady=4)
-        self.resultado = _habilitar_textbox_autoaltura(
-            AutoGrowTextbox(self, width=780, height=390, wrap="word"))
+        self.resultado = AutoGrowTextbox(self, width=780, height=390, wrap="word")
         self.resultado.pack(fill="both", expand=True, padx=16, pady=8)
         self.btn_confirmar = ctk.CTkButton(self, text="Confirmar substituição", command=self._confirmar,
                                            state="disabled")
@@ -2621,7 +2612,7 @@ class DialogSuplemento(_Janela):
         _set_entry(self.e_fonte_classificacao, self.sup.get("fonte_classificacao") or "")
         linha += 1
         ctk.CTkLabel(quadro, text="Observações").grid(row=linha, column=0, sticky="nw", pady=4)
-        self.t_obs = _habilitar_textbox_autoaltura(AutoGrowTextbox(quadro, width=330, height=70))
+        self.t_obs = AutoGrowTextbox(quadro, width=330, height=70)
         self.t_obs.grid(row=linha, column=1, sticky="w", pady=4)
         self.t_obs.insert("1.0", self.sup.get("observacao") or "")
         _btn(self, "Salvar", self._salvar, 120).pack(pady=(0, 14))
@@ -2830,8 +2821,6 @@ class FormRegistro(_Janela):
     # ----------------------------------------------------------------- construção
     def _reg(self, w):
         self._widgets.append(w)
-        if isinstance(w, AutoGrowTextbox):
-            _habilitar_textbox_autoaltura(w)
         # Alguns widgets do CustomTkinter (ex.: CTkSegmentedButton)
         # sobrescrevem bind() e lançam NotImplementedError. O salvamento
         # desses controles já é acionado pelo próprio command do widget.
