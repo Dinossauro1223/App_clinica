@@ -783,7 +783,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       'Há alterações feitas sem conexão que ainda não foram enviadas ao servidor.';
     modal.innerHTML=`<div class=caixa style="max-width:520px;width:100%;background:white;padding:20px;border-radius:12px">
       <h2 style="margin-top:0">Sincronização pendente</h2><p>${texto}</p><p class=mini>${q.length} operação(ões) aguardando envio.</p>
-      ${nConflitos>0?divergenciasOfflineHtml(q):''}
+      ${nConflitos!==0?divergenciasOfflineHtml(q):''}
       <button class=btn id=nl-enviar style="width:100%;margin:5px 0">${nConflitos>0?'Enviar minha versão e arquivar as duas versões':'Enviar atualizações'}</button>
       <button class="btn sec" id=nl-adiar style="width:100%;margin:5px 0">Adiar até o próximo acesso ao servidor</button>
       <button class="btn no" id=nl-reverter style="width:100%;margin:5px 0">Reverter cópia local para a versão do servidor</button>
