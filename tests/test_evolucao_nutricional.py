@@ -317,6 +317,18 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertIn("51,4% kcal", texto)
         self.assertIn("53,6% PTN", texto)
 
+    def test_dieta_oral_legada_nao_aparece_em_via_enteral_ou_zero(self):
+        antropometria = {"idade_anos": 50, "altura_m": 1.7, "altura_origem": "A",
+                         "peso_kg": 70, "peso_origem": "A"}
+        for via in ("Enteral", "Zero"):
+            with self.subTest(via=via):
+                texto = ev.gerar_evolucao({
+                    "antropometria": antropometria, "via": via,
+                    "dieta_oral": {"consistencia": "Pastosa"},
+                })
+                self.assertNotIn("Dieta oral ofertada", texto)
+                self.assertNotIn("Pastosa", texto)
+
     def test_evolucao_nao_inventa_incremento_diario_quando_nao_foi_registrado(self):
         base = {
             "antropometria": {"idade_anos": 50, "altura_m": 1.7, "altura_origem": "A",
