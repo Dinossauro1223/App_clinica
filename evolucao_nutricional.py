@@ -376,9 +376,7 @@ def planejar_progressao_enteral(volume_atual_ml, volume_meta_ml, incremento_diar
         incremento = None
     else:
         incremento = _numero(incremento_diario_ml, "Incremento diário", minimo=0.000001)
-    if incremento is None:
-        motivo = "incremento diário não informado; progressão não gerada"
-    elif not 30 <= incremento <= 40:
+    if incremento is not None and not 30 <= incremento <= 40:
         raise ValueError("O incremento diário deve ficar entre 30 e 40 mL.")
     if isinstance(dias_alvo, bool) or int(dias_alvo) != float(dias_alvo) or int(dias_alvo) not in (3, 4):
         raise ValueError("O prazo de referência deve ser de 3 ou 4 dias.")
@@ -396,6 +394,8 @@ def planejar_progressao_enteral(volume_atual_ml, volume_meta_ml, incremento_diar
         motivo = "restrição clínica"
     elif atual >= limite:
         motivo = "meta ou volume máximo atingido"
+    elif incremento is None:
+        motivo = "incremento diário não informado; progressão não gerada"
     if motivo:
         return {"ativa": False, "motivo": motivo, "volume_atual_ml": atual,
                 "volume_meta_ml": meta, "volume_limite_ml": limite, "passos": [],
