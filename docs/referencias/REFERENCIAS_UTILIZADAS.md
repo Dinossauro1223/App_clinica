@@ -1,6 +1,6 @@
 # Referências utilizadas na elaboração do NutriLab
 
-**Versão da lista:** 27 nov. 2026  
+**Versão da lista:** 9 dez. 2026  
 **Normalização:** ABNT NBR 6023:2025, conforme orientação de normalização da Biblioteca Central Zila Mamede (BCZM/UFRN). As entradas estão em ordem alfabética, alinhadas à esquerda, com espaçamento simples e separação entre referências.  
 **Finalidade:** permitir que profissionais e estudantes consultem as fontes que fundamentam os cálculos, critérios e recomendações informativas do sistema.
 
@@ -24,6 +24,9 @@ GOMES, F. et al. ESPEN practical guideline: clinical nutrition in hospitalized p
 IKIZLER, T. Alp et al. KDOQI clinical practice guideline for nutrition in CKD: 2020 update. *American Journal of Kidney Diseases*, v. 76, n. 3, supl. 1, p. S1-S107, 2020. DOI: https://doi.org/10.1053/j.ajkd.2020.05.006. Disponível em: https://pubmed.ncbi.nlm.nih.gov/32829751/. Acesso em: 27 nov. 2026.  
 **Aplicação no NutriLab:** referência alternativa selecionável para avaliação e cuidado nutricional na doença renal crônica; não é misturada automaticamente às recomendações KDIGO.
 
+LIPSCHITZ, David A. Screening for nutritional status in the elderly. *Primary Care*, v. 21, p. 55-67, 1994.  
+**Aplicação no NutriLab:** ponto de corte de IMC utilizado para classificação nutricional de idosos quando o critério Lipschitz está selecionado.
+
 JENSEN, Gordon L. et al. GLIM consensus approach to diagnosis of malnutrition: a 5-year update. *JPEN Journal of Parenteral and Enteral Nutrition*, v. 49, n. 4, p. 414-427, 2025. DOI: https://doi.org/10.1002/jpen.2756. Disponível em: https://pubmed.ncbi.nlm.nih.gov/40223699/. Acesso em: 27 nov. 2026.  
 **Aplicação no NutriLab:** atualização do consenso GLIM. O artigo de 2025 informa que os critérios de perda de peso, baixo IMC e ingestão/assimilação reduzida não foram modificados.
 
@@ -34,10 +37,12 @@ KONDRUP, Jens et al. Nutritional risk screening (NRS 2002): a new method based o
 **Aplicação no NutriLab:** triagem de risco nutricional e programação da reavaliação conforme o fluxo NRS-2002.
 
 MIFFLIN, Mark D. et al. A new predictive equation for resting energy expenditure in healthy individuals. *The American Journal of Clinical Nutrition*, v. 51, n. 2, p. 241-247, 1990. DOI: https://doi.org/10.1093/ajcn/51.2.241. Disponível em: https://pubmed.ncbi.nlm.nih.gov/2305711/. Acesso em: 27 nov. 2026.  
+**Aplicação no NutriLab:** equação preditiva de gasto energético em repouso; o resultado é estimativa e não substitui calorimetria indireta.
 
 NATIONAL ACADEMIES OF SCIENCES, ENGINEERING, AND MEDICINE. *Dietary Reference Intakes for Energy*. Washington, DC: The National Academies Press, 2023. Cap. 5, tabela 5-16 (equações de EER para adultos). DOI: https://doi.org/10.17226/26818. Disponível em: https://nap.nationalacademies.org/catalog/26818/dietary-reference-intakes-for-energy. Acesso em: 9 dez. 2026.  
 **Aplicação no NutriLab:** cálculo estimado da necessidade energética (EER) para adultos, quando esse método é selecionado pelo profissional; não substitui avaliação clínica individual.
-**Aplicação no NutriLab:** equação preditiva de gasto energético em repouso; o resultado é estimativa e não substitui calorimetria indireta.
+ORGANIZAÇÃO PAN-AMERICANA DA SAÚDE. *Encuesta multicéntrica Salud, Bienestar y Envejecimiento (SABE) en América Latina y el Caribe: informe preliminar*. Washington, DC: OPAS, 2001.  
+**Aplicação no NutriLab:** critério alternativo de classificação do IMC em idosos, selecionável pelo profissional.
 
 UNIVERSIDADE FEDERAL DO RIO GRANDE DO NORTE. Sistema Integrado de Bibliotecas. *Orientações para normalização de trabalhos acadêmicos*. Natal: UFRN, [s. d.]. Disponível em: https://sisbi.ufrn.br/biblioteca/bczm/orientacoes. Acesso em: 27 nov. 2026.  
 **Aplicação no NutriLab:** orientação institucional para normalização das referências conforme as versões vigentes das normas ABNT, incluindo NBR 6023:2025 e NBR 10520:2023.
@@ -47,6 +52,9 @@ VALENTE, Fernando et al. Manejo do Diabetes Mellitus Tipo 2. In: SOCIEDADE BRASI
 
 WHITE, Jane V. et al. Consensus statement: Academy of Nutrition and Dietetics and American Society for Parenteral and Enteral Nutrition: characteristics recommended for the identification and documentation of adult malnutrition (undernutrition). *JPEN Journal of Parenteral and Enteral Nutrition*, v. 36, n. 3, p. 275-283, 2012. DOI: https://doi.org/10.1177/0148607112440285. Disponível em: https://pubmed.ncbi.nlm.nih.gov/22535923/. Acesso em: 27 nov. 2026.  
 **Aplicação no NutriLab:** faixas temporais de perda ponderal e características clínicas para identificação/documentação de desnutrição em adultos. As faixas de peso são indicadores de avaliação e não fecham diagnóstico isoladamente.
+
+WORLD HEALTH ORGANIZATION. *Obesity: preventing and managing the global epidemic*. WHO Technical Report Series 894. Geneva: WHO, 2000.  
+**Aplicação no NutriLab:** classificação do IMC para adultos de 19 a 59 anos.
 
 WORLD HEALTH ORGANIZATION. *WHO Child Growth Standards: length/height-for-age, weight-for-age, weight-for-length, weight-for-height and body mass index-for-age: methods and development*. Geneva: WHO, 2006. Disponível em: https://www.who.int/tools/child-growth-standards. Acesso em: 27 nov. 2026.  
 **Aplicação no NutriLab:** padrões de crescimento infantil e parâmetros LMS de 0 a 5 anos.
