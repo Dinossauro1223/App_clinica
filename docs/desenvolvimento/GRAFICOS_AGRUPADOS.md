@@ -67,9 +67,10 @@ o matplotlib, a tela animada abre normalmente e o programa avisa só quando se p
 | `graficos_layout.py` | Contas da faixa, em Python puro: largura de cada gráfico, posições de encaixe, efeito de desaceleração, constantes da animação e dos estilos |
 | `graficos_ui.py` | Widgets: `CardNativo` e `CardImagem` (os dois tipos de gráfico), `FaixaHorizontal` (tk.Canvas que se arrasta, anima a entrada e mostra o balão), `PainelGraficos` (seções, setas, pontos, modo vertical) |
 | `mapa_ui.py` | Liga tudo: botão Configurações da tela, opções no diálogo, `_montar_painel`, `aplicar_config_graficos` |
-| `tools/prever_graficos.py` | Desenha a cena com o Pillow (sem Tk) para conferir layout e textos com dados sintéticos |
+| `tools/diagnostics/prever_graficos.py` | Desenha a cena com o Pillow (sem Tk) para conferir layout e textos com dados sintéticos |
 | `tools/verificar_interface_tk.py` | Verifica a interface com Tk e CustomTkinter de verdade (atalhos e gráficos) |
-| `tools/capturar_graficos_tk.py` | Tira fotos da tela dos gráficos com Tk de verdade, só com dados sintéticos (informativo, nunca falha o CI) |
+| `tools/diagnostics/capturar_graficos_tk.py` | Tira fotos da tela dos gráficos com Tk de verdade, só com dados sintéticos (informativo, nunca falha o CI) |
+| `tools/diagnostics/medir_desempenho_graficos.py` | Mede o custo de desenho e animação dos gráficos com dados sintéticos |
 
 Para **adicionar um gráfico**: crie a função em `mapa_graficos.py` (ela devolve a especificação, e o desenho em PNG sai
 dela por `renderizar_grupos`), inclua-a em `GRAFICOS` e na lista `graficos` do grupo certo em `GRUPOS`. O teste
@@ -136,7 +137,7 @@ de 1024 px do Windows e 1182 px na de 1240 px do Linux). O último desenho acont
   com dados sintéticos, simula mouse e teclado e confere onde a faixa para, se a entrada anima até o fim, se o balão
   aparece e se os textos cabem com a fonte real. Roda no CI do Windows e do Linux (Xvfb). Em máquina sem tela ele é
   pulado e diz por quê. Para ver cada verificação, rode `python tools/verificar_interface_tk.py`.
-- `tools/capturar_graficos_tk.py PASTA`: fotos da tela (entrada no meio, entrada pronta, balão, segundo gráfico, de cima
+- `tools/diagnostics/capturar_graficos_tk.py PASTA`: fotos da tela (entrada no meio, entrada pronta, balão, segundo gráfico, de cima
   para baixo, imagem simples, escala de 150%). No CI as fotos ficam como arquivo (artefato `capturas-graficos-<sistema>`).
 
 O que **não** é provado por teste automático: a sensação do arraste e da animação no seu monitor e a nitidez em cada
