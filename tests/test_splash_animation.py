@@ -32,7 +32,7 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertNotIn("_animar_flores", source)
         repos = source.split("def _reposicionar_cena", 1)[1].split("def _reposicionar_textos", 1)[0]
         self.assertIn("not isinstance(dados, dict)", repos)
-        stem = (ROOT / "assets" / "identidade" / "componentes" / "haste_folhas.svg").read_text(encoding="utf-8")
+        stem = (ROOT / "assets" / "branding" / "identidade" / "componentes" / "haste_folhas.svg").read_text(encoding="utf-8")
         for attachment in ("M200 225", "M200 238", "M200 285"):
             self.assertIn(attachment, stem)
 

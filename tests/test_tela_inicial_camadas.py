@@ -4,7 +4,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 RAIZ = Path(__file__).resolve().parent.parent
-IDENTIDADE = RAIZ / "assets" / "identidade"
+IDENTIDADE = RAIZ / "assets" / "branding" / "identidade"
 COMPONENTES = IDENTIDADE / "componentes"
 
 
@@ -78,7 +78,7 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
     def test_spec_e_inicializador_incluem_as_camadas(self):
         spec = (RAIZ / "app_clinica.spec").read_text(encoding="utf-8")
         launcher = (RAIZ / "Gerar_e_Abrir_NutriLab.bat").read_text(encoding="utf-8")
-        self.assertIn("assets', 'identidade', 'renderizados", spec)
+        self.assertIn("assets', 'branding', 'identidade', 'renderizados", spec)
         self.assertIn('test_svg_pipeline.py', launcher)
         self.assertLess(
             launcher.index('test_svg_pipeline.py'),

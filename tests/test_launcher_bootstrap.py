@@ -43,10 +43,13 @@ class TestLauncherBootstrap(unittest.TestCase):
         gerador = 'call %PY_CMD% tools/gerar_identidade_visual.py'
         self.assertIn(gerador, normalizado)
         self.assertIn('if not exist "tools/gerar_identidade_visual.py" goto ERRO_FONTE', normalizado)
-        self.assertIn('if not exist "assets/identidade/renderizados/folhas.json" goto ERRO_IDENTIDADE', normalizado)
-        self.assertIn('if not exist "assets/identidade/nutrilab_identidade.png" goto ERRO_IDENTIDADE', normalizado)
-        self.assertIn('if not exist "assets/identidade/nutrilab_icone.png" goto ERRO_IDENTIDADE', normalizado)
-        self.assertIn('if not exist "assets/identidade/nutrilab.ico" goto ERRO_IDENTIDADE', normalizado)
+        self.assertIn('if not exist "assets/branding/identidade/renderizados/folhas.json" goto ERRO_IDENTIDADE', normalizado)
+        self.assertIn('if not exist "assets/branding/identidade/nutrilab_identidade.png" goto ERRO_IDENTIDADE', normalizado)
+        self.assertIn('if not exist "assets/branding/identidade/nutrilab_icone.png" goto ERRO_IDENTIDADE', normalizado)
+        self.assertIn('if not exist "assets/branding/identidade/nutrilab.ico" goto ERRO_IDENTIDADE', normalizado)
+        sincronizador = 'call %PY_CMD% tools/sync_mobile_assets.py --write'
+        self.assertIn(sincronizador, normalizado)
+        self.assertLess(normalizado.index(sincronizador), normalizado.index(gerador))
         self.assertLess(normalizado.index(gerador), normalizado.index("PyInstaller"))
         self.assertLess(normalizado.index(gerador), normalizado.index("test_svg_pipeline.py"))
         self.assertLess(normalizado.index("pip install -r requirements-build.txt"), normalizado.index(gerador))

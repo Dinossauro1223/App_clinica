@@ -29,6 +29,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "resvg_py==0.5.0" "Pillow>=10,<13"
 
+      - name: Conferir cópias mobile dos assets canônicos
+        run: python tools/sync_mobile_assets.py --check
+
       - name: Testes prioritários — renderizador e identidade visual
         run: python -m unittest discover -s tests -p "test_svg_pipeline.py" -v
 
@@ -37,10 +40,10 @@ jobs:
         with:
           name: identidade-visual-gerada
           path: |
-            assets/identidade/nutrilab_identidade.png
-            assets/identidade/nutrilab_icone.png
-            assets/identidade/nutrilab.ico
-            assets/identidade/renderizados/
+            assets/branding/identidade/nutrilab_identidade.png
+            assets/branding/identidade/nutrilab_icone.png
+            assets/branding/identidade/nutrilab.ico
+            assets/branding/identidade/renderizados/
           if-no-files-found: error
 
   build:
@@ -78,7 +81,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: identidade-visual-gerada
-          path: assets/identidade
+          path: assets/branding/identidade
 
       - name: Gerar banco inicial vazio e sanitizado
         run: python tools/gerar_banco_modelo.py
@@ -98,7 +101,7 @@ jobs:
           if (!$hashlib) {
             throw "A extensão nativa _hashlib (OpenSSL/PBKDF2) não foi empacotada."
           }
-          $icon = "assets/identidade/nutrilab.ico"
+          $icon = "assets/branding/identidade/nutrilab.ico"
           if (!(Test-Path $dll)) {
             throw "DLL do Python não encontrada: $dll"
           }
@@ -116,9 +119,9 @@ jobs:
           if ((Get-Item $classificacoes).Length -le 100) {
             throw "Metadados OMS estão vazios ou incompletos: $classificacoes"
           }
-          $escalaBristol = "dist/NutriLab/_internal/assets/escalas_visita/escala_bristol.jpeg"
-          $escalaUrina = "dist/NutriLab/_internal/assets/escalas_visita/escala_urina_armstrong.png"
-          $escalaAceitacao = "dist/NutriLab/_internal/assets/escalas_visita/escala_aceitacao_alimentar.jpeg"
+          $escalaBristol = "dist/NutriLab/_internal/assets/images/escalas_visita/escala_bristol.jpeg"
+          $escalaUrina = "dist/NutriLab/_internal/assets/images/escalas_visita/escala_urina_armstrong.png"
+          $escalaAceitacao = "dist/NutriLab/_internal/assets/images/escalas_visita/escala_aceitacao_alimentar.jpeg"
           foreach ($imagem in @($escalaBristol, $escalaUrina, $escalaAceitacao)) {
             if (!(Test-Path $imagem)) {
               throw "Imagem obrigatória das escalas não foi empacotada: $imagem"

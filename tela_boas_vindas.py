@@ -32,7 +32,7 @@ class TelaBoasVindas:
         base = self._base_path()
         self.pasta = os.path.join(base, "identidade_camadas")
         if not os.path.isdir(self.pasta):
-            self.pasta = os.path.join(base, "assets", "identidade", "renderizados")
+            self.pasta = os.path.join(base, "assets", "branding", "identidade", "renderizados")
 
         self.imagens = {}
         self.folhas = []

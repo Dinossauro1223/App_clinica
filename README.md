@@ -408,7 +408,14 @@ python tools\auditar_repositorio.py
 ├── condutas_alta_export.py           # PDF do paciente e do nutricionista, impressão
 ├── db_service.py                     # Serviço único de banco: caminho, conexão, backup e restauração (Fase 0)
 ├── db_migracoes.py                   # Migrações versionadas e reversíveis do SQLite local (Fase 0)
-├── tools/                            # Auditoria de dados sensíveis, verificação de ambiente, diagnóstico de banco, verificação da interface com Tk real e fotos dos gráficos
+├── assets/
+│   ├── branding/identidade/           # SVGs fonte e camadas geradas da marca
+│   └── images/
+│       ├── escalas_visita/            # Escalas clínicas usadas pelo desktop
+│       ├── diluicao_enteral/          # Imagens fonte das orientações de preparo
+│       └── tela_inicial/              # Imagem estática legada da tela inicial
+├── mobile/static/                     # Arquivos servidos pelo mobile; imagens espelhadas de assets/
+├── tools/                            # Auditoria, build, diagnóstico, interface Tk e sincronização dos assets mobile
 ├── requirements.txt                  # Dependências fixadas (+ requirements.lock.txt e requirements-build.txt)
 ├── docs/decisoes/                    # ADRs (decisões de arquitetura)
 ├── .github/workflows/ci.yml          # CI: Windows e Linux

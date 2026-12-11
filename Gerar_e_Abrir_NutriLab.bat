@@ -36,6 +36,7 @@ if not exist "app_clinica.spec" goto ERRO_FONTE
 if not exist "requirements-build.txt" goto ERRO_FONTE
 if not exist "tools\gerar_banco_modelo.py" goto ERRO_FONTE
 if not exist "tools\gerar_identidade_visual.py" goto ERRO_FONTE
+if not exist "tools\sync_mobile_assets.py" goto ERRO_FONTE
 
 call :LOCALIZAR_PYTHON
 if not defined PY_CMD call :INSTALAR_PYTHON
@@ -47,36 +48,41 @@ echo Compilacao local do NutriLab - %DATE% %TIME% >> "%LOG%"
 echo Diretorio: %CD% >> "%LOG%"
 echo ============================================================ >> "%LOG%"
 
-echo [1/8] Verificando/instalando dependencias...
+echo [1/10] Verificando/instalando dependencias...
 call %PY_CMD% -m pip --version >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_PIP
 call %PY_CMD% -m pip install -r requirements-build.txt >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_DEPENDENCIAS
 
 echo.
-echo [2/9] Gerando identidade visual...
-call %PY_CMD% tools\gerar_identidade_visual.py >> "%LOG%" 2>&1
-if errorlevel 1 goto ERRO_IDENTIDADE
-if not exist "assets\identidade\renderizados\folhas.json" goto ERRO_IDENTIDADE
-if not exist "assets\identidade\nutrilab_identidade.png" goto ERRO_IDENTIDADE
-if not exist "assets\identidade\nutrilab_icone.png" goto ERRO_IDENTIDADE
-if not exist "assets\identidade\nutrilab.ico" goto ERRO_IDENTIDADE
+echo [2/10] Sincronizando imagens canonicas com o mobile...
+call %PY_CMD% tools\sync_mobile_assets.py --write >> "%LOG%" 2>&1
+if errorlevel 1 goto ERRO_ASSETS_MOBILE
 
 echo.
-echo [3/9] Executando testes prioritarios e contrato de distribuicao...
+echo [3/10] Gerando identidade visual...
+call %PY_CMD% tools\gerar_identidade_visual.py >> "%LOG%" 2>&1
+if errorlevel 1 goto ERRO_IDENTIDADE
+if not exist "assets\branding\identidade\renderizados\folhas.json" goto ERRO_IDENTIDADE
+if not exist "assets\branding\identidade\nutrilab_identidade.png" goto ERRO_IDENTIDADE
+if not exist "assets\branding\identidade\nutrilab_icone.png" goto ERRO_IDENTIDADE
+if not exist "assets\branding\identidade\nutrilab.ico" goto ERRO_IDENTIDADE
+
+echo.
+echo [4/10] Executando testes prioritarios e contrato de distribuicao...
 call %PY_CMD% -m unittest discover -s tests -p "test_svg_pipeline.py" -v >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_TESTES
 call %PY_CMD% -m unittest discover -s tests -p "test_launcher_bootstrap.py" -v >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_TESTES
 
 echo.
-echo [4/9] Gerando banco inicial limpo...
+echo [5/10] Gerando banco inicial limpo...
 call %PY_CMD% tools\gerar_banco_modelo.py --sobrescrever >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_BANCO
 if not exist "modelo_banco\clinica.db" goto ERRO_BANCO_AUSENTE
 
 echo.
-echo [5/9] Compilando e validando o aplicativo Android...
+echo [6/10] Compilando e validando o aplicativo Android...
 if not exist "%RAIZ%mobile\apk\Gerar_APK.bat" goto ERRO_APK_FONTE
 call "%RAIZ%mobile\apk\Gerar_APK.bat" /integrado
 if errorlevel 1 goto ERRO_APK
@@ -84,7 +90,7 @@ if not exist "%APK%" goto ERRO_APK_AUSENTE
 for %%F in ("%APK%") do if %%~zF LSS 10000 goto ERRO_APK_INVALIDO
 
 echo.
-echo [6/9] Compilando NutriLab.exe...
+echo [7/10] Compilando NutriLab.exe...
 if exist "dist" rmdir /s /q "dist"
 call %PY_CMD% -m PyInstaller --clean --noconfirm app_clinica.spec >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_COMPILACAO
@@ -92,7 +98,7 @@ if not exist "dist\NutriLab\NutriLab.exe" goto ERRO_EXE_AUSENTE
 if not exist "dist\NutriLab\_internal\python312.dll" goto ERRO_DLL_AUSENTE
 
 echo.
-echo [7/9] Instalando o pacote em "Executavel do programa"...
+echo [8/10] Instalando o pacote em "Executavel do programa"...
 if exist "%SAIDA%" rmdir /s /q "%SAIDA%"
 move /Y "dist\NutriLab" "%SAIDA%" >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_SAIDA
@@ -100,7 +106,7 @@ if not exist "%EXE%" goto ERRO_SAIDA
 if not exist "%EXE%\..\_internal\python312.dll" goto ERRO_DLL_AUSENTE
 
 echo.
-echo [8/9] Incorporando o APK ao servidor mobile empacotado...
+echo [9/10] Incorporando o APK ao servidor mobile empacotado...
 if not exist "%SAIDA%\_internal\mobile" goto ERRO_APK_DESTINO
 if not exist "%SAIDA%\_internal\mobile\apk\saida" mkdir "%SAIDA%\_internal\mobile\apk\saida"
 copy /y "%APK%" "%SAIDA%\_internal\mobile\apk\saida\NutriLab-Mobile.apk" >> "%LOG%" 2>&1
@@ -108,7 +114,7 @@ if errorlevel 1 goto ERRO_APK_COPIA
 if not exist "%SAIDA%\_internal\mobile\apk\saida\NutriLab-Mobile.apk" goto ERRO_APK_COPIA
 
 echo.
-echo [9/9] Preparando arquivos para compartilhamento...
+echo [10/10] Preparando arquivos para compartilhamento...
 if not exist "%DISTDIR%" mkdir "%DISTDIR%"
 copy /y "%APK%" "%DISTDIR%\NutriLab-Mobile.apk" >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_PACOTE
@@ -242,6 +248,11 @@ pause
 exit /b 1
 :ERRO_DEPENDENCIAS
 echo ERRO ao instalar/verificar dependencias. Consulte "%LOG%".
+type "%LOG%"
+pause
+exit /b 1
+:ERRO_ASSETS_MOBILE
+echo ERRO: nao foi possivel sincronizar as imagens canonicas com mobile\static. Consulte "%LOG%".
 type "%LOG%"
 pause
 exit /b 1

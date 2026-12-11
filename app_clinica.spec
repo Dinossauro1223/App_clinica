@@ -12,7 +12,7 @@ if not os.path.isfile(MODELO_BANCO):
         "(nao e necessario possuir clinica.db)."
     )
 
-PASTA_CAMADAS = os.path.join(SPECPATH, 'assets', 'identidade', 'renderizados')
+PASTA_CAMADAS = os.path.join(SPECPATH, 'assets', 'branding', 'identidade', 'renderizados')
 if not os.path.isfile(os.path.join(PASTA_CAMADAS, 'folhas.json')):
     raise SystemExit(
         "Camadas da tela inicial ausentes. Execute: python tools\\\\gerar_identidade_visual.py."
@@ -31,10 +31,10 @@ CUSTOMTKINTER_PATH = os.path.dirname(customtkinter.__file__)
 # tanto no CI quanto pelo inicializador local.
 ARQUIVOS_DATA = [
     (CUSTOMTKINTER_PATH, 'customtkinter'),
-    ('welcome_nutrilab.png', '.'),
-    (os.path.join(SPECPATH, 'assets', 'identidade', 'nutrilab_identidade.png'), '.'),
-    (os.path.join(SPECPATH, 'assets', 'identidade', 'nutrilab.ico'), 'assets/identidade'),
-    (os.path.join(SPECPATH, 'assets', 'escalas_visita'), 'assets/escalas_visita'),
+    (os.path.join(SPECPATH, 'assets', 'images', 'tela_inicial', 'welcome_nutrilab.png'), '.'),
+    (os.path.join(SPECPATH, 'assets', 'branding', 'identidade', 'nutrilab_identidade.png'), 'assets/branding/identidade'),
+    (os.path.join(SPECPATH, 'assets', 'branding', 'identidade', 'nutrilab.ico'), 'assets/branding/identidade'),
+    (os.path.join(SPECPATH, 'assets', 'images', 'escalas_visita'), 'assets/images/escalas_visita'),
     (PASTA_CAMADAS, 'identidade_camadas'),
     (os.path.join(SPECPATH, 'mobile', 'servidor.py'), 'mobile'),
     (os.path.join(SPECPATH, 'mobile', 'version.properties'), 'mobile'),
@@ -62,7 +62,7 @@ DATAS = [
     if os.path.exists(os.path.join(SPECPATH, origem))
 ]
 
-CAMINHO_ICONE = os.path.join(SPECPATH, 'assets', 'identidade', 'nutrilab.ico')
+CAMINHO_ICONE = os.path.join(SPECPATH, 'assets', 'branding', 'identidade', 'nutrilab.ico')
 ICONE = CAMINHO_ICONE if os.path.isfile(CAMINHO_ICONE) else None
 
 a = Analysis(

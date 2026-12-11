@@ -102,7 +102,7 @@ class TestBancoModelo(unittest.TestCase):
     def test_build_windows_verifica_dll_e_icone_do_pacote(self):
         workflow = (RAIZ / ".github" / "workflows" / "build-windows.yml").read_text(encoding="utf-8")
         self.assertIn('dist/NutriLab/_internal/python312.dll', workflow)
-        self.assertIn('assets/identidade/nutrilab.ico', workflow)
+        self.assertIn('assets/branding/identidade/nutrilab.ico', workflow)
 
 
 if __name__ == "__main__":

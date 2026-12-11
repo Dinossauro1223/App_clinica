@@ -276,11 +276,11 @@ class AppClinica(ctk.CTk):
         self.title("NutriLab — AMBIENTE DE TESTES" if self._modo_testes else "Sistema de Gestão Clínica")
         # Usa o mesmo monograma N do executável; em desenvolvimento e no pacote PyInstaller.
         try:
-            icone_janela = os.path.join(
-                get_base_path(), "assets", "identidade", "nutrilab.ico"
+            icone_janela = caminhos_app.caminho_recurso(
+                "assets", "branding", "identidade", "nutrilab.ico"
             )
-            if os.path.isfile(icone_janela):
-                self.iconbitmap(icone_janela)
+            if icone_janela.is_file():
+                self.iconbitmap(str(icone_janela))
         except (tk.TclError, OSError):
             # Algumas plataformas/temas não aceitam ICO como ícone da janela.
             # O ícone incorporado ao executável continua disponível no Windows.
