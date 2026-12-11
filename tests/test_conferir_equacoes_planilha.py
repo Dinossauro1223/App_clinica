@@ -1,4 +1,4 @@
-"""Testes de tools/conferir_equacoes_planilha.py — planilhas SINTÉTICAS (sem dados de pacientes)."""
+"""Testes das fórmulas e compatibilidade do conferidor — planilhas SINTÉTICAS (sem dados de pacientes)."""
 import contextlib
 import importlib.util
 import io

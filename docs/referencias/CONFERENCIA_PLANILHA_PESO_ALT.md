@@ -2,7 +2,7 @@
 
 - **Data:** 2026-11-11 (America/Recife) · **Fase 2** (pré-trabalho independente do código) · **Branch:** `feat/fase-2-conferencia-equacoes-planilha`
 - **Planilha conferida:** `CÁLCULOS ESTIMATIVA DE PESO E ESTATURA.xlsx`, aba `Peso-Alt`. É um arquivo operacional do setor e **não é versionado** (o `.gitignore` e a auditoria o bloqueiam).
-- **Método:** `tools/conferir_equacoes_planilha.py` lê somente rótulos e **fórmulas** da aba e compara os coeficientes com as tabelas do relatório do projeto (`RELATORIO_FORMULAS_E_ESTIMATIVAS.txt`, seções 4 e 5). Nenhum valor de entrada e nenhuma outra aba foram lidos.
+- **Método:** `tools/data/conferir_equacoes_planilha.py` lê somente rótulos e **fórmulas** da aba e compara os coeficientes com as tabelas do relatório do projeto (`RELATORIO_FORMULAS_E_ESTIMATIVAS.txt`, seções 4 e 5). Nenhum valor de entrada e nenhuma outra aba foram lidos.
 - **Resultado:** 25 de 26 itens iguais à referência; **1 divergente** (estatura de meninas brancas de 6 a 18 anos).
 
 ## Resultado item a item
@@ -63,6 +63,8 @@ idosos (1992 na estimativa por cor; 1985 no bloco de amputados). O relatório (s
 ```bat
 python tools\conferir_equacoes_planilha.py "C:\caminho\CÁLCULOS ESTIMATIVA DE PESO E ESTATURA.xlsx"
 ```
+
+O caminho antigo `tools/conferir_equacoes_planilha.py` permanece como wrapper de compatibilidade e continua aceitando o mesmo comando.
 
 Código de saída 0 = tudo igual; 1 = divergência, fórmula em formato não previsto ou layout alterado; 2 = erro de uso.
 Se alguém mudar a estrutura da aba, o conferidor acusa `LAYOUT` em vez de comparar às cegas.

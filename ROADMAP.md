@@ -283,7 +283,7 @@ Detalhes em [`docs/referencias/CONFERENCIA_PLANILHA_PESO_ALT.md`](docs/referenci
 | Atividade | Estado | Evidência / o que falta |
 |---|---|---|
 | 1. Usar a pesquisa prévia como ponto de partida | **Parcial** | Relatório confrontado com a aba `Peso-Alt` (26 equações): 25 iguais e 1 divergente (REF-2026-11-11-001); decisão de padrão para 60+ anos (REF-2026-11-11-002) e citação das equações de peso (REF-2026-11-11-003) registradas no diário. **Bloqueado:** verificar as fórmulas em `nutri_calculos.py`. |
-| 2. Registro de equações (catálogo) | **Insumo pronto; catálogo não criado** | `tools/conferir_equacoes_planilha.py` guarda os coeficientes de Chumlea (6–80 anos) usados na conferência, com 12 testes (passaram também no Windows do usuário: `Ran 12 tests — OK`, relato de 11/11/2026). Falta o catálogo versionado completo (id, DOI/URL, população, versão, estado de revisão). |
+| 2. Registro de equações (catálogo) | **Insumo pronto; catálogo não criado** | `tools/data/conferir_equacoes_planilha.py` guarda os coeficientes de Chumlea (6–80 anos) usados na conferência, com 12 testes (passaram também no Windows do usuário: `Ran 12 tests — OK`, relato de 11/11/2026). Falta o catálogo versionado completo (id, DOI/URL, população, versão, estado de revisão). |
 | 3. Indicadores e ciclos de vida | Não iniciada | Depende do código e dos dados OMS. |
 | 4. Dados LMS e curvas OMS | Não iniciada | Exige obter, registrar origem/checksum e validar arquivos oficiais. |
 | 5. Interface e histórico | Não iniciada | Depende do código (Fase 1 e contratos). |
