@@ -5,6 +5,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 IDENTIDADE = ROOT / "assets" / "branding" / "identidade"
+GERADOR = ROOT / "tools" / "build" / "gerar_identidade_visual.py"
 
 
 class TestBrandIcons(unittest.TestCase):
@@ -27,8 +28,6 @@ class TestBrandIcons(unittest.TestCase):
             [],
             "O ícone deve conter somente o monograma, sem maçã, folhas ou frasco.",
         )
-        # A fonte é um atributo do elemento <text>, não da raiz <svg>.
-        # O renderizador transforma esse texto em pixels para o PNG/ICO.
         self.assertIn("Arial", elementos_texto[0].attrib.get("font-family", ""))
         fundo = next(el for el in svg.iter() if el.tag.endswith("rect"))
         self.assertEqual(fundo.attrib.get("fill"), "#F8FCF5")
@@ -57,11 +56,11 @@ class TestBrandIcons(unittest.TestCase):
         main = (ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn("'nutrilab.ico'), 'assets/branding/identidade'", spec)
         self.assertIn("self.iconbitmap(str(icone_janela))", main)
-        self.assertIn('caminhos_app.caminho_recurso(', main)
+        self.assertIn("caminhos_app.caminho_recurso(", main)
         self.assertIn('"branding", "identidade", "nutrilab.ico"', main)
 
     def test_ilustracao_da_tela_inicial_permanece_separada(self):
-        gerador = (ROOT / "tools" / "gerar_identidade_visual.py").read_text(encoding="utf-8")
+        gerador = GERADOR.read_text(encoding="utf-8")
         tela = (ROOT / "tela_boas_vindas.py").read_text(encoding="utf-8")
         for nome in ('"maca"', '"haste_folhas"', '"arco"', '"frasco"'):
             self.assertIn(nome, gerador)
