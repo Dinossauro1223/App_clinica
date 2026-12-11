@@ -73,7 +73,7 @@ _Nenhuma nova dúvida bibliográfica foi registrada neste pacote de documentaç�
 - **Fase/issue/branch:** Fase 2 — pré-trabalho independente do código / `feat/fase-2-conferencia-equacoes-planilha`
 - **Estado:** PARCIALMENTE RESOLVIDA — decisão tomada com base em fontes secundárias concordantes; o artigo original não foi acessado.
 - **Dúvida original:** a equação de estatura por altura do joelho para meninas brancas de 6 a 18 anos usa 2,14 ou 2,15 como coeficiente de AJ?
-- **Onde apareceu:** planilha do setor `CÁLCULOS ESTIMATIVA DE PESO E ESTATURA.xlsx`, aba `Peso-Alt`, célula `F10` (`=(43.21+2.14*B4)/100`), contra o relatório do projeto, seção 4.2 (2,15). Detectada por `tools/conferir_equacoes_planilha.py`.
+- **Onde apareceu:** planilha do setor `CÁLCULOS ESTIMATIVA DE PESO E ESTATURA.xlsx`, aba `Peso-Alt`, célula `F10` (`=(43.21+2.14*B4)/100`), contra o relatório do projeto, seção 4.2 (2,15). Detectada por `tools/data/conferir_equacoes_planilha.py`.
 
 #### Fontes consultadas
 
@@ -104,7 +104,7 @@ _Nenhuma nova dúvida bibliográfica foi registrada neste pacote de documentaç�
 
 #### Impacto técnico e verificação
 
-- **Arquivos criados:** `tools/conferir_equacoes_planilha.py`, `tests/test_conferir_equacoes_planilha.py`, `docs/referencias/CONFERENCIA_PLANILHA_PESO_ALT.md`. Nenhum arquivo do aplicativo foi alterado (código inacessível).
+- **Arquivos criados:** `tools/data/conferir_equacoes_planilha.py`, `tests/test_conferir_equacoes_planilha.py`, `docs/referencias/CONFERENCIA_PLANILHA_PESO_ALT.md`. Nenhum arquivo do aplicativo foi alterado (código inacessível).
 - **Testes executados:** 12 testes do conferidor, todos OK (Linux, Python 3.12.3). Execução contra a planilha real: 25 de 26 itens iguais; 1 divergente (`F10`).
 - **Pendências:** conferir em `nutri_calculos.py` qual coeficiente é usado (2,14 ou 2,15) e cobrir com teste de referência; consultar o artigo original.
 
