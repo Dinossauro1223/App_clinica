@@ -24,12 +24,18 @@ on:
       - tests/test_caminhos_app.py
       - assets/images/**
       - assets/branding/identidade/**
-      - tools/gerar_identidade_visual.py
+      - data/references/oms/**
       - tools/sync_mobile_assets.py
+      - tools/verificar_pacote_windows.py
+      - mapa_ui.py
+      - app_clinica.spec
+      - tests/test_pediatria_oms_dados.py
+      - tests/test_pediatria_prontuario.py
+      - tests/test_windows_package_contract.py
+      - tools/gerar_identidade_visual.py
       - tests/test_assets_mobile_sync.py
       - tests/test_brand_icons.py
       - tests/test_tela_inicial_camadas.py
-      - app_clinica.spec
       - requirements-build.txt
       - tests/test_launcher_bootstrap.py
   workflow_dispatch:

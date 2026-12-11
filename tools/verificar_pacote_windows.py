@@ -26,8 +26,8 @@ def verificar_pacote(caminho: str | Path) -> None:
             f"encontrados: {bancos!r}"
         )
     dados_oms_obrigatorios = (
-        "_internal/dados/oms_lms_pediatricos.csv",
-        "_internal/dados/oms_classificacoes_pediatricas.json",
+        "_internal/data/references/oms/oms_lms_pediatricos.csv",
+        "_internal/data/references/oms/oms_classificacoes_pediatricas.json",
     )
     ausentes = [nome for nome in dados_oms_obrigatorios if nome not in nomes]
     if ausentes:

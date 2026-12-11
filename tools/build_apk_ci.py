@@ -10,6 +10,7 @@ import argparse
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import urllib.request
 import zipfile
@@ -17,6 +18,10 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools.sync_mobile_assets import sincronizar as sincronizar_assets_mobile
+
 APP = ROOT / "mobile" / "apk" / "app"
 STATIC = ROOT / "mobile" / "static" / "index.html"
 JSQR = ROOT / "mobile" / "static" / "jsQR.js"
@@ -63,6 +68,9 @@ def validar_apk(apk: Path, app_dir: Path) -> None:
 
 
 def main() -> int:
+    problemas = sincronizar_assets_mobile(ROOT)
+    if problemas:
+        raise RuntimeError("Falha ao sincronizar recursos mobile: " + "; ".join(problemas))
     parser = argparse.ArgumentParser()
     parser.add_argument("--sdk", default=os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT"))
     parser.add_argument("--output", default=str(ROOT / "build" / "NutriLab-Mobile.apk"))

@@ -2,7 +2,7 @@
   "schema_version": 2,
   "dataset_id": "oms_crescimento_pediatrico",
   "status": "lms_oficial_incluido",
-  "description": "Metadados, cobertura e pontos de corte para avaliação antropométrica pediátrica. Os parâmetros LMS oficiais estão em dados/oms_lms_pediatricos.csv.",
+  "description": "Metadados, cobertura e pontos de corte para avaliação antropométrica pediátrica. Os parâmetros LMS oficiais estão em data/references/oms/oms_lms_pediatricos.csv.",
   "references": {
     "who_2006": {
       "name": "WHO Child Growth Standards",
@@ -187,7 +187,7 @@
   },
   "lms_data": {
     "status": "included",
-    "file": "dados/oms_lms_pediatricos.csv",
+    "file": "data/references/oms/oms_lms_pediatricos.csv",
     "source_packages": [
       {
         "name": "WHO anthro",

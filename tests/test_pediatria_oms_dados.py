@@ -1,5 +1,7 @@
 """Validação estrutural das tabelas LMS oficiais OMS incluídas no aplicativo."""
 import json
+import shutil
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -7,13 +9,27 @@ from pediatria_oms import TabelaReferenciaOMS, avaliar_indicador
 
 
 RAIZ = Path(__file__).resolve().parents[1]
-ARQUIVO = RAIZ / "dados" / "oms_lms_pediatricos.csv"
+ARQUIVO = RAIZ / "data" / "references" / "oms" / "oms_lms_pediatricos.csv"
 
 
 class TestDadosOficiaisOMS(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tabela = TabelaReferenciaOMS.de_csv(ARQUIVO)
+
+    def test_carregar_padrao_encontra_csv_na_pasta_canonica(self):
+        tabela = TabelaReferenciaOMS.carregar_padrao(RAIZ)
+        self.assertIsNotNone(tabela)
+        self.assertEqual(tabela.curva("imc_idade", "H", "oms_2006")[0]["idade"], 0)
+
+    def test_carregar_padrao_mantem_fallback_para_instalacoes_legadas(self):
+        with tempfile.TemporaryDirectory() as temporario:
+            legado = Path(temporario) / "dados" / "oms_lms_pediatricos.csv"
+            legado.parent.mkdir(parents=True)
+            shutil.copy2(ARQUIVO, legado)
+            tabela = TabelaReferenciaOMS.carregar_padrao(Path(temporario))
+            self.assertIsNotNone(tabela)
+            self.assertEqual(tabela.curva("imc_idade", "H", "oms_2006")[0]["idade"], 0)
 
     def test_tabelas_diarias_oms_2006_cobrem_nascimento_a_60_meses(self):
         for indicador in ("imc_idade", "peso_idade", "estatura_idade"):
@@ -25,7 +41,7 @@ class TestDadosOficiaisOMS(unittest.TestCase):
             self.assertEqual(curva[-1]["idade"], 1826)
 
     def test_metadados_de_idade_diaria_coincidem_com_csv_oficial(self):
-        with (RAIZ / "dados" / "oms_classificacoes_pediatricas.json").open(encoding="utf-8") as arquivo:
+        with (RAIZ / "data" / "references" / "oms" / "oms_classificacoes_pediatricas.json").open(encoding="utf-8") as arquivo:
             metadados = json.load(arquivo)
         faixa = metadados["references"]["who_2006"]["source_age_days"]
         curva = self.tabela.curva("imc_idade", "H", "oms_2006")
