@@ -81,7 +81,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: identidade-visual-gerada
-          path: assets/identidade
+          path: assets/branding/identidade
 
       - name: Gerar banco inicial vazio e sanitizado
         run: python tools/gerar_banco_modelo.py
