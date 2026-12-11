@@ -255,7 +255,7 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         # Uma única fonte versionada; os builds CI/local geram o asset dentro do APK.
         asset = ROOT / "mobile" / "apk" / "app" / "assets" / "index.html"
         self.assertFalse(asset.exists(), "Não manter segunda cópia versionada de index.html")
-        builder = (ROOT / "tools" / "build_apk_ci.py").read_text(encoding="utf-8")
+        builder = (ROOT / "tools" / "mobile" / "build_apk_ci.py").read_text(encoding="utf-8")
         self.assertIn('shutil.copy2(STATIC, app / "assets" / "index.html")', builder)
         self.assertIn('shutil.copy2(JSQR, app / "assets" / "jsQR.js")', builder)
         self.assertIn('copy /y "%~dp0..\\static\\index.html" "%APP%\\assets\\index.html"', bat)
