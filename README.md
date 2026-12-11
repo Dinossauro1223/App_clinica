@@ -422,11 +422,11 @@ python tools\auditar_repositorio.py
 ├── requirements.txt                  # Dependências fixadas (+ requirements.lock.txt e requirements-build.txt)
 ├── docs/decisoes/                    # ADRs (decisões de arquitetura)
 ├── .github/workflows/ci.yml          # CI: Windows e Linux
-├── exames_internos/                  # Catálogo de exames em JSON
+├── data/catalogs/exames/            # Catálogo de exames em JSON
 ├── data/catalogs/condutas_internas/                # Biblioteca interna de condutas em JSON
 ├── data/catalogs/prescricoes/             # Biblioteca interna de prescrições em JSON
 ├── data/catalogs/sintomas/                # Biblioteca interna de sintomas em JSON
-├── regras_exames_complementares.json # Regras de exames complementares
+├── data/rules/regras_exames_complementares.json # Regras de exames complementares
 ├── tests/                            # Testes automatizados
 ├── app_clinica.spec                  # Configuração PyInstaller
 └── arquivos_pacientes/               # PDFs/anexos; não versionar se houver dado real
