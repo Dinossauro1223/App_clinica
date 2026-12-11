@@ -9,7 +9,7 @@ from pediatria_oms import TabelaReferenciaOMS, avaliar_indicador
 
 
 RAIZ = Path(__file__).resolve().parents[1]
-ARQUIVO = RAIZ / "dados" / "oms_lms_pediatricos.csv"
+ARQUIVO = RAIZ / "data" / "references" / "oms" / "oms_lms_pediatricos.csv"
 
 
 class TestDadosOficiaisOMS(unittest.TestCase):
@@ -41,7 +41,7 @@ class TestDadosOficiaisOMS(unittest.TestCase):
             self.assertEqual(curva[-1]["idade"], 1826)
 
     def test_metadados_de_idade_diaria_coincidem_com_csv_oficial(self):
-        with (RAIZ / "dados" / "oms_classificacoes_pediatricas.json").open(encoding="utf-8") as arquivo:
+        with (RAIZ / "data" / "references" / "oms" / "oms_classificacoes_pediatricas.json").open(encoding="utf-8") as arquivo:
             metadados = json.load(arquivo)
         faixa = metadados["references"]["who_2006"]["source_age_days"]
         curva = self.tabela.curva("imc_idade", "H", "oms_2006")
