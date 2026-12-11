@@ -40,6 +40,9 @@ on:
       - tests/test_pediatria_prontuario.py
       - tests/test_windows_package_contract.py
       - tools/gerar_identidade_visual.py
+      - tools/gerar_banco_modelo.py
+      - tools/build/gerar_banco_modelo.py
+      - tests/test_gerador_banco_modelo_organizado.py
       - tests/test_assets_mobile_sync.py
       - tests/test_brand_icons.py
       - tests/test_tela_inicial_camadas.py
