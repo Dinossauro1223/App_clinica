@@ -19,6 +19,8 @@ on:
       - db_service.py
       - tela_boas_vindas.py
       - condutas_alta.py
+      - data/catalogs/condutas_alta/**
+      - tests/test_condutas_alta_catalogo.py
       - pediatria_oms.py
       - gestao_alimentar_db.py
       - tests/test_caminhos_app.py

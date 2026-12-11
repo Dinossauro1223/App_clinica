@@ -12,7 +12,7 @@ Regras de segurança (CLAUDE.md e AGENTS.md):
   * a decisão grava uma CÓPIA do texto, da lista de conferência e das referências (o catálogo pode mudar depois);
   * documento entregue é imutável (gatilhos no banco, migração 2); corrigir é criar uma nova versão.
 
-Catálogo: arquivos JSON da pasta `condutas_alta/` (um por grupo de doenças). Para conferir: `python condutas_alta.py`.
+Catálogo: arquivos JSON da pasta `data/catalogs/condutas_alta/` (um por grupo de doenças). Para conferir: `python condutas_alta.py`.
 """
 from __future__ import annotations
 
@@ -29,7 +29,8 @@ from pathlib import Path
 import mapa_db as mdb
 import caminhos_app
 
-PASTA_CATALOGO = "condutas_alta"
+PASTA_CATALOGO = "data/catalogs/condutas_alta"
+PASTA_CATALOGO_LEGADO = "condutas_alta"
 DECISOES = ("confirmada", "nao_se_aplica")
 CFG_NUTRICIONISTA = "condutas_nutricionista"
 CFG_CRN = "condutas_crn"
@@ -95,10 +96,15 @@ def tokens_validos():
 
 
 def pasta_catalogo(base_dir=None):
-    """Localiza o catálogo empacotado ou no projeto sem depender do diretório atual."""
-    if base_dir:
-        return Path(base_dir) / PASTA_CATALOGO
-    return caminhos_app.caminho_recurso(PASTA_CATALOGO)
+    """Prioriza data/catalogs e mantém fallback para instalações antigas."""
+    raiz = Path(base_dir) if base_dir is not None else caminhos_app.raiz_recursos()
+    canonico = raiz / PASTA_CATALOGO
+    legado = raiz / PASTA_CATALOGO_LEGADO
+    if canonico.is_dir():
+        return canonico
+    if legado.is_dir():
+        return legado
+    return canonico
 
 
 def _como_texto(valor):

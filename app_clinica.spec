@@ -46,7 +46,7 @@ ARQUIVOS_DATA = [
     ('condutas_internas', 'condutas_internas'),
     ('sintomas_internos', 'sintomas_internos'),
     ('prescricoes_internas', 'prescricoes_internas'),
-    ('condutas_alta', 'condutas_alta'),
+    ('data/catalogs/condutas_alta', 'data/catalogs/condutas_alta'),
     (ARQUIVO_LMS_OMS, 'data/references/oms'),
     (ARQUIVO_CLASSIFICACOES_OMS, 'data/references/oms'),
 ]
