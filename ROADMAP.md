@@ -721,3 +721,20 @@ Entrega parcial da Fase 4, pedida em 14/11/2026: **condutas de alta na consulta*
 ## Definição geral de concluído
 
 Uma fase só está concluída quando: (1) entregáveis estão no repositório; (2) testes relevantes foram executados e os resultados reais registrados; (3) documentação e diário foram atualizados; (4) não há regressão conhecida sem tratamento; (5) migrações têm backup/rollback; (6) nenhum dado real ou segredo entrou no diff; e (7) itens não resolvidos estão listados sem serem apresentados como prontos.
+
+
+## Organização estrutural do repositório e otimização incremental
+
+Esta trilha executa o plano de reorganização de forma incremental, sem alterar regras clínicas, esquema do banco ou contratos mobile na mesma PR em que os arquivos são movidos. O roteiro detalhado está em docs/planejamento/PLANO_REORGANIZACAO_ESTRUTURAL_REPOSITORIO.md.
+
+| Etapa | Estado | Resultado / próximo critério |
+|---|---|---|
+| 1 — Inventário e dependências | Integrada (PR #248) | Inventário dos arquivos, dependências diretas e duplicatas; removida somente a declaração redundante do Pillow no requirements de build. |
+| 2 — Resolvedor central de caminhos | Integrada (PR #249) | Recursos, instalação e logs separados; banco e dados persistentes continuam sob db_service. Compatibilidade com o caminho 8.3 do Windows validada. |
+| 3A — Assets visuais canônicos | Em validação (PR #250) | Identidade, escalas, orientações e imagem inicial organizadas. mobile/static permanece com as mesmas URLs e cópias verificadas por SHA-256. |
+| 3B — Catálogos e referências | Próxima etapa | Mover OMS, catálogos e regras com atualização de seeds, carregadores, PyInstaller e testes; nenhum conteúdo clínico será modificado. |
+| 4 — Scripts e empacotamento | Pendente | Separar scripts, fontes Android, configuração de packaging e saídas geradas, mantendo wrappers de compatibilidade. |
+| 5 — Módulos Python por domínio | Pendente | Mover módulos em lotes pequenos, corrigindo imports sem renomear funções ou alterar lógica clínica. |
+| 6 — Limpeza final | Pendente | Remover compatibilidade e cópias apenas depois de confirmar que nenhum fluxo utiliza os caminhos antigos. |
+
+**Regra de liberação:** cada etapa só é integrada após CI Windows/Linux, builds desktop/Android e teste integrado do launcher quando houver impacto nesses fluxos. Arquivos de dados reais, bancos locais, backups, anexos e credenciais permanecem fora desta trilha.
