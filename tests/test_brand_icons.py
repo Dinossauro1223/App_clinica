@@ -56,7 +56,7 @@ class TestBrandIcons(unittest.TestCase):
         spec = (ROOT / "app_clinica.spec").read_text(encoding="utf-8")
         main = (ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn("'nutrilab.ico'), 'assets/branding/identidade'", spec)
-        self.assertIn("self.iconbitmap(icone_janela)", main)
+        self.assertIn("self.iconbitmap(str(icone_janela))", main)
         self.assertIn('caminhos_app.caminho_recurso(', main)
         self.assertIn('"branding", "identidade", "nutrilab.ico"', main)
 
