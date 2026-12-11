@@ -6,7 +6,7 @@
 #
 # ATENÇÃO — compatibilidade com o código do app NÃO foi validada na sessão que gerou este
 # arquivo (repositório privado inacessível). A validação real é:
-#   python tools/verificar_ambiente.py
+#   python tools/quality/verificar_ambiente.py
 #   python -m unittest discover -s tests -v
 #
 # IMPORTANTE: instalar `fpdf2`, NUNCA `fpdf`/`pyfpdf` juntos: todos fornecem o módulo `fpdf`
