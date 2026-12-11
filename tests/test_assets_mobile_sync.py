@@ -20,8 +20,8 @@ class TestSincronizacaoAssetsMobile(unittest.TestCase):
             origem.write_bytes(conteudo)
             destino.write_bytes(conteudo)
 
-    def test_manifesto_contem_as_seis_copias_que_preservam_urls_mobile(self):
-        self.assertEqual(len(sync.PARES_ASSETS), 6)
+    def test_manifesto_contem_as_sete_copias_que_preservam_urls_mobile(self):
+        self.assertEqual(len(sync.PARES_ASSETS), 7)
         destinos = {destino for _, destino in sync.PARES_ASSETS}
         self.assertIn("mobile/static/orientacoes/etapa-1-agua.png", destinos)
         self.assertIn("mobile/static/orientacoes/etapa-2-adicionar-suplemento.png", destinos)
@@ -29,6 +29,7 @@ class TestSincronizacaoAssetsMobile(unittest.TestCase):
         self.assertIn("mobile/static/escala_aceitacao_alimentar.jpeg", destinos)
         self.assertIn("mobile/static/escala_bristol.jpeg", destinos)
         self.assertIn("mobile/static/escala_urina_armstrong.png", destinos)
+        self.assertIn("mobile/static/oms_lms_pediatricos.csv", destinos)
 
     def test_verificar_aprova_todos_os_pares_com_sha_igual(self):
         self.assertEqual(sync.verificar(self.raiz), [])

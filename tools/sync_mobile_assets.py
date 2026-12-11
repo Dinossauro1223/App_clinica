@@ -1,4 +1,4 @@
-"""Sincroniza cópias mobile a partir das imagens visuais canônicas do repositório.
+"""Sincroniza cópias mobile a partir dos recursos canônicos do repositório.
 
 Os arquivos em mobile/static mantêm seus nomes e URLs por compatibilidade com o
 servidor LAN e com o APK offline. A origem única para edição fica em assets/.
@@ -27,6 +27,8 @@ PARES_ASSETS = (
      "mobile/static/escala_bristol.jpeg"),
     ("assets/images/escalas_visita/escala_urina_armstrong.png",
      "mobile/static/escala_urina_armstrong.png"),
+    ("data/references/oms/oms_lms_pediatricos.csv",
+     "mobile/static/oms_lms_pediatricos.csv"),
 )
 
 
@@ -95,7 +97,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     grupo = parser.add_mutually_exclusive_group()
     grupo.add_argument("--check", action="store_true", help="apenas confere existência e SHA-256 (padrão)")
-    grupo.add_argument("--write", action="store_true", help="atualiza cópias mobile a partir de assets/")
+    grupo.add_argument("--write", action="store_true", help="atualiza cópias mobile a partir das fontes canônicas")
     args = parser.parse_args(argv)
     raiz = Path(__file__).resolve().parents[1]
     problemas = sincronizar(raiz) if args.write else verificar(raiz)
@@ -104,7 +106,7 @@ def main(argv=None) -> int:
             print(f"[ERRO] {problema}")
         return 1
     acao = "Sincronização concluída" if args.write else "Cópias mobile conferidas"
-    print(f"[OK] {acao}: {len(PARES_ASSETS)} pares de imagens; SHA-256 idênticos.")
+    print(f"[OK] {acao}: {len(PARES_ASSETS)} pares de recursos; SHA-256 idênticos.")
     return 0
 
 
