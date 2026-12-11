@@ -54,6 +54,20 @@ echo ===== NutriLab: gerando o APK  [Gerar_APK versao 23/11/2026 v4] =====
 echo Pasta deste arquivo: %~dp0
 echo.
 if not exist "%FONTE%\AndroidManifest.xml" goto :sem_app
+
+rem Atualiza imagens e tabela OMS que o mobile disponibiliza pelo servidor.
+set "RAIZ=%~dp0..\.."
+pushd "%RAIZ%"
+where py >nul 2>nul
+if errorlevel 1 (
+    python tools\sync_mobile_assets.py --write
+) else (
+    py -3 tools\sync_mobile_assets.py --write
+)
+set "SYNC_MOBILE_STATUS=%ERRORLEVEL%"
+popd
+if not "%SYNC_MOBILE_STATUS%"=="0" goto :falha_assets
+
 if not exist "%FERR%" mkdir "%FERR%"
 if not exist "%DL%" mkdir "%DL%"
 if exist "%LOG%" del /q "%LOG%"
@@ -241,6 +255,10 @@ goto :falha
 echo.
 echo ERRO ao baixar. Confira a internet. Se a rede do hospital bloqueia downloads,
 echo tente em outra rede, como o celular compartilhando internet.
+goto :falha
+
+:falha_assets
+echo ERRO ao sincronizar recursos canonicos para mobile. Verifique tools\\sync_mobile_assets.py.
 goto :falha
 
 :falha_build

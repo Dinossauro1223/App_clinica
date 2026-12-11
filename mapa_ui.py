@@ -4644,7 +4644,7 @@ class FormRegistro(_Janela):
             else:
                 linhas.append(f"{nomes[indicador]}: pendente ({resultado.get('aviso') or 'dados insuficientes'})")
         if tabela is None:
-            aviso = self.ui.erro_tabela_oms or "arquivo oficial dados/oms_lms_pediatricos.csv não encontrado"
+            aviso = self.ui.erro_tabela_oms or "arquivo oficial data/references/oms/oms_lms_pediatricos.csv não encontrado"
             linhas = ["Tabelas LMS oficiais OMS não carregadas: " + aviso]
         if idade_meses > 228:
             linhas.insert(0, "Faixa OMS pediátrica encerrada aos 228 meses (19 anos completos).")
@@ -4662,7 +4662,7 @@ class FormRegistro(_Janela):
     def _abrir_curvas_oms(self):
         if self.ui.tabela_oms is None:
             messagebox.showwarning(
-                "Curvas OMS", "As tabelas LMS oficiais não foram carregadas. Confira dados/oms_lms_pediatricos.csv.",
+                "Curvas OMS", "As tabelas LMS oficiais não foram carregadas. Confira data/references/oms/oms_lms_pediatricos.csv.",
                 parent=self)
             return
         idade_meses, idade_dias, meses_decimais, _ = self._idade_para_oms()

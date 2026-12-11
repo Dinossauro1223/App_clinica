@@ -1,7 +1,7 @@
-"""Sincroniza cópias mobile a partir das imagens visuais canônicas do repositório.
+"""Sincroniza cópias mobile a partir de imagens e dados canônicos do repositório.
 
 Os arquivos em mobile/static mantêm seus nomes e URLs por compatibilidade com o
-servidor LAN e com o APK offline. A origem única para edição fica em assets/.
+servidor LAN e com o APK offline. As fontes ficam em assets/ e data/references/.
 """
 from __future__ import annotations
 
@@ -29,6 +29,13 @@ PARES_ASSETS = (
      "mobile/static/escala_urina_armstrong.png"),
 )
 
+PARES_REFERENCIAS = (
+    ("data/references/oms/oms_lms_pediatricos.csv",
+     "mobile/static/oms_lms_pediatricos.csv"),
+)
+
+PARES_MOBILE = PARES_ASSETS + PARES_REFERENCIAS
+
 
 def sha256(caminho: Path) -> str:
     """Calcula SHA-256 em blocos, sem carregar imagens inteiras na memória."""
@@ -39,7 +46,7 @@ def sha256(caminho: Path) -> str:
     return digest.hexdigest()
 
 
-def verificar(raiz: Path, pares: Iterable[tuple[str, str]] = PARES_ASSETS) -> list[str]:
+def verificar(raiz: Path, pares: Iterable[tuple[str, str]] = PARES_MOBILE) -> list[str]:
     """Retorna divergências sem alterar qualquer arquivo."""
     raiz = Path(raiz)
     problemas = []
@@ -57,7 +64,7 @@ def verificar(raiz: Path, pares: Iterable[tuple[str, str]] = PARES_ASSETS) -> li
     return problemas
 
 
-def sincronizar(raiz: Path, pares: Iterable[tuple[str, str]] = PARES_ASSETS) -> list[str]:
+def sincronizar(raiz: Path, pares: Iterable[tuple[str, str]] = PARES_MOBILE) -> list[str]:
     """Copia origem -> destino atomicamente; não modifica origens nem URLs mobile."""
     raiz = Path(raiz)
     problemas = []
@@ -104,7 +111,7 @@ def main(argv=None) -> int:
             print(f"[ERRO] {problema}")
         return 1
     acao = "Sincronização concluída" if args.write else "Cópias mobile conferidas"
-    print(f"[OK] {acao}: {len(PARES_ASSETS)} pares de imagens; SHA-256 idênticos.")
+    print(f"[OK] {acao}: {len(PARES_MOBILE)} pares de recursos; SHA-256 idênticos.")
     return 0
 
 

@@ -20,8 +20,18 @@ _INDICADORES_JSON = {
 }
 
 
+def _candidatos_arquivo_oms(nome, base_dir=None):
+    """Prioriza data/references/oms e mantém leitura de instalações antigas."""
+    raiz = Path(base_dir) if base_dir is not None else caminhos_app.raiz_recursos()
+    return (
+        raiz / "data" / "references" / "oms" / nome,
+        raiz / "dados" / nome,
+    )
+
+
 def _carregar_classificacoes_oms():
-    caminho = caminhos_app.caminho_recurso("dados", "oms_classificacoes_pediatricas.json")
+    candidatos = _candidatos_arquivo_oms("oms_classificacoes_pediatricas.json")
+    caminho = next((item for item in candidatos if item.is_file()), candidatos[0])
     try:
         with caminho.open(encoding="utf-8") as arquivo:
             dados = json.load(arquivo)
@@ -228,10 +238,11 @@ class TabelaReferenciaOMS:
             return cls(leitor)
 
     @classmethod
-    def carregar_padrao(cls, base_dir):
-        """Carrega o arquivo versionado dados/oms_lms_pediatricos.csv, se existir."""
-        caminho = Path(base_dir) / "dados" / "oms_lms_pediatricos.csv"
-        if not caminho.exists():
+    def carregar_padrao(cls, base_dir=None):
+        """Carrega o CSV LMS canônico; aceita dados/ legado em instalações anteriores."""
+        candidatos = _candidatos_arquivo_oms("oms_lms_pediatricos.csv", base_dir)
+        caminho = next((item for item in candidatos if item.is_file()), None)
+        if caminho is None:
             return None
         return cls.de_csv(caminho)
 

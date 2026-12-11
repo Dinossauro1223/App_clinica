@@ -18,12 +18,12 @@ if not os.path.isfile(os.path.join(PASTA_CAMADAS, 'folhas.json')):
         "Camadas da tela inicial ausentes. Execute: python tools\\\\gerar_identidade_visual.py."
     )
 
-ARQUIVO_LMS_OMS = os.path.join('dados', 'oms_lms_pediatricos.csv')
+ARQUIVO_LMS_OMS = os.path.join('data', 'references', 'oms', 'oms_lms_pediatricos.csv')
 if not os.path.isfile(os.path.join(SPECPATH, ARQUIVO_LMS_OMS)):
-    raise SystemExit("Tabela LMS oficial OMS ausente: dados\\oms_lms_pediatricos.csv")
-ARQUIVO_CLASSIFICACOES_OMS = os.path.join('dados', 'oms_classificacoes_pediatricas.json')
+    raise SystemExit("Tabela LMS oficial OMS ausente: data\\references\\oms\\oms_lms_pediatricos.csv")
+ARQUIVO_CLASSIFICACOES_OMS = os.path.join('data', 'references', 'oms', 'oms_classificacoes_pediatricas.json')
 if not os.path.isfile(os.path.join(SPECPATH, ARQUIVO_CLASSIFICACOES_OMS)):
-    raise SystemExit("Pontos de corte OMS ausentes: dados\\oms_classificacoes_pediatricas.json")
+    raise SystemExit("Pontos de corte OMS ausentes: data\\references\\oms\\oms_classificacoes_pediatricas.json")
 
 CUSTOMTKINTER_PATH = os.path.dirname(customtkinter.__file__)
 
@@ -47,8 +47,8 @@ ARQUIVOS_DATA = [
     ('sintomas_internos', 'sintomas_internos'),
     ('prescricoes_internas', 'prescricoes_internas'),
     ('condutas_alta', 'condutas_alta'),
-    (ARQUIVO_LMS_OMS, 'dados'),
-    (ARQUIVO_CLASSIFICACOES_OMS, 'dados'),
+    (ARQUIVO_LMS_OMS, 'data/references/oms'),
+    (ARQUIVO_CLASSIFICACOES_OMS, 'data/references/oms'),
 ]
 # A base completa é fornecida/instalada localmente sob as condições da fonte.
 # O arquivo é ignorado pelo Git para evitar redistribuição não autorizada.

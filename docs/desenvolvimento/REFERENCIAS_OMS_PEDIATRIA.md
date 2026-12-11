@@ -20,8 +20,8 @@ Fontes:
 
 ## Dados e classificação
 
-- Os parâmetros L, M e S estão em dados/oms_lms_pediatricos.csv, derivados dos pacotes WHO anthro 1.1.0 e anthroplus 1.1.0.
-- Os pontos de corte e rótulos de classificação estão em dados/oms_classificacoes_pediatricas.json. O módulo carrega esse arquivo para selecionar as faixas e aplicar as regras por referência.
+- Os parâmetros L, M e S estão em data/references/oms/oms_lms_pediatricos.csv, derivados dos pacotes WHO anthro 1.1.0 e anthroplus 1.1.0.
+- Os pontos de corte e rótulos de classificação estão em data/references/oms/oms_classificacoes_pediatricas.json. O módulo carrega esse arquivo para selecionar as faixas e aplicar as regras por referência.
 - O CSV guarda sexo, referência, indicador, idade em dias ou meses, L, M, S e, para comprimento/estatura, o tipo de medida da tabela original.
 - OMS 2006 usa idade exata em dias. OMS 2007 usa idade decimal em meses e interpolação linear de L, M e S. A referência e a classe são selecionadas com meses completos.
 - Nenhum valor LMS é estimado. Ausência de data de nascimento para menores de 5 anos, sexo, medida ou parâmetro aplicável resulta em avaliação pendente.

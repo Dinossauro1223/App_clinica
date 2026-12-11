@@ -1,5 +1,7 @@
 """Validação estrutural das tabelas LMS oficiais OMS incluídas no aplicativo."""
 import json
+import shutil
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -14,6 +16,20 @@ class TestDadosOficiaisOMS(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tabela = TabelaReferenciaOMS.de_csv(ARQUIVO)
+
+    def test_carregar_padrao_encontra_csv_na_pasta_canonica(self):
+        tabela = TabelaReferenciaOMS.carregar_padrao(RAIZ)
+        self.assertIsNotNone(tabela)
+        self.assertEqual(tabela.curva("imc_idade", "H", "oms_2006")[0]["idade"], 0)
+
+    def test_carregar_padrao_mantem_fallback_para_instalacoes_legadas(self):
+        with tempfile.TemporaryDirectory() as temporario:
+            legado = Path(temporario) / "dados" / "oms_lms_pediatricos.csv"
+            legado.parent.mkdir(parents=True)
+            shutil.copy2(ARQUIVO, legado)
+            tabela = TabelaReferenciaOMS.carregar_padrao(Path(temporario))
+            self.assertIsNotNone(tabela)
+            self.assertEqual(tabela.curva("imc_idade", "H", "oms_2006")[0]["idade"], 0)
 
     def test_tabelas_diarias_oms_2006_cobrem_nascimento_a_60_meses(self):
         for indicador in ("imc_idade", "peso_idade", "estatura_idade"):

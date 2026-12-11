@@ -16,6 +16,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Sincronizar recursos canônicos para o mobile
+        run: python tools/sync_mobile_assets.py --write
+
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
