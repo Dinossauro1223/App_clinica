@@ -101,6 +101,25 @@ class TestCaminhosApp(unittest.TestCase):
         self.assertEqual(logs, temporario / "NutriLab" / "logs")
         self.assertTrue(logs.is_dir())
 
+    def test_catalogos_migrados_priorizam_caminho_canonico_e_preservam_fallback(self):
+        nomes = {
+            "condutas_internas": "data/catalogs/condutas_internas",
+            "prescricoes_internas": "data/catalogs/prescricoes",
+            "sintomas_internos": "data/catalogs/sintomas",
+        }
+        for nome, relativo in nomes.items():
+            with self.subTest(nome=nome):
+                legado = self.repo / nome
+                legado.mkdir(parents=True)
+                self.assertEqual(caminhos_app.caminho_catalogo(nome, self.repo), legado)
+                canonico = self.repo / relativo
+                canonico.mkdir(parents=True)
+                self.assertEqual(caminhos_app.caminho_catalogo(nome, self.repo), canonico)
+
+    def test_catalogo_desconhecido_e_rejeitado(self):
+        with self.assertRaises(ValueError):
+            caminhos_app.caminho_catalogo("catalogo_inexistente", self.repo)
+
 
 if __name__ == "__main__":
     unittest.main()

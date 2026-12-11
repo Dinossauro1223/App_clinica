@@ -20,6 +20,9 @@ on:
       - tela_boas_vindas.py
       - condutas_alta.py
       - data/catalogs/condutas_alta/**
+      - data/catalogs/condutas_internas/**
+      - data/catalogs/prescricoes/**
+      - data/catalogs/sintomas/**
       - tests/test_condutas_alta_catalogo.py
       - pediatria_oms.py
       - gestao_alimentar_db.py

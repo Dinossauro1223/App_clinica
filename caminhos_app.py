@@ -77,3 +77,26 @@ def diretorio_logs() -> Path:
         fallback = Path(tempfile.gettempdir()) / "NutriLab" / "logs"
         fallback.mkdir(parents=True, exist_ok=True)
         return fallback
+
+
+_CATALOGOS_CANONICOS = {
+    "condutas_internas": "data/catalogs/condutas_internas",
+    "prescricoes_internas": "data/catalogs/prescricoes",
+    "sintomas_internos": "data/catalogs/sintomas",
+}
+
+
+def caminho_catalogo(nome: str, base_dir=None) -> Path:
+    """Resolve catálogos migrados, priorizando data/catalogs e mantendo fallback legado."""
+    try:
+        relativo = _CATALOGOS_CANONICOS[str(nome)]
+    except KeyError as exc:
+        raise ValueError(f"Catálogo não reconhecido: {nome!r}") from exc
+    raiz = Path(base_dir) if base_dir is not None else raiz_recursos()
+    canonico = _juntar_relativo(raiz, relativo.split("/"))
+    legado = _juntar_relativo(raiz, (str(nome),))
+    if canonico.is_dir():
+        return canonico
+    if legado.is_dir():
+        return legado
+    return canonico

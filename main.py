@@ -3126,8 +3126,7 @@ class AppClinica(ctk.CTk):
     def listar_arquivos_diretorio(self, diretorio, frame_aba, caixa_texto):
         scroll = ctk.CTkScrollableFrame(frame_aba, fg_color="transparent")
         scroll.pack(fill="both", expand=True)
-        base_dir = get_base_path()
-        caminho_dir = os.path.join(base_dir, diretorio)
+        caminho_dir = caminhos_app.caminho_catalogo(diretorio)
         if not os.path.exists(caminho_dir):
             ctk.CTkLabel(scroll, text=f"Pasta '{diretorio}' não encontrada.", font=ctk.CTkFont(size=15)).pack(pady=10)
             return
