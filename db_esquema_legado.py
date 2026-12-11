@@ -2,6 +2,8 @@
 import json
 import os
 
+import caminhos_app
+
 def garantir_esquema_legado(conexao):
     """Cria/atualiza, de forma IDEMPOTENTE, as tabelas do esquema legado e a semente de exames.
 
@@ -75,7 +77,7 @@ def garantir_esquema_legado(conexao):
     # O catálogo é derivado dos JSON versionados em exames_internos. INSERT OR IGNORE
     # preserva nomes já ajustados pelo usuário e preenche bancos novos ou incompletos.
     exames_catalogo = []
-    pasta_exames = os.path.join(os.path.dirname(os.path.abspath(__file__)), "exames_internos")
+    pasta_exames = str(caminhos_app.caminho_catalogo("exames_internos"))
     if os.path.isdir(pasta_exames):
         for raiz, _pastas, arquivos in os.walk(pasta_exames):
             for arquivo in sorted(arquivos):

@@ -20,6 +20,8 @@ on:
       - tela_boas_vindas.py
       - condutas_alta.py
       - data/catalogs/condutas_alta/**
+      - data/catalogs/exames/**
+      - data/rules/regras_exames_complementares.json
       - data/catalogs/condutas_internas/**
       - data/catalogs/prescricoes/**
       - data/catalogs/sintomas/**

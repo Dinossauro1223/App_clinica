@@ -83,6 +83,7 @@ _CATALOGOS_CANONICOS = {
     "condutas_internas": "data/catalogs/condutas_internas",
     "prescricoes_internas": "data/catalogs/prescricoes",
     "sintomas_internos": "data/catalogs/sintomas",
+    "exames_internos": "data/catalogs/exames",
 }
 
 
@@ -99,4 +100,20 @@ def caminho_catalogo(nome: str, base_dir=None) -> Path:
         return canonico
     if legado.is_dir():
         return legado
+    return canonico
+
+
+_REGRAS_CATALOGOS = {"regras_exames_complementares.json": "data/rules/regras_exames_complementares.json"}
+
+def caminho_regra_catalogo(nome: str, base_dir=None) -> Path:
+    """Resolve regras versionadas, preservando instalações legadas."""
+    try:
+        relativo = _REGRAS_CATALOGOS[str(nome)]
+    except KeyError as exc:
+        raise ValueError(f"Regra de catálogo não reconhecida: {nome!r}") from exc
+    raiz = Path(base_dir) if base_dir is not None else raiz_recursos()
+    canonico = _juntar_relativo(raiz, relativo.split("/"))
+    legado = _juntar_relativo(raiz, (str(nome),))
+    if canonico.is_file(): return canonico
+    if legado.is_file(): return legado
     return canonico

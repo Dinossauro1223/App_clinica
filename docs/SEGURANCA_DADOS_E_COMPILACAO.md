@@ -4,7 +4,7 @@
 
 O repositório deve conter somente código-fonte, recursos visuais, dependências fixadas,
 migrações, testes, documentação e catálogos clínicos genéricos revisados para publicação.
-Os diretórios de catálogos usados pelo aplicativo — `exames_internos/`,
+Os diretórios de catálogos usados pelo aplicativo — `data/catalogs/exames/`,
 `data/catalogs/condutas_internas/`, `data/catalogs/prescricoes/`, `data/catalogs/sintomas/` e
 `data/catalogs/condutas_alta/` — são recursos de referência do programa, não prontuários. Antes de
 adicionar arquivos novos a esses diretórios, revise-os para garantir que não contenham

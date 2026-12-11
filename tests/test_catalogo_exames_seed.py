@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 
 import db_esquema_legado
+import caminhos_app
+from unittest import mock
 
 
 class TestCatalogoExamesSemente(unittest.TestCase):
@@ -39,6 +41,23 @@ class TestCatalogoExamesSemente(unittest.TestCase):
             ).fetchone()[0]
             self.assertEqual(depois, antes)
             self.assertEqual(nome, "Nome personalizado")
+            conn.close()
+
+    def test_catalogo_e_lido_do_novo_diretorio_data_catalogs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            pasta = raiz / "data" / "catalogs" / "exames"
+            pasta.mkdir(parents=True)
+            (pasta / "EXM-TESTE.json").write_text(
+                '{"id":"EXM-TESTE","nome":"Exame de teste"}', encoding="utf-8"
+            )
+            conn = sqlite3.connect(raiz / "clinica.db")
+            with mock.patch.object(caminhos_app, "raiz_recursos", return_value=raiz):
+                db_esquema_legado.garantir_esquema_legado(conn)
+            nome = conn.execute(
+                "SELECT nome_amigavel FROM Exames_Catalogo WHERE id_exame='EXM-TESTE'"
+            ).fetchone()
+            self.assertEqual(nome[0], "Exame de teste")
             conn.close()
 
 

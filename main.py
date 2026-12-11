@@ -2458,8 +2458,7 @@ class AppClinica(ctk.CTk):
 
     def _procurar_arquivo_exame(self, id_exame):
         """Devolve o caminho absoluto do ficheiro JSON do exame, ou None."""
-        base_dir = get_base_path()
-        pasta = os.path.join(base_dir, "exames_internos")
+        pasta = caminhos_app.caminho_catalogo("exames_internos")
         if not os.path.isdir(pasta):
             return None
 
@@ -2643,7 +2642,7 @@ class AppClinica(ctk.CTk):
         unidade_entry = getattr(self, "_refs_unidade_entries", {}).get(id_exame)
         unidade_digitada = unidade_entry.get().strip() if unidade_entry else ""
         unidade_catalogo = interpretacao_exames.carregar_catalogo_exame(
-            os.path.join(get_base_path(), "exames_internos"), id_exame).get("unidade_medida", "")
+            str(caminhos_app.caminho_catalogo("exames_internos")), id_exame).get("unidade_medida", "")
         if unidade_digitada and unidade_catalogo and unidade_digitada != unidade_catalogo and not personalizado:
             status = "Sem referência — unidade diferente do catálogo; informe o intervalo do laudo."
             lbl_status.configure(text=status, text_color=tema.SUAVE)
@@ -2702,7 +2701,7 @@ class AppClinica(ctk.CTk):
                 conn.close()
         legado = interpretacao_exames.recomendacoes_legado(id_exame, estado)
         catalogo = interpretacao_exames.recomendacoes_catalogo(
-            nome, os.path.join(get_base_path(), "regras_exames_complementares.json"))
+            nome, str(caminhos_app.caminho_regra_catalogo("regras_exames_complementares.json")))
         sugestoes = []
         justificativas = []
         if legado:
@@ -2987,7 +2986,7 @@ class AppClinica(ctk.CTk):
             # O laudo pode trazer intervalo diferente do catálogo. Campos vazios preservam as bandas clínicas do JSON.
             ref_min_padrao, ref_max_padrao = self._carregar_refs_exame(id_exame)
             unidade_exame = interpretacao_exames.carregar_catalogo_exame(
-                os.path.join(get_base_path(), "exames_internos"), id_exame).get("unidade_medida", "")
+                str(caminhos_app.caminho_catalogo("exames_internos")), id_exame).get("unidade_medida", "")
             ref_texto = "Referência do catálogo: " + (
                 (str(ref_min_padrao) if ref_min_padrao is not None else "—") + " a " +
                 (str(ref_max_padrao) if ref_max_padrao is not None else "—")) + (f" {unidade_exame}" if unidade_exame else "")
@@ -3092,7 +3091,7 @@ class AppClinica(ctk.CTk):
                 texto_laudo = self._refs_text_entries[id_exame].get().strip()
                 unidade_laudo = self._refs_unidade_entries[id_exame].get().strip()
                 unidade_catalogo = interpretacao_exames.carregar_catalogo_exame(
-                    os.path.join(get_base_path(), "exames_internos"), id_exame).get("unidade_medida", "")
+                    str(caminhos_app.caminho_catalogo("exames_internos")), id_exame).get("unidade_medida", "")
                 if unidade_laudo and unidade_catalogo and unidade_laudo != unidade_catalogo and not personalizado:
                     messagebox.showerror(
                         "Unidade diferente", "Informe os limites mínimo/máximo do laudo para classificar um resultado em unidade diferente.",
@@ -3666,7 +3665,7 @@ class AppClinica(ctk.CTk):
             )
             ref = self.referencias_resultados.get(id_exame, {})
             unidade = ref.get("unidade") or interpretacao_exames.carregar_catalogo_exame(
-                os.path.join(get_base_path(), "exames_internos"), id_exame).get("unidade_medida", "")
+                str(caminhos_app.caminho_catalogo("exames_internos")), id_exame).get("unidade_medida", "")
             cursor.execute(
                 """INSERT OR REPLACE INTO Resultados_Exames_Referencias
                    (id_consulta,id_exame,ref_min,ref_max,ref_texto,unidade,origem,registrado_em)

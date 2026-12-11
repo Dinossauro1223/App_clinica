@@ -2,6 +2,7 @@ import sqlite3
 import os
 
 import db_service
+import caminhos_app
 
 def inicializar_banco():
     # Conecta (ou cria) o arquivo do banco de dados local
@@ -68,7 +69,7 @@ if __name__ == "__main__":
     banco = inicializar_banco()
     
     # Aponta para a pasta onde estão os arquivos de exames
-    importar_exames(banco, 'exames_internos')
+    importar_exames(banco, str(caminhos_app.caminho_catalogo("exames_internos")) )
     
     banco.close()
     print("Setup concluído. O arquivo clinica.db está pronto.")

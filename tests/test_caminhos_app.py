@@ -120,6 +120,23 @@ class TestCaminhosApp(unittest.TestCase):
         with self.assertRaises(ValueError):
             caminhos_app.caminho_catalogo("catalogo_inexistente", self.repo)
 
+    def test_catalogo_exames_prioriza_novo_diretorio_e_preserva_fallback(self):
+        legado = self.repo / "exames_internos"
+        legado.mkdir()
+        self.assertEqual(caminhos_app.caminho_catalogo("exames_internos", self.repo), legado)
+        canonico = self.repo / "data" / "catalogs" / "exames"
+        canonico.mkdir(parents=True)
+        self.assertEqual(caminhos_app.caminho_catalogo("exames_internos", self.repo), canonico)
+
+    def test_regras_exames_priorizam_novo_caminho_e_preservam_fallback(self):
+        legado = self.repo / "regras_exames_complementares.json"
+        legado.write_text("{}", encoding="utf-8")
+        self.assertEqual(caminhos_app.caminho_regra_catalogo("regras_exames_complementares.json", self.repo), legado)
+        canonico = self.repo / "data" / "rules" / "regras_exames_complementares.json"
+        canonico.parent.mkdir(parents=True)
+        canonico.write_text("{}", encoding="utf-8")
+        self.assertEqual(caminhos_app.caminho_regra_catalogo("regras_exames_complementares.json", self.repo), canonico)
+
 
 if __name__ == "__main__":
     unittest.main()
