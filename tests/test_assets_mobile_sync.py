@@ -3,10 +3,10 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from tools import sync_mobile_assets as sync
+from tools import sync_mobile_assets as sync\nfrom tools.mobile import sync_mobile_assets as implementacao
 
 
-class TestSincronizacaoAssetsMobile(unittest.TestCase):
+class TestSincronizacaoAssetsMobile(unittest.TestCase):\n    def test_caminho_antigo_preserva_importacao_e_implantacao_nova(self):\n        self.assertIs(sync.sincronizar, implementacao.sincronizar)\n        self.assertIs(sync.verificar, implementacao.verificar)\n        self.assertEqual(implementacao.Path(implementacao.__file__).resolve().parents[2], Path(__file__).resolve().parents[1])\n
     def setUp(self):
         temporario = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(temporario.cleanup)
