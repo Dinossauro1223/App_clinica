@@ -26,10 +26,19 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         svg = (COMPONENTES / "folhas.svg").read_text(encoding="utf-8")
         for indice in range(1, 6):
             self.assertIn(f'id="folha-{indice}"', svg)
-        gerador = (RAIZ / "tools" / "gerar_identidade_visual.py").read_text(encoding="utf-8")
+        gerador = (RAIZ / "tools" / "build" / "gerar_identidade_visual.py").read_text(encoding="utf-8")
         self.assertIn("renderizar_folhas_individuais", gerador)
         self.assertIn("folhas.json", gerador)
         self.assertIn("getbbox()", gerador)
+
+    def test_wrapper_antigo_encaminha_para_implementacao_organizada(self):
+        wrapper = (RAIZ / "tools" / "gerar_identidade_visual.py").read_text(encoding="utf-8")
+        implementacao = (RAIZ / "tools" / "build" / "gerar_identidade_visual.py").read_text(encoding="utf-8")
+        self.assertIn("runpy.run_path", wrapper)
+        self.assertIn('run_name="__main__"', wrapper)
+        self.assertIn('tools" / "build" / "gerar_identidade_visual.py', wrapper)
+        self.assertIn("parents[2]", implementacao)
+        self.assertIn("def main():", implementacao)
 
     def test_tela_inicial_usa_canvas_e_png_rgba_individuais(self):
         tela = (RAIZ / "tela_boas_vindas.py").read_text(encoding="utf-8")
