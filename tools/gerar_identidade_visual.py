@@ -9,7 +9,7 @@ from PIL import Image
 
 
 ROOT = Path(__file__).resolve().parents[1]
-IDENTIDADE = ROOT / "assets" / "identidade"
+IDENTIDADE = ROOT / "assets" / "branding" / "identidade"
 SVG = IDENTIDADE / "nutrilab_identidade.svg"
 ICON_SVG = IDENTIDADE / "nutrilab_icone.svg"
 PNG = IDENTIDADE / "nutrilab_identidade.png"

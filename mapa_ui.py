@@ -4308,9 +4308,9 @@ class FormRegistro(_Janela):
         chave, padroes = arquivos[tipo]
         personalizada = midias_usuario.resolver_imagem("escalas", chave)
         return personalizada or next(
-            (os.path.join(self.ui.base_dir, "assets", "escalas_visita", nome)
+            (os.path.join(self.ui.base_dir, "assets", "images", "escalas_visita", nome)
              for nome in padroes
-             if os.path.isfile(os.path.join(self.ui.base_dir, "assets", "escalas_visita", nome))),
+             if os.path.isfile(os.path.join(self.ui.base_dir, "assets", "images", "escalas_visita", nome))),
             None
         )
 

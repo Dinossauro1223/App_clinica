@@ -4,7 +4,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-IDENTIDADE = ROOT / "assets" / "identidade"
+IDENTIDADE = ROOT / "assets" / "branding" / "identidade"
 
 
 class TestBrandIcons(unittest.TestCase):
@@ -55,9 +55,10 @@ class TestBrandIcons(unittest.TestCase):
     def test_desktop_embute_e_aplica_icone_de_janela(self):
         spec = (ROOT / "app_clinica.spec").read_text(encoding="utf-8")
         main = (ROOT / "main.py").read_text(encoding="utf-8")
-        self.assertIn("'nutrilab.ico'), 'assets/identidade'", spec)
+        self.assertIn("'nutrilab.ico'), 'assets/branding/identidade'", spec)
         self.assertIn("self.iconbitmap(icone_janela)", main)
-        self.assertIn('"assets", "identidade", "nutrilab.ico"', main)
+        self.assertIn('caminhos_app.caminho_recurso(', main)
+        self.assertIn('"branding", "identidade", "nutrilab.ico"', main)
 
     def test_ilustracao_da_tela_inicial_permanece_separada(self):
         gerador = (ROOT / "tools" / "gerar_identidade_visual.py").read_text(encoding="utf-8")

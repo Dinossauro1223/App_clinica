@@ -11,7 +11,7 @@ A identidade é mantida em SVGs editáveis e componentes independentes. A tela i
 
 ## Renderização e execução
 
-Execute `python tools/gerar_identidade_visual.py` antes de compilar. O gerador cria:
+As fontes vetoriais ficam em `assets/branding/identidade/`. Execute `python tools/gerar_identidade_visual.py` antes de compilar. O gerador cria:
 
 - `nutrilab.ico` e PNGs de identidade legados;
 - `renderizados/*.png`: camadas transparentes independentes;
@@ -23,4 +23,4 @@ O Android usa um ícone adaptativo com o mesmo monograma **N** em primeiro plano
 
 A tela inicial usa um Canvas: cenário e ilustrações ficam atrás; wordmark e assinaturas ficam em primeiro plano; opções e créditos não usam painéis sólidos. A janela abre maximizada, sem fullscreen exclusivo.
 
-A composição é uma reconstrução aproximada da referência visual. Textos dependem de Arial/Helvetica ou Segoe UI; a assinatura institucional é aproximada e deve ser substituída por ativo oficial quando disponível. O PNG original `welcome_nutrilab.png` permanece preservado para compatibilidade, mas não é usado como cenário da nova tela.
+A composição é uma reconstrução aproximada da referência visual. Textos dependem de Arial/Helvetica ou Segoe UI; a assinatura institucional é aproximada e deve ser substituída por ativo oficial quando disponível. O PNG original `assets/images/tela_inicial/welcome_nutrilab.png` permanece preservado para compatibilidade, mas não é usado como cenário da nova tela.

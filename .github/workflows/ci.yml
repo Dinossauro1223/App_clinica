@@ -63,6 +63,9 @@ jobs:
       - name: Auditoria de dados sensíveis (arquivos, histórico e .gitignore)
         run: python tools/auditar_repositorio.py --ci
 
+      - name: Conferir sincronização dos assets mobile
+        run: python tools/sync_mobile_assets.py --check
+
       - name: Testes (Windows)
         if: runner.os == 'Windows'
         run: python -m unittest discover -s tests -v
