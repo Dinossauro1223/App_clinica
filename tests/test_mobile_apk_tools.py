@@ -19,5 +19,21 @@ class TestUtilitarioApk(unittest.TestCase):
         self.assertIn('runpy.run_path', texto)
 
 
+
+
+class TestIpLanOrganizado(unittest.TestCase):
+    def test_implementacao_fica_em_tools_mobile(self):
+        implementacao = RAIZ / "tools" / "mobile" / "ip_lan.py"
+        self.assertTrue(implementacao.is_file())
+        texto = implementacao.read_text(encoding="utf-8")
+        self.assertIn("def obter_ip_lan", texto)
+
+    def test_caminho_antigo_continua_compativel_com_bat(self):
+        wrapper = RAIZ / "mobile" / "apk" / "ip_lan.py"
+        texto = wrapper.read_text(encoding="utf-8")
+        self.assertIn('"tools" / "mobile" / "ip_lan.py"', texto)
+        self.assertIn("runpy.run_path", texto)
+
+
 if __name__ == "__main__":
     unittest.main()
