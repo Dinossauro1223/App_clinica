@@ -39,6 +39,8 @@ class TestConferidorEquacoesOrganizado(unittest.TestCase):
                     cwd=RAIZ,
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                 )
                 self.assertEqual(resultado.returncode, 0, resultado.stderr)
