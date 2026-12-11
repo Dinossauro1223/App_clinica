@@ -21,7 +21,7 @@ _INDICADORES_JSON = {
 
 
 def _carregar_classificacoes_oms():
-    caminho = caminhos_app.caminho_recurso("dados", "oms_classificacoes_pediatricas.json")
+    caminho = caminhos_app.caminho_recurso("data", "references", "oms", "oms_classificacoes_pediatricas.json")
     try:
         with caminho.open(encoding="utf-8") as arquivo:
             dados = json.load(arquivo)
@@ -229,8 +229,8 @@ class TabelaReferenciaOMS:
 
     @classmethod
     def carregar_padrao(cls, base_dir):
-        """Carrega o arquivo versionado dados/oms_lms_pediatricos.csv, se existir."""
-        caminho = Path(base_dir) / "dados" / "oms_lms_pediatricos.csv"
+        """Carrega a tabela LMS oficial em data/references/oms, se existir."""
+        caminho = Path(base_dir) / "data" / "references" / "oms" / "oms_lms_pediatricos.csv
         if not caminho.exists():
             return None
         return cls.de_csv(caminho)
