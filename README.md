@@ -34,7 +34,7 @@ A análise considera o ZIP `App_clinica-main` enviado para esta conversa. O esta
 | Aplicação desktop | `main.py`, `CustomTkinter` | Implementada no pacote analisado |
 | Gestão alimentar e consumo da cozinha | `gestao_alimentar_db.py`, `gestao_alimentar_ui.py`, `integracao_mobile.py` | Fichas técnicas, espelho do almoxarifado mobile, importação de retiradas, alocação por preparação e médias observacionais |
 | Pacientes e consultas | `Pacientes`, `Consultas`, telas em `main.py` | Implementado, com dados clínicos em texto livre e campos de consulta |
-| Condutas de alta | `condutas_alta.py`, `condutas_alta_ui.py`, `condutas_alta_export.py`, `condutas_alta/` | Implementada na branch `feat/condutas-de-alta` ([ADR-0006](docs/decisoes/ADR-0006-condutas-de-alta-na-consulta.md), seção 2.4); testada com simuladores, falta validar no Windows e homologar o conteúdo clínico |
+| Condutas de alta | `condutas_alta.py`, `condutas_alta_ui.py`, `condutas_alta_export.py`, `data/catalogs/condutas_alta/` | Implementada na branch `feat/condutas-de-alta` ([ADR-0006](docs/decisoes/ADR-0006-condutas-de-alta-na-consulta.md), seção 2.4); testada com simuladores, falta validar no Windows e homologar o conteúdo clínico |
 | TMB/VET | `main.py` | Há seleção de Harris-Benedict (1919), Mifflin-St Jeor (1990) e Cunningham (1980), com NAF para VET |
 | Mapa por leito | `mapa_ui.py`, `mapa_db.py` | Cadastro inicial de 8 setores e 46 leitos; grupos Internos/Externos; inclusão simplificada de leitos; ordem ajustável no mapa geral e refletida em PDF/Excel. Migração aditiva preserva setores e histórico anteriores |
 | Histórico/cópia diária | `mapa_db.py`, `mapa_ui.py` | Há histórico por paciente, navegação de datas e cópia do mapa anterior |
@@ -106,7 +106,7 @@ Os dois saem em PDF (A4), e a folha do paciente também pode ser enviada à impr
 
 | Arquivo | Função |
 |---|---|
-| `condutas_alta/*.json` | Catálogo versionado: `enteral`, `respiratorias_tb`, `renal` (20 condutas) |
+| `data/catalogs/condutas_alta/*.json` | Catálogo versionado: `enteral`, `respiratorias_tb`, `renal` (20 condutas) |
 | `condutas_alta.py` | Regras pelo Mapa, banco, decisões e documento |
 | `condutas_alta_ui.py` | Painel da consulta e janela das condutas |
 | `condutas_alta_export.py` | PDF do paciente e do nutricionista, impressão |
@@ -414,13 +414,15 @@ python tools\auditar_repositorio.py
 │       ├── escalas_visita/            # Escalas clínicas usadas pelo desktop
 │       ├── diluicao_enteral/          # Imagens fonte das orientações de preparo
 │       └── tela_inicial/              # Imagem estática legada da tela inicial
+├── data/
+│   ├── references/oms/                 # Tabelas e metadados oficiais OMS
+│   └── catalogs/condutas_alta/          # Catálogo clínico de condutas de alta
 ├── mobile/static/                     # Arquivos servidos pelo mobile; imagens espelhadas de assets/
 ├── tools/                            # Auditoria, build, diagnóstico, interface Tk e sincronização dos assets mobile
 ├── requirements.txt                  # Dependências fixadas (+ requirements.lock.txt e requirements-build.txt)
 ├── docs/decisoes/                    # ADRs (decisões de arquitetura)
 ├── .github/workflows/ci.yml          # CI: Windows e Linux
 ├── exames_internos/                  # Catálogo de exames em JSON
-├── condutas_alta/                    # Catálogo de condutas de alta em JSON (enteral, respiratórias/TB, renal)
 ├── condutas_internas/                # Biblioteca interna de condutas em JSON
 ├── prescricoes_internas/             # Biblioteca interna de prescrições em JSON
 ├── sintomas_internos/                # Biblioteca interna de sintomas em JSON

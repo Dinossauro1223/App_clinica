@@ -11,7 +11,9 @@ clínica do texto.
 import os
 import re
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -158,6 +160,17 @@ class TestCatalogoRealConteudo(unittest.TestCase):
         todas = " ".join(ref for c in self.cat.condutas.values() for ref in c.fontes)
         for marca in ("7 out. 2024a.", "19 dez. 2024b.", "Genebra: OMS, 2025a.", "Genebra: OMS, 2025b."):
             self.assertIn(marca, todas)
+
+    def test_pasta_canonica_tem_precedencia_e_diretorio_legado_e_fallback(self):
+        with tempfile.TemporaryDirectory() as temporario:
+            raiz = Path(temporario)
+            legado = raiz / ca.PASTA_CATALOGO_LEGADO
+            legado.mkdir(parents=True)
+            self.assertEqual(ca.pasta_catalogo(raiz), legado)
+
+            canonico = raiz / ca.PASTA_CATALOGO
+            canonico.mkdir(parents=True)
+            self.assertEqual(ca.pasta_catalogo(raiz), canonico)
 
     def test_spec_do_executavel_embute_a_pasta_do_catalogo(self):
         with open(os.path.join(RAIZ, "app_clinica.spec"), encoding="utf-8") as f:
