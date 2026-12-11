@@ -4,7 +4,7 @@
 É uma aproximação para conferir layout, textos e proporções com dados sintéticos; o Tk real desenha um pouco
 diferente (fontes e serrilhado). Uso:
 
-    python tools/prever_graficos.py PASTA_DE_SAIDA [largura_em_pixels ...]
+    python tools/diagnostics/prever_graficos.py PASTA_DE_SAIDA [largura_em_pixels ...]
 
 Grava um PNG por gráfico e largura, no fim da animação (p = 1), e um deles no meio dela (p = 0.5) para conferir a
 animação. Só usa dados sintéticos (os mesmos dos testes).
@@ -13,7 +13,7 @@ import math
 import os
 import sys
 
-RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 for pasta in (RAIZ, os.path.join(RAIZ, "tests")):
     if pasta not in sys.path:
         sys.path.insert(0, pasta)

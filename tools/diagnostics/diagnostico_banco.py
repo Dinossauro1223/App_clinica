@@ -1,7 +1,7 @@
 """Diagnóstico SOMENTE-LEITURA dos bancos SQLite do NutriLab (Fase 0).
 
 Uso:
-    python tools/diagnostico_banco.py [PASTA_OU_ARQUIVO ...] [--nome clinica.db] [--todos] [--json saida.json]
+    python tools/diagnostics/diagnostico_banco.py [PASTA_OU_ARQUIVO ...] [--nome clinica.db] [--todos] [--json saida.json]
 
 Procura arquivos de banco sob as pastas indicadas (padrão: pasta atual), abre cada um em modo SOMENTE LEITURA e informa
 tamanho, data de modificação, versão do esquema (tabela schema_migrations), verificação rápida de integridade e, para
@@ -23,8 +23,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-_RAIZ = Path(__file__).resolve().parent.parent
-if str(_RAIZ) not in sys.path:      # permite `python tools/diagnostico_banco.py`
+_RAIZ = Path(__file__).resolve().parents[2]
+if str(_RAIZ) not in sys.path:      # permite `python tools/diagnostics/diagnostico_banco.py`
     sys.path.insert(0, str(_RAIZ))
 
 import db_service as svc  # noqa: E402

@@ -5,7 +5,7 @@ Os testes automáticos provam o comportamento (arraste, animação, balão), mas
 no Linux: serrilhado das curvas, fonte, espaçamentos. Este script abre a janela, monta os gráficos com dados
 SINTÉTICOS e salva PNGs da tela. É informativo: nunca falha o CI (sai com 0 mesmo se não conseguir capturar).
 
-    python tools/capturar_graficos_tk.py PASTA [--base64]
+    python tools/diagnostics/capturar_graficos_tk.py PASTA [--base64]
 
 `--base64` também escreve cada imagem no log, em linhas [IMG nome] ..., para quando não dá para baixar o arquivo:
     grep '^\\[IMG nome.png\\]' log.txt | sed 's/^\\[IMG nome.png\\] //' | base64 -d > nome.png
@@ -16,8 +16,8 @@ import os
 import sys
 import traceback
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-for pasta in (RAIZ, os.path.dirname(os.path.abspath(__file__))):
+RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+for pasta in (RAIZ, os.path.join(RAIZ, "tools")):
     if pasta not in sys.path:
         sys.path.insert(0, pasta)
 

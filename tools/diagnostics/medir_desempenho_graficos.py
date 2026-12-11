@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """Mede quanto custa desenhar e animar os gráficos do Mapa NESTE computador. Só usa dados inventados.
 
-    python tools/medir_desempenho_graficos.py              # medição completa (cerca de 30 segundos)
-    python tools/medir_desempenho_graficos.py --rapido     # menos repetições (é o que o CI usa)
-    python tools/medir_desempenho_graficos.py --sem-tk     # só a parte em Python puro, sem abrir janela
-    python tools/medir_desempenho_graficos.py --json saida.json
+    python tools/diagnostics/medir_desempenho_graficos.py              # medição completa (cerca de 30 segundos)
+    python tools/diagnostics/medir_desempenho_graficos.py --rapido     # menos repetições (é o que o CI usa)
+    python tools/diagnostics/medir_desempenho_graficos.py --sem-tk     # só a parte em Python puro, sem abrir janela
+    python tools/diagnostics/medir_desempenho_graficos.py --json saida.json
 
 O que mede:
   1. Python puro (sem janela): montar a cena de cada gráfico e o que o pintor gasta por quadro.
@@ -23,7 +23,7 @@ import statistics
 import sys
 import time
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 for _pasta in (RAIZ, os.path.join(RAIZ, "tools")):
     if _pasta not in sys.path:
         sys.path.insert(0, _pasta)
