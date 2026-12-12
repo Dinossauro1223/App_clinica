@@ -35,6 +35,8 @@ on:
       - tools/sync_mobile_assets.py
       - tools/quality/verificar_pacote_windows.py
       - tools/quality/verificar_interface_tk.py
+      - tools/quality/auditar_repositorio.py
+      - tests/test_auditoria_repositorio_organizada.py
       - tests/test_interface_tk_real.py
       - mapa_ui.py
       - app_clinica.spec
