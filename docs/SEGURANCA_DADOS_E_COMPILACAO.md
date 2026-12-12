@@ -18,7 +18,7 @@ nomes, identificadores, contatos, datas ou narrativas de pacientes.
 - logs locais de execução/compilação, planilhas operacionais hospitalares e exportações;
 - arquivos `.env`, tokens, senhas, certificados e chaves privadas.
 
-O `.gitignore` cobre os padrões locais e `tools/auditar_repositorio.py` examina arquivos
+O `.gitignore` cobre os padrões locais e `tools/quality/auditar_repositorio.py` examina arquivos
 rastreados, arquivos que seriam incluídos no próximo commit, padrões de exclusão e caminhos
 sensíveis que já tenham aparecido no histórico Git. A auditoria não imprime conteúdo dos
 arquivos. Não faça push se a auditoria apontar `BLOQUEIO`. Se um dado real já foi enviado
