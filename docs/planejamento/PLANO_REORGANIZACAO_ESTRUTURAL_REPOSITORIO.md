@@ -234,7 +234,7 @@ Os utilitários de desenvolvimento permanecerão sob `tools/`, mas serão subdiv
 | `tools/diagnostics/` | `diagnostico_banco.py`, `capturar_graficos_tk.py`, `medir_desempenho_graficos.py`, `prever_graficos.py` |
 | `tools/data/` | `conferir_equacoes_planilha.py` |
 
-`tools/__init__.py` será mantido. O conferidor de equações ficará em `tools/data/`; `tools/conferir_equacoes_planilha.py` continuará como wrapper de compatibilidade para imports e chamadas antigas. O verificador do pacote Windows ficará em `tools/quality/`; `tools/verificar_pacote_windows.py` continuará como wrapper de compatibilidade. Comandos e referências documentais passarão a preferir os caminhos canônicos, sem mudar o comportamento dos utilitários.
+`tools/__init__.py` será mantido. O conferidor de equações ficará em `tools/data/`; `tools/conferir_equacoes_planilha.py` continuará como wrapper de compatibilidade para imports e chamadas antigas. O verificador do pacote Windows ficará em `tools/quality/`; `tools/verificar_pacote_windows.py` continuará como wrapper de compatibilidade. O smoke test do executável ficará em `tools/quality/`; `tools/smoke_test_windows_exe.py` continuará como wrapper de compatibilidade. Comandos e referências documentais passarão a preferir os caminhos canônicos, sem mudar o comportamento dos utilitários.
 
 ## 4. Arquivos dependentes que precisarão ser atualizados
 

@@ -142,7 +142,7 @@ jobs:
           }
 
       - name: Smoke test — abrir executável e validar servidor mobile
-        run: python tools/smoke_test_windows_exe.py dist/NutriLab/NutriLab.exe
+        run: python tools/quality/smoke_test_windows_exe.py dist/NutriLab/NutriLab.exe
 
       - name: Remover banco gravável criado pelo smoke test
         shell: pwsh
