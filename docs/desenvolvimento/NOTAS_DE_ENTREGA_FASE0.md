@@ -17,7 +17,7 @@
 
 | Item | Arquivos |
 |---|---|
-| Auditoria de dados sensíveis/segredos (sem imprimir conteúdo) | `tools/auditar_repositorio.py` |
+| Auditoria de dados sensíveis/segredos (sem imprimir conteúdo) | `tools/quality/auditar_repositorio.py` |
 | Verificação de ambiente (versões, fpdf×fpdf2, fuso, tkinter) | `tools/verificar_ambiente.py` |
 | Serviço único de banco (caminho, conexão, backup, restauração) | `db_service.py` |
 | Migrações versionadas e reversíveis | `db_migracoes.py` |
