@@ -36,8 +36,8 @@ class TestAuditoriaImports(unittest.TestCase):
             raiz = Path(tmp)
             (raiz / "tools" / "quality").mkdir(parents=True)
             (raiz / "tools" / "quality" / "verificar_interface_tk.py").write_text(
-                "valor = 1\\n", encoding="utf-8")
-            (raiz / "app.py").write_text("import verificar_interface_tk\\n", encoding="utf-8")
+                "valor = 1\n", encoding="utf-8")
+            (raiz / "app.py").write_text("import verificar_interface_tk\n", encoding="utf-8")
             rel = ai.construir_relatorio(raiz)
             self.assertNotIn("verificar_interface_tk", rel["imports_externos_producao"])
             self.assertEqual(rel["arestas_import_local"], 1)
@@ -46,9 +46,9 @@ class TestAuditoriaImports(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             raiz = Path(tmp)
             (raiz / "requirements.txt").write_text(
-                "Pillow==12.3.0\\nFoo_Bar>=1.0\\n", encoding="utf-8")
+                "Pillow==12.3.0\nFoo_Bar>=1.0\n", encoding="utf-8")
             (raiz / "requirements-build.txt").write_text(
-                "-r requirements.txt\\nresvg_py==0.5.0\\n", encoding="utf-8")
+                "-r requirements.txt\nresvg_py==0.5.0\n", encoding="utf-8")
             pins = ai.ler_pins(raiz)
             self.assertEqual(pins["pillow"], ["requirements.txt"])
             self.assertIn("foo-bar", pins)
