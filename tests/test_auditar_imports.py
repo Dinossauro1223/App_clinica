@@ -50,7 +50,7 @@ class TestAuditoriaImports(unittest.TestCase):
             (raiz / "requirements-build.txt").write_text(
                 "-r requirements.txt\\nresvg_py==0.5.0\\n", encoding="utf-8")
             pins = ai.ler_pins(raiz)
-            self.assertEqual(pins["pillow"], ["requirements.txt", "requirements.txt"])
+            self.assertEqual(pins["pillow"], ["requirements.txt"])
             self.assertIn("foo-bar", pins)
             self.assertIn("resvg-py", pins)
             self.assertEqual(pins["resvg-py"], ["requirements-build.txt"])
