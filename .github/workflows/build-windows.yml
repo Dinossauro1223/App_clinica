@@ -75,7 +75,7 @@ jobs:
         run: python -m unittest discover -s tests -p "test_svg_pipeline.py" -v
 
       - name: Auditar privacidade antes da compilação
-        run: python tools/auditar_repositorio.py --ci
+        run: python tools/quality/auditar_repositorio.py --ci
 
       - name: Baixar identidade visual gerada
         uses: actions/download-artifact@v4
