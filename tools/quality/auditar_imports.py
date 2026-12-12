@@ -196,7 +196,9 @@ def main(argv=None) -> int:
     print(f"Carregamentos dinâmicos para revisão: {len(relatorio['carregamentos_dinamicos'])}")
     print(relatorio["aviso"])
     if args.json_saida:
-        Path(args.json_saida).write_text(json.dumps(relatorio, ensure_ascii=False, indent=2), encoding="utf-8")
+        destino = Path(args.json_saida)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(json.dumps(relatorio, ensure_ascii=False, indent=2), encoding="utf-8")
     return 1 if relatorio["erros_leitura"] else 0
 
 
