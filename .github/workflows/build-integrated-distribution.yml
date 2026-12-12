@@ -36,6 +36,28 @@ on:
       - tools/quality/verificar_pacote_windows.py
       - tools/quality/verificar_interface_tk.py
       - tools/quality/auditar_repositorio.py
+      - tools/quality/verificar_ambiente.py
+      - tools/quality/smoke_test_windows_exe.py
+      - tools/mobile/build_apk_ci.py
+      - tools/mobile/servir_apk.py
+      - tools/mobile/ip_lan.py
+      - tools/mobile/sync_mobile_assets.py
+      - tools/diagnostics/**
+      - tools/build/**
+      - tools/data/**
+      - tools/quality/**
+      - tools/mobile/**
+      - tools/auditar_repositorio.py
+      - tools/verificar_ambiente.py
+      - tools/smoke_test_windows_exe.py
+      - tools/verificar_pacote_windows.py
+      - tools/verificar_interface_tk.py
+      - tools/build_apk_ci.py
+      - tests/test_tools_diagnostics_organized.py
+      - tests/test_mobile_apk_tools.py
+      - tests/test_build_android_organizado.py
+      - tests/test_verificador_interface_tk_organizado.py
+      - tests/test_verificador_pacote_organizado.py
       - tests/test_auditoria_repositorio_organizada.py
       - tests/test_interface_tk_real.py
       - mapa_ui.py
