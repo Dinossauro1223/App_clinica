@@ -58,6 +58,9 @@ def analisar_arquivo(raiz: Path, arquivo: Path):
                 nome = no.module or ""
             if nome:
                 imports.append((nome, no.lineno))
+                for alias in no.names:
+                    if alias.name != "*":
+                        imports.append((nome + "." + alias.name, no.lineno))
             elif no.level:
                 base = ".".join(pacote[:max(0, len(pacote) - no.level + 1)])
                 for alias in no.names:
