@@ -230,7 +230,7 @@ Os utilitários de desenvolvimento permanecerão sob `tools/`, mas serão subdiv
 |---|---|
 | `tools/build/` | `gerar_banco_modelo.py`, `gerar_identidade_visual.py` |
 | `tools/build/mobile/` | `build_apk_ci.py` |
-| `tools/quality/` | `auditar_repositorio.py`, `verificar_ambiente.py`, `verificar_pacote_windows.py`, `smoke_test_windows_exe.py`, `verificar_interface_tk.py` |
+| `tools/quality/` | `auditar_repositorio.py` (wrapper em `tools/`), `verificar_ambiente.py`, `verificar_pacote_windows.py`, `smoke_test_windows_exe.py`, `verificar_interface_tk.py` |
 | `tools/diagnostics/` | `diagnostico_banco.py`, `capturar_graficos_tk.py`, `medir_desempenho_graficos.py`, `prever_graficos.py` |
 | `tools/data/` | `conferir_equacoes_planilha.py` |
 
