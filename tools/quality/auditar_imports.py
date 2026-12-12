@@ -58,6 +58,11 @@ def analisar_arquivo(raiz: Path, arquivo: Path):
                 nome = no.module or ""
             if nome:
                 imports.append((nome, no.lineno))
+            elif no.level:
+                base = ".".join(pacote[:max(0, len(pacote) - no.level + 1)])
+                for alias in no.names:
+                    if alias.name != "*":
+                        imports.append((".".join(p for p in (base, alias.name) if p), no.lineno))
         elif isinstance(no, ast.Call):
             func = no.func
             nome = func.attr if isinstance(func, ast.Attribute) else (
