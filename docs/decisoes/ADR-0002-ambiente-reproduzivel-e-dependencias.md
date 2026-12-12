@@ -14,7 +14,7 @@
 
 ## Decisão
 
-1. **Python de referência: 3.12.x (64 bits).** Mínimo exigido pelos pacotes fixados: 3.10. `tools/verificar_ambiente.py`
+1. **Python de referência: 3.12.x (64 bits).** Mínimo exigido pelos pacotes fixados: 3.10. `tools/quality/verificar_ambiente.py`
    falha abaixo de 3.10 e avisa fora de 3.12.
 2. `requirements.txt` com versões exatas (`==`) das seis dependências diretas; `requirements.lock.txt` com o congelamento
    completo (diretas e transitivas) gerado num venv limpo; `requirements-build.txt` acrescenta o PyInstaller.
