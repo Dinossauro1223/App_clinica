@@ -33,7 +33,7 @@ on:
       - assets/branding/identidade/**
       - data/references/oms/**
       - tools/sync_mobile_assets.py
-      - tools/verificar_pacote_windows.py
+      - tools/quality/verificar_pacote_windows.py
       - mapa_ui.py
       - app_clinica.spec
       - tests/test_pediatria_oms_dados.py
