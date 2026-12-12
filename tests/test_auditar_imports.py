@@ -15,13 +15,19 @@ class TestAuditoriaImports(unittest.TestCase):
             (raiz / "pkg" / "a.py").write_text(
                 "from . import b\nimport json\nimport customtkinter\n", encoding="utf-8")
             (raiz / "pkg" / "b.py").write_text("from pkg import a\n", encoding="utf-8")
+            (raiz / "tests").mkdir()
+            (raiz / "tests" / "test_extra.py").write_text("import pytest\nimport customtkinter\n", encoding="utf-8")
             (raiz / "requirements.txt").write_text("customtkinter==5.2.2\n", encoding="utf-8")
             (raiz / "app_clinica.spec").write_text(
                 "a = Analysis(['main.py'], hiddenimports=['pkg.extra', 'json'])\n", encoding="utf-8")
             rel = ai.construir_relatorio(raiz)
-            self.assertEqual(rel["arquivos_python"], 3)
+            self.assertEqual(rel["arquivos_python"], 4)
             self.assertTrue(any(set(c) == {"pkg.a", "pkg.b"} for c in rel["ciclos_import_local"]))
             self.assertIn("customtkinter", rel["imports_externos_modulos"])
+            self.assertIn("customtkinter", rel["imports_externos_producao"])
+            self.assertIn("pytest", rel["imports_externos_testes"])
+            self.assertEqual(rel["arquivos_python_testes"], 1)
+            self.assertEqual(rel["arquivos_python_producao"], 3)
             self.assertIn("customtkinter", rel["dependencias_declaradas"])
             self.assertEqual(rel["hiddenimports_pyinstaller"], ["json", "pkg.extra"])
 

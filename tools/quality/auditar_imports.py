@@ -101,7 +101,7 @@ def construir_relatorio(raiz: Path) -> dict:
     indice = indice_modulos(raiz, arquivos)
     modulos_locais = set(indice)
     grafo = defaultdict(set)
-    externos, dinamicos, erros = set(), [], []
+    externos, externos_producao, externos_testes, dinamicos, erros = set(), set(), set(), [], []
     stdlib = getattr(sys, "stdlib_module_names", set())
     for arquivo in arquivos:
         origem = arquivo.relative_to(raiz).with_suffix("")
@@ -124,6 +124,8 @@ def construir_relatorio(raiz: Path) -> dict:
                 grafo[modulo_origem].add(destino)
             elif topo not in stdlib and topo not in {"__future__"}:
                 externos.add(topo)
+                destino_externos = externos_testes if "tests" in arquivo.relative_to(raiz).parts else externos_producao
+                destino_externos.add(topo)
     # Componentes fortemente conexos: ciclos reais, não apenas arestas recíprocas.
     indice_seq, pilha, em_pilha, indices, baixos, ciclos = 0, [], set(), {}, {}, []
 
@@ -171,6 +173,10 @@ def construir_relatorio(raiz: Path) -> dict:
         "arestas_import_local": sum(len(v) for v in grafo.values()),
         "ciclos_import_local": ciclos,
         "imports_externos_modulos": sorted(externos),
+        "imports_externos_producao": sorted(externos_producao),
+        "imports_externos_testes": sorted(externos_testes),
+        "arquivos_python_producao": sum("tests" not in p.relative_to(raiz).parts for p in arquivos),
+        "arquivos_python_testes": sum("tests" in p.relative_to(raiz).parts for p in arquivos),
         "dependencias_declaradas": pins,
         "hiddenimports_pyinstaller": sorted(hiddenimports),
         "carregamentos_dinamicos": sorted(dinamicos, key=lambda x: (x["arquivo"], x["linha"])),
@@ -192,7 +198,8 @@ def main(argv=None) -> int:
     print(f"Ciclos: {len(relatorio['ciclos_import_local'])}")
     for ciclo in relatorio["ciclos_import_local"]:
         print("  CICLO: " + " -> ".join(ciclo))
-    print("Módulos externos encontrados: " + ", ".join(relatorio["imports_externos_modulos"]))
+    print("Módulos externos na aplicação: " + ", ".join(relatorio["imports_externos_producao"]))
+    print("Módulos externos nos testes: " + ", ".join(relatorio["imports_externos_testes"]))
     print(f"Carregamentos dinâmicos para revisão: {len(relatorio['carregamentos_dinamicos'])}")
     print(relatorio["aviso"])
     if args.json_saida:
