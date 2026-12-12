@@ -71,7 +71,7 @@ class TestWindowsPackageContract(unittest.TestCase):
         self.assertIn("Remover banco gravável criado pelo smoke test", workflow)
         self.assertIn("${bancoUsuario}-wal", workflow)
         self.assertIn("${bancoUsuario}-shm", workflow)
-        self.assertIn("tools/verificar_pacote_windows.py", workflow)
+        self.assertIn("tools/quality/verificar_pacote_windows.py", workflow)
         self.assertIn("oms_lms_pediatricos.csv", workflow)
         self.assertIn("oms_classificacoes_pediatricas.json", workflow)
         spec = (ROOT / "app_clinica.spec").read_text(encoding="utf-8")
