@@ -34,6 +34,8 @@ on:
       - data/references/oms/**
       - tools/sync_mobile_assets.py
       - tools/quality/verificar_pacote_windows.py
+      - tools/quality/verificar_interface_tk.py
+      - tests/test_interface_tk_real.py
       - mapa_ui.py
       - app_clinica.spec
       - tests/test_pediatria_oms_dados.py
