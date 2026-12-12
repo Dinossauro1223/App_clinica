@@ -68,7 +68,7 @@ o matplotlib, a tela animada abre normalmente e o programa avisa só quando se p
 | `graficos_ui.py` | Widgets: `CardNativo` e `CardImagem` (os dois tipos de gráfico), `FaixaHorizontal` (tk.Canvas que se arrasta, anima a entrada e mostra o balão), `PainelGraficos` (seções, setas, pontos, modo vertical) |
 | `mapa_ui.py` | Liga tudo: botão Configurações da tela, opções no diálogo, `_montar_painel`, `aplicar_config_graficos` |
 | `tools/diagnostics/prever_graficos.py` | Desenha a cena com o Pillow (sem Tk) para conferir layout e textos com dados sintéticos |
-| `tools/verificar_interface_tk.py` | Verifica a interface com Tk e CustomTkinter de verdade (atalhos e gráficos) |
+| `tools/quality/verificar_interface_tk.py` | Verifica a interface com Tk e CustomTkinter de verdade (atalhos e gráficos) |
 | `tools/diagnostics/capturar_graficos_tk.py` | Tira fotos da tela dos gráficos com Tk de verdade, só com dados sintéticos (informativo, nunca falha o CI) |
 | `tools/diagnostics/medir_desempenho_graficos.py` | Mede o custo de desenho e animação dos gráficos com dados sintéticos |
 
@@ -103,7 +103,7 @@ todos os gráficos, em quatro larguras e três momentos da animação.
 
 ## Quanto custa um quadro
 
-O `tools/verificar_interface_tk.py` mede, com Tk de verdade, o tempo de montar a cena e atualizar as formas (campo
+O `tools/quality/verificar_interface_tk.py` mede, com Tk de verdade, o tempo de montar a cena e atualizar as formas (campo
 "cena e formas") e o de redesenhar a tela (campo "com redesenho da tela"). São 56 medições: cada um dos 8 gráficos em 7
 momentos da animação. Cada medição é **um gráfico em um quadro**; um quadro em que vários gráficos animam juntos (por
 exemplo os quatro primeiros ao abrir a tela) custa a soma deles. Medido no CI do GitHub em 22 e 23/11/2026 (máquinas
@@ -133,10 +133,10 @@ de 1024 px do Windows e 1182 px na de 1240 px do Linux). O último desenho acont
   teclado, roda, redimensionar, entrada animada, balão, destruir durante a animação). Foi conferido também quebrando o
   código de propósito: cada defeito inserido foi pego por algum teste.
 - `tests/test_ui_smoke.py`: tela de gráficos e diálogo de Configurações do Mapa, nos dois estilos e com matplotlib ausente.
-- `tools/verificar_interface_tk.py` (rodado pelo `tests/test_interface_tk_real.py`): abre **Tk e CustomTkinter de verdade**,
+- `tools/quality/verificar_interface_tk.py` (rodado pelo `tests/test_interface_tk_real.py`): abre **Tk e CustomTkinter de verdade**,
   com dados sintéticos, simula mouse e teclado e confere onde a faixa para, se a entrada anima até o fim, se o balão
   aparece e se os textos cabem com a fonte real. Roda no CI do Windows e do Linux (Xvfb). Em máquina sem tela ele é
-  pulado e diz por quê. Para ver cada verificação, rode `python tools/verificar_interface_tk.py`.
+  pulado e diz por quê. Para ver cada verificação, rode `python tools/quality/verificar_interface_tk.py`.
 - `tools/diagnostics/capturar_graficos_tk.py PASTA`: fotos da tela (entrada no meio, entrada pronta, balão, segundo gráfico, de cima
   para baixo, imagem simples, escala de 150%). No CI as fotos ficam como arquivo (artefato `capturas-graficos-<sistema>`).
 
