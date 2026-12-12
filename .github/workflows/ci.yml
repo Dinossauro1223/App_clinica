@@ -61,7 +61,7 @@ jobs:
         run: python tools/quality/verificar_ambiente.py --estrito
 
       - name: Auditoria de dados sensíveis (arquivos, histórico e .gitignore)
-        run: python tools/auditar_repositorio.py --ci
+        run: python tools/quality/auditar_repositorio.py --ci
 
       - name: Conferir sincronização dos assets mobile
         run: python tools/sync_mobile_assets.py --check
