@@ -1,0 +1,49 @@
+"""Testes isolados do inventário estático de imports."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.quality import auditar_imports as ai
+
+
+class TestAuditoriaImports(unittest.TestCase):
+    def test_detecta_ciclo_import_local_e_import_externo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            (raiz / "pkg").mkdir()
+            (raiz / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+            (raiz / "pkg" / "a.py").write_text(
+                "from . import b\nimport json\nimport customtkinter\n", encoding="utf-8")
+            (raiz / "pkg" / "b.py").write_text("from pkg import a\n", encoding="utf-8")
+            (raiz / "requirements.txt").write_text("customtkinter==5.2.2\n", encoding="utf-8")
+            (raiz / "app_clinica.spec").write_text(
+                "a = Analysis(['main.py'], hiddenimports=['pkg.extra', 'json'])\n", encoding="utf-8")
+            rel = ai.construir_relatorio(raiz)
+            self.assertEqual(rel["arquivos_python"], 3)
+            self.assertTrue(any(set(c) == {"pkg.a", "pkg.b"} for c in rel["ciclos_import_local"]))
+            self.assertIn("customtkinter", rel["imports_externos_modulos"])
+            self.assertIn("customtkinter", rel["dependencias_declaradas"])
+            self.assertEqual(rel["hiddenimports_pyinstaller"], ["json", "pkg.extra"])
+
+    def test_identifica_carregamento_dinamico_sem_executar_modulo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            (raiz / "modulo.py").write_text(
+                "import importlib\nimportlib.import_module('plugin_x')\n__import__('plugin_y')\n",
+                encoding="utf-8")
+            rel = ai.construir_relatorio(raiz)
+            chamadas = {x["chamada"] for x in rel["carregamentos_dinamicos"]}
+            self.assertEqual(chamadas, {"import_module", "__import__"})
+            self.assertEqual(rel["erros_leitura"], [])
+
+    def test_sinaliza_sintaxe_invalida_sem_interromper_inventario(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            (raiz / "quebrado.py").write_text("def incompleto(:\n", encoding="utf-8")
+            rel = ai.construir_relatorio(raiz)
+            self.assertEqual(len(rel["erros_leitura"]), 1)
+            self.assertIn("SyntaxError", rel["erros_leitura"][0]["erro"])
+
+
+if __name__ == "__main__":
+    unittest.main()
