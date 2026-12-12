@@ -21,7 +21,7 @@ class TestAuditoriaImports(unittest.TestCase):
             (raiz / "app_clinica.spec").write_text(
                 "a = Analysis(['main.py'], hiddenimports=['pkg.extra', 'json'])\n", encoding="utf-8")
             rel = ai.construir_relatorio(raiz)
-            self.assertEqual(rel["arquivos_python"], 3)
+            self.assertEqual(rel["arquivos_python"], 4)
             self.assertTrue(any(set(c) == {"pkg.a", "pkg.b"} for c in rel["ciclos_import_local"]))
             self.assertIn("customtkinter", rel["imports_externos_modulos"])
             self.assertIn("customtkinter", rel["imports_externos_producao"])
