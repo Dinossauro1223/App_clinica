@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -76,23 +77,46 @@ def analisar_arquivo(raiz: Path, arquivo: Path):
     return imports, dinamicos, erros
 
 
+def normalizar_nome_pacote(nome: str) -> str:
+    """Normaliza nomes conforme a equivalência PEP 503."""
+    return re.sub(r"[-_.]+", "-", nome).lower()
+
+
 def ler_pins(raiz: Path) -> dict:
+    """Lê requirements e includes recursivos sem instalar nem resolver pacotes."""
     pins = {}
-    for nome in ARQUIVOS_DEPENDENCIAS:
-        caminho = raiz / nome
-        if not caminho.is_file():
-            continue
-        for linha in caminho.read_text(encoding="utf-8").splitlines():
-            linha = linha.split("#", 1)[0].strip()
-            if not linha or linha.startswith(("-", "[")):
+    visitados = set()
+
+    def visitar(caminho: Path):
+        caminho = caminho.resolve()
+        if caminho in visitados or not caminho.is_file():
+            return
+        visitados.add(caminho)
+        try:
+            linhas = caminho.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError):
+            return
+        for original in linhas:
+            linha = original.split("#", 1)[0].strip()
+            if not linha:
+                continue
+            if linha.startswith(("-r ", "--requirement ")):
+                incluir = linha.split(None, 1)[1].strip()
+                if incluir:
+                    visitar(caminho.parent / incluir)
+                continue
+            if linha.startswith(("-", "[")):
                 continue
             trecho = linha.split(";", 1)[0].strip()
-            for operador in ("==", ">=", "<=", "~=", "!=", ">", "<"):
-                if operador in trecho:
-                    pacote = trecho.split(operador, 1)[0].strip()
-                    if pacote:
-                        pins.setdefault(pacote.lower().replace("_", "-"), []).append(nome)
-                    break
+            # PEP 508: nome[extras] @ URL ou nome com especificador de versão.
+            correspondencia = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)", trecho)
+            if not correspondencia:
+                continue
+            pacote = normalizar_nome_pacote(correspondencia.group(1))
+            pins.setdefault(pacote, []).append(caminho.relative_to(raiz.resolve()).as_posix())
+
+    for nome in ARQUIVOS_DEPENDENCIAS:
+        visitar(raiz / nome)
     return pins
 
 
@@ -100,6 +124,9 @@ def construir_relatorio(raiz: Path) -> dict:
     arquivos = arquivos_python(raiz)
     indice = indice_modulos(raiz, arquivos)
     modulos_locais = set(indice)
+    modulos_por_nome_curto = defaultdict(list)
+    for modulo in modulos_locais:
+        modulos_por_nome_curto[modulo.rsplit(".", 1)[-1]].append(modulo)
     grafo = defaultdict(set)
     externos, externos_producao, externos_testes, dinamicos, erros = set(), set(), set(), [], []
     stdlib = getattr(sys, "stdlib_module_names", set())
@@ -118,6 +145,10 @@ def construir_relatorio(raiz: Path) -> dict:
                 destino = nome
             elif topo in {m.split(".", 1)[0] for m in modulos_locais}:
                 destino = next((m for m in modulos_locais if m.split(".", 1)[0] == topo), None)
+            elif len(modulos_por_nome_curto.get(topo, ())) == 1:
+                # Reconhece imports por basename quando um pacote local é adicionado
+                # ao sys.path em runtime (ex.: tests/test_mapa.py ou tools/quality/...).
+                destino = modulos_por_nome_curto[topo][0]
             else:
                 destino = None
             if destino:
