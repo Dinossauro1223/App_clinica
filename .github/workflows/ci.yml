@@ -63,6 +63,22 @@ jobs:
       - name: Auditoria de dados sensíveis (arquivos, histórico e .gitignore)
         run: python tools/quality/auditar_repositorio.py --ci
 
+      # Inventário informativo: não bloqueia a CI enquanto os achados estáticos
+      # não forem revisados (imports dinâmicos e módulos do PyInstaller).
+      - name: Gerar inventário estático de imports e dependências
+        continue-on-error: true
+        run: python tools/quality/auditar_imports.py --json artifacts/auditoria-imports.json
+
+      - name: Publicar inventário estático para revisão
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: auditoria-imports-${{ matrix.os }}
+          path: artifacts/auditoria-imports.json
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Conferir sincronização dos assets mobile
         run: python tools/sync_mobile_assets.py --check
 

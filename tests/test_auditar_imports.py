@@ -45,5 +45,15 @@ class TestAuditoriaImports(unittest.TestCase):
             self.assertIn("SyntaxError", rel["erros_leitura"][0]["erro"])
 
 
+    def test_cli_cria_pasta_de_saida_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            destino = raiz / "relatorios" / "subpasta" / "auditoria.json"
+            codigo = ai.main(["--raiz", str(raiz), "--json", str(destino)])
+            self.assertEqual(codigo, 0)
+            self.assertTrue(destino.is_file())
+            self.assertIn("arquivos_python", destino.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
