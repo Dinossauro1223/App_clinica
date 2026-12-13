@@ -552,8 +552,13 @@ class FormEvolucaoUI(ctk.CTkFrame):
             diabetes=bool(self.reg.get("dm")))
 
     def _atualizar_estagio_tfge(self):
+        valor_tfge = self.e_tfge.get().strip()
+        # TFGe informada deriva a categoria G automaticamente; sem TFGe, preserva
+        # o estágio informado pelo profissional, que será identificado como manual.
+        if not valor_tfge:
+            return
         try:
-            faixa = regras.classificar_categoria_tfge(self.e_tfge.get().strip() or None)
+            faixa = regras.classificar_categoria_tfge(valor_tfge)
             self.cb_estagio_renal.set(faixa or "—")
         except ValueError:
             self.cb_estagio_renal.set("—")
