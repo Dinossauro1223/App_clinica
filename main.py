@@ -1033,10 +1033,12 @@ class AppClinica(ctk.CTk):
                 return
             largura_sash = max(0, int(layout.cget("sashwidth")))
             metade = max(1, (total - largura_sash) // 2)
-            # Sem stretch automático: a posição é definida exclusivamente pelo
-            # cálculo 50/50 em cada Configure da janela, sem sash arrastável.
-            layout.paneconfigure(self._pagina_host, minsize=1, stretch="never")
-            layout.paneconfigure(self._painel_edicao_host, minsize=1, stretch="never")
+            # As duas panes precisam preencher integralmente cada metade. Com
+            # stretch="never", o sash podia estar em 50%, mas os widgets mantinham
+            # a largura solicitada (200/520 px), deixando espaço vazio à direita.
+            # A posição continua fixa pelo cálculo 50/50 em cada Configure.
+            layout.paneconfigure(self._pagina_host, minsize=1, stretch="always")
+            layout.paneconfigure(self._painel_edicao_host, minsize=1, stretch="always")
             layout.sash_place(0, int(metade), 0)
             self._largura_painel_edicao = max(1, total - metade - largura_sash)
         except (tk.TclError, ValueError, AttributeError, TypeError):
@@ -1118,8 +1120,8 @@ class AppClinica(ctk.CTk):
                 layout.paneconfigure(painel, minsize=minimo, stretch=expansao)
             if modo_mapa:
                 if self._layout_contem_painel(layout, self._pagina_host):
-                    layout.paneconfigure(self._pagina_host, minsize=1, stretch="never")
-                layout.paneconfigure(painel, minsize=1, stretch="never")
+                    layout.paneconfigure(self._pagina_host, minsize=1, stretch="always")
+                layout.paneconfigure(painel, minsize=1, stretch="always")
                 self.update_idletasks()
                 self._fixar_divisao_editor_mapa()
                 # O painel pode ter acabado de ser montado sem mudança no tamanho
