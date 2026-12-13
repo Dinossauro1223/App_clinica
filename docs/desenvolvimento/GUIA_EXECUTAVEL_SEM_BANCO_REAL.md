@@ -19,7 +19,7 @@ Resultado esperado: `modelo_banco\clinica.db` com o catálogo (por exemplo, `Exa
 
 ```bat
 python -m pip install -r requirements-build.txt
-pyinstaller app_clinica.spec
+pyinstaller packaging/desktop/app_clinica.spec
 ```
 
 Se o modelo não existir, o `.spec` para com a mensagem *"Banco-modelo ausente. Rode primeiro: python tools\gerar_banco_modelo.py"*.

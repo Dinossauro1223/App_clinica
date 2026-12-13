@@ -462,7 +462,7 @@ class TestEmpacotamento(unittest.TestCase):
 
     def test_spec_lista_os_modulos_dos_graficos(self):
         raiz = os.path.join(os.path.dirname(__file__), "..")
-        with open(os.path.join(raiz, "app_clinica.spec"), encoding="utf-8") as f:
+        with open(os.path.join(raiz, "packaging", "desktop", "app_clinica.spec"), encoding="utf-8") as f:
             spec = f.read()
         for modulo in ("mapa_graficos", "graficos_ui", "graficos_layout", "graficos_nativos", "graficos_pintor"):
             self.assertIn(f"'{modulo}'", spec, f"{modulo} não está nos hiddenimports do app_clinica.spec")

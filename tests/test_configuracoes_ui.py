@@ -87,7 +87,7 @@ class TestPreferenciasConfiguracoes(unittest.TestCase):
 
     def test_telas_carregadas_dinamicamente_estao_no_pacote_windows(self):
         raiz = Path(__file__).resolve().parents[1]
-        spec = (raiz / "app_clinica.spec").read_text(encoding="utf-8")
+        spec = (raiz / "packaging" / "desktop" / "app_clinica.spec").read_text(encoding="utf-8")
         for modulo in ("configuracoes_ui", "mobile_ui", "almox_ui",
                        "gestao_alimentar_ui", "inicio_ui", "nrs_ui", "avaliacao_ui", "pediatria_oms"):
             self.assertIn(f"'{modulo}'", spec, f"{modulo} precisa ser incluído no PyInstaller")

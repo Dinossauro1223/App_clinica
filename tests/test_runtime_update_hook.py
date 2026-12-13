@@ -8,11 +8,16 @@ RAIZ = Path(__file__).resolve().parent.parent
 class TestRuntimeUpdateHook(unittest.TestCase):
     def setUp(self):
         self.hook = (RAIZ / "runtime_update_check.py").read_text(encoding="utf-8")
-        self.spec = (RAIZ / "app_clinica.spec").read_text(encoding="utf-8")
+        self.spec = (RAIZ / "packaging" / "desktop" / "app_clinica.spec").read_text(encoding="utf-8")
 
     def test_hook_e_empacotado_e_roda_antes_da_aplicacao(self):
-        self.assertIn("runtime_hooks=['runtime_update_check.py']", self.spec)
+        self.assertIn("runtime_hooks=[os.path.join(RAIZ, 'runtime_update_check.py')]", self.spec)
         self.assertIn("verificar_e_atualizar()", self.hook)
+
+    def test_wrapper_legado_encaminha_para_spec_canonico(self):
+        wrapper = (RAIZ / "app_clinica.spec").read_text(encoding="utf-8")
+        self.assertIn("packaging/desktop/app_clinica.spec", wrapper)
+        self.assertIn("exec(compile(", wrapper)
 
     def test_api_e_commit_sha_sao_consultados(self):
         self.assertIn("api.github.com", self.hook)

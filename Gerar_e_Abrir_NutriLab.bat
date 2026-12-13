@@ -32,7 +32,7 @@ echo Pasta do programa: "%SAIDA%"
 echo Nenhum ambiente virtual sera criado.
 echo.
 
-if not exist "app_clinica.spec" goto ERRO_FONTE
+if not exist "packaging\desktop\app_clinica.spec" goto ERRO_FONTE
 if not exist "requirements-build.txt" goto ERRO_FONTE
 if not exist "tools\gerar_banco_modelo.py" goto ERRO_FONTE
 if not exist "tools\gerar_identidade_visual.py" goto ERRO_FONTE
@@ -92,7 +92,7 @@ for %%F in ("%APK%") do if %%~zF LSS 10000 goto ERRO_APK_INVALIDO
 echo.
 echo [7/10] Compilando NutriLab.exe...
 if exist "dist" rmdir /s /q "dist"
-call %PY_CMD% -m PyInstaller --clean --noconfirm app_clinica.spec >> "%LOG%" 2>&1
+call %PY_CMD% -m PyInstaller --clean --noconfirm packaging\desktop\app_clinica.spec >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_COMPILACAO
 if not exist "dist\NutriLab\NutriLab.exe" goto ERRO_EXE_AUSENTE
 if not exist "dist\NutriLab\_internal\python312.dll" goto ERRO_DLL_AUSENTE

@@ -77,7 +77,7 @@ class TestBancoModelo(unittest.TestCase):
         self.assertTrue(self.destino.is_file())
 
     def test_spec_nao_usa_caminho_local_fixo_ou_banco_real(self):
-        spec = (RAIZ / "app_clinica.spec").read_text(encoding="utf-8")
+        spec = (RAIZ / "packaging" / "desktop" / "app_clinica.spec").read_text(encoding="utf-8")
         self.assertNotIn("D:/app_clinica/venv", spec)
         self.assertIn("customtkinter.__file__", spec)
         self.assertIn("(MODELO_BANCO, 'modelo_banco')", spec)
