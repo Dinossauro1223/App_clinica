@@ -147,6 +147,8 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertIn("if not somente_leitura:", fonte_mapa)
         self.assertIn('getattr(ui, "app", None)', fonte_mapa)
         self.assertIn("entrar_editor()", fonte_mapa)
+        trecho_edicao = fonte_mapa.split("def _editar(self, id_leito=None):", 1)[1].split("def _atalho_editar", 1)[0]
+        self.assertLess(trecho_edicao.index("entrar_editor()"), trecho_edicao.index("abrir(titulo,"))
         self.assertIn("self._linhas_responsivas.add(f)", fonte_mapa)
         self.assertIn("self.after_idle(self._executar_ajustes_linhas_responsivas)", fonte_mapa)
         self.assertNotIn("for atraso in (120, 350, 800)", fonte_mapa)
