@@ -196,6 +196,115 @@ class FormEvolucaoUI(ctk.CTkFrame):
             etapas = self._entry(linha, "etapas/dia", str(etapas_padrao), 85)
             self.sup_fields.append((s, qtd, etapas))
 
+
+        q_caracteristicas = self._secao(raiz, "Características nutricionais e recomendações por idade")
+        recomendacoes_caracteristicas = mdb.recomendacoes_caracteristicas(self.db, self.reg)
+        recomendacoes_visiveis = [
+            item for item in recomendacoes_caracteristicas
+            if not (item.get("sigla") == "DRC" and self.reg.get("drc"))
+        ]
+        if not recomendacoes_visiveis:
+            ctk.CTkLabel(
+                q_caracteristicas,
+                text="Nenhuma característica nutricional marcada no Mapa.",
+                text_color=tema.SUAVE, wraplength=760, justify="left",
+            ).pack(anchor="w", padx=12, pady=(0, 8))
+        for item in recomendacoes_visiveis:
+            faixa = f' · {item["faixa_etaria"]}' if item.get("faixa_etaria") else ""
+            titulo_carac = f'{item.get("sigla") or ""} — {item.get("nome") or ""}{faixa}'.strip(" —")
+            ctk.CTkLabel(
+                q_caracteristicas, text=titulo_carac,
+                font=tema.fonte(12, "bold"), text_color=tema.VERDE_ESC,
+                wraplength=760, justify="left",
+            ).pack(anchor="w", padx=12, pady=(0, 2))
+            valores = item.get("valores") or {}
+            if valores:
+                ctk.CTkLabel(
+                    q_caracteristicas,
+                    text=" · ".join(f"{chave}: {valor}" for chave, valor in valores.items()),
+                    text_color=tema.TEXTO, wraplength=760, justify="left",
+                ).pack(anchor="w", padx=12, pady=(0, 2))
+            texto_recomendacao = item.get("mensagem") or item.get("legenda") or ""
+            if texto_recomendacao:
+                ctk.CTkLabel(
+                    q_caracteristicas, text=texto_recomendacao,
+                    text_color=tema.SUAVE, wraplength=760, justify="left",
+                ).pack(anchor="w", padx=12, pady=(0, 2))
+            if item.get("citacao"):
+                ctk.CTkLabel(
+                    q_caracteristicas, text="Fonte: " + str(item["citacao"]),
+                    text_color=tema.SUAVE, font=tema.fonte(10),
+                    wraplength=760, justify="left",
+                ).pack(anchor="w", padx=12, pady=(0, 8))
+
+        # O Mapa já registra DRC; esta seção existe somente para complementar a classificação renal.
+        if self.reg.get("drc"):
+            q_renal = self._secao(raiz, "Avaliação renal — KDIGO 2024 / KDOQI 2020")
+            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
+            linha.pack(fill="x", padx=12, pady=(0, 5))
+            ctk.CTkLabel(linha, text="Referência:", width=85, anchor="w").pack(side="left")
+            self.cb_renal_ref = ctk.CTkComboBox(linha, values=["KDIGO 2024", "KDOQI 2020"],
+                                                width=150, state="readonly")
+            self.cb_renal_ref.set("KDIGO 2024")
+            self.cb_renal_ref.pack(side="left", padx=(0, 12))
+            self.cb_condicao_renal = ctk.CTkComboBox(
+                linha, values=["Não definida", "DRC", "LRA", "DRC + LRA"], width=130, state="readonly")
+            self.cb_condicao_renal.set("DRC" if self.reg.get("drc") else "Não definida")
+            self.cb_condicao_renal.pack(side="left", padx=(0, 8))
+            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
+            linha.pack(fill="x", padx=12, pady=(0, 5))
+            ctk.CTkLabel(linha, text="Estágio G (TFGe):", width=115, anchor="w").pack(side="left")
+            self.cb_estagio_renal = ctk.CTkComboBox(linha, values=["—", "G1", "G2", "G3a", "G3b", "G4", "G5"],
+                                                    width=90, state="disabled")
+            self.cb_estagio_renal.set("—")
+            self.cb_estagio_renal.pack(side="left", padx=(0, 8))
+            self.e_tfge = self._entry(linha, "TFGe (mL/min/1,73 m²)", "", 170)
+            self.e_tfge.bind("<KeyRelease>", lambda _e: self._atualizar_estagio_tfge())
+            self.e_albuminuria = self._entry(linha, "Albuminúria (mg/g)", "", 145)
+            self.cb_dialise = ctk.CTkComboBox(linha, values=["Não", "Hemodiálise", "Diálise peritoneal"],
+                                              width=175, state="readonly")
+            self.cb_dialise.set("Não")
+            self.cb_dialise.pack(side="left", padx=(0, 8), pady=(0, 8))
+            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
+            linha.pack(fill="x", padx=12, pady=(0, 5))
+            self.e_frequencia_dialise = self._entry(linha, "sessões/semana", "", 120)
+            self.e_duracao_dialise = self._entry(linha, "horas/sessão", "", 115)
+            self.e_inicio_dialise = self._entry(linha, "início da diálise", "", 145)
+            self.cb_estabilidade_renal = ctk.CTkComboBox(
+                linha, values=["Não informada", "Estável", "Instável"], width=145, state="readonly")
+            self.cb_estabilidade_renal.set("Não informada")
+            self.cb_estabilidade_renal.pack(side="left", padx=(0, 8), pady=(0, 8))
+            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
+            linha.pack(fill="x", padx=12, pady=(0, 5))
+            ctk.CTkLabel(linha, text="Catabolismo:").pack(side="left", padx=(0, 4))
+            self.cb_catabolismo = ctk.CTkComboBox(linha, values=["Não informado", "Sim", "Não"],
+                                                  width=125, state="readonly")
+            self.cb_catabolismo.set("Não informado")
+            self.cb_catabolismo.pack(side="left", padx=(0, 8))
+            ctk.CTkLabel(linha, text="Risco de desnutrição:").pack(side="left", padx=(0, 4))
+            self.cb_risco_desnutricao = ctk.CTkComboBox(linha, values=["Não informado", "Sim", "Não"],
+                                                        width=125, state="readonly")
+            self.cb_risco_desnutricao.set("Não informado")
+            self.cb_risco_desnutricao.pack(side="left", padx=(0, 8))
+            ctk.CTkLabel(linha, text="Fragilidade/sarcopenia:").pack(side="left", padx=(0, 4))
+            self.cb_sarcopenia = ctk.CTkComboBox(linha, values=["Não informado", "Sim", "Não"],
+                                                 width=125, state="readonly")
+            self.cb_sarcopenia.set("Não informado")
+            self.cb_sarcopenia.pack(side="left", padx=(0, 8))
+            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
+            linha.pack(fill="x", padx=12, pady=(0, 5))
+            self.e_creatinina = self._entry(linha, "Creatinina (mg/dL)", "", 135)
+            self.e_ureia = self._entry(linha, "Ureia (mg/dL)", "", 115)
+            self.e_albumina_serica = self._entry(linha, "Albumina sérica (g/dL)", "", 150)
+            ctk.CTkButton(linha, text="Avaliar referência proteica", command=self._avaliar_renal,
+                          width=190, fg_color=tema.VERDE).pack(side="left", padx=(0, 8), pady=(0, 8))
+            self.lbl_renal = ctk.CTkLabel(q_renal, text="A avaliação renal não altera automaticamente a meta proteica.",
+                                          text_color=tema.SUAVE, wraplength=760, justify="left")
+            self.lbl_renal.pack(anchor="w", padx=12, pady=(0, 8))
+            ctk.CTkLabel(q_renal, text="TFGe deve vir do laudo. Creatinina, ureia e albumina sérica são apenas dados de apoio; não determinam isoladamente estágio ou meta proteica.",
+                         text_color=tema.SUAVE, wraplength=760, justify="left",
+                         font=tema.fonte(10)).pack(anchor="w", padx=12, pady=(0, 8))
+
         q = self._secao(raiz, "Etapa 7 — Observações da Nutrição")
         ctk.CTkLabel(
             q, text="Observações clínicas", font=tema.fonte(11, "bold"),
@@ -276,117 +385,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
                                       fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER)
         self.b_salvar.pack(side="left", padx=(0, 8))
         self.b_fechar = ctk.CTkButton(rodape, text="Revisar e fechar", command=self._fechar,
-             
-        q_caracteristicas = self._secao(raiz, "Características nutricionais e recomendações por idade")
-        recomendacoes_caracteristicas = mdb.recomendacoes_caracteristicas(self.db, self.reg)
-        recomendacoes_visiveis = [
-            item for item in recomendacoes_caracteristicas
-            if not (item.get("sigla") == "DRC" and self.reg.get("drc"))
-        ]
-        if not recomendacoes_visiveis:
-            ctk.CTkLabel(
-                q_caracteristicas,
-                text="Nenhuma característica nutricional marcada no Mapa.",
-                text_color=tema.SUAVE, wraplength=760, justify="left",
-            ).pack(anchor="w", padx=12, pady=(0, 8))
-        for item in recomendacoes_visiveis:
-            faixa = f' · {item["faixa_etaria"]}' if item.get("faixa_etaria") else ""
-            titulo_carac = f'{item.get("sigla") or ""} — {item.get("nome") or ""}{faixa}'.strip(" —")
-            ctk.CTkLabel(
-                q_caracteristicas, text=titulo_carac,
-                font=tema.fonte(12, "bold"), text_color=tema.VERDE_ESC,
-                wraplength=760, justify="left",
-            ).pack(anchor="w", padx=12, pady=(0, 2))
-            valores = item.get("valores") or {}
-            if valores:
-                ctk.CTkLabel(
-                    q_caracteristicas,
-                    text=" · ".join(f"{chave}: {valor}" for chave, valor in valores.items()),
-                    text_color=tema.TEXTO, wraplength=760, justify="left",
-                ).pack(anchor="w", padx=12, pady=(0, 2))
-            texto_recomendacao = item.get("mensagem") or item.get("legenda") or ""
-            if texto_recomendacao:
-                ctk.CTkLabel(
-                    q_caracteristicas, text=texto_recomendacao,
-                    text_color=tema.SUAVE, wraplength=760, justify="left",
-                ).pack(anchor="w", padx=12, pady=(0, 2))
-            if item.get("citacao"):
-                ctk.CTkLabel(
-                    q_caracteristicas, text="Fonte: " + str(item["citacao"]),
-                    text_color=tema.SUAVE, font=tema.fonte(10),
-                    wraplength=760, justify="left",
-                ).pack(anchor="w", padx=12, pady=(0, 8))
-
-
-        # O Mapa já registra DRC; esta seção existe somente para complementar a classificação renal.
-        if self.reg.get("drc"):
-            q_renal = self._secao(raiz, "Avaliação renal — KDIGO 2024 / KDOQI 2020")
-            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
-            linha.pack(fill="x", padx=12, pady=(0, 5))
-            ctk.CTkLabel(linha, text="Referência:", width=85, anchor="w").pack(side="left")
-            self.cb_renal_ref = ctk.CTkComboBox(linha, values=["KDIGO 2024", "KDOQI 2020"],
-                                                width=150, state="readonly")
-            self.cb_renal_ref.set("KDIGO 2024")
-            self.cb_renal_ref.pack(side="left", padx=(0, 12))
-            self.cb_condicao_renal = ctk.CTkComboBox(
-                linha, values=["Não definida", "DRC", "LRA", "DRC + LRA"], width=130, state="readonly")
-            self.cb_condicao_renal.set("DRC" if self.reg.get("drc") else "Não definida")
-            self.cb_condicao_renal.pack(side="left", padx=(0, 8))
-            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
-            linha.pack(fill="x", padx=12, pady=(0, 5))
-            ctk.CTkLabel(linha, text="Estágio G (TFGe):", width=115, anchor="w").pack(side="left")
-            self.cb_estagio_renal = ctk.CTkComboBox(linha, values=["—", "G1", "G2", "G3a", "G3b", "G4", "G5"],
-                                                    width=90, state="disabled")
-            self.cb_estagio_renal.set("—")
-            self.cb_estagio_renal.pack(side="left", padx=(0, 8))
-            self.e_tfge = self._entry(linha, "TFGe (mL/min/1,73 m²)", "", 170)
-            self.e_tfge.bind("<KeyRelease>", lambda _e: self._atualizar_estagio_tfge())
-            self.e_albuminuria = self._entry(linha, "Albuminúria (mg/g)", "", 145)
-            self.cb_dialise = ctk.CTkComboBox(linha, values=["Não", "Hemodiálise", "Diálise peritoneal"],
-                                              width=175, state="readonly")
-            self.cb_dialise.set("Não")
-            self.cb_dialise.pack(side="left", padx=(0, 8), pady=(0, 8))
-            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
-            linha.pack(fill="x", padx=12, pady=(0, 5))
-            self.e_frequencia_dialise = self._entry(linha, "sessões/semana", "", 120)
-            self.e_duracao_dialise = self._entry(linha, "horas/sessão", "", 115)
-            self.e_inicio_dialise = self._entry(linha, "início da diálise", "", 145)
-            self.cb_estabilidade_renal = ctk.CTkComboBox(
-                linha, values=["Não informada", "Estável", "Instável"], width=145, state="readonly")
-            self.cb_estabilidade_renal.set("Não informada")
-            self.cb_estabilidade_renal.pack(side="left", padx=(0, 8), pady=(0, 8))
-            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
-            linha.pack(fill="x", padx=12, pady=(0, 5))
-            ctk.CTkLabel(linha, text="Catabolismo:").pack(side="left", padx=(0, 4))
-            self.cb_catabolismo = ctk.CTkComboBox(linha, values=["Não informado", "Sim", "Não"],
-                                                  width=125, state="readonly")
-            self.cb_catabolismo.set("Não informado")
-            self.cb_catabolismo.pack(side="left", padx=(0, 8))
-            ctk.CTkLabel(linha, text="Risco de desnutrição:").pack(side="left", padx=(0, 4))
-            self.cb_risco_desnutricao = ctk.CTkComboBox(linha, values=["Não informado", "Sim", "Não"],
-                                                        width=125, state="readonly")
-            self.cb_risco_desnutricao.set("Não informado")
-            self.cb_risco_desnutricao.pack(side="left", padx=(0, 8))
-            ctk.CTkLabel(linha, text="Fragilidade/sarcopenia:").pack(side="left", padx=(0, 4))
-            self.cb_sarcopenia = ctk.CTkComboBox(linha, values=["Não informado", "Sim", "Não"],
-                                                 width=125, state="readonly")
-            self.cb_sarcopenia.set("Não informado")
-            self.cb_sarcopenia.pack(side="left", padx=(0, 8))
-            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
-            linha.pack(fill="x", padx=12, pady=(0, 5))
-            self.e_creatinina = self._entry(linha, "Creatinina (mg/dL)", "", 135)
-            self.e_ureia = self._entry(linha, "Ureia (mg/dL)", "", 115)
-            self.e_albumina_serica = self._entry(linha, "Albumina sérica (g/dL)", "", 150)
-            ctk.CTkButton(linha, text="Avaliar referência proteica", command=self._avaliar_renal,
-                          width=190, fg_color=tema.VERDE).pack(side="left", padx=(0, 8), pady=(0, 8))
-            self.lbl_renal = ctk.CTkLabel(q_renal, text="A avaliação renal não altera automaticamente a meta proteica.",
-                                          text_color=tema.SUAVE, wraplength=760, justify="left")
-            self.lbl_renal.pack(anchor="w", padx=12, pady=(0, 8))
-            ctk.CTkLabel(q_renal, text="TFGe deve vir do laudo. Creatinina, ureia e albumina sérica são apenas dados de apoio; não determinam isoladamente estágio ou meta proteica.",
-                         text_color=tema.SUAVE, wraplength=760, justify="left",
-                         font=tema.fonte(10)).pack(anchor="w", padx=12, pady=(0, 8))
-
-                         fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO)
+                                      fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO)
         self.b_fechar.pack(side="left", padx=8)
         ctk.CTkButton(rodape, text="Voltar ao registro", command=self._fechar_painel,
                       fg_color=tema.SUAVE, hover_color=tema.VERDE_ESC).pack(side="right")
@@ -421,10 +420,10 @@ class FormEvolucaoUI(ctk.CTkFrame):
             self.cb_formula.set(dieta["nome"])
         _set = lambda e, v: (e.delete(0, "end"), e.insert(0, str(v)) if v not in (None, "") else None)
         if self.reg.get("drc"):
-                renal = dados.get("avaliacao_renal") or {}
-                self.cb_renal_ref.set(renal.get("referencia") or "KDIGO 2024")
+            renal = dados.get("avaliacao_renal") or {}
+            self.cb_renal_ref.set(renal.get("referencia") or "KDIGO 2024")
             self.cb_condicao_renal.set({"DRC": "DRC", "LRA": "LRA", "DRC + LRA": "DRC + LRA"}.get(
-                renal.get("condicao_renal"), "DRC" if self.reg.get("drc") else "Não definida"))
+                renal.get("condicao_renal"), "DRC"))
             self.cb_estagio_renal.set(renal.get("estagio") or "—")
             _set(self.e_tfge, renal.get("tfge_ml_min_173"))
             self._atualizar_estagio_tfge()
@@ -444,10 +443,10 @@ class FormEvolucaoUI(ctk.CTkFrame):
                 cb.set("Sim" if valor is True else "Não" if valor is False else "Não informado")
             _set(self.e_creatinina, (renal.get("exames_apoio") or {}).get("creatinina"))
             _set(self.e_ureia, (renal.get("exames_apoio") or {}).get("ureia"))
-                _set(self.e_albumina_serica, (renal.get("exames_apoio") or {}).get("albumina_serica"))
-                if renal:
-                    self._avaliar_renal()
-            _set(self.e_volume_etapa, dieta.get("volume_por_etapa_ml"))
+            _set(self.e_albumina_serica, (renal.get("exames_apoio") or {}).get("albumina_serica"))
+            if renal:
+                self._avaliar_renal()
+        _set(self.e_volume_etapa, dieta.get("volume_por_etapa_ml"))
         _set(self.e_etapas, dieta.get("etapas", 1))
         progressao = dados.get("progressao_enteral") or {}
         self.var_progressao.set(int(bool(progressao.get("solicitada"))))
