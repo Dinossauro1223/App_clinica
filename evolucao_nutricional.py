@@ -271,6 +271,7 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False)
         "referencia": referencia, "condicao_renal": condicao_renal,
         "tfge_ml_min_173": tfge, "faixa_tfge": faixa_tfge,
         "drc_confirmada": confirmada, "estagio": estagio,
+        "estagio_informado": estagio_informado or None,
         "albuminuria_mg_g": albuminuria, "categoria_albuminuria": categoria_albuminuria,
         "dialise": dialise, "frequencia_dialise_semana": frequencia_dialise,
         "duracao_dialise_horas": duracao_dialise, "inicio_dialise": inicio_dialise,
@@ -737,7 +738,12 @@ def gerar_evolucao(dados):
                     f"TFGe: {formatar_numero_pt(renal['tfge_ml_min_173'], 1)} mL/min/1,73 m²"
                     + (f" ({renal['faixa_tfge']})" if renal.get("faixa_tfge") else ""))
             if renal.get("estagio"):
-                partes_renais.append(f"estágio informado: {renal['estagio']}")
+                partes_renais.append(f"estágio G calculado pela TFGe: {renal['estagio']}")
+            elif renal.get("estagio_informado"):
+                partes_renais.append(
+                    f"estágio informado manualmente: {renal['estagio_informado']} "
+                    "(pendente de confirmação pela TFGe do laudo)"
+                )
             if renal.get("categoria_albuminuria"):
                 partes_renais.append(f"albuminúria: {renal['categoria_albuminuria']}")
             if renal.get("dialise") == "nao":
