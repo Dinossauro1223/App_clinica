@@ -41,3 +41,11 @@ Também era necessário diferenciar infecção do trato urinário de caracterís
 ## Verificação
 
 Os testes da branch cobrem seed idempotente, faixas e limites de idade, lacunas, edição, conflito de faixas, combinação DM+DRC, ITU, referências, exportação e posição/condicionalidade do bloco renal. CI Windows/Linux e builds desktop/Android ainda precisam concluir antes de merge.
+
+
+### Aditivo — recorte de idade para orientação geriátrica no DM
+
+A orientação de 30 kcal/kg/dia e proteína ≥1 g/kg/dia exibida a partir de 65 anos vem da ESPEN para geriatria em geral, não de um estudo/guia específico do diabetes. A SBD define a população idosa brasileira a partir de 60 anos e ressalta a heterogeneidade funcional, fragilidade e sarcopenia, sem estabelecer nesta página uma meta universal de kcal/kg ou proteína/kg. Por isso:
+- 60–64 anos: legenda SBD, sem números universais.
+- 65 anos ou mais: valores-guia ESPEN, individualizados conforme estado nutricional, atividade, doença e tolerância.
+- DM+DRC: ocultar a referência proteica geral geriátrica e usar a avaliação renal específica após classificação, sem aplicar automaticamente 1 g/kg/dia.
