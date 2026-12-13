@@ -48,11 +48,11 @@ class TestAuditoriaImports(unittest.TestCase):
             (raiz / "tools" / "quality").mkdir(parents=True)
             (raiz / "tools" / "diagnostics").mkdir(parents=True)
             (raiz / "tools" / "quality" / "verificar_interface_tk.py").write_text(
-                "valor = 1\\n", encoding="utf-8")
+                "valor = 1\n", encoding="utf-8")
             (raiz / "tools" / "diagnostics" / "verificar_interface_tk.py").write_text(
-                "valor = 2\\n", encoding="utf-8")
+                "valor = 2\n", encoding="utf-8")
             (raiz / "app.py").write_text(
-                "import verificar_interface_tk\\n", encoding="utf-8")
+                "import verificar_interface_tk\n", encoding="utf-8")
             rel = ai.construir_relatorio(raiz)
             self.assertNotIn("verificar_interface_tk", rel["imports_externos_producao"])
             self.assertEqual(len(rel["imports_locais_ambiguos"]), 1)
