@@ -47,6 +47,43 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         atual = next(x for x in mdb.listar_caracteristicas_nutricionais(self.db) if x["sigla"] == "HAS")
         self.assertEqual(atual["legenda"], "Legenda personalizada e preservada.")
 
+    def test_migracao_corrige_seed_espen_antigo_sem_sobrescrever_edicao(self):
+        dm = next(x for x in mdb.listar_caracteristicas_nutricionais(self.db) if x["codigo"] == "dm")
+        conn = mdb.conectar(self.db)
+        try:
+            conn.execute(
+                """UPDATE Mapa_Caracteristicas_Faixas SET kcal_min=NULL,kcal_max=NULL
+                   WHERE id_caracteristica=? AND idade_min_anos=65 AND idade_max_anos=120""",
+                (dm["id_caracteristica"],),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        mdb.inicializar(self.db)
+        faixa = next(
+            x for x in mdb.listar_faixas_caracteristica(self.db, dm["id_caracteristica"])
+            if x["idade_min_anos"] == 65
+        )
+        self.assertEqual((faixa["kcal_min"], faixa["kcal_max"]), (30, 30))
+
+        conn = mdb.conectar(self.db)
+        try:
+            conn.execute(
+                """UPDATE Mapa_Caracteristicas_Faixas SET kcal_min=25,kcal_max=28
+                   WHERE id_caracteristica=? AND idade_min_anos=65 AND idade_max_anos=120""",
+                (dm["id_caracteristica"],),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        mdb.inicializar(self.db)
+        faixa = next(
+            x for x in mdb.listar_faixas_caracteristica(self.db, dm["id_caracteristica"])
+            if x["idade_min_anos"] == 65
+        )
+        self.assertEqual((faixa["kcal_min"], faixa["kcal_max"]), (25, 28))
+
     def test_dm_mostra_faixa_adulta_sbd_com_renal_preservada(self):
         recomendacao = mdb.recomendacoes_caracteristicas(
             self.db, {"idade_anos": 42, "dm": 1}
