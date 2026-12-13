@@ -673,6 +673,11 @@ class FormEvolucaoUI(ctk.CTkFrame):
             if peso is None:
                 if not antropometria.get("nao_realizada"):
                     raise ValueError("Peso nutricional ausente para calcular as metas.")
+                if para_fechamento:
+                    raise ValueError(
+                        "Não é possível fechar metas por kg sem peso nutricional nesta avaliação. "
+                        "Salve o rascunho e registre a antropometria quando for possível."
+                    )
             else:
                 metas = regras.calcular_metas(peso, txt_kcal, txt_ptn)
         elif para_fechamento:
@@ -882,6 +887,10 @@ class FormEvolucaoUI(ctk.CTkFrame):
             self.lbl_status.configure(
                 text="Condutas e dados clínicos da evolução copiados. Revise antes de inserir no prontuário.",
                 text_color=tema.VERDE,
+            )
+        except (ValueError, TypeError, KeyError) as exc:
+            messagebox.showwarning(
+                "Copiar conduta", str(exc), parent=self.app,
             )
         except tk.TclError as exc:
             messagebox.showerror(
