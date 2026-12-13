@@ -167,14 +167,14 @@ Critérios de aceite:
 
 1. **Comparar código e modelo real**
    - Mapear a planilha `Mapa_externo_novo_layout`: cabeçalhos Leito, AC, Nome, Idade, AV/REAV., Tipo de dieta, Característica, Suplemento, Observações e Diagnóstico.
-   - Manter categorias LV, BR, PAS, L-P e LÍQ; características DM, HAS, LAX, CON e DRC.
+   - Manter categorias LV, BR, PAS, L-P e LÍQ; características DM, HAS, LAX, CON, DRC e ITU.
    - Mapear os campos já existentes em `Mapa_Registros`; acrescentar os ausentes por migração, sem quebrar dados existentes.
    - Deixar setores e leitos configuráveis. Não codificar a quantidade de leitos observada na planilha.
 
 2. **Fluxo diário**
    - Criar/editar registro por data + setor + leito.
    - Permitir paciente sem vínculo prévio, e vincular a um paciente existente por identificador estável após confirmação da correspondência.
-   - Suportar acompanhante, sexo, cor, idade, AJ, PB, PP, peso/altura com origem, IMC, via, características, consistência, suplemento, observações e FI.
+   - Suportar acompanhante, sexo, cor, idade, AJ, PB, PP, peso/altura com origem, IMC, via, características (DM, HAS, LAX, CON, DRC e ITU), consistência, suplemento, observações e FI.
    - Registrar diagnóstico como campo controlado/restrito se fizer parte do modelo final do mapa; não expor a usuários operacionais.
    - Navegar datas, copiar mapa do dia anterior, registrar alta/transferência e manter histórico.
    - Não sobrescrever um registro histórico silenciosamente; alterações devem deixar trilha de auditoria.
