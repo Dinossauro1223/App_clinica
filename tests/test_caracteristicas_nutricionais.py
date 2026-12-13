@@ -313,7 +313,8 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertLess(renal, observacoes)
         self.assertIn('if self.reg.get("drc"):', codigo[renal - 80:renal])
         self.assertNotIn("cb_drc_confirmada", codigo)
-        self.assertIn('"drc_confirmada": True', codigo)
+        self.assertIn('"NAO_DEFINIDA": "Não definida"', codigo)
+        self.assertIn('"drc_confirmada": self.cb_condicao_renal.get() in ("DRC", "DRC + LRA")', codigo)
 
     def test_editor_e_exibido_em_configuracoes_e_empacotado(self):
         raiz = Path(__file__).resolve().parents[1]
