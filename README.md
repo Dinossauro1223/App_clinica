@@ -227,7 +227,7 @@ Os arquivos reais foram analisados como **referência de fluxo e estrutura**, n�
 
 A pasta de trabalho contém 16 abas com datas do mês de outubro (`0410`, `0510`, `0610`, `0710`, `0810`, `1010`, `11.10`, `1310`, `1410`, `1710`, `1810`, `1910`, `2310`, `2410`, `2710`, `2810`) e uma aba `IMC`.
 
-O cabeçalho organiza: leito, acompanhante (`AC`), nome, idade, avaliação/reavaliação, tipo de dieta, características, suplemento, observações e diagnóstico. O tipo de dieta é representado por opções abreviadas (LV, BR, PAS, L-P, LÍQ); as características incluem DM, HAS, laxativa, constipante e DRC. A estrutura deve ser configurável por setor/leitos, sem fixar no código a quantidade de linhas do arquivo.
+O cabeçalho organiza: leito, acompanhante (`AC`), nome, idade, avaliação/reavaliação, tipo de dieta, características, suplemento, observações e diagnóstico. O tipo de dieta é representado por opções abreviadas (LV, BR, PAS, L-P, LÍQ); as características incluem DM, HAS, laxativa, constipante, DRC e ITU. A estrutura deve ser configurável por setor/leitos, sem fixar no código a quantidade de linhas do arquivo.
 
 A aba `IMC` é uma referência de classificação e não substitui as tabelas oficiais OMS necessárias às curvas de crescimento.
 
