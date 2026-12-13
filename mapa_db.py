@@ -663,7 +663,6 @@ def caracteristicas_selecionadas(db_path, registro):
     idade = idade_anos if idade_anos is not None else (
         idade_meses / 12 if idade_meses is not None else None
     )
-    drc_marcada = any(item.get("codigo") == "drc" for item in resolvidas)
     saida = []
     for id_item in ids:
         item = dict(por_id[id_item])
