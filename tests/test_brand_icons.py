@@ -52,7 +52,7 @@ class TestBrandIcons(unittest.TestCase):
         self.assertEqual(fundo.text, "#F8FCF5")
 
     def test_desktop_embute_e_aplica_icone_de_janela(self):
-        spec = (ROOT / "app_clinica.spec").read_text(encoding="utf-8")
+        spec = (ROOT / "packaging" / "desktop" / "app_clinica.spec").read_text(encoding="utf-8")
         main = (ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn("'nutrilab.ico'), 'assets/branding/identidade'", spec)
         self.assertIn("self.iconbitmap(str(icone_janela))", main)
