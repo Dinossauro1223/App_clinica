@@ -33,6 +33,7 @@ class JanelaCaracteristicasNutricionais(ctk.CTkToplevel):
         self.grab_set()
         self._linhas_faixas = []
         self._caracteristicas = []
+        self._id_caracteristica = None
         self._montar()
         self._adicionar_faixa()
         self._atualizar_catalogo()
