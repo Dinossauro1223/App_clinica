@@ -304,7 +304,7 @@ def _seed_caracteristicas_nutricionais(conn):
         "v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.012."
     )
     eau_abnt = (
-        "EUROPEAN ASSOCIATION OF UROLOGY. EAU Guidelines on Urological Infections. Arnhem: EAU, 2025."
+        "EUROPEAN ASSOCIATION OF UROLOGY. EAU Guidelines on Urological Infections. Arnhem: EAU, 2026. Limited update of the 2025 guideline."
     )
     sbd_idoso_abnt = (
         "MOURA, Fabio et al. O paciente idoso com diabetes. Diretriz Oficial da Sociedade Brasileira de "
@@ -398,7 +398,7 @@ def _seed_caracteristicas_nutricionais(conn):
         ],
         "itu": [
             {
-                "min": 0, "max": 17, "citacao": "(EAU, 2025)",
+                "min": 0, "max": 17, "citacao": "(EAU, 2026)",
                 "abnt": eau_abnt, "url": "https://uroweb.org/guidelines/urological-infections/chapter/the-guideline",
                 "legenda": (
                     "Não há recomendação pediátrica universal de kcal/kg, proteína/kg, carboidratos ou fibras específica para ITU. "
@@ -406,15 +406,17 @@ def _seed_caracteristicas_nutricionais(conn):
                 ),
             },
             {
-                "min": 18, "max": 120, "citacao": "(EAU, 2025; ESPEN, 2021)",
+                "min": 18, "max": 120, "citacao": "(EAU, 2026; ESPEN, 2021)",
                 "abnt": eau_abnt + " " + espen_abnt,
                 "url": "https://uroweb.org/guidelines/urological-infections/chapter/the-guideline",
                 "legenda": (
-                    "Não existe dieta específica nem faixa universal de macros para tratar ITU. A EAU considera aumentar a ingestão hídrica "
-                    "para reduzir recorrência apenas em mulheres pré-menopáusicas com ITU recorrente e ingestão hídrica baixa (<1,5 L/dia); "
-                    "não é recomendação de tratamento da infecção aguda nem vale para todos. Em hospitalização, a ESPEN orienta adequação "
-                    "energético-proteica conforme risco nutricional e gravidade; infecção pode aumentar necessidades, mas a prescrição deve ser individualizada. "
-                    "Restrições de líquidos/eletrólitos, DRC e insuficiência cardíaca exigem avaliação específica."
+                    "Não existe dieta específica nem faixa universal de kcal, proteína, carboidratos ou fibras para tratar ITU. "
+                    "A ESPEN orienta que a dieta hospitalar seja definida pelo risco nutricional: dieta padrão para pacientes sem/baixo risco "
+                    "que não necessitam dieta especial; dieta hospitalar enriquecida em energia e proteína quando há alto risco ou desnutrição. "
+                    "Isso não é uma prescrição específica para ITU. A EAU 2026 permite aconselhar maior ingestão hídrica como prevenção de "
+                    "cistite recorrente em mulheres pré-menopáusicas, sobretudo quando a ingestão habitual de líquidos é baixa (<1,5 L/dia). "
+                    "Não é tratamento da ITU aguda nem orientação para todos os pacientes. Não aumentar líquidos automaticamente em DRC, "
+                    "insuficiência cardíaca, hiponatremia ou quando houver restrição hídrica."
                 ),
             },
         ],
