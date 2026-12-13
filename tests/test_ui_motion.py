@@ -6,12 +6,16 @@ import ui_motion
 class WidgetFalso:
     def __init__(self, width=100):
         self.width = width
+        self.x = 0
         self.callbacks = {}
         self.proximo = 0
         self.cancelados = set()
 
     def configure(self, **kwargs):
         self.width = kwargs.get("width", self.width)
+
+    def place_configure(self, **kwargs):
+        self.x = kwargs.get("x", self.x)
 
     def after(self, _ms, callback):
         self.proximo += 1
@@ -48,3 +52,22 @@ class TesteAnimacoesUI(unittest.TestCase):
         self.assertIn(primeiro, widget.cancelados)
         widget.executar_todos()
         self.assertEqual(widget.width, 200)
+
+    def test_deslizamento_termina_sem_alterar_largura(self):
+        widget = WidgetFalso(640)
+        ui_motion.animar_deslocamento_horizontal(
+            widget, inicio=14, fim=0, duracao_ms=90, passos=6
+        )
+        self.assertEqual(widget.x, 14)
+        widget.executar_todos()
+        self.assertEqual(widget.x, 0)
+        self.assertEqual(widget.width, 640)
+
+    def test_novo_deslizamento_cancela_o_anterior(self):
+        widget = WidgetFalso(640)
+        ui_motion.animar_deslocamento_horizontal(widget, inicio=18, fim=0, passos=8)
+        primeiro = next(iter(widget.callbacks))
+        ui_motion.animar_deslocamento_horizontal(widget, inicio=8, fim=0, passos=4)
+        self.assertIn(primeiro, widget.cancelados)
+        widget.executar_todos()
+        self.assertEqual(widget.x, 0)

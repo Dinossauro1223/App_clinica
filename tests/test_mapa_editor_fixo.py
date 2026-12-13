@@ -140,6 +140,8 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertIn("def _entrar_modo_editor_mapa", fonte_main)
         self.assertIn("def _fixar_divisao_editor_mapa", fonte_main)
         self.assertIn("layout.sash_place(0, int(metade), 0)", fonte_main)
+        self.assertIn('self._pagina_host, width=metade, minsize=1, stretch="never"', fonte_main)
+        self.assertIn("self._painel_edicao_host, width=largura_direita", fonte_main)
         self.assertIn('self._layout_principal.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")', fonte_main)
         self.assertIn("_ultimo_tamanho_janela_editor", fonte_main)
         self.assertIn("sashwidth=0", fonte_main)
@@ -149,8 +151,10 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertIn("entrar_editor()", fonte_mapa)
         trecho_edicao = fonte_mapa.split("def _editar(self, id_leito=None):", 1)[1].split("def _atalho_editar", 1)[0]
         self.assertLess(trecho_edicao.index("entrar_editor()"), trecho_edicao.index("abrir(titulo,"))
-        self.assertIn("self._linhas_responsivas.add(f)", fonte_mapa)
-        self.assertIn("self.after_idle(self._executar_ajustes_linhas_responsivas)", fonte_mapa)
+        self.assertIn("def _aplicar_layout_fixo_linhas", fonte_mapa)
+        self.assertIn("self._linhas_layout_fixo.append(f)", fonte_mapa)
+        self.assertNotIn("def _agendar_ajuste_linha_responsiva", fonte_mapa)
+        self.assertNotIn("self._linhas_responsivas_pendentes", fonte_mapa)
         self.assertNotIn("for atraso in (120, 350, 800)", fonte_mapa)
 
 
