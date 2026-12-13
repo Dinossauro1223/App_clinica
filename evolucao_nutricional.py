@@ -169,7 +169,7 @@ def classificar_albuminuria_mg_g(valor_mg_g):
     return "A3"
 
 
-def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False):
+def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False, idade_meses=None):
     """Organiza dados renais e apresenta referência proteica sem alterar metas prescritas.
 
     A TFGe é recebida do laudo; creatinina, ureia e albumina sérica são apenas
@@ -209,7 +209,12 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False)
     catabolismo = dados.get("catabolismo")
     sarcopenia = dados.get("fragilidade_sarcopenia")
     peso = _numero(peso_kg, "Peso nutricional", minimo=0.000001) if peso_kg not in (None, "") else None
-    idade = _numero(idade_anos, "Idade") if idade_anos not in (None, "") else None
+    if idade_anos not in (None, ""):
+        idade = _numero(idade_anos, "Idade")
+    elif idade_meses not in (None, ""):
+        idade = _numero(idade_meses, "Idade em meses") / 12
+    else:
+        idade = None
     recomendacao = {"status": "individualizar", "g_kg_dia": None, "g_dia": None,
                     "texto": "Meta proteica deve ser definida individualmente; não há recomendação numérica automática para os dados informados."}
     avisos = []
@@ -748,7 +753,12 @@ def gerar_evolucao(dados):
                     f"estágio informado manualmente: {renal['estagio_informado']} "
                     "(pendente de confirmação pela TFGe do laudo)"
                 )
-            if renal.get("categoria_albuminuria"):
+            if renal.get("albuminuria_mg_g") is not None:
+                albuminuria_txt = formatar_numero_pt(renal["albuminuria_mg_g"], 1)
+                categoria = renal.get("categoria_albuminuria")
+                partes_renais.append(
+                    f"albuminúria: {albuminuria_txt} mg/g" + (f" ({categoria})" if categoria else ""))
+            elif renal.get("categoria_albuminuria"):
                 partes_renais.append(f"albuminúria: {renal['categoria_albuminuria']}")
             if renal.get("dialise") == "nao":
                 partes_renais.append("sem terapia dialítica registrada")
@@ -762,6 +772,25 @@ def gerar_evolucao(dados):
                 if renal.get("inicio_dialise"):
                     detalhe_dialise += f", início em {renal['inicio_dialise']}"
                 partes_renais.append(detalhe_dialise)
+            estabilidade_rotulo = {
+                "estavel": "estável", "instavel": "instável",
+                "nao_informada": "não informada",
+            }.get(renal.get("estabilidade_metabolica"))
+            if estabilidade_rotulo:
+                partes_renais.append(f"estabilidade metabólica: {estabilidade_rotulo}")
+            for chave, rotulo in (
+                ("catabolismo", "catabolismo"),
+                ("risco_desnutricao", "risco de desnutrição"),
+                ("fragilidade_sarcopenia", "fragilidade/sarcopenia"),
+            ):
+                valor = renal.get(chave)
+                if valor is True:
+                    resposta = "sim"
+                elif valor is False:
+                    resposta = "não"
+                else:
+                    resposta = "não informado"
+                partes_renais.append(f"{rotulo}: {resposta}")
             linhas.append("**Avaliação renal:** " + "; ".join(partes_renais) + ".")
             recomendacao_renal = renal.get("recomendacao_proteica") or {}
             if recomendacao_renal.get("texto"):
