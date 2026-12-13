@@ -342,26 +342,28 @@ def _seed_caracteristicas_nutricionais(conn):
             },
             {
                 "min": 60, "max": 64, "citacao": "(SBD, 2026)",
-                "abnt": sbd_idoso_abnt,
+                "abnt": sbd_idoso_abnt + " " + sbd_dm2_abnt,
                 "url": "https://diretriz.diabetes.org.br/o-paciente-idoso-com-diabetes/",
                 "legenda": (
                     "A SBD e a Sociedade Brasileira de Geriatria e Gerontologia destacam a heterogeneidade da pessoa idosa com diabetes, "
-                    "incluindo fragilidade, sarcopenia e capacidade funcional. Para 60–64 anos, não foi definida aqui uma faixa universal "
-                    "de kcal/kg ou proteína/kg: individualize conforme estado nutricional, função renal, ingestão e capacidade funcional."
+                    "incluindo fragilidade, sarcopenia e capacidade funcional. Para adultos com DM2, a SBD recomenda fibras de 14 g/1.000 kcal, "
+                    "com mínimo de 25 g/dia. Para 60–64 anos, não foi definida aqui uma faixa universal de kcal/kg ou proteína/kg: "
+                    "individualize conforme estado nutricional, função renal, ingestão e capacidade funcional."
                 ),
+                "fibras": (14, None, "g/1000 kcal"),
             },
             {
-                "min": 65, "max": 120, "citacao": "(ESPEN, 2022; SBD, 2026)",
-                "abnt": sbd_idoso_abnt + " " + espen_geriatria_abnt,
+                "min": 65, "max": 120, "citacao": "(SBD, 2026; ESPEN, 2022)",
+                "abnt": sbd_dm2_abnt + " " + sbd_idoso_abnt + " " + espen_geriatria_abnt,
                 "url": "https://www.espen.org/files/ESPEN-Guidelines/ESPEN_practical_guideline_Clinical_nutrition_and_hydration_in_geriatrics.pdf",
                 "legenda": (
                     "A referência numérica é da ESPEN para pessoas idosas em geral, não é uma meta específica do diabetes: "
                     "30 kcal/kg/dia é um valor-guia, ajustado ao estado nutricional, atividade, doença e tolerância; proteína deve ser "
-                    "pelo menos 1,0 g/kg/dia, também individualizada. A SBD ressalta avaliar fragilidade, sarcopenia e capacidade funcional. "
+                    "pelo menos 1,0 g/kg/dia, também individualizada. Adultos com DM2 também devem atingir 14 g de fibras/1.000 kcal, mínimo de 25 g/dia (SBD 2026). A SBD ressalta avaliar fragilidade, sarcopenia e capacidade funcional. "
                     "Em DRC, a referência proteica geral é ocultada e deve ser conciliada com estágio, estabilidade e modalidade renal."
                 ),
                 "kcal": (30, 30, "kcal/kg/dia"),
-                "proteina": (1.0, None, "g/kg/dia"),
+                "proteina": (1.0, None, "g/kg/dia"), "fibras": (14, None, "g/1000 kcal"),
             },
         ],
         "has": [
@@ -726,8 +728,8 @@ def recomendacoes_caracteristicas(db_path, registro):
         mensagem = " ".join(legendas)
         if drc_marcada and item["codigo"] == "dm":
             mensagem = mensagem.replace(
-                "A SBD recomenda proteína entre 1,0–1,5 g/kg/dia.",
-                "A faixa de proteína da SBD (1,0–1,5 g/kg/dia) se aplica à função renal preservada e foi omitida devido à DRC marcada."
+                "a SBD recomenda proteína entre 1,0–1,5 g/kg/dia.",
+                "A faixa proteica da SBD (1,0–1,5 g/kg/dia) aplica-se à função renal preservada e foi omitida devido à DRC marcada."
             )
             mensagem = mensagem.replace(
                 "proteína deve ser pelo menos 1,0 g/kg/dia, também individualizada.",
