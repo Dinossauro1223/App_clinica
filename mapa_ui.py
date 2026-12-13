@@ -3814,16 +3814,34 @@ class FormRegistro(_Janela):
         self.e_tipo_dieta = self._reg(ctk.CTkComboBox(l, values=["Geral", "Branda", "Pastosa", "Líquida", "Líquida completa", "Líquida restrita", "Hipossódica", "Diabética", "Hipogordurosa", "Hipercalórica", "Hiperproteica", "Enteral", "Outra"], width=260))
         self.e_tipo_dieta.set("")
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Características:").pack(side="left", padx=(0, 6))
+        ctk.CTkLabel(q, text="Características nutricionais:", font=ctk.CTkFont(size=12, weight="bold")).pack(
+            anchor="w", padx=12, pady=(6, 2)
+        )
+        ctk.CTkLabel(
+            q, text="Selecione todas as condições e características aplicáveis. As legendas e faixas por idade aparecem na evolução para conferência do nutricionista.",
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
+            font=ctk.CTkFont(size=10)
+        ).pack(anchor="w", padx=12, pady=(0, 3))
+        self._caracteristicas_catalogo = mdb.listar_caracteristicas_nutricionais(
+            self.ui.db, apenas_ativas=False
+        )
         self.var_carac = {}
-        for campo, sigla, nome in mdb.CARACTERISTICAS:
-            self.var_carac[campo] = tk.IntVar(value=0)
-            comando = (
-                lambda: (self._atualizar_meta_hidrica(), self._agendar_salvamento_automatico())
-            ) if campo == "drc" else None
+        linha_carac = None
+        colunas_carac = 0
+        for item_carac in self._caracteristicas_catalogo:
+            codigo_carac = item_carac["codigo"]
+            self.var_carac[codigo_carac] = tk.IntVar(value=0)
+            if not item_carac.get("ativo"):
+                continue
+            if linha_carac is None or colunas_carac >= 2:
+                linha_carac = self._linha(q)
+                colunas_carac = 0
             self._reg(ctk.CTkCheckBox(
-                l, text=nome, variable=self.var_carac[campo], width=20, command=comando
-            )).pack(side="left", padx=6)
+                linha_carac, text=f'{item_carac["sigla"]} — {item_carac["nome"]}',
+                variable=self.var_carac[codigo_carac], width=20,
+                command=lambda codigo=codigo_carac: self._caracteristica_mudou(codigo)
+            )).pack(side="left", padx=(0, 16))
+            colunas_carac += 1
         l = self._linha(q)
         ctk.CTkLabel(l, text="Outras doenças relatadas:").pack(side="left", padx=(0, 6))
         self.var_cond = {}
@@ -4364,8 +4382,20 @@ class FormRegistro(_Janela):
         _set_entry(self.e_meta_ptn, _fmt(r.get("meta_proteina_g")).replace(",0", "") if r.get("meta_proteina_g") is not None else "")
         _set_entry(self.e_meta_fibras, _fmt(r.get("meta_fibras_g")).replace(",0", "") if r.get("meta_fibras_g") is not None else "")
         self._via_mudou(r.get("via") or "Oral", preservar=True)
-        for campo, var in self.var_carac.items():
-            var.set(1 if r.get(campo) else 0)
+        try:
+            selecionadas_json = r.get("caracteristicas_json") or "[]"
+            selecionadas_custom = set(
+                str(c).strip().lower() for c in (
+                    json.loads(selecionadas_json) if isinstance(selecionadas_json, str)
+                    else selecionadas_json
+                ) if str(c).strip()
+            )
+        except (TypeError, ValueError):
+            selecionadas_custom = set()
+        for item_carac in self._caracteristicas_catalogo:
+            campo_legado = item_carac.get("campo_legado")
+            marcada = bool(r.get(campo_legado)) if campo_legado else item_carac["codigo"] in selecionadas_custom
+            self.var_carac[item_carac["codigo"]].set(1 if marcada else 0)
         ativas = mdb.codigos_condicoes(r.get("condicoes"))
         for codigo, var in self.var_cond.items():
             var.set(1 if codigo in ativas else 0)
@@ -4711,7 +4741,15 @@ class FormRegistro(_Janela):
             "meta_proteina_g": n(self.e_meta_ptn),
             "meta_fibras_g": n(self.e_meta_fibras),
             "meta_hidrica_ml": getattr(self, "_meta_hidrica_ml", None),
-            **{campo: var.get() for campo, var in self.var_carac.items()},
+            **{
+                item_carac["campo_legado"]: self.var_carac[item_carac["codigo"]].get()
+                for item_carac in self._caracteristicas_catalogo
+                if item_carac.get("campo_legado")
+            },
+            "caracteristicas_json": json.dumps([
+                item_carac["codigo"] for item_carac in self._caracteristicas_catalogo
+                if not item_carac.get("campo_legado") and self.var_carac[item_carac["codigo"]].get()
+            ], ensure_ascii=False),
             "condicoes": ",".join(c for c, var in self.var_cond.items() if var.get()) or None,
             "consistencia": (self.seg_cons.get() or None) if self.seg_via.get() == "Oral" else None,
             "obs_sim": self.t_sim.get("1.0", "end-1c").strip(), "obs_nao": self.t_nao.get("1.0", "end-1c").strip(),
@@ -4735,6 +4773,13 @@ class FormRegistro(_Janela):
             "alta_por": self.reg.get("alta_por"),
             "alta_motivo": self.reg.get("alta_motivo"),
         }
+
+    def _caracteristica_mudou(self, codigo):
+        """Atualiza efeitos específicos da marcação e agenda a persistência do registro."""
+        if codigo == "drc":
+            self._atualizar_meta_hidrica()
+        self._agendar_salvamento_automatico()
+        self._atualizar_evolucao_automatica()
 
     # ---------------------------------------------------------------- cálculos
     def _idade_para_oms(self):
@@ -6027,6 +6072,9 @@ class FormRegistro(_Janela):
                 metodo_energetico=self.cb_meta_kcal_metodo.get(),
                 descricao_metodo=getattr(self, "_descricao_metodo_energetico", ""),
                 condicoes_nomes=condicoes,
+                caracteristicas_recomendacoes=mdb.recomendacoes_caracteristicas(
+                    self.ui.db, reg
+                ),
             ).replace("**", "")
             status = "Resumo atualizado com os campos atuais. Revise antes de copiar."
             cor = tema.SUAVE
