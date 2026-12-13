@@ -57,7 +57,7 @@ class TestLauncherBootstrap(unittest.TestCase):
     def test_compilacao_conjunta_gera_apk_antes_do_executavel(self):
         texto = self.launcher
         normalizado = texto.replace(chr(92), "/")
-        chamada_apk = 'call "%RAIZ%mobile/apk/Gerar_APK.bat" /integrado'
+        chamada_apk = 'call "%RAIZ%scripts/build/mobile/Gerar_APK.bat" /integrado'
         self.assertIn(chamada_apk, normalizado)
         self.assertLess(normalizado.index(chamada_apk), normalizado.index("PyInstaller"))
         self.assertIn('if errorlevel 1 goto ERRO_APK', texto)
@@ -67,8 +67,13 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertIn('if /I "%~1"=="/recompilar-sem-abrir" goto COMPILAR', texto)
         self.assertIn('if /I "%~1"=="/recompilar-sem-abrir" exit /b 0', texto)
 
+    def test_wrapper_antigo_encaminha_para_gerador_canonico(self):
+        wrapper = (RAIZ / "mobile" / "apk" / "Gerar_APK.bat").read_text(encoding="utf-8")
+        self.assertIn(r"scripts\build\mobile\Gerar_APK.bat", wrapper)
+        self.assertIn("call", wrapper.lower())
+
     def test_gerador_apk_tem_modo_integrado_sem_interacao(self):
-        apk = (RAIZ / "mobile" / "apk" / "Gerar_APK.bat").read_text(encoding="utf-8")
+        apk = (RAIZ / "scripts" / "build" / "mobile" / "Gerar_APK.bat").read_text(encoding="utf-8")
         self.assertIn('if /I "%~1"=="/integrado"', apk)
         self.assertIn("if defined MODO_INTEGRADO goto :fim_integrado", apk)
         self.assertIn("if defined MODO_INTEGRADO exit /b 1", apk)
