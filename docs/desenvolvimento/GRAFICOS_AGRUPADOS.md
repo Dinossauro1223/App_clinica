@@ -12,10 +12,9 @@ preferir pode voltar às imagens simples, sem animação.
 | Atendimentos | atendimentos por dia, perfil por dia, resumo do mês | registros do Mapa no mês |
 | Dieta | consistência da dieta, características (laxativa e constipante) | `Mapa_Registros` |
 | Suplementos | suplementos mais usados, módulos | `Mapa_Registros` e catálogo |
-| Doenças crônicas | diabetes mellitus, hipertensão arterial, doença renal | campos `dm`, `has` e `drc` do registro |
+| Condições clínicas | diabetes mellitus, hipertensão arterial, doença renal e ITU | campos `dm`, `has`, `drc` e `itu` do registro |
 
-Antes, DM, HAS e DRC apareciam misturadas com laxativa e constipante no gráfico de "características". Agora as doenças
-crônicas têm grupo e gráfico próprios, e "características" fica só com o que é da dieta. Os números não mudam: só a
+DM, HAS, DRC e ITU aparecem no grupo de condições clínicas, separado das características dietéticas LAX e CON. Os números não mudam: só a
 separação (a contagem de cada campo é a mesma, e há teste conferindo isso).
 
 Gráfico que não estiver em nenhum grupo não some: cai em "Outros gráficos", no fim da tela.
