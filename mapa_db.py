@@ -728,8 +728,8 @@ def recomendacoes_caracteristicas(db_path, registro):
         mensagem = " ".join(legendas)
         if drc_marcada and item["codigo"] == "dm":
             mensagem = mensagem.replace(
-                "a SBD recomenda proteína entre 1,0–1,5 g/kg/dia.",
-                "A faixa proteica da SBD (1,0–1,5 g/kg/dia) aplica-se à função renal preservada e foi omitida devido à DRC marcada."
+                "Com função renal preservada, a SBD recomenda proteína entre 1,0–1,5 g/kg/dia.",
+                "A faixa de proteína da SBD para função renal preservada foi omitida devido à DRC marcada."
             )
             mensagem = mensagem.replace(
                 "proteína deve ser pelo menos 1,0 g/kg/dia, também individualizada.",
