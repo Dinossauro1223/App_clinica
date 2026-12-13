@@ -5,7 +5,6 @@ from pathlib import Path
 
 import mapa_db as mdb
 import mapa_export
-import mapa_export
 import evolucao_nutricional as ev
 
 
