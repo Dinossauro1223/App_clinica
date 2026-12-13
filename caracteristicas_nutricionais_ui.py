@@ -213,8 +213,6 @@ class JanelaCaracteristicasNutricionais(ctk.CTkToplevel):
         faixas = mdb.listar_faixas_caracteristica(self.db_path, item["id_caracteristica"])
         for faixa in faixas:
             self._adicionar_faixa(faixa)
-        if not faixas:
-            self._adicionar_faixa()
 
     def _adicionar_faixa(self, dados=None):
         dados = dict(dados or {})
