@@ -5257,7 +5257,6 @@ class FormRegistro(_Janela):
             text=f"Sugestão automática: {dias} dias após a avaliação ({texto}). Você pode ajustar manualmente."
         )
 
-    @perf_monitor.medir_funcao()
     def _alternar_antropometria_nao_realizada(self):
         """Habilita o motivo sem apagar medidas históricas do prontuário."""
         nao_realizada = bool(self.var_antropometria_nao_realizada.get())
@@ -5266,6 +5265,7 @@ class FormRegistro(_Janela):
         self._atualizar_evolucao_automatica()
         self._agendar_salvamento_automatico()
 
+    @perf_monitor.medir_funcao()
     def _recalcular_avaliacao(self):
         """Calcula o peso seco/íntegro e o compartilha com IMC, metas e oferta."""
         if bool(getattr(self, "var_antropometria_nao_realizada", None) and
