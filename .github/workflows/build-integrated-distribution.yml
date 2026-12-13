@@ -62,6 +62,7 @@ on:
       - tests/test_interface_tk_real.py
       - mapa_ui.py
       - app_clinica.spec
+      - packaging/desktop/app_clinica.spec
       - tests/test_pediatria_oms_dados.py
       - tests/test_pediatria_prontuario.py
       - tests/test_windows_package_contract.py
