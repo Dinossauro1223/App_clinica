@@ -376,6 +376,15 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertIsNone(r["recomendacao_proteica"]["g_kg_dia"])
         self.assertIn("Lesão renal aguda", r["recomendacao_proteica"]["texto"])
 
+    def test_condicao_renal_nao_definida_nao_herda_confirmacao_de_drc(self):
+        resultado = ev.avaliar_contexto_renal({
+            "referencia": "KDIGO 2024", "drc_confirmada": True,
+            "condicao_renal": "NAO_DEFINIDA", "estagio": "G4", "tfge": 25,
+            "dialise": "nao", "estabilidade_metabolica": "estavel",
+        }, peso_kg=60)
+        self.assertFalse(resultado["drc_confirmada"])
+        self.assertIsNone(resultado["recomendacao_proteica"]["g_kg_dia"])
+
     def test_tfge_nao_aceita_infinito(self):
         with self.assertRaises(ValueError):
             ev.classificar_categoria_tfge(float("inf"))
