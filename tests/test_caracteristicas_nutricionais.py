@@ -74,6 +74,34 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertIn("G3–G5", por_sigla["DRC"]["mensagem"])
         self.assertIn("hemodiálise", por_sigla["DRC"]["mensagem"])
 
+    def test_dm_entre_60_e_64_nao_recebe_macro_geriatrico_extrapolado(self):
+        recomendacao = mdb.recomendacoes_caracteristicas(
+            self.db, {"idade_anos": 62, "dm": 1}
+        )[0]
+        self.assertEqual(recomendacao["faixa_etaria"], "60–64 anos")
+        self.assertNotIn("Energia", recomendacao["valores"])
+        self.assertNotIn("Proteína", recomendacao["valores"])
+        self.assertIn("SBD", recomendacao["citacao"])
+
+    def test_dm_a_partir_de_65_mostra_guia_espen_geriatria_com_ressalvas(self):
+        recomendacao = mdb.recomendacoes_caracteristicas(
+            self.db, {"idade_anos": 72, "dm": 1}
+        )[0]
+        self.assertEqual(recomendacao["faixa_etaria"], "65–120 anos")
+        self.assertEqual(recomendacao["valores"]["Energia"], "30 kcal/kg/dia")
+        self.assertEqual(recomendacao["valores"]["Proteína"], "≥ 1 g/kg/dia")
+        self.assertIn("não é uma meta específica do diabetes", recomendacao["mensagem"])
+        self.assertIn("ESPEN", recomendacao["citacao"])
+
+    def test_dm_geriatrico_com_drc_oculta_proteina_geral_e_mantem_energia_guia(self):
+        recomendacoes = mdb.recomendacoes_caracteristicas(
+            self.db, {"idade_anos": 72, "dm": 1, "drc": 1}
+        )
+        dm = next(item for item in recomendacoes if item["sigla"] == "DM")
+        self.assertEqual(dm["valores"]["Energia"], "30 kcal/kg/dia")
+        self.assertNotIn("Proteína", dm["valores"])
+        self.assertIn("avaliação renal específica", dm["mensagem"])
+
     def test_has_tem_legendagem_de_sodio_sem_criar_macro_por_kg(self):
         recomendacao = mdb.recomendacoes_caracteristicas(
             self.db, {"idade_anos": 52, "has": 1}
