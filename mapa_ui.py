@@ -3034,8 +3034,10 @@ class FormRegistro(_Janela):
         # na metade direita já reservada para o editor. Depois disso, os controles
         # permanecem nas mesmas posições; só os dados dos quadros são atualizados.
         self._largura_conteudo_fixa = self._calcular_largura_conteudo_fixa()
-        self._wraplength_fixo = max(320, self._largura_conteudo_fixa - 24)
-        self._wraplength_controles = min(340, max(210, self._largura_conteudo_fixa // 2 - 12))
+        # Margens internas da barra, canvas e scrollbar são descontadas uma
+        # única vez; a janela do Canvas nunca ultrapassa a área visível.
+        self._wraplength_fixo = max(300, self._largura_conteudo_fixa - 50)
+        self._wraplength_controles = self._wraplength_fixo
         self._linhas_layout_fixo = []
         self._nrs_auto_respostas = {}
         # Histórico resumido para a NRS: evita reconstruir histórico clínico completo
@@ -3064,7 +3066,7 @@ class FormRegistro(_Janela):
         try:
             largura_total = int(layout.winfo_width()) if layout is not None else 0
             if largura_total > 1:
-                return max(460, min(1120, largura_total // 2 - 34))
+                return max(420, min(1080, largura_total // 2 - 50))
         except (AttributeError, tk.TclError, TypeError, ValueError):
             pass
         # Fallback para aberturas isoladas em testes e para hosts sem PanedWindow.
@@ -3167,9 +3169,9 @@ class FormRegistro(_Janela):
                      ).pack(anchor="w", padx=14, pady=(12, 2))
         quadro = ctk.CTkFrame(
             destino, fg_color=tema.BRANCO, border_width=1,
-            border_color=tema.BORDA, corner_radius=12
+            border_color=tema.BORDA, corner_radius=14
         )
-        quadro.pack(fill="x", padx=10, pady=(3, 6))
+        quadro.pack(fill="x", padx=12, pady=(4, 8))
         self._secoes.append((titulo, quadro))
         self._etapas_secoes.setdefault(getattr(self, "_etapa_montagem", 0), []).append((titulo, quadro))
         return quadro
@@ -3400,7 +3402,7 @@ class FormRegistro(_Janela):
     def _seg(self, pai, rotulo, valores, cmd=None):
         if rotulo:
             ctk.CTkLabel(
-                pai, text=rotulo, anchor="w", justify="left", wraplength=210
+                pai, text=rotulo, anchor="w", justify="left", wraplength=self._wraplength_controles
             ).pack(side="left", padx=(0, 4))
         s = self._reg(tema.segmentado(pai, values=valores, command=lambda v: (cmd(v) if cmd else None, self._recalcular(), self._agendar_salvamento_automatico())))
         s.pack(side="left", padx=(0, 12))
