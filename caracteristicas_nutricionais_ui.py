@@ -208,7 +208,9 @@ class JanelaCaracteristicasNutricionais(ctk.CTkToplevel):
         self._definir_texto(self.t_legenda, item.get("legenda"))
         self.var_ativo.set(int(bool(item.get("ativo", 1))))
         legado = bool(item.get("campo_legado"))
-        self.e_codigo.configure(state="disabled" if legado else "normal")
+        # O código é a chave persistida no histórico; a sigla visível pode ser editada
+        # apenas nas características personalizadas.
+        self.e_codigo.configure(state="disabled")
         self.e_sigla.configure(state="disabled" if legado else "normal")
         faixas = mdb.listar_faixas_caracteristica(self.db_path, item["id_caracteristica"])
         for faixa in faixas:
