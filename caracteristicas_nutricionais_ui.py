@@ -381,5 +381,5 @@ class JanelaCaracteristicasNutricionais(ctk.CTkToplevel):
         )
         self._atualizar_catalogo()
         if self.cb_operacao.get() == "Adicionar característica":
-            self._limpar(preservar_catalogo=True)
+            self._limpar()
 
