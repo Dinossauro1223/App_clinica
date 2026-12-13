@@ -191,9 +191,9 @@ class TestEvolucaoNutricional(unittest.TestCase):
         }
         texto = ev.gerar_evolucao(dados)
         self.assertIn("Características nutricionais e referências por idade", texto)
-        self.assertIn("Dieta oral ofertada: Pastosa", texto)
-        self.assertNotIn("Dieta oral ofertada: Pastosa, p. DM", texto)
-        self.assertNotIn("Dieta oral ofertada: Pastosa, p. DM, HAS", texto)
+        self.assertIn("**Dieta oral ofertada:** Pastosa", texto)
+        self.assertNotIn("**Dieta oral ofertada:** Pastosa, p. DM", texto)
+        self.assertNotIn("**Dieta oral ofertada:** Pastosa, p. DM, HAS", texto)
 
     def test_estagio_renal_manual_sem_tfge_aparece_com_ressalva(self):
         renal = ev.avaliar_contexto_renal({
