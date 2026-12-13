@@ -460,6 +460,28 @@ def _seed_caracteristicas_nutricionais(conn):
     conn.execute("INSERT INTO Mapa_Config (chave, valor) VALUES (?, '1')", (chave_seed,))
 
 
+
+def _migrar_energia_geriatrica_seed(conn):
+    """Corrige apenas a faixa ESPEN padrão que versões anteriores semearam sem kcal."""
+    chave = "migracao_caracteristicas_espen_kcal_v1"
+    if conn.execute("SELECT 1 FROM Mapa_Config WHERE chave=?", (chave,)).fetchone():
+        return
+    conn.execute(
+        """UPDATE Mapa_Caracteristicas_Faixas
+           SET kcal_min=30, kcal_max=30, kcal_unidade='kcal/kg/dia'
+           WHERE id_caracteristica=(
+               SELECT id_caracteristica FROM Mapa_Caracteristicas_Nutricionais WHERE codigo='dm'
+           )
+             AND idade_min_anos=65 AND idade_max_anos=120
+             AND referencia_citacao='(SBD, 2026; ESPEN, 2022)'
+             AND referencia_abnt LIKE '%ESPEN practical guideline: Clinical nutrition and hydration in geriatrics%'
+             AND referencia_url LIKE '%ESPEN_practical_guideline_Clinical_nutrition_and_hydration_in_geriatrics.pdf'
+             AND legenda LIKE '%30 kcal/kg/dia é um valor-guia%'
+             AND kcal_min IS NULL AND kcal_max IS NULL"""
+    )
+    conn.execute("INSERT INTO Mapa_Config (chave, valor) VALUES (?, '1')", (chave,))
+
+
 def listar_caracteristicas_nutricionais(db_path, apenas_ativas=True):
     """Lista o catálogo com sigla legada ou personalizada; sem carregar dados do paciente."""
     filtro = " WHERE ativo=1" if apenas_ativas else ""
@@ -940,6 +962,7 @@ def inicializar(db_path):
                               (nome, modulo, kcal, ptn, lip, carb, sod, observacao))
             c.execute("INSERT INTO Mapa_Config (chave, valor) VALUES ('seed_suplementos_catalogo_v4', '1')")
         _seed_caracteristicas_nutricionais(c)
+        _migrar_energia_geriatrica_seed(c)
         c.commit()
 
 
