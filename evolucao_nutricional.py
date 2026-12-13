@@ -218,6 +218,10 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False)
                          ("DRC" if confirmada else "NAO_DEFINIDA")).strip().upper()
     if condicao_renal not in ("DRC", "LRA", "DRC + LRA", "NAO_DEFINIDA"):
         raise ValueError("Condição renal inválida.")
+    # Uma condição indefinida ou apenas LRA não pode herdar confirmação de DRC
+    # enviada por um formulário antigo ou por um campo marcado anteriormente.
+    if condicao_renal in ("LRA", "NAO_DEFINIDA"):
+        confirmada = False
     if faixa_tfge in ("G1", "G2") and not confirmada:
         avisos.append("TFGe em G1/G2 isoladamente não confirma DRC; é necessário marcador de lesão renal e cronicidade.")
     if tfge is not None and tfge < 60:
