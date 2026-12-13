@@ -10,6 +10,7 @@ No PDF todos os títulos são abreviados (legenda no rodapé de cada página).
 """
 import math
 import json
+import sqlite3
 import unicodedata
 from datetime import datetime
 
@@ -24,7 +25,7 @@ COLUNAS = [
     ("reav", "REAV.", 15, 11), ("via", "VIA", 12, 9),
     ("carac_dm", "DM", 5.5, 5), ("carac_has", "HAS", 5.5, 5),
     ("carac_lax", "LAX", 5.5, 5), ("carac_con", "CON", 5.5, 5),
-    ("carac_drc", "DRC", 5.5, 5),
+    ("carac_drc", "DRC", 5.5, 5), ("carac_itu", "ITU", 5.5, 5),
     ("cons_LV", "LV", 5.5, 5), ("cons_BR", "BR", 5.5, 5),
     ("cons_PAS", "PAS", 5.5, 5), ("cons_LPAS", "LÍQ. PAS", 8, 8),
     ("cons_LIQ", "LÍQ.", 5.5, 5), ("supl", "SUPLEMENTOS", 30, 22),
@@ -43,7 +44,7 @@ LEGENDA = ("Lt = leito; Ac. = possui acompanhante; Sx = sexo (H = homem, M = mul
            "AJ = altura do joelho (cm); PP = perímetro da panturrilha (cm); PB = perímetro do braço (cm); "
            "Alt = altura; E = estimada/o, R = real; Id. = idade (anos); Reav. = data prevista para reavaliação; "
            "DM = diabetes mellitus; HAS = hipertensão arterial; Lax. = laxativa; Const. = constipante; "
-           "DRC = doença renal; Consist. = consistência; Líq/Past = líquido-pastosa; "
+           "DRC = doença renal; ITU = infecção do trato urinário; Consist. = consistência; Líq/Past = líquido-pastosa; "
            "F. Int. = função intestinal (Pres. = presente, em vezes por dia; Aus. = ausente, em dias).")
 
 VERDE_PDF = (15, 61, 46)
@@ -147,7 +148,7 @@ def _consistencias(reg):
 
 def _caracteristicas_marcadas(reg):
     campos = {"carac_dm": "dm", "carac_has": "has", "carac_lax": "laxativa",
-              "carac_con": "constipante", "carac_drc": "drc"}
+              "carac_con": "constipante", "carac_drc": "drc", "carac_itu": "itu"}
     return {coluna: ("X" if reg.get(campo) else "") for coluna, campo in campos.items()}
 
 
@@ -231,6 +232,21 @@ def textos_linha(leito, reg, abreviar=True, db_path=None):
     if reg.get("drc"):
         condicoes_clinicas.append("Doença renal crônica")
     diagnosticos = ", ".join(dict.fromkeys(condicoes_clinicas))
+    if db_path:
+        try:
+            adicionais = [
+                f'{item["sigla"]} — {item["nome"]}'
+                for item in mdb.caracteristicas_selecionadas(db_path, reg)
+                if not item.get("campo_legado")
+            ]
+            if adicionais:
+                diagnosticos = "\n".join(
+                    parte for parte in (diagnosticos, "Características adicionais: " + ", ".join(adicionais))
+                    if parte
+                )
+        except (sqlite3.Error, ValueError, TypeError):
+            # A exportação mantém as colunas legadas mesmo se o catálogo adicional não estiver disponível.
+            pass
     if reg.get("diagnosticos"):
         diagnosticos = ", ".join(x for x in (diagnosticos, str(reg["diagnosticos"])) if x)
     reav = _reavaliacao(reg)
