@@ -207,7 +207,9 @@ def construir_relatorio(raiz: Path) -> dict:
     ciclos = encontrar_ciclos(grafo)
     ciclos_importacao_topo = encontrar_ciclos(grafo_importacao)
     pins = ler_pins(raiz)
-    spec = raiz / "app_clinica.spec"
+    spec = raiz / "packaging" / "desktop" / "app_clinica.spec"
+    if not spec.is_file():
+        spec = raiz / "app_clinica.spec"
     hiddenimports = []
     if spec.is_file():
         try:
@@ -216,7 +218,7 @@ def construir_relatorio(raiz: Path) -> dict:
                 if isinstance(no, ast.keyword) and no.arg == "hiddenimports" and isinstance(no.value, (ast.List, ast.Tuple)):
                     hiddenimports = [x.value for x in no.value.elts if isinstance(x, ast.Constant) and isinstance(x.value, str)]
         except (OSError, SyntaxError, UnicodeError) as exc:
-            erros.append({"arquivo": "app_clinica.spec", "erro": f"{type(exc).__name__}: {exc}"})
+            erros.append({"arquivo": spec.relative_to(raiz).as_posix(), "erro": f"{type(exc).__name__}: {exc}"})
     return {
         "aviso": "Inventário estático. Imports dinâmicos, aliases e módulos carregados por plugins podem não ser resolvidos. Não use este relatório isoladamente para remover dependências.",
         "arquivos_python": len(arquivos),
