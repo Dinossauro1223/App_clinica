@@ -41,6 +41,7 @@ A análise considera o ZIP `App_clinica-main` enviado para esta conversa. O esta
 | PDF/Excel do mapa | `mapa_export.py` | Exportação implementada; precisa de conferência com o modelo institucional real |
 | Gráficos do mapa | `mapa_graficos.py`, `graficos_nativos.py`, `graficos_pintor.py`, `graficos_ui.py`, `graficos_layout.py`, [`GRAFICOS_AGRUPADOS.md`](docs/desenvolvimento/GRAFICOS_AGRUPADOS.md), [ADR-0009](docs/decisoes/ADR-0009-graficos-desenhados-na-tela.md) | 9 gráficos agrupados por assunto (atendimentos, dieta, suplementos, doenças crônicas). Cada grupo é uma faixa que se arrasta para o lado, com setas e pontos; em Configurações do Mapa dá para trocar para a visualização de cima para baixo, também agrupada. Os gráficos são desenhados direto na tela, com animação de entrada e balão com o valor ao passar o mouse; em Configurações também dá para voltar às imagens simples (matplotlib), sem animação. Testado com widgets simulados e, no CI, com Tk real (`tools/verificar_interface_tk.py`) |
 | Atalhos de edição | `atalhos_edicao.py`, [`ATALHOS_DE_TECLADO.md`](docs/desenvolvimento/ATALHOS_DE_TECLADO.md) | Ctrl+C/X/V, Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z, F4, Ctrl+A, colar de planilha e Ctrl+C nas tabelas, em todas as telas (F1 mostra a lista); testado com widgets simulados |
+| Características nutricionais configuráveis | `mapa_db.py`, `caracteristicas_nutricionais_ui.py`, `pep_evolucao_ui.py` | Cadastro de siglas, legendas, referências ABNT e recomendações por idade; DRC condiciona a seção KDIGO no PEP; ITU incluída sem metas universais não sustentadas por diretriz |
 | Catálogo inicial de suplementos | `mapa_db.py`, `mapa_ui.py` | Cadastro e manutenção do catálogo implementados; composição técnica inicial está incompleta |
 | Almoxarifado e custos | `almox_db.py`, `almox_ui.py`, `db_migracoes.py` | Itens, preços históricos, movimentos auditáveis, saldo derivado, custos realizados e programação manual por refeição |
 | Estimativas antropométricas | `nutri_calculos.py` | Estatura e peso por equações de Chumlea e IMC por faixa etária parcialmente implementados |
@@ -74,7 +75,7 @@ O código do mapa contempla:
 - AJ (altura do joelho), PB (perímetro do braço) e PP (perímetro da panturrilha).
 - Altura e peso, origem aferida/estimada e método utilizado.
 - IMC e classificação, data de reavaliação.
-- Via oral/enteral, características DM/HAS/laxativa/constipante/DRC e consistência livre/branda/pastosa/líq-past/líquida.
+- Via oral/enteral, características DM/HAS/laxativa/constipante/DRC/ITU e consistência livre/branda/pastosa/líq-past/líquida.
 - Doenças relatadas que alimentam as condutas de alta (doença respiratória e tuberculose), na coluna `condicoes` de `Mapa_Registros`. Ficam fora das características do impresso, do Excel e dos gráficos.
 - Observações “Sim” e “Não”, estado/frequência da função intestinal.
 - Suplementos associados ao registro diário, com quantidade por dia e unidade.
