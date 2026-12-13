@@ -173,6 +173,28 @@ class TestEvolucaoNutricional(unittest.TestCase):
 
 
 
+    def test_evolucao_nao_repete_caracteristicas_na_dieta_oral(self):
+        dados = {
+            "antropometria": {
+                "data": "13/12/2026", "idade_anos": 42,
+                "peso_kg": 70, "peso_origem": "A",
+                "altura_m": 1.70, "altura_origem": "A",
+            },
+            "via": "Oral",
+            "dieta_oral": {"consistencia": "Pastosa", "caracteristicas": ["DM", "HAS", "DRC"]},
+            "caracteristicas_nutricionais": [
+                {"sigla": "DM", "nome": "Diabetes mellitus", "citacao": "(SBD, 2026)",
+                 "mensagem": "Orientação para DM."},
+                {"sigla": "HAS", "nome": "Hipertensão arterial", "citacao": "(SBC, 2025)",
+                 "mensagem": "Orientação para HAS."},
+            ],
+        }
+        texto = ev.gerar_evolucao(dados)
+        self.assertIn("Características nutricionais e referências por idade", texto)
+        self.assertIn("Dieta oral ofertada: Pastosa", texto)
+        self.assertNotIn("Dieta oral ofertada: Pastosa, p. DM", texto)
+        self.assertNotIn("Dieta oral ofertada: Pastosa, p. DM, HAS", texto)
+
     def test_estagio_renal_manual_sem_tfge_aparece_com_ressalva(self):
         renal = ev.avaliar_contexto_renal({
             "referencia": "KDIGO 2024", "drc_confirmada": True,
