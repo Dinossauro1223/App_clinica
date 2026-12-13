@@ -303,6 +303,15 @@ def _seed_caracteristicas_nutricionais(conn):
     eau_abnt = (
         "EUROPEAN ASSOCIATION OF UROLOGY. EAU Guidelines on Urological Infections. Arnhem: EAU, 2025."
     )
+    sbd_idoso_abnt = (
+        "MOURA, Fabio et al. O paciente idoso com diabetes. Diretriz Oficial da Sociedade Brasileira de "
+        "Diabetes: edição 2026. Posicionamento conjunto com a Sociedade Brasileira de Geriatria e Gerontologia. "
+        "DOI: 10.29327/5660187.2025-13."
+    )
+    espen_geriatria_abnt = (
+        "VOLKERT, Dorothee et al. ESPEN practical guideline: Clinical nutrition and hydration in geriatrics. "
+        "Clinical Nutrition, v. 41, p. 958-989, 2022. DOI: 10.1016/j.clnu.2022.01.024."
+    )
     defaults = {
         "dm": [
             {
@@ -327,14 +336,27 @@ def _seed_caracteristicas_nutricionais(conn):
                 "proteina": (1.0, 1.5, "g/kg/dia"),
             },
             {
-                "min": 60, "max": 120, "citacao": "(SBD, 2026; ESPEN, 2021)",
-                "abnt": sbd_dm2_abnt + " " + espen_abnt,
-                "url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-diabetes-mellitus-tipo-2/",
+                "min": 60, "max": 64, "citacao": "(SBD, 2026)",
+                "abnt": sbd_idoso_abnt,
+                "url": "https://diretriz.diabetes.org.br/o-paciente-idoso-com-diabetes/",
                 "legenda": (
-                    "Não há meta energética por kg nem faixa proteica universal específica para idosos com DM. Avaliar fragilidade, "
-                    "sarcopenia, estado nutricional, função renal e ingestão. A ESPEN cita 1,2–1,5 g/kg/dia para pessoas idosas com doença "
-                    "aguda/crônica; essa faixa não é específica do diabetes e depende do quadro clínico. Em DRC, conciliar com a avaliação renal."
+                    "A SBD e a Sociedade Brasileira de Geriatria e Gerontologia destacam a heterogeneidade da pessoa idosa com diabetes, "
+                    "incluindo fragilidade, sarcopenia e capacidade funcional. Para 60–64 anos, não foi definida aqui uma faixa universal "
+                    "de kcal/kg ou proteína/kg: individualize conforme estado nutricional, função renal, ingestão e capacidade funcional."
                 ),
+            },
+            {
+                "min": 65, "max": 120, "citacao": "(ESPEN, 2022; SBD, 2026)",
+                "abnt": sbd_idoso_abnt + " " + espen_geriatria_abnt,
+                "url": "https://www.espen.org/files/ESPEN-Guidelines/ESPEN_practical_guideline_Clinical_nutrition_and_hydration_in_geriatrics.pdf",
+                "legenda": (
+                    "A referência numérica é da ESPEN para pessoas idosas em geral, não é uma meta específica do diabetes: "
+                    "30 kcal/kg/dia é um valor-guia, ajustado ao estado nutricional, atividade, doença e tolerância; proteína deve ser "
+                    "pelo menos 1,0 g/kg/dia, também individualizada. A SBD ressalta avaliar fragilidade, sarcopenia e capacidade funcional. "
+                    "Em DRC, a referência proteica geral é ocultada e deve ser conciliada com estágio, estabilidade e modalidade renal."
+                ),
+                "kcal": (30, 30, "kcal/kg/dia"),
+                "proteina": (1.0, None, "g/kg/dia"),
             },
         ],
         "has": [
