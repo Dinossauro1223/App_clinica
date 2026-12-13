@@ -274,6 +274,9 @@ def _seed_caracteristicas_nutricionais(conn):
                VALUES (?,?,?,?,?,?,1,?,?)""",
             (codigo,sigla,nome,legenda,campo_legado,ordem,_agora(),_agora()),
         )
+    chave_seed = "seed_caracteristicas_nutricionais_v1"
+    if conn.execute("SELECT 1 FROM Mapa_Config WHERE chave=?", (chave_seed,)).fetchone():
+        return
     por_codigo = {
         item["codigo"]: item for item in _rows(conn.execute(
             "SELECT * FROM Mapa_Caracteristicas_Nutricionais"
@@ -445,6 +448,8 @@ def _seed_caracteristicas_nutricionais(conn):
                     fibras[0], fibras[1], fibras[2], ordem,
                 ),
             )
+
+    conn.execute("INSERT INTO Mapa_Config (chave, valor) VALUES (?, '1')", (chave_seed,))
 
 
 def listar_caracteristicas_nutricionais(db_path, apenas_ativas=True):
