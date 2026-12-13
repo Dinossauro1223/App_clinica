@@ -440,6 +440,9 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self._atualizar_metas()
 
     def _atualizar_correcao(self):
+        if self.reg.get("antropometria_nao_realizada"):
+            self.lbl_correcao.configure(text="")
+            return
         try:
             av = json.loads(self.reg.get("avaliacao_json") or "{}")
         except (TypeError, ValueError):
