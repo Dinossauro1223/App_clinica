@@ -97,10 +97,10 @@ class TestAuditoriaImports(unittest.TestCase):
             (raiz / "src" / "nutrilab" / "__init__.py").write_text("", encoding="utf-8")
             (pacote / "__init__.py").write_text("", encoding="utf-8")
             (pacote / "backup_manager.py").write_text(
-                "def criar_backup():\\n    return True\\n", encoding="utf-8"
+                "def criar_backup():\n    return True\n", encoding="utf-8"
             )
             (raiz / "app.py").write_text(
-                "from nutrilab.shared.backup_manager import criar_backup\\n",
+                "from nutrilab.shared.backup_manager import criar_backup\n",
                 encoding="utf-8",
             )
 
