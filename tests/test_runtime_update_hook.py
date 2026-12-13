@@ -8,7 +8,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 class TestRuntimeUpdateHook(unittest.TestCase):
     def setUp(self):
         self.hook = (RAIZ / "runtime_update_check.py").read_text(encoding="utf-8")
-        self.spec = (RAIZ / "app_clinica.spec").read_text(encoding="utf-8")
+        self.spec = (RAIZ / "packaging" / "desktop" / "app_clinica.spec").read_text(encoding="utf-8")
 
     def test_hook_e_empacotado_e_roda_antes_da_aplicacao(self):
         self.assertIn("runtime_hooks=['runtime_update_check.py']", self.spec)
