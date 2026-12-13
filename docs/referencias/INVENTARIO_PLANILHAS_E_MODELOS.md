@@ -8,7 +8,7 @@ Este inventário descreve a estrutura dos materiais enviados para orientar a dig
 - Abas diárias observadas: `0410`, `0510`, `0610`, `0710`, `0810`, `1010`, `11.10`, `1310`, `1410`, `1710`, `1810`, `1910`, `2310`, `2410`, `2710`, `2810`.
 - Cabeçalho: `LEITO`, `AC`, `NOME`, `IDADE`, `AV/ REAV.`, `TIPO DE DIETA`, `CARACTERÍSTICA`, `SUPLEMENTO`, `OBSERVAÇÕES`, `DIAGNÓSTICO`.
 - Tipos/categorias de dieta: LV, BR, PAS, L-P e LÍQ.
-- Características: DM, HAS, LAX, CON e DRC.
+- Características originais: DM, HAS, LAX, CON e DRC. O NutriLab também permite cadastrar características adicionais, incluindo ITU, sem limitar o catálogo às siglas da planilha.
 - Cada aba diária oferece linhas por leito; a quantidade de linhas do modelo não deve ser fixada como limite técnico do software.
 - A aba `IMC` é uma folha de referência do arquivo, não a fonte oficial de curvas infantis.
 
