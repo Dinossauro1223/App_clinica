@@ -258,7 +258,7 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         builder = (ROOT / "tools" / "mobile" / "build_apk_ci.py").read_text(encoding="utf-8")
         self.assertIn('shutil.copy2(STATIC, app / "assets" / "index.html")', builder)
         self.assertIn('shutil.copy2(JSQR, app / "assets" / "jsQR.js")', builder)
-        self.assertIn('copy /y "%~dp0..\\static\\index.html" "%APP%\\assets\\index.html"', bat)
+        self.assertIn('copy /y "%RAIZ%\\mobile\\static\\index.html" "%APP%\\assets\\index.html"', bat)
         release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn("setup-android@v4", release)
         self.assertIn("QRScannerActivity.java", release)
