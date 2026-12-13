@@ -302,7 +302,7 @@ def _seed_caracteristicas_nutricionais(conn):
     )
     espen_abnt = (
         "THIBAULT, R. et al. ESPEN guideline on hospital nutrition. Clinical Nutrition, "
-        "v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.012."
+        "v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.039."
     )
     eau_abnt = (
         "EUROPEAN ASSOCIATION OF UROLOGY. EAU Guidelines on Urological Infections. Arnhem: EAU, 2026. Limited update of the 2025 guideline."
