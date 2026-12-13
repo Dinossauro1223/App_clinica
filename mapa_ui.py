@@ -4409,6 +4409,7 @@ class FormRegistro(_Janela):
         self.var_antropometria_nao_realizada.set(
             int(bool(r.get("antropometria_nao_realizada")))
         )
+        self.t_motivo_antropometria.configure(state="normal")
         self.t_motivo_antropometria.insert(
             "1.0", r.get("motivo_antropometria_nao_realizada") or ""
         )
