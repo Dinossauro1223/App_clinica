@@ -736,7 +736,7 @@ def recomendacoes_caracteristicas(db_path, registro):
                 "a referência proteica geral da ESPEN para idosos foi omitida devido à DRC marcada."
             )
             mensagem = (mensagem + " " if mensagem else "") + (
-                "Como há DRC marcada, não aplicar uma recomendação proteica geral para diabetes ou envelhecimento. "
+                "A faixa geral de proteína para diabetes ou envelhecimento foi omitida devido à DRC marcada. "
                 "Use a avaliação renal específica após classificar estágio, TFGe, albuminúria e modalidade de tratamento."
             )
         recomendacoes.append({
