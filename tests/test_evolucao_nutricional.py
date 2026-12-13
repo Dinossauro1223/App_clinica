@@ -173,6 +173,28 @@ class TestEvolucaoNutricional(unittest.TestCase):
 
 
 
+    def test_estagio_renal_manual_sem_tfge_aparece_com_ressalva(self):
+        renal = ev.avaliar_contexto_renal({
+            "referencia": "KDIGO 2024", "drc_confirmada": True,
+            "condicao_renal": "DRC", "tfge": None, "estagio": "G3a",
+            "dialise": "nao", "estabilidade_metabolica": "estavel",
+        }, idade_anos=65)
+        self.assertIsNone(renal["estagio"])
+        self.assertEqual(renal["estagio_informado"], "G3A")
+        dados = {
+            "antropometria": {
+                "data": "27/11/2026", "idade_anos": 65,
+                "peso_kg": 60, "peso_origem": "A",
+                "altura_m": 1.70, "altura_origem": "A",
+            },
+            "avaliacao_renal": renal,
+            "via": "Oral",
+        }
+        texto = ev.gerar_evolucao(dados)
+        self.assertIn("estágio informado manualmente: G3A", texto)
+        self.assertIn("pendente de confirmação pela TFGe", texto)
+        self.assertIn("sem terapia dialítica registrada", texto)
+
     def test_evolucao_registra_avaliacao_renal_sem_substituir_meta_prescrita(self):
         renal = ev.avaliar_contexto_renal({
             "referencia": "KDIGO 2024", "drc_confirmada": True, "tfge": 42,
