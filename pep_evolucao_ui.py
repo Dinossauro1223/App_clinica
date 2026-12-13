@@ -424,7 +424,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             self.cb_renal_ref.set(renal.get("referencia") or "KDIGO 2024")
             self.cb_condicao_renal.set({"DRC": "DRC", "LRA": "LRA", "DRC + LRA": "DRC + LRA"}.get(
                 renal.get("condicao_renal"), "DRC"))
-            self.cb_estagio_renal.set(renal.get("estagio") or "—")
+            self.cb_estagio_renal.set(renal.get("estagio") or renal.get("estagio_informado") or "—")
             tfge_salva = renal.get("tfge_ml_min_173")
             _set(self.e_tfge, tfge_salva)
             if tfge_salva not in (None, ""):
