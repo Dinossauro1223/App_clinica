@@ -422,8 +422,10 @@ class FormEvolucaoUI(ctk.CTkFrame):
         if self.reg.get("drc"):
             renal = dados.get("avaliacao_renal") or {}
             self.cb_renal_ref.set(renal.get("referencia") or "KDIGO 2024")
-            self.cb_condicao_renal.set({"DRC": "DRC", "LRA": "LRA", "DRC + LRA": "DRC + LRA"}.get(
-                renal.get("condicao_renal"), "DRC"))
+            self.cb_condicao_renal.set({
+                "DRC": "DRC", "LRA": "LRA", "DRC + LRA": "DRC + LRA",
+                "NAO_DEFINIDA": "Não definida",
+            }.get(renal.get("condicao_renal"), "DRC"))
             self.cb_estagio_renal.set(renal.get("estagio") or renal.get("estagio_informado") or "—")
             tfge_salva = renal.get("tfge_ml_min_173")
             _set(self.e_tfge, tfge_salva)
@@ -523,7 +525,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             "referencia": self.cb_renal_ref.get(),
             "condicao_renal": {"Não definida": "NAO_DEFINIDA"}.get(
                 self.cb_condicao_renal.get(), self.cb_condicao_renal.get()),
-            "drc_confirmada": True,
+            "drc_confirmada": self.cb_condicao_renal.get() in ("DRC", "DRC + LRA"),
             "estagio": None if self.cb_estagio_renal.get() == "—" else self.cb_estagio_renal.get(),
             "tfge": self.e_tfge.get().strip() or None,
             "albuminuria_mg_g": self.e_albuminuria.get().strip() or None,
