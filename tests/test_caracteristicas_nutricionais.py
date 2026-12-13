@@ -382,6 +382,7 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         )[0]
         self.assertIn("valor_tfge = self.e_tfge.get().strip()", metodo)
         self.assertIn("if not valor_tfge:", metodo)
+        self.assertIn("_estagio_renal_derivado_da_tfge", metodo)
         self.assertIn("return", metodo)
 
 
