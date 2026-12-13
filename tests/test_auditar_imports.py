@@ -31,6 +31,18 @@ class TestAuditoriaImports(unittest.TestCase):
             self.assertIn("customtkinter", rel["dependencias_declaradas"])
             self.assertEqual(rel["hiddenimports_pyinstaller"], ["json", "pkg.extra"])
 
+    def test_prioriza_spec_canonico_e_mantem_fallback_legado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            destino = raiz / "packaging" / "desktop"
+            destino.mkdir(parents=True)
+            (destino / "app_clinica.spec").write_text(
+                "a = Analysis(['main.py'], hiddenimports=['canonical_mod'])\n", encoding="utf-8")
+            (raiz / "app_clinica.spec").write_text(
+                "a = Analysis(['main.py'], hiddenimports=['legacy_mod'])\n", encoding="utf-8")
+            rel = ai.construir_relatorio(raiz)
+            self.assertEqual(rel["hiddenimports_pyinstaller"], ["canonical_mod"])
+
     def test_resolve_import_local_por_nome_curto(self):
         with tempfile.TemporaryDirectory() as tmp:
             raiz = Path(tmp)
