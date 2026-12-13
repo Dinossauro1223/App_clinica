@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import json
 """Testes do módulo Mapa Nutricional.  Executar na pasta do projeto:
 
     python -m unittest discover -s tests -v
@@ -425,6 +426,128 @@ class TestBanco(unittest.TestCase):
                       {"altura_origem": "X"}):
             with self.assertRaises(ValueError):
                 mdb.salvar_registro(self.db, registro_base(self.db, self.leitos[0]["id_leito"], "2026-10-25", **extra))
+
+    def test_transferencia_portavel_preserva_ficha_suplementos_e_evolucao_entre_bancos(self):
+        outro_db = novo_banco()
+        try:
+            setor_destino = mdb.criar_setor(outro_db, "Setor de destino")
+            mdb.criar_leitos_sequencia(outro_db, setor_destino, "D", 1, 2)
+            destino = mdb.listar_leitos(outro_db, setor_destino)[1]["id_leito"]
+            # Um paciente preexistente impede que IDs coincidentes entre bases sejam reutilizados.
+            outro_setor = mdb.listar_leitos(outro_db, setor_destino)[0]["id_leito"]
+            mdb.salvar_registro(
+                outro_db,
+                registro_base(outro_db, outro_setor, "2026-10-25",
+                              nome_paciente="Paciente já cadastrado no destino", sexo="H"),
+            )
+            sid = mdb.salvar_suplemento(self.db, dict(
+                nome="Módulo portátil teste", modulo="Módulo de fibras",
+                emb_un="g", fibra_g_100=75, tipo_fibra="soluvel",
+                descricao_fibra="inulina", fonte_fibra="Ficha técnica",
+            ))
+            evolucao = {
+                "status_evolucao": "fechada", "fechada": True,
+                "dieta_enteral": {"nome": "Fórmula teste", "volume_por_etapa_ml": 150, "etapas": 5},
+            }
+            origem = self.leitos[0]["id_leito"]
+            mdb.salvar_registro(self.db, registro_base(
+                self.db, origem, "2026-10-25",
+                suplementos=[dict(id_suplemento=sid, nome="Módulo portátil teste",
+                                  modulo="Módulo de fibras", qtd_dia=5, unidade="g")],
+                evolucao_json=json.dumps(evolucao, ensure_ascii=False),
+                obs_sim="Preferência registrada na origem",
+            ))
+            registro_origem = mdb.obter_registro(self.db, "2026-10-25", origem)
+            pacote = mdb.exportar_registro_portavel(
+                self.db, "2026-10-25", origem, data_mapa_iso="2026-10-26"
+            )
+            id_novo = mdb.importar_registro_portavel(
+                outro_db, pacote, destino, "2026-10-26"
+            )
+            importado = mdb.obter_registro(outro_db, "2026-10-26", destino)
+            self.assertEqual(importado["id_registro"], id_novo)
+            self.assertEqual(importado["nome_paciente"], "Maria de Souza Lima")
+            self.assertEqual(importado["obs_sim"], "Preferência registrada na origem")
+            self.assertEqual(importado["evolucao"], evolucao)
+            self.assertEqual(importado["suplementos"][0]["nome"], "Módulo portátil teste")
+            self.assertEqual(importado["suplementos"][0]["fibra_g_100"], 75)
+            self.assertNotEqual(importado["id_paciente"], registro_origem["id_paciente"])
+            self.assertIsNone(importado["suplementos"][0]["id_suplemento"])
+        finally:
+            os.remove(outro_db)
+
+    def test_transferencia_na_mesma_base_preserva_vinculo_e_marca_origem_transferida(self):
+        origem, destino = self.leitos[0]["id_leito"], self.leitos[1]["id_leito"]
+        mdb.salvar_registro(
+            self.db, registro_base(self.db, origem, "2026-10-25", nome_paciente="Paciente transferido")
+        )
+        registro_origem = mdb.obter_registro(self.db, "2026-10-25", origem)
+        pacote = mdb.exportar_registro_portavel(
+            self.db, "2026-10-25", origem, data_mapa_iso="2026-10-26"
+        )
+        mdb.importar_registro_portavel(self.db, pacote, destino, "2026-10-26")
+        importado = mdb.obter_registro(self.db, "2026-10-26", destino)
+        self.assertEqual(importado["id_paciente"], registro_origem["id_paciente"])
+        mdb.registrar_alta(
+            self.db, registro_origem, por="teste",
+            motivo="transferência interna por Ctrl+X",
+            quando="2026-10-26 10:00:00",
+        )
+        mapa = {item["leito"]["id_leito"]: item["registro"]
+                for item in mdb.mapa_do_dia(self.db, "2026-10-26", self.setor)}
+        self.assertIsNone(mapa[origem])
+        self.assertEqual(mapa[destino]["nome_paciente"], "Paciente transferido")
+        historico = mdb.historico_paciente(self.db, id_paciente=registro_origem["id_paciente"])
+        self.assertEqual(len(historico), 2)
+
+    def test_recorte_pode_ser_restaurado_no_leito_de_origem(self):
+        origem = self.leitos[0]["id_leito"]
+        mdb.salvar_registro(
+            self.db,
+            registro_base(self.db, origem, "2026-10-25", nome_paciente="Paciente recortado"),
+        )
+        registro = mdb.obter_registro(self.db, "2026-10-25", origem)
+        pacote = json.loads(mdb.exportar_registro_portavel(
+            self.db, "2026-10-25", origem, data_mapa_iso="2026-10-25"
+        ))
+        pacote["operacao"] = "mover"
+        mdb.registrar_alta(
+            self.db, registro, por="teste",
+            motivo="transferência interna por Ctrl+X",
+            quando="2026-10-25 10:00:00",
+        )
+        mapa_recortado = {
+            item["leito"]["id_leito"]: item["registro"]
+            for item in mdb.mapa_do_dia(self.db, "2026-10-25", self.setor)
+        }
+        self.assertIsNone(mapa_recortado[origem])
+
+        mdb.importar_registro_portavel(
+            self.db, pacote, origem, "2026-10-25", substituir=False
+        )
+        restaurado = mdb.obter_registro(self.db, "2026-10-25", origem)
+        self.assertEqual(restaurado["nome_paciente"], "Paciente recortado")
+        self.assertIsNone(restaurado["alta_em"])
+        self.assertEqual(restaurado["id_paciente"], registro["id_paciente"])
+
+    def test_transferencia_nao_sobrescreve_destino_sem_confirmacao(self):
+        origem, destino = self.leitos[0]["id_leito"], self.leitos[1]["id_leito"]
+        mdb.salvar_registro(self.db, registro_base(
+            self.db, origem, "2026-10-25", nome_paciente="Paciente da origem"
+        ))
+        mdb.salvar_registro(self.db, registro_base(
+            self.db, destino, "2026-10-26", nome_paciente="Paciente do destino", sexo="H"
+        ))
+        pacote = mdb.exportar_registro_portavel(self.db, "2026-10-25", origem)
+        with self.assertRaisesRegex(ValueError, "Confirme a substituição"):
+            mdb.importar_registro_portavel(self.db, pacote, destino, "2026-10-26")
+        anterior = mdb.obter_registro(self.db, "2026-10-26", destino)
+        self.assertEqual(anterior["nome_paciente"], "Paciente do destino")
+        mdb.importar_registro_portavel(
+            self.db, pacote, destino, "2026-10-26", substituir=True
+        )
+        atualizado = mdb.obter_registro(self.db, "2026-10-26", destino)
+        self.assertEqual(atualizado["nome_paciente"], "Paciente da origem")
 
     def test_mapa_copia_historico(self):
         a, b = self.leitos[0]["id_leito"], self.leitos[1]["id_leito"]

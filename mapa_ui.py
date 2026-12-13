@@ -368,8 +368,11 @@ class MapaUI:
         cab_tabela.pack(fill="x", padx=14, pady=(10, 3))
         ctk.CTkLabel(cab_tabela, text="PACIENTES E LEITOS",
                      font=ctk.CTkFont(size=11, weight="bold"), text_color=tema.VERDE_ESC).pack(side="left")
-        ctk.CTkLabel(cab_tabela, text="Duplo clique em um leito para abrir o preenchimento",
-                     font=ctk.CTkFont(size=10), text_color=tema.SUAVE).pack(side="right")
+        ctk.CTkLabel(
+            cab_tabela,
+            text="Duplo clique edita · Ctrl+C copia · Ctrl+X move · Ctrl+V cola",
+            font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
+        ).pack(side="right")
         _btn(cab_tabela, "Colunas", self._menu_colunas, 82, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
         _btn(cab_tabela, "Importar dados de teste", self._importar_exemplo_visitas,
              184, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
@@ -414,6 +417,12 @@ class MapaUI:
         self.tree.bind("<F2>", self._atalho_editar)
         self.tree.bind("<Control-h>", self._atalho_historico)
         self.tree.bind("<Control-H>", self._atalho_historico)
+        self.tree.bind("<Control-c>", self._atalho_copiar_leito)
+        self.tree.bind("<Control-C>", self._atalho_copiar_leito)
+        self.tree.bind("<Control-x>", self._atalho_mover_leito)
+        self.tree.bind("<Control-X>", self._atalho_mover_leito)
+        self.tree.bind("<Control-v>", self._atalho_colar_leito)
+        self.tree.bind("<Control-V>", self._atalho_colar_leito)
         self.tree.bind("<<TreeviewSelect>>", self._atualizar_detalhes)
 
         self.painel_detalhes = ctk.CTkFrame(quadro, fg_color=tema.FUNDO, corner_radius=9)
@@ -1060,6 +1069,165 @@ class MapaUI:
     def _atalho_historico(self, _evento=None):
         """Abre o histórico do paciente selecionado (Ctrl+H)."""
         self._historico()
+        return "break"
+
+    def _gravar_area_transferencia(self, texto):
+        """Grava JSON como texto puro para permitir o uso da área de transferência entre PCs."""
+        self.tree.clipboard_clear()
+        self.tree.clipboard_append(texto)
+        self.tree.update_idletasks()
+        if self.tree.clipboard_get() != texto:
+            raise RuntimeError("O conteúdo não pôde ser confirmado na área de transferência.")
+
+    def _atalho_copiar_leito(self, _evento=None):
+        it = self._selecionado()
+        if not it:
+            return "break"
+        registro = it.get("registro")
+        if not registro:
+            messagebox.showinfo("Copiar leito", "O leito selecionado está vazio.", parent=self.app)
+            return "break"
+        try:
+            texto = mdb.exportar_registro_portavel(
+                self.db, registro["data"], it["leito"]["id_leito"],
+                data_mapa_iso=self.data.isoformat(),
+            )
+            pacote = json.loads(texto)
+            pacote["operacao"] = "copiar"
+            self._gravar_area_transferencia(json.dumps(
+                pacote, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+            ))
+        except (ValueError, TypeError, RuntimeError, sqlite3.Error, tk.TclError) as erro:
+            messagebox.showerror("Copiar leito", str(erro), parent=self.app)
+            return "break"
+        messagebox.showinfo(
+            "Leito copiado",
+            f"Registro de {registro.get('nome_paciente') or 'paciente'} copiado. "
+            "Selecione o leito de destino e use Ctrl+V, inclusive em outro PC quando "
+            "a sincronização da área de transferência estiver habilitada.\n\n"
+            "O conteúdo inclui a ficha do mapa, suplementos e evolução do mapa. "
+            "Use somente computadores e áreas de transferência autorizados pela instituição.",
+            parent=self.app,
+        )
+        return "break"
+
+    def _atalho_mover_leito(self, _evento=None):
+        it = self._selecionado()
+        if not it:
+            return "break"
+        registro = it.get("registro")
+        if not registro:
+            messagebox.showinfo("Mover leito", "O leito selecionado está vazio.", parent=self.app)
+            return "break"
+        nome = registro.get("nome_paciente") or "paciente"
+        codigo = it["leito"].get("codigo") or "selecionado"
+        confirma = messagebox.askyesno(
+            "Mover registro do leito",
+            f"Recortar o registro de {nome} do leito {codigo}?\n\n"
+            f"O registro será colocado na área de transferência e o leito de origem "
+            f"será marcado como transferência interna a partir de {self.data.strftime('%d/%m/%Y')}. "
+            "O histórico anterior será preservado.\n\n"
+            "Depois, selecione o leito de destino e use Ctrl+V. Se não conseguir colar, "
+            "selecione novamente o leito de origem e use Ctrl+V para restaurar o registro.",
+            parent=self.app,
+        )
+        if not confirma:
+            return "break"
+        try:
+            texto = mdb.exportar_registro_portavel(
+                self.db, registro["data"], it["leito"]["id_leito"],
+                data_mapa_iso=self.data.isoformat(),
+            )
+            pacote = json.loads(texto)
+            pacote["operacao"] = "mover"
+            texto = json.dumps(
+                pacote, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+            )
+            self._gravar_area_transferencia(texto)
+            por = os.environ.get("USERNAME") or os.environ.get("USER") or "usuário local"
+            quando = f"{self.data.isoformat()} {datetime.now().strftime('%H:%M:%S')}"
+            mdb.registrar_alta(
+                self.db, registro, por=por,
+                motivo="transferência interna por Ctrl+X",
+                quando=quando,
+            )
+            self._recarregar()
+        except (ValueError, TypeError, RuntimeError, sqlite3.Error, tk.TclError) as erro:
+            messagebox.showerror("Mover leito", str(erro), parent=self.app)
+            return "break"
+        messagebox.showinfo(
+            "Registro recortado",
+            "O leito de origem foi marcado como transferência interna. "
+            "Cole o registro no leito de destino com Ctrl+V. "
+            "Os dados continuam disponíveis na área de transferência até a colagem.",
+            parent=self.app,
+        )
+        return "break"
+
+    def _atalho_colar_leito(self, _evento=None):
+        destino = self._selecionado()
+        if not destino:
+            return "break"
+        try:
+            texto = self.tree.clipboard_get()
+            if len(texto) > 10 * 1024 * 1024:
+                raise ValueError("O conteúdo da área de transferência excede o limite de 10 MB.")
+            pacote = json.loads(texto)
+            registro_pacote = pacote.get("registro") if isinstance(pacote, dict) else None
+            campos = registro_pacote.get("campos") if isinstance(registro_pacote, dict) else None
+            if (
+                not isinstance(pacote, dict)
+                or pacote.get("formato") != "nutrilab.registro-leito"
+                or pacote.get("versao") != 1
+                or not isinstance(campos, dict)
+            ):
+                raise ValueError("A área de transferência não contém um registro NutriLab válido.")
+        except (tk.TclError, TypeError, ValueError):
+            messagebox.showwarning(
+                "Colar leito", "A área de transferência não contém um registro NutriLab válido.",
+                parent=self.app,
+            )
+            return "break"
+        nome = str(campos.get("nome_paciente") or "paciente").strip()
+        leito = destino["leito"]
+        registro_atual = destino.get("registro")
+        substituir = bool(registro_atual)
+        atual = (
+            f"\n\nO registro atual de {registro_atual.get('nome_paciente') or 'paciente sem nome'} "
+            "será substituído." if registro_atual else ""
+        )
+        confirma = messagebox.askyesno(
+            "Confirmar colagem",
+            f"Colar o registro de {nome} no leito {leito.get('codigo')} — "
+            f"{leito.get('setor') or 'setor não identificado'} em {self.data.strftime('%d/%m/%Y')}?"
+            f"{atual}\n\n"
+            "Serão importados os dados da ficha do mapa, suplementos e evolução do mapa. "
+            "O histórico longitudinal do PEP e arquivos externos não são transferidos por este atalho.",
+            parent=self.app,
+        )
+        if not confirma:
+            return "break"
+        try:
+            id_registro = mdb.importar_registro_portavel(
+                self.db, texto, leito["id_leito"], self.data.isoformat(),
+                substituir=substituir,
+            )
+            self._recarregar()
+            if pacote.get("operacao") == "mover":
+                try:
+                    self.tree.clipboard_clear()
+                    self.tree.update_idletasks()
+                except tk.TclError:
+                    pass
+        except (ValueError, TypeError, sqlite3.Error, tk.TclError) as erro:
+            messagebox.showerror("Colar leito", str(erro), parent=self.app)
+            return "break"
+        messagebox.showinfo(
+            "Leito atualizado",
+            f"Registro de {nome} colado no leito {leito.get('codigo')}. "
+            f"Identificador do registro local: {id_registro}.",
+            parent=self.app,
+        )
         return "break"
 
     def _historico(self):

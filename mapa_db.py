@@ -8,6 +8,7 @@ import calendar
 import os
 import json
 import sqlite3
+import uuid
 
 import db_service
 import perf_monitor
@@ -1051,6 +1052,169 @@ def registrar_alta(db_path, reg, por=None, motivo=None, quando=None):
                   (quando, por or "usuário local", (motivo or "").strip() or None, quando, reg["id_registro"]))
         c.commit()
     return quando
+
+
+def identificador_instancia_banco(db_path):
+    """Identificador estável do arquivo de banco; evita reutilizar IDs entre bases independentes."""
+    chave = "nutrilab_instancia_banco"
+    with closing(conectar(db_path)) as c:
+        atual = c.execute("SELECT valor FROM Mapa_Config WHERE chave=?", (chave,)).fetchone()
+        if atual and atual["valor"]:
+            return str(atual["valor"])
+        c.execute(
+            "INSERT OR IGNORE INTO Mapa_Config(chave, valor) VALUES(?, ?)",
+            (chave, uuid.uuid4().hex),
+        )
+        atual = c.execute("SELECT valor FROM Mapa_Config WHERE chave=?", (chave,)).fetchone()
+        c.commit()
+        if not atual or not atual["valor"]:
+            raise RuntimeError("Não foi possível identificar a base de dados.")
+        return str(atual["valor"])
+
+
+def exportar_registro_portavel(db_path, data_registro_iso, id_leito, data_mapa_iso=None):
+    """Gera JSON portátil do registro visível de um leito para copiar entre computadores."""
+    try:
+        datetime.strptime(str(data_registro_iso), "%Y-%m-%d")
+        id_leito = int(id_leito)
+    except (TypeError, ValueError):
+        raise ValueError("Leito ou data de origem inválidos.")
+    registro = obter_registro(db_path, str(data_registro_iso), id_leito)
+    if not registro:
+        raise ValueError("Não existe registro de paciente no leito selecionado.")
+    campos = {campo: registro.get(campo) for campo in _CAMPOS_REG}
+    # O registro importado representa uma ocupação ativa no destino.
+    campos["alta_em"] = None
+    campos["alta_por"] = None
+    campos["alta_motivo"] = None
+    suplementos = []
+    for suplemento in registro.get("suplementos") or []:
+        if not isinstance(suplemento, dict) or not str(suplemento.get("nome") or "").strip():
+            raise ValueError("Há um suplemento inválido no registro selecionado.")
+        item = dict(suplemento)
+        item.pop("id", None)
+        item.pop("id_registro", None)
+        suplementos.append(item)
+    pacote = {
+        "formato": "nutrilab.registro-leito",
+        "versao": 1,
+        "operacao": "copiar",
+        "id_instancia": identificador_instancia_banco(db_path),
+        "origem": {
+            "id_leito": id_leito,
+            "data_registro": str(registro.get("data") or data_registro_iso),
+            "data_mapa": str(data_mapa_iso or data_registro_iso),
+            "leito": str(registro.get("leito_codigo") or ""),
+            "setor": str(registro.get("setor") or ""),
+        },
+        "registro": {
+            "campos": campos,
+            "suplementos": suplementos,
+            "evolucao_json": registro.get("evolucao_json"),
+        },
+    }
+    try:
+        return json.dumps(pacote, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    except (TypeError, ValueError) as erro:
+        raise ValueError(f"Não foi possível preparar os dados para transferência: {erro}") from erro
+
+
+def importar_registro_portavel(db_path, pacote, id_leito_destino, data_destino_iso, substituir=False):
+    """Importa um JSON portátil para o leito/data escolhidos, sem cruzar IDs de bancos distintos."""
+    if isinstance(pacote, str):
+        if len(pacote) > 10 * 1024 * 1024:
+            raise ValueError("O conteúdo da área de transferência excede o limite de 10 MB.")
+        try:
+            pacote = json.loads(pacote)
+        except (TypeError, ValueError) as erro:
+            raise ValueError("A área de transferência não contém um registro NutriLab válido.") from erro
+    if not isinstance(pacote, dict) or pacote.get("formato") != "nutrilab.registro-leito":
+        raise ValueError("A área de transferência não contém um registro NutriLab válido.")
+    if pacote.get("versao") != 1:
+        raise ValueError("A versão dos dados copiados não é compatível com esta versão do NutriLab.")
+    if pacote.get("operacao", "copiar") not in {"copiar", "mover"}:
+        raise ValueError("O tipo de operação do registro copiado é inválido.")
+    origem = pacote.get("origem")
+    if not isinstance(origem, dict):
+        raise ValueError("Os dados de origem do registro estão incompletos.")
+    try:
+        destino_data = str(data_destino_iso)
+        datetime.strptime(destino_data, "%Y-%m-%d")
+        if isinstance(id_leito_destino, bool):
+            raise ValueError
+        destino_leito = int(id_leito_destino)
+    except (TypeError, ValueError):
+        raise ValueError("Leito ou data de destino inválidos.")
+    registro_pacote = pacote.get("registro")
+    if not isinstance(registro_pacote, dict):
+        raise ValueError("O registro copiado está incompleto.")
+    campos = registro_pacote.get("campos")
+    suplementos = registro_pacote.get("suplementos", [])
+    if not isinstance(campos, dict) or not isinstance(suplementos, list):
+        raise ValueError("Os dados clínicos copiados estão em formato inválido.")
+    nome = str(campos.get("nome_paciente") or "").strip()
+    if not nome:
+        raise ValueError("O registro copiado não contém o nome do paciente.")
+    with closing(conectar(db_path)) as c:
+        leito = c.execute(
+            "SELECT id_leito FROM Mapa_Leitos WHERE id_leito=? AND ativo=1",
+            (destino_leito,),
+        ).fetchone()
+        if not leito:
+            raise ValueError("O leito de destino não existe ou está inativo.")
+        existente = c.execute(
+            "SELECT id_registro, alta_em, alta_motivo FROM Mapa_Registros WHERE data=? AND id_leito=?",
+            (destino_data, destino_leito),
+        ).fetchone()
+    mesma_instancia = (
+        bool(pacote.get("id_instancia"))
+        and pacote.get("id_instancia") == identificador_instancia_banco(db_path)
+    )
+    # Se o recorte foi feito neste mesmo banco e o usuário colar novamente no
+    # próprio leito, reativa o registro original em vez de exigir substituição manual.
+    restaurando_origem = bool(
+        existente
+        and mesma_instancia
+        and pacote.get("operacao") == "mover"
+        and origem.get("id_leito") == destino_leito
+        and existente["alta_motivo"] == "transferência interna por Ctrl+X"
+        and existente["alta_em"]
+    )
+    if existente and not (substituir or restaurando_origem):
+        raise ValueError("O leito de destino já possui um registro nesta data. Confirme a substituição.")
+    dados = {campo: campos.get(campo) for campo in _CAMPOS_REG}
+    if not mesma_instancia:
+        # IDs de paciente e de suplemento só têm significado dentro da base de origem.
+        dados["id_paciente"] = None
+    dados["alta_em"] = None
+    dados["alta_por"] = None
+    dados["alta_motivo"] = None
+    suplementos_limpos = []
+    for suplemento in suplementos:
+        if not isinstance(suplemento, dict) or not str(suplemento.get("nome") or "").strip():
+            raise ValueError("O pacote contém um suplemento inválido.")
+        item = dict(suplemento)
+        item.pop("id", None)
+        item.pop("id_registro", None)
+        if not mesma_instancia:
+            item["id_suplemento"] = None
+        suplementos_limpos.append(item)
+    evolucao_json = registro_pacote.get("evolucao_json")
+    if evolucao_json not in (None, ""):
+        try:
+            evolucao = json.loads(evolucao_json) if isinstance(evolucao_json, str) else evolucao_json
+            if not isinstance(evolucao, dict):
+                raise ValueError("A evolução precisa ser um objeto.")
+            json.dumps(evolucao, ensure_ascii=False, allow_nan=False)
+        except (TypeError, ValueError) as erro:
+            raise ValueError(f"A evolução copiada é inválida: {erro}") from erro
+    dados.update({
+        "data": destino_data,
+        "id_leito": destino_leito,
+        "suplementos": suplementos_limpos,
+        "evolucao_json": evolucao_json,
+    })
+    return salvar_registro(db_path, dados)
 
 
 def resumo_altas(db_path, ano, mes, id_setor=None):
