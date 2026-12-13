@@ -697,8 +697,39 @@ def gerar_evolucao(dados):
             texto_metas += " " + str(metas["descricao_metodo"])
         linhas.append("**Metas nutricionais:** " + texto_metas)
 
+    caracteristicas_nutricionais = dados.get("caracteristicas_nutricionais") or []
     renal = dados.get("avaliacao_renal") or {}
-    if renal:
+    if caracteristicas_nutricionais:
+        linhas_caracteristicas = []
+        for item in caracteristicas_nutricionais:
+            sigla = str(item.get("sigla") or "").strip()
+            nome = str(item.get("nome") or "").strip()
+            if not sigla and not nome:
+                continue
+            # A DRC é detalhada uma única vez no bloco renal (estágio, TFGe, albuminúria e diálise).
+            if sigla.upper() == "DRC" and renal:
+                continue
+            titulo = f"{sigla} — {nome}".strip(" —")
+            faixa_etaria = item.get("faixa_etaria")
+            if faixa_etaria:
+                titulo += f" ({faixa_etaria})"
+            linhas_caracteristicas.append(titulo + ".")
+            valores = item.get("valores") or {}
+            if valores:
+                linhas_caracteristicas.append(
+                    "Referências de macronutrientes: " + "; ".join(
+                        f"{rotulo}: {valor}" for rotulo, valor in valores.items()
+                    ) + "."
+                )
+            mensagem = str(item.get("mensagem") or item.get("legenda") or "").strip()
+            if mensagem:
+                linhas_caracteristicas.append(mensagem)
+            citacao = str(item.get("citacao") or "").strip()
+            if citacao:
+                linhas_caracteristicas.append(f"Fonte: {citacao}.")
+        if linhas_caracteristicas:
+            linhas.append("**Características nutricionais e referências por idade:** " + " ".join(linhas_caracteristicas))
+
         partes_renais = [str(renal.get("condicao_renal") or "Condição renal não definida")]
         if renal.get("tfge_ml_min_173") is not None:
             partes_renais.append(
@@ -1041,7 +1072,8 @@ def comparar_volume_enteral_real(administracao_atual, administracao_anterior,
 
 def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corrigido=None,
                         imc_class=None, metodo_energetico=None, descricao_metodo=None,
-                        condicoes_nomes=None, historico_anterior=None, registro_anterior=None,
+                        condicoes_nomes=None, caracteristicas_recomendacoes=None,
+                        historico_anterior=None, registro_anterior=None,
                         administracao_real=None, administracao_anterior_real=None,
                         criterio_idoso=None):
     """Monta resumo automático do registro do Mapa para revisão/cópia no prontuário.
@@ -1205,9 +1237,14 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         ("laxativa", "Dieta laxativa"), ("constipante", "Dieta constipante"),
         ("drc", "Doença renal crônica"),
     )
-    for campo, rotulo in caracteristicas_mapa:
-        if r.get(campo):
-            caracteristicas.append(rotulo)
+    if caracteristicas_recomendacoes is None:
+        for campo, rotulo in caracteristicas_mapa:
+            if r.get(campo):
+                caracteristicas.append(rotulo)
+    else:
+        for item in caracteristicas_recomendacoes:
+            if item.get("nome"):
+                caracteristicas.append(str(item["nome"]))
     dieta_oral = {
         "consistencia": r.get("consistencia"),
     }
@@ -1225,6 +1262,24 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         achados.append("Tipo de dieta: " + str(r["tipo_dieta"]))
     if caracteristicas:
         achados.append("Características/restrições: " + ", ".join(dict.fromkeys(caracteristicas)))
+    if caracteristicas_recomendacoes:
+        for item in caracteristicas_recomendacoes:
+            sigla = str(item.get("sigla") or "").strip()
+            nome = str(item.get("nome") or "").strip()
+            rotulo = f"{sigla} — {nome}".strip(" —")
+            faixa = item.get("faixa_etaria")
+            if faixa:
+                rotulo += f" ({faixa})"
+            if rotulo:
+                achados.append("Referência " + rotulo + ":")
+            valores = item.get("valores") or {}
+            if valores:
+                achados.append("  " + "; ".join(f"{k}: {v}" for k, v in valores.items()) + ".")
+            texto_recomendacao = item.get("mensagem") or item.get("legenda")
+            if texto_recomendacao:
+                achados.append("  " + str(texto_recomendacao))
+            if item.get("citacao"):
+                achados.append("  Fonte: " + str(item["citacao"]) + ".")
     if r.get("condicoes") and not condicoes_nomes:
         achados.append("Outras condições: " + str(r["condicoes"]))
     if dados_av.get("edema"):
