@@ -1,0 +1,6 @@
+# Artefatos locais do projeto Android
+.gradle/
+build/
+local.properties
+.idea/
+*.iml

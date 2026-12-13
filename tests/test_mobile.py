@@ -1458,9 +1458,9 @@ class MobileTest(unittest.TestCase):
         )
         for nome in nomes:
             self.assertTrue((raiz / "mobile" / "static" / nome).is_file(), nome)
-        java = (raiz / "mobile" / "apk" / "app" / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java").read_text(encoding="utf-8")
+        java = (raiz / "mobile" / "android" / "app" / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java").read_text(encoding="utf-8")
         build = (raiz / "tools" / "mobile" / "build_apk_ci.py").read_text(encoding="utf-8")
-        bat = (raiz / "mobile" / "apk" / "Gerar_APK.bat").read_text(encoding="utf-8")
+        bat = (raiz / "scripts" / "build" / "mobile" / "Gerar_APK.bat").read_text(encoding="utf-8")
         for nome in nomes:
             self.assertIn(nome, java)
             self.assertIn(nome, build)

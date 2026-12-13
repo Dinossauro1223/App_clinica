@@ -10,8 +10,10 @@ on:
     paths:
       - .github/workflows/build-integrated-distribution.yml
       - Gerar_e_Abrir_NutriLab.bat
-      - mobile/version.properties
-      - mobile/apk/Gerar_APK.bat
+      - mobile/version.properties # compatibilidade
+      - mobile/android/**
+      - scripts/build/mobile/Gerar_APK.bat
+      - mobile/apk/Gerar_APK.bat # wrapper legado
       # Alterações no bootstrap e nos resolvedores de recursos precisam passar
       # pelo launcher integrado, não apenas pelos builds independentes.
       - caminhos_app.py
@@ -238,7 +240,7 @@ jobs:
             throw "O APK dentro do ZIP não corresponde ao APK compilado."
           }
           Write-Host "EXE, APK e ZIP validados. SHA-256 APK: $shaOrigem"
-          $versoesTexto = Get-Content -Raw -LiteralPath "mobile/version.properties"
+          $versoesTexto = Get-Content -Raw -LiteralPath "mobile/android/version.properties"
           $versoes = ConvertFrom-StringData -StringData $versoesTexto
           $aapt = Join-Path $env:ANDROID_HOME "build-tools\34.0.0\aapt.exe"
           $badging = & $aapt dump badging $apk

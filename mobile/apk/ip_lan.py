@@ -1,4 +1,4 @@
-"""Compatibilidade para o caminho mobile/apk/ip_lan.py usado pelo Gerar_APK.bat."""
+"""Wrapper legado para manter imports e chamadas antigas a mobile/apk/ip_lan.py."""
 from pathlib import Path
 import runpy
 

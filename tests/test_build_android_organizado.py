@@ -11,6 +11,13 @@ class TestBuildAndroidOrganizado(unittest.TestCase):
         texto = caminho.read_text(encoding="utf-8")
         self.assertIn('ROOT = Path(__file__).resolve().parents[2]', texto)
         self.assertIn('from tools.sync_mobile_assets import sincronizar', texto)
+        self.assertIn('"mobile" / "android" / "app"', texto)
+
+    def test_fontes_android_ficam_no_diretorio_canonico(self):
+        app = RAIZ / "mobile" / "android" / "app"
+        self.assertTrue((app / "AndroidManifest.xml").is_file())
+        self.assertTrue((app / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java").is_file())
+        self.assertFalse((RAIZ / "mobile" / "apk" / "app").exists())
 
     def test_caminho_historico_continua_ativo(self):
         wrapper = RAIZ / "tools" / "build_apk_ci.py"

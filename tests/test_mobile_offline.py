@@ -21,8 +21,8 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML = ROOT / "mobile" / "static" / "index.html"
-JAVA = ROOT / "mobile" / "apk" / "app" / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java"
-BAT = ROOT / "mobile" / "apk" / "Gerar_APK.bat"
+JAVA = ROOT / "mobile" / "android" / "app" / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java"
+BAT = ROOT / "scripts" / "build" / "mobile" / "Gerar_APK.bat"
 
 
 class TestMobileOffline(unittest.TestCase):
@@ -245,20 +245,20 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("AES/GCM/NoPadding", java)
         self.assertIn("AndroidKeyStore", java)
         self.assertIn('getAssets().open("jsQR.js")', java)
-        self.assertIn(r"..\static\jsQR.js", bat)
-        self.assertIn(r"..\static\index.html", bat)
+        self.assertIn(r"%RAIZ%\mobile\static\jsQR.js", bat)
+        self.assertIn(r"%RAIZ%\mobile\static\index.html", bat)
         self.assertIn("--release 8", bat)
         self.assertIn('-classpath "%AJAR%;%ZXING%"', bat)
         self.assertIn("QRScannerActivity.java", bat)
         self.assertIn("ZXINGURL", bat)
         self.assertNotIn("-bootclasspath", bat)
         # Uma única fonte versionada; os builds CI/local geram o asset dentro do APK.
-        asset = ROOT / "mobile" / "apk" / "app" / "assets" / "index.html"
+        asset = ROOT / "mobile" / "android" / "app" / "assets" / "index.html"
         self.assertFalse(asset.exists(), "Não manter segunda cópia versionada de index.html")
         builder = (ROOT / "tools" / "mobile" / "build_apk_ci.py").read_text(encoding="utf-8")
         self.assertIn('shutil.copy2(STATIC, app / "assets" / "index.html")', builder)
         self.assertIn('shutil.copy2(JSQR, app / "assets" / "jsQR.js")', builder)
-        self.assertIn('copy /y "%~dp0..\\static\\index.html" "%APP%\\assets\\index.html"', bat)
+        self.assertIn('copy /y "%RAIZ%\\mobile\\static\\index.html" "%APP%\\assets\\index.html"', bat)
         release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn("setup-android@v4", release)
         self.assertIn("QRScannerActivity.java", release)
@@ -287,9 +287,9 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         java = scanner.read_text(encoding="utf-8")
         self.assertIn("MultiFormatReader", java)
         self.assertIn("Camera.open()", java)
-        aviso_terceiros = ROOT / "mobile" / "apk" / "app" / "assets" / "THIRD_PARTY_NOTICES.txt"
+        aviso_terceiros = ROOT / "mobile" / "android" / "app" / "assets" / "THIRD_PARTY_NOTICES.txt"
         self.assertTrue(aviso_terceiros.is_file(), "A licença do ZXing deve acompanhar o APK.")
-        manifest = (ROOT / "mobile" / "apk" / "app" / "AndroidManifest.xml").read_text(encoding="utf-8")
+        manifest = (ROOT / "mobile" / "android" / "app" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:name=".QRScannerActivity"', manifest)
 
 

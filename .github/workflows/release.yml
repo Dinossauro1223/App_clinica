@@ -39,7 +39,7 @@ jobs:
         id: version
         shell: bash
         run: |
-          source mobile/version.properties
+          source mobile/android/version.properties
           echo "name=$versionName" >> "$GITHUB_OUTPUT"
           echo "code=$versionCode" >> "$GITHUB_OUTPUT"
 
@@ -64,7 +64,7 @@ jobs:
           BT="$SDK/build-tools/34.0.0"
           WORK="$RUNNER_TEMP/nutrilab-apk"
           mkdir -p "$WORK/obj/classes" "$WORK/obj/dex" "$WORK/app"
-          cp -R mobile/apk/app/. "$WORK/app/"
+          cp -R mobile/android/app/. "$WORK/app/"
           cp mobile/static/index.html "$WORK/app/assets/index.html"
           cp mobile/static/jsQR.js "$WORK/app/assets/jsQR.js"
           "$BT/aapt2" compile --dir "$WORK/app/res" -o "$WORK/obj/res.zip"
@@ -90,7 +90,7 @@ jobs:
           mkdir -p dist
           cp "$WORK/NutriLab-Mobile.apk" dist/NutriLab-Mobile.apk
           sha256sum dist/NutriLab-Mobile.apk > dist/SHA256SUMS.txt
-          cp mobile/version.properties dist/mobile-version.properties
+          cp mobile/android/version.properties dist/mobile-version.properties
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

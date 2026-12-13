@@ -29,7 +29,7 @@ class TestLoginMobileETema(unittest.TestCase):
 
     def test_login_offline_usa_verificador_local_e_nao_armazena_senha(self):
         html = HTML.read_text(encoding="utf-8")
-        java = (ROOT / "mobile" / "apk" / "app" / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java").read_text(encoding="utf-8")
+        java = (ROOT / "mobile" / "android" / "app" / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java").read_text(encoding="utf-8")
         self.assertIn("NLOffline.set('login_lembrado',login)", html)
         self.assertIn("Android.criarVerificadorOffline(login,senhaDigitada)", html)
         self.assertIn("Android.verificarVerificadorOffline(String(login||'').trim()", html)

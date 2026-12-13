@@ -33,21 +33,21 @@ class TestBrandIcons(unittest.TestCase):
         self.assertEqual(fundo.attrib.get("fill"), "#F8FCF5")
 
     def test_android_usa_o_monograma_n_no_icone_adaptativo(self):
-        manifesto = (ROOT / "mobile" / "apk" / "app" / "AndroidManifest.xml").read_text(encoding="utf-8")
+        manifesto = (ROOT / "mobile" / "android" / "app" / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('android:icon="@mipmap/ic_launcher"', manifesto)
         adaptive = ET.parse(
-            ROOT / "mobile" / "apk" / "app" / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml"
+            ROOT / "mobile" / "android" / "app" / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml"
         ).getroot()
         foreground = next(el for el in adaptive if el.attrib.get("{http://schemas.android.com/apk/res/android}drawable", "").endswith("icone_frente"))
         self.assertTrue(foreground.attrib["{http://schemas.android.com/apk/res/android}drawable"].endswith("icone_frente"))
         vetor = ET.parse(
-            ROOT / "mobile" / "apk" / "app" / "res" / "drawable" / "icone_frente.xml"
+            ROOT / "mobile" / "android" / "app" / "res" / "drawable" / "icone_frente.xml"
         ).getroot()
         caminhos = [el.attrib.get("{http://schemas.android.com/apk/res/android}pathData", "") for el in vetor]
         self.assertEqual(len(caminhos), 1)
         self.assertIn("M28,82V26", caminhos[0])
         self.assertNotIn("M46,32h16", caminhos[0])
-        cores = ET.parse(ROOT / "mobile" / "apk" / "app" / "res" / "values" / "colors.xml").getroot()
+        cores = ET.parse(ROOT / "mobile" / "android" / "app" / "res" / "values" / "colors.xml").getroot()
         fundo = next(el for el in cores if el.attrib.get("name") == "icone_fundo")
         self.assertEqual(fundo.text, "#F8FCF5")
 

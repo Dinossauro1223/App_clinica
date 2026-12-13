@@ -83,8 +83,8 @@ if not exist "modelo_banco\clinica.db" goto ERRO_BANCO_AUSENTE
 
 echo.
 echo [6/10] Compilando e validando o aplicativo Android...
-if not exist "%RAIZ%mobile\apk\Gerar_APK.bat" goto ERRO_APK_FONTE
-call "%RAIZ%mobile\apk\Gerar_APK.bat" /integrado
+if not exist "%RAIZ%scripts\build\mobile\Gerar_APK.bat" goto ERRO_APK_FONTE
+call "%RAIZ%scripts\build\mobile\Gerar_APK.bat" /integrado
 if errorlevel 1 goto ERRO_APK
 if not exist "%APK%" goto ERRO_APK_AUSENTE
 for %%F in ("%APK%") do if %%~zF LSS 10000 goto ERRO_APK_INVALIDO
@@ -292,7 +292,7 @@ echo ERRO: nao foi possivel gerar a pasta "Executavel do programa".
 pause
 exit /b 1
 :ERRO_APK_FONTE
-echo ERRO: mobile\apk\Gerar_APK.bat nao foi encontrado.
+echo ERRO: scripts\build\mobile\Gerar_APK.bat nao foi encontrado.
 pause
 exit /b 1
 :ERRO_APK

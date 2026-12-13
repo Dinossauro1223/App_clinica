@@ -31,7 +31,7 @@ O módulo `desktop/atualizador.py` consulta a release mais recente e compara ver
 
 ## Versionamento
 
-- Android: `mobile/version.properties`.
+- Android: `mobile/android/version.properties` (o arquivo `mobile/version.properties` permanece como compatibilidade temporária).
 - Desktop: `desktop/version.json`.
 - Releases: tags semânticas `vMAJOR.MINOR.PATCH`.
 - Publicar notas de versão e anexar `NutriLab-Mobile.apk` e `SHA256SUMS.txt`.

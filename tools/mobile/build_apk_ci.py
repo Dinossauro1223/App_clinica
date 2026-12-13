@@ -22,7 +22,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.sync_mobile_assets import sincronizar as sincronizar_assets_mobile
 
-APP = ROOT / "mobile" / "apk" / "app"
+APP = ROOT / "mobile" / "android" / "app"
 STATIC = ROOT / "mobile" / "static" / "index.html"
 JSQR = ROOT / "mobile" / "static" / "jsQR.js"
 ESCALAS = ("escala_aceitacao_alimentar.jpeg", "escala_bristol.jpeg", "escala_urina_armstrong.png")

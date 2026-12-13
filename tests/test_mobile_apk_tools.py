@@ -6,6 +6,11 @@ RAIZ = Path(__file__).resolve().parents[1]
 
 
 class TestUtilitarioApk(unittest.TestCase):
+    def test_versao_android_canonica_e_compatibilidade_legada(self):
+        canonica = (RAIZ / "mobile" / "android" / "version.properties").read_text(encoding="utf-8")
+        legada = (RAIZ / "mobile" / "version.properties").read_text(encoding="utf-8")
+        self.assertEqual(canonica, legada)
+
     def test_implementacao_fica_em_tools_mobile(self):
         implementacao = RAIZ / "tools" / "mobile" / "servir_apk.py"
         self.assertTrue(implementacao.is_file())
