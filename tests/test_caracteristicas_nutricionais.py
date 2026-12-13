@@ -1,4 +1,5 @@
 """Testes do catálogo de características nutricionais e recomendações por idade."""
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -327,6 +328,57 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         for field in ("Citação curta", "Referência completa em ABNT", "Link da referência",
                       "Idade mínima (anos)", "Idade máxima (anos)", "Carboidratos"):
             self.assertIn(field, ui)
+
+    def test_migracao_aditiva_cria_campos_itu_sem_apagar_registros_anteriores(self):
+        setor = mdb.criar_setor(self.db, "Setor de migração")
+        mdb.criar_leitos_sequencia(self.db, setor, "M", 1, 1)
+        leito = mdb.listar_leitos(self.db, setor)[0]
+        mdb.salvar_registro(self.db, {
+            "data": "2026-12-12",
+            "id_leito": leito["id_leito"],
+            "nome_paciente": "Paciente Legado",
+            "dm": 1,
+            "suplementos": [],
+        })
+        conn = mdb.conectar(self.db)
+        try:
+            conn.execute("ALTER TABLE Mapa_Registros DROP COLUMN itu")
+            conn.execute("ALTER TABLE Mapa_Registros DROP COLUMN caracteristicas_json")
+            conn.commit()
+        finally:
+            conn.close()
+
+        mdb.inicializar(self.db)
+        conn = mdb.conectar(self.db)
+        try:
+            colunas = {row["name"] for row in conn.execute("PRAGMA table_info(Mapa_Registros)")}
+        finally:
+            conn.close()
+        self.assertIn("itu", colunas)
+        self.assertIn("caracteristicas_json", colunas)
+        salvo = mdb.obter_registro(self.db, "2026-12-12", leito["id_leito"])
+        self.assertEqual(salvo["nome_paciente"], "Paciente Legado")
+        self.assertEqual(salvo["dm"], 1)
+        self.assertEqual(salvo["itu"], 0)
+        self.assertEqual(json.loads(salvo["caracteristicas_json"]), [])
+
+    def test_recomendacao_itu_adulta_identifica_eau_2026_e_nao_prescreve_macros(self):
+        recomendacao = mdb.recomendacoes_caracteristicas(
+            self.db, {"idade_anos": 35, "itu": 1}
+        )[0]
+        self.assertEqual(recomendacao["valores"], {})
+        self.assertIn("(EAU, 2026; ESPEN, 2021)", recomendacao["citacao"])
+        self.assertIn("cistite recorrente", recomendacao["mensagem"])
+        self.assertIn("Não é tratamento da ITU aguda", recomendacao["mensagem"])
+
+    def test_estagio_renal_manual_nao_e_apagado_quando_tfge_nao_foi_informada(self):
+        pep = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
+        metodo = pep.split("    def _atualizar_estagio_tfge(self):", 1)[1].split(
+            "    def _avaliar_renal(self):", 1
+        )[0]
+        self.assertIn("valor_tfge = self.e_tfge.get().strip()", metodo)
+        self.assertIn("if not valor_tfge:", metodo)
+        self.assertIn("return", metodo)
 
 
 if __name__ == "__main__":
