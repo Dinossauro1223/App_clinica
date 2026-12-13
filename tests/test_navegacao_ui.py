@@ -482,24 +482,26 @@ app.destroy()
         self.assertLess(idade, nova_linha)
         self.assertLess(nova_linha, sexo)
         self.assertLess(sexo, cor)
-        self.assertIn("self._linhas_responsivas.add(f)", fonte)
-        self.assertIn("vertical = requerida > max(1, largura - 8)", fonte)
-        self.assertIn("self.after_idle(self._executar_ajustes_linhas_responsivas)", fonte)
+        self.assertIn("self._linhas_layout_fixo.append(f)", fonte)
+        self.assertIn("def _aplicar_layout_fixo_linhas", fonte)
+        self.assertIn("self._wraplength_fixo", fonte)
+        self.assertNotIn("vertical = requerida > max(1, largura - 8)", fonte)
+        self.assertNotIn('f.bind("<Configure>"', fonte)
         # O visualizador ampliado pertence à subguia e preserva a proporção original.
         viewer = fonte[fonte.index("    def _mostrar_escala(self, tipo):"):fonte.index("    def _fi_mudou(self, valor):")]
         self.assertIn("imagem.thumbnail(tamanho, Image.Resampling.LANCZOS)", viewer)
         self.assertIn("class DialogCurvasOMS(ctk.CTkFrame)", fonte)
         self.assertNotIn("class DialogCurvasOMS(ctk.CTkToplevel)", fonte)
 
-        # As prévias são recalculadas pela largura efetiva do formulário, sem altura fixa.
+        # As prévias são dimensionadas uma vez pela largura fixa da ficha e preservam a proporção.
         previa = fonte[fonte.index("    def _carregar_previa_escala(self, quadro, tipo, placeholder):"):fonte.index("    def _mostrar_escala(self, tipo):")]
-        self.assertIn("largura_disponivel = int(placeholder.winfo_width()) - 20", previa)
+        self.assertIn("largura_disponivel = max(220, self._largura_conteudo_fixa - 48)", previa)
         self.assertIn("altura_disponivel = 210", previa)
-        self.assertIn('placeholder.bind("<Configure>", ajustar_previa, add="+")', previa)
+        self.assertNotIn('placeholder.bind("<Configure>"', previa)
         self.assertIn("largura = min(largura_disponivel, imagem_original.width)", previa)
         self.assertIn("largura * imagem_original.height / max(1, imagem_original.width)", previa)
         self.assertIn("imagem_original.copy()", previa)
-        self.assertIn("miniatura.thumbnail(tamanho, Image.Resampling.LANCZOS)", previa)
+        self.assertIn("miniatura.thumbnail((largura, altura), Image.Resampling.LANCZOS)", previa)
         self.assertNotIn("tamanho = (min(480, largura), 112)", previa)
 
         # A classe OMS é um overlay na área esquerda; o método de abertura apenas a instancia.
