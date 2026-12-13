@@ -8,6 +8,7 @@ import calendar
 import os
 import json
 import sqlite3
+import unicodedata
 import uuid
 
 import db_service
@@ -573,15 +574,31 @@ def listar_modulos(db_path):
         return [r["nome"] for r in c.execute("SELECT nome FROM Mapa_Modulos ORDER BY ordem, nome")]
 
 
+def _chave_modulo(nome):
+    """Normaliza espaços e caixa Unicode para comparar nomes em português."""
+    return unicodedata.normalize("NFKC", str(nome or "")).strip().casefold()
+
+
+def _buscar_modulo_equivalente(conexao, nome, excluir_id=None):
+    """Localiza módulo equivalente sem depender do LOWER() limitado do SQLite."""
+    chave = _chave_modulo(nome)
+    if not chave:
+        return None
+    for modulo in conexao.execute("SELECT id_modulo, nome FROM Mapa_Modulos"):
+        if excluir_id is not None and modulo["id_modulo"] == excluir_id:
+            continue
+        if _chave_modulo(modulo["nome"]) == chave:
+            return modulo
+    return None
+
+
 def garantir_modulo(db_path, nome):
     """Garante a categoria no catálogo e retorna o nome canônico já cadastrado."""
     nome = (nome or "").strip()
     if not nome:
         return None
     with closing(conectar(db_path)) as c:
-        existente = c.execute(
-            "SELECT nome FROM Mapa_Modulos WHERE LOWER(nome)=LOWER(?)", (nome,)
-        ).fetchone()
+        existente = _buscar_modulo_equivalente(c, nome)
         if existente:
             return existente["nome"]
         ordem = c.execute("SELECT COALESCE(MAX(ordem), 0) + 1 FROM Mapa_Modulos").fetchone()[0]
@@ -596,9 +613,7 @@ def adicionar_modulo(db_path, nome):
     if not nome:
         raise ValueError("Informe o nome do módulo.")
     with closing(conectar(db_path)) as c:
-        existente = c.execute(
-            "SELECT 1 FROM Mapa_Modulos WHERE LOWER(nome)=LOWER(?)", (nome,)
-        ).fetchone()
+        existente = _buscar_modulo_equivalente(c, nome)
         if existente:
             raise ValueError("Já existe um módulo com esse nome.")
         ordem = c.execute("SELECT COALESCE(MAX(ordem), -1) + 1 FROM Mapa_Modulos").fetchone()[0]
@@ -608,7 +623,7 @@ def adicionar_modulo(db_path, nome):
 
 
 def renomear_modulo(db_path, nome_atual, novo_nome):
-    """Renomeia a categoria e atualiza o catálogo de suplementos sem alterar snapshots históricos."""
+    """Renomeia a categoria e atualiza o catálogo sem alterar snapshots históricos."""
     nome_atual = (nome_atual or "").strip()
     novo_nome = (novo_nome or "").strip()
     if not nome_atual:
@@ -617,20 +632,18 @@ def renomear_modulo(db_path, nome_atual, novo_nome):
         raise ValueError("Informe o novo nome do módulo.")
     with closing(conectar(db_path)) as c:
         atual = c.execute(
-            "SELECT id_modulo FROM Mapa_Modulos WHERE nome=?", (nome_atual,)
+            "SELECT id_modulo, nome FROM Mapa_Modulos WHERE nome=?", (nome_atual,)
         ).fetchone()
         if not atual:
             raise ValueError("O módulo selecionado não existe mais. Atualize a lista e tente novamente.")
-        if nome_atual == novo_nome:
-            return nome_atual
-        duplicado = c.execute(
-            "SELECT 1 FROM Mapa_Modulos WHERE LOWER(nome)=LOWER(?) AND id_modulo<>?",
-            (novo_nome, atual["id_modulo"]),
-        ).fetchone()
+        if atual["nome"] == novo_nome:
+            return atual["nome"]
+        duplicado = _buscar_modulo_equivalente(c, novo_nome, excluir_id=atual["id_modulo"])
         if duplicado:
             raise ValueError("Já existe outro módulo com esse nome.")
+        nome_cadastrado = atual["nome"]
         c.execute("UPDATE Mapa_Modulos SET nome=? WHERE id_modulo=?", (novo_nome, atual["id_modulo"]))
-        c.execute("UPDATE Mapa_Suplementos SET modulo=? WHERE modulo=?", (novo_nome, nome_atual))
+        c.execute("UPDATE Mapa_Suplementos SET modulo=? WHERE modulo=?", (novo_nome, nome_cadastrado))
         c.commit()
     return novo_nome
 
