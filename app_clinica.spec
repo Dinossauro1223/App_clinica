@@ -7,5 +7,5 @@ PyInstaller, inclusive SPECPATH, CONF e opções internas.
 """
 from pathlib import Path
 
-_SPEC_CANONICO = Path(__file__).resolve().parent / "packaging" / "desktop" / "app_clinica.spec"
+_SPEC_CANONICO = Path(SPECPATH).resolve() / "packaging" / "desktop" / "app_clinica.spec"
 exec(compile(_SPEC_CANONICO.read_text(encoding="utf-8"), str(_SPEC_CANONICO), "exec"), globals())
