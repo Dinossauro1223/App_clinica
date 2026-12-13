@@ -74,7 +74,7 @@ class TestWindowsPackageContract(unittest.TestCase):
         self.assertIn("tools/quality/verificar_pacote_windows.py", workflow)
         self.assertIn("oms_lms_pediatricos.csv", workflow)
         self.assertIn("oms_classificacoes_pediatricas.json", workflow)
-        spec = (ROOT / "app_clinica.spec").read_text(encoding="utf-8")
+        spec = (ROOT / "packaging" / "desktop" / "app_clinica.spec").read_text(encoding="utf-8")
         self.assertIn("(MODELO_BANCO, 'modelo_banco')", spec)
         main = (ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn('"modelo_banco", destino.name', main)
