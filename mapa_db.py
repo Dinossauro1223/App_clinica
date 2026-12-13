@@ -152,7 +152,7 @@ CREATE TABLE IF NOT EXISTS Mapa_Registros (
     obs_sim TEXT, obs_nao TEXT, fi_estado TEXT, fi_freq REAL, fi_dias_ausente INTEGER,
     nrs2002_json TEXT, nrs2002_classificacao TEXT,
     avaliacao_json TEXT, avaliacao_classificacao TEXT, pediatria_oms_json TEXT, escalas_visita_json TEXT,
-    itu INTEGER DEFAULT 0, caracteristicas_json TEXT DEFAULT '[]',
+    itu INTEGER NOT NULL DEFAULT 0, caracteristicas_json TEXT NOT NULL DEFAULT '[]',
     criado_em TEXT, atualizado_em TEXT, alta_em TEXT, alta_por TEXT, alta_motivo TEXT, UNIQUE(data, id_leito));
 CREATE TABLE IF NOT EXISTS Mapa_Registro_Suplementos (
     id INTEGER PRIMARY KEY AUTOINCREMENT, id_registro INTEGER NOT NULL, id_suplemento INTEGER,
@@ -1354,7 +1354,29 @@ def salvar_registro(db_path, reg, criterio_idoso="lipschitz", lms=None):
     if not reg.get("data"):
         raise ValueError("Data do registro ausente.")
     reg = dict(reg)
+    campos_informados = set(reg)
     completar_registro(reg, criterio_idoso, lms)
+    reg.setdefault("itu", 0)
+    bruto_caracteristicas = reg.get("caracteristicas_json")
+    if bruto_caracteristicas in (None, ""):
+        lista_caracteristicas = []
+    elif isinstance(bruto_caracteristicas, str):
+        try:
+            lista_caracteristicas = json.loads(bruto_caracteristicas)
+        except ValueError as exc:
+            raise ValueError("A lista de características nutricionais está em formato inválido.") from exc
+    elif isinstance(bruto_caracteristicas, (list, tuple, set)):
+        lista_caracteristicas = list(bruto_caracteristicas)
+    else:
+        raise ValueError("A lista de características nutricionais precisa ser uma lista de códigos.")
+    if not isinstance(lista_caracteristicas, list) or any(
+        not isinstance(codigo, str) or not codigo.strip() for codigo in lista_caracteristicas
+    ):
+        raise ValueError("A lista de características nutricionais contém códigos inválidos.")
+    reg["caracteristicas_json"] = json.dumps(
+        list(dict.fromkeys(codigo.strip() for codigo in lista_caracteristicas)),
+        ensure_ascii=False,
+    )
     valor_nao_realizada = reg.get("antropometria_nao_realizada")
     reg["antropometria_nao_realizada"] = int(
         valor_nao_realizada is True
@@ -1367,8 +1389,21 @@ def salvar_registro(db_path, reg, criterio_idoso="lipschitz", lms=None):
     if erros:
         raise ValueError("\n".join(erros))
     with closing(conectar(db_path)) as c:
-        existente = c.execute("SELECT id_registro, id_paciente, nome_paciente FROM Mapa_Registros "
-                              "WHERE data=? AND id_leito=?", (reg["data"], reg["id_leito"])).fetchone()
+        existente = c.execute(
+            "SELECT id_registro,id_paciente,nome_paciente,itu,caracteristicas_json FROM Mapa_Registros "
+            "WHERE data=? AND id_leito=?",
+            (reg["data"], reg["id_leito"]),
+        ).fetchone()
+        if existente:
+            # Importações antigas podem não conhecer estes campos. Ausência no payload
+            # significa preservar a seleção atual, não desmarcar a condição.
+            if "itu" not in campos_informados:
+                reg["itu"] = existente["itu"] or 0
+            if "caracteristicas_json" not in campos_informados:
+                reg["caracteristicas_json"] = existente["caracteristicas_json"] or "[]"
+        # Normaliza flags legadas e a nova ITU para inteiros previsíveis no SQLite.
+        for campo in ("dm", "has", "laxativa", "constipante", "drc", "itu"):
+            reg[campo] = int(bool(reg.get(campo)))
         # Regravar o mesmo leito/dia com o mesmo nome mantém o paciente (não cria duplicata).
         if (not reg.get("id_paciente") and existente and existente["id_paciente"]
                 and (existente["nome_paciente"] or "").strip().lower() == reg["nome_paciente"].strip().lower()):
