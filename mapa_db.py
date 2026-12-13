@@ -650,8 +650,12 @@ def caracteristicas_selecionadas(db_path, registro):
             )):
                 faixas.setdefault(faixa["id_caracteristica"], []).append(faixa)
     idade_anos = nc.parse_num(r.get("idade_anos"))
-    idade_meses = nc.parse_num(r.get("idade_meses")) or 0
-    idade = idade_anos + idade_meses / 12 if idade_anos is not None else None
+    idade_meses = nc.parse_num(r.get("idade_meses"))
+    # O campo idade_anos representa anos completos. Meses só complementam
+    # quando o registro ainda não possui a idade em anos (ex.: lactentes).
+    idade = idade_anos if idade_anos is not None else (
+        idade_meses / 12 if idade_meses is not None else None
+    )
     drc_marcada = any(item.get("codigo") == "drc" for item in resolvidas)
     saida = []
     for id_item in ids:
