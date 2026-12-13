@@ -300,8 +300,8 @@ def _seed_caracteristicas_nutricionais(conn):
         "v. 105, n. 4S, p. S117-S314, 2024."
     )
     espen_abnt = (
-        "THIBAULT, R. et al. ESPEN guideline on hospital nutrition. Clinical Nutrition, v. 40, n. 12, "
-        "p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.012."
+        "GOMES, F. et al. ESPEN practical guideline: clinical nutrition in hospitalized patients. Clinical Nutrition, "
+        "v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.012."
     )
     eau_abnt = (
         "EUROPEAN ASSOCIATION OF UROLOGY. EAU Guidelines on Urological Infections. Arnhem: EAU, 2025."
@@ -318,7 +318,7 @@ def _seed_caracteristicas_nutricionais(conn):
     defaults = {
         "dm": [
             {
-                "min": 0, "max": 17, "citacao": "(SBD, 2026)",
+                "min": 0, "max": 17, "citacao": "(SBD, 2024)",
                 "abnt": sbd_dm1_abnt, "url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-diabetes-tipo-1/",
                 "legenda": (
                     "Em DM1, a SBD recomenda individualizar carboidratos e utilizar contagem de carboidratos; "
