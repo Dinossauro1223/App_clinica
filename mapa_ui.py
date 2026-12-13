@@ -2954,17 +2954,16 @@ class DialogSuplemento(_Janela):
             # Compatibilidade com bancos antigos que tenham uma categoria fora do catálogo.
             mdb.garantir_modulo(ui.db, modulo_atual)
         self.modulos = mdb.listar_modulos(ui.db)
-        self.opcao_modulo = "Selecione um módulo..."
         ctk.CTkLabel(quadro, text="Módulo / categoria *").grid(row=linha, column=0, sticky="w", pady=4)
-        self.cb_mod = ctk.CTkComboBox(
-            quadro, values=[self.opcao_modulo] + self.modulos, width=330, state="readonly"
-        )
+        # ComboBox editável: permite selecionar uma categoria existente ou digitar outra.
+        self.cb_mod = ctk.CTkComboBox(quadro, values=self.modulos, width=330)
         self.cb_mod.grid(row=linha, column=1, sticky="w", pady=4)
-        self.cb_mod.set(modulo_atual if modulo_atual in self.modulos else self.opcao_modulo)
+        self.cb_mod.set(modulo_atual)
         linha += 1
         ctk.CTkLabel(
             quadro,
-            text="Escolha uma categoria para organizar o suplemento. Novas categorias são criadas em Configurar módulos.",
+            text="Selecione uma categoria existente ou digite uma nova. Ao salvar, a nova categoria será "
+                 "adicionada automaticamente ao catálogo e ficará disponível em Configurar módulos.",
             text_color=tema.SUAVE, wraplength=430, justify="left"
         ).grid(row=linha, column=1, sticky="w", pady=(0, 6))
         linha += 1
@@ -3039,10 +3038,10 @@ class DialogSuplemento(_Janela):
 
     def _salvar(self):
         modulo = self.cb_mod.get().strip()
-        if modulo not in self.modulos:
+        if not modulo:
             messagebox.showwarning(
                 "Categoria obrigatória",
-                "Selecione o módulo/categoria do suplemento antes de salvar.",
+                "Selecione um módulo existente ou digite o nome de uma nova categoria.",
                 parent=self,
             )
             return
