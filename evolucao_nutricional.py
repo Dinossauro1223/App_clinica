@@ -740,7 +740,9 @@ def gerar_evolucao(dados):
                 partes_renais.append(f"estágio informado: {renal['estagio']}")
             if renal.get("categoria_albuminuria"):
                 partes_renais.append(f"albuminúria: {renal['categoria_albuminuria']}")
-            if renal.get("dialise") in ("hemodialise", "peritoneal"):
+            if renal.get("dialise") == "nao":
+                partes_renais.append("sem terapia dialítica registrada")
+            elif renal.get("dialise") in ("hemodialise", "peritoneal"):
                 modalidade = "hemodiálise" if renal["dialise"] == "hemodialise" else "diálise peritoneal"
                 detalhe_dialise = modalidade
                 if renal.get("frequencia_dialise_semana") is not None:
