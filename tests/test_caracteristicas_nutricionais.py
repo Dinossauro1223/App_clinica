@@ -1,4 +1,5 @@
 """Testes do catálogo de características nutricionais e recomendações por idade."""
+import json
 import sqlite3
 import tempfile
 import unittest
