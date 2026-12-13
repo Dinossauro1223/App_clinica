@@ -34,6 +34,7 @@ class JanelaCaracteristicasNutricionais(ctk.CTkToplevel):
         self._linhas_faixas = []
         self._caracteristicas = []
         self._montar()
+        self._adicionar_faixa()
         self._atualizar_catalogo()
 
     def _montar(self):
@@ -230,9 +231,12 @@ class JanelaCaracteristicasNutricionais(ctk.CTkToplevel):
         self._definir_entry(idade_min, dados.get("idade_min_anos"))
         self._definir_entry(idade_max, dados.get("idade_max_anos"))
 
-        ref_citacao = self._campo(card, 1, 0, "Citação curta", "Ex.: (KDIGO, 2024)", 480)
-        ref_citacao.master.pack(fill="x", padx=12, pady=4)
-        ref_citacao.grid_forget()
+        quadro_citacao = ctk.CTkFrame(card, fg_color="transparent")
+        quadro_citacao.pack(fill="x", padx=12, pady=4)
+        ctk.CTkLabel(quadro_citacao, text="Citação curta", font=tema.fonte(11, "bold"),
+                     text_color=tema.TEXTO).pack(anchor="w", pady=(0, 3))
+        ref_citacao = ctk.CTkEntry(quadro_citacao, placeholder_text="Ex.: (KDIGO, 2024)")
+        ref_citacao.pack(fill="x")
         self._definir_entry(ref_citacao, dados.get("referencia_citacao"))
 
         legenda = self._texto(
@@ -244,9 +248,12 @@ class JanelaCaracteristicasNutricionais(ctk.CTkToplevel):
         abnt = self._texto(card, "Referência completa em ABNT",
                            "Cole a referência completa conforme ABNT.", 68)
         self._definir_texto(abnt, dados.get("referencia_abnt"))
-        url = self._campo(card, 0, 0, "Link da referência", "https://...", 650)
-        url.master.pack(fill="x", padx=12, pady=4)
-        url.grid_forget()
+        quadro_url = ctk.CTkFrame(card, fg_color="transparent")
+        quadro_url.pack(fill="x", padx=12, pady=4)
+        ctk.CTkLabel(quadro_url, text="Link da referência", font=tema.fonte(11, "bold"),
+                     text_color=tema.TEXTO).pack(anchor="w", pady=(0, 3))
+        url = ctk.CTkEntry(quadro_url, placeholder_text="https://...")
+        url.pack(fill="x")
         self._definir_entry(url, dados.get("referencia_url"))
 
         tabela = ctk.CTkFrame(card, fg_color="transparent")
