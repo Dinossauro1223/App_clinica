@@ -913,6 +913,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             dados["id_rascunho"] = self.id_rascunho
             dados["status_evolucao"] = "rascunho"
             mdb.salvar_dados_evolucao(self.db, self.reg["id_registro"], dados)
+            self.dados_existentes = dict(dados)
             self.reg = mdb.obter_registro(self.db, self.reg["data"], self.reg["id_leito"]) or self.reg
             self.form_registro.reg = self.reg
             self.ui._recarregar()
@@ -970,6 +971,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             dados["status_evolucao"] = "fechada"
             dados["fechada"] = True
             mdb.salvar_dados_evolucao(self.db, self.reg["id_registro"], dados)
+            self.dados_existentes = dict(dados)
             self.reg = mdb.obter_registro(self.db, self.reg["data"], self.reg["id_leito"]) or self.reg
             self.form_registro.reg = self.reg
             self.ui._recarregar()
