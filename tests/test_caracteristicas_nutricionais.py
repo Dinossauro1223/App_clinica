@@ -74,6 +74,15 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertIn("G3–G5", por_sigla["DRC"]["mensagem"])
         self.assertIn("hemodiálise", por_sigla["DRC"]["mensagem"])
 
+    def test_remover_todas_as_faixas_personalizadas_nao_dispara_novo_seed(self):
+        has = next(x for x in mdb.listar_caracteristicas_nutricionais(self.db) if x["sigla"] == "HAS")
+        mdb.salvar_caracteristica_nutricional(
+            self.db, {**has, "legenda": has["legenda"]}, []
+        )
+        self.assertEqual(mdb.listar_faixas_caracteristica(self.db, has["id_caracteristica"]), [])
+        mdb.inicializar(self.db)
+        self.assertEqual(mdb.listar_faixas_caracteristica(self.db, has["id_caracteristica"]), [])
+
     def test_dm_entre_60_e_64_nao_recebe_macro_geriatrico_extrapolado(self):
         recomendacao = mdb.recomendacoes_caracteristicas(
             self.db, {"idade_anos": 62, "dm": 1}
