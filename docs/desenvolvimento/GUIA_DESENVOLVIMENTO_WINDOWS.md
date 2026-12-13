@@ -107,7 +107,7 @@ Treine primeiro com um banco sintético.
 
 ```bat
 python -m pip install -r requirements-build.txt
-pyinstaller app_clinica.spec
+pyinstaller packaging/desktop/app_clinica.spec
 ```
 
 Depois de gerar, rode `python tools\diagnostico_banco.py dist` e abra o programa uma vez em uma pasta de teste: o
