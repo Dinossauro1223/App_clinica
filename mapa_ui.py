@@ -3891,7 +3891,10 @@ class FormRegistro(_Janela):
         for attr, rot in (("t_sim", "Preferências:"), ("t_nao", "Aversões:")):
             l = self._linha(q)
             ctk.CTkLabel(l, text=rot, width=190, anchor="w").pack(side="left")
-            t = self._reg(AutoGrowTextbox(l, width=540, height=44))
+            t = self._reg(AutoGrowTextbox(
+                l, width=max(220, self._largura_conteudo_fixa - 280),
+                height=44, wrap="word",
+            ))
             t.pack(side="left")
             setattr(self, attr, t)
 
