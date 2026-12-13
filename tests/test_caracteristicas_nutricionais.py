@@ -213,7 +213,7 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
 
     def test_nao_permite_renomear_codigo_de_caracteristica_legada(self):
         dm = next(x for x in mdb.listar_caracteristicas_nutricionais(self.db) if x["sigla"] == "DM")
-        with self.assertRaisesRegex(ValueError, "não podem ser alterados"):
+        with self.assertRaisesRegex(ValueError, "não pode ser alterado"):
             mdb.salvar_caracteristica_nutricional(
                 self.db,
                 {**dm, "codigo": "diabetes_novo"},
@@ -294,6 +294,8 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
             "nome_paciente": "Paciente Fictício",
             "data": "2026-12-13",
             "idade_anos": 35,
+            "peso_kg": 70, "peso_origem": "A",
+            "altura_cm": 170, "altura_origem": "A",
             "itu": 1,
         }
         recomendacoes = mdb.recomendacoes_caracteristicas(self.db, reg)
@@ -376,7 +378,8 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertIn("Não é tratamento da ITU aguda", recomendacao["mensagem"])
 
     def test_estagio_renal_manual_nao_e_apagado_quando_tfge_nao_foi_informada(self):
-        pep = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
+        raiz = Path(__file__).resolve().parents[1]
+        pep = (raiz / "pep_evolucao_ui.py").read_text(encoding="utf-8")
         metodo = pep.split("    def _atualizar_estagio_tfge(self):", 1)[1].split(
             "    def _avaliar_renal(self):", 1
         )[0]
