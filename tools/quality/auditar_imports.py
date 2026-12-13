@@ -135,6 +135,7 @@ def construir_relatorio(raiz: Path) -> dict:
     grafo = defaultdict(set)
     grafo_importacao = defaultdict(set)
     externos, externos_producao, externos_testes, dinamicos, erros = set(), set(), set(), [], []
+    ambiguos_locais = []
     stdlib = getattr(sys, "stdlib_module_names", set())
     for arquivo in arquivos:
         origem = arquivo.relative_to(raiz).with_suffix("")
@@ -165,6 +166,15 @@ def construir_relatorio(raiz: Path) -> dict:
                 destino = None
             if destino:
                 grafo[modulo_origem].add(destino)
+            elif len(modulos_por_nome_curto.get(topo, ())) > 1:
+                # Há mais de um módulo local com esse basename. Sem conhecer o
+                # sys.path efetivo, não é seguro classificá-lo como dependência externa.
+                ambiguos_locais.append({
+                    "arquivo": arquivo.relative_to(raiz).as_posix(),
+                    "linha": linha,
+                    "import": nome,
+                    "candidatos": sorted(modulos_por_nome_curto[topo]),
+                })
             elif topo not in stdlib and topo not in {"__future__"}:
                 externos.add(topo)
                 destino_externos = externos_testes if "tests" in arquivo.relative_to(raiz).parts else externos_producao
@@ -215,6 +225,9 @@ def construir_relatorio(raiz: Path) -> dict:
         "ciclos_import_local": ciclos,
         "ciclos_importacao_topo": ciclos_importacao_topo,
         "imports_externos_modulos": sorted(externos),
+        "imports_locais_ambiguos": sorted(
+            ambiguos_locais, key=lambda item: (item["arquivo"], item["linha"], item["import"])
+        ),
         "imports_externos_producao": sorted(externos_producao),
         "imports_externos_testes": sorted(externos_testes),
         "arquivos_python_producao": sum("tests" not in p.relative_to(raiz).parts for p in arquivos),
@@ -245,6 +258,10 @@ def main(argv=None) -> int:
         print("  CICLO NO IMPORT INICIAL: " + " -> ".join(ciclo))
     print("Módulos externos na aplicação: " + ", ".join(relatorio["imports_externos_producao"]))
     print("Módulos externos nos testes: " + ", ".join(relatorio["imports_externos_testes"]))
+    print(f"Imports locais ambíguos para revisão: {len(relatorio['imports_locais_ambiguos'])}")
+    for item in relatorio["imports_locais_ambiguos"]:
+        candidatos = ", ".join(item["candidatos"])
+        print(f"  AMBÍGUO: {item['arquivo']}:{item['linha']} import {item['import']} -> {candidatos}")
     print(f"Carregamentos dinâmicos para revisão: {len(relatorio['carregamentos_dinamicos'])}")
     print(relatorio["aviso"])
     if args.json_saida:
