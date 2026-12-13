@@ -88,6 +88,29 @@ class TestAuditoriaImports(unittest.TestCase):
             self.assertIn("resvg-py", pins)
             self.assertEqual(pins["resvg-py"], ["requirements-build.txt"])
 
+
+    def test_resolve_imports_no_layout_src_sem_classificar_pacote_como_externo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            pacote = raiz / "src" / "nutrilab" / "shared"
+            pacote.mkdir(parents=True)
+            (raiz / "src" / "nutrilab" / "__init__.py").write_text("", encoding="utf-8")
+            (pacote / "__init__.py").write_text("", encoding="utf-8")
+            (pacote / "backup_manager.py").write_text(
+                "def criar_backup():\n    return True\n", encoding="utf-8"
+            )
+            (raiz / "app.py").write_text(
+                "from nutrilab.shared.backup_manager import criar_backup\n",
+                encoding="utf-8",
+            )
+
+            rel = ai.construir_relatorio(raiz)
+
+            self.assertNotIn("nutrilab", rel["imports_externos_modulos"])
+            self.assertNotIn("nutrilab", rel["imports_externos_producao"])
+            self.assertGreater(rel["arestas_import_local"], 0)
+            self.assertEqual(rel["erros_leitura"], [])
+
     def test_identifica_carregamento_dinamico_sem_executar_modulo(self):
         with tempfile.TemporaryDirectory() as tmp:
             raiz = Path(tmp)

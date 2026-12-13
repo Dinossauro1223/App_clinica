@@ -77,7 +77,7 @@ ICONE = CAMINHO_ICONE if os.path.isfile(CAMINHO_ICONE) else None
 
 a = Analysis(
     [os.path.join(RAIZ, 'main.py')],
-    pathex=[RAIZ],
+    pathex=[RAIZ, os.path.join(RAIZ, 'src')],
     binaries=[],
     datas=DATAS,
     hiddenimports=[

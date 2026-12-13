@@ -24,13 +24,20 @@ def arquivos_python(raiz: Path) -> list[Path]:
                   if not any(parte in IGNORAR for parte in p.relative_to(raiz).parts))
 
 
+def _partes_modulo(raiz: Path, arquivo: Path) -> list[str]:
+    """Converte caminhos de módulo em nomes importáveis, incluindo layout src/."""
+    partes = list(arquivo.relative_to(raiz).with_suffix("").parts)
+    if partes and partes[0] == "src":
+        partes.pop(0)
+    if partes and partes[-1] == "__init__":
+        partes.pop()
+    return partes
+
+
 def indice_modulos(raiz: Path, arquivos: list[Path]) -> dict[str, Path]:
     indice = {}
     for arquivo in arquivos:
-        relativo = arquivo.relative_to(raiz).with_suffix("")
-        partes = list(relativo.parts)
-        if partes[-1] == "__init__":
-            partes.pop()
+        partes = _partes_modulo(raiz, arquivo)
         if partes:
             indice[".".join(partes)] = arquivo
     return indice
@@ -43,9 +50,8 @@ def analisar_arquivo(raiz: Path, arquivo: Path):
         return [], [], [], [{"arquivo": arquivo.relative_to(raiz).as_posix(),
                              "erro": f"{type(exc).__name__}: {exc}"}]
     imports, imports_topo, dinamicos, erros = [], [], [], []
-    pacote = arquivo.relative_to(raiz).with_suffix('').parts[:-1]
-    if arquivo.name == '__init__.py':
-        pacote = arquivo.relative_to(raiz).parent.parts
+    partes_modulo = _partes_modulo(raiz, arquivo)
+    pacote = partes_modulo if arquivo.name == '__init__.py' else partes_modulo[:-1]
     class Coletor(ast.NodeVisitor):
         def __init__(self): self.em_funcao = 0
         def visit_FunctionDef(self, no):
@@ -138,10 +144,7 @@ def construir_relatorio(raiz: Path) -> dict:
     ambiguos_locais = []
     stdlib = getattr(sys, "stdlib_module_names", set())
     for arquivo in arquivos:
-        origem = arquivo.relative_to(raiz).with_suffix("")
-        partes = list(origem.parts)
-        if partes[-1] == "__init__":
-            partes.pop()
+        partes = _partes_modulo(raiz, arquivo)
         modulo_origem = ".".join(partes)
         imports, imports_topo, encontrados, falhas = analisar_arquivo(raiz, arquivo)
         dinamicos.extend(encontrados)
