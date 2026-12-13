@@ -434,6 +434,7 @@ def _seed_caracteristicas_nutricionais(conn):
         if existe:
             continue
         for ordem, item in enumerate(itens):
+            kcal = item.get("kcal", (None, None, "kcal/kg/dia"))
             proteina = item.get("proteina", (None, None, "g/kg/dia"))
             fibras = item.get("fibras", (None, None, "g/dia"))
             conn.execute(
@@ -448,7 +449,7 @@ def _seed_caracteristicas_nutricionais(conn):
                 (
                     caracteristica["id_caracteristica"], item["min"], item["max"],
                     item["citacao"], item["abnt"], item["url"], item["legenda"],
-                    None, None, "kcal/kg/dia",
+                    kcal[0], kcal[1], kcal[2],
                     proteina[0], proteina[1], proteina[2],
                     None, None, "g/dia",
                     fibras[0], fibras[1], fibras[2], ordem,
