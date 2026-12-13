@@ -40,8 +40,8 @@ def analisar_arquivo(raiz: Path, arquivo: Path):
     try:
         arvore = ast.parse(arquivo.read_text(encoding="utf-8"), filename=str(arquivo))
     except (OSError, UnicodeError, SyntaxError) as exc:
-        return [], [], [{"arquivo": arquivo.relative_to(raiz).as_posix(),
-                         "erro": f"{type(exc).__name__}: {exc}"}]
+        return [], [], [], [{"arquivo": arquivo.relative_to(raiz).as_posix(),
+                             "erro": f"{type(exc).__name__}: {exc}"}]
     imports, imports_topo, dinamicos, erros = [], [], [], []
     pacote = arquivo.relative_to(raiz).with_suffix('').parts[:-1]
     if arquivo.name == '__init__.py':
@@ -237,9 +237,12 @@ def main(argv=None) -> int:
     print(f"Arquivos Python: {relatorio['arquivos_python']}")
     print(f"Módulos locais: {relatorio['modulos_locais']}")
     print(f"Arestas de imports locais: {relatorio['arestas_import_local']}")
-    print(f"Ciclos: {len(relatorio['ciclos_import_local'])}")
+    print(f"Ciclos no inventário completo: {len(relatorio['ciclos_import_local'])}")
     for ciclo in relatorio["ciclos_import_local"]:
         print("  CICLO: " + " -> ".join(ciclo))
+    print(f"Ciclos durante a importação inicial: {len(relatorio['ciclos_importacao_topo'])}")
+    for ciclo in relatorio["ciclos_importacao_topo"]:
+        print("  CICLO NO IMPORT INICIAL: " + " -> ".join(ciclo))
     print("Módulos externos na aplicação: " + ", ".join(relatorio["imports_externos_producao"]))
     print("Módulos externos nos testes: " + ", ".join(relatorio["imports_externos_testes"]))
     print(f"Carregamentos dinâmicos para revisão: {len(relatorio['carregamentos_dinamicos'])}")
