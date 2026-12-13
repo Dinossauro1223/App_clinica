@@ -130,6 +130,15 @@ class TestCondutasEAntropometriaNaoRealizada(unittest.TestCase):
         self.assertIn('getattr(self.cb_sup, "_open_dropdown_menu", None)', fonte)
         self.assertIn("def _alternar_antropometria_nao_realizada(self):", fonte)
 
+    def test_editor_pep_nao_exibe_correcao_antropometrica_antiga(self):
+        fonte = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
+        inicio = fonte.index("    def _atualizar_correcao(self):")
+        fim = fonte.index("    @staticmethod\n    def _tri_bool", inicio)
+        bloco = fonte[inicio:fim]
+        self.assertIn('if self.reg.get("antropometria_nao_realizada"):', bloco)
+        self.assertIn('self.lbl_correcao.configure(text="")', bloco)
+        self.assertIn("return", bloco)
+
     def test_copiar_conduta_nao_copia_apenas_o_texto_do_campo(self):
         fonte = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
         inicio = fonte.index("    def _copiar_conduta(self):")
