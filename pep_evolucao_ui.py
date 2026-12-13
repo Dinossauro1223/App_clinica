@@ -97,76 +97,6 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.e_kcal_kg.bind("<KeyRelease>", lambda _e: self._atualizar_metas())
         self.e_ptn_kg.bind("<KeyRelease>", lambda _e: self._atualizar_metas())
 
-        q_renal = self._secao(raiz, "Avaliação renal — KDIGO 2024 / KDOQI 2020")
-        linha = ctk.CTkFrame(q_renal, fg_color="transparent")
-        linha.pack(fill="x", padx=12, pady=(0, 5))
-        ctk.CTkLabel(linha, text="Referência:", width=85, anchor="w").pack(side="left")
-        self.cb_renal_ref = ctk.CTkComboBox(linha, values=["KDIGO 2024", "KDOQI 2020"],
-                                            width=150, state="readonly")
-        self.cb_renal_ref.set("KDIGO 2024")
-        self.cb_renal_ref.pack(side="left", padx=(0, 12))
-        ctk.CTkLabel(linha, text="DRC confirmada:", width=115, anchor="w").pack(side="left")
-        self.cb_drc_confirmada = ctk.CTkComboBox(linha, values=["—", "Sim", "Não"], width=90, state="readonly")
-        self.cb_drc_confirmada.set("Sim" if self.reg.get("drc") else "—")
-        self.cb_drc_confirmada.pack(side="left", padx=(0, 12))
-        self.cb_condicao_renal = ctk.CTkComboBox(
-            linha, values=["Não definida", "DRC", "LRA", "DRC + LRA"], width=130, state="readonly")
-        self.cb_condicao_renal.set("DRC" if self.reg.get("drc") else "Não definida")
-        self.cb_condicao_renal.pack(side="left", padx=(0, 8))
-        linha = ctk.CTkFrame(q_renal, fg_color="transparent")
-        linha.pack(fill="x", padx=12, pady=(0, 5))
-        ctk.CTkLabel(linha, text="Estágio G (TFGe):", width=115, anchor="w").pack(side="left")
-        self.cb_estagio_renal = ctk.CTkComboBox(linha, values=["—", "G1", "G2", "G3a", "G3b", "G4", "G5"],
-                                                width=90, state="disabled")
-        self.cb_estagio_renal.set("—")
-        self.cb_estagio_renal.pack(side="left", padx=(0, 8))
-        self.e_tfge = self._entry(linha, "TFGe (mL/min/1,73 m²)", "", 170)
-        self.e_tfge.bind("<KeyRelease>", lambda _e: self._atualizar_estagio_tfge())
-        self.e_albuminuria = self._entry(linha, "Albuminúria (mg/g)", "", 145)
-        self.cb_dialise = ctk.CTkComboBox(linha, values=["Não", "Hemodiálise", "Diálise peritoneal"],
-                                          width=175, state="readonly")
-        self.cb_dialise.set("Não")
-        self.cb_dialise.pack(side="left", padx=(0, 8), pady=(0, 8))
-        linha = ctk.CTkFrame(q_renal, fg_color="transparent")
-        linha.pack(fill="x", padx=12, pady=(0, 5))
-        self.e_frequencia_dialise = self._entry(linha, "sessões/semana", "", 120)
-        self.e_duracao_dialise = self._entry(linha, "horas/sessão", "", 115)
-        self.e_inicio_dialise = self._entry(linha, "início da diálise", "", 145)
-        self.cb_estabilidade_renal = ctk.CTkComboBox(
-            linha, values=["Não informada", "Estável", "Instável"], width=145, state="readonly")
-        self.cb_estabilidade_renal.set("Não informada")
-        self.cb_estabilidade_renal.pack(side="left", padx=(0, 8), pady=(0, 8))
-        linha = ctk.CTkFrame(q_renal, fg_color="transparent")
-        linha.pack(fill="x", padx=12, pady=(0, 5))
-        ctk.CTkLabel(linha, text="Catabolismo:").pack(side="left", padx=(0, 4))
-        self.cb_catabolismo = ctk.CTkComboBox(linha, values=["Não informado", "Sim", "Não"],
-                                              width=125, state="readonly")
-        self.cb_catabolismo.set("Não informado")
-        self.cb_catabolismo.pack(side="left", padx=(0, 8))
-        ctk.CTkLabel(linha, text="Risco de desnutrição:").pack(side="left", padx=(0, 4))
-        self.cb_risco_desnutricao = ctk.CTkComboBox(linha, values=["Não informado", "Sim", "Não"],
-                                                    width=125, state="readonly")
-        self.cb_risco_desnutricao.set("Não informado")
-        self.cb_risco_desnutricao.pack(side="left", padx=(0, 8))
-        ctk.CTkLabel(linha, text="Fragilidade/sarcopenia:").pack(side="left", padx=(0, 4))
-        self.cb_sarcopenia = ctk.CTkComboBox(linha, values=["Não informado", "Sim", "Não"],
-                                             width=125, state="readonly")
-        self.cb_sarcopenia.set("Não informado")
-        self.cb_sarcopenia.pack(side="left", padx=(0, 8))
-        linha = ctk.CTkFrame(q_renal, fg_color="transparent")
-        linha.pack(fill="x", padx=12, pady=(0, 5))
-        self.e_creatinina = self._entry(linha, "Creatinina (mg/dL)", "", 135)
-        self.e_ureia = self._entry(linha, "Ureia (mg/dL)", "", 115)
-        self.e_albumina_serica = self._entry(linha, "Albumina sérica (g/dL)", "", 150)
-        ctk.CTkButton(linha, text="Avaliar referência proteica", command=self._avaliar_renal,
-                      width=190, fg_color=tema.VERDE).pack(side="left", padx=(0, 8), pady=(0, 8))
-        self.lbl_renal = ctk.CTkLabel(q_renal, text="A avaliação renal não altera automaticamente a meta proteica.",
-                                      text_color=tema.SUAVE, wraplength=760, justify="left")
-        self.lbl_renal.pack(anchor="w", padx=12, pady=(0, 8))
-        ctk.CTkLabel(q_renal, text="TFGe deve vir do laudo. Creatinina, ureia e albumina sérica são apenas dados de apoio; não determinam isoladamente estágio ou meta proteica.",
-                     text_color=tema.SUAVE, wraplength=760, justify="left",
-                     font=tema.fonte(10)).pack(anchor="w", padx=12, pady=(0, 8))
-
         q = self._secao(raiz, "DVA e via de alimentação")
         linha = ctk.CTkFrame(q, fg_color="transparent")
         linha.pack(fill="x", padx=12, pady=(0, 8))
@@ -265,6 +195,121 @@ class FormEvolucaoUI(ctk.CTkFrame):
             ctk.CTkLabel(linha, text=s.get("unidade") or "", width=35).pack(side="left")
             etapas = self._entry(linha, "etapas/dia", str(etapas_padrao), 85)
             self.sup_fields.append((s, qtd, etapas))
+
+
+        q_caracteristicas = self._secao(raiz, "Características nutricionais e recomendações por idade")
+        recomendacoes_caracteristicas = mdb.recomendacoes_caracteristicas(self.db, self.reg)
+        recomendacoes_visiveis = [
+            item for item in recomendacoes_caracteristicas
+            if not (item.get("sigla") == "DRC" and self.reg.get("drc"))
+        ]
+        if not recomendacoes_visiveis:
+            ctk.CTkLabel(
+                q_caracteristicas,
+                text="Nenhuma característica nutricional marcada no Mapa.",
+                text_color=tema.SUAVE, wraplength=760, justify="left",
+            ).pack(anchor="w", padx=12, pady=(0, 8))
+        for item in recomendacoes_visiveis:
+            faixa = f' · {item["faixa_etaria"]}' if item.get("faixa_etaria") else ""
+            titulo_carac = f'{item.get("sigla") or ""} — {item.get("nome") or ""}{faixa}'.strip(" —")
+            ctk.CTkLabel(
+                q_caracteristicas, text=titulo_carac,
+                font=tema.fonte(12, "bold"), text_color=tema.VERDE_ESC,
+                wraplength=760, justify="left",
+            ).pack(anchor="w", padx=12, pady=(0, 2))
+            valores = item.get("valores") or {}
+            if valores:
+                ctk.CTkLabel(
+                    q_caracteristicas,
+                    text=" · ".join(f"{chave}: {valor}" for chave, valor in valores.items()),
+                    text_color=tema.TEXTO, wraplength=760, justify="left",
+                ).pack(anchor="w", padx=12, pady=(0, 2))
+            texto_recomendacao = item.get("mensagem") or item.get("legenda") or ""
+            if texto_recomendacao:
+                ctk.CTkLabel(
+                    q_caracteristicas, text=texto_recomendacao,
+                    text_color=tema.SUAVE, wraplength=760, justify="left",
+                ).pack(anchor="w", padx=12, pady=(0, 2))
+            if item.get("citacao"):
+                ctk.CTkLabel(
+                    q_caracteristicas, text="Fonte: " + str(item["citacao"]),
+                    text_color=tema.SUAVE, font=tema.fonte(10),
+                    wraplength=760, justify="left",
+                ).pack(anchor="w", padx=12, pady=(0, 8))
+
+        # O Mapa já registra DRC; esta seção existe somente para complementar a classificação renal.
+        if self.reg.get("drc"):
+            q_renal = self._secao(raiz, "Avaliação renal — KDIGO 2024 / KDOQI 2020")
+            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
+            linha.pack(fill="x", padx=12, pady=(0, 5))
+            ctk.CTkLabel(linha, text="Referência:", width=85, anchor="w").pack(side="left")
+            self.cb_renal_ref = ctk.CTkComboBox(linha, values=["KDIGO 2024", "KDOQI 2020"],
+                                                width=150, state="readonly")
+            self.cb_renal_ref.set("KDIGO 2024")
+            self.cb_renal_ref.pack(side="left", padx=(0, 12))
+            ctk.CTkLabel(
+                linha, text="DRC: marcada no Mapa",
+                text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold"),
+            ).pack(side="left", padx=(0, 12))
+            ctk.CTkLabel(linha, text="LRA associada?").pack(side="left", padx=(0, 5))
+            self.cb_lra_associada = ctk.CTkComboBox(
+                linha, values=["Não", "Sim"], width=90, state="readonly")
+            self.cb_lra_associada.set("Não")
+            self.cb_lra_associada.pack(side="left", padx=(0, 8))
+            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
+            linha.pack(fill="x", padx=12, pady=(0, 5))
+            ctk.CTkLabel(linha, text="Estágio G (TFGe):", width=115, anchor="w").pack(side="left")
+            self.cb_estagio_renal = ctk.CTkComboBox(linha, values=["—", "G1", "G2", "G3a", "G3b", "G4", "G5"],
+                                                    width=90, state="readonly")
+            self.cb_estagio_renal.set("—")
+            self._estagio_renal_derivado_da_tfge = False
+            self.cb_estagio_renal.pack(side="left", padx=(0, 8))
+            self.e_tfge = self._entry(linha, "TFGe (mL/min/1,73 m²)", "", 170)
+            self.e_tfge.bind("<KeyRelease>", lambda _e: self._atualizar_estagio_tfge())
+            self.e_albuminuria = self._entry(linha, "Albuminúria (mg/g)", "", 145)
+            self.cb_dialise = ctk.CTkComboBox(linha, values=["Não", "Hemodiálise", "Diálise peritoneal"],
+                                              width=175, state="readonly")
+            self.cb_dialise.set("Não")
+            self.cb_dialise.pack(side="left", padx=(0, 8), pady=(0, 8))
+            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
+            linha.pack(fill="x", padx=12, pady=(0, 5))
+            self.e_frequencia_dialise = self._entry(linha, "sessões/semana", "", 120)
+            self.e_duracao_dialise = self._entry(linha, "horas/sessão", "", 115)
+            self.e_inicio_dialise = self._entry(linha, "início da diálise", "", 145)
+            self.cb_estabilidade_renal = ctk.CTkComboBox(
+                linha, values=["Não informada", "Estável", "Instável"], width=145, state="readonly")
+            self.cb_estabilidade_renal.set("Não informada")
+            self.cb_estabilidade_renal.pack(side="left", padx=(0, 8), pady=(0, 8))
+            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
+            linha.pack(fill="x", padx=12, pady=(0, 5))
+            ctk.CTkLabel(linha, text="Catabolismo:").pack(side="left", padx=(0, 4))
+            self.cb_catabolismo = ctk.CTkComboBox(linha, values=["Não informado", "Sim", "Não"],
+                                                  width=125, state="readonly")
+            self.cb_catabolismo.set("Não informado")
+            self.cb_catabolismo.pack(side="left", padx=(0, 8))
+            ctk.CTkLabel(linha, text="Risco de desnutrição:").pack(side="left", padx=(0, 4))
+            self.cb_risco_desnutricao = ctk.CTkComboBox(linha, values=["Não informado", "Sim", "Não"],
+                                                        width=125, state="readonly")
+            self.cb_risco_desnutricao.set("Não informado")
+            self.cb_risco_desnutricao.pack(side="left", padx=(0, 8))
+            ctk.CTkLabel(linha, text="Fragilidade/sarcopenia:").pack(side="left", padx=(0, 4))
+            self.cb_sarcopenia = ctk.CTkComboBox(linha, values=["Não informado", "Sim", "Não"],
+                                                 width=125, state="readonly")
+            self.cb_sarcopenia.set("Não informado")
+            self.cb_sarcopenia.pack(side="left", padx=(0, 8))
+            linha = ctk.CTkFrame(q_renal, fg_color="transparent")
+            linha.pack(fill="x", padx=12, pady=(0, 5))
+            self.e_creatinina = self._entry(linha, "Creatinina (mg/dL)", "", 135)
+            self.e_ureia = self._entry(linha, "Ureia (mg/dL)", "", 115)
+            self.e_albumina_serica = self._entry(linha, "Albumina sérica (g/dL)", "", 150)
+            ctk.CTkButton(linha, text="Avaliar referência proteica", command=self._avaliar_renal,
+                          width=190, fg_color=tema.VERDE).pack(side="left", padx=(0, 8), pady=(0, 8))
+            self.lbl_renal = ctk.CTkLabel(q_renal, text="A avaliação renal não altera automaticamente a meta proteica.",
+                                          text_color=tema.SUAVE, wraplength=760, justify="left")
+            self.lbl_renal.pack(anchor="w", padx=12, pady=(0, 8))
+            ctk.CTkLabel(q_renal, text="TFGe deve vir do laudo. Creatinina, ureia e albumina sérica são apenas dados de apoio; não determinam isoladamente estágio ou meta proteica.",
+                         text_color=tema.SUAVE, wraplength=760, justify="left",
+                         font=tema.fonte(10)).pack(anchor="w", padx=12, pady=(0, 8))
 
         q = self._secao(raiz, "Etapa 7 — Observações da Nutrição")
         ctk.CTkLabel(
@@ -380,35 +425,37 @@ class FormEvolucaoUI(ctk.CTkFrame):
         if dieta.get("nome") in self.formula_por_nome:
             self.cb_formula.set(dieta["nome"])
         _set = lambda e, v: (e.delete(0, "end"), e.insert(0, str(v)) if v not in (None, "") else None)
-        renal = dados.get("avaliacao_renal") or {}
-        self.cb_renal_ref.set(renal.get("referencia") or "KDIGO 2024")
-        self.cb_drc_confirmada.set("Sim" if renal.get("drc_confirmada") is True else
-                                   "Não" if renal.get("drc_confirmada") is False else
-                                   ("Sim" if self.reg.get("drc") else "—"))
-        self.cb_condicao_renal.set({"DRC": "DRC", "LRA": "LRA", "DRC + LRA": "DRC + LRA"}.get(
-            renal.get("condicao_renal"), "DRC" if self.reg.get("drc") else "Não definida"))
-        self.cb_estagio_renal.set(renal.get("estagio") or "—")
-        _set(self.e_tfge, renal.get("tfge_ml_min_173"))
-        self._atualizar_estagio_tfge()
-        _set(self.e_albuminuria, renal.get("albuminuria_mg_g"))
-        self.cb_dialise.set({"nao": "Não", "hemodialise": "Hemodiálise",
-                             "peritoneal": "Diálise peritoneal"}.get(renal.get("dialise"), "Não"))
-        _set(self.e_frequencia_dialise, renal.get("frequencia_dialise_semana"))
-        _set(self.e_duracao_dialise, renal.get("duracao_dialise_horas"))
-        _set(self.e_inicio_dialise, renal.get("inicio_dialise"))
-        self.cb_estabilidade_renal.set({"estavel": "Estável", "instavel": "Instável",
-                                        "nao_informada": "Não informada"}.get(
-                                            renal.get("estabilidade_metabolica"), "Não informada"))
-        for cb, chave in ((self.cb_catabolismo, "catabolismo"),
-                          (self.cb_risco_desnutricao, "risco_desnutricao"),
-                          (self.cb_sarcopenia, "fragilidade_sarcopenia")):
-            valor = renal.get(chave)
-            cb.set("Sim" if valor is True else "Não" if valor is False else "Não informado")
-        _set(self.e_creatinina, (renal.get("exames_apoio") or {}).get("creatinina"))
-        _set(self.e_ureia, (renal.get("exames_apoio") or {}).get("ureia"))
-        _set(self.e_albumina_serica, (renal.get("exames_apoio") or {}).get("albumina_serica"))
-        if renal:
-            self._avaliar_renal()
+        if self.reg.get("drc"):
+            renal = dados.get("avaliacao_renal") or {}
+            self.cb_renal_ref.set(renal.get("referencia") or "KDIGO 2024")
+            condicao_salva = str(renal.get("condicao_renal") or "DRC").upper()
+            self.cb_lra_associada.set(
+                "Sim" if condicao_salva in ("LRA", "DRC + LRA") else "Não"
+            )
+            self.cb_estagio_renal.set(renal.get("estagio") or renal.get("estagio_informado") or "—")
+            tfge_salva = renal.get("tfge_ml_min_173")
+            _set(self.e_tfge, tfge_salva)
+            if tfge_salva not in (None, ""):
+                self._atualizar_estagio_tfge()
+            _set(self.e_albuminuria, renal.get("albuminuria_mg_g"))
+            self.cb_dialise.set({"nao": "Não", "hemodialise": "Hemodiálise",
+                                 "peritoneal": "Diálise peritoneal"}.get(renal.get("dialise"), "Não"))
+            _set(self.e_frequencia_dialise, renal.get("frequencia_dialise_semana"))
+            _set(self.e_duracao_dialise, renal.get("duracao_dialise_horas"))
+            _set(self.e_inicio_dialise, renal.get("inicio_dialise"))
+            self.cb_estabilidade_renal.set({"estavel": "Estável", "instavel": "Instável",
+                                            "nao_informada": "Não informada"}.get(
+                                                renal.get("estabilidade_metabolica"), "Não informada"))
+            for cb, chave in ((self.cb_catabolismo, "catabolismo"),
+                              (self.cb_risco_desnutricao, "risco_desnutricao"),
+                              (self.cb_sarcopenia, "fragilidade_sarcopenia")):
+                valor = renal.get(chave)
+                cb.set("Sim" if valor is True else "Não" if valor is False else "Não informado")
+            _set(self.e_creatinina, (renal.get("exames_apoio") or {}).get("creatinina"))
+            _set(self.e_ureia, (renal.get("exames_apoio") or {}).get("ureia"))
+            _set(self.e_albumina_serica, (renal.get("exames_apoio") or {}).get("albumina_serica"))
+            if renal:
+                self._avaliar_renal()
         _set(self.e_volume_etapa, dieta.get("volume_por_etapa_ml"))
         _set(self.e_etapas, dieta.get("etapas", 1))
         progressao = dados.get("progressao_enteral") or {}
@@ -482,9 +529,8 @@ class FormEvolucaoUI(ctk.CTkFrame):
                         "Não informada": "nao_informada"}.get(self.cb_estabilidade_renal.get(), "nao_informada")
         dados = {
             "referencia": self.cb_renal_ref.get(),
-            "condicao_renal": {"Não definida": "NAO_DEFINIDA"}.get(
-                self.cb_condicao_renal.get(), self.cb_condicao_renal.get()),
-            "drc_confirmada": self._tri_bool(self.cb_drc_confirmada.get()),
+            "condicao_renal": "DRC + LRA" if self.cb_lra_associada.get() == "Sim" else "DRC",
+            "drc_confirmada": True,
             "estagio": None if self.cb_estagio_renal.get() == "—" else self.cb_estagio_renal.get(),
             "tfge": self.e_tfge.get().strip() or None,
             "albuminuria_mg_g": self.e_albuminuria.get().strip() or None,
@@ -510,14 +556,24 @@ class FormEvolucaoUI(ctk.CTkFrame):
             return None
         return regras.avaliar_contexto_renal(
             dados, peso_kg=self._peso_nutricional(), idade_anos=self.reg.get("idade_anos"),
-            diabetes=bool(self.reg.get("dm")))
+            diabetes=bool(self.reg.get("dm")), idade_meses=self.reg.get("idade_meses"))
 
     def _atualizar_estagio_tfge(self):
+        valor_tfge = self.e_tfge.get().strip()
+        # TFGe informada deriva a categoria G automaticamente. Sem TFGe, preserva
+        # o estágio manual; limpa apenas o valor que o próprio campo havia derivado.
+        if not valor_tfge:
+            if getattr(self, "_estagio_renal_derivado_da_tfge", False):
+                self.cb_estagio_renal.set("—")
+                self._estagio_renal_derivado_da_tfge = False
+            return
         try:
-            faixa = regras.classificar_categoria_tfge(self.e_tfge.get().strip() or None)
+            faixa = regras.classificar_categoria_tfge(valor_tfge)
             self.cb_estagio_renal.set(faixa or "—")
+            self._estagio_renal_derivado_da_tfge = bool(faixa)
         except ValueError:
             self.cb_estagio_renal.set("—")
+            self._estagio_renal_derivado_da_tfge = False
 
     def _avaliar_renal(self):
         try:
@@ -711,16 +767,17 @@ class FormEvolucaoUI(ctk.CTkFrame):
             "tne_motivos": [m for m, v in self.tne_vars.items() if v.get()] if via == "enteral" else [],
             "dieta_oral": {
                 "consistencia": self.reg.get("consistencia"),
-                "caracteristicas": [sigla for campo, sigla in (
-                    ("dm", "DM"), ("has", "HAS"), ("laxativa", "LAX"),
-                    ("constipante", "CON"), ("drc", "DRC")) if self.reg.get(campo)]
+                "caracteristicas": [
+                    item["sigla"] for item in mdb.caracteristicas_selecionadas(self.db, self.reg)
+                ],
             } if via == "oral" else None,
+            "caracteristicas_nutricionais": mdb.recomendacoes_caracteristicas(self.db, self.reg),
             "porcao_oral_ml": int(self.cb_porcao.get()) if via == "oral" and self.cb_porcao.get() else None,
             "porcao_oral_solicitada": bool(self.var_solicitar_porcao.get()) if via == "oral" else False,
             "observacoes": self.t_observacoes.get("1.0", "end-1c").strip(),
             "conduta": self.t_conduta.get("1.0", "end-1c").strip(),
         }
-        dados["avaliacao_renal"] = self._dados_renal()
+        dados["avaliacao_renal"] = self._dados_renal() if self.reg.get("drc") else None
         suplementacao = []
         for s, qtd, etapas in self.sup_fields:
             quantidade_txt = qtd.get().strip()

@@ -7,6 +7,7 @@ Datas são gravadas em ISO (AAAA-MM-DD); use iso_para_br/data_br_para_iso na int
 import calendar
 import os
 import json
+import re
 import sqlite3
 import unicodedata
 import uuid
@@ -28,6 +29,7 @@ CARACTERISTICAS = [
     ("laxativa", "Lax.", "Laxativa"),
     ("constipante", "Const.", "Constipante"),
     ("drc", "DRC", "Doença renal crônica"),
+    ("itu", "ITU", "Infecção do trato urinário"),
 ]
 # Doenças relatadas que alimentam as condutas de alta (condutas_alta.py). Ficam FORA de CARACTERISTICAS de propósito:
 # aquela lista define as colunas do impresso/Excel/gráficos do mapa. (código, nome completo)
@@ -151,6 +153,7 @@ CREATE TABLE IF NOT EXISTS Mapa_Registros (
     obs_sim TEXT, obs_nao TEXT, fi_estado TEXT, fi_freq REAL, fi_dias_ausente INTEGER,
     nrs2002_json TEXT, nrs2002_classificacao TEXT,
     avaliacao_json TEXT, avaliacao_classificacao TEXT, pediatria_oms_json TEXT, escalas_visita_json TEXT,
+    itu INTEGER NOT NULL DEFAULT 0, caracteristicas_json TEXT NOT NULL DEFAULT '[]',
     criado_em TEXT, atualizado_em TEXT, alta_em TEXT, alta_por TEXT, alta_motivo TEXT, UNIQUE(data, id_leito));
 CREATE TABLE IF NOT EXISTS Mapa_Registro_Suplementos (
     id INTEGER PRIMARY KEY AUTOINCREMENT, id_registro INTEGER NOT NULL, id_suplemento INTEGER,
@@ -169,6 +172,34 @@ CREATE TABLE IF NOT EXISTS Mapa_Evolucao_Dados (
     id_registro INTEGER PRIMARY KEY REFERENCES Mapa_Registros(id_registro) ON DELETE CASCADE,
     dados_json TEXT NOT NULL, criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS Mapa_Caracteristicas_Nutricionais (
+    id_caracteristica INTEGER PRIMARY KEY AUTOINCREMENT,
+    codigo TEXT NOT NULL UNIQUE,
+    sigla TEXT NOT NULL UNIQUE,
+    nome TEXT NOT NULL,
+    legenda TEXT NOT NULL DEFAULT '',
+    campo_legado TEXT UNIQUE,
+    ordem INTEGER NOT NULL DEFAULT 999,
+    ativo INTEGER NOT NULL DEFAULT 1,
+    criado_em TEXT,
+    atualizado_em TEXT
+);
+CREATE TABLE IF NOT EXISTS Mapa_Caracteristicas_Faixas (
+    id_faixa INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_caracteristica INTEGER NOT NULL REFERENCES Mapa_Caracteristicas_Nutricionais(id_caracteristica),
+    idade_min_anos REAL NOT NULL,
+    idade_max_anos REAL NOT NULL,
+    referencia_citacao TEXT NOT NULL,
+    referencia_abnt TEXT NOT NULL,
+    referencia_url TEXT NOT NULL,
+    legenda TEXT NOT NULL DEFAULT '',
+    kcal_min REAL, kcal_max REAL, kcal_unidade TEXT DEFAULT 'kcal/kg/dia',
+    proteina_min REAL, proteina_max REAL, proteina_unidade TEXT DEFAULT 'g/kg/dia',
+    carboidrato_min REAL, carboidrato_max REAL, carboidrato_unidade TEXT DEFAULT 'g/dia',
+    fibras_min REAL, fibras_max REAL, fibras_unidade TEXT DEFAULT 'g/dia',
+    ordem INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(id_caracteristica, idade_min_anos, idade_max_anos)
+);
 CREATE INDEX IF NOT EXISTS ix_mapa_reg_data ON Mapa_Registros(data);
 CREATE INDEX IF NOT EXISTS ix_mapa_reg_data_id ON Mapa_Registros(data DESC, id_registro DESC);
 CREATE INDEX IF NOT EXISTS ix_mapa_reg_leito_data ON Mapa_Registros(id_leito, data DESC, id_registro DESC);
@@ -182,7 +213,8 @@ _CAMPOS_REG = [
     "altura_cm", "altura_origem", "altura_metodo",
     "antropometria_nao_realizada", "motivo_antropometria_nao_realizada",
     "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "imc", "imc_class", "data_reavaliacao", "via", "tipo_dieta", "meta_kcal", "meta_kcal_metodo", "dri_pal", "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional", "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g", "meta_fibras_g", "meta_hidrica_ml",
-    "dm", "has", "laxativa", "constipante", "drc", "condicoes", "consistencia", "obs_sim", "obs_nao",
+    "dm", "has", "laxativa", "constipante", "drc", "itu", "caracteristicas_json",
+    "condicoes", "consistencia", "obs_sim", "obs_nao",
     "fi_estado", "fi_freq", "fi_dias_ausente",
     "nrs2002_json", "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao", "pediatria_oms_json",
     "escalas_visita_json",
@@ -223,6 +255,524 @@ def _rows(cur):
     return [dict(r) for r in cur.fetchall()]
 
 
+# ---------------------------------------------------------------- características nutricionais configuráveis
+
+CARACTERISTICAS_NUTRICIONAIS_PADRAO = (
+    ("dm", "DM", "Diabetes mellitus", "dm", "A legenda varia conforme a faixa etária. As recomendações de proteína para DM2 pressupõem função renal preservada; a quantidade de carboidratos deve ser individualizada.", 10),
+    ("has", "HAS", "Hipertensão arterial", "has", "Priorizar padrão alimentar tipo DASH e controle de sódio. Aumentar potássio não é recomendação automática em DRC ou hipercalemia.", 20),
+    ("laxativa", "LAX", "Dieta laxativa", "laxativa", "Característica dietética. Ajustar fibras e líquidos conforme causa, tolerância, via de alimentação e contraindicações.", 30),
+    ("constipante", "CON", "Dieta constipante", "constipante", "Característica dietética. A adequação depende da causa da diarreia, hidratação, tolerância e condição clínica.", 40),
+    ("drc", "DRC", "Doença renal crônica", "drc", "Não usar uma única meta para todos os estágios. Diferenciar tratamento conservador, diálise, lesão renal aguda, estabilidade metabólica e crescimento pediátrico.", 50),
+    ("itu", "ITU", "Infecção do trato urinário", "itu", "Não há prescrição universal de kcal, proteína, carboidratos ou fibras específica para ITU. Hidratação adicional é discutida apenas em grupos selecionados para prevenção de recorrência.", 60),
+)
+
+def _seed_caracteristicas_nutricionais(conn):
+    """Seed aditivo: nunca sobrescreve nome, legenda, referências ou faixas editadas."""
+    for codigo, sigla, nome, campo_legado, legenda, ordem in CARACTERISTICAS_NUTRICIONAIS_PADRAO:
+        conn.execute(
+            """INSERT OR IGNORE INTO Mapa_Caracteristicas_Nutricionais
+               (codigo,sigla,nome,legenda,campo_legado,ordem,ativo,criado_em,atualizado_em)
+               VALUES (?,?,?,?,?,?,1,?,?)""",
+            (codigo,sigla,nome,legenda,campo_legado,ordem,_agora(),_agora()),
+        )
+    chave_seed = "seed_caracteristicas_nutricionais_v1"
+    if conn.execute("SELECT 1 FROM Mapa_Config WHERE chave=?", (chave_seed,)).fetchone():
+        return
+    por_codigo = {
+        item["codigo"]: item for item in _rows(conn.execute(
+            "SELECT * FROM Mapa_Caracteristicas_Nutricionais"
+        ))
+    }
+    sbd_dm1_abnt = (
+        "CAMPOS, Tarcila Ferraz de et al. Terapia nutricional no diabetes tipo 1. Diretriz Oficial da "
+        "Sociedade Brasileira de Diabetes. 2024. DOI: 10.29327/5412848.2024-4."
+    )
+    sbd_dm2_abnt = (
+        "SOCIEDADE BRASILEIRA DE DIABETES. Terapia nutricional no pré-diabetes e no diabetes mellitus tipo 2. "
+        "Diretriz Oficial da Sociedade Brasileira de Diabetes: edição 2026. São Paulo: SBD, 2026."
+    )
+    has_abnt = (
+        "BRANDÃO, Andréa Araujo et al. Diretriz Brasileira de Hipertensão Arterial – 2025. "
+        "Arquivos Brasileiros de Cardiologia, v. 122, n. 9, e20250624, 2025. DOI: 10.36660/abc.20250624."
+    )
+    kdigo_abnt = (
+        "KIDNEY DISEASE: IMPROVING GLOBAL OUTCOMES (KDIGO) CKD WORK GROUP. KDIGO 2024 Clinical Practice "
+        "Guideline for the Evaluation and Management of Chronic Kidney Disease. Kidney International, "
+        "v. 105, n. 4S, p. S117-S314, 2024."
+    )
+    espen_abnt = (
+        "THIBAULT, R. et al. ESPEN guideline on hospital nutrition. Clinical Nutrition, "
+        "v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.039."
+    )
+    eau_abnt = (
+        "EUROPEAN ASSOCIATION OF UROLOGY. EAU Guidelines on Urological Infections. Arnhem: EAU, 2026. Limited update of the 2025 guideline."
+    )
+    sbd_idoso_abnt = (
+        "MOURA, Fabio et al. O paciente idoso com diabetes. Diretriz Oficial da Sociedade Brasileira de "
+        "Diabetes: edição 2026. Posicionamento conjunto com a Sociedade Brasileira de Geriatria e Gerontologia. "
+        "DOI: 10.29327/5660187.2025-13."
+    )
+    espen_geriatria_abnt = (
+        "VOLKERT, Dorothee et al. ESPEN practical guideline: Clinical nutrition and hydration in geriatrics. "
+        "Clinical Nutrition, v. 41, p. 958-989, 2022. DOI: 10.1016/j.clnu.2022.01.024."
+    )
+    defaults = {
+        "dm": [
+            {
+                "min": 0, "max": 17, "citacao": "(SBD, 2024)",
+                "abnt": sbd_dm1_abnt, "url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-diabetes-tipo-1/",
+                "legenda": (
+                    "Em DM1, a SBD recomenda individualizar carboidratos e utilizar contagem de carboidratos; "
+                    "fibras: mínimo de 14 g/1.000 kcal/dia (recomendação para DM1). A característica DM do Mapa não diferencia o tipo; "
+                    "confirme DM1 antes de aplicar este valor e não o extrapole para DM2. Não definir kcal/kg ou proteína/kg "
+                    "somente pelo diagnóstico: considerar crescimento, puberdade, ingestão, insulinoterapia e avaliação pediátrica."
+                ),
+                "fibras": (14, None, "g/1000 kcal"),
+            },
+            {
+                "min": 18, "max": 59, "citacao": "(SBD, 2026)",
+                "abnt": sbd_dm2_abnt, "url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-diabetes-mellitus-tipo-2/",
+                "legenda": (
+                    "Esta referência é específica para adultos com DM2; a característica DM do Mapa não diferencia o tipo, portanto confirme DM2. "
+                    "Com função renal preservada, a SBD recomenda proteína entre 1,0–1,5 g/kg/dia. "
+                    "Para adultos com DM2, recomenda fibras de 14 g/1.000 kcal, com mínimo de 25 g/dia. "
+                    "A quantidade/proporção de carboidratos deve ser individualizada. Não há valor universal de kcal/kg/dia. "
+                    "Na presença de DRC, a faixa proteica de DM2 não deve ser aplicada automaticamente: usar a avaliação renal específica."
+                ),
+                "proteina": (1.0, 1.5, "g/kg/dia"), "fibras": (14, None, "g/1000 kcal"),
+            },
+            {
+                "min": 60, "max": 64, "citacao": "(SBD, 2026)",
+                "abnt": sbd_idoso_abnt + " " + sbd_dm2_abnt,
+                "url": "https://diretriz.diabetes.org.br/o-paciente-idoso-com-diabetes/",
+                "legenda": (
+                    "A SBD e a Sociedade Brasileira de Geriatria e Gerontologia destacam a heterogeneidade da pessoa idosa com diabetes, "
+                    "incluindo fragilidade, sarcopenia e capacidade funcional. Para adultos com DM2, a SBD recomenda fibras de 14 g/1.000 kcal, "
+                    "com mínimo de 25 g/dia. Para 60–64 anos, não foi definida aqui uma faixa universal de kcal/kg ou proteína/kg: "
+                    "individualize conforme estado nutricional, função renal, ingestão e capacidade funcional."
+                ),
+                "fibras": (14, None, "g/1000 kcal"),
+            },
+            {
+                "min": 65, "max": 120, "citacao": "(SBD, 2026; ESPEN, 2022)",
+                "abnt": sbd_dm2_abnt + " " + sbd_idoso_abnt + " " + espen_geriatria_abnt,
+                "url": "https://www.espen.org/files/ESPEN-Guidelines/ESPEN_practical_guideline_Clinical_nutrition_and_hydration_in_geriatrics.pdf",
+                "legenda": (
+                    "A referência numérica é da ESPEN para pessoas idosas em geral, não é uma meta específica do diabetes: "
+                    "30 kcal/kg/dia é um valor-guia, ajustado ao estado nutricional, atividade, doença e tolerância; proteína deve ser "
+                    "pelo menos 1,0 g/kg/dia, também individualizada. Adultos com DM2 também devem atingir 14 g de fibras/1.000 kcal, mínimo de 25 g/dia (SBD 2026). A SBD ressalta avaliar fragilidade, sarcopenia e capacidade funcional. "
+                    "Em DRC, a referência proteica geral é ocultada e deve ser conciliada com estágio, estabilidade e modalidade renal."
+                ),
+                "kcal": (30, 30, "kcal/kg/dia"),
+                "proteina": (1.0, None, "g/kg/dia"), "fibras": (14, None, "g/1000 kcal"),
+            },
+        ],
+        "has": [
+            {
+                "min": 18, "max": 120, "citacao": "(SBC; SBH; SBN, 2025)",
+                "abnt": has_abnt, "url": "https://doi.org/10.36660/abc.20250624",
+                "legenda": (
+                    "A Diretriz Brasileira de Hipertensão recomenda padrão DASH e sódio abaixo de 2 g/dia "
+                    "(equivalente a menos de 5 g de sal/dia). Não define metas universais de kcal, proteína, carboidratos ou fibras por kg. "
+                    "O aumento de potássio não deve ser aplicado automaticamente em DRC ou hipercalemia."
+                ),
+            },
+        ],
+        "drc": [
+            {
+                "min": 0, "max": 17, "citacao": "(KDIGO, 2024)",
+                "abnt": kdigo_abnt, "url": "https://kdigo.org/wp-content/uploads/2024/03/KDIGO-2024-CKD-Guideline.pdf",
+                "legenda": (
+                    "Em crianças com DRC, a KDIGO orienta não restringir proteína; energia e proteína devem alcançar a faixa superior "
+                    "das necessidades normais para crianças saudáveis, considerando crescimento. A diretriz não fornece um único valor "
+                    "pediátrico universal em g/kg para todas as idades e estágios."
+                ),
+            },
+            {
+                "min": 18, "max": 120, "citacao": "(KDIGO, 2024)",
+                "abnt": kdigo_abnt, "url": "https://kdigo.org/wp-content/uploads/2024/03/KDIGO-2024-CKD-Guideline.pdf",
+                "legenda": (
+                    "A referência de 0,8 g/kg/dia é para adultos com DRC G3–G5 em tratamento conservador, clinicamente estáveis. "
+                    "Não usar como alvo em hemodiálise/diálise peritoneal, lesão renal aguda ou instabilidade metabólica. "
+                    "A KDIGO recomenda evitar ingestão acima de 1,3 g/kg/dia em adultos com DRC sob risco de progressão. "
+                    "A meta energética, potássio, fósforo, sódio e líquidos depende da avaliação clínica e da nefrologia."
+                ),
+            },
+        ],
+        "itu": [
+            {
+                "min": 0, "max": 17, "citacao": "(EAU, 2026)",
+                "abnt": eau_abnt, "url": "https://uroweb.org/guidelines/urological-infections/chapter/the-guideline",
+                "legenda": (
+                    "Não há recomendação pediátrica universal de kcal/kg, proteína/kg, carboidratos ou fibras específica para ITU. "
+                    "Tratar a infecção conforme avaliação médica e manter alimentação/hidratação apropriadas à idade e à condição clínica."
+                ),
+            },
+            {
+                "min": 18, "max": 120, "citacao": "(EAU, 2026; ESPEN, 2021)",
+                "abnt": eau_abnt + " " + espen_abnt,
+                "url": "https://uroweb.org/guidelines/urological-infections/chapter/the-guideline",
+                "legenda": (
+                    "Não existe dieta específica nem faixa universal de kcal, proteína, carboidratos ou fibras para tratar ITU. "
+                    "A ESPEN orienta que a dieta hospitalar seja definida pelo risco nutricional: dieta padrão para pacientes sem/baixo risco "
+                    "que não necessitam dieta especial; dieta hospitalar enriquecida em energia e proteína quando há alto risco ou desnutrição. "
+                    "Isso não é uma prescrição específica para ITU. A EAU 2026 permite aconselhar maior ingestão hídrica como prevenção de "
+                    "cistite recorrente em mulheres pré-menopáusicas, sobretudo quando a ingestão habitual de líquidos é baixa (<1,5 L/dia). "
+                    "Não é tratamento da ITU aguda nem orientação para todos os pacientes. Não aumentar líquidos automaticamente em DRC, "
+                    "insuficiência cardíaca, hiponatremia ou quando houver restrição hídrica."
+                ),
+            },
+        ],
+    }
+    for codigo, itens in defaults.items():
+        caracteristica = por_codigo.get(codigo)
+        if not caracteristica:
+            continue
+        existe = conn.execute(
+            "SELECT COUNT(*) FROM Mapa_Caracteristicas_Faixas WHERE id_caracteristica=?",
+            (caracteristica["id_caracteristica"],),
+        ).fetchone()[0]
+        if existe:
+            continue
+        for ordem, item in enumerate(itens):
+            kcal = item.get("kcal", (None, None, "kcal/kg/dia"))
+            proteina = item.get("proteina", (None, None, "g/kg/dia"))
+            fibras = item.get("fibras", (None, None, "g/dia"))
+            conn.execute(
+                """INSERT INTO Mapa_Caracteristicas_Faixas (
+                    id_caracteristica,idade_min_anos,idade_max_anos,referencia_citacao,
+                    referencia_abnt,referencia_url,legenda,
+                    kcal_min,kcal_max,kcal_unidade,
+                    proteina_min,proteina_max,proteina_unidade,
+                    carboidrato_min,carboidrato_max,carboidrato_unidade,
+                    fibras_min,fibras_max,fibras_unidade,ordem
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    caracteristica["id_caracteristica"], item["min"], item["max"],
+                    item["citacao"], item["abnt"], item["url"], item["legenda"],
+                    kcal[0], kcal[1], kcal[2],
+                    proteina[0], proteina[1], proteina[2],
+                    None, None, "g/dia",
+                    fibras[0], fibras[1], fibras[2], ordem,
+                ),
+            )
+
+    conn.execute("INSERT INTO Mapa_Config (chave, valor) VALUES (?, '1')", (chave_seed,))
+
+
+
+def _migrar_energia_geriatrica_seed(conn):
+    """Corrige apenas a faixa ESPEN padrão que versões anteriores semearam sem kcal."""
+    chave = "migracao_caracteristicas_espen_kcal_v1"
+    if conn.execute("SELECT 1 FROM Mapa_Config WHERE chave=?", (chave,)).fetchone():
+        return
+    conn.execute(
+        """UPDATE Mapa_Caracteristicas_Faixas
+           SET kcal_min=30, kcal_max=30, kcal_unidade='kcal/kg/dia'
+           WHERE id_caracteristica=(
+               SELECT id_caracteristica FROM Mapa_Caracteristicas_Nutricionais WHERE codigo='dm'
+           )
+             AND idade_min_anos=65 AND idade_max_anos=120
+             AND referencia_citacao='(SBD, 2026; ESPEN, 2022)'
+             AND referencia_abnt LIKE '%ESPEN practical guideline: Clinical nutrition and hydration in geriatrics%'
+             AND referencia_url LIKE '%ESPEN_practical_guideline_Clinical_nutrition_and_hydration_in_geriatrics.pdf'
+             AND legenda LIKE '%30 kcal/kg/dia é um valor-guia%'
+             AND kcal_min IS NULL AND kcal_max IS NULL"""
+    )
+    conn.execute("INSERT INTO Mapa_Config (chave, valor) VALUES (?, '1')", (chave,))
+
+
+def listar_caracteristicas_nutricionais(db_path, apenas_ativas=True):
+    """Lista o catálogo com sigla legada ou personalizada; sem carregar dados do paciente."""
+    filtro = " WHERE ativo=1" if apenas_ativas else ""
+    with closing(conectar(db_path)) as c:
+        return _rows(c.execute(
+            "SELECT * FROM Mapa_Caracteristicas_Nutricionais" + filtro + " ORDER BY ordem, sigla"
+        ))
+
+
+def listar_faixas_caracteristica(db_path, id_caracteristica):
+    with closing(conectar(db_path)) as c:
+        return _rows(c.execute(
+            """SELECT * FROM Mapa_Caracteristicas_Faixas
+               WHERE id_caracteristica=? ORDER BY idade_min_anos, idade_max_anos, ordem""",
+            (int(id_caracteristica),),
+        ))
+
+
+def _normalizar_faixas_caracteristica(faixas):
+    normalizadas = []
+    campos = (
+        ("kcal_min", "kcal_max", "kcal_unidade", "kcal/kg/dia"),
+        ("proteina_min", "proteina_max", "proteina_unidade", "g/kg/dia"),
+        ("carboidrato_min", "carboidrato_max", "carboidrato_unidade", "g/dia"),
+        ("fibras_min", "fibras_max", "fibras_unidade", "g/dia"),
+    )
+    for indice, item in enumerate(faixas or []):
+        d = dict(item or {})
+        minimo_idade = nc.parse_num(d.get("idade_min_anos"))
+        maximo_idade = nc.parse_num(d.get("idade_max_anos"))
+        if minimo_idade is None or maximo_idade is None or minimo_idade < 0 or maximo_idade > 120 or minimo_idade > maximo_idade:
+            raise ValueError("Cada faixa etária precisa ter limites entre 0 e 120 anos, com idade inicial menor ou igual à final.")
+        citacao = (d.get("referencia_citacao") or "").strip()
+        abnt = (d.get("referencia_abnt") or "").strip()
+        url = (d.get("referencia_url") or "").strip()
+        legenda = (d.get("legenda") or "").strip()
+        if not citacao or not abnt or not url:
+            raise ValueError("Cada faixa etária precisa de citação curta, referência ABNT completa e link da fonte.")
+        if not (url.startswith("https://") or url.startswith("http://")):
+            raise ValueError("O link da referência deve começar com http:// ou https://.")
+        valores = {
+            "idade_min_anos": minimo_idade, "idade_max_anos": maximo_idade,
+            "referencia_citacao": citacao, "referencia_abnt": abnt,
+            "referencia_url": url, "legenda": legenda, "ordem": indice,
+        }
+        for min_c, max_c, un_c, unidade_padrao in campos:
+            minimo = nc.parse_num(d.get(min_c))
+            maximo = nc.parse_num(d.get(max_c))
+            for rotulo, valor in ((min_c, minimo), (max_c, maximo)):
+                bruto = d.get(rotulo)
+                if bruto not in (None, "") and (valor is None or valor < 0):
+                    raise ValueError(f"Valor inválido em {rotulo}; use número maior ou igual a zero.")
+            if minimo is not None and maximo is not None and minimo > maximo:
+                raise ValueError(f"O valor mínimo de {min_c} não pode ser maior que o máximo.")
+            valores[min_c] = minimo
+            valores[max_c] = maximo
+            valores[un_c] = (d.get(un_c) or unidade_padrao).strip()
+        normalizadas.append(valores)
+    normalizadas.sort(key=lambda x: (x["idade_min_anos"], x["idade_max_anos"]))
+    for anterior, atual in zip(normalizadas, normalizadas[1:]):
+        if atual["idade_min_anos"] <= anterior["idade_max_anos"]:
+            raise ValueError(
+                f"As faixas etárias se sobrepõem: {anterior['idade_min_anos']:g}–{anterior['idade_max_anos']:g} e "
+                f"{atual['idade_min_anos']:g}–{atual['idade_max_anos']:g} anos."
+            )
+    return normalizadas
+
+
+def salvar_caracteristica_nutricional(db_path, dados, faixas):
+    """Cria ou atualiza uma característica; não exclui registros clínicos antigos."""
+    d = dict(dados or {})
+    codigo = (d.get("codigo") or "").strip().lower()
+    sigla = (d.get("sigla") or "").strip().upper()
+    nome = (d.get("nome") or "").strip()
+    legenda = (d.get("legenda") or "").strip()
+    if not re.fullmatch(r"[a-z][a-z0-9_]{1,29}", codigo):
+        raise ValueError("Use um código interno com letras minúsculas, números ou sublinhado (ex.: ituv).")
+    if not re.fullmatch(r"[A-Z0-9]{2,8}", sigla):
+        raise ValueError("A sigla deve ter de 2 a 8 caracteres alfanuméricos.")
+    if not nome:
+        raise ValueError("Informe o nome da característica.")
+    if not legenda:
+        raise ValueError("Informe uma legenda geral para esta característica.")
+    faixas_norm = _normalizar_faixas_caracteristica(faixas)
+    id_caracteristica = d.get("id_caracteristica")
+    with closing(conectar(db_path)) as c:
+        existente = None
+        if id_caracteristica:
+            existente = c.execute(
+                "SELECT * FROM Mapa_Caracteristicas_Nutricionais WHERE id_caracteristica=?",
+                (int(id_caracteristica),),
+            ).fetchone()
+            if not existente:
+                raise ValueError("A característica selecionada não existe mais.")
+            if codigo != existente["codigo"]:
+                raise ValueError(
+                    "O código interno não pode ser alterado após a criação, para preservar os registros históricos. "
+                    "Edite a sigla, o nome, a legenda e as faixas etárias."
+                )
+            if existente["campo_legado"] and sigla != existente["sigla"]:
+                raise ValueError("A sigla das características legadas do Mapa não pode ser alterada.")
+        else:
+            if d.get("campo_legado"):
+                raise ValueError("Não é possível criar uma segunda característica ligada a um campo legado.")
+        campo_legado = existente["campo_legado"] if existente else None
+        ordem = int(d.get("ordem") or (existente["ordem"] if existente else 999))
+        ativo = int(bool(d.get("ativo", 1)))
+        try:
+            if existente:
+                if campo_legado:
+                    c.execute(
+                        """UPDATE Mapa_Caracteristicas_Nutricionais
+                           SET nome=?,legenda=?,ordem=?,ativo=?,atualizado_em=?
+                           WHERE id_caracteristica=?""",
+                        (nome, legenda, ordem, ativo, _agora(), int(id_caracteristica)),
+                    )
+                else:
+                    c.execute(
+                        """UPDATE Mapa_Caracteristicas_Nutricionais
+                           SET codigo=?,sigla=?,nome=?,legenda=?,ordem=?,ativo=?,atualizado_em=?
+                           WHERE id_caracteristica=?""",
+                        (codigo, sigla, nome, legenda, ordem, ativo, _agora(), int(id_caracteristica)),
+                    )
+                c.execute("DELETE FROM Mapa_Caracteristicas_Faixas WHERE id_caracteristica=?",
+                          (int(id_caracteristica),))
+            else:
+                cur = c.execute(
+                    """INSERT INTO Mapa_Caracteristicas_Nutricionais
+                       (codigo,sigla,nome,legenda,campo_legado,ordem,ativo,criado_em,atualizado_em)
+                       VALUES (?,?,?,?,NULL,?,?,?,?)""",
+                    (codigo,sigla,nome,legenda,ordem,ativo,_agora(),_agora()),
+                )
+                id_caracteristica = cur.lastrowid
+            for faixa in faixas_norm:
+                c.execute(
+                    """INSERT INTO Mapa_Caracteristicas_Faixas (
+                        id_caracteristica,idade_min_anos,idade_max_anos,referencia_citacao,
+                        referencia_abnt,referencia_url,legenda,
+                        kcal_min,kcal_max,kcal_unidade,
+                        proteina_min,proteina_max,proteina_unidade,
+                        carboidrato_min,carboidrato_max,carboidrato_unidade,
+                        fibras_min,fibras_max,fibras_unidade,ordem
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        int(id_caracteristica), faixa["idade_min_anos"], faixa["idade_max_anos"],
+                        faixa["referencia_citacao"], faixa["referencia_abnt"], faixa["referencia_url"],
+                        faixa["legenda"], faixa["kcal_min"], faixa["kcal_max"], faixa["kcal_unidade"],
+                        faixa["proteina_min"], faixa["proteina_max"], faixa["proteina_unidade"],
+                        faixa["carboidrato_min"], faixa["carboidrato_max"], faixa["carboidrato_unidade"],
+                        faixa["fibras_min"], faixa["fibras_max"], faixa["fibras_unidade"], faixa["ordem"],
+                    ),
+                )
+            c.commit()
+        except sqlite3.IntegrityError as exc:
+            c.rollback()
+            raise ValueError("Já existe uma característica com esse código ou sigla.") from exc
+    return int(id_caracteristica)
+
+
+def listar_referencias_caracteristicas(db_path):
+    with closing(conectar(db_path)) as c:
+        return _rows(c.execute(
+            """SELECT DISTINCT F.referencia_abnt AS referencia,
+                              ('Recomendação para ' || C.sigla) AS uso,
+                              F.referencia_url AS url
+               FROM Mapa_Caracteristicas_Faixas F
+               JOIN Mapa_Caracteristicas_Nutricionais C USING (id_caracteristica)
+               WHERE C.ativo=1 AND F.referencia_abnt<>'' AND F.referencia_url<>''
+               ORDER BY F.referencia_abnt"""
+        ))
+
+
+def caracteristicas_selecionadas(db_path, registro):
+    """Resolve as siglas selecionadas no registro, inclusive as salvas em versões anteriores."""
+    r = dict(registro or {})
+    custom = r.get("caracteristicas_json") or []
+    if isinstance(custom, str):
+        try:
+            custom = json.loads(custom or "[]")
+        except (TypeError, ValueError):
+            custom = []
+    selecionadas = set(str(c).strip().lower() for c in custom if str(c).strip())
+    with closing(conectar(db_path)) as c:
+        catalogo = _rows(c.execute(
+            "SELECT * FROM Mapa_Caracteristicas_Nutricionais ORDER BY ordem,sigla"
+        ))
+        por_id = {item["id_caracteristica"]: item for item in catalogo}
+        ids = [item["id_caracteristica"] for item in catalogo
+               if ((item.get("campo_legado") and bool(r.get(item["campo_legado"])))
+                   or item["codigo"] in selecionadas)]
+        faixas = {}
+        if ids:
+            placeholders = ",".join("?" for _ in ids)
+            for faixa in _rows(c.execute(
+                f"SELECT * FROM Mapa_Caracteristicas_Faixas WHERE id_caracteristica IN ({placeholders}) "
+                "ORDER BY idade_min_anos,idade_max_anos,ordem", ids
+            )):
+                faixas.setdefault(faixa["id_caracteristica"], []).append(faixa)
+    idade_anos = nc.parse_num(r.get("idade_anos"))
+    idade_meses = nc.parse_num(r.get("idade_meses"))
+    # O campo idade_anos representa anos completos. Meses só complementam
+    # quando o registro ainda não possui a idade em anos (ex.: lactentes).
+    idade = idade_anos if idade_anos is not None else (
+        idade_meses / 12 if idade_meses is not None else None
+    )
+    saida = []
+    for id_item in ids:
+        item = dict(por_id[id_item])
+        opcoes = faixas.get(id_item, [])
+        faixa = next((
+            f for f in opcoes
+            if idade is not None and f["idade_min_anos"] <= idade <= f["idade_max_anos"]
+        ), None)
+        item["idade_paciente_anos"] = idade
+        item["faixa"] = dict(faixa) if faixa else None
+        saida.append(item)
+    return saida
+
+
+def recomendacoes_caracteristicas(db_path, registro):
+    """Retorna recomendações de faixa etária para exibição; nunca escreve metas no registro."""
+    resolvidas = caracteristicas_selecionadas(db_path, registro)
+    drc_marcada = any(item.get("codigo") == "drc" for item in resolvidas)
+    recomendacoes = []
+    for item in resolvidas:
+        faixa = item.get("faixa")
+        if not faixa:
+            recomendacoes.append({
+                "sigla": item["sigla"], "nome": item["nome"],
+                "idade_paciente_anos": item["idade_paciente_anos"],
+                "faixa_etaria": None, "mensagem": " ".join(
+                    parte for parte in (
+                        "Não há faixa etária cadastrada para a idade informada; consulte a referência e individualize a avaliação.",
+                        ("Orientação geral: " + str(item.get("legenda"))) if item.get("legenda") else "",
+                    ) if parte
+                ),
+                "citacao": None, "legenda": item.get("legenda") or "",
+                "valores": {},
+            })
+            continue
+        idade_txt = f'{faixa["idade_min_anos"]:g}–{faixa["idade_max_anos"]:g} anos'
+        valores = {}
+        for chave, rotulo in (
+            ("kcal", "Energia"), ("proteina", "Proteína"),
+            ("carboidrato", "Carboidratos"), ("fibras", "Fibras"),
+        ):
+            # Em presença de DRC, não exibir a faixa proteica geral do DM:
+            # a avaliação renal específica é exibida no PEP e depende de estágio/modalidade.
+            if drc_marcada and item["codigo"] == "dm" and chave == "proteina":
+                continue
+            minimo, maximo = faixa.get(f"{chave}_min"), faixa.get(f"{chave}_max")
+            if minimo is None and maximo is None:
+                continue
+            if minimo is not None and maximo is not None:
+                intervalo = f"{minimo:g}" if minimo == maximo else f"{minimo:g}–{maximo:g}"
+                valor = f"{intervalo} {faixa.get(f'{chave}_unidade') or ''}".strip()
+            elif minimo is not None:
+                valor = f"≥ {minimo:g} {faixa.get(f'{chave}_unidade') or ''}".strip()
+            else:
+                valor = f"≤ {maximo:g} {faixa.get(f'{chave}_unidade') or ''}".strip()
+            valores[rotulo] = valor
+        legendas = []
+        if item.get("legenda"):
+            legendas.append("Orientação geral: " + str(item["legenda"]))
+        if faixa.get("legenda"):
+            legendas.append("Orientação da faixa etária: " + str(faixa["legenda"]))
+        mensagem = " ".join(legendas)
+        if drc_marcada and item["codigo"] == "dm":
+            mensagem = mensagem.replace(
+                "Com função renal preservada, a SBD recomenda proteína entre 1,0–1,5 g/kg/dia.",
+                "A faixa de proteína da SBD para função renal preservada foi omitida devido à DRC marcada."
+            )
+            mensagem = mensagem.replace(
+                "proteína deve ser pelo menos 1,0 g/kg/dia, também individualizada.",
+                "a referência proteica geral da ESPEN para idosos foi omitida devido à DRC marcada."
+            )
+            mensagem = (mensagem + " " if mensagem else "") + (
+                "A faixa geral de proteína para diabetes ou envelhecimento foi omitida devido à DRC marcada. "
+                "Use a avaliação renal específica após classificar estágio, TFGe, albuminúria e modalidade de tratamento."
+            )
+        recomendacoes.append({
+            "sigla": item["sigla"], "nome": item["nome"],
+            "idade_paciente_anos": item["idade_paciente_anos"],
+            "faixa_etaria": idade_txt, "mensagem": mensagem,
+            "citacao": faixa.get("referencia_citacao"), "referencia_abnt": faixa.get("referencia_abnt"),
+            "referencia_url": faixa.get("referencia_url"), "legenda": item.get("legenda") or "",
+            "valores": valores,
+        })
+    return recomendacoes
+
+
 # --------------------------------------------------------------------- inicialização
 
 
@@ -240,6 +790,8 @@ def inicializar(db_path):
         for nome, tipo in (
             ("antropometria_nao_realizada", "INTEGER NOT NULL DEFAULT 0"),
             ("motivo_antropometria_nao_realizada", "TEXT"),
+            ("itu", "INTEGER NOT NULL DEFAULT 0"),
+            ("caracteristicas_json", "TEXT NOT NULL DEFAULT '[]'"),
         ):
             if nome not in colunas:
                 c.execute(f"ALTER TABLE Mapa_Registros ADD COLUMN {nome} {tipo}")
@@ -409,6 +961,8 @@ def inicializar(db_path):
                                  VALUES (?,?,?,?,?,?,?,?)""",
                               (nome, modulo, kcal, ptn, lip, carb, sod, observacao))
             c.execute("INSERT INTO Mapa_Config (chave, valor) VALUES ('seed_suplementos_catalogo_v4', '1')")
+        _seed_caracteristicas_nutricionais(c)
+        _migrar_energia_geriatrica_seed(c)
         c.commit()
 
 
@@ -913,7 +1467,29 @@ def salvar_registro(db_path, reg, criterio_idoso="lipschitz", lms=None):
     if not reg.get("data"):
         raise ValueError("Data do registro ausente.")
     reg = dict(reg)
+    campos_informados = set(reg)
     completar_registro(reg, criterio_idoso, lms)
+    reg.setdefault("itu", 0)
+    bruto_caracteristicas = reg.get("caracteristicas_json")
+    if bruto_caracteristicas in (None, ""):
+        lista_caracteristicas = []
+    elif isinstance(bruto_caracteristicas, str):
+        try:
+            lista_caracteristicas = json.loads(bruto_caracteristicas)
+        except ValueError as exc:
+            raise ValueError("A lista de características nutricionais está em formato inválido.") from exc
+    elif isinstance(bruto_caracteristicas, (list, tuple, set)):
+        lista_caracteristicas = list(bruto_caracteristicas)
+    else:
+        raise ValueError("A lista de características nutricionais precisa ser uma lista de códigos.")
+    if not isinstance(lista_caracteristicas, list) or any(
+        not isinstance(codigo, str) or not codigo.strip() for codigo in lista_caracteristicas
+    ):
+        raise ValueError("A lista de características nutricionais contém códigos inválidos.")
+    reg["caracteristicas_json"] = json.dumps(
+        list(dict.fromkeys(codigo.strip() for codigo in lista_caracteristicas)),
+        ensure_ascii=False,
+    )
     valor_nao_realizada = reg.get("antropometria_nao_realizada")
     reg["antropometria_nao_realizada"] = int(
         valor_nao_realizada is True
@@ -926,8 +1502,21 @@ def salvar_registro(db_path, reg, criterio_idoso="lipschitz", lms=None):
     if erros:
         raise ValueError("\n".join(erros))
     with closing(conectar(db_path)) as c:
-        existente = c.execute("SELECT id_registro, id_paciente, nome_paciente FROM Mapa_Registros "
-                              "WHERE data=? AND id_leito=?", (reg["data"], reg["id_leito"])).fetchone()
+        existente = c.execute(
+            "SELECT id_registro,id_paciente,nome_paciente,itu,caracteristicas_json FROM Mapa_Registros "
+            "WHERE data=? AND id_leito=?",
+            (reg["data"], reg["id_leito"]),
+        ).fetchone()
+        if existente:
+            # Importações antigas podem não conhecer estes campos. Ausência no payload
+            # significa preservar a seleção atual, não desmarcar a condição.
+            if "itu" not in campos_informados:
+                reg["itu"] = existente["itu"] or 0
+            if "caracteristicas_json" not in campos_informados:
+                reg["caracteristicas_json"] = existente["caracteristicas_json"] or "[]"
+        # Normaliza flags legadas e a nova ITU para inteiros previsíveis no SQLite.
+        for campo in ("dm", "has", "laxativa", "constipante", "drc", "itu"):
+            reg[campo] = int(bool(reg.get(campo)))
         # Regravar o mesmo leito/dia com o mesmo nome mantém o paciente (não cria duplicata).
         if (not reg.get("id_paciente") and existente and existente["id_paciente"]
                 and (existente["nome_paciente"] or "").strip().lower() == reg["nome_paciente"].strip().lower()):

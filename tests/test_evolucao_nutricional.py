@@ -173,6 +173,82 @@ class TestEvolucaoNutricional(unittest.TestCase):
 
 
 
+    def test_evolucao_nao_repete_caracteristicas_na_dieta_oral(self):
+        dados = {
+            "antropometria": {
+                "data": "13/12/2026", "idade_anos": 42,
+                "peso_kg": 70, "peso_origem": "A",
+                "altura_m": 1.70, "altura_origem": "A",
+            },
+            "via": "Oral",
+            "dieta_oral": {"consistencia": "Pastosa", "caracteristicas": ["DM", "HAS", "DRC"]},
+            "caracteristicas_nutricionais": [
+                {"sigla": "DM", "nome": "Diabetes mellitus", "citacao": "(SBD, 2026)",
+                 "mensagem": "Orientação para DM."},
+                {"sigla": "HAS", "nome": "Hipertensão arterial", "citacao": "(SBC, 2025)",
+                 "mensagem": "Orientação para HAS."},
+            ],
+        }
+        texto = ev.gerar_evolucao(dados)
+        self.assertIn("Características nutricionais e referências por idade", texto)
+        self.assertIn("**Dieta oral ofertada:** Pastosa", texto)
+        self.assertNotIn("**Dieta oral ofertada:** Pastosa, p. DM", texto)
+        self.assertNotIn("**Dieta oral ofertada:** Pastosa, p. DM, HAS", texto)
+
+    def test_estagio_renal_manual_sem_tfge_aparece_com_ressalva(self):
+        renal = ev.avaliar_contexto_renal({
+            "referencia": "KDIGO 2024", "drc_confirmada": True,
+            "condicao_renal": "DRC", "tfge": None, "estagio": "G3a",
+            "dialise": "nao", "estabilidade_metabolica": "estavel",
+        }, idade_anos=65)
+        self.assertIsNone(renal["estagio"])
+        self.assertEqual(renal["estagio_informado"], "G3A")
+        dados = {
+            "antropometria": {
+                "data": "27/11/2026", "idade_anos": 65,
+                "peso_kg": 60, "peso_origem": "A",
+                "altura_m": 1.70, "altura_origem": "A",
+            },
+            "avaliacao_renal": renal,
+            "via": "Oral",
+        }
+        texto = ev.gerar_evolucao(dados)
+        self.assertIn("estágio informado manualmente: G3A", texto)
+        self.assertIn("pendente de confirmação pela TFGe", texto)
+        self.assertIn("sem terapia dialítica registrada", texto)
+
+    def test_idade_pediatrica_em_meses_nao_recebe_restricao_proteica_de_drc(self):
+        renal = ev.avaliar_contexto_renal({
+            "referencia": "KDOQI 2020", "drc_confirmada": True,
+            "condicao_renal": "DRC", "tfge": 25, "dialise": "nao",
+            "estabilidade_metabolica": "estavel",
+        }, peso_kg=7, idade_meses=8)
+        self.assertIsNone(renal["recomendacao_proteica"]["g_kg_dia"])
+        self.assertIn("crianças/adolescentes", renal["recomendacao_proteica"]["texto"])
+
+    def test_evolucao_renal_imprime_albuminuria_e_caracteristicas_clinicas_completas(self):
+        renal = ev.avaliar_contexto_renal({
+            "referencia": "KDIGO 2024", "drc_confirmada": True,
+            "condicao_renal": "DRC", "tfge": 42, "albuminuria_mg_g": 80,
+            "dialise": "hemodialise", "frequencia_dialise_semana": 3,
+            "duracao_dialise_horas": 4, "inicio_dialise": "10/01/2025",
+            "estabilidade_metabolica": "instavel", "catabolismo": True,
+            "risco_desnutricao": False, "fragilidade_sarcopenia": True,
+        }, peso_kg=60, idade_anos=65)
+        texto = ev.gerar_evolucao({
+            "antropometria": {"data": "13/12/2026", "idade_anos": 65,
+                              "peso_kg": 60, "peso_origem": "A",
+                              "altura_m": 1.70, "altura_origem": "A"},
+            "via": "Oral", "avaliacao_renal": renal,
+        })
+        for esperado in (
+            "albuminúria: 80 mg/g (A2)", "hemodiálise",
+            "3 sessões/semana", "4 h/sessão", "início em 10/01/2025",
+            "estabilidade metabólica: instável", "catabolismo: sim",
+            "risco de desnutrição: não", "fragilidade/sarcopenia: sim",
+        ):
+            self.assertIn(esperado, texto)
+
     def test_evolucao_registra_avaliacao_renal_sem_substituir_meta_prescrita(self):
         renal = ev.avaliar_contexto_renal({
             "referencia": "KDIGO 2024", "drc_confirmada": True, "tfge": 42,
@@ -323,14 +399,34 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertIsNone(r["recomendacao_proteica"]["g_kg_dia"])
         self.assertTrue(any("TFGe do laudo" in aviso for aviso in r["avisos"]))
 
-    def test_lra_nao_usa_recomendacao_numerica_de_drc(self):
+    def test_lra_nao_usa_recomendacao_numerica_mesmo_com_confirmacao_legada(self):
         r = ev.avaliar_contexto_renal({
             "referencia": "KDOQI 2020", "condicao_renal": "LRA",
-            "drc_confirmada": False, "estagio": "G4",
+            # Simula payload antigo/contraditório que ainda envia confirmação de DRC.
+            "drc_confirmada": True, "estagio": "G4", "tfge": 25,
+            "dialise": "nao", "estabilidade_metabolica": "estavel"
+        }, peso_kg=60)
+        self.assertFalse(r["drc_confirmada"])
+        self.assertIsNone(r["recomendacao_proteica"]["g_kg_dia"])
+        self.assertIn("Lesão renal aguda", r["recomendacao_proteica"]["texto"])
+
+    def test_drc_associada_a_lra_nao_aplica_referencia_estavel_de_drc(self):
+        r = ev.avaliar_contexto_renal({
+            "referencia": "KDOQI 2020", "condicao_renal": "DRC + LRA",
+            "drc_confirmada": True, "estagio": "G4", "tfge": 25,
             "dialise": "nao", "estabilidade_metabolica": "estavel"
         }, peso_kg=60)
         self.assertIsNone(r["recomendacao_proteica"]["g_kg_dia"])
         self.assertIn("Lesão renal aguda", r["recomendacao_proteica"]["texto"])
+
+    def test_condicao_renal_nao_definida_nao_herda_confirmacao_de_drc(self):
+        resultado = ev.avaliar_contexto_renal({
+            "referencia": "KDIGO 2024", "drc_confirmada": True,
+            "condicao_renal": "NAO_DEFINIDA", "estagio": "G4", "tfge": 25,
+            "dialise": "nao", "estabilidade_metabolica": "estavel",
+        }, peso_kg=60)
+        self.assertFalse(resultado["drc_confirmada"])
+        self.assertIsNone(resultado["recomendacao_proteica"]["g_kg_dia"])
 
     def test_tfge_nao_aceita_infinito(self):
         with self.assertRaises(ValueError):

@@ -109,6 +109,7 @@ class ConfiguracoesUI:
         self._distribuicao(conteudo)
         self._contas_compartilhadas(conteudo)
         self._grupo(conteudo, "Configurações clínicas")
+        self._caracteristicas_nutricionais(conteudo)
         self._nrs(conteudo)
         self._progressao_oral(conteudo)
         self._progressao_enteral(conteudo)
@@ -132,6 +133,45 @@ class ConfiguracoesUI:
     def _grupo(self, raiz, titulo):
         ctk.CTkLabel(raiz, text=titulo, font=tema.fonte(14, "bold"),
                       text_color=tema.VERDE_ESC).pack(anchor="w", padx=24, pady=(18, 5))
+
+    def _caracteristicas_nutricionais(self, raiz):
+        """Abre o catálogo de características, legendas, referências e faixas etárias."""
+        card = ctk.CTkFrame(
+            raiz, fg_color=tema.BRANCO, border_width=1,
+            border_color=tema.BORDA, corner_radius=12,
+        )
+        card.pack(fill="x", padx=24, pady=10)
+        ctk.CTkLabel(
+            card, text="Cadastro de características nutricionais",
+            font=tema.fonte(15, "bold"), text_color=tema.TEXTO,
+        ).pack(anchor="w", padx=16, pady=(14, 4))
+        ctk.CTkLabel(
+            card,
+            text=("Adicione ou edite características, siglas, legendas clínicas, referências ABNT "
+                  "e recomendações por diferentes faixas etárias. As informações aparecem no Mapa e na evolução "
+                  "como apoio à avaliação, sem alterar automaticamente as metas do paciente."),
+            font=tema.fonte(11), text_color=tema.SUAVE,
+            wraplength=820, justify="left",
+        ).pack(anchor="w", padx=16, pady=(0, 10))
+        ctk.CTkButton(
+            card, text="Abrir cadastro de características nutricionais",
+            command=self._abrir_caracteristicas_nutricionais,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+        ).pack(anchor="w", padx=16, pady=(0, 14))
+
+    def _abrir_caracteristicas_nutricionais(self):
+        from caracteristicas_nutricionais_ui import JanelaCaracteristicasNutricionais
+        caminho_db = getattr(getattr(self.app, "mapa", None), "db", None)
+        if not caminho_db:
+            messagebox.showwarning(
+                "Características nutricionais",
+                "Não foi possível localizar o banco principal do NutriLab.",
+                parent=self.app,
+            )
+            return
+        JanelaCaracteristicasNutricionais(self.app, caminho_db)
+
+
 
     def _recolher_cards_config(self, raiz, card_aberto=None):
         """Recolhe blocos de configuração sem destruir widgets ou dados digitados."""

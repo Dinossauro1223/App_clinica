@@ -1013,15 +1013,15 @@ class TestExportacao(unittest.TestCase):
         wb = load_workbook(caminho, rich_text=True)
         ws = wb.active
         self.assertEqual(ws["G4"].value, "CARACTERÍSTICA")
-        self.assertEqual(ws["L4"].value, "CONSISTÊNCIA")
+        self.assertEqual(ws["M4"].value, "CONSISTÊNCIA")
         self.assertEqual([ws.cell(4, c).value for c in range(1, 7)],
                          ["LEITO", "AC.", "PACIENTE", "IDADE", "REAV.", "VIA"])
-        self.assertEqual([ws.cell(5, c).value for c in range(7, 17)],
-                         ["DM", "HAS", "LAX", "CON", "DRC", "LV", "BR", "PAS", "LÍQ. PAS", "LÍQ."])
-        self.assertEqual([ws.cell(4, c).value for c in range(17, 23)],
+        self.assertEqual([ws.cell(5, c).value for c in range(7, 18)],
+                         ["DM", "HAS", "LAX", "CON", "DRC", "ITU", "LV", "BR", "PAS", "LÍQ. PAS", "LÍQ."])
+        self.assertEqual([ws.cell(4, c).value for c in range(18, 24)],
                          ["SUPLEMENTOS", "F. INT.", "VIA ALM.", "SUPLEMENTAÇÃO / DIETA ENTERAL",
                           "PREFERÊNCIAS", "DIAGNÓSTICOS"])
-        self.assertTrue(all(ws.cell(5, c).value is None for c in range(17, 23)))
+        self.assertTrue(all(ws.cell(5, c).value is None for c in range(18, 24)))
         self.assertGreaterEqual(ws.max_row, 5 + len(self.dia))
         self.assertEqual(ws.page_setup.orientation, "landscape")
         self.assertEqual(ws.print_title_rows.replace("$", ""), "1:5")
@@ -1053,7 +1053,7 @@ class TestExportacao(unittest.TestCase):
         self.assertGreaterEqual(len(pdf.paginas), 2)
         textos = [t[3] for t in pdf.textos]
         for titulo in ("CARACTERÍSTICA", "CONSISTÊNCIA", "LEITO", "AC.", "PACIENTE", "IDADE", "REAV.", "VIA",
-                       "DM", "HAS", "LAX", "CON", "DRC", "LV", "BR", "PAS", "LÍQ. PAS", "LÍQ.",
+                       "DM", "HAS", "LAX", "CON", "DRC", "ITU", "LV", "BR", "PAS", "LÍQ. PAS", "LÍQ.",
                        "SUPLEMENTOS", "F. INT.", "VIA ALM.", "SUPLEMENTAÇÃO / DIETA", "ENTERAL",
                        "PREFERÊNCIAS", "DIAGNÓSTICOS"):
             self.assertIn(mex._l1(titulo), textos)
@@ -1087,7 +1087,7 @@ class TestGraficos(unittest.TestCase):
             self.assertLessEqual(k["pacientes_unicos"], k["atendimentos"])
             self.assertEqual(len(agg["dias"]), 31)
             self.assertEqual(mdb.meses_com_dados(db), [(2026, 10)])
-            # doenças crônicas (DM, HAS, DRC) e características da dieta (laxativa, constipante) são contadas à parte
+            # condições clínicas (DM, HAS, DRC, ITU) e características da dieta (laxativa, constipante) são contadas à parte
             for campo, _, nome in mdb.CARACTERISTICAS:
                 esperado = sum(1 for r in regs if r.get(campo))
                 self.assertEqual(agg["carac"][nome], esperado, nome)

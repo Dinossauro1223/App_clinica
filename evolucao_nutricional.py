@@ -169,7 +169,7 @@ def classificar_albuminuria_mg_g(valor_mg_g):
     return "A3"
 
 
-def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False):
+def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False, idade_meses=None):
     """Organiza dados renais e apresenta referência proteica sem alterar metas prescritas.
 
     A TFGe é recebida do laudo; creatinina, ureia e albumina sérica são apenas
@@ -209,7 +209,12 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False)
     catabolismo = dados.get("catabolismo")
     sarcopenia = dados.get("fragilidade_sarcopenia")
     peso = _numero(peso_kg, "Peso nutricional", minimo=0.000001) if peso_kg not in (None, "") else None
-    idade = _numero(idade_anos, "Idade") if idade_anos not in (None, "") else None
+    if idade_anos not in (None, ""):
+        idade = _numero(idade_anos, "Idade")
+    elif idade_meses not in (None, ""):
+        idade = _numero(idade_meses, "Idade em meses") / 12
+    else:
+        idade = None
     recomendacao = {"status": "individualizar", "g_kg_dia": None, "g_dia": None,
                     "texto": "Meta proteica deve ser definida individualmente; não há recomendação numérica automática para os dados informados."}
     avisos = []
@@ -218,6 +223,10 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False)
                          ("DRC" if confirmada else "NAO_DEFINIDA")).strip().upper()
     if condicao_renal not in ("DRC", "LRA", "DRC + LRA", "NAO_DEFINIDA"):
         raise ValueError("Condição renal inválida.")
+    # Uma condição indefinida ou apenas LRA não pode herdar confirmação de DRC
+    # enviada por um formulário antigo ou por um campo marcado anteriormente.
+    if condicao_renal in ("LRA", "NAO_DEFINIDA"):
+        confirmada = False
     if faixa_tfge in ("G1", "G2") and not confirmada:
         avisos.append("TFGe em G1/G2 isoladamente não confirma DRC; é necessário marcador de lesão renal e cronicidade.")
     if tfge is not None and tfge < 60:
@@ -271,6 +280,7 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False)
         "referencia": referencia, "condicao_renal": condicao_renal,
         "tfge_ml_min_173": tfge, "faixa_tfge": faixa_tfge,
         "drc_confirmada": confirmada, "estagio": estagio,
+        "estagio_informado": estagio_informado or None,
         "albuminuria_mg_g": albuminuria, "categoria_albuminuria": categoria_albuminuria,
         "dialise": dialise, "frequencia_dialise_semana": frequencia_dialise,
         "duracao_dialise_horas": duracao_dialise, "inicio_dialise": inicio_dialise,
@@ -697,58 +707,121 @@ def gerar_evolucao(dados):
             texto_metas += " " + str(metas["descricao_metodo"])
         linhas.append("**Metas nutricionais:** " + texto_metas)
 
+    caracteristicas_nutricionais = dados.get("caracteristicas_nutricionais") or []
     renal = dados.get("avaliacao_renal") or {}
-    if renal:
-        partes_renais = [str(renal.get("condicao_renal") or "Condição renal não definida")]
-        if renal.get("tfge_ml_min_173") is not None:
-            partes_renais.append(
-                f"TFGe: {formatar_numero_pt(renal['tfge_ml_min_173'], 1)} mL/min/1,73 m²"
-                + (f" ({renal['faixa_tfge']})" if renal.get("faixa_tfge") else ""))
-        if renal.get("estagio"):
-            partes_renais.append(f"estágio informado: {renal['estagio']}")
-        if renal.get("categoria_albuminuria"):
-            partes_renais.append(f"albuminúria: {renal['categoria_albuminuria']}")
-        if renal.get("dialise") in ("hemodialise", "peritoneal"):
-            modalidade = "hemodiálise" if renal["dialise"] == "hemodialise" else "diálise peritoneal"
-            detalhe_dialise = modalidade
-            if renal.get("frequencia_dialise_semana") is not None:
-                detalhe_dialise += f", {formatar_numero_pt(renal['frequencia_dialise_semana'], 1)} sessões/semana"
-            if renal.get("duracao_dialise_horas") is not None:
-                detalhe_dialise += f", {formatar_numero_pt(renal['duracao_dialise_horas'], 1)} h/sessão"
-            if renal.get("inicio_dialise"):
-                detalhe_dialise += f", início em {renal['inicio_dialise']}"
-            partes_renais.append(detalhe_dialise)
-        linhas.append("**Avaliação renal:** " + "; ".join(partes_renais) + ".")
-        recomendacao_renal = renal.get("recomendacao_proteica") or {}
-        if recomendacao_renal.get("texto"):
-            texto_recomendacao = recomendacao_renal["texto"]
-            if recomendacao_renal.get("status") == "referencia":
-                chave_ref = (
-                    "kdigo2024" if renal.get("referencia") == "KDIGO 2024"
-                    else "kdoqi2020" if renal.get("referencia") == "KDOQI 2020"
-                    else None
+    if caracteristicas_nutricionais:
+        linhas_caracteristicas = []
+        for item in caracteristicas_nutricionais:
+            sigla = str(item.get("sigla") or "").strip()
+            nome = str(item.get("nome") or "").strip()
+            if not sigla and not nome:
+                continue
+            # A DRC é detalhada uma única vez no bloco renal (estágio, TFGe, albuminúria e diálise).
+            if sigla.upper() == "DRC" and renal:
+                continue
+            titulo = f"{sigla} — {nome}".strip(" —")
+            faixa_etaria = item.get("faixa_etaria")
+            if faixa_etaria:
+                titulo += f" ({faixa_etaria})"
+            linhas_caracteristicas.append(titulo + ".")
+            valores = item.get("valores") or {}
+            if valores:
+                linhas_caracteristicas.append(
+                    "Referências de macronutrientes: " + "; ".join(
+                        f"{rotulo}: {valor}" for rotulo, valor in valores.items()
+                    ) + "."
                 )
-                if chave_ref:
-                    texto_recomendacao += _citar_fonte(fontes_usadas, chave_ref)
-            if recomendacao_renal.get("g_kg_dia") is not None:
-                texto_recomendacao += f" Referência: {recomendacao_renal['g_kg_dia']} g/kg/dia"
-                if recomendacao_renal.get("g_dia") is not None:
-                    gdia = recomendacao_renal["g_dia"]
-                    gdia_txt = formatar_numero_pt(gdia, 1) if isinstance(gdia, (int, float)) else str(gdia)
-                    texto_recomendacao += f" ({gdia_txt} g/dia)"
-                texto_recomendacao += "."
-            linhas.append("**Referência proteica renal (não substitui a meta prescrita):** " + texto_recomendacao)
-        if renal.get("avisos"):
-            linhas.append("**Observações renais:** " + " ".join(renal["avisos"]))
-        exames = renal.get("exames_apoio") or {}
-        exames_txt = []
-        for chave, rotulo, unidade in (("creatinina", "creatinina", "mg/dL"),
-                                       ("ureia", "ureia", "mg/dL"),
-                                       ("albumina_serica", "albumina sérica", "g/dL")):
-            if exames.get(chave) not in (None, ""):
-                exames_txt.append(f"{rotulo}: {exames[chave]} {unidade}")
-        if exames_txt:
-            linhas.append("**Exames renais de apoio:** " + "; ".join(exames_txt) + ".")
+            mensagem = str(item.get("mensagem") or item.get("legenda") or "").strip()
+            if mensagem:
+                linhas_caracteristicas.append(mensagem)
+            citacao = str(item.get("citacao") or "").strip()
+            if citacao:
+                linhas_caracteristicas.append(f"Fonte: {citacao}.")
+        if linhas_caracteristicas:
+            linhas.append("**Características nutricionais e referências por idade:** " + " ".join(linhas_caracteristicas))
+
+    if renal:
+            partes_renais = [str(renal.get("condicao_renal") or "Condição renal não definida")]
+            if renal.get("tfge_ml_min_173") is not None:
+                partes_renais.append(
+                    f"TFGe: {formatar_numero_pt(renal['tfge_ml_min_173'], 1)} mL/min/1,73 m²"
+                    + (f" ({renal['faixa_tfge']})" if renal.get("faixa_tfge") else ""))
+            if renal.get("estagio"):
+                partes_renais.append(f"estágio G calculado pela TFGe: {renal['estagio']}")
+            elif renal.get("estagio_informado"):
+                partes_renais.append(
+                    f"estágio informado manualmente: {renal['estagio_informado']} "
+                    "(pendente de confirmação pela TFGe do laudo)"
+                )
+            if renal.get("albuminuria_mg_g") is not None:
+                albuminuria_txt = formatar_numero_pt(renal["albuminuria_mg_g"], 1)
+                categoria = renal.get("categoria_albuminuria")
+                partes_renais.append(
+                    f"albuminúria: {albuminuria_txt} mg/g" + (f" ({categoria})" if categoria else ""))
+            elif renal.get("categoria_albuminuria"):
+                partes_renais.append(f"albuminúria: {renal['categoria_albuminuria']}")
+            if renal.get("dialise") == "nao":
+                partes_renais.append("sem terapia dialítica registrada")
+            elif renal.get("dialise") in ("hemodialise", "peritoneal"):
+                modalidade = "hemodiálise" if renal["dialise"] == "hemodialise" else "diálise peritoneal"
+                detalhe_dialise = modalidade
+                if renal.get("frequencia_dialise_semana") is not None:
+                    detalhe_dialise += f", {formatar_numero_pt(renal['frequencia_dialise_semana'], 1)} sessões/semana"
+                if renal.get("duracao_dialise_horas") is not None:
+                    detalhe_dialise += f", {formatar_numero_pt(renal['duracao_dialise_horas'], 1)} h/sessão"
+                if renal.get("inicio_dialise"):
+                    detalhe_dialise += f", início em {renal['inicio_dialise']}"
+                partes_renais.append(detalhe_dialise)
+            estabilidade_rotulo = {
+                "estavel": "estável", "instavel": "instável",
+                "nao_informada": "não informada",
+            }.get(renal.get("estabilidade_metabolica"))
+            if estabilidade_rotulo:
+                partes_renais.append(f"estabilidade metabólica: {estabilidade_rotulo}")
+            for chave, rotulo in (
+                ("catabolismo", "catabolismo"),
+                ("risco_desnutricao", "risco de desnutrição"),
+                ("fragilidade_sarcopenia", "fragilidade/sarcopenia"),
+            ):
+                valor = renal.get(chave)
+                if valor is True:
+                    resposta = "sim"
+                elif valor is False:
+                    resposta = "não"
+                else:
+                    resposta = "não informado"
+                partes_renais.append(f"{rotulo}: {resposta}")
+            linhas.append("**Avaliação renal:** " + "; ".join(partes_renais) + ".")
+            recomendacao_renal = renal.get("recomendacao_proteica") or {}
+            if recomendacao_renal.get("texto"):
+                texto_recomendacao = recomendacao_renal["texto"]
+                if recomendacao_renal.get("status") == "referencia":
+                    chave_ref = (
+                        "kdigo2024" if renal.get("referencia") == "KDIGO 2024"
+                        else "kdoqi2020" if renal.get("referencia") == "KDOQI 2020"
+                        else None
+                    )
+                    if chave_ref:
+                        texto_recomendacao += _citar_fonte(fontes_usadas, chave_ref)
+                if recomendacao_renal.get("g_kg_dia") is not None:
+                    texto_recomendacao += f" Referência: {recomendacao_renal['g_kg_dia']} g/kg/dia"
+                    if recomendacao_renal.get("g_dia") is not None:
+                        gdia = recomendacao_renal["g_dia"]
+                        gdia_txt = formatar_numero_pt(gdia, 1) if isinstance(gdia, (int, float)) else str(gdia)
+                        texto_recomendacao += f" ({gdia_txt} g/dia)"
+                    texto_recomendacao += "."
+                linhas.append("**Referência proteica renal (não substitui a meta prescrita):** " + texto_recomendacao)
+            if renal.get("avisos"):
+                linhas.append("**Observações renais:** " + " ".join(renal["avisos"]))
+            exames = renal.get("exames_apoio") or {}
+            exames_txt = []
+            for chave, rotulo, unidade in (("creatinina", "creatinina", "mg/dL"),
+                                           ("ureia", "ureia", "mg/dL"),
+                                           ("albumina_serica", "albumina sérica", "g/dL")):
+                if exames.get(chave) not in (None, ""):
+                    exames_txt.append(f"{rotulo}: {exames[chave]} {unidade}")
+            if exames_txt:
+                linhas.append("**Exames renais de apoio:** " + "; ".join(exames_txt) + ".")
 
     via = str(dados.get("via") or "").strip().casefold()
     enteral = via == "enteral"
@@ -863,6 +936,10 @@ def gerar_evolucao(dados):
             consistencia = "Líquida pastosa"
         itens = [consistencia] if consistencia else []
         caracteristicas = [str(x) for x in dieta.get("caracteristicas", []) if x]
+        # Com o catálogo novo, as características já aparecem na seção própria com
+        # legenda e referência; não repetir as mesmas siglas na linha da dieta oral.
+        if dados.get("caracteristicas_nutricionais"):
+            caracteristicas = []
         if itens or caracteristicas:
             if len(caracteristicas) > 1:
                 caracteristicas_txt = ", ".join(caracteristicas[:-1]) + " e " + caracteristicas[-1]
@@ -1041,7 +1118,8 @@ def comparar_volume_enteral_real(administracao_atual, administracao_anterior,
 
 def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corrigido=None,
                         imc_class=None, metodo_energetico=None, descricao_metodo=None,
-                        condicoes_nomes=None, historico_anterior=None, registro_anterior=None,
+                        condicoes_nomes=None, caracteristicas_recomendacoes=None,
+                        historico_anterior=None, registro_anterior=None,
                         administracao_real=None, administracao_anterior_real=None,
                         criterio_idoso=None):
     """Monta resumo automático do registro do Mapa para revisão/cópia no prontuário.
@@ -1203,11 +1281,16 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     caracteristicas_mapa = (
         ("dm", "Diabetes mellitus"), ("has", "Hipertensão arterial"),
         ("laxativa", "Dieta laxativa"), ("constipante", "Dieta constipante"),
-        ("drc", "Doença renal crônica"),
+        ("drc", "Doença renal crônica"), ("itu", "Infecção do trato urinário"),
     )
-    for campo, rotulo in caracteristicas_mapa:
-        if r.get(campo):
-            caracteristicas.append(rotulo)
+    if caracteristicas_recomendacoes is None:
+        for campo, rotulo in caracteristicas_mapa:
+            if r.get(campo):
+                caracteristicas.append(rotulo)
+    else:
+        for item in caracteristicas_recomendacoes:
+            if item.get("nome"):
+                caracteristicas.append(str(item["nome"]))
     dieta_oral = {
         "consistencia": r.get("consistencia"),
     }
@@ -1223,8 +1306,26 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     identificacao.append("Data: " + data_formatada)
     if r.get("tipo_dieta"):
         achados.append("Tipo de dieta: " + str(r["tipo_dieta"]))
-    if caracteristicas:
+    if caracteristicas and caracteristicas_recomendacoes is None:
         achados.append("Características/restrições: " + ", ".join(dict.fromkeys(caracteristicas)))
+    if caracteristicas_recomendacoes:
+        for item in caracteristicas_recomendacoes:
+            sigla = str(item.get("sigla") or "").strip()
+            nome = str(item.get("nome") or "").strip()
+            rotulo = f"{sigla} — {nome}".strip(" —")
+            faixa = item.get("faixa_etaria")
+            if faixa:
+                rotulo += f" ({faixa})"
+            if rotulo:
+                achados.append("Referência " + rotulo + ":")
+            valores = item.get("valores") or {}
+            if valores:
+                achados.append("  " + "; ".join(f"{k}: {v}" for k, v in valores.items()) + ".")
+            texto_recomendacao = item.get("mensagem") or item.get("legenda")
+            if texto_recomendacao:
+                achados.append("  " + str(texto_recomendacao))
+            if item.get("citacao"):
+                achados.append("  Fonte: " + str(item["citacao"]) + ".")
     if r.get("condicoes") and not condicoes_nomes:
         achados.append("Outras condições: " + str(r["condicoes"]))
     if dados_av.get("edema"):

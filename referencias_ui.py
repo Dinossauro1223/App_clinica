@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import webbrowser
 import customtkinter as ctk
+from datetime import date
 
 import tema
+import mapa_db as mdb
 from interpretacao_exames import referencias_legado
 
 
@@ -31,9 +33,9 @@ REFERENCIAS = [
         "https://www.ncbi.nlm.nih.gov/books/NBK610839/",
     ),
     (
-        "GOMES, F. et al. ESPEN practical guideline: clinical nutrition in hospitalized patients. Clinical Nutrition, v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.012.",
+        "THIBAULT, R. et al. ESPEN guideline on hospital nutrition. Clinical Nutrition, v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.039.",
         "Referência para acompanhamento da ingestão e suporte nutricional em pacientes hospitalizados.",
-        "https://doi.org/10.1016/j.clnu.2021.09.012",
+        "https://doi.org/10.1016/j.clnu.2021.09.039",
     ),
     (
         "IKIZLER, T. Alp et al. KDOQI clinical practice guideline for nutrition in CKD: 2020 update. American Journal of Kidney Diseases, v. 76, n. 3, supl. 1, p. S1-S107, 2020. DOI: 10.1053/j.ajkd.2020.05.006.",
@@ -127,11 +129,29 @@ class JanelaReferencias(ctk.CTkToplevel):
 
         corpo = ctk.CTkScrollableFrame(self, fg_color="transparent")
         corpo.pack(fill="both", expand=True, padx=12, pady=(0, 14))
-        for referencia, uso, url in REFERENCIAS:
-            referencia_abnt = (
-                referencia.rstrip(".") + ". Disponível em: " + url +
-                ". Acesso em: 27 nov. 2026."
-            )
+        referencias = list(REFERENCIAS)
+        try:
+            banco = getattr(getattr(master, "mapa", None), "db", None)
+            if banco:
+                referencias.extend(mdb.listar_referencias_caracteristicas(banco))
+        except Exception:
+            # A janela mantém o acervo estático disponível mesmo em ambientes de teste
+            # ou em cópias antigas do banco ainda sem o novo catálogo.
+            pass
+        unicas = []
+        vistos = set()
+        for referencia, uso, url in referencias:
+            chave = (str(referencia).strip(), str(url or "").strip())
+            if chave in vistos:
+                continue
+            vistos.add(chave)
+            unicas.append((referencia, uso, url))
+        unicas.sort(key=lambda item: str(item[0]).casefold())
+        data_acesso = date.today().strftime("%d/%m/%Y")
+        for referencia, uso, url in unicas:
+            referencia_abnt = str(referencia).rstrip(".")
+            if url:
+                referencia_abnt += f". Disponível em: {url}. Acesso em: {data_acesso}."
             card = ctk.CTkFrame(
                 corpo, fg_color=tema.BRANCO, border_width=1,
                 border_color=tema.BORDA, corner_radius=9,

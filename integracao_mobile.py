@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS Mobile_Movimentos (data TEXT, id_mobile INTEGER, hora
 """
 
 # Campos do registro do desktop que o mobile conhece (o resto do registro nunca é tocado).
-_BASE_NOVO = {"acompanhante": 0, "sexo": "", "dm": 0, "has": 0, "laxativa": 0, "constipante": 0, "drc": 0}
+_BASE_NOVO = {"acompanhante": 0, "sexo": "", "dm": 0, "has": 0, "laxativa": 0, "constipante": 0, "drc": 0, "itu": 0, "caracteristicas_json": "[]"}
 _CONSISTENCIAS = {"geral": "Livre", "livre": "Livre", "branda": "Branda", "pastosa": "Pastosa", "líquida": "Líquida",
                   "liquida": "Líquida", "líq/past": "Líq/Past", "liq/past": "Líq/Past"}
 

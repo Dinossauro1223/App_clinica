@@ -24,8 +24,10 @@ MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "a
 VERDE_ESC, VERDE, VERDE_CLARO = "#1b5e20", "#4caf50", "#a5d6a7"
 LARANJA, AZUL, CINZA = "#ef6c00", "#1565c0", "#78909c"
 
-# Campos do mapa que são doenças crônicas. Os outros campos de mdb.CARACTERISTICAS (laxativa, constipante) descrevem a dieta.
-CAMPOS_CRONICOS = ("dm", "has", "drc")
+# Condições clínicas são agrupadas separadamente das características dietéticas.
+CAMPOS_CONDICOES = ("dm", "has", "drc", "itu")
+# Compatibilidade com consumidores e testes que usam a constante anterior.
+CAMPOS_CRONICOS = CAMPOS_CONDICOES
 
 # Grupos da tela de gráficos, na ordem em que aparecem. Cada gráfico novo precisa entrar em um grupo; o que ficar de
 # fora aparece no grupo "Outros gráficos" (nunca some).
@@ -39,8 +41,8 @@ GRUPOS = (
     {"id": "suplementos", "titulo": "Suplementos", "cor": VERDE_ESC,
      "descricao": "Produtos registrados em suplementação oral e em dieta enteral, sem misturar a classificação dos pacientes",
      "graficos": ("suplementos", "modulos")},
-    {"id": "cronicas", "titulo": "Doenças crônicas", "cor": AZUL,
-     "descricao": "Diabetes, hipertensão e doença renal entre os pacientes atendidos",
+    {"id": "cronicas", "titulo": "Condições clínicas", "cor": AZUL,
+     "descricao": "Diabetes, hipertensão, doença renal e infecção do trato urinário entre os pacientes atendidos",
      "graficos": ("cronicas",)},
 )
 GRUPO_OUTROS = {"id": "outros", "titulo": "Outros gráficos", "cor": CINZA, "descricao": "", "graficos": ()}
@@ -99,7 +101,7 @@ def agregar_mes(registros, ano, mes):
         for campo, _, nome in mdb.CARACTERISTICAS:
             if r.get(campo):
                 carac[nome] += 1
-                (cronicas if campo in CAMPOS_CRONICOS else dieta_carac)[nome] += 1
+                (cronicas if campo in CAMPOS_CONDICOES else dieta_carac)[nome] += 1
     total = sum(v["total"] for v in dias.values())
     dias_com = sum(1 for v in dias.values() if v["total"])
 

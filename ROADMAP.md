@@ -167,14 +167,14 @@ Critérios de aceite:
 
 1. **Comparar código e modelo real**
    - Mapear a planilha `Mapa_externo_novo_layout`: cabeçalhos Leito, AC, Nome, Idade, AV/REAV., Tipo de dieta, Característica, Suplemento, Observações e Diagnóstico.
-   - Manter categorias LV, BR, PAS, L-P e LÍQ; características DM, HAS, LAX, CON e DRC.
+   - Manter categorias LV, BR, PAS, L-P e LÍQ; características DM, HAS, LAX, CON, DRC e ITU.
    - Mapear os campos já existentes em `Mapa_Registros`; acrescentar os ausentes por migração, sem quebrar dados existentes.
    - Deixar setores e leitos configuráveis. Não codificar a quantidade de leitos observada na planilha.
 
 2. **Fluxo diário**
    - Criar/editar registro por data + setor + leito.
    - Permitir paciente sem vínculo prévio, e vincular a um paciente existente por identificador estável após confirmação da correspondência.
-   - Suportar acompanhante, sexo, cor, idade, AJ, PB, PP, peso/altura com origem, IMC, via, características, consistência, suplemento, observações e FI.
+   - Suportar acompanhante, sexo, cor, idade, AJ, PB, PP, peso/altura com origem, IMC, via, características (DM, HAS, LAX, CON, DRC e ITU), consistência, suplemento, observações e FI.
    - Registrar diagnóstico como campo controlado/restrito se fizer parte do modelo final do mapa; não expor a usuários operacionais.
    - Navegar datas, copiar mapa do dia anterior, registrar alta/transferência e manter histórico.
    - Não sobrescrever um registro histórico silenciosamente; alterações devem deixar trilha de auditoria.
@@ -738,3 +738,17 @@ Esta trilha executa o plano de reorganização de forma incremental, sem alterar
 | 6 — Limpeza final | Pendente | Remover compatibilidade e cópias apenas depois de confirmar que nenhum fluxo utiliza os caminhos antigos. |
 
 **Regra de liberação:** cada etapa só é integrada após CI Windows/Linux, builds desktop/Android e teste integrado do launcher quando houver impacto nesses fluxos. Arquivos de dados reais, bancos locais, backups, anexos e credenciais permanecem fora desta trilha.
+
+
+## Catálogo de características nutricionais e classificação renal
+
+| Entrega | Estado nesta branch | Critério |
+|---|---|---|
+| Cadastro de características | Em implementação | Adicionar/editar sigla, nome, legenda, faixas etárias, valores opcionais e referências ABNT/URL em Configurações clínicas. |
+| Características padrão | Em implementação | DM, HAS, LAX, CON, DRC e ITU com seeds aditivos e fontes explícitas; não transformar legenda em prescrição automática. |
+| Mapa e evolução | Em implementação | Seleção múltipla no Mapa; recomendação correspondente à idade; valores qualitativos quando a fonte não define macro; preservar histórico e colunas legadas. |
+| DRC / KDIGO | Em implementação | Mostrar estágio G/TFGe, albuminúria, DRC+LRA, modalidade e dados de diálise no PEP somente quando DRC estiver marcada; apresentar classificação uma única vez na evolução. |
+| Referências | Em implementação | Exibir as fontes cadastradas no acervo bibliográfico do programa e manter o diário bibliográfico atualizado. |
+| Testes e homologação | Pendente | Testes Linux/Windows, PyInstaller, evolução, exportações e revisão clínica das recomendações iniciais. |
+
+**Restrição clínica:** intervalos sem suporte documental permanecem vazios. A funcionalidade exibe referências para revisão do nutricionista e não preenche automaticamente as metas energéticas, proteicas, de carboidratos, fibras ou líquidos.
