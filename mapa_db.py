@@ -678,9 +678,11 @@ def recomendacoes_caracteristicas(db_path, registro):
             recomendacoes.append({
                 "sigla": item["sigla"], "nome": item["nome"],
                 "idade_paciente_anos": item["idade_paciente_anos"],
-                "faixa_etaria": None, "mensagem": (
-                    "Não há faixa etária cadastrada para a idade informada; "
-                    "consulte a referência e individualize a avaliação."
+                "faixa_etaria": None, "mensagem": " ".join(
+                    parte for parte in (
+                        "Não há faixa etária cadastrada para a idade informada; consulte a referência e individualize a avaliação.",
+                        ("Orientação geral: " + str(item.get("legenda"))) if item.get("legenda") else "",
+                    ) if parte
                 ),
                 "citacao": None, "legenda": item.get("legenda") or "",
                 "valores": {},
@@ -707,7 +709,12 @@ def recomendacoes_caracteristicas(db_path, registro):
             else:
                 valor = f"≤ {maximo:g} {faixa.get(f'{chave}_unidade') or ''}".strip()
             valores[rotulo] = valor
-        mensagem = faixa.get("legenda") or ""
+        legendas = []
+        if item.get("legenda"):
+            legendas.append("Orientação geral: " + str(item["legenda"]))
+        if faixa.get("legenda"):
+            legendas.append("Orientação da faixa etária: " + str(faixa["legenda"]))
+        mensagem = " ".join(legendas)
         if drc_marcada and item["codigo"] == "dm":
             mensagem = (mensagem + " " if mensagem else "") + (
                 "Como há DRC marcada, a faixa geral de proteína para diabetes foi omitida; "
