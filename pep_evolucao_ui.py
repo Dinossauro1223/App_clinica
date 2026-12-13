@@ -255,7 +255,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             linha.pack(fill="x", padx=12, pady=(0, 5))
             ctk.CTkLabel(linha, text="Estágio G (TFGe):", width=115, anchor="w").pack(side="left")
             self.cb_estagio_renal = ctk.CTkComboBox(linha, values=["—", "G1", "G2", "G3a", "G3b", "G4", "G5"],
-                                                    width=90, state="disabled")
+                                                    width=90, state="readonly")
             self.cb_estagio_renal.set("—")
             self.cb_estagio_renal.pack(side="left", padx=(0, 8))
             self.e_tfge = self._entry(linha, "TFGe (mL/min/1,73 m²)", "", 170)
