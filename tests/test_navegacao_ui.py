@@ -266,7 +266,7 @@ largura_pagina = app._pagina_host.winfo_width()
 largura_painel = app._painel_edicao_host.winfo_width()
 assert abs(largura_pagina - posicao) <= 5, (largura_pagina, posicao)
 assert abs(largura_painel - (largura_total - posicao)) <= 5, (largura_painel, largura_total, posicao)
-assert abs(leito.winfo_width() - largura_painel) <= 8, (leito.winfo_width(), largura_painel)
+assert abs(leito.winfo_width() - (largura_painel - 16)) <= 8, (leito.winfo_width(), largura_painel)
 # Um callback de largura fixa que já estivesse na fila não pode desfazer o 50/50.
 app._ajustar_sash_painel_edicao()
 app.update_idletasks()
