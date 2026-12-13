@@ -217,6 +217,38 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertIn("pendente de confirmação pela TFGe", texto)
         self.assertIn("sem terapia dialítica registrada", texto)
 
+    def test_idade_pediatrica_em_meses_nao_recebe_restricao_proteica_de_drc(self):
+        renal = ev.avaliar_contexto_renal({
+            "referencia": "KDOQI 2020", "drc_confirmada": True,
+            "condicao_renal": "DRC", "tfge": 25, "dialise": "nao",
+            "estabilidade_metabolica": "estavel",
+        }, peso_kg=7, idade_meses=8)
+        self.assertIsNone(renal["recomendacao_proteica"]["g_kg_dia"])
+        self.assertIn("crianças/adolescentes", renal["recomendacao_proteica"]["texto"])
+
+    def test_evolucao_renal_imprime_albuminuria_e_caracteristicas_clinicas_completas(self):
+        renal = ev.avaliar_contexto_renal({
+            "referencia": "KDIGO 2024", "drc_confirmada": True,
+            "condicao_renal": "DRC", "tfge": 42, "albuminuria_mg_g": 80,
+            "dialise": "hemodialise", "frequencia_dialise_semana": 3,
+            "duracao_dialise_horas": 4, "inicio_dialise": "10/01/2025",
+            "estabilidade_metabolica": "instavel", "catabolismo": True,
+            "risco_desnutricao": False, "fragilidade_sarcopenia": True,
+        }, peso_kg=60, idade_anos=65)
+        texto = ev.gerar_evolucao({
+            "antropometria": {"data": "13/12/2026", "idade_anos": 65,
+                              "peso_kg": 60, "peso_origem": "A",
+                              "altura_m": 1.70, "altura_origem": "A"},
+            "via": "Oral", "avaliacao_renal": renal,
+        })
+        for esperado in (
+            "albuminúria: 80 mg/g (A2)", "hemodiálise",
+            "3 sessões/semana", "4 h/sessão", "início em 10/01/2025",
+            "estabilidade metabólica: instável", "catabolismo: sim",
+            "risco de desnutrição: não", "fragilidade/sarcopenia: sim",
+        ):
+            self.assertIn(esperado, texto)
+
     def test_evolucao_registra_avaliacao_renal_sem_substituir_meta_prescrita(self):
         renal = ev.avaliar_contexto_renal({
             "referencia": "KDIGO 2024", "drc_confirmada": True, "tfge": 42,
