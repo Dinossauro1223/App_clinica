@@ -45,7 +45,7 @@ Os dados criados durante o uso ficam no banco local do usuário, ao lado do exec
    `Gerar_e_Abrir_NutriLab.bat /recompilar`.
 
 O BAT instala as dependências fixadas em `requirements-build.txt`, gera o banco-modelo
-limpo e chama o PyInstaller com `app_clinica.spec`. O pacote esperado é
+limpo e chama o PyInstaller com `packaging/desktop/app_clinica.spec` (o caminho antigo permanece como wrapper de compatibilidade). O pacote esperado é
 `dist/NutriLab/NutriLab.exe` com a pasta `_internal`.
 
 O GitHub Actions executa a mesma auditoria de privacidade antes de compilar o pacote
