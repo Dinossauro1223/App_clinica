@@ -247,10 +247,15 @@ class FormEvolucaoUI(ctk.CTkFrame):
                                                 width=150, state="readonly")
             self.cb_renal_ref.set("KDIGO 2024")
             self.cb_renal_ref.pack(side="left", padx=(0, 12))
-            self.cb_condicao_renal = ctk.CTkComboBox(
-                linha, values=["Não definida", "DRC", "LRA", "DRC + LRA"], width=130, state="readonly")
-            self.cb_condicao_renal.set("DRC" if self.reg.get("drc") else "Não definida")
-            self.cb_condicao_renal.pack(side="left", padx=(0, 8))
+            ctk.CTkLabel(
+                linha, text="DRC: marcada no Mapa",
+                text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold"),
+            ).pack(side="left", padx=(0, 12))
+            ctk.CTkLabel(linha, text="LRA associada?").pack(side="left", padx=(0, 5))
+            self.cb_lra_associada = ctk.CTkComboBox(
+                linha, values=["Não", "Sim"], width=90, state="readonly")
+            self.cb_lra_associada.set("Não")
+            self.cb_lra_associada.pack(side="left", padx=(0, 8))
             linha = ctk.CTkFrame(q_renal, fg_color="transparent")
             linha.pack(fill="x", padx=12, pady=(0, 5))
             ctk.CTkLabel(linha, text="Estágio G (TFGe):", width=115, anchor="w").pack(side="left")
@@ -422,10 +427,10 @@ class FormEvolucaoUI(ctk.CTkFrame):
         if self.reg.get("drc"):
             renal = dados.get("avaliacao_renal") or {}
             self.cb_renal_ref.set(renal.get("referencia") or "KDIGO 2024")
-            self.cb_condicao_renal.set({
-                "DRC": "DRC", "LRA": "LRA", "DRC + LRA": "DRC + LRA",
-                "NAO_DEFINIDA": "Não definida",
-            }.get(renal.get("condicao_renal"), "DRC"))
+            condicao_salva = str(renal.get("condicao_renal") or "DRC").upper()
+            self.cb_lra_associada.set(
+                "Sim" if condicao_salva in ("LRA", "DRC + LRA") else "Não"
+            )
             self.cb_estagio_renal.set(renal.get("estagio") or renal.get("estagio_informado") or "—")
             tfge_salva = renal.get("tfge_ml_min_173")
             _set(self.e_tfge, tfge_salva)
@@ -523,9 +528,8 @@ class FormEvolucaoUI(ctk.CTkFrame):
                         "Não informada": "nao_informada"}.get(self.cb_estabilidade_renal.get(), "nao_informada")
         dados = {
             "referencia": self.cb_renal_ref.get(),
-            "condicao_renal": {"Não definida": "NAO_DEFINIDA"}.get(
-                self.cb_condicao_renal.get(), self.cb_condicao_renal.get()),
-            "drc_confirmada": self.cb_condicao_renal.get() in ("DRC", "DRC + LRA"),
+            "condicao_renal": "DRC + LRA" if self.cb_lra_associada.get() == "Sim" else "DRC",
+            "drc_confirmada": True,
             "estagio": None if self.cb_estagio_renal.get() == "—" else self.cb_estagio_renal.get(),
             "tfge": self.e_tfge.get().strip() or None,
             "albuminuria_mg_g": self.e_albuminuria.get().strip() or None,
