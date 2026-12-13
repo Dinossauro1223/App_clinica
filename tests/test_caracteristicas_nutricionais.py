@@ -221,6 +221,34 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertIn("ESPEN", texto)
         self.assertIn("https://", texto)
 
+    def test_novo_registro_tem_itu_desmarcada_e_lista_personalizada_vazia(self):
+        setor = mdb.criar_setor(self.db, "Setor de integração")
+        leito = mdb.criar_leito(self.db, setor, "I01")
+        mdb.salvar_registro(self.db, {
+            "data": "2026-12-13", "id_leito": leito,
+            "nome_paciente": "Paciente Fictício",
+        })
+        registro = mdb.obter_registro(self.db, "2026-12-13", leito)
+        self.assertEqual(registro["itu"], 0)
+        self.assertEqual(registro["caracteristicas_json"], "[]")
+
+    def test_atualizacao_vinda_de_mobile_antigo_preserva_itu_e_caracteristicas_customizadas(self):
+        setor = mdb.criar_setor(self.db, "Setor de integração")
+        leito = mdb.criar_leito(self.db, setor, "I02")
+        mdb.salvar_registro(self.db, {
+            "data": "2026-12-13", "id_leito": leito,
+            "nome_paciente": "Paciente Fictício", "itu": 1,
+            "caracteristicas_json": '["celiaca"]',
+        })
+        # Payload legado não traz os campos criados na versão atual.
+        mdb.salvar_registro(self.db, {
+            "data": "2026-12-13", "id_leito": leito,
+            "nome_paciente": "Paciente Fictício", "dm": 1,
+        })
+        registro = mdb.obter_registro(self.db, "2026-12-13", leito)
+        self.assertEqual(registro["itu"], 1)
+        self.assertEqual(registro["caracteristicas_json"], '["celiaca"]')
+
     def test_exportacao_reconhece_itu_como_caracteristica_marcada(self):
         marcada = mapa_export._caracteristicas_marcadas({"itu": 1})
         self.assertEqual(marcada["carac_itu"], "X")
