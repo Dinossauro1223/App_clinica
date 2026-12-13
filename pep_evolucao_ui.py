@@ -556,7 +556,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             return None
         return regras.avaliar_contexto_renal(
             dados, peso_kg=self._peso_nutricional(), idade_anos=self.reg.get("idade_anos"),
-            diabetes=bool(self.reg.get("dm")))
+            diabetes=bool(self.reg.get("dm")), idade_meses=self.reg.get("idade_meses"))
 
     def _atualizar_estagio_tfge(self):
         valor_tfge = self.e_tfge.get().strip()
