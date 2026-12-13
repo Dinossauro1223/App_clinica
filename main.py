@@ -1033,12 +1033,20 @@ class AppClinica(ctk.CTk):
                 return
             largura_sash = max(0, int(layout.cget("sashwidth")))
             metade = max(1, (total - largura_sash) // 2)
-            # Sem stretch automático: a posição é definida exclusivamente pelo
-            # cálculo 50/50 em cada Configure da janela, sem sash arrastável.
-            layout.paneconfigure(self._pagina_host, minsize=1, stretch="never")
-            layout.paneconfigure(self._painel_edicao_host, minsize=1, stretch="never")
+            # O PanedWindow distribui o espaço conforme as larguras solicitadas
+            # quando ambas as panes usam stretch="always". Definimos a largura
+            # explícita de cada pane e desativamos stretch: posição e conteúdo
+            # ficam determinísticos, sem reflow interno ou arraste do divisor.
+            largura_direita = max(1, total - metade - largura_sash)
+            layout.paneconfigure(
+                self._pagina_host, width=metade, minsize=1, stretch="never"
+            )
+            layout.paneconfigure(
+                self._painel_edicao_host, width=largura_direita,
+                minsize=1, stretch="never"
+            )
             layout.sash_place(0, int(metade), 0)
-            self._largura_painel_edicao = max(1, total - metade - largura_sash)
+            self._largura_painel_edicao = largura_direita
         except (tk.TclError, ValueError, AttributeError, TypeError):
             return
 

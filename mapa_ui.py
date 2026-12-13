@@ -1038,6 +1038,11 @@ class MapaUI:
         if not it:
             return
         titulo = f"Leito {it['leito']['codigo']} — {mdb.iso_para_br(self.data.isoformat())}"
+        # Entre no modo 50/50 antes de o host criar e medir a sidebar.
+        # O construtor do formulário mantém a mesma proteção para aberturas diretas.
+        entrar_editor = getattr(self.app, "_entrar_modo_editor_mapa", None)
+        if callable(entrar_editor):
+            entrar_editor()
         abrir = getattr(self.app, "abrir_painel_lateral", None)
         if callable(abrir):
             # O callback do próprio host constrói o formulário no frame final.
