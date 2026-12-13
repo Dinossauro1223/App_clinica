@@ -68,4 +68,4 @@ def animar_deslocamento_horizontal(widget, inicio=14, fim=0, duracao_ms=150, pas
         else:
             estado["after_id"] = None
             setattr(widget, "_nutrilab_animacao_x", None)
-
+    quadro(0)
