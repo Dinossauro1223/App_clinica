@@ -356,7 +356,7 @@ A interface desktop existente pode continuar como cliente de NutriLab, mas o uso
 | Imagens | Pillow |
 | Excel | openpyxl |
 | Gráficos | matplotlib (backend Agg no módulo de gráficos) |
-| Empacotamento | PyInstaller (`app_clinica.spec`) |
+| Empacotamento | PyInstaller (`packaging/desktop/app_clinica.spec`; wrapper legado na raiz) |
 | Testes | `unittest` |
 
 A Fase 0 adicionou `requirements.txt` (versões fixadas), `requirements.lock.txt` (congelamento completo) e `requirements-build.txt` (PyInstaller). Eles foram verificados quanto à instalação conjunta (`pip check`) em Python 3.12/Linux, e os testes do pacote passaram também no Windows do usuário (relato de 11/11/2026); a compatibilidade com o código do aplicativo **ainda precisa ser validada** ([ADR-0002](docs/decisoes/ADR-0002-ambiente-reproduzivel-e-dependencias.md)). Comandos de referência para o Windows (guia completo em [`docs/desenvolvimento/GUIA_DESENVOLVIMENTO_WINDOWS.md`](docs/desenvolvimento/GUIA_DESENVOLVIMENTO_WINDOWS.md)):
