@@ -19,7 +19,7 @@ Também era necessário diferenciar infecção do trato urinário de caracterís
 5. A evolução e o PEP exibem valores e legendas como apoio à avaliação. O catálogo não escreve nas metas do paciente nem transforma recomendações qualitativas em metas numéricas. Campos sem sustentação documental permanecem vazios.
 6. Se DM e DRC estiverem selecionadas simultaneamente, a faixa proteica geral de DM é ocultada, direcionando a revisão para a classificação renal.
 7. O PEP só cria a seção KDIGO/KDOQI quando DRC está marcada no Mapa. A seção fica depois das características nutricionais e antes da etapa de observações. O campo duplicado “DRC confirmada?” é removido; os dados já registrados são mantidos no objeto \`avaliacao_renal\`.
-8. A classificação renal reúne condição DRC/LRA, estágio G, TFGe, albuminúria, modalidade dialítica, frequência, duração, início, estabilidade metabólica, catabolismo, risco de desnutrição, fragilidade/sarcopenia e exames de apoio. A evolução apresenta os dados em um bloco renal único.
+8. A classificação renal parte da DRC já marcada no Mapa e pergunta apenas se existe LRA associada; reúne estágio G, TFGe, albuminúria, modalidade dialítica, frequência, duração, início, estabilidade metabólica, catabolismo, risco de desnutrição, fragilidade/sarcopenia e exames de apoio. A evolução apresenta os dados em um bloco renal único.
 9. O acervo bibliográfico reúne as referências cadastradas por faixa etária. A exportação inclui a coluna ITU e características personalizadas no campo de características adicionais; os gráficos agrupam ITU com condições clínicas e mantêm LAX/CON como características dietéticas.
 
 ## Regras clínicas do seed inicial
