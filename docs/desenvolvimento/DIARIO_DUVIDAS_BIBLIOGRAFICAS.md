@@ -509,3 +509,13 @@ Também lidos e NÃO usados no catálogo: BRASIL. Anvisa. Resolução RDC nº 21
 - **Arquivos:** \`mapa_db.py\` (tabelas e funções de catálogo), \`mapa_ui.py\` (seleção), \`caracteristicas_nutricionais_ui.py\` (editor), \`configuracoes_ui.py\` (acesso), \`pep_evolucao_ui.py\` e \`evolucao_nutricional.py\` (PEP/evolução), \`referencias_ui.py\` (acervo bibliográfico), exportações e gráficos.
 - **Testes adicionados:** seed/idempotência, correspondência etária, ausência de recomendações universais, combinação DM+DRC, alteração de código/sigla personalizada, faixas sobrepostas, referência obrigatória, ITU na evolução e exportação, e condicionalidade/ordem da seção renal.
 - **Validação de CI:** pendente nesta branch; não considerar o catálogo homologado antes dos testes e revisão profissional.
+
+
+### Aditivo de evidência — faixa geriátrica do DM (13/12/2026)
+
+Na revisão das faixas geriátricas, foi consultada diretamente a versão atual da SBD 2026 e a diretriz ESPEN de geriatria:
+
+- **SBD 2026 — O paciente idoso com diabetes.** Posicionamento conjunto com a Sociedade Brasileira de Geriatria e Gerontologia; DOI 10.29327/5660187.2025-13. A SBD considera pessoa idosa a partir de 60 anos e destaca a heterogeneidade funcional, a fragilidade, a sarcopenia e as comorbidades. A página não estabelece, por si só, uma faixa universal de kcal/kg ou proteína/kg para idosos com diabetes. URL: https://diretriz.diabetes.org.br/o-paciente-idoso-com-diabetes/
+- **VOLKERT, Dorothee et al. ESPEN practical guideline: Clinical nutrition and hydration in geriatrics. Clinical Nutrition, v. 41, p. 958–989, 2022. DOI: 10.1016/j.clnu.2022.01.024.** Recomenda valor-guia de 30 kcal/kg/dia e ingestão proteica de pelo menos 1 g/kg/dia em pessoas idosas, sempre com ajuste por estado nutricional, atividade física, doença e tolerância. URL: https://www.espen.org/files/ESPEN-Guidelines/ESPEN_practical_guideline_Clinical_nutrition_and_hydration_in_geriatrics.pdf
+- **Decisão:** a faixa de 60–64 anos não recebe número universal neste seed. A partir de 65 anos, o catálogo exibe 30 kcal/kg/dia e pelo menos 1 g proteína/kg/dia, identificados como guia geral ESPEN para geriatria — não como uma recomendação específica para diabetes. A SBD é citada para justificar avaliação funcional, fragilidade e sarcopenia. Não se preenche valor universal de carboidrato ou fibra.
+- **DRC concomitante:** a faixa proteica geriátrica geral é ocultada quando DRC também está marcada; a avaliação renal do PEP deve orientar a discussão da proteína de acordo com estágio, estabilidade e modalidade de tratamento. O guia energético permanece apenas como referência inicial para revisão, não como prescrição automática.
