@@ -57,6 +57,23 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertNotIn("Energia", recomendacao["valores"])
         self.assertNotIn("Carboidratos", recomendacao["valores"])
 
+    def test_faixa_etaria_usa_anos_completos_e_nao_avanca_por_meses(self):
+        adolescente = mdb.recomendacoes_caracteristicas(
+            self.db, {"idade_anos": 17, "idade_meses": 11, "dm": 1}
+        )[0]
+        adulto = mdb.recomendacoes_caracteristicas(
+            self.db, {"idade_anos": 59, "idade_meses": 11, "dm": 1}
+        )[0]
+        self.assertEqual(adolescente["faixa_etaria"], "0–17 anos")
+        self.assertEqual(adulto["faixa_etaria"], "18–59 anos")
+
+    def test_faixa_pediatrica_usa_idade_em_meses_quando_anos_nao_informados(self):
+        dm = next(x for x in mdb.listar_caracteristicas_nutricionais(self.db) if x["sigla"] == "DM")
+        faixa = mdb.recomendacoes_caracteristicas(
+            self.db, {"idade_meses": 30, "dm": 1}
+        )[0]
+        self.assertEqual(faixa["faixa_etaria"], "0–17 anos")
+
     def test_dm1_mostra_fibra_em_14g_por_1000kcal_sem_extrapolar_proteina(self):
         recomendacao = mdb.recomendacoes_caracteristicas(
             self.db, {"idade_anos": 12, "dm": 1}
