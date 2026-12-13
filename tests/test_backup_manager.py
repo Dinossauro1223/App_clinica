@@ -4,7 +4,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import backup_manager as modulo_legado
 from backup_manager import BackupManager
+from nutrilab.shared import backup_manager as modulo_canonico
 
 
 class FakeRoot:
@@ -46,6 +48,11 @@ class TestBackupManager(unittest.TestCase):
         self.patch_backup = mock.patch("backup_manager.db_service.criar_backup", side_effect=backup)
         self.patch_backup.start()
         self.addCleanup(self.patch_backup.stop)
+
+    def test_wrapper_legado_aponta_para_implementacao_canonica(self):
+        self.assertIs(modulo_legado.BackupManager, modulo_canonico.BackupManager)
+        self.assertIs(BackupManager, modulo_canonico.BackupManager)
+        self.assertIs(modulo_legado.db_service, modulo_canonico.db_service)
 
     def test_abertura_cria_snapshot_e_agenda_periodico(self):
         gerenciador = BackupManager(self.root, self.db, intervalo_ms=120_000)
