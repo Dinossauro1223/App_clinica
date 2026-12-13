@@ -209,6 +209,7 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertIn("KDIGO", texto)
         self.assertIn("SOCIEDADE BRASILEIRA DE DIABETES", texto)
         self.assertIn("EAU", texto)
+        self.assertIn("ESPEN", texto)
         self.assertIn("https://", texto)
 
     def test_exportacao_reconhece_itu_como_caracteristica_marcada(self):
