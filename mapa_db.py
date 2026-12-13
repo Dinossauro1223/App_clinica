@@ -367,7 +367,6 @@ def _seed_caracteristicas_nutricionais(conn):
                     "A KDIGO recomenda evitar ingestão acima de 1,3 g/kg/dia em adultos com DRC sob risco de progressão. "
                     "A meta energética, potássio, fósforo, sódio e líquidos depende da avaliação clínica e da nefrologia."
                 ),
-                "proteina": (0.8, 0.8, "g/kg/dia"),
             },
         ],
         "itu": [
@@ -624,6 +623,7 @@ def caracteristicas_selecionadas(db_path, registro):
     idade_anos = nc.parse_num(r.get("idade_anos"))
     idade_meses = nc.parse_num(r.get("idade_meses")) or 0
     idade = idade_anos + idade_meses / 12 if idade_anos is not None else None
+    drc_marcada = any(item.get("codigo") == "drc" for item in resolvidas)
     saida = []
     for id_item in ids:
         item = dict(por_id[id_item])
@@ -662,11 +662,16 @@ def recomendacoes_caracteristicas(db_path, registro):
             ("kcal", "Energia"), ("proteina", "Proteína"),
             ("carboidrato", "Carboidratos"), ("fibras", "Fibras"),
         ):
+            # Em presença de DRC, não exibir a faixa proteica geral do DM:
+            # a avaliação renal específica é exibida no PEP e depende de estágio/modalidade.
+            if drc_marcada and item["codigo"] == "dm" and chave == "proteina":
+                continue
             minimo, maximo = faixa.get(f"{chave}_min"), faixa.get(f"{chave}_max")
             if minimo is None and maximo is None:
                 continue
             if minimo is not None and maximo is not None:
-                valor = f"{minimo:g}–{maximo:g} {faixa.get(f'{chave}_unidade') or ''}".strip()
+                intervalo = f"{minimo:g}" if minimo == maximo else f"{minimo:g}–{maximo:g}"
+                valor = f"{intervalo} {faixa.get(f'{chave}_unidade') or ''}".strip()
             elif minimo is not None:
                 valor = f"≥ {minimo:g} {faixa.get(f'{chave}_unidade') or ''}".strip()
             else:
