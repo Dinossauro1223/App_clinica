@@ -850,6 +850,14 @@ def salvar_registro(db_path, reg, criterio_idoso="lipschitz", lms=None):
         raise ValueError("Data do registro ausente.")
     reg = dict(reg)
     completar_registro(reg, criterio_idoso, lms)
+    valor_nao_realizada = reg.get("antropometria_nao_realizada")
+    reg["antropometria_nao_realizada"] = int(
+        valor_nao_realizada is True
+        or valor_nao_realizada == 1
+        or str(valor_nao_realizada or "").strip().casefold() in {"1", "true", "sim"}
+    )
+    if not reg["antropometria_nao_realizada"]:
+        reg["motivo_antropometria_nao_realizada"] = None
     erros = validar_registro(reg)
     if erros:
         raise ValueError("\n".join(erros))
