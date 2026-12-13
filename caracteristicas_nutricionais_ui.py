@@ -369,7 +369,7 @@ class JanelaCaracteristicasNutricionais(ctk.CTkToplevel):
             "ativo": self.var_ativo.get(),
         }
         try:
-            mdb.salvar_caracteristica_nutricional(
+            salvo_id = mdb.salvar_caracteristica_nutricional(
                 self.db_path, dados, self._coletar()
             )
         except (ValueError, TypeError) as exc:
@@ -382,4 +382,10 @@ class JanelaCaracteristicasNutricionais(ctk.CTkToplevel):
         self._atualizar_catalogo()
         if self.cb_operacao.get() == "Adicionar característica":
             self._limpar()
+        else:
+            item = next((x for x in self._caracteristicas if x["id_caracteristica"] == salvo_id), None)
+            if item:
+                rotulo = f'{item["sigla"]} — {item["nome"]}'
+                self.cb_caracteristica.set(rotulo)
+                self._caracteristica_selecionada(rotulo)
 
