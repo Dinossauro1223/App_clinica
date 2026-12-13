@@ -146,6 +146,7 @@ class JanelaReferencias(ctk.CTkToplevel):
                 continue
             vistos.add(chave)
             unicas.append((referencia, uso, url))
+        unicas.sort(key=lambda item: str(item[0]).casefold())
         data_acesso = date.today().strftime("%d/%m/%Y")
         for referencia, uso, url in unicas:
             referencia_abnt = str(referencia).rstrip(".")
