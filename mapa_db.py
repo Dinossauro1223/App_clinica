@@ -322,7 +322,8 @@ def _seed_caracteristicas_nutricionais(conn):
                 "abnt": sbd_dm1_abnt, "url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-diabetes-tipo-1/",
                 "legenda": (
                     "Em DM1, a SBD recomenda individualizar carboidratos e utilizar contagem de carboidratos; "
-                    "fibras: mínimo de 14 g/1.000 kcal/dia (recomendação para DM1). Não definir kcal/kg ou proteína/kg "
+                    "fibras: mínimo de 14 g/1.000 kcal/dia (recomendação para DM1). A característica DM do Mapa não diferencia o tipo; "
+                    "confirme DM1 antes de aplicar este valor e não o extrapole para DM2. Não definir kcal/kg ou proteína/kg "
                     "somente pelo diagnóstico: considerar crescimento, puberdade, ingestão, insulinoterapia e avaliação pediátrica."
                 ),
                 "fibras": (14, None, "g/1000 kcal"),
@@ -331,7 +332,8 @@ def _seed_caracteristicas_nutricionais(conn):
                 "min": 18, "max": 59, "citacao": "(SBD, 2026)",
                 "abnt": sbd_dm2_abnt, "url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-diabetes-mellitus-tipo-2/",
                 "legenda": (
-                    "Para adultos com DM2 e função renal preservada, a SBD recomenda proteína entre 1,0–1,5 g/kg/dia. "
+                    "Esta referência é específica para adultos com DM2 e função renal preservada; a característica DM do Mapa não diferencia o tipo, "
+                    "portanto confirme DM2 antes de considerar a faixa. A SBD recomenda proteína entre 1,0–1,5 g/kg/dia. "
                     "A quantidade/proporção de carboidratos deve ser individualizada. A diretriz não define valor universal de kcal/kg/dia "
                     "nem uma faixa específica de fibra por kg; a meta de fibras deve ser individualizada e aumentada gradualmente. "
                     "Se houver DRC, não aplicar a faixa proteica sem conciliar com a avaliação renal."
