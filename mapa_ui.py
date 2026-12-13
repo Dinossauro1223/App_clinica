@@ -4318,6 +4318,8 @@ class FormRegistro(_Janela):
                     largura * imagem_original.height / max(1, imagem_original.width)
                 ))),
             )
+            # thumbnail limita largura e altura sem deformar nem recortar
+            # palavras ou elementos da imagem: a proporção original é preservada.
             miniatura = imagem_original.copy()
             miniatura.thumbnail((largura, altura), Image.Resampling.LANCZOS)
             foto = ctk.CTkImage(
