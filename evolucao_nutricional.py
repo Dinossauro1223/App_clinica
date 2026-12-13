@@ -1060,9 +1060,13 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         except (TypeError, ValueError):
             return {}
 
+    antropometria_nao_realizada = bool(r.get("antropometria_nao_realizada"))
     peso_original = r.get("peso_kg")
-    peso = peso_corrigido if peso_corrigido not in (None, "") else peso_original
-    altura_cm = r.get("altura_cm")
+    peso = (
+        None if antropometria_nao_realizada
+        else peso_corrigido if peso_corrigido not in (None, "") else peso_original
+    )
+    altura_cm = None if antropometria_nao_realizada else r.get("altura_cm")
     antropometria = {
         "data": datetime.strptime(str(data_iso or r.get("data") or date.today().isoformat())[:10],
                                   "%Y-%m-%d").strftime("%d/%m/%Y"),
