@@ -641,6 +641,7 @@ def caracteristicas_selecionadas(db_path, registro):
 def recomendacoes_caracteristicas(db_path, registro):
     """Retorna recomendações de faixa etária para exibição; nunca escreve metas no registro."""
     resolvidas = caracteristicas_selecionadas(db_path, registro)
+    drc_marcada = any(item.get("codigo") == "drc" for item in resolvidas)
     recomendacoes = []
     for item in resolvidas:
         faixa = item.get("faixa")
@@ -677,10 +678,16 @@ def recomendacoes_caracteristicas(db_path, registro):
             else:
                 valor = f"≤ {maximo:g} {faixa.get(f'{chave}_unidade') or ''}".strip()
             valores[rotulo] = valor
+        mensagem = faixa.get("legenda") or ""
+        if drc_marcada and item["codigo"] == "dm":
+            mensagem = (mensagem + " " if mensagem else "") + (
+                "Como há DRC marcada, a faixa geral de proteína para diabetes foi omitida; "
+                "use a avaliação renal específica após classificar estágio e modalidade de tratamento."
+            )
         recomendacoes.append({
             "sigla": item["sigla"], "nome": item["nome"],
             "idade_paciente_anos": item["idade_paciente_anos"],
-            "faixa_etaria": idade_txt, "mensagem": faixa.get("legenda") or "",
+            "faixa_etaria": idade_txt, "mensagem": mensagem,
             "citacao": faixa.get("referencia_citacao"), "referencia_abnt": faixa.get("referencia_abnt"),
             "referencia_url": faixa.get("referencia_url"), "legenda": item.get("legenda") or "",
             "valores": valores,
