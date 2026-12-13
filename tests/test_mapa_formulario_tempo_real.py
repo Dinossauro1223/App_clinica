@@ -92,6 +92,8 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("wraplength=self._wraplength_controles", self.form)
         self.assertNotIn("def _agendar_ajuste_linha_responsiva", self.form)
         self.assertNotIn('f.bind("<Configure>"', self.form)
+        self.assertIn("width=max(220, self._largura_conteudo_fixa - 280)", self.form)
+        self.assertIn('height=44, wrap="word"', self.form)
 
     def test_meta_energetica_depende_de_faixa_kcal_por_kg(self):
         self.assertIn('values=["25", "30", "35"]', self.form)
