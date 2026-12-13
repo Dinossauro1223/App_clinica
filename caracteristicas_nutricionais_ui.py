@@ -144,9 +144,12 @@ class JanelaCaracteristicasNutricionais(ctk.CTkToplevel):
         quadro.pack(fill="x", padx=12, pady=5)
         ctk.CTkLabel(quadro, text=titulo, font=tema.fonte(11, "bold"),
                      text_color=tema.TEXTO).pack(anchor="w", pady=(0, 3))
+        ctk.CTkLabel(
+            quadro, text=dica, font=tema.fonte(10),
+            text_color=tema.SUAVE, wraplength=900, justify="left",
+        ).pack(anchor="w", pady=(0, 3))
         campo = ctk.CTkTextbox(quadro, height=height, border_width=1, border_color=tema.BORDA)
         campo.pack(fill="x")
-        campo.insert("1.0", dica)
         return campo
 
     @staticmethod
@@ -209,6 +212,8 @@ class JanelaCaracteristicasNutricionais(ctk.CTkToplevel):
         faixas = mdb.listar_faixas_caracteristica(self.db_path, item["id_caracteristica"])
         for faixa in faixas:
             self._adicionar_faixa(faixa)
+        if not faixas:
+            self._adicionar_faixa()
 
     def _adicionar_faixa(self, dados=None):
         dados = dict(dados or {})
@@ -238,6 +243,11 @@ class JanelaCaracteristicasNutricionais(ctk.CTkToplevel):
         ref_citacao = ctk.CTkEntry(quadro_citacao, placeholder_text="Ex.: (KDIGO, 2024)")
         ref_citacao.pack(fill="x")
         self._definir_entry(ref_citacao, dados.get("referencia_citacao"))
+        ctk.CTkLabel(
+            card,
+            text="Esta citação curta aparece junto da recomendação na evolução; a referência ABNT completa e o link entram no acervo bibliográfico do programa.",
+            font=tema.fonte(10), text_color=tema.SUAVE, wraplength=900, justify="left",
+        ).pack(anchor="w", padx=12, pady=(1, 4))
 
         legenda = self._texto(
             card, "Legenda desta faixa etária",
