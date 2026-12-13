@@ -4035,12 +4035,14 @@ class FormRegistro(_Janela):
                                                 state="readonly", command=lambda v: self._filtrar_sup()))
         self.cb_mod.pack(side="left", padx=(0, 6))
         self.cb_mod.set("Todos os módulos")
-        # OptionMenu abre a lista ao clicar em qualquer ponto do controle, não só na seta.
-        self.cb_sup = self._reg(ctk.CTkOptionMenu(
-            l, values=[s["nome"] for s in self._catalogo], width=230,
-            command=lambda _v: None,
+        self.cb_sup = self._reg(ctk.CTkComboBox(
+            l, values=[s["nome"] for s in self._catalogo], width=230, state="readonly"
         ))
         self.cb_sup.pack(side="left", padx=(0, 6))
+        # Além da seta do próprio ComboBox, o campo inteiro abre a lista ao clique.
+        # CTkComboBox 5.2.2 aceita bind(..., add="+") no Entry interno, preservando
+        # os binds originais de foco/seleção e a compatibilidade dos outros métodos.
+        self.cb_sup.bind("<Button-1>", self._abrir_lista_suplementos, add="+")
         self.cb_sup.set("")
         ctk.CTkLabel(q, text="Selecione o suplemento e clique em Adicionar. Na próxima janela, marque cada refeição e informe a dose e a água daquela administração.",
                      text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left").pack(anchor="w", padx=12, pady=(0, 4))
@@ -5483,6 +5485,13 @@ class FormRegistro(_Janela):
             self.reg["consistencia"] = None
             if tinha_dado:
                 self._agendar_salvamento_automatico()
+
+    def _abrir_lista_suplementos(self, _evento=None):
+        """Abre o menu ao clicar no campo de texto do seletor, além da seta nativa."""
+        abrir = getattr(self.cb_sup, "_open_dropdown_menu", None)
+        if callable(abrir):
+            abrir()
+        return "break"
 
     def _filtrar_sup(self):
         modulo = self.cb_mod.get()
