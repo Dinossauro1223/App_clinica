@@ -587,6 +587,12 @@ def formatar_antropometria(dados):
     if idade is None:
         idade = idade_em_anos(dados.get("data_nascimento"), dados.get("data_referencia") or data)
     partes = [f"Idade: {idade if idade is not None else 'não informada'} anos"]
+    if dados.get("nao_realizada"):
+        motivo = str(dados.get("motivo_nao_realizada") or "").strip()
+        linha = f"**Antropometria {data}:** Não foi possível realizar a avaliação antropométrica."
+        if motivo:
+            linha += " Motivo: " + motivo.rstrip(".") + "."
+        return linha
     origem_peso = str(dados.get("peso_origem") or "").upper()
     origem_altura = str(dados.get("altura_origem") or "").upper()
     origem_peso = {"R": "A", "F": "R", "REAL": "A", "AFERIDO": "A",
@@ -1054,9 +1060,13 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         except (TypeError, ValueError):
             return {}
 
+    antropometria_nao_realizada = bool(r.get("antropometria_nao_realizada"))
     peso_original = r.get("peso_kg")
-    peso = peso_corrigido if peso_corrigido not in (None, "") else peso_original
-    altura_cm = r.get("altura_cm")
+    peso = (
+        None if antropometria_nao_realizada
+        else peso_corrigido if peso_corrigido not in (None, "") else peso_original
+    )
+    altura_cm = None if antropometria_nao_realizada else r.get("altura_cm")
     antropometria = {
         "data": datetime.strptime(str(data_iso or r.get("data") or date.today().isoformat())[:10],
                                   "%Y-%m-%d").strftime("%d/%m/%Y"),
@@ -1070,6 +1080,8 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         ),
         "altura_cm": altura_cm,
         "altura_origem": r.get("altura_origem"),
+        "nao_realizada": bool(r.get("antropometria_nao_realizada")),
+        "motivo_nao_realizada": r.get("motivo_antropometria_nao_realizada"),
         "aj_cm": r.get("aj_cm"),
         "pp_cm": r.get("pp_cm"),
         "pb_cm": r.get("pb_cm"),
@@ -1434,7 +1446,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             idade_anos = None
     except (TypeError, ValueError):
         idade_anos = None
-    if avaliacao.get("classe"):
+    if not antropometria.get("nao_realizada") and avaliacao.get("classe"):
         classe_avaliacao = str(avaliacao["classe"])
         if "glim" in classe_avaliacao.casefold():
             citacao_glim_2019 = _citar_fonte(fontes_usadas, "glim2019")
@@ -1461,7 +1473,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         if isinstance(valor, list):
             return any(_tem_resultado_oms(v) for v in valor)
         return False
-    if pediatria_oms and _tem_resultado_oms(pediatria_oms):
+    if not antropometria.get("nao_realizada") and pediatria_oms and _tem_resultado_oms(pediatria_oms):
         idade_meses_total = None
         meses_json = pediatria_oms.get("idade_meses_completos") or pediatria_oms.get("idade_meses")
         if meses_json not in (None, ""):

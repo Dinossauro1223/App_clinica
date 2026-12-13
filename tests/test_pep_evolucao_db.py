@@ -69,6 +69,32 @@ class TestPepEvolucaoDB(unittest.TestCase):
                 c.execute("UPDATE Pep_Rascunho_Historico SET acao='alterada' WHERE id_rascunho=?", (rid,))
             c.rollback()
 
+    def test_conduta_e_kdigo_persistem_em_rascunho_sem_antropometria(self):
+        est = self._intern()
+        dados = {
+            "antropometria": {
+                "data": "25/11/2026",
+                "idade_anos": 72,
+                "nao_realizada": True,
+                "motivo_nao_realizada": "Instabilidade clínica",
+            },
+            "avaliacao_renal": {
+                "referencia": "KDIGO 2024",
+                "condicao_renal": "DRC",
+                "estagio": "G3a",
+            },
+            "observacoes": "Observação clínica sintética",
+            "conduta": "Manter acompanhamento nutricional.",
+        }
+        rid = evdb.salvar_rascunho(self.db, 1, "25/11/2026", dados, est)
+        recuperado = evdb.obter_rascunho(self.db, rid)["dados"]
+        self.assertEqual(recuperado["conduta"], dados["conduta"])
+        self.assertEqual(recuperado["avaliacao_renal"], dados["avaliacao_renal"])
+        self.assertEqual(
+            recuperado["antropometria"]["motivo_nao_realizada"],
+            "Instabilidade clínica",
+        )
+
     def test_estagiario_nao_fecha_sem_autenticacao_nutricionista(self):
         est = self._intern()
         rid = evdb.salvar_rascunho(self.db, 1, "25/11/2026", self._dados(), est)

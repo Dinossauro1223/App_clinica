@@ -440,6 +440,9 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self._atualizar_metas()
 
     def _atualizar_correcao(self):
+        if self.reg.get("antropometria_nao_realizada"):
+            self.lbl_correcao.configure(text="")
+            return
         try:
             av = json.loads(self.reg.get("avaliacao_json") or "{}")
         except (TypeError, ValueError):
@@ -572,6 +575,8 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.lbl_metas.configure(text=" · ".join(partes))
 
     def _peso_nutricional(self):
+        if self.reg.get("antropometria_nao_realizada"):
+            return None
         try:
             av = json.loads(self.reg.get("avaliacao_json") or "{}")
         except (TypeError, ValueError):
@@ -618,6 +623,17 @@ class FormEvolucaoUI(ctk.CTkFrame):
         idade_reg = self.reg.get("idade_anos")
         nascimento = self.paciente.get("data_nascimento") or self.reg.get("data_nascimento")
         data_ref = mdb.iso_para_br(self.reg.get("data"))
+        if self.reg.get("antropometria_nao_realizada"):
+            idade = idade_reg
+            if idade is None and nascimento:
+                idade = regras.idade_em_anos(nascimento, data_ref)
+            return {
+                "data": data_ref,
+                "idade_anos": idade,
+                "data_nascimento": nascimento,
+                "nao_realizada": True,
+                "motivo_nao_realizada": self.reg.get("motivo_antropometria_nao_realizada"),
+            }
         if idade_reg is None and nascimento:
             idade_reg = regras.idade_em_anos(nascimento, data_ref)
         if idade_reg is not None and int(idade_reg) < 20:
@@ -658,8 +674,15 @@ class FormEvolucaoUI(ctk.CTkFrame):
         metas = None
         if txt_kcal and txt_ptn:
             if peso is None:
-                raise ValueError("Peso nutricional ausente para calcular as metas.")
-            metas = regras.calcular_metas(peso, txt_kcal, txt_ptn)
+                if not antropometria.get("nao_realizada"):
+                    raise ValueError("Peso nutricional ausente para calcular as metas.")
+                if para_fechamento:
+                    raise ValueError(
+                        "Não é possível fechar metas por kg sem peso nutricional nesta avaliação. "
+                        "Salve o rascunho e registre a antropometria quando for possível."
+                    )
+            else:
+                metas = regras.calcular_metas(peso, txt_kcal, txt_ptn)
         elif para_fechamento:
             raise ValueError("Informe os parâmetros energéticos e proteicos antes do fechamento.")
         meta_hidrica = self.reg.get("meta_hidrica_ml")
@@ -855,21 +878,22 @@ class FormEvolucaoUI(ctk.CTkFrame):
             )
 
     def _copiar_conduta(self):
-        """Copia somente o texto digitado no campo Conduta nutricional."""
-        texto = self.t_conduta.get("1.0", "end-1c").strip()
-        if not texto:
-            messagebox.showinfo(
-                "Copiar conduta", "Escreva a conduta nutricional antes de copiá-la.",
-                parent=self.app,
-            )
-            return
+        """Copia condutas manuais e os demais dados clínicos estruturados da evolução."""
         try:
+            dados = self._dados()
+            texto = self._atualizar_previa_evolucao(dados)
+            if not texto:
+                raise ValueError("Não foi possível montar o texto completo da evolução.")
             self.clipboard_clear()
             self.clipboard_append(texto)
             self.update_idletasks()
             self.lbl_status.configure(
-                text="Conduta copiada para a área de transferência.",
+                text="Condutas e dados clínicos da evolução copiados. Revise antes de inserir no prontuário.",
                 text_color=tema.VERDE,
+            )
+        except (ValueError, TypeError, KeyError) as exc:
+            messagebox.showwarning(
+                "Copiar conduta", str(exc), parent=self.app,
             )
         except tk.TclError as exc:
             messagebox.showerror(
@@ -901,6 +925,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             dados["id_rascunho"] = self.id_rascunho
             dados["status_evolucao"] = "rascunho"
             mdb.salvar_dados_evolucao(self.db, self.reg["id_registro"], dados)
+            self.dados_existentes = dict(dados)
             self.reg = mdb.obter_registro(self.db, self.reg["data"], self.reg["id_leito"]) or self.reg
             self.form_registro.reg = self.reg
             self.ui._recarregar()
@@ -958,6 +983,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             dados["status_evolucao"] = "fechada"
             dados["fechada"] = True
             mdb.salvar_dados_evolucao(self.db, self.reg["id_registro"], dados)
+            self.dados_existentes = dict(dados)
             self.reg = mdb.obter_registro(self.db, self.reg["data"], self.reg["id_leito"]) or self.reg
             self.form_registro.reg = self.reg
             self.ui._recarregar()

@@ -3790,6 +3790,20 @@ class FormRegistro(_Janela):
                                             130, CINZA_BTN, CINZA_HOVER, 28))
         self.b_curvas_oms.pack(side="left")
 
+        # Registra explicitamente quando não foi possível obter medidas nesta avaliação.
+        self.var_antropometria_nao_realizada = tk.IntVar(value=0)
+        self.chk_antropometria_nao_realizada = self._reg(ctk.CTkCheckBox(
+            q, text="Não foi possível realizar a antropometria nesta avaliação",
+            variable=self.var_antropometria_nao_realizada,
+            command=self._alternar_antropometria_nao_realizada,
+        ))
+        self.chk_antropometria_nao_realizada.pack(anchor="w", padx=12, pady=(6, 2))
+        self.t_motivo_antropometria = self._reg(AutoGrowTextbox(
+            q, height=58, wrap="word", border_width=1, border_color=tema.BORDA,
+        ))
+        self.t_motivo_antropometria.pack(fill="x", padx=12, pady=(0, 8))
+        self.t_motivo_antropometria.configure(state="disabled")
+
         self._etapa_montagem = 3
         self._etapa_container = self._etapas_containers[3]
         q = self._secao("Dieta")
@@ -4021,8 +4035,14 @@ class FormRegistro(_Janela):
                                                 state="readonly", command=lambda v: self._filtrar_sup()))
         self.cb_mod.pack(side="left", padx=(0, 6))
         self.cb_mod.set("Todos os módulos")
-        self.cb_sup = self._reg(ctk.CTkComboBox(l, values=[s["nome"] for s in self._catalogo], width=230, state="readonly"))
+        self.cb_sup = self._reg(ctk.CTkComboBox(
+            l, values=[s["nome"] for s in self._catalogo], width=230, state="readonly"
+        ))
         self.cb_sup.pack(side="left", padx=(0, 6))
+        # Além da seta do próprio ComboBox, o campo inteiro abre a lista ao clique.
+        # CTkComboBox 5.2.2 aceita bind(..., add="+") no Entry interno, preservando
+        # os binds originais de foco/seleção e a compatibilidade dos outros métodos.
+        self.cb_sup.bind("<Button-1>", self._abrir_lista_suplementos, add="+")
         self.cb_sup.set("")
         ctk.CTkLabel(q, text="Selecione o suplemento e clique em Adicionar. Na próxima janela, marque cada refeição e informe a dose e a água daquela administração.",
                      text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left").pack(anchor="w", padx=12, pady=(0, 4))
@@ -4388,6 +4408,17 @@ class FormRegistro(_Janela):
         except (TypeError, ValueError, KeyError):
             pass
 
+        self.var_antropometria_nao_realizada.set(
+            int(bool(r.get("antropometria_nao_realizada")))
+        )
+        self.t_motivo_antropometria.configure(state="normal")
+        self.t_motivo_antropometria.insert(
+            "1.0", r.get("motivo_antropometria_nao_realizada") or ""
+        )
+        self.t_motivo_antropometria.configure(
+            state="normal" if self.var_antropometria_nao_realizada.get() else "disabled"
+        )
+
         # Primeiro recupera os ajustes de peso. Só depois identifica os fatores
         # originalmente usados nas metas, tomando como base o peso sem correção.
         self._recalcular_avaliacao()
@@ -4618,6 +4649,10 @@ class FormRegistro(_Janela):
             if diurese_24h is not None and not 0 <= diurese_24h <= 19500:
                 raise ValueError("A diurese de 24 horas deve estar entre 0 e 19.500 mL.")
 
+        antropometria_nao_realizada = bool(self.var_antropometria_nao_realizada.get())
+        motivo_antropometria = self.t_motivo_antropometria.get("1.0", "end-1c").strip()
+        if antropometria_nao_realizada and not motivo_antropometria:
+            raise ValueError("Informe o motivo de não ter sido possível realizar a antropometria.")
         origem_a = {"Estimada": "E", "Aferida": "A", "Referida": "I", "Real (legado)": "R"}.get(self.seg_alt.get())
         origem_p = {"Estimado": "E", "Aferido": "A", "Referido": "I", "Real (legado)": "R"}.get(self.seg_peso.get())
         origem_aux = {"Aferida": "A", "Referida": "I"}
@@ -4648,6 +4683,8 @@ class FormRegistro(_Janela):
             "aj_origem": origem_aj, "pp_origem": origem_pp, "pb_origem": origem_pb,
             "altura_cm": n(self.e_altura), "altura_origem": origem_a,
             "altura_metodo": self._altura_metodo if origem_a == "E" else None,
+            "antropometria_nao_realizada": int(antropometria_nao_realizada),
+            "motivo_antropometria_nao_realizada": motivo_antropometria if antropometria_nao_realizada else None,
             "peso_kg": n(self.e_peso), "peso_origem": origem_p,
             "peso_metodo": self._peso_metodo if origem_p == "E" else None,
             "peso_medido_em": peso_medido_em,
@@ -5223,9 +5260,29 @@ class FormRegistro(_Janela):
             text=f"Sugestão automática: {dias} dias após a avaliação ({texto}). Você pode ajustar manualmente."
         )
 
+    def _alternar_antropometria_nao_realizada(self):
+        """Habilita o motivo sem apagar medidas históricas do prontuário."""
+        nao_realizada = bool(self.var_antropometria_nao_realizada.get())
+        self.t_motivo_antropometria.configure(state="normal" if nao_realizada else "disabled")
+        self._recalcular_avaliacao()
+        self._atualizar_evolucao_automatica()
+        self._agendar_salvamento_automatico()
+
     @perf_monitor.medir_funcao()
     def _recalcular_avaliacao(self):
         """Calcula o peso seco/íntegro e o compartilha com IMC, metas e oferta."""
+        if bool(getattr(self, "var_antropometria_nao_realizada", None) and
+                self.var_antropometria_nao_realizada.get()):
+            self._peso_ajustado_calculo = None
+            self.lbl_avaliacao_classificacao.configure(
+                text="Antropometria não realizada nesta avaliação."
+            )
+            self.lbl_peso_corrigido.configure(
+                text="Peso e IMC não serão calculados nem apresentados como medidas atuais."
+            )
+            self.lbl_imc.configure(text="—")
+            self.lbl_class.configure(text="")
+            return
         dados = {
             "sexo": self.seg_sexo.get(), "cor": self.seg_cor.get(),
             "idade": self.e_idade.get(), "peso": self.e_peso.get(),
@@ -5428,6 +5485,13 @@ class FormRegistro(_Janela):
             self.reg["consistencia"] = None
             if tinha_dado:
                 self._agendar_salvamento_automatico()
+
+    def _abrir_lista_suplementos(self, _evento=None):
+        """Abre o menu ao clicar no campo de texto do seletor, além da seta nativa."""
+        abrir = getattr(self.cb_sup, "_open_dropdown_menu", None)
+        if callable(abrir):
+            abrir()
+        return "break"
 
     def _filtrar_sup(self):
         modulo = self.cb_mod.get()
