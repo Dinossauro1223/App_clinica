@@ -284,7 +284,14 @@ app.fechar_painel_lateral(leito)
 app.update()
 assert not app._modo_editor_mapa
 
-# A ficha da gestão alimentar abre no mesmo host e uma edição modal restaura o painel anterior.
+# Um painel-pai existente precisa ser suspenso e restaurado ao fechar um modal.
+painel_pai = app.abrir_painel_lateral(
+    "Painel principal",
+    lambda: ctk.CTkLabel(app.area_principal, text="Conteúdo do painel-pai").pack(fill="x"),
+    largura=520,
+)
+app.update()
+assert painel_pai.winfo_ismapped() and painel_pai.winfo_children()
 modal = app.abrir_painel_modal(
     "Editor da cozinha",
     lambda: ctk.CTkLabel(app.area_principal, text="Formulário da cozinha").pack(fill="x"),
@@ -295,11 +302,11 @@ assert modal.winfo_ismapped() and modal.winfo_children()
 assert len(app._painel_edicao_pilha) == 1
 app.fechar_painel_lateral(modal)
 app.update()
-assert app._painel_edicao_frame is leito
-assert leito.winfo_ismapped()
+assert app._painel_edicao_frame is painel_pai
+assert painel_pai.winfo_ismapped()
 
 # Adaptadores reais de Mapa e Gestão Alimentar devem usar o mesmo host.
-app.fechar_painel_lateral(leito)
+app.fechar_painel_lateral(painel_pai)
 form_mapa = _Janela(SimpleNamespace(app=app), "Registro do mapa", "860x780")
 app.update()
 assert form_mapa.winfo_ismapped()
