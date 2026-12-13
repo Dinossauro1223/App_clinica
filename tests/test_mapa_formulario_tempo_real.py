@@ -28,14 +28,16 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("self._cancelar_salvamento_automatico()", bloco)
         self.assertIn("self._salvar_automaticamente()", bloco)
 
-    def test_formulario_reconstroi_area_rolavel_sem_atributos_privados_ctk(self):
+    def test_formulario_rolavel_usa_largura_fixa_e_nao_recalcula_painel(self):
         self.assertIn("self._canvas_form = tk.Canvas(", self.form)
         self.assertIn("self._barra_rolagem_form = ttk.Scrollbar(", self.form)
         self.assertIn("self._janela_corpo_form = self._canvas_form.create_window(", self.form)
-        self.assertIn("def _ajustar_largura_canvas_form", self.form)
+        self.assertIn("width=self._largura_conteudo_fixa", self.form)
+        self.assertNotIn("def _ajustar_largura_canvas_form", self.form)
+        self.assertNotIn('self._canvas_form.bind("<Configure>"', self.form)
         self.assertIn("def _rolar_canvas_formulario", self.form)
-        self.assertIn("self._canvas_form.itemconfigure(self._janela_corpo_form, width=largura)", self.form)
         self.assertIn("self._canvas_form.configure(scrollregion=caixa)", self.form)
+        self.assertNotIn("itemconfigure(self._janela_corpo_form, width=largura)", self.form)
         self.assertNotIn("_parent_canvas", self.form)
         self.assertNotIn("_parent_frame", self.form)
 
@@ -51,13 +53,15 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("def _adicionar_previa_escala", self.form)
         self.assertIn("Image.Resampling.LANCZOS", self.form)
         self.assertIn("altura_disponivel = 210", self.form)
-        self.assertIn("placeholder.winfo_width()", self.form)
+        self.assertIn("self._largura_conteudo_fixa - 48", self.form)
+        self.assertNotIn('placeholder.bind("<Configure>"', self.form)
         self.assertIn("Evacuação nas últimas 24 horas:", self.form)
         self.assertIn("Frequência de evacuações:", self.form)
         self.assertIn("Dias consecutivos sem evacuar:", self.form)
         self.assertIn("altura_disponivel = 210", self.form)
-        self.assertIn("placeholder.winfo_width()", self.form)
-        self.assertIn("mantendo a proporção original", self.form)
+        self.assertNotIn("placeholder.winfo_width()", self.form)
+        self.assertNotIn('placeholder.bind("<Configure>"', self.form)
+        self.assertIn("a proporção original é preservada", self.form)
 
     def test_edicao_do_mapa_abre_o_formulario_dentro_do_callback_protegido(self):
         editar = self.source.split("def _editar(self, id_leito=None):", 1)[1].split("def _atalho_editar", 1)[0]
@@ -80,11 +84,16 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
             self.assertIn(f'self._secao("{secao}")' if secao != "Identificação  -  Leito" else 'self._secao(f"Identificação  -  Leito', self.form)
         self.assertIn('self.b_salvar = _btn(rodape, "Salvar"', self.form)
 
-    def test_linhas_do_formulario_tornam_se_responsivas(self):
-        self.assertIn("def _ajustar_linha_responsiva", self.form)
+    def test_linhas_do_formulario_sao_definidas_uma_vez_na_montagem(self):
+        self.assertIn("def _aplicar_layout_fixo_linhas", self.form)
+        self.assertIn("self._linhas_layout_fixo.append(f)", self.form)
         self.assertIn("winfo_reqwidth", self.form)
         self.assertIn('widget.pack(side="top"', self.form)
-        self.assertIn("wraplength=210", self.form)
+        self.assertIn("wraplength=self._wraplength_controles", self.form)
+        self.assertNotIn("def _agendar_ajuste_linha_responsiva", self.form)
+        self.assertNotIn('f.bind("<Configure>"', self.form)
+        self.assertIn("width=max(220, self._largura_conteudo_fixa - 280)", self.form)
+        self.assertIn('height=44, wrap="word"', self.form)
 
     def test_meta_energetica_depende_de_faixa_kcal_por_kg(self):
         self.assertIn('values=["25", "30", "35"]', self.form)

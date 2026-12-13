@@ -1268,20 +1268,50 @@ class AppClinica(ctk.CTk):
             except (TypeError, ValueError):
                 self._largura_painel_edicao = 520
 
+        modo_mapa = bool(getattr(self, "_modo_editor_mapa", False))
         shell = ctk.CTkFrame(self._painel_edicao_host, fg_color=tema.FUNDO, corner_radius=0)
         shell.pack(fill="both", expand=True)
-        topo = ctk.CTkFrame(shell, fg_color="transparent", height=42)
-        topo.pack(fill="x", padx=12, pady=(8, 4))
-        topo.pack_propagate(False)
-        ctk.CTkLabel(topo, text=str(titulo), anchor="w",
-                     font=ctk.CTkFont(size=14, weight="bold"),
-                     text_color=tema.TEXTO).pack(side="left", fill="x", expand=True)
-        ctk.CTkButton(topo, text="×", width=30, height=28, fg_color="transparent",
-                      hover_color=tema.VERDE_CLARO, text_color=tema.TEXTO,
-                      command=lambda: self.fechar_painel_lateral(self._painel_edicao_frame)
-                      ).pack(side="right")
-        frame = ctk.CTkFrame(shell, fg_color="transparent", corner_radius=0)
-        frame.pack(fill="both", expand=True)
+        if modo_mapa:
+            # Cabeçalho inspirado no visual mobile: faixa verde, título claro e
+            # ação de fechar com área de toque confortável. Só afeta o editor de leitos.
+            topo = ctk.CTkFrame(
+                shell, fg_color=tema.VERDE_ESC, height=50,
+                corner_radius=tema.RAIO_CARTAO,
+            )
+            topo.pack(fill="x", padx=12, pady=(10, 7))
+            topo.pack_propagate(False)
+            ctk.CTkLabel(
+                topo, text=str(titulo), anchor="w",
+                font=tema.fonte(14, "bold"),
+                text_color=tema.TEXTO_INVERTIDO,
+            ).pack(side="left", fill="x", expand=True, padx=(14, 8))
+            ctk.CTkButton(
+                topo, text="×", width=38, height=36, corner_radius=tema.RAIO_CONTROLE,
+                fg_color="transparent", hover_color=tema.VERDE_HOVER,
+                text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(20, "bold"),
+                command=lambda: self.fechar_painel_lateral(self._painel_edicao_frame),
+            ).pack(side="right", padx=7, pady=6)
+            area_conteudo = ctk.CTkFrame(shell, fg_color=tema.FUNDO, corner_radius=0)
+            area_conteudo.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+            frame = ctk.CTkFrame(area_conteudo, fg_color="transparent", corner_radius=0)
+            frame.place(x=14, y=0, relwidth=1.0, relheight=1.0)
+        else:
+            # As outras telas mantêm o painel e o cabeçalho históricos.
+            topo = ctk.CTkFrame(shell, fg_color="transparent", height=42)
+            topo.pack(fill="x", padx=12, pady=(8, 4))
+            topo.pack_propagate(False)
+            ctk.CTkLabel(
+                topo, text=str(titulo), anchor="w",
+                font=ctk.CTkFont(size=14, weight="bold"),
+                text_color=tema.TEXTO,
+            ).pack(side="left", fill="x", expand=True)
+            ctk.CTkButton(
+                topo, text="×", width=30, height=28, fg_color="transparent",
+                hover_color=tema.VERDE_CLARO, text_color=tema.TEXTO,
+                command=lambda: self.fechar_painel_lateral(self._painel_edicao_frame),
+            ).pack(side="right")
+            frame = ctk.CTkFrame(shell, fg_color="transparent", corner_radius=0)
+            frame.pack(fill="both", expand=True)
         self._painel_edicao_shell = shell
         self._painel_edicao_frame = frame
         self._garantir_painel_edicao_visivel()
@@ -1292,6 +1322,12 @@ class AppClinica(ctk.CTk):
             # a tela principal volta a ser a referência ativa sem perder seus widgets.
             self.area_principal = frame
             comando()
+            # A transição afeta apenas o conteúdo (14 px de deslocamento).
+            # O PanedWindow e as larguras dos controles permanecem fixos em 50/50.
+            if modo_mapa and not getattr(self, "_animacoes_reduzidas", False):
+                ui_motion.animar_deslocamento_horizontal(
+                    frame, inicio=14, fim=0, duracao_ms=150, passos=6,
+                )
         except Exception as erro:
             self.area_principal = area_anterior
             self.fechar_painel_lateral(frame)
