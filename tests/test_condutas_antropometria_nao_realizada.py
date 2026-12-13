@@ -37,6 +37,16 @@ class TestCondutasEAntropometriaNaoRealizada(unittest.TestCase):
             "Instabilidade clínica no momento da visita.",
         )
 
+    def test_registros_legados_sem_flag_assumem_antropometria_realizada(self):
+        mdb.salvar_registro(self.db, {
+            "data": "2026-12-12",
+            "id_leito": self.leito,
+            "nome_paciente": "Paciente legado",
+        })
+        registro = mdb.obter_registro(self.db, "2026-12-12", self.leito)
+        self.assertEqual(registro["antropometria_nao_realizada"], 0)
+        self.assertIsNone(registro["motivo_antropometria_nao_realizada"])
+
     def test_banco_rejeita_marcacao_sem_motivo(self):
         erros = mdb.validar_registro({
             "nome_paciente": "Paciente teste",
