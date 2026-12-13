@@ -51,6 +51,8 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         )[0]
         self.assertEqual(recomendacao["sigla"], "DM")
         self.assertEqual(recomendacao["valores"]["Proteína"], "1–1.5 g/kg/dia")
+        self.assertIn("Orientação geral:", recomendacao["mensagem"])
+        self.assertIn("Orientação da faixa etária:", recomendacao["mensagem"])
         self.assertIn("(SBD, 2026)", recomendacao["citacao"])
         self.assertNotIn("Energia", recomendacao["valores"])
         self.assertNotIn("Carboidratos", recomendacao["valores"])
@@ -110,6 +112,14 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertEqual(dm["valores"]["Energia"], "30 kcal/kg/dia")
         self.assertNotIn("Proteína", dm["valores"])
         self.assertIn("avaliação renal específica", dm["mensagem"])
+
+    def test_lax_sem_faixa_numerica_mantem_legenda_geral_na_evolucao(self):
+        recomendacao = mdb.recomendacoes_caracteristicas(
+            self.db, {"idade_anos": 40, "laxativa": 1}
+        )[0]
+        self.assertIsNone(recomendacao["faixa_etaria"])
+        self.assertIn("Orientação geral:", recomendacao["mensagem"])
+        self.assertIn("fibras e líquidos", recomendacao["mensagem"])
 
     def test_has_tem_legendagem_de_sodio_sem_criar_macro_por_kg(self):
         recomendacao = mdb.recomendacoes_caracteristicas(
