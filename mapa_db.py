@@ -532,12 +532,20 @@ def salvar_caracteristica_nutricional(db_path, dados, faixas):
         ativo = int(bool(d.get("ativo", 1)))
         try:
             if existente:
-                c.execute(
-                    """UPDATE Mapa_Caracteristicas_Nutricionais
-                       SET nome=?,legenda=?,ordem=?,ativo=?,atualizado_em=?
-                       WHERE id_caracteristica=?""",
-                    (nome, legenda, ordem, ativo, _agora(), int(id_caracteristica)),
-                )
+                if campo_legado:
+                    c.execute(
+                        """UPDATE Mapa_Caracteristicas_Nutricionais
+                           SET nome=?,legenda=?,ordem=?,ativo=?,atualizado_em=?
+                           WHERE id_caracteristica=?""",
+                        (nome, legenda, ordem, ativo, _agora(), int(id_caracteristica)),
+                    )
+                else:
+                    c.execute(
+                        """UPDATE Mapa_Caracteristicas_Nutricionais
+                           SET codigo=?,sigla=?,nome=?,legenda=?,ordem=?,ativo=?,atualizado_em=?
+                           WHERE id_caracteristica=?""",
+                        (codigo, sigla, nome, legenda, ordem, ativo, _agora(), int(id_caracteristica)),
+                    )
                 c.execute("DELETE FROM Mapa_Caracteristicas_Faixas WHERE id_caracteristica=?",
                           (int(id_caracteristica),))
             else:
