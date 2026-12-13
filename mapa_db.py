@@ -332,13 +332,13 @@ def _seed_caracteristicas_nutricionais(conn):
                 "min": 18, "max": 59, "citacao": "(SBD, 2026)",
                 "abnt": sbd_dm2_abnt, "url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-diabetes-mellitus-tipo-2/",
                 "legenda": (
-                    "Esta referência é específica para adultos com DM2 e função renal preservada; a característica DM do Mapa não diferencia o tipo, "
-                    "portanto confirme DM2 antes de considerar a faixa. A SBD recomenda proteína entre 1,0–1,5 g/kg/dia. "
-                    "A quantidade/proporção de carboidratos deve ser individualizada. A diretriz não define valor universal de kcal/kg/dia "
-                    "nem uma faixa específica de fibra por kg; a meta de fibras deve ser individualizada e aumentada gradualmente. "
-                    "Se houver DRC, não aplicar a faixa proteica sem conciliar com a avaliação renal."
+                    "Esta referência é específica para adultos com DM2; a característica DM do Mapa não diferencia o tipo, portanto confirme DM2. "
+                    "Com função renal preservada, a SBD recomenda proteína entre 1,0–1,5 g/kg/dia. "
+                    "Para adultos com DM2, recomenda fibras de 14 g/1.000 kcal, com mínimo de 25 g/dia. "
+                    "A quantidade/proporção de carboidratos deve ser individualizada. Não há valor universal de kcal/kg/dia. "
+                    "Na presença de DRC, a faixa proteica de DM2 não deve ser aplicada automaticamente: usar a avaliação renal específica."
                 ),
-                "proteina": (1.0, 1.5, "g/kg/dia"),
+                "proteina": (1.0, 1.5, "g/kg/dia"), "fibras": (14, None, "g/1000 kcal"),
             },
             {
                 "min": 60, "max": 64, "citacao": "(SBD, 2026)",
@@ -722,9 +722,17 @@ def recomendacoes_caracteristicas(db_path, registro):
             legendas.append("Orientação da faixa etária: " + str(faixa["legenda"]))
         mensagem = " ".join(legendas)
         if drc_marcada and item["codigo"] == "dm":
+            mensagem = mensagem.replace(
+                "A SBD recomenda proteína entre 1,0–1,5 g/kg/dia.",
+                "A faixa de proteína da SBD (1,0–1,5 g/kg/dia) se aplica à função renal preservada e foi omitida devido à DRC marcada."
+            )
+            mensagem = mensagem.replace(
+                "proteína deve ser pelo menos 1,0 g/kg/dia, também individualizada.",
+                "a referência proteica geral da ESPEN para idosos foi omitida devido à DRC marcada."
+            )
             mensagem = (mensagem + " " if mensagem else "") + (
-                "Como há DRC marcada, a faixa geral de proteína para diabetes foi omitida; "
-                "use a avaliação renal específica após classificar estágio e modalidade de tratamento."
+                "Como há DRC marcada, não aplicar uma recomendação proteica geral para diabetes ou envelhecimento. "
+                "Use a avaliação renal específica após classificar estágio, TFGe, albuminúria e modalidade de tratamento."
             )
         recomendacoes.append({
             "sigla": item["sigla"], "nome": item["nome"],
