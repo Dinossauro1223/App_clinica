@@ -584,6 +584,51 @@ def garantir_modulo(db_path, nome):
             c.commit()
 
 
+def adicionar_modulo(db_path, nome):
+    """Adiciona uma categoria ao catálogo, rejeitando nomes vazios ou repetidos."""
+    nome = (nome or "").strip()
+    if not nome:
+        raise ValueError("Informe o nome do módulo.")
+    with closing(conectar(db_path)) as c:
+        existente = c.execute(
+            "SELECT 1 FROM Mapa_Modulos WHERE LOWER(nome)=LOWER(?)", (nome,)
+        ).fetchone()
+        if existente:
+            raise ValueError("Já existe um módulo com esse nome.")
+        ordem = c.execute("SELECT COALESCE(MAX(ordem), -1) + 1 FROM Mapa_Modulos").fetchone()[0]
+        c.execute("INSERT INTO Mapa_Modulos (nome, ordem) VALUES (?, ?)", (nome, ordem))
+        c.commit()
+    return nome
+
+
+def renomear_modulo(db_path, nome_atual, novo_nome):
+    """Renomeia a categoria e atualiza o catálogo de suplementos sem alterar snapshots históricos."""
+    nome_atual = (nome_atual or "").strip()
+    novo_nome = (novo_nome or "").strip()
+    if not nome_atual:
+        raise ValueError("Selecione o módulo que deseja renomear.")
+    if not novo_nome:
+        raise ValueError("Informe o novo nome do módulo.")
+    with closing(conectar(db_path)) as c:
+        atual = c.execute(
+            "SELECT id_modulo FROM Mapa_Modulos WHERE nome=?", (nome_atual,)
+        ).fetchone()
+        if not atual:
+            raise ValueError("O módulo selecionado não existe mais. Atualize a lista e tente novamente.")
+        if nome_atual == novo_nome:
+            return nome_atual
+        duplicado = c.execute(
+            "SELECT 1 FROM Mapa_Modulos WHERE LOWER(nome)=LOWER(?) AND id_modulo<>?",
+            (novo_nome, atual["id_modulo"]),
+        ).fetchone()
+        if duplicado:
+            raise ValueError("Já existe outro módulo com esse nome.")
+        c.execute("UPDATE Mapa_Modulos SET nome=? WHERE id_modulo=?", (novo_nome, atual["id_modulo"]))
+        c.execute("UPDATE Mapa_Suplementos SET modulo=? WHERE modulo=?", (novo_nome, nome_atual))
+        c.commit()
+    return novo_nome
+
+
 def listar_suplementos(db_path, apenas_ativos=True, modulo=None):
     sql = "SELECT * FROM Mapa_Suplementos WHERE 1=1"
     par = []
