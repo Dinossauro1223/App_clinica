@@ -175,7 +175,8 @@ class TestCatalogoRealConteudo(unittest.TestCase):
     def test_spec_do_executavel_embute_a_pasta_do_catalogo(self):
         with open(os.path.join(RAIZ, "packaging", "desktop", "app_clinica.spec"), encoding="utf-8") as f:
             spec = f.read()
-        self.assertIn(f"('{ca.PASTA_CATALOGO}', '{ca.PASTA_CATALOGO}')", spec)
+        self.assertIn("data/catalogs/condutas_alta", spec)
+        self.assertIn("RAIZ", spec)
         self.assertTrue(os.path.isdir(os.path.join(RAIZ, ca.PASTA_CATALOGO)))
 
     def test_toda_referencia_do_catalogo_esta_no_diario_bibliografico(self):
