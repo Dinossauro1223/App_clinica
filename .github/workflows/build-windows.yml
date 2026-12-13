@@ -87,7 +87,7 @@ jobs:
         run: python tools/gerar_banco_modelo.py
 
       - name: Compilar NutriLab.exe
-        run: python -m PyInstaller --clean --noconfirm app_clinica.spec
+        run: python -m PyInstaller --clean --noconfirm packaging/desktop/app_clinica.spec
 
       - name: Verificar pacote compilado
         shell: pwsh
