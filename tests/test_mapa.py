@@ -666,6 +666,14 @@ class TestBanco(unittest.TestCase):
         id_sup = mdb.salvar_suplemento(self.db, dict(
             nome="Suplemento para teste de categoria", modulo=nome_original
         ))
+        id_sup_case = mdb.salvar_suplemento(self.db, dict(
+            nome="Suplemento com módulo digitado em outra caixa", modulo="mÓdUlO gErEnCiAdO"
+        ))
+        self.assertEqual(
+            next(x for x in mdb.listar_suplementos(self.db)
+                 if x["id_suplemento"] == id_sup_case)["modulo"],
+            nome_original,
+        )
         mdb.salvar_registro(self.db, registro_base(
             self.db, self.leitos[0]["id_leito"], "2026-10-25",
             suplementos=[dict(
