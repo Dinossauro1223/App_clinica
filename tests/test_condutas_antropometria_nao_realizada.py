@@ -124,7 +124,10 @@ class TestCondutasEAntropometriaNaoRealizada(unittest.TestCase):
         self.assertIn('text="Não foi possível realizar a antropometria nesta avaliação"', fonte)
         self.assertIn("self.t_motivo_antropometria = self._reg(AutoGrowTextbox", fonte)
         self.assertIn('"motivo_antropometria_nao_realizada": motivo_antropometria', fonte)
-        self.assertIn("ctk.CTkOptionMenu(", fonte)
+        self.assertIn("ctk.CTkComboBox(", fonte)
+        self.assertIn('self.cb_sup.bind("<Button-1>", self._abrir_lista_suplementos, add="+")', fonte)
+        self.assertIn("def _abrir_lista_suplementos(self, _evento=None):", fonte)
+        self.assertIn('getattr(self.cb_sup, "_open_dropdown_menu", None)', fonte)
         self.assertIn("def _alternar_antropometria_nao_realizada(self):", fonte)
 
     def test_copiar_conduta_nao_copia_apenas_o_texto_do_campo(self):
