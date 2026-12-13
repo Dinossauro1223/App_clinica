@@ -436,3 +436,76 @@ Também lidos e NÃO usados no catálogo: BRASIL. Anvisa. Resolução RDC nº 21
 - **Arquivos:** `ambulatorial.py` (equações e validação), `main.py` (interface e atualização automática), `tests/test_ambulatorial.py` (exemplo da publicação e validações), `docs/decisoes/ADR-0007-melhorias-ambulatoriais.md`.
 - **Teste de referência:** mulher, 22 anos, 165 cm, 63 kg, PAL pouco ativo — EER esperado de 2275,37 kcal/dia.
 - **Pendências:** validar clinicamente os rótulos PAL no serviço, revisar a população de aplicação com nutricionista responsável e conferir execução visual/CI em Windows e Linux.
+
+
+## REF-2026-12-13-001 — Características nutricionais, recomendações etárias, DRC e ITU
+
+- **Data:** 13/12/2026
+- **Agente responsável:** ChatGPT
+- **Fase/branch:** Cadastro configurável de características nutricionais / \`feat/caracteristicas-nutricionais-drc-itu-2026-12-13\`
+- **Estado:** Pesquisa inicial registrada; seed de DM, HAS, DRC e ITU preparado para revisão clínica. Os valores são referências documentais e não metas automáticas.
+- **Dúvida original:** Como organizar orientações por condição clínica e faixa etária sem aplicar recomendações fora da população ou contexto para os quais foram publicadas? Como identificar a DRC (estágio, TFGe, albuminúria e diálise) sem repetir perguntas já respondidas no Mapa?
+
+### Fontes primárias e institucionais consultadas
+
+1. **SOCIEDADE BRASILEIRA DE DIABETES (SBD). Terapia nutricional no diabetes tipo 1.** Diretriz Oficial da Sociedade Brasileira de Diabetes. Artigo com autores Tarcila Ferraz de Campos et al., revisão indicada em 28/05/2024, DOI 10.29327/5412848.2024-4.  
+   URL: https://diretriz.diabetes.org.br/terapia-nutricional-no-diabetes-tipo-1/  
+   - População: pessoas com diabetes tipo 1; não extrapolar automaticamente a DM2 ou a todas as crianças.
+   - Achado usado: recomendação de fibra de pelo menos 14 g/1.000 kcal/dia para DM1. A quantidade e distribuição de carboidratos devem ser individualizadas; a fonte não sustenta preencher um valor universal de kcal/kg ou proteína/kg para todas as idades.
+   - Decisão: seed pediátrico de DM1 exibe somente a referência de fibra em g/1.000 kcal, sem meta universal de energia/proteína.
+
+2. **SOCIEDADE BRASILEIRA DE DIABETES. Terapia nutricional no pré-diabetes e no diabetes mellitus tipo 2. Diretriz Oficial da Sociedade Brasileira de Diabetes: edição 2026. São Paulo: SBD, 2026.**  
+   URL: https://diretriz.diabetes.org.br/terapia-nutricional-no-pre-diabetes-e-no-diabetes-mellitus-tipo-2/  
+   - População: adultos com pré-diabetes/DM2; a recomendação proteica citada não deve ser aplicada sem considerar a função renal.
+   - Achado usado: ingestão proteica pode variar em torno de 1,0–1,5 g/kg/dia em pessoas com DM2 e função renal preservada; carboidratos e ingestão energética devem ser individualizados. A página não foi usada para criar uma recomendação universal de fibra ou kcal/kg.
+   - Decisão: o seed de 18–59 anos exibe a faixa proteica como referência condicionada à função renal preservada; não preenche kcal, carboidratos ou fibras sem base para uma faixa universal.
+   - Idosos com DM: não foi criado valor único de kcal/kg ou proteína/kg específico para diabetes. Fragilidade, sarcopenia, ingestão, estado nutricional e função renal devem ser avaliados.
+
+3. **BRANDÃO, Andréa Araujo et al. Diretriz Brasileira de Hipertensão Arterial – 2025. Arquivos Brasileiros de Cardiologia, v. 122, n. 9, e20250624, 2025. DOI: 10.36660/abc.20250624.**  
+   URL: https://doi.org/10.36660/abc.20250624  
+   - População: adultos com pressão arterial elevada/hipertensão e prevenção cardiovascular; a diretriz é referência brasileira produzida no âmbito das sociedades de cardiologia, hipertensão e nefrologia.
+   - Achado usado: padrão alimentar DASH e sódio abaixo de 2 g/dia (aproximadamente menos de 5 g de sal/dia). Aumentar potássio não é recomendação automática quando há DRC ou risco de hipercalemia.
+   - Decisão: HAS recebe orientação qualitativa de padrão DASH e sódio; não foram inventadas faixas de kcal, proteína, carboidratos ou fibras por quilo.
+
+4. **KIDNEY DISEASE: IMPROVING GLOBAL OUTCOMES (KDIGO) CKD WORK GROUP. KDIGO 2024 Clinical Practice Guideline for the Evaluation and Management of Chronic Kidney Disease. Kidney International, v. 105, n. 4S, p. S117-S314, 2024.**  
+   URL: https://kdigo.org/wp-content/uploads/2024/03/KDIGO-2024-CKD-Guideline.pdf  
+   - População adulta: a referência de 0,8 g/kg/dia é para DRC G3–G5 em adultos metabolicamente estáveis sob tratamento conservador. A diretriz recomenda evitar ingestão acima de 1,3 g/kg/dia em adultos com DRC sob risco de progressão. Não aplicar 0,8 g/kg/dia como uma meta universal em hemodiálise, diálise peritoneal, lesão renal aguda ou instabilidade metabólica.
+   - População pediátrica: não restringir proteína; energia e proteína devem alcançar a faixa superior das necessidades normais para crianças saudáveis, considerando o crescimento. Não foi criado número pediátrico único em g/kg para todas as idades e estágios.
+   - Decisão: o catálogo DRC não publica 0,8 g/kg/dia como número sem contexto. A faixa fica explicada na legenda, enquanto a recomendação específica do PEP depende da classificação renal, modalidade de tratamento, estabilidade metabólica e avaliação profissional.
+
+5. **EUROPEAN ASSOCIATION OF UROLOGY (EAU). EAU Guidelines on Urological Infections. Arnhem: EAU, 2025.**  
+   URL: https://uroweb.org/guidelines/urological-infections/chapter/the-guideline  
+   - População: prevenção de recorrência de cistite em mulheres pré-menopáusicas com baixa ingestão hídrica basal; evidência limitada e recomendação fraca.
+   - Achado usado: aumento de ingestão de água pode ser considerado nesse grupo específico quando a ingestão inicial é inferior a 1,5 L/dia. Isso não constitui tratamento da ITU aguda e não se aplica automaticamente a todos os pacientes, especialmente quando há restrição hídrica, DRC ou insuficiência cardíaca.
+   - Decisão: ITU não recebe metas universais de kcal, proteína, carboidratos ou fibras, nem orientação hídrica indiscriminada.
+
+6. **THIBAULT, R. et al. ESPEN guideline on hospital nutrition. Clinical Nutrition, v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.012.**  
+   URL: https://doi.org/10.1016/j.clnu.2021.09.012  
+   - População: pacientes hospitalizados; não é uma diretriz específica para ITU.
+   - Uso: contextualiza adequação energético-proteica de pacientes hospitalizados e necessidade de individualizar a terapia nutricional conforme gravidade, ingestão e risco nutricional.
+   - Limite explícito: não usar a ESPEN como fonte de uma prescrição de macros específica para infecção urinária.
+
+### Decisões clínicas e de produto
+
+- O catálogo separa a característica (sigla, nome e legenda geral) das faixas etárias, cada qual com citação curta, legenda aplicável, referência ABNT, URL e campos numéricos opcionais para energia, proteína, carboidratos e fibras.
+- Campo numérico vazio significa que a diretriz consultada não fornece um intervalo geral aplicável; a interface não deve preencher ou inferir esse número.
+- Selecionar DM e DRC simultaneamente suprime a faixa proteica geral de DM e direciona a conferência para a avaliação renal, que depende de estágio e modalidade.
+- DRC é um gatilho para abrir a classificação renal no PEP. O estágio pode ser derivado da TFGe ou informado manualmente quando o resultado não estiver disponível; albuminúria, modalidade dialítica, frequência, duração, início, estabilidade metabólica, catabolismo, risco de desnutrição e fragilidade/sarcopenia permanecem no mesmo objeto renal.
+- A pergunta “DRC confirmada?” foi removida do PEP: a marcação no Mapa já define essa condição. A seção KDIGO aparece uma única vez, depois das características nutricionais, apenas quando DRC está marcada.
+- As recomendações não alteram automaticamente metas kcal/dia, proteína g/dia, fibras ou prescrição. A evolução exibe-as como referências para revisão do nutricionista.
+- A inclusão de ITU usa a coluna legada \`itu\`; características futuras usam \`caracteristicas_json\`. Os cadastros e faixas são guardados no banco principal em tabelas próprias, com seed aditivo e sem sobrescrever edições do usuário.
+- A sigla ITU foi incluída no mapa, exportação e gráficos como condição clínica, não como padrão dietético.
+
+### Limitações e pendências clínicas
+
+- O seed inicial é uma base técnica de partida, não uma homologação institucional. A nutricionista responsável deve revisar texto, aplicabilidade, faixas e referências antes de utilizar a informação em assistência.
+- A diretriz SBD tipo 1 não foi usada como evidência geral para DM2; a página SBD tipo 2 não foi usada para produzir um alvo de fibra não explicitado na fonte.
+- O guideline EAU dá suporte limitado à hidratação na prevenção de recorrência em um grupo específico; não há recomendação nutricional universal de tratamento da ITU aguda.
+- A classificação do PEP não substitui laudos, diagnóstico médico ou acompanhamento da nefrologia. A TFGe deve vir de laudo; creatinina, ureia e albumina sérica são dados de apoio e não determinam isoladamente o estágio.
+- Referências de energia, eletrólitos e líquidos em DRC permanecem individualizadas; não foram preenchidas metas universais para potássio, fósforo, sódio ou água no cadastro por faixa etária.
+
+### Impacto técnico e verificação prevista
+
+- **Arquivos:** \`mapa_db.py\` (tabelas e funções de catálogo), \`mapa_ui.py\` (seleção), \`caracteristicas_nutricionais_ui.py\` (editor), \`configuracoes_ui.py\` (acesso), \`pep_evolucao_ui.py\` e \`evolucao_nutricional.py\` (PEP/evolução), \`referencias_ui.py\` (acervo bibliográfico), exportações e gráficos.
+- **Testes adicionados:** seed/idempotência, correspondência etária, ausência de recomendações universais, combinação DM+DRC, alteração de código/sigla personalizada, faixas sobrepostas, referência obrigatória, ITU na evolução e exportação, e condicionalidade/ordem da seção renal.
+- **Validação de CI:** pendente nesta branch; não considerar o catálogo homologado antes dos testes e revisão profissional.
