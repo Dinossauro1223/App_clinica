@@ -1469,7 +1469,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         if isinstance(valor, list):
             return any(_tem_resultado_oms(v) for v in valor)
         return False
-    if pediatria_oms and _tem_resultado_oms(pediatria_oms):
+    if not antropometria.get("nao_realizada") and pediatria_oms and _tem_resultado_oms(pediatria_oms):
         idade_meses_total = None
         meses_json = pediatria_oms.get("idade_meses_completos") or pediatria_oms.get("idade_meses")
         if meses_json not in (None, ""):
