@@ -479,7 +479,7 @@ Também lidos e NÃO usados no catálogo: BRASIL. Anvisa. Resolução RDC nº 21
    - Achado usado: aumento de ingestão de água pode ser considerado nesse grupo específico quando a ingestão inicial é inferior a 1,5 L/dia. Isso não constitui tratamento da ITU aguda e não se aplica automaticamente a todos os pacientes, especialmente quando há restrição hídrica, DRC ou insuficiência cardíaca.
    - Decisão: ITU não recebe metas universais de kcal, proteína, carboidratos ou fibras, nem orientação hídrica indiscriminada.
 
-6. **THIBAULT, R. et al. ESPEN guideline on hospital nutrition. Clinical Nutrition, v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.012.**  
+6. **GOMES, F. et al. ESPEN practical guideline: clinical nutrition in hospitalized patients. Clinical Nutrition, v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.012.**  
    URL: https://doi.org/10.1016/j.clnu.2021.09.012  
    - População: pacientes hospitalizados; não é uma diretriz específica para ITU.
    - Uso: contextualiza adequação energético-proteica de pacientes hospitalizados e necessidade de individualizar a terapia nutricional conforme gravidade, ingestão e risco nutricional.
