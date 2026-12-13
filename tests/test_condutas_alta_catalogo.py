@@ -173,7 +173,7 @@ class TestCatalogoRealConteudo(unittest.TestCase):
             self.assertEqual(ca.pasta_catalogo(raiz), canonico)
 
     def test_spec_do_executavel_embute_a_pasta_do_catalogo(self):
-        with open(os.path.join(RAIZ, "app_clinica.spec"), encoding="utf-8") as f:
+        with open(os.path.join(RAIZ, "packaging", "desktop", "app_clinica.spec"), encoding="utf-8") as f:
             spec = f.read()
         self.assertIn(f"('{ca.PASTA_CATALOGO}', '{ca.PASTA_CATALOGO}')", spec)
         self.assertTrue(os.path.isdir(os.path.join(RAIZ, ca.PASTA_CATALOGO)))
