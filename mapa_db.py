@@ -550,10 +550,13 @@ def salvar_caracteristica_nutricional(db_path, dados, faixas):
             ).fetchone()
             if not existente:
                 raise ValueError("A característica selecionada não existe mais.")
-            if existente["campo_legado"] and (
-                codigo != existente["codigo"] or sigla != existente["sigla"]
-            ):
-                raise ValueError("O código e a sigla das características já integradas ao Mapa não podem ser alterados.")
+            if codigo != existente["codigo"]:
+                raise ValueError(
+                    "O código interno não pode ser alterado após a criação, para preservar os registros históricos. "
+                    "Edite a sigla, o nome, a legenda e as faixas etárias."
+                )
+            if existente["campo_legado"] and sigla != existente["sigla"]:
+                raise ValueError("A sigla das características legadas do Mapa não pode ser alterada.")
         else:
             if d.get("campo_legado"):
                 raise ValueError("Não é possível criar uma segunda característica ligada a um campo legado.")
