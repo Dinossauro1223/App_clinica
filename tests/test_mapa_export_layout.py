@@ -76,9 +76,9 @@ class TestContratoTextoMapa(unittest.TestCase):
         self.assertEqual(t["consistencias"], {"LV": "", "BR": "", "PAS": "X",
                                              "LÍQ. PAS": "", "LÍQ.": ""})
         self.assertEqual(
-            {k: t[k] for k in ("carac_dm", "carac_has", "carac_lax", "carac_con", "carac_drc")},
+            {k: t[k] for k in ("carac_dm", "carac_has", "carac_lax", "carac_con", "carac_drc", "carac_itu")},
             {"carac_dm": "X", "carac_has": "X", "carac_lax": "X",
-             "carac_con": "", "carac_drc": "X"})
+             "carac_con": "", "carac_drc": "X", "carac_itu": ""})
         self.assertNotIn("carac", t)
 
     def test_fi_suplementos_preferencias_diagnosticos(self):
@@ -136,7 +136,7 @@ class TestExportacaoXLSX(unittest.TestCase):
         self.assertTrue(any("IMPRESSO EM" in str(c.value)
                             for row in ws.iter_rows(min_row=1, max_row=3) for c in row))
         cabecalhos = [str(c.value) for row in ws.iter_rows() for c in row if c.value]
-        for titulo in ("CARACTERÍSTICA", "CONSISTÊNCIA", "DM", "HAS", "LAX", "CON", "DRC",
+        for titulo in ("CARACTERÍSTICA", "CONSISTÊNCIA", "DM", "HAS", "LAX", "CON", "DRC", "ITU",
                        "LV", "BR", "PAS", "LÍQ. PAS", "LÍQ.", "VIA ALM.",
                        "PREFERÊNCIAS", "DIAGNÓSTICOS"):
             self.assertIn(titulo, cabecalhos)
