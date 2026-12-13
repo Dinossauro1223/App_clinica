@@ -187,20 +187,27 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertEqual(adulto["valores"]["Proteína"], "1–1.2 g/kg/dia")
         self.assertEqual(mdb.listar_faixas_caracteristica(self.db, id_carac).__len__(), 2)
 
-    def test_edicao_de_caracteristica_personalizada_pode_alterar_codigo_e_sigla(self):
+    def test_edicao_de_caracteristica_personalizada_preserva_codigo_e_permite_alterar_sigla(self):
         dados = {"codigo": "intolerancia", "sigla": "INT", "nome": "Intolerância alimentar",
                  "legenda": "Personalizar conforme causa e tolerância."}
         faixa = self._faixa(0, 120, "(REF, 2026)", "Orientação individualizada.")
         ident = mdb.salvar_caracteristica_nutricional(self.db, dados, [faixa])
+        with self.assertRaisesRegex(ValueError, "código interno não pode ser alterado"):
+            mdb.salvar_caracteristica_nutricional(
+                self.db,
+                {"id_caracteristica": ident, "codigo": "intolerancia_a", "sigla": "ITA",
+                 "nome": "Intolerância alimentar", "legenda": "Legenda atualizada."},
+                [faixa],
+            )
         mdb.salvar_caracteristica_nutricional(
             self.db,
-            {"id_caracteristica": ident, "codigo": "intolerancia_a", "sigla": "ITA",
+            {"id_caracteristica": ident, "codigo": "intolerancia", "sigla": "ITA",
              "nome": "Intolerância alimentar", "legenda": "Legenda atualizada."},
             [faixa],
         )
         por_codigo = {x["codigo"]: x for x in mdb.listar_caracteristicas_nutricionais(self.db)}
-        self.assertNotIn("intolerancia", por_codigo)
-        self.assertEqual(por_codigo["intolerancia_a"]["sigla"], "ITA")
+        self.assertEqual(por_codigo["intolerancia"]["sigla"], "ITA")
+        self.assertEqual(por_codigo["intolerancia"]["legenda"], "Legenda atualizada.")
 
     def test_nao_permite_renomear_codigo_de_caracteristica_legada(self):
         dm = next(x for x in mdb.listar_caracteristicas_nutricionais(self.db) if x["sigla"] == "DM")
