@@ -1442,7 +1442,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             idade_anos = None
     except (TypeError, ValueError):
         idade_anos = None
-    if avaliacao.get("classe"):
+    if not antropometria.get("nao_realizada") and avaliacao.get("classe"):
         classe_avaliacao = str(avaliacao["classe"])
         if "glim" in classe_avaliacao.casefold():
             citacao_glim_2019 = _citar_fonte(fontes_usadas, "glim2019")
