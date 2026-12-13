@@ -40,41 +40,46 @@ def analisar_arquivo(raiz: Path, arquivo: Path):
     try:
         arvore = ast.parse(arquivo.read_text(encoding="utf-8"), filename=str(arquivo))
     except (OSError, UnicodeError, SyntaxError) as exc:
-        return [], [], [{"arquivo": arquivo.relative_to(raiz).as_posix(),
-                         "erro": f"{type(exc).__name__}: {exc}"}]
-    imports, dinamicos, erros = [], [], []
-    pacote = arquivo.relative_to(raiz).with_suffix("").parts[:-1]
-    if arquivo.name == "__init__.py":
+        return [], [], [], [{"arquivo": arquivo.relative_to(raiz).as_posix(),
+                             "erro": f"{type(exc).__name__}: {exc}"}]
+    imports, imports_topo, dinamicos, erros = [], [], [], []
+    pacote = arquivo.relative_to(raiz).with_suffix('').parts[:-1]
+    if arquivo.name == '__init__.py':
         pacote = arquivo.relative_to(raiz).parent.parts
-    for no in ast.walk(arvore):
-        if isinstance(no, ast.Import):
-            imports.extend((alias.name, no.lineno) for alias in no.names)
-        elif isinstance(no, ast.ImportFrom):
+    class Coletor(ast.NodeVisitor):
+        def __init__(self): self.em_funcao = 0
+        def visit_FunctionDef(self, no):
+            self.em_funcao += 1
+            self.generic_visit(no)
+            self.em_funcao -= 1
+        visit_AsyncFunctionDef = visit_FunctionDef
+        def registrar(self, itens):
+            imports.extend(itens)
+            if self.em_funcao == 0: imports_topo.extend(itens)
+        def visit_Import(self, no):
+            self.registrar([(alias.name, no.lineno) for alias in no.names])
+        def visit_ImportFrom(self, no):
             if no.level:
                 base = list(pacote[:max(0, len(pacote) - no.level + 1)])
-                if no.module:
-                    base.extend(no.module.split("."))
-                nome = ".".join(base)
-            else:
-                nome = no.module or ""
+                if no.module: base.extend(no.module.split('.'))
+                nome = '.'.join(base)
+            else: nome = no.module or ''
+            itens = []
             if nome:
-                imports.append((nome, no.lineno))
-                for alias in no.names:
-                    if alias.name != "*":
-                        imports.append((nome + "." + alias.name, no.lineno))
+                itens.append((nome, no.lineno))
+                itens.extend((nome + '.' + alias.name, no.lineno) for alias in no.names if alias.name != '*')
             elif no.level:
-                base = ".".join(pacote[:max(0, len(pacote) - no.level + 1)])
-                for alias in no.names:
-                    if alias.name != "*":
-                        imports.append((".".join(p for p in (base, alias.name) if p), no.lineno))
-        elif isinstance(no, ast.Call):
+                base = '.'.join(pacote[:max(0, len(pacote) - no.level + 1)])
+                itens.extend(('.'.join(p for p in (base, alias.name) if p), no.lineno) for alias in no.names if alias.name != '*')
+            self.registrar(itens)
+        def visit_Call(self, no):
             func = no.func
-            nome = func.attr if isinstance(func, ast.Attribute) else (
-                func.id if isinstance(func, ast.Name) else "")
+            nome = func.attr if isinstance(func, ast.Attribute) else (func.id if isinstance(func, ast.Name) else '')
             if nome in CHAMADAS_DINAMICAS:
-                dinamicos.append({"arquivo": arquivo.relative_to(raiz).as_posix(),
-                                  "linha": no.lineno, "chamada": nome})
-    return imports, dinamicos, erros
+                dinamicos.append({'arquivo': arquivo.relative_to(raiz).as_posix(), 'linha': no.lineno, 'chamada': nome})
+            self.generic_visit(no)
+    Coletor().visit(arvore)
+    return imports, imports_topo, dinamicos, erros
 
 
 def normalizar_nome_pacote(nome: str) -> str:
@@ -128,6 +133,7 @@ def construir_relatorio(raiz: Path) -> dict:
     for modulo in modulos_locais:
         modulos_por_nome_curto[modulo.rsplit(".", 1)[-1]].append(modulo)
     grafo = defaultdict(set)
+    grafo_importacao = defaultdict(set)
     externos, externos_producao, externos_testes, dinamicos, erros = set(), set(), set(), [], []
     stdlib = getattr(sys, "stdlib_module_names", set())
     for arquivo in arquivos:
@@ -136,11 +142,17 @@ def construir_relatorio(raiz: Path) -> dict:
         if partes[-1] == "__init__":
             partes.pop()
         modulo_origem = ".".join(partes)
-        imports, encontrados, falhas = analisar_arquivo(raiz, arquivo)
+        imports, imports_topo, encontrados, falhas = analisar_arquivo(raiz, arquivo)
         dinamicos.extend(encontrados)
         erros.extend(falhas)
+        for nome, linha in imports_topo:
+            topo = nome.split('.', 1)[0]
+            destino = nome if nome in modulos_locais else None
+            if destino is None and len(modulos_por_nome_curto.get(topo, ())) == 1:
+                destino = modulos_por_nome_curto[topo][0]
+            if destino: grafo_importacao[modulo_origem].add(destino)
         for nome, linha in imports:
-            topo = nome.split(".", 1)[0]
+            topo = nome.split('.', 1)[0]
             if nome in modulos_locais:
                 destino = nome
             elif topo in {m.split(".", 1)[0] for m in modulos_locais}:
@@ -158,34 +170,32 @@ def construir_relatorio(raiz: Path) -> dict:
                 destino_externos = externos_testes if "tests" in arquivo.relative_to(raiz).parts else externos_producao
                 destino_externos.add(topo)
     # Componentes fortemente conexos: ciclos reais, não apenas arestas recíprocas.
-    indice_seq, pilha, em_pilha, indices, baixos, ciclos = 0, [], set(), {}, {}, []
-
-    def visitar(no):
-        nonlocal indice_seq
-        indices[no] = baixos[no] = indice_seq
-        indice_seq += 1
-        pilha.append(no)
-        em_pilha.add(no)
-        for vizinho in grafo.get(no, ()):
-            if vizinho not in indices:
-                visitar(vizinho)
-                baixos[no] = min(baixos[no], baixos[vizinho])
-            elif vizinho in em_pilha:
-                baixos[no] = min(baixos[no], indices[vizinho])
-        if baixos[no] == indices[no]:
-            componente = []
-            while True:
-                item = pilha.pop()
-                em_pilha.remove(item)
-                componente.append(item)
-                if item == no:
-                    break
-            if len(componente) > 1 or no in grafo.get(no, ()):
-                ciclos.append(sorted(componente))
-
-    for modulo in sorted(modulos_locais):
-        if modulo not in indices:
-            visitar(modulo)
+    def encontrar_ciclos(grafo_alvo):
+        indice_seq, pilha, em_pilha, indices, baixos, ciclos = 0, [], set(), {}, {}, []
+        def visitar(no):
+            nonlocal indice_seq
+            indices[no] = baixos[no] = indice_seq
+            indice_seq += 1
+            pilha.append(no)
+            em_pilha.add(no)
+            for vizinho in grafo_alvo.get(no, ()):
+                if vizinho not in indices:
+                    visitar(vizinho)
+                    baixos[no] = min(baixos[no], baixos[vizinho])
+                elif vizinho in em_pilha: baixos[no] = min(baixos[no], indices[vizinho])
+            if baixos[no] == indices[no]:
+                componente = []
+                while True:
+                    item = pilha.pop()
+                    em_pilha.remove(item)
+                    componente.append(item)
+                    if item == no: break
+                if len(componente) > 1 or no in grafo_alvo.get(no, ()): ciclos.append(sorted(componente))
+        for modulo in sorted(modulos_locais):
+            if modulo not in indices: visitar(modulo)
+        return ciclos
+    ciclos = encontrar_ciclos(grafo)
+    ciclos_importacao_topo = encontrar_ciclos(grafo_importacao)
     pins = ler_pins(raiz)
     spec = raiz / "app_clinica.spec"
     hiddenimports = []
@@ -203,6 +213,7 @@ def construir_relatorio(raiz: Path) -> dict:
         "modulos_locais": len(modulos_locais),
         "arestas_import_local": sum(len(v) for v in grafo.values()),
         "ciclos_import_local": ciclos,
+        "ciclos_importacao_topo": ciclos_importacao_topo,
         "imports_externos_modulos": sorted(externos),
         "imports_externos_producao": sorted(externos_producao),
         "imports_externos_testes": sorted(externos_testes),
@@ -226,9 +237,12 @@ def main(argv=None) -> int:
     print(f"Arquivos Python: {relatorio['arquivos_python']}")
     print(f"Módulos locais: {relatorio['modulos_locais']}")
     print(f"Arestas de imports locais: {relatorio['arestas_import_local']}")
-    print(f"Ciclos: {len(relatorio['ciclos_import_local'])}")
+    print(f"Ciclos no inventário completo: {len(relatorio['ciclos_import_local'])}")
     for ciclo in relatorio["ciclos_import_local"]:
         print("  CICLO: " + " -> ".join(ciclo))
+    print(f"Ciclos durante a importação inicial: {len(relatorio['ciclos_importacao_topo'])}")
+    for ciclo in relatorio["ciclos_importacao_topo"]:
+        print("  CICLO NO IMPORT INICIAL: " + " -> ".join(ciclo))
     print("Módulos externos na aplicação: " + ", ".join(relatorio["imports_externos_producao"]))
     print("Módulos externos nos testes: " + ", ".join(relatorio["imports_externos_testes"]))
     print(f"Carregamentos dinâmicos para revisão: {len(relatorio['carregamentos_dinamicos'])}")

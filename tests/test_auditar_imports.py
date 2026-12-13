@@ -85,5 +85,18 @@ class TestAuditoriaImports(unittest.TestCase):
             self.assertIn("arquivos_python", destino.read_text(encoding="utf-8"))
 
 
+    def test_separa_ciclos_adiados_de_ciclos_no_import_do_modulo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            (raiz / 'pkg').mkdir()
+            (raiz / 'pkg' / '__init__.py').write_text('', encoding='utf-8')
+            (raiz / 'pkg' / 'a.py').write_text(
+                'def executar():\n    from pkg import b\n', encoding='utf-8')
+            (raiz / 'pkg' / 'b.py').write_text(
+                'def executar():\n    from pkg import a\n', encoding='utf-8')
+            rel = ai.construir_relatorio(raiz)
+            self.assertTrue(any(set(c) == {'pkg.a', 'pkg.b'} for c in rel['ciclos_import_local']))
+            self.assertEqual(rel['ciclos_importacao_topo'], [])
+
 if __name__ == "__main__":
     unittest.main()
