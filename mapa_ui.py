@@ -4304,49 +4304,30 @@ class FormRegistro(_Janela):
                 )
                 return
             from PIL import Image
-            imagem_original = image_cache.carregar_imagem_rgb(caminho)
-            ultimo_tamanho = {"valor": None}
-
-            def ajustar_previa(_evento=None):
-                try:
-                    if not quadro.winfo_exists() or not placeholder.winfo_exists():
-                        return
-                    # Mede a própria área da prévia (não a largura externa do
-                    # quadro) e limita também a altura. Assim, escalas panorâmicas
-                    # e verticais cabem integralmente sem recorte ou deformação.
-                    largura_disponivel = int(placeholder.winfo_width()) - 20
-                    if largura_disponivel <= 1:
-                        largura_disponivel = int(quadro.winfo_width()) - 48
-                    altura_disponivel = 210
-                    if largura_disponivel <= 1:
-                        return
-                    largura = min(largura_disponivel, imagem_original.width)
-                    altura = min(
-                        altura_disponivel,
-                        max(1, int(round(
-                            largura * imagem_original.height / max(1, imagem_original.width)
-                        ))),
-                    )
-                    # thumbnail respeita simultaneamente largura e altura,
-                    # mantendo a proporção original e sem ampliar a imagem.
-                    tamanho = (largura, altura)
-                    if tamanho == ultimo_tamanho["valor"]:
-                        return
-                    miniatura = imagem_original.copy()
-                    miniatura.thumbnail(tamanho, Image.Resampling.LANCZOS)
-                    foto = ctk.CTkImage(
-                        light_image=miniatura,
-                        dark_image=miniatura,
-                        size=miniatura.size,
-                    )
-                    placeholder.configure(text="", image=foto, height=miniatura.height + 12, width=miniatura.width + 12)
-                    placeholder._foto_escala = foto
-                    ultimo_tamanho["valor"] = tamanho
-                except (AttributeError, OSError, tk.TclError, RuntimeError, ValueError):
-                    return
-
-            placeholder.bind("<Configure>", ajustar_previa, add="+")
-            self.after_idle(ajustar_previa)
+            # A prévia usa a mesma largura fixa calculada para os quadros da ficha.
+            # A imagem é redimensionada uma vez, sem bind de Configure nem nova
+            # decodificação ao redimensionar a janela.
+            largura_disponivel = max(220, self._largura_conteudo_fixa - 48)
+            altura_disponivel = 210
+            largura = min(largura_disponivel, imagem_original.width)
+            altura = min(
+                altura_disponivel,
+                max(1, int(round(
+                    largura * imagem_original.height / max(1, imagem_original.width)
+                ))),
+            )
+            miniatura = imagem_original.copy()
+            miniatura.thumbnail((largura, altura), Image.Resampling.LANCZOS)
+            foto = ctk.CTkImage(
+                light_image=miniatura,
+                dark_image=miniatura,
+                size=miniatura.size,
+            )
+            placeholder.configure(
+                text="", image=foto,
+                height=miniatura.height + 12, width=miniatura.width + 12,
+            )
+            placeholder._foto_escala = foto
         except (OSError, ValueError, tk.TclError, RuntimeError, AttributeError) as erro:
             try:
                 placeholder.configure(text="Prévia indisponível: %s" % erro, image=None)
