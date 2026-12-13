@@ -2368,7 +2368,7 @@ class DialogRefeicoesPacienteDia(_Janela):
             corpo,
             text="Registre o que ocorreu em cada refeição. Oferta não comprova consumo; "
                  "ausência de registro permanece pendente e não será convertida em refeição não realizada.",
-            wraplength=740, justify="left", text_color=tema.SUAVE,
+            wraplength=self._wraplength_fixo, justify="left", text_color=tema.SUAVE,
         ).pack(anchor="w", padx=10, pady=(0, 8))
 
         q = self._secao(corpo, "Permanência na unidade")
@@ -2583,7 +2583,7 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
         if catalogo:
             self.cb.set(catalogo[0]["nome"])
         ctk.CTkLabel(self, text="Defina a dose e a água de cada administração nas seis refeições disponíveis.",
-                     text_color=tema.SUAVE, wraplength=760).pack(anchor="w", padx=16, pady=(4, 6))
+                     text_color=tema.SUAVE, wraplength=self._wraplength_fixo).pack(anchor="w", padx=16, pady=(4, 6))
         self.t_motivo_substituicao = AutoGrowTextbox(self, width=760, height=64, wrap="word")
         self.t_motivo_regressao = AutoGrowTextbox(self, width=760, height=64, wrap="word")
         if self.formulario.seg_via.get() == "Enteral":
@@ -3030,9 +3030,13 @@ class FormRegistro(_Janela):
         self._descricao_metodo_energetico = ""
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
         self._imagens_escala = []
-        self._linhas_responsivas = set()
-        self._linhas_responsivas_pendentes = set()
-        self._ajuste_linhas_responsivas_agendado = False
+        # A geometria da ficha é calculada uma única vez na abertura, com base
+        # na metade direita já reservada para o editor. Depois disso, os controles
+        # permanecem nas mesmas posições; só os dados dos quadros são atualizados.
+        self._largura_conteudo_fixa = self._calcular_largura_conteudo_fixa()
+        self._wraplength_fixo = max(320, self._largura_conteudo_fixa - 24)
+        self._wraplength_controles = min(340, max(210, self._largura_conteudo_fixa // 2 - 12))
+        self._linhas_layout_fixo = []
         self._nrs_auto_respostas = {}
         # Histórico resumido para a NRS: evita reconstruir histórico clínico completo
         # (suplementos/evoluções) a cada atualização do formulário.
@@ -3053,6 +3057,18 @@ class FormRegistro(_Janela):
         if somente_leitura:
             self._travar()
         # A guia lateral não usa janela modal nem captura o foco.
+
+    def _calcular_largura_conteudo_fixa(self):
+        """Calcula uma vez a largura útil da metade direita, sem reflow posterior."""
+        layout = getattr(self.app, "_layout_principal", None)
+        try:
+            largura_total = int(layout.winfo_width()) if layout is not None else 0
+            if largura_total > 1:
+                return max(460, min(1120, largura_total // 2 - 34))
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            pass
+        # Fallback para aberturas isoladas em testes e para hosts sem PanedWindow.
+        return 560
 
     # ----------------------------------------------------------------- construção
     def _reg(self, w):
@@ -3295,17 +3311,6 @@ class FormRegistro(_Janela):
         self._rolagem_agendada = False
         self._atualizar_rolagem_formulario()
 
-    def _ajustar_largura_canvas_form(self, evento=None):
-        """Faz o conteúdo acompanhar a largura útil do painel lateral."""
-        if not self._rolagem_canvas_nativa:
-            return
-        try:
-            largura = int(getattr(evento, "width", 0) or self._canvas_form.winfo_width())
-            self._canvas_form.itemconfigure(self._janela_corpo_form, width=max(1, largura))
-            self._agendar_rolagem_formulario()
-        except (AttributeError, tk.TclError, TypeError, ValueError):
-            return
-
     def _rolar_canvas_formulario(self, evento):
         """Move o formulário em pequenos deslocamentos de pixels, sem saltos de tela."""
         if not self._rolagem_canvas_nativa:
@@ -3332,11 +3337,9 @@ class FormRegistro(_Janela):
             self._canvas_form.configure(yscrollcommand=self._barra_rolagem_form.set)
             self._barra_rolagem_form.configure(command=self._canvas_form.yview)
             self._corpo_form.bind("<Configure>", self._agendar_rolagem_formulario, add="+")
-            self._canvas_form.bind("<Configure>", self._ajustar_largura_canvas_form, add="+")
-            # Um único bind_all roteia os eventos pelo widget sob o ponteiro.
-            # Evita centenas de bind() na montagem e preserva listas internas roláveis.
+            # O Canvas e o conteúdo usam a largura fixa calculada na abertura.
+            # Só a região vertical é atualizada quando o conteúdo da etapa muda.
             _registrar_rolagem_formulario(self)
-            self._ajustar_largura_canvas_form()
             self._atualizar_rolagem_formulario()
             # O editor de leito tem largura fixa de 50%; uma medição após a montagem
             # é suficiente. Repetir medições em 120/350/800 ms causava churn de geometria
@@ -3349,9 +3352,6 @@ class FormRegistro(_Janela):
         if not self._rolagem_canvas_nativa:
             return
         try:
-            self.update_idletasks()
-            largura = max(1, int(self._canvas_form.winfo_width()))
-            self._canvas_form.itemconfigure(self._janela_corpo_form, width=largura)
             caixa = self._canvas_form.bbox(self._janela_corpo_form)
             if caixa:
                 self._canvas_form.configure(scrollregion=caixa)
@@ -3361,78 +3361,36 @@ class FormRegistro(_Janela):
     def _linha(self, quadro):
         f = ctk.CTkFrame(quadro, fg_color="transparent")
         f.pack(fill="x", padx=10, pady=4)
-        # O estado próprio também atende aos widgets simulados usados nos testes,
-        # que não expõem winfo_manager(), sem alterar o comportamento do Tk real.
         f._meta_linha_visivel = True
         f._layout_vertical = False
-        self._linhas_responsivas.add(f)
-        # Um único callback after_idle agrupa Configure events de todas as linhas,
-        # inclusive durante o redimensionamento da sidebar do editor de leito.
-        f.bind(
-            "<Configure>",
-            lambda _evento, linha=f: self._agendar_ajuste_linha_responsiva(linha),
-            add="+",
-        )
+        self._linhas_layout_fixo.append(f)
         return f
 
-    def _agendar_ajuste_linha_responsiva(self, linha):
-        try:
-            if not linha.winfo_exists():
-                return
-            self._linhas_responsivas_pendentes.add(linha)
-        except (AttributeError, tk.TclError, TypeError):
-            return
-        if self._ajuste_linhas_responsivas_agendado:
-            return
-        self._ajuste_linhas_responsivas_agendado = True
-        try:
-            self.after_idle(self._executar_ajustes_linhas_responsivas)
-        except (tk.TclError, AttributeError):
-            self._ajuste_linhas_responsivas_agendado = False
-            self._executar_ajustes_linhas_responsivas()
-
-    def _executar_ajustes_linhas_responsivas(self):
-        self._ajuste_linhas_responsivas_agendado = False
-        pendentes = tuple(self._linhas_responsivas_pendentes)
-        self._linhas_responsivas_pendentes.clear()
-        for linha in pendentes:
+    def _aplicar_layout_fixo_linhas(self):
+        """Define uma vez a composição de cada linha para a largura 50/50 da ficha."""
+        largura_linha = max(360, self._largura_conteudo_fixa - 46)
+        for linha in self._linhas_layout_fixo:
             try:
-                if linha.winfo_exists():
-                    self._ajustar_linha_responsiva(linha)
-            except (AttributeError, tk.TclError, TypeError):
-                continue
-
-    def _ajustar_linha_responsiva(self, linha):
-        """Empilha os controles quando a largura real da sidebar não comporta a linha."""
-        try:
-            if not linha.winfo_exists():
-                return
-            filhos = linha.winfo_children()
-            if not filhos:
-                return
-            largura = int(linha.winfo_width())
-            if largura <= 1:
-                return
-            requerida = sum(max(1, w.winfo_reqwidth()) for w in filhos) + max(0, len(filhos) - 1) * 10
-            vertical = requerida > max(1, largura - 8)
-            if vertical == linha._layout_vertical:
-                return
-            linha._layout_vertical = vertical
-            for widget in filhos:
-                try:
-                    widget.pack_forget()
-                except tk.TclError:
+                filhos = linha.winfo_children()
+                if not filhos:
                     continue
-                if vertical:
-                    widget.pack(side="top", anchor="w", fill="x", padx=(0, 8), pady=2)
-                else:
-                    widget.pack(side="left", padx=(0, 12), pady=0)
-        except (AttributeError, tk.TclError, TypeError, ValueError):
-            return
+                requerida = sum(
+                    max(1, int(widget.winfo_reqwidth())) for widget in filhos
+                ) + max(0, len(filhos) - 1) * 12
+                vertical = requerida > largura_linha
+                linha._layout_vertical = vertical
+                for widget in filhos:
+                    widget.pack_forget()
+                    if vertical:
+                        widget.pack(side="top", anchor="w", fill="x", padx=(0, 8), pady=2)
+                    else:
+                        widget.pack(side="left", padx=(0, 12), pady=0)
+            except (AttributeError, tk.TclError, TypeError, ValueError):
+                continue
 
     def _entrada(self, pai, rotulo, largura=80, **kw):
         ctk.CTkLabel(
-            pai, text=rotulo, anchor="w", justify="left", wraplength=210
+            pai, text=rotulo, anchor="w", justify="left", wraplength=self._wraplength_controles
         ).pack(side="left", padx=(0, 4))
         e = self._reg(ctk.CTkEntry(pai, width=largura, **kw))
         e.pack(side="left", padx=(0, 12))
@@ -3514,7 +3472,8 @@ class FormRegistro(_Janela):
             self._barra_rolagem_form.pack(side="right", fill="y", padx=(3, 0))
             self.corpo = ctk.CTkFrame(self._canvas_form, fg_color=FUNDO, corner_radius=0)
             self._janela_corpo_form = self._canvas_form.create_window(
-                (0, 0), window=self.corpo, anchor="nw"
+                (0, 0), window=self.corpo, anchor="nw",
+                width=self._largura_conteudo_fixa,
             )
         else:
             # Alguns hosts de teste encapsulam Canvas sem suporte a create_window.
@@ -3625,7 +3584,7 @@ class FormRegistro(_Janela):
 
         self.lbl_peso_corrigido = ctk.CTkLabel(
             q, text="Peso considerado nos cálculos: informe o peso ou as medidas necessárias à estimativa.",
-            text_color=tema.SUAVE, wraplength=760, justify="left",
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
             font=ctk.CTkFont(size=11, weight="bold")
         )
         self.lbl_peso_corrigido.pack(anchor="w", padx=12, pady=(2, 2))
@@ -3644,16 +3603,16 @@ class FormRegistro(_Janela):
         self.lbl_imc.pack(side="left", padx=6)
         self.lbl_class = ctk.CTkLabel(l, text="", text_color=tema.ERRO, font=ctk.CTkFont(size=14, weight="bold"))
         self.lbl_class.pack(side="left")
-        self.lbl_info = ctk.CTkLabel(q, text="", text_color=tema.SUAVE, wraplength=760, justify="left",
+        self.lbl_info = ctk.CTkLabel(q, text="", text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
                                      font=ctk.CTkFont(size=11))
         self.lbl_info.pack(anchor="w", padx=12, pady=(0, 6))
         self.lbl_oms_pediatria = ctk.CTkLabel(
             q, text="OMS pediatria: informe idade, sexo, peso e altura; o resultado exige tabela oficial.",
-            text_color=tema.SUAVE, wraplength=760, justify="left", font=ctk.CTkFont(size=11))
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left", font=ctk.CTkFont(size=11))
         self.lbl_oms_pediatria.pack(anchor="w", padx=12, pady=(0, 2))
         self.lbl_oms_instrucao = ctk.CTkLabel(
             q, text="Medida OMS: comprimento deitado antes de 24 meses; estatura em pé a partir de 24 meses.",
-            text_color=tema.SUAVE, wraplength=760, justify="left", font=ctk.CTkFont(size=10)
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left", font=ctk.CTkFont(size=10)
         )
         self.lbl_oms_instrucao.pack(anchor="w", padx=12, pady=(0, 4))
         linha_curvas = self._linha(q)
@@ -3706,7 +3665,7 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(q, text="1. Meta energética", font=ctk.CTkFont(size=13, weight="bold"),
                      text_color=VERDE_ESC).pack(anchor="w", padx=12, pady=(8, 2))
         ctk.CTkLabel(q, text="1) Escolha o método. 2) Preencha somente os dados solicitados para esse método. 3) Confira a conta e o total antes de salvar.",
-                     text_color=tema.SUAVE, wraplength=720, justify="left",
+                     text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
                      font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 5))
         self.lbl_meta_peso_ref = ctk.CTkLabel(
             q, text="Peso de referência para as metas: informe a antropometria.",
@@ -3793,7 +3752,7 @@ class FormRegistro(_Janela):
 
         self.lbl_dri_resultado = ctk.CTkLabel(
             self.frame_meta_dinamica, text="Selecione o método energético.",
-            text_color=tema.SUAVE, wraplength=720, justify="left", font=ctk.CTkFont(size=11)
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left", font=ctk.CTkFont(size=11)
         )
         self.lbl_dri_resultado.pack(anchor="w", padx=12, pady=(0, 4))
         self.lbl_dri_orientacao = ctk.CTkLabel(
@@ -3801,7 +3760,7 @@ class FormRegistro(_Janela):
             text=("DRI 2023 (EER): disponível para adultos a partir de 19 anos; exige idade, sexo, peso corrigido, "
                   "altura e PAL. Para mulheres, selecione gestante, lactante ou não se aplica. "
                   "Gestação e lactação exibem somente os campos complementares pertinentes."),
-            text_color=tema.SUAVE, wraplength=720, justify="left", font=ctk.CTkFont(size=10))
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left", font=ctk.CTkFont(size=10))
         self.lbl_dri_orientacao.pack(anchor="w", padx=12, pady=(0, 4))
         self.lbl_dri_orientacao._meta_linha_visivel = True
         self.linhas_dri = [self.linha_dri_pal, self.linha_dri_condicao, self.linha_dri_semanas,
@@ -3810,7 +3769,7 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(q, text="2. Meta proteica", font=ctk.CTkFont(size=13, weight="bold"),
                      text_color=VERDE_ESC).pack(anchor="w", padx=12, pady=(8, 2))
         ctk.CTkLabel(q, text="Selecione o fator em g/kg/dia para calcular o total com o peso de referência corrigido. Se preferir, informe diretamente o total em gramas por dia.",
-                     text_color=tema.SUAVE, wraplength=520, justify="left",
+                     text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
                      font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 5))
         l = self._linha(q)
         ctk.CTkLabel(l, text="Fator proteico (— = manual):").pack(side="left", padx=(0, 5))
@@ -3827,13 +3786,13 @@ class FormRegistro(_Janela):
         self.e_meta_ptn = self._entrada(l, "Total (g/dia)", 100)
         self.lbl_meta_ptn_resultado = ctk.CTkLabel(
             q, text="Escolha um fator g/kg/dia ou informe o total manualmente.",
-            text_color=tema.SUAVE, wraplength=720, justify="left", font=ctk.CTkFont(size=11))
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left", font=ctk.CTkFont(size=11))
         self.lbl_meta_ptn_resultado.pack(anchor="w", padx=12, pady=(0, 4))
         self.e_meta_fibras = self._entrada(l, "Meta de fibras (g/dia)", 100)
 
         self.lbl_meta_hidrica_resultado = ctk.CTkLabel(
             q, text="A meta será calculada automaticamente após informar idade e peso.",
-            text_color=tema.VERDE_ESC, wraplength=740, justify="left",
+            text_color=tema.VERDE_ESC, wraplength=self._wraplength_fixo, justify="left",
             font=ctk.CTkFont(size=12, weight="bold")
         )
         self.lbl_meta_hidrica_resultado.pack(anchor="w", padx=12, pady=(5, 3))
@@ -3859,7 +3818,7 @@ class FormRegistro(_Janela):
         self._resultado_meta_hidrica = {}
 
         self.lbl_meta_hidrica_aviso = ctk.CTkLabel(
-            q, text="", text_color=tema.LARANJA_TEXTO, wraplength=740, justify="left",
+            q, text="", text_color=tema.LARANJA_TEXTO, wraplength=self._wraplength_fixo, justify="left",
             font=ctk.CTkFont(size=11, weight="bold")
         )
         self.lbl_meta_hidrica_aviso.pack(anchor="w", padx=12, pady=(0, 5))
@@ -3870,22 +3829,22 @@ class FormRegistro(_Janela):
                   "O protocolo também cita 40 mL/kg/dia para 'jovem ativo'. Como o formulário não coleta nível de atividade física, "
                   "por isso essa faixa não é escolhida automaticamente. Para menores de 18 anos, "
                   "individualize pela referência pediátrica. A meta total inclui água da dieta, lavagens e soros."),
-            text_color=tema.SUAVE, wraplength=740, justify="left", font=ctk.CTkFont(size=10)
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left", font=ctk.CTkFont(size=10)
         ).pack(anchor="w", padx=12, pady=(0, 5))
         ctk.CTkLabel(
             q, text="Referências: HUPAA/UFAL, POP.UMULTI.NUT.003 (2023); HU-UFGD/EBSERH, PRT.EMTN.001, v. 2 (2024), p. 6.",
-            text_color=tema.SUAVE, wraplength=740, justify="left", font=ctk.CTkFont(size=10)
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left", font=ctk.CTkFont(size=10)
         ).pack(anchor="w", padx=12, pady=(0, 5))
 
         self._etapa_montagem = 4
         self._etapa_container = self._etapas_containers[4]
         q = self._secao("Suplementação oral / dieta enteral")
         self.lbl_sup_tipo = ctk.CTkLabel(q, text="Suplementação oral: complemento da alimentação por via oral",
-                                         text_color=tema.SUAVE, wraplength=760, justify="left")
+                                         text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left")
         self.lbl_sup_tipo.pack(anchor="w", padx=12, pady=(0, 4))
         self.lbl_alimentacao_oral = ctk.CTkLabel(
             q, text="Alimentação oral: o aporte será calculado a partir das fichas do cardápio diário para pacientes (sem sal).",
-            text_color=tema.SUAVE, wraplength=760, justify="left")
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left")
         self.lbl_alimentacao_oral.pack(anchor="w", padx=12, pady=(0, 5))
         l = self._linha(q)
         self.cb_mod = self._reg(ctk.CTkComboBox(l, values=["Todos os módulos"] + mdb.listar_modulos(self.ui.db), width=210,
@@ -3896,7 +3855,7 @@ class FormRegistro(_Janela):
         self.cb_sup.pack(side="left", padx=(0, 6))
         self.cb_sup.set("")
         ctk.CTkLabel(q, text="Selecione o suplemento e clique em Adicionar. Na próxima janela, marque cada refeição e informe a dose e a água daquela administração.",
-                     text_color=tema.SUAVE, wraplength=760, justify="left").pack(anchor="w", padx=12, pady=(0, 4))
+                     text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left").pack(anchor="w", padx=12, pady=(0, 4))
         self._reg(_btn(l, "Adicionar e definir doses", self._add_sup, 190, VERDE, VERDE_HOVER, 28)).pack(side="left")
         self.tree_sup = ttk.Treeview(
             q, columns=("mod", "nome", "qtd", "kcal", "meta_kcal", "ptn", "meta_ptn"),
@@ -3919,7 +3878,7 @@ class FormRegistro(_Janela):
         self._reg(_btn(linha_acoes_sup, "Remover selecionado", self._rem_sup,
                        160, VERMELHO, VERMELHO_HOVER, 26)).pack(side="left")
         self.lbl_oferta = ctk.CTkLabel(q, text="Aporte calculado: informe dose e metas.",
-                                       text_color=tema.TEXTO, wraplength=760, justify="left")
+                                       text_color=tema.TEXTO, wraplength=self._wraplength_fixo, justify="left")
         self.lbl_oferta.pack(anchor="w", padx=12, pady=(0, 8))
         self._reg(_btn(q, "Registrar administração enteral real", self._abrir_administracao_enteral,
                        230, VERDE, VERDE_HOVER, 28)).pack(anchor="w", padx=10, pady=(0, 8))
@@ -3980,7 +3939,7 @@ class FormRegistro(_Janela):
         self.cb_nrs_gravidade.pack(side="left")
         self.lbl_nrs_estado_dica = ctk.CTkLabel(
             q, text=nrs.ESTADO_DICA, text_color=tema.SUAVE, anchor="w",
-            justify="left", wraplength=740, font=ctk.CTkFont(size=11)
+            justify="left", wraplength=self._wraplength_fixo, font=ctk.CTkFont(size=11)
         )
         self.lbl_nrs_estado_dica.pack(anchor="w", padx=12, pady=(0, 8))
         self.lbl_nrs_classificacao = ctk.CTkLabel(
@@ -3991,7 +3950,7 @@ class FormRegistro(_Janela):
         self.e_reav = self._entrada(l, "Próxima reavaliação (DD/MM/AAAA)", 110)
         self.lbl_reav_info = ctk.CTkLabel(
             q, text="A data será sugerida após a conclusão da triagem NRS-2002.",
-            text_color=tema.SUAVE, wraplength=740, justify="left",
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
             font=ctk.CTkFont(size=11)
         )
         self.lbl_reav_info.pack(anchor="w", padx=12, pady=(0, 8))
@@ -4042,7 +4001,7 @@ class FormRegistro(_Janela):
             q,
             text="Registre a conduta e as observações clínicas no formulário específico. "
                  "Essas informações não são misturadas ao texto automático da evolução.",
-            text_color=tema.SUAVE, wraplength=720, justify="left"
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left"
         ).pack(anchor="w", padx=12, pady=(2, 8))
         self.b_evolucao = _btn(
             q, "Registrar observações e conduta da Nutrição", self._abrir_evolucao,
@@ -4056,7 +4015,7 @@ class FormRegistro(_Janela):
         q = self._secao("Evolução Nutricional — revisar e copiar")
         self.lbl_evolucao_status = ctk.CTkLabel(
             q, text="O resumo será atualizado conforme os campos do leito.",
-            text_color=tema.SUAVE, wraplength=520, justify="left",
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
             font=ctk.CTkFont(size=11)
         )
         self.lbl_evolucao_status.pack(anchor="w", padx=12, pady=(2, 4))
@@ -4092,7 +4051,7 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(
             q, text="O texto é uma síntese dos dados registrados, não uma assinatura ou validação clínica. "
                    "Revise antes de inserir no sistema utilizado pelo hospital.",
-            text_color=tema.SUAVE, wraplength=520, justify="left",
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
             font=ctk.CTkFont(size=10)
         ).pack(anchor="w", padx=12, pady=(0, 6))
 
@@ -4105,7 +4064,7 @@ class FormRegistro(_Janela):
             font=ctk.CTkFont(size=10, weight="bold"), text_color=VERDE_ESC
         ).pack(anchor="w", padx=9, pady=(4, 0))
         self.lbl_orientacao_etapa = ctk.CTkLabel(
-            legenda, text="", justify="left", anchor="w", wraplength=740,
+            legenda, text="", justify="left", anchor="w", wraplength=self._wraplength_fixo,
             font=ctk.CTkFont(size=10)
         )
         self.lbl_orientacao_etapa.pack(fill="x", padx=9, pady=(1, 5))
@@ -4131,6 +4090,9 @@ class FormRegistro(_Janela):
             self.b_salvar.pack_forget()
             self.b_alta.pack_forget()
             self.b_evolucao.pack_forget()
+        # A distribuição horizontal/vertical é definida uma única vez.
+        # Não existem callbacks de largura que reorganizem os controles durante o uso.
+        self._aplicar_layout_fixo_linhas()
         self._mostrar_etapa(0)
         self._atualizar_visibilidade_meta_energetica()
         self._atualizar_campos_dri_reprodutivos()
