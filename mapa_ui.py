@@ -2368,7 +2368,7 @@ class DialogRefeicoesPacienteDia(_Janela):
             corpo,
             text="Registre o que ocorreu em cada refeição. Oferta não comprova consumo; "
                  "ausência de registro permanece pendente e não será convertida em refeição não realizada.",
-            wraplength=self._wraplength_fixo, justify="left", text_color=tema.SUAVE,
+            wraplength=740, justify="left", text_color=tema.SUAVE,
         ).pack(anchor="w", padx=10, pady=(0, 8))
 
         q = self._secao(corpo, "Permanência na unidade")
@@ -2583,7 +2583,7 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
         if catalogo:
             self.cb.set(catalogo[0]["nome"])
         ctk.CTkLabel(self, text="Defina a dose e a água de cada administração nas seis refeições disponíveis.",
-                     text_color=tema.SUAVE, wraplength=self._wraplength_fixo).pack(anchor="w", padx=16, pady=(4, 6))
+                     text_color=tema.SUAVE, wraplength=760).pack(anchor="w", padx=16, pady=(4, 6))
         self.t_motivo_substituicao = AutoGrowTextbox(self, width=760, height=64, wrap="word")
         self.t_motivo_regressao = AutoGrowTextbox(self, width=760, height=64, wrap="word")
         if self.formulario.seg_via.get() == "Enteral":
