@@ -660,6 +660,48 @@ class TestBanco(unittest.TestCase):
         outro = mdb.salvar_suplemento(self.db, dict(nome="Z"))
         self.assertTrue(mdb.remover_suplemento(self.db, outro))
 
+    def test_gerenciar_modulos_renomeia_catalogo_sem_alterar_historico(self):
+        nome_original = "Módulo gerenciado"
+        nome_novo = "Categoria revisada"
+        id_sup = mdb.salvar_suplemento(self.db, dict(
+            nome="Suplemento para teste de categoria", modulo=nome_original
+        ))
+        id_sup_case = mdb.salvar_suplemento(self.db, dict(
+            nome="Suplemento com módulo digitado em outra caixa", modulo="mÓdUlO gErEnCiAdO"
+        ))
+        self.assertEqual(
+            next(x for x in mdb.listar_suplementos(self.db)
+                 if x["id_suplemento"] == id_sup_case)["modulo"],
+            nome_original,
+        )
+        mdb.salvar_registro(self.db, registro_base(
+            self.db, self.leitos[0]["id_leito"], "2026-10-25",
+            suplementos=[dict(
+                id_suplemento=id_sup, nome="Suplemento para teste de categoria",
+                modulo=nome_original, qtd_dia=100, unidade="ml", agua_ml=0,
+            )],
+        ))
+
+        self.assertEqual(mdb.adicionar_modulo(self.db, "Categoria adicional"), "Categoria adicional")
+        with self.assertRaises(ValueError):
+            mdb.adicionar_modulo(self.db, "categoria ADICIONAL")
+        self.assertEqual(mdb.renomear_modulo(self.db, nome_original, nome_novo), nome_novo)
+        self.assertIn(nome_novo, mdb.listar_modulos(self.db))
+        self.assertNotIn(nome_original, mdb.listar_modulos(self.db))
+
+        suplemento = next(x for x in mdb.listar_suplementos(self.db)
+                          if x["id_suplemento"] == id_sup)
+        self.assertEqual(suplemento["modulo"], nome_novo)
+        historico = mdb.obter_registro(
+            self.db, "2026-10-25", self.leitos[0]["id_leito"]
+        )["suplementos"][0]
+        self.assertEqual(historico["modulo"], nome_original)
+
+        with self.assertRaises(ValueError):
+            mdb.renomear_modulo(self.db, nome_novo, "Outro")
+        with self.assertRaises(ValueError):
+            mdb.renomear_modulo(self.db, nome_novo, "   ")
+
     def test_migracao_adiciona_colunas_de_snapshot_em_banco_antigo(self):
         fd, legado = tempfile.mkstemp(suffix=".db")
         os.close(fd)

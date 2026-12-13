@@ -1732,6 +1732,7 @@ class MapaUI:
         barra = ctk.CTkFrame(area, fg_color="transparent")
         barra.pack(fill="x", padx=20, pady=8)
         _btn(barra, "Novo", self._novo_suplemento, 80).pack(side="left", padx=(0, 6))
+        _btn(barra, "Configurar módulos", self._configurar_modulos, 145, tema.AZUL, tema.AZUL_HOVER).pack(side="left", padx=(0, 10))
         _btn(barra, "Editar", self._editar_suplemento, 80, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=(0, 6))
         _btn(barra, "Ativar/Desativar", self._alternar_suplemento, 140, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=(0, 6))
         _btn(barra, "Excluir", self._excluir_suplemento, 80, VERMELHO, VERMELHO_HOVER).pack(side="left", padx=(0, 12))
@@ -1779,6 +1780,9 @@ class MapaUI:
 
     def _novo_suplemento(self):
         DialogSuplemento(self, None)
+
+    def _configurar_modulos(self):
+        DialogModulosSuplementos(self)
 
     def _editar_suplemento(self):
         s = self._sup_selecionado()
@@ -2945,10 +2949,23 @@ class DialogSuplemento(_Janela):
                   ("volume_final_ref_ml", "Volume final de preparo (mL)", 140),
                   ("agua_recomendada_ml", "Água recomendada (mL)", 140)]
         linha = 0
-        ctk.CTkLabel(quadro, text="Módulo").grid(row=linha, column=0, sticky="w", pady=4)
-        self.cb_mod = ctk.CTkComboBox(quadro, values=mdb.listar_modulos(ui.db), width=330)
+        modulo_atual = (self.sup.get("modulo") or "").strip()
+        if modulo_atual and modulo_atual not in mdb.listar_modulos(ui.db):
+            # Compatibilidade com bancos antigos que tenham uma categoria fora do catálogo.
+            mdb.garantir_modulo(ui.db, modulo_atual)
+        self.modulos = mdb.listar_modulos(ui.db)
+        ctk.CTkLabel(quadro, text="Módulo / categoria *").grid(row=linha, column=0, sticky="w", pady=4)
+        # ComboBox editável: permite selecionar uma categoria existente ou digitar outra.
+        self.cb_mod = ctk.CTkComboBox(quadro, values=self.modulos, width=330)
         self.cb_mod.grid(row=linha, column=1, sticky="w", pady=4)
-        self.cb_mod.set(self.sup.get("modulo") or "")
+        self.cb_mod.set(modulo_atual)
+        linha += 1
+        ctk.CTkLabel(
+            quadro,
+            text="Selecione uma categoria existente ou digite uma nova. Ao salvar, a nova categoria será "
+                 "adicionada automaticamente ao catálogo e ficará disponível em Configurar módulos.",
+            text_color=tema.SUAVE, wraplength=430, justify="left"
+        ).grid(row=linha, column=1, sticky="w", pady=(0, 6))
         linha += 1
         for chave, rotulo, larg in campos:
             ctk.CTkLabel(quadro, text=rotulo).grid(row=linha, column=0, sticky="w", pady=4, padx=(0, 10))
@@ -3020,8 +3037,16 @@ class DialogSuplemento(_Janela):
         _btn(self, "Salvar", self._salvar, 120).pack(pady=(0, 14))
 
     def _salvar(self):
+        modulo = self.cb_mod.get().strip()
+        if not modulo:
+            messagebox.showwarning(
+                "Categoria obrigatória",
+                "Selecione um módulo existente ou digite o nome de uma nova categoria.",
+                parent=self,
+            )
+            return
         d = {k: e.get().strip() for k, e in self.e.items()}
-        d.update(modulo=self.cb_mod.get().strip(), emb_un=self.cb_un.get(),
+        d.update(modulo=modulo, emb_un=self.cb_un.get(),
                  unidade_osmolaridade=self.cb_un_osm.get(), unidade_dose_ref=self.cb_un_dose.get(),
                  fonte_osmolaridade=self.e_fonte_osm.get().strip(),
                  tipo_fibra={"Solúvel":"soluvel","Insolúvel":"insoluvel","Mista":"mista","Prebiótica":"prebiotica","Outra":"outra","Não informado":"nao_informado"}.get(self.cb_tipo_fibra.get(),"nao_informado"),
@@ -3038,6 +3063,72 @@ class DialogSuplemento(_Janela):
             return
         self.ui._recarregar_suplementos()
         self.destroy()
+
+
+class DialogModulosSuplementos(_Janela):
+    """Cadastro e renomeação do catálogo de categorias dos suplementos."""
+
+    def __init__(self, ui):
+        super().__init__(ui, "Configurar módulos de suplementos", "540x390", largura=540)
+        self.ui = ui
+        ctk.CTkLabel(
+            self,
+            text="Gerencie as categorias usadas no cadastro dos suplementos. Ao renomear, "
+                 "os suplementos do catálogo serão atualizados; registros históricos serão preservados.",
+            wraplength=490, justify="left", text_color=tema.SUAVE,
+        ).pack(anchor="w", padx=18, pady=(16, 12))
+
+        ctk.CTkLabel(self, text="Módulo existente").pack(anchor="w", padx=18, pady=(4, 3))
+        self.cb_mod = ctk.CTkComboBox(self, values=[], width=490, state="readonly")
+        self.cb_mod.pack(padx=18, pady=(0, 12), anchor="w")
+
+        ctk.CTkLabel(self, text="Nome do módulo").pack(anchor="w", padx=18, pady=(4, 3))
+        self.e_nome = ctk.CTkEntry(
+            self, width=490, placeholder_text="Digite o nome da nova categoria ou o novo nome"
+        )
+        self.e_nome.pack(padx=18, pady=(0, 12), anchor="w")
+
+        botoes = ctk.CTkFrame(self, fg_color="transparent")
+        botoes.pack(fill="x", padx=18, pady=(4, 14))
+        _btn(botoes, "Adicionar módulo", self._adicionar, 150).pack(side="left", padx=(0, 8))
+        _btn(botoes, "Renomear selecionado", self._renomear, 180, CINZA_BTN, CINZA_HOVER).pack(side="left")
+        self._atualizar_lista()
+
+    def _atualizar_lista(self, selecionado=None):
+        modulos = mdb.listar_modulos(self.ui.db)
+        self.cb_mod.configure(values=modulos)
+        if selecionado in modulos:
+            self.cb_mod.set(selecionado)
+        elif modulos:
+            self.cb_mod.set(modulos[0])
+        else:
+            self.cb_mod.set("")
+
+    def _limpar_nome(self):
+        self.e_nome.delete(0, "end")
+
+    def _adicionar(self):
+        nome = self.e_nome.get().strip()
+        try:
+            mdb.adicionar_modulo(self.ui.db, nome)
+        except ValueError as erro:
+            messagebox.showwarning("Módulos", str(erro), parent=self)
+            return
+        self._atualizar_lista(nome)
+        self._limpar_nome()
+        self.ui._recarregar_suplementos()
+
+    def _renomear(self):
+        atual = self.cb_mod.get().strip()
+        novo = self.e_nome.get().strip()
+        try:
+            nome = mdb.renomear_modulo(self.ui.db, atual, novo)
+        except ValueError as erro:
+            messagebox.showwarning("Módulos", str(erro), parent=self)
+            return
+        self._atualizar_lista(nome)
+        self._limpar_nome()
+        self.ui._recarregar_suplementos()
 
 
 class DialogBuscarPaciente(_Janela):
