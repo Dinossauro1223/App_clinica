@@ -56,6 +56,7 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
                    WHERE id_caracteristica=? AND idade_min_anos=65 AND idade_max_anos=120""",
                 (dm["id_caracteristica"],),
             )
+            conn.execute("DELETE FROM Mapa_Config WHERE chave='migracao_caracteristicas_espen_kcal_v1'")
             conn.commit()
         finally:
             conn.close()
