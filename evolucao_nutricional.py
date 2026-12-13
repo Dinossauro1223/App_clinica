@@ -903,6 +903,10 @@ def gerar_evolucao(dados):
             consistencia = "Líquida pastosa"
         itens = [consistencia] if consistencia else []
         caracteristicas = [str(x) for x in dieta.get("caracteristicas", []) if x]
+        # Com o catálogo novo, as características já aparecem na seção própria com
+        # legenda e referência; não repetir as mesmas siglas na linha da dieta oral.
+        if dados.get("caracteristicas_nutricionais"):
+            caracteristicas = []
         if itens or caracteristicas:
             if len(caracteristicas) > 1:
                 caracteristicas_txt = ", ".join(caracteristicas[:-1]) + " e " + caracteristicas[-1]
