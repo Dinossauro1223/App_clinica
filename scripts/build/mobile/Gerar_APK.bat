@@ -243,11 +243,11 @@ echo O APK nao sera assinado com uma chave temporaria.
 goto :falha
 
 :versao_invalida
-echo ERRO: mobile\version.properties precisa conter versionName e versionCode validos.
+echo ERRO: mobile\android\version.properties precisa conter versionName e versionCode validos.
 goto :falha
 
 :sem_app
-echo ERRO: nao encontrei a pasta app ao lado deste arquivo.
+echo ERRO: nao encontrei as fontes Android em mobile\android\app.
 goto :falha
 
 :falha_download
