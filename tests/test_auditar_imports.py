@@ -42,6 +42,27 @@ class TestAuditoriaImports(unittest.TestCase):
             self.assertNotIn("verificar_interface_tk", rel["imports_externos_producao"])
             self.assertEqual(rel["arestas_import_local"], 1)
 
+    def test_import_local_ambiguo_nao_e_classificado_como_externo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            (raiz / "tools" / "quality").mkdir(parents=True)
+            (raiz / "tools" / "diagnostics").mkdir(parents=True)
+            (raiz / "tools" / "quality" / "verificar_interface_tk.py").write_text(
+                "valor = 1\\n", encoding="utf-8")
+            (raiz / "tools" / "diagnostics" / "verificar_interface_tk.py").write_text(
+                "valor = 2\\n", encoding="utf-8")
+            (raiz / "app.py").write_text(
+                "import verificar_interface_tk\\n", encoding="utf-8")
+            rel = ai.construir_relatorio(raiz)
+            self.assertNotIn("verificar_interface_tk", rel["imports_externos_producao"])
+            self.assertEqual(len(rel["imports_locais_ambiguos"]), 1)
+            self.assertEqual(
+                rel["imports_locais_ambiguos"][0]["candidatos"],
+                ["tools.diagnostics.verificar_interface_tk",
+                 "tools.quality.verificar_interface_tk"],
+            )
+            self.assertEqual(rel["imports_locais_ambiguos"][0]["linha"], 1)
+
     def test_le_requirements_recursivos_e_normaliza_pep503(self):
         with tempfile.TemporaryDirectory() as tmp:
             raiz = Path(tmp)
