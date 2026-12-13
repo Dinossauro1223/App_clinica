@@ -262,6 +262,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             self.cb_estagio_renal = ctk.CTkComboBox(linha, values=["—", "G1", "G2", "G3a", "G3b", "G4", "G5"],
                                                     width=90, state="readonly")
             self.cb_estagio_renal.set("—")
+            self._estagio_renal_derivado_da_tfge = False
             self.cb_estagio_renal.pack(side="left", padx=(0, 8))
             self.e_tfge = self._entry(linha, "TFGe (mL/min/1,73 m²)", "", 170)
             self.e_tfge.bind("<KeyRelease>", lambda _e: self._atualizar_estagio_tfge())
@@ -559,15 +560,20 @@ class FormEvolucaoUI(ctk.CTkFrame):
 
     def _atualizar_estagio_tfge(self):
         valor_tfge = self.e_tfge.get().strip()
-        # TFGe informada deriva a categoria G automaticamente; sem TFGe, preserva
-        # o estágio informado pelo profissional, que será identificado como manual.
+        # TFGe informada deriva a categoria G automaticamente. Sem TFGe, preserva
+        # o estágio manual; limpa apenas o valor que o próprio campo havia derivado.
         if not valor_tfge:
+            if getattr(self, "_estagio_renal_derivado_da_tfge", False):
+                self.cb_estagio_renal.set("—")
+                self._estagio_renal_derivado_da_tfge = False
             return
         try:
             faixa = regras.classificar_categoria_tfge(valor_tfge)
             self.cb_estagio_renal.set(faixa or "—")
+            self._estagio_renal_derivado_da_tfge = bool(faixa)
         except ValueError:
             self.cb_estagio_renal.set("—")
+            self._estagio_renal_derivado_da_tfge = False
 
     def _avaliar_renal(self):
         try:
