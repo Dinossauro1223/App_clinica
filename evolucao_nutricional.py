@@ -1238,7 +1238,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     caracteristicas_mapa = (
         ("dm", "Diabetes mellitus"), ("has", "Hipertensão arterial"),
         ("laxativa", "Dieta laxativa"), ("constipante", "Dieta constipante"),
-        ("drc", "Doença renal crônica"),
+        ("drc", "Doença renal crônica"), ("itu", "Infecção do trato urinário"),
     )
     if caracteristicas_recomendacoes is None:
         for campo, rotulo in caracteristicas_mapa:
