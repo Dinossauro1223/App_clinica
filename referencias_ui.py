@@ -33,7 +33,7 @@ REFERENCIAS = [
         "https://www.ncbi.nlm.nih.gov/books/NBK610839/",
     ),
     (
-        "GOMES, F. et al. ESPEN practical guideline: clinical nutrition in hospitalized patients. Clinical Nutrition, v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.012.",
+        "THIBAULT, R. et al. ESPEN guideline on hospital nutrition. Clinical Nutrition, v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.012.",
         "Referência para acompanhamento da ingestão e suporte nutricional em pacientes hospitalizados.",
         "https://doi.org/10.1016/j.clnu.2021.09.012",
     ),
