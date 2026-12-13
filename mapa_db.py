@@ -7,6 +7,7 @@ Datas são gravadas em ISO (AAAA-MM-DD); use iso_para_br/data_br_para_iso na int
 import calendar
 import os
 import json
+import re
 import sqlite3
 import uuid
 
@@ -279,8 +280,8 @@ def _seed_caracteristicas_nutricionais(conn):
         ))
     }
     sbd_dm1_abnt = (
-        "SOCIEDADE BRASILEIRA DE DIABETES. Terapia nutricional no diabetes tipo 1. "
-        "Diretriz Oficial da Sociedade Brasileira de Diabetes: edição 2026. São Paulo: SBD, 2026."
+        "CAMPOS, Tarcila Ferraz de et al. Terapia nutricional no diabetes tipo 1. Diretriz Oficial da "
+        "Sociedade Brasileira de Diabetes. 2024. DOI: 10.29327/5412848.2024-4."
     )
     sbd_dm2_abnt = (
         "SOCIEDADE BRASILEIRA DE DIABETES. Terapia nutricional no pré-diabetes e no diabetes mellitus tipo 2. "
@@ -318,22 +319,22 @@ def _seed_caracteristicas_nutricionais(conn):
                 "min": 18, "max": 59, "citacao": "(SBD, 2026)",
                 "abnt": sbd_dm2_abnt, "url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-diabetes-mellitus-tipo-2/",
                 "legenda": (
-                    "Para adultos com DM2 e função renal preservada, a SBD considera proteína de 1,0–1,5 g/kg/dia. "
-                    "Fibras: 14 g/1.000 kcal/dia, com mínimo de 25 g/dia. A quantidade/proporção de carboidratos é individualizada; "
-                    "a diretriz não estabelece um valor universal de kcal/kg/dia. Se houver DRC, não aplicar a faixa proteica sem conciliar com a avaliação renal."
+                    "Para adultos com DM2 e função renal preservada, a SBD recomenda proteína entre 1,0–1,5 g/kg/dia. "
+                    "A quantidade/proporção de carboidratos deve ser individualizada. A diretriz não define valor universal de kcal/kg/dia "
+                    "nem uma faixa específica de fibra por kg; a meta de fibras deve ser individualizada e aumentada gradualmente. "
+                    "Se houver DRC, não aplicar a faixa proteica sem conciliar com a avaliação renal."
                 ),
-                "proteina": (1.0, 1.5, "g/kg/dia"), "fibras": (14, None, "g/1000 kcal"),
+                "proteina": (1.0, 1.5, "g/kg/dia"),
             },
             {
                 "min": 60, "max": 120, "citacao": "(SBD, 2026; ESPEN, 2021)",
                 "abnt": sbd_dm2_abnt + " " + espen_abnt,
                 "url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-diabetes-mellitus-tipo-2/",
                 "legenda": (
-                    "Não há meta energética por kg universal para idosos com DM. Avaliar fragilidade, sarcopenia, estado nutricional, "
-                    "função renal e ingestão. A faixa proteica de 1,2–1,5 g/kg/dia citada pela ESPEN refere-se a pessoas idosas com doença aguda/crônica, "
-                    "não é uma meta específica do diabetes e exige individualização; não aplicar automaticamente em DRC."
+                    "Não há meta energética por kg nem faixa proteica universal específica para idosos com DM. Avaliar fragilidade, "
+                    "sarcopenia, estado nutricional, função renal e ingestão. A ESPEN cita 1,2–1,5 g/kg/dia para pessoas idosas com doença "
+                    "aguda/crônica; essa faixa não é específica do diabetes e depende do quadro clínico. Em DRC, conciliar com a avaliação renal."
                 ),
-                "proteina": (1.2, 1.5, "g/kg/dia"),
             },
         ],
         "has": [
