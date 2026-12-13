@@ -587,6 +587,12 @@ def formatar_antropometria(dados):
     if idade is None:
         idade = idade_em_anos(dados.get("data_nascimento"), dados.get("data_referencia") or data)
     partes = [f"Idade: {idade if idade is not None else 'não informada'} anos"]
+    if dados.get("nao_realizada"):
+        motivo = str(dados.get("motivo_nao_realizada") or "").strip()
+        linha = f"**Antropometria {data}:** Não foi possível realizar a avaliação antropométrica."
+        if motivo:
+            linha += " Motivo: " + motivo.rstrip(".") + "."
+        return linha
     origem_peso = str(dados.get("peso_origem") or "").upper()
     origem_altura = str(dados.get("altura_origem") or "").upper()
     origem_peso = {"R": "A", "F": "R", "REAL": "A", "AFERIDO": "A",
@@ -1070,6 +1076,8 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         ),
         "altura_cm": altura_cm,
         "altura_origem": r.get("altura_origem"),
+        "nao_realizada": bool(r.get("antropometria_nao_realizada")),
+        "motivo_nao_realizada": r.get("motivo_antropometria_nao_realizada"),
         "aj_cm": r.get("aj_cm"),
         "pp_cm": r.get("pp_cm"),
         "pb_cm": r.get("pb_cm"),
