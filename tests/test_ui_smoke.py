@@ -758,15 +758,30 @@ class TestInterface(unittest.TestCase):
         self.ui.mostrar_suplementos()
         self.assertEqual(len(self.ui.tree_sup.items), 25)
         ds = mapa_ui.DialogSuplemento(self.ui, None)
+        self.assertEqual(ds.cb_mod.cget("state"), "readonly")
         ds.e["nome"].insert(0, "Módulo de fibra X")
-        ds.cb_mod.set("Módulo de fibras")
         ds.e["kcal_100"].insert(0, "200,5")
         ds.e["preco"].insert(0, "19,9")
         ds.cb_un.set("g")
+        ds._salvar()  # uma categoria precisa ser selecionada
+        self.assertEqual(len(self.ui.tree_sup.items), 25)
+        ds.cb_mod.set("Módulo de fibras")
         ds._salvar()
         self.assertEqual(len(self.ui.tree_sup.items), 26)
         novo = [v for v in self.ui.tree_sup.items.values() if v[0] == "Módulo de fibra X"][0]
         self.assertEqual((novo[1], novo[3], novo[8]), ("Módulo de fibras", "200,5", "19,90"))
+
+        dm = mapa_ui.DialogModulosSuplementos(self.ui)
+        dm.e_nome.insert(0, "Categoria recém-criada")
+        dm._adicionar()
+        self.assertIn("Categoria recém-criada", mapa_ui.mdb.listar_modulos(self.db))
+        dm.cb_mod.set("Módulo de fibras")
+        dm.e_nome.insert(0, "Módulo de fibras renomeado")
+        dm._renomear()
+        self.assertIn("Módulo de fibras renomeado", mapa_ui.mdb.listar_modulos(self.db))
+        novo = [v for v in self.ui.tree_sup.items.values() if v[0] == "Módulo de fibra X"][0]
+        self.assertEqual(novo[1], "Módulo de fibras renomeado")
+
         dc = mapa_ui.DialogConfig(self.ui)
         self.assertEqual(dc.cb_graf.get(), mapa_ui.gl.ROTULOS_DISPOSICAO[mapa_ui.gl.DISPOSICAO_LADO_A_LADO])  # padrão
         dc.cb_imc.set(mapa_ui.nc.CRITERIOS_IMC_IDOSO["opas"])
