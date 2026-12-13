@@ -574,14 +574,20 @@ def listar_modulos(db_path):
 
 
 def garantir_modulo(db_path, nome):
+    """Garante a categoria no catálogo e retorna o nome canônico já cadastrado."""
     nome = (nome or "").strip()
     if not nome:
-        return
+        return None
     with closing(conectar(db_path)) as c:
-        if not c.execute("SELECT 1 FROM Mapa_Modulos WHERE nome=?", (nome,)).fetchone():
-            ordem = c.execute("SELECT COALESCE(MAX(ordem), 0) + 1 FROM Mapa_Modulos").fetchone()[0]
-            c.execute("INSERT INTO Mapa_Modulos (nome, ordem) VALUES (?, ?)", (nome, ordem))
-            c.commit()
+        existente = c.execute(
+            "SELECT nome FROM Mapa_Modulos WHERE LOWER(nome)=LOWER(?)", (nome,)
+        ).fetchone()
+        if existente:
+            return existente["nome"]
+        ordem = c.execute("SELECT COALESCE(MAX(ordem), 0) + 1 FROM Mapa_Modulos").fetchone()[0]
+        c.execute("INSERT INTO Mapa_Modulos (nome, ordem) VALUES (?, ?)", (nome, ordem))
+        c.commit()
+        return nome
 
 
 def adicionar_modulo(db_path, nome):
@@ -706,7 +712,7 @@ def salvar_suplemento(db_path, d):
         raise ValueError("A gramatura por medida deve ser maior que zero.")
     if valores["dose_ref"] is not None and unidade_dose != un:
         raise ValueError("A unidade da dose de referência deve corresponder à unidade do suplemento (g ou ml).")
-    garantir_modulo(db_path, modulo)
+    modulo = garantir_modulo(db_path, modulo) or modulo
     with closing(conectar(db_path)) as c:
         base = (nome, modulo, valores["preco"], valores["emb_qtd"], un, valores["kcal_100"],
                 valores["ptn_100"], valores["lip_100"], valores["carb_100"], valores["sod_100"],
