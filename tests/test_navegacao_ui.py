@@ -174,6 +174,8 @@ from ambulatorial_ui import DialogoAssociacoesExames
 
 class AppPainelTeste(ctk.CTk):
     _descartar_paineis_edicao = main.AppClinica._descartar_paineis_edicao
+    _entrar_modo_editor_mapa = main.AppClinica._entrar_modo_editor_mapa
+    _sair_modo_editor_mapa = main.AppClinica._sair_modo_editor_mapa
     _layout_contem_painel = staticmethod(main.AppClinica._layout_contem_painel)
     _garantir_painel_edicao_visivel = main.AppClinica._garantir_painel_edicao_visivel
     _ajustar_sash_painel_edicao = main.AppClinica._ajustar_sash_painel_edicao
@@ -188,8 +190,17 @@ class AppPainelTeste(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.geometry("1280x800")
+        self.grid_rowconfigure(1, weight=1)
+        self.grid_columnconfigure(1, weight=1)
+        self._barra_status_conexao = ctk.CTkFrame(self, height=24)
+        self._barra_status_conexao.grid(row=0, column=0, columnspan=2, sticky="ew")
+        self.menu_lateral = ctk.CTkFrame(self)
+        self.menu_lateral.fixa = False
+        self.menu_lateral.EXPANDIDA = 260
+        self.menu_lateral.RECOLHIDA = 72
+        self.menu_lateral._abrir = lambda _fixa: None
         self.area_principal_host = ctk.CTkFrame(self)
-        self.area_principal_host.pack(fill="both", expand=True)
+        self.area_principal_host.grid(row=1, column=1, sticky="nsew")
         self._layout_principal = tk.PanedWindow(
             self.area_principal_host,
             orient=tk.HORIZONTAL,
@@ -237,18 +248,23 @@ assert app._painel_edicao_host.winfo_width() >= 320
 assert leito.winfo_ismapped()
 assert leito.winfo_children(), "o conteúdo do formulário do leito não foi montado"
 
-# A divisão acompanha restaurar/maximizar; a edição de mapas não oferece arraste.
-app._modo_editor_mapa = True
-app._layout_principal.configure(sashwidth=0)
-# Simula a entrada no modo mapa depois de a janela salvar seu tamanho atual.
-# Montar o painel deve forçar um ajuste posterior, mesmo sem redimensionar a janela.
-app._ultimo_tamanho_janela_editor = (app.winfo_width(), app.winfo_height())
-app._garantir_painel_edicao_visivel()
+# A abertura do editor de leito deve ativar o modo 50/50 antes de criar a sidebar.
+app.fechar_painel_lateral(leito)
+app.update()
+app._entrar_modo_editor_mapa()
+leito = app.abrir_painel_lateral(
+    "Registro do leito",
+    lambda: ctk.CTkLabel(app.area_principal, text="Formulário do leito").pack(fill="both", expand=True),
+    largura=760,
+)
 app.update()
 largura_total = app._layout_principal.winfo_width()
 posicao = app._layout_principal.sash_coord(0)[0]
 esperado = largura_total // 2
 assert abs(posicao - esperado) <= 5, (largura_total, posicao, esperado)
+largura_painel = app._painel_edicao_host.winfo_width()
+assert abs(largura_painel - (largura_total - posicao)) <= 5, (largura_painel, largura_total, posicao)
+assert abs(leito.winfo_width() - largura_painel) <= 8, (leito.winfo_width(), largura_painel)
 # Um callback de largura fixa que já estivesse na fila não pode desfazer o 50/50.
 app._ajustar_sash_painel_edicao()
 app.update_idletasks()
@@ -262,7 +278,9 @@ largura_total = app._layout_principal.winfo_width()
 posicao = app._layout_principal.sash_coord(0)[0]
 assert abs(posicao - largura_total // 2) <= 5, (largura_total, posicao)
 assert int(app._layout_principal.cget("sashwidth")) == 0
-app._modo_editor_mapa = False
+app.fechar_painel_lateral(leito)
+app.update()
+assert not app._modo_editor_mapa
 
 # A ficha da gestão alimentar abre no mesmo host e uma edição modal restaura o painel anterior.
 modal = app.abrir_painel_modal(
