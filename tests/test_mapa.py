@@ -1045,7 +1045,7 @@ class TestGraficos(unittest.TestCase):
             self.assertLessEqual(k["pacientes_unicos"], k["atendimentos"])
             self.assertEqual(len(agg["dias"]), 31)
             self.assertEqual(mdb.meses_com_dados(db), [(2026, 10)])
-            # doenças crônicas (DM, HAS, DRC) e características da dieta (laxativa, constipante) são contadas à parte
+            # condições clínicas (DM, HAS, DRC, ITU) e características da dieta (laxativa, constipante) são contadas à parte
             for campo, _, nome in mdb.CARACTERISTICAS:
                 esperado = sum(1 for r in regs if r.get(campo))
                 self.assertEqual(agg["carac"][nome], esperado, nome)
