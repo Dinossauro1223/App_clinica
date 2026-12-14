@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import json
 import os
 import sqlite3
 import tempfile
@@ -159,6 +160,88 @@ class TestImportacaoTransacional(unittest.TestCase):
             importar_previa_transacional(
                 self.db, self._previa(), self._maps()[0], {}, "nutricionista",
             )
+
+
+    def test_importa_no_esquema_real_do_mapa_db(self):
+        import mapa_db
+
+        db_real = os.path.join(self.tmp.name, "mapa_real.db")
+        mapa_db.inicializar(db_real)
+        with closing(mapa_db.conectar(db_real)) as conn:
+            leito = conn.execute(
+                "SELECT id_leito, id_setor FROM Mapa_Leitos ORDER BY id_leito LIMIT 1"
+            ).fetchone()
+            suplemento_local = conn.execute(
+                "SELECT id_suplemento FROM Mapa_Suplementos ORDER BY id_suplemento LIMIT 1"
+            ).fetchone()
+        self.assertIsNotNone(leito)
+        self.assertIsNotNone(suplemento_local)
+
+        suplemento = {
+            "nome": "Fórmula teste", "modulo": "Suplementos",
+            "qtd_dia": 4, "kcal_100": 100,
+            "refeicoes": [{"nome": "Desjejum", "quantidade": 1}],
+            "preparacoes": [{"nome": "Preparo", "quantidade": 1}],
+        }
+        registro = {
+            "nome_paciente": "Paciente integração",
+            "sexo": "F",
+            "peso_kg": 61.5,
+            "nrs2002_json": '{"pontuacao": 3}',
+            "avaliacao_json": '{"resultado": "moderado"}',
+            "pediatria_oms_json": '{"curva": "OMS"}',
+            "escalas_visita_json": '{"bristol": 4}',
+            "caracteristicas_json": '["drc"]',
+            "source_patient_id": "orig-integracao",
+            "suplementos": [suplemento],
+            "evolucao_json": {"diagnostico": "Evolução integral"},
+        }
+        previa = {
+            "ready": True, "writes_performed": 0, "target_date": "2026-12-14",
+            "metadata": {"source_date": "2026-12-13", "source_sector_name": "Teste"},
+            "items": [{
+                "record": registro, "target_date": "2026-12-14",
+                "target_bed_id": leito["id_leito"],
+                "target_sector_id": leito["id_setor"],
+                "source_record_id": "orig-registro",
+            }],
+        }
+        chave = chave_suplemento(suplemento)
+        resultado = importar_previa_transacional(
+            db_real, previa,
+            {"orig-integracao": {"acao": "criar"}},
+            {chave: suplemento_local["id_suplemento"]},
+            "teste de integração",
+        )
+        self.assertTrue(resultado["success"])
+        with closing(mapa_db.conectar(db_real)) as conn:
+            salvo = conn.execute(
+                "SELECT * FROM Mapa_Registros WHERE id_registro=?",
+                (resultado["record_ids"][0],),
+            ).fetchone()
+            suplemento_salvo = conn.execute(
+                "SELECT * FROM Mapa_Registro_Suplementos WHERE id_registro=?",
+                (resultado["record_ids"][0],),
+            ).fetchone()
+            evolucao_salva = conn.execute(
+                "SELECT dados_json FROM Mapa_Evolucao_Dados WHERE id_registro=?",
+                (resultado["record_ids"][0],),
+            ).fetchone()
+            fk_violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+        self.assertEqual(salvo["peso_kg"], 61.5)
+        self.assertEqual(salvo["nrs2002_json"], '{"pontuacao": 3}')
+        self.assertEqual(salvo["avaliacao_json"], '{"resultado": "moderado"}')
+        self.assertEqual(salvo["pediatria_oms_json"], '{"curva": "OMS"}')
+        self.assertEqual(salvo["escalas_visita_json"], '{"bristol": 4}')
+        self.assertEqual(salvo["caracteristicas_json"], '["drc"]')
+        self.assertEqual(suplemento_salvo["id_suplemento"], suplemento_local["id_suplemento"])
+        self.assertEqual(suplemento_salvo["refeicoes_json"], '[{"nome": "Desjejum", "quantidade": 1}]')
+        self.assertEqual(suplemento_salvo["preparacoes_json"], '[{"nome": "Preparo", "quantidade": 1}]')
+        self.assertEqual(
+            json.loads(evolucao_salva["dados_json"]),
+            {"diagnostico": "Evolução integral"},
+        )
+        self.assertEqual(fk_violations, [])
 
 
 if __name__ == "__main__":
