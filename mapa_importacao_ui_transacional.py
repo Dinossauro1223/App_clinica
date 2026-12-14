@@ -109,6 +109,12 @@ class JanelaImportacaoXlsx(JanelaPreviaImportacaoXlsx):
             ctk.CTkLabel(
                 frame, text=f'{paciente.get("name") or "(sem nome)"} — ID de origem {origem}'
             ).pack(anchor="w", padx=10, pady=(5, 1))
+            busca = ctk.CTkFrame(frame, fg_color="transparent")
+            busca.pack(fill="x", padx=10, pady=(2, 4))
+            entrada_busca = ctk.CTkEntry(
+                busca, placeholder_text="Pesquisar paciente local pelo nome", width=420
+            )
+            entrada_busca.pack(side="left", fill="x", expand=True)
             opcoes = {_rotulo_paciente(p): p["id_paciente"] for p in self.pacientes_destino}
             opcoes["Criar novo paciente nesta instalação"] = {"acao": "criar"}
             self._opcoes_pacientes[origem] = opcoes
@@ -119,6 +125,11 @@ class JanelaImportacaoXlsx(JanelaPreviaImportacaoXlsx):
             combo.pack(anchor="w", fill="x", padx=10, pady=(0, 8))
             combo.set("— Escolha uma opção —")
             self._controles_pacientes[origem] = combo
+            ctk.CTkButton(
+                busca, text="Buscar", width=90,
+                command=lambda chave=origem, campo=entrada_busca, seletor=combo:
+                    self._buscar_paciente_local(chave, campo, seletor),
+            ).pack(side="left", padx=(8, 0))
 
         self._secao(frame, "Vínculo dos suplementos")
         self.chaves_suplementos = _coletar_suplementos(self.resultado)
@@ -157,6 +168,27 @@ class JanelaImportacaoXlsx(JanelaPreviaImportacaoXlsx):
             frame, text="Confirmar e importar", command=self._confirmar_importacao,
             fg_color="#15803D", hover_color="#166534", height=38,
         ).pack(anchor="e", padx=10, pady=12)
+
+    def _buscar_paciente_local(self, origem, entrada, combo):
+        """Atualiza as opções pelo filtro digitado; nunca seleciona paciente automaticamente."""
+        filtro = entrada.get().strip()
+        try:
+            pacientes = mdb.listar_pacientes(self.db_path, filtro)
+        except Exception as exc:
+            messagebox.showerror("Pesquisar pacientes", str(exc), parent=self.janela)
+            return
+        opcoes = {_rotulo_paciente(p): p["id_paciente"] for p in pacientes}
+        opcoes["Criar novo paciente nesta instalação"] = {"acao": "criar"}
+        self._opcoes_pacientes[origem] = opcoes
+        combo.configure(values=["— Escolha uma opção —"] + list(opcoes))
+        combo.set("— Escolha uma opção —")
+        if not pacientes:
+            messagebox.showinfo(
+                "Pesquisar pacientes",
+                "Nenhum paciente encontrado com esse nome. Você pode ajustar a pesquisa "
+                "ou escolher explicitamente criar um novo paciente.",
+                parent=self.janela,
+            )
 
     def _confirmar_importacao(self):
         mapa_pacientes = {}
