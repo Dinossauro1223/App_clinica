@@ -335,6 +335,7 @@ class MapaUI:
         _btn(acoes, "Condutas de alta", self._condutas_alta, 132, LARANJA, tema.LARANJA).pack(side="left", padx=3)
         _btn(acoes, "Copiar último mapa", self._copiar_ultimo, 142, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=3)
         _btn(acoes, "Remover", self._remover, 88, VERMELHO, VERMELHO_HOVER).pack(side="left", padx=3)
+        _btn(acoes, "Importar XLSX", self._importar_excel, 112, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right", padx=6)
         _btn(acoes, "Excel", self._exportar_excel, 72, tema.AZUL, tema.AZUL_HOVER).pack(side="right")
         _btn(acoes, "PDF", self._exportar_pdf, 64, tema.AZUL, tema.AZUL_HOVER).pack(side="right", padx=6)
         _btn(acoes, "Imprimir", self._abrir_impressao, 100, tema.AZUL, tema.AZUL_HOVER).pack(side="right", padx=6)
@@ -356,8 +357,8 @@ class MapaUI:
             area,
             text=("Para testar: clique em 'Importar dados de teste' (seis registros fictícios, "
                   "em setor separado). Para dados reais: use '+ Preencher leito' ou dê duplo clique "
-                  "em um leito e escolha 'Buscar cadastrado'. Importação de planilhas externas "
-                  "ainda não está disponível; Excel e PDF são apenas relatórios."),
+                  "em um leito e escolha 'Buscar cadastrado'. Use 'Importar XLSX' para conferir "
+                  "e associar os dados de outra instalação antes da etapa de gravação."),
             text_color=tema.SUAVE, anchor="w", justify="left", wraplength=940)
         self.lbl_inicio.pack(fill="x", padx=28, pady=(2, 0), anchor="w")
 
@@ -1349,6 +1350,30 @@ class MapaUI:
                 incluir_vagos=incluir_vagos, db_path=self.db
             )
         )
+
+    def _importar_excel(self):
+        caminho = filedialog.askopenfilename(
+            parent=self.app,
+            title="Selecionar planilha NutriLab",
+            filetypes=[("Planilhas Excel", "*.xlsx")],
+        )
+        if not caminho:
+            return
+        try:
+            from mapa_importacao_ui import abrir_previa_importacao
+            abrir_previa_importacao(self.app, self.db, caminho, self.data.isoformat())
+        except ImportError as exc:
+            messagebox.showerror(
+                "Importar XLSX",
+                f"Não foi possível carregar a interface de importação: {exc}",
+                parent=self.app,
+            )
+        except Exception as exc:
+            messagebox.showerror(
+                "Importar XLSX",
+                f"Falha ao abrir a prévia: {type(exc).__name__}: {exc}",
+                parent=self.app,
+            )
 
     def _exportar_excel(self):
         import mapa_export as mex
