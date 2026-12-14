@@ -28,7 +28,7 @@ def _coletar_suplementos(previa):
         for suplemento in registro.get("suplementos") or []:
             if isinstance(suplemento, dict):
                 chave = transacional.chave_suplemento(suplemento)
-                encontrados.setdefault(chave, dict(suplemento))
+                # IDs pertencem ao banco de origem e nunca podem virar vínculo local.\n                snapshot = {\n                    campo: valor for campo, valor in suplemento.items()\n                    if campo not in {"id", "id_suplemento"}\n                }\n                encontrados.setdefault(chave, snapshot)
     return encontrados
 
 
