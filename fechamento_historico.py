@@ -215,3 +215,24 @@ def verificar_historico(diretorio, fechamento_original_id):
         carregar_versao(diretorio, fechamento_original_id, item["versao"])
     return {"valido": True, "quantidade_versoes": len(versoes),
             "fechamento_original_id": fechamento_original_id}
+
+def listar_fechamentos(diretorio):
+    """Lista somente metadados dos fechamentos originais armazenados localmente."""
+    raiz = Path(diretorio)
+    if not raiz.exists():
+        return []
+    itens = []
+    for caminho in raiz.glob("fechamento_*.json"):
+        envelope = _ler_json(caminho)
+        if envelope.get("schema") != SCHEMA_HISTORICO or envelope.get("tipo") != "fechamento":
+            raise ErroHistorico("Registro original incompatível.")
+        snapshot = envelope.get("snapshot")
+        _validar_snapshot(snapshot)
+        itens.append({
+            "fechamento_id": snapshot["fechamento_id"],
+            "data_competencia": snapshot["data_competencia"],
+            "registrado_em": envelope.get("registrado_em"),
+            "sha256_conteudo": snapshot["sha256_conteudo"],
+            "arquivo": caminho.name,
+        })
+    return sorted(itens, key=lambda item: (item["data_competencia"], item["registrado_em"] or ""), reverse=True)

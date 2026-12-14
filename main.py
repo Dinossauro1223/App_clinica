@@ -385,6 +385,7 @@ class AppClinica(ctk.CTk):
             ]),
             ("GESTÃO", [
                 ("🍲", "Fichas e consumo da cozinha", lambda: self.abrir_pagina_principal("Fichas e consumo", self.tela_gestao_alimentar_fichas)),
+                ("🗂", "Fechamento diário", lambda: self.abrir_pagina_principal("Fechamento diário", self.tela_fechamento_diario)),
             ]),
         ]
         if self._modo_testes:
@@ -960,6 +961,13 @@ class AppClinica(ctk.CTk):
         """Abre fichas técnicas e a análise observacional de retiradas da cozinha."""
         from gestao_alimentar_ui import GestaoAlimentarUI
         GestaoAlimentarUI(self, caminho_do_banco(), get_base_path()).mostrar()
+
+    def tela_fechamento_diario(self):
+        """Abre o fechamento local, a exportação documental e o histórico versionado."""
+        from fechamento_ui import FechamentoUI
+        FechamentoUI(
+            self, caminho_do_banco(), get_writable_path("fechamentos")
+        ).mostrar()
 
     def tela_configuracoes(self):
         from configuracoes_ui import ConfiguracoesUI
