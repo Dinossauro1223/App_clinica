@@ -12,7 +12,7 @@ import json
 import math
 import sqlite3
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 SCHEMA = "nutrilab.fechamento-diario"
@@ -188,6 +188,19 @@ def _montar_secoes(conn, data_iso):
             if linhas:
                 secoes["auditoria"][tabela] = linhas
 
+    # Autorizações vigentes em qualquer momento do dia, mesmo iniciadas antes.
+    tabela = "Refeicoes_Autorizacoes_Acompanhante"
+    if tabela in tabelas:
+        colunas = _colunas(conn, tabela)
+        if {"inicio_vigencia", "fim_vigencia"}.issubset(colunas):
+            linhas = conn.execute(
+                "SELECT * FROM " + _identificador(tabela)
+                + " WHERE substr(inicio_vigencia,1,10)<=? AND "
+                + "(fim_vigencia IS NULL OR fim_vigencia='' OR substr(fim_vigencia,1,10)>=?)",
+                (data_iso, data_iso),
+            )
+            secoes["refeicoes"][tabela] = [dict(row) for row in linhas]
+
     # Fatos de permanência que atravessam a data de competência.
     tabela = "Refeicoes_Permanencias_Paciente"
     if tabela in tabelas:
@@ -238,7 +251,9 @@ def criar_snapshot_diario(db_path, data_iso, *, fuso=FUSO_PADRAO, gerado_em=None
 
     instante = gerado_em or datetime.now().astimezone().isoformat(timespec="seconds")
     try:
-        datetime.fromisoformat(instante)
+        momento = datetime.fromisoformat(instante)
+        if momento.utcoffset() is None:
+            raise ValueError("fuso ausente")
     except (TypeError, ValueError):
         raise ErroFechamento("O carimbo de geração deve ser ISO 8601 com fuso horário.") from None
     fechamento_id = str(uuid.uuid4())
@@ -255,7 +270,10 @@ def criar_snapshot_diario(db_path, data_iso, *, fuso=FUSO_PADRAO, gerado_em=None
         "schema_version": SCHEMA_VERSION,
         "fechamento_id": fechamento_id,
         "data_competencia": data_iso,
-        "intervalo": {"inicio": data_iso + "T00:00:00", "fim_exclusivo": data_iso + "T+1"},
+        "intervalo": {
+            "inicio": data_iso + "T00:00:00",
+            "fim_exclusivo": (date.fromisoformat(data_iso) + timedelta(days=1)).isoformat() + "T00:00:00",
+        },
         "fuso_horario": fuso,
         "gerado_em": instante,
         "estado": "fechado_localmente",
