@@ -135,23 +135,25 @@ class TestExportacaoXLSXCopeiras(unittest.TestCase):
         import sqlite3
 
         db_path = os.path.join(self.tmp.name, "clinica.db")
-        with sqlite3.connect(db_path) as conn:
-            conn.execute(
-                "CREATE TABLE Consultas (id_consulta INTEGER PRIMARY KEY, id_paciente INTEGER, data_consulta TEXT)"
-            )
-            conn.execute(
-                "CREATE TABLE Consulta_Dados_Estruturados (id_consulta INTEGER PRIMARY KEY, anamnese_guiada_json TEXT)"
-            )
-            conn.execute("INSERT INTO Consultas VALUES (1, 55, '13/12/2026')")
-            conn.execute(
-                "INSERT INTO Consulta_Dados_Estruturados VALUES (?, ?)",
-                (1, json.dumps({"alergias_intolerancias": "Alergia a ovo"}, ensure_ascii=False)),
-            )
-            conn.execute("INSERT INTO Consultas VALUES (2, 55, '15/12/2026')")
-            conn.execute(
-                "INSERT INTO Consulta_Dados_Estruturados VALUES (?, ?)",
-                (2, json.dumps({"alergias_intolerancias": "Alergia futura"}, ensure_ascii=False)),
-            )
+        from contextlib import closing
+        with closing(sqlite3.connect(db_path)) as conn:
+            with conn:
+                conn.execute(
+                    "CREATE TABLE Consultas (id_consulta INTEGER PRIMARY KEY, id_paciente INTEGER, data_consulta TEXT)"
+                )
+                conn.execute(
+                    "CREATE TABLE Consulta_Dados_Estruturados (id_consulta INTEGER PRIMARY KEY, anamnese_guiada_json TEXT)"
+                )
+                conn.execute("INSERT INTO Consultas VALUES (1, 55, '13/12/2026')")
+                conn.execute(
+                    "INSERT INTO Consulta_Dados_Estruturados VALUES (?, ?)",
+                    (1, json.dumps({"alergias_intolerancias": "Alergia a ovo"}, ensure_ascii=False)),
+                )
+                conn.execute("INSERT INTO Consultas VALUES (2, 55, '15/12/2026')")
+                conn.execute(
+                    "INSERT INTO Consulta_Dados_Estruturados VALUES (?, ?)",
+                    (2, json.dumps({"alergias_intolerancias": "Alergia futura"}, ensure_ascii=False)),
+                )
 
         reg = registro(id_paciente=55)
         reg.pop("alergias_intolerancias", None)
