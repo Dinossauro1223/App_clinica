@@ -106,6 +106,7 @@ class JanelaPreviaImportacaoXlsx:
 
         corpo = ctk.CTkScrollableFrame(self.janela, label_text="Associações necessárias")
         corpo.pack(fill="both", expand=True, padx=18, pady=8)
+        self.corpo = corpo
 
         self._secao(corpo, "Setores de origem")
         setores_labels = [self._rotulo_setor(s) for s in self.setores_destino]
@@ -214,4 +215,5 @@ class JanelaPreviaImportacaoXlsx:
 
 
 def abrir_previa_importacao(parent, db_path, caminho, data_inicial):
-    return JanelaPreviaImportacaoXlsx(parent, db_path, caminho, data_inicial)
+    from mapa_importacao_ui_transacional import JanelaImportacaoXlsx
+    return JanelaImportacaoXlsx(parent, db_path, caminho, data_inicial)
