@@ -78,7 +78,7 @@ class TestExportacaoXLSXCopeiras(unittest.TestCase):
         texto = " | ".join(valores)
         for trecho in (
             "INTERNOS", "CLÍNICA MÉDICA", "EXTERNOS", "OBSERVAÇÃO ADULTO",
-            "Paciente de Teste", "72 anos", "Pastosa", "Hipossódica",
+            "Paciente de Teste", "72 anos", "Hipossódica",
             "Consistência: Pastosa", "Alergia à proteína do leite",
             "Não oferecer leite", "Aceita frutas", "Suplemento hiperproteico",
             "Desjejum", "07:30", "Lanche", "15:00", "LEGENDA DO PREENCHIMENTO",
@@ -91,6 +91,8 @@ class TestExportacaoXLSXCopeiras(unittest.TestCase):
         )
         self.assertIsNone(ws.cell(linha_paciente, 12).value)
         self.assertIsNone(ws.cell(linha_paciente, 17).value)
+        self.assertEqual(ws.cell(linha_paciente, 4).value, "Hipossódica")
+        self.assertEqual(ws.cell(linha_paciente, 5).value, "Consistência: Pastosa")
         self.assertTrue(ws.cell(linha_paciente, 6).fill.fgColor.rgb.endswith("F4CCCC"))
         self.assertIsNone(ws.print_title_rows)
         self.assertIsNone(ws.print_title_cols)
@@ -114,7 +116,7 @@ class TestExportacaoXLSXCopeiras(unittest.TestCase):
                 ],
             }],
         )
-        mex.exportar_excel(
+        mex.exportar_excel_copeiras(
             self.path, [{"leito": leito("20"), "registro": reg}],
             "2026-12-14", "Clínica Médica", db_path=None,
         )
@@ -175,13 +177,14 @@ class TestExportacaoXLSXCopeiras(unittest.TestCase):
             incluir_vagos=False, db_path=None,
         )
         from openpyxl import load_workbook
-        ws = load_workbook(self.path)["Mapa das Copeiras"]
+        wb = load_workbook(self.path)
+        ws = wb["Mapa das Copeiras"]
         texto = " ".join(
             str(c.value) for row in ws.iter_rows() for c in row if c.value
         )
         self.assertIn("Paciente de Teste", texto)
         self.assertNotIn("— leito vago —", texto)
-        self.assertEqual(ws.sheetnames, ["Mapa das Copeiras"])
+        self.assertEqual(wb.sheetnames, ["Mapa das Copeiras"])
 
 
 if __name__ == "__main__":
