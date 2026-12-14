@@ -502,6 +502,484 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
     return caminho
 
 
+
+# ------------------------------------------------------------ Mapa operacional da copa
+
+
+def _data_consulta_copeiras(valor):
+    """Converte datas legadas e atuais para comparação cronológica."""
+    bruto = str(valor or "").strip()
+    for formato in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S",
+                    "%d/%m/%Y", "%d/%m/%Y %H:%M"):
+        try:
+            return datetime.strptime(bruto[:19], formato).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _alergias_intolerancias_copeiras(db_path, registro, data_iso):
+    """Busca a alergia/intolerância da anamnese mais recente até a data do mapa.
+
+    O mapa clínico ainda não tem campo próprio para esse dado. A informação é
+    lida somente da anamnese estruturada já registrada no módulo ambulatorial.
+    """
+    registro = registro or {}
+    for chave in ("alergias_intolerancias", "alergias", "intolerancias"):
+        valor = registro.get(chave)
+        if valor not in (None, ""):
+            return str(valor).strip()
+    id_paciente = registro.get("id_paciente")
+    if not db_path or id_paciente in (None, ""):
+        return ""
+    try:
+        with sqlite3.connect(str(db_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            consultas = conn.execute(
+                """SELECT C.id_consulta, C.data_consulta, D.anamnese_guiada_json
+                   FROM Consultas C
+                   LEFT JOIN Consulta_Dados_Estruturados D
+                     ON D.id_consulta = C.id_consulta
+                   WHERE C.id_paciente = ?
+                   ORDER BY C.id_consulta DESC""",
+                (id_paciente,),
+            ).fetchall()
+    except (sqlite3.Error, OSError, TypeError, ValueError):
+        return ""
+    data_limite = _data_consulta_copeiras(data_iso)
+    elegiveis = []
+    for consulta in consultas:
+        data_consulta = _data_consulta_copeiras(consulta["data_consulta"])
+        if data_limite and data_consulta and data_consulta > data_limite:
+            continue
+        if data_limite and data_consulta is None:
+            continue
+        elegiveis.append((data_consulta or datetime.min.date(),
+                          int(consulta["id_consulta"] or 0), consulta))
+    if not elegiveis:
+        return ""
+    consulta = max(elegiveis, key=lambda item: (item[0], item[1]))[2]
+    try:
+        dados = json.loads(consulta["anamnese_guiada_json"] or "{}")
+    except (TypeError, ValueError):
+        return ""
+    valor = dados.get("alergias_intolerancias") if isinstance(dados, dict) else ""
+    return str(valor or "").strip()
+
+
+def _idade_copeiras(registro):
+    anos, meses = registro.get("idade_anos"), registro.get("idade_meses")
+    if anos is None and meses is None:
+        return ""
+    if anos is None:
+        return f"{meses} m"
+    texto = f"{anos} {'ano' if int(anos) == 1 else 'anos'}"
+    if meses not in (None, "", 0, "0"):
+        texto += f" e {meses} m"
+    return texto
+
+
+def _refeicao_copeiras(valor):
+    bruto = str(valor or "").strip()
+    chave = bruto.casefold().replace("_", " ")
+    aliases = {
+        "desjejum": "Desjejum", "colacao": "Colação", "colação": "Colação",
+        "almoco": "Almoço", "almoço": "Almoço", "lanche": "Lanche",
+        "lanche da tarde": "Lanche", "jantar": "Jantar", "ceia": "Ceia",
+    }
+    return aliases.get(chave, bruto)
+
+
+def _lista_suplementos_copeiras(registro):
+    """Converte os suplementos e suas preparações em linhas próprias da planilha."""
+    saida = []
+    for suplemento in registro.get("suplementos") or []:
+        if not isinstance(suplemento, dict):
+            continue
+        nome = str(suplemento.get("nome") or suplemento.get("modulo") or "Suplemento").strip()
+        unidade = str(suplemento.get("unidade") or "").strip()
+        preparacoes = suplemento.get("preparacoes") or []
+        if isinstance(preparacoes, dict):
+            preparacoes = list(preparacoes.values())
+        if preparacoes:
+            for preparacao in preparacoes:
+                if not isinstance(preparacao, dict):
+                    continue
+                detalhes = []
+                refeicao = _refeicao_copeiras(preparacao.get("refeicao"))
+                if refeicao:
+                    detalhes.append(refeicao)
+                dose = preparacao.get("dose")
+                if dose not in (None, ""):
+                    detalhes.append(" ".join(x for x in (_fmt_num_pt(dose), unidade) if x))
+                horario = str(preparacao.get("horario") or "").strip()
+                if horario:
+                    detalhes.append(horario)
+                agua = preparacao.get("agua_adicionada_ml")
+                if agua not in (None, "", 0, "0"):
+                    detalhes.append("água " + _fmt_num_pt(agua) + " mL")
+                agua_separada = preparacao.get("agua_separada_ml")
+                if agua_separada not in (None, "", 0, "0"):
+                    detalhes.append("água separada " + _fmt_num_pt(agua_separada) + " mL")
+                saida.append((nome, " · ".join(detalhes)))
+            continue
+
+        quantidade = suplemento.get("ml_oferta")
+        if quantidade in (None, ""):
+            quantidade = suplemento.get("qtd_dia")
+        detalhes = []
+        if quantidade not in (None, ""):
+            detalhes.append(" ".join(x for x in (_fmt_num_pt(quantidade), unidade) if x))
+            if suplemento.get("qtd_dia") not in (None, "") and quantidade == suplemento.get("qtd_dia"):
+                detalhes[-1] += "/dia"
+        refeicoes = suplemento.get("refeicoes") or []
+        if isinstance(refeicoes, dict):
+            refeicoes = list(refeicoes.keys())
+        nomes_refeicoes = [_refeicao_copeiras(x) for x in refeicoes if x]
+        if nomes_refeicoes:
+            detalhes.append(", ".join(nomes_refeicoes))
+        saida.append((nome, " · ".join(detalhes)))
+
+    operacional = registro.get("dados_copa") or {}
+    formula = str(operacional.get("formula") or "").strip()
+    instrucao = str(operacional.get("instrucao") or "").strip()
+    if formula and not any(formula.casefold() == nome.casefold() for nome, _ in saida):
+        saida.append((formula, instrucao))
+    elif instrucao and not saida and str(registro.get("via") or "").casefold() == "enteral":
+        saida.append(("Dieta enteral", instrucao))
+    return saida
+
+
+def _dados_linha_copeiras(item, data_iso, db_path=None):
+    leito = item.get("leito") or {}
+    registro = item.get("registro")
+    if not registro:
+        return {
+            "leito": str(leito.get("codigo") or ""),
+            "vago": True,
+        }
+
+    tipo = str(registro.get("tipo_dieta") or "").strip()
+    consistencia = str(registro.get("consistencia") or "").strip()
+    via = str(registro.get("via") or "").strip().casefold()
+    bases = {
+        "geral": "Geral / Livre", "geral / livre": "Geral / Livre",
+        "livre": "Geral / Livre", "branda": "Branda", "pastosa": "Pastosa",
+        "líquida": "Líquida", "liquida": "Líquida",
+        "líquida completa": "Líquida completa", "liquida completa": "Líquida completa",
+        "líquida restrita": "Líquida restrita", "liquida restrita": "Líquida restrita",
+        "enteral": "Enteral (sonda)", "mista": "Mista (oral + enteral)",
+        "mista (oral + enteral)": "Mista (oral + enteral)",
+        "jejum": "Jejum / Zero", "zero": "Jejum / Zero",
+        "jejum / zero": "Jejum / Zero",
+    }
+    chaves_base = set(bases)
+    via_zero = via in ("zero", "jejum")
+    via_enteral = via == "enteral"
+    via_mista = via == "mista"
+    tipo_key = tipo.casefold()
+    consistencia_key = consistencia.casefold()
+
+    caracteristicas = []
+    if via_zero or tipo_key in ("jejum", "zero", "jejum / zero"):
+        dieta_base = "Jejum / Zero"
+    elif via_enteral or tipo_key == "enteral":
+        dieta_base = "Enteral (sonda)"
+    elif via_mista or tipo_key.startswith("mista"):
+        dieta_base = "Mista (oral + enteral)"
+    elif tipo_key in chaves_base:
+        dieta_base = bases[tipo_key]
+    else:
+        dieta_base = bases.get(consistencia_key, consistencia or "Geral / Livre")
+        if tipo and tipo_key != "outra":
+            caracteristicas.append(tipo)
+
+    if consistencia and consistencia_key not in ("livre", "geral"):
+        if consistencia.casefold() != dieta_base.casefold():
+            caracteristicas.append("Consistência: " + consistencia)
+
+    if db_path:
+        try:
+            for caracteristica in mdb.caracteristicas_selecionadas(db_path, registro):
+                nome = str(caracteristica.get("nome") or "").strip()
+                if nome and nome not in caracteristicas:
+                    caracteristicas.append(nome)
+        except (sqlite3.Error, ValueError, TypeError, KeyError):
+            pass
+
+    caracteristicas = list(dict.fromkeys(caracteristicas))
+    alergias = _alergias_intolerancias_copeiras(db_path, registro, data_iso)
+    return {
+        "leito": str(leito.get("codigo") or ""),
+        "vago": False,
+        "paciente": str(registro.get("nome_paciente") or "").strip(),
+        "idade": _idade_copeiras(registro),
+        "dieta": dieta_base,
+        "caracteristicas": caracteristicas,
+        "alergias": alergias,
+        "aversoes": str(registro.get("obs_nao") or "").strip(),
+        "preferencias": str(registro.get("obs_sim") or "").strip(),
+        "suplementos": _lista_suplementos_copeiras(registro),
+        "acompanhante": "Sim" if registro.get("acompanhante") else "Não",
+    }
+
+
+def exportar_excel_copeiras(caminho, linhas_mapa, data_iso, setor_nome,
+                             incluir_vagos=True, db_path=None):
+    """Gera a planilha operacional das copeiras, separada do mapa de visita nutricional.
+
+    Uma única aba reúne todos os setores recebidos, com uma faixa divisória por
+    setor. O cabeçalho é exibido uma vez e não é repetido nas páginas impressas.
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.worksheet.page import PageMargins
+    from openpyxl.worksheet.properties import PageSetupProperties
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    itens = _filtrar(linhas_mapa, incluir_vagos)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Mapa das Copeiras"
+    ws.sheet_view.showGridLines = False
+
+    verde = "0F3D2E"
+    verde_claro = "DDEFE4"
+    laranja = "E58A36"
+    laranja_claro = "FCE4D6"
+    azul_claro = "DDEBF7"
+    cinza_claro = "E7E6E6"
+    borda_cor = "A6A6A6"
+    branco = "FFFFFF"
+    texto = "23312C"
+    fina = Side(style="thin", color=borda_cor)
+    media = Side(style="medium", color=verde)
+    borda = Border(left=fina, right=fina, top=fina, bottom=fina)
+    borda_setor = Border(top=media, bottom=media)
+
+    larguras = {
+        "A": 8, "B": 25, "C": 10, "D": 17, "E": 24, "F": 24, "G": 24,
+        "H": 24, "I": 24, "J": 24, "K": 9, "L": 8, "M": 9, "N": 8,
+        "O": 8, "P": 8, "Q": 8,
+    }
+    for coluna, largura in larguras.items():
+        ws.column_dimensions[coluna].width = largura
+
+    ws.merge_cells("A1:Q1")
+    ws["A1"] = "MAPA DE DIETAS E SUPLEMENTAÇÃO — COPA / COPEIRAS"
+    ws["A1"].font = Font(name="Arial", size=15, bold=True, color=verde)
+    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 30
+
+    pacientes = [item for item in itens if item.get("registro")]
+    ws.merge_cells("A2:C2")
+    ws["A2"] = "SETOR: " + str(setor_nome or "Todos os setores").replace("_", " ")
+    ws.merge_cells("D2:F2")
+    ws["D2"] = "DATA: " + _fmt_data(data_iso)
+    ws.merge_cells("G2:I2")
+    ws["G2"] = f"PACIENTES: {len(pacientes)}"
+    ws.merge_cells("J2:Q2")
+    ws["J2"] = "Alergias/intolerâncias: conferir a coluna vermelha."
+    for faixa in ("A2:C2", "D2:F2", "G2:I2", "J2:Q2"):
+        ws[faixa.split(":")[0]].font = Font(name="Arial", size=9, bold=True, color=verde)
+        ws[faixa.split(":")[0]].alignment = Alignment(vertical="center", wrap_text=True)
+        for linha in ws[faixa]:
+            for celula in linha:
+                celula.fill = PatternFill("solid", fgColor="F2F6F3")
+                celula.border = borda
+    ws.row_dimensions[2].height = 25
+
+    ws.merge_cells("A3:I3")
+    ws["A3"] = "NUTRICIONISTA: ______________________________________________"
+    ws.merge_cells("J3:Q3")
+    ws["J3"] = "COPEIRAS: __________________________________________"
+    for celula in (ws["A3"], ws["J3"]):
+        celula.font = Font(name="Arial", size=9, bold=True, color=texto)
+        celula.alignment = Alignment(vertical="center")
+    ws.row_dimensions[3].height = 22
+
+    grupos_cabecalho = (
+        (1, 3, "IDENTIFICAÇÃO", verde),
+        (4, 5, "PRESCRIÇÃO", verde),
+        (6, 8, "ALERTAS E PERFIL ALIMENTAR", "9C3B32"),
+        (9, 10, "SUPLEMENTAÇÃO", "548235"),
+        (11, 11, "ACOMP.", verde),
+        (12, 17, "CONFERÊNCIA DE ENTREGA — COPEIRA", verde),
+    )
+    for inicio, fim, titulo, cor in grupos_cabecalho:
+        if inicio != fim:
+            ws.merge_cells(start_row=4, start_column=inicio, end_row=4, end_column=fim)
+        celula = ws.cell(row=4, column=inicio, value=titulo)
+        celula.font = Font(name="Arial", size=8, bold=True, color=branco)
+        celula.fill = PatternFill("solid", fgColor=cor)
+        celula.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        celula.border = borda
+    ws.row_dimensions[4].height = 22
+
+    cabecalhos = [
+        "Leito", "Paciente", "Idade", "Dieta base", "Característica da dieta",
+        "ALERGIA / INTOLERÂNCIA", "AVERSÕES (não oferecer)", "Preferências",
+        "Suplemento", "Horário / Qtde", "Acomp.", "Desj.", "Colação",
+        "Almoço", "Lanche", "Jantar", "Ceia",
+    ]
+    for indice, titulo in enumerate(cabecalhos, 1):
+        celula = ws.cell(row=5, column=indice, value=titulo)
+        cor = "9C3B32" if indice == 6 else ("548235" if indice in (9, 10) else verde)
+        celula.font = Font(name="Arial", size=8, bold=True, color=branco)
+        celula.fill = PatternFill("solid", fgColor=cor)
+        celula.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        celula.border = borda
+    ws.row_dimensions[5].height = 34
+
+    dados_inicio = 6
+    linha_atual = dados_inicio
+    setor_anterior = None
+    validacao = DataValidation(type="list", formula1='"✔,R,J,A"', allow_blank=True)
+    validacao.error = "Use somente: ✔, R, J ou A."
+    validacao.errorTitle = "Código de conferência inválido"
+    validacao.prompt = "✔ entregue | R recusou | J jejum/suspenso | A ausente"
+    validacao.promptTitle = "Conferência da entrega"
+    ws.add_data_validation(validacao)
+
+    for item in itens:
+        leito = item.get("leito") or {}
+        setor = str(leito.get("setor") or "Setor não identificado").strip()
+        sigla = str(leito.get("sigla_setor") or "").strip()
+        grupo = str(leito.get("grupo_setor") or "").strip()
+        chave_setor = (grupo, setor, sigla)
+        if chave_setor != setor_anterior:
+            ws.merge_cells(start_row=linha_atual, start_column=1,
+                           end_row=linha_atual, end_column=17)
+            faixa = ws.cell(row=linha_atual, column=1)
+            identificacao = f"{grupo} · " if grupo else ""
+            identificacao += setor + (f" ({sigla})" if sigla else "")
+            faixa.value = identificacao.upper()
+            faixa.font = Font(name="Arial", size=9, bold=True, color=verde)
+            faixa.fill = PatternFill("solid", fgColor=cinza_claro)
+            faixa.alignment = Alignment(horizontal="left", vertical="center")
+            faixa.border = borda_setor
+            ws.row_dimensions[linha_atual].height = 22
+            linha_atual += 1
+            setor_anterior = chave_setor
+
+        dados = _dados_linha_copeiras(item, data_iso, db_path=db_path)
+        if dados.get("vago"):
+            valores = [dados["leito"], "— leito vago —"] + [""] * 15
+            for coluna, valor in enumerate(valores, 1):
+                celula = ws.cell(row=linha_atual, column=coluna, value=valor or None)
+                celula.font = Font(name="Arial", size=8, color=texto)
+                celula.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+                celula.border = borda
+            ws.row_dimensions[linha_atual].height = 22
+            linha_atual += 1
+            continue
+
+        caracteristicas = dados["caracteristicas"]
+        suplementos = dados["suplementos"]
+        quantidade_linhas = max(3, len(caracteristicas), len(suplementos))
+        inicio_paciente = linha_atual
+        fim_paciente = linha_atual + quantidade_linhas - 1
+        valores_base = {
+            1: dados["leito"], 2: dados["paciente"], 3: dados["idade"],
+            4: dados["dieta"], 6: dados["alergias"], 7: dados["aversoes"],
+            8: dados["preferencias"], 11: dados["acompanhante"],
+        }
+        for deslocamento in range(quantidade_linhas):
+            numero_linha = inicio_paciente + deslocamento
+            for coluna in range(1, 18):
+                celula = ws.cell(row=numero_linha, column=coluna)
+                celula.font = Font(name="Arial", size=8, color=texto)
+                celula.alignment = Alignment(vertical="center", wrap_text=True)
+                celula.border = borda
+                if coluna in (5, 9, 10):
+                    if coluna == 5 and deslocamento < len(caracteristicas):
+                        celula.value = caracteristicas[deslocamento]
+                    elif coluna in (9, 10) and deslocamento < len(suplementos):
+                        celula.value = suplementos[deslocamento][0 if coluna == 9 else 1] or None
+                    celula.alignment = Alignment(
+                        horizontal="left", vertical="center", wrap_text=True
+                    )
+                elif coluna in valores_base and deslocamento == 0:
+                    celula.value = valores_base[coluna] or None
+                    celula.alignment = Alignment(
+                        horizontal="center" if coluna in (1, 3, 4, 11) else "left",
+                        vertical="center", wrap_text=True
+                    )
+                elif coluna >= 12:
+                    celula.alignment = Alignment(horizontal="center", vertical="center")
+            ws.row_dimensions[numero_linha].height = 23
+
+        # Células de identificação e alertas ocupam um bloco por leito; as
+        # colunas de características/suplementos continuam em linhas individuais.
+        for coluna in (1, 2, 3, 4, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17):
+            if fim_paciente > inicio_paciente:
+                ws.merge_cells(start_row=inicio_paciente, start_column=coluna,
+                               end_row=fim_paciente, end_column=coluna)
+        ws.cell(inicio_paciente, 2).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        ws.cell(inicio_paciente, 6).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        ws.cell(inicio_paciente, 7).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        ws.cell(inicio_paciente, 8).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+
+        if dados["alergias"]:
+            ws.cell(inicio_paciente, 6).fill = PatternFill("solid", fgColor="F4CCCC")
+            ws.cell(inicio_paciente, 6).font = Font(name="Arial", size=8, bold=True, color="9C0006")
+        if suplementos:
+            for numero_linha in range(inicio_paciente, fim_paciente + 1):
+                for coluna in (9, 10):
+                    ws.cell(numero_linha, coluna).fill = PatternFill("solid", fgColor="E2F0D9")
+        dieta_normalizada = dados["dieta"].casefold()
+        if "enteral" in dieta_normalizada or "mista" in dieta_normalizada:
+            ws.cell(inicio_paciente, 4).fill = PatternFill("solid", fgColor=azul_claro)
+        elif "jejum" in dieta_normalizada or "zero" in dieta_normalizada:
+            ws.cell(inicio_paciente, 4).fill = PatternFill("solid", fgColor=cinza_claro)
+
+        for coluna in range(12, 18):
+            validacao.add(ws.cell(row=inicio_paciente, column=coluna))
+
+        linha_atual = fim_paciente + 1
+
+    # Assinaturas ficam acima da legenda; a legenda é sempre a última linha impressa.
+    ws.merge_cells(start_row=linha_atual, start_column=1, end_row=linha_atual, end_column=8)
+    ws.cell(linha_atual, 1, "NUTRICIONISTA: ______________________________________________")
+    ws.merge_cells(start_row=linha_atual, start_column=9, end_row=linha_atual, end_column=17)
+    ws.cell(linha_atual, 9, "COPEIRAS: __________________________________________")
+    for celula in (ws.cell(linha_atual, 1), ws.cell(linha_atual, 9)):
+        celula.font = Font(name="Arial", size=9, bold=True, color=texto)
+        celula.alignment = Alignment(vertical="center")
+    ws.row_dimensions[linha_atual].height = 24
+    linha_atual += 1
+
+    ws.merge_cells(start_row=linha_atual, start_column=1, end_row=linha_atual, end_column=17)
+    legenda = (
+        "LEGENDA DO PREENCHIMENTO — ✔ Entregue  |  R Recusou  |  "
+        "J Jejum/suspenso  |  A Ausente (exame/procedimento)  |  "
+        "Vermelho: alergia/intolerância — NÃO SERVIR  |  "
+        "Verde: suplemento a entregar  |  Azul: dieta enteral/mista  |  Cinza: jejum."
+    )
+    ws.cell(linha_atual, 1, legenda)
+    ws.cell(linha_atual, 1).font = Font(name="Arial", size=8, bold=True, color=verde)
+    ws.cell(linha_atual, 1).fill = PatternFill("solid", fgColor="F2F6F3")
+    ws.cell(linha_atual, 1).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    ws.cell(linha_atual, 1).border = borda
+    ws.row_dimensions[linha_atual].height = 32
+
+    ws.freeze_panes = "A6"
+    ws.print_title_rows = None
+    ws.print_title_cols = None
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    ws.page_margins = PageMargins(left=0.2, right=0.2, top=0.3, bottom=0.35,
+                                  header=0.1, footer=0.15)
+    ws.print_options.horizontalCentered = True
+    ws.oddFooter.center.text = "Página &P de &N"
+    ws.oddFooter.left.text = "NutriLab · Mapa das Copeiras"
+    ws.print_area = f"A1:Q{linha_atual}"
+
+    wb.save(caminho)
+
 # --------------------------------------------------------------------------- PDF
 
 _SUBST = {"–": "-", "—": "-", "“": '"', "”": '"', "‘": "'", "’": "'", "…": "...", "≥": ">=", "≤": "<=",
