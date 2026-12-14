@@ -1,0 +1,86 @@
+# -*- coding: utf-8 -*-
+"""Testes da fila offline de arquivamento de fechamentos."""
+import hashlib
+import json
+import os
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+import fechamento_fila
+
+
+class TestFilaFechamento(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.raiz = Path(self.tmp.name)
+        self.db = self.raiz / "fila.sqlite"
+        self.spool = self.raiz / "spool"
+        self.zip_path = self.raiz / "fechamento.zip"
+        arquivos = {"fechamento.json": b'{"conteudo":"sintetico"}', "Dados_Completos.xlsx": b"xlsx"}
+        manifesto = {
+            "schema": "nutrilab.manifesto-fechamento",
+            "schema_version": 1,
+            "fechamento_id": "d14a5c2d-7e11-4e7a-9b1d-11e8e5d72e7a",
+            "data_competencia": "2026-12-14",
+            "arquivos": {
+                nome: {"sha256": hashlib.sha256(conteudo).hexdigest(),
+                       "tamanho_bytes": len(conteudo)}
+                for nome, conteudo in arquivos.items()
+            },
+        }
+        with zipfile.ZipFile(self.zip_path, "w", zipfile.ZIP_DEFLATED) as pacote:
+            pasta = "NUTRILAB_2026_12_14"
+            for nome, conteudo in arquivos.items():
+                pacote.writestr(pasta + "/" + nome, conteudo)
+            pacote.writestr(pasta + "/manifesto.json", json.dumps(manifesto))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_enfileira_copia_verificada_e_repeticao_idempotente(self):
+        primeiro = fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path)
+        segundo = fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path)
+        self.assertEqual(primeiro["id"], segundo["id"])
+        self.assertEqual(primeiro["idempotency_key"], segundo["idempotency_key"])
+        self.assertEqual(primeiro["estado"], "pendente")
+        self.assertTrue(Path(primeiro["caminho_pacote"]).is_file())
+        self.assertEqual(fechamento_fila.listar_fila(self.db)[0]["estado"], "pendente")
+
+    def test_recusa_pacote_corrompido_ou_manifesto_incompleto(self):
+        with zipfile.ZipFile(self.zip_path, "a") as pacote:
+            pacote.writestr("NUTRILAB_2026_12_14/fechamento.json", b"alterado")
+        with self.assertRaises(fechamento_fila.ErroFilaFechamento):
+            fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path)
+
+    def test_confirma_somente_com_hash_exato_do_servidor(self):
+        item = fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path)
+        fechamento_fila.marcar_envio_iniciado(self.db, item["id"])
+        dados = fechamento_fila.obter_pacote_pendente(self.db, item["id"])
+        with self.assertRaises(fechamento_fila.ErroFilaFechamento):
+            fechamento_fila.confirmar_arquivamento(
+                self.db, item["id"], id_arquivamento="ARQ-1", sha256_confirmado="0" * 64
+            )
+        fechamento_fila.confirmar_arquivamento(
+            self.db, item["id"], id_arquivamento="ARQ-1",
+            sha256_confirmado=dados["sha256_pacote"]
+        )
+        self.assertEqual(fechamento_fila.listar_fila(self.db)[0]["estado"], "confirmado")
+
+    def test_falha_recuperavel_pode_ser_retentada(self):
+        item = fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path)
+        fechamento_fila.marcar_envio_iniciado(self.db, item["id"])
+        fechamento_fila.registrar_falha(self.db, item["id"], "TIMEOUT", recuperavel=True)
+        self.assertEqual(fechamento_fila.listar_fila(self.db)[0]["estado"], "falha_recuperavel")
+        fechamento_fila.marcar_envio_iniciado(self.db, item["id"])
+        self.assertEqual(fechamento_fila.listar_fila(self.db)[0]["tentativas"], 2)
+
+    def test_listagem_nao_expoe_conteudo_clinico(self):
+        item = fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path)
+        self.assertNotIn("conteudo", json.dumps(fechamento_fila.listar_fila(self.db)))
+        self.assertNotIn("conteudo", json.dumps(item))
+
+
+if __name__ == "__main__":
+    unittest.main()
