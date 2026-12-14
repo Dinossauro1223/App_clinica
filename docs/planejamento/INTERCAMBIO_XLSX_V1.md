@@ -28,10 +28,16 @@ o mesmo nível de proteção do prontuário.
 1. Aceitar somente `.xlsx`; macros, vínculos externos, arquivos inválidos,
    arquivos excessivos e versões de contrato desconhecidas são rejeitados.
 2. A prévia exige data de destino em ISO e mapeamento explícito de cada setor
-   de origem para um setor de destino.
-3. IDs presentes no arquivo são mantidos como IDs de origem; a camada de
-   persistência deverá criar/resolver os IDs locais por mapeamento.
-4. Campos de categoria/módulo podem ser remapeados sem alterar o arquivo.
+   e leito de origem para seus destinos. O código do leito é exibido para
+   desambiguação, mas não é usado como vínculo automático.
+3. IDs de paciente, registro, leito e suplemento são mantidos apenas como
+   referências de origem; não são reutilizados como IDs do banco de destino.
+   O identificador do paciente é destacado para permitir vínculo explícito
+   posterior, e os vínculos de suplemento precisam ser resolvidos no catálogo
+   local.
+4. Campos de categoria/módulo, inclusive o módulo de cada suplemento, podem
+   ser remapeados sem alterar o arquivo. Os snapshots nutricionais dos
+   suplementos são preservados mesmo quando o ID local é descartado.
 5. A prévia não grava dados. A persistência transacional, backup anterior,
    conflitos, idempotência e trilha de auditoria serão implementados na etapa
    seguinte, junto da interface de confirmação.
