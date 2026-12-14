@@ -1,0 +1,113 @@
+# -*- coding: utf-8 -*-
+import os
+import tempfile
+import unittest
+
+from openpyxl import Workbook, load_workbook
+
+import mapa_intercambio_xlsx as intercambio
+
+
+class TestIntercambioXlsx(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.tmp.name, "mapa.xlsx")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _criar(self):
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Mapa"
+        ws.append(["Leito", "Paciente"])
+        ws.append(["CM 16", "Paciente sintético"])
+        linhas = [
+            {
+                "leito": {"id_leito": 16, "id_setor": 2, "codigo": "16", "setor": "Clínica médica"},
+                "registro": {
+                    "id_registro": 901, "data": "2026-12-13",
+                    "nome_paciente": "Paciente sintético",
+                    "categoria": "Enteral", "modulo": "Fórmulas",
+                    "antropometria": {"peso": 60.5},
+                },
+            },
+            {
+                "leito": {"id_leito": 17, "id_setor": 2, "codigo": "17", "setor": "Clínica médica"},
+                "registro": None,
+            },
+        ]
+        intercambio.anexar_payload_portatil(wb, linhas, "2026-12-13", "Clínica médica")
+        wb.save(self.path)
+        return linhas
+
+    def test_payload_fica_oculto_e_preserva_registros_completos(self):
+        linhas = self._criar()
+        wb = load_workbook(self.path, data_only=False)
+        self.assertEqual(wb[intercambio.SHEET_NAME].sheet_state, "veryHidden")
+        self.assertEqual(wb.sheetnames[0], "Mapa")
+        wb.close()
+
+        payload = intercambio.carregar_payload_portatil(self.path)
+        self.assertEqual(payload["metadata"]["schema_version"], 1)
+        self.assertEqual(payload["metadata"]["source_date"], "2026-12-13")
+        self.assertEqual(payload["records"][0]["record"], linhas[0]["registro"])
+        self.assertIsNone(payload["records"][1]["record"])
+        self.assertEqual(payload["records"][0]["source_record_id"], "901")
+
+    def test_previa_remapeia_data_setor_e_categoria_sem_gravar(self):
+        self._criar()
+        previa = intercambio.gerar_previa_importacao(
+            self.path, "2026-12-14",
+            mapa_setores={"2": 8},
+            mapa_categorias={"Enteral": "Terapia enteral", "Fórmulas": "Suplementos"},
+        )
+        self.assertTrue(previa["ready"])
+        self.assertEqual(previa["target_date"], "2026-12-14")
+        self.assertEqual(previa["items"][0]["target_sector_id"], 8)
+        self.assertEqual(previa["items"][0]["record"]["data"], "2026-12-14")
+        self.assertEqual(previa["items"][0]["record"]["categoria"], "Terapia enteral")
+        self.assertEqual(previa["items"][0]["record"]["modulo"], "Suplementos")
+        self.assertEqual(previa["occupied_count"], 1)
+        self.assertEqual(previa["writes_performed"], 0)
+
+    def test_previa_exige_mapeamento_de_todos_os_setores(self):
+        self._criar()
+        previa = intercambio.gerar_previa_importacao(self.path, "2026-12-14")
+        self.assertFalse(previa["ready"])
+        self.assertTrue(any("Clínica médica" in item for item in previa["pending"]))
+
+    def test_recusa_planilha_sem_payload_nutrilab(self):
+        wb = Workbook()
+        wb.active["A1"] = "Planilha comum"
+        wb.save(self.path)
+        with self.assertRaises(intercambio.InterchangeError):
+            intercambio.carregar_payload_portatil(self.path)
+
+    def test_recusa_versao_de_esquema_desconhecida(self):
+        self._criar()
+        wb = load_workbook(self.path)
+        ws = wb[intercambio.SHEET_NAME]
+        import json
+        metadata = json.loads(ws["A1"].value)
+        metadata["schema_version"] = 999
+        ws["A1"] = json.dumps(metadata)
+        wb.save(self.path)
+        with self.assertRaisesRegex(intercambio.InterchangeError, "não suportada"):
+            intercambio.carregar_payload_portatil(self.path)
+
+    def test_recusa_arquivo_com_extensao_incompativel(self):
+        path = os.path.join(self.tmp.name, "arquivo.xlsm")
+        with open(path, "wb") as arquivo:
+            arquivo.write(b"conteudo")
+        with self.assertRaises(intercambio.InterchangeError):
+            intercambio.carregar_payload_portatil(path)
+
+    def test_recusa_data_de_destino_invalida(self):
+        self._criar()
+        with self.assertRaises(intercambio.InterchangeError):
+            intercambio.gerar_previa_importacao(self.path, "14/12/2026")
+
+
+if __name__ == "__main__":
+    unittest.main()

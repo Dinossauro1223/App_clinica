@@ -493,6 +493,11 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
         ws_ref.oddFooter.center.text = "Página &P de &N"
         ws_ref.oddFooter.left.text = "NutriLab"
 
+    # A aba técnica preserva os registros completos para reimportação, sem alterar
+    # o layout legível da planilha. IDs são explicitamente identificadores de origem.
+    from mapa_intercambio_xlsx import anexar_payload_portatil
+    anexar_payload_portatil(wb, _filtrar(linhas_mapa, incluir_vagos), data_iso, setor_nome)
+
     wb.save(caminho)
     return caminho
 
