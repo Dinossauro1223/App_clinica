@@ -161,7 +161,7 @@ def listar_fila(banco_fila):
     try:
         rows = conn.execute("""SELECT id,idempotency_key,fechamento_id,data_competencia,versao,
             sha256_pacote,estado,tentativas,criado_em,atualizado_em,proxima_tentativa_em,
-            codigo_erro,id_arquivamento_servidor,confirmado_em
+            codigo_erro,id_arquivamento_servidor,confirmado_em,sha256_confirmado
             FROM fechamento_fila ORDER BY criado_em,id""").fetchall()
         return [dict(row) for row in rows]
     finally:
@@ -177,6 +177,16 @@ def obter_pacote_pendente(banco_fila, item_id):
             raise ErroFilaFechamento("Item da fila não encontrado.")
         if row["estado"] not in ("pendente", "falha_recuperavel"):
             raise ErroFilaFechamento("Somente itens pendentes ou com falha recuperável podem ser enviados.")
+        proxima = row["proxima_tentativa_em"]
+        if proxima:
+            try:
+                instante = datetime.fromisoformat(proxima.replace("Z", "+00:00"))
+                if instante.tzinfo is None:
+                    instante = instante.replace(tzinfo=timezone.utc)
+            except (TypeError, ValueError) as exc:
+                raise ErroFilaFechamento("Agendamento de nova tentativa inválido.") from exc
+            if datetime.now(timezone.utc) < instante.astimezone(timezone.utc):
+                raise ErroFilaFechamento("O prazo de espera para nova tentativa ainda não terminou.")
         caminho = Path(row["caminho_pacote"])
         if not caminho.is_file() or _sha256(caminho) != row["sha256_pacote"]:
             raise ErroFilaFechamento("O pacote local está ausente ou foi alterado.")
