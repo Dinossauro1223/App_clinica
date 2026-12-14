@@ -194,11 +194,19 @@ class FechamentoUI:
             snapshot = historico.carregar_versao(
                 self.raiz, original["fechamento_id"], versao["versao"]
             )
-            pacote = exportacao.exportar_pacote_fechamento(
-                snapshot, self.raiz / "exportacoes"
-            )
+            diretorio_exportacoes = self.raiz / "exportacoes"
+            pacotes_existentes = list(
+                diretorio_exportacoes.glob("*_" + snapshot["fechamento_id"] + ".zip")
+            ) if diretorio_exportacoes.exists() else []
+            if pacotes_existentes:
+                arquivo_zip = pacotes_existentes[0]
+            else:
+                pacote = exportacao.exportar_pacote_fechamento(
+                    snapshot, diretorio_exportacoes
+                )
+                arquivo_zip = pacote["arquivo_zip"]
             item = fila_arquivamento.enfileirar_pacote(
-                self.banco_fila, self.spool_fila, pacote["arquivo_zip"],
+                self.banco_fila, self.spool_fila, arquivo_zip,
                 versao=versao["versao"],
             )
             self._atualizar_fila_arquivamento()
@@ -221,7 +229,14 @@ class FechamentoUI:
             item_id = getattr(self, "_rotulos_fila", {}).get(rotulo)
             if not item_id:
                 raise fila_arquivamento.ErroFilaFechamento(
-                    "Selecione um item da fila que ainda não esteja confirmado."
+                    "Selecione um item da fila."
+                )
+            selecionado = next(
+                (item for item in self.itens_fila if item["id"] == item_id), None
+            )
+            if not selecionado or selecionado["estado"] == "confirmado":
+                raise fila_arquivamento.ErroFilaFechamento(
+                    "O item selecionado já foi confirmado ou não está disponível para envio."
                 )
             endpoint = self.endpoint_arquivamento.get().strip()
             token = self.token_arquivamento.get()
