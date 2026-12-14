@@ -112,7 +112,12 @@ class TestImportacaoTransacional(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pacientes").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registro_Suplementos").fetchone()[0], 0)
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Importacoes_XLSX").fetchone()[0], 0)
+            # A tabela de auditoria é criada dentro da mesma transação. Se a
+            # importação falhar, o rollback também desfaz sua criação.
+            tabela_auditoria = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='Mapa_Importacoes_XLSX'"
+            ).fetchone()
+            self.assertIsNone(tabela_auditoria)
 
     def test_recusa_data_diferente_da_data_do_lote(self):
         previa = self._previa()
