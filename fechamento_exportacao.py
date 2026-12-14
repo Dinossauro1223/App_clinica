@@ -157,7 +157,7 @@ def _multi_cell_segura(pdf, altura, texto):
                 else:
                     linha_atual = candidato
         linhas_saida.append(linha_atual)
-    pdf.multi_cell(0, altura, "\n".join(linhas_saida))
+    # Width zero is relative to the current X position in FPDF; after prior cells\n    # it can become narrower than the measured line. Pin X and pass the full\n    # effective page width explicitly to keep wrapping deterministic.\n    pdf.set_x(pdf.l_margin)\n    pdf.multi_cell(pdf.epw, altura, "\n".join(linhas_saida))
 
 
 def _gerar_pdf(snapshot, destino, versao_nutrilab=None):
