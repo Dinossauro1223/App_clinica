@@ -8,6 +8,8 @@ import fechamento_diario as diario
 import fechamento_exportacao as exportacao
 import fechamento_historico as historico
 import tema
+import fechamento_fila as fila_arquivamento
+import arquivamento_cliente as cliente_arquivamento
 
 
 class FechamentoUI:
@@ -19,6 +21,10 @@ class FechamentoUI:
         self.snapshot = None
         self.itens = []
         self.ids = []
+        self.banco_fila = self.raiz / "fila_arquivamento.sqlite"
+        self.spool_fila = self.raiz / "pacotes_pendentes"
+        self.itens_fila = []
+        self.ids_fila = []
 
     def _status(self, texto, erro=False):
         self.status.configure(text=texto, text_color=tema.LARANJA_TEXTO if erro else tema.VERDE_ESC)
@@ -162,6 +168,88 @@ class FechamentoUI:
             self._status(str(exc), True)
             messagebox.showerror("Não foi possível retificar", str(exc), parent=self.app)
 
+
+    def _atualizar_fila_arquivamento(self):
+        try:
+            self.itens_fila = fila_arquivamento.listar_fila(self.banco_fila)
+            self.ids_fila = [item["id"] for item in self.itens_fila]
+            rotulos = [
+                f'{item["data_competencia"]} | v{item["versao"]} | {item["estado"]} | {item["id"][:8]}'
+                for item in self.itens_fila
+            ]
+            self._rotulos_fila = dict(zip(rotulos, self.ids_fila))
+            self.combo_fila.configure(values=rotulos or [""])
+            self.combo_fila.set(rotulos[0] if rotulos else "")
+            pendentes = sum(item["estado"] != "confirmado" for item in self.itens_fila)
+            confirmados = len(self.itens_fila) - pendentes
+            self._status(f"Fila institucional: {pendentes} pendente(s)/com falha; {confirmados} confirmado(s).")
+        except Exception as exc:
+            self._status(str(exc), True)
+
+    def _enfileirar_versao_selecionada(self):
+        try:
+            original = self._id_selecionado()
+            versoes = historico.listar_versoes(self.raiz, original["fechamento_id"])
+            versao = versoes[-1]
+            snapshot = historico.carregar_versao(
+                self.raiz, original["fechamento_id"], versao["versao"]
+            )
+            pacote = exportacao.exportar_pacote_fechamento(
+                snapshot, self.raiz / "exportacoes"
+            )
+            item = fila_arquivamento.enfileirar_pacote(
+                self.banco_fila, self.spool_fila, pacote["arquivo_zip"],
+                versao=versao["versao"],
+            )
+            self._atualizar_fila_arquivamento()
+            self._status(
+                "Versão adicionada à fila local. Isso ainda não significa recebimento pelo hospital."
+            )
+            messagebox.showinfo(
+                "Fila de arquivamento",
+                "A versão foi validada e armazenada na fila local. "
+                "O envio depende do endereço e da credencial institucional.",
+                parent=self.app,
+            )
+        except Exception as exc:
+            self._status(str(exc), True)
+            messagebox.showerror("Não foi possível enfileirar", str(exc), parent=self.app)
+
+    def _enviar_item_fila(self):
+        try:
+            rotulo = self.combo_fila.get()
+            item_id = getattr(self, "_rotulos_fila", {}).get(rotulo)
+            if not item_id:
+                raise fila_arquivamento.ErroFilaFechamento(
+                    "Selecione um item da fila que ainda não esteja confirmado."
+                )
+            endpoint = self.endpoint_arquivamento.get().strip()
+            token = self.token_arquivamento.get()
+            if not endpoint or not token.strip():
+                raise cliente_arquivamento.ErroClienteArquivamento(
+                    "Informe o endereço HTTPS e o token institucional provisionados pelo hospital."
+                )
+            resultado = cliente_arquivamento.enviar_fechamento(
+                self.banco_fila, item_id, endpoint, token, timeout=15
+            )
+            self.token_arquivamento.delete(0, "end")
+            self._atualizar_fila_arquivamento()
+            self._status(
+                "Recebimento confirmado pelo servidor. ID: " + resultado["id_arquivamento"]
+            )
+            messagebox.showinfo(
+                "Arquivamento confirmado",
+                "O servidor validou o pacote e devolveu recibo correspondente ao SHA-256.\n"
+                "ID institucional: " + resultado["id_arquivamento"],
+                parent=self.app,
+            )
+        except Exception as exc:
+            if hasattr(self, "token_arquivamento"):
+                self.token_arquivamento.delete(0, "end")
+            self._atualizar_fila_arquivamento()
+            self._status(str(exc), True)
+            messagebox.showerror("Envio não confirmado", str(exc), parent=self.app)
+
     def mostrar(self):
         raiz = self.app.area_principal
         for widget in raiz.winfo_children():
@@ -205,6 +293,55 @@ class FechamentoUI:
         self.justificativa.pack(fill="x", padx=16, pady=(2, 8))
         tema.botao(card_hist, "Registrar retificação", self._retificar, variante="secundario", width=185).pack(anchor="w", padx=16, pady=(0, 14))
 
+
+        card_envio = tema.cartao(pagina, corner_radius=16)
+        card_envio.pack(fill="x", padx=8, pady=(0, 10))
+        ctk.CTkLabel(
+            card_envio, text="3. Arquivamento no servidor hospitalar",
+            font=tema.fonte(16, "bold"), text_color=tema.VERDE_ESC
+        ).pack(anchor="w", padx=16, pady=(14, 6))
+        ctk.CTkLabel(
+            card_envio,
+            text="A fila é persistente e funciona offline. O token é usado somente nesta sessão e não é salvo.",
+            anchor="w", justify="left", wraplength=900
+        ).pack(fill="x", padx=16, pady=(0, 8))
+        linha_fila = ctk.CTkFrame(card_envio, fg_color="transparent")
+        linha_fila.pack(fill="x", padx=16, pady=(0, 8))
+        self.combo_fila = ctk.CTkComboBox(linha_fila, width=520, values=[], state="readonly")
+        self.combo_fila.pack(side="left", padx=(0, 8))
+        tema.botao(
+            linha_fila, "Atualizar fila", self._atualizar_fila_arquivamento,
+            variante="secundario", width=120
+        ).pack(side="left", padx=3)
+        tema.botao(
+            linha_fila, "Enfileirar versão selecionada", self._enfileirar_versao_selecionada,
+            variante="secundario", width=210
+        ).pack(side="left", padx=3)
+        ctk.CTkLabel(card_envio, text="Endereço base da API institucional (HTTPS)").pack(
+            anchor="w", padx=16
+        )
+        self.endpoint_arquivamento = ctk.CTkEntry(
+            card_envio, placeholder_text="https://servidor-hospital/api"
+        )
+        self.endpoint_arquivamento.pack(fill="x", padx=16, pady=(2, 6))
+        ctk.CTkLabel(card_envio, text="Token institucional (não será armazenado)").pack(
+            anchor="w", padx=16
+        )
+        self.token_arquivamento = ctk.CTkEntry(
+            card_envio, show="*", placeholder_text="Cole o token fornecido pelo administrador do hospital"
+        )
+        self.token_arquivamento.pack(fill="x", padx=16, pady=(2, 8))
+        tema.botao(
+            card_envio, "Enviar item selecionado", self._enviar_item_fila,
+            variante="secundario", width=190
+        ).pack(anchor="w", padx=16, pady=(0, 8))
+        ctk.CTkLabel(
+            card_envio,
+            text="Sem endpoint e credencial provisionados, mantenha os pacotes na fila. "
+                 "HTTP é aceito apenas para testes em localhost; servidores remotos exigem HTTPS.",
+            anchor="w", justify="left", wraplength=900
+        ).pack(fill="x", padx=16, pady=(0, 12))
+
         card_resumo = tema.cartao(pagina, corner_radius=16)
         card_resumo.pack(fill="both", expand=True, padx=8, pady=(0, 10))
         ctk.CTkLabel(card_resumo, text="Resumo e integridade", font=tema.fonte(16, "bold"),
@@ -217,3 +354,4 @@ class FechamentoUI:
                                    text_color=tema.SUAVE, font=tema.fonte(11))
         self.status.pack(fill="x", padx=10, pady=(0, 8))
         self._atualizar_lista()
+        self._atualizar_fila_arquivamento()
