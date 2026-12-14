@@ -2,6 +2,7 @@
 """Interface desktop de fechamento, exportação e histórico local."""
 from datetime import date
 from pathlib import Path
+import threading
 import customtkinter as ctk
 from tkinter import messagebox
 import fechamento_diario as diario
@@ -25,6 +26,7 @@ class FechamentoUI:
         self.spool_fila = self.raiz / "pacotes_pendentes"
         self.itens_fila = []
         self.ids_fila = []
+        self._envio_em_andamento = False
 
     def _status(self, texto, erro=False):
         self.status.configure(text=texto, text_color=tema.LARANJA_TEXTO if erro else tema.VERDE_ESC)
@@ -194,10 +196,10 @@ class FechamentoUI:
             snapshot = historico.carregar_versao(
                 self.raiz, original["fechamento_id"], versao["versao"]
             )
-            diretorio_exportacoes = self.raiz / "exportacoes"
-            pacotes_existentes = list(
-                diretorio_exportacoes.glob("*_" + snapshot["fechamento_id"] + ".zip")
-            ) if diretorio_exportacoes.exists() else []
+            diretorio_exportacoes = (
+                self.raiz / "exportacoes" / f"versao_{versao['versao']}"
+            )
+            pacotes_existentes = list(diretorio_exportacoes.glob("*.zip")) if diretorio_exportacoes.exists() else []
             if pacotes_existentes:
                 arquivo_zip = pacotes_existentes[0]
             else:
@@ -224,13 +226,13 @@ class FechamentoUI:
             messagebox.showerror("Não foi possível enfileirar", str(exc), parent=self.app)
 
     def _enviar_item_fila(self):
+        if self._envio_em_andamento:
+            return
         try:
             rotulo = self.combo_fila.get()
             item_id = getattr(self, "_rotulos_fila", {}).get(rotulo)
             if not item_id:
-                raise fila_arquivamento.ErroFilaFechamento(
-                    "Selecione um item da fila."
-                )
+                raise fila_arquivamento.ErroFilaFechamento("Selecione um item da fila.")
             selecionado = next(
                 (item for item in self.itens_fila if item["id"] == item_id), None
             )
@@ -244,26 +246,55 @@ class FechamentoUI:
                 raise cliente_arquivamento.ErroClienteArquivamento(
                     "Informe o endereço HTTPS e o token institucional provisionados pelo hospital."
                 )
-            resultado = cliente_arquivamento.enviar_fechamento(
-                self.banco_fila, item_id, endpoint, token, timeout=15
-            )
             self.token_arquivamento.delete(0, "end")
-            self._atualizar_fila_arquivamento()
+            self._envio_em_andamento = True
+            self.botao_enviar.configure(state="disabled", text="Enviando...")
             self._status(
-                "Recebimento confirmado pelo servidor. ID: " + resultado["id_arquivamento"]
+                "Transmitindo pacote ao servidor institucional. A interface permanece disponível."
             )
-            messagebox.showinfo(
-                "Arquivamento confirmado",
-                "O servidor validou o pacote e devolveu recibo correspondente ao SHA-256.\n"
-                "ID institucional: " + resultado["id_arquivamento"],
-                parent=self.app,
-            )
+
+            def transmitir():
+                resultado = None
+                erro = None
+                try:
+                    resultado = cliente_arquivamento.enviar_fechamento(
+                        self.banco_fila, item_id, endpoint, token, timeout=15
+                    )
+                except Exception as exc:
+                    erro = str(exc)
+                try:
+                    self.app.after(0, lambda: self._finalizar_envio(resultado, erro))
+                except Exception:
+                    # A janela pode ter sido encerrada durante a transmissão.
+                    pass
+
+            threading.Thread(
+                target=transmitir, name="nutrilab-arquivamento", daemon=True
+            ).start()
         except Exception as exc:
             if hasattr(self, "token_arquivamento"):
                 self.token_arquivamento.delete(0, "end")
             self._atualizar_fila_arquivamento()
             self._status(str(exc), True)
-            messagebox.showerror("Envio não confirmado", str(exc), parent=self.app)
+            messagebox.showerror("Envio não iniciado", str(exc), parent=self.app)
+
+    def _finalizar_envio(self, resultado, erro):
+        self._envio_em_andamento = False
+        self.botao_enviar.configure(state="normal", text="Enviar item selecionado")
+        self._atualizar_fila_arquivamento()
+        if erro:
+            self._status(erro, True)
+            messagebox.showerror("Envio não confirmado", erro, parent=self.app)
+            return
+        self._status(
+            "Recebimento confirmado pelo servidor. ID: " + resultado["id_arquivamento"]
+        )
+        messagebox.showinfo(
+            "Arquivamento confirmado",
+            "O servidor validou o pacote e devolveu recibo correspondente ao SHA-256.\n"
+            "ID institucional: " + resultado["id_arquivamento"],
+            parent=self.app,
+        )
 
     def mostrar(self):
         raiz = self.app.area_principal
@@ -346,10 +377,11 @@ class FechamentoUI:
             card_envio, show="*", placeholder_text="Cole o token fornecido pelo administrador do hospital"
         )
         self.token_arquivamento.pack(fill="x", padx=16, pady=(2, 8))
-        tema.botao(
+        self.botao_enviar = tema.botao(
             card_envio, "Enviar item selecionado", self._enviar_item_fila,
             variante="secundario", width=190
-        ).pack(anchor="w", padx=16, pady=(0, 8))
+        )
+        self.botao_enviar.pack(anchor="w", padx=16, pady=(0, 8))
         ctk.CTkLabel(
             card_envio,
             text="Sem endpoint e credencial provisionados, mantenha os pacotes na fila. "
