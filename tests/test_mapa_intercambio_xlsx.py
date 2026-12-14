@@ -30,6 +30,11 @@ class TestIntercambioXlsx(unittest.TestCase):
                     "nome_paciente": "Paciente sintético",
                     "categoria": "Enteral", "modulo": "Fórmulas",
                     "antropometria": {"peso": 60.5},
+                    "id_paciente": 77,
+                    "suplementos": [{
+                        "id": 31, "id_suplemento": 12, "nome": "Fórmula teste",
+                        "modulo": "Fórmulas", "qtd_dia": 5, "kcal_100": 100,
+                    }],
                 },
             },
             {
@@ -60,14 +65,25 @@ class TestIntercambioXlsx(unittest.TestCase):
         previa = intercambio.gerar_previa_importacao(
             self.path, "2026-12-14",
             mapa_setores={"2": 8},
+            mapa_leitos={"16": 80, "17": 81},
             mapa_categorias={"Enteral": "Terapia enteral", "Fórmulas": "Suplementos"},
         )
         self.assertTrue(previa["ready"])
         self.assertEqual(previa["target_date"], "2026-12-14")
         self.assertEqual(previa["items"][0]["target_sector_id"], 8)
+        self.assertEqual(previa["items"][0]["target_bed_id"], 80)
         self.assertEqual(previa["items"][0]["record"]["data"], "2026-12-14")
         self.assertEqual(previa["items"][0]["record"]["categoria"], "Terapia enteral")
         self.assertEqual(previa["items"][0]["record"]["modulo"], "Suplementos")
+        registro = previa["items"][0]["record"]
+        self.assertNotIn("id_paciente", registro)
+        self.assertEqual(registro["source_patient_id"], "77")
+        suplemento = registro["suplementos"][0]
+        self.assertNotIn("id", suplemento)
+        self.assertNotIn("id_suplemento", suplemento)
+        self.assertEqual(suplemento["modulo"], "Suplementos")
+        self.assertEqual(suplemento["kcal_100"], 100)
+        self.assertEqual(previa["patients"][0]["source_id"], "77")
         self.assertEqual(previa["occupied_count"], 1)
         self.assertEqual(previa["writes_performed"], 0)
 
@@ -76,6 +92,17 @@ class TestIntercambioXlsx(unittest.TestCase):
         previa = intercambio.gerar_previa_importacao(self.path, "2026-12-14")
         self.assertFalse(previa["ready"])
         self.assertTrue(any("Clínica médica" in item for item in previa["pending"]))
+        self.assertTrue(any("leito" in item.lower() for item in previa["pending"]))
+
+
+    def test_previa_exige_mapeamento_de_leito_mesmo_com_setor_mapeado(self):
+        self._criar()
+        previa = intercambio.gerar_previa_importacao(
+            self.path, "2026-12-14", mapa_setores={"2": 8}
+        )
+        self.assertFalse(previa["ready"])
+        self.assertTrue(any("leito 16" in item.lower() for item in previa["pending"]))
+        self.assertEqual(previa["beds"][0]["target_sector_id"], 8)
 
     def test_recusa_planilha_sem_payload_nutrilab(self):
         wb = Workbook()
