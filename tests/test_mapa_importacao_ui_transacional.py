@@ -13,14 +13,14 @@ class TestMapeamentosImportacaoXlsx(unittest.TestCase):
                     {"nome": "Fórmula B", "modulo": "Oral"},
                 ]}},
                 {"record": {"suplementos": [
-                    {"nome": "Fórmula A", "modulo": "Enteral", "id": 123},
+                    {"nome": "Fórmula A", "modulo": "Enteral", "id": 123, "id_suplemento": 456},
                 ]}},
                 {"record": None},
             ]
         }
         resultado = _coletar_suplementos(previa)
         self.assertEqual(set(resultado), {"fórmula a|enteral", "fórmula b|oral"})
-        self.assertNotIn("id", resultado["fórmula a|enteral"])
+        self.assertNotIn("id", resultado["fórmula a|enteral"])\n        self.assertNotIn("id_suplemento", resultado["fórmula a|enteral"])
 
     def test_ignora_suplemento_com_estrutura_invalida(self):
         previa = {"items": [{"record": {"suplementos": [None, "inválido"]}}]}
