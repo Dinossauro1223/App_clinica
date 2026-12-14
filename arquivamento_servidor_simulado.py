@@ -15,6 +15,7 @@ import re
 import sqlite3
 import uuid
 import zipfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,6 +24,20 @@ from pathlib import Path
 SCHEMA_MANIFESTO = "nutrilab.manifesto-fechamento"
 TOKEN_ENV = "NUTRILAB_ARQUIVAMENTO_TOKEN"
 DEFAULT_MAX_BYTES = 250 * 1024 * 1024
+
+
+@contextmanager
+def _conexao_sqlite(caminho, *, timeout=5):
+    """Fecha sempre a conexão; o gerenciador nativo do sqlite só confirma transações."""
+    db = sqlite3.connect(caminho, timeout=timeout)
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 
 def _utc():
@@ -81,7 +96,7 @@ def criar_servidor_simulado(diretorio, token, *, host="127.0.0.1", port=0,
     pacotes = root / "pacotes"
     pacotes.mkdir(parents=True, exist_ok=True)
     db_path = root / "recebimentos.sqlite"
-    with sqlite3.connect(db_path) as db:
+    with _conexao_sqlite(db_path) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS recebimentos(
             idempotency_key TEXT PRIMARY KEY, sha256 TEXT NOT NULL,
             fechamento_id TEXT NOT NULL, data_competencia TEXT NOT NULL,
@@ -165,7 +180,7 @@ def criar_servidor_simulado(diretorio, token, *, host="127.0.0.1", port=0,
                 "recebido_em": agora,
                 "estado": "recebido_validado",
             }
-            with sqlite3.connect(db_path, timeout=10) as db:
+            with _conexao_sqlite(db_path, timeout=10) as db:
                 anterior = db.execute(
                     "SELECT sha256,recibo_json FROM recebimentos WHERE idempotency_key=?", (key,)
                 ).fetchone()

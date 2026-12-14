@@ -76,9 +76,9 @@ class TestServidorArquivoSimulado(unittest.TestCase):
     def test_reenvio_idempotente_retorna_mesmo_recibo(self):
         primeiro = self._post(token=self.token)
         segundo = self._post(token=self.token)
-        self.assertEqual(primeiro, segundo)
         self.assertEqual(primeiro[0], 201)
         self.assertEqual(segundo[0], 200)
+        self.assertEqual(primeiro[1], segundo[1])
 
     def test_mesma_chave_com_pacote_diferente_retorna_conflito(self):
         self._post(token=self.token)
