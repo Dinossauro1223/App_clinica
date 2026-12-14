@@ -242,16 +242,25 @@ def importar_previa_transacional(
             id_registro = cur.lastrowid
             ids_registros.append(id_registro)
             for suplemento in registro.get("suplementos") or []:
+                # Os campos relacionais do banco são *_json; os aliases
+                # refeicoes/preparacoes do XLSX precisam ser convertidos antes
+                # do filtro de colunas, pois não existem como colunas SQLite.
                 linha = {k: v for k, v in suplemento.items() if k in colunas_sup}
+                for origem, destino in (
+                    ("refeicoes", "refeicoes_json"),
+                    ("preparacoes", "preparacoes_json"),
+                ):
+                    if origem in suplemento:
+                        valor = suplemento[origem]
+                        linha[destino] = (
+                            _json_seguro(valor) if isinstance(valor, (list, dict))
+                            else str(valor) if valor is not None else "[]"
+                        )
                 linha["id_registro"] = id_registro
                 destino_suplemento = mapa_suplementos[chave_suplemento(suplemento)]
                 linha["id_suplemento"] = (
                     int(destino_suplemento) if destino_suplemento not in (None, "") else None
                 )
-                if isinstance(linha.get("refeicoes"), (list, dict)):
-                    linha["refeicoes_json"] = _json_seguro(linha.pop("refeicoes"))
-                if isinstance(linha.get("preparacoes"), (list, dict)):
-                    linha["preparacoes_json"] = _json_seguro(linha.pop("preparacoes"))
                 linha.pop("id", None)
                 campos_sup = list(linha)
                 conn.execute(
