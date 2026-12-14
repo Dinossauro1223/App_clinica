@@ -17,11 +17,12 @@ def _data_destino_inicial(data_inicial, metadata):
 class JanelaPreviaImportacaoXlsx:
     """Permite associar entidades da origem e validar o XLSX sem gravar no banco."""
 
-    def __init__(self, parent, db_path, caminho, data_inicial):
+    def __init__(self, parent, db_path, caminho, data_inicial, on_success=None):
         self.parent = parent
         self.db_path = db_path
         self.caminho = caminho
         self.data_inicial = data_inicial
+        self.on_success = on_success
         self.resultado = None
         self.setores_origem = []
         self.leitos_origem = []

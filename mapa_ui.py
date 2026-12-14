@@ -1361,7 +1361,16 @@ class MapaUI:
             return
         try:
             from mapa_importacao_ui import abrir_previa_importacao
-            abrir_previa_importacao(self.app, self.db, caminho, self.data.isoformat())
+
+            def atualizar_mapa_apos_importacao(data_importada):
+                if data_importada:
+                    self.data = date.fromisoformat(str(data_importada))
+                self._recarregar()
+
+            abrir_previa_importacao(
+                self.app, self.db, caminho, self.data.isoformat(),
+                on_success=atualizar_mapa_apos_importacao,
+            )
         except ImportError as exc:
             messagebox.showerror(
                 "Importar XLSX",
