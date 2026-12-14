@@ -83,7 +83,7 @@ def criar_servidor_simulado(diretorio, token, *, host="127.0.0.1", port=0,
     db_path = root / "recebimentos.sqlite"
     with sqlite3.connect(db_path) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS recebimentos(
-            idempotency_key TEXT PRIMARY KEY, sha256 TEXT NOT NULL UNIQUE,
+            idempotency_key TEXT PRIMARY KEY, sha256 TEXT NOT NULL,
             fechamento_id TEXT NOT NULL, data_competencia TEXT NOT NULL,
             arquivo TEXT NOT NULL, recibo_json TEXT NOT NULL, recebido_em TEXT NOT NULL
         )""")
