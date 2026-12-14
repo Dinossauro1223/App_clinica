@@ -229,7 +229,8 @@ class JanelaPreviaImportacaoXlsx:
             for paciente in pacientes_origem:
                 origem_id = str(paciente["source_id"])
                 nome = paciente.get("name") or "(sem nome)"
-                opcoes = {"Criar novo paciente nesta instalação": {"acao": "criar"}}
+                selecionar = "— Selecione uma decisão —"
+                opcoes = {selecionar: "__PENDENTE__", "Criar novo paciente nesta instalação": {"acao": "criar"}}
                 for local in pacientes_locais:
                     rotulo = f'{local["nome"]} — ID local {local["id_paciente"]}'
                     opcoes[rotulo] = local["id_paciente"]
@@ -240,7 +241,7 @@ class JanelaPreviaImportacaoXlsx:
                     self.frame_decisoes, values=list(opcoes), width=650, state="readonly"
                 )
                 combo.pack(anchor="w", fill="x", padx=10, pady=(0, 7))
-                combo.set("Criar novo paciente nesta instalação")
+                combo.set(selecionar)
                 self.controles_pacientes[origem_id] = combo
                 self.opcoes_pacientes[origem_id] = opcoes
 
@@ -256,8 +257,9 @@ class JanelaPreviaImportacaoXlsx:
             for chave, suplemento in sorted(suplementos_origem.items()):
                 nome = suplemento.get("nome") or "(sem nome)"
                 modulo = suplemento.get("modulo") or "Módulo não informado"
+                selecionar = "— Selecione uma decisão —"
                 preservar = "Preservar snapshot sem vínculo com catálogo local"
-                opcoes = {preservar: None}
+                opcoes = {selecionar: "__PENDENTE__", preservar: None}
                 for local in suplementos_locais:
                     rotulo = f'{local["nome"]} — {local.get("modulo") or "Sem módulo"} (ID {local["id_suplemento"]})'
                     opcoes[rotulo] = local["id_suplemento"]
@@ -268,7 +270,7 @@ class JanelaPreviaImportacaoXlsx:
                     self.frame_decisoes, values=list(opcoes), width=650, state="readonly"
                 )
                 combo.pack(anchor="w", fill="x", padx=10, pady=(0, 7))
-                combo.set(preservar)
+                combo.set(selecionar)
                 self.controles_suplementos[chave] = combo
                 self.opcoes_suplementos[chave] = opcoes
 
@@ -306,6 +308,25 @@ class JanelaPreviaImportacaoXlsx:
             chave: self.opcoes_suplementos[chave][combo.get()]
             for chave, combo in self.controles_suplementos.items()
         }
+        if any(valor == "__PENDENTE__" for valor in mapa_pacientes.values()):
+            messagebox.showwarning(
+                "Vínculo de pacientes", "Selecione uma decisão para cada paciente de origem.",
+                parent=self.janela,
+            )
+            return
+        if any(valor == "__PENDENTE__" for valor in mapa_suplementos.values()):
+            messagebox.showwarning(
+                "Vínculo de suplementos",
+                "Selecione o vínculo local ou a preservação do snapshot para cada suplemento.",
+                parent=self.janela,
+            )
+            return
+        if int(self.resultado.get("occupied_count", 0)) < 1:
+            messagebox.showwarning(
+                "Importar XLSX", "O arquivo não contém registros clínicos ocupados para importar.",
+                parent=self.janela,
+            )
+            return
         total = self.resultado.get("occupied_count", 0)
         confirmado = messagebox.askyesno(
             "Confirmar importação definitiva",
