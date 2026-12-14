@@ -93,5 +93,14 @@ class TestServidorArquivoSimulado(unittest.TestCase):
         self.assertEqual(payload["erro"], "hash_nao_confere")
 
 
+    def test_mesmo_pacote_com_chave_nova_nao_duplica_arquivo(self):
+        primeiro = self._post(token=self.token, key="idempotencia-teste-0001")
+        segundo = self._post(token=self.token, key="idempotencia-teste-0002")
+        self.assertEqual(primeiro[0], 201)
+        self.assertEqual(segundo[0], 200)
+        self.assertEqual(primeiro[1]["id_arquivamento"], segundo[1]["id_arquivamento"])
+        self.assertEqual(len(list((Path(self.tmp.name) / "pacotes").glob("*.zip"))), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
