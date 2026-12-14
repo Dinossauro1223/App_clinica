@@ -704,6 +704,11 @@ class TestInterface(unittest.TestCase):
             self.ui._exportar_excel()
         self.assertTrue(os.path.exists(FD.destino))
         abrir.assert_called_once_with(FD.destino)
+        FD.destino = os.path.join(tempfile.gettempdir(), "teste_ui_copeiras.xlsx")
+        with mock.patch.object(os, "startfile", create=True) as abrir:
+            self.ui._exportar_excel_copeiras()
+        self.assertTrue(os.path.exists(FD.destino))
+        abrir.assert_called_once_with(FD.destino)
         # PDF com o FPDF simulado (a biblioteca real não existe neste ambiente de teste)
         original = mex.exportar_pdf
         mex.exportar_pdf = lambda c, l, d, s, **kw: original(c, l, d, s, pdf_factory=FakePDF)
