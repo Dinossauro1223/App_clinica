@@ -114,6 +114,15 @@ class TestImportacaoTransacional(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registro_Suplementos").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Importacoes_XLSX").fetchone()[0], 0)
 
+    def test_recusa_planilha_sem_registros_clinicos_ocupados(self):
+        previa = self._previa()
+        previa["items"][0]["record"] = None
+        pacientes, suplementos = self._maps()
+        with self.assertRaisesRegex(ImportacaoTransacionalError, "não contém registros clínicos"):
+            importar_previa_transacional(
+                self.db, previa, pacientes, suplementos, "nutricionista",
+            )
+
     def test_exige_decisao_de_vinculo_de_paciente_e_suplemento(self):
         with self.assertRaisesRegex(ImportacaoTransacionalError, "paciente"):
             importar_previa_transacional(
