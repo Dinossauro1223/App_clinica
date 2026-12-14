@@ -3,6 +3,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 
 from mapa_importacao_transacional import (
     ImportacaoTransacionalError,
@@ -15,7 +16,7 @@ class TestImportacaoTransacional(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "destino.db")
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.executescript("""
                 CREATE TABLE Mapa_Leitos (id_leito INTEGER PRIMARY KEY, id_setor INTEGER NOT NULL);
                 CREATE TABLE Pacientes (
@@ -79,7 +80,7 @@ class TestImportacaoTransacional(unittest.TestCase):
         )
         self.assertTrue(resultado["success"])
         self.assertTrue(os.path.isfile(resultado["backup_path"]))
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pacientes").fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registro_Suplementos").fetchone()[0], 1)
@@ -87,7 +88,7 @@ class TestImportacaoTransacional(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Importacoes_XLSX").fetchone()[0], 1)
 
     def test_aborta_se_destino_ja_estiver_ocupado(self):
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.execute(
                 "INSERT INTO Mapa_Registros (data, id_leito, nome_paciente) VALUES (?, ?, ?)",
                 ("2026-12-14", 80, "Paciente já cadastrado"),
@@ -97,7 +98,7 @@ class TestImportacaoTransacional(unittest.TestCase):
             importar_previa_transacional(
                 self.db, self._previa(), pacientes, suplementos, "nutricionista",
             )
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 1)
 
     def test_falha_no_meio_reverte_todos_os_registros(self):
@@ -107,7 +108,7 @@ class TestImportacaoTransacional(unittest.TestCase):
                 self.db, self._previa(["estrutura", "invalida"]),
                 pacientes, suplementos, "nutricionista",
             )
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pacientes").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registro_Suplementos").fetchone()[0], 0)
