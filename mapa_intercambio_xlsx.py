@@ -232,8 +232,9 @@ def gerar_previa_importacao(
         leito_destino = mapa_leitos.get(leito_id_origem)
         if leito_destino in (None, ""):
             pendencias.append(
-                "Mapear leito de origem: "
+                "Mapear leito "
                 + str(leito_origem.get("codigo") or leito_id_origem or "(não identificado)")
+                + " de origem"
             )
         registro = origem["record"] or {}
         for campo in ("categoria", "modulo"):
