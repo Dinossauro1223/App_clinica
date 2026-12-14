@@ -291,7 +291,7 @@ class FechamentoUI:
         )
         messagebox.showinfo(
             "Arquivamento confirmado",
-            "O servidor validou o pacote e devolveu recibo correspondente ao SHA-256.\\n"
+            "O servidor validou o pacote e devolveu recibo correspondente ao SHA-256.\n"
             "ID institucional: " + resultado["id_arquivamento"],
             parent=self.app,
         )
