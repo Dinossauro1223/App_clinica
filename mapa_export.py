@@ -810,10 +810,12 @@ def exportar_excel_copeiras(caminho, linhas_mapa, data_iso, setor_nome,
         if inicio != fim:
             ws.merge_cells(start_row=4, start_column=inicio, end_row=4, end_column=fim)
         celula = ws.cell(row=4, column=inicio, value=titulo)
-        celula.font = Font(name="Arial", size=8, bold=True, color=branco)
-        celula.fill = PatternFill("solid", fgColor=cor)
-        celula.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-        celula.border = borda
+        for coluna in range(inicio, fim + 1):
+            faixa = ws.cell(row=4, column=coluna)
+            faixa.font = Font(name="Arial", size=8, bold=True, color=branco)
+            faixa.fill = PatternFill("solid", fgColor=cor)
+            faixa.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            faixa.border = borda
     ws.row_dimensions[4].height = 22
 
     cabecalhos = [
@@ -855,9 +857,11 @@ def exportar_excel_copeiras(caminho, linhas_mapa, data_iso, setor_nome,
             identificacao += setor + (f" ({sigla})" if sigla else "")
             faixa.value = identificacao.upper()
             faixa.font = Font(name="Arial", size=9, bold=True, color=verde)
-            faixa.fill = PatternFill("solid", fgColor=cinza_claro)
             faixa.alignment = Alignment(horizontal="left", vertical="center")
-            faixa.border = borda_setor
+            for coluna in range(1, 18):
+                celula_faixa = ws.cell(row=linha_atual, column=coluna)
+                celula_faixa.fill = PatternFill("solid", fgColor=cinza_claro)
+                celula_faixa.border = borda_setor
             ws.row_dimensions[linha_atual].height = 22
             linha_atual += 1
             setor_anterior = chave_setor
@@ -907,7 +911,13 @@ def exportar_excel_copeiras(caminho, linhas_mapa, data_iso, setor_nome,
                     )
                 elif coluna >= 12:
                     celula.alignment = Alignment(horizontal="center", vertical="center")
-            ws.row_dimensions[numero_linha].height = 23
+            altura = 23
+            for coluna, chave_largura in ((5, "E"), (9, "I"), (10, "J")):
+                valor_linha = ws.cell(numero_linha, coluna).value
+                if valor_linha:
+                    linhas_texto = max(1, math.ceil(len(str(valor_linha)) / (larguras[chave_largura] * 1.25)))
+                    altura = max(altura, min(58, 13 * linhas_texto + 5))
+            ws.row_dimensions[numero_linha].height = altura
 
         # Células de identificação e alertas ocupam um bloco por leito; as
         # colunas de características/suplementos continuam em linhas individuais.
@@ -921,7 +931,9 @@ def exportar_excel_copeiras(caminho, linhas_mapa, data_iso, setor_nome,
         ws.cell(inicio_paciente, 8).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
 
         if dados["alergias"]:
-            ws.cell(inicio_paciente, 6).fill = PatternFill("solid", fgColor="F4CCCC")
+            for numero_linha in range(inicio_paciente, fim_paciente + 1):
+                ws.cell(numero_linha, 6).fill = PatternFill("solid", fgColor="F4CCCC")
+                ws.cell(numero_linha, 6).border = borda
             ws.cell(inicio_paciente, 6).font = Font(name="Arial", size=8, bold=True, color="9C0006")
         if suplementos:
             for numero_linha in range(inicio_paciente, fim_paciente + 1):
@@ -929,9 +941,11 @@ def exportar_excel_copeiras(caminho, linhas_mapa, data_iso, setor_nome,
                     ws.cell(numero_linha, coluna).fill = PatternFill("solid", fgColor="E2F0D9")
         dieta_normalizada = dados["dieta"].casefold()
         if "enteral" in dieta_normalizada or "mista" in dieta_normalizada:
-            ws.cell(inicio_paciente, 4).fill = PatternFill("solid", fgColor=azul_claro)
+            for numero_linha in range(inicio_paciente, fim_paciente + 1):
+                ws.cell(numero_linha, 4).fill = PatternFill("solid", fgColor=azul_claro)
         elif "jejum" in dieta_normalizada or "zero" in dieta_normalizada:
-            ws.cell(inicio_paciente, 4).fill = PatternFill("solid", fgColor=cinza_claro)
+            for numero_linha in range(inicio_paciente, fim_paciente + 1):
+                ws.cell(numero_linha, 4).fill = PatternFill("solid", fgColor=cinza_claro)
 
         for coluna in range(12, 18):
             validacao.add(ws.cell(row=inicio_paciente, column=coluna))
@@ -958,9 +972,11 @@ def exportar_excel_copeiras(caminho, linhas_mapa, data_iso, setor_nome,
     )
     ws.cell(linha_atual, 1, legenda)
     ws.cell(linha_atual, 1).font = Font(name="Arial", size=8, bold=True, color=verde)
-    ws.cell(linha_atual, 1).fill = PatternFill("solid", fgColor="F2F6F3")
     ws.cell(linha_atual, 1).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-    ws.cell(linha_atual, 1).border = borda
+    for coluna in range(1, 18):
+        celula_legenda = ws.cell(linha_atual, coluna)
+        celula_legenda.fill = PatternFill("solid", fgColor="F2F6F3")
+        celula_legenda.border = borda
     ws.row_dimensions[linha_atual].height = 32
 
     ws.freeze_panes = "A6"
