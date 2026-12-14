@@ -15,6 +15,7 @@ class JanelaPreviaImportacaoXlsx:
         self.parent = parent
         self.db_path = db_path
         self.caminho = caminho
+        self.data_inicial = data_inicial
         self.resultado = None
         self.setores_origem = []
         self.leitos_origem = []
@@ -96,7 +97,7 @@ class JanelaPreviaImportacaoXlsx:
 
         self.data_entry = ctk.CTkEntry(topo, width=160, placeholder_text="AAAA-MM-DD")
         self.data_entry.pack(anchor="w", pady=(10, 4))
-        self.data_entry.insert(0, data_inicial or self.payload["metadata"].get("source_date") or "")
+        self.data_entry.insert(0, self.data_inicial or self.payload["metadata"].get("source_date") or "")
 
         corpo = ctk.CTkScrollableFrame(self.janela, label_text="Associações necessárias")
         corpo.pack(fill="both", expand=True, padx=18, pady=8)
