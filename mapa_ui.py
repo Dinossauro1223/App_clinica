@@ -336,7 +336,8 @@ class MapaUI:
         _btn(acoes, "Copiar último mapa", self._copiar_ultimo, 142, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=3)
         _btn(acoes, "Remover", self._remover, 88, VERMELHO, VERMELHO_HOVER).pack(side="left", padx=3)
         _btn(acoes, "Importar XLSX", self._importar_excel, 112, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right", padx=6)
-        _btn(acoes, "Excel", self._exportar_excel, 72, tema.AZUL, tema.AZUL_HOVER).pack(side="right")
+        _btn(acoes, "Excel · Visita", self._exportar_excel, 112, tema.AZUL, tema.AZUL_HOVER).pack(side="right")
+        _btn(acoes, "Excel · Copeiras", self._exportar_excel_copeiras, 126, tema.VERDE, tema.VERDE_HOVER).pack(side="right", padx=6)
         _btn(acoes, "PDF", self._exportar_pdf, 64, tema.AZUL, tema.AZUL_HOVER).pack(side="right", padx=6)
         _btn(acoes, "Imprimir", self._abrir_impressao, 100, tema.AZUL, tema.AZUL_HOVER).pack(side="right", padx=6)
 
@@ -1308,11 +1309,11 @@ class MapaUI:
     def _nome_setor(self):
         return next((mdb.rotulo_setor(s) for s in self.setores if s["id_setor"] == self.id_setor), "Todos_os_setores")
 
-    def _exportar(self, extensao, rotulo, funcao):
+    def _exportar(self, extensao, rotulo, funcao, nome_arquivo=None):
         if not self.linhas:
             messagebox.showinfo("Exportar", "Não há leitos para exportar.")
             return
-        nome = f"Mapa_{self._nome_setor().replace(' ', '_')}_{self.data.strftime('%Y-%m-%d')}{extensao}"
+        nome = nome_arquivo or f"Mapa_{self._nome_setor().replace(' ', '_')}_{self.data.strftime('%Y-%m-%d')}{extensao}"
         caminho = filedialog.asksaveasfilename(defaultextension=extensao, initialfile=nome,
                                                filetypes=[(rotulo, "*" + extensao)])
         if not caminho:
@@ -1385,14 +1386,37 @@ class MapaUI:
             )
 
     def _exportar_excel(self):
+        """Exportação clínica usada pelo nutricionista durante a visita."""
         import mapa_export as mex
         incluir_vagos = self.data >= date.today()
+        nome = (
+            f"Mapa_Visita_Nutricional_{self._nome_setor().replace(' ', '_')}_"
+            f"{self.data.strftime('%Y-%m-%d')}.xlsx"
+        )
         self._exportar(
-            ".xlsx", "Excel",
+            ".xlsx", "Excel · Visita Nutricional",
             lambda c: mex.exportar_excel(
                 c, self.linhas, self.data.isoformat(), self._nome_setor(),
                 incluir_vagos=incluir_vagos, db_path=self.db
-            )
+            ),
+            nome_arquivo=nome,
+        )
+
+    def _exportar_excel_copeiras(self):
+        """Exporta a folha operacional da copa sem alterar o mapa de visita."""
+        import mapa_export as mex
+        incluir_vagos = self.data >= date.today()
+        nome = (
+            f"Mapa_Copeiras_{self._nome_setor().replace(' ', '_')}_"
+            f"{self.data.strftime('%Y-%m-%d')}.xlsx"
+        )
+        self._exportar(
+            ".xlsx", "Excel · Mapa das Copeiras",
+            lambda c: mex.exportar_excel_copeiras(
+                c, self.linhas, self.data.isoformat(), self._nome_setor(),
+                incluir_vagos=incluir_vagos, db_path=self.db
+            ),
+            nome_arquivo=nome,
         )
 
     def _abrir_impressao(self):
