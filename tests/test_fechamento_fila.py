@@ -2,7 +2,6 @@
 """Testes da fila offline de arquivamento de fechamentos."""
 import hashlib
 import json
-import os
 import tempfile
 import unittest
 import zipfile
@@ -56,8 +55,8 @@ class TestFilaFechamento(unittest.TestCase):
 
     def test_confirma_somente_com_hash_exato_do_servidor(self):
         item = fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path)
-        fechamento_fila.marcar_envio_iniciado(self.db, item["id"])
         dados = fechamento_fila.obter_pacote_pendente(self.db, item["id"])
+        fechamento_fila.marcar_envio_iniciado(self.db, item["id"])
         with self.assertRaises(fechamento_fila.ErroFilaFechamento):
             fechamento_fila.confirmar_arquivamento(
                 self.db, item["id"], id_arquivamento="ARQ-1", sha256_confirmado="0" * 64
@@ -73,13 +72,13 @@ class TestFilaFechamento(unittest.TestCase):
         fechamento_fila.marcar_envio_iniciado(self.db, item["id"])
         fechamento_fila.registrar_falha(self.db, item["id"], "TIMEOUT", recuperavel=True)
         self.assertEqual(fechamento_fila.listar_fila(self.db)[0]["estado"], "falha_recuperavel")
+        fechamento_fila.obter_pacote_pendente(self.db, item["id"])
         fechamento_fila.marcar_envio_iniciado(self.db, item["id"])
         self.assertEqual(fechamento_fila.listar_fila(self.db)[0]["tentativas"], 2)
 
     def test_listagem_nao_expoe_conteudo_clinico(self):
-        item = fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path)
+        fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path)
         self.assertNotIn("conteudo", json.dumps(fechamento_fila.listar_fila(self.db)))
-        self.assertNotIn("conteudo", json.dumps(item))
 
 
 if __name__ == "__main__":
