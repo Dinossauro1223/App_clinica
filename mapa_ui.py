@@ -1309,8 +1309,9 @@ class MapaUI:
     def _nome_setor(self):
         return next((mdb.rotulo_setor(s) for s in self.setores if s["id_setor"] == self.id_setor), "Todos_os_setores")
 
-    def _exportar(self, extensao, rotulo, funcao, nome_arquivo=None):
-        if not self.linhas:
+    def _exportar(self, extensao, rotulo, funcao, nome_arquivo=None, linhas=None):
+        linhas_exportacao = self.linhas if linhas is None else linhas
+        if not linhas_exportacao:
             messagebox.showinfo("Exportar", "Não há leitos para exportar.")
             return
         nome = nome_arquivo or f"Mapa_{self._nome_setor().replace(' ', '_')}_{self.data.strftime('%Y-%m-%d')}{extensao}"
@@ -1403,20 +1404,23 @@ class MapaUI:
         )
 
     def _exportar_excel_copeiras(self):
-        """Exporta a folha operacional da copa sem alterar o mapa de visita."""
+        """Exporta todos os setores em uma única folha operacional da copa."""
         import mapa_export as mex
+        data_iso = self.data.isoformat()
+        linhas_copeiras = mdb.mapa_do_dia(self.db, data_iso, None)
+        setor_exportado = "Todos_os_setores"
         incluir_vagos = self.data >= date.today()
         nome = (
-            f"Mapa_Copeiras_{self._nome_setor().replace(' ', '_')}_"
-            f"{self.data.strftime('%Y-%m-%d')}.xlsx"
+            f"Mapa_Copeiras_Todos_os_setores_{self.data.strftime('%Y-%m-%d')}.xlsx"
         )
         self._exportar(
             ".xlsx", "Excel · Mapa das Copeiras",
             lambda c: mex.exportar_excel_copeiras(
-                c, self.linhas, self.data.isoformat(), self._nome_setor(),
+                c, linhas_copeiras, data_iso, setor_exportado,
                 incluir_vagos=incluir_vagos, db_path=self.db
             ),
             nome_arquivo=nome,
+            linhas=linhas_copeiras,
         )
 
     def _abrir_impressao(self):
