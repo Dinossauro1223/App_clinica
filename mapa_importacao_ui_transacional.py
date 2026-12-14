@@ -6,6 +6,7 @@ from tkinter import messagebox
 
 import mapa_db as mdb
 import mapa_importacao_transacional as transacional
+import mapa_intercambio_xlsx as intercambio
 from mapa_importacao_ui import JanelaPreviaImportacaoXlsx
 
 
@@ -64,7 +65,7 @@ class JanelaImportacaoXlsx(JanelaPreviaImportacaoXlsx):
                         f"O leito de destino associado à origem {leito_origem} não pertence "
                         "ao setor de destino selecionado."
                     )
-            self.resultado = __import__("mapa_intercambio_xlsx").gerar_previa_importacao(
+            self.resultado = intercambio.gerar_previa_importacao(
                 self.caminho, data_destino, **mapas
             )
         except Exception as exc:
