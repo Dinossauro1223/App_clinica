@@ -65,6 +65,8 @@ def _validar_previa(conn, previa, mapa_pacientes, mapa_suplementos):
     itens = previa.get("items")
     if not isinstance(itens, list) or not itens:
         raise ImportacaoTransacionalError("A prévia não contém registros para importar.")
+    if not any(isinstance(item, dict) and item.get("record") is not None for item in itens):
+        raise ImportacaoTransacionalError("A planilha não contém registros clínicos ocupados para importar.")
     if not isinstance(mapa_pacientes, dict) or not isinstance(mapa_suplementos, dict):
         raise ImportacaoTransacionalError("Mapeamentos de pacientes e suplementos são obrigatórios.")
     leitos_validos = {str(r[0]): str(r[1]) for r in conn.execute(
