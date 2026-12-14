@@ -342,6 +342,51 @@ def _titulo_mapa(setor_nome):
     return "MAPA NUTRICIONAL — " + nome.upper()
 
 
+# ----------------------------------------------------------------- intercâmbio XLSX
+def _adicionar_dados_portaveis(wb, linhas_mapa, data_iso, setor_nome, db_path):
+    """Inclui payload clínico estruturado para reimportação sem depender do texto formatado."""
+    if not db_path:
+        return
+    ws = wb.create_sheet("_NutriLab")
+    ws.sheet_state = "veryHidden"
+    metadados = (
+        ("formato", "nutrilab.mapa-xlsx"),
+        ("versao", 1),
+        ("data_mapa", str(data_iso)),
+        ("setor", str(setor_nome or "")),
+        ("gerado_em", datetime.now().astimezone().isoformat(timespec="seconds")),
+    )
+    for linha, (chave, valor) in enumerate(metadados, 1):
+        ws.cell(linha, 1, chave)
+        ws.cell(linha, 2, valor)
+    ws.cell(7, 1, "registro")
+    ws.cell(7, 2, "parte")
+    ws.cell(7, 3, "total_partes")
+    ws.cell(7, 4, "json")
+    indice = 0
+    for item in linhas_mapa:
+        registro = item.get("registro")
+        leito = item.get("leito") or {}
+        if not registro:
+            continue
+        id_leito = leito.get("id_leito")
+        if id_leito is None:
+            raise ValueError("Não foi possível identificar o ID interno de um leito para exportação reversível.")
+        data_registro = registro.get("data") or data_iso
+        pacote = mdb.exportar_registro_portavel(
+            db_path, data_registro, id_leito, data_mapa_iso=data_iso
+        )
+        partes = [pacote[pos:pos + 30000] for pos in range(0, len(pacote), 30000)] or [""]
+        indice += 1
+        for numero, parte in enumerate(partes, 1):
+            linha = ws.max_row + 1
+            ws.cell(linha, 1, indice)
+            ws.cell(linha, 2, numero)
+            ws.cell(linha, 3, len(partes))
+            ws.cell(linha, 4, parte)
+    ws.column_dimensions["D"].width = 60
+
+
 # ------------------------------------------------------------------------- Excel
 
 
@@ -493,6 +538,7 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
         ws_ref.oddFooter.center.text = "Página &P de &N"
         ws_ref.oddFooter.left.text = "NutriLab"
 
+    _adicionar_dados_portaveis(wb, linhas_mapa, data_iso, setor_nome, db_path)
     wb.save(caminho)
     return caminho
 
