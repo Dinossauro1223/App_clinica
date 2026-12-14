@@ -112,7 +112,43 @@ class TestImportacaoTransacional(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pacientes").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registro_Suplementos").fetchone()[0], 0)
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Importacoes_XLSX").fetchone()[0], 0)
+            # A tabela de auditoria é criada dentro da mesma transação. Se a
+            # importação falhar, o rollback também desfaz sua criação.
+            tabela_auditoria = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='Mapa_Importacoes_XLSX'"
+            ).fetchone()
+            self.assertIsNone(tabela_auditoria)
+
+    def test_recusa_data_diferente_da_data_do_lote(self):
+        previa = self._previa()
+        previa["items"][0]["target_date"] = "2026-12-15"
+        pacientes, suplementos = self._maps()
+        with self.assertRaisesRegex(ImportacaoTransacionalError, "mesma data"):
+            importar_previa_transacional(
+                self.db, previa, pacientes, suplementos, "nutricionista",
+            )
+
+    def test_recusa_decisao_de_paciente_invalida_antes_do_backup(self):
+        pacientes, suplementos = self._maps()
+        pacientes["orig-77"] = {"acao": "associar", "id": 999}
+        with self.assertRaisesRegex(ImportacaoTransacionalError, "criação"):
+            importar_previa_transacional(
+                self.db, self._previa(), pacientes, suplementos, "nutricionista",
+            )
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "backups_importacao")))
+
+    def test_snapshot_sem_vinculo_grava_id_suplemento_nulo(self):
+        pacientes, suplementos = self._maps()
+        suplementos[chave_suplemento({"nome": "Fórmula teste", "modulo": "Suplementos"})] = ""
+        resultado = importar_previa_transacional(
+            self.db, self._previa(), pacientes, suplementos, "nutricionista",
+        )
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            valor = conn.execute(
+                "SELECT id_suplemento FROM Mapa_Registro_Suplementos"
+            ).fetchone()[0]
+        self.assertIsNone(valor)
+        self.assertTrue(os.path.isfile(resultado["backup_path"]))
 
     def test_exige_decisao_de_vinculo_de_paciente_e_suplemento(self):
         with self.assertRaisesRegex(ImportacaoTransacionalError, "paciente"):

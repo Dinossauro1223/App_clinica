@@ -69,7 +69,16 @@ def _validar_previa(conn, previa, mapa_pacientes, mapa_suplementos):
         raise ImportacaoTransacionalError("Mapeamentos de pacientes e suplementos são obrigatórios.")
     leitos_validos = {str(r[0]): str(r[1]) for r in conn.execute(
         "SELECT id_leito, id_setor FROM Mapa_Leitos")}
+    data_lote = previa.get("target_date")
+    try:
+        datetime.strptime(str(data_lote), "%Y-%m-%d")
+    except (TypeError, ValueError):
+        raise ImportacaoTransacionalError("Data de destino inválida.") from None
     for item in itens:
+        if not isinstance(item, dict):
+            raise ImportacaoTransacionalError("Item da prévia possui estrutura inválida.")
+        if item.get("target_date") != data_lote:
+            raise ImportacaoTransacionalError("Os registros não pertencem à mesma data de destino.")
         if item.get("record") is None:
             continue
         leito = item.get("target_bed_id")
@@ -78,14 +87,34 @@ def _validar_previa(conn, previa, mapa_pacientes, mapa_suplementos):
         if str(leitos_validos[str(leito)]) != str(item.get("target_sector_id")):
             raise ImportacaoTransacionalError("O leito de destino não pertence ao setor mapeado.")
         registro = item["record"]
-        if not registro.get("nome_paciente"):
+        if not isinstance(registro, dict) or not registro.get("nome_paciente"):
             raise ImportacaoTransacionalError("Registro sem nome de paciente.")
         origem_paciente = registro.get("source_patient_id")
-        if origem_paciente not in (None, "") and str(origem_paciente) not in mapa_pacientes:
-            raise ImportacaoTransacionalError(
-                "Defina se cada paciente de origem será associado a um paciente local ou criado."
-            )
-        for suplemento in registro.get("suplementos") or []:
+        if origem_paciente not in (None, ""):
+            chave_paciente = str(origem_paciente)
+            if chave_paciente not in mapa_pacientes:
+                raise ImportacaoTransacionalError(
+                    "Defina se cada paciente de origem será associado a um paciente local ou criado."
+                )
+            decisao = mapa_pacientes[chave_paciente]
+            if isinstance(decisao, dict):
+                if decisao != {"acao": "criar"}:
+                    raise ImportacaoTransacionalError("Decisão de criação de paciente inválida.")
+            else:
+                try:
+                    id_local = int(decisao)
+                except (TypeError, ValueError):
+                    raise ImportacaoTransacionalError("Vínculo de paciente local inválido.") from None
+                if not conn.execute(
+                    "SELECT 1 FROM Pacientes WHERE id_paciente=?", (id_local,)
+                ).fetchone():
+                    raise ImportacaoTransacionalError("Paciente local selecionado não existe.")
+        suplementos = registro.get("suplementos") or []
+        if not isinstance(suplementos, list):
+            raise ImportacaoTransacionalError("Lista de suplementos possui estrutura inválida.")
+        for suplemento in suplementos:
+            if not isinstance(suplemento, dict):
+                raise ImportacaoTransacionalError("Suplemento possui estrutura inválida.")
             chave = chave_suplemento(suplemento)
             if chave not in mapa_suplementos:
                 raise ImportacaoTransacionalError(
@@ -94,8 +123,12 @@ def _validar_previa(conn, previa, mapa_pacientes, mapa_suplementos):
                 )
             destino_sup = mapa_suplementos[chave]
             if destino_sup not in (None, ""):
+                try:
+                    id_suplemento = int(destino_sup)
+                except (TypeError, ValueError):
+                    raise ImportacaoTransacionalError("Vínculo de suplemento local inválido.") from None
                 existe = conn.execute(
-                    "SELECT 1 FROM Mapa_Suplementos WHERE id_suplemento=?", (destino_sup,)
+                    "SELECT 1 FROM Mapa_Suplementos WHERE id_suplemento=?", (id_suplemento,)
                 ).fetchone()
                 if not existe:
                     raise ImportacaoTransacionalError("Suplemento de destino inexistente.")
@@ -151,9 +184,13 @@ def importar_previa_transacional(
         material = {
             "metadata": previa.get("metadata") or {},
             "target_date": previa.get("target_date"),
+            "mapa_pacientes": mapa_pacientes,
+            "mapa_suplementos": mapa_suplementos,
             "items": [{
                 "source_record_id": i.get("source_record_id"),
+                "target_sector_id": i.get("target_sector_id"),
                 "target_bed_id": i.get("target_bed_id"),
+                "target_date": i.get("target_date"),
                 "record": i.get("record"),
             } for i in itens],
         }
@@ -162,10 +199,10 @@ def importar_previa_transacional(
             "SELECT 1 FROM Mapa_Importacoes_XLSX WHERE fingerprint=?", (fingerprint,)
         ).fetchone():
             raise ImportacaoTransacionalError("Este lote já foi importado anteriormente.")
-        # Backup acontece antes do primeiro INSERT; qualquer erro posterior faz rollback.
-        conn.commit()
+        # Mantém o bloqueio de escrita adquirido por BEGIN IMMEDIATE durante o
+        # backup e a importação. Assim, outro processo não altera o banco entre
+        # a validação dos conflitos e a gravação efetiva.
         backup = _backup_sqlite(db_path, backup_dir)
-        conn.execute("BEGIN IMMEDIATE")
         criados_pacientes = {}
         ids_registros = []
         agora = _agora()
@@ -188,11 +225,7 @@ def importar_previa_transacional(
                         criados_pacientes[str(origem_paciente)] = cur.lastrowid
                     id_paciente = criados_pacientes[str(origem_paciente)]
                 else:
-                    id_paciente = decisao
-                    if not conn.execute(
-                        "SELECT 1 FROM Pacientes WHERE id_paciente=?", (id_paciente,)
-                    ).fetchone():
-                        raise ImportacaoTransacionalError("Paciente local selecionado não existe.")
+                    id_paciente = int(decisao)
             dados = {k: v for k, v in registro.items()
                      if k in _CAMPOS_REG and k in colunas_reg}
             dados["id_paciente"] = id_paciente
@@ -211,7 +244,10 @@ def importar_previa_transacional(
             for suplemento in registro.get("suplementos") or []:
                 linha = {k: v for k, v in suplemento.items() if k in colunas_sup}
                 linha["id_registro"] = id_registro
-                linha["id_suplemento"] = mapa_suplementos[chave_suplemento(suplemento)]
+                destino_suplemento = mapa_suplementos[chave_suplemento(suplemento)]
+                linha["id_suplemento"] = (
+                    int(destino_suplemento) if destino_suplemento not in (None, "") else None
+                )
                 if isinstance(linha.get("refeicoes"), (list, dict)):
                     linha["refeicoes_json"] = _json_seguro(linha.pop("refeicoes"))
                 if isinstance(linha.get("preparacoes"), (list, dict)):
