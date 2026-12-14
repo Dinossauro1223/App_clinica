@@ -161,7 +161,7 @@ def listar_fila(banco_fila):
     try:
         rows = conn.execute("""SELECT id,idempotency_key,fechamento_id,data_competencia,versao,
             sha256_pacote,estado,tentativas,criado_em,atualizado_em,proxima_tentativa_em,
-            codigo_erro,id_arquivamento_servidor,confirmado_em
+            codigo_erro,id_arquivamento_servidor,confirmado_em,sha256_confirmado
             FROM fechamento_fila ORDER BY criado_em,id""").fetchall()
         return [dict(row) for row in rows]
     finally:

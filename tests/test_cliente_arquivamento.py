@@ -3,6 +3,7 @@
 import hashlib
 import json
 import sqlite3
+import contextlib
 import datetime as dt
 import tempfile
 import threading
@@ -35,6 +36,12 @@ class TestClienteArquivamento(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=2)
+        with contextlib.closing(sqlite3.connect(self.db)) as db:
+            db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        for sufixo in ("-wal", "-shm"):
+            auxiliar = Path(str(self.db) + sufixo)
+            if auxiliar.exists():
+                auxiliar.unlink()
         self.tmp.cleanup()
 
     def _criar_pacote(self):
@@ -81,9 +88,10 @@ class TestClienteArquivamento(unittest.TestCase):
         pendente = fechamento_fila.listar_fila(self.db)[0]
         self.assertEqual(pendente["estado"], "falha_recuperavel")
         self.assertEqual(pendente["tentativas"], 1)
-        with sqlite3.connect(self.db) as db:
+        with contextlib.closing(sqlite3.connect(self.db)) as db:
             db.execute("UPDATE fechamento_fila SET proxima_tentativa_em=?",
                        ((dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=1)).isoformat(),))
+            db.commit()
         resultado = arquivamento_cliente.enviar_fechamento(
             self.db, self.item["id"], self.base_url, self.token
         )
