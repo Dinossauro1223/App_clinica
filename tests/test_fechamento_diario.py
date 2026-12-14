@@ -27,6 +27,7 @@ class TestFechamentoDiario(unittest.TestCase):
             );
             CREATE TABLE Mapa_Setores (id_setor INTEGER PRIMARY KEY, nome TEXT);
             CREATE TABLE Mapa_Leitos (id_leito INTEGER PRIMARY KEY, id_setor INTEGER, codigo TEXT);
+            CREATE TABLE Mapa_Liberacoes (data TEXT, id_leito INTEGER, motivo TEXT);
             CREATE TABLE Pacientes (id_paciente INTEGER PRIMARY KEY, nome TEXT);
             CREATE TABLE Refeicoes_Servidas (
                 id_servico INTEGER PRIMARY KEY, data_refeicao TEXT, quantidade REAL
@@ -51,6 +52,8 @@ class TestFechamentoDiario(unittest.TestCase):
             INSERT INTO Mapa_Registro_Suplementos VALUES (1, 1, 'Suplemento A');
             INSERT INTO Mapa_Setores VALUES (1, 'Clínica Médica');
             INSERT INTO Mapa_Leitos VALUES (10, 1, 'CM 10');
+            INSERT INTO Mapa_Leitos VALUES (12, 1, 'CM 12');
+            INSERT INTO Mapa_Liberacoes VALUES ('2026-12-13', 12, 'manutenção');
             INSERT INTO Pacientes VALUES (20, 'Paciente A');
             INSERT INTO Refeicoes_Servidas VALUES (1, '2026-12-13', 2);
             INSERT INTO Refeicoes_Servidas VALUES (2, '2026-12-12', 1);
@@ -75,6 +78,8 @@ class TestFechamentoDiario(unittest.TestCase):
         secoes = snap["secoes"]
         self.assertEqual(len(secoes["clinico"]["Mapa_Registros"]), 1)
         self.assertEqual(secoes["clinico"]["Mapa_Registros"][0]["nome_paciente"], "Paciente A")
+        self.assertEqual(len(secoes["clinico"]["Mapa_Leitos"]), 2)
+        self.assertEqual(len(secoes["clinico"]["Mapa_Liberacoes"]), 1)
         self.assertEqual(secoes["clinico"]["Mapa_Evolucao_Dados"][0]["dados_json"],
                          '{"evolucao":"completa"}')
         self.assertEqual(len(secoes["refeicoes"]["Refeicoes_Servidas"]), 1)
