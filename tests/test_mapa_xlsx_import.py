@@ -96,8 +96,10 @@ class TestIntercambioMapaXLSX(unittest.TestCase):
             ("gerado_em", "2026-12-13T10:00:00-03:00"),
         ):
             ws.append(linha)
-        ws.append([])
-        ws.append(["registro", "parte", "total_partes", "json"])
+        ws.cell(7, 1, "registro")
+        ws.cell(7, 2, "parte")
+        ws.cell(7, 3, "total_partes")
+        ws.cell(7, 4, "json")
         ws.append([1, 1, 2, json.dumps(self._pacote())])
         wb.save(self.path)
         with self.assertRaisesRegex(mapa_import.ErroImportacaoXLSX, "incompleto"):
