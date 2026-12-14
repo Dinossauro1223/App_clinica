@@ -96,7 +96,7 @@ class JanelaPreviaImportacaoXlsx:
 
         self.data_entry = ctk.CTkEntry(topo, width=160, placeholder_text="AAAA-MM-DD")
         self.data_entry.pack(anchor="w", pady=(10, 4))
-        self.data_entry.insert(0, self.payload["metadata"].get("source_date") or "")
+        self.data_entry.insert(0, data_inicial or self.payload["metadata"].get("source_date") or "")
 
         corpo = ctk.CTkScrollableFrame(self.janela, label_text="Associações necessárias")
         corpo.pack(fill="both", expand=True, padx=18, pady=8)
@@ -157,6 +157,23 @@ class JanelaPreviaImportacaoXlsx:
                 "mapa_leitos": self._coletar("leitos"),
                 "mapa_categorias": self._coletar("categorias"),
             }
+            setores_destino = {
+                str(item["id_setor"]): item["id_setor"] for item in self.setores_destino
+            }
+            setor_por_leito = {
+                str(item["id_leito"]): str(item["id_setor"]) for item in self.leitos_destino
+            }
+            for leito_origem, leito_destino in mapas["mapa_leitos"].items():
+                setor_origem = next(
+                    (item["setor_id"] for item in self.leitos_origem if item["id"] == leito_origem),
+                    None,
+                )
+                setor_mapeado = mapas["mapa_setores"].get(str(setor_origem))
+                if setor_mapeado is not None and setor_por_leito.get(str(leito_destino)) != str(setor_mapeado):
+                    raise ValueError(
+                        f"O leito de destino associado à origem {leito_origem} não pertence "
+                        "ao setor de destino selecionado."
+                    )
             self.resultado = intercambio.gerar_previa_importacao(
                 self.caminho, data_destino, **mapas
             )
