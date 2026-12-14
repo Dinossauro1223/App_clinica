@@ -130,6 +130,36 @@ def _gerar_xlsx(snapshot, destino):
     wb.save(destino)
 
 
+def _multi_cell_segura(pdf, altura, texto):
+    """Quebra também identificadores sem espaços antes de enviá-los ao FPDF."""
+    largura = pdf.epw
+    linhas_saida = []
+    for linha in str(texto).splitlines() or [""]:
+        palavras = linha.split(" ")
+        linha_atual = ""
+        for palavra in palavras:
+            partes = []
+            trecho = ""
+            for caractere in palavra:
+                candidato = trecho + caractere
+                if trecho and pdf.get_string_width(candidato) > largura:
+                    partes.append(trecho)
+                    trecho = caractere
+                else:
+                    trecho = candidato
+            if trecho or not partes:
+                partes.append(trecho)
+            for parte in partes:
+                candidato = parte if not linha_atual else linha_atual + " " + parte
+                if linha_atual and pdf.get_string_width(candidato) > largura:
+                    linhas_saida.append(linha_atual)
+                    linha_atual = parte
+                else:
+                    linha_atual = candidato
+        linhas_saida.append(linha_atual)
+    pdf.multi_cell(0, altura, "\n".join(linhas_saida))
+
+
 def _gerar_pdf(snapshot, destino, versao_nutrilab=None):
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=15)
@@ -150,16 +180,16 @@ def _gerar_pdf(snapshot, destino, versao_nutrilab=None):
     pdf.set_font("Arial", size=9)
     for secao, tabelas in sorted(snapshot["secoes"].items()):
         pdf.set_font("Arial", "B", 10)
-        pdf.multi_cell(0, 6, _texto_pdf(secao.upper()))
+        _multi_cell_segura(pdf, 6, _texto_pdf(secao.upper()))
         pdf.set_font("Arial", size=8)
         if not tabelas:
-            pdf.multi_cell(0, 5, _texto_pdf("Sem registros nesta secao."))
+            _multi_cell_segura(pdf, 5, _texto_pdf("Sem registros nesta secao."))
         for tabela, registros in sorted(tabelas.items()):
-            pdf.multi_cell(0, 5, _texto_pdf(f"- {tabela}: {len(registros)} registro(s)"))
+            _multi_cell_segura(pdf, 5, _texto_pdf(f"- {tabela}: {len(registros)} registro(s)"))
         pdf.ln(1)
     pdf.ln(3)
     pdf.set_font("Arial", "B", 9)
-    pdf.multi_cell(0, 5, _texto_pdf(
+    _multi_cell_segura(pdf, 5, _texto_pdf(
         "Integridade: o JSON contem o snapshot estruturado canonico e o XLSX "
         "reproduz integralmente os registros em fragmentos JSON. Consulte o manifesto "
         "para tamanhos e hashes SHA-256. Este pacote esta fechado localmente; "
