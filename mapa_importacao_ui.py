@@ -8,6 +8,11 @@ import mapa_db as mdb
 import mapa_intercambio_xlsx as intercambio
 
 
+def _data_destino_inicial(data_inicial, metadata):
+    """Prioriza a data do mapa aberto e usa a origem apenas como fallback."""
+    return data_inicial or (metadata or {}).get("source_date") or ""
+
+
 class JanelaPreviaImportacaoXlsx:
     """Permite associar entidades da origem e validar o XLSX sem gravar no banco."""
 
@@ -97,7 +102,7 @@ class JanelaPreviaImportacaoXlsx:
 
         self.data_entry = ctk.CTkEntry(topo, width=160, placeholder_text="AAAA-MM-DD")
         self.data_entry.pack(anchor="w", pady=(10, 4))
-        self.data_entry.insert(0, self.data_inicial or self.payload["metadata"].get("source_date") or "")
+        self.data_entry.insert(0, _data_destino_inicial(self.data_inicial, self.payload.get("metadata")))
 
         corpo = ctk.CTkScrollableFrame(self.janela, label_text="Associações necessárias")
         corpo.pack(fill="both", expand=True, padx=18, pady=8)
