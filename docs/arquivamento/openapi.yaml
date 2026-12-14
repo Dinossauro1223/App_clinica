@@ -1,0 +1,78 @@
+openapi: 3.1.0
+info:
+  title: NutriLab Institutional Archive API
+  version: 1.0.0
+  description: >
+    Contract proposal for a hospital-managed archive. Production deployment
+    requires institutional approval, HTTPS/mTLS or equivalent identity,
+    RBAC, immutable storage, key management, audit and retention controls.
+servers:
+  - url: https://{hospital-host}/api
+    variables:
+      hospital-host:
+        default: arquivo.hospital.example
+paths:
+  /v1/fechamentos:
+    post:
+      summary: Receive and validate a daily-close ZIP package
+      operationId: receiveDailyClose
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 200 }
+        - in: header
+          name: X-Content-SHA256
+          required: true
+          schema: { type: string, pattern: '^[a-f0-9]{64}$' }
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Package validated and durably accepted by the institutional archive
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        '200':
+          description: Idempotent replay; returns the original receipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        '400': { description: Invalid request metadata }
+        '401': { description: Authentication failed }
+        '409': { description: Idempotency key reused with a different package }
+        '413': { description: Package exceeds institutional size limit }
+        '422': { description: Hash, ZIP, manifest or package validation failed }
+  /health:
+    get:
+      summary: Service health check without archive metadata
+      security: []
+      responses:
+        '200': { description: Service available }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque institutional token
+  schemas:
+    Receipt:
+      type: object
+      required: [schema, schema_version, id_arquivamento, idempotency_key, fechamento_id, data_competencia, sha256, recebido_em, estado]
+      properties:
+        schema: { const: nutrilab.recibo-arquivamento }
+        schema_version: { const: 1 }
+        id_arquivamento: { type: string, format: uuid }
+        idempotency_key: { type: string }
+        fechamento_id: { type: string }
+        data_competencia: { type: string, format: date }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        recebido_em: { type: string, format: date-time }
+        estado: { const: recebido_validado }
