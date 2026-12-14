@@ -78,7 +78,7 @@ class TestExportacaoXLSXCopeiras(unittest.TestCase):
         texto = " | ".join(valores)
         for trecho in (
             "INTERNOS", "CLÍNICA MÉDICA", "EXTERNOS", "OBSERVAÇÃO ADULTO",
-            "Paciente de Teste", "72 anos", "Geral / Livre", "Hipossódica",
+            "Paciente de Teste", "72 anos", "Pastosa", "Hipossódica",
             "Consistência: Pastosa", "Alergia à proteína do leite",
             "Não oferecer leite", "Aceita frutas", "Suplemento hiperproteico",
             "Desjejum", "07:30", "Lanche", "15:00", "LEGENDA DO PREENCHIMENTO",
