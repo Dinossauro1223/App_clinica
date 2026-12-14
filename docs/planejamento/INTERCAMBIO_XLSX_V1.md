@@ -47,7 +47,7 @@ o mesmo nível de proteção do prontuário.
 
 - `anexar_payload_portatil(workbook, linhas_mapa, data_iso, setor_nome)`
 - `carregar_payload_portatil(caminho)`
-- `gerar_previa_importacao(caminho, data_destino, mapa_setores, mapa_categorias)`
+- `gerar_previa_importacao(caminho, data_destino, mapa_setores, mapa_categorias, mapa_leitos)`
 
 A API retorna dados estruturados para a interface, incluindo setores,
 categorias, quantidade de registros, ocupação, pendências e indicador
@@ -55,8 +55,13 @@ categorias, quantidade de registros, ocupação, pendências e indicador
 
 ## Limites desta etapa
 
-Esta etapa estabelece o contrato e gera uma prévia técnica reutilizável.
-Ainda não existe botão de importação nem gravação no banco. A próxima PR deverá
-integrar a prévia ao fluxo de importação do desktop e implementar a resolução
-de entidades, conflitos e gravação transacional, com testes de rollback e
-reexecução idempotente.
+A interface desktop agora oferece o botão **Importar XLSX** no mapa. A janela
+permite selecionar a data de destino e associar visualmente setores, leitos e
+módulos/categorias de origem aos catálogos locais. A validação impede associar
+um leito a um setor diferente daquele selecionado. A prévia informa registros,
+ocupação e pendências, mas continua sem gravar no banco
+(`writes_performed=0`).
+
+A próxima etapa deverá resolver a identidade dos pacientes e dos suplementos,
+conflitos, backup e gravação transacional, com testes de rollback e reexecução
+idempotente. O botão de importação não confirma nem grava dados nesta etapa.

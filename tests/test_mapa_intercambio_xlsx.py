@@ -6,6 +6,7 @@ import unittest
 from openpyxl import Workbook, load_workbook
 
 import mapa_intercambio_xlsx as intercambio
+import mapa_importacao_ui
 
 
 class TestIntercambioXlsx(unittest.TestCase):
@@ -112,6 +113,36 @@ class TestIntercambioXlsx(unittest.TestCase):
         )
         self.assertFalse(previa["ready"])
         self.assertTrue(any("Fórmulas" in item for item in previa["pending"]))
+
+    def test_data_inicial_da_previa_prioriza_data_do_mapa_aberto(self):
+        self.assertEqual(
+            mapa_importacao_ui._data_destino_inicial("2026-12-14", {"source_date": "2026-12-13"}),
+            "2026-12-14",
+        )
+        self.assertEqual(
+            mapa_importacao_ui._data_destino_inicial("", {"source_date": "2026-12-13"}),
+            "2026-12-13",
+        )
+
+    def test_interface_coleta_modulo_existente_dentro_do_suplemento(self):
+        janela = mapa_importacao_ui.JanelaPreviaImportacaoXlsx.__new__(
+            mapa_importacao_ui.JanelaPreviaImportacaoXlsx
+        )
+        janela.payload = {
+            "records": [{
+                "source_sector_id": "2",
+                "source_sector_name": "Clínica médica",
+                "source_bed_id": "16",
+                "bed": {"codigo": "16"},
+                "record": {
+                    "suplementos": [{"nome": "Fórmula teste", "modulo": "Fórmulas"}]
+                },
+            }]
+        }
+        janela._extrair_origem()
+        self.assertEqual(janela.setores_origem, [("2", "Clínica médica")])
+        self.assertEqual(janela.categorias_origem, ["Fórmulas"])
+        self.assertEqual(janela.leitos_origem[0]["codigo"], "16")
 
     def test_recusa_planilha_sem_payload_nutrilab(self):
         wb = Workbook()
