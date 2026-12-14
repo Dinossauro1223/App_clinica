@@ -23,6 +23,7 @@ FUSO_PADRAO = "America/Recife"
 # A seleção é tolerante a versões: tabelas/colunas ausentes são omitidas.
 DATE_TABLES = {
     "Mapa_Registros": ("clinico", ("data",)),
+    "Mapa_Liberacoes": ("clinico", ("data",)),
     "Refeicoes_Servidas": ("refeicoes", ("data_refeicao",)),
     "Refeicoes_Paciente_Dia": ("refeicoes", ("data_refeicao",)),
     "Refeicoes_Paciente_Dia_Historico": ("refeicoes", ("data_refeicao",)),
@@ -149,7 +150,6 @@ def _montar_secoes(conn, data_iso):
         ("Mapa_Evolucao_Dados", "clinico", "id_registro", ids_registro),
         ("Mapa_Registro_Suplementos", "clinico", "id_registro", ids_registro),
         ("Pacientes", "clinico", "id_paciente", ids_paciente),
-        ("Mapa_Leitos", "clinico", "id_leito", ids_leito),
         ("GA_Programacao_Itens", "cozinha", "id_programacao", ids_programacao),
         ("Almox_Programacao_Itens", "estoque", "id_programacao", ids_programacao),
         ("GA_Producao_Cubas", "cozinha", "id_registro", ids_producao),
