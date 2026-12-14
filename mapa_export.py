@@ -532,20 +532,24 @@ def _alergias_intolerancias_copeiras(db_path, registro, data_iso):
     id_paciente = registro.get("id_paciente")
     if not db_path or id_paciente in (None, ""):
         return ""
+    conn = None
     try:
-        with sqlite3.connect(str(db_path)) as conn:
-            conn.row_factory = sqlite3.Row
-            consultas = conn.execute(
-                """SELECT C.id_consulta, C.data_consulta, D.anamnese_guiada_json
-                   FROM Consultas C
-                   LEFT JOIN Consulta_Dados_Estruturados D
-                     ON D.id_consulta = C.id_consulta
-                   WHERE C.id_paciente = ?
-                   ORDER BY C.id_consulta DESC""",
-                (id_paciente,),
-            ).fetchall()
+        conn = sqlite3.connect(str(db_path))
+        conn.row_factory = sqlite3.Row
+        consultas = conn.execute(
+            """SELECT C.id_consulta, C.data_consulta, D.anamnese_guiada_json
+               FROM Consultas C
+               LEFT JOIN Consulta_Dados_Estruturados D
+                 ON D.id_consulta = C.id_consulta
+               WHERE C.id_paciente = ?
+               ORDER BY C.id_consulta DESC""",
+            (id_paciente,),
+        ).fetchall()
     except (sqlite3.Error, OSError, TypeError, ValueError):
         return ""
+    finally:
+        if conn is not None:
+            conn.close()
     data_limite = _data_consulta_copeiras(data_iso)
     elegiveis = []
     for consulta in consultas:
@@ -673,7 +677,6 @@ def _dados_linha_copeiras(item, data_iso, db_path=None):
         "jejum": "Jejum / Zero", "zero": "Jejum / Zero",
         "jejum / zero": "Jejum / Zero",
     }
-    chaves_base = set(bases)
     via_zero = via in ("zero", "jejum")
     via_enteral = via == "enteral"
     via_mista = via == "mista"
@@ -687,12 +690,14 @@ def _dados_linha_copeiras(item, data_iso, db_path=None):
         dieta_base = "Enteral (sonda)"
     elif via_mista or tipo_key.startswith("mista"):
         dieta_base = "Mista (oral + enteral)"
-    elif tipo_key in chaves_base:
+    elif tipo_key in bases:
         dieta_base = bases[tipo_key]
+    elif tipo and tipo_key != "outra":
+        # Hipossódica, diabética, hipogordurosa etc. são a dieta prescrita,
+        # não devem ser escondidas por uma consistência como Pastosa.
+        dieta_base = tipo
     else:
         dieta_base = bases.get(consistencia_key, consistencia or "Geral / Livre")
-        if tipo and tipo_key != "outra":
-            caracteristicas.append(tipo)
 
     if consistencia and consistencia_key not in ("livre", "geral"):
         if consistencia.casefold() != dieta_base.casefold():
