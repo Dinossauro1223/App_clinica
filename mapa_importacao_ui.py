@@ -157,9 +157,6 @@ class JanelaPreviaImportacaoXlsx:
                 "mapa_leitos": self._coletar("leitos"),
                 "mapa_categorias": self._coletar("categorias"),
             }
-            setores_destino = {
-                str(item["id_setor"]): item["id_setor"] for item in self.setores_destino
-            }
             setor_por_leito = {
                 str(item["id_leito"]): str(item["id_setor"]) for item in self.leitos_destino
             }
