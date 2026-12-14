@@ -6,6 +6,7 @@ from tkinter import messagebox
 
 import mapa_db as mdb
 import mapa_intercambio_xlsx as intercambio
+import mapa_importacao_transacional as transacional
 
 
 def _data_destino_inicial(data_inicial, metadata):
@@ -106,6 +107,14 @@ class JanelaPreviaImportacaoXlsx:
 
         corpo = ctk.CTkScrollableFrame(self.janela, label_text="Associações necessárias")
         corpo.pack(fill="both", expand=True, padx=18, pady=8)
+        self.corpo = corpo
+        self.frame_decisoes = None
+        self.controles_pacientes = {}
+        self.controles_suplementos = {}
+        self.opcoes_pacientes = {}
+        self.opcoes_suplementos = {}
+        self.btn_importar = None
+        self.operador_entry = None
 
         self._secao(corpo, "Setores de origem")
         setores_labels = [self._rotulo_setor(s) for s in self.setores_destino]
@@ -198,19 +207,164 @@ class JanelaPreviaImportacaoXlsx:
 
         self.status.configure(
             text=(f'Prévia validada: {self.resultado["record_count"]} leito(s), '
-                  f'{self.resultado["occupied_count"]} registro(s). Nenhuma gravação realizada.'),
+                  f'{self.resultado["occupied_count"]} registro(s). Revise os vínculos para liberar a gravação.'),
             text_color="#15803D",
         )
+        self._montar_decisoes_importacao()
+
+    def _montar_decisoes_importacao(self):
+        if self.frame_decisoes is not None:
+            self.frame_decisoes.destroy()
+        self.frame_decisoes = ctk.CTkFrame(self.corpo, fg_color="transparent")
+        self.frame_decisoes.pack(fill="x", padx=8, pady=(12, 8))
+        self.controles_pacientes.clear()
+        self.controles_suplementos.clear()
+        self.opcoes_pacientes.clear()
+        self.opcoes_suplementos.clear()
+
+        pacientes_origem = self.resultado.get("patients") or []
+        if pacientes_origem:
+            self._secao(self.frame_decisoes, "Vínculo dos pacientes")
+            pacientes_locais = mdb.listar_pacientes(self.db_path)
+            for paciente in pacientes_origem:
+                origem_id = str(paciente["source_id"])
+                nome = paciente.get("name") or "(sem nome)"
+                selecionar = "— Selecione uma decisão —"
+                opcoes = {selecionar: "__PENDENTE__", "Criar novo paciente nesta instalação": {"acao": "criar"}}
+                for local in pacientes_locais:
+                    rotulo = f'{local["nome"]} — ID local {local["id_paciente"]}'
+                    opcoes[rotulo] = local["id_paciente"]
+                ctk.CTkLabel(
+                    self.frame_decisoes, text=f"{nome} (ID de origem: {origem_id})"
+                ).pack(anchor="w", padx=10, pady=(4, 1))
+                combo = ctk.CTkComboBox(
+                    self.frame_decisoes, values=list(opcoes), width=650, state="readonly"
+                )
+                combo.pack(anchor="w", fill="x", padx=10, pady=(0, 7))
+                combo.set(selecionar)
+                self.controles_pacientes[origem_id] = combo
+                self.opcoes_pacientes[origem_id] = opcoes
+
+        suplementos_origem = {}
+        for item in self.resultado.get("items") or []:
+            registro = item.get("record") or {}
+            for suplemento in registro.get("suplementos") or []:
+                chave = transacional.chave_suplemento(suplemento)
+                suplementos_origem.setdefault(chave, suplemento)
+        if suplementos_origem:
+            self._secao(self.frame_decisoes, "Vínculo dos suplementos")
+            suplementos_locais = mdb.listar_suplementos(self.db_path)
+            for chave, suplemento in sorted(suplementos_origem.items()):
+                nome = suplemento.get("nome") or "(sem nome)"
+                modulo = suplemento.get("modulo") or "Módulo não informado"
+                selecionar = "— Selecione uma decisão —"
+                preservar = "Preservar snapshot sem vínculo com catálogo local"
+                opcoes = {selecionar: "__PENDENTE__", preservar: None}
+                for local in suplementos_locais:
+                    rotulo = f'{local["nome"]} — {local.get("modulo") or "Sem módulo"} (ID {local["id_suplemento"]})'
+                    opcoes[rotulo] = local["id_suplemento"]
+                ctk.CTkLabel(
+                    self.frame_decisoes, text=f"{nome} — {modulo} (origem)"
+                ).pack(anchor="w", padx=10, pady=(4, 1))
+                combo = ctk.CTkComboBox(
+                    self.frame_decisoes, values=list(opcoes), width=650, state="readonly"
+                )
+                combo.pack(anchor="w", fill="x", padx=10, pady=(0, 7))
+                combo.set(selecionar)
+                self.controles_suplementos[chave] = combo
+                self.opcoes_suplementos[chave] = opcoes
+
+        self._secao(self.frame_decisoes, "Responsável pela importação")
+        self.operador_entry = ctk.CTkEntry(
+            self.frame_decisoes, placeholder_text="Nome ou identificação funcional do operador", width=420
+        )
+        self.operador_entry.pack(anchor="w", padx=10, pady=(0, 10))
+        aviso = (
+            "A gravação cria um backup SQLite antes de importar. Se já existir registro na mesma "
+            "data e leito, o lote inteiro será recusado; esta versão não sobrescreve prontuários."
+        )
+        ctk.CTkLabel(
+            self.frame_decisoes, text=aviso, wraplength=780, justify="left"
+        ).pack(anchor="w", padx=10, pady=(0, 8))
+        self.btn_importar = ctk.CTkButton(
+            self.frame_decisoes, text="Confirmar e importar lote", command=self._confirmar_importacao,
+            fg_color="#16734A", hover_color="#125B3A",
+        )
+        self.btn_importar.pack(anchor="e", padx=10, pady=(4, 12))
+
+    def _confirmar_importacao(self):
+        if not self.resultado or not self.resultado.get("ready"):
+            messagebox.showerror("Importar XLSX", "Valide novamente a prévia antes de gravar.", parent=self.janela)
+            return
+        operador = self.operador_entry.get().strip() if self.operador_entry else ""
+        if not operador:
+            messagebox.showwarning("Importar XLSX", "Informe o responsável pela importação.", parent=self.janela)
+            return
+        mapa_pacientes = {
+            origem: self.opcoes_pacientes[origem][combo.get()]
+            for origem, combo in self.controles_pacientes.items()
+        }
+        mapa_suplementos = {
+            chave: self.opcoes_suplementos[chave][combo.get()]
+            for chave, combo in self.controles_suplementos.items()
+        }
+        if any(valor == "__PENDENTE__" for valor in mapa_pacientes.values()):
+            messagebox.showwarning(
+                "Vínculo de pacientes", "Selecione uma decisão para cada paciente de origem.",
+                parent=self.janela,
+            )
+            return
+        if any(valor == "__PENDENTE__" for valor in mapa_suplementos.values()):
+            messagebox.showwarning(
+                "Vínculo de suplementos",
+                "Selecione o vínculo local ou a preservação do snapshot para cada suplemento.",
+                parent=self.janela,
+            )
+            return
+        if int(self.resultado.get("occupied_count", 0)) < 1:
+            messagebox.showwarning(
+                "Importar XLSX", "O arquivo não contém registros clínicos ocupados para importar.",
+                parent=self.janela,
+            )
+            return
+        total = self.resultado.get("occupied_count", 0)
+        confirmado = messagebox.askyesno(
+            "Confirmar importação definitiva",
+            f"Serão gravados {total} registro(s) clínico(s) na data "
+            f'{self.resultado.get("target_date")}.\n\n'
+            "Um backup completo do banco será criado antes da gravação. "
+            "Conflitos de data/leito interrompem todo o lote.\n\n"
+            "Deseja prosseguir?",
+            icon="warning", parent=self.janela,
+        )
+        if not confirmado:
+            return
+        self.btn_importar.configure(state="disabled", text="Importando...")
+        self.janela.update_idletasks()
+        try:
+            resultado = transacional.importar_previa_transacional(
+                self.db_path, self.resultado, mapa_pacientes, mapa_suplementos, operador,
+            )
+        except Exception as exc:
+            self.btn_importar.configure(state="normal", text="Confirmar e importar lote")
+            messagebox.showerror(
+                "Importação não concluída",
+                f"Nenhum lote foi confirmado.\n{type(exc).__name__}: {exc}",
+                parent=self.janela,
+            )
+            return
+        resumo = resultado.get("summary") or {}
         messagebox.showinfo(
-            "Prévia validada",
-            "Todas as associações obrigatórias foram resolvidas.\n\n"
-            f'Leitos: {self.resultado["record_count"]}\n'
-            f'Registros clínicos: {self.resultado["occupied_count"]}\n'
-            f'Data de destino: {self.resultado["target_date"]}\n\n'
-            "Esta etapa apenas valida e não altera o banco. A gravação será liberada após "
-            "a implementação da rotina transacional de importação.",
+            "Importação concluída",
+            f'Registros importados: {resumo.get("records_imported", 0)}\n'
+            f'Pacientes criados: {resumo.get("patients_created", 0)}\n'
+            f'Snapshots de suplementos: {resumo.get("supplement_snapshots", 0)}\n\n'
+            f'Backup criado em:\n{resultado.get("backup_path")}',
             parent=self.janela,
         )
+        self.resultado["writes_performed"] = resumo.get("records_imported", 0)
+        self.janela.destroy()
+
 
 
 def abrir_previa_importacao(parent, db_path, caminho, data_inicial):
