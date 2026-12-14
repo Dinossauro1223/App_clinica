@@ -290,6 +290,9 @@ def gerar_previa_importacao(
             "bed": leito_origem,
             "record": registro_destino if origem["record"] is not None else None,
         })
+    for categoria_origem in sorted(categorias):
+        if mapa_categorias.get(categoria_origem) in (None, ""):
+            pendencias.append("Mapear categoria/módulo de origem: " + categoria_origem)
     return {
         "metadata": payload["metadata"],
         "source_date": payload["metadata"]["source_date"],
