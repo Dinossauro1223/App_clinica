@@ -114,6 +114,16 @@ class TestIntercambioXlsx(unittest.TestCase):
         self.assertFalse(previa["ready"])
         self.assertTrue(any("Fórmulas" in item for item in previa["pending"]))
 
+    def test_data_inicial_da_previa_prioriza_data_do_mapa_aberto(self):
+        self.assertEqual(
+            mapa_importacao_ui._data_destino_inicial("2026-12-14", {"source_date": "2026-12-13"}),
+            "2026-12-14",
+        )
+        self.assertEqual(
+            mapa_importacao_ui._data_destino_inicial("", {"source_date": "2026-12-13"}),
+            "2026-12-13",
+        )
+
     def test_interface_coleta_modulo_existente_dentro_do_suplemento(self):
         janela = mapa_importacao_ui.JanelaPreviaImportacaoXlsx.__new__(
             mapa_importacao_ui.JanelaPreviaImportacaoXlsx
