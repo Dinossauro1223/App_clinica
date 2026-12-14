@@ -104,6 +104,15 @@ class TestIntercambioXlsx(unittest.TestCase):
         self.assertTrue(any("leito 16" in item.lower() for item in previa["pending"]))
         self.assertEqual(previa["beds"][0]["target_sector_id"], 8)
 
+    def test_previa_exige_mapeamento_de_modulo_de_suplemento(self):
+        self._criar()
+        previa = intercambio.gerar_previa_importacao(
+            self.path, "2026-12-14",
+            mapa_setores={"2": 8}, mapa_leitos={"16": 80, "17": 81},
+        )
+        self.assertFalse(previa["ready"])
+        self.assertTrue(any("Fórmulas" in item for item in previa["pending"]))
+
     def test_recusa_planilha_sem_payload_nutrilab(self):
         wb = Workbook()
         wb.active["A1"] = "Planilha comum"
