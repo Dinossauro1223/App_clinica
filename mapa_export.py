@@ -370,8 +370,10 @@ def _adicionar_dados_portaveis(wb, linhas_mapa, data_iso, setor_nome, db_path):
         if not registro:
             continue
         id_leito = leito.get("id_leito")
+        # Linhas resumidas sem ID interno continuam na planilha legível,
+        # mas não podem compor o payload clínico reimportável.
         if id_leito is None:
-            raise ValueError("Não foi possível identificar o ID interno de um leito para exportação reversível.")
+            continue
         data_registro = registro.get("data") or data_iso
         pacote = mdb.exportar_registro_portavel(
             db_path, data_registro, id_leito, data_mapa_iso=data_iso
