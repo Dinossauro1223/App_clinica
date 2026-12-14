@@ -127,6 +127,44 @@ class TestExportacaoXLSXCopeiras(unittest.TestCase):
         self.assertEqual(len(linhas_produto), 5)
         self.assertEqual(ws.cell(linhas_produto[-1], 10).value.split(" · ")[0], "Jantar")
 
+
+    def test_alergia_e_recuperada_da_anamnese_estruturada_ate_a_data_do_mapa(self):
+        import json
+        import sqlite3
+
+        db_path = os.path.join(self.tmp.name, "clinica.db")
+        with sqlite3.connect(db_path) as conn:
+            conn.execute(
+                "CREATE TABLE Consultas (id_consulta INTEGER PRIMARY KEY, id_paciente INTEGER, data_consulta TEXT)"
+            )
+            conn.execute(
+                "CREATE TABLE Consulta_Dados_Estruturados (id_consulta INTEGER PRIMARY KEY, anamnese_guiada_json TEXT)"
+            )
+            conn.execute("INSERT INTO Consultas VALUES (1, 55, '13/12/2026')")
+            conn.execute(
+                "INSERT INTO Consulta_Dados_Estruturados VALUES (?, ?)",
+                (1, json.dumps({"alergias_intolerancias": "Alergia a ovo"}, ensure_ascii=False)),
+            )
+            conn.execute("INSERT INTO Consultas VALUES (2, 55, '15/12/2026')")
+            conn.execute(
+                "INSERT INTO Consulta_Dados_Estruturados VALUES (?, ?)",
+                (2, json.dumps({"alergias_intolerancias": "Alergia futura"}, ensure_ascii=False)),
+            )
+
+        reg = registro(id_paciente=55)
+        reg.pop("alergias_intolerancias", None)
+        mex.exportar_excel_copeiras(
+            self.path, [{"leito": leito("25"), "registro": reg}],
+            "2026-12-14", "Clínica Médica", db_path=db_path,
+        )
+        from openpyxl import load_workbook
+        ws = load_workbook(self.path)["Mapa das Copeiras"]
+        linha = next(
+            row for row in range(6, ws.max_row + 1)
+            if ws.cell(row, 2).value == "Paciente de Teste"
+        )
+        self.assertEqual(ws.cell(linha, 6).value, "Alergia a ovo")
+
     def test_leitos_vazios_podem_ser_excluidos(self):
         linhas = [
             {"leito": leito("16"), "registro": registro()},
