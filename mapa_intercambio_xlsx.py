@@ -190,52 +190,124 @@ def carregar_payload_portatil(caminho):
         wb.close()
 
 
-def gerar_previa_importacao(caminho, data_destino, mapa_setores=None, mapa_categorias=None):
-    """Gera prévia sem gravar; exige mapeamento explícito de setores de origem."""
+def gerar_previa_importacao(
+    caminho, data_destino, mapa_setores=None, mapa_categorias=None, mapa_leitos=None
+):
+    """Gera prévia sem gravar; exige mapeamento explícito de setor e leito.
+
+    Chaves de mapa_leitos são IDs de leito de origem (como texto). IDs locais
+    de paciente, registro, leito e suplemento nunca são reaproveitados.
+    """
     payload = carregar_payload_portatil(caminho)
     destino = _valid_date(data_destino)
     mapa_setores = {str(k): v for k, v in (mapa_setores or {}).items()}
     mapa_categorias = {str(k): v for k, v in (mapa_categorias or {}).items()}
+    mapa_leitos = {str(k): v for k, v in (mapa_leitos or {}).items()}
     setores = {}
     categorias = {}
+    leitos = {}
+    pacientes = {}
     itens = []
     pendencias = []
     for origem in payload["records"]:
         setor_id = origem["source_sector_id"]
         setor_nome = origem["source_sector_name"]
+        leito_origem = origem["bed"] or {}
+        setor_destino = mapa_setores.get(setor_id)
+        leito_id_origem = origem["source_bed_id"]
+        setor_chave = (setor_id, setor_nome)
         setores.setdefault(setor_id, setor_nome)
+        leitos.setdefault(leito_id_origem, {
+            "source_id": leito_id_origem,
+            "source_code": str(leito_origem.get("codigo") or ""),
+            "source_sector_id": setor_id,
+            "source_sector_name": setor_nome,
+            "target_id": mapa_leitos.get(leito_id_origem),
+            "target_sector_id": setor_destino,
+        })
+        if setor_destino in (None, ""):
+            pendencias.append(
+                "Mapear setor de origem: " + (setor_nome or setor_id or "(não identificado)")
+            )
+        leito_destino = mapa_leitos.get(leito_id_origem)
+        if leito_destino in (None, ""):
+            pendencias.append(
+                "Mapear leito "
+                + str(leito_origem.get("codigo") or leito_id_origem or "(não identificado)")
+                + " de origem"
+            )
         registro = origem["record"] or {}
         for campo in ("categoria", "modulo"):
             valor = registro.get(campo)
             if valor:
                 categorias.setdefault(str(valor), str(valor))
-        destino_setor = mapa_setores.get(setor_id)
-        if destino_setor in (None, ""):
-            pendencias.append("Mapear setor de origem: " + (setor_nome or setor_id or "(não identificado)"))
         registro_destino = dict(registro)
         registro_destino["data"] = destino
+        registro_destino.pop("id_registro", None)
+        registro_destino.pop("id_leito", None)
+        registro_destino.pop("id_setor", None)
+        paciente_origem = registro_destino.pop("id_paciente", None)
+        if paciente_origem not in (None, ""):
+            paciente_chave = str(paciente_origem)
+            pacientes.setdefault(paciente_chave, {
+                "source_id": paciente_chave,
+                "name": str(registro.get("nome_paciente") or ""),
+                "sex": registro.get("sexo"),
+            })
+        registro_destino["source_patient_id"] = (
+            str(paciente_origem) if paciente_origem not in (None, "") else None
+        )
+        suplementos = []
+        for suplemento in registro.get("suplementos") or []:
+            if not isinstance(suplemento, dict):
+                pendencias.append("Suplemento com estrutura inválida no leito "
+                                  + str(leito_origem.get("codigo") or leito_id_origem))
+                continue
+            item_suplemento = dict(suplemento)
+            modulo_origem = item_suplemento.get("modulo")
+            if modulo_origem:
+                chave_modulo = str(modulo_origem)
+                categorias.setdefault(chave_modulo, chave_modulo)
+                if chave_modulo in mapa_categorias:
+                    item_suplemento["modulo"] = mapa_categorias[chave_modulo]
+            # O ID aponta para o catálogo da máquina de origem. O snapshot
+            # nutricional é preservado, mas o vínculo local precisa ser resolvido.
+            item_suplemento.pop("id", None)
+            item_suplemento.pop("id_suplemento", None)
+            suplementos.append(item_suplemento)
+        if "suplementos" in registro:
+            registro_destino["suplementos"] = suplementos
         for campo in ("categoria", "modulo"):
             valor = registro_destino.get(campo)
             if valor and str(valor) in mapa_categorias:
                 registro_destino[campo] = mapa_categorias[str(valor)]
         itens.append({
             "source_sector_id": setor_id,
-            "target_sector_id": destino_setor,
-            "source_bed_id": origem["source_bed_id"],
+            "target_sector_id": setor_destino,
+            "source_bed_id": leito_id_origem,
+            "target_bed_id": leito_destino,
             "source_record_id": origem["source_record_id"],
             "target_date": destino,
-            "bed": origem["bed"],
+            "bed": leito_origem,
             "record": registro_destino if origem["record"] is not None else None,
         })
+    for categoria_origem in sorted(categorias):
+        if mapa_categorias.get(categoria_origem) in (None, ""):
+            pendencias.append("Mapear categoria/módulo de origem: " + categoria_origem)
     return {
         "metadata": payload["metadata"],
         "source_date": payload["metadata"]["source_date"],
         "target_date": destino,
-        "sectors": [{"source_id": key, "source_name": name,
-                     "target_id": mapa_setores.get(key)}
-                    for key, name in sorted(setores.items())],
-        "categories": [{"source": key, "target": mapa_categorias.get(key)}
-                       for key in sorted(categorias)],
+        "sectors": [
+            {"source_id": key, "source_name": name, "target_id": mapa_setores.get(key)}
+            for key, name in sorted(setores.items())
+        ],
+        "beds": list(leitos.values()),
+        "patients": list(pacientes.values()),
+        "categories": [
+            {"source": key, "target": mapa_categorias.get(key)}
+            for key in sorted(categorias)
+        ],
         "items": itens,
         "record_count": len(itens),
         "occupied_count": sum(item["record"] is not None for item in itens),
