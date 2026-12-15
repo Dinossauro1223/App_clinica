@@ -103,6 +103,43 @@ class TestMapeamento(unittest.TestCase):
         alterado = [dict(mobile[0], agua_ml=30.0)]
         self.assertNotEqual(im._cmp("suplementos", desktop), im._cmp("suplementos", alterado))
 
+    def test_comparacao_de_suplementos_nao_confunde_agua_ausente_com_zero(self):
+        ausente_desktop = [{
+            "id_suplemento": 7, "nome": "Fórmula", "unidade": "ml",
+            "qtd_dia": 100,
+            "preparacoes": [{"refeicao": "Almoço", "dose": 100}],
+        }]
+        ausente_mobile = [{
+            "id_suplemento": "7", "nome": "Fórmula", "unidade": "ml",
+            "qtd_dia": 100.0,
+            "preparacoes": [{
+                "refeicao": "almoco", "dose": 100.0,
+                "agua_adicionada_ml": None, "agua_separada_ml": None,
+            }],
+        }]
+        zero_explicito = [{
+            "id_suplemento": 7, "nome": "Fórmula", "unidade": "ml",
+            "qtd_dia": 100,
+            "preparacoes": [{
+                "refeicao": "Almoço", "dose": 100,
+                "agua_adicionada_ml": 0, "agua_separada_ml": 0,
+            }],
+        }]
+        self.assertEqual(
+            im._cmp("suplementos", ausente_desktop),
+            im._cmp("suplementos", ausente_mobile),
+        )
+        self.assertNotEqual(
+            im._cmp("suplementos", ausente_desktop),
+            im._cmp("suplementos", zero_explicito),
+        )
+        daily_none = [{"id_suplemento": 7, "nome": "Fórmula", "agua_ml": None}]
+        daily_zero = [{"id_suplemento": 7, "nome": "Fórmula", "agua_ml": 0}]
+        self.assertNotEqual(
+            im._cmp("suplementos", daily_none),
+            im._cmp("suplementos", daily_zero),
+        )
+
     def test_comparacao_de_suplementos_considera_doses_e_agua_por_refeicao(self):
         desktop = [{
             "id_suplemento": 2, "nome": "Fórmula Y", "unidade": "ml",
