@@ -8,27 +8,29 @@ IDs equivalentes no banco de destino.
 from __future__ import annotations
 
 import json
-import os
 import re
 import zipfile
 from datetime import date, datetime
 from pathlib import Path
 
 SCHEMA_NAME = "nutrilab.mapa.interchange"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+LEGACY_SCHEMA_VERSION = 1
+MAX_CELL_CHARS = 32_000
+MAX_PAYLOAD_ROWS = 1_000_000
 SHEET_NAME = "_NutriLab_Intercambio"
 MAX_FILE_BYTES = 50 * 1024 * 1024
 MAX_RECORDS = 100_000
 MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
 MAX_ZIP_ENTRIES = 20_000
+LEGACY_HEADERS = (
+    "source_sector_id", "source_sector_name", "source_bed_id",
+    "source_record_id", "source_date", "bed_json", "record_json",
+)
 HEADERS = (
-    "source_sector_id",
-    "source_sector_name",
-    "source_bed_id",
-    "source_record_id",
-    "source_date",
-    "bed_json",
-    "record_json",
+    "source_item_index", "source_sector_id", "source_sector_name",
+    "source_bed_id", "source_record_id", "source_date",
+    "payload_part_index", "payload_part_count", "bed_json_part", "record_json_part",
 )
 
 
@@ -68,11 +70,18 @@ def _text_id(value):
     return "" if value is None else str(value)
 
 
-def anexar_payload_portatil(workbook, linhas_mapa, data_iso, setor_nome):
-    """Anexa registros completos em uma aba oculta sem alterar a aba legível."""
-    from openpyxl.cell import WriteOnlyCell
+def _fragmentar_json(texto):
+    """Divide texto sem cortar caracteres Unicode; cada célula fica abaixo do limite Excel."""
+    if len(texto) <= MAX_CELL_CHARS:
+        return [texto]
+    return [texto[i:i + MAX_CELL_CHARS] for i in range(0, len(texto), MAX_CELL_CHARS)]
 
+
+def anexar_payload_portatil(workbook, linhas_mapa, data_iso, setor_nome):
+    """Anexa payload integral em fragmentos, sem exceder o limite de célula do Excel."""
     data_iso = _valid_date(data_iso)
+    if len(linhas_mapa) > MAX_RECORDS:
+        raise InterchangeError("A exportação excede o limite de registros do intercâmbio.")
     if SHEET_NAME in workbook.sheetnames:
         del workbook[SHEET_NAME]
     ws = workbook.create_sheet(SHEET_NAME)
@@ -85,24 +94,35 @@ def anexar_payload_portatil(workbook, linhas_mapa, data_iso, setor_nome):
         "source_sector_name": str(setor_nome or ""),
         "record_count": len(linhas_mapa),
         "id_semantics": "source_only",
+        "payload_encoding": "json_chunks_v1",
     }
     ws.append([_json_dumps(metadata)])
     ws.append(list(HEADERS))
-    for item in linhas_mapa:
+    total_rows = 0
+    for indice, item in enumerate(linhas_mapa):
         leito = item.get("leito") or {}
         registro = item.get("registro")
-        setor_id = leito.get("id_setor")
-        ws.append([
-            _text_id(setor_id),
+        bed_parts = _fragmentar_json(_json_dumps(leito))
+        record_parts = _fragmentar_json(_json_dumps(registro) if registro is not None else "")
+        quantidade = max(len(bed_parts), len(record_parts))
+        total_rows += quantidade
+        if total_rows > MAX_PAYLOAD_ROWS:
+            raise InterchangeError("O payload excede o limite de linhas técnicas do Excel.")
+        valores_base = [
+            indice, _text_id(leito.get("id_setor")),
             str(leito.get("setor") or setor_nome or ""),
             _text_id(leito.get("id_leito")),
-            _text_id((registro or {}).get("id_registro")),
-            data_iso,
-            _json_dumps(leito),
-            _json_dumps(registro) if registro is not None else "",
-        ])
+            _text_id((registro or {}).get("id_registro")), data_iso,
+        ]
+        for parte in range(quantidade):
+            ws.append(valores_base + [
+                parte, quantidade,
+                bed_parts[parte] if parte < len(bed_parts) else "",
+                record_parts[parte] if parte < len(record_parts) else "",
+            ])
+    metadata["payload_row_count"] = total_rows
+    ws["A1"] = _json_dumps(metadata)
     return ws
-
 
 def _validar_container(path):
     arquivo = Path(path)
@@ -148,6 +168,29 @@ def _validar_container(path):
         raise InterchangeError("O arquivo não é um XLSX válido.") from exc
 
 
+def _validar_linha_payload(setor_id, setor_nome, leito_id, registro_id,
+                           data_origem, leito, registro, metadata, numero):
+    if not isinstance(leito, dict) or (registro is not None and not isinstance(registro, dict)):
+        raise InterchangeError("Estrutura de registro inválida na linha " + str(numero) + ".")
+    if _valid_date(data_origem) != metadata["source_date"]:
+        raise InterchangeError("Data de origem divergente do manifesto na linha " + str(numero) + ".")
+    if _text_id(setor_id) != _text_id(leito.get("id_setor")):
+        raise InterchangeError("Setor de origem divergente do conteúdo do leito na linha " + str(numero) + ".")
+    if _text_id(leito_id) != _text_id(leito.get("id_leito")):
+        raise InterchangeError("Leito de origem divergente do conteúdo JSON na linha " + str(numero) + ".")
+    if _text_id(registro_id) != _text_id((registro or {}).get("id_registro")):
+        raise InterchangeError("Registro de origem divergente do conteúdo JSON na linha " + str(numero) + ".")
+    return {
+        "source_sector_id": _text_id(setor_id),
+        "source_sector_name": str(setor_nome or ""),
+        "source_bed_id": _text_id(leito_id),
+        "source_record_id": _text_id(registro_id),
+        "source_date": _valid_date(data_origem),
+        "bed": leito,
+        "record": registro,
+    }
+
+
 def carregar_payload_portatil(caminho):
     """Lê e valida o contrato técnico; não grava nem altera qualquer banco."""
     _validar_container(caminho)
@@ -172,11 +215,9 @@ def carregar_payload_portatil(caminho):
             metadata = None
         if not isinstance(metadata, dict) or metadata.get("schema") != SCHEMA_NAME:
             raise InterchangeError("Identificação do formato NutriLab ausente ou inválida.")
-        if metadata.get("schema_version") != SCHEMA_VERSION:
-            raise InterchangeError(
-                "Versão de intercâmbio não suportada: "
-                + str(metadata.get("schema_version"))
-            )
+        versao = metadata.get("schema_version")
+        if versao not in (LEGACY_SCHEMA_VERSION, SCHEMA_VERSION):
+            raise InterchangeError("Versão de intercâmbio não suportada: " + str(versao))
         _valid_date(metadata.get("source_date"))
         quantidade_manifesto = metadata.get("record_count")
         if (type(quantidade_manifesto) is not int
@@ -185,41 +226,86 @@ def carregar_payload_portatil(caminho):
         if metadata.get("id_semantics") != "source_only":
             raise InterchangeError("Semântica dos identificadores de origem inválida.")
         cabecalho = next(linhas, None)
-        if tuple(cabecalho or ()) != HEADERS:
+        esperado = LEGACY_HEADERS if versao == LEGACY_SCHEMA_VERSION else HEADERS
+        if tuple(cabecalho or ()) != esperado:
             raise InterchangeError("Estrutura da área técnica inválida.")
         registros = []
-        for numero, row in enumerate(linhas, start=3):
-            if not row or not any(value is not None for value in row):
-                continue
-            if numero > MAX_RECORDS + 2:
-                raise InterchangeError("A planilha excede o limite de registros.")
-            if len(row) < len(HEADERS):
-                raise InterchangeError("Registro incompleto na linha " + str(numero) + ".")
-            try:
-                leito = json.loads(row[5]) if row[5] else {}
-                registro = json.loads(row[6]) if row[6] else None
-            except (TypeError, ValueError):
-                raise InterchangeError("JSON inválido na linha " + str(numero) + ".") from None
-            if not isinstance(leito, dict) or (registro is not None and not isinstance(registro, dict)):
-                raise InterchangeError("Estrutura de registro inválida na linha " + str(numero) + ".")
-            if _valid_date(row[4]) != metadata["source_date"]:
-                raise InterchangeError("Data de origem divergente do manifesto na linha " + str(numero) + ".")
-            if _text_id(row[0]) != _text_id(leito.get("id_setor")):
-                raise InterchangeError("Setor de origem divergente do conteúdo do leito na linha " + str(numero) + ".")
-            if _text_id(row[2]) != _text_id(leito.get("id_leito")):
-                raise InterchangeError("Leito de origem divergente do conteúdo JSON na linha " + str(numero) + ".")
-            id_registro_json = (registro or {}).get("id_registro")
-            if _text_id(row[3]) != _text_id(id_registro_json):
-                raise InterchangeError("Registro de origem divergente do conteúdo JSON na linha " + str(numero) + ".")
-            registros.append({
-                "source_sector_id": _text_id(row[0]),
-                "source_sector_name": str(row[1] or ""),
-                "source_bed_id": _text_id(row[2]),
-                "source_record_id": _text_id(row[3]),
-                "source_date": _valid_date(row[4]),
-                "bed": leito,
-                "record": registro,
-            })
+        if versao == LEGACY_SCHEMA_VERSION:
+            for numero, row in enumerate(linhas, start=3):
+                if not row or not any(value is not None for value in row):
+                    continue
+                if numero > MAX_RECORDS + 2 or len(row) < len(LEGACY_HEADERS):
+                    raise InterchangeError("Registro incompleto ou limite excedido na linha " + str(numero) + ".")
+                try:
+                    leito = json.loads(row[5]) if row[5] else {}
+                    registro = json.loads(row[6]) if row[6] else None
+                except (TypeError, ValueError):
+                    raise InterchangeError("JSON inválido na linha " + str(numero) + ".") from None
+                registros.append(_validar_linha_payload(row[0], row[1], row[2], row[3],
+                    row[4], leito, registro, metadata, numero))
+        else:
+            item_atual = None
+            partes_bed, partes_record = [], []
+            esperado_parte = 0
+            quantidade_partes = None
+            base = None
+            total_linhas = 0
+
+            def finalizar_item():
+                if item_atual is None:
+                    return
+                if esperado_parte != quantidade_partes:
+                    raise InterchangeError("Fragmentos incompletos no item " + str(item_atual) + ".")
+                try:
+                    leito = json.loads("".join(partes_bed))
+                    texto_registro = "".join(partes_record)
+                    registro = json.loads(texto_registro) if texto_registro else None
+                except (TypeError, ValueError):
+                    raise InterchangeError("JSON fragmentado inválido no item " + str(item_atual) + ".") from None
+                registros.append(_validar_linha_payload(base[1], base[2], base[3],
+                    base[4], base[5], leito, registro, metadata, item_atual + 3))
+
+            for numero, row in enumerate(linhas, start=3):
+                if not row or not any(value is not None for value in row):
+                    continue
+                total_linhas += 1
+                if total_linhas > MAX_PAYLOAD_ROWS or len(row) < len(HEADERS):
+                    raise InterchangeError("Limite de linhas ou fragmento incompleto na linha " + str(numero) + ".")
+                indice, setor_id, setor_nome, leito_id, registro_id, data_origem, parte, total = row[:8]
+                if type(indice) is not int or indice < 0 or indice >= quantidade_manifesto:
+                    raise InterchangeError("Índice de item inválido na linha " + str(numero) + ".")
+                if (type(parte) is not int or type(total) is not int
+                        or total < 1 or total > MAX_PAYLOAD_ROWS
+                        or parte < 0 or parte >= total):
+                    raise InterchangeError("Índice ou contagem de fragmentos inválida na linha " + str(numero) + ".")
+                # O Excel armazena strings vazias como células em branco; openpyxl
+                # as devolve como None. Normalizar antes da recomposição preserva
+                # o fragmento vazio sem confundi-lo com uma estrutura ausente.
+                bed_chunk = "" if row[8] is None else row[8]
+                record_chunk = "" if row[9] is None else row[9]
+                if not isinstance(bed_chunk, str) or not isinstance(record_chunk, str):
+                    raise InterchangeError("Fragmento JSON deve ser texto na linha " + str(numero) + ".")
+                if len(bed_chunk) > MAX_CELL_CHARS or len(record_chunk) > MAX_CELL_CHARS:
+                    raise InterchangeError("Fragmento excede o limite seguro de célula na linha " + str(numero) + ".")
+                if indice != item_atual:
+                    finalizar_item()
+                    if indice != len(registros):
+                        raise InterchangeError("Sequência de itens fragmentados inválida.")
+                    item_atual = indice
+                    esperado_parte = 0
+                    quantidade_partes = total
+                    base = row
+                    partes_bed, partes_record = [], []
+                if total != quantidade_partes or tuple(row[1:6]) != tuple(base[1:6]):
+                    raise InterchangeError("Metadados divergentes entre fragmentos do mesmo item.")
+                if parte != esperado_parte:
+                    raise InterchangeError("Fragmentos fora de ordem ou duplicados na linha " + str(numero) + ".")
+                partes_bed.append(bed_chunk)
+                partes_record.append(record_chunk)
+                esperado_parte += 1
+            finalizar_item()
+            if metadata.get("payload_row_count") != total_linhas:
+                raise InterchangeError("A contagem de fragmentos não corresponde ao manifesto.")
         if metadata.get("record_count") != len(registros):
             raise InterchangeError("A contagem de registros não corresponde ao manifesto interno.")
         return {"metadata": metadata, "records": registros}
