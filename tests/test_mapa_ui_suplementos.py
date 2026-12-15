@@ -44,6 +44,10 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertIn('sc.somar_agua_preparacoes(preparacoes, "agua_separada_ml")', self.source)
         self.assertIn('texto_agua = _fmt(agua) if agua is not None else "não informada"', self.source)
         self.assertIn('novo["agua_ml"] = sc.somar_agua_preparacoes', self.source)
+        self.assertIn('novo["agua_separada_ml"] = sc.somar_agua_preparacoes', self.source)
+        self.assertIn('"Água por preparo: "', self.source)
+        self.assertIn('agua_misturada not in (None, "")', self.source)
+        self.assertIn('agua_separada not in (None, "")', self.source)
 
     def test_comparacao_de_agua_nao_formata_valores_ausentes_como_numeros(self):
         self.assertIn('if atual_agua is None or nova_agua is None or diferenca_agua is None:', self.source)
