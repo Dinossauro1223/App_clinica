@@ -36,6 +36,7 @@ class TestPepIntercambioXlsx(unittest.TestCase):
         self._setup_conn = sqlite3.connect(self.db)
         with self._setup_conn as conn:
             conn.executescript("""
+                CREATE TABLE Pep_Config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
                 CREATE TABLE Pep_Equipe (
                     id_membro INTEGER PRIMARY KEY, nome TEXT, funcao TEXT, crn TEXT
                 );
@@ -161,10 +162,10 @@ class TestPepIntercambioXlsx(unittest.TestCase):
             self.assertIn("Pep_Documentos_Origem", tabelas)
             conn.execute(
                 "INSERT INTO Pep_Documentos_Origem "
-                "(id_paciente, source_system, source_patient_id, source_document_id, "
-                "tipo_documento, data_origem, importado_em, importado_por, fingerprint, "
-                "conteudo_json, metadados_origem_json) "
-                "VALUES (700, 'nutrilab.map', '700', '55', 'evolucao_assinada', "
+                "(id_paciente, source_system, source_instance_id, source_patient_id, "
+                "source_document_id, tipo_documento, data_origem, importado_em, importado_por, "
+                "fingerprint, conteudo_json, metadados_origem_json) "
+                "VALUES (700, 'nutrilab.map', 'instalacao-teste', '700', '55', 'evolucao_assinada', "
                 "'2026-12-15', '2026-12-15T10:00:00', 'teste', 'fp-55', '{}', '{}')"
             )
             with self.assertRaisesRegex(sqlite3.IntegrityError, "imutável"):
