@@ -52,6 +52,8 @@ class TestMapaNutricionalEditor(unittest.TestCase):
     def test_comparacao_de_agua_nao_formata_valores_ausentes_como_numeros(self):
         self.assertIn('if atual_agua is None or nova_agua is None or diferenca_agua is None:', self.source)
         self.assertIn('comparação indisponível — volume não informado', self.source)
+        self.assertIn('agua = sc.somar_agua_preparacoes(preparacoes, "agua_adicionada_ml")', self.source)
+        self.assertIn('separada = sc.somar_agua_preparacoes(preparacoes, "agua_separada_ml")', self.source)
 
     def test_catalog_exposes_review_flow_for_spreadsheet_candidates(self):
         self.assertIn('"Revisar candidatos das planilhas"', self.source)
