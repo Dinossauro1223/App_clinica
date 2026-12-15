@@ -26,6 +26,21 @@ class TestDocumentoMobile(unittest.TestCase):
         self.assertIn("enteralAtual&&originalId>0", conteudo)
         self.assertIn("enteralAtual&&originalId>0&&id!==originalId", conteudo)
 
+    def test_mobile_exibe_agua_nao_informada_sem_converter_para_zero(self):
+        caminho = Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html"
+        conteudo = caminho.read_text(encoding="utf-8")
+        self.assertIn("function fmtAgua(valor)", conteudo)
+        self.assertIn("if(valor===null||valor===undefined||valor==='')return 'Não informada'", conteudo)
+        self.assertIn("fmtAgua(p.agua_adicionada_ml)", conteudo)
+        self.assertIn("fmtAgua(p.agua_separada_ml)", conteudo)
+        self.assertIn("agua_adicionada_ml:p.agua_adicionada_ml??null", conteudo)
+        self.assertIn("agua_separada_ml:p.agua_separada_ml??null", conteudo)
+        self.assertNotIn("Number(s.agua_ml||0)", conteudo)
+        self.assertIn("agua_ml:s.agua_ml??null", conteudo)
+        self.assertIn("agua_separada_ml:s.agua_separada_ml??null", conteudo)
+        self.assertIn("agua_separada_ml:baseSup.agua_separada_ml??null", conteudo)
+        self.assertIn("agua_ml:null,agua_separada_ml:null", conteudo)
+
     def test_css_de_passos_permanece_no_documento(self):
         caminho = Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html"
         conteudo = caminho.read_text(encoding="utf-8")

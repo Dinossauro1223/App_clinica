@@ -148,9 +148,32 @@ def texto_suplementos(registro):
             texto = f"{nome}: dose diária não informada"
         if horarios:
             texto += " (" + ", ".join(refeicoes.get(x, x) for x in horarios) + ")"
-        agua = _num(item.get("agua_ml"))
-        if agua is not None and agua > 0:
-            texto += f"; água: {numero_pt(agua, 1)} mL/oferta"
+        preparacoes = item.get("preparacoes") or []
+        if preparacoes:
+            detalhes_preparacoes = []
+            for preparacao in preparacoes:
+                refeicao = refeicoes.get(preparacao.get("refeicao"), preparacao.get("refeicao") or "Preparação")
+                agua_misturada = preparacao.get("agua_adicionada_ml")
+                agua_separada = preparacao.get("agua_separada_ml")
+                texto_misturada = (
+                    f"água misturada {numero_pt(agua_misturada, 1)} mL"
+                    if agua_misturada not in (None, "") else "água misturada não informada"
+                )
+                texto_separada = (
+                    f"água separada {numero_pt(agua_separada, 1)} mL"
+                    if agua_separada not in (None, "") else "água separada não informada"
+                )
+                detalhes_preparacoes.append(
+                    f"{refeicao}: {texto_misturada}; {texto_separada}"
+                )
+            texto += "; preparações: " + " | ".join(detalhes_preparacoes)
+        else:
+            agua = _num(item.get("agua_ml"))
+            if "agua_ml" in item:
+                texto += (
+                    f"; água: {numero_pt(agua, 1)} mL/oferta"
+                    if agua is not None else "; água: não informada"
+                )
         if item.get("batido_fruta"):
             texto += " (batido com fruta)"
         linhas.append(texto)

@@ -647,8 +647,8 @@ def _cmp(campo, v):
                         valor = json.loads(s.get("preparacoes_json") or "[]")
                     except (TypeError, ValueError):
                         valor = []
-                # Campos administrativos aditivos usam padrões equivalentes
-                # nos registros antigos do desktop e nos snapshots do mobile.
+                # Defaults aditivos mantêm compatibilidade de volume e progressão.
+                # Água ausente continua None: ausência não comprova volume zero.
                 if valor in (None, ""):
                     if k == "volume_inicial_ml":
                         valor = s.get("ml_oferta")
@@ -658,8 +658,6 @@ def _cmp(campo, v):
                             valor = s.get("ml_oferta")
                     elif k == "incremento_diario_ml":
                         valor = 30
-                    elif k == "agua_separada_ml":
-                        valor = 0
                     elif k == "progressao_autorizada":
                         valor = False
 
@@ -686,8 +684,8 @@ def _cmp(campo, v):
                     valor = [{
                         "refeicao": _refeicao_para_mobile(p.get("refeicao")) or str(p.get("refeicao") or "").strip().casefold(),
                         "dose": numero_equivalente(p.get("dose")),
-                        "agua_adicionada_ml": numero_equivalente(p.get("agua_adicionada_ml") or 0),
-                        "agua_separada_ml": numero_equivalente(p.get("agua_separada_ml") or 0),
+                        "agua_adicionada_ml": numero_equivalente(p.get("agua_adicionada_ml")),
+                        "agua_separada_ml": numero_equivalente(p.get("agua_separada_ml")),
                         "horario": str(p.get("horario") or "").strip() or None
                     } for p in (valor or []) if isinstance(p, dict)]
                     valor.sort(key=lambda p: p["refeicao"])
@@ -1007,6 +1005,16 @@ def _refeicao_para_mobile(valor):
 
 def _linha_mobile(reg, vivo):
     """Registro do desktop -> linha do mapa do mobile; preserva campos clínicos próprios do mobile."""
+    def total_agua(preparacoes, campo, total_registrado):
+        valores = [p.get(campo) for p in preparacoes]
+        if not valores or any(valor in (None, "") for valor in valores):
+            return total_registrado
+        try:
+            numeros = [float(valor) for valor in valores]
+        except (TypeError, ValueError, OverflowError):
+            return total_registrado
+        return round(sum(numeros), 4)
+
     dados_copa = reg.get("dados_copa") or {}
     origem_suplementos = dados_copa.get("suplementos") or reg.get("suplementos") or []
     suplementos = []
@@ -1018,8 +1026,8 @@ def _linha_mobile(reg, vivo):
                 continue
             preparacoes.append({
                 "refeicao": refeicao, "dose": p.get("dose"),
-                "agua_adicionada_ml": p.get("agua_adicionada_ml", 0),
-                "agua_separada_ml": p.get("agua_separada_ml", 0),
+                "agua_adicionada_ml": p.get("agua_adicionada_ml"),
+                "agua_separada_ml": p.get("agua_separada_ml"),
                 "horario": p.get("horario")
             })
         refeicoes = [p["refeicao"] for p in preparacoes] or [
@@ -1028,12 +1036,14 @@ def _linha_mobile(reg, vivo):
         ]
         qtd_dia = (sum(float(p.get("dose") or 0) for p in preparacoes)
                    if preparacoes else s.get("qtd_dia"))
-        agua_ml = (sum(float(p.get("agua_adicionada_ml") or 0) for p in preparacoes)
-                   if preparacoes else s.get("agua_ml"))
+        agua_ml = total_agua(preparacoes, "agua_adicionada_ml", s.get("agua_ml"))
+        agua_separada_ml = total_agua(
+            preparacoes, "agua_separada_ml", s.get("agua_separada_ml")
+        )
         suplementos.append({
             "id_suplemento": s.get("id_suplemento"), "nome": s.get("nome"), "modulo": s.get("modulo"),
             "ml_oferta": (preparacoes[0].get("dose") if preparacoes else s.get("ml_oferta")),
-            "agua_ml": agua_ml, "agua_separada_ml": sum(float(p.get("agua_separada_ml") or 0) for p in preparacoes),
+            "agua_ml": agua_ml, "agua_separada_ml": agua_separada_ml,
             "volume_inicial_ml": s.get("volume_inicial_ml", s.get("ml_oferta")),
             "meta_ml_oferta": s.get("meta_ml_oferta", s.get("ml_oferta")),
             "incremento_diario_ml": s.get("incremento_diario_ml", 30),

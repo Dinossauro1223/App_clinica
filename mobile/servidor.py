@@ -773,6 +773,17 @@ def norm(l, permitir_selecao=False, data_referencia=None, suplementos_atuais=Non
     def flag(k):
         return int(bool(l.get(k)))
 
+    def volume_agua(valor, rotulo):
+        if valor in (None, ""):
+            return None
+        try:
+            numero = float(valor)
+        except (TypeError, ValueError, OverflowError):
+            raise Erro(f"{rotulo} inválido.")
+        if not 0 <= numero <= 5000:
+            raise Erro(f"Confira {rotulo.lower()}.")
+        return numero
+
     consistencias = ("Livre", "Branda", "Pastosa", "Líq/Past", "Líquida")
     vias = ("Oral", "Enteral", "Zero")
     if "sexo" in l:
@@ -807,11 +818,12 @@ def norm(l, permitir_selecao=False, data_referencia=None, suplementos_atuais=Non
         try:
             sid = int(s.get("id_suplemento"))
             ml = float(s.get("ml_oferta") or 0)
-            agua = float(s.get("agua_ml") or 0)
         except (TypeError, ValueError):
             raise Erro("Volume do suplemento inválido.")
-        if sid <= 0 or not 0 <= ml <= 5000 or not 0 <= agua <= 5000:
-            raise Erro("Confira os volumes do suplemento e da água.")
+        agua = volume_agua(s.get("agua_ml"), "Volume diário de água")
+        agua_separada_ml = volume_agua(s.get("agua_separada_ml"), "Volume diário de água separada")
+        if sid <= 0 or not 0 <= ml <= 5000:
+            raise Erro("Confira o volume do suplemento.")
         preparacoes = s.get("preparacoes") or []
         if not isinstance(preparacoes, list) or len(preparacoes) > 6:
             raise Erro("Preparações do suplemento inválidas.")
@@ -824,12 +836,12 @@ def norm(l, permitir_selecao=False, data_referencia=None, suplementos_atuais=Non
                 raise Erro("Refeição de suplemento inválida.")
             try:
                 dose = float(p.get("dose") or 0)
-                agua_dose = float(p.get("agua_adicionada_ml") or 0)
-                agua_separada = float(p.get("agua_separada_ml") or 0)
             except (TypeError, ValueError):
-                raise Erro("Dose ou água da preparação inválida.")
-            if not 0 < dose <= 5000 or not 0 <= agua_dose <= 5000 or not 0 <= agua_separada <= 5000:
-                raise Erro("Confira a dose e os volumes de água de cada refeição.")
+                raise Erro("Dose da preparação inválida.")
+            agua_dose = volume_agua(p.get("agua_adicionada_ml"), "Água misturada")
+            agua_separada = volume_agua(p.get("agua_separada_ml"), "Água separada")
+            if not 0 < dose <= 5000:
+                raise Erro("Confira a dose de cada refeição.")
             preparacoes_norm.append({
                 "refeicao": refeicao, "dose": dose,
                 "agua_adicionada_ml": agua_dose, "agua_separada_ml": agua_separada,
@@ -881,23 +893,29 @@ def norm(l, permitir_selecao=False, data_referencia=None, suplementos_atuais=Non
         if preparacoes_norm:
             refs = [p["refeicao"] for p in preparacoes_norm]
             ml = float(preparacoes_norm[0]["dose"])
-            agua = sum(p["agua_adicionada_ml"] for p in preparacoes_norm)
-            agua_separada_ml = sum(p["agua_separada_ml"] for p in preparacoes_norm)
+            valores_agua = [p["agua_adicionada_ml"] for p in preparacoes_norm]
+            valores_separados = [p["agua_separada_ml"] for p in preparacoes_norm]
+            # Se a informação por refeição está incompleta, preservar eventual
+            # total diário já recebido, mas não fabricar uma distribuição.
+            if all(valor is not None for valor in valores_agua):
+                agua = sum(valores_agua)
+            if all(valor is not None for valor in valores_separados):
+                agua_separada_ml = sum(valores_separados)
             qtd_dia_configurada = sum(p["dose"] for p in preparacoes_norm)
-            if agua > 5000 or agua_separada_ml > 5000:
+            if ((agua is not None and agua > 5000)
+                    or (agua_separada_ml is not None and agua_separada_ml > 5000)):
                 raise Erro("O volume diário de água do suplemento excede o limite permitido.")
         else:
             refs = list(dict.fromkeys(str(x) for x in (s.get("refeicoes") or []) if str(x) in refeicoes_validas))
-            agua_separada_ml = float(s.get("agua_separada_ml") or 0)
             qtd_dia_configurada = None
         # A Copa apenas marca a inclusão; dose, água e refeições ficam sob responsabilidade do administrador.
-        if (permitir_selecao or bool(s.get("pendente_configuracao"))) and ml == 0 and agua == 0 and not refs:
+        if (permitir_selecao or bool(s.get("pendente_configuracao"))) and ml == 0 and agua in (None, 0) and not refs:
             sup_norm.append({
                 "id_suplemento": sid, "nome": str(s.get("nome") or "").strip()[:120],
                 "modulo": str(s.get("modulo") or "").strip()[:80], "ml_oferta": 0.0,
                 "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0, "meta_ml_oferta": 0.0,
-                "incremento_diario_ml": None, "data_inicio_evolucao": str(data_referencia or l.get("data") or hoje())[:10], "agua_ml": 0.0,
-                "refeicoes": [], "preparacoes": [], "agua_separada_ml": 0.0,
+                "incremento_diario_ml": None, "data_inicio_evolucao": str(data_referencia or l.get("data") or hoje())[:10], "agua_ml": agua,
+                "refeicoes": [], "preparacoes": [], "agua_separada_ml": agua_separada_ml,
                 "ofertas_dia": 0, "qtd_dia": 0.0,
                 "batido_fruta": (
                     bool(s.get("batido_fruta")) if "batido_fruta" in s
@@ -1182,9 +1200,30 @@ def linhas_mapa(c, sid, d, rascunho=False):
             item["visita"] = {}
         for sup in item["suplementos"]:
             if sup.get("preparacoes"):
-                sup["volume_atual_ml"] = float(sup["preparacoes"][0].get("dose") or 0)
-                sup["qtd_dia"] = round(sum(float(p.get("dose") or 0) for p in sup["preparacoes"]), 2)
-                sup["agua_ml"] = round(sum(float(p.get("agua_adicionada_ml") or 0) for p in sup["preparacoes"]), 2)
+                preparacoes = sup["preparacoes"]
+                sup["volume_atual_ml"] = float(preparacoes[0].get("dose") or 0)
+                sup["qtd_dia"] = round(sum(float(p.get("dose") or 0) for p in preparacoes), 2)
+
+                def total_agua(campo):
+                    valores = [p.get(campo) for p in preparacoes]
+                    if any(valor in (None, "") for valor in valores):
+                        return None
+                    try:
+                        numeros = [float(valor) for valor in valores]
+                    except (TypeError, ValueError, OverflowError):
+                        return None
+                    if any(not 0 <= valor <= 5000 for valor in numeros):
+                        return None
+                    return round(sum(numeros), 2)
+
+                agua_misturada = total_agua("agua_adicionada_ml")
+                agua_separada = total_agua("agua_separada_ml")
+                # Não substitui o total diário persistido quando a distribuição
+                # por refeição está incompleta; None não significa zero.
+                if agua_misturada is not None:
+                    sup["agua_ml"] = agua_misturada
+                if agua_separada is not None:
+                    sup["agua_separada_ml"] = agua_separada
             else:
                 sup["volume_atual_ml"] = _volume_suplemento_atual(sup, d)
                 sup["qtd_dia"] = round(sup["volume_atual_ml"] * len(sup.get("refeicoes") or []), 2)
@@ -1492,7 +1531,8 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                         "id_suplemento": sid, "nome": produto["nome"], "modulo": produto["modulo"] or "",
                         "ml_oferta": 0.0, "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0,
                         "meta_ml_oferta": 0.0, "incremento_diario_ml": None, "data_inicio_evolucao": d,
-                        "agua_ml": 0.0, "refeicoes": [], "ofertas_dia": 0, "qtd_dia": 0.0,
+                        "agua_ml": None, "agua_separada_ml": None,
+                        "refeicoes": [], "ofertas_dia": 0, "qtd_dia": 0.0,
                         "batido_fruta": False, "unidade": str(produto["emb_un"] or "ml"),
                         "kcal_100": produto["kcal_100"], "ptn_100": produto["ptn_100"],
                         "lip_100": produto["lip_100"], "carb_100": produto["carb_100"],

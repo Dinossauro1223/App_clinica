@@ -210,7 +210,7 @@ class TestCalculoOsmolaridadeDiluicao(unittest.TestCase):
                  "kcal_100": 100, "ptn_100": 5, "lip_100": 1, "carb_100": 2, "sod_100": 3,
                  "osmolaridade_ref": 300, "unidade_osmolaridade": "mOsm/L",
                  "dose_ref": 100, "unidade_dose_ref": "ml", "volume_final_ref_ml": 100,
-                 "preparacoes": [{"dose": 50, "agua_adicionada_ml": 0},
+                 "preparacoes": [{"dose": 50, "agua_adicionada_ml": 0, "agua_separada_ml": 0},
                                   {"dose": 50, "agua_adicionada_ml": 50, "agua_separada_ml": 100}]}
         novo = dict(ficha, id_suplemento=2, nome="B", preparacoes=[
             {"dose": 100, "agua_adicionada_ml": 100}])
@@ -232,6 +232,70 @@ class TestCalculoOsmolaridadeDiluicao(unittest.TestCase):
         resumo = sc.resumir_osmolaridade_preparacoes(ficha)
         self.assertEqual(resumo["status"], "dados_incompletos")
         self.assertEqual(resumo["volume_final_total_ml"], 70)
+
+    def test_agua_ausente_nao_e_tratada_como_zero_na_osmolaridade(self):
+        r = sc.calcular_osmolaridade_diluicao(self.ficha, 100)
+        self.assertIsNone(r["valor"])
+        self.assertEqual(r["status"], "agua_nao_informada")
+        self.assertIn("registre 0 mL explicitamente", r["mensagem"])
+
+    def test_zero_explicito_permite_calculo_sem_adicao_de_agua(self):
+        r = sc.calcular_osmolaridade_diluicao(self.ficha, 100, 0)
+        self.assertEqual(r["status"], "estimada")
+        self.assertEqual(r["valor"], 300)
+        self.assertEqual(r["volume_final_ml"], 100)
+
+    def test_resumo_preserva_agua_ausente_e_contabiliza_zero_explicito(self):
+        ficha = dict(self.ficha, preparacoes=[
+            {"dose": 100, "agua_adicionada_ml": None, "agua_separada_ml": 0}
+        ])
+        resumo = sc.resumir_osmolaridade_preparacoes(ficha)
+        self.assertEqual(resumo["status"], "dados_incompletos")
+        self.assertEqual(resumo["preparacoes"][0]["status"], "agua_nao_informada")
+        self.assertIsNone(resumo["volume_final_total_ml"])
+        self.assertIsNone(resumo["agua_adicionada_total_ml"])
+        self.assertEqual(resumo["agua_separada_total_ml"], 0)
+        self.assertEqual(resumo["preparacoes_sem_agua_adicionada"], 1)
+        self.assertEqual(resumo["preparacoes_sem_agua_separada"], 0)
+
+    def test_resumo_calcula_totais_somente_com_todos_os_volumes_informados(self):
+        ficha = dict(self.ficha, preparacoes=[
+            {"dose": 50, "agua_adicionada_ml": 0, "agua_separada_ml": 10},
+            {"dose": 50, "agua_adicionada_ml": 20, "agua_separada_ml": 0},
+        ])
+        resumo = sc.resumir_osmolaridade_preparacoes(ficha)
+        self.assertEqual(resumo["status"], "calculada")
+        self.assertEqual(resumo["agua_adicionada_total_ml"], 20)
+        self.assertEqual(resumo["agua_separada_total_ml"], 10)
+        self.assertEqual(resumo["preparacoes_sem_agua_adicionada"], 0)
+        self.assertEqual(resumo["preparacoes_sem_agua_separada"], 0)
+
+    def test_somador_de_agua_preserva_ausencia_e_zero(self):
+        self.assertIsNone(sc.somar_agua_preparacoes(
+            [{"agua_adicionada_ml": 0}, {}], "agua_adicionada_ml"
+        ))
+        self.assertEqual(sc.somar_agua_preparacoes(
+            [{"agua_adicionada_ml": 0}, {"agua_adicionada_ml": 0}], "agua_adicionada_ml"
+        ), 0)
+        self.assertEqual(sc.somar_agua_preparacoes(
+            [{"agua_adicionada_ml": "12,5"}, {"agua_adicionada_ml": 7.5}], "agua_adicionada_ml"
+        ), 20)
+
+    def test_comparacao_nao_inventa_totais_quando_agua_nao_foi_informada(self):
+        atual = {"id_suplemento": 1, "nome": "A", "qtd_dia": 100, "unidade": "ml",
+                 "osmolaridade_ref": 300, "dose_ref": 100, "unidade_dose_ref": "ml",
+                 "volume_final_ref_ml": 100, "unidade_osmolaridade": "mOsm/L",
+                 "preparacoes": [{"dose": 100, "agua_adicionada_ml": 20,
+                                  "agua_separada_ml": None}]}
+        novo = {"id_suplemento": 2, "nome": "B", "qtd_dia": 100, "unidade": "ml",
+                "preparacoes": [{"dose": 100, "agua_adicionada_ml": 0,
+                                 "agua_separada_ml": 0}]}
+        r = sc.comparar_substituicao([atual], 1, novo)
+        self.assertEqual(r["agua_misturada_ml_dia"]["atual"], 20)
+        self.assertEqual(r["agua_misturada_ml_dia"]["substituto"], 0)
+        self.assertIsNone(r["agua_separada_ml_dia"]["atual"])
+        self.assertIsNone(r["agua_separada_ml_dia"]["diferenca"])
+        self.assertEqual(r["osmolaridade_atual"]["status"], "calculada")
 
     def test_comparacao_exige_item_e_dose_substituta(self):
         with self.assertRaises(ValueError):
