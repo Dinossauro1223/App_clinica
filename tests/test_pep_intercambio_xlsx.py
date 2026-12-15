@@ -159,5 +159,21 @@ class TestPepIntercambioXlsx(unittest.TestCase):
             _validar_previa(None, previa, {}, {})
 
 
+
+    def test_recusa_aba_pep_removida_apos_manifesto_registra_la(self):
+        wb = Workbook()
+        linhas = [{
+            "leito": {"id_leito": 16, "id_setor": 2, "codigo": "16",
+                      "setor": "Clínica médica"},
+            "registro": {"id_registro": 901, "data": "2026-12-15",
+                         "id_paciente": 700, "nome_paciente": "Paciente Teste"},
+        }]
+        intercambio.anexar_payload_portatil(wb, linhas, "2026-12-15", "Clínica médica")
+        anexar_documentos_pep(wb, coletar_documentos_pep(self.db, [700], "2026-12-15"))
+        del wb[SHEET_NAME]
+        wb.save(self.xlsx)
+        with self.assertRaisesRegex(intercambio.InterchangeError, "aba de documentos PEP"):
+            intercambio.carregar_payload_portatil(self.xlsx)
+
 if __name__ == "__main__":
     unittest.main()
