@@ -2215,7 +2215,10 @@ def copiar_mapa(db_path, origem_iso, destino_iso, id_setor=None):
                               unidade_dose_ref, volume_final_ref_ml, agua_recomendada_ml, fonte_osmolaridade,
                               classificacao_nutricional, grau_hidrolise, proteinas_hidrolisadas,
                               fonte_classificacao, tipo_formula, fibra_g_100, tipo_fibra, descricao_fibra, fonte_fibra,
-                              gramas_por_medida, rotulo_medida, progressao_autorizada, volume_anterior_ml,
+                              gramas_por_medida, rotulo_medida, fabricante_snapshot, apresentacao_snapshot,
+                              preco_embalagem_snapshot, emb_qtd_snapshot, emb_un_snapshot, fonte_ficha_snapshot,
+                              url_ficha_snapshot, consultado_em_snapshot, versao_ficha_snapshot, preco_fonte_snapshot,
+                              preco_vigente_em_snapshot, progressao_autorizada, volume_anterior_ml,
                               motivo_regressao, motivo_substituicao, suplemento_anterior)
                              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                           (cur.lastrowid, s.get("id_suplemento"), s["nome"], s.get("modulo"), s["qtd_dia"],
@@ -2231,6 +2234,11 @@ def copiar_mapa(db_path, origem_iso, destino_iso, id_setor=None):
                            s.get("proteinas_hidrolisadas"), s.get("fonte_classificacao"), s.get("tipo_formula"),
                            s.get("fibra_g_100"), s.get("tipo_fibra"), s.get("descricao_fibra"), s.get("fonte_fibra"),
                            s.get("gramas_por_medida"), s.get("rotulo_medida"),
+                           s.get("fabricante_snapshot"), s.get("apresentacao_snapshot"),
+                           s.get("preco_embalagem_snapshot"), s.get("emb_qtd_snapshot"), s.get("emb_un_snapshot"),
+                           s.get("fonte_ficha_snapshot"), s.get("url_ficha_snapshot"),
+                           s.get("consultado_em_snapshot"), s.get("versao_ficha_snapshot"),
+                           s.get("preco_fonte_snapshot"), s.get("preco_vigente_em_snapshot"),
                            int(bool(s.get("progressao_autorizada"))), s.get("volume_anterior_ml"),
                            s.get("motivo_regressao"), s.get("motivo_substituicao"),
                            s.get("suplemento_anterior")))
