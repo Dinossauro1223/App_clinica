@@ -7,6 +7,7 @@ preservados apenas como metadados históricos e nunca como credenciais locais.
 from __future__ import annotations
 
 import json
+from datetime import datetime
 
 from mapa_intercambio_xlsx import InterchangeError, MAX_CELL_CHARS
 
@@ -33,8 +34,16 @@ def coletar_documentos_pep(db_path, patient_ids, data_iso):
             # Não interrompe a exportação do mapa nem associa por nome.
             continue
     ids = sorted(ids_validos)
+    try:
+        data = datetime.strptime(str(data_iso)[:10], "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        try:
+            data = datetime.strptime(str(data_iso)[:10], "%d/%m/%Y").date()
+        except (TypeError, ValueError):
+            raise InterchangeError("Data do PEP inválida para exportação.") from None
+    datas_busca = (data.isoformat(), data.strftime("%d/%m/%Y"))
     resultado = {"format": FORMAT_NAME, "version": FORMAT_VERSION,
-                 "source_date": str(data_iso), "patients": []}
+                 "source_date": data.isoformat(), "patients": []}
     if not db_path or not ids:
         return resultado
 
@@ -49,14 +58,22 @@ def coletar_documentos_pep(db_path, patient_ids, data_iso):
                         "Pep_Evolucao_Equipe", "Pep_Rascunhos",
                         "Pep_Rascunho_Equipe", "Pep_Rascunho_Historico",
                         "Pep_Equipe"}
-        if not obrigatorias.issubset(tabelas):
+        if "Pep_Evolucoes" not in tabelas:
+            # Instalações anteriores ao módulo PEP continuam exportáveis.
             return resultado
+        faltantes = obrigatorias - tabelas
+        if faltantes:
+            raise InterchangeError(
+                "O banco possui PEP, mas o esquema documental está incompleto. "
+                "Aplique as migrações antes de exportar."
+            )
 
         pacientes = []
         for patient_id in ids:
             evolucoes = [dict(row) for row in conn.execute(
-                f"SELECT * FROM Pep_Evolucoes WHERE id_paciente=? AND data_evolucao=? "
-                "ORDER BY id_evolucao", (patient_id, data_iso))]
+                f"SELECT * FROM Pep_Evolucoes WHERE id_paciente=? "
+                f"AND data_evolucao IN (?, ?) ORDER BY id_evolucao",
+                (patient_id, *datas_busca))]
             for evolucao in evolucoes:
                 eid = evolucao["id_evolucao"]
                 meta = conn.execute(
@@ -72,8 +89,9 @@ def coletar_documentos_pep(db_path, patient_ids, data_iso):
                 evolucao.pop("id_usuario", None)
 
             rascunhos = [dict(row) for row in conn.execute(
-                f"SELECT * FROM Pep_Rascunhos WHERE id_paciente=? AND data_evolucao=? "
-                "ORDER BY id_rascunho", (patient_id, data_iso))]
+                f"SELECT * FROM Pep_Rascunhos WHERE id_paciente=? "
+                f"AND data_evolucao IN (?, ?) ORDER BY id_rascunho",
+                (patient_id, *datas_busca))]
             for rascunho in rascunhos:
                 rid = rascunho["id_rascunho"]
                 rascunho["equipe"] = [dict(row) for row in conn.execute(
