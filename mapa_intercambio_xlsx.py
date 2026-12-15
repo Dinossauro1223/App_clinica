@@ -274,9 +274,15 @@ def carregar_payload_portatil(caminho):
                 indice, setor_id, setor_nome, leito_id, registro_id, data_origem, parte, total = row[:8]
                 if type(indice) is not int or indice < 0 or indice >= quantidade_manifesto:
                     raise InterchangeError("Índice de item inválido na linha " + str(numero) + ".")
-                if type(parte) is not int or type(total) is not int or total < 1 or total > MAX_PAYLOAD_ROWS:
+                if (type(parte) is not int or type(total) is not int
+                        or total < 1 or total > MAX_PAYLOAD_ROWS
+                        or parte < 0 or parte >= total):
                     raise InterchangeError("Índice ou contagem de fragmentos inválida na linha " + str(numero) + ".")
-                bed_chunk, record_chunk = row[8], row[9]
+                # O Excel armazena strings vazias como células em branco; openpyxl
+                # as devolve como None. Normalizar antes da recomposição preserva
+                # o fragmento vazio sem confundi-lo com uma estrutura ausente.
+                bed_chunk = "" if row[8] is None else row[8]
+                record_chunk = "" if row[9] is None else row[9]
                 if not isinstance(bed_chunk, str) or not isinstance(record_chunk, str):
                     raise InterchangeError("Fragmento JSON deve ser texto na linha " + str(numero) + ".")
                 if len(bed_chunk) > MAX_CELL_CHARS or len(record_chunk) > MAX_CELL_CHARS:
