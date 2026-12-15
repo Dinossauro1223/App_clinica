@@ -647,8 +647,8 @@ def _cmp(campo, v):
                         valor = json.loads(s.get("preparacoes_json") or "[]")
                     except (TypeError, ValueError):
                         valor = []
-                # Campos administrativos aditivos usam padrões equivalentes
-                # nos registros antigos do desktop e nos snapshots do mobile.
+                # Defaults aditivos mantêm compatibilidade de volume e progressão.
+                # Água ausente continua None: ausência não comprova volume zero.
                 if valor in (None, ""):
                     if k == "volume_inicial_ml":
                         valor = s.get("ml_oferta")
@@ -658,8 +658,6 @@ def _cmp(campo, v):
                             valor = s.get("ml_oferta")
                     elif k == "incremento_diario_ml":
                         valor = 30
-                    elif k == "agua_separada_ml":
-                        valor = 0
                     elif k == "progressao_autorizada":
                         valor = False
 
