@@ -322,14 +322,14 @@ class TestIntercambioXlsx(unittest.TestCase):
         self.assertEqual(payload["metadata"]["schema_version"], 1)
         self.assertEqual(payload["records"][0]["record"]["id_registro"], 901)
 
-    def test_rejeita_fragmentos_fora_de_ordem(self):
+    def test_rejeita_indice_de_fragmento_invalido(self):
         self._criar()
         wb = load_workbook(self.path)
         ws = wb[intercambio.SHEET_NAME]
         # G3/G4 contêm o índice da parte no contrato v2.
         ws["G3"] = 1
         wb.save(self.path)
-        with self.assertRaisesRegex(intercambio.InterchangeError, "fora de ordem"):
+        with self.assertRaisesRegex(intercambio.InterchangeError, "Índice ou contagem de fragmentos inválida"):
             intercambio.carregar_payload_portatil(self.path)
 
 
