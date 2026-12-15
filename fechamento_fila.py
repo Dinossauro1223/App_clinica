@@ -14,7 +14,7 @@ import shutil
 import sqlite3
 import uuid
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCHEMA_MANIFESTO = "nutrilab.manifesto-fechamento"
@@ -172,7 +172,7 @@ def recuperar_envios_interrompidos(banco_fila, *, limite_minutos=120, agora=None
     if not isinstance(instante, datetime) or instante.tzinfo is None:
         raise ErroFilaFechamento("O instante de recuperação deve conter fuso horário.")
     limite = (instante.astimezone(timezone.utc) -
-              __import__("datetime").timedelta(minutes=limite_minutos)).isoformat(timespec="seconds")
+              timedelta(minutes=limite_minutos)).isoformat(timespec="seconds")
     conn = _conectar(banco_fila)
     try:
         conn.execute("BEGIN IMMEDIATE")
