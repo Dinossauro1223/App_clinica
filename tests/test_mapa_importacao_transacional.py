@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from contextlib import closing
 
+import pep_db
+
 from mapa_importacao_transacional import (
     ImportacaoTransacionalError,
     importar_previa_transacional,
@@ -42,6 +44,19 @@ class TestImportacaoTransacional(unittest.TestCase):
                 CREATE TABLE Mapa_Suplementos (
                     id_suplemento INTEGER PRIMARY KEY, nome TEXT NOT NULL
                 );
+                CREATE TABLE Pep_Documentos_Origem (
+                    id_documento_origem INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id_paciente INTEGER NOT NULL, source_system TEXT NOT NULL,
+                    source_patient_id TEXT NOT NULL, source_document_id TEXT NOT NULL,
+                    tipo_documento TEXT NOT NULL, data_origem TEXT NOT NULL,
+                    source_exported_at TEXT, importado_em TEXT NOT NULL,
+                    importado_por TEXT NOT NULL, fingerprint TEXT NOT NULL UNIQUE,
+                    conteudo_json TEXT NOT NULL, metadados_origem_json TEXT NOT NULL
+                );
+                CREATE TABLE Pep_Config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+                CREATE TABLE Pep_Usuarios (id_usuario INTEGER PRIMARY KEY);
+                CREATE TABLE Pep_Evolucoes (id_evolucao INTEGER PRIMARY KEY, id_paciente INTEGER);
+                CREATE TABLE Pep_Rascunhos (id_rascunho INTEGER PRIMARY KEY, id_paciente INTEGER);
                 INSERT INTO Mapa_Leitos VALUES (80, 8);
                 INSERT INTO Mapa_Suplementos VALUES (5, 'Fórmula local');
             """)
@@ -87,6 +102,75 @@ class TestImportacaoTransacional(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registro_Suplementos").fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Evolucao_Dados").fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Importacoes_XLSX").fetchone()[0], 1)
+
+    def test_importa_pep_como_documento_de_origem_sem_assinatura_local(self):
+        pacientes, suplementos = self._maps()
+        previa = self._previa()
+        previa["metadata"]["schema"] = "nutrilab.map"
+        previa["metadata"]["exported_at"] = "2026-12-15T10:00:00-03:00"
+        previa["pep_documents"] = {"patients": [{
+            "source_patient_id": "orig-77",
+            "signed_evolutions": [{
+                "id_evolucao": 44, "id_paciente": 700, "data_evolucao": "2026-12-13",
+                "assinante_nome": "Nutricionista de origem", "assinante_crn": "CRN-6 1234",
+                "texto": "Evolução assinada na instalação de origem",
+                "metadados_fechamento": {"confirmacao_json": "{\\"confirmado\\":true}"},
+                "equipe_snapshot": [{"id_membro": 9, "nome_snapshot": "Estagiário de origem"}],
+                "adendo_de": None,
+            }],
+            "drafts": [{
+                "id_rascunho": 51, "data_evolucao": "13/12/2026", "status": "em_revisao",
+                "historico": [{"id_historico": 7, "acao": "revisado", "snapshot_json": "{}"}],
+            }],
+        }]}
+        resultado = importar_previa_transacional(
+            self.db, previa, pacientes, suplementos, "nutricionista local",
+        )
+        self.assertEqual(resultado["summary"]["pep_documents_archived"], 2)
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            rows = conn.execute(
+                "SELECT id_paciente, tipo_documento, source_document_id, conteudo_json "
+                "FROM Pep_Documentos_Origem ORDER BY id_documento_origem"
+            ).fetchall()
+            self.assertEqual([(r[0], r[1], r[2]) for r in rows], [
+                (1, "evolucao_assinada", "44"), (1, "rascunho", "51")
+            ])
+            evolucao = json.loads(rows[0][3])
+            self.assertEqual(evolucao["assinante_nome"], "Nutricionista de origem")
+            self.assertEqual(evolucao["metadados_fechamento"]["confirmacao_json"], "{\\"confirmado\\":true}")
+            rascunho = json.loads(rows[1][3])
+            self.assertEqual(rascunho["historico"][0]["acao"], "revisado")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pep_Evolucoes").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pep_Rascunhos").fetchone()[0], 0)
+        documentos = pep_db.listar_documentos_origem(self.db, 1)
+        self.assertEqual(len(documentos), 2)
+        self.assertTrue(all(item["origem_externa"] for item in documentos))
+        self.assertTrue(all(item["assinatura_local"] is False for item in documentos))
+        self.assertEqual(documentos[0]["conteudo"]["assinante_nome"], "Nutricionista de origem")
+
+    def test_falha_ao_arquivar_pep_reverte_mapa_paciente_e_documentos(self):
+        pacientes, suplementos = self._maps()
+        previa = self._previa()
+        previa["pep_documents"] = {"patients": [{
+            "source_patient_id": "orig-77",
+            "signed_evolutions": [{
+                "id_evolucao": 44, "data_evolucao": "2026-12-13", "texto": "Evolução",
+            }],
+            "drafts": [],
+        }]}
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            conn.execute(
+                "CREATE TRIGGER falha_arquivo_pep BEFORE INSERT ON Pep_Documentos_Origem "
+                "BEGIN SELECT RAISE(ABORT, 'falha de teste no arquivo PEP'); END"
+            )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "falha de teste"):
+            importar_previa_transacional(
+                self.db, previa, pacientes, suplementos, "nutricionista local",
+            )
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pacientes").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pep_Documentos_Origem").fetchone()[0], 0)
 
     def test_aborta_se_destino_ja_estiver_ocupado(self):
         with closing(sqlite3.connect(self.db)) as conn, conn:
