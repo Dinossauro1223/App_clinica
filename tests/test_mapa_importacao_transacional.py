@@ -117,7 +117,7 @@ class TestImportacaoTransacional(unittest.TestCase):
                 "id_evolucao": 44, "id_paciente": "orig-77", "data_evolucao": "2026-12-13",
                 "assinante_nome": "Nutricionista de origem", "assinante_crn": "CRN-6 1234",
                 "texto": "Evolução assinada na instalação de origem",
-                "metadados_fechamento": {"confirmacao_json": "{\\"confirmado\\":true}"},
+                "metadados_fechamento": {"confirmacao_json": json.dumps({"confirmado": True})},
                 "equipe_snapshot": [{"id_membro": 9, "nome_snapshot": "Estagiário de origem"}],
                 "adendo_de": None,
             }],
