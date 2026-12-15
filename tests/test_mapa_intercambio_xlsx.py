@@ -184,7 +184,7 @@ class TestIntercambioXlsx(unittest.TestCase):
     def test_recusa_data_da_linha_divergente_do_manifesto(self):
         self._criar()
         wb = load_workbook(self.path)
-        wb[intercambio.SHEET_NAME]["E3"] = "2026-12-14"
+        wb[intercambio.SHEET_NAME]["F3"] = "2026-12-14"
         wb.save(self.path)
         with self.assertRaisesRegex(intercambio.InterchangeError, "Data de origem divergente"):
             intercambio.carregar_payload_portatil(self.path)
