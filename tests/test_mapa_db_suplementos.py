@@ -193,6 +193,29 @@ class TestCandidatosVariantesSuplementos(unittest.TestCase):
         self.assertEqual(produto["nome"], "Produto canônico de teste")
         self.assertEqual(self._candidato("Nov. Proline (SF)")["situacao"], "alias_vinculado")
 
+    def test_produto_referenciado_por_alias_e_desativado_em_vez_de_apagado(self):
+        identificador = mapa_db.salvar_suplemento(self.db, {
+            "nome": "Produto com alias", "modulo": "Outro",
+        })
+        candidato = self._candidato("Peptamen HN")
+        mapa_db.vincular_candidato_suplemento(
+            self.db, candidato["id_candidato"], identificador
+        )
+
+        apagou = mapa_db.remover_suplemento(self.db, identificador)
+
+        self.assertFalse(apagou)
+        produto = next(
+            item for item in mapa_db.listar_suplementos(self.db, apenas_ativos=False)
+            if item["id_suplemento"] == identificador
+        )
+        self.assertEqual(produto["ativo"], 0)
+        self.assertEqual(
+            mapa_db.listar_aliases_suplemento(self.db, identificador)[0]["nome_origem"],
+            "Peptamen HN",
+        )
+        self.assertEqual(self._candidato("Peptamen HN")["id_suplemento"], identificador)
+
     def test_alias_nao_pode_ser_remapeado_para_outro_produto(self):
         primeiro = mapa_db.salvar_suplemento(self.db, {
             "nome": "Canônico A", "modulo": "Outro",
