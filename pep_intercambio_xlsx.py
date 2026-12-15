@@ -116,6 +116,8 @@ def coletar_documentos_pep(db_path, patient_ids, data_iso):
                                   "drafts": rascunhos})
         resultado["patients"] = pacientes
         return resultado
+    except InterchangeError:
+        raise
     except (sqlite3.Error, OSError, TypeError, ValueError) as exc:
         raise InterchangeError("Não foi possível coletar os documentos PEP do dia.") from exc
     finally:
