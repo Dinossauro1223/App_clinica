@@ -68,7 +68,7 @@ class TestPepIntercambioXlsx(unittest.TestCase):
             conn.execute("INSERT INTO Pep_Equipe VALUES (4, 'Nutricionista A', 'nutricionista', 'CRN-6 1234')")
             conn.execute(
                 "INSERT INTO Pep_Evolucoes VALUES "
-                "(91, 700, 'Paciente Teste', '2026-12-15', '{}', 'Evolução assinada íntegra', "
+                "(91, 700, 'Paciente Teste', '15/12/2026', '{}', 'Evolução assinada íntegra', "
                 "12, 'Nutricionista A', 'CRN-6 1234', '2026-12-15T10:00:00', NULL)"
             )
             conn.execute(
@@ -132,6 +132,13 @@ class TestPepIntercambioXlsx(unittest.TestCase):
         sqlite3.connect(path).close()
         payload = coletar_documentos_pep(path, [700], "2026-12-15")
         self.assertEqual(payload["patients"], [])
+
+    def test_banco_com_pep_parcial_nao_e_tratado_como_sem_documentos(self):
+        path = os.path.join(self.tmp.name, "pep_parcial.db")
+        with sqlite3.connect(path) as conn:
+            conn.execute("CREATE TABLE Pep_Evolucoes (id_evolucao INTEGER PRIMARY KEY)")
+        with self.assertRaisesRegex(intercambio.InterchangeError, "esquema documental está incompleto"):
+            coletar_documentos_pep(path, [700], "2026-12-15")
 
     def test_previa_detecta_documentos_pep_e_nao_permite_perda_silenciosa(self):
         wb = Workbook()
