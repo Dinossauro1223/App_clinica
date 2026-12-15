@@ -333,7 +333,13 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     consistencia:l.consistencia||'',via:l.via||'',dm:!!l.dm,has:!!l.has,laxativa:!!l.laxativa,
     constipante:!!l.constipante,drc:!!l.drc,
     suplementos:(l.suplementos||[]).map(s=>({id_suplemento:s.id_suplemento,nome:s.nome,ml_oferta:Number(s.ml_oferta||0),
-      agua_ml:Number(s.agua_ml||0),refeicoes:s.refeicoes||[],qtd_dia:Number(s.qtd_dia||0),batido_fruta:!!s.batido_fruta}))
+      agua_ml:s.agua_ml??null,agua_separada_ml:s.agua_separada_ml??null,
+      preparacoes:(s.preparacoes||[]).map(p=>({
+        refeicao:p.refeicao||'',dose:p.dose??null,
+        agua_adicionada_ml:p.agua_adicionada_ml??null,
+        agua_separada_ml:p.agua_separada_ml??null,horario:p.horario??null
+      })),
+      refeicoes:s.refeicoes||[],qtd_dia:Number(s.qtd_dia||0),batido_fruta:!!s.batido_fruta}))
   });
   // BEGIN OFFLINE MAP CONFLICT HELPERS (also exercised by Node tests)
   function idsMapa(linhas){return (linhas||[]).map(l=>String(l.id_leito)).sort();}
@@ -1397,6 +1403,11 @@ const selectDieta=atual=>{
   return selectOpts(opcoes,atual||'');
 };
 function fmtMl(valor){return (Number(valor)||0).toLocaleString('pt-BR',{maximumFractionDigits:2});}
+function fmtAgua(valor){
+  if(valor===null||valor===undefined||valor==='')return 'Não informada';
+  const numero=Number(valor);
+  return Number.isFinite(numero)?numero.toLocaleString('pt-BR',{maximumFractionDigits:2}):'Não informada';
+}
 function propostaMapaHtml(l,propostas=[]){
   const proposta=(propostas||[]).find(p=>String(p.id_leito)===String(l.id_leito));
   if(!proposta)return '';
@@ -1461,7 +1472,7 @@ function suplementoHtml(s={},idx=0,enteral=false){
     const preparacoes=s.preparacoes||[];
     const resumoDoses=preparacoes.length
       ?'<ul>'+preparacoes.map(p=>'<li><b>'+esc(REF[p.refeicao]||p.refeicao)+':</b> '+textoDoseSuplemento(s,p,produto)+
-        (p.horario?' · '+esc(p.horario):'')+' · água misturada: '+fmtMl(p.agua_adicionada_ml)+' mL · água separada: '+fmtMl(p.agua_separada_ml)+' mL</li>').join('')+'</ul>'
+        (p.horario?' · '+esc(p.horario):'')+' · água misturada: '+fmtAgua(p.agua_adicionada_ml)+' mL · água separada: '+fmtAgua(p.agua_separada_ml)+' mL</li>').join('')+'</ul>'
       :'<p class=mini>Refeições de oferta: <b>'+esc(refeicoes)+'</b></p>';
     return `<div class="cartao sup-linha sup-visualizacao" style="margin:8px 0">
       <b>${esc(nome)}</b>
@@ -1477,7 +1488,7 @@ function suplementoHtml(s={},idx=0,enteral=false){
   const bloqueioDose=preparacoes.length?'disabled':'';
   const resumoDoses=preparacoes.length?'<div class=mini><b>Doses já definidas por refeição:</b><ul>'+
     preparacoes.map(p=>'<li>'+esc(REF[p.refeicao]||p.refeicao)+': '+textoDoseSuplemento(s,p,produto)+
-      (p.horario?' · '+esc(p.horario):'')+' · água misturada '+fmtMl(p.agua_adicionada_ml)+' mL · separada '+fmtMl(p.agua_separada_ml)+' mL</li>').join('')+
+      (p.horario?' · '+esc(p.horario):'')+' · água misturada '+fmtAgua(p.agua_adicionada_ml)+' mL · separada '+fmtAgua(p.agua_separada_ml)+' mL</li>').join('')+
     '</ul><p>Estas doses são sincronizadas automaticamente a partir da evolução e da prescrição do computador.</p></div>':'';
   return `<div class="cartao sup-linha" data-sup="${idx}" data-original-id="${id}" data-original-name="${esc(originalName)}" data-original-volume="${v(originalVolume)}" data-original-daily="${originalDaily}" style="margin:8px 0;background:#f7f9fa">
     ${resumoDoses}
