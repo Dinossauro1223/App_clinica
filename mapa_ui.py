@@ -2891,6 +2891,7 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
                 ("proteina_g_kg_dia", "Proteína por peso", "g/kg/dia"),
                 ("percentual_meta_energetica", "Adequação energética", "%"),
                 ("percentual_meta_proteica", "Adequação proteica", "%"),
+                ("custo_estimado_dia", "Custo referencial dos suplementos", "R$/dia"),
                 ("volume_produto_ml_dia", "Volume de produto", "mL/dia"),
                 ("volume_preparacao_final_ml_dia", "Volume final preparado", "mL/dia"),
                 ("sodio_mg_dia", "Sódio", "mg/dia"),
@@ -2905,6 +2906,12 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
                     sinal = "+" if delta > 0 else ""
                     linhas.append(f"{rotulo}: {atual_v:g} → {novo_v:g} {unidade} ({sinal}{delta:g}; "
                                   f"{comp['diferenca_percentual'] if comp['diferenca_percentual'] is not None else '—'}%).")
+            custo_atual = self.comparacao["custo_atual"]
+            custo_novo = self.comparacao["custo_substituto"]
+            origem_atual = sorted({x["origem_preco"] for x in custo_atual["itens"]})
+            origem_nova = sorted({x["origem_preco"] for x in custo_novo["itens"]})
+            linhas.append("Base do custo atual: " + (", ".join(origem_atual) or "sem dados") + ".")
+            linhas.append("Base do custo substituto: " + (", ".join(origem_nova) or "sem dados") + ".")
             for rotulo, chave in (("Água misturada", "agua_misturada_ml_dia"),
                                   ("Água separada", "agua_separada_ml_dia")):
                 comp = self.comparacao[chave]
@@ -3000,6 +3007,14 @@ class DialogSuplemento(_Janela):
         quadro = ctk.CTkScrollableFrame(self, fg_color="transparent")
         quadro.pack(fill="both", expand=True, padx=20, pady=14)
         campos = [("nome", "Nome", 330), ("preco", "Preço da embalagem (R$)", 120), ("emb_qtd", "Conteúdo da embalagem", 120),
+                  ("fabricante", "Fabricante", 220),
+                  ("apresentacao", "Apresentação comercial (ex.: lata 400 g)", 330),
+                  ("fonte_ficha", "Fonte da ficha técnica", 260),
+                  ("url_ficha", "URL da ficha/rótulo oficial", 330),
+                  ("consultado_em", "Data de consulta da ficha (AAAA-MM-DD ou DD/MM/AAAA)", 260),
+                  ("versao_ficha", "Versão/revisão da ficha", 180),
+                  ("preco_fonte", "Fonte do preço (NF/fornecedor/orçamento)", 280),
+                  ("preco_vigente_em", "Data de vigência do preço (AAAA-MM-DD ou DD/MM/AAAA)", 260),
                   ("kcal_100", "kcal por 100", 120), ("ptn_100", "Proteína (g) por 100", 120),
                   ("lip_100", "Lipídio (g) por 100", 120), ("carb_100", "Carboidrato (g) por 100", 120),
                   ("sod_100", "Sódio (mg) por 100", 120),
@@ -3033,7 +3048,13 @@ class DialogSuplemento(_Janela):
             ctk.CTkLabel(quadro, text=rotulo).grid(row=linha, column=0, sticky="w", pady=4, padx=(0, 10))
             self.e[chave] = ctk.CTkEntry(quadro, width=larg)
             self.e[chave].grid(row=linha, column=1, sticky="w", pady=4)
-            _set_entry(self.e[chave], self.sup.get(chave) if chave in ("nome", "rotulo_medida") else _fmt(self.sup.get(chave), 2).replace(",00", ""))
+            campos_texto = {"nome", "rotulo_medida", "fabricante", "apresentacao", "fonte_ficha",
+                            "url_ficha", "consultado_em", "versao_ficha", "preco_fonte", "preco_vigente_em"}
+            _set_entry(
+                self.e[chave],
+                self.sup.get(chave) if chave in campos_texto
+                else _fmt(self.sup.get(chave), 2).replace(",00", "")
+            )
             if chave == "emb_qtd":
                 self.cb_un = ctk.CTkComboBox(quadro, values=["ml", "g"], width=70, state="readonly")
                 self.cb_un.grid(row=linha, column=2, padx=6)
@@ -6010,6 +6031,17 @@ class FormRegistro(_Janela):
             partes.append(f"{pend} item(ns) com dados incompletos")
         elif not itens:
             partes = ["Adicione itens com dose diária e informe as metas para calcular a participação."]
+        if itens:
+            custo = sc.calcular_custo_diario_com_catalogo(itens)
+            if custo["custo_total_dia"] is not None:
+                partes.append(
+                    f"Custo referencial da suplementação: R$ {custo['custo_total_dia']:.2f}/dia"
+                )
+            else:
+                partes.append(
+                    f"Custo referencial pendente: {len(custo['pendencias'])} item(ns) sem "
+                    "preço, embalagem ou procedência completa"
+                )
         diluicoes = []
         for item in itens:
             preparacoes = item.get("preparacoes") or []

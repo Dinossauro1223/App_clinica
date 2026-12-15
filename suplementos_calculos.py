@@ -101,6 +101,125 @@ def calcular_oferta(itens, peso_kg=None, meta_kcal=None, meta_proteina_g=None, m
 
 
 
+
+def calcular_custo_diario(itens):
+    """Calcula custo diário usando exclusivamente preço e embalagem do snapshot de uso.
+
+    Não converte g em mL, nem usa o preço atual do catálogo para preencher registros
+    antigos. Uma linha sem quantidade, preço, tamanho/unidade da embalagem ou
+    procedência temporal do preço permanece pendente.
+    """
+    resultados = []
+    pendencias = []
+    custo_parcial = 0.0
+    total_completo = True
+
+    def numero_nao_negativo(valor):
+        if isinstance(valor, bool):
+            return None
+        try:
+            numero = float(str(valor).replace(",", "."))
+        except (TypeError, ValueError):
+            return None
+        return numero if isfinite(numero) and numero >= 0 else None
+
+    for indice, item in enumerate(itens or [], 1):
+        nome = str(item.get("nome") or f"Item {indice}")
+        qtd_bruta = numero_nao_negativo(item.get("qtd_dia"))
+        qtd = qtd_bruta if qtd_bruta is not None and qtd_bruta > 0 else None
+        unidade = str(item.get("unidade") or "").strip().lower()
+        preco = numero_nao_negativo(item.get("preco_embalagem_snapshot"))
+        embalagem_bruta = numero_nao_negativo(item.get("emb_qtd_snapshot"))
+        emb_qtd = embalagem_bruta if embalagem_bruta is not None and embalagem_bruta > 0 else None
+        emb_un = str(item.get("emb_un_snapshot") or "").strip().lower()
+        data_preco = str(item.get("preco_vigente_em_snapshot") or "").strip()
+        fonte_preco = str(item.get("preco_fonte_snapshot") or "").strip()
+        motivos = []
+
+        if qtd is None:
+            motivos.append("quantidade diária não informada ou inválida")
+        if unidade not in ("ml", "g"):
+            motivos.append("unidade de uso não informada ou inválida")
+        if preco is None:
+            motivos.append("preço da embalagem ausente ou inválido")
+        if emb_qtd is None:
+            motivos.append("conteúdo da embalagem ausente ou inválido")
+        if emb_un not in ("ml", "g"):
+            motivos.append("unidade da embalagem ausente ou inválida")
+        elif unidade in ("ml", "g") and unidade != emb_un:
+            motivos.append("unidade de uso diferente da unidade da embalagem; conversão não presumida")
+        if not data_preco:
+            motivos.append("data de vigência do preço não informada")
+        if not fonte_preco:
+            motivos.append("fonte do preço não informada")
+
+        valido = not motivos
+        embalagens_dia = (qtd / emb_qtd) if valido else None
+        custo_dia = (preco * embalagens_dia) if valido else None
+        if valido:
+            custo_parcial += custo_dia
+        else:
+            total_completo = False
+            pendencias.append({"nome": nome, "motivos": motivos})
+
+        resultados.append({
+            "nome": nome,
+            "quantidade": qtd,
+            "unidade": unidade or None,
+            "preco_embalagem": preco,
+            "conteudo_embalagem": emb_qtd,
+            "unidade_embalagem": emb_un or None,
+            "preco_vigente_em": data_preco or None,
+            "preco_fonte": fonte_preco or None,
+            "embalagens_consumidas_dia": round(embalagens_dia, 6) if embalagens_dia is not None else None,
+            "custo_dia": round(custo_dia, 4) if custo_dia is not None else None,
+            "status": "calculado" if valido else "pendente",
+            "origem_preco": item.get("_origem_preco_custo") or "snapshot do uso",
+            "pendencias": motivos,
+        })
+
+    custo_parcial = round(custo_parcial, 2)
+    return {
+        "itens": resultados,
+        "custo_total_dia": custo_parcial if total_completo else None,
+        "custo_parcial_dia": custo_parcial,
+        "completo": total_completo,
+        "pendencias": pendencias,
+    }
+
+
+
+
+def calcular_custo_diario_com_catalogo(itens):
+    """Calcula custo dos itens atuais usando snapshot salvo ou catálogo vigente.
+
+    A ausência de campos *_snapshot em um item indica um item ainda não salvo:
+    nesse caso, usa os campos do catálogo para estimativa. Se os campos de snapshot
+    já existem (mesmo com valor NULL), eles são considerados autoritativos e não
+    são preenchidos retroativamente pelo catálogo.
+    """
+    normalizados = []
+    for item in itens or []:
+        normalizado = dict(item)
+        tem_snapshot = "preco_embalagem_snapshot" in item
+        if tem_snapshot:
+            normalizado["_origem_preco_custo"] = (
+                "snapshot do uso" if item.get("preco_embalagem_snapshot") is not None
+                else "snapshot sem preço histórico"
+            )
+        else:
+            for catalogo, snapshot in (
+                ("preco", "preco_embalagem_snapshot"),
+                ("emb_qtd", "emb_qtd_snapshot"),
+                ("emb_un", "emb_un_snapshot"),
+                ("preco_fonte", "preco_fonte_snapshot"),
+                ("preco_vigente_em", "preco_vigente_em_snapshot"),
+            ):
+                normalizado[snapshot] = item.get(catalogo)
+            normalizado["_origem_preco_custo"] = "catálogo vigente (estimativa)"
+        normalizados.append(normalizado)
+    return calcular_custo_diario(normalizados)
+
 def _comparar_valor(atual, novo):
     if atual is None or novo is None:
         return {"atual": atual, "substituto": novo, "diferenca": None, "diferenca_percentual": None}
@@ -184,6 +303,10 @@ def comparar_substituicao(itens_atuais, id_substituido, substituto, *,
         }
 
     m_antes, m_depois = metricas(antes), metricas(depois)
+    custo_antes = calcular_custo_diario_com_catalogo(itens)
+    custo_depois = calcular_custo_diario_com_catalogo(depois_itens)
+    m_antes["custo_estimado_dia"] = custo_antes["custo_total_dia"]
+    m_depois["custo_estimado_dia"] = custo_depois["custo_total_dia"]
     def volume_produto(lista):
         if all(str(x.get("unidade") or "").strip().lower() == "ml" and _positivo(x.get("qtd_dia")) is not None
                for x in lista):
@@ -220,6 +343,8 @@ def comparar_substituicao(itens_atuais, id_substituido, substituto, *,
                                                  agua_total(depois_itens, "agua_separada_ml")),
         "osmolaridade_atual": osm_atual,
         "osmolaridade_substituto": osm_novo,
+        "custo_atual": custo_antes,
+        "custo_substituto": custo_depois,
         "alertas": [f"{rotulo} diminui após a substituição." for chave, rotulo in
                     (("energia_kcal_dia", "A oferta energética"),
                      ("proteina_g_dia", "A oferta proteica"))
