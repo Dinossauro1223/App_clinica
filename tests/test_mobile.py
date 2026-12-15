@@ -252,7 +252,7 @@ class MobileTest(unittest.TestCase):
                 "SELECT id FROM leitos WHERE id_setor=1 ORDER BY codigo LIMIT 1"
             ).fetchone()
             resultado = sv.post_mapa(
-                conexao, usuario, setor, DIA, [{
+                conexao, usuario, setor, sv.hoje(), [{
                     "id_leito": leito["id"],
                     "nome": "Paciente pendente",
                     "id_ocupacao": "offline:agua-pendente-teste",
@@ -269,7 +269,7 @@ class MobileTest(unittest.TestCase):
             )
             conexao.commit()
             self.assertEqual(resultado["ok"], 1)
-            mapa = sv.linhas_mapa(conexao, setor["id"], DIA)
+            mapa = sv.linhas_mapa(conexao, setor["id"], sv.hoje())
             suplemento = next(
                 item for linha in mapa for item in linha.get("suplementos", [])
                 if item.get("id_suplemento") == produto_id
