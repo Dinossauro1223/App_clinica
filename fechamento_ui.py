@@ -11,6 +11,7 @@ import fechamento_historico as historico
 import tema
 import fechamento_fila as fila_arquivamento
 import arquivamento_cliente as cliente_arquivamento
+import credencial_arquivamento
 
 
 class FechamentoUI:
@@ -226,6 +227,53 @@ class FechamentoUI:
             self._status(str(exc), True)
             messagebox.showerror("Não foi possível enfileirar", str(exc), parent=self.app)
 
+    def _salvar_credencial_windows(self):
+        try:
+            token = self.token_arquivamento.get()
+            cofre = credencial_arquivamento.CredencialArquivamento()
+            cofre.salvar(token)
+            self.token_arquivamento.delete(0, "end")
+            self._status("Credencial salva no Gerenciador de Credenciais do Windows.")
+            messagebox.showinfo(
+                "Credencial protegida",
+                "O token foi salvo no cofre do Windows para a conta atual. "
+                "Ele não foi gravado em arquivo do NutriLab.",
+                parent=self.app,
+            )
+        except Exception as exc:
+            self.token_arquivamento.delete(0, "end")
+            self._status(str(exc), True)
+            messagebox.showerror("Não foi possível salvar a credencial", str(exc), parent=self.app)
+
+    def _usar_credencial_windows(self):
+        try:
+            token = credencial_arquivamento.CredencialArquivamento().obter()
+            if not token:
+                raise credencial_arquivamento.ErroCredencialArquivamento(
+                    "Não há credencial salva para o NutriLab nesta conta do Windows."
+                )
+            self.token_arquivamento.delete(0, "end")
+            self.token_arquivamento.insert(0, token)
+            self._status("Credencial carregada do cofre do Windows; será removida do campo após iniciar o envio.")
+        except Exception as exc:
+            self.token_arquivamento.delete(0, "end")
+            self._status(str(exc), True)
+            messagebox.showerror("Credencial indisponível", str(exc), parent=self.app)
+
+    def _remover_credencial_windows(self):
+        try:
+            credencial_arquivamento.CredencialArquivamento().remover()
+            self.token_arquivamento.delete(0, "end")
+            self._status("Credencial removida do Gerenciador de Credenciais do Windows.")
+            messagebox.showinfo(
+                "Credencial removida",
+                "O token salvo no cofre do Windows foi removido.",
+                parent=self.app,
+            )
+        except Exception as exc:
+            self._status(str(exc), True)
+            messagebox.showerror("Não foi possível remover a credencial", str(exc), parent=self.app)
+
     def _enviar_item_fila(self):
         if self._envio_em_andamento:
             return
@@ -349,7 +397,7 @@ class FechamentoUI:
         ).pack(anchor="w", padx=16, pady=(14, 6))
         ctk.CTkLabel(
             card_envio,
-            text="A fila é persistente e funciona offline. O token é usado somente nesta sessão e não é salvo.",
+            text="A fila é persistente e funciona offline. O token pode ser usado só nesta sessão ou salvo explicitamente no Gerenciador de Credenciais do Windows.",
             anchor="w", justify="left", wraplength=900
         ).pack(fill="x", padx=16, pady=(0, 8))
         linha_fila = ctk.CTkFrame(card_envio, fg_color="transparent")
@@ -371,13 +419,27 @@ class FechamentoUI:
             card_envio, placeholder_text="https://servidor-hospital/api"
         )
         self.endpoint_arquivamento.pack(fill="x", padx=16, pady=(2, 6))
-        ctk.CTkLabel(card_envio, text="Token institucional (não será armazenado)").pack(
+        ctk.CTkLabel(card_envio, text="Token institucional").pack(
             anchor="w", padx=16
         )
         self.token_arquivamento = ctk.CTkEntry(
             card_envio, show="*", placeholder_text="Cole o token fornecido pelo administrador do hospital"
         )
         self.token_arquivamento.pack(fill="x", padx=16, pady=(2, 8))
+        linha_credencial = ctk.CTkFrame(card_envio, fg_color="transparent")
+        linha_credencial.pack(fill="x", padx=16, pady=(0, 8))
+        tema.botao(
+            linha_credencial, "Salvar no Windows", self._salvar_credencial_windows,
+            variante="secundario", width=155
+        ).pack(side="left", padx=(0, 6))
+        tema.botao(
+            linha_credencial, "Usar credencial salva", self._usar_credencial_windows,
+            variante="secundario", width=175
+        ).pack(side="left", padx=6)
+        tema.botao(
+            linha_credencial, "Remover credencial", self._remover_credencial_windows,
+            variante="secundario", width=165
+        ).pack(side="left", padx=6)
         self.botao_enviar = tema.botao(
             card_envio, "Enviar item selecionado", self._enviar_item_fila,
             variante="secundario", width=190
