@@ -57,16 +57,114 @@ def _backup_sqlite(db_path, backup_dir=None):
     return str(destino)
 
 
+def _persistir_documentos_pep(conn, pep_documents, mapa_pacientes,
+                               pacientes_criados, metadata, operador, agora):
+    """Arquiva documentos PEP de origem sem criar assinaturas ou PEP ativo local."""
+    pacientes = (pep_documents or {}).get("patients") or []
+    if not pacientes:
+        return 0
+    tabela = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='Pep_Documentos_Origem'"
+    ).fetchone()
+    if not tabela:
+        raise ImportacaoTransacionalError(
+            "O banco de destino não possui o arquivo histórico PEP. Aplique as migrações."
+        )
+    source_system = str((metadata or {}).get("schema") or "nutrilab")
+    exported_at = (metadata or {}).get("exported_at")
+    metadata_json = _json_seguro(metadata or {})
+    fingerprints_lote = set()
+    total = 0
+    for paciente in pacientes:
+        if not isinstance(paciente, dict):
+            raise ImportacaoTransacionalError("Pacote PEP contém paciente com estrutura inválida.")
+        source_patient_id = str(paciente.get("source_patient_id") or "").strip()
+        if not source_patient_id or source_patient_id not in mapa_pacientes:
+            raise ImportacaoTransacionalError(
+                "Defina explicitamente o paciente local correspondente a cada documento PEP."
+            )
+        decisao = mapa_pacientes[source_patient_id]
+        if isinstance(decisao, dict) and decisao.get("acao") == "criar":
+            id_paciente = pacientes_criados.get(source_patient_id)
+        else:
+            try:
+                id_paciente = int(decisao)
+            except (TypeError, ValueError):
+                raise ImportacaoTransacionalError("Vínculo local do documento PEP inválido.") from None
+        if not id_paciente or not conn.execute(
+            "SELECT 1 FROM Pacientes WHERE id_paciente=?", (id_paciente,)
+        ).fetchone():
+            raise ImportacaoTransacionalError(
+                "O paciente local do documento PEP não foi criado ou não existe."
+            )
+        colecoes = (
+            ("evolucao_assinada", "signed_evolutions", "id_evolucao"),
+            ("rascunho", "drafts", "id_rascunho"),
+        )
+        for tipo, campo, chave_id in colecoes:
+            documentos = paciente.get(campo) or []
+            if not isinstance(documentos, list):
+                raise ImportacaoTransacionalError("Lista de documentos PEP inválida: " + campo)
+            for documento in documentos:
+                if not isinstance(documento, dict):
+                    raise ImportacaoTransacionalError("Documento PEP possui estrutura inválida.")
+                if "id_usuario" in documento or "fechado_por" in documento:
+                    raise ImportacaoTransacionalError(
+                        "O pacote PEP contém identificadores de autenticação locais indevidos."
+                    )
+                source_document_id = documento.get(chave_id)
+                data_origem = documento.get("data_evolucao")
+                if source_document_id in (None, "") or data_origem in (None, ""):
+                    raise ImportacaoTransacionalError(
+                        "Documento PEP sem identificador ou data de origem."
+                    )
+                conteudo_json = _json_seguro(documento)
+                material = {
+                    "source_system": source_system,
+                    "source_patient_id": source_patient_id,
+                    "source_document_id": str(source_document_id),
+                    "tipo_documento": tipo,
+                    "conteudo": documento,
+                }
+                fingerprint = hashlib.sha256(
+                    _json_seguro(material).encode("utf-8")
+                ).hexdigest()
+                if fingerprint in fingerprints_lote or conn.execute(
+                    "SELECT 1 FROM Pep_Documentos_Origem WHERE fingerprint=?",
+                    (fingerprint,),
+                ).fetchone():
+                    raise ImportacaoTransacionalError(
+                        "Documento PEP de origem já arquivado. Nenhum dado foi confirmado."
+                    )
+                fingerprints_lote.add(fingerprint)
+                conn.execute(
+                    "INSERT INTO Pep_Documentos_Origem "
+                    "(id_paciente, source_system, source_patient_id, source_document_id, "
+                    "tipo_documento, data_origem, source_exported_at, importado_em, "
+                    "importado_por, fingerprint, conteudo_json, metadados_origem_json) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (id_paciente, source_system, source_patient_id, str(source_document_id),
+                     tipo, str(data_origem), exported_at, agora, str(operador).strip(),
+                     fingerprint, conteudo_json, metadata_json),
+                )
+                total += 1
+    return total
+
+
 def _validar_previa(conn, previa, mapa_pacientes, mapa_suplementos):
     if not isinstance(previa, dict) or not previa.get("ready"):
         raise ImportacaoTransacionalError("A prévia contém pendências. Resolva todos os mapeamentos.")
     pep_documents = previa.get("pep_documents") or {}
-    if any(p.get("signed_evolutions") or p.get("drafts")
-           for p in pep_documents.get("patients", [])):
-        raise ImportacaoTransacionalError(
-            "O arquivo contém documentos PEP que ainda não possuem fluxo de "
-            "importação documental seguro. Nenhum dado foi alterado."
-        )
+    if not isinstance(pep_documents, dict) or not isinstance(pep_documents.get("patients", []), list):
+        raise ImportacaoTransacionalError("Pacote de documentos PEP inválido.")
+    for paciente_pep in pep_documents.get("patients", []):
+        if not isinstance(paciente_pep, dict):
+            raise ImportacaoTransacionalError("Paciente do pacote PEP possui estrutura inválida.")
+        origem = str(paciente_pep.get("source_patient_id") or "").strip()
+        if not origem or origem not in mapa_pacientes:
+            raise ImportacaoTransacionalError(
+                "Defina explicitamente o vínculo local de cada paciente com documentos PEP."
+            )
     if previa.get("writes_performed") != 0:
         raise ImportacaoTransacionalError("A prévia não está em estado válido para gravação.")
     itens = previa.get("items")
@@ -285,6 +383,10 @@ def importar_previa_transacional(
                     "(id_registro, dados_json, criado_em, atualizado_em) VALUES (?, ?, ?, ?)",
                     (id_registro, _json_seguro(objeto), agora, agora),
                 )
+        documentos_pep_importados = _persistir_documentos_pep(
+            conn, previa.get("pep_documents") or {}, mapa_pacientes,
+            criados_pacientes, previa.get("metadata") or {}, operador, agora,
+        )
         # Verifica violações referenciais produzidas pelas linhas deste lote.
         # O PRAGMA examina o banco inteiro, então filtramos pelos IDs recém-criados
         # para não bloquear a importação por inconsistências legadas não relacionadas.
@@ -306,6 +408,7 @@ def importar_previa_transacional(
             "patients_created": len(criados_pacientes),
             "supplement_snapshots": sum(len(i["record"].get("suplementos") or [])
                                         for i in itens if i.get("record") is not None),
+            "pep_documents_archived": documentos_pep_importados,
         }
         conn.execute(
             "INSERT INTO Mapa_Importacoes_XLSX "
