@@ -1,0 +1,130 @@
+# -*- coding: utf-8 -*-
+import os
+import sqlite3
+import tempfile
+import unittest
+
+from openpyxl import Workbook
+
+from pep_intercambio_xlsx import (
+    SHEET_NAME, anexar_documentos_pep, carregar_documentos_pep,
+    coletar_documentos_pep,
+)
+
+
+class TestPepIntercambioXlsx(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, "pep.db")
+        self.xlsx = os.path.join(self.tmp.name, "pep.xlsx")
+        self._criar_banco()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _criar_banco(self):
+        with sqlite3.connect(self.db) as conn:
+            conn.executescript("""
+                CREATE TABLE Pep_Equipe (
+                    id_membro INTEGER PRIMARY KEY, nome TEXT, funcao TEXT, crn TEXT
+                );
+                CREATE TABLE Pep_Evolucoes (
+                    id_evolucao INTEGER PRIMARY KEY, id_paciente INTEGER,
+                    paciente_nome TEXT, data_evolucao TEXT, cabecalho_json TEXT,
+                    texto TEXT, id_usuario INTEGER, assinante_nome TEXT,
+                    assinante_crn TEXT, criada_em TEXT, adendo_de INTEGER
+                );
+                CREATE TABLE Pep_Evolucao_Metadados (
+                    id_evolucao INTEGER PRIMARY KEY, id_elaborador INTEGER,
+                    elaborador_nome TEXT, fechada_em TEXT, dados_json TEXT,
+                    confirmacao_json TEXT
+                );
+                CREATE TABLE Pep_Evolucao_Equipe (
+                    id_evolucao INTEGER, id_membro INTEGER, papel TEXT,
+                    nome_snapshot TEXT, crn_snapshot TEXT
+                );
+                CREATE TABLE Pep_Rascunhos (
+                    id_rascunho INTEGER PRIMARY KEY, id_paciente INTEGER,
+                    paciente_nome TEXT, data_evolucao TEXT, dados_json TEXT,
+                    id_elaborador INTEGER, status TEXT, criado_em TEXT,
+                    atualizado_em TEXT, id_evolucao INTEGER, fechado_em TEXT,
+                    fechado_por INTEGER
+                );
+                CREATE TABLE Pep_Rascunho_Equipe (
+                    id_rascunho INTEGER, id_membro INTEGER, papel TEXT
+                );
+                CREATE TABLE Pep_Rascunho_Historico (
+                    id_historico INTEGER PRIMARY KEY, id_rascunho INTEGER,
+                    id_autor INTEGER, acao TEXT, snapshot_json TEXT, criado_em TEXT
+                );
+            """)
+            conn.execute("INSERT INTO Pep_Equipe VALUES (4, 'Nutricionista A', 'nutricionista', 'CRN-6 1234')")
+            conn.execute(
+                "INSERT INTO Pep_Evolucoes VALUES "
+                "(91, 700, 'Paciente Teste', '2026-12-15', '{}', 'Evolução assinada íntegra', "
+                "12, 'Nutricionista A', 'CRN-6 1234', '2026-12-15T10:00:00', NULL)"
+            )
+            conn.execute(
+                "INSERT INTO Pep_Evolucao_Metadados VALUES "
+                "(91, 4, 'Nutricionista A', '2026-12-15T10:00:00', '{\"dados\":1}', '{\"confirmado\":true}')"
+            )
+            conn.execute(
+                "INSERT INTO Pep_Evolucao_Equipe VALUES "
+                "(91, 4, 'nutricionista', 'Nutricionista A', 'CRN-6 1234')"
+            )
+            conn.execute(
+                "INSERT INTO Pep_Rascunhos VALUES "
+                "(31, 700, 'Paciente Teste', '2026-12-15', '{\"rascunho\":true}', "
+                "4, 'em_revisao', '2026-12-15T08:00:00', '2026-12-15T09:00:00', "
+                "NULL, NULL, NULL)"
+            )
+            conn.execute("INSERT INTO Pep_Rascunho_Equipe VALUES (31, 4, 'nutricionista')")
+            conn.execute(
+                "INSERT INTO Pep_Rascunho_Historico VALUES "
+                "(51, 31, 4, 'revisado', '{\"versao\":2}', '2026-12-15T09:00:00')"
+            )
+            conn.execute(
+                "INSERT INTO Pep_Evolucoes VALUES "
+                "(92, 700, 'Paciente Teste', '2026-12-14', '{}', 'Dia anterior', "
+                "12, 'Nutricionista A', 'CRN-6 1234', '2026-12-14T10:00:00', NULL)"
+            )
+
+    def test_exporta_assinados_rascunhos_e_historico_sem_credenciais(self):
+        payload = coletar_documentos_pep(self.db, [700, 700, None], "2026-12-15")
+        self.assertEqual(len(payload["patients"]), 1)
+        paciente = payload["patients"][0]
+        self.assertEqual(paciente["source_patient_id"], "700")
+        self.assertEqual(len(paciente["signed_evolutions"]), 1)
+        evolucao = paciente["signed_evolutions"][0]
+        self.assertEqual(evolucao["id_evolucao"], 91)
+        self.assertEqual(evolucao["texto"], "Evolução assinada íntegra")
+        self.assertEqual(evolucao["assinante_nome"], "Nutricionista A")
+        self.assertNotIn("id_usuario", evolucao)
+        self.assertEqual(evolucao["metadados_fechamento"]["confirmacao_json"], '{"confirmado":true}')
+        self.assertEqual(evolucao["equipe_snapshot"][0]["nome_snapshot"], "Nutricionista A")
+        self.assertEqual(len(paciente["drafts"]), 1)
+        rascunho = paciente["drafts"][0]
+        self.assertEqual(rascunho["status"], "em_revisao")
+        self.assertEqual(rascunho["historico"][0]["acao"], "revisado")
+        self.assertEqual(rascunho["equipe"][0]["nome"], "Nutricionista A")
+        self.assertNotIn("fechado_por", rascunho)
+
+    def test_pacote_pep_fica_em_aba_separada_oculta_e_suporta_fragmentos(self):
+        payload = coletar_documentos_pep(self.db, [700], "2026-12-15")
+        payload["observacao_longa"] = "avaliação clínica — " * 4000
+        wb = Workbook()
+        anexar_documentos_pep(wb, payload)
+        self.assertEqual(wb[SHEET_NAME].sheet_state, "veryHidden")
+        wb.save(self.xlsx)
+        recuperado = carregar_documentos_pep(self.xlsx)
+        self.assertEqual(recuperado, payload)
+
+    def test_banco_sem_modulo_pep_produz_pacote_vazio(self):
+        path = os.path.join(self.tmp.name, "sem_pep.db")
+        sqlite3.connect(path).close()
+        payload = coletar_documentos_pep(path, [700], "2026-12-15")
+        self.assertEqual(payload["patients"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
