@@ -308,7 +308,10 @@ def carregar_payload_portatil(caminho):
                 raise InterchangeError("A contagem de fragmentos não corresponde ao manifesto.")
         if metadata.get("record_count") != len(registros):
             raise InterchangeError("A contagem de registros não corresponde ao manifesto interno.")
-        return {"metadata": metadata, "records": registros}
+        from pep_intercambio_xlsx import carregar_documentos_pep
+        pep_documents = carregar_documentos_pep(caminho)
+        return {"metadata": metadata, "records": registros,
+                "pep_documents": pep_documents}
     finally:
         wb.close()
 
@@ -332,6 +335,14 @@ def gerar_previa_importacao(
     pacientes = {}
     itens = []
     pendencias = []
+    pep_documents = payload.get("pep_documents") or {}
+    pep_pacientes = pep_documents.get("patients") or []
+    if any(p.get("signed_evolutions") or p.get("drafts") for p in pep_pacientes):
+        pendencias.append(
+            "O arquivo contém documentos PEP. A importação documental preservando "
+            "autoria e assinatura de origem será habilitada em uma etapa específica; "
+            "nenhum documento PEP será descartado ou convertido em assinatura local."
+        )
     for origem in payload["records"]:
         setor_id = origem["source_sector_id"]
         setor_nome = origem["source_sector_name"]
@@ -419,6 +430,7 @@ def gerar_previa_importacao(
             pendencias.append("Mapear categoria/módulo de origem: " + categoria_origem)
     return {
         "metadata": payload["metadata"],
+        "pep_documents": pep_documents,
         "source_date": payload["metadata"]["source_date"],
         "target_date": destino,
         "sectors": [
