@@ -233,6 +233,20 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(itens["Zero explícito"]["agua_ml"], 0)
         self.assertEqual(itens["Zero explícito"]["agua_separada_ml"], 0)
 
+    def test_norm_pendente_configuracao_nao_define_agua_zero(self):
+        linha = {
+            "nome": "Paciente Teste",
+            "suplementos": [{
+                "id_suplemento": 999, "nome": "Suplemento ainda não configurado",
+                "ml_oferta": 0, "agua_ml": None, "agua_separada_ml": None,
+                "refeicoes": [], "pendente_configuracao": True,
+            }],
+        }
+        suplemento = sv.norm(linha, permitir_selecao=True)["suplementos"][0]
+        self.assertTrue(suplemento["pendente_configuracao"])
+        self.assertIsNone(suplemento["agua_ml"])
+        self.assertIsNone(suplemento["agua_separada_ml"])
+
     def test_norm_preserva_agua_nao_informada_em_vez_de_zero(self):
         linha = {
             "nome": "Paciente Teste",
