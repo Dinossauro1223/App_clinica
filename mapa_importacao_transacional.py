@@ -71,8 +71,13 @@ def _persistir_documentos_pep(conn, pep_documents, mapa_pacientes,
             "O banco de destino não possui o arquivo histórico PEP. Aplique as migrações."
         )
     source_system = str((metadata or {}).get("schema") or "nutrilab")
+    source_instance_id = str(pep_documents.get("source_instance_id") or "").strip()
     exported_at = (metadata or {}).get("exported_at")
     metadata_json = _json_seguro(metadata or {})
+    if not source_instance_id or len(source_instance_id) > 128:
+        raise ImportacaoTransacionalError(
+            "O pacote PEP não identifica de forma válida a instalação de origem."
+        )
     fingerprints_lote = set()
     total = 0
     for paciente in pacientes:
@@ -121,6 +126,7 @@ def _persistir_documentos_pep(conn, pep_documents, mapa_pacientes,
                 conteudo_json = _json_seguro(documento)
                 material = {
                     "source_system": source_system,
+                    "source_instance_id": source_instance_id,
                     "source_patient_id": source_patient_id,
                     "source_document_id": str(source_document_id),
                     "source_exported_at": exported_at,
@@ -140,13 +146,13 @@ def _persistir_documentos_pep(conn, pep_documents, mapa_pacientes,
                 fingerprints_lote.add(fingerprint)
                 conn.execute(
                     "INSERT INTO Pep_Documentos_Origem "
-                    "(id_paciente, source_system, source_patient_id, source_document_id, "
+                    "(id_paciente, source_system, source_instance_id, source_patient_id, source_document_id, "
                     "tipo_documento, data_origem, source_exported_at, importado_em, "
                     "importado_por, fingerprint, conteudo_json, metadados_origem_json) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (id_paciente, source_system, source_patient_id, str(source_document_id),
-                     tipo, str(data_origem), exported_at, agora, str(operador).strip(),
-                     fingerprint, conteudo_json, metadata_json),
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (id_paciente, source_system, source_instance_id, source_patient_id,
+                     str(source_document_id), tipo, str(data_origem), exported_at, agora,
+                     str(operador).strip(), fingerprint, conteudo_json, metadata_json),
                 )
                 total += 1
     return total
