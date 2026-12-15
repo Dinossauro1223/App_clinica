@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from contextlib import closing
 
+import pep_db
+
 from mapa_importacao_transacional import (
     ImportacaoTransacionalError,
     importar_previa_transacional,
@@ -51,6 +53,8 @@ class TestImportacaoTransacional(unittest.TestCase):
                     importado_por TEXT NOT NULL, fingerprint TEXT NOT NULL UNIQUE,
                     conteudo_json TEXT NOT NULL, metadados_origem_json TEXT NOT NULL
                 );
+                CREATE TABLE Pep_Config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+                CREATE TABLE Pep_Usuarios (id_usuario INTEGER PRIMARY KEY);
                 CREATE TABLE Pep_Evolucoes (id_evolucao INTEGER PRIMARY KEY, id_paciente INTEGER);
                 CREATE TABLE Pep_Rascunhos (id_rascunho INTEGER PRIMARY KEY, id_paciente INTEGER);
                 INSERT INTO Mapa_Leitos VALUES (80, 8);
@@ -138,6 +142,11 @@ class TestImportacaoTransacional(unittest.TestCase):
             self.assertEqual(rascunho["historico"][0]["acao"], "revisado")
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pep_Evolucoes").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pep_Rascunhos").fetchone()[0], 0)
+        documentos = pep_db.listar_documentos_origem(self.db, 1)
+        self.assertEqual(len(documentos), 2)
+        self.assertTrue(all(item["origem_externa"] for item in documentos))
+        self.assertTrue(all(item["assinatura_local"] is False for item in documentos))
+        self.assertEqual(documentos[0]["conteudo"]["assinante_nome"], "Nutricionista de origem")
 
     def test_falha_ao_arquivar_pep_reverte_mapa_paciente_e_documentos(self):
         pacientes, suplementos = self._maps()
