@@ -55,7 +55,7 @@ class TestIntercambioXlsx(unittest.TestCase):
         wb.close()
 
         payload = intercambio.carregar_payload_portatil(self.path)
-        self.assertEqual(payload["metadata"]["schema_version"], 1)
+        self.assertEqual(payload["metadata"]["schema_version"], 2)
         self.assertEqual(payload["metadata"]["source_date"], "2026-12-13")
         self.assertEqual(payload["records"][0]["record"], linhas[0]["registro"])
         self.assertIsNone(payload["records"][1]["record"])
@@ -276,6 +276,61 @@ class TestIntercambioXlsx(unittest.TestCase):
                 with self.assertRaisesRegex(intercambio.InterchangeError, "componentes ZIP em excesso"):
                     intercambio._validar_container(self.path)
                 testzip.assert_not_called()
+
+    def test_payload_grande_e_fragmentado_sem_truncamento_unicode(self):
+        wb = Workbook()
+        wb.active.title = "Mapa"
+        texto = ("avaliação nutricional — proteína e evolução clínica; " * 1800) + "fim"
+        linhas = [{
+            "leito": {"id_leito": 160, "id_setor": 2, "codigo": "160",
+                      "setor": "Clínica médica", "observacao": texto},
+            "registro": {"id_registro": 9901, "data": "2026-12-13",
+                         "nome_paciente": "Paciente sintético", "evolucao": texto},
+        }]
+        ws = intercambio.anexar_payload_portatil(wb, linhas, "2026-12-13", "Clínica médica")
+        self.assertGreater(ws.max_row, 3)
+        for row in ws.iter_rows(min_row=3, values_only=True):
+            self.assertLessEqual(len(row[8]), intercambio.MAX_CELL_CHARS)
+            self.assertLessEqual(len(row[9]), intercambio.MAX_CELL_CHARS)
+        wb.save(self.path)
+        payload = intercambio.carregar_payload_portatil(self.path)
+        self.assertEqual(payload["records"][0]["bed"]["observacao"], texto)
+        self.assertEqual(payload["records"][0]["record"]["evolucao"], texto)
+        self.assertEqual(payload["metadata"]["record_count"], 1)
+        self.assertEqual(payload["metadata"]["payload_row_count"], ws.max_row - 2)
+
+    def test_leitor_mantem_compatibilidade_com_contrato_v1(self):
+        import json
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Mapa"
+        tecnica = wb.create_sheet(intercambio.SHEET_NAME)
+        tecnica.sheet_state = "veryHidden"
+        metadata = {
+            "schema": intercambio.SCHEMA_NAME, "schema_version": 1,
+            "source_date": "2026-12-13", "record_count": 1,
+            "id_semantics": "source_only",
+        }
+        tecnica.append([json.dumps(metadata)])
+        tecnica.append(list(intercambio.LEGACY_HEADERS))
+        leito = {"id_leito": 16, "id_setor": 2, "codigo": "16", "setor": "CM"}
+        registro = {"id_registro": 901, "data": "2026-12-13"}
+        tecnica.append(["2", "CM", "16", "901", "2026-12-13",
+                        intercambio._json_dumps(leito), intercambio._json_dumps(registro)])
+        wb.save(self.path)
+        payload = intercambio.carregar_payload_portatil(self.path)
+        self.assertEqual(payload["metadata"]["schema_version"], 1)
+        self.assertEqual(payload["records"][0]["record"]["id_registro"], 901)
+
+    def test_rejeita_fragmentos_fora_de_ordem(self):
+        self._criar()
+        wb = load_workbook(self.path)
+        ws = wb[intercambio.SHEET_NAME]
+        # G3/G4 contêm o índice da parte no contrato v2.
+        ws["G3"] = 1
+        wb.save(self.path)
+        with self.assertRaisesRegex(intercambio.InterchangeError, "fora de ordem"):
+            intercambio.carregar_payload_portatil(self.path)
 
 
 if __name__ == "__main__":
