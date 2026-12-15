@@ -1878,7 +1878,7 @@ class MapaUI:
                                           "desativado, para preservar os vínculos e o histórico."):
             apagou = mdb.remover_suplemento(self.db, s["id_suplemento"])
             if not apagou:
-                messagebox.showinfo("Suplementos", "O suplemento já foi usado em registros e foi apenas desativado.")
+                messagebox.showinfo("Suplementos", "O cadastro tem histórico de uso ou vínculo com candidato/alias e foi apenas desativado para preservar essas referências.")
             self._recarregar_suplementos()
 
 
