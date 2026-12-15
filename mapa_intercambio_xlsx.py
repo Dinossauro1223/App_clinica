@@ -320,6 +320,12 @@ def carregar_payload_portatil(caminho):
         )
         if metadata.get("pep_document_count", 0) != quantidade_pep:
             raise InterchangeError("A contagem de documentos PEP não corresponde ao manifesto.")
+        source_instance_manifest = metadata.get("pep_source_instance_id")
+        source_instance_payload = pep_documents.get("source_instance_id")
+        if quantidade_pep and not source_instance_payload:
+            raise InterchangeError("O pacote PEP não identifica a instalação de origem.")
+        if source_instance_manifest and source_instance_manifest != source_instance_payload:
+            raise InterchangeError("A identidade da instalação de origem diverge do manifesto.")
         return {"metadata": metadata, "records": registros,
                 "pep_documents": pep_documents}
     finally:
