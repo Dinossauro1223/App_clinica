@@ -1512,11 +1512,15 @@ def alterar_suplemento_ativo(db_path, id_suplemento, ativo):
 
 
 def remover_suplemento(db_path, id_suplemento):
-    """Exclui se nunca foi usado; senão apenas desativa (preserva o histórico). True se excluiu."""
+    """Exclui apenas cadastros sem uso nem alias; senão desativa e preserva os vínculos."""
     with closing(conectar(db_path)) as c:
         usado = c.execute("SELECT COUNT(*) FROM Mapa_Registro_Suplementos WHERE id_suplemento=?",
                           (id_suplemento,)).fetchone()[0]
-        if usado:
+        referenciado_por_candidato = c.execute(
+            "SELECT COUNT(*) FROM Mapa_Suplemento_Candidatos WHERE id_suplemento=?",
+            (id_suplemento,),
+        ).fetchone()[0]
+        if usado or referenciado_por_candidato:
             c.execute("UPDATE Mapa_Suplementos SET ativo=0 WHERE id_suplemento=?", (id_suplemento,))
             c.commit()
             return False
