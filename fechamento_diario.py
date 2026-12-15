@@ -196,6 +196,11 @@ def _selecionar_ids(conn, tabela, coluna, ids):
         if tabela in tabelas:
             secoes[secao][tabela] = _selecionar_ids(conn, tabela, coluna, valores)
 
+    # A biblioteca de recomendações permanece referenciada pelo título e conteúdo descritivo,
+    # mas o caminho local do DOCX não é portável nem deve vazar para o servidor institucional.
+    for recomendacao in secoes["clinico"].get("Recomendacoes_Docs", []):
+        recomendacao.pop("arquivo_relativo", None)
+
     # Inclui equipe PEP apenas para autores/elaboradores ligados aos registros do dia.
     ids_membro = (
         _ids(secoes["clinico"].get("Pep_Evolucao_Equipe", []), "id_membro")
