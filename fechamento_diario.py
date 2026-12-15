@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 SCHEMA = "nutrilab.fechamento-diario"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 FUSO_PADRAO = "America/Recife"
 
 # Tabelas que representam fatos do dia e suas relações diretas.
@@ -24,6 +24,9 @@ FUSO_PADRAO = "America/Recife"
 DATE_TABLES = {
     "Mapa_Registros": ("clinico", ("data",)),
     "Mapa_Liberacoes": ("clinico", ("data",)),
+    "Pep_Evolucoes": ("clinico", ("data_evolucao",)),
+    "Pep_Rascunhos": ("clinico", ("data_evolucao",)),
+    "Condutas_Alta_Docs": ("clinico", ("criado_em", "atualizado_em", "entregue_em")),
     "Refeicoes_Servidas": ("refeicoes", ("data_refeicao",)),
     "Refeicoes_Paciente_Dia": ("refeicoes", ("data_refeicao",)),
     "Refeicoes_Paciente_Dia_Historico": ("refeicoes", ("data_refeicao",)),
@@ -106,15 +109,124 @@ def _selecionar_ids(conn, tabela, coluna, ids):
     return [dict(row) for row in conn.execute(sql, ids)]
 
 
-def _selecionar_data(conn, tabela, colunas_data, data_iso):
-    existentes = _colunas(conn, tabela)
-    colunas = [c for c in colunas_data if c in existentes]
-    if not colunas:
+    for tabela, (secao, colunas_data) in DATE_TABLES.items():
+        if tabela in tabelas:
+            linhas = _selecionar_data(conn, tabela, colunas_data, data_iso)
+            fatos[tabela] = linhas
+            secoes[secao][tabela] = linhas
+
+    # Consultas legadas usam DD/MM/AAAA HH:MM; as novas podem usar ISO.
+    consultas = _selecionar_consultas_do_dia(conn, data_iso)
+    if consultas:
+        fatos["Consultas"] = consultas
+        secoes["clinico"]["Consultas"] = consultas
+
+    registros = fatos.get("Mapa_Registros", [])
+    evolucoes_pep = fatos.get("Pep_Evolucoes", [])
+    rascunhos_pep = fatos.get("Pep_Rascunhos", [])
+    documentos_alta = fatos.get("Condutas_Alta_Docs", [])
+    ids_registro = _ids(registros, "id_registro")
+    ids_evolucao_pep = _ids(evolucoes_pep, "id_evolucao")
+    ids_rascunho_pep = _ids(rascunhos_pep, "id_rascunho")
+    ids_documento_alta = _ids(documentos_alta, "id_doc")
+    ids_consulta = _ids(consultas, "id_consulta")
+    ids_paciente = (
+        _ids(registros, "id_paciente")
+        + _ids(evolucoes_pep, "id_paciente")
+        + _ids(rascunhos_pep, "id_paciente")
+        + _ids(documentos_alta, "id_paciente")
+        + _ids(consultas, "id_paciente")
+    )
+    ids_paciente = list(dict.fromkeys(ids_paciente))
+    ids_leito = _ids(registros, "id_leito")
+    ids_movimento = _ids(fatos.get("Almox_Movimentos", []), "id_movimento")
+    ids_programacao = _ids(fatos.get("Almox_Programacoes", []), "id_programacao")
+    ids_preparacao = _ids(fatos.get("GA_Preparacoes_Dia", []), "id_preparacao_dia")
+    ids_producao = _ids(fatos.get("GA_Producao_Preparacao", []), "id_registro")
+
+    relacoes = [
+        ("Mapa_Evolucao_Dados", "clinico", "id_registro", ids_registro),
+        ("Mapa_Registro_Suplementos", "clinico", "id_registro", ids_registro),
+        ("Pacientes", "clinico", "id_paciente", ids_paciente),
+        # Evoluções PEP finalizadas: texto, conteúdo estruturado, confirmação e equipe assinante.
+        ("Pep_Evolucao_Metadados", "clinico", "id_evolucao", ids_evolucao_pep),
+        ("Pep_Evolucao_Equipe", "clinico", "id_evolucao", ids_evolucao_pep),
+        # Rascunhos são seção clínica distinta; nunca são apresentados como evolução assinada.
+        ("Pep_Rascunho_Historico", "clinico", "id_rascunho", ids_rascunho_pep),
+        ("Pep_Rascunho_Equipe", "clinico", "id_rascunho", ids_rascunho_pep),
+        # Consultas ambulatoriais e todos os seus dados clínicos dependentes.
+        ("Consulta_Dados_Estruturados", "clinico", "id_consulta", ids_consulta),
+        ("Consulta_Medicamentos", "clinico", "id_consulta", ids_consulta),
+        ("Consulta_Metas", "clinico", "id_consulta", ids_consulta),
+        ("Consulta_Triagens", "clinico", "id_consulta", ids_consulta),
+        ("Consulta_Recomendacoes", "clinico", "id_consulta", ids_consulta),
+        ("Exames_Solicitados", "clinico", "id_consulta", ids_consulta),
+        ("Resultados_Exames", "clinico", "id_consulta", ids_consulta),
+        ("Resultados_Exames_Referencias", "clinico", "id_consulta", ids_consulta),
+        ("Condutas_Alta_Itens", "clinico", "id_doc", ids_documento_alta),
+        ("GA_Programacao_Itens", "cozinha", "id_programacao", ids_programacao),
+        ("Almox_Programacao_Itens", "estoque", "id_programacao", ids_programacao),
+        ("GA_Producao_Cubas", "cozinha", "id_registro", ids_producao),
+        ("GA_Ficha_Ingredientes", "cozinha", "id_ficha",
+         [r.get("id_ficha") for r in fatos.get("GA_Preparacoes_Dia", [])]),
+        ("GA_Ficha_Etapas", "cozinha", "id_ficha",
+         [r.get("id_ficha") for r in fatos.get("GA_Preparacoes_Dia", [])]),
+        ("GA_Ficha_Imagens", "cozinha", "id_ficha",
+         [r.get("id_ficha") for r in fatos.get("GA_Preparacoes_Dia", [])]),
+        ("Almox_Historico_Preco", "estoque", "id_item",
+         [r.get("id_item") for r in fatos.get("Almox_Movimentos", [])]),
+        ("Almox_Composicao_Nutricional", "estoque", "id_item",
+         [r.get("id_item") for r in fatos.get("Almox_Movimentos", [])]),
+    ]
+    # Catálogo de recomendações e de exames são incluídos apenas quando citados pela consulta.
+    associacoes = (
+        _selecionar_ids(conn, "Consulta_Recomendacoes", "id_consulta", ids_consulta)
+        if "Consulta_Recomendacoes" in tabelas else []
+    )
+    ids_recomendacao = _ids(associacoes, "id_recomendacao")
+    ids_exame = (
+        _ids(_selecionar_ids(conn, "Exames_Solicitados", "id_consulta", ids_consulta), "id_exame")
+        + _ids(_selecionar_ids(conn, "Resultados_Exames", "id_consulta", ids_consulta), "id_exame")
+    )
+    relacoes.extend([
+        ("Recomendacoes_Docs", "clinico", "id_recomendacao", ids_recomendacao),
+        ("Exames_Catalogo", "clinico", "id_exame", list(dict.fromkeys(ids_exame))),
+    ])
+    for tabela, secao, coluna, valores in relacoes:
+        if tabela in tabelas:
+            secoes[secao][tabela] = _selecionar_ids(conn, tabela, coluna, valores)
+
+    # Inclui equipe PEP apenas para autores/elaboradores ligados aos registros do dia.
+    ids_membro = (
+        _ids(secoes["clinico"].get("Pep_Evolucao_Equipe", []), "id_membro")
+        + _ids(secoes["clinico"].get("Pep_Rascunho_Equipe", []), "id_membro")
+        + _ids(secoes["clinico"].get("Pep_Rascunho_Historico", []), "id_autor")
+        + _ids(rascunhos_pep, "id_elaborador")
+        + _ids(secoes["clinico"].get("Pep_Evolucao_Metadados", []), "id_elaborador")
+    )
+    if "Pep_Equipe" in tabelas:
+        secoes["clinico"]["Pep_Equipe"] = _selecionar_ids(
+            conn, "Pep_Equipe", "id_membro", list(dict.fromkeys(ids_membro))
+        )
+
+
+def _selecionar_consultas_do_dia(conn, data_iso):
+    """Filtra Consultas com datas legadas DD/MM/AAAA ou ISO, preservando o texto original."""
+    if "Consultas" not in _catalogo_tabelas(conn):
         return []
-    where = " OR ".join("substr(CAST(" + _identificador(c) + " AS TEXT),1,10)=?" for c in colunas)
-    params = [data_iso] * len(colunas)
-    sql = "SELECT * FROM " + _identificador(tabela) + " WHERE (" + where + ")"
-    return [dict(row) for row in conn.execute(sql, params)]
+    if "data_consulta" not in _colunas(conn, "Consultas"):
+        return []
+    coluna = _identificador("data_consulta")
+    valor = "TRIM(CAST(" + coluna + " AS TEXT))"
+    dia_normalizado = (
+        "CASE "
+        "WHEN substr(" + valor + ",5,1)='-' THEN substr(" + valor + ",1,10) "
+        "WHEN substr(" + valor + ",3,1)='/' THEN "
+        "substr(" + valor + ",7,4)||'-'||substr(" + valor + ",4,2)||'-'||substr(" + valor + ",1,2) "
+        "ELSE '' END"
+    )
+    sql = "SELECT * FROM " + _identificador("Consultas") + " WHERE " + dia_normalizado + "=?"
+    return [dict(row) for row in conn.execute(sql, (data_iso,))]
 
 
 def _ids(registros, campo):
