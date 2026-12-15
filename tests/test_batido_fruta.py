@@ -45,6 +45,31 @@ class TestBatidoComFruta(unittest.TestCase):
         self.assertIn('suplementos = resumo["suplementos"]', fonte_pdf)
         self.assertIn('supl="\\n".join(suplementos)', fonte_pdf)
 
+    def test_resumo_clinico_distingue_agua_ausente_de_zero_por_preparo(self):
+        import mapa_apresentacao as apresentacao
+
+        linhas = apresentacao.texto_suplementos({
+            "suplementos": [{
+                "nome": "Fórmula sintética",
+                "unidade": "ml",
+                "ml_oferta": 50,
+                "qtd_dia": 100,
+                "refeicoes": ["desjejum", "jantar"],
+                "preparacoes": [
+                    {"refeicao": "desjejum", "dose": 50,
+                     "agua_adicionada_ml": None, "agua_separada_ml": 0},
+                    {"refeicao": "jantar", "dose": 50,
+                     "agua_adicionada_ml": 0, "agua_separada_ml": None},
+                ],
+            }],
+        })
+
+        self.assertEqual(len(linhas), 1)
+        self.assertIn("água misturada não informada", linhas[0])
+        self.assertIn("água separada 0", linhas[0])
+        self.assertIn("água misturada 0", linhas[0])
+        self.assertIn("água separada não informada", linhas[0])
+
     def test_evolucao_identifica_o_preparo_batido_com_fruta(self):
         texto = ev.gerar_evolucao_mapa({
             "nome_paciente": "Paciente Teste",
