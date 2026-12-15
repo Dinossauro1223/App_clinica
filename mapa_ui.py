@@ -2891,6 +2891,7 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
                 ("proteina_g_kg_dia", "Proteína por peso", "g/kg/dia"),
                 ("percentual_meta_energetica", "Adequação energética", "%"),
                 ("percentual_meta_proteica", "Adequação proteica", "%"),
+                ("custo_estimado_dia", "Custo referencial dos suplementos", "R$/dia"),
                 ("volume_produto_ml_dia", "Volume de produto", "mL/dia"),
                 ("volume_preparacao_final_ml_dia", "Volume final preparado", "mL/dia"),
                 ("sodio_mg_dia", "Sódio", "mg/dia"),
@@ -2905,6 +2906,12 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
                     sinal = "+" if delta > 0 else ""
                     linhas.append(f"{rotulo}: {atual_v:g} → {novo_v:g} {unidade} ({sinal}{delta:g}; "
                                   f"{comp['diferenca_percentual'] if comp['diferenca_percentual'] is not None else '—'}%).")
+            custo_atual = self.comparacao["custo_atual"]
+            custo_novo = self.comparacao["custo_substituto"]
+            origem_atual = sorted({x["origem_preco"] for x in custo_atual["itens"]})
+            origem_nova = sorted({x["origem_preco"] for x in custo_novo["itens"]})
+            linhas.append("Base do custo atual: " + (", ".join(origem_atual) or "sem dados") + ".")
+            linhas.append("Base do custo substituto: " + (", ".join(origem_nova) or "sem dados") + ".")
             for rotulo, chave in (("Água misturada", "agua_misturada_ml_dia"),
                                   ("Água separada", "agua_separada_ml_dia")):
                 comp = self.comparacao[chave]
@@ -5923,6 +5930,17 @@ class FormRegistro(_Janela):
             partes.append(f"{pend} item(ns) com dados incompletos")
         elif not itens:
             partes = ["Adicione itens com dose diária e informe as metas para calcular a participação."]
+        if itens:
+            custo = sc.calcular_custo_diario_com_catalogo(itens)
+            if custo["custo_total_dia"] is not None:
+                partes.append(
+                    f"Custo referencial da suplementação: R$ {custo['custo_total_dia']:.2f}/dia"
+                )
+            else:
+                partes.append(
+                    f"Custo referencial pendente: {len(custo['pendencias'])} item(ns) sem "
+                    "preço, embalagem ou procedência completa"
+                )
         diluicoes = []
         for item in itens:
             preparacoes = item.get("preparacoes") or []
