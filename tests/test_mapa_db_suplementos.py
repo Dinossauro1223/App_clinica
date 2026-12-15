@@ -243,5 +243,56 @@ class TestCandidatosVariantesSuplementos(unittest.TestCase):
             )
 
 
+
+class TestCompatibilidadeAguaPreparacoesLegadas(unittest.TestCase):
+    def test_criacao_de_preparacoes_legadas_nao_distribui_agua_por_inferencia(self):
+        registro = {
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula antiga", "unidade": "ml",
+                "ml_oferta": 100, "qtd_dia": 200,
+                "agua_ml": 35, "agua_separada_ml": 10,
+                "refeicoes": ["Almoço", "Jantar"],
+            }]
+        }
+        dados = {
+            "suplementacao": [{
+                "nome": "Fórmula antiga", "quantidade": 100,
+                "etapas": 2, "unidade": "ml",
+            }]
+        }
+
+        resultado = mapa_db._suplementos_operacionais_copa(registro, dados)
+
+        self.assertEqual(len(resultado), 1)
+        item = resultado[0]
+        self.assertEqual(len(item["preparacoes"]), 2)
+        self.assertTrue(all(p["agua_adicionada_ml"] is None for p in item["preparacoes"]))
+        self.assertTrue(all(p["agua_separada_ml"] is None for p in item["preparacoes"]))
+        # O agregado antigo é preservado, mas não é repartido entre refeições.
+        self.assertEqual(item["agua_ml"], 35)
+        self.assertEqual(item["agua_separada_ml"], 10)
+
+    def test_sem_total_legado_agua_permanece_ausente(self):
+        registro = {
+            "suplementos": [{
+                "id_suplemento": 2, "nome": "Outra fórmula", "unidade": "ml",
+                "ml_oferta": 80, "refeicoes": ["Almoço"],
+            }]
+        }
+        dados = {
+            "suplementacao": [{
+                "nome": "Outra fórmula", "quantidade": 80,
+                "etapas": 1, "unidade": "ml",
+            }]
+        }
+
+        item = mapa_db._suplementos_operacionais_copa(registro, dados)[0]
+
+        self.assertIsNone(item["preparacoes"][0]["agua_adicionada_ml"])
+        self.assertIsNone(item["preparacoes"][0]["agua_separada_ml"])
+        self.assertNotIn("agua_ml", item)
+        self.assertNotIn("agua_separada_ml", item)
+
+
 if __name__=="__main__":
     unittest.main(verbosity=2)
