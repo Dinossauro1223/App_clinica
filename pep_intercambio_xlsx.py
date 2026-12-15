@@ -151,7 +151,10 @@ def carregar_documentos_pep(caminho):
         for esperado, row in enumerate(linhas):
             if esperado >= quantidade or not row or row[0] != esperado:
                 raise InterchangeError("Fragmentos PEP incompletos ou fora de ordem.")
-            partes.append(str(row[1] or ""))
+            fragmento = "" if row[1] is None else row[1]
+            if not isinstance(fragmento, str) or len(fragmento) > MAX_CELL_CHARS:
+                raise InterchangeError("Fragmento PEP excede o limite seguro de célula.")
+            partes.append(fragmento)
         if len(partes) != quantidade:
             raise InterchangeError("Pacote PEP incompleto.")
         try:
