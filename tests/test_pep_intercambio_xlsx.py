@@ -139,8 +139,9 @@ class TestPepIntercambioXlsx(unittest.TestCase):
 
     def test_banco_com_pep_parcial_nao_e_tratado_como_sem_documentos(self):
         path = os.path.join(self.tmp.name, "pep_parcial.db")
-        with sqlite3.connect(path) as conn:
+        with closing(sqlite3.connect(path)) as conn:
             conn.execute("CREATE TABLE Pep_Evolucoes (id_evolucao INTEGER PRIMARY KEY)")
+            conn.commit()
         with self.assertRaisesRegex(intercambio.InterchangeError, "esquema documental está incompleto"):
             coletar_documentos_pep(path, [700], "2026-12-15")
 
@@ -167,7 +168,8 @@ class TestPepIntercambioXlsx(unittest.TestCase):
         dados = {
             "antropometria": {"data": "15/12/2026", "idade_anos": 72, "peso_kg": 62, "altura_m": 1.65, "imc_class": "Eutrofia"},
             "metas": {"kcal_dia": 1800, "proteina_g_dia": 78},
-            "via": "Oral", "observacoes": "Observação clínica sintética",
+            "via": "Oral", "tno": "Boa", "dva": False,
+            "observacoes": "Observação clínica sintética",
             "conduta": "Manter acompanhamento nutricional.",
         }
         rid = pep_evdb.salvar_rascunho(
