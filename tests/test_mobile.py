@@ -185,6 +185,73 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(suplemento["agua_separada_ml"], 15)
         self.assertEqual([p["dose"] for p in suplemento["preparacoes"]], [60, 80])
 
+    def test_norm_preserva_agua_nao_informada_em_vez_de_zero(self):
+        linha = {
+            "nome": "Paciente Teste",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula", "ml_oferta": 100,
+                "refeicoes": ["almoco", "jantar"],
+                "preparacoes": [
+                    {"refeicao": "almoco", "dose": 50},
+                    {"refeicao": "jantar", "dose": 50, "agua_adicionada_ml": None},
+                ],
+            }],
+        }
+        suplemento = sv.norm(linha)["suplementos"][0]
+        self.assertIsNone(suplemento["agua_ml"])
+        self.assertIsNone(suplemento["agua_separada_ml"])
+        self.assertIsNone(suplemento["preparacoes"][0]["agua_adicionada_ml"])
+        self.assertIsNone(suplemento["preparacoes"][0]["agua_separada_ml"])
+        self.assertIsNone(suplemento["preparacoes"][1]["agua_adicionada_ml"])
+        self.assertIsNone(suplemento["preparacoes"][1]["agua_separada_ml"])
+
+    def test_norm_preserva_total_diario_existente_quando_preparacoes_tem_agua_ausente(self):
+        linha = {
+            "nome": "Paciente Teste",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula", "ml_oferta": 100,
+                "agua_ml": 35, "agua_separada_ml": 20,
+                "refeicoes": ["almoco", "jantar"],
+                "preparacoes": [
+                    {"refeicao": "almoco", "dose": 50, "agua_adicionada_ml": 10,
+                     "agua_separada_ml": 10},
+                    {"refeicao": "jantar", "dose": 50},
+                ],
+            }],
+        }
+        suplemento = sv.norm(linha)["suplementos"][0]
+        self.assertEqual(suplemento["agua_ml"], 35)
+        self.assertEqual(suplemento["agua_separada_ml"], 20)
+        self.assertEqual(suplemento["preparacoes"][0]["agua_adicionada_ml"], 10)
+        self.assertIsNone(suplemento["preparacoes"][1]["agua_adicionada_ml"])
+        self.assertIsNone(suplemento["preparacoes"][1]["agua_separada_ml"])
+
+    def test_norm_preserva_zero_explicito_nas_aguas(self):
+        linha = {
+            "nome": "Paciente Teste",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula", "ml_oferta": 100,
+                "refeicoes": ["almoco", "jantar"],
+                "preparacoes": [
+                    {"refeicao": "almoco", "dose": 50, "agua_adicionada_ml": 0,
+                     "agua_separada_ml": 0},
+                    {"refeicao": "jantar", "dose": 50, "agua_adicionada_ml": 0,
+                     "agua_separada_ml": 0},
+                ],
+            }],
+        }
+        suplemento = sv.norm(linha)["suplementos"][0]
+        self.assertEqual(suplemento["agua_ml"], 0)
+        self.assertEqual(suplemento["agua_separada_ml"], 0)
+        self.assertEqual(
+            [p["agua_adicionada_ml"] for p in suplemento["preparacoes"]],
+            [0, 0],
+        )
+        self.assertEqual(
+            [p["agua_separada_ml"] for p in suplemento["preparacoes"]],
+            [0, 0],
+        )
+
     def test_contas_copa_veem_todos_os_setores_e_nutricionista_respeita_setor(self):
         # O banco preparado pode conter setores institucionais além dos dois
         # criados especificamente por este teste. A Copa deve ver todos eles.
