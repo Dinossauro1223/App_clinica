@@ -49,6 +49,7 @@ class TestFechamentoDiario(unittest.TestCase):
             INSERT INTO Pacientes VALUES (22, 'Paciente C');
             INSERT INTO Pacientes VALUES (24, 'Paciente Consulta');
             INSERT INTO Pacientes VALUES (26, 'Paciente Alta');
+            INSERT INTO Pacientes VALUES (28, 'Paciente Consulta ISO');
             INSERT INTO Mapa_Registros VALUES (1, '2026-12-13', 10, 20, 'Paciente A');
             INSERT INTO Mapa_Registros VALUES (2, '2026-12-12', 11, 21, 'Paciente B');
             INSERT INTO Mapa_Evolucao_Dados VALUES (1, '{"evolucao":"completa"}');
@@ -180,7 +181,8 @@ class TestFechamentoDiario(unittest.TestCase):
             INSERT INTO Pep_Usuarios VALUES (900, 'nutri', 'salt-sensivel', 'hash-sensivel', X'0102');
             INSERT INTO Consultas VALUES
                 (301, 24, '13/12/2026 10:15', 'Anamnese do dia', 'Conduta do dia', 'Exame do dia'),
-                (302, 25, '12/12/2026 10:15', 'Não incluir', '', '');
+                (302, 25, '12/12/2026 10:15', 'Não incluir', '', ''),
+                (303, 28, '2026-12-13T14:00:00', 'Anamnese ISO', 'Conduta ISO', '');
             INSERT INTO Consulta_Dados_Estruturados VALUES
                 (301, '{"queixa":"perda de apetite"}', 'Recordatório do dia', '{"peso":60}', '{"meta":1800}', '2026-12-13T10:15:00');
             INSERT INTO Consulta_Medicamentos VALUES (1, 301, 'Medicamento A', '10 mg');
@@ -209,16 +211,17 @@ class TestFechamentoDiario(unittest.TestCase):
         self.assertEqual(clinico["Pep_Evolucao_Equipe"][0]["nome_snapshot"], "Colaborador")
         self.assertEqual([r["id_rascunho"] for r in clinico["Pep_Rascunhos"]], [201])
         self.assertEqual(clinico["Pep_Rascunho_Historico"][0]["snapshot_json"], '{"texto":"versão auditada"}')
-        self.assertEqual([r["id_consulta"] for r in clinico["Consultas"]], [301])
+        self.assertEqual({r["id_consulta"] for r in clinico["Consultas"]}, {301, 303})
         self.assertEqual(clinico["Consulta_Dados_Estruturados"][0]["recordatorio_24h"], "Recordatório do dia")
         self.assertEqual(clinico["Consulta_Medicamentos"][0]["nome"], "Medicamento A")
         self.assertEqual(clinico["Consulta_Metas"][0]["descricao"], "Meta ambulatorial")
         self.assertEqual(clinico["Consulta_Triagens"][0]["instrumento"], "NRS-2002")
         self.assertEqual(clinico["Recomendacoes_Docs"][0]["id_recomendacao"], 401)
+        self.assertNotIn("arquivo_relativo", clinico["Recomendacoes_Docs"][0])
         self.assertEqual(clinico["Exames_Catalogo"][0]["nome_amigavel"], "Exame sintético")
         self.assertEqual([r["id_doc"] for r in clinico["Condutas_Alta_Docs"]], [501])
         self.assertEqual(clinico["Condutas_Alta_Itens"][0]["codigo"], "REN-01")
-        self.assertEqual([r["id_paciente"] for r in clinico["Pacientes"]], [20, 22, 24, 26])
+        self.assertEqual(set(r["id_paciente"] for r in clinico["Pacientes"]), {20, 22, 24, 26, 28})
         serialized = fechamento_diario.serializar_snapshot(snap)
         self.assertNotIn("Pep_Usuarios", serialized)
         self.assertNotIn("salt-sensivel", serialized)
