@@ -808,7 +808,7 @@ class TestBanco(unittest.TestCase):
             observacao="Ficha técnica versão B", fibra_g_100=9,
             tipo_fibra="insoluvel", descricao_fibra="celulose",
             fabricante="Fabricante B", apresentacao="Lata 800 g",
-            preco=120, emb_qtd=800, emb_un="g",
+            preco=120, emb_qtd=800,
             fonte_ficha="Ficha técnica versão B", url_ficha="https://example.org/ficha-v2.pdf",
             consultado_em="2026-12-15", versao_ficha="Rev. 3",
             preco_fonte="Orçamento sintético", preco_vigente_em="2026-12-10"))
