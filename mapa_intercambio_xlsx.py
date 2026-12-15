@@ -308,8 +308,18 @@ def carregar_payload_portatil(caminho):
                 raise InterchangeError("A contagem de fragmentos não corresponde ao manifesto.")
         if metadata.get("record_count") != len(registros):
             raise InterchangeError("A contagem de registros não corresponde ao manifesto interno.")
-        from pep_intercambio_xlsx import carregar_documentos_pep
+        from pep_intercambio_xlsx import (
+            SHEET_NAME as PEP_SHEET_NAME, carregar_documentos_pep,
+        )
+        if metadata.get("pep_sheet_name") and PEP_SHEET_NAME not in wb.sheetnames:
+            raise InterchangeError("A aba de documentos PEP indicada no manifesto está ausente.")
         pep_documents = carregar_documentos_pep(caminho)
+        quantidade_pep = sum(
+            len(p.get("signed_evolutions") or []) + len(p.get("drafts") or [])
+            for p in pep_documents.get("patients", [])
+        )
+        if metadata.get("pep_document_count", 0) != quantidade_pep:
+            raise InterchangeError("A contagem de documentos PEP não corresponde ao manifesto.")
         return {"metadata": metadata, "records": registros,
                 "pep_documents": pep_documents}
     finally:
