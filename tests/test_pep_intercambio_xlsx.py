@@ -145,6 +145,33 @@ class TestPepIntercambioXlsx(unittest.TestCase):
         with self.assertRaisesRegex(intercambio.InterchangeError, "esquema documental está incompleto"):
             coletar_documentos_pep(path, [700], "2026-12-15")
 
+    def test_migracao_cria_arquivo_pep_de_origem_imutavel(self):
+        path = os.path.join(self.tmp.name, "pep_arquivo.db")
+        with closing(sqlite3.connect(path)) as conn:
+            conn.execute(
+                "CREATE TABLE Pacientes (id_paciente INTEGER PRIMARY KEY, nome TEXT NOT NULL)"
+            )
+            conn.execute("INSERT INTO Pacientes VALUES (700, 'Paciente de teste')")
+            conn.commit()
+        db_migracoes.aplicar_migracoes(path, backup=False)
+        with closing(sqlite3.connect(path)) as conn, conn:
+            tabelas = {r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )}
+            self.assertIn("Pep_Documentos_Origem", tabelas)
+            conn.execute(
+                "INSERT INTO Pep_Documentos_Origem "
+                "(id_paciente, source_system, source_patient_id, source_document_id, "
+                "tipo_documento, data_origem, importado_em, importado_por, fingerprint, "
+                "conteudo_json, metadados_origem_json) "
+                "VALUES (700, 'nutrilab.map', '700', '55', 'evolucao_assinada', "
+                "'2026-12-15', '2026-12-15T10:00:00', 'teste', 'fp-55', '{}', '{}')"
+            )
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "imutável"):
+                conn.execute("UPDATE Pep_Documentos_Origem SET conteudo_json='{}'")
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "imutável"):
+                conn.execute("DELETE FROM Pep_Documentos_Origem")
+
     def test_integracao_com_schema_real_migrado_preserva_evolucao_e_rascunho(self):
         path = os.path.join(self.tmp.name, "pep_real.db")
         db_migracoes.aplicar_migracoes(path, backup=False)
