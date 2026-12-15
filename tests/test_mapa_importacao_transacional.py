@@ -266,6 +266,17 @@ class TestImportacaoTransacional(unittest.TestCase):
             "qtd_dia": 4, "kcal_100": 100,
             "refeicoes": [{"nome": "Desjejum", "quantidade": 1}],
             "preparacoes": [{"nome": "Preparo", "quantidade": 1}],
+            "fabricante_snapshot": "Fabricante da origem",
+            "apresentacao_snapshot": "Lata 400 g",
+            "preco_embalagem_snapshot": 72.5,
+            "emb_qtd_snapshot": 400,
+            "emb_un_snapshot": "g",
+            "fonte_ficha_snapshot": "Ficha oficial",
+            "url_ficha_snapshot": "https://example.org/ficha.pdf",
+            "consultado_em_snapshot": "2026-12-10",
+            "versao_ficha_snapshot": "Rev. 1",
+            "preco_fonte_snapshot": "Nota fiscal 123",
+            "preco_vigente_em_snapshot": "2026-12-01",
         }
         registro = {
             "nome_paciente": "Paciente integração",
@@ -321,6 +332,17 @@ class TestImportacaoTransacional(unittest.TestCase):
         self.assertEqual(suplemento_salvo["id_suplemento"], suplemento_local["id_suplemento"])
         self.assertEqual(suplemento_salvo["refeicoes_json"], '[{"nome": "Desjejum", "quantidade": 1}]')
         self.assertEqual(suplemento_salvo["preparacoes_json"], '[{"nome": "Preparo", "quantidade": 1}]')
+        self.assertEqual(suplemento_salvo["fabricante_snapshot"], "Fabricante da origem")
+        self.assertEqual(suplemento_salvo["apresentacao_snapshot"], "Lata 400 g")
+        self.assertEqual(suplemento_salvo["preco_embalagem_snapshot"], 72.5)
+        self.assertEqual(suplemento_salvo["emb_qtd_snapshot"], 400)
+        self.assertEqual(suplemento_salvo["emb_un_snapshot"], "g")
+        self.assertEqual(suplemento_salvo["fonte_ficha_snapshot"], "Ficha oficial")
+        self.assertEqual(suplemento_salvo["url_ficha_snapshot"], "https://example.org/ficha.pdf")
+        self.assertEqual(suplemento_salvo["consultado_em_snapshot"], "2026-12-10")
+        self.assertEqual(suplemento_salvo["versao_ficha_snapshot"], "Rev. 1")
+        self.assertEqual(suplemento_salvo["preco_fonte_snapshot"], "Nota fiscal 123")
+        self.assertEqual(suplemento_salvo["preco_vigente_em_snapshot"], "2026-12-01")
         self.assertEqual(
             json.loads(evolucao_salva["dados_json"]),
             {"diagnostico": "Evolução integral"},
