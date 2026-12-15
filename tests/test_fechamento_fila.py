@@ -81,6 +81,43 @@ class TestFilaFechamento(unittest.TestCase):
         fechamento_fila.marcar_envio_iniciado(self.db, item["id"])
         self.assertEqual(fechamento_fila.listar_fila(self.db)[0]["tentativas"], 2)
 
+    def test_recupera_envio_abandonado_preservando_idempotencia(self):
+        from datetime import datetime, timedelta, timezone
+        item = fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path)
+        fechamento_fila.marcar_envio_iniciado(self.db, item["id"])
+        antes = fechamento_fila.listar_fila(self.db)[0]
+        instante = datetime.now(timezone.utc)
+        conn = fechamento_fila._conectar(self.db)
+        try:
+            antigo = (instante - timedelta(hours=3)).isoformat(timespec="seconds")
+            conn.execute("UPDATE fechamento_fila SET atualizado_em=? WHERE id=?",
+                         (antigo, item["id"]))
+            conn.commit()
+        finally:
+            conn.close()
+
+        recuperados = fechamento_fila.recuperar_envios_interrompidos(
+            self.db, agora=instante
+        )
+        depois = fechamento_fila.listar_fila(self.db)[0]
+        self.assertEqual(recuperados, 1)
+        self.assertEqual(depois["estado"], "falha_recuperavel")
+        self.assertEqual(depois["codigo_erro"], "ENVIO_INTERROMPIDO")
+        self.assertEqual(depois["idempotency_key"], antes["idempotency_key"])
+        self.assertEqual(depois["tentativas"], 1)
+        dados = fechamento_fila.obter_pacote_pendente(self.db, item["id"])
+        self.assertEqual(dados["idempotency_key"], antes["idempotency_key"])
+
+    def test_nao_recupera_envio_recente(self):
+        item = fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path)
+        fechamento_fila.marcar_envio_iniciado(self.db, item["id"])
+        self.assertEqual(fechamento_fila.recuperar_envios_interrompidos(self.db), 0)
+        self.assertEqual(fechamento_fila.listar_fila(self.db)[0]["estado"], "enviando")
+
+    def test_recuperacao_rejeita_limite_invalido(self):
+        with self.assertRaises(fechamento_fila.ErroFilaFechamento):
+            fechamento_fila.recuperar_envios_interrompidos(self.db, limite_minutos=0)
+
     def test_listagem_nao_expoe_conteudo_clinico(self):
         fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path)
         self.assertNotIn("conteudo", json.dumps(fechamento_fila.listar_fila(self.db)))

@@ -14,7 +14,7 @@ import shutil
 import sqlite3
 import uuid
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCHEMA_MANIFESTO = "nutrilab.manifesto-fechamento"
@@ -160,8 +160,39 @@ def enfileirar_pacote(banco_fila, diretorio_pacotes, arquivo_zip, *, versao=1):
         conn.close()
 
 
+def recuperar_envios_interrompidos(banco_fila, *, limite_minutos=120, agora=None):
+    """Libera envios abandonados há pelo menos duas horas para reenvio idempotente.
+
+    A janela longa evita recuperar um upload ainda ativo. A atualização é
+    atômica no SQLite; a chave de idempotência original é preservada.
+    """
+    if isinstance(limite_minutos, bool) or not isinstance(limite_minutos, (int, float)) or limite_minutos < 1:
+        raise ErroFilaFechamento("O limite para recuperação deve ser positivo.")
+    instante = agora or datetime.now(timezone.utc)
+    if not isinstance(instante, datetime) or instante.tzinfo is None:
+        raise ErroFilaFechamento("O instante de recuperação deve conter fuso horário.")
+    limite = (instante.astimezone(timezone.utc) -
+              timedelta(minutes=limite_minutos)).isoformat(timespec="seconds")
+    conn = _conectar(banco_fila)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.execute("""UPDATE fechamento_fila
+            SET estado='falha_recuperavel', codigo_erro='ENVIO_INTERROMPIDO',
+                proxima_tentativa_em=NULL, atualizado_em=?
+            WHERE estado='enviando' AND atualizado_em < ?""",
+            (instante.astimezone(timezone.utc).isoformat(timespec="seconds"), limite))
+        conn.commit()
+        return cur.rowcount
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def listar_fila(banco_fila):
     """Lista apenas metadados operacionais; nenhum conteúdo clínico é retornado."""
+    recuperar_envios_interrompidos(banco_fila)
     conn = _conectar(banco_fila)
     try:
         rows = conn.execute("""SELECT id,idempotency_key,fechamento_id,data_competencia,versao,
