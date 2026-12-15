@@ -346,13 +346,6 @@ def gerar_previa_importacao(
     itens = []
     pendencias = []
     pep_documents = payload.get("pep_documents") or {}
-    pep_pacientes = pep_documents.get("patients") or []
-    if any(p.get("signed_evolutions") or p.get("drafts") for p in pep_pacientes):
-        pendencias.append(
-            "O arquivo contém documentos PEP. A importação documental preservando "
-            "autoria e assinatura de origem será habilitada em uma etapa específica; "
-            "nenhum documento PEP será descartado ou convertido em assinatura local."
-        )
     for origem in payload["records"]:
         setor_id = origem["source_sector_id"]
         setor_nome = origem["source_sector_name"]
