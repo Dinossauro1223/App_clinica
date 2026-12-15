@@ -54,7 +54,7 @@ def _json_dumps(value):
 
 def _valid_date(value):
     texto = str(value) if value is not None else ""
-    if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", texto):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", texto):
         raise InterchangeError("Data deve estar no formato AAAA-MM-DD.")
     try:
         date.fromisoformat(texto)
