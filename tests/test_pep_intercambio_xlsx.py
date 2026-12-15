@@ -10,6 +10,10 @@ from pep_intercambio_xlsx import (
     SHEET_NAME, anexar_documentos_pep, carregar_documentos_pep,
     coletar_documentos_pep,
 )
+import mapa_intercambio_xlsx as intercambio
+from mapa_importacao_transacional import (
+    ImportacaoTransacionalError, _validar_previa,
+)
 
 
 class TestPepIntercambioXlsx(unittest.TestCase):
@@ -124,6 +128,35 @@ class TestPepIntercambioXlsx(unittest.TestCase):
         sqlite3.connect(path).close()
         payload = coletar_documentos_pep(path, [700], "2026-12-15")
         self.assertEqual(payload["patients"], [])
+
+    def test_previa_detecta_documentos_pep_e_nao_permite_perda_silenciosa(self):
+        wb = Workbook()
+        linhas = [{
+            "leito": {"id_leito": 16, "id_setor": 2, "codigo": "16",
+                      "setor": "Clínica médica"},
+            "registro": {"id_registro": 901, "data": "2026-12-15",
+                         "id_paciente": 700, "nome_paciente": "Paciente Teste"},
+        }]
+        intercambio.anexar_payload_portatil(wb, linhas, "2026-12-15", "Clínica médica")
+        pep = coletar_documentos_pep(self.db, [700], "2026-12-15")
+        anexar_documentos_pep(wb, pep)
+        wb.save(self.xlsx)
+        previa = intercambio.gerar_previa_importacao(
+            self.xlsx, "2026-12-16", mapa_setores={"2": 8}, mapa_leitos={"16": 80}
+        )
+        self.assertFalse(previa["ready"])
+        self.assertEqual(len(previa["pep_documents"]["patients"]), 1)
+        self.assertTrue(any("documentos PEP" in item for item in previa["pending"]))
+
+    def test_transacao_recusa_documentos_pep_mesmo_se_previa_for_forcada_como_pronta(self):
+        previa = {
+            "ready": True, "writes_performed": 0,
+            "pep_documents": {"patients": [{
+                "signed_evolutions": [{"id_evolucao": 91}], "drafts": []
+            }]},
+        }
+        with self.assertRaisesRegex(ImportacaoTransacionalError, "importação documental segura"):
+            _validar_previa(None, previa, {}, {})
 
 
 if __name__ == "__main__":
