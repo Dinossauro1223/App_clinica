@@ -46,6 +46,9 @@ class TestFechamentoDiario(unittest.TestCase):
             CREATE TABLE Refeicoes_Permanencias_Paciente (
                 id_permanencia INTEGER PRIMARY KEY, inicio_em TEXT, fim_em TEXT, id_paciente TEXT
             );
+            INSERT INTO Pacientes VALUES (22, 'Paciente C');
+            INSERT INTO Pacientes VALUES (24, 'Paciente Consulta');
+            INSERT INTO Pacientes VALUES (26, 'Paciente Alta');
             INSERT INTO Mapa_Registros VALUES (1, '2026-12-13', 10, 20, 'Paciente A');
             INSERT INTO Mapa_Registros VALUES (2, '2026-12-12', 11, 21, 'Paciente B');
             INSERT INTO Mapa_Evolucao_Dados VALUES (1, '{"evolucao":"completa"}');
