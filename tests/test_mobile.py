@@ -233,6 +233,51 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(itens["Zero explícito"]["agua_ml"], 0)
         self.assertEqual(itens["Zero explícito"]["agua_separada_ml"], 0)
 
+    def test_copa_adiciona_suplemento_pendente_sem_presumir_agua_zero(self):
+        with closing(sv.conectar(self.db)) as conexao:
+            produto_id = 99001
+            conexao.execute(
+                """INSERT OR REPLACE INTO suplementos_catalogo
+                   (id_suplemento, nome, modulo, emb_un, ativo)
+                   VALUES (?, ?, ?, ?, 1)""",
+                (produto_id, "Suplemento pendente teste", "Fórmula completa", "ml"),
+            )
+            usuario = dict(conexao.execute(
+                "SELECT * FROM usuarios WHERE login='cop'"
+            ).fetchone())
+            setor = dict(conexao.execute(
+                "SELECT * FROM setores WHERE id=1"
+            ).fetchone())
+            leito = conexao.execute(
+                "SELECT id FROM leitos WHERE id_setor=1 ORDER BY codigo LIMIT 1"
+            ).fetchone()
+            resultado = sv.post_mapa(
+                conexao, usuario, setor, DIA, [{
+                    "id_leito": leito["id"],
+                    "nome": "Paciente pendente",
+                    "id_ocupacao": "offline:agua-pendente-teste",
+                    "suplementos": [{
+                        "id_suplemento": produto_id,
+                        "nome": "Suplemento pendente teste",
+                        "ml_oferta": 0,
+                        "agua_ml": None,
+                        "agua_separada_ml": None,
+                        "refeicoes": [],
+                        "pendente_configuracao": True,
+                    }],
+                }],
+            )
+            conexao.commit()
+            self.assertEqual(resultado["ok"], 1)
+            mapa = sv.linhas_mapa(conexao, setor["id"], DIA)
+            suplemento = next(
+                item for linha in mapa for item in linha.get("suplementos", [])
+                if item.get("id_suplemento") == produto_id
+            )
+            self.assertTrue(suplemento.get("pendente_configuracao"))
+            self.assertIsNone(suplemento.get("agua_ml"))
+            self.assertIsNone(suplemento.get("agua_separada_ml"))
+
     def test_norm_pendente_configuracao_nao_define_agua_zero(self):
         linha = {
             "nome": "Paciente Teste",
