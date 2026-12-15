@@ -8,7 +8,6 @@ IDs equivalentes no banco de destino.
 from __future__ import annotations
 
 import json
-import os
 import re
 import zipfile
 from datetime import date, datetime
