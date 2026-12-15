@@ -684,8 +684,8 @@ def _cmp(campo, v):
                     valor = [{
                         "refeicao": _refeicao_para_mobile(p.get("refeicao")) or str(p.get("refeicao") or "").strip().casefold(),
                         "dose": numero_equivalente(p.get("dose")),
-                        "agua_adicionada_ml": numero_equivalente(p.get("agua_adicionada_ml") or 0),
-                        "agua_separada_ml": numero_equivalente(p.get("agua_separada_ml") or 0),
+                        "agua_adicionada_ml": numero_equivalente(p.get("agua_adicionada_ml")),
+                        "agua_separada_ml": numero_equivalente(p.get("agua_separada_ml")),
                         "horario": str(p.get("horario") or "").strip() or None
                     } for p in (valor or []) if isinstance(p, dict)]
                     valor.sort(key=lambda p: p["refeicao"])
