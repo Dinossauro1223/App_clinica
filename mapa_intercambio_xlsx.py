@@ -115,7 +115,19 @@ def _validar_container(path):
         raise InterchangeError("O arquivo está vazio ou excede o limite de 50 MB.")
     try:
         with zipfile.ZipFile(arquivo) as pacote:
-            nomes = pacote.namelist()
+            infos = pacote.infolist()
+            nomes = [info.filename for info in infos]
+            nomes_normalizados = [nome.casefold() for nome in nomes]
+            if len(nomes_normalizados) != len(set(nomes_normalizados)):
+                raise InterchangeError("O arquivo contém componentes ZIP duplicados.")
+            obrigatorios = {"[content_types].xml", "xl/workbook.xml"}
+            if not obrigatorios.issubset(set(nomes_normalizados)):
+                raise InterchangeError("O pacote não contém a estrutura mínima de um XLSX.")
+            if any(info.flag_bits & 0x1 for info in infos):
+                raise InterchangeError("Componentes ZIP criptografados não são aceitos.")
+            membro_corrompido = pacote.testzip()
+            if membro_corrompido is not None:
+                raise InterchangeError("O arquivo contém componente ZIP corrompido.")
             if any(n.lower().startswith("xl/externallinks/") for n in nomes):
                 raise InterchangeError("Planilhas com vínculos externos não são aceitas.")
             if any(n.lower().endswith("vbaproject.bin") for n in nomes):
