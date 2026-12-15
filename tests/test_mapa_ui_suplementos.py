@@ -36,6 +36,15 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertIn('if unidade not in ("ml", "g"):', self.source)
         self.assertIn("self._adicionar_sup_configurado", self.source)
 
+    def test_catalog_exposes_review_flow_for_spreadsheet_candidates(self):
+        self.assertIn('"Revisar candidatos das planilhas"', self.source)
+        self.assertIn("DialogCandidatosSuplementos", self.source)
+        self.assertIn('"Criar ficha pendente"', self.source)
+        self.assertIn('"Vincular como alias"', self.source)
+        self.assertIn("vincular_candidato_suplemento", self.source)
+        self.assertIn("somente após", self.source)
+        self.assertIn("self.ui.var_inativos.set(1)", self.source)
+
 
     def test_metas_energetica_e_proteica_permitem_fluxo_personalizado(self):
         self.assertIn('Meta energética calculada / prescrita:', self.source)

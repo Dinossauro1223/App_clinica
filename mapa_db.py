@@ -117,6 +117,31 @@ SUPLEMENTOS_INICIAIS = [
     ("Diamax IG", "Fórmula para diabetes"),
 ]
 
+# Denominações extraídas do inventário das planilhas de cálculo. São candidatos,
+# não fichas validadas: o inventário não relaciona cada nome a uma apresentação
+# nem a uma aba individual. Não consolidar grafias/variantes automaticamente.
+CANDIDATOS_SUPLEMENTOS_PLANILHAS = (
+    "Diason 1.0", "Diason E. HP", "Diason Energy HP",
+    "Diben 1.5 (SF)", "Diben 1,5 (SF)",
+    "Fresubin HP Energy", "Fresubin 2 kcal HP", "Fresubin Original Fb",
+    "Fresubin Original Fibre",
+    "Isosource 1.5", "Isosource Soya",
+    "Novasource GC", "Novasource HP", "Nov. Proline (SF)",
+    "Novasource Proline (SF)", "Nov. Senior (SA)", "Nov. Senior (SF)",
+    "Novasource Senior",
+    "Nutri Enteral 1.2", "Nutri Enteral Soya", "Nutri R 2.0",
+    "Nutro Premium PF 1.5",
+    "Nutrison 1.0", "Nutrison PP Energy", "Nutrison Protein Plus Energy",
+    "Peptamen HN", "Peptamen Intense", "Peptisorb", "Survimed",
+    "Trophic Basic",
+)
+FONTE_CANDIDATOS_SUPLEMENTOS = (
+    "CÁLCULOS ESTIMATIVA DE PESO E ESTATURA.xlsx",
+    "Inventário §5 — lista consolidada das abas de dieta; o inventário não associa "
+    "cada denominação a uma aba específica.",
+    "docs/referencias/INVENTARIO_PLANILHAS_E_MODELOS.md#5-planilha-de-calculos",
+)
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS Mapa_Config (chave TEXT PRIMARY KEY, valor TEXT);
 CREATE TABLE IF NOT EXISTS Mapa_Setores (
@@ -139,6 +164,18 @@ CREATE TABLE IF NOT EXISTS Mapa_Suplementos (
     fonte_classificacao TEXT, tipo_formula TEXT, gramas_por_medida REAL, rotulo_medida TEXT,
     fabricante TEXT, apresentacao TEXT, fonte_ficha TEXT, url_ficha TEXT,
     consultado_em TEXT, versao_ficha TEXT, preco_fonte TEXT, preco_vigente_em TEXT);
+CREATE TABLE IF NOT EXISTS Mapa_Suplemento_Candidatos (
+    id_candidato INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome_origem TEXT NOT NULL COLLATE NOCASE,
+    fonte_documento TEXT NOT NULL,
+    local_origem TEXT NOT NULL,
+    referencia_origem TEXT NOT NULL,
+    situacao TEXT NOT NULL DEFAULT 'pendente',
+    id_suplemento INTEGER,
+    motivo_resolucao TEXT,
+    resolvido_em TEXT,
+    FOREIGN KEY (id_suplemento) REFERENCES Mapa_Suplementos(id_suplemento) ON DELETE SET NULL,
+    UNIQUE (nome_origem, referencia_origem));
 CREATE TABLE IF NOT EXISTS Mapa_Registros (
     id_registro INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, id_leito INTEGER NOT NULL,
     id_paciente INTEGER, nome_paciente TEXT NOT NULL, acompanhante INTEGER DEFAULT 0,
@@ -977,6 +1014,14 @@ def inicializar(db_path):
                                  VALUES (?,?,?,?,?,?,?,?)""",
                               (nome, modulo, kcal, ptn, lip, carb, sod, observacao))
             c.execute("INSERT INTO Mapa_Config (chave, valor) VALUES ('seed_suplementos_catalogo_v4', '1')")
+        fonte_doc, local_doc, referencia_doc = FONTE_CANDIDATOS_SUPLEMENTOS
+        for nome_origem in CANDIDATOS_SUPLEMENTOS_PLANILHAS:
+            c.execute(
+                """INSERT OR IGNORE INTO Mapa_Suplemento_Candidatos
+                   (nome_origem, fonte_documento, local_origem, referencia_origem)
+                   VALUES (?, ?, ?, ?)""",
+                (nome_origem, fonte_doc, local_doc, referencia_doc),
+            )
         _seed_caracteristicas_nutricionais(c)
         _migrar_energia_geriatrica_seed(c)
         c.commit()
@@ -1231,6 +1276,108 @@ def listar_suplementos(db_path, apenas_ativos=True, modulo=None):
         return _rows(c.execute(sql, par))
 
 
+def listar_candidatos_suplementos(db_path):
+    """Lista denominações de planilha sem presumir identidade ou composição."""
+    with closing(conectar(db_path)) as c:
+        return _rows(c.execute(
+            """SELECT C.*, S.nome AS nome_vinculado
+               FROM Mapa_Suplemento_Candidatos C
+               LEFT JOIN Mapa_Suplementos S ON S.id_suplemento=C.id_suplemento
+               ORDER BY CASE C.situacao WHEN 'pendente' THEN 0 ELSE 1 END,
+                        C.nome_origem COLLATE NOCASE, C.nome_origem"""
+        ))
+
+
+def listar_aliases_suplemento(db_path, id_suplemento):
+    """Retorna nomes de origem vinculados manualmente a um cadastro."""
+    with closing(conectar(db_path)) as c:
+        return _rows(c.execute(
+            """SELECT nome_origem, fonte_documento, local_origem, referencia_origem,
+                      motivo_resolucao, resolvido_em
+               FROM Mapa_Suplemento_Candidatos
+               WHERE id_suplemento=? AND situacao='alias_vinculado'
+               ORDER BY nome_origem COLLATE NOCASE""",
+            (id_suplemento,),
+        ))
+
+
+def criar_suplemento_pendente_por_candidato(db_path, id_candidato):
+    """Cria cadastro inativo e vazio a partir de um nome de planilha revisado."""
+    with closing(conectar(db_path)) as c:
+        c.execute("BEGIN IMMEDIATE")
+        candidato = c.execute(
+            "SELECT * FROM Mapa_Suplemento_Candidatos WHERE id_candidato=?",
+            (id_candidato,),
+        ).fetchone()
+        if not candidato:
+            raise ValueError("Candidato não encontrado.")
+        if candidato["situacao"] != "pendente":
+            raise ValueError("Este candidato já foi revisado.")
+        existente = c.execute(
+            "SELECT id_suplemento FROM Mapa_Suplementos WHERE LOWER(TRIM(nome))=LOWER(TRIM(?))",
+            (candidato["nome_origem"],),
+        ).fetchone()
+        if existente:
+            raise ValueError(
+                "Já existe um cadastro com este nome. Vincule o candidato ao cadastro existente "
+                "somente após confirmar que fabricante e apresentação correspondem."
+            )
+        observacao = (
+            "Cadastro criado a partir de denominação transcrita do inventário de planilhas. "
+            "Ficha técnica, fabricante, apresentação, embalagem, composição e preço pendentes; "
+            "manter inativo até conferência documental."
+        )
+        cursor = c.execute(
+            """INSERT INTO Mapa_Suplementos
+               (nome, modulo, ativo, observacao, classificacao_nutricional)
+               VALUES (?, 'Outro', 0, ?, 'nao_informado')""",
+            (candidato["nome_origem"], observacao),
+        )
+        id_suplemento = cursor.lastrowid
+        c.execute(
+            """UPDATE Mapa_Suplemento_Candidatos
+               SET situacao='ficha_pendente', id_suplemento=?,
+                   motivo_resolucao='Cadastro criado como ficha pendente.',
+                   resolvido_em=CURRENT_TIMESTAMP
+               WHERE id_candidato=?""",
+            (id_suplemento, id_candidato),
+        )
+        c.commit()
+        return id_suplemento
+
+
+def vincular_candidato_suplemento(db_path, id_candidato, id_suplemento):
+    """Vincula explicitamente uma denominação de planilha como alias do cadastro."""
+    with closing(conectar(db_path)) as c:
+        c.execute("BEGIN IMMEDIATE")
+        candidato = c.execute(
+            "SELECT * FROM Mapa_Suplemento_Candidatos WHERE id_candidato=?",
+            (id_candidato,),
+        ).fetchone()
+        produto = c.execute(
+            "SELECT id_suplemento FROM Mapa_Suplementos WHERE id_suplemento=?",
+            (id_suplemento,),
+        ).fetchone()
+        if not candidato:
+            raise ValueError("Candidato não encontrado.")
+        if not produto:
+            raise ValueError("Cadastro de suplemento não encontrado.")
+        if candidato["situacao"] != "pendente":
+            if candidato["situacao"] == "alias_vinculado" and candidato["id_suplemento"] == id_suplemento:
+                return id_suplemento
+            raise ValueError("Este candidato já foi revisado e não pode ser vinculado novamente.")
+        c.execute(
+            """UPDATE Mapa_Suplemento_Candidatos
+               SET situacao='alias_vinculado', id_suplemento=?,
+                   motivo_resolucao='Vínculo manual confirmado no catálogo.',
+                   resolvido_em=CURRENT_TIMESTAMP
+               WHERE id_candidato=?""",
+            (id_suplemento, id_candidato),
+        )
+        c.commit()
+        return id_suplemento
+
+
 _NUM_SUP = ["preco", "emb_qtd", "kcal_100", "ptn_100", "lip_100", "carb_100", "sod_100",
             "osmolaridade_ref", "dose_ref", "volume_final_ref_ml", "agua_recomendada_ml", "fibra_g_100", "gramas_por_medida"]
 
@@ -1365,11 +1512,15 @@ def alterar_suplemento_ativo(db_path, id_suplemento, ativo):
 
 
 def remover_suplemento(db_path, id_suplemento):
-    """Exclui se nunca foi usado; senão apenas desativa (preserva o histórico). True se excluiu."""
+    """Exclui apenas cadastros sem uso nem alias; senão desativa e preserva os vínculos."""
     with closing(conectar(db_path)) as c:
         usado = c.execute("SELECT COUNT(*) FROM Mapa_Registro_Suplementos WHERE id_suplemento=?",
                           (id_suplemento,)).fetchone()[0]
-        if usado:
+        referenciado_por_candidato = c.execute(
+            "SELECT COUNT(*) FROM Mapa_Suplemento_Candidatos WHERE id_suplemento=?",
+            (id_suplemento,),
+        ).fetchone()[0]
+        if usado or referenciado_por_candidato:
             c.execute("UPDATE Mapa_Suplementos SET ativo=0 WHERE id_suplemento=?", (id_suplemento,))
             c.commit()
             return False

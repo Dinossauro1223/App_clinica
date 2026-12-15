@@ -1801,6 +1801,15 @@ class MapaUI:
         self.var_inativos = tk.IntVar(value=0)
         ctk.CTkCheckBox(barra, text="Mostrar inativos", variable=self.var_inativos,
                         command=self._recarregar_suplementos).pack(side="left")
+        barra_candidatos = ctk.CTkFrame(area, fg_color="transparent")
+        barra_candidatos.pack(fill="x", padx=20, pady=(0, 8))
+        _btn(barra_candidatos, "Revisar candidatos das planilhas",
+             self._revisar_candidatos_suplementos, 220, CINZA_BTN, CINZA_HOVER).pack(side="left")
+        ctk.CTkLabel(
+            barra_candidatos,
+            text="Nomes ainda sem identidade/apresentação confirmadas; não são fichas liberadas.",
+            text_color=tema.SUAVE, wraplength=430, justify="left",
+        ).pack(side="left", padx=10)
         quadro = ctk.CTkFrame(
             area, fg_color=tema.BRANCO, border_width=1,
             border_color=tema.BORDA, corner_radius=14
@@ -1843,6 +1852,9 @@ class MapaUI:
     def _novo_suplemento(self):
         DialogSuplemento(self, None)
 
+    def _revisar_candidatos_suplementos(self):
+        DialogCandidatosSuplementos(self)
+
     def _configurar_modulos(self):
         DialogModulosSuplementos(self)
 
@@ -1861,11 +1873,12 @@ class MapaUI:
         s = self._sup_selecionado()
         if not s:
             return
-        if messagebox.askyesno("Excluir", f"Excluir '{s['nome']}'?\n\nSe já foi usado em algum mapa, ele será apenas "
-                                          "desativado, para preservar o histórico."):
+        if messagebox.askyesno("Excluir", f"Excluir '{s['nome']}'?\n\nSe já foi usado em algum mapa "
+                                          "ou estiver vinculado a uma denominação/alias das planilhas, ele será apenas "
+                                          "desativado, para preservar os vínculos e o histórico."):
             apagou = mdb.remover_suplemento(self.db, s["id_suplemento"])
             if not apagou:
-                messagebox.showinfo("Suplementos", "O suplemento já foi usado em registros e foi apenas desativado.")
+                messagebox.showinfo("Suplementos", "O cadastro tem histórico de uso ou vínculo com candidato/alias e foi apenas desativado para preservar essas referências.")
             self._recarregar_suplementos()
 
 
@@ -3212,6 +3225,167 @@ class DialogModulosSuplementos(_Janela):
         self._atualizar_lista(nome)
         self._limpar_nome()
         self.ui._recarregar_suplementos()
+
+
+class DialogCandidatosSuplementos(_Janela):
+    """Revisão explícita de nomes encontrados nas planilhas de cálculo."""
+
+    def __init__(self, ui):
+        super().__init__(ui, "Candidatos das planilhas", "700x560")
+        self.ui = ui
+        ctk.CTkLabel(
+            self,
+            text=(
+                "As denominações abaixo foram transcritas do inventário das planilhas. "
+                "O nome, sozinho, não confirma fabricante, variante ou apresentação. "
+                "Cadastros criados aqui ficam inativos até o preenchimento e a conferência da ficha."
+            ),
+            wraplength=470, justify="left", text_color=tema.SUAVE,
+        ).pack(anchor="w", padx=16, pady=(14, 10))
+
+        quadro = ctk.CTkFrame(self, fg_color=tema.BRANCO, border_width=1, border_color=tema.BORDA)
+        quadro.pack(fill="both", expand=True, padx=14, pady=4)
+        colunas = (
+            ("nome", "Nome original", 205, "w"),
+            ("situacao", "Situação", 110, "center"),
+            ("vinculado", "Cadastro relacionado", 185, "w"),
+        )
+        self.tree = ttk.Treeview(
+            quadro, columns=tuple(c[0] for c in colunas), show="headings",
+            style=ESTILO_TREE, selectmode="browse", height=11,
+        )
+        for chave, rotulo, largura, ancora in colunas:
+            self.tree.heading(chave, text=rotulo)
+            self.tree.column(chave, width=largura, anchor=ancora, stretch=chave != "situacao")
+        rol = ttk.Scrollbar(quadro, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=rol.set)
+        self.tree.pack(side="left", fill="both", expand=True, padx=(5, 0), pady=5)
+        rol.pack(side="right", fill="y", pady=5)
+        self.tree.bind("<<TreeviewSelect>>", self._mostrar_origem)
+
+        self.lbl_origem = ctk.CTkLabel(
+            self, text="Selecione um candidato para consultar a origem.", wraplength=480,
+            justify="left", text_color=tema.SUAVE,
+        )
+        self.lbl_origem.pack(anchor="w", padx=16, pady=(7, 4))
+
+        ctk.CTkLabel(self, text="Cadastro existente para vincular como alias (opcional):").pack(
+            anchor="w", padx=16, pady=(5, 3)
+        )
+        self.cb_produto = ctk.CTkComboBox(self, values=[], width=470, state="readonly")
+        self.cb_produto.pack(anchor="w", padx=16, pady=(0, 8))
+
+        botoes = ctk.CTkFrame(self, fg_color="transparent")
+        botoes.pack(fill="x", padx=16, pady=(4, 14))
+        _btn(botoes, "Criar ficha pendente", self._criar_ficha_pendente, 190).pack(side="left", padx=(0, 8))
+        _btn(botoes, "Vincular como alias", self._vincular_alias, 180, CINZA_BTN, CINZA_HOVER).pack(side="left")
+        self._carregar()
+
+    def _carregar(self):
+        self._candidatos = mdb.listar_candidatos_suplementos(self.ui.db)
+        self.tree.delete(*self.tree.get_children())
+        situacoes = {
+            "pendente": "Pendente",
+            "ficha_pendente": "Ficha pendente",
+            "alias_vinculado": "Alias vinculado",
+        }
+        for item in self._candidatos:
+            self.tree.insert(
+                "", "end", iid=str(item["id_candidato"]),
+                values=(
+                    item["nome_origem"], situacoes.get(item["situacao"], item["situacao"]),
+                    item.get("nome_vinculado") or "",
+                ),
+            )
+        self._produtos = mdb.listar_suplementos(self.ui.db, apenas_ativos=False)
+        self._produto_por_rotulo = {
+            f'{item["id_suplemento"]} | {item["nome"]}': item["id_suplemento"]
+            for item in self._produtos
+        }
+        valores = list(self._produto_por_rotulo)
+        self.cb_produto.configure(values=valores)
+        if valores and self.cb_produto.get() not in self._produto_por_rotulo:
+            self.cb_produto.set(valores[0])
+        elif not valores:
+            self.cb_produto.set("")
+
+    def _selecionado(self):
+        sel = self.tree.selection()
+        if not sel:
+            messagebox.showinfo("Candidatos", "Selecione uma denominação da lista.", parent=self)
+            return None
+        return next(
+            (item for item in self._candidatos if str(item["id_candidato"]) == sel[0]),
+            None,
+        )
+
+    def _mostrar_origem(self, _evento=None):
+        item = self._selecionado_sem_aviso()
+        if not item:
+            return
+        self.lbl_origem.configure(
+            text=(
+                f'Origem: {item["fonte_documento"]}. {item["local_origem"]} '
+                f'Referência: {item["referencia_origem"]}.'
+            )
+        )
+
+    def _selecionado_sem_aviso(self):
+        sel = self.tree.selection()
+        if not sel:
+            return None
+        return next(
+            (item for item in self._candidatos if str(item["id_candidato"]) == sel[0]),
+            None,
+        )
+
+    def _criar_ficha_pendente(self):
+        item = self._selecionado()
+        if not item:
+            return
+        try:
+            identificador = mdb.criar_suplemento_pendente_por_candidato(
+                self.ui.db, item["id_candidato"]
+            )
+        except ValueError as erro:
+            messagebox.showwarning("Ficha pendente", str(erro), parent=self)
+            return
+        messagebox.showinfo(
+            "Ficha criada",
+            f'“{item["nome_origem"]}” foi criado como cadastro inativo (ID {identificador}). '
+            "Preencha fabricante, apresentação e ficha técnica antes de ativá-lo.",
+            parent=self,
+        )
+        self.ui.var_inativos.set(1)
+        self.ui._recarregar_suplementos()
+        self._carregar()
+
+    def _vincular_alias(self):
+        item = self._selecionado()
+        if not item:
+            return
+        rotulo = self.cb_produto.get()
+        id_produto = self._produto_por_rotulo.get(rotulo)
+        if not id_produto:
+            messagebox.showinfo("Vincular alias", "Selecione um cadastro existente.", parent=self)
+            return
+        if not messagebox.askyesno(
+            "Confirmar identidade",
+            "Você está declarando que a denominação da planilha e o cadastro selecionado "
+            "representam o mesmo produto e a mesma apresentação. Faça isso somente após "
+            "conferir rótulo/ficha oficial; nomes semelhantes não bastam.\n\n"
+            f'Planilha: {item["nome_origem"]}\nCadastro: {rotulo}',
+            parent=self,
+        ):
+            return
+        try:
+            mdb.vincular_candidato_suplemento(
+                self.ui.db, item["id_candidato"], id_produto
+            )
+        except ValueError as erro:
+            messagebox.showwarning("Vincular alias", str(erro), parent=self)
+            return
+        self._carregar()
 
 
 class DialogBuscarPaciente(_Janela):
