@@ -188,6 +188,9 @@ class TestImportacaoTransacional(unittest.TestCase):
 
         with closing(sqlite3.connect(self.db)) as conn, conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 2)
+            ids_pacientes_mapa = {row[0] for row in conn.execute("SELECT DISTINCT id_paciente FROM Mapa_Registros")}
+            id_paciente_pep = conn.execute("SELECT DISTINCT id_paciente FROM Pep_Documentos_Origem").fetchone()[0]
+            self.assertEqual(ids_pacientes_mapa, {id_paciente_pep})
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pacientes").fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pep_Documentos_Origem").fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Importacoes_XLSX").fetchone()[0], 2)

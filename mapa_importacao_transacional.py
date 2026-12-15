@@ -57,6 +57,71 @@ def _backup_sqlite(db_path, backup_dir=None):
     return str(destino)
 
 
+def _fingerprint_documento_pep(source_system, source_instance_id, source_patient_id,
+                                  tipo, chave_id, documento):
+    source_document_id = documento.get(chave_id)
+    material = {
+        "source_system": source_system,
+        "source_instance_id": source_instance_id,
+        "source_patient_id": source_patient_id,
+        "source_document_id": str(source_document_id),
+        "tipo_documento": tipo,
+        "conteudo": documento,
+    }
+    return hashlib.sha256(_json_seguro(material).encode("utf-8")).hexdigest()
+
+
+def _vinculos_pep_ja_arquivados(conn, pep_documents, metadata):
+    """Localiza o paciente de destino pela identidade e pelos fingerprints PEP já arquivados."""
+    pacientes = (pep_documents or {}).get("patients") or []
+    if not pacientes or not conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='Pep_Documentos_Origem'"
+    ).fetchone():
+        return {}
+    source_system = str((metadata or {}).get("schema") or "nutrilab")
+    source_instance_id = str((pep_documents or {}).get("source_instance_id") or "").strip()
+    if not source_instance_id:
+        return {}
+    vinculados = {}
+    for paciente in pacientes:
+        if not isinstance(paciente, dict):
+            continue
+        source_patient_id = str(paciente.get("source_patient_id") or "").strip()
+        if not source_patient_id:
+            continue
+        ids = {
+            int(row[0]) for row in conn.execute(
+                "SELECT DISTINCT id_paciente FROM Pep_Documentos_Origem "
+                "WHERE source_system=? AND source_instance_id=? AND source_patient_id=?",
+                (source_system, source_instance_id, source_patient_id),
+            )
+        }
+        for tipo, campo, chave_id in (
+            ("evolucao_assinada", "signed_evolutions", "id_evolucao"),
+            ("rascunho", "drafts", "id_rascunho"),
+        ):
+            for documento in paciente.get(campo) or []:
+                if not isinstance(documento, dict) or documento.get(chave_id) in (None, ""):
+                    continue
+                fingerprint = _fingerprint_documento_pep(
+                    source_system, source_instance_id, source_patient_id,
+                    tipo, chave_id, documento,
+                )
+                row = conn.execute(
+                    "SELECT id_paciente FROM Pep_Documentos_Origem WHERE fingerprint=?",
+                    (fingerprint,),
+                ).fetchone()
+                if row:
+                    ids.add(int(row[0]))
+        if len(ids) > 1:
+            raise ImportacaoTransacionalError(
+                "A instalação de origem possui documentos PEP associados a mais de um paciente local."
+            )
+        if ids:
+            vinculados[source_patient_id] = next(iter(ids))
+    return vinculados
+
+
 def _persistir_documentos_pep(conn, pep_documents, mapa_pacientes,
                                pacientes_criados, metadata, operador, agora):
     """Arquiva documentos PEP de origem sem criar assinaturas ou PEP ativo local."""
@@ -125,17 +190,10 @@ def _persistir_documentos_pep(conn, pep_documents, mapa_pacientes,
                         "Documento PEP sem identificador ou data de origem."
                     )
                 conteudo_json = _json_seguro(documento)
-                material = {
-                    "source_system": source_system,
-                    "source_instance_id": source_instance_id,
-                    "source_patient_id": source_patient_id,
-                    "source_document_id": str(source_document_id),
-                    "tipo_documento": tipo,
-                    "conteudo": documento,
-                }
-                fingerprint = hashlib.sha256(
-                    _json_seguro(material).encode("utf-8")
-                ).hexdigest()
+                fingerprint = _fingerprint_documento_pep(
+                    source_system, source_instance_id, source_patient_id,
+                    tipo, chave_id, documento,
+                )
                 if fingerprint in fingerprints_lote:
                     raise ImportacaoTransacionalError(
                         "O próprio arquivo XLSX repete um documento PEP de origem."
@@ -402,6 +460,9 @@ def importar_previa_transacional(
         # a validação dos conflitos e a gravação efetiva.
         backup = _backup_sqlite(db_path, backup_dir)
         criados_pacientes = {}
+        vinculados_pep = _vinculos_pep_ja_arquivados(
+            conn, previa.get("pep_documents") or {}, previa.get("metadata") or {},
+        )
         ids_registros = []
         agora = _agora()
         colunas_reg = _colunas(conn, "Mapa_Registros")
@@ -416,27 +477,12 @@ def importar_previa_transacional(
                 decisao = mapa_pacientes[str(origem_paciente)]
                 if isinstance(decisao, dict) and decisao.get("acao") == "criar":
                     if str(origem_paciente) not in criados_pacientes:
-                        # Reexportações da mesma instalação devem reutilizar o
-                        # paciente local já vinculado ao arquivo PEP de origem.
-                        # A identidade é composta por instalação + ID de origem,
-                        # nunca pelo nome do paciente.
-                        pep = previa.get("pep_documents") or {}
-                        source_instance_id = str(pep.get("source_instance_id") or "").strip()
-                        vinculados = []
-                        if source_instance_id and conn.execute(
-                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='Pep_Documentos_Origem'"
-                        ).fetchone():
-                            vinculados = [int(row[0]) for row in conn.execute(
-                                "SELECT DISTINCT id_paciente FROM Pep_Documentos_Origem "
-                                "WHERE source_instance_id=? AND source_patient_id=?",
-                                (source_instance_id, str(origem_paciente)),
-                            )]
-                        if len(vinculados) > 1:
-                            raise ImportacaoTransacionalError(
-                                "A instalação de origem possui documentos PEP associados a mais de um paciente local."
-                            )
-                        if vinculados:
-                            criados_pacientes[str(origem_paciente)] = vinculados[0]
+                        # Reexportações reutilizam o vínculo resolvido pela identidade de origem
+                        # e pelos fingerprints exatos dos documentos já arquivados.
+                        # Nunca associamos automaticamente por nome.
+                        vinculado = vinculados_pep.get(str(origem_paciente))
+                        if vinculado:
+                            criados_pacientes[str(origem_paciente)] = vinculado
                         else:
                             cur = conn.execute(
                                 "INSERT INTO Pacientes (nome, data_nascimento, sexo) VALUES (?, ?, ?)",
