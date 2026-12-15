@@ -1200,9 +1200,30 @@ def linhas_mapa(c, sid, d, rascunho=False):
             item["visita"] = {}
         for sup in item["suplementos"]:
             if sup.get("preparacoes"):
-                sup["volume_atual_ml"] = float(sup["preparacoes"][0].get("dose") or 0)
-                sup["qtd_dia"] = round(sum(float(p.get("dose") or 0) for p in sup["preparacoes"]), 2)
-                sup["agua_ml"] = round(sum(float(p.get("agua_adicionada_ml") or 0) for p in sup["preparacoes"]), 2)
+                preparacoes = sup["preparacoes"]
+                sup["volume_atual_ml"] = float(preparacoes[0].get("dose") or 0)
+                sup["qtd_dia"] = round(sum(float(p.get("dose") or 0) for p in preparacoes), 2)
+
+                def total_agua(campo):
+                    valores = [p.get(campo) for p in preparacoes]
+                    if any(valor in (None, "") for valor in valores):
+                        return None
+                    try:
+                        numeros = [float(valor) for valor in valores]
+                    except (TypeError, ValueError, OverflowError):
+                        return None
+                    if any(not 0 <= valor <= 5000 for valor in numeros):
+                        return None
+                    return round(sum(numeros), 2)
+
+                agua_misturada = total_agua("agua_adicionada_ml")
+                agua_separada = total_agua("agua_separada_ml")
+                # Não substitui o total diário persistido quando a distribuição
+                # por refeição está incompleta; None não significa zero.
+                if agua_misturada is not None:
+                    sup["agua_ml"] = agua_misturada
+                if agua_separada is not None:
+                    sup["agua_separada_ml"] = agua_separada
             else:
                 sup["volume_atual_ml"] = _volume_suplemento_atual(sup, d)
                 sup["qtd_dia"] = round(sup["volume_atual_ml"] * len(sup.get("refeicoes") or []), 2)
