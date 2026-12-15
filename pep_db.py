@@ -203,8 +203,8 @@ def listar_documentos_origem(db_path, id_paciente):
         if "Pep_Documentos_Origem" not in tabelas:
             return []
         cursor = conn.execute(
-            "SELECT id_documento_origem, id_paciente, source_system, source_patient_id, "
-            "source_document_id, tipo_documento, data_origem, source_exported_at, "
+            "SELECT id_documento_origem, id_paciente, source_system, source_instance_id, "
+            "source_patient_id, source_document_id, tipo_documento, data_origem, source_exported_at, "
             "importado_em, importado_por, fingerprint, conteudo_json, metadados_origem_json "
             "FROM Pep_Documentos_Origem WHERE id_paciente=? "
             "ORDER BY data_origem DESC, id_documento_origem DESC",
