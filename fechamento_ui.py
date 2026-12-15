@@ -11,6 +11,7 @@ import fechamento_historico as historico
 import tema
 import fechamento_fila as fila_arquivamento
 import arquivamento_cliente as cliente_arquivamento
+import arquivamento_credenciais as credenciais_arquivamento
 
 
 class FechamentoUI:
@@ -242,10 +243,15 @@ class FechamentoUI:
                     "O item selecionado já foi confirmado ou não está disponível para envio."
                 )
             endpoint = self.endpoint_arquivamento.get().strip()
-            token = self.token_arquivamento.get()
-            if not endpoint or not token.strip():
+            token_digitado = self.token_arquivamento.get()
+            if not endpoint:
                 raise cliente_arquivamento.ErroClienteArquivamento(
-                    "Informe o endereço HTTPS e o token institucional provisionados pelo hospital."
+                    "Informe o endereço da API institucional provisionado pelo hospital."
+                )
+            token = token_digitado.strip() or credenciais_arquivamento.obter_token(endpoint)
+            if not token:
+                raise cliente_arquivamento.ErroClienteArquivamento(
+                    "Informe o token institucional ou salve-o previamente no Gerenciador de Credenciais do Windows."
                 )
             self.token_arquivamento.delete(0, "end")
             self._envio_em_andamento = True
@@ -278,6 +284,49 @@ class FechamentoUI:
             self._atualizar_fila_arquivamento()
             self._status(str(exc), True)
             messagebox.showerror("Envio não iniciado", str(exc), parent=self.app)
+
+    def _salvar_token_arquivamento(self):
+        token = self.token_arquivamento.get()
+        endpoint = self.endpoint_arquivamento.get().strip()
+        try:
+            if not endpoint or not token.strip():
+                raise credenciais_arquivamento.ErroCredencial(
+                    "Informe o endereço institucional e o token antes de salvar."
+                )
+            credenciais_arquivamento.salvar_token(endpoint, token.strip())
+            self.token_arquivamento.delete(0, "end")
+            self._status("Token armazenado no Gerenciador de Credenciais do Windows.")
+            messagebox.showinfo(
+                "Credencial protegida",
+                "O token foi salvo no Gerenciador de Credenciais do Windows para este endpoint. "
+                "Ele não foi gravado nos arquivos do NutriLab.",
+                parent=self.app,
+            )
+        except Exception as exc:
+            self.token_arquivamento.delete(0, "end")
+            self._status(str(exc), True)
+            messagebox.showerror("Não foi possível salvar a credencial", str(exc), parent=self.app)
+
+    def _remover_token_arquivamento(self):
+        endpoint = self.endpoint_arquivamento.get().strip()
+        try:
+            if not endpoint:
+                raise credenciais_arquivamento.ErroCredencial(
+                    "Informe o mesmo endpoint usado ao salvar a credencial."
+                )
+            removido = credenciais_arquivamento.remover_token(endpoint)
+            self._status(
+                "Credencial removida do Gerenciador de Credenciais do Windows."
+                if removido else "Não havia credencial salva para este endpoint."
+            )
+            messagebox.showinfo(
+                "Credencial",
+                "Credencial removida." if removido else "Nenhuma credencial salva para este endpoint.",
+                parent=self.app,
+            )
+        except Exception as exc:
+            self._status(str(exc), True)
+            messagebox.showerror("Não foi possível remover a credencial", str(exc), parent=self.app)
 
     def _finalizar_envio(self, resultado, erro):
         self._envio_em_andamento = False
@@ -349,7 +398,7 @@ class FechamentoUI:
         ).pack(anchor="w", padx=16, pady=(14, 6))
         ctk.CTkLabel(
             card_envio,
-            text="A fila é persistente e funciona offline. O token é usado somente nesta sessão e não é salvo.",
+            text="A fila é persistente e funciona offline. O token pode ser usado uma vez ou salvo no Gerenciador de Credenciais do Windows.",
             anchor="w", justify="left", wraplength=900
         ).pack(fill="x", padx=16, pady=(0, 8))
         linha_fila = ctk.CTkFrame(card_envio, fg_color="transparent")
@@ -378,6 +427,16 @@ class FechamentoUI:
             card_envio, show="*", placeholder_text="Cole o token fornecido pelo administrador do hospital"
         )
         self.token_arquivamento.pack(fill="x", padx=16, pady=(2, 8))
+        linha_credencial = ctk.CTkFrame(card_envio, fg_color="transparent")
+        linha_credencial.pack(fill="x", padx=16, pady=(0, 8))
+        tema.botao(
+            linha_credencial, "Salvar token no Windows", self._salvar_token_arquivamento,
+            variante="secundario", width=190
+        ).pack(side="left", padx=(0, 6))
+        tema.botao(
+            linha_credencial, "Remover token salvo", self._remover_token_arquivamento,
+            variante="secundario", width=170
+        ).pack(side="left", padx=6)
         self.botao_enviar = tema.botao(
             card_envio, "Enviar item selecionado", self._enviar_item_fila,
             variante="secundario", width=190
