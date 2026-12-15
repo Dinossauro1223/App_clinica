@@ -201,18 +201,18 @@ class TestPepIntercambioXlsx(unittest.TestCase):
         previa = intercambio.gerar_previa_importacao(
             self.xlsx, "2026-12-16", mapa_setores={"2": 8}, mapa_leitos={"16": 80}
         )
-        self.assertFalse(previa["ready"])
+        self.assertTrue(previa["ready"])
         self.assertEqual(len(previa["pep_documents"]["patients"]), 1)
-        self.assertTrue(any("documentos PEP" in item for item in previa["pending"]))
+        self.assertFalse(any("documentos PEP" in item for item in previa["pending"]))
 
-    def test_transacao_recusa_documentos_pep_mesmo_se_previa_for_forcada_como_pronta(self):
+    def test_transacao_exige_mapeamento_explicito_para_paciente_com_documentos_pep(self):
         previa = {
             "ready": True, "writes_performed": 0,
             "pep_documents": {"patients": [{
                 "signed_evolutions": [{"id_evolucao": 91}], "drafts": []
             }]},
         }
-        with self.assertRaisesRegex(ImportacaoTransacionalError, "documentos PEP"):
+        with self.assertRaisesRegex(ImportacaoTransacionalError, "paciente"):
             _validar_previa(None, previa, {}, {})
 
 
