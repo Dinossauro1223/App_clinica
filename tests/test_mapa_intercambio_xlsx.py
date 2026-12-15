@@ -255,5 +255,28 @@ class TestIntercambioXlsx(unittest.TestCase):
 
 
 
+    def test_limites_zip_sao_verificados_antes_da_leitura_crc(self):
+        from unittest.mock import patch
+        import zipfile
+
+        self._criar_zip_minimo()
+        with patch.object(intercambio, "MAX_UNCOMPRESSED_BYTES", 1):
+            with patch.object(zipfile.ZipFile, "testzip") as testzip:
+                with self.assertRaisesRegex(intercambio.InterchangeError, "descompactado"):
+                    intercambio._validar_container(self.path)
+                testzip.assert_not_called()
+
+    def test_recusa_excesso_de_componentes_zip_antes_da_leitura_crc(self):
+        from unittest.mock import patch
+        import zipfile
+
+        self._criar_zip_minimo()
+        with patch.object(intercambio, "MAX_ZIP_ENTRIES", 1):
+            with patch.object(zipfile.ZipFile, "testzip") as testzip:
+                with self.assertRaisesRegex(intercambio.InterchangeError, "componentes ZIP em excesso"):
+                    intercambio._validar_container(self.path)
+                testzip.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

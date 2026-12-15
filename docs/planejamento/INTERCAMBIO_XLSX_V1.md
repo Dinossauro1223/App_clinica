@@ -96,3 +96,8 @@ indica incorretamente que os dados foram revertidos.
 - A integridade referencial é verificada para as linhas recém-importadas. A
   importação não tenta corrigir inconsistências preexistentes no banco.
 - O backup e a auditoria são locais ao servidor que executa a importação.
+
+
+### Proteção durante a validação do contêiner ZIP
+
+Os limites de tamanho descompactado, razão de compactação e quantidade de componentes são verificados usando o diretório central ZIP antes da leitura integral dos componentes para conferência CRC. Isso impede que a própria verificação de integridade descompacte conteúdo acima dos limites definidos. O pacote aceita no máximo 20.000 componentes ZIP.

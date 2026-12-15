@@ -20,6 +20,7 @@ SHEET_NAME = "_NutriLab_Intercambio"
 MAX_FILE_BYTES = 50 * 1024 * 1024
 MAX_RECORDS = 100_000
 MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
+MAX_ZIP_ENTRIES = 20_000
 HEADERS = (
     "source_sector_id",
     "source_sector_name",
@@ -123,21 +124,26 @@ def _validar_container(path):
             obrigatorios = {"[content_types].xml", "xl/workbook.xml"}
             if not obrigatorios.issubset(set(nomes_normalizados)):
                 raise InterchangeError("O pacote não contém a estrutura mínima de um XLSX.")
+            if len(infos) > MAX_ZIP_ENTRIES:
+                raise InterchangeError("O arquivo contém componentes ZIP em excesso.")
             if any(info.flag_bits & 0x1 for info in infos):
                 raise InterchangeError("Componentes ZIP criptografados não são aceitos.")
-            membro_corrompido = pacote.testzip()
-            if membro_corrompido is not None:
-                raise InterchangeError("O arquivo contém componente ZIP corrompido.")
             if any(n.lower().startswith("xl/externallinks/") for n in nomes):
                 raise InterchangeError("Planilhas com vínculos externos não são aceitas.")
             if any(n.lower().endswith("vbaproject.bin") for n in nomes):
                 raise InterchangeError("Macros não são aceitas.")
-            total = sum(info.file_size for info in pacote.infolist())
+            # Aplicar limites usando apenas o diretório central antes de descompactar
+            # qualquer componente. testzip() lê todos os membros e, portanto, só
+            # pode ser chamado depois destas verificações preventivas.
+            total = sum(info.file_size for info in infos)
             if total > MAX_UNCOMPRESSED_BYTES:
                 raise InterchangeError("O conteúdo descompactado excede o limite permitido.")
             if any(info.file_size > 0 and info.file_size / max(info.compress_size, 1) > 1000
-                   for info in pacote.infolist()):
+                   for info in infos):
                 raise InterchangeError("O arquivo possui compactação suspeita.")
+            membro_corrompido = pacote.testzip()
+            if membro_corrompido is not None:
+                raise InterchangeError("O arquivo contém componente ZIP corrompido.")
     except (OSError, zipfile.BadZipFile) as exc:
         raise InterchangeError("O arquivo não é um XLSX válido.") from exc
 
