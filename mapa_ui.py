@@ -3194,25 +3194,37 @@ class DialogModulosSuplementos(_Janela):
 
 
 class DialogBuscarPaciente(_Janela):
-    """Escolhe um paciente já cadastrado para vincular ao registro (histórico unificado)."""
+    """Pesquisa pacientes cadastrados e exibe a contagem de episódios hospitalares."""
 
     def __init__(self, ui, ao_escolher):
-        super().__init__(ui, "Buscar paciente cadastrado", "560x440")
+        super().__init__(ui, "Buscar paciente cadastrado", "1040x520")
         self.ao_escolher = ao_escolher
         topo = ctk.CTkFrame(self, fg_color="transparent")
         topo.pack(fill="x", padx=16, pady=(14, 4))
-        self.e_busca = ctk.CTkEntry(topo, width=340, placeholder_text="Parte do nome")
+        self.e_busca = ctk.CTkEntry(topo, width=420, placeholder_text="Parte do nome")
         self.e_busca.pack(side="left")
         self.e_busca.bind("<KeyRelease>", lambda e: self._buscar())
+        ctk.CTkLabel(
+            topo, text="Duplo clique no paciente para consultar as internações.",
+            text_color=tema.SUAVE,
+        ).pack(side="left", padx=12)
+
         quadro = ctk.CTkFrame(self, fg_color=tema.BRANCO)
         quadro.pack(fill="both", expand=True, padx=16, pady=6)
-        self.tree = ttk.Treeview(quadro, columns=("id", "nome", "nasc", "sexo"), show="headings", style=ESTILO_TREE,
-                                 selectmode="browse")
-        for c, t, w in (("id", "ID", 50), ("nome", "Nome", 280), ("nasc", "Nascimento", 90), ("sexo", "Sexo", 80)):
-            self.tree.heading(c, text=t)
-            self.tree.column(c, width=w, anchor="w" if c == "nome" else "center")
+        colunas = (
+            ("id", "ID", 50), ("nome", "Nome", 245), ("nasc", "Nascimento", 92),
+            ("sexo", "Sexo", 65), ("internacoes", "Internações", 85),
+            ("diagnostico", "Diagnóstico da última internação", 390),
+        )
+        self.tree = ttk.Treeview(
+            quadro, columns=tuple(c[0] for c in colunas), show="headings",
+            style=ESTILO_TREE, selectmode="browse",
+        )
+        for chave, titulo, largura in colunas:
+            self.tree.heading(chave, text=titulo)
+            self.tree.column(chave, width=largura, anchor="w" if chave in ("nome", "diagnostico") else "center")
         self.tree.pack(fill="both", expand=True, padx=6, pady=6)
-        self.tree.bind("<Double-1>", lambda e: self._escolher())
+        self.tree.bind("<Double-1>", self._abrir_historico)
         self.tree.bind("<Return>", self._atalho_escolher)
         self.e_busca.bind("<Escape>", self._atalho_fechar)
         self.e_busca.bind("<Control-f>", self._atalho_focar_busca)
@@ -3220,7 +3232,12 @@ class DialogBuscarPaciente(_Janela):
         self.tree.bind("<Escape>", self._atalho_fechar)
         self.tree.bind("<Control-f>", self._atalho_focar_busca)
         self.tree.bind("<Control-F>", self._atalho_focar_busca)
-        _btn(self, "Usar este paciente", self._escolher, 170).pack(pady=(4, 14))
+
+        rodape = ctk.CTkFrame(self, fg_color="transparent")
+        rodape.pack(fill="x", padx=16, pady=(4, 14))
+        _btn(rodape, "Histórico de internações", self._abrir_historico, 205,
+             CINZA_BTN, CINZA_HOVER, 30).pack(side="left")
+        _btn(rodape, "Usar este paciente", self._escolher, 180).pack(side="right")
         self._buscar()
         self.after(250, self.e_busca.focus_set)
 
@@ -3240,17 +3257,101 @@ class DialogBuscarPaciente(_Janela):
     def _buscar(self):
         self.tree.delete(*self.tree.get_children())
         self.pacs = mdb.listar_pacientes(self.ui.db, self.e_busca.get())
-        for p in self.pacs:
-            self.tree.insert("", "end", iid=str(p["id_paciente"]),
-                             values=(p["id_paciente"], p["nome"], p["data_nascimento"] or "", p["sexo"] or ""))
+        self.resumos = mdb.resumos_internacoes_pacientes(
+            self.ui.db, [p["id_paciente"] for p in self.pacs]
+        )
+        for paciente in self.pacs:
+            resumo = self.resumos.get(paciente["id_paciente"], {})
+            diagnostico = resumo.get("diagnostico_ultima_internacao") or "Não informado"
+            self.tree.insert(
+                "", "end", iid=str(paciente["id_paciente"]),
+                values=(paciente["id_paciente"], paciente["nome"],
+                        paciente["data_nascimento"] or "", paciente["sexo"] or "",
+                        resumo.get("total_internacoes", 0), diagnostico),
+            )
+
+    def _paciente_selecionado(self, evento=None):
+        if evento is not None and hasattr(self.tree, "identify_row"):
+            item = self.tree.identify_row(getattr(evento, "y", 0))
+            if item:
+                self.tree.selection_set(item)
+        selecao = self.tree.selection()
+        if not selecao:
+            return None
+        return next(
+            (p for p in self.pacs if str(p["id_paciente"]) == str(selecao[0])),
+            None,
+        )
+
+    def _abrir_historico(self, evento=None):
+        paciente = self._paciente_selecionado(evento)
+        if not paciente:
+            return "break" if evento is not None else None
+        DialogHistoricoInternacoes(self.ui, paciente)
+        return "break" if evento is not None else None
 
     def _escolher(self):
-        sel = self.tree.selection()
-        if not sel:
+        paciente = self._paciente_selecionado()
+        if not paciente:
             return
-        p = next(x for x in self.pacs if str(x["id_paciente"]) == sel[0])
-        self.ao_escolher(p)
+        self.ao_escolher(paciente)
         self.destroy()
+
+
+class DialogHistoricoInternacoes(_Janela):
+    """Histórico resumido por internação, sem contar transferências como readmissões."""
+
+    def __init__(self, ui, paciente):
+        super().__init__(ui, "Histórico de internações", "1120x500")
+        self.ui = ui
+        self.paciente = dict(paciente)
+        self.internacoes = mdb.historico_internacoes_paciente(
+            ui.db, self.paciente["id_paciente"]
+        )
+        ctk.CTkLabel(
+            self, text=self.paciente["nome"],
+            font=ctk.CTkFont(size=18, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=16, pady=(14, 0))
+        ctk.CTkLabel(
+            self,
+            text=f"Total registrado: {len(self.internacoes)} internação(ões). Datas consecutivas e trocas de leito integram o mesmo episódio.",
+            text_color=tema.SUAVE,
+        ).pack(anchor="w", padx=16, pady=(2, 8))
+        quadro = ctk.CTkFrame(self, fg_color=tema.BRANCO)
+        quadro.pack(fill="both", expand=True, padx=16, pady=6)
+        colunas = (
+            ("inicio", "Admissão", 100), ("fim", "Último dia no mapa", 120),
+            ("leitos", "Leito(s) utilizados", 215), ("diagnostico", "Diagnóstico da internação", 570),
+        )
+        self.tree = ttk.Treeview(
+            quadro, columns=tuple(c[0] for c in colunas), show="headings",
+            style=ESTILO_TREE, selectmode="browse",
+        )
+        for chave, titulo, largura in colunas:
+            self.tree.heading(chave, text=titulo)
+            self.tree.column(chave, width=largura, anchor="w" if chave in ("leitos", "diagnostico") else "center")
+        self.tree.pack(fill="both", expand=True, padx=6, pady=6)
+        for indice, episodio in enumerate(self.internacoes):
+            self.tree.insert(
+                "", "end", iid=str(indice),
+                values=(mdb.iso_para_br(episodio.get("data_inicio")),
+                        mdb.iso_para_br(episodio.get("data_fim")),
+                        episodio.get("leitos_texto") or "—",
+                        episodio.get("diagnostico") or "Não informado"),
+            )
+        rodape = ctk.CTkFrame(self, fg_color="transparent")
+        rodape.pack(fill="x", padx=16, pady=(4, 14))
+        _btn(rodape, "Histórico diário completo", self._abrir_historico_diario, 210,
+             CINZA_BTN, CINZA_HOVER, 30).pack(side="left")
+        _btn(rodape, "Fechar", self.destroy, 110, CINZA_BTN, CINZA_HOVER, 30).pack(side="right")
+
+    def _abrir_historico_diario(self):
+        DialogHistorico(self.ui, {
+            "id_paciente": self.paciente["id_paciente"],
+            "nome_paciente": self.paciente["nome"],
+        })
+
+
 
 
 class DialogHistorico(_Janela):

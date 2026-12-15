@@ -2179,6 +2179,134 @@ def historico_paciente(db_path, id_paciente=None, nome=None):
         return _anexar_evolucao(c, _anexar_suplementos(c, rows))
 
 
+def _motivo_indica_transferencia_interna(motivo):
+    """Reconhece a baixa técnica usada ao mover um paciente entre leitos."""
+    texto = unicodedata.normalize("NFKD", str(motivo or ""))
+    texto = "".join(c for c in texto if not unicodedata.combining(c)).casefold()
+    return "transferencia interna" in texto
+
+
+def _agrupar_internacoes(registros):
+    """Agrupa registros diários em episódios, sem contar transferências como readmissões."""
+    por_data = {}
+    for registro in registros or []:
+        try:
+            data = date.fromisoformat(str(registro.get("data") or "")[:10])
+        except (TypeError, ValueError):
+            continue
+        item = dict(registro)
+        try:
+            bruto = item.get("dados_json")
+            item["_evolucao"] = json.loads(bruto) if bruto else {}
+        except (TypeError, ValueError):
+            item["_evolucao"] = {}
+        por_data.setdefault(data, []).append(item)
+
+    episodios = []
+    anterior_data = None
+    alta_hospitalar_anterior = False
+    atual = None
+    for data in sorted(por_data):
+        dia = sorted(por_data[data], key=lambda r: int(r.get("id_registro") or 0))
+        nova_internacao = atual is None
+        if anterior_data is not None:
+            intervalo = (data - anterior_data).days
+            nova_internacao = intervalo > 1 or (intervalo > 0 and alta_hospitalar_anterior)
+        if nova_internacao:
+            atual = {"data_inicio": data.isoformat(), "data_fim": data.isoformat(), "_registros": []}
+            episodios.append(atual)
+        atual["data_fim"] = data.isoformat()
+        atual["_registros"].extend(dia)
+
+        altas = [r for r in dia if r.get("alta_em")]
+        alta_mais_recente = max(
+            altas,
+            key=lambda r: (str(r.get("alta_em") or ""), int(r.get("id_registro") or 0)),
+            default=None,
+        )
+        alta_hospitalar_anterior = bool(
+            alta_mais_recente and not _motivo_indica_transferencia_interna(alta_mais_recente.get("alta_motivo"))
+        )
+        anterior_data = data
+
+    resultado = []
+    for episodio in episodios:
+        registros_ep = episodio.pop("_registros")
+        diagnostico = ""
+        leitos = []
+        alta_real = None
+        for registro in registros_ep:
+            texto = str((registro.get("_evolucao") or {}).get("diagnostico_internacao") or "").strip()
+            if texto and not diagnostico:
+                diagnostico = texto
+            sigla = str(registro.get("sigla_setor") or "").strip()
+            setor = str(registro.get("setor") or "").strip()
+            codigo = str(registro.get("leito_codigo") or "").strip()
+            local = f"{sigla or setor} {codigo}".strip() if (sigla or setor or codigo) else ""
+            if local and local not in leitos:
+                leitos.append(local)
+            if registro.get("alta_em") and not _motivo_indica_transferencia_interna(registro.get("alta_motivo")):
+                if alta_real is None or str(registro["alta_em"]) > str(alta_real):
+                    alta_real = registro["alta_em"]
+        episodio["diagnostico"] = diagnostico or None
+        episodio["leitos"] = leitos
+        episodio["leitos_texto"] = ", ".join(leitos)
+        episodio["alta_em"] = alta_real
+        episodio["registros_dia"] = len({r.get("data") for r in registros_ep})
+        resultado.append(episodio)
+    return list(reversed(resultado))
+
+
+def _consultar_registros_internacoes(db_path, ids_pacientes):
+    ids = list(dict.fromkeys(
+        int(valor) for valor in (ids_pacientes or [])
+        if not isinstance(valor, bool) and str(valor).strip().isdigit() and int(valor) > 0
+    ))
+    if not ids:
+        return {}
+    marcadores = ",".join("?" for _ in ids)
+    with closing(conectar(db_path)) as c:
+        rows = _rows(c.execute(
+            "SELECT R.id_registro, R.id_paciente, R.data, R.alta_em, R.alta_motivo, "
+            "L.codigo AS leito_codigo, S.nome AS setor, S.sigla AS sigla_setor, "
+            "E.dados_json AS dados_json "
+            "FROM Mapa_Registros R "
+            "LEFT JOIN Mapa_Leitos L ON L.id_leito=R.id_leito "
+            "LEFT JOIN Mapa_Setores S ON S.id_setor=L.id_setor "
+            "LEFT JOIN Mapa_Evolucao_Dados E ON E.id_registro=R.id_registro "
+            f"WHERE R.id_paciente IN ({marcadores}) "
+            "ORDER BY R.id_paciente, R.data, R.id_registro",
+            ids,
+        ))
+    por_paciente = {}
+    for row in rows:
+        por_paciente.setdefault(int(row["id_paciente"]), []).append(row)
+    return por_paciente
+
+
+def historico_internacoes_paciente(db_path, id_paciente):
+    """Lista internações do paciente, da mais recente à mais antiga."""
+    if isinstance(id_paciente, bool) or not str(id_paciente or "").strip().isdigit():
+        return []
+    registros = _consultar_registros_internacoes(db_path, [int(id_paciente)])
+    return _agrupar_internacoes(registros.get(int(id_paciente), []))
+
+
+def resumos_internacoes_pacientes(db_path, ids_pacientes):
+    """Resumo em lote para a busca de cadastrados, evitando uma consulta por paciente."""
+    registros = _consultar_registros_internacoes(db_path, ids_pacientes)
+    resumos = {}
+    for id_paciente, itens in registros.items():
+        episodios = _agrupar_internacoes(itens)
+        ultimo = episodios[0] if episodios else {}
+        resumos[id_paciente] = {
+            "total_internacoes": len(episodios),
+            "diagnostico_ultima_internacao": ultimo.get("diagnostico"),
+            "data_ultima_internacao": ultimo.get("data_inicio"),
+        }
+    return resumos
+
+
 def historico_pesos_recentes(db_path, data_referencia, id_paciente=None, nome=None, dias=90):
     """Retorna somente data/peso recentes para a sugestão de perda ponderal da NRS.
 
