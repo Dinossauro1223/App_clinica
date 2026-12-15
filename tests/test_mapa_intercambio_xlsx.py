@@ -195,9 +195,9 @@ class TestIntercambioXlsx(unittest.TestCase):
         self._criar()
         wb = load_workbook(self.path)
         ws = wb[intercambio.SHEET_NAME]
-        leito = json.loads(ws["F3"].value)
+        leito = json.loads(ws["I3"].value)
         leito["id_leito"] = 999
-        ws["F3"] = json.dumps(leito)
+        ws["I3"] = json.dumps(leito)
         wb.save(self.path)
         with self.assertRaisesRegex(intercambio.InterchangeError, "Leito de origem divergente"):
             intercambio.carregar_payload_portatil(self.path)
