@@ -3,6 +3,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 
 from openpyxl import Workbook
 
@@ -146,7 +147,7 @@ class TestPepIntercambioXlsx(unittest.TestCase):
     def test_integracao_com_schema_real_migrado_preserva_evolucao_e_rascunho(self):
         path = os.path.join(self.tmp.name, "pep_real.db")
         db_migracoes.aplicar_migracoes(path, backup=False)
-        with sqlite3.connect(path) as conn:
+        with closing(sqlite3.connect(path)) as conn:
             conn.execute(
                 "CREATE TABLE Pacientes (id_paciente INTEGER PRIMARY KEY, nome TEXT NOT NULL, "
                 "data_nascimento TEXT, sexo TEXT)"
@@ -154,6 +155,7 @@ class TestPepIntercambioXlsx(unittest.TestCase):
             conn.execute(
                 "INSERT INTO Pacientes VALUES (700, 'Paciente Sintético Real', '01/01/1954', 'F')"
             )
+            conn.commit()
         uid = pep_db.criar_usuario(
             path, "nutri_real", "Nutricionista Real", "CRN-6 1234", "senha-forte-123"
         )
