@@ -97,7 +97,7 @@ def _validar_recibo(status, headers, body, item):
         raise ErroClienteArquivamento("Estrutura do recibo inválida.")
     obrigatorios = {
         "schema", "schema_version", "id_arquivamento", "idempotency_key",
-        "fechamento_id", "data_competencia", "sha256", "recebido_em", "estado"
+        "fechamento_id", "versao_fechamento", "data_competencia", "sha256", "recebido_em", "estado"
     }
     if not obrigatorios.issubset(recibo):
         raise ErroClienteArquivamento("Recibo incompleto.")
@@ -113,6 +113,8 @@ def _validar_recibo(status, headers, body, item):
         raise ErroClienteArquivamento("Fechamento divergente no recibo.")
     if recibo["data_competencia"] != item["data_competencia"]:
         raise ErroClienteArquivamento("Data divergente no recibo.")
+    if type(recibo["versao_fechamento"]) is not int or recibo["versao_fechamento"] != item["versao"]:
+        raise ErroClienteArquivamento("Versão do fechamento divergente no recibo.")
     if not isinstance(recibo["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", recibo["sha256"]):
         raise ErroClienteArquivamento("Hash do recibo inválido.")
     if recibo["sha256"] != item["sha256_pacote"]:

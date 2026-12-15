@@ -65,13 +65,14 @@ components:
   schemas:
     Receipt:
       type: object
-      required: [schema, schema_version, id_arquivamento, idempotency_key, fechamento_id, data_competencia, sha256, recebido_em, estado]
+      required: [schema, schema_version, id_arquivamento, idempotency_key, fechamento_id, versao_fechamento, data_competencia, sha256, recebido_em, estado]
       properties:
         schema: { const: nutrilab.recibo-arquivamento }
         schema_version: { const: 1 }
         id_arquivamento: { type: string, format: uuid }
         idempotency_key: { type: string }
         fechamento_id: { type: string }
+        versao_fechamento: { type: integer, minimum: 1 }
         data_competencia: { type: string, format: date }
         sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
         recebido_em: { type: string, format: date-time }

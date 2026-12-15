@@ -209,9 +209,11 @@ def _gerar_auditoria_csv(snapshot, destino):
                                  "indice_registro": indice, "registro_json": _json(registro)})
 
 
-def exportar_pacote_fechamento(snapshot, diretorio_saida, *, versao_nutrilab=None):
+def exportar_pacote_fechamento(snapshot, diretorio_saida, *, versao_nutrilab=None, versao_fechamento=1):
     """Gera diretório documental e ZIP; não altera o snapshot nem o banco operacional."""
     _validar_snapshot(snapshot)
+    if isinstance(versao_fechamento, bool) or not isinstance(versao_fechamento, int) or versao_fechamento < 1:
+        raise ErroExportacao("Versão do fechamento inválida.")
     raiz = Path(diretorio_saida)
     raiz.mkdir(parents=True, exist_ok=True)
     nome = "NUTRILAB_" + _nome_arquivo(snapshot.get("data_competencia")) + "_" + _nome_arquivo(snapshot["fechamento_id"])
@@ -236,6 +238,7 @@ def exportar_pacote_fechamento(snapshot, diretorio_saida, *, versao_nutrilab=Non
             "schema": SCHEMA_MANIFESTO,
             "schema_version": 1,
             "fechamento_id": snapshot["fechamento_id"],
+            "versao_fechamento": versao_fechamento,
             "data_competencia": snapshot["data_competencia"],
             "gerado_em": datetime.now().astimezone().isoformat(timespec="seconds"),
             "versao_nutrilab": versao_nutrilab,

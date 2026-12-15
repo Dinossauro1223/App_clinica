@@ -63,6 +63,9 @@ def _validar_zip(data):
                 raise ValueError("schema_incompativel")
             fechamento_id = str(manifest.get("fechamento_id") or "")
             data_competencia = str(manifest.get("data_competencia") or "")
+            versao_fechamento = manifest.get("versao_fechamento", 1)
+            if isinstance(versao_fechamento, bool) or not isinstance(versao_fechamento, int) or versao_fechamento < 1:
+                raise ValueError("versao_fechamento_invalida")
             arquivos = manifest.get("arquivos")
             if not fechamento_id or len(fechamento_id) > 100 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", data_competencia):
                 raise ValueError("identificacao_invalida")
@@ -78,7 +81,7 @@ def _validar_zip(data):
                 content = zf.read(member)
                 if len(content) != meta.get("tamanho_bytes") or _sha256_bytes(content) != meta.get("sha256"):
                     raise ValueError("integridade_invalida")
-            return fechamento_id, data_competencia
+            return fechamento_id, data_competencia, versao_fechamento
     except (OSError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("pacote_invalido") from exc
 
@@ -100,8 +103,12 @@ def criar_servidor_simulado(diretorio, token, *, host="127.0.0.1", port=0,
         db.execute("""CREATE TABLE IF NOT EXISTS recebimentos(
             idempotency_key TEXT PRIMARY KEY, sha256 TEXT NOT NULL,
             fechamento_id TEXT NOT NULL, data_competencia TEXT NOT NULL,
-            arquivo TEXT NOT NULL, recibo_json TEXT NOT NULL, recebido_em TEXT NOT NULL
+            arquivo TEXT NOT NULL, recibo_json TEXT NOT NULL, recebido_em TEXT NOT NULL,
+            versao_fechamento INTEGER NOT NULL DEFAULT 1
         )""")
+        colunas = {linha[1] for linha in db.execute("PRAGMA table_info(recebimentos)")}
+        if "versao_fechamento" not in colunas:
+            db.execute("ALTER TABLE recebimentos ADD COLUMN versao_fechamento INTEGER NOT NULL DEFAULT 1")
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "NutriLabArchiveTest/1.0"
@@ -163,7 +170,7 @@ def criar_servidor_simulado(diretorio, token, *, host="127.0.0.1", port=0,
                 self._responder(422, {"erro": "hash_nao_confere"})
                 return
             try:
-                fechamento_id, data_competencia = _validar_zip(body)
+                fechamento_id, data_competencia, versao_fechamento = _validar_zip(body)
             except ValueError as exc:
                 self._responder(422, {"erro": str(exc)})
                 return
@@ -175,6 +182,7 @@ def criar_servidor_simulado(diretorio, token, *, host="127.0.0.1", port=0,
                 "id_arquivamento": str(uuid.uuid4()),
                 "idempotency_key": key,
                 "fechamento_id": fechamento_id,
+                "versao_fechamento": versao_fechamento,
                 "data_competencia": data_competencia,
                 "sha256": digest,
                 "recebido_em": agora,
@@ -195,9 +203,9 @@ def criar_servidor_simulado(diretorio, token, *, host="127.0.0.1", port=0,
                 ).fetchone()
                 if por_hash:
                     recibo_existente = json.loads(por_hash[0])
-                    db.execute("INSERT INTO recebimentos VALUES(?,?,?,?,?,?,?)",
+                    db.execute("INSERT INTO recebimentos (idempotency_key,sha256,fechamento_id,data_competencia,arquivo,recibo_json,recebido_em,versao_fechamento) VALUES(?,?,?,?,?,?,?,?)",
                                (key, digest, fechamento_id, data_competencia,
-                                str(arquivo), json.dumps(recibo_existente), agora))
+                                str(arquivo), json.dumps(recibo_existente), agora, versao_fechamento))
                     db.commit()
                     self._responder(200, recibo_existente)
                     return
@@ -213,9 +221,9 @@ def criar_servidor_simulado(diretorio, token, *, host="127.0.0.1", port=0,
                         temporario.unlink()
                     except FileNotFoundError:
                         pass
-                db.execute("INSERT INTO recebimentos VALUES(?,?,?,?,?,?,?)",
+                db.execute("INSERT INTO recebimentos (idempotency_key,sha256,fechamento_id,data_competencia,arquivo,recibo_json,recebido_em,versao_fechamento) VALUES(?,?,?,?,?,?,?,?)",
                            (key, digest, fechamento_id, data_competencia,
-                            str(arquivo), json.dumps(recibo), agora))
+                            str(arquivo), json.dumps(recibo), agora, versao_fechamento))
                 db.commit()
             self._responder(201, recibo)
 

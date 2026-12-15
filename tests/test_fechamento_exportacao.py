@@ -41,6 +41,12 @@ class TestExportacaoFechamento(unittest.TestCase):
         self.assertTrue(os.path.isfile(resultado["arquivo_zip"]))
         manifesto = json.load(open(os.path.join(pasta, "manifesto.json"), encoding="utf-8"))
         self.assertEqual(manifesto["schema"], fechamento_exportacao.SCHEMA_MANIFESTO)
+        self.assertEqual(manifesto["versao_fechamento"], 1)
+        resultado_v2 = fechamento_exportacao.exportar_pacote_fechamento(
+            self.snapshot, os.path.join(self.tmp.name, "v2"), versao_fechamento=2
+        )
+        with open(os.path.join(resultado_v2["diretorio"], "manifesto.json"), encoding="utf-8") as arquivo_v2:
+            self.assertEqual(json.load(arquivo_v2)["versao_fechamento"], 2)
         for nome, metadados in manifesto["arquivos"].items():
             caminho = os.path.join(pasta, nome)
             self.assertEqual(os.path.getsize(caminho), metadados["tamanho_bytes"])

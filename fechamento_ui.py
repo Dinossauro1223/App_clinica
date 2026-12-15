@@ -197,14 +197,15 @@ class FechamentoUI:
                 self.raiz, original["fechamento_id"], versao["versao"]
             )
             diretorio_exportacoes = (
-                self.raiz / "exportacoes" / f"versao_{versao['versao']}"
+                self.raiz / "exportacoes" / f"versao_{versao['versao']}" / "manifesto_v2"
             )
             pacotes_existentes = list(diretorio_exportacoes.glob("*.zip")) if diretorio_exportacoes.exists() else []
             if pacotes_existentes:
                 arquivo_zip = pacotes_existentes[0]
             else:
                 pacote = exportacao.exportar_pacote_fechamento(
-                    snapshot, diretorio_exportacoes
+                    snapshot, diretorio_exportacoes,
+                    versao_fechamento=versao["versao"],
                 )
                 arquivo_zip = pacote["arquivo_zip"]
             item = fila_arquivamento.enfileirar_pacote(
