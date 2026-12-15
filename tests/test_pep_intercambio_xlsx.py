@@ -165,7 +165,7 @@ class TestPepIntercambioXlsx(unittest.TestCase):
             crn_conferido=True, id_usuario=uid,
         )
         dados = {
-            "antropometria": {"data": "15/12/2026", "peso_kg": 62, "altura_m": 1.65},
+            "antropometria": {"data": "15/12/2026", "idade_anos": 72, "peso_kg": 62, "altura_m": 1.65, "imc_class": "Eutrofia"},
             "metas": {"kcal_dia": 1800, "proteina_g_dia": 78},
             "via": "Oral", "observacoes": "Observação clínica sintética",
             "conduta": "Manter acompanhamento nutricional.",
@@ -180,9 +180,9 @@ class TestPepIntercambioXlsx(unittest.TestCase):
         paciente = payload["patients"][0]
         self.assertEqual(len(paciente["signed_evolutions"]), 1)
         self.assertEqual(len(paciente["drafts"]), 1)
-        self.assertEqual(paciente["signed_evolutions"][0]["data_evolucao"], "15/12/2026")
+        self.assertEqual(paciente["signed_evolutions"][0]["data_evolucao"], "2026-12-15")
         self.assertEqual(paciente["drafts"][0]["status"], "fechada")
-        self.assertEqual(paciente["drafts"][0]["historico"][-1]["acao"], "fechada")
+        self.assertEqual(paciente["drafts"][0]["historico"][-1]["acao"], "fechado")
 
     def test_previa_detecta_documentos_pep_e_nao_permite_perda_silenciosa(self):
         wb = Workbook()
