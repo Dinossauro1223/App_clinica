@@ -101,6 +101,90 @@ def calcular_oferta(itens, peso_kg=None, meta_kcal=None, meta_proteina_g=None, m
 
 
 
+
+def calcular_custo_diario(itens):
+    """Calcula custo diário usando exclusivamente preço e embalagem do snapshot de uso.
+
+    Não converte g em mL, nem usa o preço atual do catálogo para preencher registros
+    antigos. Uma linha sem quantidade, preço, tamanho/unidade da embalagem ou
+    procedência temporal do preço permanece pendente.
+    """
+    resultados = []
+    pendencias = []
+    custo_parcial = 0.0
+    total_completo = True
+
+    def numero_nao_negativo(valor):
+        if isinstance(valor, bool):
+            return None
+        try:
+            numero = float(str(valor).replace(",", "."))
+        except (TypeError, ValueError):
+            return None
+        return numero if isfinite(numero) and numero >= 0 else None
+
+    for indice, item in enumerate(itens or [], 1):
+        nome = str(item.get("nome") or f"Item {indice}")
+        qtd = _positivo(item.get("qtd_dia"))
+        unidade = str(item.get("unidade") or "").strip().lower()
+        preco = numero_nao_negativo(item.get("preco_embalagem_snapshot"))
+        emb_qtd = _positivo(item.get("emb_qtd_snapshot"))
+        emb_un = str(item.get("emb_un_snapshot") or "").strip().lower()
+        data_preco = str(item.get("preco_vigente_em_snapshot") or "").strip()
+        fonte_preco = str(item.get("preco_fonte_snapshot") or "").strip()
+        motivos = []
+
+        if qtd is None:
+            motivos.append("quantidade diária não informada ou inválida")
+        if unidade not in ("ml", "g"):
+            motivos.append("unidade de uso não informada ou inválida")
+        if preco is None:
+            motivos.append("preço da embalagem ausente ou inválido")
+        if emb_qtd is None:
+            motivos.append("conteúdo da embalagem ausente ou inválido")
+        if emb_un not in ("ml", "g"):
+            motivos.append("unidade da embalagem ausente ou inválida")
+        elif unidade in ("ml", "g") and unidade != emb_un:
+            motivos.append("unidade de uso diferente da unidade da embalagem; conversão não presumida")
+        if not data_preco:
+            motivos.append("data de vigência do preço não informada")
+        if not fonte_preco:
+            motivos.append("fonte do preço não informada")
+
+        valido = not motivos
+        embalagens_dia = (qtd / emb_qtd) if valido else None
+        custo_dia = (preco * embalagens_dia) if valido else None
+        if valido:
+            custo_parcial += custo_dia
+        else:
+            total_completo = False
+            pendencias.append({"nome": nome, "motivos": motivos})
+
+        resultados.append({
+            "nome": nome,
+            "quantidade": qtd,
+            "unidade": unidade or None,
+            "preco_embalagem": preco,
+            "conteudo_embalagem": emb_qtd,
+            "unidade_embalagem": emb_un or None,
+            "preco_vigente_em": data_preco or None,
+            "preco_fonte": fonte_preco or None,
+            "embalagens_consumidas_dia": round(embalagens_dia, 6) if embalagens_dia is not None else None,
+            "custo_dia": round(custo_dia, 4) if custo_dia is not None else None,
+            "status": "calculado" if valido else "pendente",
+            "pendencias": motivos,
+        })
+
+    custo_parcial = round(custo_parcial, 2)
+    return {
+        "itens": resultados,
+        "custo_total_dia": custo_parcial if total_completo else None,
+        "custo_parcial_dia": custo_parcial,
+        "completo": total_completo,
+        "pendencias": pendencias,
+    }
+
+
 def _comparar_valor(atual, novo):
     if atual is None or novo is None:
         return {"atual": atual, "substituto": novo, "diferenca": None, "diferenca_percentual": None}
