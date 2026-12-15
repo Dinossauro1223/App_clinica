@@ -185,6 +185,54 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(suplemento["agua_separada_ml"], 15)
         self.assertEqual([p["dose"] for p in suplemento["preparacoes"]], [60, 80])
 
+    def test_linhas_mapa_preserva_total_diario_se_agua_por_preparo_esta_incompleta(self):
+        suplementos = [
+            {
+                "id_suplemento": 1, "nome": "Água desconhecida",
+                "agua_ml": 35, "agua_separada_ml": 12,
+                "preparacoes": [
+                    {"refeicao": "almoco", "dose": 50, "agua_adicionada_ml": 10,
+                     "agua_separada_ml": 5},
+                    {"refeicao": "jantar", "dose": 50, "agua_adicionada_ml": None,
+                     "agua_separada_ml": None},
+                ],
+            },
+            {
+                "id_suplemento": 2, "nome": "Zero explícito",
+                "agua_ml": 0, "agua_separada_ml": 0,
+                "preparacoes": [
+                    {"refeicao": "almoco", "dose": 50, "agua_adicionada_ml": 0,
+                     "agua_separada_ml": 0},
+                    {"refeicao": "jantar", "dose": 50, "agua_adicionada_ml": 0,
+                     "agua_separada_ml": 0},
+                ],
+            },
+        ]
+        linha = {
+            "id_leito": 1, "codigo": "A01", "id_paciente": None, "id_ocupacao": None,
+            "ocupado": 1, "acompanhante": 0, "dieta": "", "nome": "Paciente sintético",
+            "idade_anos": None, "idade_meses": None, "sexo": "", "diagnostico": "",
+            "pref_sim": "", "pref_nao": "", "cor": "", "consistencia": "", "via": "",
+            "dm": 0, "has": 0, "laxativa": 0, "constipante": 0, "drc": 0,
+            "suplementos_json": json.dumps(suplementos), "visita_json": "{}",
+            "data_base": "2026-12-15", "por_perfil": "admin", "atualizado_em": "2026-12-15 10:00:00",
+            "por_nome": "admin",
+        }
+
+        class ConexaoFake:
+            def execute(self, _sql, _parametros):
+                return [linha]
+
+        resultado = sv.linhas_mapa(ConexaoFake(), 1, "2026-12-15")
+        itens = {item["nome"]: item for item in resultado[0]["suplementos"]}
+
+        self.assertEqual(itens["Água desconhecida"]["agua_ml"], 35)
+        self.assertEqual(itens["Água desconhecida"]["agua_separada_ml"], 12)
+        self.assertIsNone(itens["Água desconhecida"]["preparacoes"][1]["agua_adicionada_ml"])
+        self.assertIsNone(itens["Água desconhecida"]["preparacoes"][1]["agua_separada_ml"])
+        self.assertEqual(itens["Zero explícito"]["agua_ml"], 0)
+        self.assertEqual(itens["Zero explícito"]["agua_separada_ml"], 0)
+
     def test_norm_preserva_agua_nao_informada_em_vez_de_zero(self):
         linha = {
             "nome": "Paciente Teste",
