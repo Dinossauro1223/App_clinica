@@ -1873,8 +1873,9 @@ class MapaUI:
         s = self._sup_selecionado()
         if not s:
             return
-        if messagebox.askyesno("Excluir", f"Excluir '{s['nome']}'?\n\nSe já foi usado em algum mapa, ele será apenas "
-                                          "desativado, para preservar o histórico."):
+        if messagebox.askyesno("Excluir", f"Excluir '{s['nome']}'?\n\nSe já foi usado em algum mapa "
+                                          "ou estiver vinculado a uma denominação/alias das planilhas, ele será apenas "
+                                          "desativado, para preservar os vínculos e o histórico."):
             apagou = mdb.remover_suplemento(self.db, s["id_suplemento"])
             if not apagou:
                 messagebox.showinfo("Suplementos", "O suplemento já foi usado em registros e foi apenas desativado.")
