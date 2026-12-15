@@ -416,11 +416,33 @@ def importar_previa_transacional(
                 decisao = mapa_pacientes[str(origem_paciente)]
                 if isinstance(decisao, dict) and decisao.get("acao") == "criar":
                     if str(origem_paciente) not in criados_pacientes:
-                        cur = conn.execute(
-                            "INSERT INTO Pacientes (nome, data_nascimento, sexo) VALUES (?, ?, ?)",
-                            (registro.get("nome_paciente"), registro.get("data_nascimento"), registro.get("sexo")),
-                        )
-                        criados_pacientes[str(origem_paciente)] = cur.lastrowid
+                        # Reexportações da mesma instalação devem reutilizar o
+                        # paciente local já vinculado ao arquivo PEP de origem.
+                        # A identidade é composta por instalação + ID de origem,
+                        # nunca pelo nome do paciente.
+                        pep = previa.get("pep_documents") or {}
+                        source_instance_id = str(pep.get("source_instance_id") or "").strip()
+                        vinculados = []
+                        if source_instance_id and conn.execute(
+                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='Pep_Documentos_Origem'"
+                        ).fetchone():
+                            vinculados = [int(row[0]) for row in conn.execute(
+                                "SELECT DISTINCT id_paciente FROM Pep_Documentos_Origem "
+                                "WHERE source_instance_id=? AND source_patient_id=?",
+                                (source_instance_id, str(origem_paciente)),
+                            )]
+                        if len(vinculados) > 1:
+                            raise ImportacaoTransacionalError(
+                                "A instalação de origem possui documentos PEP associados a mais de um paciente local."
+                            )
+                        if vinculados:
+                            criados_pacientes[str(origem_paciente)] = vinculados[0]
+                        else:
+                            cur = conn.execute(
+                                "INSERT INTO Pacientes (nome, data_nascimento, sexo) VALUES (?, ?, ?)",
+                                (registro.get("nome_paciente"), registro.get("data_nascimento"), registro.get("sexo")),
+                            )
+                            criados_pacientes[str(origem_paciente)] = cur.lastrowid
                     id_paciente = criados_pacientes[str(origem_paciente)]
                 else:
                     id_paciente = int(decisao)
