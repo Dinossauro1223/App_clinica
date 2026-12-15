@@ -123,6 +123,7 @@ def _persistir_documentos_pep(conn, pep_documents, mapa_pacientes,
                     "source_system": source_system,
                     "source_patient_id": source_patient_id,
                     "source_document_id": str(source_document_id),
+                    "source_exported_at": exported_at,
                     "tipo_documento": tipo,
                     "conteudo": documento,
                 }
