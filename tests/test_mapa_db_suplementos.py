@@ -26,7 +26,11 @@ class TestCamposMedidaSuplemento(unittest.TestCase):
             with closing(mapa_db.conectar(caminho)) as conexao:
                 colunas={linha[1] for linha in conexao.execute("PRAGMA table_info(Mapa_Registro_Suplementos)")}
             for campo in ("gramas_por_medida","rotulo_medida","progressao_autorizada",
-                          "volume_anterior_ml","motivo_regressao","motivo_substituicao","suplemento_anterior"):
+                          "volume_anterior_ml","motivo_regressao","motivo_substituicao","suplemento_anterior",
+                          "fabricante_snapshot","apresentacao_snapshot","preco_embalagem_snapshot",
+                          "emb_qtd_snapshot","emb_un_snapshot","fonte_ficha_snapshot","url_ficha_snapshot",
+                          "consultado_em_snapshot","versao_ficha_snapshot","preco_fonte_snapshot",
+                          "preco_vigente_em_snapshot"):
                 self.assertIn(campo,colunas)
 
     def test_copiar_mapa_preserva_medidas_e_justificativas_de_suplemento(self):
@@ -45,10 +49,15 @@ class TestCamposMedidaSuplemento(unittest.TestCase):
                 conexao.execute(
                     """INSERT INTO Mapa_Registro_Suplementos
                        (id_registro, nome, unidade, qtd_dia, gramas_por_medida, rotulo_medida,
-                        progressao_autorizada, volume_anterior_ml, motivo_regressao,
-                        motivo_substituicao, suplemento_anterior)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (cursor.lastrowid, "Fórmula teste", "ml", 100, 5, "medida dosadora",
+                        fabricante_snapshot, apresentacao_snapshot, preco_embalagem_snapshot,
+                        emb_qtd_snapshot, emb_un_snapshot, fonte_ficha_snapshot, url_ficha_snapshot,
+                        consultado_em_snapshot, versao_ficha_snapshot, preco_fonte_snapshot,
+                        preco_vigente_em_snapshot, progressao_autorizada, volume_anterior_ml,
+                        motivo_regressao, motivo_substituicao, suplemento_anterior)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (cursor.lastrowid, "Fórmula teste", "g", 50, 5, "medida dosadora",
+                     "Fabricante X", "Lata 400 g", 64.0, 400, "g", "Ficha técnica X",
+                     "https://example.org/x.pdf", "2026-12-10", "Rev 1", "NF 001", "2026-12-01",
                      1, 150, "intolerância", "troca de fórmula", "Fórmula anterior"),
                 )
                 conexao.commit()
@@ -56,7 +65,11 @@ class TestCamposMedidaSuplemento(unittest.TestCase):
             self.assertEqual(mapa_db.copiar_mapa(caminho, "2026-12-09", "2026-12-10"), 1)
             with closing(mapa_db.conectar(caminho)) as conexao:
                 copiado = conexao.execute(
-                    """SELECT S.gramas_por_medida, S.rotulo_medida, S.progressao_autorizada,
+                    """SELECT S.gramas_por_medida, S.rotulo_medida, S.fabricante_snapshot,
+                              S.apresentacao_snapshot, S.preco_embalagem_snapshot, S.emb_qtd_snapshot,
+                              S.emb_un_snapshot, S.fonte_ficha_snapshot, S.url_ficha_snapshot,
+                              S.consultado_em_snapshot, S.versao_ficha_snapshot, S.preco_fonte_snapshot,
+                              S.preco_vigente_em_snapshot, S.progressao_autorizada,
                               S.volume_anterior_ml, S.motivo_regressao, S.motivo_substituicao,
                               S.suplemento_anterior
                        FROM Mapa_Registro_Suplementos S
@@ -67,6 +80,17 @@ class TestCamposMedidaSuplemento(unittest.TestCase):
             self.assertIsNotNone(copiado)
             self.assertEqual(copiado["gramas_por_medida"], 5)
             self.assertEqual(copiado["rotulo_medida"], "medida dosadora")
+            self.assertEqual(copiado["fabricante_snapshot"], "Fabricante X")
+            self.assertEqual(copiado["apresentacao_snapshot"], "Lata 400 g")
+            self.assertEqual(copiado["preco_embalagem_snapshot"], 64.0)
+            self.assertEqual(copiado["emb_qtd_snapshot"], 400)
+            self.assertEqual(copiado["emb_un_snapshot"], "g")
+            self.assertEqual(copiado["fonte_ficha_snapshot"], "Ficha técnica X")
+            self.assertEqual(copiado["url_ficha_snapshot"], "https://example.org/x.pdf")
+            self.assertEqual(copiado["consultado_em_snapshot"], "2026-12-10")
+            self.assertEqual(copiado["versao_ficha_snapshot"], "Rev 1")
+            self.assertEqual(copiado["preco_fonte_snapshot"], "NF 001")
+            self.assertEqual(copiado["preco_vigente_em_snapshot"], "2026-12-01")
             self.assertEqual(copiado["progressao_autorizada"], 1)
             self.assertEqual(copiado["volume_anterior_ml"], 150)
             self.assertEqual(copiado["motivo_regressao"], "intolerância")
