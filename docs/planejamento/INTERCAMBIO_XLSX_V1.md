@@ -9,6 +9,12 @@ origem nunca são reutilizados como IDs locais.
 
 ## Conteúdo do arquivo
 
+O contrato técnico atual usa a versão 2. Os JSONs de leito e registro são
+divididos em fragmentos de até 32.000 caracteres por célula, distribuídos em
+linhas técnicas sequenciais com índice e contagem. O leitor recompõe e valida
+os fragmentos antes de gerar a prévia. Arquivos da versão 1, que armazenavam
+cada JSON em uma única célula, continuam aceitos para importação.
+
 A planilha mantém a aba principal legível e adiciona a aba técnica
 `_NutriLab_Intercambio`, marcada como `veryHidden`, com:
 
