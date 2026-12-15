@@ -34,6 +34,7 @@ class TestServidorArquivoSimulado(unittest.TestCase):
         manifest = {
             "schema": "nutrilab.manifesto-fechamento", "schema_version": 1,
             "fechamento_id": "teste-fechamento-001", "data_competencia": "2026-12-14",
+            "versao_fechamento": 3,
             "arquivos": {name: {"sha256": hashlib.sha256(data).hexdigest(),
                                 "tamanho_bytes": len(data)} for name, data in files.items()}
         }
@@ -71,6 +72,7 @@ class TestServidorArquivoSimulado(unittest.TestCase):
         self.assertEqual(status, 201)
         self.assertEqual(receipt["sha256"], hashlib.sha256(self.body).hexdigest())
         self.assertEqual(receipt["estado"], "recebido_validado")
+        self.assertEqual(receipt["versao_fechamento"], 3)
         self.assertEqual(len(list((Path(self.tmp.name) / "pacotes").glob("*.zip"))), 1)
 
     def test_reenvio_idempotente_retorna_mesmo_recibo(self):

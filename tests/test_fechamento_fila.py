@@ -23,6 +23,7 @@ class TestFilaFechamento(unittest.TestCase):
             "schema_version": 1,
             "fechamento_id": "d14a5c2d-7e11-4e7a-9b1d-11e8e5d72e7a",
             "data_competencia": "2026-12-14",
+            "versao_fechamento": 1,
             "arquivos": {
                 nome: {"sha256": hashlib.sha256(conteudo).hexdigest(),
                        "tamanho_bytes": len(conteudo)}
@@ -46,6 +47,10 @@ class TestFilaFechamento(unittest.TestCase):
         self.assertEqual(primeiro["estado"], "pendente")
         self.assertTrue(Path(primeiro["caminho_pacote"]).is_file())
         self.assertEqual(fechamento_fila.listar_fila(self.db)[0]["estado"], "pendente")
+
+    def test_recusa_versao_divergente_do_manifesto(self):
+        with self.assertRaises(fechamento_fila.ErroFilaFechamento):
+            fechamento_fila.enfileirar_pacote(self.db, self.spool, self.zip_path, versao=2)
 
     def test_recusa_pacote_corrompido_ou_manifesto_incompleto(self):
         with zipfile.ZipFile(self.zip_path, "a") as pacote:

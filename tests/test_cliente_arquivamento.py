@@ -51,6 +51,7 @@ class TestClienteArquivamento(unittest.TestCase):
             "schema_version": 1,
             "fechamento_id": "d14a5c2d-7e11-4e7a-9b1d-11e8e5d72e7a",
             "data_competencia": "2026-12-14",
+            "versao_fechamento": 1,
             "arquivos": {
                 nome: {"sha256": hashlib.sha256(conteudo).hexdigest(),
                        "tamanho_bytes": len(conteudo)}
@@ -112,6 +113,22 @@ class TestClienteArquivamento(unittest.TestCase):
         with self.assertRaises(arquivamento_cliente.ErroClienteArquivamento):
             arquivamento_cliente.enviar_fechamento(
                 self.db, self.item["id"], self.base_url, self.token, transport=resposta_invalida
+            )
+        atual = fechamento_fila.listar_fila(self.db)[0]
+        self.assertEqual(atual["estado"], "falha_permanente")
+        self.assertIsNone(atual["id_arquivamento_servidor"])
+
+    def test_recibo_com_versao_divergente_nao_confirma(self):
+        def resposta_versao_invalida(url, headers, caminho, timeout):
+            status, cabecalhos, corpo = arquivamento_cliente._post_http(
+                url, headers, caminho, timeout
+            )
+            recibo = json.loads(corpo.decode("utf-8"))
+            recibo["versao_fechamento"] = 2
+            return status, cabecalhos, json.dumps(recibo).encode("utf-8")
+        with self.assertRaises(arquivamento_cliente.ErroClienteArquivamento):
+            arquivamento_cliente.enviar_fechamento(
+                self.db, self.item["id"], self.base_url, self.token, transport=resposta_versao_invalida
             )
         atual = fechamento_fila.listar_fila(self.db)[0]
         self.assertEqual(atual["estado"], "falha_permanente")

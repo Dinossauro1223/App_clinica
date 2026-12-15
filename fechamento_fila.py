@@ -87,6 +87,9 @@ def _validar_pacote(arquivo_zip):
                 raise ErroFilaFechamento("Manifesto incompatível com o formato NutriLab.")
             fechamento_id = str(manifesto.get("fechamento_id") or "")
             data = str(manifesto.get("data_competencia") or "")
+            versao_manifesto = manifesto.get("versao_fechamento", 1)
+            if isinstance(versao_manifesto, bool) or not isinstance(versao_manifesto, int) or versao_manifesto < 1:
+                raise ErroFilaFechamento("Versão do fechamento inválida no manifesto.")
             arquivos = manifesto.get("arquivos")
             if not fechamento_id or len(fechamento_id) > 100 or len(data) != 10 or not isinstance(arquivos, dict):
                 raise ErroFilaFechamento("Manifesto sem identificador, data ou lista de arquivos válidos.")
@@ -99,7 +102,7 @@ def _validar_pacote(arquivo_zip):
                 digest = hashlib.sha256(conteudo).hexdigest()
                 if digest != metadados.get("sha256") or len(conteudo) != metadados.get("tamanho_bytes"):
                     raise ErroFilaFechamento("A integridade de um arquivo do pacote não foi confirmada.")
-            return fechamento_id, data
+            return fechamento_id, data, versao_manifesto
     except (OSError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ErroFilaFechamento("Não foi possível validar o pacote ZIP de fechamento.") from exc
 
@@ -108,7 +111,9 @@ def enfileirar_pacote(banco_fila, diretorio_pacotes, arquivo_zip, *, versao=1):
     """Copia e valida o pacote no spool local; repetição idêntica é idempotente."""
     if isinstance(versao, bool) or not isinstance(versao, int) or versao < 1:
         raise ErroFilaFechamento("Versão do fechamento inválida.")
-    fechamento_id, data = _validar_pacote(arquivo_zip)
+    fechamento_id, data, versao_manifesto = _validar_pacote(arquivo_zip)
+    if versao != versao_manifesto:
+        raise ErroFilaFechamento("A versão informada não corresponde à versão registrada no manifesto.")
     origem = Path(arquivo_zip)
     digest = _sha256(origem)
     raiz = Path(diretorio_pacotes)
