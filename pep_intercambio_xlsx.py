@@ -22,7 +22,17 @@ def _json(value):
 
 def coletar_documentos_pep(db_path, patient_ids, data_iso):
     """Coleta evoluções assinadas, rascunhos e trilhas do dia, sem credenciais."""
-    ids = sorted({int(value) for value in patient_ids if value not in (None, "")})
+    ids_validos = set()
+    for value in patient_ids:
+        if value in (None, ""):
+            continue
+        try:
+            ids_validos.add(int(value))
+        except (TypeError, ValueError, OverflowError):
+            # Alguns módulos usam IDs textuais; o PEP legado usa chave inteira.
+            # Não interrompe a exportação do mapa nem associa por nome.
+            continue
+    ids = sorted(ids_validos)
     resultado = {"format": FORMAT_NAME, "version": FORMAT_VERSION,
                  "source_date": str(data_iso), "patients": []}
     if not db_path or not ids:
@@ -42,7 +52,6 @@ def coletar_documentos_pep(db_path, patient_ids, data_iso):
         if not obrigatorias.issubset(tabelas):
             return resultado
 
-        placeholders = ",".join("?" for _ in ids)
         pacientes = []
         for patient_id in ids:
             evolucoes = [dict(row) for row in conn.execute(
