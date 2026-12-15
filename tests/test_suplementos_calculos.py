@@ -237,7 +237,7 @@ class TestCalculoOsmolaridadeDiluicao(unittest.TestCase):
         r = sc.calcular_osmolaridade_diluicao(self.ficha, 100)
         self.assertIsNone(r["valor"])
         self.assertEqual(r["status"], "agua_nao_informada")
-        self.assertIn("digite 0 mL explicitamente", r["mensagem"])
+        self.assertIn("registre 0 mL explicitamente", r["mensagem"])
 
     def test_zero_explicito_permite_calculo_sem_adicao_de_agua(self):
         r = sc.calcular_osmolaridade_diluicao(self.ficha, 100, 0)
@@ -283,6 +283,8 @@ class TestCalculoOsmolaridadeDiluicao(unittest.TestCase):
 
     def test_comparacao_nao_inventa_totais_quando_agua_nao_foi_informada(self):
         atual = {"id_suplemento": 1, "nome": "A", "qtd_dia": 100, "unidade": "ml",
+                 "osmolaridade_ref": 300, "dose_ref": 100, "unidade_dose_ref": "ml",
+                 "volume_final_ref_ml": 100, "unidade_osmolaridade": "mOsm/L",
                  "preparacoes": [{"dose": 100, "agua_adicionada_ml": 20,
                                   "agua_separada_ml": None}]}
         novo = {"id_suplemento": 2, "nome": "B", "qtd_dia": 100, "unidade": "ml",
