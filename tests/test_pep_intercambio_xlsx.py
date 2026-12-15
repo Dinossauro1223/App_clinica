@@ -199,7 +199,7 @@ class TestPepIntercambioXlsx(unittest.TestCase):
         )
         dados = {
             "antropometria": {"data": "15/12/2026", "idade_anos": 72, "peso_kg": 62, "peso_origem": "A", "altura_m": 1.65, "altura_origem": "A", "imc_class": "Eutrofia"},
-            "metas": {"kcal_dia": 1800, "proteina_g_dia": 78},
+            "metas": {"kcal_dia": 1800, "kcal_kg": 29.0, "proteina_g_dia": 78, "proteina_g_kg": 1.26},
             "via": "Oral", "tno": "Boa", "dva": False,
             "observacoes": "Observação clínica sintética",
             "conduta": "Manter acompanhamento nutricional.",

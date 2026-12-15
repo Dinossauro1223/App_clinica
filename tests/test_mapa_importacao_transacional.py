@@ -140,7 +140,7 @@ class TestImportacaoTransacional(unittest.TestCase):
             ])
             evolucao = json.loads(rows[0][3])
             self.assertEqual(evolucao["assinante_nome"], "Nutricionista de origem")
-            self.assertEqual(evolucao["metadados_fechamento"]["confirmacao_json"], "{\\"confirmado\\":true}")
+            self.assertEqual(json.loads(evolucao["metadados_fechamento"]["confirmacao_json"]), {"confirmado": True})
             rascunho = json.loads(rows[1][3])
             self.assertEqual(rascunho["historico"][0]["acao"], "revisado")
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pep_Evolucoes").fetchone()[0], 0)
