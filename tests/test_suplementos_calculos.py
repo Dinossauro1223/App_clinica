@@ -260,7 +260,7 @@ class TestCustoDiarioSuplementos(unittest.TestCase):
             },
         ])
         self.assertTrue(resultado["completo"])
-        self.assertEqual(resultado["custo_total_dia"], 26.0)
+        self.assertEqual(resultado["custo_total_dia"], 14.0)
         self.assertEqual([x["custo_dia"] for x in resultado["itens"]], [10.0, 4.0])
 
     def test_custo_pendente_nao_inventa_preco_ou_unidade(self):
