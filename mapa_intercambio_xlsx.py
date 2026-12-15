@@ -346,6 +346,21 @@ def gerar_previa_importacao(
     itens = []
     pendencias = []
     pep_documents = payload.get("pep_documents") or {}
+    pep_pacientes = pep_documents.get("patients") or []
+    if not isinstance(pep_pacientes, list):
+        raise InterchangeError("Lista de pacientes do pacote PEP inválida.")
+    for paciente_pep in pep_pacientes:
+        if not isinstance(paciente_pep, dict):
+            raise InterchangeError("Paciente do pacote PEP possui estrutura inválida.")
+        origem_id = str(paciente_pep.get("source_patient_id") or "").strip()
+        if not origem_id:
+            raise InterchangeError("Documento PEP sem identificador de paciente de origem.")
+        documentos = (paciente_pep.get("signed_evolutions") or []) + (paciente_pep.get("drafts") or [])
+        nome = next((str(d.get("paciente_nome") or "").strip()
+                     for d in documentos if isinstance(d, dict) and d.get("paciente_nome")), "")
+        pacientes.setdefault(origem_id, {
+            "source_id": origem_id, "name": nome, "sex": None,
+        })
     for origem in payload["records"]:
         setor_id = origem["source_sector_id"]
         setor_nome = origem["source_sector_name"]
