@@ -308,7 +308,28 @@ def carregar_payload_portatil(caminho):
                 raise InterchangeError("A contagem de fragmentos não corresponde ao manifesto.")
         if metadata.get("record_count") != len(registros):
             raise InterchangeError("A contagem de registros não corresponde ao manifesto interno.")
-        return {"metadata": metadata, "records": registros}
+        from pep_intercambio_xlsx import (
+            SHEET_NAME as PEP_SHEET_NAME, carregar_documentos_pep,
+        )
+        if metadata.get("pep_sheet_name") and PEP_SHEET_NAME not in wb.sheetnames:
+            raise InterchangeError("A aba de documentos PEP indicada no manifesto está ausente.")
+        pep_documents = carregar_documentos_pep(
+            caminho, sha256_esperado=metadata.get("pep_payload_sha256")
+        )
+        quantidade_pep = sum(
+            len(p.get("signed_evolutions") or []) + len(p.get("drafts") or [])
+            for p in pep_documents.get("patients", [])
+        )
+        if metadata.get("pep_document_count", 0) != quantidade_pep:
+            raise InterchangeError("A contagem de documentos PEP não corresponde ao manifesto.")
+        source_instance_manifest = metadata.get("pep_source_instance_id")
+        source_instance_payload = pep_documents.get("source_instance_id")
+        if quantidade_pep and not source_instance_payload:
+            raise InterchangeError("O pacote PEP não identifica a instalação de origem.")
+        if source_instance_manifest and source_instance_manifest != source_instance_payload:
+            raise InterchangeError("A identidade da instalação de origem diverge do manifesto.")
+        return {"metadata": metadata, "records": registros,
+                "pep_documents": pep_documents}
     finally:
         wb.close()
 
@@ -332,6 +353,22 @@ def gerar_previa_importacao(
     pacientes = {}
     itens = []
     pendencias = []
+    pep_documents = payload.get("pep_documents") or {}
+    pep_pacientes = pep_documents.get("patients") or []
+    if not isinstance(pep_pacientes, list):
+        raise InterchangeError("Lista de pacientes do pacote PEP inválida.")
+    for paciente_pep in pep_pacientes:
+        if not isinstance(paciente_pep, dict):
+            raise InterchangeError("Paciente do pacote PEP possui estrutura inválida.")
+        origem_id = str(paciente_pep.get("source_patient_id") or "").strip()
+        if not origem_id:
+            raise InterchangeError("Documento PEP sem identificador de paciente de origem.")
+        documentos = (paciente_pep.get("signed_evolutions") or []) + (paciente_pep.get("drafts") or [])
+        nome = next((str(d.get("paciente_nome") or "").strip()
+                     for d in documentos if isinstance(d, dict) and d.get("paciente_nome")), "")
+        pacientes.setdefault(origem_id, {
+            "source_id": origem_id, "name": nome, "sex": None,
+        })
     for origem in payload["records"]:
         setor_id = origem["source_sector_id"]
         setor_nome = origem["source_sector_name"]
@@ -419,6 +456,7 @@ def gerar_previa_importacao(
             pendencias.append("Mapear categoria/módulo de origem: " + categoria_origem)
     return {
         "metadata": payload["metadata"],
+        "pep_documents": pep_documents,
         "source_date": payload["metadata"]["source_date"],
         "target_date": destino,
         "sectors": [

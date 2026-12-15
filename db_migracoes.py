@@ -635,6 +635,32 @@ MIGRACOES = (
     Migracao(versao=13, nome="almox_itens_vinculo_tbca", up=_ALMOX_TBCA_UP, down=None),
     Migracao(versao=14, nome="almox_itens_intencao_vinculo_tbca", up=_ALMOX_TBCA_INTENCAO_UP, down=None),
     Migracao(versao=15, nome="condutas_alta_decisao_nao_realizar", up=_CONDUTAS_ALTA_SEM_CONDUTAS_UP, down=None),
+    Migracao(versao=16, nome="pep_documentos_importados_origem", up=(
+        """CREATE TABLE IF NOT EXISTS Pep_Documentos_Origem (
+            id_documento_origem INTEGER PRIMARY KEY AUTOINCREMENT,
+            id_paciente INTEGER NOT NULL REFERENCES Pacientes(id_paciente),
+            source_system TEXT NOT NULL,
+            source_instance_id TEXT NOT NULL,
+            source_patient_id TEXT NOT NULL,
+            source_document_id TEXT NOT NULL,
+            tipo_documento TEXT NOT NULL CHECK (tipo_documento IN ('evolucao_assinada','rascunho')),
+            data_origem TEXT NOT NULL,
+            source_exported_at TEXT,
+            importado_em TEXT NOT NULL,
+            importado_por TEXT NOT NULL,
+            fingerprint TEXT NOT NULL UNIQUE,
+            conteudo_json TEXT NOT NULL,
+            metadados_origem_json TEXT NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS ix_pep_docs_origem_paciente_data ON Pep_Documentos_Origem(id_paciente, data_origem, id_documento_origem)",
+        "CREATE INDEX IF NOT EXISTS ix_pep_docs_origem_source ON Pep_Documentos_Origem(source_system, source_instance_id, source_patient_id, source_document_id)",
+        """CREATE TRIGGER IF NOT EXISTS tr_pep_docs_origem_update_imutavel
+           BEFORE UPDATE ON Pep_Documentos_Origem
+           BEGIN SELECT RAISE(ABORT, 'Documento PEP importado é imutável.'); END""",
+        """CREATE TRIGGER IF NOT EXISTS tr_pep_docs_origem_delete_imutavel
+           BEFORE DELETE ON Pep_Documentos_Origem
+           BEGIN SELECT RAISE(ABORT, 'Documento PEP importado é imutável.'); END""",
+    ), down=None),
 )
 
 

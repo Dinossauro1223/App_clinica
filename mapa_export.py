@@ -496,7 +496,18 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
     # A aba técnica preserva os registros completos para reimportação, sem alterar
     # o layout legível da planilha. IDs são explicitamente identificadores de origem.
     from mapa_intercambio_xlsx import anexar_payload_portatil
-    anexar_payload_portatil(wb, _filtrar(linhas_mapa, incluir_vagos), data_iso, setor_nome)
+    itens_exportados = _filtrar(linhas_mapa, incluir_vagos)
+    anexar_payload_portatil(wb, itens_exportados, data_iso, setor_nome)
+
+    # Documentos PEP do mesmo dia seguem em aba própria: não são confundidos
+    # com o registro operacional do leito nem com uma assinatura local.
+    from pep_intercambio_xlsx import coletar_documentos_pep, anexar_documentos_pep
+    ids_pacientes = [
+        item["registro"].get("id_paciente")
+        for item in itens_exportados if item.get("registro")
+    ]
+    pep_payload = coletar_documentos_pep(db_path, ids_pacientes, data_iso)
+    anexar_documentos_pep(wb, pep_payload)
 
     wb.save(caminho)
     return caminho

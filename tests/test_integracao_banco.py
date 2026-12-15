@@ -179,7 +179,7 @@ class TestConfigurarBancoDados(BaseApp):
     }                                                                    # migração 5
     PEP = {"Pep_Config", "Pep_Usuarios", "Pep_Evolucoes", "Pep_Equipe", "Pep_Rascunhos",
            "Pep_Rascunho_Historico", "Pep_Evolucao_Metadados", "Pep_Rascunho_Equipe",
-           "Pep_Evolucao_Equipe", "Mapa_Evolucao_Dados"}                # migrações 6–8
+        "Pep_Evolucao_Equipe", "Mapa_Evolucao_Dados", "Pep_Documentos_Origem"} # migrações 6–8 e 16
 
     def test_banco_novo_cria_o_esquema_e_registra_a_baseline_sem_backup(self):
         caminho = self.usar_banco()

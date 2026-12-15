@@ -206,9 +206,15 @@ class JanelaPreviaImportacaoXlsx:
             messagebox.showwarning("Prévia incompleta", resumo, parent=self.janela)
             return
 
+        pep_documents = self.resultado.get("pep_documents") or {}
+        pep_total = sum(
+            len(p.get("signed_evolutions") or []) + len(p.get("drafts") or [])
+            for p in pep_documents.get("patients", [])
+        )
         self.status.configure(
             text=(f'Prévia validada: {self.resultado["record_count"]} leito(s), '
-                  f'{self.resultado["occupied_count"]} registro(s). Revise os vínculos para liberar a gravação.'),
+                  f'{self.resultado["occupied_count"]} registro(s), '
+                  f'{pep_total} documento(s) PEP para arquivo histórico externo. Revise os vínculos.'),
             text_color="#15803D",
         )
         self._montar_decisoes_importacao()
@@ -280,9 +286,16 @@ class JanelaPreviaImportacaoXlsx:
             self.frame_decisoes, placeholder_text="Nome ou identificação funcional do operador", width=420
         )
         self.operador_entry.pack(anchor="w", padx=10, pady=(0, 10))
+        pep_total = sum(
+            len(p.get("signed_evolutions") or []) + len(p.get("drafts") or [])
+            for p in (self.resultado.get("pep_documents") or {}).get("patients", [])
+        )
         aviso = (
             "A gravação cria um backup SQLite antes de importar. Se já existir registro na mesma "
-            "data e leito, o lote inteiro será recusado; esta versão não sobrescreve prontuários."
+            "data e leito, o lote inteiro será recusado; não há sobrescrita de prontuários. "
+            f"{pep_total} documento(s) PEP serão arquivados em área histórica separada, "
+            "identificados como origem externa. Não serão convertidos em assinaturas locais "
+            "nem inseridos no PEP ativo desta instalação."
         )
         ctk.CTkLabel(
             self.frame_decisoes, text=aviso, wraplength=780, justify="left"
@@ -332,8 +345,10 @@ class JanelaPreviaImportacaoXlsx:
         confirmado = messagebox.askyesno(
             "Confirmar importação definitiva",
             f"Serão gravados {total} registro(s) clínico(s) na data "
-            f'{self.resultado.get("target_date")}.\n\n'
-            "Um backup completo do banco será criado antes da gravação. "
+            f'{self.resultado.get("target_date")}.\n'
+            f"Documentos PEP de origem externa: {sum(len(p.get('signed_evolutions') or []) + len(p.get('drafts') or []) for p in (self.resultado.get('pep_documents') or {}).get('patients', []))}.\n\n"
+            "Os documentos PEP ficarão em arquivo histórico separado, sem assinatura local "
+            "e sem alteração do PEP ativo. Um backup completo será criado antes da gravação. "
             "Conflitos de data/leito interrompem todo o lote.\n\n"
             "Deseja prosseguir?",
             icon="warning", parent=self.janela,
@@ -359,7 +374,9 @@ class JanelaPreviaImportacaoXlsx:
             "Importação concluída",
             f'Registros importados: {resumo.get("records_imported", 0)}\n'
             f'Pacientes criados: {resumo.get("patients_created", 0)}\n'
-            f'Snapshots de suplementos: {resumo.get("supplement_snapshots", 0)}\n\n'
+            f'Snapshots de suplementos: {resumo.get("supplement_snapshots", 0)}\n'
+            f'Documentos PEP arquivados como origem externa: {resumo.get("pep_documents_archived", 0)}\n'
+            f'Documentos PEP já arquivados (sem duplicação): {resumo.get("pep_documents_already_archived", 0)}\n\n'
             f'Backup criado em:\n{resultado.get("backup_path")}',
             parent=self.janela,
         )
