@@ -25,6 +25,10 @@ qualquer outro arquivo de prontuário.
 
 1. A leitura aceita somente `.xlsx` e valida integridade ZIP, macros, vínculos
    externos, tamanho, estrutura e versão do contrato.
+2. O manifesto exige data ISO estrita, contagem inteira dentro do limite e
+   semântica explícita de IDs somente de origem. Cada linha precisa corresponder
+   à data do manifesto e os IDs de setor, leito e registro precisam coincidir
+   com os respectivos objetos JSON; divergências são rejeitadas antes da prévia.
 2. A prévia não grava no banco (`writes_performed=0`). Exige data de destino
    válida e mapeamento explícito de setores, leitos e categorias/módulos.
 3. O leito escolhido precisa pertencer ao setor de destino selecionado.
