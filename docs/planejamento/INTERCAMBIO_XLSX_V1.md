@@ -23,8 +23,9 @@ qualquer outro arquivo de prontuário.
 
 ## Validação e prévia
 
-1. A leitura aceita somente `.xlsx` e valida integridade ZIP, macros, vínculos
-   externos, tamanho, estrutura e versão do contrato.
+1. A leitura aceita somente `.xlsx` e valida integridade CRC de todos os componentes ZIP, duplicidades de nomes,
+   componentes criptografados, estrutura OOXML mínima, macros, vínculos
+   externos, tamanho e versão do contrato.
 2. O manifesto exige data ISO estrita, contagem inteira dentro do limite e
    semântica explícita de IDs somente de origem. Cada linha precisa corresponder
    à data do manifesto e os IDs de setor, leito e registro precisam coincidir
