@@ -488,7 +488,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
       for(const line of body.linhas){
         const row=anteriores.find(x=>String(x.id_leito)===String(line.id_leito));
         if(!row)continue;
-        const sups=(line.suplementos||[]).map(s=>{const refs=s.refeicoes||[],ml=Number(s.ml_oferta||0);return {...s,ml_oferta:ml,agua_ml:Number(s.agua_ml||0),ofertas_dia:refs.length,qtd_dia:ml*refs.length,unidade:'ml'}});
+        const sups=(line.suplementos||[]).map(s=>{const refs=s.refeicoes||[],ml=Number(s.ml_oferta||0);return {...s,ml_oferta:ml,agua_ml:s.agua_ml??null,agua_separada_ml:s.agua_separada_ml??null,ofertas_dia:refs.length,qtd_dia:ml*refs.length,unidade:'ml'}});
         Object.assign(row,line,{ocupado:line.nome?1:0,suplementos:sups,suplementos_json:JSON.stringify(sups),
           data_base:body.data,herdado:false,rascunho:!!(window.NL&&window.NL.isStaff&&window.NL.isStaff())});
       }
@@ -1905,12 +1905,12 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
    motivo_substituicao:c.querySelector('.sp-motivo-substituicao-input')?.value||'',
    suplemento_anterior:(Number(c.dataset.originalId||0)>0&&id!==Number(c.dataset.originalId||0))?c.dataset.originalName:'',
    agua_ml:c.querySelector('.sp-agua').value,refeicoes,preparacoes:baseSup.preparacoes||[],
-   agua_separada_ml:baseSup.agua_separada_ml||0,batido_fruta:c.querySelector('.sp-fruta').checked,
+   agua_separada_ml:baseSup.agua_separada_ml??null,batido_fruta:c.querySelector('.sp-fruta').checked,
    pendente_configuracao:!Number(c.querySelector('.sp-ml').value)&&!refeicoes.length};
  }).filter(Boolean):(S.u?.perfil==='copa'?[...suplementosDoSnapshot(e),...([...e.querySelectorAll('.copa-sup-add:checked')].map(x=>{
   const id=Number(x.value),item=S.suplementos.find(s=>Number(s.id_suplemento)===id);
   return item?{id_suplemento:id,nome:item.nome||'',modulo:item.modulo||'',ml_oferta:0,volume_inicial_ml:0,meta_ml_oferta:0,
-    incremento_diario_ml:30,data_inicio_evolucao:S.data,agua_ml:0,refeicoes:[],qtd_dia:0,
+    incremento_diario_ml:30,data_inicio_evolucao:S.data,agua_ml:null,agua_separada_ml:null,refeicoes:[],qtd_dia:0,
     unidade:item.emb_un||'ml',kcal_100:item.kcal_100??null,ptn_100:item.ptn_100??null,
     lip_100:item.lip_100??null,carb_100:item.carb_100??null,sod_100:item.sod_100??null,
     gramas_por_medida:item.gramas_por_medida??null,rotulo_medida:item.rotulo_medida||'',
