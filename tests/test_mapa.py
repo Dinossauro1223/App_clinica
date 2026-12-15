@@ -776,7 +776,7 @@ class TestBanco(unittest.TestCase):
             observacao="Ficha técnica versão A", fibra_g_100=3,
             tipo_fibra="soluvel", descricao_fibra="psyllium",
             fabricante="Fabricante A", apresentacao="Lata 400 g",
-            preco=80, emb_qtd=400, emb_un="g",
+            preco=80, emb_qtd=400,
             fonte_ficha="Ficha técnica do fabricante", url_ficha="https://example.org/ficha.pdf",
             consultado_em="15/12/2026", versao_ficha="Rev. 2",
             preco_fonte="Nota fiscal sintética", preco_vigente_em="01/12/2026"))
