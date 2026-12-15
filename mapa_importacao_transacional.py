@@ -303,6 +303,22 @@ def _validar_previa(conn, previa, mapa_pacientes, mapa_suplementos):
                         raise ImportacaoTransacionalError(
                             "Documento PEP sem identificador ou data de origem."
                         )
+                    if documento.get("id_paciente") not in (None, "") and str(
+                        documento["id_paciente"]
+                    ) != origem:
+                        raise ImportacaoTransacionalError(
+                            "O paciente interno do documento PEP diverge do vínculo de origem."
+                        )
+                    data_pep = str(documento.get("data_evolucao"))[:10]
+                    try:
+                        datetime.strptime(data_pep, "%Y-%m-%d")
+                    except ValueError:
+                        try:
+                            datetime.strptime(data_pep, "%d/%m/%Y")
+                        except ValueError:
+                            raise ImportacaoTransacionalError(
+                                "Data de origem inválida em documento PEP."
+                            ) from None
     return itens
 
 
