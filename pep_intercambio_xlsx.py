@@ -110,6 +110,21 @@ def anexar_documentos_pep(workbook, payload):
     ws.append([FORMAT_NAME, FORMAT_VERSION, len(partes)])
     for indice, parte in enumerate(partes):
         ws.append([indice, parte])
+    # Vincula a aba PEP ao manifesto principal para detectar remoção acidental.
+    from mapa_intercambio_xlsx import SHEET_NAME as MAP_SHEET_NAME
+    if MAP_SHEET_NAME in workbook.sheetnames:
+        manifesto_ws = workbook[MAP_SHEET_NAME]
+        try:
+            manifesto = json.loads(manifesto_ws["A1"].value or "{}")
+        except (TypeError, ValueError):
+            raise InterchangeError("Manifesto principal inválido ao anexar documentos PEP.")
+        total_documentos = sum(
+            len(p.get("signed_evolutions") or []) + len(p.get("drafts") or [])
+            for p in payload.get("patients", [])
+        )
+        manifesto["pep_sheet_name"] = SHEET_NAME
+        manifesto["pep_document_count"] = total_documentos
+        manifesto_ws["A1"] = _json(manifesto)
     return ws
 
 
