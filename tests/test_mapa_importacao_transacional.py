@@ -47,7 +47,8 @@ class TestImportacaoTransacional(unittest.TestCase):
                 CREATE TABLE Pep_Documentos_Origem (
                     id_documento_origem INTEGER PRIMARY KEY AUTOINCREMENT,
                     id_paciente INTEGER NOT NULL, source_system TEXT NOT NULL,
-                    source_patient_id TEXT NOT NULL, source_document_id TEXT NOT NULL,
+                    source_instance_id TEXT NOT NULL, source_patient_id TEXT NOT NULL,
+                    source_document_id TEXT NOT NULL,
                     tipo_documento TEXT NOT NULL, data_origem TEXT NOT NULL,
                     source_exported_at TEXT, importado_em TEXT NOT NULL,
                     importado_por TEXT NOT NULL, fingerprint TEXT NOT NULL UNIQUE,
@@ -108,7 +109,9 @@ class TestImportacaoTransacional(unittest.TestCase):
         previa = self._previa()
         previa["metadata"]["schema"] = "nutrilab.map"
         previa["metadata"]["exported_at"] = "2026-12-15T10:00:00-03:00"
-        previa["pep_documents"] = {"patients": [{
+        previa["pep_documents"] = {
+            "source_instance_id": "instalacao-origem-77",
+            "patients": [{
             "source_patient_id": "orig-77",
             "signed_evolutions": [{
                 "id_evolucao": 44, "id_paciente": 700, "data_evolucao": "2026-12-13",
@@ -151,13 +154,16 @@ class TestImportacaoTransacional(unittest.TestCase):
     def test_falha_ao_arquivar_pep_reverte_mapa_paciente_e_documentos(self):
         pacientes, suplementos = self._maps()
         previa = self._previa()
-        previa["pep_documents"] = {"patients": [{
-            "source_patient_id": "orig-77",
-            "signed_evolutions": [{
-                "id_evolucao": 44, "data_evolucao": "2026-12-13", "texto": "Evolução",
+        previa["pep_documents"] = {
+            "source_instance_id": "instalacao-origem-77",
+            "patients": [{
+                "source_patient_id": "orig-77",
+                "signed_evolutions": [{
+                    "id_evolucao": 44, "data_evolucao": "2026-12-13", "texto": "Evolução",
+                }],
+                "drafts": [],
             }],
-            "drafts": [],
-        }]}
+        }
         with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.execute(
                 "CREATE TRIGGER falha_arquivo_pep BEFORE INSERT ON Pep_Documentos_Origem "
