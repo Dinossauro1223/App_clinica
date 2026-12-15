@@ -202,17 +202,18 @@ def listar_documentos_origem(db_path, id_paciente):
         )}
         if "Pep_Documentos_Origem" not in tabelas:
             return []
-        rows = conn.execute(
+        cursor = conn.execute(
             "SELECT id_documento_origem, id_paciente, source_system, source_patient_id, "
             "source_document_id, tipo_documento, data_origem, source_exported_at, "
             "importado_em, importado_por, fingerprint, conteudo_json, metadados_origem_json "
             "FROM Pep_Documentos_Origem WHERE id_paciente=? "
             "ORDER BY data_origem DESC, id_documento_origem DESC",
             (int(id_paciente),),
-        ).fetchall()
+        )
+        nomes = [coluna[0] for coluna in cursor.description]
+        rows = [dict(zip(nomes, row)) for row in cursor.fetchall()]
     resultado = []
-    for row in rows:
-        item = dict(row)
+    for item in rows:
         item["conteudo"] = json.loads(item.pop("conteudo_json"))
         item["metadados_origem"] = json.loads(item.pop("metadados_origem_json"))
         item["origem_externa"] = True
