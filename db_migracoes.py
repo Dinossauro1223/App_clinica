@@ -640,6 +640,7 @@ MIGRACOES = (
             id_documento_origem INTEGER PRIMARY KEY AUTOINCREMENT,
             id_paciente INTEGER NOT NULL REFERENCES Pacientes(id_paciente),
             source_system TEXT NOT NULL,
+            source_instance_id TEXT NOT NULL,
             source_patient_id TEXT NOT NULL,
             source_document_id TEXT NOT NULL,
             tipo_documento TEXT NOT NULL CHECK (tipo_documento IN ('evolucao_assinada','rascunho')),
