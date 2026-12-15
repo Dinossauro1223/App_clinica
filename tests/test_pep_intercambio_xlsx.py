@@ -81,7 +81,7 @@ class TestPepIntercambioXlsx(unittest.TestCase):
             )
             conn.execute(
                 "INSERT INTO Pep_Rascunhos VALUES "
-                "(31, 700, 'Paciente Teste', '2026-12-15', '{\"rascunho\":true}', "
+                "(31, 700, 'Paciente Teste', '15/12/2026', '{\"rascunho\":true}', "
                 "4, 'em_revisao', '2026-12-15T08:00:00', '2026-12-15T09:00:00', "
                 "NULL, NULL, NULL)"
             )
