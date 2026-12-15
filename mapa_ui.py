@@ -6235,6 +6235,7 @@ class FormRegistro(_Janela):
                     f"Custo referencial pendente: {len(custo['pendencias'])} item(ns) sem "
                     "preço, embalagem ou procedência completa"
                 )
+        aguas_preparacoes = []
         diluicoes = []
         for item in itens:
             preparacoes = item.get("preparacoes") or []
@@ -6242,14 +6243,40 @@ class FormRegistro(_Janela):
                 resumo_diluicao = sc.resumir_osmolaridade_preparacoes(item)
                 for prep in resumo_diluicao["preparacoes"]:
                     refeicao = prep.get("refeicao") or f"preparação {prep['numero']}"
+                    agua_misturada = prep.get("agua_adicionada_ml")
+                    agua_separada = prep.get("agua_separada_ml")
+                    texto_misturada = (
+                        f"{_fmt(agua_misturada)} mL" if agua_misturada not in (None, "")
+                        else "não informada"
+                    )
+                    texto_separada = (
+                        f"{_fmt(agua_separada)} mL" if agua_separada not in (None, "")
+                        else "não informada"
+                    )
+                    aguas_preparacoes.append(
+                        f"{item['nome']} — {refeicao}: água misturada {texto_misturada}; "
+                        f"água separada {texto_separada}"
+                    )
                     if prep.get("valor") is not None:
                         diluicoes.append(f"{item['nome']} — {refeicao}: {prep['valor']:.1f} mOsm/L estimados")
                     else:
                         diluicoes.append(f"{item['nome']} — {refeicao}: osmolaridade não calculável ({prep['mensagem']})")
+                if resumo_diluicao.get("agua_adicionada_total_ml") is not None:
+                    aguas_preparacoes.append(
+                        f"{item['nome']}: total diário de água misturada "
+                        f"{resumo_diluicao['agua_adicionada_total_ml']:g} mL"
+                    )
+                if resumo_diluicao.get("agua_separada_total_ml") is not None:
+                    aguas_preparacoes.append(
+                        f"{item['nome']}: total diário de água separada "
+                        f"{resumo_diluicao['agua_separada_total_ml']:g} mL"
+                    )
             elif item.get("osmolaridade_ref") is not None:
                 diluicoes.append(f"{item['nome']}: osmolaridade final não calculável; distribua dose e água em cada refeição.")
             if item.get("agua_recomendada_ml") is not None:
                 diluicoes.append(f"{item['nome']}: água recomendada pela ficha {item['agua_recomendada_ml']:g} mL")
+        if aguas_preparacoes:
+            partes.append("Água por preparo: " + "; ".join(aguas_preparacoes))
         if diluicoes:
             partes.append("Diluição: " + "; ".join(diluicoes))
         aporte_oral = getattr(self, "_aporte_oral_atual", None)
