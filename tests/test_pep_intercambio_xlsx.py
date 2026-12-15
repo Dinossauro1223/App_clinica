@@ -24,10 +24,13 @@ class TestPepIntercambioXlsx(unittest.TestCase):
         self._criar_banco()
 
     def tearDown(self):
+        # sqlite3.Connection.__exit__ faz commit/rollback, mas não fecha o handle.
+        self._setup_conn.close()
         self.tmp.cleanup()
 
     def _criar_banco(self):
-        with sqlite3.connect(self.db) as conn:
+        self._setup_conn = sqlite3.connect(self.db)
+        with self._setup_conn as conn:
             conn.executescript("""
                 CREATE TABLE Pep_Equipe (
                     id_membro INTEGER PRIMARY KEY, nome TEXT, funcao TEXT, crn TEXT
