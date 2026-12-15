@@ -97,5 +97,128 @@ class TestCamposMedidaSuplemento(unittest.TestCase):
             self.assertEqual(copiado["motivo_substituicao"], "troca de fórmula")
             self.assertEqual(copiado["suplemento_anterior"], "Fórmula anterior")
 
+
+class TestCandidatosVariantesSuplementos(unittest.TestCase):
+    def setUp(self):
+        self.pasta = tempfile.TemporaryDirectory()
+        self.db = str(Path(self.pasta.name) / "mapa.db")
+        mapa_db.inicializar(self.db)
+
+    def tearDown(self):
+        self.pasta.cleanup()
+
+    def _candidato(self, nome):
+        return next(
+            item for item in mapa_db.listar_candidatos_suplementos(self.db)
+            if item["nome_origem"] == nome
+        )
+
+    def test_seed_de_candidatos_e_idempotente_e_preserva_grafias(self):
+        candidatos = mapa_db.listar_candidatos_suplementos(self.db)
+        nomes = [item["nome_origem"] for item in candidatos]
+        self.assertEqual(len(nomes), 30)
+        self.assertEqual(len(nomes), len(set(nomes)))
+        self.assertIn("Diben 1.5 (SF)", nomes)
+        self.assertIn("Diben 1,5 (SF)", nomes)
+        self.assertEqual({item["situacao"] for item in candidatos}, {"pendente"})
+
+        mapa_db.inicializar(self.db)
+        novamente = mapa_db.listar_candidatos_suplementos(self.db)
+        self.assertEqual(len(novamente), 30)
+        self.assertEqual(
+            [item["nome_origem"] for item in novamente],
+            nomes,
+        )
+
+    def test_criar_por_candidato_gera_ficha_vazia_e_inativa(self):
+        candidato = self._candidato("Diason 1.0")
+        identificador = mapa_db.criar_suplemento_pendente_por_candidato(
+            self.db, candidato["id_candidato"]
+        )
+        produto = next(
+            item for item in mapa_db.listar_suplementos(self.db, apenas_ativos=False)
+            if item["id_suplemento"] == identificador
+        )
+        self.assertEqual(produto["nome"], "Diason 1.0")
+        self.assertEqual(produto["ativo"], 0)
+        self.assertEqual(produto["modulo"], "Outro")
+        for campo in (
+            "fabricante", "apresentacao", "emb_qtd", "preco", "kcal_100",
+            "ptn_100", "lip_100", "carb_100", "sod_100", "url_ficha",
+        ):
+            self.assertIsNone(produto[campo])
+        atualizado = self._candidato("Diason 1.0")
+        self.assertEqual(atualizado["situacao"], "ficha_pendente")
+        self.assertEqual(atualizado["id_suplemento"], identificador)
+        self.assertEqual(mapa_db.listar_aliases_suplemento(self.db, identificador), [])
+        with self.assertRaisesRegex(ValueError, "já foi revisado"):
+            mapa_db.criar_suplemento_pendente_por_candidato(
+                self.db, candidato["id_candidato"]
+            )
+
+    def test_nome_existente_exige_vinculo_manual_e_nao_duplica_cadastro(self):
+        mapa_db.salvar_suplemento(self.db, {
+            "nome": "Diben 1.5 (SF)", "modulo": "Outro",
+        })
+        candidato = self._candidato("Diben 1.5 (SF)")
+        with self.assertRaisesRegex(ValueError, "Vincule o candidato"):
+            mapa_db.criar_suplemento_pendente_por_candidato(
+                self.db, candidato["id_candidato"]
+            )
+        self.assertEqual(self._candidato("Diben 1.5 (SF)")["situacao"], "pendente")
+        self.assertEqual(
+            sum(item["nome"] == "Diben 1.5 (SF)"
+                for item in mapa_db.listar_suplementos(self.db, apenas_ativos=False)),
+            1,
+        )
+
+    def test_vinculo_manual_registra_alias_e_nao_renomeia_produto(self):
+        identificador = mapa_db.salvar_suplemento(self.db, {
+            "nome": "Produto canônico de teste", "modulo": "Outro",
+            "fabricante": "Fabricante de teste",
+            "apresentacao": "Apresentação de teste",
+        })
+        candidato = self._candidato("Nov. Proline (SF)")
+        mapa_db.vincular_candidato_suplemento(
+            self.db, candidato["id_candidato"], identificador
+        )
+        aliases = mapa_db.listar_aliases_suplemento(self.db, identificador)
+        self.assertEqual(len(aliases), 1)
+        self.assertEqual(aliases[0]["nome_origem"], "Nov. Proline (SF)")
+        self.assertIn("INVENTARIO_PLANILHAS_E_MODELOS.md", aliases[0]["referencia_origem"])
+        produto = next(
+            item for item in mapa_db.listar_suplementos(self.db, apenas_ativos=False)
+            if item["id_suplemento"] == identificador
+        )
+        self.assertEqual(produto["nome"], "Produto canônico de teste")
+        self.assertEqual(self._candidato("Nov. Proline (SF)")["situacao"], "alias_vinculado")
+
+    def test_alias_nao_pode_ser_remapeado_para_outro_produto(self):
+        primeiro = mapa_db.salvar_suplemento(self.db, {
+            "nome": "Canônico A", "modulo": "Outro",
+        })
+        segundo = mapa_db.salvar_suplemento(self.db, {
+            "nome": "Canônico B", "modulo": "Outro",
+        })
+        candidato = self._candidato("Novasource Proline (SF)")
+        mapa_db.vincular_candidato_suplemento(
+            self.db, candidato["id_candidato"], primeiro
+        )
+        self.assertEqual(
+            mapa_db.vincular_candidato_suplemento(
+                self.db, candidato["id_candidato"], primeiro
+            ),
+            primeiro,
+        )
+        with self.assertRaisesRegex(ValueError, "já foi revisado"):
+            mapa_db.vincular_candidato_suplemento(
+                self.db, candidato["id_candidato"], segundo
+            )
+        with self.assertRaisesRegex(ValueError, "não encontrado"):
+            mapa_db.vincular_candidato_suplemento(
+                self.db, self._candidato("Trophic Basic")["id_candidato"], 999999
+            )
+
+
 if __name__=="__main__":
     unittest.main(verbosity=2)
