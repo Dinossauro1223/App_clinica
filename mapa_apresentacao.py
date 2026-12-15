@@ -171,7 +171,7 @@ def texto_suplementos(registro):
             agua = _num(item.get("agua_ml"))
             if "agua_ml" in item:
                 texto += (
-                    f"; água registrada: {numero_pt(agua, 1)} mL"
+                    f"; água: {numero_pt(agua, 1)} mL/oferta"
                     if agua is not None else "; água: não informada"
                 )
         if item.get("batido_fruta"):
