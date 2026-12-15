@@ -294,3 +294,47 @@ class TestCustoDiarioSuplementos(unittest.TestCase):
         }])
         self.assertTrue(resultado["completo"])
         self.assertEqual(resultado["custo_total_dia"], 0)
+
+
+class TestCustoCatalogoVersusSnapshot(unittest.TestCase):
+    def test_item_novo_usa_catalogo_mas_historico_nao_recebe_preco_retroativo(self):
+        resultado = sc.calcular_custo_diario_com_catalogo([
+            {
+                "nome": "Novo", "qtd_dia": "200,0", "unidade": "ml",
+                "preco": 50, "emb_qtd": 1000, "emb_un": "ml",
+                "preco_fonte": "NF atual", "preco_vigente_em": "2026-12-10",
+            },
+            {
+                "nome": "Histórico sem custo", "qtd_dia": 100, "unidade": "ml",
+                "preco_embalagem_snapshot": None, "emb_qtd_snapshot": None,
+                "emb_un_snapshot": None, "preco_fonte_snapshot": None,
+                "preco_vigente_em_snapshot": None,
+                "preco": 90, "emb_qtd": 1000, "emb_un": "ml",
+                "preco_fonte": "NF atual", "preco_vigente_em": "2026-12-10",
+            },
+        ])
+        self.assertFalse(resultado["completo"])
+        self.assertIsNone(resultado["custo_total_dia"])
+        self.assertEqual(resultado["custo_parcial_dia"], 10.0)
+        self.assertEqual(resultado["itens"][0]["origem_preco"], "catálogo vigente (estimativa)")
+        self.assertEqual(resultado["itens"][1]["origem_preco"], "snapshot sem preço histórico")
+
+    def test_comparacao_mostra_custo_do_snapshot_e_do_catalogo_substituto(self):
+        atual = {
+            "id_suplemento": 1, "nome": "Atual", "qtd_dia": 200, "unidade": "ml",
+            "preco_embalagem_snapshot": 50, "emb_qtd_snapshot": 1000,
+            "emb_un_snapshot": "ml", "preco_fonte_snapshot": "NF anterior",
+            "preco_vigente_em_snapshot": "2026-11-30",
+        }
+        novo = {
+            "id_suplemento": 2, "nome": "Substituto", "qtd_dia": 200, "unidade": "ml",
+            "preco": 100, "emb_qtd": 1000, "emb_un": "ml",
+            "preco_fonte": "NF atual", "preco_vigente_em": "2026-12-10",
+        }
+        resultado = sc.comparar_substituicao([atual], 1, novo)
+        self.assertEqual(resultado["custo_atual"]["custo_total_dia"], 10.0)
+        self.assertEqual(resultado["custo_substituto"]["custo_total_dia"], 20.0)
+        self.assertEqual(resultado["comparacoes"]["custo_estimado_dia"]["diferenca"], 10.0)
+        self.assertEqual(resultado["custo_atual"]["itens"][0]["origem_preco"], "snapshot do uso")
+        self.assertEqual(resultado["custo_substituto"]["itens"][0]["origem_preco"],
+                         "catálogo vigente (estimativa)")
