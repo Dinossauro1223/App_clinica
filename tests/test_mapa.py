@@ -774,7 +774,12 @@ class TestBanco(unittest.TestCase):
             nome="Fórmula snapshot", modulo="Fórmula completa", emb_un="g",
             kcal_100=350, ptn_100=20, lip_100=10, carb_100=45, sod_100=120,
             observacao="Ficha técnica versão A", fibra_g_100=3,
-            tipo_fibra="soluvel", descricao_fibra="psyllium"))
+            tipo_fibra="soluvel", descricao_fibra="psyllium",
+            fabricante="Fabricante A", apresentacao="Lata 400 g",
+            preco=80, emb_qtd=400, emb_un="g",
+            fonte_ficha="Ficha técnica do fabricante", url_ficha="https://example.org/ficha.pdf",
+            consultado_em="15/12/2026", versao_ficha="Rev. 2",
+            preco_fonte="Nota fiscal sintética", preco_vigente_em="01/12/2026"))
         reg = registro_base(
             self.db, self.leitos[0]["id_leito"], "2026-10-25",
             suplementos=[dict(id_suplemento=sid, nome="Fórmula snapshot", modulo="Fórmula completa",
@@ -784,17 +789,41 @@ class TestBanco(unittest.TestCase):
         self.assertEqual((antes["kcal_100"], antes["ptn_100"], antes["ficha_observacao"]),
                          (350.0, 20.0, "Ficha técnica versão A"))
         self.assertTrue(antes["ficha_snapshot_em"])
+        self.assertEqual(
+            (antes["fabricante_snapshot"], antes["apresentacao_snapshot"],
+             antes["preco_embalagem_snapshot"], antes["emb_qtd_snapshot"], antes["emb_un_snapshot"]),
+            ("Fabricante A", "Lata 400 g", 80.0, 400.0, "g"))
+        self.assertEqual(
+            (antes["fonte_ficha_snapshot"], antes["url_ficha_snapshot"],
+             antes["consultado_em_snapshot"], antes["versao_ficha_snapshot"]),
+            ("Ficha técnica do fabricante", "https://example.org/ficha.pdf",
+             "2026-12-15", "Rev. 2"))
+        self.assertEqual(
+            (antes["preco_fonte_snapshot"], antes["preco_vigente_em_snapshot"]),
+            ("Nota fiscal sintética", "2026-12-01"))
 
         mdb.salvar_suplemento(self.db, dict(
             id_suplemento=sid, nome="Fórmula snapshot", modulo="Fórmula completa", emb_un="g",
             kcal_100=200, ptn_100=5, lip_100=3, carb_100=30, sod_100=80,
             observacao="Ficha técnica versão B", fibra_g_100=9,
-            tipo_fibra="insoluvel", descricao_fibra="celulose"))
+            tipo_fibra="insoluvel", descricao_fibra="celulose",
+            fabricante="Fabricante B", apresentacao="Lata 800 g",
+            preco=120, emb_qtd=800, emb_un="g",
+            fonte_ficha="Ficha técnica versão B", url_ficha="https://example.org/ficha-v2.pdf",
+            consultado_em="2026-12-15", versao_ficha="Rev. 3",
+            preco_fonte="Orçamento sintético", preco_vigente_em="2026-12-10"))
         depois = mdb.obter_registro(self.db, "2026-10-25", self.leitos[0]["id_leito"])["suplementos"][0]
         self.assertEqual((depois["kcal_100"], depois["ptn_100"], depois["ficha_observacao"]),
                          (350.0, 20.0, "Ficha técnica versão A"))
         self.assertEqual((depois["fibra_g_100"], depois["tipo_fibra"], depois["descricao_fibra"]),
                          (3.0, "soluvel", "psyllium"))
+        self.assertEqual(
+            (depois["fabricante_snapshot"], depois["apresentacao_snapshot"],
+             depois["preco_embalagem_snapshot"], depois["emb_qtd_snapshot"], depois["emb_un_snapshot"]),
+            ("Fabricante A", "Lata 400 g", 80.0, 400.0, "g"))
+        self.assertEqual(
+            (depois["preco_fonte_snapshot"], depois["preco_vigente_em_snapshot"]),
+            ("Nota fiscal sintética", "2026-12-01"))
 
     def test_config(self):
         self.assertEqual(mdb.obter_config(self.db, "criterio", "lipschitz"), "lipschitz")
