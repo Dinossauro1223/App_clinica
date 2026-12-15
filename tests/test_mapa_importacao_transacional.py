@@ -199,7 +199,7 @@ class TestImportacaoTransacional(unittest.TestCase):
         primeira["pep_documents"] = {
             "source_instance_id": "instalacao-origem-88",
             "patients": [{
-                "source_patient_id": "orig-88",
+                "source_patient_id": "orig-77",
                 "signed_evolutions": [{
                     "id_evolucao": 45,
                     "data_evolucao": "2026-12-13",
@@ -225,7 +225,7 @@ class TestImportacaoTransacional(unittest.TestCase):
             ImportacaoTransacionalError, "A reatribuição do documento de origem não é permitida"
         ):
             importar_previa_transacional(
-                self.db, segunda, {**pacientes, "orig-88": 2}, suplementos, "nutricionista local",
+                self.db, segunda, {**pacientes, "orig-77": 2}, suplementos, "nutricionista local",
             )
         with closing(sqlite3.connect(self.db)) as conn, conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 1)
