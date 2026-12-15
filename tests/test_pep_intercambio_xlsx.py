@@ -11,6 +11,9 @@ from pep_intercambio_xlsx import (
     coletar_documentos_pep,
 )
 import mapa_intercambio_xlsx as intercambio
+import db_migracoes
+import pep_db
+import pep_evolucao_db as pep_evdb
 from mapa_importacao_transacional import (
     ImportacaoTransacionalError, _validar_previa,
 )
@@ -139,6 +142,45 @@ class TestPepIntercambioXlsx(unittest.TestCase):
             conn.execute("CREATE TABLE Pep_Evolucoes (id_evolucao INTEGER PRIMARY KEY)")
         with self.assertRaisesRegex(intercambio.InterchangeError, "esquema documental está incompleto"):
             coletar_documentos_pep(path, [700], "2026-12-15")
+
+    def test_integracao_com_schema_real_migrado_preserva_evolucao_e_rascunho(self):
+        path = os.path.join(self.tmp.name, "pep_real.db")
+        db_migracoes.aplicar_migracoes(path, backup=False)
+        with sqlite3.connect(path) as conn:
+            conn.execute(
+                "CREATE TABLE Pacientes (id_paciente INTEGER PRIMARY KEY, nome TEXT NOT NULL, "
+                "data_nascimento TEXT, sexo TEXT)"
+            )
+            conn.execute(
+                "INSERT INTO Pacientes VALUES (700, 'Paciente Sintético Real', '01/01/1954', 'F')"
+            )
+        uid = pep_db.criar_usuario(
+            path, "nutri_real", "Nutricionista Real", "CRN-6 1234", "senha-forte-123"
+        )
+        estagiario = pep_evdb.cadastrar_membro(path, "Estagiário Real", "estagiario")
+        pep_evdb.cadastrar_membro(
+            path, "Nutricionista Real", "nutricionista", crn="CRN-6 1234",
+            crn_conferido=True, id_usuario=uid,
+        )
+        dados = {
+            "antropometria": {"data": "15/12/2026", "peso_kg": 62, "altura_m": 1.65},
+            "metas": {"kcal_dia": 1800, "proteina_g_dia": 78},
+            "via": "Oral", "observacoes": "Observação clínica sintética",
+            "conduta": "Manter acompanhamento nutricional.",
+        }
+        rid = pep_evdb.salvar_rascunho(
+            path, 700, "15/12/2026", dados, estagiario
+        )
+        pep_evdb.fechar_rascunho(
+            path, rid, uid, "senha-forte-123", confirmado=True
+        )
+        payload = coletar_documentos_pep(path, [700], "2026-12-15")
+        paciente = payload["patients"][0]
+        self.assertEqual(len(paciente["signed_evolutions"]), 1)
+        self.assertEqual(len(paciente["drafts"]), 1)
+        self.assertEqual(paciente["signed_evolutions"][0]["data_evolucao"], "15/12/2026")
+        self.assertEqual(paciente["drafts"][0]["status"], "fechada")
+        self.assertEqual(paciente["drafts"][0]["historico"][-1]["acao"], "fechada")
 
     def test_previa_detecta_documentos_pep_e_nao_permite_perda_silenciosa(self):
         wb = Workbook()
