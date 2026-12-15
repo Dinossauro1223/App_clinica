@@ -2290,8 +2290,10 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             self.volume_anterior = item.get("ml_oferta") or item.get("volume_inicial_ml") or 0.0
         ctk.CTkLabel(self, text=f"Distribuição de {item.get('nome', 'suplemento')} por preparação",
                      font=tema.fonte(16, "bold"), text_color=tema.VERDE).pack(anchor="w", padx=16, pady=(14, 4))
-        ctk.CTkLabel(self, text="Marque com um clique cada uma das seis refeições em que o suplemento será administrado. Informe a dose e os volumes de água separadamente para cada administração.",
-                     wraplength=710, justify="left", text_color=tema.SUAVE).pack(anchor="w", padx=16, pady=(0, 10))
+        ctk.CTkLabel(self, text=(
+            "Marque cada refeição e informe a dose e os volumes de água. Campo de água em branco significa "
+            "não informado; digite 0 quando confirmar que não houve adição/oferta."
+        ), wraplength=710, justify="left", text_color=tema.SUAVE).pack(anchor="w", padx=16, pady=(0, 10))
         if str(item.get("unidade") or "").lower() == "g" and item.get("gramas_por_medida"):
             medida = float(item["gramas_por_medida"])
             rotulo_medida = item.get("rotulo_medida") or "medida"
@@ -2402,11 +2404,16 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                 continue
             dose_txt = dose_e.get().strip()
             dose = nc.parse_num(dose_txt)
-            agua = nc.parse_num(agua_e.get()) if agua_e.get().strip() else 0.0
-            separada = nc.parse_num(separada_e.get()) if separada_e.get().strip() else 0.0
+            agua_txt = agua_e.get().strip()
+            separada_txt = separada_e.get().strip()
+            agua = nc.parse_num(agua_txt) if agua_txt else None
+            separada = nc.parse_num(separada_txt) if separada_txt else None
             if dose is None or dose <= 0:
                 raise ValueError(f"Informe uma dose positiva para {refeicao}.")
-            if agua is None or agua < 0 or separada is None or separada < 0:
+            if ((agua is not None and agua < 0)
+                    or (separada is not None and separada < 0)
+                    or (agua_txt and agua is None)
+                    or (separada_txt and separada is None)):
                 raise ValueError(f"Água inválida em {refeicao}.")
             horario = horario_e.get().strip()
             if horario and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", horario):
@@ -2422,10 +2429,19 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
         try:
             preparacoes = self._coletar()
             total = sum(p["dose"] for p in preparacoes)
-            agua = sum(p["agua_adicionada_ml"] for p in preparacoes)
-            separada = sum(p["agua_separada_ml"] for p in preparacoes)
+
+            def total_agua(chave):
+                valores = [p.get(chave) for p in preparacoes]
+                if any(valor is None for valor in valores):
+                    return None
+                return round(sum(valores), 1)
+
+            agua = total_agua("agua_adicionada_ml")
+            separada = total_agua("agua_separada_ml")
+            texto_agua = _fmt(agua) if agua is not None else "não informada"
+            texto_separada = _fmt(separada) if separada is not None else "não informada"
             texto_total = (f"Total: {_fmt(total)} {self.item.get('unidade') or ''} · "
-                           f"água misturada: {_fmt(agua)} mL · água separada: {_fmt(separada)} mL")
+                           f"água misturada: {texto_agua} mL · água separada: {texto_separada} mL")
             unidade = str(self.item.get("unidade") or "").lower()
             gramas_medida = nc.parse_num(self.item.get("gramas_por_medida"))
             if unidade == "g" and gramas_medida and gramas_medida > 0:
@@ -2501,8 +2517,15 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
         novo["preparacoes"] = preparacoes
         novo["refeicoes"] = [p["refeicao"] for p in preparacoes]
         novo["qtd_dia"] = round(sum(p["dose"] for p in preparacoes), 4)
-        novo["agua_ml"] = round(sum(p["agua_adicionada_ml"] for p in preparacoes), 4)
-        novo["agua_separada_ml"] = round(sum(p["agua_separada_ml"] for p in preparacoes), 4)
+
+        def total_agua(chave):
+            valores = [p.get(chave) for p in preparacoes]
+            if any(valor is None for valor in valores):
+                return None
+            return round(sum(valores), 4)
+
+        novo["agua_ml"] = total_agua("agua_adicionada_ml")
+        novo["agua_separada_ml"] = total_agua("agua_separada_ml")
         if self.enteral:
             doses = [float(p["dose"]) for p in preparacoes]
             atual = doses[0] if doses else 0.0
@@ -2928,8 +2951,16 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
             for rotulo, chave in (("Água misturada", "agua_misturada_ml_dia"),
                                   ("Água separada", "agua_separada_ml_dia")):
                 comp = self.comparacao[chave]
-                linhas.append(f"{rotulo}: {comp['atual']:g} → {comp['substituto']:g} mL/dia "
-                              f"(diferença {comp['diferenca']:+g} mL).")
+                atual_agua = comp.get("atual")
+                nova_agua = comp.get("substituto")
+                diferenca_agua = comp.get("diferenca")
+                if atual_agua is None or nova_agua is None or diferenca_agua is None:
+                    linhas.append(
+                        f"{rotulo}: comparação indisponível — volume não informado em pelo menos uma preparação."
+                    )
+                else:
+                    linhas.append(f"{rotulo}: {atual_agua:g} → {nova_agua:g} mL/dia "
+                                  f"(diferença {diferenca_agua:+g} mL).")
             for rotulo, chave in (("Osmolaridade atual", "osmolaridade_atual"),
                                   ("Osmolaridade substituta", "osmolaridade_substituto")):
                 resumo = self.comparacao[chave]
