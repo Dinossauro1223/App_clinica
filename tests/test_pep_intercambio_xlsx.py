@@ -92,6 +92,7 @@ class TestPepIntercambioXlsx(unittest.TestCase):
                 "(92, 700, 'Paciente Teste', '2026-12-14', '{}', 'Dia anterior', "
                 "12, 'Nutricionista A', 'CRN-6 1234', '2026-12-14T10:00:00', NULL)"
             )
+        conn.close()
 
     def test_exporta_assinados_rascunhos_e_historico_sem_credenciais(self):
         payload = coletar_documentos_pep(self.db, [700, 700, None], "2026-12-15")
@@ -155,7 +156,7 @@ class TestPepIntercambioXlsx(unittest.TestCase):
                 "signed_evolutions": [{"id_evolucao": 91}], "drafts": []
             }]},
         }
-        with self.assertRaisesRegex(ImportacaoTransacionalError, "importação documental segura"):
+        with self.assertRaisesRegex(ImportacaoTransacionalError, "documentos PEP"):
             _validar_previa(None, previa, {}, {})
 
 
