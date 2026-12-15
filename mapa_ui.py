@@ -2430,14 +2430,8 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             preparacoes = self._coletar()
             total = sum(p["dose"] for p in preparacoes)
 
-            def total_agua(chave):
-                valores = [p.get(chave) for p in preparacoes]
-                if any(valor is None for valor in valores):
-                    return None
-                return round(sum(valores), 1)
-
-            agua = total_agua("agua_adicionada_ml")
-            separada = total_agua("agua_separada_ml")
+            agua = sc.somar_agua_preparacoes(preparacoes, "agua_adicionada_ml")
+            separada = sc.somar_agua_preparacoes(preparacoes, "agua_separada_ml")
             texto_agua = _fmt(agua) if agua is not None else "não informada"
             texto_separada = _fmt(separada) if separada is not None else "não informada"
             texto_total = (f"Total: {_fmt(total)} {self.item.get('unidade') or ''} · "
@@ -2518,14 +2512,8 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
         novo["refeicoes"] = [p["refeicao"] for p in preparacoes]
         novo["qtd_dia"] = round(sum(p["dose"] for p in preparacoes), 4)
 
-        def total_agua(chave):
-            valores = [p.get(chave) for p in preparacoes]
-            if any(valor is None for valor in valores):
-                return None
-            return round(sum(valores), 4)
-
-        novo["agua_ml"] = total_agua("agua_adicionada_ml")
-        novo["agua_separada_ml"] = total_agua("agua_separada_ml")
+        novo["agua_ml"] = sc.somar_agua_preparacoes(preparacoes, "agua_adicionada_ml")
+        novo["agua_separada_ml"] = sc.somar_agua_preparacoes(preparacoes, "agua_separada_ml")
         if self.enteral:
             doses = [float(p["dose"]) for p in preparacoes]
             atual = doses[0] if doses else 0.0
