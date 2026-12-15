@@ -104,6 +104,9 @@ class TestPepIntercambioXlsx(unittest.TestCase):
 
     def test_exporta_assinados_rascunhos_e_historico_sem_credenciais(self):
         payload = coletar_documentos_pep(self.db, [700, 700, None], "2026-12-15")
+        repetido = coletar_documentos_pep(self.db, [700], "2026-12-15")
+        self.assertTrue(payload["source_instance_id"])
+        self.assertEqual(payload["source_instance_id"], repetido["source_instance_id"])
         self.assertEqual(len(payload["patients"]), 1)
         paciente = payload["patients"][0]
         self.assertEqual(paciente["source_patient_id"], "700")
