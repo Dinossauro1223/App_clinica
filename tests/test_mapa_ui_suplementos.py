@@ -36,6 +36,19 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         self.assertIn('if unidade not in ("ml", "g"):', self.source)
         self.assertIn("self._adicionar_sup_configurado", self.source)
 
+    def test_preparacao_distingue_agua_nao_informada_de_zero_explicito(self):
+        self.assertIn('agua = nc.parse_num(agua_txt) if agua_txt else None', self.source)
+        self.assertIn('separada = nc.parse_num(separada_txt) if separada_txt else None', self.source)
+        self.assertIn('digite 0 quando confirmar que não houve adição/oferta', self.source)
+        self.assertIn('sc.somar_agua_preparacoes(preparacoes, "agua_adicionada_ml")', self.source)
+        self.assertIn('sc.somar_agua_preparacoes(preparacoes, "agua_separada_ml")', self.source)
+        self.assertIn('texto_agua = _fmt(agua) if agua is not None else "não informada"', self.source)
+        self.assertIn('novo["agua_ml"] = sc.somar_agua_preparacoes', self.source)
+
+    def test_comparacao_de_agua_nao_formata_valores_ausentes_como_numeros(self):
+        self.assertIn('if atual_agua is None or nova_agua is None or diferenca_agua is None:', self.source)
+        self.assertIn('comparação indisponível — volume não informado', self.source)
+
     def test_catalog_exposes_review_flow_for_spreadsheet_candidates(self):
         self.assertIn('"Revisar candidatos das planilhas"', self.source)
         self.assertIn("DialogCandidatosSuplementos", self.source)
