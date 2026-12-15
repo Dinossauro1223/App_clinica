@@ -7,6 +7,7 @@ preservados apenas como metadados históricos e nunca como credenciais locais.
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import datetime
 
 from mapa_intercambio_xlsx import InterchangeError, MAX_CELL_CHARS
@@ -54,7 +55,7 @@ def coletar_documentos_pep(db_path, patient_ids, data_iso):
         conn.row_factory = sqlite3.Row
         tabelas = {r[0] for r in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table'")}
-        obrigatorias = {"Pep_Evolucoes", "Pep_Evolucao_Metadados",
+        obrigatorias = {"Pep_Config", "Pep_Evolucoes", "Pep_Evolucao_Metadados",
                         "Pep_Evolucao_Equipe", "Pep_Rascunhos",
                         "Pep_Rascunho_Equipe", "Pep_Rascunho_Historico",
                         "Pep_Equipe"}
@@ -68,6 +69,25 @@ def coletar_documentos_pep(db_path, patient_ids, data_iso):
                 "Aplique as migrações antes de exportar."
             )
 
+        source_row = conn.execute(
+            "SELECT valor FROM Pep_Config WHERE chave='interchange_source_instance_id'"
+        ).fetchone()
+        source_instance_id = str(source_row[0]).strip() if source_row and source_row[0] else ""
+        if not source_instance_id:
+            source_instance_id = uuid.uuid4().hex
+            conn.execute(
+                "INSERT OR IGNORE INTO Pep_Config (chave, valor) VALUES "
+                "('interchange_source_instance_id', ?)", (source_instance_id,)
+            )
+            conn.commit()
+            source_row = conn.execute(
+                "SELECT valor FROM Pep_Config WHERE chave='interchange_source_instance_id'"
+            ).fetchone()
+            source_instance_id = str(source_row[0]).strip()
+        if not source_instance_id or len(source_instance_id) > 128:
+            raise InterchangeError("Identificador da instalação de origem inválido.")
+
+        resultado["source_instance_id"] = source_instance_id
         pacientes = []
         for patient_id in ids:
             evolucoes = [dict(row) for row in conn.execute(
@@ -153,6 +173,7 @@ def anexar_documentos_pep(workbook, payload):
         )
         manifesto["pep_sheet_name"] = SHEET_NAME
         manifesto["pep_document_count"] = total_documentos
+        manifesto["pep_source_instance_id"] = str(payload.get("source_instance_id") or "")
         manifesto_ws["A1"] = _json(manifesto)
     return ws
 
