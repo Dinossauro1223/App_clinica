@@ -216,5 +216,44 @@ class TestIntercambioXlsx(unittest.TestCase):
             intercambio.carregar_payload_portatil(self.path)
 
 
+    def _criar_zip_minimo(self, duplicado=False):
+        import warnings
+        import zipfile
+
+        with zipfile.ZipFile(self.path, "w", compression=zipfile.ZIP_STORED) as pacote:
+            pacote.writestr("[Content_Types].xml", b"<Types/>")
+            pacote.writestr("xl/workbook.xml", b"<workbook>safe</workbook>")
+            if duplicado:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)
+                    pacote.writestr("xl/workbook.xml", b"<workbook>again</workbook>")
+
+    def test_recusa_componente_zip_com_crc_corrompido(self):
+        import zipfile
+
+        self._criar_zip_minimo()
+        with open(self.path, "rb") as arquivo:
+            dados = arquivo.read()
+        self.assertIn(b"safe", dados)
+        with open(self.path, "wb") as arquivo:
+            arquivo.write(dados.replace(b"safe", b"evil", 1))
+        with self.assertRaisesRegex(intercambio.InterchangeError, "corrompido"):
+            intercambio._validar_container(self.path)
+
+    def test_recusa_componentes_zip_duplicados(self):
+        self._criar_zip_minimo(duplicado=True)
+        with self.assertRaisesRegex(intercambio.InterchangeError, "duplicados"):
+            intercambio._validar_container(self.path)
+
+    def test_recusa_zip_sem_estrutura_minima_xlsx(self):
+        import zipfile
+
+        with zipfile.ZipFile(self.path, "w") as pacote:
+            pacote.writestr("documento.txt", "não é uma planilha")
+        with self.assertRaisesRegex(intercambio.InterchangeError, "estrutura mínima"):
+            intercambio._validar_container(self.path)
+
+
+
 if __name__ == "__main__":
     unittest.main()
