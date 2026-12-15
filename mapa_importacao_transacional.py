@@ -373,6 +373,7 @@ def importar_previa_transacional(
             "target_date": previa.get("target_date"),
             "mapa_pacientes": mapa_pacientes,
             "mapa_suplementos": mapa_suplementos,
+            "pep_documents": previa.get("pep_documents") or {},
             "items": [{
                 "source_record_id": i.get("source_record_id"),
                 "target_sector_id": i.get("target_sector_id"),

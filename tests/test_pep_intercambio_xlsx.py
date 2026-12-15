@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from contextlib import closing
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 from pep_intercambio_xlsx import (
     SHEET_NAME, anexar_documentos_pep, carregar_documentos_pep,
@@ -163,6 +163,7 @@ class TestPepIntercambioXlsx(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )}
             self.assertIn("Pep_Documentos_Origem", tabelas)
+            self.assertIsNone(db_migracoes.MIGRACOES[-1].down)
             conn.execute(
                 "INSERT INTO Pep_Documentos_Origem "
                 "(id_paciente, source_system, source_instance_id, source_patient_id, "
@@ -247,6 +248,33 @@ class TestPepIntercambioXlsx(unittest.TestCase):
             _validar_previa(None, previa, {}, {})
 
 
+
+    def test_checksum_do_pacote_pep_detecta_alteracao_no_xlsx(self):
+        wb = Workbook()
+        linhas = [{
+            "leito": {"id_leito": 16, "id_setor": 2, "codigo": "16",
+                      "setor": "Clínica médica"},
+            "registro": {"id_registro": 901, "data": "2026-12-15",
+                         "id_paciente": 700, "nome_paciente": "Paciente Teste"},
+        }]
+        intercambio.anexar_payload_portatil(wb, linhas, "2026-12-15", "Clínica médica")
+        pep = coletar_documentos_pep(self.db, [700], "2026-12-15")
+        anexar_documentos_pep(wb, pep)
+        wb.save(self.xlsx)
+
+        previa = intercambio.carregar_payload_portatil(self.xlsx)
+        checksum = previa["metadata"].get("pep_payload_sha256")
+        self.assertRegex(checksum or "", r"^[0-9a-f]{64}$")
+
+        editado = load_workbook(self.xlsx)
+        fragmento = editado[SHEET_NAME]["B2"].value
+        original = '"source_date":"2026-12-15"'
+        alterado = '"source_date":"2026-12-16"'
+        self.assertIn(original, fragmento)
+        editado[SHEET_NAME]["B2"] = fragmento.replace(original, alterado, 1)
+        editado.save(self.xlsx)
+        with self.assertRaisesRegex(intercambio.InterchangeError, "checksum"):
+            intercambio.carregar_payload_portatil(self.xlsx)
 
     def test_recusa_aba_pep_removida_apos_manifesto_registra_la(self):
         wb = Workbook()

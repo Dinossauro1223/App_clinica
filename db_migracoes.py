@@ -653,20 +653,14 @@ MIGRACOES = (
             metadados_origem_json TEXT NOT NULL
         )""",
         "CREATE INDEX IF NOT EXISTS ix_pep_docs_origem_paciente_data ON Pep_Documentos_Origem(id_paciente, data_origem, id_documento_origem)",
-        "CREATE INDEX IF NOT EXISTS ix_pep_docs_origem_source ON Pep_Documentos_Origem(source_system, source_patient_id, source_document_id)",
+        "CREATE INDEX IF NOT EXISTS ix_pep_docs_origem_source ON Pep_Documentos_Origem(source_system, source_instance_id, source_patient_id, source_document_id)",
         """CREATE TRIGGER IF NOT EXISTS tr_pep_docs_origem_update_imutavel
            BEFORE UPDATE ON Pep_Documentos_Origem
            BEGIN SELECT RAISE(ABORT, 'Documento PEP importado é imutável.'); END""",
         """CREATE TRIGGER IF NOT EXISTS tr_pep_docs_origem_delete_imutavel
            BEFORE DELETE ON Pep_Documentos_Origem
            BEGIN SELECT RAISE(ABORT, 'Documento PEP importado é imutável.'); END""",
-    ), down=(
-        "DROP TRIGGER IF EXISTS tr_pep_docs_origem_delete_imutavel",
-        "DROP TRIGGER IF EXISTS tr_pep_docs_origem_update_imutavel",
-        "DROP INDEX IF EXISTS ix_pep_docs_origem_source",
-        "DROP INDEX IF EXISTS ix_pep_docs_origem_paciente_data",
-        "DROP TABLE IF EXISTS Pep_Documentos_Origem",
-    )),
+    ), down=None),
 )
 
 

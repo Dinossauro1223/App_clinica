@@ -151,6 +151,46 @@ class TestImportacaoTransacional(unittest.TestCase):
         self.assertTrue(all(item["assinatura_local"] is False for item in documentos))
         self.assertEqual(documentos[0]["conteudo"]["assinante_nome"], "Nutricionista de origem")
 
+    def test_reexportacao_nao_duplica_documento_pep_da_mesma_instalacao(self):
+        pacientes, suplementos = self._maps()
+        primeira = self._previa()
+        primeira["metadata"].update({
+            "schema": "nutrilab.map",
+            "exported_at": "2026-12-15T10:00:00-03:00",
+        })
+        primeira["pep_documents"] = {
+            "source_instance_id": "instalacao-origem-77",
+            "patients": [{
+                "source_patient_id": "orig-77",
+                "signed_evolutions": [{
+                    "id_evolucao": 44,
+                    "data_evolucao": "2026-12-13",
+                    "texto": "Evolução assinada e imutável",
+                }],
+                "drafts": [],
+            }],
+        }
+        importar_previa_transacional(
+            self.db, primeira, pacientes, suplementos, "nutricionista local",
+        )
+
+        segunda = json.loads(json.dumps(primeira))
+        segunda["target_date"] = "2026-12-15"
+        segunda["items"][0]["target_date"] = "2026-12-15"
+        segunda["metadata"]["exported_at"] = "2026-12-16T08:30:00-03:00"
+        with self.assertRaisesRegex(
+            ImportacaoTransacionalError, "Documento PEP de origem já arquivado"
+        ):
+            importar_previa_transacional(
+                self.db, segunda, pacientes, suplementos, "nutricionista local",
+            )
+
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pacientes").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pep_Documentos_Origem").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Importacoes_XLSX").fetchone()[0], 1)
+
     def test_falha_ao_arquivar_pep_reverte_mapa_paciente_e_documentos(self):
         pacientes, suplementos = self._maps()
         previa = self._previa()

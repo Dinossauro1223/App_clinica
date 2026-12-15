@@ -313,7 +313,9 @@ def carregar_payload_portatil(caminho):
         )
         if metadata.get("pep_sheet_name") and PEP_SHEET_NAME not in wb.sheetnames:
             raise InterchangeError("A aba de documentos PEP indicada no manifesto está ausente.")
-        pep_documents = carregar_documentos_pep(caminho)
+        pep_documents = carregar_documentos_pep(
+            caminho, sha256_esperado=metadata.get("pep_payload_sha256")
+        )
         quantidade_pep = sum(
             len(p.get("signed_evolutions") or []) + len(p.get("drafts") or [])
             for p in pep_documents.get("patients", [])

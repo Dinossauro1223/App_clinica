@@ -6,6 +6,7 @@ preservados apenas como metadados históricos e nunca como credenciais locais.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from datetime import datetime
@@ -174,11 +175,12 @@ def anexar_documentos_pep(workbook, payload):
         manifesto["pep_sheet_name"] = SHEET_NAME
         manifesto["pep_document_count"] = total_documentos
         manifesto["pep_source_instance_id"] = str(payload.get("source_instance_id") or "")
+        manifesto["pep_payload_sha256"] = hashlib.sha256(texto.encode("utf-8")).hexdigest()
         manifesto_ws["A1"] = _json(manifesto)
     return ws
 
 
-def carregar_documentos_pep(caminho):
+def carregar_documentos_pep(caminho, sha256_esperado=None):
     """Lê e valida o pacote PEP, sem gravar dados no banco de destino."""
     from openpyxl import load_workbook
     try:
@@ -207,8 +209,13 @@ def carregar_documentos_pep(caminho):
             partes.append(fragmento)
         if len(partes) != quantidade:
             raise InterchangeError("Pacote PEP incompleto.")
+        texto = "".join(partes)
+        if sha256_esperado:
+            checksum = hashlib.sha256(texto.encode("utf-8")).hexdigest()
+            if checksum != str(sha256_esperado).casefold():
+                raise InterchangeError("O checksum do pacote PEP não confere; o conteúdo pode ter sido alterado.")
         try:
-            payload = json.loads("".join(partes))
+            payload = json.loads(texto)
         except (TypeError, ValueError):
             raise InterchangeError("Conteúdo JSON do pacote PEP inválido.") from None
         if (not isinstance(payload, dict) or payload.get("format") != FORMAT_NAME
