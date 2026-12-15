@@ -97,6 +97,17 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.e_kcal_kg.bind("<KeyRelease>", lambda _e: self._atualizar_metas())
         self.e_ptn_kg.bind("<KeyRelease>", lambda _e: self._atualizar_metas())
 
+        q = self._secao(raiz, "Diagnóstico da internação")
+        ctk.CTkLabel(
+            q,
+            text="Diagnóstico médico que motivou esta internação (transcrever conforme o prontuário ou registro médico). Não confundir com diagnóstico nutricional ou doenças associadas.",
+            font=tema.fonte(11), text_color=tema.SUAVE, wraplength=760, justify="left",
+        ).pack(anchor="w", padx=12, pady=(0, 6))
+        self.t_diagnostico_internacao = AutoGrowTextbox(
+            q, height=65, border_width=1, border_color=tema.BORDA,
+        )
+        self.t_diagnostico_internacao.pack(fill="x", padx=12, pady=(0, 10))
+
         q = self._secao(raiz, "DVA e via de alimentação")
         linha = ctk.CTkFrame(q, fg_color="transparent")
         linha.pack(fill="x", padx=12, pady=(0, 8))
@@ -471,6 +482,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         metas = dados.get("metas") or {}
         _set(self.e_kcal_kg, metas.get("kcal_kg"))
         _set(self.e_ptn_kg, metas.get("proteina_g_kg"))
+        self.t_diagnostico_internacao.insert("1.0", dados.get("diagnostico_internacao") or "")
         self.t_observacoes.insert("1.0", dados.get("observacoes") or "")
         self.t_conduta.insert("1.0", dados.get("conduta") or "")
         for s, qtd, etapas in self.sup_fields:
@@ -753,6 +765,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         via = str(self.reg.get("via") or "").casefold()
         dados = {
             "data_evolucao": self.reg.get("data"),
+            "diagnostico_internacao": self.t_diagnostico_internacao.get("1.0", "end-1c").strip(),
             "antropometria": antropometria,
             "metas": metas,
             "meta_hidrica_ml_dia": (
