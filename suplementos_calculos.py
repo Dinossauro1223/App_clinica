@@ -240,7 +240,7 @@ def _numero_agua_ml(valor):
     return numero if isfinite(numero) and numero >= 0 else None
 
 
-def _somar_volumes_agua(preparacoes, campo):
+def somar_agua_preparacoes(preparacoes, campo):
     """Soma volumes apenas quando todas as preparações têm valor explícito."""
     valores = [_numero_agua_ml(preparacao.get(campo)) for preparacao in preparacoes]
     if any(valor is None for valor in valores):
@@ -274,8 +274,8 @@ def resumir_osmolaridade_preparacoes(item):
                            "volume_final_ml": volume_final, **calculo})
     completo = all(x.get("valor") is not None for x in resultados)
     volume_completo = all(x.get("volume_final_ml") is not None for x in resultados)
-    agua_adicionada_total = _somar_volumes_agua(preparacoes, "agua_adicionada_ml")
-    agua_separada_total = _somar_volumes_agua(preparacoes, "agua_separada_ml")
+    agua_adicionada_total = somar_agua_preparacoes(preparacoes, "agua_adicionada_ml")
+    agua_separada_total = somar_agua_preparacoes(preparacoes, "agua_separada_ml")
     return {"status": "calculada" if completo else "dados_incompletos",
             "preparacoes": resultados,
             "volume_final_total_ml": (round(sum(x["volume_final_ml"] for x in resultados), 1)
@@ -351,7 +351,7 @@ def comparar_substituicao(itens_atuais, id_substituido, substituto, *,
         for item in lista:
             preparacoes = item.get("preparacoes")
             if isinstance(preparacoes, list) and preparacoes:
-                parcial = _somar_volumes_agua(preparacoes, chave_prep)
+                parcial = somar_agua_preparacoes(preparacoes, chave_prep)
             else:
                 parcial = _numero_agua_ml(item.get(campo))
             if parcial is None:
