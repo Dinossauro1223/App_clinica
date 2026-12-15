@@ -229,6 +229,25 @@ def _comparar_valor(atual, novo):
             "diferenca_percentual": percentual}
 
 
+def _numero_agua_ml(valor):
+    """Converte um volume informado; None/vazio permanece dado ausente, nunca zero."""
+    if valor in (None, ""):
+        return None
+    try:
+        numero = float(str(valor).replace(",", "."))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return numero if isfinite(numero) and numero >= 0 else None
+
+
+def _somar_volumes_agua(preparacoes, campo):
+    """Soma volumes apenas quando todas as preparações têm valor explícito."""
+    valores = [_numero_agua_ml(preparacao.get(campo)) for preparacao in preparacoes]
+    if any(valor is None for valor in valores):
+        return None
+    return round(sum(valores), 1)
+
+
 def resumir_osmolaridade_preparacoes(item):
     preparacoes = item.get("preparacoes")
     if not isinstance(preparacoes, list) or not preparacoes:
@@ -238,7 +257,7 @@ def resumir_osmolaridade_preparacoes(item):
     resultados = []
     for indice, preparacao in enumerate(preparacoes, 1):
         dose = preparacao.get("dose")
-        agua_misturada = preparacao.get("agua_adicionada_ml", 0)
+        agua_misturada = preparacao.get("agua_adicionada_ml")
         calculo = calcular_osmolaridade_diluicao(item, dose, agua_misturada)
         dose_ref = _positivo(item.get("dose_ref"))
         volume_ref = _positivo(item.get("volume_final_ref_ml"))
@@ -246,22 +265,27 @@ def resumir_osmolaridade_preparacoes(item):
         unidade_item = str(item.get("unidade") or "").strip().lower()
         dose_num = _positivo(dose)
         volume_final = None
-        if dose_ref and volume_ref and dose_num and unidade_dose == unidade_item:
-            agua_num = float(agua_misturada or 0)
-            if isfinite(agua_num) and agua_num >= 0:
-                volume_final = round(volume_ref * (dose_num / dose_ref) + agua_num, 1)
+        agua_num = _numero_agua_ml(agua_misturada)
+        if dose_ref and volume_ref and dose_num and unidade_dose == unidade_item and agua_num is not None:
+            volume_final = round(volume_ref * (dose_num / dose_ref) + agua_num, 1)
         resultados.append({"numero": indice, "refeicao": preparacao.get("refeicao"),
                            "dose": dose, "agua_adicionada_ml": agua_misturada,
                            "agua_separada_ml": preparacao.get("agua_separada_ml"),
                            "volume_final_ml": volume_final, **calculo})
     completo = all(x.get("valor") is not None for x in resultados)
     volume_completo = all(x.get("volume_final_ml") is not None for x in resultados)
+    agua_adicionada_total = _somar_volumes_agua(preparacoes, "agua_adicionada_ml")
+    agua_separada_total = _somar_volumes_agua(preparacoes, "agua_separada_ml")
     return {"status": "calculada" if completo else "dados_incompletos",
             "preparacoes": resultados,
             "volume_final_total_ml": (round(sum(x["volume_final_ml"] for x in resultados), 1)
                                       if volume_completo else None),
-            "agua_separada_total_ml": round(sum(
-                float(p.get("agua_separada_ml") or 0) for p in preparacoes), 1)}
+            "agua_adicionada_total_ml": agua_adicionada_total,
+            "agua_separada_total_ml": agua_separada_total,
+            "preparacoes_sem_agua_adicionada": sum(
+                1 for p in preparacoes if _numero_agua_ml(p.get("agua_adicionada_ml")) is None),
+            "preparacoes_sem_agua_separada": sum(
+                1 for p in preparacoes if _numero_agua_ml(p.get("agua_separada_ml")) is None)}
 
 
 def comparar_substituicao(itens_atuais, id_substituido, substituto, *,
@@ -327,9 +351,12 @@ def comparar_substituicao(itens_atuais, id_substituido, substituto, *,
         for item in lista:
             preparacoes = item.get("preparacoes")
             if isinstance(preparacoes, list) and preparacoes:
-                total += sum(float(p.get(chave_prep) or 0) for p in preparacoes)
+                parcial = _somar_volumes_agua(preparacoes, chave_prep)
             else:
-                total += float(item.get(campo) or 0)
+                parcial = _numero_agua_ml(item.get(campo))
+            if parcial is None:
+                return None
+            total += parcial
         return round(total, 1)
     return {
         "suplemento_atual": {"id_suplemento": atual.get("id_suplemento"), "nome": atual.get("nome")},
@@ -352,26 +379,24 @@ def comparar_substituicao(itens_atuais, id_substituido, substituto, *,
     }
 
 
-def calcular_osmolaridade_diluicao(item, dose, agua_adicionada_ml=0):
-    """Estima mOsm/L para uma única preparação, nunca como média de diluições distintas.
+def calcular_osmolaridade_diluicao(item, dose, agua_adicionada_ml=None):
+    """Estima mOsm/L para uma preparação com volume de água explicitamente informado.
 
     Dose e água informadas devem corresponder ao mesmo preparo/refeição. Para
     várias ofertas no dia, use resumir_osmolaridade_preparacoes, que calcula cada
-    preparo individualmente. Água administrada separadamente não entra na diluição.
+    preparo individualmente. Campo vazio não equivale a 0 mL; a água separada
+    não entra na diluição. O resultado é estimativa matemática, não análise laboratorial.
     """
     unidade = str(item.get("unidade_osmolaridade") or "mOsm/L").strip()
     if unidade != "mOsm/L":
         return {"valor": None, "status": "unidade_incompativel", "mensagem": "A ficha informa mOsm/kg; não é possível converter para mOsm/L sem dados de densidade."}
     osm, dose_ref, vol_ref, dose_atual = (_positivo(item.get("osmolaridade_ref")), _positivo(item.get("dose_ref")), _positivo(item.get("volume_final_ref_ml")), _positivo(dose))
     if agua_adicionada_ml in (None, ""):
-        agua = 0.0
-    else:
-        try:
-            agua = float(agua_adicionada_ml)
-        except (TypeError, ValueError):
-            agua = None
-        if agua is None or not isfinite(agua) or agua < 0:
-            return {"valor": None, "status": "agua_invalida", "mensagem": "Quantidade de água inválida."}
+        return {"valor": None, "status": "agua_nao_informada",
+                "mensagem": "Água da preparação não informada; registre 0 mL explicitamente se não houve adição."}
+    agua = _numero_agua_ml(agua_adicionada_ml)
+    if agua is None:
+        return {"valor": None, "status": "agua_invalida", "mensagem": "Quantidade de água inválida; informe um valor não negativo."}
     if osm is None or dose_ref is None or vol_ref is None:
         return {"valor": None, "status": "referencia_incompleta", "mensagem": "Informe osmolaridade, dose de referência e volume final de preparo da ficha técnica."}
     if dose_atual is None:
