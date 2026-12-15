@@ -241,3 +241,56 @@ class TestCalculoOsmolaridadeDiluicao(unittest.TestCase):
                                      {"qtd_dia": 0, "unidade": "ml"})
 
 
+
+
+class TestCustoDiarioSuplementos(unittest.TestCase):
+    def test_custo_diario_usa_preco_e_conteudo_do_snapshot(self):
+        resultado = sc.calcular_custo_diario([
+            {
+                "nome": "Fórmula líquida", "qtd_dia": 200, "unidade": "ml",
+                "preco_embalagem_snapshot": 50, "emb_qtd_snapshot": 1000,
+                "emb_un_snapshot": "ml", "preco_fonte_snapshot": "NF sintética",
+                "preco_vigente_em_snapshot": "2026-12-01",
+            },
+            {
+                "nome": "Módulo em pó", "qtd_dia": 20, "unidade": "g",
+                "preco_embalagem_snapshot": 80, "emb_qtd_snapshot": 400,
+                "emb_un_snapshot": "g", "preco_fonte_snapshot": "Orçamento sintético",
+                "preco_vigente_em_snapshot": "2026-12-02",
+            },
+        ])
+        self.assertTrue(resultado["completo"])
+        self.assertEqual(resultado["custo_total_dia"], 26.0)
+        self.assertEqual([x["custo_dia"] for x in resultado["itens"]], [10.0, 4.0])
+
+    def test_custo_pendente_nao_inventa_preco_ou_unidade(self):
+        resultado = sc.calcular_custo_diario([
+            {
+                "nome": "Produto sem preço", "qtd_dia": 100, "unidade": "ml",
+                "preco_embalagem_snapshot": None, "emb_qtd_snapshot": 500,
+                "emb_un_snapshot": "ml", "preco_fonte_snapshot": "",
+                "preco_vigente_em_snapshot": "",
+            },
+            {
+                "nome": "Unidade incompatível", "qtd_dia": 20, "unidade": "g",
+                "preco_embalagem_snapshot": 40, "emb_qtd_snapshot": 500,
+                "emb_un_snapshot": "ml", "preco_fonte_snapshot": "NF sintética",
+                "preco_vigente_em_snapshot": "2026-12-01",
+            },
+        ])
+        self.assertFalse(resultado["completo"])
+        self.assertIsNone(resultado["custo_total_dia"])
+        self.assertEqual(resultado["custo_parcial_dia"], 0)
+        self.assertEqual(len(resultado["pendencias"]), 2)
+        self.assertTrue(any("preço" in motivo for motivo in resultado["pendencias"][0]["motivos"]))
+        self.assertTrue(any("unidade" in motivo for motivo in resultado["pendencias"][1]["motivos"]))
+
+    def test_preco_zero_documentado_e_valido(self):
+        resultado = sc.calcular_custo_diario([{
+            "nome": "Amostra sem custo", "qtd_dia": 100, "unidade": "ml",
+            "preco_embalagem_snapshot": 0, "emb_qtd_snapshot": 500,
+            "emb_un_snapshot": "ml", "preco_fonte_snapshot": "Amostra institucional",
+            "preco_vigente_em_snapshot": "2026-12-01",
+        }])
+        self.assertTrue(resultado["completo"])
+        self.assertEqual(resultado["custo_total_dia"], 0)
