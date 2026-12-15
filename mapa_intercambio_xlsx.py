@@ -53,11 +53,14 @@ def _json_dumps(value):
 
 
 def _valid_date(value):
+    texto = str(value) if value is not None else ""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", texto):
+        raise InterchangeError("Data deve estar no formato AAAA-MM-DD.")
     try:
-        date.fromisoformat(str(value))
+        date.fromisoformat(texto)
     except (TypeError, ValueError):
         raise InterchangeError("Data deve estar no formato AAAA-MM-DD.") from None
-    return str(value)
+    return texto
 
 
 def _text_id(value):
@@ -156,6 +159,13 @@ def carregar_payload_portatil(caminho):
                 "Versão de intercâmbio não suportada: "
                 + str(metadata.get("schema_version"))
             )
+        _valid_date(metadata.get("source_date"))
+        quantidade_manifesto = metadata.get("record_count")
+        if (type(quantidade_manifesto) is not int
+                or quantidade_manifesto < 0 or quantidade_manifesto > MAX_RECORDS):
+            raise InterchangeError("Contagem de registros inválida no manifesto.")
+        if metadata.get("id_semantics") != "source_only":
+            raise InterchangeError("Semântica dos identificadores de origem inválida.")
         cabecalho = next(linhas, None)
         if tuple(cabecalho or ()) != HEADERS:
             raise InterchangeError("Estrutura da área técnica inválida.")
@@ -174,6 +184,15 @@ def carregar_payload_portatil(caminho):
                 raise InterchangeError("JSON inválido na linha " + str(numero) + ".") from None
             if not isinstance(leito, dict) or (registro is not None and not isinstance(registro, dict)):
                 raise InterchangeError("Estrutura de registro inválida na linha " + str(numero) + ".")
+            if _valid_date(row[4]) != metadata["source_date"]:
+                raise InterchangeError("Data de origem divergente do manifesto na linha " + str(numero) + ".")
+            if _text_id(row[0]) != _text_id(leito.get("id_setor")):
+                raise InterchangeError("Setor de origem divergente do conteúdo do leito na linha " + str(numero) + ".")
+            if _text_id(row[2]) != _text_id(leito.get("id_leito")):
+                raise InterchangeError("Leito de origem divergente do conteúdo JSON na linha " + str(numero) + ".")
+            id_registro_json = (registro or {}).get("id_registro")
+            if _text_id(row[3]) != _text_id(id_registro_json):
+                raise InterchangeError("Registro de origem divergente do conteúdo JSON na linha " + str(numero) + ".")
             registros.append({
                 "source_sector_id": _text_id(row[0]),
                 "source_sector_name": str(row[1] or ""),
