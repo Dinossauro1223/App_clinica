@@ -2,66 +2,92 @@
 
 ## Objetivo
 
-Permitir que um XLSX exportado pelo NutriLab seja reconhecido e preparado para
-importação em outra data e em setores/categorias de destino, sem presumir que
-IDs autoincrementais de bancos diferentes sejam equivalentes.
+Permitir que um XLSX exportado pelo NutriLab seja validado e importado em outra
+instalação, com escolha explícita da data, setores, leitos, categorias,
+pacientes e suplementos de destino. IDs autoincrementais da instalação de
+origem nunca são reutilizados como IDs locais.
 
 ## Conteúdo do arquivo
 
-A aba de apresentação continua sendo a aba principal e legível. A exportação
-adiciona a aba técnica `_NutriLab_Intercambio`, marcada como `veryHidden`,
-com:
+A planilha mantém a aba principal legível e adiciona a aba técnica
+`_NutriLab_Intercambio`, marcada como `veryHidden`, com:
 
-- identificação do contrato `nutrilab.mapa.interchange`;
-- versão explícita do esquema;
-- data de origem e instante de exportação;
-- quantidade de linhas;
-- IDs de origem do setor, leito e registro;
-- JSON integral do leito e do registro exportado.
+- identificação do contrato `nutrilab.mapa.interchange` e versão do esquema;
+- data de origem, instante da exportação e contagem de registros;
+- IDs de origem de setor, leito e registro, usados somente como referências;
+- JSON integral dos leitos e registros exportados.
 
-A aba oculta é apenas uma proteção contra edição acidental. Não é criptografia
-nem controle de acesso. O XLSX continua contendo dados clínicos e deve receber
-o mesmo nível de proteção do prontuário.
+A propriedade `veryHidden` evita edição acidental, mas não oferece criptografia
+nem controle de acesso. O XLSX contém dados clínicos e deve ser protegido como
+qualquer outro arquivo de prontuário.
 
-## Regras de importação
+## Validação e prévia
 
-1. Aceitar somente `.xlsx`; macros, vínculos externos, arquivos inválidos,
-   arquivos excessivos e versões de contrato desconhecidas são rejeitados.
-2. A prévia exige data de destino em ISO e mapeamento explícito de cada setor
-   e leito de origem para seus destinos. O código do leito é exibido para
-   desambiguação, mas não é usado como vínculo automático.
-3. IDs de paciente, registro, leito e suplemento são mantidos apenas como
-   referências de origem; não são reutilizados como IDs do banco de destino.
-   O identificador do paciente é destacado para permitir vínculo explícito
-   posterior, e os vínculos de suplemento precisam ser resolvidos no catálogo
-   local.
-4. Campos de categoria/módulo, inclusive o módulo de cada suplemento, podem
-   ser remapeados sem alterar o arquivo. Os snapshots nutricionais dos
-   suplementos são preservados mesmo quando o ID local é descartado.
-5. A prévia não grava dados. A persistência transacional, backup anterior,
-   conflitos, idempotência e trilha de auditoria serão implementados na etapa
-   seguinte, junto da interface de confirmação.
-6. Não há inferência automática para planilhas antigas ou editadas manualmente.
+1. A leitura aceita somente `.xlsx` e valida integridade ZIP, macros, vínculos
+   externos, tamanho, estrutura e versão do contrato.
+2. A prévia não grava no banco (`writes_performed=0`). Exige data de destino
+   válida e mapeamento explícito de setores, leitos e categorias/módulos.
+3. O leito escolhido precisa pertencer ao setor de destino selecionado.
+4. A interface apresenta pendências e permite resolver os vínculos de
+   pacientes e suplementos antes de habilitar a gravação.
+5. Pacientes devem ser associados explicitamente a um paciente local ou
+   marcados para criação. Não existe associação automática somente pelo nome.
+6. Cada suplemento deve ser vinculado ao catálogo local ou preservado como
+   snapshot sem vínculo local. Refeições e preparações são preservadas.
 
-## API do módulo
+## Gravação transacional
 
-- `anexar_payload_portatil(workbook, linhas_mapa, data_iso, setor_nome)`
-- `carregar_payload_portatil(caminho)`
-- `gerar_previa_importacao(caminho, data_destino, mapa_setores, mapa_categorias, mapa_leitos)`
+A ação de confirmação:
 
-A API retorna dados estruturados para a interface, incluindo setores,
-categorias, quantidade de registros, ocupação, pendências e indicador
-`writes_performed=0`.
+1. exige identificação do operador e confirmação explícita;
+2. inicia transação SQLite com `BEGIN IMMEDIATE`;
+3. valida novamente a prévia, a data única do lote, os destinos e os vínculos;
+4. aborta o lote se houver destino repetido no próprio arquivo ou registro
+   existente na mesma combinação data/leito;
+5. cria backup consistente do banco com a API de backup do SQLite;
+6. grava pacientes novos, registros, snapshots de suplementos e evolução
+   nutricional na mesma transação;
+7. verifica violações de chave estrangeira associadas às linhas criadas pelo
+   lote; inconsistências legadas não relacionadas não bloqueiam a importação;
+8. grava fingerprint idempotente, operador, data/hora, backup e resumo na
+   tabela `Mapa_Importacoes_XLSX`;
+9. confirma tudo em um único `commit`. Qualquer erro provoca `rollback`.
 
-## Limites desta etapa
+A política atual para conflito é abortar o lote inteiro. Não há sobrescrita de
+registros existentes. O backup é mantido mesmo se a transação for revertida,
+para permitir investigação.
 
-A interface desktop agora oferece o botão **Importar XLSX** no mapa. A janela
-permite selecionar a data de destino e associar visualmente setores, leitos e
-módulos/categorias de origem aos catálogos locais. A validação impede associar
-um leito a um setor diferente daquele selecionado. A prévia informa registros,
-ocupação e pendências, mas continua sem gravar no banco
-(`writes_performed=0`).
+## Auditoria e proteção de dados
 
-A próxima etapa deverá resolver a identidade dos pacientes e dos suplementos,
-conflitos, backup e gravação transacional, com testes de rollback e reexecução
-idempotente. O botão de importação não confirma nem grava dados nesta etapa.
+A auditoria registra fingerprint, origem/setor, data de destino, operador,
+instante da importação, caminho do backup e resumo. O fingerprint inclui o
+conteúdo importável e as decisões de mapeamento, impedindo reexecução idêntica
+com decisões alteradas. O caminho do backup é uma referência local do servidor;
+não deve ser compartilhado fora do ambiente autorizado.
+
+O arquivo XLSX e os backups contêm informações clínicas. Devem permanecer no
+servidor do próprio hospital ou em armazenamento autorizado pela instituição,
+com permissões de acesso, cópias de segurança e política de retenção adequadas.
+A aba oculta não substitui esses controles.
+
+## Interface
+
+No mapa desktop, o botão **Importar XLSX** abre a seleção do arquivo e a
+prévia. Depois de resolvidas as pendências, a interface solicita as decisões
+de paciente e suplemento, identifica o operador e pede confirmação antes da
+gravação. Após sucesso, o mapa é recarregado para a data importada e o resumo
+apresenta a quantidade de registros e o caminho do backup.
+
+Se a atualização visual do mapa falhar depois do commit, a interface informa
+que a importação foi concluída e que somente a atualização da tela falhou; não
+indica incorretamente que os dados foram revertidos.
+
+## Limites conhecidos da versão
+
+- O contrato técnico é específico para arquivos exportados pelo NutriLab na
+  versão reconhecida; planilhas antigas ou editadas manualmente não recebem
+  inferências automáticas.
+- Conflitos data/leito são sempre abortados; não existe modo de sobrescrita.
+- A integridade referencial é verificada para as linhas recém-importadas. A
+  importação não tenta corrigir inconsistências preexistentes no banco.
+- O backup e a auditoria são locais ao servidor que executa a importação.

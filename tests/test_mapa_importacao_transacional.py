@@ -244,5 +244,61 @@ class TestImportacaoTransacional(unittest.TestCase):
         self.assertEqual(fk_violations, [])
 
 
+    def test_reverte_lote_se_linhas_novas_gerarem_violacao_referencial(self):
+        import mapa_db
+
+        db_real = os.path.join(self.tmp.name, "mapa_fk.db")
+        mapa_db.inicializar(db_real)
+        with closing(mapa_db.conectar(db_real)) as conn:
+            leito = conn.execute(
+                "SELECT id_leito, id_setor FROM Mapa_Leitos ORDER BY id_leito LIMIT 1"
+            ).fetchone()
+            suplemento_local = conn.execute(
+                "SELECT id_suplemento FROM Mapa_Suplementos ORDER BY id_suplemento LIMIT 1"
+            ).fetchone()
+            conn.execute("""
+                CREATE TRIGGER teste_gera_orfao_apos_insert
+                AFTER INSERT ON Mapa_Registros
+                BEGIN
+                    DELETE FROM Mapa_Registros WHERE id_registro=NEW.id_registro;
+                END
+            """)
+            conn.commit()
+
+        suplemento = {"nome": "Fórmula teste", "modulo": "Suplementos"}
+        previa = {
+            "ready": True, "writes_performed": 0, "target_date": "2026-12-14",
+            "metadata": {"source_sector_name": "Teste"},
+            "items": [{
+                "record": {
+                    "nome_paciente": "Paciente integridade",
+                    "source_patient_id": "orig-fk",
+                    "suplementos": [suplemento],
+                    "evolucao_json": {"diagnostico": "Teste de integridade"},
+                },
+                "target_date": "2026-12-14",
+                "target_bed_id": leito["id_leito"],
+                "target_sector_id": leito["id_setor"],
+            }],
+        }
+        with self.assertRaisesRegex(ImportacaoTransacionalError, "integridade referencial"):
+            importar_previa_transacional(
+                db_real, previa, {"orig-fk": {"acao": "criar"}},
+                {chave_suplemento(suplemento): suplemento_local["id_suplemento"]},
+                "teste de integridade",
+            )
+
+        with closing(mapa_db.conectar(db_real)) as conn:
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 0
+            )
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM Pacientes WHERE nome='Paciente integridade'").fetchone()[0], 0
+            )
+            auditoria = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='Mapa_Importacoes_XLSX'"
+            ).fetchone()
+            self.assertIsNone(auditoria)
+
 if __name__ == "__main__":
     unittest.main()

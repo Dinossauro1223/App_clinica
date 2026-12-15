@@ -278,6 +278,22 @@ def importar_previa_transacional(
                     "(id_registro, dados_json, criado_em, atualizado_em) VALUES (?, ?, ?, ?)",
                     (id_registro, _json_seguro(objeto), agora, agora),
                 )
+        # Verifica violações referenciais produzidas pelas linhas deste lote.
+        # O PRAGMA examina o banco inteiro, então filtramos pelos IDs recém-criados
+        # para não bloquear a importação por inconsistências legadas não relacionadas.
+        ids_novos = {int(valor) for valor in ids_registros}
+        violacoes_novas = []
+        for violacao in conn.execute("PRAGMA foreign_key_check"):
+            tabela, rowid = violacao[0], violacao[1]
+            if (tabela in {"Mapa_Registros", "Mapa_Evolucao_Dados"}
+                    and rowid is not None and int(rowid) in ids_novos):
+                violacoes_novas.append(violacao)
+        if violacoes_novas:
+            raise ImportacaoTransacionalError(
+                "A importação produziria violações de integridade referencial. "
+                "Nenhum dado foi confirmado."
+            )
+
         resumo = {
             "records_imported": len(ids_registros),
             "patients_created": len(criados_pacientes),
