@@ -176,5 +176,45 @@ class TestIntercambioXlsx(unittest.TestCase):
             intercambio.gerar_previa_importacao(self.path, "14/12/2026")
 
 
+    def test_data_iso_exige_formato_com_hifens(self):
+        with self.assertRaisesRegex(intercambio.InterchangeError, "AAAA-MM-DD"):
+            intercambio._valid_date("20261214")
+        self.assertEqual(intercambio._valid_date("2026-12-14"), "2026-12-14")
+
+    def test_recusa_data_da_linha_divergente_do_manifesto(self):
+        self._criar()
+        wb = load_workbook(self.path)
+        wb[intercambio.SHEET_NAME]["E3"] = "2026-12-14"
+        wb.save(self.path)
+        with self.assertRaisesRegex(intercambio.InterchangeError, "Data de origem divergente"):
+            intercambio.carregar_payload_portatil(self.path)
+
+    def test_recusa_ids_de_leito_divergentes_do_json(self):
+        import json
+
+        self._criar()
+        wb = load_workbook(self.path)
+        ws = wb[intercambio.SHEET_NAME]
+        leito = json.loads(ws["F3"].value)
+        leito["id_leito"] = 999
+        ws["F3"] = json.dumps(leito)
+        wb.save(self.path)
+        with self.assertRaisesRegex(intercambio.InterchangeError, "Leito de origem divergente"):
+            intercambio.carregar_payload_portatil(self.path)
+
+    def test_recusa_contagem_nao_inteira_no_manifesto(self):
+        import json
+
+        self._criar()
+        wb = load_workbook(self.path)
+        ws = wb[intercambio.SHEET_NAME]
+        metadata = json.loads(ws["A1"].value)
+        metadata["record_count"] = True
+        ws["A1"] = json.dumps(metadata)
+        wb.save(self.path)
+        with self.assertRaisesRegex(intercambio.InterchangeError, "Contagem de registros inválida"):
+            intercambio.carregar_payload_portatil(self.path)
+
+
 if __name__ == "__main__":
     unittest.main()
