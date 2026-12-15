@@ -2895,8 +2895,8 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
             if not preparacoes:
                 raise ValueError("Defina ao menos uma dose por refeição antes de comparar.")
             qtd = sum(float(p.get("dose") or 0) for p in preparacoes)
-            agua = sum(float(p.get("agua_adicionada_ml") or 0) for p in preparacoes)
-            separada = sum(float(p.get("agua_separada_ml") or 0) for p in preparacoes)
+            agua = sc.somar_agua_preparacoes(preparacoes, "agua_adicionada_ml")
+            separada = sc.somar_agua_preparacoes(preparacoes, "agua_separada_ml")
             if qtd <= 0:
                 raise ValueError("Informe doses positivas para o suplemento substituto.")
             self.novo = {**self.novo, "qtd_dia": qtd, "unidade": self.novo.get("emb_un") or "ml",
