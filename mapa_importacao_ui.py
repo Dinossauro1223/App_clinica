@@ -375,7 +375,8 @@ class JanelaPreviaImportacaoXlsx:
             f'Registros importados: {resumo.get("records_imported", 0)}\n'
             f'Pacientes criados: {resumo.get("patients_created", 0)}\n'
             f'Snapshots de suplementos: {resumo.get("supplement_snapshots", 0)}\n'
-            f'Documentos PEP arquivados como origem externa: {resumo.get("pep_documents_archived", 0)}\n\n'
+            f'Documentos PEP arquivados como origem externa: {resumo.get("pep_documents_archived", 0)}\n'
+            f'Documentos PEP já arquivados (sem duplicação): {resumo.get("pep_documents_already_archived", 0)}\n\n'
             f'Backup criado em:\n{resultado.get("backup_path")}',
             parent=self.janela,
         )

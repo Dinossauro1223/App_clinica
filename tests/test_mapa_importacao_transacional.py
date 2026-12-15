@@ -151,7 +151,7 @@ class TestImportacaoTransacional(unittest.TestCase):
         self.assertTrue(all(item["assinatura_local"] is False for item in documentos))
         self.assertEqual(documentos[0]["conteudo"]["assinante_nome"], "Nutricionista de origem")
 
-    def test_reexportacao_nao_duplica_documento_pep_da_mesma_instalacao(self):
+    def test_reexportacao_nao_duplica_documento_pep_e_importa_outro_dia(self):
         pacientes, suplementos = self._maps()
         primeira = self._previa()
         primeira["metadata"].update({
@@ -165,6 +165,7 @@ class TestImportacaoTransacional(unittest.TestCase):
                 "signed_evolutions": [{
                     "id_evolucao": 44,
                     "data_evolucao": "2026-12-13",
+                    "paciente_nome": "Paciente origem",
                     "texto": "Evolução assinada e imutável",
                 }],
                 "drafts": [],
@@ -178,16 +179,56 @@ class TestImportacaoTransacional(unittest.TestCase):
         segunda["target_date"] = "2026-12-15"
         segunda["items"][0]["target_date"] = "2026-12-15"
         segunda["metadata"]["exported_at"] = "2026-12-16T08:30:00-03:00"
-        with self.assertRaisesRegex(
-            ImportacaoTransacionalError, "Documento PEP de origem já arquivado"
-        ):
-            importar_previa_transacional(
-                self.db, segunda, pacientes, suplementos, "nutricionista local",
-            )
+        resultado = importar_previa_transacional(
+            self.db, segunda, pacientes, suplementos, "nutricionista local",
+        )
+        self.assertEqual(resultado["summary"]["records_imported"], 1)
+        self.assertEqual(resultado["summary"]["pep_documents_archived"], 0)
+        self.assertEqual(resultado["summary"]["pep_documents_already_archived"], 1)
 
         with closing(sqlite3.connect(self.db)) as conn, conn:
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 2)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pacientes").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pep_Documentos_Origem").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Importacoes_XLSX").fetchone()[0], 2)
+
+    def test_documento_pep_existente_nao_pode_ser_reatribuido_a_outro_paciente(self):
+        pacientes, suplementos = self._maps()
+        primeira = self._previa()
+        primeira["metadata"]["schema"] = "nutrilab.map"
+        primeira["pep_documents"] = {
+            "source_instance_id": "instalacao-origem-88",
+            "patients": [{
+                "source_patient_id": "orig-88",
+                "signed_evolutions": [{
+                    "id_evolucao": 45,
+                    "data_evolucao": "2026-12-13",
+                    "paciente_nome": "Paciente origem",
+                    "texto": "Documento assinado",
+                }],
+                "drafts": [],
+            }],
+        }
+        importar_previa_transacional(
+            self.db, primeira, pacientes, suplementos, "nutricionista local",
+        )
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            conn.execute(
+                "INSERT INTO Pacientes (nome, data_nascimento, sexo) VALUES (?, ?, ?)",
+                ("Outro paciente", None, None),
+            )
+
+        segunda = json.loads(json.dumps(primeira))
+        segunda["target_date"] = "2026-12-15"
+        segunda["items"][0]["target_date"] = "2026-12-15"
+        with self.assertRaisesRegex(
+            ImportacaoTransacionalError, "A reatribuição do documento de origem não é permitida"
+        ):
+            importar_previa_transacional(
+                self.db, segunda, {**pacientes, "orig-88": 2}, suplementos, "nutricionista local",
+            )
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Registros").fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pep_Documentos_Origem").fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM Mapa_Importacoes_XLSX").fetchone()[0], 1)
 

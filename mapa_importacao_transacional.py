@@ -62,7 +62,7 @@ def _persistir_documentos_pep(conn, pep_documents, mapa_pacientes,
     """Arquiva documentos PEP de origem sem criar assinaturas ou PEP ativo local."""
     pacientes = (pep_documents or {}).get("patients") or []
     if not pacientes:
-        return 0
+        return {"archived": 0, "already_archived": 0}
     tabela = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='Pep_Documentos_Origem'"
     ).fetchone()
@@ -80,6 +80,7 @@ def _persistir_documentos_pep(conn, pep_documents, mapa_pacientes,
         )
     fingerprints_lote = set()
     total = 0
+    ja_arquivados = 0
     for paciente in pacientes:
         if not isinstance(paciente, dict):
             raise ImportacaoTransacionalError("Pacote PEP contém paciente com estrutura inválida.")
@@ -135,14 +136,23 @@ def _persistir_documentos_pep(conn, pep_documents, mapa_pacientes,
                 fingerprint = hashlib.sha256(
                     _json_seguro(material).encode("utf-8")
                 ).hexdigest()
-                if fingerprint in fingerprints_lote or conn.execute(
-                    "SELECT 1 FROM Pep_Documentos_Origem WHERE fingerprint=?",
-                    (fingerprint,),
-                ).fetchone():
+                if fingerprint in fingerprints_lote:
                     raise ImportacaoTransacionalError(
-                        "Documento PEP de origem já arquivado. Nenhum dado foi confirmado."
+                        "O próprio arquivo XLSX repete um documento PEP de origem."
                     )
                 fingerprints_lote.add(fingerprint)
+                existente = conn.execute(
+                    "SELECT id_paciente FROM Pep_Documentos_Origem WHERE fingerprint=?",
+                    (fingerprint,),
+                ).fetchone()
+                if existente:
+                    if int(existente["id_paciente"]) != int(id_paciente):
+                        raise ImportacaoTransacionalError(
+                            "Documento PEP já arquivado para outro paciente local. "
+                            "A reatribuição do documento de origem não é permitida."
+                        )
+                    ja_arquivados += 1
+                    continue
                 conn.execute(
                     "INSERT INTO Pep_Documentos_Origem "
                     "(id_paciente, source_system, source_instance_id, source_patient_id, source_document_id, "
@@ -154,7 +164,7 @@ def _persistir_documentos_pep(conn, pep_documents, mapa_pacientes,
                      str(operador).strip(), fingerprint, conteudo_json, metadata_json),
                 )
                 total += 1
-    return total
+    return {"archived": total, "already_archived": ja_arquivados}
 
 
 def _validar_previa(conn, previa, mapa_pacientes, mapa_suplementos):
@@ -466,7 +476,7 @@ def importar_previa_transacional(
                     "(id_registro, dados_json, criado_em, atualizado_em) VALUES (?, ?, ?, ?)",
                     (id_registro, _json_seguro(objeto), agora, agora),
                 )
-        documentos_pep_importados = _persistir_documentos_pep(
+        resumo_documentos_pep = _persistir_documentos_pep(
             conn, previa.get("pep_documents") or {}, mapa_pacientes,
             criados_pacientes, previa.get("metadata") or {}, operador, agora,
         )
@@ -491,7 +501,8 @@ def importar_previa_transacional(
             "patients_created": len(criados_pacientes),
             "supplement_snapshots": sum(len(i["record"].get("suplementos") or [])
                                         for i in itens if i.get("record") is not None),
-            "pep_documents_archived": documentos_pep_importados,
+            "pep_documents_archived": resumo_documentos_pep["archived"],
+            "pep_documents_already_archived": resumo_documentos_pep["already_archived"],
         }
         conn.execute(
             "INSERT INTO Mapa_Importacoes_XLSX "
