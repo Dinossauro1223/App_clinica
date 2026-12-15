@@ -60,6 +60,13 @@ def _backup_sqlite(db_path, backup_dir=None):
 def _validar_previa(conn, previa, mapa_pacientes, mapa_suplementos):
     if not isinstance(previa, dict) or not previa.get("ready"):
         raise ImportacaoTransacionalError("A prévia contém pendências. Resolva todos os mapeamentos.")
+    pep_documents = previa.get("pep_documents") or {}
+    if any(p.get("signed_evolutions") or p.get("drafts")
+           for p in pep_documents.get("patients", [])):
+        raise ImportacaoTransacionalError(
+            "O arquivo contém documentos PEP que ainda não possuem fluxo de "
+            "importação documental seguro. Nenhum dado foi alterado."
+        )
     if previa.get("writes_performed") != 0:
         raise ImportacaoTransacionalError("A prévia não está em estado válido para gravação.")
     itens = previa.get("items")
