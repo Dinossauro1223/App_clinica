@@ -103,6 +103,27 @@ class TestExportacaoXLSXCopeiras(unittest.TestCase):
         self.assertTrue(any("A6:Q6" in str(r) for r in ws.merged_cells.ranges))
         self.assertIn("LEGENDA DO PREENCHIMENTO", str(ws.cell(ws.max_row, 1).value))
 
+    def test_exportacao_distingue_agua_nao_informada_de_zero(self):
+        linhas = mex._lista_suplementos_copeiras({
+            "suplementos": [{
+                "nome": "Fórmula sintética", "unidade": "mL",
+                "preparacoes": [
+                    {"refeicao": "desjejum", "dose": 100,
+                     "agua_adicionada_ml": None, "agua_separada_ml": 0},
+                    {"refeicao": "jantar", "dose": 100,
+                     "agua_adicionada_ml": 0, "agua_separada_ml": None},
+                ],
+            }],
+        })
+
+        self.assertEqual(len(linhas), 2)
+        desjejum = linhas[0][1]
+        jantar = linhas[1][1]
+        self.assertIn("água misturada não informada", desjejum)
+        self.assertIn("água separada 0", desjejum)
+        self.assertIn("água misturada 0", jantar)
+        self.assertIn("água separada não informada", jantar)
+
     def test_preparacoes_acima_de_tres_linhas_nao_sao_perdidas(self):
         reg = registro(
             suplementos=[{

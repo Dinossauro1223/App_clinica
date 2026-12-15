@@ -18,6 +18,7 @@ from contextlib import closing
 from datetime import datetime, date, timedelta
 
 import nutri_calculos as nc
+import suplementos_calculos as sc
 
 # ----------------------------------------------------------------- listas fixas
 VIAS = ["Oral", "Enteral", "Zero"]
@@ -2165,8 +2166,10 @@ def _suplementos_operacionais_copa(registro, dados):
         preparacoes.sort(key=lambda p: ordem.get(str(p.get("refeicao") or "").strip().casefold(), 99))
         if not preparacoes:
             refeicoes = list(item.get("refeicoes") or [])
-            preparacoes = [{"refeicao": r, "dose": dose, "agua_adicionada_ml": 0,
-                            "agua_separada_ml": 0, "horario": None} for r in refeicoes]
+            # Registro legado conhece as refeições, mas não informa a água por preparo.
+            # Não repartir nem presumir zero a partir de um total diário antigo.
+            preparacoes = [{"refeicao": r, "dose": dose, "agua_adicionada_ml": None,
+                            "agua_separada_ml": None, "horario": None} for r in refeicoes]
         preparacoes = preparacoes[:etapas]
         if not preparacoes:
             continue
@@ -2175,8 +2178,12 @@ def _suplementos_operacionais_copa(registro, dados):
         item["preparacoes"] = preparacoes
         item["refeicoes"] = [p["refeicao"] for p in preparacoes]
         item["qtd_dia"] = round(sum(float(p.get("dose") or 0) for p in preparacoes), 4)
-        item["agua_ml"] = round(sum(float(p.get("agua_adicionada_ml") or 0) for p in preparacoes), 4)
-        item["agua_separada_ml"] = round(sum(float(p.get("agua_separada_ml") or 0) for p in preparacoes), 4)
+        agua_misturada = sc.somar_agua_preparacoes(preparacoes, "agua_adicionada_ml")
+        agua_separada = sc.somar_agua_preparacoes(preparacoes, "agua_separada_ml")
+        if agua_misturada is not None:
+            item["agua_ml"] = agua_misturada
+        if agua_separada is not None:
+            item["agua_separada_ml"] = agua_separada
         item["ml_oferta"] = dose
         item["unidade"] = prescricao.get("unidade") or item.get("unidade") or "ml"
     return originais

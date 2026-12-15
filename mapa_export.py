@@ -631,10 +631,14 @@ def _lista_suplementos_copeiras(registro):
                 if horario:
                     detalhes.append(horario)
                 agua = preparacao.get("agua_adicionada_ml")
-                if agua not in (None, "", 0, "0"):
-                    detalhes.append("água " + _fmt_num_pt(agua) + " mL")
+                if agua in (None, ""):
+                    detalhes.append("água misturada não informada")
+                else:
+                    detalhes.append("água misturada " + _fmt_num_pt(agua) + " mL")
                 agua_separada = preparacao.get("agua_separada_ml")
-                if agua_separada not in (None, "", 0, "0"):
+                if agua_separada in (None, ""):
+                    detalhes.append("água separada não informada")
+                else:
                     detalhes.append("água separada " + _fmt_num_pt(agua_separada) + " mL")
                 saida.append((nome, " · ".join(detalhes)))
             continue

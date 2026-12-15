@@ -185,6 +185,180 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(suplemento["agua_separada_ml"], 15)
         self.assertEqual([p["dose"] for p in suplemento["preparacoes"]], [60, 80])
 
+    def test_linhas_mapa_preserva_total_diario_se_agua_por_preparo_esta_incompleta(self):
+        suplementos = [
+            {
+                "id_suplemento": 1, "nome": "Água desconhecida",
+                "agua_ml": 35, "agua_separada_ml": 12,
+                "preparacoes": [
+                    {"refeicao": "almoco", "dose": 50, "agua_adicionada_ml": 10,
+                     "agua_separada_ml": 5},
+                    {"refeicao": "jantar", "dose": 50, "agua_adicionada_ml": None,
+                     "agua_separada_ml": None},
+                ],
+            },
+            {
+                "id_suplemento": 2, "nome": "Zero explícito",
+                "agua_ml": 0, "agua_separada_ml": 0,
+                "preparacoes": [
+                    {"refeicao": "almoco", "dose": 50, "agua_adicionada_ml": 0,
+                     "agua_separada_ml": 0},
+                    {"refeicao": "jantar", "dose": 50, "agua_adicionada_ml": 0,
+                     "agua_separada_ml": 0},
+                ],
+            },
+        ]
+        linha = {
+            "id_leito": 1, "codigo": "A01", "id_paciente": None, "id_ocupacao": None,
+            "ocupado": 1, "acompanhante": 0, "dieta": "", "nome": "Paciente sintético",
+            "idade_anos": None, "idade_meses": None, "sexo": "", "diagnostico": "",
+            "pref_sim": "", "pref_nao": "", "cor": "", "consistencia": "", "via": "",
+            "dm": 0, "has": 0, "laxativa": 0, "constipante": 0, "drc": 0,
+            "suplementos_json": json.dumps(suplementos), "visita_json": "{}",
+            "data_base": "2026-12-15", "por_perfil": "admin", "atualizado_em": "2026-12-15 10:00:00",
+            "por_nome": "admin",
+        }
+
+        class ConexaoFake:
+            def execute(self, _sql, _parametros):
+                return [linha]
+
+        resultado = sv.linhas_mapa(ConexaoFake(), 1, "2026-12-15")
+        itens = {item["nome"]: item for item in resultado[0]["suplementos"]}
+
+        self.assertEqual(itens["Água desconhecida"]["agua_ml"], 35)
+        self.assertEqual(itens["Água desconhecida"]["agua_separada_ml"], 12)
+        self.assertIsNone(itens["Água desconhecida"]["preparacoes"][1]["agua_adicionada_ml"])
+        self.assertIsNone(itens["Água desconhecida"]["preparacoes"][1]["agua_separada_ml"])
+        self.assertEqual(itens["Zero explícito"]["agua_ml"], 0)
+        self.assertEqual(itens["Zero explícito"]["agua_separada_ml"], 0)
+
+    def test_copa_adiciona_suplemento_pendente_sem_presumir_agua_zero(self):
+        with closing(sv.conectar(self.db)) as conexao:
+            produto_id = 99001
+            conexao.execute(
+                """INSERT OR REPLACE INTO suplementos_catalogo
+                   (id_suplemento, nome, modulo, emb_un, ativo)
+                   VALUES (?, ?, ?, ?, 1)""",
+                (produto_id, "Suplemento pendente teste", "Fórmula completa", "ml"),
+            )
+            usuario = dict(conexao.execute(
+                "SELECT * FROM usuarios WHERE login='cop'"
+            ).fetchone())
+            setor = dict(conexao.execute(
+                "SELECT * FROM setores WHERE id=1"
+            ).fetchone())
+            leito = conexao.execute(
+                "SELECT id FROM leitos WHERE id_setor=1 ORDER BY codigo LIMIT 1"
+            ).fetchone()
+            resultado = sv.post_mapa(
+                conexao, usuario, setor, sv.hoje(), [{
+                    "id_leito": leito["id"],
+                    "nome": "Paciente pendente",
+                    "id_ocupacao": "offline:agua-pendente-teste",
+                    "suplementos": [{
+                        "id_suplemento": produto_id,
+                        "nome": "Suplemento pendente teste",
+                        "ml_oferta": 0,
+                        "agua_ml": None,
+                        "agua_separada_ml": None,
+                        "refeicoes": [],
+                        "pendente_configuracao": True,
+                    }],
+                }],
+            )
+            conexao.commit()
+            self.assertEqual(resultado["ok"], 1)
+            mapa = sv.linhas_mapa(conexao, setor["id"], sv.hoje())
+            suplemento = next(
+                item for linha in mapa for item in linha.get("suplementos", [])
+                if item.get("id_suplemento") == produto_id
+            )
+            self.assertTrue(suplemento.get("pendente_configuracao"))
+            self.assertIsNone(suplemento.get("agua_ml"))
+            self.assertIsNone(suplemento.get("agua_separada_ml"))
+
+    def test_norm_pendente_configuracao_nao_define_agua_zero(self):
+        linha = {
+            "nome": "Paciente Teste",
+            "suplementos": [{
+                "id_suplemento": 999, "nome": "Suplemento ainda não configurado",
+                "ml_oferta": 0, "agua_ml": None, "agua_separada_ml": None,
+                "refeicoes": [], "pendente_configuracao": True,
+            }],
+        }
+        suplemento = sv.norm(linha, permitir_selecao=True)["suplementos"][0]
+        self.assertTrue(suplemento["pendente_configuracao"])
+        self.assertIsNone(suplemento["agua_ml"])
+        self.assertIsNone(suplemento["agua_separada_ml"])
+
+    def test_norm_preserva_agua_nao_informada_em_vez_de_zero(self):
+        linha = {
+            "nome": "Paciente Teste",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula", "ml_oferta": 100,
+                "refeicoes": ["almoco", "jantar"],
+                "preparacoes": [
+                    {"refeicao": "almoco", "dose": 50},
+                    {"refeicao": "jantar", "dose": 50, "agua_adicionada_ml": None},
+                ],
+            }],
+        }
+        suplemento = sv.norm(linha)["suplementos"][0]
+        self.assertIsNone(suplemento["agua_ml"])
+        self.assertIsNone(suplemento["agua_separada_ml"])
+        self.assertIsNone(suplemento["preparacoes"][0]["agua_adicionada_ml"])
+        self.assertIsNone(suplemento["preparacoes"][0]["agua_separada_ml"])
+        self.assertIsNone(suplemento["preparacoes"][1]["agua_adicionada_ml"])
+        self.assertIsNone(suplemento["preparacoes"][1]["agua_separada_ml"])
+
+    def test_norm_preserva_total_diario_existente_quando_preparacoes_tem_agua_ausente(self):
+        linha = {
+            "nome": "Paciente Teste",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula", "ml_oferta": 100,
+                "agua_ml": 35, "agua_separada_ml": 20,
+                "refeicoes": ["almoco", "jantar"],
+                "preparacoes": [
+                    {"refeicao": "almoco", "dose": 50, "agua_adicionada_ml": 10,
+                     "agua_separada_ml": 10},
+                    {"refeicao": "jantar", "dose": 50},
+                ],
+            }],
+        }
+        suplemento = sv.norm(linha)["suplementos"][0]
+        self.assertEqual(suplemento["agua_ml"], 35)
+        self.assertEqual(suplemento["agua_separada_ml"], 20)
+        self.assertEqual(suplemento["preparacoes"][0]["agua_adicionada_ml"], 10)
+        self.assertIsNone(suplemento["preparacoes"][1]["agua_adicionada_ml"])
+        self.assertIsNone(suplemento["preparacoes"][1]["agua_separada_ml"])
+
+    def test_norm_preserva_zero_explicito_nas_aguas(self):
+        linha = {
+            "nome": "Paciente Teste",
+            "suplementos": [{
+                "id_suplemento": 1, "nome": "Fórmula", "ml_oferta": 100,
+                "refeicoes": ["almoco", "jantar"],
+                "preparacoes": [
+                    {"refeicao": "almoco", "dose": 50, "agua_adicionada_ml": 0,
+                     "agua_separada_ml": 0},
+                    {"refeicao": "jantar", "dose": 50, "agua_adicionada_ml": 0,
+                     "agua_separada_ml": 0},
+                ],
+            }],
+        }
+        suplemento = sv.norm(linha)["suplementos"][0]
+        self.assertEqual(suplemento["agua_ml"], 0)
+        self.assertEqual(suplemento["agua_separada_ml"], 0)
+        self.assertEqual(
+            [p["agua_adicionada_ml"] for p in suplemento["preparacoes"]],
+            [0, 0],
+        )
+        self.assertEqual(
+            [p["agua_separada_ml"] for p in suplemento["preparacoes"]],
+            [0, 0],
+        )
+
     def test_contas_copa_veem_todos_os_setores_e_nutricionista_respeita_setor(self):
         # O banco preparado pode conter setores institucionais além dos dois
         # criados especificamente por este teste. A Copa deve ver todos eles.
