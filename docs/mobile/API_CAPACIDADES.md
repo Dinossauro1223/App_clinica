@@ -93,7 +93,7 @@ tests/test_mobile_api_capabilities.py verifica acesso sem login, paridade entre 
 
 ## Sincronização administrativa do mapa desktop
 
-A API v1 também oferece `POST /api/v1/admin/desktop/mapa/sincronizar`, documentado na OpenAPI operacional. É uma rota exclusiva do administrador: recebe o nome do setor, data e linhas identificadas pelo código do leito; o servidor garante o setor/leitos, aplica o snapshot completo com comparação de timestamps, registra a origem desktop e cria um aviso para a Copa quando houve atualização.
+A API v1 também oferece `POST /api/v1/admin/desktop/mapa/sincronizar`, documentado na OpenAPI operacional. É uma rota exclusiva do administrador: recebe o nome do setor, data e linhas identificadas pelo código do leito; o servidor garante o setor/leitos, aplica o snapshot completo com comparação de timestamps, registra a origem desktop e cria um aviso para a Copa somente quando houve atualização. O aviso contém apenas os leitos cujo timestamp foi aceito pelo servidor; leitos reenviados sem mudança são omitidos.
 
 Essa operação é diferente de `POST /api/v1/mapa`, usada pelo fluxo operacional de mapa e propostas. O cliente desktop ainda deve consultar o resultado e marcar cada leito como sincronizado somente depois de comparar a assinatura recebida com o conteúdo enviado. O endpoint não elimina a necessidade da fila durável do desktop nem implementa sincronização incremental por cursor.
 
