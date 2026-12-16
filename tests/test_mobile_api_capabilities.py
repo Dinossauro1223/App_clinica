@@ -34,13 +34,16 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertEqual(dados["schema"], "nutrilab.api.capabilities")
         self.assertEqual(dados["schema_version"], 1)
 
-    def test_nao_anuncia_versao_v1_antes_da_existencia_das_rotas(self):
+    def test_capacidades_publicam_v1_sem_forcar_versao_minima_de_cliente(self):
         with urlopen(self.url, timeout=2) as resposta:
             dados = json.loads(resposta.read().decode("utf-8"))
-        self.assertEqual(dados["api"]["supported_versions"], ["legacy"])
+        self.assertEqual(dados["api"]["supported_versions"], ["legacy", "v1"])
         self.assertEqual(dados["api"]["legacy"]["base_path"], "/api")
         self.assertEqual(dados["api"]["legacy"]["status"], "supported_during_migration")
-        self.assertEqual(dados["api"]["versioned_routes"], "not_yet_available")
+        self.assertEqual(dados["api"]["v1"]["base_path"], "/api/v1")
+        self.assertEqual(dados["api"]["v1"]["status"], "supported_via_compatibility_adapter")
+        self.assertTrue(dados["api"]["v1"]["same_semantics_as_legacy"])
+        self.assertEqual(dados["api"]["versioned_routes"], "/api/v1")
         self.assertEqual(dados["client_compatibility"]["version_negotiation"], "not_enforced")
         self.assertIsNone(dados["client_compatibility"]["minimum_client_versions"])
 
@@ -52,7 +55,8 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertTrue(dados["features"]["health_check"])
         exportacao = dados["resource_schemas"]["admin_export"]
         self.assertEqual(exportacao["version"], 4)
-        self.assertEqual(exportacao["route"], "/api/admin/exportar")
+        self.assertEqual(exportacao["route"], "/api/v1/admin/exportar")
+        self.assertEqual(exportacao["legacy_route"], "/api/admin/exportar")
         self.assertTrue(exportacao["requires_admin"])
         self.assertEqual(exportacao["map_snapshot"], "complete_for_requested_day")
 
@@ -174,7 +178,7 @@ class TestCapacidadesAPI(unittest.TestCase):
         saida = raiz / "apk" / "saida"
         saida.mkdir(parents=True)
         (raiz / "version.properties").write_text(
-            "versionName=1.2.0\\nversionCode=30000003\\n", encoding="utf-8"
+            "versionName=1.2.0\nversionCode=30000003\n", encoding="utf-8"
         )
         (saida / "NutriLab-Mobile.apk").write_bytes(b"APK-SINTETICO-V1")
         with patch.object(sv, "AQUI", raiz):
