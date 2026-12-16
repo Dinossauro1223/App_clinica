@@ -64,3 +64,13 @@ Os testes usam servidor e banco sintéticos e cobrem login válido, perfil Copa 
 ## Outbox durável do desktop
 
 O módulo `mobile/desktop_http_outbox.py` persiste payloads e identificadores de operação no banco clínico local antes de cada POST. Reenvios usam o mesmo `X-Nutrilab-Operation-Id`; a fila ordena as operações por `rowid`, a sequência real de inserção SQLite, evitando inversões em envios criados no mesmo segundo. Tokens e credenciais não são persistidos. O cliente HTTP não repete chamadas sozinho; a camada de integração consulta a fila e confirma a operação após validar a resposta. Detalhes: [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
+
+## Primeira integração de mapa e catálogo
+
+`mobile/desktop_http_sync.py` recebe uma instância autenticada do cliente e executa o envio do catálogo ativo e do mapa completo por setor. Antes do POST, grava o payload e o `operation_id` em `Mobile_HTTP_Operacoes`; quando a resposta se perde, o reenvio reutiliza a mesma identidade. Após o POST, consulta novamente o mapa por HTTP e só atualiza `Mobile_Visto`/`Mobile_Enviado` quando a assinatura recebida corresponde ao estado enviado. O envio do mapa usa `POST /api/v1/admin/desktop/mapa/sincronizar`, e o catálogo usa `POST /api/v1/admin/desktop/suplementos/sincronizar`.
+
+A função de serviço já tem testes HTTP ponta a ponta com banco e servidor sintéticos. A tela do desktop ainda não foi conectada a esse serviço, e a sincronização automática em segundo plano permanece no fluxo legado até que exista uma sessão administrativa interativa na interface.
+
+## Outbox durável do desktop
+
+O módulo `mobile/desktop_http_outbox.py` persiste operações POST antes do envio, mantém o mesmo `X-Nutrilab-Operation-Id` entre tentativas e ordena a fila pela sequência real de inserção do SQLite. O payload é removido da fila ativa após confirmação ou rejeição. Detalhes: [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
