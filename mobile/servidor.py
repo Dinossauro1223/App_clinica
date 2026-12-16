@@ -1958,9 +1958,6 @@ def sincronizar_movimento_almox_desktop(c, u, b):
     ).fetchone()
     if not item:
         raise Erro("Item remoto não encontrado.", 404)
-    if not item["ativo"]:
-        raise Erro("O item remoto está inativo; reative-o antes de sincronizar.", 409)
-
     saldo_remoto = float(saldo(c, "almox", id_item, hoje()) or 0)
     if abs(saldo_remoto - saldo_antes) > 0.000001:
         raise Erro(
