@@ -115,6 +115,11 @@ class TestDesktopMapHttpSync(unittest.TestCase):
         self.server.server_close()
         self.thread.join(timeout=5)
 
+    def test_limite_http_usa_mesma_serializacao_do_cliente_api(self):
+        payload = {"texto": "x" * 900_000}
+        with self.assertRaises(im.ErroMobile):
+            http_sync._validar_payload_http(payload)
+
     def test_reenvio_apos_perda_de_resposta_reusa_id_e_nao_duplica_aviso(self):
         cliente_instavel = ClienteComRespostaPerdida(self.api)
 
