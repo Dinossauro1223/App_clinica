@@ -102,8 +102,32 @@ class AlmoxUI:
         return None
 
     def _estoques_mobile(self):
-        """Mostra no desktop os saldos móveis separados por estoque e item."""
-        try:
+        """Mostra saldos separados por estoque, priorizando a API HTTP."""
+        api = self._sessao_api_mobile()
+        origem = "API HTTP v1" if api else "banco local legado"
+
+        def trabalho():
+            if api:
+                linhas = []
+                for estoque in ("almox", "cozinha", "copa"):
+                    resposta = api.get(
+                        "estoque",
+                        parametros={
+                            "estoque": estoque,
+                            "data": date.today().isoformat(),
+                        },
+                    )
+                    for item in resposta.get("linhas") or []:
+                        linhas.append({
+                            "estoque": estoque,
+                            "item": item.get("nome") or "",
+                            "unidade": item.get("unidade") or "",
+                            "qtd": item.get("qtd", 0),
+                            "data": item.get("data_base") or resposta.get("data"),
+                            "atualizado_em": item.get("atualizado_em"),
+                        })
+                return linhas
+
             mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
             if os.path.isfile(mobile_db):
                 exportado = im.ler_mobile(mobile_db, date.today().isoformat())
@@ -111,43 +135,105 @@ class AlmoxUI:
             else:
                 im.garantir_tabelas(self.db)
             with closing(adb.conectar(self.db)) as banco:
-                linhas = [dict(r) for r in banco.execute(
-                    """SELECT m.estoque,m.item,m.unidade,m.qtd,m.data,m.atualizado_em
-                       FROM Mobile_Estoque_Dia m
-                       WHERE m.data=(SELECT MAX(x.data) FROM Mobile_Estoque_Dia x
-                                     WHERE x.estoque=m.estoque AND x.item=m.item AND x.data<=?)
-                       ORDER BY CASE m.estoque WHEN 'almox' THEN 1 WHEN 'cozinha' THEN 2 WHEN 'copa' THEN 3 ELSE 4 END,
-                                m.item COLLATE NOCASE""", (date.today().isoformat(),))]
-        except Exception as exc:
-            messagebox.showwarning("Saldos mobile", "Não foi possível consultar os estoques recebidos do celular:\\n%s" % exc,
-                                   parent=self.app)
-            return
-        janela=ctk.CTkToplevel(self.app);janela.title("Saldos independentes — Copa e Cozinha");janela.geometry("900x560")
-        janela.transient(self.app)
-        ctk.CTkLabel(janela,text="Saldos por estoque",font=ctk.CTkFont(size=20,weight="bold"),
-                     text_color=VERDE).pack(anchor="w",padx=18,pady=(14,3))
-        ctk.CTkLabel(janela,text="O catálogo de produtos é compartilhado, mas cada setor mantém saldo próprio. A coluna de estoque identifica a quem pertence cada quantidade.",
-                     text_color=CINZA,wraplength=850,justify="left").pack(anchor="w",padx=18,pady=(0,8))
-        quadro=ctk.CTkFrame(janela);quadro.pack(fill="both",expand=True,padx=16,pady=6)
-        colunas=("estoque","item","unidade","saldo","data","hora")
-        arvore=ttk.Treeview(quadro,columns=colunas,show="headings")
-        for chave,titulo,largura in (("estoque","Estoque de destino",160),("item","Item",320),("unidade","Unidade",90),
-                                     ("saldo","Saldo",100),("data","Data do saldo",110),("hora","Atualizado",90)):
-            arvore.heading(chave,text=titulo);arvore.column(chave,width=largura,anchor="w")
-        cores={"almox":tema.VERDE_ESC,"cozinha":tema.LARANJA_TEXTO,"copa":tema.AZUL}
-        nomes={"almox":"Almoxarifado","cozinha":"Cozinha","copa":"Copa"}
-        for chave,cor in cores.items():
-            arvore.tag_configure(chave,foreground=tema.cor_atual(cor))
-        for item in linhas:
-            est=item["estoque"]
-            arvore.insert("","end",values=(nomes.get(est,est),item["item"],item["unidade"],item["qtd"],
-                                            item["data"],(item["atualizado_em"] or "")[11:16]),tags=(est,))
-        if not linhas:
-            ctk.CTkLabel(quadro,text="Nenhum saldo mobile foi importado ainda. Use a página Mapa e sincronização para verificar o celular.",
-                         text_color=CINZA).pack(padx=12,pady=18)
-        else:
-            arvore.pack(fill="both",expand=True,padx=5,pady=5)
-        ctk.CTkButton(janela,text="Fechar",command=janela.destroy,width=110).pack(anchor="e",padx=18,pady=(4,14))
+                return [
+                    dict(r) for r in banco.execute(
+                        """SELECT m.estoque,m.item,m.unidade,m.qtd,m.data,m.atualizado_em
+                           FROM Mobile_Estoque_Dia m
+                           WHERE m.data=(SELECT MAX(x.data) FROM Mobile_Estoque_Dia x
+                                         WHERE x.estoque=m.estoque AND x.item=m.item
+                                           AND x.data<=?)
+                           ORDER BY CASE m.estoque WHEN 'almox' THEN 1
+                                      WHEN 'cozinha' THEN 2 WHEN 'copa' THEN 3 ELSE 4 END,
+                                    m.item COLLATE NOCASE""",
+                        (date.today().isoformat(),),
+                    )
+                ]
+
+        def sucesso(linhas):
+            janela = ctk.CTkToplevel(self.app)
+            janela.title("Saldos independentes — Copa, Cozinha e Almoxarifado")
+            janela.geometry("920x580")
+            janela.transient(self.app)
+            ctk.CTkLabel(
+                janela, text="Saldos por estoque",
+                font=ctk.CTkFont(size=20, weight="bold"),
+                text_color=VERDE,
+            ).pack(anchor="w", padx=18, pady=(14, 3))
+            ctk.CTkLabel(
+                janela,
+                text="O catálogo de produtos é compartilhado, mas cada setor mantém saldo próprio. A coluna identifica a quem pertence cada quantidade.",
+                text_color=CINZA, wraplength=870, justify="left",
+            ).pack(anchor="w", padx=18, pady=(0, 6))
+            ctk.CTkLabel(
+                janela, text="Fonte: " + origem,
+                text_color=CINZA, font=ctk.CTkFont(size=11),
+            ).pack(anchor="w", padx=18, pady=(0, 5))
+            quadro = ctk.CTkFrame(janela)
+            quadro.pack(fill="both", expand=True, padx=16, pady=6)
+            colunas = ("estoque", "item", "unidade", "saldo", "data", "hora")
+            arvore = ttk.Treeview(quadro, columns=colunas, show="headings")
+            for chave, titulo, largura in (
+                ("estoque", "Estoque de destino", 160),
+                ("item", "Item", 340),
+                ("unidade", "Unidade", 90),
+                ("saldo", "Saldo", 100),
+                ("data", "Data do saldo", 110),
+                ("hora", "Atualizado", 90),
+            ):
+                arvore.heading(chave, text=titulo)
+                arvore.column(chave, width=largura, anchor="w")
+            cores = {
+                "almox": tema.VERDE_ESC,
+                "cozinha": tema.LARANJA_TEXTO,
+                "copa": tema.AZUL,
+            }
+            nomes = {
+                "almox": "Almoxarifado",
+                "cozinha": "Cozinha",
+                "copa": "Copa",
+            }
+            for chave, cor in cores.items():
+                arvore.tag_configure(chave, foreground=tema.cor_atual(cor))
+            for item in linhas:
+                estoque = item["estoque"]
+                arvore.insert(
+                    "", "end",
+                    values=(
+                        nomes.get(estoque, estoque), item["item"],
+                        item["unidade"], item["qtd"], item.get("data") or "",
+                        (item.get("atualizado_em") or "")[11:16],
+                    ),
+                    tags=(estoque,),
+                )
+            if not linhas:
+                ctk.CTkLabel(
+                    quadro, text="Nenhum saldo foi registrado para os estoques.",
+                    text_color=CINZA,
+                ).pack(padx=12, pady=18)
+            else:
+                barra = ttk.Scrollbar(
+                    quadro, orient="vertical", command=arvore.yview
+                )
+                arvore.configure(yscrollcommand=barra.set)
+                arvore.pack(side="left", fill="both", expand=True, padx=5, pady=5)
+                barra.pack(side="right", fill="y", pady=5)
+            ctk.CTkButton(
+                janela, text="Fechar", command=janela.destroy, width=110
+            ).pack(anchor="e", padx=18, pady=(4, 14))
+
+        def erro(exc):
+            messagebox.showwarning(
+                "Saldos mobile",
+                "Não foi possível consultar os estoques por %s:\n%s" % (
+                    "HTTP" if api else "banco local", exc
+                ),
+                parent=self.app,
+            )
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+            nome="almox-saldos-http" if api else "almox-saldos-legado",
+        )
 
     def _tbca_ui(self):
         """Catálogo TBCA local, pesquisa de alimentos e vínculo com produtos do estoque."""
