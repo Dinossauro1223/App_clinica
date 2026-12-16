@@ -75,8 +75,17 @@ O retorno mobile → desktop mapeia cor, via, consistência e características D
 
 A tela principal do Mapa Nutricional abre em **Visão geral (todos os setores)**. A lista inclui registros recebidos de todos os setores mobile e apresenta uma coluna Setor para diferenciar leitos com códigos iguais. É possível selecionar um setor específico no mesmo filtro. Os dados permanecem vinculados ao setor original; não são mesclados em uma única tabela de leitos.
 
-## 9. Preparação para a migração HTTP
+## 9. Migração gradual para HTTP (desktop → servidor)
 
-O módulo `mobile/api_client.py` foi introduzido como cliente HTTP reutilizável da API v1. Seu contrato e seus limites estão em [CLIENTE_HTTP_API.md](CLIENTE_HTTP_API.md).
+A seção 1 descreve o fluxo legado ainda utilizado pela tela existente: importação de `mobile.servidor` e acesso local ao banco operacional. A nova camada HTTP está disponível, mas ainda não substituiu a tela nem a sincronização automática.
 
-Nesta etapa, a integração clínica existente continua usando o caminho local descrito na seção 1. A migração das operações de mapa, aprovação, publicação, refeições e estoque será feita separadamente, com autenticação explícita e testes ponta a ponta. Não remover nem contornar as regras de aprovação descritas neste documento.
+- `mobile/api_client.py` fornece login e token Bearer em memória, sem salvar senha ou token em arquivo.
+- `mobile/desktop_http_sync.py` implementa envio do catálogo ativo e snapshot completo do mapa por setor via API v1.
+- O catálogo é enviado por `POST /api/v1/admin/desktop/suplementos/sincronizar`; o servidor valida o lote inteiro antes de substituir o catálogo. Um catálogo vazio não é enviado implicitamente.
+- O mapa é enviado por `POST /api/v1/admin/desktop/mapa/sincronizar`, rota administrativa que preserva a origem `desktop` no histórico e cria o aviso para a Copa quando houve alteração.
+- `mobile/desktop_http_outbox.py` persiste payload e identificador estável no banco clínico local antes do POST. Falha de transporte mantém a mesma operação pendente para retomada.
+- Após o envio, o serviço consulta novamente o mapa via HTTP e só grava `Mobile_Visto`/`Mobile_Enviado` quando a assinatura dos dados retornados corresponde ao payload. Divergências permanecem sem marcação como enviadas.
+
+**Limites desta etapa:** a tela `Mobile (copa)` ainda não foi conectada ao serviço HTTP; a autenticação interativa e o armazenamento do cliente autenticado na janela permanecem pendentes. O fluxo de recebimento de alterações mobile, revisão/aprovação de correções, refeições, estoque e sincronização automática também continua no caminho legado. Não remover o acesso local até que cada fluxo seja migrado e validado ponta a ponta.
+
+Documentação adicional: [CLIENTE_HTTP_API.md](CLIENTE_HTTP_API.md) e [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
