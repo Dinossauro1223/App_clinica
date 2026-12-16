@@ -18,7 +18,7 @@ Quando não existe vínculo, o serviço tenta identificar correspondência por n
 
 Antes de cada POST, o serviço grava a operação em `Mobile_HTTP_Operacoes`. Se a resposta se perder depois de o servidor gravar o item, a retomada usa o mesmo `X-Nutrilab-Operation-Id`; o endpoint devolve a confirmação anterior e o cliente recupera o ID remoto sem duplicar o produto.
 
-O código TBCA remoto é preservado quando o desktop ainda não registrou uma decisão explícita de vínculo (`tbca_vinculo_definido=0`). Um vínculo manual definido no desktop pode substituir ou remover o vínculo remoto.
+O código TBCA remoto é preservado quando o desktop ainda não registrou uma decisão explícita de vínculo (`tbca_vinculo_definido=0`). Um vínculo manual definido no desktop pode substituir ou remover o vínculo remoto. As unidades de embalagem são canonicalizadas antes do POST no mesmo padrão do servidor: kg/mg para g e L para mL. Isso evita atualizações artificiais após a leitura do catálogo, quando o servidor já converteu a unidade.
 
 ## Saldos e Gestão Alimentar
 
