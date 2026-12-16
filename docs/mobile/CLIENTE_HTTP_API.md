@@ -71,3 +71,9 @@ O módulo `mobile/desktop_http_outbox.py` persiste operações POST antes do env
 `mobile/desktop_api_session.py` encapsula o login administrativo e a vida útil do cliente HTTP. A classe `SessaoDesktopAPI` consulta as capacidades, exige suporte a v1, autentica e valida que o perfil seja `admin`. O token permanece no objeto `ClienteAPI` em memória e é apagado ao desconectar. O único dado persistido em `Mapa_Config` é a origem HTTP do servidor (`desktop_api_url`); login, senha e token não são gravados. Uma tentativa de reconexão inválida não derruba uma sessão administrativa válida que já esteja ativa.
 
 Os testes usam servidor e banco sintéticos e cobrem login válido, perfil Copa recusado, senha inválida, troca de sessão, logout e ausência de credenciais persistidas.
+
+## Uso pela tela Mobile do desktop
+
+A janela `Mobile (copa)` mantém uma instância de `SessaoDesktopAPI` associada ao objeto principal do aplicativo. O login e o envio são executados por `ui_workers`, fora do thread do Tk. O botão `Enviar mapa completo` primeiro consulta `GET /api/v1/admin/exportar` para calcular propostas e avisar o usuário; somente após a confirmação explícita chama `enviar_mapa_http`. Falha na consulta remota cancela o envio. A sessão não sobrevive ao encerramento completo do aplicativo, pois o token não é persistido.
+
+A tela mantém em modo legado as ações de receber/verificar, comparar, aplicar/ignorar, atividade e sincronização automática. Elas serão migradas em PRs próprias.
