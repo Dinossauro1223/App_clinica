@@ -3032,7 +3032,13 @@ def _rotear(c, ip, m, p, q, b, auth):
                     raise Erro("Item não encontrado.", 404)
                 nome = str(b.get("nome", existente["nome"]) or "").strip()
                 unidade = str(b.get("unidade", existente["unidade"]) or "").strip()
-                ativo = int(bool(b.get("ativo", existente["ativo"])))
+                ativo_bruto = b.get("ativo", existente["ativo"])
+                if ativo_bruto is True or ativo_bruto == 1 or str(ativo_bruto).strip().casefold() in ("1", "true", "sim"):
+                    ativo = 1
+                elif ativo_bruto is False or ativo_bruto == 0 or str(ativo_bruto).strip().casefold() in ("0", "false", "nao", "não"):
+                    ativo = 0
+                else:
+                    raise Erro("O estado ativo do item precisa ser verdadeiro ou falso.")
                 preco = (
                     existente["preco_unitario"]
                     if "preco_unitario" not in b else
