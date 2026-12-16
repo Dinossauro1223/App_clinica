@@ -308,15 +308,13 @@ def _procurar_correspondente(item, remotos, ja_vinculados):
 def _espelhar_produtos(db, remotos, vinculos, locais):
     locais_por_id = {int(item["id_item"]): item for item in locais}
     produtos = []
+    local_por_remoto = {
+        int(id_mobile): int(id_desktop)
+        for id_desktop, id_mobile in vinculos.items()
+    }
     for remoto in remotos:
         id_remoto = int(remoto.get("id_item") or 0)
-        id_local = next(
-            (
-                id_desktop for id_desktop, id_mobile in vinculos.items()
-                if id_mobile == id_remoto
-            ),
-            None,
-        )
+        id_local = local_por_remoto.get(id_remoto)
         if not id_local or id_local not in locais_por_id:
             continue
         local = locais_por_id[id_local]
@@ -431,6 +429,9 @@ def sincronizar_catalogo_almox_http(db, api):
                 id_remoto = _enviar_operacao_pendente(db, api, operacao)
                 vinculos[id_local] = id_remoto
                 ids_vinculados.add(id_remoto)
+                remoto = {"id_item": id_remoto, **corpo}
+                remotos_por_id[id_remoto] = remoto
+                remotos.append(remoto)
                 criados += 1
             elif not _equivalente(corpo, remoto):
                 operation_id = _enfileirar_item(
@@ -444,6 +445,7 @@ def sincronizar_catalogo_almox_http(db, api):
                     if item["operation_id"] == operation_id
                 )
                 _enviar_operacao_pendente(db, api, operacao)
+                remoto.update(corpo)
                 atualizados += 1
         except Exception as exc:
             erros.append({"id_item": id_local, "erro": str(exc)})
@@ -453,8 +455,11 @@ def sincronizar_catalogo_almox_http(db, api):
     espelhados = _espelhar_produtos(
         db, remotos_finais, _vinculos_locais(db), locais
     )
+    vinculos_finais = _vinculos_locais(db)
     return {
-        "sincronizados": len(_vinculos_locais(db)),
+        "sincronizados": sum(
+            1 for item in locais if int(item["id_item"]) in vinculos_finais
+        ),
         "criados": criados,
         "atualizados": atualizados,
         "erros": erros,
