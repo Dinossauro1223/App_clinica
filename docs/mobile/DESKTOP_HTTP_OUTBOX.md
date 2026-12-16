@@ -46,3 +46,5 @@ A primeira integração do outbox ao envio HTTP do mapa e do catálogo está em 
 ## Testes
 
 `tests/test_mobile_desktop_http_outbox.py` cobre reutilização de ID pendente, preservação de versões diferentes da operação, contador de tentativas, confirmação e remoção do payload, rejeição, fingerprint e validações de tamanho/JSON. `tests/test_mobile_desktop_http_sync.py` cobre o reenvio após perda de resposta, com a mesma identidade de operação e sem duplicar aviso.
+
+O outbox também é usado pelo serviço `mobile/desktop_http_receive.py` para decisões de correções. Nesse caso, o payload pendente inclui ID, ação e proposta clínica necessária para terminar a alteração local após a confirmação remota. O payload permanece somente no banco clínico local e é removido da fila ativa depois de a decisão remota e a etapa local serem concluídas. Respostas HTTP perdidas são retomadas com o mesmo operation ID; decisões opostas efetuadas em outro painel são marcadas como conflito.
