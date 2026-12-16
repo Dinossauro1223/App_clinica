@@ -11,6 +11,7 @@ from mobile import servidor as sv
 from mobile.api_client import ClienteAPI, ErroTransporte
 from mobile import desktop_http_outbox as outbox
 from mobile import desktop_http_sync as http_sync
+from mobile import desktop_http_auto_sync as http_auto_sync
 import integracao_mobile as im
 import mapa_db as mdb
 
@@ -214,6 +215,68 @@ class TestDesktopMapHttpSync(unittest.TestCase):
             x for x in catalogo if x["id_suplemento"] == self.id_suplemento
         )
         self.assertEqual(item["nome"], "Suplemento HTTP Sintético")
+
+    def test_snapshot_identico_nao_repete_post_nem_cria_nova_operacao(self):
+        primeira = http_sync.enviar_mapa_http(
+            self.desktop_db, self.api, self.data, self.id_setor_local
+        )
+        self.assertTrue(primeira["setores"])
+        with closing(mdb.conectar(self.desktop_db)) as conexao:
+            quantidade_antes = conexao.execute(
+                "SELECT COUNT(*) FROM Mobile_HTTP_Operacoes WHERE tipo='desktop_mapa'"
+            ).fetchone()[0]
+
+        class ClienteContador:
+            def __init__(self, cliente):
+                self.cliente = cliente
+                self.posts_mapa = 0
+
+            def __getattr__(self, nome):
+                return getattr(self.cliente, nome)
+
+            def post(self, rota, dados=None, operation_id=None):
+                if rota == "admin/desktop/mapa/sincronizar":
+                    self.posts_mapa += 1
+                return self.cliente.post(
+                    rota, dados, operation_id=operation_id
+                )
+
+        contador = ClienteContador(self.api)
+        segunda = http_sync.enviar_mapa_http(
+            self.desktop_db, contador, self.data, self.id_setor_local
+        )
+
+        self.assertEqual(contador.posts_mapa, 0)
+        self.assertTrue(segunda["setores"][0]["sem_mudancas"])
+        self.assertEqual(segunda["setores"][0]["confirmados"], 2)
+        with closing(mdb.conectar(self.desktop_db)) as conexao:
+            quantidade_depois = conexao.execute(
+                "SELECT COUNT(*) FROM Mobile_HTTP_Operacoes WHERE tipo='desktop_mapa'"
+            ).fetchone()[0]
+        self.assertEqual(quantidade_depois, quantidade_antes)
+
+    def test_sincronizacao_automatica_http_envia_e_recebe_sem_abrir_mobile_db(self):
+        with mock.patch.object(
+            im, "_abrir_mobile",
+            side_effect=AssertionError("o desktop tentou abrir diretamente mobile.db"),
+        ):
+            resultado = http_auto_sync.sincronizar_automaticamente_http(
+                self.desktop_db, self.api, self.data
+            )
+
+        self.assertTrue(resultado["via_http"])
+        self.assertEqual(resultado["data"], self.data)
+        self.assertGreaterEqual(resultado["leitos_confirmados"], 1)
+        self.assertEqual(resultado["revisoes_pendentes"], 0)
+        self.assertIn("refeicoes_importadas", resultado)
+        self.assertIn("itens_estoque_importados", resultado)
+
+        # O ciclo seguinte não deve repetir POST se nada mudou no snapshot.
+        segunda = http_auto_sync.sincronizar_automaticamente_http(
+            self.desktop_db, self.api, self.data
+        )
+        self.assertGreaterEqual(segunda["setores_sem_mudancas"], 1)
+        self.assertEqual(segunda["leitos_enviados"], 0)
 
     def test_perfil_nao_administrador_nao_enfileira_nem_envia_mapa(self):
         with closing(sv.conectar(self.mobile_db)) as conexao:
