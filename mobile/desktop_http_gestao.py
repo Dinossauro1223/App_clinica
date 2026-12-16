@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Pedidos de Almoxarifado e relatórios de refeições via API HTTP."""
 from datetime import date
-from uuid import uuid4
 
 from mobile import desktop_http_outbox as outbox
 from mobile.api_client import ErroAPI, ErroTransporte
@@ -157,25 +156,24 @@ def criar_pedido_almox_http(
     if quantidade <= 0:
         raise ValueError("A quantidade solicitada precisa ser maior que zero.")
 
-    # Finaliza ações incertas anteriores antes de enfileirar um pedido novo.
-    retomar_pedidos_almox_http(db, api)
     payload = {
         "acao": "criar",
         "id_item": id_item_remoto,
         "qtd": quantidade,
         "fornecedor": str(fornecedor or "").strip() or None,
         "observacao": str(observacao or "").strip() or None,
-        "chave_tentativa": uuid4().hex,
     }
+    # A mesma intenção pendente (mesmo item e conteúdo) reutiliza o operation_id.
+    # Depois de confirmada, um novo pedido igual é uma nova ação legítima.
     operation_id = outbox.enfileirar(
         db,
         _TIPO_OUTBOX,
-        "novo_pedido:" + payload["chave_tentativa"],
+        "novo_pedido:%d" % id_item_remoto,
         payload,
     )
     operacao = next(
         item for item in outbox.listar_pendentes(
-            db, _TIPO_OUTBOX, limite=1000
+            db, _TIPO_OUTBOX, "novo_pedido:%d" % id_item_remoto, limite=1000
         )
         if item["operation_id"] == operation_id
     )
