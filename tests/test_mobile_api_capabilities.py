@@ -213,7 +213,7 @@ class TestCapacidadesAPI(unittest.TestCase):
             "/api/v1/admin/usuarios", token=copa["token"]
         )
         self.assertEqual(codigo_negado, 403)
-        self.assertIn("permiss", erro.get("erro", "").casefold())
+        self.assertIn("administrador", erro.get("erro", "").casefold())
 
     def test_endpoint_de_atualizacao_mobile_tambem_aceita_alias_v1(self):
         from pathlib import Path
