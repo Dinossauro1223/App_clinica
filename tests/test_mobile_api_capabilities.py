@@ -222,6 +222,25 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertEqual(codigo_negado, 403)
         self.assertIn("administrador", erro.get("erro", "").casefold())
 
+    def test_endpoint_de_atualizacao_mobile_tambem_aceita_alias_v1(self):
+        from pathlib import Path
+        from unittest.mock import patch
+
+        raiz = Path(self.tmp.name) / "instalacao"
+        saida = raiz / "apk" / "saida"
+        saida.mkdir(parents=True)
+        (raiz / "version.properties").write_text(
+            "versionName=1.2.0\nversionCode=30000003\n", encoding="utf-8"
+        )
+        (saida / "NutriLab-Mobile.apk").write_bytes(b"APK-SINTETICO-V1")
+        with patch.object(sv, "AQUI", raiz):
+            codigo, headers, dados = self.requisitar("/api/v1/mobile/update")
+        self.assertEqual(codigo, 200, dados)
+        self.assertEqual(headers.get("X-Nutrilab-Api-Version"), "v1")
+        self.assertTrue(dados["disponivel"])
+        self.assertEqual(dados["version_name"], "1.2.0")
+
+
     def test_sincronizacao_http_desktop_preserva_aviso_e_idempotencia(self):
         from datetime import timedelta
 
@@ -364,25 +383,6 @@ class TestCapacidadesAPI(unittest.TestCase):
                 "SELECT 1 FROM setores WHERE nome='Setor Duplicado'"
             ).fetchone()
         self.assertIsNone(setor)
-
-    def test_endpoint_de_atualizacao_mobile_tambem_aceita_alias_v1(self):
-        from pathlib import Path
-        from unittest.mock import patch
-
-        raiz = Path(self.tmp.name) / "instalacao"
-        saida = raiz / "apk" / "saida"
-        saida.mkdir(parents=True)
-        (raiz / "version.properties").write_text(
-            "versionName=1.2.0\nversionCode=30000003\n", encoding="utf-8"
-        )
-        (saida / "NutriLab-Mobile.apk").write_bytes(b"APK-SINTETICO-V1")
-        with patch.object(sv, "AQUI", raiz):
-            codigo, headers, dados = self.requisitar("/api/v1/mobile/update")
-        self.assertEqual(codigo, 200, dados)
-        self.assertEqual(headers.get("X-Nutrilab-Api-Version"), "v1")
-        self.assertTrue(dados["disponivel"])
-        self.assertEqual(dados["version_name"], "1.2.0")
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
