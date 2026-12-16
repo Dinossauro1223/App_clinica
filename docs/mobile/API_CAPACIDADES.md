@@ -76,7 +76,7 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
 
 1. Tratar a resposta como informação de capacidade, nunca como autorização.
 2. Continuar usando somente rotas documentadas e autorizadas para o perfil autenticado.
-3. Todas as rotas /api existentes também podem ser chamadas sob /api/v1 com os mesmos payloads e regras. A especificação [openapi-operacional-v1.yaml](openapi-operacional-v1.yaml) documenta somente a primeira fatia (capacidades, login, sessão, mapa, correções, exportação administrativa e sincronização desktop); não representa cobertura completa.
+3. Todas as rotas /api existentes também podem ser chamadas sob /api/v1 com os mesmos payloads e regras. A especificação [openapi-operacional-v1.yaml](openapi-operacional-v1.yaml) documenta somente a primeira fatia (capacidades, login, sessão, mapa, correções e exportação administrativa); não representa cobertura completa.
 4. Não assumir que versões de APK/desktop precisam coincidir: a matriz mínima ainda não é aplicada e será introduzida em etapa posterior.
 5. Em falha do endpoint, clientes legados podem continuar usando o fluxo atual; não descartar fila offline nem bloquear gravações já suportadas.
 6. Não incluir dados de paciente, credenciais, tokens, IPs ou dados pessoais nesta resposta.
@@ -88,11 +88,20 @@ tests/test_mobile_api_capabilities.py verifica acesso sem login, paridade entre 
 ## Próximas etapas
 
 - Acrescentar cabeçalhos padronizados de identificação/versionamento do cliente.
-- Publicar a OpenAPI operacional completa, com os esquemas de requisição/resposta e regras de autorização.
+- Expandir a OpenAPI operacional para refeições, estoque, almoxarifado, cozinha, suplementos, orientações e administração restante, com esquemas e regras de autorização.
 - Publicar a matriz de versões mínimas/suportadas somente quando ela for aplicada e coberta por testes.
 
 ## Sincronização administrativa do mapa desktop
 
-A API v1 oferece `POST /api/v1/admin/desktop/mapa/sincronizar`, restrita ao perfil administrador. Recebe setor por nome, data e linhas identificadas pelo código do leito; o servidor prepara o setor e os leitos, aplica o snapshot completo usando timestamps e registra `origem='desktop'` no histórico. Quando pelo menos um leito é atualizado, cria um aviso resumido para a Copa.
+A API v1 também oferece `POST /api/v1/admin/desktop/mapa/sincronizar`, documentado na OpenAPI operacional. É uma rota exclusiva do administrador: recebe o nome do setor, data e linhas identificadas pelo código do leito; o servidor garante o setor/leitos, aplica o snapshot completo com comparação de timestamps, registra a origem desktop e cria um aviso para a Copa quando houve atualização.
 
-A operação é idempotente por `X-Nutrilab-Operation-Id`, inclusive ao alternar entre os aliases `/api/...` e `/api/v1/...`. O desktop deve consultar novamente o mapa antes de marcar qualquer leito como enviado. A confirmação local depende da assinatura do conteúdo recebido; a resposta HTTP do POST, sozinha, não é suficiente.
+Essa operação é diferente de `POST /api/v1/mapa`, usada pelo fluxo operacional de mapa e propostas. O cliente desktop ainda deve consultar o resultado e marcar cada leito como sincronizado somente depois de comparar a assinatura recebida com o conteúdo enviado. O endpoint não elimina a necessidade da fila durável do desktop nem implementa sincronização incremental por cursor.
+
+## Sincronização do catálogo de suplementos do desktop
+
+A rota autenticada `POST /api/v1/admin/desktop/suplementos/sincronizar` permite ao desktop enviar o catálogo ativo da base clínica para o servidor. Requer perfil administrador e usa os mesmos IDs de suplemento, preservando os vínculos das prescrições já armazenadas nos registros do mapa.
+
+O servidor valida todos os itens antes de substituir o catálogo; uma entrada inválida mantém o catálogo anterior. O lote aceita até 1000 itens e respeita também o limite HTTP de 900 KB por corpo. Rejeita IDs duplicados e valores fora dos limites. Uma lista vazia só é aceita com `confirmar_catalogo_vazio=true`, para impedir que um envio incompleto apague o catálogo ativo por acidente.
+
+Para operações POST, o cliente deve gerar um identificador estável e enviá-lo em `X-Nutrilab-Operation-Id`; o reenvio com o mesmo identificador e conteúdo retorna a confirmação anterior. A resposta não contém dados de pacientes.
+
