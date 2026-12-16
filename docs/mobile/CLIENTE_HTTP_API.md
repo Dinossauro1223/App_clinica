@@ -115,3 +115,9 @@ O endpoint de catálogo informa os metadados TBCA/categoria/validade e o último
 A tela `Almoxarifado` reutiliza a sessão Administrador HTTP para sincronizar itens, vínculos TBCA e classificações. O cliente consulta `GET /api/v1/admin/almox/catalogo`, cria/atualiza itens via `POST /api/v1/admin/itens` e mantém IDs locais/remotos em `Almox_Mobile_Vinculos`. Cada alteração de catálogo passa pela outbox e usa o mesmo `X-Nutrilab-Operation-Id` em tentativas repetidas.
 
 A visualização de saldos consulta `/api/v1/estoque` separadamente para almox, cozinha e copa. O fluxo não envia movimentos nem soma estoques diferentes. A política do catálogo, incluindo TBCA e conflitos de nome/unidade, está em [INTEGRACAO_ALMOX_HTTP.md](INTEGRACAO_ALMOX_HTTP.md).
+
+## Livro de movimentos do Almoxarifado
+
+O serviço mobile/desktop_http_almox_movements.py sincroniza o livro local de entrada, consumo, perda, ajuste e estorno pela API v1. Cada movimento usa um identificador estável do dispositivo e do ID local; a outbox persiste o mesmo operation_id antes do POST. O servidor compara o saldo atual com saldo_antes e responde HTTP 409 sem aplicar o delta se houver divergência. O registro remoto conserva a data/hora original e a data de aplicação central, permitindo reconhecer envios que chegaram após um período offline.
+
+A interface Almoxarifado oferece uma ação manual para enviar os movimentos pendentes em ordem cronológica. Sem sessão Administrador, a ação informa a necessidade de conectar; não grava diretamente no SQLite operacional do servidor.
