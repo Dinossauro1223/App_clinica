@@ -132,7 +132,7 @@ class TestCapacidadesAPI(unittest.TestCase):
         )
         self.assertEqual(codigo_eu, 200, usuario)
         self.assertEqual(headers_eu.get("X-Nutrilab-Api-Version"), "v1")
-        self.assertIn("perfil", usuario)
+        self.assertEqual(usuario.get("usuario", {}).get("perfil"), "admin")
 
     def test_versao_nao_implementada_e_rejeitada_com_426(self):
         codigo, _, erro = self.requisitar("/api/v2/capabilities")
