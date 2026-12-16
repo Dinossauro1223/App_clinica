@@ -213,6 +213,27 @@ class TestDesktopHttpReceiveReview(unittest.TestCase):
         self.assertEqual(operacoes, [])
         self.assertEqual(outbox.resumo(self.desktop_db)["confirmada"], 1)
 
+    def test_aprovar_depois_de_ignorar_localmente_ainda_aplica_proposta(self):
+        id_correcao = self._criar_correcao()
+        _, proposta = self._proposta(id_correcao)
+
+        # Simula uma versão anterior do fluxo que marcou a proposta como vista,
+        # mas não conseguiu registrar a decisão no servidor.
+        import integracao_mobile as im
+        im.ignorar_mapa(self.desktop_db, [proposta], mobile_db=None)
+        self.assertTrue(receive._ja_marcada_localmente(self.desktop_db, proposta))
+
+        resultado = receive.decidir_propostas_http(
+            self.desktop_db, self.api, [proposta], "aprovar"
+        )
+
+        self.assertEqual(resultado["aplicados"], 1)
+        registro = mdb.obter_registro(
+            self.desktop_db, self.data, self.leito_local["id_leito"]
+        )
+        self.assertEqual(registro["nome_paciente"], "Paciente Corrigido")
+        self.assertEqual(self._status_correcao(id_correcao), "aprovada")
+
     def test_recusar_correcao_nao_altera_mapa_local(self):
         id_correcao = self._criar_correcao()
         _, proposta = self._proposta(id_correcao)
