@@ -78,8 +78,8 @@ TLS/VPN conforme política institucional, RBAC/default-deny, autenticação indi
 ## Plano de migração
 
 1. Auditoria e decisão (esta PR).
-2. Endpoint de capacidades, cabeçalhos de cliente, DTOs/validadores e testes, mantendo comportamento existente.
-3. Rotas /api/v1, OpenAPI operacional e adaptadores legados.
+2. Endpoint público de capacidades e testes (PR #323 integrada); negociação mínima de versão de cliente continua pendente.
+3. Adaptador de caminhos /api/v1 para handlers legados, cabeçalho X-Nutrilab-Api-Version, HTTP 426 para versões não suportadas e testes de paridade, idempotência e permissões (PR #324 em validação). A OpenAPI operacional completa será publicada em etapa própria.
 4. Cliente HTTP desktop; primeiro mapa, publicação, exportação e revisão de propostas, com bancos sintéticos separados.
 5. Catálogo, pedidos, movimentos, suplementos e estoque; criar endpoints ausentes antes de migrar cada chamador.
 6. Cursor/revisões, fila desktop, identidade de dispositivos e conflitos por entidade.
