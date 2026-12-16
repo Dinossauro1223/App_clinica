@@ -74,3 +74,9 @@ O envio desktop → mobile atualiza o catálogo ativo `Mapa_Suplementos` na tabe
 O retorno mobile → desktop mapeia cor, via, consistência e características DM/HAS/laxativa/constipante/DRC para `Mapa_Registros`. Os detalhes de cada suplemento são preservados em `Mapa_Registro_Suplementos`, incluindo mL por oferta, água adicionada, refeições selecionadas e indicação de preparo com fruta.
 
 A tela principal do Mapa Nutricional abre em **Visão geral (todos os setores)**. A lista inclui registros recebidos de todos os setores mobile e apresenta uma coluna Setor para diferenciar leitos com códigos iguais. É possível selecionar um setor específico no mesmo filtro. Os dados permanecem vinculados ao setor original; não são mesclados em uma única tabela de leitos.
+
+## 9. Preparação para a migração HTTP
+
+O módulo `mobile/api_client.py` foi introduzido como cliente HTTP reutilizável da API v1. Seu contrato e seus limites estão em [CLIENTE_HTTP_API.md](CLIENTE_HTTP_API.md).
+
+Nesta etapa, a integração clínica existente continua usando o caminho local descrito na seção 1. A migração das operações de mapa, aprovação, publicação, refeições e estoque será feita separadamente, com autenticação explícita e testes ponta a ponta. Não remover nem contornar as regras de aprovação descritas neste documento.
