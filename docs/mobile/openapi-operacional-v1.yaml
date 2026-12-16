@@ -126,8 +126,8 @@ paths:
       parameters:
         - name: setor
           in: query
-          required: true
-          description: Identificador do setor.
+          required: false
+          description: Identificador do setor. Administrador sem setor padrão precisa informá-lo.
           schema:
             type: integer
             minimum: 1
@@ -544,9 +544,9 @@ components:
             $ref: "#/components/schemas/MapLine"
         pendentes:
           type: array
+          description: Chaves das correções pendentes no setor/data.
           items:
-            type: object
-            additionalProperties: true
+            type: string
         propostas:
           type: array
           items:
@@ -584,6 +584,17 @@ components:
           type: integer
         ignorados:
           type: integer
+    JsonValue:
+      description: Valor JSON da correção; a estrutura depende do tipo do recurso.
+      oneOf:
+        - type: object
+          additionalProperties: true
+        - type: array
+          items: {}
+        - type: string
+        - type: number
+        - type: boolean
+        - type: "null"
     Correction:
       type: object
       required: [id, tipo, data, chave, valor_atual, valor_proposto, usuario]
@@ -599,11 +610,9 @@ components:
         chave:
           type: string
         valor_atual:
-          type: object
-          additionalProperties: true
+          $ref: "#/components/schemas/JsonValue"
         valor_proposto:
-          type: object
-          additionalProperties: true
+          $ref: "#/components/schemas/JsonValue"
         usuario:
           type: string
       additionalProperties: true
