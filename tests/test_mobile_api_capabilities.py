@@ -4,6 +4,7 @@ import json
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -278,7 +279,7 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertEqual(primeira["sincronizacao"]["ok"], 2)
         self.assertTrue(primeira["aviso_criado"])
 
-        with sv.conectar(self.db) as conexao:
+        with closing(sv.conectar(self.db)) as conexao:
             quantidade = conexao.execute(
                 "SELECT COUNT(*) FROM avisos WHERE id_setor=? AND tipo='mapa'",
                 (primeira["setor"],),
@@ -358,7 +359,7 @@ class TestCapacidadesAPI(unittest.TestCase):
         )
         self.assertEqual(codigo, 400)
         self.assertIn("mais de uma vez", erro.get("erro", ""))
-        with sv.conectar(self.db) as conexao:
+        with closing(sv.conectar(self.db)) as conexao:
             setor = conexao.execute(
                 "SELECT 1 FROM setores WHERE nome='Setor Duplicado'"
             ).fetchone()
