@@ -160,13 +160,17 @@ class TestDesktopHttpAlmoxMovements(unittest.TestCase):
         )
         self.assertAlmostEqual(float(linha["qtd"]), 16.0)
 
-        remoto = self._movimentos_remotos()
+        remoto = sorted(
+            self._movimentos_remotos(),
+            key=lambda x: int(x["id_movimento_desktop"]),
+        )
         self.assertEqual(
             [x["motivo"] for x in remoto],
             ["compra", "consumo", "perda", "ajuste", "ajuste"],
         )
-        self.assertEqual(remoto[1]["refeicao"], "almoco")
-        self.assertEqual(remoto[1]["responsavel"], "Equipe A")
+        consumo = next(x for x in remoto if x["motivo"] == "consumo")
+        self.assertEqual(consumo["refeicao"], "almoco")
+        self.assertEqual(consumo["responsavel"], "Equipe A")
         self.assertTrue(all(x["aplicado_em"] == self.data for x in remoto))
 
         with closing(adb.conectar(self.desktop_db)) as conexao:
