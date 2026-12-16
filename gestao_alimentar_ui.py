@@ -15,6 +15,17 @@ import gestao_alimentar_db as ga
 import refeicoes_db as rdb
 import integracao_mobile as im
 import ui_workers
+from mobile.desktop_http_almox import sincronizar_catalogo_almox_http
+from mobile.desktop_http_gestao import (
+    criar_pedido_almox_http,
+    encerrar_autorizacao_acompanhante_http,
+    listar_autorizacoes_acompanhante_http,
+    listar_pedidos_almox_http,
+    listar_prazos_almox_http,
+    receber_pedido_almox_http,
+    relatorio_refeicoes_servidas_http,
+    retomar_pedidos_almox_http,
+)
 import tema
 import nutrientes_ui
 import perf_monitor
@@ -803,41 +814,93 @@ class GestaoAlimentarUI:
             self.carregar_fichas()
 
     # ------------------------------------------------------------ almoxarifado
+    def _sessao_api_mobile(self):
+        """Retorna o cliente HTTP apenas quando há sessão Administrador ativa."""
+        sessao = getattr(self.app, "_sessao_api_mobile", None)
+        if sessao is not None and getattr(sessao, "conectada", False):
+            try:
+                return sessao.cliente
+            except Exception:
+                return None
+        return None
+
     def sincronizar(self, silencioso=False):
-        """Sincroniza o catálogo fora da thread gráfica para não congelar a interface."""
+        """Atualiza o espelho de produtos por HTTP quando houver sessão Administrador."""
         if self._sincronizando:
             return None
         self._sincronizando = True
         if self.lbl_status:
             self.lbl_status.configure(text="Sincronizando Almoxarifado…")
+        api = self._sessao_api_mobile()
+
         def trabalho():
+            if api:
+                resultado = sincronizar_catalogo_almox_http(self.db, api)
+                return {
+                    "origem": "HTTP",
+                    "quantidade": resultado.get("produtos_espelhados", 0),
+                    "resultado": resultado,
+                }
             mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
             linhas = im.ler_produtos_almox(mobile_db)
             qtd = ga.sincronizar_produtos_almox(self.db, linhas)
-            return mobile_db, qtd
+            return {"origem": "legado", "mobile_db": mobile_db, "quantidade": qtd}
+
         def sucesso(resultado):
             if not self._widgets_disponiveis():
                 return
-            self.mobile_db, qtd = resultado
-            self.lbl_status.configure(text=f"Almoxarifado sincronizado: {qtd} produto(s) · banco mobile: {self.mobile_db}")
+            qtd = resultado["quantidade"]
+            if resultado["origem"] == "HTTP":
+                erros = resultado["resultado"].get("erros") or []
+                texto = "Almoxarifado sincronizado por HTTP: %d produto(s)." % qtd
+                if erros:
+                    texto += " %d item(ns) precisam de revisão." % len(erros)
+                self.lbl_status.configure(text=texto)
+                if erros and not silencioso:
+                    mensagem = "\n".join(
+                        "#%s: %s" % (item["id_item"], item["erro"])
+                        for item in erros[:8]
+                    )
+                    messagebox.showwarning(
+                        "Sincronização do Almoxarifado",
+                        "Alguns itens não foram sincronizados:\n\n" + mensagem,
+                        parent=self.app,
+                    )
+            else:
+                self.mobile_db = resultado["mobile_db"]
+                self.lbl_status.configure(
+                    text="Almoxarifado sincronizado: %d produto(s) · banco mobile: %s"
+                    % (qtd, self.mobile_db)
+                )
             if self.produtos_tree is not None and self.produtos_tree.winfo_exists():
                 self.carregar_produtos()
             if (self._ficha_selecionada and self.fichas_tree is not None
                     and self.fichas_tree.winfo_exists()):
                 self._mostrar_detalhes(self._ficha_selecionada)
+
         def erro(exc):
             if not self._widgets_disponiveis():
                 return
-            self.lbl_status.configure(text="Almoxarifado não sincronizado. Consulte a aba Almoxarifado.")
+            self.lbl_status.configure(
+                text="Almoxarifado não sincronizado. Consulte a aba Almoxarifado."
+            )
             if not silencioso:
-                mensagem = ("Não foi possível ler o Almoxarifado mobile. Confira se o servidor/banco está inicializado.\n\n"
-                            + str(exc))
-                messagebox.showwarning("Sincronização do Almoxarifado", mensagem)
+                mensagem = (
+                    "Não foi possível sincronizar o Almoxarifado pelo caminho "
+                    + ("HTTP." if api else "local legado.")
+                    + "\n\n" + str(exc)
+                )
+                messagebox.showwarning(
+                    "Sincronização do Almoxarifado", mensagem, parent=self.app
+                )
+
         def finalizar():
             self._sincronizando = False
+
         return ui_workers.executar_em_segundo_plano(
-            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
-            nome="nutrilab-sincronizar-almoxarifado")
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+            ao_finalizar=finalizar, nome="nutrilab-sincronizar-almoxarifado",
+        )
 
     def _widgets_disponiveis(self):
         try:
