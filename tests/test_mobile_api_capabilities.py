@@ -170,6 +170,51 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertEqual(headers.get("X-Nutrilab-Api-Version"), "v1")
         self.assertEqual(segunda, primeira)
 
+
+    def test_v1_nao_permite_contornar_permissoes_do_perfil(self):
+        codigo_admin, _, admin = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_admin, 200, admin)
+        token_admin = admin["token"]
+
+        codigo_setor, _, setor = self.requisitar(
+            "/api/v1/admin/setores",
+            metodo="POST",
+            corpo={"nome": "Clinica A", "prefixo": "A", "inicio": 1, "fim": 2},
+            token=token_admin,
+        )
+        self.assertEqual(codigo_setor, 200, setor)
+
+        codigo_usuario, _, usuario = self.requisitar(
+            "/api/v1/admin/usuarios",
+            metodo="POST",
+            corpo={
+                "login": "copa_v1",
+                "nome": "Equipe Copa",
+                "perfil": "copa",
+                "id_setor": setor["id"],
+                "senha": "senha123",
+            },
+            token=token_admin,
+        )
+        self.assertEqual(codigo_usuario, 200, usuario)
+
+        codigo_login, _, copa = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "copa_v1", "senha": "senha123"},
+        )
+        self.assertEqual(codigo_login, 200, copa)
+
+        codigo_negado, _, erro = self.requisitar(
+            "/api/v1/admin/usuarios", token=copa["token"]
+        )
+        self.assertEqual(codigo_negado, 403)
+        self.assertIn("permiss", erro.get("erro", "").casefold())
+
     def test_endpoint_de_atualizacao_mobile_tambem_aceita_alias_v1(self):
         from pathlib import Path
         from unittest.mock import patch
