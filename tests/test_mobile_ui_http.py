@@ -77,6 +77,22 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
         self.assertIn("ui_workers.executar_em_segundo_plano(", aplicar)
         self.assertIn("ui_workers.executar_em_segundo_plano(", ignorar)
 
+    def test_comparar_usa_snapshot_http_quando_sessao_ativa(self):
+        inicio = self.source.index("    def _comparar(self):")
+        fim = self.source.index("\n    def _mostrar_comparacao(", inicio)
+        metodo = self.source[inicio:fim]
+        self.assertIn("self.sessao_http.conectada", metodo)
+        self.assertIn('api.get(\n                    "admin/exportar"', metodo)
+        self.assertIn('item.get("id_setor")', metodo)
+        self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
+        self.assertIn("servidor_mobile.LOCK", metodo)
+        self.assertIn("servidor_mobile.conectar(mobile_db)", metodo)
+
+    def test_comparativo_visual_indica_se_origem_foi_http_ou_legada(self):
+        self.assertIn("def _mostrar_comparacao(self, iso, pc, mobile, via_http=False):", self.source)
+        self.assertIn("Consulta via API HTTP v1.", self.source)
+        self.assertIn("Consulta pelo fluxo local legado.", self.source)
+
     def test_mobile_ui_permanece_sintaticamente_valida(self):
         ast.parse(self.source)
 
