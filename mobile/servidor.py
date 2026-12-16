@@ -2752,6 +2752,8 @@ def _rotear(c, ip, m, p, q, b, auth):
             return sincronizar_mapa_desktop(
                 c, u, b.get("setor"), data_alvo, b.get("linhas"), b.get("texto")
             )
+        if m == "POST" and p == "/api/admin/desktop/suplementos/sincronizar":
+            return sincronizar_catalogo_suplementos_desktop(c, u, b)
         if (m == "POST" and p == "/api/admin/orientacoes/imagem"):
             oid = b.get("id")
             tipo = str(b.get("tipo") or "").lower().strip()
