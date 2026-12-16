@@ -1018,83 +1018,229 @@ class GestaoAlimentarUI:
         janela.geometry("460x360")
         janela.transient(parent or self.app)
         janela.grab_set()
-        ctk.CTkLabel(janela, text="Pedido de reposição",
-                     font=ctk.CTkFont(size=17, weight="bold"), text_color=VERDE_ESC).pack(
-                         anchor="w", padx=18, pady=(16, 4))
-        ctk.CTkLabel(janela, text=produto["nome"], font=ctk.CTkFont(size=13, weight="bold")).pack(
-            anchor="w", padx=18, pady=(0, 12))
-        ctk.CTkLabel(janela, text="Quantidade de embalagens/unidades solicitadas").pack(anchor="w", padx=18)
+        ctk.CTkLabel(
+            janela, text="Pedido de reposição",
+            font=ctk.CTkFont(size=17, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=18, pady=(16, 4))
+        ctk.CTkLabel(
+            janela, text=produto["nome"],
+            font=ctk.CTkFont(size=13, weight="bold"),
+        ).pack(anchor="w", padx=18, pady=(0, 12))
+        ctk.CTkLabel(
+            janela, text="Quantidade de embalagens/unidades solicitadas"
+        ).pack(anchor="w", padx=18)
         qtd = ctk.CTkEntry(janela, placeholder_text="Ex.: 20")
         qtd.pack(fill="x", padx=18, pady=(4, 10))
         ctk.CTkLabel(janela, text="Fornecedor (opcional)").pack(anchor="w", padx=18)
         fornecedor = ctk.CTkEntry(janela, placeholder_text="Nome do fornecedor")
         fornecedor.pack(fill="x", padx=18, pady=(4, 10))
         ctk.CTkLabel(janela, text="Observação (opcional)").pack(anchor="w", padx=18)
-        obs = ctk.CTkEntry(janela, placeholder_text="Prazo informado, número do pedido…")
+        obs = ctk.CTkEntry(
+            janela, placeholder_text="Prazo informado, número do pedido…"
+        )
         obs.pack(fill="x", padx=18, pady=(4, 12))
+
         def salvar_pedido():
+            api = self._sessao_api_mobile()
+            if api:
+                botao.configure(state="disabled")
+
+                def trabalho():
+                    return criar_pedido_almox_http(
+                        self.db, api, id_item, qtd.get(),
+                        fornecedor.get(), obs.get(),
+                    )
+
+                def sucesso(_resultado):
+                    janela.destroy()
+                    messagebox.showinfo(
+                        "Pedido registrado",
+                        "Pedido registrado no servidor. Quando o material chegar, "
+                        "confirme o recebimento para atualizar o estoque e calcular o prazo.",
+                        parent=parent or self.app,
+                    )
+                    self._abrir_pedidos_almox()
+
+                def erro(exc):
+                    if janela.winfo_exists():
+                        botao.configure(state="normal")
+                        messagebox.showwarning(
+                            "Pedido de reposição",
+                            "%s\n\nCaso a resposta tenha sido perdida, o mesmo "
+                            "identificador de operação permanece salvo na fila local."
+                            % exc,
+                            parent=janela,
+                        )
+
+                ui_workers.executar_em_segundo_plano(
+                    janela, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+                    nome="ga-criar-pedido-http",
+                )
+                return
+
             try:
-                im.criar_pedido_almox(self._mobile_db_path(), id_item, qtd.get(),
-                                      fornecedor.get(), obs.get(), getpass.getuser())
+                im.criar_pedido_almox(
+                    self._mobile_db_path(), id_item, qtd.get(),
+                    fornecedor.get(), obs.get(), getpass.getuser()
+                )
             except Exception as exc:
-                messagebox.showwarning("Pedido de reposição", str(exc), parent=janela)
+                messagebox.showwarning(
+                    "Pedido de reposição", str(exc), parent=janela
+                )
                 return
             janela.destroy()
-            messagebox.showinfo("Pedido registrado",
-                                "O pedido foi registrado. Quando o material chegar, marque o recebimento para calcular o prazo e atualizar o estoque.",
-                                parent=parent or self.app)
+            messagebox.showinfo(
+                "Pedido registrado",
+                "O pedido foi registrado. Quando o material chegar, marque o recebimento para calcular o prazo e atualizar o estoque.",
+                parent=parent or self.app,
+            )
             self._abrir_pedidos_almox()
+
         rodape = ctk.CTkFrame(janela, fg_color="transparent")
         rodape.pack(fill="x", padx=18, pady=12)
-        _btn(rodape, "Cancelar", janela.destroy, 100, cor=CINZA, hover=tema.SUAVE).pack(side="right", padx=4)
-        _btn(rodape, "Registrar pedido", salvar_pedido, 140).pack(side="right", padx=4)
+        _btn(
+            rodape, "Cancelar", janela.destroy, 100,
+            cor=CINZA, hover=tema.SUAVE,
+        ).pack(side="right", padx=4)
+        botao = _btn(rodape, "Registrar pedido", salvar_pedido, 140)
+        botao.pack(side="right", padx=4)
 
     def _abrir_pedidos_almox(self):
+        api = self._sessao_api_mobile()
+
+        def mostrar_pedidos(pedidos, usar_http):
+            janela = _PainelJanela(self.app, "Pedidos de reposição pendentes")
+            janela.title("Pedidos de reposição pendentes")
+            janela.geometry("820x500")
+            ctk.CTkLabel(
+                janela, text="Pedidos aguardando recebimento",
+                font=ctk.CTkFont(size=18, weight="bold"),
+                text_color=VERDE_ESC,
+            ).pack(anchor="w", padx=18, pady=(16, 8))
+            ctk.CTkLabel(
+                janela,
+                text="Fonte: API HTTP v1." if usar_http else "Fonte: banco local legado.",
+                text_color=tema.SUAVE, font=ctk.CTkFont(size=10),
+            ).pack(anchor="w", padx=18, pady=(0, 4))
+            frame, arvore = _tree(janela, [
+                ("item", "Insumo", 220, "w"),
+                ("qtd", "Quantidade", 100, "e"),
+                ("data", "Solicitado em", 150, "center"),
+                ("por", "Solicitado por", 130, "w"),
+                ("forn", "Fornecedor", 150, "w"),
+            ], altura=12)
+            frame.pack(fill="both", expand=True, padx=14, pady=8)
+            for pedido in pedidos:
+                arvore.insert(
+                    "", "end", iid=str(pedido["id"]),
+                    values=(
+                        pedido["item"], _fmt_num(pedido["qtd"]),
+                        pedido["solicitado_em"], pedido.get("solicitado_nome") or "—",
+                        pedido.get("fornecedor") or "—",
+                    ),
+                )
+
+            def receber():
+                selecao = arvore.selection()
+                if not selecao:
+                    messagebox.showinfo(
+                        "Recebimento", "Selecione um pedido pendente.", parent=janela
+                    )
+                    return
+                pedido_id = int(selecao[0])
+                if not messagebox.askyesno(
+                    "Confirmar recebimento",
+                    "Confirmar a chegada do pedido? A quantidade será adicionada ao estoque do Almoxarifado.",
+                    parent=janela,
+                ):
+                    return
+
+                if usar_http:
+                    botao_receber.configure(state="disabled")
+
+                    def trabalho():
+                        return receber_pedido_almox_http(
+                            self.db, api, pedido_id
+                        )
+
+                    def sucesso(_resultado):
+                        janela.destroy()
+                        self.sincronizar(silencioso=True)
+                        messagebox.showinfo(
+                            "Recebimento registrado",
+                            "A entrada foi registrada no servidor. O prazo de recebimento foi calculado.",
+                            parent=self.app,
+                        )
+                        self._abrir_pedidos_almox()
+
+                    def erro(exc):
+                        if janela.winfo_exists():
+                            botao_receber.configure(state="normal")
+                            messagebox.showwarning(
+                                "Recebimento",
+                                "%s\n\nA operação permanece identificada na fila local."
+                                % exc,
+                                parent=janela,
+                            )
+
+                    ui_workers.executar_em_segundo_plano(
+                        janela, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+                        nome="ga-receber-pedido-http",
+                    )
+                    return
+
+                try:
+                    im.receber_pedido_almox(
+                        self._mobile_db_path(), pedido_id, getpass.getuser()
+                    )
+                except Exception as exc:
+                    messagebox.showwarning(
+                        "Recebimento", str(exc), parent=janela
+                    )
+                    return
+                janela.destroy()
+                self.sincronizar(silencioso=True)
+                messagebox.showinfo(
+                    "Recebimento registrado",
+                    "A entrada foi registrada no estoque e o prazo de recebimento foi calculado.",
+                    parent=self.app,
+                )
+                self._abrir_pedidos_almox()
+
+            rodape = ctk.CTkFrame(janela, fg_color="transparent")
+            rodape.pack(fill="x", padx=14, pady=(0, 14))
+            _btn(
+                rodape, "Atualizar lista",
+                lambda: (janela.destroy(), self._abrir_pedidos_almox()),
+                130, cor=CINZA, hover=tema.SUAVE,
+            ).pack(side="left")
+            botao_receber = _btn(
+                rodape, "Registrar recebimento", receber, 170
+            )
+            botao_receber.pack(side="right")
+
+        if api:
+            def trabalho():
+                retomar_pedidos_almox_http(self.db, api)
+                return listar_pedidos_almox_http(api, apenas_pendentes=True)
+
+            return ui_workers.executar_em_segundo_plano(
+                self.app, trabalho,
+                ao_sucesso=lambda pedidos: mostrar_pedidos(pedidos, True),
+                ao_erro=lambda exc: messagebox.showwarning(
+                    "Pedidos de reposição", str(exc), parent=self.app
+                ),
+                nome="ga-listar-pedidos-http",
+            )
+
         try:
-            pedidos = im.listar_pedidos_almox(self._mobile_db_path(), apenas_pendentes=True)
+            pedidos = im.listar_pedidos_almox(
+                self._mobile_db_path(), apenas_pendentes=True
+            )
         except Exception as exc:
             messagebox.showwarning("Pedidos de reposição", str(exc))
             return
-        janela = _PainelJanela(self.app, "Pedidos de reposição pendentes")
-        janela.title("Pedidos de reposição pendentes")
-        janela.geometry("820x500")
-        ctk.CTkLabel(janela, text="Pedidos aguardando recebimento",
-                     font=ctk.CTkFont(size=18, weight="bold"), text_color=VERDE_ESC).pack(
-                         anchor="w", padx=18, pady=(16, 8))
-        frame, arvore = _tree(janela, [
-            ("item", "Insumo", 220, "w"), ("qtd", "Quantidade", 100, "e"),
-            ("data", "Solicitado em", 150, "center"), ("por", "Solicitado por", 130, "w"),
-            ("forn", "Fornecedor", 150, "w")], altura=12)
-        frame.pack(fill="both", expand=True, padx=14, pady=8)
-        for pedido in pedidos:
-            arvore.insert("", "end", iid=str(pedido["id"]), values=(
-                pedido["item"], _fmt_num(pedido["qtd"]), pedido["solicitado_em"],
-                pedido["solicitado_nome"] or "—", pedido["fornecedor"] or "—"))
-        def receber():
-            sel = arvore.selection()
-            if not sel:
-                messagebox.showinfo("Recebimento", "Selecione um pedido pendente.", parent=janela)
-                return
-            pedido_id = int(sel[0])
-            if not messagebox.askyesno("Confirmar recebimento",
-                                       "Confirmar a chegada do pedido? A quantidade será adicionada ao estoque do almoxarifado.",
-                                       parent=janela):
-                return
-            try:
-                im.receber_pedido_almox(self._mobile_db_path(), pedido_id, getpass.getuser())
-            except Exception as exc:
-                messagebox.showwarning("Recebimento", str(exc), parent=janela)
-                return
-            janela.destroy()
-            self.sincronizar(silencioso=True)
-            messagebox.showinfo("Recebimento registrado",
-                                "A entrada foi registrada no estoque e o prazo de recebimento foi calculado.",
-                                parent=self.app)
-        rodape = ctk.CTkFrame(janela, fg_color="transparent")
-        rodape.pack(fill="x", padx=14, pady=(0, 14))
-        _btn(rodape, "Atualizar lista", lambda: (janela.destroy(), self._abrir_pedidos_almox()),
-             130, cor=CINZA, hover=tema.SUAVE).pack(side="left")
-        _btn(rodape, "Registrar recebimento", receber, 170).pack(side="right")
+        return mostrar_pedidos(pedidos, False)
 
     def _abrir_prazos_almox(self):
         try:
