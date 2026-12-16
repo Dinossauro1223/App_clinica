@@ -77,3 +77,9 @@ Os testes usam servidor e banco sintéticos e cobrem login válido, perfil Copa 
 A janela `Mobile (copa)` mantém uma instância de `SessaoDesktopAPI` associada ao objeto principal do aplicativo. O login e o envio são executados por `ui_workers`, fora do thread do Tk. O botão `Enviar mapa completo` primeiro consulta `GET /api/v1/admin/exportar` para calcular propostas e avisar o usuário; somente após a confirmação explícita chama `enviar_mapa_http`. Falha na consulta remota cancela o envio. A sessão não sobrevive ao encerramento completo do aplicativo, pois o token não é persistido.
 
 A tela mantém em modo legado as ações de receber/verificar, comparar, aplicar/ignorar, atividade e sincronização automática. Elas serão migradas em PRs próprias.
+
+## Recebimento e revisão HTTP
+
+`mobile/desktop_http_receive.py` consulta `GET /api/v1/admin/exportar`, confere esquema 4, importa refeições/estoque/movimentos para caches locais e devolve propostas sem aplicá-las automaticamente. Para correções da Copa, persiste a decisão e a proposta no outbox local, envia `POST /api/v1/nutri/correcoes/{id}` com identificador idempotente e só então conclui a parte local. Um HTTP 404 é reconciliado consultando correções aprovadas/recusadas. Decisão oposta feita em outro painel é conflito; nenhuma alteração local é aplicada.
+
+A interface ainda não foi conectada a esse serviço. Ver [DESKTOP_HTTP_RECEIVE.md](DESKTOP_HTTP_RECEIVE.md).
