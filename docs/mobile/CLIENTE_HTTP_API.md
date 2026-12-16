@@ -54,3 +54,7 @@ A sincronização automática, leitura de propostas, aprovação/recusa, publica
 ## Testes
 
 `tests/test_mobile_api_client.py` cobre formação de URLs v1, identificação do cliente, login e uso do Bearer token, descarte de sessão, idempotência explícita, limites de payload, validação de origem/rota e tradução de erros. Os testes usam respostas simuladas e não dependem de aparelho, rede externa ou servidor em execução.
+
+## Fila durável do desktop
+
+O outbox local usado pelos fluxos POST está documentado em [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md). Payload e `operation_id` são persistidos antes do envio; reenvios de resposta incerta reutilizam o mesmo identificador. O cliente HTTP não reenvia operações sozinho e não persiste token ou senha.
