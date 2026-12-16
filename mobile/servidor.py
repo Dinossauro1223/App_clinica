@@ -1556,7 +1556,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             if n["_atualizado_em"] and not timestamp_novo(n["_atualizado_em"], atual_l.get("atualizado_em")):
                 res["igual"] += 1
                 continue
-            gravar(c, "mapa", d, str(lid), n, u["id"], u["perfil"])
+            gravar(c, "mapa", d, str(lid), n, u["id"], u["perfil"], origem=("desktop" if origem_desktop else "mobile"))
             res["ok"] += 1
             continue
         if not staff:
@@ -1570,7 +1570,6 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                       (d, lid, json.dumps(n), u["id"], agora()))
             res["rascunho"] += 1
     return res
-
 
 
 def sincronizar_mapa_desktop(c, u, nome_setor, d, linhas, texto=None):
