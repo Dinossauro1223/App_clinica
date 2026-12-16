@@ -449,6 +449,10 @@ class MobileUI:
                     for id_setor, nome_setor in setor_remoto_por_id.items()
                     if nome_setor == nome.strip().casefold()
                 }
+                if not ids_setor_remoto:
+                    raise ValueError(
+                        "O setor '%s' não foi encontrado no servidor remoto." % nome
+                    )
                 mobile = {
                     str(item.get("codigo") or "").strip(): item
                     for item in exportacao.get("mapa", [])
