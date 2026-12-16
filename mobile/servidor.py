@@ -1852,7 +1852,47 @@ def _regra_refeicao(funcao, *args, **kwargs):
         raise Erro(str(exc)) from None
 
 
+def capacidades_api():
+    """Descreve somente os contratos e recursos operacionais já disponíveis.
+
+    Esta resposta é pública e deliberadamente não contém dados de usuários,
+    pacientes, rede local, credenciais ou configuração institucional.
+    """
+    return {
+        "schema": "nutrilab.api.capabilities",
+        "schema_version": 1,
+        "service": "nutrilab.operational",
+        "api": {
+            "supported_versions": ["legacy"],
+            "legacy": {
+                "base_path": "/api",
+                "status": "supported_during_migration",
+            },
+            "versioned_routes": "not_yet_available",
+        },
+        "client_compatibility": {
+            "version_negotiation": "not_enforced",
+            "minimum_client_versions": None,
+        },
+        "features": {
+            "post_idempotency": True,
+            "stable_server_identity": True,
+            "health_check": True,
+        },
+        "resource_schemas": {
+            "admin_export": {
+                "version": 4,
+                "route": "/api/admin/exportar",
+                "requires_admin": True,
+                "map_snapshot": "complete_for_requested_day",
+            },
+        },
+    }
+
+
 def _rotear(c, ip, m, p, q, b, auth):
+    if (m, p) == ("GET", "/api/capabilities"):
+        return capacidades_api()
     if (m, p) == ("GET", "/api/status"):
         cfg = {r["chave"]: r["valor"] for r in c.execute(
             "SELECT chave,valor FROM sistema_config WHERE chave IN "

@@ -74,7 +74,7 @@ zero naquele item, do almoxarifado (saldo da origem menor que o retirado = movim
 
 ## 8. API (JSON, `Authorization: Bearer <token>`)
 
-`POST /api/login` · `GET /api/eu|setores|itens|avisos` · `POST /api/avisos/lidos` · `GET|POST /api/mapa` · `GET|POST /api/refeicoes` · `GET|POST /api/estoque` ·
+`GET /api/capabilities` (capacidades públicas do servidor; [contrato](API_CAPACIDADES.md)) · `POST /api/login` · `GET /api/eu|setores|itens|avisos` · `POST /api/avisos/lidos` · `GET|POST /api/mapa` · `GET|POST /api/refeicoes` · `GET|POST /api/estoque` ·
 `POST /api/estoque/reposicao` · nutrição e admin: `GET /api/nutri/painel`, `GET /api/nutri/correcoes`, `POST /api/nutri/correcoes/<id> {acao}`,
 `POST /api/nutri/publicar {setor, data?, texto?}`, `POST /api/nutri/avisos`, `POST /api/nutri/janelas {setor?, refeicao, abre, fecha}` · admin: `GET|POST /api/admin/usuarios`,
 `POST /api/admin/usuarios/<id>`, `POST /api/admin/setores`, `POST /api/admin/itens`, `GET|POST /api/admin/refeicoes`, **`GET /api/admin/exportar?data=`**.
