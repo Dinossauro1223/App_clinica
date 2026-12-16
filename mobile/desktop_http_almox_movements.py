@@ -293,6 +293,11 @@ def sincronizar_movimentos_almox_http(db, api, limite=500):
                 )
             )
             resultado["conflitos"].append({"id_movimento": local_id, "erro": msg})
+            _atualizar_status_local(
+                db, local_id,
+                operation_id=movimento.get("sync_operation_id"),
+                status="conflito", codigo="movimento_retroativo",
+            )
             bloqueados.add(item_local)
             resultado["pendentes"] += 1
             continue
