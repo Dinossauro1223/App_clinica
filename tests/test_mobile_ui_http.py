@@ -1,0 +1,61 @@
+# -*- coding: utf-8 -*-
+"""Contrato estático da primeira integração HTTP da tela Mobile do desktop."""
+import ast
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+UI = ROOT / "mobile_ui.py"
+
+
+class TestMobileUIDesktopHttp(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = UI.read_text(encoding="utf-8")
+        cls.tree = ast.parse(cls.source)
+
+    def test_tela_cria_sessao_http_no_objeto_principal_sem_persistir_token(self):
+        self.assertIn("SessaoDesktopAPI", self.source)
+        self.assertIn('getattr(app, "_sessao_api_mobile", None)', self.source)
+        self.assertIn('setattr(app, "_sessao_api_mobile", sessao)', self.source)
+        self.assertIn("self.sessao_http.conectar(url, login, senha)", self.source)
+        self.assertIn("self.sessao_http.desconectar()", self.source)
+        self.assertIn('show="*"', self.source)
+
+    def test_envio_http_consulta_snapshot_e_preserva_confirmacao_humana(self):
+        self.assertIn('api.get("admin/exportar", parametros={"data": iso})', self.source)
+        self.assertIn("im.propostas_mapa(self.db, exportacao)", self.source)
+        self.assertIn("messagebox.askyesno(\"Enviar mapa por HTTP\"", self.source)
+        self.assertIn("enviar_mapa_http(", self.source)
+        self.assertIn("ao_sucesso=propostas_recebidas", self.source)
+        self.assertIn("ao_erro=falha_consulta", self.source)
+        self.assertIn("O envio foi cancelado para evitar sobrescrever alterações não conferidas", self.source)
+
+    def test_login_consulta_e_envio_sao_executados_fora_do_thread_grafico(self):
+        self.assertGreaterEqual(
+            self.source.count("ui_workers.executar_em_segundo_plano("), 4
+        )
+        self.assertIn('nome="nutrilab-desktop-login-http"', self.source)
+        self.assertIn('nome="nutrilab-desktop-consultar-propostas-http"', self.source)
+        self.assertIn('nome="nutrilab-desktop-enviar-mapa-http"', self.source)
+
+    def test_atualizacao_do_status_nao_abre_mobile_db_nem_copia_catalogo_por_sqlite(self):
+        inicio = self.source.index("    def _atualizar_banco(self):")
+        fim = self.source.index("\n    def _atualizar_botao_sessao_http", inicio)
+        status = self.source[inicio:fim]
+        self.assertIn("self.sessao_http.url_configurada", status)
+        self.assertIn("ClienteAPI(", status)
+        self.assertNotIn("im.sincronizar_catalogo_suplementos(", status)
+        self.assertNotIn("servidor_mobile.conectar(", status)
+
+    def test_callback_de_login_verifica_janela_antes_de_atualizar_widgets(self):
+        self.assertIn("if not janela.winfo_exists():", self.source)
+        self.assertIn("A janela pode ter sido fechada durante a chamada HTTP.", self.source)
+
+    def test_mobile_ui_permanece_sintaticamente_valida(self):
+        ast.parse(self.source)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

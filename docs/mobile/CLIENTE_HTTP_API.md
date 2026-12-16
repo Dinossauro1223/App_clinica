@@ -8,7 +8,7 @@
 
 Disponibilizar uma camada HTTP reutilizável para que desktop e ferramentas técnicas possam conversar com o servidor pelo contrato público, sem importar funções internas de `mobile.servidor` nem abrir o banco SQLite operacional.
 
-Esta entrega prepara a migração; **não troca ainda a sincronização do mapa do desktop**. O fluxo atual documentado em [INTEGRACAO_DESKTOP.md](INTEGRACAO_DESKTOP.md) permanece ativo até que cada operação de sincronização seja migrada e validada ponta a ponta.
+Esta biblioteca fornece a sessão HTTP reutilizável, mas não armazena credenciais e não troca sozinha a sincronização da tela. O serviço `mobile/desktop_http_sync.py` já usa esse cliente para enviar catálogo e snapshots do mapa por HTTP; a conexão da tela desktop e o recebimento/revisão das alterações continuam em etapas próprias.
 
 ## Uso básico
 
@@ -55,15 +55,6 @@ A sincronização automática, leitura de propostas, aprovação/recusa, publica
 
 `tests/test_mobile_api_client.py` cobre formação de URLs v1, identificação do cliente, login e uso do Bearer token, descarte de sessão, idempotência explícita, limites de payload, validação de origem/rota e tradução de erros. Os testes usam respostas simuladas e não dependem de aparelho, rede externa ou servidor em execução.
 
-## Sessão administrativa do desktop
-
-`mobile/desktop_api_session.py` encapsula o login administrativo e a vida útil do cliente HTTP. A classe `SessaoDesktopAPI` consulta as capacidades, exige suporte a v1, autentica e valida que o perfil seja `admin`. O token permanece no objeto `ClienteAPI` em memória e é apagado ao desconectar. O único dado persistido em `Mapa_Config` é a origem HTTP do servidor (`desktop_api_url`); login, senha e token não são gravados. Uma tentativa de reconexão inválida não derruba uma sessão administrativa válida que já esteja ativa.
-
-Os testes usam servidor e banco sintéticos e cobrem login válido, perfil Copa recusado, senha inválida, troca de sessão, logout e ausência de credenciais persistidas.
-
-## Outbox durável do desktop
-
-O módulo `mobile/desktop_http_outbox.py` persiste payloads e identificadores de operação no banco clínico local antes de cada POST. Reenvios usam o mesmo `X-Nutrilab-Operation-Id`; a fila ordena as operações por `rowid`, a sequência real de inserção SQLite, evitando inversões em envios criados no mesmo segundo. Tokens e credenciais não são persistidos. O cliente HTTP não repete chamadas sozinho; a camada de integração consulta a fila e confirma a operação após validar a resposta. Detalhes: [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
 
 ## Primeira integração de mapa e catálogo
 
@@ -74,3 +65,15 @@ A função de serviço já tem testes HTTP ponta a ponta com banco e servidor si
 ## Outbox durável do desktop
 
 O módulo `mobile/desktop_http_outbox.py` persiste operações POST antes do envio, mantém o mesmo `X-Nutrilab-Operation-Id` entre tentativas e ordena a fila pela sequência real de inserção do SQLite. O payload é removido da fila ativa após confirmação ou rejeição. Detalhes: [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
+
+## Sessão administrativa do desktop
+
+`mobile/desktop_api_session.py` encapsula o login administrativo e a vida útil do cliente HTTP. A classe `SessaoDesktopAPI` consulta as capacidades, exige suporte a v1, autentica e valida que o perfil seja `admin`. O token permanece no objeto `ClienteAPI` em memória e é apagado ao desconectar. O único dado persistido em `Mapa_Config` é a origem HTTP do servidor (`desktop_api_url`); login, senha e token não são gravados. Uma tentativa de reconexão inválida não derruba uma sessão administrativa válida que já esteja ativa.
+
+Os testes usam servidor e banco sintéticos e cobrem login válido, perfil Copa recusado, senha inválida, troca de sessão, logout e ausência de credenciais persistidas.
+
+## Uso pela tela Mobile do desktop
+
+A janela `Mobile (copa)` mantém uma instância de `SessaoDesktopAPI` associada ao objeto principal do aplicativo. O login e o envio são executados por `ui_workers`, fora do thread do Tk. O botão `Enviar mapa completo` primeiro consulta `GET /api/v1/admin/exportar` para calcular propostas e avisar o usuário; somente após a confirmação explícita chama `enviar_mapa_http`. Falha na consulta remota cancela o envio. A sessão não sobrevive ao encerramento completo do aplicativo, pois o token não é persistido.
+
+A tela mantém em modo legado as ações de receber/verificar, comparar, aplicar/ignorar, atividade e sincronização automática. Elas serão migradas em PRs próprias.
