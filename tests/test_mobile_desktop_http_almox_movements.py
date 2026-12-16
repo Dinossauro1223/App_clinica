@@ -71,7 +71,7 @@ class TestDesktopHttpAlmoxMovements(unittest.TestCase):
             self.url, timeout=5, cliente="desktop", versao_cliente="1.0.0"
         )
         self.api.login("admin", self.senha_admin)
-        self.data = adb.hoje()
+        self.data = sv.hoje()
 
     def _parar_servidor(self):
         self.server.shutdown()
@@ -217,6 +217,49 @@ class TestDesktopHttpAlmoxMovements(unittest.TestCase):
         self.assertEqual(rows[0]["operation_id"], cliente_instavel.operation_id)
         self.assertEqual(rows[0]["status"], "confirmada")
 
+    def test_id_local_nao_aceita_segundo_conteudo_com_novo_operation_id(self):
+        adb.registrar_movimento(
+            self.desktop_db, self.data, self.id_item_local,
+            "entrada", 3, 2.0, observacao="Compra original",
+        )
+        sincronizar_movimentos_almox_http(self.desktop_db, self.api)
+
+        with closing(adb.conectar(self.desktop_db)) as conexao:
+            local = conexao.execute(
+                "SELECT id_movimento FROM Almox_Movimentos ORDER BY id_movimento LIMIT 1"
+            ).fetchone()
+            vinculo = conexao.execute(
+                "SELECT id_item_mobile FROM Almox_Mobile_Vinculos WHERE id_item_desktop=?",
+                (self.id_item_local,),
+            ).fetchone()
+            mapa = conexao.execute(
+                """SELECT operation_id FROM Almox_HTTP_Movimentos
+                   WHERE id_movimento_desktop=?""",
+                (local["id_movimento"],),
+            ).fetchone()
+        operacao = outbox.obter(self.desktop_db, mapa["operation_id"])
+        payload = dict(operacao["payload"])
+        payload["operation_id"] = "almox-conteudo-alterado"
+        payload["observacao"] = "Tentativa de alterar movimento já sincronizado"
+
+        from mobile.api_client import ErroAPI
+        with self.assertRaises(ErroAPI) as contexto:
+            self.api.post(
+                "admin/almox/movimentos/sincronizar",
+                payload,
+                operation_id="almox-conteudo-alterado",
+            )
+        self.assertEqual(contexto.exception.status, 409)
+        self.assertEqual(len(self._movimentos_remotos()), 1)
+        saldo = self.api.get(
+            "estoque", parametros={"estoque": "almox", "data": self.data}
+        )
+        linha = next(
+            x for x in saldo["linhas"]
+            if int(x["id_item"]) == int(vinculo["id_item_mobile"])
+        )
+        self.assertAlmostEqual(float(linha["qtd"]), 3.0)
+
     def test_conflito_de_saldo_nao_sobrescreve_estoque_remoto(self):
         id_remoto = self._id_item_remoto()
         self.api.post(
@@ -251,7 +294,8 @@ class TestDesktopHttpAlmoxMovements(unittest.TestCase):
             "entrada", 8, 2.5, observacao="Entrada a estornar",
         )
         adb.estornar_movimento(
-            self.desktop_db, original, justificativa="Lançamento em duplicidade"
+            self.desktop_db, original, data=self.data,
+            justificativa="Lançamento em duplicidade"
         )
 
         resultado = sincronizar_movimentos_almox_http(self.desktop_db, self.api)
