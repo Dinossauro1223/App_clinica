@@ -53,6 +53,30 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
         self.assertIn("if not janela.winfo_exists():", self.source)
         self.assertIn("A janela pode ter sido fechada durante a chamada HTTP.", self.source)
 
+    def test_verificar_usa_recebimento_http_quando_sessao_ativa(self):
+        inicio = self.source.index("    def _verificar(self):")
+        fim = self.source.index("\n    def _preencher(", inicio)
+        metodo = self.source[inicio:fim]
+        self.assertIn("self.sessao_http.conectada", metodo)
+        self.assertIn("receber_snapshot_http(self.db, api, iso)", metodo)
+        self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
+        self.assertIn("im.ler_mobile(mobile_db, iso)", metodo)
+
+    def test_aplicar_e_ignorar_enviam_decisao_http_sem_remover_fallback_legacy(self):
+        inicio = self.source.index("    def _aplicar(self):")
+        meio = self.source.index("    def _ignorar(self):", inicio)
+        fim = self.source.index("    # ---------------------------------------------------------------- enviar", meio)
+        aplicar = self.source[inicio:meio]
+        ignorar = self.source[meio:fim]
+        self.assertIn('sel, "aprovar"', aplicar)
+        self.assertIn("decidir_propostas_http(", aplicar)
+        self.assertIn("im.aplicar_mapa(self.db, sel, self.mobile_db", aplicar)
+        self.assertIn('sel, "recusar"', ignorar)
+        self.assertIn("decidir_propostas_http(", ignorar)
+        self.assertIn("im.ignorar_mapa(self.db, sel, self.mobile_db)", ignorar)
+        self.assertIn("ui_workers.executar_em_segundo_plano(", aplicar)
+        self.assertIn("ui_workers.executar_em_segundo_plano(", ignorar)
+
     def test_mobile_ui_permanece_sintaticamente_valida(self):
         ast.parse(self.source)
 
