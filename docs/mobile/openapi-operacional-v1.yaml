@@ -332,6 +332,47 @@ paths:
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
 
+  /api/v1/admin/desktop/suplementos/sincronizar:
+    post:
+      tags: [Administração]
+      operationId: postDesktopSupplementCatalog
+      summary: Substitui o catálogo ativo de suplementos pelo catálogo do desktop.
+      description: |
+        Requer administrador. O servidor valida o lote inteiro antes de substituir
+        o catálogo atual. IDs de suplementos são estáveis e devem corresponder aos
+        IDs da base clínica do desktop. Um lote vazio é recusado, a menos que
+        confirmar_catalogo_vazio=true seja enviado explicitamente.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OperationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DesktopSupplementCatalogRequest"
+      responses:
+        "200":
+          description: Catálogo substituído integralmente.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesktopSupplementCatalogResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+
   /api/v1/admin/exportar:
     get:
       tags: [Administração]
@@ -768,6 +809,93 @@ components:
           $ref: "#/components/schemas/MapWriteResponse"
         aviso_criado:
           type: boolean
+    DesktopSupplementCatalogRequest:
+      type: object
+      required: [suplementos]
+      properties:
+        suplementos:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: "#/components/schemas/DesktopSupplement"
+        confirmar_catalogo_vazio:
+          type: boolean
+          default: false
+          description: Obrigatório true para substituir intencionalmente um catálogo por lista vazia.
+      additionalProperties: false
+    DesktopSupplement:
+      type: object
+      required: [id_suplemento, nome]
+      properties:
+        id_suplemento:
+          type: integer
+          minimum: 1
+        nome:
+          type: string
+          minLength: 1
+          maxLength: 160
+        modulo:
+          type: [string, "null"]
+          maxLength: 120
+        emb_qtd:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1000000
+        emb_un:
+          type: [string, "null"]
+          maxLength: 32
+        kcal_100:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 5000
+        ptn_100:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1000
+        lip_100:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1000
+        carb_100:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1000
+        sod_100:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 100000
+        gramas_por_medida:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 10000
+        rotulo_medida:
+          type: [string, "null"]
+          maxLength: 80
+        dose_ref:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 100000
+        unidade_dose_ref:
+          type: [string, "null"]
+          maxLength: 32
+        volume_final_ref_ml:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 100000
+      additionalProperties: true
+    DesktopSupplementCatalogResponse:
+      type: object
+      required: [ok, sincronizados, ids]
+      properties:
+        ok:
+          type: boolean
+        sincronizados:
+          type: integer
+          minimum: 0
+        ids:
+          type: array
+          items:
+            type: integer
     AdminSnapshot:
       type: object
       required:
