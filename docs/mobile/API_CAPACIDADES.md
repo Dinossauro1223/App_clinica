@@ -76,7 +76,7 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
 
 1. Tratar a resposta como informação de capacidade, nunca como autorização.
 2. Continuar usando somente rotas documentadas e autorizadas para o perfil autenticado.
-3. Todas as rotas /api existentes também podem ser chamadas sob /api/v1 com os mesmos payloads e regras; a OpenAPI operacional ainda será publicada em etapa própria.
+3. Todas as rotas /api existentes também podem ser chamadas sob /api/v1 com os mesmos payloads e regras. A especificação [openapi-operacional-v1.yaml](openapi-operacional-v1.yaml) documenta somente a primeira fatia (capacidades, login, sessão, mapa, correções, exportação administrativa e sincronização desktop); não representa cobertura completa.
 4. Não assumir que versões de APK/desktop precisam coincidir: a matriz mínima ainda não é aplicada e será introduzida em etapa posterior.
 5. Em falha do endpoint, clientes legados podem continuar usando o fluxo atual; não descartar fila offline nem bloquear gravações já suportadas.
 6. Não incluir dados de paciente, credenciais, tokens, IPs ou dados pessoais nesta resposta.
@@ -90,3 +90,9 @@ tests/test_mobile_api_capabilities.py verifica acesso sem login, paridade entre 
 - Acrescentar cabeçalhos padronizados de identificação/versionamento do cliente.
 - Publicar a OpenAPI operacional completa, com os esquemas de requisição/resposta e regras de autorização.
 - Publicar a matriz de versões mínimas/suportadas somente quando ela for aplicada e coberta por testes.
+
+## Sincronização administrativa do mapa desktop
+
+A API v1 oferece `POST /api/v1/admin/desktop/mapa/sincronizar`, restrita ao perfil administrador. Recebe setor por nome, data e linhas identificadas pelo código do leito; o servidor prepara o setor e os leitos, aplica o snapshot completo usando timestamps e registra `origem='desktop'` no histórico. Quando pelo menos um leito é atualizado, cria um aviso resumido para a Copa.
+
+A operação é idempotente por `X-Nutrilab-Operation-Id`, inclusive ao alternar entre os aliases `/api/...` e `/api/v1/...`. O desktop deve consultar novamente o mapa antes de marcar qualquer leito como enviado. A confirmação local depende da assinatura do conteúdo recebido; a resposta HTTP do POST, sozinha, não é suficiente.
