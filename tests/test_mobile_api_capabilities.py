@@ -402,6 +402,88 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertEqual(codigo, 403)
         self.assertIn("administrador", erro.get("erro", "").casefold())
 
+    def test_aviso_desktop_lista_somente_leitos_realmente_atualizados(self):
+        from datetime import timedelta
+
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+        instante = (sv.agora_dt() + timedelta(seconds=30)).isoformat()
+        payload_inicial = {
+            "setor": "Setor Aviso Parcial",
+            "data": sv.hoje(),
+            "linhas": [
+                {
+                    "codigo": "AV01",
+                    "id_paciente": 9901,
+                    "id_ocupacao": "desktop:9901",
+                    "nome": "Paciente Sintético 1",
+                    "ocupado": 1,
+                    "atualizado_em": instante,
+                },
+                {
+                    "codigo": "AV02",
+                    "id_paciente": 9902,
+                    "id_ocupacao": "desktop:9902",
+                    "nome": "Paciente Sintético 2",
+                    "ocupado": 1,
+                    "atualizado_em": instante,
+                },
+            ],
+        }
+        codigo, _, primeira = self.requisitar(
+            "/api/v1/admin/desktop/mapa/sincronizar",
+            metodo="POST",
+            corpo=payload_inicial,
+            token=sessao["token"],
+            operation_id="desktop-aviso-parcial-001",
+        )
+        self.assertEqual(codigo, 200, primeira)
+        self.assertEqual(primeira["sincronizacao"]["ok"], 2)
+
+        instante_novo = (sv.agora_dt() + timedelta(seconds=60)).isoformat()
+        payload_parcial = {
+            **payload_inicial,
+            "linhas": [
+                {
+                    **payload_inicial["linhas"][0],
+                    "atualizado_em": instante_novo,
+                    "diagnostico": "Atualização sintética",
+                },
+                payload_inicial["linhas"][1],
+            ],
+        }
+        codigo, _, segunda = self.requisitar(
+            "/api/v1/admin/desktop/mapa/sincronizar",
+            metodo="POST",
+            corpo=payload_parcial,
+            token=sessao["token"],
+            operation_id="desktop-aviso-parcial-002",
+        )
+        self.assertEqual(codigo, 200, segunda)
+        self.assertEqual(segunda["sincronizacao"]["ok"], 1)
+        self.assertTrue(segunda["aviso_criado"])
+
+        with closing(sv.conectar(self.db)) as conexao:
+            avisos = conexao.execute(
+                "SELECT leitos FROM avisos WHERE id_setor=? AND tipo='mapa' ORDER BY rowid",
+                (segunda["setor"],),
+            ).fetchall()
+        self.assertEqual(len(avisos), 2)
+        primeiro = json.loads(avisos[0]["leitos"])
+        segundo = json.loads(avisos[1]["leitos"])
+        self.assertEqual(
+            {item["leito"] for item in primeiro},
+            {"AV01", "AV02"},
+        )
+        self.assertEqual(
+            {item["leito"] for item in segundo},
+            {"AV01"},
+        )
+
     def test_endpoint_de_atualizacao_mobile_tambem_aceita_alias_v1(self):
         from pathlib import Path
         from unittest.mock import patch
