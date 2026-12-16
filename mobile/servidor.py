@@ -1978,7 +1978,8 @@ def sincronizar_movimento_almox_desktop(c, u, b):
 
     if motivo == "estorno":
         original = c.execute(
-            """SELECT id,operacao,motivo,quantidade,id_estorno_de_desktop
+            """SELECT id,id_item,operacao,motivo,quantidade,valor_unitario,
+                      id_estorno_de_desktop
                FROM almox_movimentos_desktop
                WHERE device_id=? AND id_movimento_desktop=?""",
             (device_id, id_estorno_local),
@@ -1988,6 +1989,12 @@ def sincronizar_movimento_almox_desktop(c, u, b):
                 "O movimento original do estorno ainda não foi sincronizado.",
                 409,
             )
+        if original["id_estorno_de_desktop"] is not None:
+            raise Erro("Um estorno não pode ser utilizado como movimento original.", 409)
+        if int(original["id_item"]) != id_item:
+            raise Erro("O estorno precisa referenciar o mesmo item do movimento original.", 409)
+        if abs(float(original["valor_unitario"]) - valor_unitario) > 0.000001:
+            raise Erro("O preço unitário do estorno não corresponde ao movimento original.", 409)
         if c.execute(
             """SELECT 1 FROM almox_movimentos_desktop
                WHERE device_id=? AND id_estorno_de_desktop=?""",
