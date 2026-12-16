@@ -105,3 +105,8 @@ O servidor valida todos os itens antes de substituir o catálogo; uma entrada in
 
 Para operações POST, o cliente deve gerar um identificador estável e enviá-lo em `X-Nutrilab-Operation-Id`; o reenvio com o mesmo identificador e conteúdo retorna a confirmação anterior. A resposta não contém dados de pacientes.
 
+## Catálogo do Almoxarifado por HTTP
+
+`GET /api/v1/admin/almox/catalogo` retorna o catálogo compartilhado com IDs do servidor, nome, unidade, preço, embalagem, vínculo TBCA, categoria, validade, estado ativo e o último saldo histórico do estoque `almox` por item. Os saldos dos estoques `copa` e `cozinha` não são misturados. A rota exige Administrador.
+
+As rotas `POST /api/v1/admin/itens` e `POST /api/v1/admin/itens/{id}` criam/atualizam o catálogo. A atualização aceita também `nome`, `unidade` e `ativo`; campos omitidos preservam o valor atual. Isso permite que o desktop mantenha seu vínculo persistente entre ID local e ID remoto sem apagar metadados TBCA ou comerciais quando um payload parcial for enviado. POST aceita `X-Nutrilab-Operation-Id` para reenvio idempotente.
