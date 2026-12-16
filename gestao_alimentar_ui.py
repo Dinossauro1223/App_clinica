@@ -1243,41 +1243,83 @@ class GestaoAlimentarUI:
         return mostrar_pedidos(pedidos, False)
 
     def _abrir_prazos_almox(self):
+        api = self._sessao_api_mobile()
+
+        def mostrar_prazos(prazos, usar_http):
+            janela = _PainelJanela(self.app, "Prazo médio de recebimento por insumo")
+            janela.title("Prazo médio de recebimento por insumo")
+            janela.geometry("760x540")
+            ctk.CTkLabel(
+                janela, text="Prazo médio de reposição",
+                font=ctk.CTkFont(size=19, weight="bold"),
+                text_color=VERDE_ESC,
+            ).pack(anchor="w", padx=20, pady=(18, 4))
+            ctk.CTkLabel(
+                janela,
+                text="Dias corridos entre o registro do pedido e a confirmação do recebimento. A média considera somente pedidos recebidos.",
+                font=ctk.CTkFont(size=11), text_color=tema.SUAVE,
+                wraplength=700, justify="left",
+            ).pack(anchor="w", padx=20, pady=(0, 7))
+            ctk.CTkLabel(
+                janela,
+                text="Fonte: API HTTP v1." if usar_http else "Fonte: banco local legado.",
+                font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
+            ).pack(anchor="w", padx=20, pady=(0, 5))
+            lista = ctk.CTkScrollableFrame(janela, fg_color="transparent")
+            lista.pack(fill="both", expand=True, padx=16, pady=8)
+            if not prazos:
+                ctk.CTkLabel(
+                    lista,
+                    text="Ainda não há pedidos e recebimentos registrados.",
+                ).pack(anchor="w", padx=8, pady=8)
+                return
+            maximo = max(
+                [float(p["prazo_medio_dias"] or 0) for p in prazos] + [1.0]
+            )
+            for p in prazos:
+                linha = ctk.CTkFrame(lista, corner_radius=10)
+                linha.pack(fill="x", padx=4, pady=5)
+                cab = ctk.CTkFrame(linha, fg_color="transparent")
+                cab.pack(fill="x", padx=12, pady=(8, 2))
+                ctk.CTkLabel(
+                    cab, text=p["nome"],
+                    font=ctk.CTkFont(size=12, weight="bold"),
+                ).pack(side="left")
+                prazo = p["prazo_medio_dias"]
+                ctk.CTkLabel(
+                    cab,
+                    text=("%.1f dia(s)" % prazo) if prazo is not None else "Sem recebimentos",
+                    text_color=VERDE_ESC, font=ctk.CTkFont(size=12, weight="bold"),
+                ).pack(side="right")
+                barra = ctk.CTkProgressBar(
+                    linha, height=9, progress_color=VERDE
+                )
+                barra.pack(fill="x", padx=12, pady=3)
+                barra.set(float(prazo or 0) / maximo)
+                ctk.CTkLabel(
+                    linha,
+                    text="%d pedido(s) recebido(s) · %d pendente(s)" % (
+                        p["pedidos_recebidos"], p["pendentes"] or 0
+                    ),
+                    font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
+                ).pack(anchor="w", padx=12, pady=(0, 8))
+
+        if api:
+            return ui_workers.executar_em_segundo_plano(
+                self.app,
+                lambda: listar_prazos_almox_http(api),
+                ao_sucesso=lambda prazos: mostrar_prazos(prazos, True),
+                ao_erro=lambda exc: messagebox.showwarning(
+                    "Prazo médio de reposição", str(exc), parent=self.app
+                ),
+                nome="ga-prazos-almox-http",
+            )
         try:
             prazos = im.listar_prazos_almox(self._mobile_db_path())
         except Exception as exc:
             messagebox.showwarning("Prazo médio de reposição", str(exc))
             return
-        janela = _PainelJanela(self.app, "Prazo médio de recebimento por insumo")
-        janela.title("Prazo médio de recebimento por insumo")
-        janela.geometry("760x540")
-        ctk.CTkLabel(janela, text="Prazo médio de reposição",
-                     font=ctk.CTkFont(size=19, weight="bold"), text_color=VERDE_ESC).pack(
-                         anchor="w", padx=20, pady=(18, 4))
-        ctk.CTkLabel(janela, text="Dias corridos entre o registro do pedido e a confirmação do recebimento. A média é calculada apenas com pedidos recebidos.",
-                     font=ctk.CTkFont(size=11), text_color=tema.SUAVE, wraplength=700,
-                     justify="left").pack(anchor="w", padx=20, pady=(0, 12))
-        lista = ctk.CTkScrollableFrame(janela, fg_color="transparent")
-        lista.pack(fill="both", expand=True, padx=16, pady=8)
-        if not prazos:
-            ctk.CTkLabel(lista, text="Ainda não há pedidos e recebimentos registrados.").pack(anchor="w", padx=8, pady=8)
-            return
-        maximo = max([float(p["prazo_medio_dias"] or 0) for p in prazos] + [1.0])
-        for p in prazos:
-            linha = ctk.CTkFrame(lista, corner_radius=10)
-            linha.pack(fill="x", padx=4, pady=5)
-            cab = ctk.CTkFrame(linha, fg_color="transparent")
-            cab.pack(fill="x", padx=12, pady=(8, 2))
-            ctk.CTkLabel(cab, text=p["nome"], font=ctk.CTkFont(size=12, weight="bold")).pack(side="left")
-            prazo = p["prazo_medio_dias"]
-            ctk.CTkLabel(cab, text=("%.1f dia(s)" % prazo) if prazo is not None else "Sem recebimentos",
-                         text_color=VERDE_ESC, font=ctk.CTkFont(size=12, weight="bold")).pack(side="right")
-            barra = ctk.CTkProgressBar(linha, height=9, progress_color=VERDE)
-            barra.pack(fill="x", padx=12, pady=3)
-            barra.set(float(prazo or 0) / maximo)
-            ctk.CTkLabel(linha, text="%d pedido(s) recebido(s) · %d pendente(s)" %
-                         (p["pedidos_recebidos"], p["pendentes"] or 0),
-                         font=ctk.CTkFont(size=10), text_color=tema.SUAVE).pack(anchor="w", padx=12, pady=(0, 8))
+        return mostrar_prazos(prazos, False)
 
     @perf_monitor.medir_funcao()
     def carregar_produtos(self):
