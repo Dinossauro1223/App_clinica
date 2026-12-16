@@ -139,7 +139,9 @@ def _aplicar_localmente(db, proposta, acao, criterio_idoso="lipschitz", lms=None
             )
         return {"aplicados": 1, "ignorados": 0, "ja_concluida": False}
 
-    im.ignorar_mapa(db, [proposta], mobile_db=None)
+    proposta_local = dict(proposta)
+    proposta_local.pop("id_correcao", None)
+    im.ignorar_mapa(db, [proposta_local], mobile_db=None)
     return {"aplicados": 0, "ignorados": 1, "ja_concluida": False}
 
 
