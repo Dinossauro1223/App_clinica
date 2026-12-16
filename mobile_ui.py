@@ -514,7 +514,7 @@ class MobileUI:
 
     def _verificar(self):
         """Consulta alterações via HTTP quando autenticado; preserva fallback legado."""
-        if self._verificando:
+        if self._verificando or self._decidindo_http:
             return
         iso = self.data.isoformat()
         mobile_db = self.mobile_db
@@ -576,9 +576,6 @@ class MobileUI:
 
         def erro(exc):
             if self._widgets_disponiveis():
-                if getattr(exc, "status", None) == 401:
-                    self.sessao_http.desconectar()
-                    self._atualizar_botao_sessao_http()
                 messagebox.showwarning("Mobile", str(exc))
                 self.lbl_status.configure(text="Não foi possível consultar o Mobile.")
 
@@ -659,11 +656,6 @@ class MobileUI:
                     return
                 erros = resultado.get("erros") or []
                 if erros:
-                    for erro in erros:
-                        if erro.get("status") == 401:
-                            self.sessao_http.desconectar()
-                            self._atualizar_botao_sessao_http()
-                            break
                     messagebox.showwarning(
                         "Aplicar propostas",
                         "Aplicados localmente: %d\nDecisões remotas confirmadas: %d\n"
@@ -686,9 +678,6 @@ class MobileUI:
             def erro(exc):
                 self._decidindo_http = False
                 if self._widgets_disponiveis():
-                    if getattr(exc, "status", None) == 401:
-                        self.sessao_http.desconectar()
-                        self._atualizar_botao_sessao_http()
                     messagebox.showwarning("Aplicar propostas", str(exc))
                     self.lbl_status.configure(text="Não foi possível concluir a aprovação HTTP.")
 
