@@ -2015,8 +2015,8 @@ def sincronizar_catalogo_suplementos_desktop(c, u, corpo):
     if not isinstance(corpo, dict):
         raise Erro("O corpo da sincronização do catálogo precisa ser um objeto.")
     itens = corpo.get("suplementos")
-    if not isinstance(itens, list) or len(itens) > 5000:
-        raise Erro("Informe uma lista válida com até 5000 suplementos.")
+    if not isinstance(itens, list) or len(itens) > 1000:
+        raise Erro("Informe uma lista válida com até 1000 suplementos.")
     if not itens and corpo.get("confirmar_catalogo_vazio") is not True:
         raise Erro(
             "O catálogo recebido está vazio. Para substituir o catálogo por uma lista vazia, "
