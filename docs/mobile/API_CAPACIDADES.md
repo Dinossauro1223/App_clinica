@@ -76,7 +76,7 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
 
 1. Tratar a resposta como informação de capacidade, nunca como autorização.
 2. Continuar usando somente rotas documentadas e autorizadas para o perfil autenticado.
-3. Todas as rotas /api existentes também podem ser chamadas sob /api/v1 com os mesmos payloads e regras; a OpenAPI operacional ainda será publicada em etapa própria.
+3. Todas as rotas /api existentes também podem ser chamadas sob /api/v1 com os mesmos payloads e regras. A especificação [openapi-operacional-v1.yaml](openapi-operacional-v1.yaml) documenta somente a primeira fatia (capacidades, login, sessão, mapa, correções e exportação administrativa); não representa cobertura completa.
 4. Não assumir que versões de APK/desktop precisam coincidir: a matriz mínima ainda não é aplicada e será introduzida em etapa posterior.
 5. Em falha do endpoint, clientes legados podem continuar usando o fluxo atual; não descartar fila offline nem bloquear gravações já suportadas.
 6. Não incluir dados de paciente, credenciais, tokens, IPs ou dados pessoais nesta resposta.
@@ -88,5 +88,5 @@ tests/test_mobile_api_capabilities.py verifica acesso sem login, paridade entre 
 ## Próximas etapas
 
 - Acrescentar cabeçalhos padronizados de identificação/versionamento do cliente.
-- Publicar a OpenAPI operacional completa, com os esquemas de requisição/resposta e regras de autorização.
+- Expandir a OpenAPI operacional para refeições, estoque, almoxarifado, cozinha, suplementos, orientações e administração restante, com esquemas e regras de autorização.
 - Publicar a matriz de versões mínimas/suportadas somente quando ela for aplicada e coberta por testes.
