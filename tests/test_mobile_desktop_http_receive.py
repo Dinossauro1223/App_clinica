@@ -4,6 +4,7 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
@@ -171,7 +172,7 @@ class TestDesktopHttpReceiveReview(unittest.TestCase):
 
     def test_recebe_snapshot_sem_aplicar_proposta_automaticamente(self):
         id_correcao = self._criar_correcao()
-        with unittest.mock.patch(
+        with mock.patch(
             "integracao_mobile._abrir_mobile",
             side_effect=AssertionError("o desktop tentou abrir diretamente o mobile.db"),
         ):
