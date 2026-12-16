@@ -89,3 +89,11 @@ A seção 1 descreve o fluxo legado ainda utilizado pela tela existente: importa
 **Limites desta etapa:** a tela `Mobile (copa)` ainda não foi conectada ao serviço HTTP; a autenticação interativa e o armazenamento do cliente autenticado na janela permanecem pendentes. O fluxo de recebimento de alterações mobile, revisão/aprovação de correções, refeições, estoque e sincronização automática também continua no caminho legado. Não remover o acesso local até que cada fluxo seja migrado e validado ponta a ponta.
 
 Documentação adicional: [CLIENTE_HTTP_API.md](CLIENTE_HTTP_API.md) e [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
+
+## 10. Ação HTTP autenticada na tela Mobile
+
+A tela `Mobile (copa)` agora oferece uma ação separada **Enviar via HTTP**, sem remover o botão de envio legado nesta etapa. Ao primeiro uso, solicita login e senha de uma conta administradora; o token Bearer permanece apenas no objeto `ClienteAPI` em memória e é descartado quando a sessão expira ou recebe HTTP 401. A senha não é gravada em arquivo, banco ou configuração.
+
+O login e a sincronização executam em workers fora do thread do Tk. A operação exige perfil `admin`, pede confirmação antes de publicar o snapshot e utiliza `mobile/desktop_http_sync.py` com outbox local. O serviço consulta novamente o mapa e só marca os leitos como enviados após conferir a assinatura. A ação HTTP não consulta automaticamente propostas recebidas da Copa; por isso, a interface orienta revisar as alterações recebidas antes do envio.
+
+O fluxo antigo continua disponível para permitir comparação controlada enquanto as etapas de recebimento, aprovação de correções, refeições, estoque e sincronização automática são migradas. Não remover o caminho legado antes da cobertura ponta a ponta desses fluxos.
