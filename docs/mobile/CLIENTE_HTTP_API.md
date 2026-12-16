@@ -54,3 +54,7 @@ A sincronização automática, leitura de propostas, aprovação/recusa, publica
 ## Testes
 
 `tests/test_mobile_api_client.py` cobre formação de URLs v1, identificação do cliente, login e uso do Bearer token, descarte de sessão, idempotência explícita, limites de payload, validação de origem/rota e tradução de erros. Os testes usam respostas simuladas e não dependem de aparelho, rede externa ou servidor em execução.
+
+## Outbox durável do desktop
+
+O módulo `mobile/desktop_http_outbox.py` persiste operações POST antes do envio, mantém o mesmo `X-Nutrilab-Operation-Id` entre tentativas e remove o payload da fila ativa após confirmação ou rejeição. A fila ordena operações pela sequência real de inserção no SQLite (`rowid`), sem depender da resolução do relógio nem de identificadores aleatórios. O cliente HTTP não repete operações automaticamente. Detalhes: [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
