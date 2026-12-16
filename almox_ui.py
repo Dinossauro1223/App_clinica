@@ -15,6 +15,11 @@ from graficos_ui import PainelGraficos
 import tema
 import integracao_mobile as im
 import gestao_alimentar_db as gadb
+import ui_workers
+from mobile.desktop_http_almox import (
+    importar_classificacao_almox_http,
+    sincronizar_catalogo_almox_http,
+)
 import nutrientes_ui
 import perf_monitor
 
@@ -86,6 +91,16 @@ class AlmoxUI:
         sy=ttk.Scrollbar(box,orient="vertical",command=t.yview);t.configure(yscrollcommand=sy.set)
         t.pack(side="left",fill="both",expand=True,padx=4,pady=4);sy.pack(side="right",fill="y")
         return t
+    def _sessao_api_mobile(self):
+        """Retorna o cliente HTTP apenas quando existe sessão Administrador ativa."""
+        sessao = getattr(self.app, "_sessao_api_mobile", None)
+        if sessao is not None and getattr(sessao, "conectada", False):
+            try:
+                return sessao.cliente
+            except Exception:
+                return None
+        return None
+
     def _estoques_mobile(self):
         """Mostra no desktop os saldos móveis separados por estoque e item."""
         try:
