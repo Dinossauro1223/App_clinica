@@ -52,6 +52,29 @@ def _numero(valor):
         return None
 
 
+def _normalizar_embalagem(qtd, unidade):
+    """Replica a normalização do servidor para comparar kg/g e L/mL sem falso diff."""
+    if qtd in (None, ""):
+        return None, None
+    try:
+        numero = float(qtd)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("Conteúdo de embalagem inválido.") from None
+    unidade = str(unidade or "").strip().lower()
+    fatores = {
+        "g": (1.0, "g"),
+        "kg": (1000.0, "g"),
+        "mg": (0.001, "g"),
+        "ml": (1.0, "ml"),
+        "l": (1000.0, "ml"),
+        "un": (1.0, "un"),
+    }
+    if unidade not in fatores:
+        raise ValueError("Unidade de embalagem inválida: %s." % unidade)
+    fator, unidade_base = fatores[unidade]
+    return round(numero * fator, 7), unidade_base
+
+
 def _item_local_para_api(item, existente=None):
     nome = str(item.get("nome") or "").strip()
     unidade = str(item.get("unidade") or "").strip()
@@ -70,13 +93,16 @@ def _item_local_para_api(item, existente=None):
         and not bool(item.get("tbca_vinculo_definido", 0))
     ):
         tbca_id = str(existente.get("tbca_id") or "").strip() or None
+    embalagem_qtd, embalagem_un = _normalizar_embalagem(
+        item.get("embalagem_qtd"), item.get("embalagem_un")
+    )
 
     return {
         "nome": nome,
         "unidade": unidade,
         "preco_unitario": _numero(item.get("valor_unitario")),
-        "embalagem_qtd": _numero(item.get("embalagem_qtd")),
-        "embalagem_un": str(item.get("embalagem_un") or "").strip().lower() or None,
+        "embalagem_qtd": embalagem_qtd,
+        "embalagem_un": embalagem_un,
         "tbca_id": tbca_id,
         "categoria": categoria,
         "validade": str(item.get("validade") or "").strip() or None,
