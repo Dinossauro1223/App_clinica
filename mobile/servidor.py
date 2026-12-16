@@ -1572,6 +1572,94 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
     return res
 
 
+
+def sincronizar_mapa_desktop(c, u, nome_setor, d, linhas, texto=None):
+    """Aplica snapshot do desktop com semântica de origem e aviso preservadas."""
+    if u.get("perfil") != "admin":
+        raise Erro("Somente o administrador pode sincronizar o mapa do desktop.", 403)
+    nome_setor = str(nome_setor or "").strip()
+    if not nome_setor or len(nome_setor) > 120:
+        raise Erro("Informe um nome de setor válido (até 120 caracteres).")
+    if not isinstance(linhas, list) or not linhas or len(linhas) > 1000:
+        raise Erro("O snapshot precisa conter de 1 a 1000 leitos.")
+    
+    codigos, codigos_vistos, linhas_preparadas = [], set(), []
+    for linha in linhas:
+        if not isinstance(linha, dict):
+            raise Erro("Cada linha do snapshot precisa ser um objeto.")
+        codigo = str(linha.get("codigo") or "").strip()
+        if not codigo or len(codigo) > 32:
+            raise Erro("Código de leito ausente ou inválido.")
+        if codigo in codigos_vistos:
+            raise Erro("O snapshot contém o leito %s mais de uma vez." % codigo)
+        codigos_vistos.add(codigo)
+        codigos.append(codigo)
+        linhas_preparadas.append((codigo, {
+            chave: valor for chave, valor in linha.items()
+            if chave not in ("codigo", "id_leito")
+        }))
+
+    existente = c.execute("SELECT id,nome FROM setores WHERE nome=?", (nome_setor,)).fetchone()
+    configuracao = (
+        {"id_setor": existente["id"], "codigos": codigos}
+        if existente else {"nome": nome_setor, "codigos": codigos}
+    )
+    criado = criar_setor(c, configuracao)
+    setor = c.execute("SELECT * FROM setores WHERE id=?", (criado["id"],)).fetchone()
+    if not setor:
+        raise Erro("Não foi possível preparar o setor para sincronização.")
+    setor = dict(setor)
+    ids = {
+        linha["codigo"]: int(linha["id"])
+        for linha in c.execute("SELECT id,codigo FROM leitos WHERE id_setor=?", (setor["id"],))
+    }
+    payload = []
+    for codigo, dados in linhas_preparadas:
+        if codigo not in ids:
+            raise Erro("Não foi possível preparar o leito %s no servidor." % codigo)
+        payload.append({"id_leito": ids[codigo], **dados})
+
+    sincronizacao = post_mapa(
+        c, u, setor, d, payload, completo=True, origem_desktop=True
+    )
+    aviso_criado = False
+    if sincronizacao.get("ok", 0):
+        mudancas = []
+        for codigo, linha in linhas_preparadas:
+            ocupado_recebido = linha.get("ocupado")
+            if ocupado_recebido is None:
+                ocupado = bool(str(linha.get("nome") or "").strip())
+            else:
+                ocupado = (
+                    ocupado_recebido is True
+                    or ocupado_recebido == 1
+                    or str(ocupado_recebido).strip().casefold() in ("1", "true", "sim")
+                )
+            mudancas.append({
+                "leito": codigo,
+                "tipo": "alterado" if ocupado else "liberado",
+            })
+        c.execute(
+            "INSERT INTO avisos(criado_em,por_usuario,tipo,id_setor,titulo,texto,leitos) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (
+                agora(), u["id"], "mapa", setor["id"],
+                "Mapa de %s/%s sincronizado" % (d[8:10], d[5:7]),
+                str(texto or "").strip()[:300],
+                json.dumps(mudancas, ensure_ascii=False),
+            ),
+        )
+        aviso_criado = True
+    return {
+        "setor": setor["id"],
+        "setor_nome": setor["nome"],
+        "data": d,
+        "leitos_recebidos": len(payload),
+        "sincronizacao": sincronizacao,
+        "aviso_criado": aviso_criado,
+    }
+
+
 def publicar(c, u, s, d, texto):
     """'Atualizar as informações para a copa': aplica o rascunho do setor e registra UM aviso listando os leitos alterados."""
     cods = {r["id"]: r["codigo"] for r in c.execute("SELECT id,codigo FROM leitos WHERE id_setor=?", (s["id"],))}
