@@ -350,6 +350,30 @@ Detalhes em [`docs/referencias/CONFERENCIA_PLANILHA_PESO_ALT.md`](docs/referenci
 - API rejeita tentativas de leitura/acesso não autorizadas, inclusive chamadas diretas.
 - Toda alteração relevante fica auditada.
 
+
+
+### Trilha incremental — API operacional versionada e clientes independentes (15/12/2026)
+
+**Objetivo:** permitir versões diferentes do Desktop, dos APKs e do servidor sem exigir atualização simultânea, mantendo autorização no servidor, compatibilidade retroativa e operação offline.
+
+**Auditoria e decisão:** [auditoria da compatibilidade entre versões](docs/mobile/ARQUITETURA_COMPATIBILIDADE_VERSOES.md) e [ADR-0010 — contratos HTTP versionados](docs/decisoes/ADR-0010-contratos-api-compatibilidade-clientes.md).
+
+| Entrega | Estado |
+|---|---|
+| Identificar acoplamento atual entre desktop, módulo servidor e SQLite operacional | Concluído documentalmente nesta trilha; o desktop ainda importa mobile.servidor e acessa mobile.db diretamente. |
+| Definir separação entre versão do cliente, versão da API, esquema de recurso e release do servidor | Decidido na ADR-0010; ainda não implementado em runtime. |
+| Preservar rotas atuais e introduzir negociação de capacidades | Próxima entrega; pendente de código e testes de contrato. |
+| Criar API operacional versionada e OpenAPI própria | Pendente; não confundir com a API de arquivamento /v1/fechamentos. |
+| Migrar o desktop para cliente HTTP, começando por mapa/publicação/exportação/revisões | Pendente; preservar fluxos locais até cobertura integral de cada módulo. |
+| Migrar catálogo, suplementos, estoque, pedidos e movimentações | Pendente; inventariar endpoints que ainda não existem. |
+| Revisões/cursor, fila do desktop, conflitos por entidade e identidade/revogação de dispositivos | Pendente; exige testes offline e de concorrência. |
+| Separar processo e ciclo de atualização do servidor do executável desktop | Pendente; manter mecanismo de inicialização legado durante a transição. |
+| Retirar imports diretos e rotas legadas | Somente após medir uso, comprovar a migração dos clientes suportados e validar rollback. |
+
+**Regras:** nenhuma alteração desta trilha pode compartilhar SQLite como arquivo de rede; apenas o processo servidor acessa diretamente o banco operacional. Mudanças clínicas concorrentes não serão resolvidas por sobrescrita silenciosa. O versionamento não amplia permissões dos perfis operacionais. Dados reais não serão utilizados em testes.
+
+**Critério de liberação:** CI Windows/Linux, testes de contrato e E2E com bancos sintéticos, build Android quando aplicável e homologação em aparelho físico antes de atualizar o servidor do hospital. A Fase 3 permanece marcada como não implementada até concluir os requisitos de identidade, permissões, auditoria e backend central.
+
 ---
 
 # Fase 4 — Anamnese e Prontuário de Evolução Nutricional (PEP)
