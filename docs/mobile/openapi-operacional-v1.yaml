@@ -501,6 +501,12 @@ components:
         hoje:
           type: string
           format: date
+    FlagValue:
+      description: Marcador binário aceito no JSON como booleano ou inteiro 0/1.
+      oneOf:
+        - type: boolean
+        - type: integer
+          enum: [0, 1]
     MapLine:
       type: object
       description: Linha do mapa do setor. Os campos opcionais variam conforme a versão do registro e o perfil.
@@ -515,12 +521,10 @@ components:
         nome:
           type: string
         ocupado:
-          type: integer
-          enum: [0, 1]
+          $ref: "#/components/schemas/FlagValue"
           description: SQLite exporta este marcador como 0 ou 1.
         acompanhante:
-          type: integer
-          enum: [0, 1]
+          $ref: "#/components/schemas/FlagValue"
         sexo:
           type: string
           enum: ["", H, M]
@@ -534,20 +538,15 @@ components:
           type: string
           enum: ["", Oral, Enteral, Zero]
         dm:
-          type: integer
-          enum: [0, 1]
+          $ref: "#/components/schemas/FlagValue"
         has:
-          type: integer
-          enum: [0, 1]
+          $ref: "#/components/schemas/FlagValue"
         laxativa:
-          type: integer
-          enum: [0, 1]
+          $ref: "#/components/schemas/FlagValue"
         constipante:
-          type: integer
-          enum: [0, 1]
+          $ref: "#/components/schemas/FlagValue"
         drc:
-          type: integer
-          enum: [0, 1]
+          $ref: "#/components/schemas/FlagValue"
         atualizado_em:
           type: [string, "null"]
           description: Timestamp usado para resolver conflitos no snapshot completo.
