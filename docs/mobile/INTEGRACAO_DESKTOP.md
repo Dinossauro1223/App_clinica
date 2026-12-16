@@ -90,7 +90,7 @@ A seção 1 descreve o fluxo legado ainda utilizado pela tela existente: importa
 
 **Estado da revisão na interface:** com uma sessão Administrador HTTP ativa, os botões `Verificar`, `Aplicar marcados` e `Ignorar marcados` usam `mobile/desktop_http_receive.py`. O snapshot é baixado em segundo plano; propostas não são aplicadas automaticamente. A aplicação exige seleção e confirmação do usuário. Correções da Copa são aprovadas/recusadas no servidor antes de concluir a cópia local, com outbox e retomada idempotente. Sem sessão HTTP ativa, os três botões mantêm o fluxo legado.
 
-**Limites ainda legados:** a sincronização automática de 30 segundos e os fluxos de escrita de refeições/estoque continuam usando o caminho local. A atividade das copeiras passou a consultar `GET /api/v1/admin/mapa/atividade` quando há sessão HTTP; sem sessão, mantém o fallback local. A comparação PC × Mobile usa `GET /api/v1/admin/exportar` quando há sessão HTTP. Refeições e estoque são importados para caches locais a partir do snapshot HTTP, mas suas rotinas de escrita e comparação ainda não foram migradas. Não remover o acesso local até a migração integral e os testes ponta a ponta de cada fluxo.
+**Limites ainda legados:** sem uma sessão Administrador HTTP conectada, a sincronização automática continua usando temporariamente o caminho local; com sessão ativa, o `main.py` usa a API v1. Os fluxos de escrita e comparação específica de refeições/estoque continuam legados. A atividade das copeiras consulta `GET /api/v1/admin/mapa/atividade` quando há sessão HTTP; a comparação PC × Mobile e a revisão de propostas também usam HTTP na mesma condição. Refeições e estoque são recebidos por snapshot HTTP e atualizam caches locais, mas as rotinas de escrita ainda não foram migradas. Não remover o acesso local até a migração integral e os testes ponta a ponta de cada fluxo.
 
 Documentação adicional: [CLIENTE_HTTP_API.md](CLIENTE_HTTP_API.md) e [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
 
@@ -109,3 +109,11 @@ Quando a sessão HTTP está conectada, a comparação PC × Mobile baixa o snaps
 ## 12. Atividade das copeiras por HTTP
 
 Quando a sessão Administrador está conectada, a janela de atividade usa `GET /api/v1/admin/mapa/atividade` com os parâmetros `periodo`, `ano` e, para mês, `mes`. O ranking é carregado em segundo plano e mantém o mesmo cálculo do servidor: total de alterações efetivas, dias ativos e setores por usuário Copa. Sem sessão HTTP, a tela ainda pode consultar o banco local legado.
+
+## 13. Sincronização automática por HTTP
+
+A rotina periódica de 30 segundos verifica se o objeto principal do desktop possui `SessaoDesktopAPI` conectada. Quando existe sessão Administrador ativa, chama `mobile/desktop_http_auto_sync.py`, que envia catálogo e snapshot do mapa por HTTP e recebe o snapshot do dia também por HTTP. Nenhuma proposta é aplicada automaticamente; o contador de revisões pendentes continua alimentando a interface de revisão.
+
+O envio compara as assinaturas locais com o snapshot remoto antes de enfileirar: se o setor estiver igual e não houver operação incerta na fila, apenas confirma as marcas locais e não repete o POST. Operações pendentes são retomadas com o mesmo operation ID. Se não houver sessão HTTP ativa, permanece o caminho local legado para compatibilidade temporária; falha de rede em uma sessão ativa não aciona fallback silencioso para SQLite remoto.
+
+Detalhes: [DESKTOP_HTTP_AUTO_SYNC.md](DESKTOP_HTTP_AUTO_SYNC.md).

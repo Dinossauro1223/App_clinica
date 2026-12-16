@@ -200,6 +200,20 @@ def _assinatura_enviada(linha, data_iso):
     return im._assinatura(base)
 
 
+def _snapshot_equivalente(data_iso, linhas_enviadas, linhas_servidor):
+    """Retorna True somente quando todas as assinaturas locais já existem no servidor."""
+    if len(linhas_servidor) < len(linhas_enviadas):
+        return False
+    for linha in linhas_enviadas:
+        codigo = str(linha.get("codigo") or "").strip()
+        remota = linhas_servidor.get(codigo)
+        if not remota:
+            return False
+        if im._assinatura(remota) != _assinatura_enviada(linha, data_iso):
+            return False
+    return True
+
+
 def _marcar_confirmados(db, data_iso, nome_setor, linhas_enviadas, linhas_servidor):
     confirmados, divergentes = 0, 0
     with closing(mapa_db.conectar(db)) as c:
@@ -362,6 +376,31 @@ def enviar_mapa_http(db, api, data_iso, id_setor=None, texto=None):
         }
         _validar_payload_http(payload)
         chave = "%s|%s|usuario:%s" % (nome_setor, data_iso, usuario_id)
+        pendentes = outbox.listar_pendentes(
+            db, "desktop_mapa", chave, limite=1000
+        )
+        # Se o snapshot já é idêntico, marca a confirmação local sem criar um
+        # novo POST a cada ciclo automático de 30 segundos. Pendências incertas
+        # sempre são retomadas primeiro, mesmo que o estado remoto pareça igual.
+        if (
+            not pendentes
+            and setor_id
+            and _snapshot_equivalente(data_iso, linhas, vivo_por_codigo)
+        ):
+            confirmados, divergentes = _marcar_confirmados(
+                db, data_iso, nome_setor, linhas, vivo_por_codigo
+            )
+            resultados.append({
+                "setor": nome_setor,
+                "leitos": 0,
+                "confirmados": confirmados,
+                "divergentes": divergentes,
+                "aviso_criado": False,
+                "sem_mudancas": True,
+                "operation_id": None,
+            })
+            continue
+
         outbox.enfileirar(db, "desktop_mapa", chave, payload)
         resultados.extend(
             _processar_mapa_pendente(db, api, usuario_id, nome_setor, data_iso)

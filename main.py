@@ -503,19 +503,32 @@ class AppClinica(ctk.CTk):
         self._sincronizacao_mobile_em_andamento = True
 
         def trabalho():
-            # O servidor precisa responder como NutriLab; uma porta aberta por outro programa não basta.
+            banco_desktop = caminho_do_banco()
+            data_iso = datetime.now().date().isoformat()
+
+            # Com sessão administrativa HTTP ativa, desktop e servidor trocam
+            # dados somente pela API v1. Uma falha HTTP não cai silenciosamente
+            # no acesso direto ao mobile.db; isso preserva a autenticação escolhida.
+            sessao_http = getattr(self, "_sessao_api_mobile", None)
+            if sessao_http is not None and getattr(sessao_http, "conectada", False):
+                from mobile.desktop_http_auto_sync import sincronizar_automaticamente_http
+                return sincronizar_automaticamente_http(
+                    banco_desktop, sessao_http.cliente, data_iso
+                )
+
+            # Compatibilidade temporária para instalações ainda sem sessão HTTP.
+            # O fluxo legado será removido quando todos os clientes forem migrados.
             with urllib.request.urlopen("http://127.0.0.1:8765/api/status", timeout=1.0) as resposta:
                 if resposta.status != 200:
                     return None
                 estado = json.loads(resposta.read().decode("utf-8"))
             if estado.get("status") != "online":
                 return None
-            banco_desktop = caminho_do_banco()
             banco_mobile = im.caminho_mobile_db(banco_desktop, get_base_path())
             if not os.path.isfile(banco_mobile):
                 return None
             return im.sincronizar_automaticamente(
-                banco_desktop, banco_mobile, datetime.now().date().isoformat()
+                banco_desktop, banco_mobile, data_iso
             )
 
         def sucesso(resultado):
@@ -523,10 +536,14 @@ class AppClinica(ctk.CTk):
                 return
             self._sincronizacao_mobile_propostas = resultado.get("revisoes_pendentes", 0)
             self._sincronizacao_mobile_erro = ""
+            self._sincronizacao_mobile_via_http = bool(resultado.get("via_http"))
             self._sincronizacao_mobile_concluida = True
 
         def erro(exc):
             self._sincronizacao_mobile_erro = str(exc)
+            self._sincronizacao_mobile_via_http = bool(
+                getattr(getattr(self, "_sessao_api_mobile", None), "conectada", False)
+            )
 
         def finalizar():
             self._sincronizacao_mobile_em_andamento = False
