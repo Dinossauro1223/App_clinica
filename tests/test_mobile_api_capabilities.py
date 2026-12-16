@@ -4,6 +4,7 @@ import json
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -239,6 +240,149 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertTrue(dados["disponivel"])
         self.assertEqual(dados["version_name"], "1.2.0")
 
+
+    def test_sincronizacao_http_desktop_preserva_aviso_e_idempotencia(self):
+        from datetime import timedelta
+
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+        instante = (sv.agora_dt() + timedelta(seconds=20)).isoformat()
+        payload = {
+            "setor": "Setor HTTP Desktop",
+            "data": sv.hoje(),
+            "texto": "Atualização enviada pelo desktop",
+            "linhas": [
+                {
+                    "codigo": "D01",
+                    "id_paciente": 9101,
+                    "id_ocupacao": "desktop:9101",
+                    "nome": "Paciente Sintético Desktop",
+                    "ocupado": 1,
+                    "idade_anos": 39,
+                    "atualizado_em": instante,
+                },
+                {
+                    "codigo": "D02",
+                    "nome": "",
+                    "ocupado": 0,
+                    "atualizado_em": instante,
+                },
+            ],
+        }
+        operacao = "desktop-map-sync-http-001"
+        codigo_legado, _, primeira = self.requisitar(
+            "/api/admin/desktop/mapa/sincronizar",
+            metodo="POST",
+            corpo=payload,
+            token=sessao["token"],
+            operation_id=operacao,
+        )
+        codigo_v1, headers, segunda = self.requisitar(
+            "/api/v1/admin/desktop/mapa/sincronizar",
+            metodo="POST",
+            corpo=payload,
+            token=sessao["token"],
+            operation_id=operacao,
+        )
+
+        self.assertEqual(codigo_legado, 200, primeira)
+        self.assertEqual(codigo_v1, 200, segunda)
+        self.assertEqual(headers.get("X-Nutrilab-Api-Version"), "v1")
+        self.assertEqual(primeira, segunda)
+        self.assertEqual(primeira["setor_nome"], "Setor HTTP Desktop")
+        self.assertEqual(primeira["leitos_recebidos"], 2)
+        self.assertEqual(primeira["sincronizacao"]["ok"], 2)
+        self.assertTrue(primeira["aviso_criado"])
+
+        with closing(sv.conectar(self.db)) as conexao:
+            quantidade = conexao.execute(
+                "SELECT COUNT(*) FROM avisos WHERE id_setor=? AND tipo='mapa'",
+                (primeira["setor"],),
+            ).fetchone()[0]
+        self.assertEqual(quantidade, 1)
+
+        codigo_mapa, _, mapa = self.requisitar(
+            "/api/v1/mapa?setor=%s&data=%s" % (primeira["setor"], sv.hoje()),
+            token=sessao["token"],
+        )
+        self.assertEqual(codigo_mapa, 200, mapa)
+        linha = next(item for item in mapa["linhas"] if item["codigo"] == "D01")
+        self.assertEqual(linha["nome"], "Paciente Sintético Desktop")
+
+    def test_sincronizacao_http_desktop_e_restrita_ao_administrador(self):
+        codigo_admin, _, admin = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_admin, 200, admin)
+        codigo_setor, _, setor = self.requisitar(
+            "/api/v1/admin/setores",
+            metodo="POST",
+            corpo={"nome": "Setor Protegido", "prefixo": "P", "inicio": 1, "fim": 1},
+            token=admin["token"],
+        )
+        self.assertEqual(codigo_setor, 200, setor)
+        codigo_usuario, _, usuario = self.requisitar(
+            "/api/v1/admin/usuarios",
+            metodo="POST",
+            corpo={
+                "login": "copa_sync",
+                "nome": "Copa",
+                "perfil": "copa",
+                "id_setor": setor["id"],
+                "senha": "senha123",
+            },
+            token=admin["token"],
+        )
+        self.assertEqual(codigo_usuario, 200, usuario)
+        codigo_login, _, copa = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "copa_sync", "senha": "senha123"},
+        )
+        self.assertEqual(codigo_login, 200, copa)
+
+        codigo, _, erro = self.requisitar(
+            "/api/v1/admin/desktop/mapa/sincronizar",
+            metodo="POST",
+            corpo={"setor": "Setor Protegido", "data": sv.hoje(), "linhas": []},
+            token=copa["token"],
+        )
+        self.assertEqual(codigo, 403)
+        self.assertIn("administrador", erro.get("erro", "").casefold())
+
+    def test_sincronizacao_http_desktop_rejeita_codigo_duplicado_sem_criar_setor(self):
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+        codigo, _, erro = self.requisitar(
+            "/api/v1/admin/desktop/mapa/sincronizar",
+            metodo="POST",
+            corpo={
+                "setor": "Setor Duplicado",
+                "data": sv.hoje(),
+                "linhas": [
+                    {"codigo": "D01", "nome": "Paciente A", "ocupado": 1},
+                    {"codigo": " D01 ", "nome": "Paciente B", "ocupado": 1},
+                ],
+            },
+            token=sessao["token"],
+        )
+        self.assertEqual(codigo, 400)
+        self.assertIn("mais de uma vez", erro.get("erro", ""))
+        with closing(sv.conectar(self.db)) as conexao:
+            setor = conexao.execute(
+                "SELECT 1 FROM setores WHERE nome='Setor Duplicado'"
+            ).fetchone()
+        self.assertIsNone(setor)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
