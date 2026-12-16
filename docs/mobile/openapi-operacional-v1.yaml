@@ -1216,6 +1216,77 @@ components:
           type: string
           format: date
       additionalProperties: false
+    AlmoxMovementRecord:
+      type: object
+      required:
+        - id
+        - id_movimento_desktop
+        - id_item
+        - item
+        - unidade
+        - data
+        - hora
+        - operacao
+        - motivo
+        - quantidade
+        - valor_unitario
+        - valor_total
+        - saldo_antes
+        - saldo_depois
+        - aplicado_em
+        - recebido_em
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        id_movimento_desktop:
+          type: integer
+          minimum: 1
+        id_item:
+          type: integer
+          minimum: 1
+        item:
+          type: string
+        unidade:
+          type: string
+        data:
+          type: string
+          format: date
+        hora:
+          type: string
+        operacao:
+          type: string
+          enum: [entrada, saida]
+        motivo:
+          type: string
+          enum: [compra, consumo, perda, ajuste, estorno]
+        quantidade:
+          type: number
+        valor_unitario:
+          type: number
+        valor_total:
+          type: number
+        refeicao:
+          type: [string, "null"]
+        observacao:
+          type: [string, "null"]
+        responsavel:
+          type: [string, "null"]
+        id_estorno_de_desktop:
+          type: [integer, "null"]
+        saldo_antes:
+          type: number
+        saldo_depois:
+          type: number
+        aplicado_em:
+          type: string
+          format: date
+        por_usuario:
+          type: [integer, "null"]
+        recebido_em:
+          type: string
+          format: date-time
+      additionalProperties: false
     AlmoxMovementsListResponse:
       type: object
       required: [movimentos, inicio, fim]
@@ -1223,7 +1294,7 @@ components:
         movimentos:
           type: array
           items:
-            $ref: "#/components/schemas/AlmoxMovementSyncRequest"
+            $ref: "#/components/schemas/AlmoxMovementRecord"
         inicio:
           type: string
           format: date
