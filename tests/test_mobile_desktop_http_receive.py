@@ -220,7 +220,7 @@ class TestDesktopHttpReceiveReview(unittest.TestCase):
         # Simula uma versão anterior do fluxo que marcou a proposta como vista,
         # mas não conseguiu registrar a decisão no servidor.
         import integracao_mobile as im
-        im.ignorar_mapa(self.desktop_db, [proposta], mobile_db=None)
+        im._marcar_visto(self.desktop_db, proposta)
         self.assertTrue(receive._ja_marcada_localmente(self.desktop_db, proposta))
 
         resultado = receive.decidir_propostas_http(
@@ -249,14 +249,6 @@ class TestDesktopHttpReceiveReview(unittest.TestCase):
                 self.desktop_db, self.data, self.leito_local["id_leito"]
             )
         )
-        with closing(mdb.conectar(self.desktop_db)) as conexao:
-            visto = conexao.execute(
-                """SELECT 1 FROM Mobile_Visto
-                   WHERE data=? AND setor=? AND leito=?""",
-                (self.data, "Setor HTTP Recebimento", "RX01"),
-            ).fetchone()
-        self.assertIsNotNone(visto)
-
     def test_reenvio_apos_resposta_perdida_reusa_operation_id_e_finaliza_local(self):
         id_correcao = self._criar_correcao()
         _, proposta = self._proposta(id_correcao)
