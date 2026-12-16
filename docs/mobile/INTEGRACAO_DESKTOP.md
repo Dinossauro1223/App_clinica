@@ -125,3 +125,11 @@ Com sessão Administrador ativa, o botão `Saldos por estoque` consulta `GET /ap
 A janela `Contas de acesso` usa `GET /api/v1/admin/usuarios` e `POST /api/v1/admin/usuarios` com o Bearer token da sessão existente. Nesse modo não pede novamente a senha de outro administrador e não abre `mobile.db`. A senha informada é somente a da nova conta; a API aplica validações e permissões do servidor. Sem sessão HTTP, o formulário legado permanece disponível temporariamente.
 
 O botão `Abrir painel web` usa a origem configurada em `desktop_api_url`, então também abre o painel quando o servidor está em outro computador. O botão `Trocar banco` continua reservado à configuração local legada.
+
+## Catálogo e TBCA do Almoxarifado
+
+Quando a sessão Administrador HTTP está conectada, as ações de sincronização do catálogo, importação de classificação, vínculo TBCA e criação de fichas demonstrativas utilizam o serviço `mobile/desktop_http_almox.py`. A UI consulta também os três estoques por API e executa chamadas de rede em segundo plano. O catálogo do Almoxarifado possui vínculo persistente de IDs e outbox própria, sem transferir saldos como movimentos. Especificação funcional: [INTEGRACAO_ALMOX_HTTP.md](INTEGRACAO_ALMOX_HTTP.md).
+
+## Almoxarifado desktop por API HTTP
+
+Com sessão Administrador ativa, a tela do Almoxarifado sincroniza catálogo e TBCA por HTTP, consulta a classificação remota e lê os três estoques por endpoints separados. O catálogo usa ID remoto persistente e outbox; nenhum movimento de estoque é criado pela sincronização de catálogo. Sem sessão HTTP, as funções locais antigas continuam temporariamente disponíveis. Detalhes: [INTEGRACAO_ALMOX_HTTP.md](INTEGRACAO_ALMOX_HTTP.md).

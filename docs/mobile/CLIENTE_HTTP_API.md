@@ -103,3 +103,15 @@ Com sessão Administrador ativa, o módulo da tela consulta `GET /api/v1/admin/u
 A consulta `Saldos por estoque` usa `GET /api/v1/admin/exportar?data=...`, atualiza os caches locais por meio dos mapeamentos existentes e lê a tabela de cache local para a apresentação. Em sessão HTTP ativa não abre o SQLite operacional do servidor. Sem sessão, a interface preserva os caminhos locais legados.
 
 O link do painel web é montado a partir de `desktop_api_url`, não de `localhost` fixo.
+
+## Catálogo do Almoxarifado
+
+O serviço `mobile/desktop_http_almox.py` sincroniza itens do Almoxarifado desktop com `GET /api/v1/admin/almox/catalogo` e as rotas `POST /api/v1/admin/itens`. Os IDs locais e remotos ficam ligados na tabela `Almox_Mobile_Vinculos` do banco desktop. Cada POST é persistido em `Mobile_HTTP_Operacoes` antes do envio; a perda da resposta não gera um segundo item porque a retomada reutiliza o mesmo identificador idempotente.
+
+O endpoint de catálogo informa os metadados TBCA/categoria/validade e o último saldo histórico de `almox`; ele não transfere movimentos nem mistura os estoques de Copa e Cozinha. Consulte [INTEGRACAO_ALMOX_HTTP.md](INTEGRACAO_ALMOX_HTTP.md) para a política de vínculos e conflitos.
+
+## Catálogo e saldos do Almoxarifado
+
+A tela `Almoxarifado` reutiliza a sessão Administrador HTTP para sincronizar itens, vínculos TBCA e classificações. O cliente consulta `GET /api/v1/admin/almox/catalogo`, cria/atualiza itens via `POST /api/v1/admin/itens` e mantém IDs locais/remotos em `Almox_Mobile_Vinculos`. Cada alteração de catálogo passa pela outbox e usa o mesmo `X-Nutrilab-Operation-Id` em tentativas repetidas.
+
+A visualização de saldos consulta `/api/v1/estoque` separadamente para almox, cozinha e copa. O fluxo não envia movimentos nem soma estoques diferentes. A política do catálogo, incluindo TBCA e conflitos de nome/unidade, está em [INTEGRACAO_ALMOX_HTTP.md](INTEGRACAO_ALMOX_HTTP.md).

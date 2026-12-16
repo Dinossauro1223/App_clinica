@@ -646,5 +646,165 @@ class TestCapacidadesAPI(unittest.TestCase):
             ).fetchone()
         self.assertIsNone(setor)
 
+    def test_catalogo_almox_http_expoe_vinculo_e_ultimo_saldo_do_estoque_correto(self):
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+
+        codigo_item, _, item = self.requisitar(
+            "/api/v1/admin/itens",
+            metodo="POST",
+            corpo={
+                "nome": "Produto Sintético Almox HTTP",
+                "unidade": "kg",
+                "preco_unitario": 12.5,
+                "embalagem_qtd": 5,
+                "embalagem_un": "kg",
+                "tbca_id": "1234567",
+                "categoria": "Grãos e cereais",
+                "validade": "2027-12-31",
+                "ativo": True,
+            },
+            token=sessao["token"],
+        )
+        self.assertEqual(codigo_item, 200, item)
+        id_item = item["id"]
+
+        with closing(sv.conectar(self.db)) as conexao:
+            conexao.executemany(
+                """INSERT INTO estoque_dia
+                   (data,estoque,id_item,qtd,por_usuario,por_perfil,atualizado_em)
+                   VALUES(?,?,?,?,?,?,?)""",
+                [
+                    ("2026-12-14", "almox", id_item, 8, 1, "admin", "2026-12-14T10:00:00"),
+                    ("2026-12-16", "almox", id_item, 14, 1, "admin", "2026-12-16T10:00:00"),
+                    ("2026-12-16", "copa", id_item, 3, 1, "admin", "2026-12-16T11:00:00"),
+                ],
+            )
+            conexao.commit()
+
+        codigo, headers, resposta = self.requisitar(
+            "/api/v1/admin/almox/catalogo", token=sessao["token"]
+        )
+        self.assertEqual(codigo, 200, resposta)
+        self.assertEqual(headers.get("X-Nutrilab-Api-Version"), "v1")
+        produto = next(x for x in resposta["itens"] if x["id_item"] == id_item)
+        self.assertEqual(produto["nome"], "Produto Sintético Almox HTTP")
+        self.assertEqual(produto["unidade"], "kg")
+        self.assertEqual(produto["tbca_id"], "1234567")
+        self.assertEqual(produto["categoria"], "Grãos e cereais")
+        self.assertEqual(produto["validade"], "2027-12-31")
+        self.assertEqual(produto["qtd_almox"], 14)
+        self.assertEqual(produto["data_almox"], "2026-12-16")
+        self.assertEqual(resposta["estoque"], "almox")
+
+    def test_catalogo_almox_http_exige_administrador(self):
+        codigo, _, erro = self.requisitar("/api/v1/admin/almox/catalogo")
+        self.assertEqual(codigo, 401)
+        self.assertTrue(erro.get("erro"))
+
+        codigo_admin, _, admin = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_admin, 200, admin)
+        codigo_setor, _, setor = self.requisitar(
+            "/api/v1/admin/setores",
+            metodo="POST",
+            corpo={"nome": "Setor Copa Catálogo HTTP", "prefixo": "CH", "inicio": 1, "fim": 1},
+            token=admin["token"],
+        )
+        self.assertEqual(codigo_setor, 200, setor)
+        codigo_usuario, _, usuario = self.requisitar(
+            "/api/v1/admin/usuarios",
+            metodo="POST",
+            corpo={
+                "login": "copa_catalogo_http",
+                "nome": "Copa",
+                "perfil": "copa",
+                "id_setor": setor["id"],
+                "senha": "senha123",
+            },
+            token=admin["token"],
+        )
+        self.assertEqual(codigo_usuario, 200, usuario)
+        codigo_login, _, copa = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "copa_catalogo_http", "senha": "senha123"},
+        )
+        self.assertEqual(codigo_login, 200, copa)
+        codigo, _, erro = self.requisitar(
+            "/api/v1/admin/almox/catalogo",
+            token=copa["token"],
+        )
+        self.assertEqual(codigo, 403)
+        self.assertIn("administrador", erro.get("erro", "").casefold())
+
+    def test_edicao_http_de_item_preserva_campos_omitidos_e_atualiza_nome_unidade_ativo(self):
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+        codigo_item, _, item = self.requisitar(
+            "/api/v1/admin/itens",
+            metodo="POST",
+            corpo={
+                "nome": "Produto Antigo HTTP",
+                "unidade": "un",
+                "preco_unitario": 18.75,
+                "embalagem_qtd": 12,
+                "embalagem_un": "un",
+                "tbca_id": "7654321",
+                "categoria": "Suplementos",
+                "validade": "2027-10-31",
+                "ativo": True,
+            },
+            token=sessao["token"],
+        )
+        self.assertEqual(codigo_item, 200, item)
+        id_item = item["id"]
+        corpo_atualizacao = {
+            "nome": "Produto Renomeado HTTP",
+            "unidade": "kg",
+            "ativo": False,
+        }
+        operacao = "almox-item-edit-http-001"
+        codigo, _, primeira = self.requisitar(
+            "/api/v1/admin/itens/%s" % id_item,
+            metodo="POST",
+            corpo=corpo_atualizacao,
+            token=sessao["token"],
+            operation_id=operacao,
+        )
+        codigo_repetido, _, segunda = self.requisitar(
+            "/api/v1/admin/itens/%s" % id_item,
+            metodo="POST",
+            corpo=corpo_atualizacao,
+            token=sessao["token"],
+            operation_id=operacao,
+        )
+        self.assertEqual(codigo, 200, primeira)
+        self.assertEqual(codigo_repetido, 200, segunda)
+        self.assertEqual(primeira, segunda)
+
+        with closing(sv.conectar(self.db)) as conexao:
+            registro = dict(conexao.execute(
+                "SELECT * FROM itens WHERE id=?", (id_item,)
+            ).fetchone())
+        self.assertEqual(registro["nome"], "Produto Renomeado HTTP")
+        self.assertEqual(registro["unidade"], "kg")
+        self.assertEqual(registro["ativo"], 0)
+        self.assertEqual(registro["preco_unitario"], 18.75)
+        self.assertEqual(registro["tbca_id"], "7654321")
+        self.assertEqual(registro["categoria"], "Suplementos")
+        self.assertEqual(registro["validade"], "2027-10-31")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

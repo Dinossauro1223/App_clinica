@@ -411,6 +411,104 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /api/v1/admin/almox/catalogo:
+    get:
+      tags: [Administração]
+      operationId: getAdminAlmoxCatalog
+      summary: Consulta o catálogo e o último saldo do Almoxarifado por item.
+      description: |
+        Rota exclusiva do Administrador. Inclui metadados comerciais,
+        vínculo TBCA, categoria, validade, estado ativo e o último saldo
+        conhecido do estoque almox. Saldos de Copa e Cozinha não são misturados.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Catálogo completo com último saldo de Almoxarifado.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlmoxCatalogResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/v1/admin/itens:
+    post:
+      tags: [Administração]
+      operationId: postAdminItem
+      summary: Cria um item no catálogo compartilhado do servidor.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OperationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminItemWriteRequest"
+      responses:
+        "200":
+          description: Item criado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminItemWriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/admin/itens/{id}:
+    post:
+      tags: [Administração]
+      operationId: postAdminItemUpdate
+      summary: Atualiza cadastro, vínculo TBCA e estado ativo de um item.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/OperationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminItemWriteRequest"
+      responses:
+        "200":
+          description: Item atualizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminItemWriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -896,6 +994,90 @@ components:
           type: array
           items:
             type: integer
+    AlmoxCatalogResponse:
+      type: object
+      required: [itens, estoque]
+      properties:
+        itens:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlmoxCatalogItem"
+        estoque:
+          const: almox
+      additionalProperties: false
+    AlmoxCatalogItem:
+      type: object
+      required: [id_item, nome, unidade, ativo]
+      properties:
+        id_item:
+          type: integer
+          minimum: 1
+        nome:
+          type: string
+        unidade:
+          type: string
+        preco_unitario:
+          type: [number, "null"]
+        embalagem_qtd:
+          type: [number, "null"]
+        embalagem_un:
+          type: [string, "null"]
+        tbca_id:
+          type: [string, "null"]
+        categoria:
+          type: string
+        validade:
+          type: [string, "null"]
+          format: date
+        ativo:
+          type: integer
+          enum: [0, 1]
+        qtd_almox:
+          type: [number, "null"]
+        data_almox:
+          type: [string, "null"]
+          format: date
+        atualizado_em_almox:
+          type: [string, "null"]
+      additionalProperties: true
+    AdminItemWriteRequest:
+      type: object
+      properties:
+        nome:
+          type: string
+          minLength: 1
+          maxLength: 160
+        unidade:
+          type: string
+          minLength: 1
+          maxLength: 32
+        ativo:
+          type: boolean
+        preco_unitario:
+          type: [number, "null"]
+          minimum: 0
+        embalagem_qtd:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+        embalagem_un:
+          type: [string, "null"]
+        tbca_id:
+          type: [string, "null"]
+        categoria:
+          type: string
+        validade:
+          type: [string, "null"]
+          format: date
+      additionalProperties: false
+    AdminItemWriteResponse:
+      type: object
+      required: [ok, id]
+      properties:
+        ok:
+          type: boolean
+        id:
+          type: integer
+          minimum: 1
     AdminSnapshot:
       type: object
       required:
