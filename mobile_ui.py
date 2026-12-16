@@ -343,9 +343,16 @@ class MobileUI:
                 )
 
             def erro(exc):
-                botao_conectar.configure(state="normal")
-                messagebox.showwarning("Conectar servidor", str(exc), parent=janela)
-                self.lbl_status.configure(text="Não foi possível autenticar no servidor HTTP.")
+                try:
+                    if not janela.winfo_exists():
+                        return
+                    botao_conectar.configure(state="normal")
+                    messagebox.showwarning("Conectar servidor", str(exc), parent=janela)
+                    if self._widgets_disponiveis():
+                        self.lbl_status.configure(text="Não foi possível autenticar no servidor HTTP.")
+                except Exception:
+                    # A janela pode ter sido fechada durante a chamada HTTP.
+                    return
 
             def finalizar():
                 self._conectando_http = False
