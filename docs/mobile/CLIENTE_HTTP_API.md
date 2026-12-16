@@ -76,7 +76,7 @@ Os testes usam servidor e banco sintéticos e cobrem login válido, perfil Copa 
 
 A janela `Mobile (copa)` mantém uma instância de `SessaoDesktopAPI` associada ao objeto principal do aplicativo. O login e o envio são executados por `ui_workers`, fora do thread do Tk. O botão `Enviar mapa completo` primeiro consulta `GET /api/v1/admin/exportar` para calcular propostas e avisar o usuário; somente após a confirmação explícita chama `enviar_mapa_http`. Falha na consulta remota cancela o envio. A sessão não sobrevive ao encerramento completo do aplicativo, pois o token não é persistido.
 
-A tela usa esse serviço nos botões Verificar, Aplicar marcados e Ignorar marcados quando há sessão Administrador HTTP. Sem sessão, preserva o fluxo legado. Comparação PC × Mobile, atividade e sincronização automática ainda são legadas.
+A tela usa esse serviço nos botões Verificar, Aplicar marcados e Ignorar marcados quando há sessão Administrador HTTP. Sem sessão, preserva o fluxo legado. Comparação PC × Mobile e atividade das copeiras já usam HTTP quando a sessão está ativa. A sincronização automática de 30 segundos também usa HTTP quando a sessão Administrador existe no objeto principal do desktop; sem sessão, permanece o fallback local temporário.
 
 ## Recebimento e revisão HTTP
 
@@ -91,3 +91,7 @@ A tela usa `GET /api/v1/admin/exportar?data=...` para buscar o snapshot e resolv
 ## Atividade das copeiras
 
 A janela `Atividade das copeiras` consulta `GET /api/v1/admin/mapa/atividade` quando há sessão Administrador ativa. Envia `periodo=mes|ano`, `ano` e, no modo mensal, `mes`. O resultado é carregado por `ui_workers`, sem abrir o SQLite operacional do servidor. Sem sessão, permanece o fallback local legado.
+
+## Sincronização automática
+
+`mobile/desktop_http_auto_sync.py` combina `enviar_mapa_http` e `receber_snapshot_http` para a rotina de 30 segundos do `main.py`. Requer uma `SessaoDesktopAPI` autenticada como Administrador. Envia catálogo/mapas por HTTP, recebe snapshots e atualiza caches auxiliares sem aplicar propostas automaticamente. Quando o snapshot já é idêntico ao servidor, não cria novo POST. Sem sessão, o `main.py` mantém o caminho legado temporariamente.
