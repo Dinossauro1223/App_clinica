@@ -31,7 +31,7 @@ A rota de exportação e as rotas de correção exigem autenticação e perfil a
 
 A camada ainda reutiliza `integracao_mobile.py` para regras de comparação, mapeamento e gravação clínica local. Ela não importa funções internas de `mobile.servidor` para acessar banco remoto, nem abre o arquivo SQLite do servidor.
 
-Esta entrega fornece o serviço HTTP e testes ponta a ponta. Os botões `Verificar`, `Aplicar marcados` e `Ignorar marcados` da interface ainda precisam ser ligados a ele em uma etapa separada. Refeições e estoque continuam importados para caches locais a partir do mesmo snapshot; seus fluxos de escrita e autorização permanecem em migração separada.
+Esta entrega fornece o serviço HTTP e os testes ponta a ponta. A tela `Mobile (copa)` já chama o serviço nos botões `Verificar`, `Aplicar marcados` e `Ignorar marcados` quando há sessão Administrador HTTP ativa. Sem sessão, mantém o caminho legado. Refeições e estoque são importados para caches locais a partir do mesmo snapshot; seus fluxos de escrita e autorização permanecem em migração separada.
 
 ## Testes
 
