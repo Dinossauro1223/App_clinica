@@ -63,5 +63,127 @@ class TestCapacidadesAPI(unittest.TestCase):
             self.assertNotIn('"%s"' % campo, corpo)
 
 
+
+    def requisitar(self, caminho, metodo="GET", corpo=None, token=None, operation_id=None):
+        from urllib.error import HTTPError
+        from urllib.request import Request
+
+        dados = json.dumps(corpo).encode("utf-8") if corpo is not None else None
+        cabecalhos = {}
+        if corpo is not None:
+            cabecalhos["Content-Type"] = "application/json"
+        if token:
+            cabecalhos["Authorization"] = "Bearer " + token
+        if operation_id:
+            cabecalhos["X-Nutrilab-Operation-Id"] = operation_id
+        pedido = Request(
+            self.url.rsplit("/api/capabilities", 1)[0] + caminho,
+            data=dados,
+            headers=cabecalhos,
+            method=metodo,
+        )
+        try:
+            with urlopen(pedido, timeout=2) as resposta:
+                bruto = resposta.read()
+                return resposta.status, resposta.headers, json.loads(bruto.decode("utf-8") or "{}")
+        except HTTPError as erro:
+            bruto = erro.read()
+            return erro.code, erro.headers, json.loads(bruto.decode("utf-8") or "{}")
+
+    def test_v1_e_anunciada_como_adaptador_sem_remover_api_legada(self):
+        codigo_v1, headers_v1, v1 = self.requisitar("/api/v1/capabilities")
+        codigo_legacy, headers_legacy, legado = self.requisitar("/api/capabilities")
+
+        self.assertEqual(codigo_v1, 200)
+        self.assertEqual(codigo_legacy, 200)
+        self.assertEqual(headers_v1.get("X-Nutrilab-Api-Version"), "v1")
+        self.assertEqual(headers_legacy.get("X-Nutrilab-Api-Version"), "legacy")
+        self.assertEqual(v1, legado)
+        self.assertEqual(v1["api"]["supported_versions"], ["legacy", "v1"])
+        self.assertEqual(v1["api"]["v1"]["base_path"], "/api/v1")
+        self.assertEqual(v1["api"]["v1"]["status"], "supported_via_compatibility_adapter")
+        self.assertTrue(v1["api"]["v1"]["same_semantics_as_legacy"])
+        self.assertEqual(v1["api"]["versioned_routes"], "/api/v1")
+        self.assertEqual(
+            v1["resource_schemas"]["admin_export"]["route"],
+            "/api/v1/admin/exportar",
+        )
+        self.assertEqual(
+            v1["resource_schemas"]["admin_export"]["legacy_route"],
+            "/api/admin/exportar",
+        )
+
+    def test_login_versao_v1_reutiliza_o_mesmo_contrato(self):
+        codigo, headers, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo, 200, sessao)
+        self.assertEqual(headers.get("X-Nutrilab-Api-Version"), "v1")
+        self.assertTrue(sessao.get("token"))
+
+        codigo_eu, headers_eu, usuario = self.requisitar(
+            "/api/v1/eu", token=sessao["token"]
+        )
+        self.assertEqual(codigo_eu, 200, usuario)
+        self.assertEqual(headers_eu.get("X-Nutrilab-Api-Version"), "v1")
+        self.assertIn("perfil", usuario)
+
+    def test_versao_nao_implementada_e_rejeitada_com_426(self):
+        codigo, _, erro = self.requisitar("/api/v2/capabilities")
+        self.assertEqual(codigo, 426)
+        self.assertIn("v2", erro.get("erro", ""))
+        self.assertIn("/api/capabilities", erro.get("erro", ""))
+
+    def test_idempotencia_e_compartilhada_entre_rota_legada_e_v1(self):
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+        token = sessao["token"]
+        operacao = "op-v1-legado-compartilhada-001"
+
+        primeira_codigo, _, primeira = self.requisitar(
+            "/api/admin/rede/registrar",
+            metodo="POST",
+            corpo={},
+            token=token,
+            operation_id=operacao,
+        )
+        segunda_codigo, headers, segunda = self.requisitar(
+            "/api/v1/admin/rede/registrar",
+            metodo="POST",
+            corpo={},
+            token=token,
+            operation_id=operacao,
+        )
+
+        self.assertEqual(primeira_codigo, 200, primeira)
+        self.assertEqual(segunda_codigo, 200, segunda)
+        self.assertEqual(headers.get("X-Nutrilab-Api-Version"), "v1")
+        self.assertEqual(segunda, primeira)
+
+    def test_endpoint_de_atualizacao_mobile_tambem_aceita_alias_v1(self):
+        from pathlib import Path
+        from unittest.mock import patch
+
+        raiz = Path(self.tmp.name) / "instalacao"
+        saida = raiz / "apk" / "saida"
+        saida.mkdir(parents=True)
+        (raiz / "version.properties").write_text(
+            "versionName=1.2.0\\nversionCode=30000003\\n", encoding="utf-8"
+        )
+        (saida / "NutriLab-Mobile.apk").write_bytes(b"APK-SINTETICO-V1")
+        with patch.object(sv, "AQUI", raiz):
+            codigo, headers, dados = self.requisitar("/api/v1/mobile/update")
+        self.assertEqual(codigo, 200, dados)
+        self.assertEqual(headers.get("X-Nutrilab-Api-Version"), "v1")
+        self.assertTrue(dados["disponivel"])
+        self.assertEqual(dados["version_name"], "1.2.0")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
