@@ -97,3 +97,11 @@ A API v1 também oferece `POST /api/v1/admin/desktop/mapa/sincronizar`, document
 
 Essa operação é diferente de `POST /api/v1/mapa`, usada pelo fluxo operacional de mapa e propostas. O cliente desktop ainda deve consultar o resultado e marcar cada leito como sincronizado somente depois de comparar a assinatura recebida com o conteúdo enviado. O endpoint não elimina a necessidade da fila durável do desktop nem implementa sincronização incremental por cursor.
 
+## Sincronização do catálogo de suplementos do desktop
+
+A rota autenticada `POST /api/v1/admin/desktop/suplementos/sincronizar` permite ao desktop enviar o catálogo ativo da base clínica para o servidor. Requer perfil administrador e usa os mesmos IDs de suplemento, preservando os vínculos das prescrições já armazenadas nos registros do mapa.
+
+O servidor valida todos os itens antes de substituir o catálogo; uma entrada inválida mantém o catálogo anterior. O lote aceita até 5000 itens, rejeita IDs duplicados e valores fora dos limites. Uma lista vazia só é aceita com `confirmar_catalogo_vazio=true`, para impedir que um envio incompleto apague o catálogo ativo por acidente.
+
+Para operações POST, o cliente deve gerar um identificador estável e enviá-lo em `X-Nutrilab-Operation-Id`; o reenvio com o mesmo identificador e conteúdo retorna a confirmação anterior. A resposta não contém dados de pacientes.
+
