@@ -1618,26 +1618,42 @@ def sincronizar_mapa_desktop(c, u, nome_setor, d, linhas, texto=None):
             raise Erro("Não foi possível preparar o leito %s no servidor." % codigo)
         payload.append({"id_leito": ids[codigo], **dados})
 
-    sincronizacao = post_mapa(
-        c, u, setor, d, payload, completo=True, origem_desktop=True
-    )
-    aviso_criado = False
-    if sincronizacao.get("ok", 0):
-        mudancas = []
-        for codigo, linha in linhas_preparadas:
-            ocupado_recebido = linha.get("ocupado")
-            if ocupado_recebido is None:
-                ocupado = bool(str(linha.get("nome") or "").strip())
-            else:
-                ocupado = (
-                    ocupado_recebido is True
-                    or ocupado_recebido == 1
-                    or str(ocupado_recebido).strip().casefold() in ("1", "true", "sim")
-                )
+    # Calcula o conteúdo do aviso usando a mesma regra temporal aplicada por
+    # post_mapa(). O snapshot pode conter todos os leitos, mas a Copa só deve ser
+    # notificada sobre os que realmente serão gravados nesta execução.
+    atuais = {
+        int(item["id_leito"]): item
+        for item in linhas_mapa(c, setor["id"], d)
+    }
+    mudancas = []
+    for codigo, linha in linhas_preparadas:
+        id_leito = ids[codigo]
+        atual = atuais.get(id_leito, {})
+        ocupado_recebido = linha.get("ocupado")
+        if ocupado_recebido is None:
+            ocupado = bool(str(linha.get("nome") or "").strip())
+        else:
+            ocupado = (
+                ocupado_recebido is True
+                or ocupado_recebido == 1
+                or str(ocupado_recebido).strip().casefold() in ("1", "true", "sim")
+            )
+        timestamp = linha.get("atualizado_em")
+        sera_gravado = (
+            timestamp_novo(timestamp, atual.get("atualizado_em"))
+            if timestamp else ocupado
+        )
+        if sera_gravado:
             mudancas.append({
                 "leito": codigo,
                 "tipo": "alterado" if ocupado else "liberado",
             })
+
+    sincronizacao = post_mapa(
+        c, u, setor, d, payload, completo=True, origem_desktop=True
+    )
+    aviso_criado = False
+    if sincronizacao.get("ok", 0) and mudancas:
         c.execute(
             "INSERT INTO avisos(criado_em,por_usuario,tipo,id_setor,titulo,texto,leitos) "
             "VALUES(?,?,?,?,?,?,?)",
