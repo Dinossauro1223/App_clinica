@@ -222,6 +222,268 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertEqual(codigo_negado, 403)
         self.assertIn("administrador", erro.get("erro", "").casefold())
 
+    def test_sincronizacao_http_catalogo_suplementos_atualiza_lote_e_eh_idempotente(self):
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+        token = sessao["token"]
+        payload = {
+            "suplementos": [
+                {
+                    "id_suplemento": 91001,
+                    "nome": "Suplemento Sintético A",
+                    "modulo": "Fórmula completa",
+                    "emb_qtd": 200,
+                    "emb_un": "ml",
+                    "kcal_100": 1.5,
+                    "ptn_100": 0.06,
+                    "dose_ref": 150,
+                    "unidade_dose_ref": "ml",
+                    "volume_final_ref_ml": 200,
+                    "rotulo_medida": "Frasco",
+                },
+                {
+                    "id_suplemento": 91002,
+                    "nome": "Suplemento Sintético B",
+                    "modulo": "Módulo de proteína",
+                    "emb_qtd": 300,
+                    "emb_un": "g",
+                    "gramas_por_medida": 12.5,
+                },
+            ]
+        }
+        operacao = "desktop-catalogo-sintetico-001"
+        codigo_legado, _, primeira = self.requisitar(
+            "/api/admin/desktop/suplementos/sincronizar",
+            metodo="POST",
+            corpo=payload,
+            token=token,
+            operation_id=operacao,
+        )
+        codigo_v1, headers, segunda = self.requisitar(
+            "/api/v1/admin/desktop/suplementos/sincronizar",
+            metodo="POST",
+            corpo=payload,
+            token=token,
+            operation_id=operacao,
+        )
+        self.assertEqual(codigo_legado, 200, primeira)
+        self.assertEqual(codigo_v1, 200, segunda)
+        self.assertEqual(headers.get("X-Nutrilab-Api-Version"), "v1")
+        self.assertEqual(primeira, segunda)
+        self.assertEqual(primeira["sincronizados"], 2)
+
+        codigo, _, catalogo = self.requisitar(
+            "/api/v1/suplementos", token=token
+        )
+        self.assertEqual(codigo, 200, catalogo)
+        itens = catalogo["suplementos"]
+        self.assertEqual(
+            [item["id_suplemento"] for item in itens],
+            [91001, 91002],
+        )
+        self.assertEqual(itens[0]["nome"], "Suplemento Sintético A")
+        self.assertEqual(itens[0]["dose_ref"], 150)
+        self.assertEqual(itens[0]["volume_final_ref_ml"], 200)
+        self.assertEqual(itens[1]["gramas_por_medida"], 12.5)
+
+    def test_catalogo_invalido_nao_apaga_catalogo_anterior(self):
+        with closing(sv.conectar(self.db)) as conexao:
+            conexao.execute(
+                "INSERT INTO suplementos_catalogo(id_suplemento,nome,ativo) VALUES(92001,?,1)",
+                ("Suplemento que deve ser preservado",),
+            )
+            conexao.commit()
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+
+        codigo, _, erro = self.requisitar(
+            "/api/v1/admin/desktop/suplementos/sincronizar",
+            metodo="POST",
+            corpo={
+                "suplementos": [
+                    {"id_suplemento": 92002, "nome": "Lote válido"},
+                    {"id_suplemento": 92003, "nome": "Lote inválido", "ptn_100": -1},
+                ]
+            },
+            token=sessao["token"],
+        )
+        self.assertEqual(codigo, 400)
+        self.assertIn("limite", erro.get("erro", ""))
+
+        codigo, _, catalogo = self.requisitar(
+            "/api/v1/suplementos", token=sessao["token"]
+        )
+        self.assertEqual(codigo, 200, catalogo)
+        self.assertEqual(
+            [item["id_suplemento"] for item in catalogo["suplementos"]],
+            [92001],
+        )
+
+    def test_catalogo_vazio_exige_confirmacao_explicita(self):
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+        with closing(sv.conectar(self.db)) as conexao:
+            conexao.execute(
+                "INSERT INTO suplementos_catalogo(id_suplemento,nome,ativo) VALUES(93001,?,1)",
+                ("Suplemento preservado",),
+            )
+            conexao.commit()
+
+        codigo, _, erro = self.requisitar(
+            "/api/v1/admin/desktop/suplementos/sincronizar",
+            metodo="POST",
+            corpo={"suplementos": []},
+            token=sessao["token"],
+        )
+        self.assertEqual(codigo, 400)
+        self.assertIn("confirmar_catalogo_vazio=true", erro.get("erro", ""))
+
+        codigo, _, resposta = self.requisitar(
+            "/api/v1/admin/desktop/suplementos/sincronizar",
+            metodo="POST",
+            corpo={"suplementos": [], "confirmar_catalogo_vazio": True},
+            token=sessao["token"],
+        )
+        self.assertEqual(codigo, 200, resposta)
+        self.assertEqual(resposta["sincronizados"], 0)
+
+    def test_sincronizacao_catalogo_suplementos_e_restrita_ao_administrador(self):
+        codigo_admin, _, admin = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_admin, 200, admin)
+        codigo_setor, _, setor = self.requisitar(
+            "/api/v1/admin/setores",
+            metodo="POST",
+            corpo={"nome": "Setor Copa Catálogo", "prefixo": "SC", "inicio": 1, "fim": 1},
+            token=admin["token"],
+        )
+        self.assertEqual(codigo_setor, 200, setor)
+        codigo_usuario, _, usuario = self.requisitar(
+            "/api/v1/admin/usuarios",
+            metodo="POST",
+            corpo={
+                "login": "copa_catalogo",
+                "nome": "Copa",
+                "perfil": "copa",
+                "id_setor": setor["id"],
+                "senha": "senha123",
+            },
+            token=admin["token"],
+        )
+        self.assertEqual(codigo_usuario, 200, usuario)
+        codigo_login, _, copa = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "copa_catalogo", "senha": "senha123"},
+        )
+        self.assertEqual(codigo_login, 200, copa)
+
+        codigo, _, erro = self.requisitar(
+            "/api/v1/admin/desktop/suplementos/sincronizar",
+            metodo="POST",
+            corpo={"suplementos": [{"id_suplemento": 94001, "nome": "Tentativa"}]},
+            token=copa["token"],
+        )
+        self.assertEqual(codigo, 403)
+        self.assertIn("administrador", erro.get("erro", "").casefold())
+
+    def test_aviso_desktop_lista_somente_leitos_realmente_atualizados(self):
+        from datetime import timedelta
+
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+        instante = (sv.agora_dt() + timedelta(seconds=30)).isoformat()
+        payload_inicial = {
+            "setor": "Setor Aviso Parcial",
+            "data": sv.hoje(),
+            "linhas": [
+                {
+                    "codigo": "AV01",
+                    "id_paciente": 9901,
+                    "id_ocupacao": "desktop:9901",
+                    "nome": "Paciente Sintético 1",
+                    "ocupado": 1,
+                    "atualizado_em": instante,
+                },
+                {
+                    "codigo": "AV02",
+                    "id_paciente": 9902,
+                    "id_ocupacao": "desktop:9902",
+                    "nome": "Paciente Sintético 2",
+                    "ocupado": 1,
+                    "atualizado_em": instante,
+                },
+            ],
+        }
+        codigo, _, primeira = self.requisitar(
+            "/api/v1/admin/desktop/mapa/sincronizar",
+            metodo="POST",
+            corpo=payload_inicial,
+            token=sessao["token"],
+            operation_id="desktop-aviso-parcial-001",
+        )
+        self.assertEqual(codigo, 200, primeira)
+        self.assertEqual(primeira["sincronizacao"]["ok"], 2)
+
+        instante_novo = (sv.agora_dt() + timedelta(seconds=60)).isoformat()
+        payload_parcial = {
+            **payload_inicial,
+            "linhas": [
+                {
+                    **payload_inicial["linhas"][0],
+                    "atualizado_em": instante_novo,
+                    "diagnostico": "Atualização sintética",
+                },
+                payload_inicial["linhas"][1],
+            ],
+        }
+        codigo, _, segunda = self.requisitar(
+            "/api/v1/admin/desktop/mapa/sincronizar",
+            metodo="POST",
+            corpo=payload_parcial,
+            token=sessao["token"],
+            operation_id="desktop-aviso-parcial-002",
+        )
+        self.assertEqual(codigo, 200, segunda)
+        self.assertEqual(segunda["sincronizacao"]["ok"], 1)
+        self.assertTrue(segunda["aviso_criado"])
+
+        with closing(sv.conectar(self.db)) as conexao:
+            avisos = conexao.execute(
+                "SELECT leitos FROM avisos WHERE id_setor=? AND tipo='mapa' ORDER BY rowid",
+                (segunda["setor"],),
+            ).fetchall()
+        self.assertEqual(len(avisos), 2)
+        primeiro = json.loads(avisos[0]["leitos"])
+        segundo = json.loads(avisos[1]["leitos"])
+        self.assertEqual(
+            {item["leito"] for item in primeiro},
+            {"AV01", "AV02"},
+        )
+        self.assertEqual(
+            {item["leito"] for item in segundo},
+            {"AV01"},
+        )
+
     def test_endpoint_de_atualizacao_mobile_tambem_aceita_alias_v1(self):
         from pathlib import Path
         from unittest.mock import patch
