@@ -1879,7 +1879,7 @@ def sincronizar_movimento_almox_desktop(c, u, b):
     if motivo == "consumo" and not refeicao:
         raise Erro("Movimentos de consumo precisam identificar a refeição.")
     responsavel = str(b.get("responsavel") or "").strip() or None
-    if operacao == "saida" and not responsavel:
+    if operacao == "saida" and motivo != "estorno" and not responsavel:
         raise Erro("Movimentos de saída precisam identificar o responsável.")
     observacao = str(b.get("observacao") or "").strip()[:1000] or None
 
