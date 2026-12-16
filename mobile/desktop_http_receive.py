@@ -20,6 +20,10 @@ _TIPO_DECISAO = "desktop_decisao_correcao"
 class ErroRecepcaoHTTP(Exception):
     """Falha ao consultar ou importar o snapshot remoto."""
 
+    def __init__(self, mensagem, status=None):
+        self.status = status
+        super().__init__(str(mensagem))
+
 
 class ConflitoDecisaoRemota(ErroRecepcaoHTTP):
     """A correção foi decidida remotamente com ação oposta à escolhida no desktop."""
@@ -248,7 +252,8 @@ def receber_snapshot_http(db, api, data_iso):
         )
     except Exception as exc:
         raise ErroRecepcaoHTTP(
-            "Não foi possível consultar o snapshot administrativo por HTTP: %s" % exc
+            "Não foi possível consultar o snapshot administrativo por HTTP: %s" % exc,
+            status=getattr(exc, "status", None),
         ) from exc
 
     exportacao = _validar_exportacao(exportacao, data_iso)
@@ -361,6 +366,7 @@ def decidir_propostas_http(
                 "leito": proposta.get("leito"),
                 "erro": str(exc),
                 "operation_id": operation_id,
+                "status": getattr(exc, "status", None),
             })
 
     return {
