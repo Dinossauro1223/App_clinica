@@ -49,6 +49,10 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
         self.assertNotIn("im.sincronizar_catalogo_suplementos(", status)
         self.assertNotIn("servidor_mobile.conectar(", status)
 
+    def test_callback_de_login_verifica_janela_antes_de_atualizar_widgets(self):
+        self.assertIn("if not janela.winfo_exists():", self.source)
+        self.assertIn("A janela pode ter sido fechada durante a chamada HTTP.", self.source)
+
     def test_mobile_ui_permanece_sintaticamente_valida(self):
         ast.parse(self.source)
 
