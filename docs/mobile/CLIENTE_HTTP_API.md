@@ -87,3 +87,7 @@ A interface chama esse serviço em segundo plano quando há sessão Administrado
 ## Comparação PC × Mobile
 
 A tela usa `GET /api/v1/admin/exportar?data=...` para buscar o snapshot e resolver o setor remoto quando há sessão Administrador ativa. A consulta é feita em segundo plano e não abre `mobile.db`. O comparativo mostra timestamps e não aplica nem sobrescreve diferenças. Sem sessão, permanece disponível o comparador local legado.
+
+## Atividade das copeiras
+
+A janela `Atividade das copeiras` consulta `GET /api/v1/admin/mapa/atividade` quando há sessão Administrador ativa. Envia `periodo=mes|ano`, `ano` e, no modo mensal, `mes`. O resultado é carregado por `ui_workers`, sem abrir o SQLite operacional do servidor. Sem sessão, permanece o fallback local legado.

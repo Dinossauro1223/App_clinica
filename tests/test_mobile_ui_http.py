@@ -93,6 +93,16 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
         self.assertIn("Consulta via API HTTP v1.", self.source)
         self.assertIn("Consulta pelo fluxo local legado.", self.source)
 
+    def test_atividade_das_copeiras_usa_api_http_quando_sessao_ativa(self):
+        inicio = self.source.index("    def _abrir_atividade(self):")
+        fim = self.source.index("\n    def _abrir_contas(", inicio)
+        metodo = self.source[inicio:fim]
+        self.assertIn("self.sessao_http.conectada", metodo)
+        self.assertIn('api.get(\n                        "admin/mapa/atividade"', metodo)
+        self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
+        self.assertIn("servidor_mobile.conectar(self.mobile_db)", metodo)
+        self.assertIn("usar_http_agora", metodo)
+
     def test_mobile_ui_permanece_sintaticamente_valida(self):
         ast.parse(self.source)
 
