@@ -746,9 +746,6 @@ class MobileUI:
             def erro(exc):
                 self._decidindo_http = False
                 if self._widgets_disponiveis():
-                    if getattr(exc, "status", None) == 401:
-                        self.sessao_http.desconectar()
-                        self._atualizar_botao_sessao_http()
                     messagebox.showwarning("Ignorar propostas", str(exc))
                     self.lbl_status.configure(text="Não foi possível concluir a recusa HTTP.")
 
