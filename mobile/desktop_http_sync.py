@@ -24,7 +24,7 @@ def _iso_data(valor):
 
 
 def _validar_payload_http(payload):
-    bruto = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    bruto = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
     if len(bruto) > _LIMITE_HTTP:
         raise im.ErroMobile(
             "A sincronização excede o limite de 900 KB por requisição. "
@@ -76,11 +76,13 @@ def _catalogo_local(db):
     return saida
 
 
-def _processar_catalogo_pendente(db, api, usuario_id, payload):
+def _processar_catalogo_pendente(db, api, usuario_id, payload=None):
     chave = "catalogo_ativo|usuario:%s" % usuario_id
-    operation_id = outbox.enfileirar(
-        db, "desktop_suplementos", chave, payload
-    )
+    operation_id = None
+    if payload is not None:
+        operation_id = outbox.enfileirar(
+            db, "desktop_suplementos", chave, payload
+        )
     resultados = []
     for operacao in outbox.listar_pendentes(
         db, "desktop_suplementos", chave, limite=1000
@@ -255,12 +257,12 @@ def enviar_mapa_http(db, api, data_iso, id_setor=None, texto=None):
 
     catalogo = _catalogo_local(db)
     resultado_catalogo = {"sincronizados": 0, "operacoes_confirmadas": 0}
-    if catalogo:
-        payload_catalogo = {"suplementos": catalogo}
+    payload_catalogo = {"suplementos": catalogo} if catalogo else None
+    if payload_catalogo is not None:
         _validar_payload_http(payload_catalogo)
-        resultado_catalogo = _processar_catalogo_pendente(
-            db, api, usuario_id, payload_catalogo
-        )
+    resultado_catalogo = _processar_catalogo_pendente(
+        db, api, usuario_id, payload_catalogo
+    )
 
     grupos = {}
     for item in mapa_db.mapa_do_dia(db, data_iso, id_setor):
