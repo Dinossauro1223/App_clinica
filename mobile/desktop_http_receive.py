@@ -293,7 +293,7 @@ def decidir_propostas_http(
             }],
         }
 
-    aplicados = ignorados = 0
+    aplicados = ignorados = decisoes_confirmadas = 0
     erros = []
     for proposta in propostas:
         try:
@@ -307,6 +307,7 @@ def decidir_propostas_http(
                 )
                 aplicados += int(resultado.get("aplicados", 0))
                 ignorados += int(resultado.get("ignorados", 0))
+                decisoes_confirmadas += 1
             else:
                 resultado = _aplicar_localmente(
                     db, proposta, acao,
@@ -338,7 +339,7 @@ def decidir_propostas_http(
     return {
         "aplicados": aplicados,
         "ignorados": ignorados,
-        "decisoes_confirmadas": aplicados + ignorados,
+        "decisoes_confirmadas": decisoes_confirmadas,
         "pendentes": len(outbox.listar_pendentes(db, _TIPO_DECISAO, limite=1000)),
         "erros": erros,
     }
