@@ -150,17 +150,23 @@ class TestCapacidadesAPI(unittest.TestCase):
         token = sessao["token"]
         operacao = "op-v1-legado-compartilhada-001"
 
+        payload = {
+            "nome": "Setor idempotente",
+            "prefixo": "ID",
+            "inicio": 1,
+            "fim": 1,
+        }
         primeira_codigo, _, primeira = self.requisitar(
-            "/api/admin/rede/registrar",
+            "/api/admin/setores",
             metodo="POST",
-            corpo={},
+            corpo=payload,
             token=token,
             operation_id=operacao,
         )
         segunda_codigo, headers, segunda = self.requisitar(
-            "/api/v1/admin/rede/registrar",
+            "/api/v1/admin/setores",
             metodo="POST",
-            corpo={},
+            corpo=payload,
             token=token,
             operation_id=operacao,
         )
