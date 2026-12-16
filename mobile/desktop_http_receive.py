@@ -93,9 +93,34 @@ def _ja_marcada_localmente(db, proposta):
         ).fetchone())
 
 
+def _local_reflete_aprovacao(db, proposta):
+    """Distingue aprovação já aplicada de uma proposta apenas marcada como vista."""
+    with closing(mapa_db.conectar(db)) as conexao:
+        id_leito = im._achar_leito(
+            conexao, proposta["setor"], proposta["leito"]
+        )
+    if not id_leito:
+        return False
+    registro = mapa_db.obter_registro(db, proposta["data"], id_leito)
+    if proposta.get("tipo") == "liberar":
+        return registro is None or not registro.get("nome_paciente")
+    if not registro:
+        return False
+
+    valores = proposta.get("mobile") or {}
+    campos = proposta.get("campos") or []
+    for campo in campos:
+        esperado = valores.get(campo)
+        if im._cmp(campo, registro.get(campo)) != im._cmp(campo, esperado):
+            return False
+    return bool(campos)
+
+
 def _aplicar_localmente(db, proposta, acao, criterio_idoso="lipschitz", lms=None):
     """Conclui a parte local uma única vez depois da decisão confirmada no servidor."""
-    if _ja_marcada_localmente(db, proposta):
+    if acao == "aprovar" and _local_reflete_aprovacao(db, proposta):
+        return {"aplicados": 0, "ignorados": 0, "ja_concluida": True}
+    if acao == "recusar" and _ja_marcada_localmente(db, proposta):
         return {"aplicados": 0, "ignorados": 0, "ja_concluida": True}
 
     if acao == "aprovar":
