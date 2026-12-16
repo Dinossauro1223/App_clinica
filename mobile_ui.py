@@ -21,6 +21,8 @@ import mapa_db as mdb
 import ui_workers
 import tema
 from mobile import servidor as servidor_mobile
+from mobile.api_client import ClienteAPI, ErroAPI
+from mobile.desktop_http_sync import enviar_mapa_http
 
 VERDE_ESC, VERDE, VERDE_HOVER = tema.VERDE_ESC, tema.VERDE, tema.VERDE_HOVER
 CINZA, CINZA_HOVER, AZUL, AZUL_HOVER, LARANJA, LARANJA_HOVER = (
@@ -82,6 +84,39 @@ def _resumo(d, extra=None):
     return " · ".join(partes)
 
 
+def _resumo_envio_http(resultado):
+    """Resume apenas quantidades confirmadas pelo GET de conferência."""
+    catalogo = resultado.get("catalogo") or {}
+    setores = resultado.get("setores") or []
+    qtd_catalogo = int(catalogo.get("sincronizados") or 0)
+    if not setores:
+        if resultado.get("sem_leitos"):
+            return (
+                "Sincronização HTTP concluída. %d suplemento(s) conferido(s); "
+                "não havia leitos no dia selecionado."
+            ) % qtd_catalogo
+        return "Sincronização HTTP concluída; nenhum setor retornou alterações."
+
+    total_enviados = sum(int(item.get("leitos") or 0) for item in setores)
+    total_confirmados = sum(int(item.get("confirmados") or 0) for item in setores)
+    total_divergentes = sum(int(item.get("divergentes") or 0) for item in setores)
+    avisos = sum(1 for item in setores if item.get("aviso_criado"))
+    detalhes = ", ".join(
+        "%s: %d confirmado(s)" % (
+            item.get("setor") or "Setor",
+            int(item.get("confirmados") or 0),
+        )
+        for item in setores
+    )
+    return (
+        "Sincronização HTTP concluída — %d suplemento(s), %d leito(s) enviado(s), "
+        "%d leito(s) conferido(s), %d divergente(s), %d aviso(s). %s"
+    ) % (
+        qtd_catalogo, total_enviados, total_confirmados, total_divergentes,
+        avisos, detalhes,
+    )
+
+
 class MobileUI:
     """Tela 'Mobile (copa)'. `app` precisa de limpar_area_principal() e area_principal (como o AppClinica)."""
 
@@ -93,6 +128,9 @@ class MobileUI:
         self.mobile_db = im.caminho_mobile_db(db_path, base_dir)
         self._atualizando_banco = False
         self._verificando = False
+        self._api_cliente = None  # token Bearer somente em memória, durante esta sessão da tela
+        self._autenticando_http = False
+        self._enviando_http = False
 
     # --------------------------------------------------------------- montagem
     def mostrar(self):
@@ -131,6 +169,8 @@ class MobileUI:
         _btn(acoes, "Verificar o que chegou do mobile", self._verificar, 250).pack(side="left")
         _btn(acoes, "Comparar PC × Mobile", self._comparar, 190, CINZA, CINZA_HOVER).pack(side="left", padx=8)
         _btn(acoes, "Enviar mapa completo", self._enviar, 190, AZUL, AZUL_HOVER).pack(side="left", padx=8)
+        self.btn_enviar_http = _btn(acoes, "Enviar via HTTP", self._enviar_http, 150, VERDE, VERDE_HOVER)
+        self.btn_enviar_http.pack(side="left", padx=8)
         _btn(acoes, "Saldos por estoque", self._ver_estoques_mobile, 170, CINZA, CINZA_HOVER).pack(side="left", padx=8)
         self.lbl_status = ctk.CTkLabel(area, text='Use "Verificar" para ver o que a copa registrou no celular.', anchor="w",
                                        font=ctk.CTkFont(size=13), text_color=VERDE_ESC)
@@ -425,6 +465,228 @@ class MobileUI:
             return
         self._verificar()
         self.lbl_status.configure(text="%d item(ns) ignorado(s)." % len(sel))
+
+    # ------------------------------------------------------- envio autenticado HTTP
+    def _obter_sessao_http(self, ao_autenticado):
+        """Abre login administrativo; a senha não é gravada e o token fica em memória."""
+        if self._api_cliente is not None and self._api_cliente.autenticado:
+            def validar_sessao():
+                return self._api_cliente.usuario_atual()
+
+            def sessao_valida(_usuario):
+                ao_autenticado(self._api_cliente)
+
+            def sessao_invalida(exc):
+                if isinstance(exc, ErroAPI) and exc.status == 401:
+                    self._api_cliente.encerrar_sessao()
+                    self._api_cliente = None
+                else:
+                    messagebox.showwarning(
+                        "Autenticação HTTP", str(exc), parent=self.app
+                    )
+                    return
+                self._abrir_login_http(ao_autenticado)
+
+            ui_workers.executar_em_segundo_plano(
+                self.app, validar_sessao,
+                ao_sucesso=sessao_valida,
+                ao_erro=sessao_invalida,
+                nome="nutrilab-mobile-validar-sessao-http",
+            )
+            return
+        self._abrir_login_http(ao_autenticado)
+
+    def _abrir_login_http(self, ao_autenticado):
+        if self._autenticando_http:
+            return
+        self._autenticando_http = True
+        janela = ctk.CTkToplevel(self.app)
+        janela.title("Autenticação administrativa — API HTTP")
+        janela.geometry("440x300")
+        janela.transient(self.app)
+        janela.grab_set()
+        janela.grid_columnconfigure(1, weight=1)
+
+        ctk.CTkLabel(
+            janela, text="Conectar ao servidor NutriLab",
+            font=tema.fonte(19, "bold"), text_color=VERDE_ESC,
+        ).grid(row=0, column=0, columnspan=2, padx=20, pady=(18, 5), sticky="w")
+        ctk.CTkLabel(
+            janela,
+            text="Use uma conta administradora. A senha será utilizada somente para abrir a sessão HTTP.",
+            font=tema.fonte(12), text_color=tema.SUAVE, wraplength=390, justify="left",
+        ).grid(row=1, column=0, columnspan=2, padx=20, pady=(0, 12), sticky="w")
+
+        ctk.CTkLabel(janela, text="Login").grid(
+            row=2, column=0, padx=20, pady=7, sticky="w"
+        )
+        ent_login = ctk.CTkEntry(janela, placeholder_text="Login da conta administradora")
+        ent_login.grid(row=2, column=1, padx=(8, 20), pady=7, sticky="ew")
+        ctk.CTkLabel(janela, text="Senha").grid(
+            row=3, column=0, padx=20, pady=7, sticky="w"
+        )
+        ent_senha = ctk.CTkEntry(
+            janela, show="*", placeholder_text="Senha da conta administradora"
+        )
+        ent_senha.grid(row=3, column=1, padx=(8, 20), pady=7, sticky="ew")
+        lbl_erro = ctk.CTkLabel(
+            janela, text="", text_color=tema.LARANJA, wraplength=390,
+            font=tema.fonte(11), justify="left",
+        )
+        lbl_erro.grid(row=4, column=0, columnspan=2, padx=20, pady=(4, 0), sticky="w")
+        botoes = ctk.CTkFrame(janela, fg_color="transparent")
+        botoes.grid(row=5, column=0, columnspan=2, padx=20, pady=16, sticky="e")
+        cancelado = {"valor": False}
+        submetido = {"valor": False}
+
+        def cancelar():
+            cancelado["valor"] = True
+            if janela.winfo_exists():
+                janela.destroy()
+
+        def autenticar():
+            if submetido["valor"]:
+                return
+            login = ent_login.get().strip()
+            senha = ent_senha.get()
+            if not login or not senha:
+                lbl_erro.configure(text="Informe login e senha.")
+                return
+            submetido["valor"] = True
+            btn_entrar.configure(state="disabled")
+            credenciais = {"login": login, "senha": senha}
+            ent_senha.delete(0, "end")
+
+            def trabalho():
+                senha_temporaria = credenciais.pop("senha", "")
+                try:
+                    api = ClienteAPI(
+                        "http://127.0.0.1:8765",
+                        timeout=8,
+                        cliente="desktop",
+                    )
+                    api.login(credenciais["login"], senha_temporaria)
+                    usuario = api.usuario_atual().get("usuario", {})
+                    if usuario.get("perfil") != "admin":
+                        api.encerrar_sessao()
+                        raise im.ErroMobile(
+                            "A conta autenticada não possui perfil Administrador."
+                        )
+                    return api
+                finally:
+                    senha_temporaria = ""
+                    credenciais.clear()
+
+            def sucesso(api):
+                self._autenticando_http = False
+                if cancelado["valor"] or not janela.winfo_exists():
+                    api.encerrar_sessao()
+                    return
+                self._api_cliente = api
+                janela.destroy()
+                ao_autenticado(api)
+
+            def erro(exc):
+                submetido["valor"] = False
+                if janela.winfo_exists():
+                    btn_entrar.configure(state="normal")
+                    lbl_erro.configure(text=str(exc))
+                    ent_senha.delete(0, "end")
+
+            def finalizar():
+                if cancelado["valor"]:
+                    self._autenticando_http = False
+
+            ui_workers.executar_em_segundo_plano(
+                self.app, trabalho,
+                ao_sucesso=sucesso,
+                ao_erro=erro,
+                ao_finalizar=finalizar,
+                nome="nutrilab-mobile-login-http",
+            )
+
+        btn_entrar = _btn(botoes, "Conectar", autenticar, 110)
+        btn_entrar.pack(side="right", padx=(8, 0))
+        _btn(botoes, "Cancelar", cancelar, 100, CINZA, CINZA_HOVER).pack(side="right")
+        janela.protocol("WM_DELETE_WINDOW", cancelar)
+        ent_login.focus_set()
+
+    def _enviar_http(self):
+        """Envia catálogo e mapa pela API sem abrir o banco operacional mobile."""
+        if self._enviando_http:
+            return
+        iso, nome = self.data.isoformat(), self.cb_setor.get()
+        id_setor = next(
+            (s["id_setor"] for s in self.setores if s["nome"] == nome),
+            None,
+        )
+
+        def continuar(api):
+            aviso = (
+                "Enviar o mapa completo de %s (%s) pela API HTTP?\n\n"
+                "A operação publica o snapshot do desktop e pode atualizar os leitos "
+                "no servidor. Confira previamente as alterações recebidas do mobile "
+                "para não sobrescrever propostas ainda não revisadas."
+            ) % (mdb.iso_para_br(iso), nome)
+            if not messagebox.askyesno(
+                "Sincronização HTTP", aviso, parent=self.app
+            ):
+                return
+            self._executar_envio_http(api, iso, id_setor)
+
+        self._obter_sessao_http(continuar)
+
+    def _executar_envio_http(self, api, iso, id_setor):
+        if self._enviando_http:
+            return
+        self._enviando_http = True
+        if getattr(self, "btn_enviar_http", None) is not None:
+            self.btn_enviar_http.configure(state="disabled")
+        self.lbl_status.configure(
+            text="Enviando catálogo e mapa pela API HTTP; conferindo os dados no servidor…"
+        )
+
+        def trabalho():
+            return enviar_mapa_http(
+                self.db, api, iso, id_setor,
+                texto="Sincronização iniciada pelo desktop",
+            )
+
+        def sucesso(resultado):
+            resumo = _resumo_envio_http(resultado)
+            self.lbl_status.configure(text=resumo)
+            self.txt.configure(state="normal")
+            self.txt.delete("1.0", "end")
+            self.txt.insert("1.0", resumo)
+            self.txt.configure(state="disabled")
+
+        def erro(exc):
+            if isinstance(exc, ErroAPI) and exc.status == 401:
+                if self._api_cliente is not None:
+                    self._api_cliente.encerrar_sessao()
+                self._api_cliente = None
+            self.lbl_status.configure(text="Falha na sincronização HTTP: %s" % exc)
+            messagebox.showwarning(
+                "Sincronização HTTP",
+                str(exc) + (
+                    "\\nEntre novamente para renovar a sessão."
+                    if isinstance(exc, ErroAPI) and exc.status == 401 else ""
+                ),
+                parent=self.app,
+            )
+
+        def finalizar():
+            self._enviando_http = False
+            if getattr(self, "btn_enviar_http", None) is not None:
+                self.btn_enviar_http.configure(state="normal")
+
+        ui_workers.executar_em_segundo_plano(
+            self.app, trabalho,
+            ao_sucesso=sucesso,
+            ao_erro=erro,
+            ao_finalizar=finalizar,
+            nome="nutrilab-mobile-enviar-mapa-http",
+        )
 
     # ---------------------------------------------------------------- enviar
     def _enviar(self):
