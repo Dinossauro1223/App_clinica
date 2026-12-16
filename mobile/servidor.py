@@ -192,6 +192,36 @@ CREATE TABLE IF NOT EXISTS estoque_dia(data TEXT, estoque TEXT, id_item INTEGER,
 CREATE TABLE IF NOT EXISTS movimentos(id INTEGER PRIMARY KEY, data TEXT, hora TEXT, origem TEXT, destino TEXT,
   id_item INTEGER, qtd REAL, por_usuario INTEGER, divergente INTEGER DEFAULT 0,
   preco_unitario_snapshot REAL, custo_snapshot REAL, observacao TEXT);
+CREATE TABLE IF NOT EXISTS almox_movimentos_desktop(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_id TEXT NOT NULL,
+  id_movimento_desktop INTEGER NOT NULL,
+  id_item INTEGER NOT NULL REFERENCES itens(id),
+  data TEXT NOT NULL,
+  hora TEXT NOT NULL,
+  operacao TEXT NOT NULL CHECK(operacao IN ('entrada','saida')),
+  motivo TEXT NOT NULL CHECK(motivo IN ('compra','consumo','perda','ajuste','estorno')),
+  quantidade REAL NOT NULL CHECK(quantidade>0),
+  valor_unitario REAL NOT NULL CHECK(valor_unitario>=0),
+  valor_total REAL NOT NULL CHECK(valor_total>=0),
+  refeicao TEXT,
+  observacao TEXT,
+  responsavel TEXT,
+  id_estorno_de_desktop INTEGER,
+  operation_id TEXT NOT NULL UNIQUE,
+  fingerprint TEXT NOT NULL,
+  saldo_antes REAL NOT NULL,
+  saldo_depois REAL NOT NULL,
+  aplicado_em TEXT NOT NULL,
+  por_usuario INTEGER,
+  recebido_em TEXT NOT NULL,
+  UNIQUE(device_id,id_movimento_desktop)
+);
+CREATE INDEX IF NOT EXISTS ix_almox_mov_desktop_periodo
+  ON almox_movimentos_desktop(data,hora,id_item);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_almox_mov_desktop_estorno
+  ON almox_movimentos_desktop(device_id,id_estorno_de_desktop)
+  WHERE id_estorno_de_desktop IS NOT NULL;
 CREATE TABLE IF NOT EXISTS correcoes(id INTEGER PRIMARY KEY, tipo TEXT, data TEXT, chave TEXT, rotulo TEXT, id_setor INTEGER,
   valor_atual TEXT, valor_proposto TEXT, por_usuario INTEGER, criado_em TEXT, status TEXT DEFAULT 'pendente', decidido_em TEXT);
 CREATE TABLE IF NOT EXISTS avisos(id INTEGER PRIMARY KEY, criado_em TEXT, por_usuario INTEGER, tipo TEXT, id_setor INTEGER,
@@ -323,6 +353,42 @@ def migrar(c):
     """Atualiza bancos da primeira versão (12/11/2026) e carrega a configuração inicial das refeições."""
     def cols(t):
         return {r[1] for r in c.execute("PRAGMA table_info(%s)" % t)}
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS almox_movimentos_desktop(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id TEXT NOT NULL,
+            id_movimento_desktop INTEGER NOT NULL,
+            id_item INTEGER NOT NULL REFERENCES itens(id),
+            data TEXT NOT NULL,
+            hora TEXT NOT NULL,
+            operacao TEXT NOT NULL CHECK(operacao IN ('entrada','saida')),
+            motivo TEXT NOT NULL CHECK(motivo IN ('compra','consumo','perda','ajuste','estorno')),
+            quantidade REAL NOT NULL CHECK(quantidade>0),
+            valor_unitario REAL NOT NULL CHECK(valor_unitario>=0),
+            valor_total REAL NOT NULL CHECK(valor_total>=0),
+            refeicao TEXT,
+            observacao TEXT,
+            responsavel TEXT,
+            id_estorno_de_desktop INTEGER,
+            operation_id TEXT NOT NULL UNIQUE,
+            fingerprint TEXT NOT NULL,
+            saldo_antes REAL NOT NULL,
+            saldo_depois REAL NOT NULL,
+            aplicado_em TEXT NOT NULL,
+            por_usuario INTEGER,
+            recebido_em TEXT NOT NULL,
+            UNIQUE(device_id,id_movimento_desktop)
+        )"""
+    )
+    c.execute(
+        """CREATE INDEX IF NOT EXISTS ix_almox_mov_desktop_periodo
+           ON almox_movimentos_desktop(data,hora,id_item)"""
+    )
+    c.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS ux_almox_mov_desktop_estorno
+           ON almox_movimentos_desktop(device_id,id_estorno_de_desktop)
+           WHERE id_estorno_de_desktop IS NOT NULL"""
+    )
     # Avisos antigos eram exclusivos da Copa; manter esse destino nos bancos existentes.
     if "destinatarios_json" not in cols("avisos"):
         c.execute("ALTER TABLE avisos ADD COLUMN destinatarios_json TEXT NOT NULL DEFAULT '[\"copa\"]'")
@@ -1752,6 +1818,226 @@ def mover(c, u, est, iid, qtd, d):
     gravar(c, "estoque", d, "%s|%d" % (est, iid), {"qtd": qtd}, u["id"], a["por_perfil"] if a and a["por_perfil"] in STAFF else u["perfil"])
 
 
+def sincronizar_movimento_almox_desktop(c, u, b):
+    """Replica um movimento imutável do desktop e aplica seu delta ao saldo atual.
+
+    O cliente envia saldo_antes. A operação só é aceita quando o saldo remoto ainda
+    corresponde a esse valor, evitando sobrescrever movimentações feitas em outro
+    terminal enquanto o desktop estava offline. A data/hora original permanece no
+    livro de auditoria; aplicado_em marca quando o saldo central recebeu o delta.
+    """
+    if u.get("perfil") != "admin":
+        raise Erro("Somente o administrador pode sincronizar movimentos do Almoxarifado.", 403)
+    if not isinstance(b, dict):
+        raise Erro("O movimento precisa ser um objeto.")
+
+    device_id = str(b.get("device_id") or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{32}", device_id):
+        raise Erro("Identificador do dispositivo desktop inválido.")
+    try:
+        id_local = int(b.get("id_movimento_desktop"))
+        id_item = int(b.get("id_item"))
+    except (TypeError, ValueError, OverflowError):
+        raise Erro("IDs local/remoto do movimento são inválidos.") from None
+    if id_local <= 0 or id_item <= 0:
+        raise Erro("IDs local/remoto do movimento precisam ser positivos.")
+
+    operation_id = str(b.get("operation_id") or "").strip()
+    if not operation_id or len(operation_id) > 128:
+        raise Erro("Informe o identificador estável da operação.")
+    data_movimento = dia_valido(b.get("data"))
+    hora_movimento = str(b.get("hora") or "").strip()
+    if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d", hora_movimento):
+        raise Erro("Horário do movimento inválido. Use HH:MM:SS.")
+
+    operacao = str(b.get("operacao") or "").strip().lower()
+    motivo = str(b.get("motivo") or "").strip().lower()
+    permitidos = {
+        ("entrada", "compra"),
+        ("entrada", "ajuste"),
+        ("saida", "consumo"),
+        ("saida", "perda"),
+        ("saida", "ajuste"),
+        ("entrada", "estorno"),
+        ("saida", "estorno"),
+    }
+    if (operacao, motivo) not in permitidos:
+        raise Erro("Combinação de operação/motivo do movimento inválida.")
+
+    quantidade = num(b.get("quantidade"), "quantidade")
+    if quantidade <= 0:
+        raise Erro("A quantidade do movimento precisa ser maior que zero.")
+    valor_unitario = num(b.get("valor_unitario"), "valor unitário")
+    valor_total = round(quantidade * valor_unitario, 2)
+    saldo_antes = num(b.get("saldo_antes"), "saldo anterior")
+    if saldo_antes < 0:
+        raise Erro("O saldo anterior não pode ser negativo.")
+
+    refeicao = str(b.get("refeicao") or "").strip() or None
+    if refeicao not in (None, *REFEICOES):
+        raise Erro("Refeição associada ao movimento inválida.")
+    if motivo == "consumo" and not refeicao:
+        raise Erro("Movimentos de consumo precisam identificar a refeição.")
+    responsavel = str(b.get("responsavel") or "").strip() or None
+    if operacao == "saida" and not responsavel:
+        raise Erro("Movimentos de saída precisam identificar o responsável.")
+    observacao = str(b.get("observacao") or "").strip()[:1000] or None
+
+    id_estorno_local = b.get("id_estorno_de_desktop")
+    if motivo == "estorno":
+        try:
+            id_estorno_local = int(id_estorno_local)
+        except (TypeError, ValueError, OverflowError):
+            raise Erro("Estorno precisa identificar o movimento original.") from None
+        if id_estorno_local <= 0 or id_estorno_local == id_local:
+            raise Erro("Identificador do movimento original inválido.")
+    elif id_estorno_local not in (None, ""):
+        raise Erro("Somente movimentos de estorno podem apontar um movimento original.")
+    else:
+        id_estorno_local = None
+
+    campos_hash = {
+        "device_id": device_id,
+        "id_movimento_desktop": id_local,
+        "id_item": id_item,
+        "data": data_movimento,
+        "hora": hora_movimento,
+        "operacao": operacao,
+        "motivo": motivo,
+        "quantidade": quantidade,
+        "valor_unitario": valor_unitario,
+        "refeicao": refeicao,
+        "observacao": observacao,
+        "responsavel": responsavel,
+        "id_estorno_de_desktop": id_estorno_local,
+        "saldo_antes": saldo_antes,
+        "operation_id": operation_id,
+    }
+    fingerprint = hashlib.sha256(json.dumps(
+        campos_hash, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+
+    anterior = c.execute(
+        """SELECT id,operation_id,fingerprint,saldo_depois,aplicado_em
+           FROM almox_movimentos_desktop
+           WHERE device_id=? AND id_movimento_desktop=?""",
+        (device_id, id_local),
+    ).fetchone()
+    if anterior:
+        if anterior["operation_id"] != operation_id or not hmac.compare_digest(
+            anterior["fingerprint"], fingerprint
+        ):
+            raise Erro(
+                "Este movimento local já foi recebido com conteúdo diferente.",
+                409,
+            )
+        return {
+            "ok": True,
+            "duplicado": True,
+            "id_movimento_mobile": int(anterior["id"]),
+            "saldo": float(anterior["saldo_depois"]),
+            "aplicado_em": anterior["aplicado_em"],
+        }
+
+    if c.execute(
+        "SELECT 1 FROM almox_movimentos_desktop WHERE operation_id=?",
+        (operation_id,),
+    ).fetchone():
+        raise Erro("Identificador de operação já associado a outro movimento.", 409)
+
+    item = c.execute(
+        "SELECT id,nome,unidade,preco_unitario,ativo FROM itens WHERE id=?",
+        (id_item,),
+    ).fetchone()
+    if not item:
+        raise Erro("Item remoto não encontrado.", 404)
+    if not item["ativo"]:
+        raise Erro("O item remoto está inativo; reative-o antes de sincronizar.", 409)
+
+    saldo_remoto = float(saldo(c, "almox", id_item, hoje()) or 0)
+    if abs(saldo_remoto - saldo_antes) > 0.000001:
+        raise Erro(
+            "Conflito de saldo no item %s: o desktop esperava %s e o servidor possui %s. "
+            "Nenhum movimento foi aplicado; confira o estoque antes de reenviar."
+            % (item["nome"], saldo_antes, saldo_remoto),
+            409,
+        )
+
+    delta = quantidade if operacao == "entrada" else -quantidade
+    saldo_depois = round(saldo_remoto + delta, 7)
+    if saldo_depois < -0.000001:
+        raise Erro(
+            "Saldo remoto insuficiente para registrar a saída de %s." % item["nome"],
+            409,
+        )
+    saldo_depois = max(0.0, saldo_depois)
+
+    if motivo == "estorno":
+        original = c.execute(
+            """SELECT id,operacao,motivo,quantidade,id_estorno_de_desktop
+               FROM almox_movimentos_desktop
+               WHERE device_id=? AND id_movimento_desktop=?""",
+            (device_id, id_estorno_local),
+        ).fetchone()
+        if not original:
+            raise Erro(
+                "O movimento original do estorno ainda não foi sincronizado.",
+                409,
+            )
+        if c.execute(
+            """SELECT 1 FROM almox_movimentos_desktop
+               WHERE device_id=? AND id_estorno_de_desktop=?""",
+            (device_id, id_estorno_local),
+        ).fetchone():
+            raise Erro("O movimento original já possui estorno sincronizado.", 409)
+        inversa = "saida" if original["operacao"] == "entrada" else "entrada"
+        if operacao != inversa or abs(float(original["quantidade"]) - quantidade) > 0.000001:
+            raise Erro("O estorno não corresponde à quantidade/operação do movimento original.", 409)
+    elif id_estorno_local is not None:
+        raise Erro("Referência de estorno inválida.")
+
+    aplicado_em = hoje()
+    mover(c, u, "almox", id_item, saldo_depois, aplicado_em)
+
+    if operacao == "entrada" and motivo == "compra":
+        preco_atual = item["preco_unitario"]
+        if saldo_remoto > 0 and preco_atual is not None:
+            preco_medio = (
+                saldo_remoto * float(preco_atual)
+                + quantidade * valor_unitario
+            ) / (saldo_remoto + quantidade)
+        else:
+            preco_medio = valor_unitario
+        c.execute(
+            "UPDATE itens SET preco_unitario=? WHERE id=?",
+            (float(preco_medio), id_item),
+        )
+
+    recebido_em = agora()
+    cur = c.execute(
+        """INSERT INTO almox_movimentos_desktop(
+               device_id,id_movimento_desktop,id_item,data,hora,operacao,motivo,
+               quantidade,valor_unitario,valor_total,refeicao,observacao,responsavel,
+               id_estorno_de_desktop,operation_id,fingerprint,saldo_antes,saldo_depois,
+               aplicado_em,por_usuario,recebido_em
+           ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            device_id, id_local, id_item, data_movimento, hora_movimento,
+            operacao, motivo, quantidade, valor_unitario, valor_total, refeicao,
+            observacao, responsavel, id_estorno_local, operation_id, fingerprint,
+            saldo_antes, saldo_depois, aplicado_em, u["id"], recebido_em,
+        ),
+    )
+    return {
+        "ok": True,
+        "duplicado": False,
+        "id_movimento_mobile": int(cur.lastrowid),
+        "saldo": saldo_depois,
+        "aplicado_em": aplicado_em,
+    }
+
+
 def post_reposicao(c, u, est, b):
     iid, qtd, org, d = int(b["id_item"]), num(b["qtd"], "quantidade"), b.get("origem"), hoje()
     item = c.execute("SELECT * FROM itens WHERE id=?", (iid,)).fetchone()
@@ -2900,6 +3186,31 @@ def _rotear(c, ip, m, p, q, b, auth):
                     "total": sum(x["atualizacoes"] for x in ranking)}
         if (m, p) == ("GET", "/api/admin/exportar"):
             return exportar(c, dia_alvo(u, q.get("data")))
+        if (m == "POST" and p == "/api/admin/almox/movimentos/sincronizar"):
+            return sincronizar_movimento_almox_desktop(c, u, b)
+        if (m == "GET" and p == "/api/admin/almox/movimentos"):
+            inicio = dia_valido(q.get("inicio") or "2000-01-01")
+            fim = dia_valido(q.get("fim") or hoje())
+            if fim < inicio:
+                raise Erro("A data final não pode ser anterior à inicial.")
+            item_id = q.get("id_item")
+            parametros = [inicio, fim]
+            filtro_item = ""
+            if item_id not in (None, ""):
+                try:
+                    parametros.append(int(item_id))
+                except (TypeError, ValueError):
+                    raise Erro("ID do item inválido.") from None
+                filtro_item = " AND m.id_item=?"
+            movimentos = [dict(r) for r in c.execute(
+                """SELECT m.*,i.nome AS item,i.unidade
+                   FROM almox_movimentos_desktop m
+                   JOIN itens i ON i.id=m.id_item
+                   WHERE m.data BETWEEN ? AND ?""" + filtro_item +
+                " ORDER BY m.data DESC,m.hora DESC,m.id",
+                parametros,
+            )]
+            return {"movimentos": movimentos, "inicio": inicio, "fim": fim}
         if (m, p) == ("GET", "/api/admin/almox/catalogo"):
             itens = [dict(r) for r in c.execute(
                 """SELECT i.id AS id_item,i.nome,i.unidade,i.preco_unitario,
