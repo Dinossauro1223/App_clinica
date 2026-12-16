@@ -515,7 +515,39 @@ components:
         nome:
           type: string
         ocupado:
-          type: boolean
+          type: integer
+          enum: [0, 1]
+          description: SQLite exporta este marcador como 0 ou 1.
+        acompanhante:
+          type: integer
+          enum: [0, 1]
+        sexo:
+          type: string
+          enum: ["", H, M]
+        cor:
+          type: string
+          enum: ["", B, N]
+        consistencia:
+          type: string
+          enum: ["", Livre, Branda, Pastosa, "Líq/Past", Líquida]
+        via:
+          type: string
+          enum: ["", Oral, Enteral, Zero]
+        dm:
+          type: integer
+          enum: [0, 1]
+        has:
+          type: integer
+          enum: [0, 1]
+        laxativa:
+          type: integer
+          enum: [0, 1]
+        constipante:
+          type: integer
+          enum: [0, 1]
+        drc:
+          type: integer
+          enum: [0, 1]
         atualizado_em:
           type: [string, "null"]
           description: Timestamp usado para resolver conflitos no snapshot completo.
