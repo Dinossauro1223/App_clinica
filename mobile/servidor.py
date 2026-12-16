@@ -3215,7 +3215,12 @@ def _rotear(c, ip, m, p, q, b, auth):
             if not 1 <= limite <= 1000:
                 raise Erro("O limite deve estar entre 1 e 1000.")
             movimentos = [dict(r) for r in c.execute(
-                """SELECT m.*,i.nome AS item,i.unidade
+                """SELECT m.id,m.id_movimento_desktop,m.id_item,
+                          i.nome AS item,i.unidade,m.data,m.hora,m.operacao,m.motivo,
+                          m.quantidade,m.valor_unitario,m.valor_total,m.refeicao,
+                          m.observacao,m.responsavel,m.id_estorno_de_desktop,
+                          m.saldo_antes,m.saldo_depois,m.aplicado_em,
+                          m.por_usuario,m.recebido_em
                    FROM almox_movimentos_desktop m
                    JOIN itens i ON i.id=m.id_item
                    WHERE m.data BETWEEN ? AND ?""" + filtro_item +
