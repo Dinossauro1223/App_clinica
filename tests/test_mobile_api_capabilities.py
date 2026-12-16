@@ -365,6 +365,186 @@ class TestCapacidadesAPI(unittest.TestCase):
             ).fetchone()
         self.assertIsNone(setor)
 
+    def test_sincronizacao_http_catalogo_suplementos_atualiza_lote_e_eh_idempotente(self):
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+        token = sessao["token"]
+        payload = {
+            "suplementos": [
+                {
+                    "id_suplemento": 91001,
+                    "nome": "Suplemento Sintético A",
+                    "modulo": "Fórmula completa",
+                    "emb_qtd": 200,
+                    "emb_un": "ml",
+                    "kcal_100": 1.5,
+                    "ptn_100": 0.06,
+                    "dose_ref": 150,
+                    "unidade_dose_ref": "ml",
+                    "volume_final_ref_ml": 200,
+                    "rotulo_medida": "Frasco",
+                },
+                {
+                    "id_suplemento": 91002,
+                    "nome": "Suplemento Sintético B",
+                    "modulo": "Módulo de proteína",
+                    "emb_qtd": 300,
+                    "emb_un": "g",
+                    "gramas_por_medida": 12.5,
+                },
+            ]
+        }
+        operacao = "desktop-catalogo-sintetico-001"
+        codigo_legado, _, primeira = self.requisitar(
+            "/api/admin/desktop/suplementos/sincronizar",
+            metodo="POST",
+            corpo=payload,
+            token=token,
+            operation_id=operacao,
+        )
+        codigo_v1, headers, segunda = self.requisitar(
+            "/api/v1/admin/desktop/suplementos/sincronizar",
+            metodo="POST",
+            corpo=payload,
+            token=token,
+            operation_id=operacao,
+        )
+        self.assertEqual(codigo_legado, 200, primeira)
+        self.assertEqual(codigo_v1, 200, segunda)
+        self.assertEqual(headers.get("X-Nutrilab-Api-Version"), "v1")
+        self.assertEqual(primeira, segunda)
+        self.assertEqual(primeira["sincronizados"], 2)
+
+        codigo, _, catalogo = self.requisitar(
+            "/api/v1/suplementos", token=token
+        )
+        self.assertEqual(codigo, 200, catalogo)
+        itens = catalogo["suplementos"]
+        self.assertEqual(
+            [item["id_suplemento"] for item in itens],
+            [91001, 91002],
+        )
+        self.assertEqual(itens[0]["nome"], "Suplemento Sintético A")
+        self.assertEqual(itens[0]["dose_ref"], 150)
+        self.assertEqual(itens[0]["volume_final_ref_ml"], 200)
+        self.assertEqual(itens[1]["gramas_por_medida"], 12.5)
+
+    def test_catalogo_invalido_nao_apaga_catalogo_anterior(self):
+        with closing(sv.conectar(self.db)) as conexao:
+            conexao.execute(
+                "INSERT INTO suplementos_catalogo(id_suplemento,nome,ativo) VALUES(92001,?,1)",
+                ("Suplemento que deve ser preservado",),
+            )
+            conexao.commit()
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+
+        codigo, _, erro = self.requisitar(
+            "/api/v1/admin/desktop/suplementos/sincronizar",
+            metodo="POST",
+            corpo={
+                "suplementos": [
+                    {"id_suplemento": 92002, "nome": "Lote válido"},
+                    {"id_suplemento": 92003, "nome": "Lote inválido", "ptn_100": -1},
+                ]
+            },
+            token=sessao["token"],
+        )
+        self.assertEqual(codigo, 400)
+        self.assertIn("limite", erro.get("erro", ""))
+
+        codigo, _, catalogo = self.requisitar(
+            "/api/v1/suplementos", token=sessao["token"]
+        )
+        self.assertEqual(codigo, 200, catalogo)
+        self.assertEqual(
+            [item["id_suplemento"] for item in catalogo["suplementos"]],
+            [92001],
+        )
+
+    def test_catalogo_vazio_exige_confirmacao_explicita(self):
+        codigo_login, _, sessao = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_login, 200, sessao)
+        with closing(sv.conectar(self.db)) as conexao:
+            conexao.execute(
+                "INSERT INTO suplementos_catalogo(id_suplemento,nome,ativo) VALUES(93001,?,1)",
+                ("Suplemento preservado",),
+            )
+            conexao.commit()
+
+        codigo, _, erro = self.requisitar(
+            "/api/v1/admin/desktop/suplementos/sincronizar",
+            metodo="POST",
+            corpo={"suplementos": []},
+            token=sessao["token"],
+        )
+        self.assertEqual(codigo, 400)
+        self.assertIn("confirmar_catalogo_vazio=true", erro.get("erro", ""))
+
+        codigo, _, resposta = self.requisitar(
+            "/api/v1/admin/desktop/suplementos/sincronizar",
+            metodo="POST",
+            corpo={"suplementos": [], "confirmar_catalogo_vazio": True},
+            token=sessao["token"],
+        )
+        self.assertEqual(codigo, 200, resposta)
+        self.assertEqual(resposta["sincronizados"], 0)
+
+    def test_sincronizacao_catalogo_suplementos_e_restrita_ao_administrador(self):
+        codigo_admin, _, admin = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "admin", "senha": sv.SENHA_ADMIN_INICIAL},
+        )
+        self.assertEqual(codigo_admin, 200, admin)
+        codigo_setor, _, setor = self.requisitar(
+            "/api/v1/admin/setores",
+            metodo="POST",
+            corpo={"nome": "Setor Copa Catálogo", "prefixo": "SC", "inicio": 1, "fim": 1},
+            token=admin["token"],
+        )
+        self.assertEqual(codigo_setor, 200, setor)
+        codigo_usuario, _, usuario = self.requisitar(
+            "/api/v1/admin/usuarios",
+            metodo="POST",
+            corpo={
+                "login": "copa_catalogo",
+                "nome": "Copa",
+                "perfil": "copa",
+                "id_setor": setor["id"],
+                "senha": "senha123",
+            },
+            token=admin["token"],
+        )
+        self.assertEqual(codigo_usuario, 200, usuario)
+        codigo_login, _, copa = self.requisitar(
+            "/api/v1/login",
+            metodo="POST",
+            corpo={"login": "copa_catalogo", "senha": "senha123"},
+        )
+        self.assertEqual(codigo_login, 200, copa)
+
+        codigo, _, erro = self.requisitar(
+            "/api/v1/admin/desktop/suplementos/sincronizar",
+            metodo="POST",
+            corpo={"suplementos": [{"id_suplemento": 94001, "nome": "Tentativa"}]},
+            token=copa["token"],
+        )
+        self.assertEqual(codigo, 403)
+        self.assertIn("administrador", erro.get("erro", "").casefold())
+
     def test_endpoint_de_atualizacao_mobile_tambem_aceita_alias_v1(self):
         from pathlib import Path
         from unittest.mock import patch
