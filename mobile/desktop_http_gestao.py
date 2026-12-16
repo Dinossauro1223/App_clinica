@@ -88,7 +88,6 @@ def _processar_pedido_pendente(db, api, operacao):
                 raise ErroGestaoAlimentarHTTP(
                     "O servidor não confirmou o ID do pedido."
                 )
-            api.confirmar_pedido = pedido_id
             outbox.confirmar(
                 db, operation_id,
                 {"id_pedido": int(pedido_id), "acao": "criar"},
@@ -189,6 +188,18 @@ def receber_pedido_almox_http(db, api, id_pedido):
     if id_pedido <= 0:
         raise ValueError("Pedido inválido.")
     retomar_pedidos_almox_http(db, api)
+
+    pedidos = listar_pedidos_almox_http(api, apenas_pendentes=False)
+    pedido = next(
+        (item for item in pedidos if int(item.get("id") or 0) == id_pedido),
+        None,
+    )
+    if not pedido:
+        raise ErroGestaoAlimentarHTTP("Pedido não encontrado no servidor.")
+    if pedido.get("status") == "recebido":
+        return {"id": id_pedido, "status": "ja_recebido"}
+    if pedido.get("status") != "pendente":
+        raise ErroGestaoAlimentarHTTP("O pedido não está pendente de recebimento.")
 
     payload = {"acao": "receber", "id_pedido": id_pedido}
     operation_id = outbox.enfileirar(
