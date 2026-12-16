@@ -2287,6 +2287,15 @@ def capacidades_api():
                 "requires_admin": True,
                 "map_snapshot": "complete_for_requested_day",
             },
+            "admin_almox_movements": {
+                "version": 1,
+                "write_route": "/api/v1/admin/almox/movimentos/sincronizar",
+                "read_route": "/api/v1/admin/almox/movimentos",
+                "requires_admin": True,
+                "identity": "device_id_and_local_movement_id",
+                "balance_conflict_http": 409,
+                "balance_applied_on": "server_receipt_date",
+            },
         },
     }
 
