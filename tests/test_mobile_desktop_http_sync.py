@@ -215,6 +215,45 @@ class TestDesktopMapHttpSync(unittest.TestCase):
         )
         self.assertEqual(item["nome"], "Suplemento HTTP Sintético")
 
+    def test_snapshot_identico_nao_repete_post_nem_cria_nova_operacao(self):
+        primeira = http_sync.enviar_mapa_http(
+            self.desktop_db, self.api, self.data, self.id_setor_local
+        )
+        self.assertTrue(primeira["setores"])
+        with closing(mdb.conectar(self.desktop_db)) as conexao:
+            quantidade_antes = conexao.execute(
+                "SELECT COUNT(*) FROM Mobile_HTTP_Operacoes WHERE tipo='desktop_mapa'"
+            ).fetchone()[0]
+
+        class ClienteContador:
+            def __init__(self, cliente):
+                self.cliente = cliente
+                self.posts_mapa = 0
+
+            def __getattr__(self, nome):
+                return getattr(self.cliente, nome)
+
+            def post(self, rota, dados=None, operation_id=None):
+                if rota == "admin/desktop/mapa/sincronizar":
+                    self.posts_mapa += 1
+                return self.cliente.post(
+                    rota, dados, operation_id=operation_id
+                )
+
+        contador = ClienteContador(self.api)
+        segunda = http_sync.enviar_mapa_http(
+            self.desktop_db, contador, self.data, self.id_setor_local
+        )
+
+        self.assertEqual(contador.posts_mapa, 0)
+        self.assertTrue(segunda["setores"][0]["sem_mudancas"])
+        self.assertEqual(segunda["setores"][0]["confirmados"], 2)
+        with closing(mdb.conectar(self.desktop_db)) as conexao:
+            quantidade_depois = conexao.execute(
+                "SELECT COUNT(*) FROM Mobile_HTTP_Operacoes WHERE tipo='desktop_mapa'"
+            ).fetchone()[0]
+        self.assertEqual(quantidade_depois, quantidade_antes)
+
     def test_perfil_nao_administrador_nao_enfileira_nem_envia_mapa(self):
         with closing(sv.conectar(self.mobile_db)) as conexao:
             setor = sv.criar_setor(
