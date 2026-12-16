@@ -61,6 +61,18 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertTrue(exportacao["requires_admin"])
         self.assertEqual(exportacao["map_snapshot"], "complete_for_requested_day")
 
+    def test_capacidades_anunciam_catalogo_almox_com_escopo_de_saldo(self):
+        codigo, _, dados = self.requisitar("/api/v1/capabilities")
+        self.assertEqual(codigo, 200)
+        recurso = dados["resource_schemas"]["admin_almox_catalog"]
+        self.assertEqual(recurso["version"], 1)
+        self.assertEqual(
+            recurso["route"], "/api/v1/admin/almox/catalogo"
+        )
+        self.assertTrue(recurso["requires_admin"])
+        self.assertEqual(recurso["catalog"], "shared_items")
+        self.assertEqual(recurso["latest_stock_scope"], "almox")
+
     def test_resposta_nao_expoe_dados_de_usuario_ou_rede(self):
         with urlopen(self.url, timeout=2) as resposta:
             corpo = resposta.read().decode("utf-8")
