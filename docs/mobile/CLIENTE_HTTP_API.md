@@ -60,3 +60,7 @@ A sincronização automática, leitura de propostas, aprovação/recusa, publica
 `mobile/desktop_api_session.py` encapsula o login administrativo e a vida útil do cliente HTTP. A classe `SessaoDesktopAPI` consulta as capacidades, exige suporte a v1, autentica e valida que o perfil seja `admin`. O token permanece no objeto `ClienteAPI` em memória e é apagado ao desconectar. O único dado persistido em `Mapa_Config` é a origem HTTP do servidor (`desktop_api_url`); login, senha e token não são gravados. Uma tentativa de reconexão inválida não derruba uma sessão administrativa válida que já esteja ativa.
 
 Os testes usam servidor e banco sintéticos e cobrem login válido, perfil Copa recusado, senha inválida, troca de sessão, logout e ausência de credenciais persistidas.
+
+## Outbox durável do desktop
+
+O módulo `mobile/desktop_http_outbox.py` persiste payloads e identificadores de operação no banco clínico local antes de cada POST. Reenvios usam o mesmo `X-Nutrilab-Operation-Id`; a fila ordena as operações por `rowid`, a sequência real de inserção SQLite, evitando inversões em envios criados no mesmo segundo. Tokens e credenciais não são persistidos. O cliente HTTP não repete chamadas sozinho; a camada de integração consulta a fila e confirma a operação após validar a resposta. Detalhes: [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
