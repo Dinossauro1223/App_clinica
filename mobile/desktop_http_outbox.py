@@ -173,7 +173,7 @@ def listar_pendentes(db_path, tipo=None, chave=None, limite=100):
         rows = c.execute(
             "SELECT * FROM Mobile_HTTP_Operacoes WHERE "
             + " AND ".join(filtros)
-            + " ORDER BY criada_em,operation_id LIMIT ?",
+            + " ORDER BY rowid LIMIT ?",
             valores,
         ).fetchall()
     return [_normalizar_linha(row) for row in rows]
