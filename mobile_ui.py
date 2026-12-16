@@ -105,6 +105,7 @@ class MobileUI:
         self._conectando_http = False
         self._enviando_http = False
         self._decidindo_http = False
+        self._comparando_http = False
 
     # --------------------------------------------------------------- montagem
     def mostrar(self):
@@ -406,59 +407,190 @@ class MobileUI:
 
     # --------------------------------------------------------------- receber
     def _comparar(self):
-        """Mostra lado a lado o estado local e a fotografia recebida do Mobile."""
+        """Compara o mapa local com o snapshot remoto via HTTP, se conectado."""
+        if self._comparando_http:
+            return
         iso = self.data.isoformat()
         nome = self.cb_setor.get()
         sid = next((s["id_setor"] for s in self.setores if s["nome"] == nome), None)
         if sid is None:
-            messagebox.showinfo("Comparar mapas", "Escolha um setor específico para comparar os mapas.", parent=self.app)
+            messagebox.showinfo(
+                "Comparar mapas",
+                "Escolha um setor específico para comparar os mapas.",
+                parent=self.app,
+            )
             return
-        try:
-            pc = {x["leito"]["codigo"]: x["registro"] for x in mdb.mapa_do_dia(self.db, iso, sid)}
+
+        usar_http = self.sessao_http.conectada
+        api = self.sessao_http.cliente if usar_http else None
+        mobile_db = self.mobile_db
+        self._comparando_http = True
+        self.lbl_status.configure(
+            text="Consultando mapas por HTTP…" if usar_http
+            else "Comparando mapas pelo fluxo local legado…"
+        )
+
+        def trabalho():
+            pc = {
+                item["leito"]["codigo"]: item["registro"]
+                for item in mdb.mapa_do_dia(self.db, iso, sid)
+            }
+            if usar_http:
+                exportacao = api.get(
+                    "admin/exportar", parametros={"data": iso}
+                )
+                setor_remoto_por_id = {
+                    int(item["id"]): str(item.get("nome") or "").strip().casefold()
+                    for item in exportacao.get("setores", [])
+                    if item.get("id") is not None
+                }
+                ids_setor_remoto = {
+                    id_setor
+                    for id_setor, nome_setor in setor_remoto_por_id.items()
+                    if nome_setor == nome.strip().casefold()
+                }
+                if not ids_setor_remoto:
+                    raise ValueError(
+                        "O setor '%s' não foi encontrado no servidor remoto." % nome
+                    )
+                mobile = {
+                    str(item.get("codigo") or "").strip(): item
+                    for item in exportacao.get("mapa", [])
+                    if item.get("id_setor") is not None
+                    and int(item["id_setor"]) in ids_setor_remoto
+                }
+                return pc, mobile, True
+
             with servidor_mobile.LOCK:
-                c = servidor_mobile.conectar(self.mobile_db)
+                conexao = servidor_mobile.conectar(mobile_db)
                 try:
-                    servidor_mobile.migrar(c)
-                    mobile = {x["codigo"]: x for x in servidor_mobile.linhas_mapa(c, sid, iso)}
+                    servidor_mobile.migrar(conexao)
+                    mobile = {
+                        item["codigo"]: item
+                        for item in servidor_mobile.linhas_mapa(conexao, sid, iso)
+                    }
                 finally:
-                    c.close()
-        except Exception as e:
-            messagebox.showwarning("Comparar mapas", "Não foi possível ler a cópia do Mobile:\n%s" % e, parent=self.app)
-            return
+                    conexao.close()
+            return pc, mobile, False
+
+        def sucesso(resultado):
+            self._comparando_http = False
+            if not self._widgets_disponiveis():
+                return
+            pc, mobile, via_http = resultado
+            self._mostrar_comparacao(iso, pc, mobile, via_http)
+            self.lbl_status.configure(
+                text="Comparação concluída por HTTP; nenhum lado foi sobrescrito."
+                if via_http else
+                "Comparação local concluída; nenhum lado foi sobrescrito."
+            )
+
+        def erro(exc):
+            self._comparando_http = False
+            if self._widgets_disponiveis():
+                messagebox.showwarning(
+                    "Comparar mapas",
+                    "Não foi possível ler a cópia do Mobile:\n%s" % exc,
+                    parent=self.app,
+                )
+                self.lbl_status.configure(text="Falha ao comparar PC × Mobile.")
+
+        def finalizar():
+            self._comparando_http = False
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso,
+            ao_erro=erro, ao_finalizar=finalizar,
+            nome="nutrilab-mobile-comparar-http" if usar_http
+            else "nutrilab-mobile-comparar-legado",
+        )
+
+    def _mostrar_comparacao(self, iso, pc, mobile, via_http=False):
+        """Renderiza o mesmo comparativo independentemente da origem dos dados."""
         janela = ctk.CTkToplevel(self.app)
         janela.title("Mapa — PC × Mobile — %s" % mdb.iso_para_br(iso))
         janela.geometry("1180x620")
         janela.transient(self.app)
-        ctk.CTkLabel(janela, text="Comparação de estado", font=ctk.CTkFont(size=20, weight="bold"),
-                     text_color=VERDE_ESC).pack(anchor="w", padx=18, pady=(16, 2))
-        ctk.CTkLabel(janela, text="O timestamp mais recente é destacado. Nenhum lado é sobrescrito automaticamente.",
-                     text_color=tema.SUAVE).pack(anchor="w", padx=18, pady=(0, 10))
-        corpo = ctk.CTkFrame(janela, fg_color="transparent"); corpo.pack(fill="both", expand=True, padx=14, pady=4)
-        pa = ctk.CTkFrame(corpo); pb = ctk.CTkFrame(corpo); pa.pack(side="left", fill="both", expand=True, padx=(0,6)); pb.pack(side="left", fill="both", expand=True, padx=(6,0))
-        ctk.CTkLabel(pa, text="ESTADO ATUAL NO PC", font=ctk.CTkFont(size=14, weight="bold"), text_color=VERDE_ESC).pack(anchor="w", padx=10, pady=8)
-        ctk.CTkLabel(pb, text="ESTADO RECEBIDO DO MOBILE / COPA", font=ctk.CTkFont(size=14, weight="bold"), text_color=AZUL).pack(anchor="w", padx=10, pady=8)
-        cols=("leito","paciente","atualizado","origem")
-        trees=[]
-        for pai in (pa,pb):
-            t=ttk.Treeview(pai,columns=cols,show="headings")
-            for k,tit,w in (("leito","Leito",70),("paciente","Paciente",240),("atualizado","Última alteração",150),("origem","Origem",120)):
-                t.heading(k,text=tit);t.column(k,width=w,anchor="w")
-            t.tag_configure("mais_novo",foreground=tema.cor_atual(tema.VERDE_ESC))
-            t.tag_configure("mais_antigo",foreground=tema.cor_atual(tema.SUAVE))
-            t.pack(fill="both",expand=True,padx=8,pady=(0,8));trees.append(t)
-        todos=sorted(set(pc)|set(mobile), key=lambda x:(len(x),x))
-        for cod in todos:
-            pr=pc.get(cod) or {}
-            mr=mobile.get(cod) or {}
-            pt=pr.get("atualizado_em") or ""
-            mt=mr.get("atualizado_em") or ""
-            vencedor = _lado_mais_novo(pt, mt)
-            trees[0].insert("", "end", values=(cod,pr.get("nome_paciente") or "— vago —",pt[11:19] if len(pt)>18 else pt,"PC"), tags=("mais_novo" if vencedor=="pc" else "mais_antigo",))
-            trees[1].insert("", "end", values=(cod,mr.get("nome") or "— vago —",mt[11:19] if len(mt)>18 else mt,"Mobile/Copa"), tags=("mais_novo" if vencedor=="mobile" else "mais_antigo",))
-        rod=ctk.CTkFrame(janela,fg_color="transparent");rod.pack(fill="x",padx=18,pady=(4,14))
-        _btn(rod,"Fechar",janela.destroy,110,CINZA,CINZA_HOVER).pack(side="right")
-        _tornar = getattr(janela,"lift",None)
-        if _tornar: janela.lift()
+        ctk.CTkLabel(
+            janela, text="Comparação de estado",
+            font=ctk.CTkFont(size=20, weight="bold"),
+            text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=18, pady=(16, 2))
+        origem = "Consulta via API HTTP v1." if via_http else "Consulta pelo fluxo local legado."
+        ctk.CTkLabel(
+            janela,
+            text="O timestamp mais recente é destacado. Nenhum lado é sobrescrito automaticamente. " + origem,
+            text_color=tema.SUAVE, wraplength=1120, justify="left",
+        ).pack(anchor="w", padx=18, pady=(0, 10))
+        corpo = ctk.CTkFrame(janela, fg_color="transparent")
+        corpo.pack(fill="both", expand=True, padx=14, pady=4)
+        pa = ctk.CTkFrame(corpo)
+        pb = ctk.CTkFrame(corpo)
+        pa.pack(side="left", fill="both", expand=True, padx=(0, 6))
+        pb.pack(side="left", fill="both", expand=True, padx=(6, 0))
+        ctk.CTkLabel(
+            pa, text="ESTADO ATUAL NO PC",
+            font=ctk.CTkFont(size=14, weight="bold"),
+            text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=10, pady=8)
+        ctk.CTkLabel(
+            pb, text="ESTADO RECEBIDO DO MOBILE / COPA",
+            font=ctk.CTkFont(size=14, weight="bold"),
+            text_color=AZUL,
+        ).pack(anchor="w", padx=10, pady=8)
+        cols = ("leito", "paciente", "atualizado", "origem")
+        trees = []
+        for pai in (pa, pb):
+            tree = ttk.Treeview(pai, columns=cols, show="headings")
+            for key, titulo, largura in (
+                ("leito", "Leito", 70),
+                ("paciente", "Paciente", 240),
+                ("atualizado", "Última alteração", 150),
+                ("origem", "Origem", 120),
+            ):
+                tree.heading(key, text=titulo)
+                tree.column(key, width=largura, anchor="w")
+            tree.tag_configure("mais_novo", foreground=tema.cor_atual(tema.VERDE_ESC))
+            tree.tag_configure("mais_antigo", foreground=tema.cor_atual(tema.SUAVE))
+            tree.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+            trees.append(tree)
+
+        todos = sorted(set(pc) | set(mobile), key=lambda codigo: (len(codigo), codigo))
+        for codigo in todos:
+            pc_linha = pc.get(codigo) or {}
+            mobile_linha = mobile.get(codigo) or {}
+            pc_ts = pc_linha.get("atualizado_em") or ""
+            mobile_ts = mobile_linha.get("atualizado_em") or ""
+            vencedor = _lado_mais_novo(pc_ts, mobile_ts)
+            trees[0].insert(
+                "", "end",
+                values=(
+                    codigo,
+                    pc_linha.get("nome_paciente") or "— vago —",
+                    pc_ts[11:19] if len(pc_ts) > 18 else pc_ts,
+                    "PC",
+                ),
+                tags=("mais_novo" if vencedor == "pc" else "mais_antigo",),
+            )
+            trees[1].insert(
+                "", "end",
+                values=(
+                    codigo,
+                    mobile_linha.get("nome") or "— vago —",
+                    mobile_ts[11:19] if len(mobile_ts) > 18 else mobile_ts,
+                    "Mobile/Copa",
+                ),
+                tags=("mais_novo" if vencedor == "mobile" else "mais_antigo",),
+            )
+        rodape = ctk.CTkFrame(janela, fg_color="transparent")
+        rodape.pack(fill="x", padx=18, pady=(4, 14))
+        _btn(
+            rodape, "Fechar", janela.destroy, 110, CINZA, CINZA_HOVER
+        ).pack(side="right")
+        tornar_visivel = getattr(janela, "lift", None)
+        if tornar_visivel:
+            tornar_visivel()
+
 
     def _ver_estoques_mobile(self):
         """Exibe os saldos por item sem misturar os três estoques operacionais."""
