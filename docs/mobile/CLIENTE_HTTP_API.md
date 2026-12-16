@@ -58,3 +58,7 @@ A sincronização automática, leitura de propostas, aprovação/recusa, publica
 ## Fila durável do desktop
 
 O outbox local usado pelos fluxos POST está documentado em [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md). Payload e `operation_id` são persistidos antes do envio; reenvios de resposta incerta reutilizam o mesmo identificador. O cliente HTTP não reenvia operações sozinho e não persiste token ou senha.
+
+## Outbox durável do desktop
+
+O módulo `mobile/desktop_http_outbox.py` persiste operações POST antes do envio, mantém o mesmo `X-Nutrilab-Operation-Id` entre tentativas e remove o payload da fila ativa após confirmação ou rejeição. A integração chama o POST explicitamente; o cliente HTTP não repete operações automaticamente. Detalhes: [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
