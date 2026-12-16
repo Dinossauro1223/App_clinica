@@ -541,6 +541,7 @@ class MobileUI:
 
         def cancelar():
             cancelado["valor"] = True
+            self._autenticando_http = False
             if janela.winfo_exists():
                 janela.destroy()
 
@@ -669,7 +670,7 @@ class MobileUI:
             messagebox.showwarning(
                 "Sincronização HTTP",
                 str(exc) + (
-                    "\\nEntre novamente para renovar a sessão."
+                    "\nEntre novamente para renovar a sessão."
                     if isinstance(exc, ErroAPI) and exc.status == 401 else ""
                 ),
                 parent=self.app,
