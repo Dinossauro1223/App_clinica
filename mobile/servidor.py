@@ -2900,6 +2900,25 @@ def _rotear(c, ip, m, p, q, b, auth):
                     "total": sum(x["atualizacoes"] for x in ranking)}
         if (m, p) == ("GET", "/api/admin/exportar"):
             return exportar(c, dia_alvo(u, q.get("data")))
+        if (m, p) == ("GET", "/api/admin/almox/catalogo"):
+            itens = [dict(r) for r in c.execute(
+                """SELECT i.id AS id_item,i.nome,i.unidade,i.preco_unitario,
+                          i.embalagem_qtd,i.embalagem_un,i.tbca_id,i.categoria,
+                          i.validade,i.ativo,
+                          (SELECT e.qtd FROM estoque_dia e
+                           WHERE e.id_item=i.id AND e.estoque='almox'
+                           ORDER BY e.data DESC,e.rowid DESC LIMIT 1) AS qtd_almox,
+                          (SELECT e.data FROM estoque_dia e
+                           WHERE e.id_item=i.id AND e.estoque='almox'
+                           ORDER BY e.data DESC,e.rowid DESC LIMIT 1) AS data_almox,
+                          (SELECT e.atualizado_em FROM estoque_dia e
+                           WHERE e.id_item=i.id AND e.estoque='almox'
+                           ORDER BY e.data DESC,e.rowid DESC LIMIT 1) AS atualizado_em_almox
+                   FROM itens i
+                   ORDER BY CASE WHEN i.validade IS NULL OR i.validade='' THEN 1 ELSE 0 END,
+                            i.validade,i.categoria COLLATE NOCASE,i.nome COLLATE NOCASE"""
+            )]
+            return {"itens": itens, "estoque": "almox"}
         if (m, p) == ("GET", "/api/admin/refeicoes"):
             return {"refeicoes": [cfg_refeicoes(c)[r] for r in REFEICOES]}
         if (m, p) == ("POST", "/api/admin/refeicoes"):
@@ -2986,41 +3005,97 @@ def _rotear(c, ip, m, p, q, b, auth):
             return {"ok": True, "saldo": saldo, "id_movimento": id_movimento}
         if (m, p) == ("POST", "/api/admin/setores"):
             return criar_setor(c, b)
-        if (m == "POST" and p == "/api/admin/itens") or (m == "POST" and p.startswith("/api/admin/itens/")):
-            nome = str(b.get("nome", "")).strip()
-            unidade = str(b.get("unidade", "un")).strip() or "un"
-            preco = None if b.get("preco_unitario") in (None, "") else num(b.get("preco_unitario"), "preço unitário")
-            categoria = str(b.get("categoria") or "Gêneros alimentícios").strip()
-            categorias = ("Gêneros alimentícios", "Grãos e cereais", "Hortifrúti", "Carnes e proteínas", "Laticínios", "Temperos e condimentos", "Dietas enterais", "Suplementos", "Materiais", "Limpeza", "Outros")
+        if (m == "POST" and p == "/api/admin/itens") or (
+            m == "POST" and p.startswith("/api/admin/itens/")
+        ):
+            categorias = (
+                "Gêneros alimentícios", "Grãos e cereais", "Hortifrúti",
+                "Carnes e proteínas", "Laticínios", "Temperos e condimentos",
+                "Dietas enterais", "Suplementos", "Materiais", "Limpeza", "Outros",
+            )
+            if p == "/api/admin/itens":
+                nome = str(b.get("nome") or "").strip()
+                unidade = str(b.get("unidade") or "un").strip() or "un"
+                if not nome:
+                    raise Erro("Informe o nome do item.")
+                ativo = int(bool(b.get("ativo", True)))
+                preco = None if b.get("preco_unitario") in (None, "") else num(b.get("preco_unitario"), "preço unitário")
+                emb_qtd = None if b.get("embalagem_qtd") in (None, "") else num(b.get("embalagem_qtd"), "conteúdo da embalagem")
+                emb_un = str(b.get("embalagem_un") or "").strip().lower() or None
+                categoria = str(b.get("categoria") or "Gêneros alimentícios").strip()
+                validade = str(b.get("validade") or "").strip() or None
+                tbca_id = str(b.get("tbca_id") or "").strip() or None
+            else:
+                iid = int(p.rsplit("/", 1)[1])
+                existente = c.execute("SELECT * FROM itens WHERE id=?", (iid,)).fetchone()
+                if not existente:
+                    raise Erro("Item não encontrado.", 404)
+                nome = str(b.get("nome", existente["nome"]) or "").strip()
+                unidade = str(b.get("unidade", existente["unidade"]) or "").strip()
+                ativo = int(bool(b.get("ativo", existente["ativo"])))
+                preco = (
+                    existente["preco_unitario"]
+                    if "preco_unitario" not in b else
+                    (None if b.get("preco_unitario") in (None, "") else num(b.get("preco_unitario"), "preço unitário"))
+                )
+                emb_qtd = (
+                    existente["embalagem_qtd"]
+                    if "embalagem_qtd" not in b else
+                    (None if b.get("embalagem_qtd") in (None, "") else num(b.get("embalagem_qtd"), "conteúdo da embalagem"))
+                )
+                emb_un = (
+                    existente["embalagem_un"]
+                    if "embalagem_un" not in b else
+                    (str(b.get("embalagem_un") or "").strip().lower() or None)
+                )
+                categoria = str(b.get("categoria", existente["categoria"]) or "Gêneros alimentícios").strip()
+                validade = (
+                    existente["validade"]
+                    if "validade" not in b else
+                    (str(b.get("validade") or "").strip() or None)
+                )
+                tbca_id = (
+                    existente["tbca_id"]
+                    if "tbca_id" not in b else
+                    (str(b.get("tbca_id") or "").strip() or None)
+                )
+
+            if not nome or not unidade or len(nome) > 160 or len(unidade) > 32:
+                raise Erro("Nome e unidade são obrigatórios e devem respeitar os limites.")
             if categoria not in categorias:
                 raise Erro("Selecione uma categoria válida.")
-            validade = str(b.get("validade") or "").strip() or None
             if validade:
                 validade = dia_valido(validade)
-            emb_qtd = None if b.get("embalagem_qtd") in (None, "") else num(b.get("embalagem_qtd"), "conteúdo da embalagem")
-            emb_un = str(b.get("embalagem_un") or "").strip().lower() or None
             if emb_qtd is not None and emb_qtd <= 0:
                 raise Erro("O conteúdo da embalagem precisa ser maior que zero.")
             emb_qtd, emb_un = normalizar_embalagem(emb_qtd, emb_un)
-            tbca_id = str(b.get("tbca_id") or "").strip() or None
+
             if p == "/api/admin/itens":
-                if not nome:
-                    raise Erro("Informe o nome do item.")
                 try:
-                    cur = c.execute("INSERT INTO itens(nome,unidade,preco_unitario,embalagem_qtd,embalagem_un,tbca_id,categoria,validade) VALUES(?,?,?,?,?,?,?,?)",
-                                    (nome, unidade, preco, emb_qtd, emb_un, tbca_id, categoria, validade))
+                    cur = c.execute(
+                        """INSERT INTO itens
+                           (nome,unidade,preco_unitario,embalagem_qtd,embalagem_un,
+                            tbca_id,categoria,validade,ativo)
+                           VALUES(?,?,?,?,?,?,?,?,?)""",
+                        (nome, unidade, preco, emb_qtd, emb_un, tbca_id,
+                         categoria, validade, ativo),
+                    )
                 except sqlite3.IntegrityError:
-                    raise Erro("Esse item já existe.")
+                    raise Erro("Esse item já existe.") from None
                 return {"ok": True, "id": cur.lastrowid}
-            iid = int(p.rsplit("/", 1)[1])
-            if not c.execute("SELECT 1 FROM itens WHERE id=?", (iid,)).fetchone():
-                raise Erro("Item não encontrado.", 404)
-            if "tbca_id" not in b:
-                existente = c.execute("SELECT tbca_id FROM itens WHERE id=?", (iid,)).fetchone()
-                tbca_id = existente["tbca_id"] if existente else None
-            c.execute("UPDATE itens SET preco_unitario=?,embalagem_qtd=?,embalagem_un=?,tbca_id=?,categoria=?,validade=? WHERE id=?",
-                      (preco, emb_qtd, emb_un, tbca_id, categoria, validade, iid))
-            return {"ok": True}
+
+            try:
+                c.execute(
+                    """UPDATE itens SET nome=?,unidade=?,preco_unitario=?,
+                       embalagem_qtd=?,embalagem_un=?,tbca_id=?,categoria=?,
+                       validade=?,ativo=? WHERE id=?""",
+                    (nome, unidade, preco, emb_qtd, emb_un, tbca_id,
+                     categoria, validade, ativo, iid),
+                )
+            except sqlite3.IntegrityError:
+                raise Erro("Já existe outro item com esse nome.") from None
+            return {"ok": True, "id": iid}
+
     raise Erro("Rota não encontrada.", 404)
 
 
