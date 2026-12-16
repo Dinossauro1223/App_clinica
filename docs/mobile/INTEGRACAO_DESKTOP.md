@@ -88,6 +88,14 @@ A seção 1 descreve o fluxo legado ainda utilizado pela tela existente: importa
 
 **Estado da interface nesta etapa:** a janela `Mobile (copa)` já oferece conexão HTTP com conta Administrador e usa o serviço HTTP no botão `Enviar mapa completo`. O endereço do servidor é salvo em `Mapa_Config`; login, senha e token não são persistidos. O token permanece na instância da sessão guardada em memória pelo aplicativo. Antes do envio, a tela consulta `GET /api/v1/admin/exportar`, calcula as propostas pendentes e pede confirmação humana; se a consulta falhar, o envio é cancelado. O POST e a conferência de assinaturas são executados em segundo plano.
 
-**Limites ainda legados:** receber alterações, aplicar/ignorar propostas, comparar mapas, refeições, estoque, atividade das copeiras e a sincronização automática de 30 segundos continuam usando o caminho local. A etapa seguinte deve migrar a leitura/revisão e a decisão de correções para HTTP antes de remover `integracao_mobile`/acesso direto ao `mobile.db`. Não remover o acesso local até a migração integral e os testes ponta a ponta de cada fluxo.
+**Limites ainda legados na interface:** os botões `Verificar`, `Aplicar marcados` e `Ignorar marcados`, comparação de mapas, atividade das copeiras e sincronização automática de 30 segundos ainda usam o caminho local. O serviço `mobile/desktop_http_receive.py` já implementa a consulta de snapshot por HTTP, a preparação das propostas e as decisões remotas com outbox; a ligação desses três botões será feita em etapa própria. Refeições e estoque podem ser atualizados a partir do snapshot HTTP, mas suas rotinas de escrita e os demais fluxos ainda não foram migrados. Não remover o acesso local até a migração integral e os testes ponta a ponta de cada fluxo.
 
 Documentação adicional: [CLIENTE_HTTP_API.md](CLIENTE_HTTP_API.md) e [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
+
+## 10. Serviço HTTP de recebimento e revisão
+
+O serviço `mobile/desktop_http_receive.py` recebe o snapshot administrativo por `GET /api/v1/admin/exportar`, atualiza caches auxiliares locais e prepara as propostas com a mesma lógica clínica já existente. A aplicação do mapa continua dependendo de confirmação humana.
+
+Correções criadas pela Copa são aprovadas/recusadas por `POST /api/v1/nutri/correcoes/{id}`. Cada decisão é persistida no outbox antes do POST. O servidor decide primeiro; o mapa local só é atualizado depois da confirmação. Se a resposta se perder, o mesmo operation ID é reutilizado. Se a correção já tiver sido decidida no painel web, o estado remoto é consultado; uma decisão oposta bloqueia a aplicação local.
+
+Documentação detalhada: [DESKTOP_HTTP_RECEIVE.md](DESKTOP_HTTP_RECEIVE.md).
