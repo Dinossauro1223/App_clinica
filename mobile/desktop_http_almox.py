@@ -71,12 +71,36 @@ def _item_local_para_api(item, existente=None):
     ):
         tbca_id = str(existente.get("tbca_id") or "").strip() or None
 
+    # O servidor canonicaliza embalagens antes de gravar: kg/mg -> g e L -> mL.
+    # Enviar já na unidade canônica evita que uma leitura posterior pareça uma
+    # alteração e gere uma segunda operação depois de uma resposta perdida.
+    embalagem_qtd = _numero(item.get("embalagem_qtd"))
+    embalagem_un = str(item.get("embalagem_un") or "").strip().lower() or None
+    if embalagem_qtd is None:
+        embalagem_un = None
+    else:
+        fatores = {
+            "g": (1.0, "g"),
+            "kg": (1000.0, "g"),
+            "mg": (0.001, "g"),
+            "ml": (1.0, "ml"),
+            "l": (1000.0, "ml"),
+            "un": (1.0, "un"),
+        }
+        if embalagem_un not in fatores:
+            raise ValueError(
+                "Unidade de embalagem inválida para %s: use g, kg, mg, mL, L ou un."
+                % nome
+            )
+        fator, embalagem_un = fatores[embalagem_un]
+        embalagem_qtd = _numero(embalagem_qtd * fator)
+
     return {
         "nome": nome,
         "unidade": unidade,
         "preco_unitario": _numero(item.get("valor_unitario")),
-        "embalagem_qtd": _numero(item.get("embalagem_qtd")),
-        "embalagem_un": str(item.get("embalagem_un") or "").strip().lower() or None,
+        "embalagem_qtd": embalagem_qtd,
+        "embalagem_un": embalagem_un,
         "tbca_id": tbca_id,
         "categoria": categoria,
         "validade": str(item.get("validade") or "").strip() or None,
