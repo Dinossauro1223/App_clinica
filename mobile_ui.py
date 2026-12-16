@@ -21,6 +21,9 @@ import mapa_db as mdb
 import ui_workers
 import tema
 from mobile import servidor as servidor_mobile
+from mobile.api_client import ClienteAPI
+from mobile.desktop_api_session import ErroSessaoDesktop, SessaoDesktopAPI
+from mobile.desktop_http_sync import enviar_mapa_http
 
 VERDE_ESC, VERDE, VERDE_HOVER = tema.VERDE_ESC, tema.VERDE, tema.VERDE_HOVER
 CINZA, CINZA_HOVER, AZUL, AZUL_HOVER, LARANJA, LARANJA_HOVER = (
@@ -91,8 +94,15 @@ class MobileUI:
         self.propostas = {}
         self.setores = []
         self.mobile_db = im.caminho_mobile_db(db_path, base_dir)
+        sessao = getattr(app, "_sessao_api_mobile", None)
+        if not isinstance(sessao, SessaoDesktopAPI) or sessao.db_path != str(db_path):
+            sessao = SessaoDesktopAPI(db_path)
+            setattr(app, "_sessao_api_mobile", sessao)
+        self.sessao_http = sessao
         self._atualizando_banco = False
         self._verificando = False
+        self._conectando_http = False
+        self._enviando_http = False
 
     # --------------------------------------------------------------- montagem
     def mostrar(self):
@@ -105,6 +115,11 @@ class MobileUI:
         topo.pack(fill="x", padx=20, pady=(15, 2))
         ctk.CTkLabel(topo, text="Mapa e sincronização mobile", font=ctk.CTkFont(size=24, weight="bold"), text_color=VERDE_ESC).pack(side="left")
         _btn(topo, "Voltar ao mapa", self.app.tela_mapa, 130, CINZA, CINZA_HOVER).pack(side="right", padx=6)
+        self.btn_sessao_http = _btn(
+            topo, "Conectar servidor HTTP", self._abrir_conexao_http,
+            165, AZUL, AZUL_HOVER
+        )
+        self.btn_sessao_http.pack(side="right", padx=6)
         _btn(topo, "Contas de acesso", self._abrir_contas, 145, AZUL, AZUL_HOVER).pack(side="right", padx=6)
         _btn(topo, "Abrir painel web", self._abrir_painel, 140, CINZA, CINZA_HOVER).pack(side="right")
         _btn(topo, "Atividade das copeiras", self._abrir_atividade, 180, AZUL, AZUL_HOVER).pack(side="right", padx=6)
@@ -162,33 +177,204 @@ class MobileUI:
         self._atualizar_banco()
 
     def _atualizar_banco(self):
-        """Atualiza o catálogo auxiliar sem bloquear a tela Mobile."""
+        """Mostra o estado da API sem abrir o banco operacional do servidor."""
         if self._atualizando_banco:
             return
         self._atualizando_banco = True
-        self.lbl_banco.configure(text="Verificando banco do Mobile…")
-        mobile_db = self.mobile_db
+        self.lbl_banco.configure(text="Verificando servidor HTTP…")
+
         def trabalho():
-            try:
-                with socket.create_connection(("127.0.0.1", 8765), timeout=1.0):
-                    servidor = "ATIVO — celulares: http://%s:8765" % servidor_mobile.ip_lan()
-            except OSError:
-                servidor = "INATIVO — o servidor não responde na porta 8765"
-            if not os.path.exists(mobile_db):
-                return "%s; banco não encontrado: %s" % (servidor, mobile_db)
-            qtd = im.sincronizar_catalogo_suplementos(self.db, mobile_db)
-            return "%s; banco encontrado; catálogo de %d suplemento(s) atualizado" % (servidor, qtd)
-        def sucesso(achou):
-            if self._widgets_disponiveis():
-                self.lbl_banco.configure(text="Banco do mobile: %s (%s)" % (mobile_db, achou))
+            if self.sessao_http.conectada:
+                usuario = self.sessao_http.usuario or {}
+                return {
+                    "conectado": True,
+                    "url": self.sessao_http.url_configurada,
+                    "usuario": usuario.get("nome") or usuario.get("login") or "Administrador",
+                    "versao": self.sessao_http.cliente.versao_api or "v1",
+                }
+            api = ClienteAPI(self.sessao_http.url_configurada, timeout=3, cliente="desktop")
+            capacidades = api.capacidades()
+            versoes = capacidades.get("api", {}).get("supported_versions", [])
+            return {
+                "conectado": False,
+                "url": self.sessao_http.url_configurada,
+                "v1": "v1" in versoes,
+            }
+
+        def sucesso(estado):
+            if not self._widgets_disponiveis():
+                return
+            if estado["conectado"]:
+                self.lbl_banco.configure(
+                    text="API HTTP conectada: %s · %s · %s" % (
+                        estado["url"], estado["usuario"], estado["versao"]
+                    ),
+                    text_color=tema.VERDE,
+                )
+            elif estado["v1"]:
+                self.lbl_banco.configure(
+                    text="Servidor disponível: %s · sessão administrativa desconectada" % estado["url"],
+                    text_color=tema.SUAVE,
+                )
+            else:
+                self.lbl_banco.configure(
+                    text="Servidor sem API v1: %s · atualize o servidor antes de enviar por HTTP" % estado["url"],
+                    text_color=tema.LARANJA_TEXTO,
+                )
+            self._atualizar_botao_sessao_http()
+
         def erro(exc):
             if self._widgets_disponiveis():
-                self.lbl_banco.configure(text="Banco do mobile: %s (falha ao atualizar catálogo: %s)" % (mobile_db, exc))
+                self.lbl_banco.configure(
+                    text="Servidor HTTP indisponível (%s): %s" % (
+                        self.sessao_http.url_configurada, exc
+                    ),
+                    text_color=tema.LARANJA_TEXTO,
+                )
+                self._atualizar_botao_sessao_http()
+
         def finalizar():
             self._atualizando_banco = False
+
         return ui_workers.executar_em_segundo_plano(
-            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
-            nome="nutrilab-mobile-atualizar-catalogo")
+            self.app,
+            trabalho,
+            ao_sucesso=sucesso,
+            ao_erro=erro,
+            ao_finalizar=finalizar,
+            nome="nutrilab-mobile-status-api",
+        )
+
+    def _atualizar_botao_sessao_http(self):
+        try:
+            if not self.btn_sessao_http.winfo_exists():
+                return
+            if self.sessao_http.conectada:
+                self.btn_sessao_http.configure(
+                    text="Desconectar HTTP", command=self._desconectar_http,
+                    fg_color=CINZA, hover_color=CINZA_HOVER,
+                )
+            else:
+                self.btn_sessao_http.configure(
+                    text="Conectar servidor HTTP", command=self._abrir_conexao_http,
+                    fg_color=AZUL, hover_color=AZUL_HOVER,
+                )
+        except Exception:
+            return
+
+    def _abrir_conexao_http(self):
+        """Abre diálogo de login; credenciais são usadas uma vez e não persistidas."""
+        if self._conectando_http:
+            return
+        janela = ctk.CTkToplevel(self.app)
+        janela.title("Conectar ao servidor NutriLab")
+        janela.geometry("470x330")
+        janela.transient(self.app)
+        janela.grab_set()
+
+        ctk.CTkLabel(
+            janela, text="Sessão administrativa HTTP",
+            font=ctk.CTkFont(size=19, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=22, pady=(20, 4))
+        ctk.CTkLabel(
+            janela,
+            text="Informe o endereço do servidor e uma conta Administrador. "
+                 "A senha e o token não serão gravados.",
+            font=ctk.CTkFont(size=12), text_color=tema.SUAVE,
+            wraplength=420, justify="left",
+        ).pack(anchor="w", padx=22, pady=(0, 14))
+
+        ctk.CTkLabel(janela, text="Endereço HTTP").pack(anchor="w", padx=22)
+        ent_url = ctk.CTkEntry(janela, width=420)
+        ent_url.pack(fill="x", padx=22, pady=(2, 8))
+        ent_url.insert(0, self.sessao_http.url_configurada)
+
+        ctk.CTkLabel(janela, text="Login").pack(anchor="w", padx=22)
+        ent_login = ctk.CTkEntry(janela, width=420)
+        ent_login.pack(fill="x", padx=22, pady=(2, 8))
+
+        ctk.CTkLabel(janela, text="Senha").pack(anchor="w", padx=22)
+        ent_senha = ctk.CTkEntry(janela, width=420, show="*")
+        ent_senha.pack(fill="x", padx=22, pady=(2, 12))
+
+        acoes = ctk.CTkFrame(janela, fg_color="transparent")
+        acoes.pack(fill="x", padx=22, pady=(2, 16))
+
+        def fechar():
+            try:
+                janela.grab_release()
+                janela.destroy()
+            except Exception:
+                pass
+
+        def conectar():
+            if self._conectando_http:
+                return
+            url = ent_url.get().strip()
+            login = ent_login.get().strip()
+            senha = ent_senha.get()
+            if not url or not login or not senha:
+                messagebox.showwarning(
+                    "Conectar servidor", "Informe o endereço, o login e a senha.",
+                    parent=janela,
+                )
+                return
+
+            ent_senha.delete(0, "end")
+            self._conectando_http = True
+            botao_conectar.configure(state="disabled")
+            self.lbl_status.configure(text="Autenticando no servidor HTTP…")
+
+            def trabalho():
+                return self.sessao_http.conectar(url, login, senha)
+
+            def sucesso(usuario):
+                fechar()
+                self._atualizar_botao_sessao_http()
+                self.lbl_banco.configure(
+                    text="API HTTP conectada: %s · %s" % (
+                        self.sessao_http.url_configurada,
+                        usuario.get("nome") or usuario.get("login") or "Administrador",
+                    ),
+                    text_color=tema.VERDE,
+                )
+                self.lbl_status.configure(
+                    text="Sessão administrativa conectada. O envio manual usará a API HTTP."
+                )
+
+            def erro(exc):
+                try:
+                    if not janela.winfo_exists():
+                        return
+                    botao_conectar.configure(state="normal")
+                    messagebox.showwarning("Conectar servidor", str(exc), parent=janela)
+                    if self._widgets_disponiveis():
+                        self.lbl_status.configure(text="Não foi possível autenticar no servidor HTTP.")
+                except Exception:
+                    # A janela pode ter sido fechada durante a chamada HTTP.
+                    return
+
+            def finalizar():
+                self._conectando_http = False
+
+            ui_workers.executar_em_segundo_plano(
+                self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+                ao_finalizar=finalizar, nome="nutrilab-desktop-login-http",
+            )
+
+        botao_conectar = _btn(acoes, "Conectar", conectar, 130)
+        botao_conectar.pack(side="left")
+        _btn(acoes, "Cancelar", fechar, 110, CINZA, CINZA_HOVER).pack(side="right")
+        ent_login.focus_set()
+
+    def _desconectar_http(self):
+        self.sessao_http.desconectar()
+        self._atualizar_botao_sessao_http()
+        self.lbl_banco.configure(
+            text="Sessão HTTP desconectada. A fila local permanece preservada.",
+            text_color=tema.SUAVE,
+        )
+        self.lbl_status.configure(text="Sessão administrativa encerrada.");
 
     def _widgets_disponiveis(self):
         try:
@@ -428,27 +614,108 @@ class MobileUI:
 
     # ---------------------------------------------------------------- enviar
     def _enviar(self):
-        iso, nome = self.data.isoformat(), self.cb_setor.get()
-        id_setor = next((s["id_setor"] for s in self.setores if s["nome"] == nome), None)
-        try:
-            pendentes = im.propostas_mapa(self.db, im.ler_mobile(self.mobile_db, iso))
-        except im.ErroMobile as e:
-            messagebox.showwarning("Mobile", str(e))
+        """Envia o snapshot por HTTP; a revisão das propostas continua humana."""
+        if not self.sessao_http.conectada:
+            messagebox.showinfo(
+                "Conectar servidor",
+                "Conecte uma conta Administrador ao servidor HTTP antes de enviar o mapa.",
+            )
+            self._abrir_conexao_http()
             return
-        aviso = ("\n\nATENÇÃO: há %d alteração(ões) da copa que você ainda não conferiu; enviar agora pode sobrescrevê-las."
-                 % len(pendentes)) if pendentes else ""
-        if not messagebox.askyesno("Enviar para a copa", "Enviar o mapa de %s (%s) para a copa?\nAs copeiras receberão um aviso "
-                                   "com os leitos alterados.%s" % (mdb.iso_para_br(iso), nome, aviso)):
+        if self._enviando_http:
             return
-        try:
-            res = im.enviar_mapa(self.db, self.mobile_db, iso, id_setor)
-        except im.ErroMobile as e:
-            messagebox.showwarning("Mobile", str(e))
-            return
-        total = sum(r["leitos"] for r in res)
-        detalhe = ", ".join("%s %d" % (r["setor"], r["leitos"]) for r in res if r["leitos"])
-        self.lbl_status.configure(text=("Enviado para a copa: %d leito(s) alterado(s) (%s)." % (total, detalhe)) if total
-                                  else "O mobile já estava igual ao mapa do desktop: nada a avisar.")
+
+        iso = self.data.isoformat()
+        nome = self.cb_setor.get()
+        id_setor = next(
+            (s["id_setor"] for s in self.setores if s["nome"] == nome),
+            None,
+        )
+        api = self.sessao_http.cliente
+        self._enviando_http = True
+        self.lbl_status.configure(text="Consultando o snapshot remoto e verificando propostas pendentes…")
+
+        def consultar():
+            exportacao = api.get("admin/exportar", parametros={"data": iso})
+            propostas = im.propostas_mapa(self.db, exportacao)
+            return propostas
+
+        def enviar():
+            return enviar_mapa_http(
+                self.db, api, iso, id_setor=id_setor,
+                texto="Mapa do desktop atualizado.",
+            )
+
+        def concluir_envio(resultado):
+            self._enviando_http = False
+            setores = resultado.get("setores") or []
+            total = sum(int(item.get("leitos") or 0) for item in setores)
+            confirmados = sum(int(item.get("confirmados") or 0) for item in setores)
+            divergentes = sum(int(item.get("divergentes") or 0) for item in setores)
+            detalhe = ", ".join(
+                "%s: %d confirmado(s)" % (item["setor"], item.get("confirmados", 0))
+                for item in setores if item.get("confirmados")
+            )
+            texto = (
+                "Envio HTTP concluído: %d leito(s) confirmado(s) (%s)." % (confirmados, detalhe)
+                if confirmados else
+                "O servidor já estava igual ao mapa local; nenhum leito precisou ser enviado."
+            )
+            if divergentes:
+                texto += " %d leito(s) divergente(s) não foram marcados como enviados; confira novamente." % divergentes
+            self.lbl_status.configure(text=texto)
+            self._atualizar_banco()
+
+        def falha_envio(exc):
+            self._enviando_http = False
+            messagebox.showwarning(
+                "Sincronização HTTP",
+                "%s\n\nA fila local mantém o identificador da operação quando a resposta é incerta." % exc,
+            )
+            self.lbl_status.configure(text="A sincronização HTTP não foi concluída; a fila local foi preservada.")
+
+        def iniciar_envio():
+            self.lbl_status.configure(text="Enviando catálogo e snapshots por HTTP…")
+            ui_workers.executar_em_segundo_plano(
+                self.app, enviar, ao_sucesso=concluir_envio,
+                ao_erro=falha_envio,
+                ao_finalizar=lambda: None,
+                nome="nutrilab-desktop-enviar-mapa-http",
+            )
+
+        def propostas_recebidas(propostas):
+            self._enviando_http = False
+            aviso = (
+                "\n\nATENÇÃO: há %d alteração(ões) da copa aguardando conferência. "
+                "O envio atualizará somente o que for mais recente no desktop; "
+                "as propostas não serão aprovadas automaticamente."
+                % len(propostas)
+            ) if propostas else ""
+            pergunta = (
+                "Enviar o mapa de %s (%s) ao servidor?\n"
+                "O servidor notificará a Copa somente sobre os leitos efetivamente atualizados.%s"
+                % (mdb.iso_para_br(iso), nome, aviso)
+            )
+            if not messagebox.askyesno("Enviar mapa por HTTP", pergunta):
+                self.lbl_status.configure(text="Envio cancelado.")
+                return
+            self._enviando_http = True
+            iniciar_envio()
+
+        def falha_consulta(exc):
+            self._enviando_http = False
+            messagebox.showwarning(
+                "Consultar servidor",
+                "Não foi possível consultar as propostas remotas. O envio foi cancelado para evitar sobrescrever alterações não conferidas.\n\n%s" % exc,
+            )
+            self.lbl_status.configure(text="Falha na consulta remota; nenhum envio foi iniciado.")
+
+        ui_workers.executar_em_segundo_plano(
+            self.app, consultar, ao_sucesso=propostas_recebidas,
+            ao_erro=falha_consulta,
+            ao_finalizar=lambda: None,
+            nome="nutrilab-desktop-consultar-propostas-http",
+        )
 
     # ------------------------------------------------------------------ outros
 
