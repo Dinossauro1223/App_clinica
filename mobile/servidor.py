@@ -2642,6 +2642,11 @@ def _rotear(c, ip, m, p, q, b, auth):
     if p.startswith("/api/admin/"):
         if not adm:
             raise Erro("Somente o administrador.", 403)
+        if m == "POST" and p == "/api/admin/desktop/mapa/sincronizar":
+            data_alvo = dia_alvo(u, b.get("data"))
+            return sincronizar_mapa_desktop(
+                c, u, b.get("setor"), data_alvo, b.get("linhas"), b.get("texto")
+            )
         if (m == "POST" and p == "/api/admin/orientacoes/imagem"):
             oid = b.get("id")
             tipo = str(b.get("tipo") or "").lower().strip()
