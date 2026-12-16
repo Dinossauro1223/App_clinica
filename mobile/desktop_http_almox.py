@@ -235,18 +235,7 @@ def _enviar_pendentes_item(db, api, id_local):
     return ids
 
 
-def _equivalente(item_local, item_remoto):
-    local = {
-        "nome": str(item_local.get("nome") or "").strip(),
-        "unidade": str(item_local.get("unidade") or "").strip(),
-        "preco_unitario": _numero(item_local.get("valor_unitario")),
-        "embalagem_qtd": _numero(item_local.get("embalagem_qtd")),
-        "embalagem_un": str(item_local.get("embalagem_un") or "").strip().lower() or None,
-        "tbca_id": str(item_local.get("tbca_id") or "").strip() or None,
-        "categoria": str(item_local.get("categoria") or _CATEGORIA_PADRAO).strip(),
-        "validade": str(item_local.get("validade") or "").strip() or None,
-        "ativo": int(bool(item_local.get("ativo", 1))),
-    }
+def _equivalente(payload, item_remoto):
     remoto = {
         "nome": str(item_remoto.get("nome") or "").strip(),
         "unidade": str(item_remoto.get("unidade") or "").strip(),
@@ -256,9 +245,19 @@ def _equivalente(item_local, item_remoto):
         "tbca_id": str(item_remoto.get("tbca_id") or "").strip() or None,
         "categoria": str(item_remoto.get("categoria") or _CATEGORIA_PADRAO).strip(),
         "validade": str(item_remoto.get("validade") or "").strip() or None,
-        "ativo": int(bool(item_remoto.get("ativo", 1))),
+        "ativo": bool(item_remoto.get("ativo", 1)),
     }
-    return local == remoto
+    preparado = dict(payload)
+    preparado["ativo"] = bool(preparado.get("ativo", True))
+    preparado["preco_unitario"] = _numero(preparado.get("preco_unitario"))
+    preparado["embalagem_qtd"] = _numero(preparado.get("embalagem_qtd"))
+    preparado["embalagem_un"] = str(preparado.get("embalagem_un") or "").strip().lower() or None
+    preparado["tbca_id"] = str(preparado.get("tbca_id") or "").strip() or None
+    preparado["validade"] = str(preparado.get("validade") or "").strip() or None
+    preparado["nome"] = str(preparado.get("nome") or "").strip()
+    preparado["unidade"] = str(preparado.get("unidade") or "").strip()
+    preparado["categoria"] = str(preparado.get("categoria") or _CATEGORIA_PADRAO).strip()
+    return preparado == remoto
 
 
 def _enfileirar_item(db, id_local, id_remoto, acao, corpo):
@@ -406,6 +405,17 @@ def sincronizar_catalogo_almox_http(db, api):
                         else None,
                     )
 
+            if (
+                remoto
+                and not str(local.get("tbca_id") or "").strip()
+                and not bool(local.get("tbca_vinculo_definido", 0))
+                and remoto.get("tbca_id")
+            ):
+                _salvar_vinculo(
+                    db, id_local, int(remoto["id_item"]), remoto.get("tbca_id")
+                )
+                local["tbca_id"] = remoto.get("tbca_id")
+
             corpo = _item_local_para_api(local, remoto)
             if remoto is None:
                 operation_id = _enfileirar_item(
@@ -422,7 +432,7 @@ def sincronizar_catalogo_almox_http(db, api):
                 vinculos[id_local] = id_remoto
                 ids_vinculados.add(id_remoto)
                 criados += 1
-            elif not _equivalente(local, remoto):
+            elif not _equivalente(corpo, remoto):
                 operation_id = _enfileirar_item(
                     db, id_local, id_remoto, "atualizar", corpo
                 )
