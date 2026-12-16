@@ -105,3 +105,6 @@ O servidor valida todos os itens antes de substituir o catálogo; uma entrada in
 
 Para operações POST, o cliente deve gerar um identificador estável e enviá-lo em `X-Nutrilab-Operation-Id`; o reenvio com o mesmo identificador e conteúdo retorna a confirmação anterior. A resposta não contém dados de pacientes.
 
+## Outbox local do desktop
+
+A fila durável de operações HTTP do desktop está documentada em [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md). Ela persiste o identificador e o payload antes do POST, mantém a mesma identidade em reenvios incertos e apaga o payload pendente após confirmação ou rejeição. Esta PR entrega a infraestrutura e os testes; a integração com a tela e os fluxos de envio será ativada gradualmente em etapas próprias.
