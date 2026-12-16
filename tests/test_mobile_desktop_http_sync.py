@@ -11,6 +11,7 @@ from mobile import servidor as sv
 from mobile.api_client import ClienteAPI, ErroTransporte
 from mobile import desktop_http_outbox as outbox
 from mobile import desktop_http_sync as http_sync
+from mobile import desktop_http_auto_sync as http_auto_sync
 import integracao_mobile as im
 import mapa_db as mdb
 
@@ -253,6 +254,29 @@ class TestDesktopMapHttpSync(unittest.TestCase):
                 "SELECT COUNT(*) FROM Mobile_HTTP_Operacoes WHERE tipo='desktop_mapa'"
             ).fetchone()[0]
         self.assertEqual(quantidade_depois, quantidade_antes)
+
+    def test_sincronizacao_automatica_http_envia_e_recebe_sem_abrir_mobile_db(self):
+        with mock.patch.object(
+            im, "_abrir_mobile",
+            side_effect=AssertionError("o desktop tentou abrir diretamente mobile.db"),
+        ):
+            resultado = http_auto_sync.sincronizar_automaticamente_http(
+                self.desktop_db, self.api, self.data
+            )
+
+        self.assertTrue(resultado["via_http"])
+        self.assertEqual(resultado["data"], self.data)
+        self.assertGreaterEqual(resultado["leitos_confirmados"], 1)
+        self.assertEqual(resultado["revisoes_pendentes"], 0)
+        self.assertIn("refeicoes_importadas", resultado)
+        self.assertIn("itens_estoque_importados", resultado)
+
+        # O ciclo seguinte não deve repetir POST se nada mudou no snapshot.
+        segunda = http_auto_sync.sincronizar_automaticamente_http(
+            self.desktop_db, self.api, self.data
+        )
+        self.assertGreaterEqual(segunda["setores_sem_mudancas"], 1)
+        self.assertEqual(segunda["leitos_enviados"], 0)
 
     def test_perfil_nao_administrador_nao_enfileira_nem_envia_mapa(self):
         with closing(sv.conectar(self.mobile_db)) as conexao:
