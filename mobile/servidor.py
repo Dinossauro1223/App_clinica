@@ -2006,6 +2006,110 @@ def _normalizar_rota_api(caminho):
     return caminho, None
 
 
+def sincronizar_catalogo_suplementos_desktop(c, u, corpo):
+    """Substitui o catálogo operacional de suplementos após validar o lote inteiro."""
+    if u.get("perfil") != "admin":
+        raise Erro("Somente o administrador pode sincronizar o catálogo de suplementos.", 403)
+    if not isinstance(corpo, dict):
+        raise Erro("O corpo da sincronização do catálogo precisa ser um objeto.")
+    itens = corpo.get("suplementos")
+    if not isinstance(itens, list) or len(itens) > 1000:
+        raise Erro("Informe uma lista válida com até 1000 suplementos.")
+    if not itens and corpo.get("confirmar_catalogo_vazio") is not True:
+        raise Erro(
+            "O catálogo recebido está vazio. Para substituir o catálogo por uma lista vazia, "
+            "envie confirmar_catalogo_vazio=true."
+        )
+
+    numericos = {
+        "emb_qtd": (0, 1000000),
+        "kcal_100": (0, 5000),
+        "ptn_100": (0, 1000),
+        "lip_100": (0, 1000),
+        "carb_100": (0, 1000),
+        "sod_100": (0, 100000),
+        "gramas_por_medida": (0, 10000),
+        "dose_ref": (0, 100000),
+        "volume_final_ref_ml": (0, 100000),
+    }
+    textos = {
+        "nome": 160,
+        "modulo": 120,
+        "emb_un": 32,
+        "rotulo_medida": 80,
+        "unidade_dose_ref": 32,
+    }
+    ids, preparados = set(), []
+    for indice, item in enumerate(itens, 1):
+        if not isinstance(item, dict):
+            raise Erro("O suplemento %d precisa ser um objeto." % indice)
+        bruto_id = item.get("id_suplemento")
+        if isinstance(bruto_id, bool):
+            raise Erro("Identificador inválido no suplemento %d." % indice)
+        try:
+            id_suplemento = int(bruto_id)
+            if float(bruto_id) != id_suplemento or id_suplemento <= 0:
+                raise ValueError()
+        except (TypeError, ValueError, OverflowError):
+            raise Erro("Identificador inválido no suplemento %d." % indice) from None
+        if id_suplemento in ids:
+            raise Erro("O catálogo contém o identificador %d mais de uma vez." % id_suplemento)
+        ids.add(id_suplemento)
+
+        nome = str(item.get("nome") or "").strip()
+        if not nome or len(nome) > textos["nome"]:
+            raise Erro("O nome do suplemento %d é obrigatório e deve ter até 160 caracteres." % indice)
+        registro = {"id_suplemento": id_suplemento, "nome": nome}
+        for campo, limite in textos.items():
+            valor = item.get(campo)
+            if valor in (None, ""):
+                registro[campo] = None
+                continue
+            valor = str(valor).strip()
+            if len(valor) > limite:
+                raise Erro("O campo %s do suplemento %s excede o limite." % (campo, nome))
+            registro[campo] = valor or None
+
+        for campo, (minimo, maximo) in numericos.items():
+            valor = item.get(campo)
+            if valor in (None, ""):
+                registro[campo] = None
+                continue
+            if isinstance(valor, bool):
+                raise Erro("Valor numérico inválido em %s (%s)." % (campo, nome))
+            try:
+                numero = float(str(valor).replace(",", "."))
+            except (TypeError, ValueError, OverflowError):
+                raise Erro("Valor numérico inválido em %s (%s)." % (campo, nome)) from None
+            if not math.isfinite(numero) or not minimo <= numero <= maximo:
+                raise Erro("Valor fora do limite em %s (%s)." % (campo, nome))
+            registro[campo] = numero
+        preparados.append(registro)
+
+    # A validação do lote ocorre antes de apagar o catálogo atual. A transação
+    # externa de rotear() torna DELETE + INSERT atômicos e idempotentes.
+    c.execute("DELETE FROM suplementos_catalogo")
+    c.executemany(
+        """INSERT INTO suplementos_catalogo
+           (id_suplemento,nome,modulo,emb_qtd,emb_un,kcal_100,ptn_100,lip_100,
+            carb_100,sod_100,gramas_por_medida,rotulo_medida,dose_ref,
+            unidade_dose_ref,volume_final_ref_ml,ativo)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
+        [
+            (
+                item["id_suplemento"], item["nome"], item.get("modulo"),
+                item.get("emb_qtd"), item.get("emb_un"), item.get("kcal_100"),
+                item.get("ptn_100"), item.get("lip_100"), item.get("carb_100"),
+                item.get("sod_100"), item.get("gramas_por_medida"),
+                item.get("rotulo_medida"), item.get("dose_ref"),
+                item.get("unidade_dose_ref"), item.get("volume_final_ref_ml"),
+            )
+            for item in preparados
+        ],
+    )
+    return {"ok": True, "sincronizados": len(preparados), "ids": sorted(ids)}
+
+
 def _rotear(c, ip, m, p, q, b, auth):
     if (m, p) == ("GET", "/api/capabilities"):
         return capacidades_api()
@@ -2641,6 +2745,8 @@ def _rotear(c, ip, m, p, q, b, auth):
     if p.startswith("/api/admin/"):
         if not adm:
             raise Erro("Somente o administrador.", 403)
+        if m == "POST" and p == "/api/admin/desktop/suplementos/sincronizar":
+            return sincronizar_catalogo_suplementos_desktop(c, u, b)
         if m == "POST" and p == "/api/admin/desktop/mapa/sincronizar":
             data_alvo = dia_alvo(u, b.get("data"))
             return sincronizar_mapa_desktop(
