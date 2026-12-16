@@ -222,7 +222,7 @@ class TestDesktopHttpAlmoxMovements(unittest.TestCase):
         self.assertEqual(rows[0]["status"], "confirmada")
 
     def test_id_local_nao_aceita_segundo_conteudo_com_novo_operation_id(self):
-        adb.registrar_movimento(
+        id_local = adb.registrar_movimento(
             self.desktop_db, self.data, self.id_item_local,
             "entrada", 3, 2.0, observacao="Compra original",
         )
@@ -230,28 +230,41 @@ class TestDesktopHttpAlmoxMovements(unittest.TestCase):
 
         with closing(adb.conectar(self.desktop_db)) as conexao:
             local = conexao.execute(
-                "SELECT id_movimento FROM Almox_Movimentos ORDER BY id_movimento LIMIT 1"
+                "SELECT * FROM Almox_Movimentos WHERE id_movimento=?",
+                (id_local,),
             ).fetchone()
             vinculo = conexao.execute(
                 "SELECT id_item_mobile FROM Almox_Mobile_Vinculos WHERE id_item_desktop=?",
                 (self.id_item_local,),
             ).fetchone()
-            mapa = conexao.execute(
-                """SELECT operation_id FROM Almox_HTTP_Movimentos
-                   WHERE id_movimento_desktop=?""",
-                (local["id_movimento"],),
-            ).fetchone()
-        operacao = outbox.obter(self.desktop_db, mapa["operation_id"])
-        payload = dict(operacao["payload"])
-        payload["operation_id"] = "almox-conteudo-alterado"
-        payload["observacao"] = "Tentativa de alterar movimento já sincronizado"
+        device_id = mapa_db.obter_config(
+            self.desktop_db, "almox_http_device_id"
+        )
+        operation_id = "almox-conteudo-alterado"
+        payload = {
+            "device_id": device_id,
+            "id_movimento_desktop": id_local,
+            "id_item": int(vinculo["id_item_mobile"]),
+            "data": local["data"],
+            "hora": local["hora"],
+            "operacao": local["operacao"],
+            "motivo": local["motivo"],
+            "quantidade": local["quantidade"],
+            "valor_unitario": local["valor_unitario"],
+            "refeicao": local["refeicao"],
+            "observacao": "Tentativa de alterar movimento já sincronizado",
+            "responsavel": local["usuario"],
+            "id_estorno_de_desktop": local["id_estorno_de"],
+            "saldo_antes": 0,
+            "operation_id": operation_id,
+        }
 
         from mobile.api_client import ErroAPI
         with self.assertRaises(ErroAPI) as contexto:
             self.api.post(
                 "admin/almox/movimentos/sincronizar",
                 payload,
-                operation_id="almox-conteudo-alterado",
+                operation_id=operation_id,
             )
         self.assertEqual(contexto.exception.status, 409)
         self.assertEqual(len(self._movimentos_remotos()), 1)
