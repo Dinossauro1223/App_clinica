@@ -90,6 +90,16 @@ jobs:
       - name: Testes (Linux, com display virtual para o Tk)
         if: runner.os == 'Linux'
         run: |
+          # O runner pode trazer uma fonte Microsoft externa que responde 403
+          # em alguns ambientes. Ela não fornece xvfb/python3-tk; desabilitá-la
+          # somente nesta VM mantém as fontes Ubuntu oficiais e torna a instalação
+          # dos pacotes gráficos reproduzível.
+          for arquivo in /etc/apt/sources.list.d/*; do
+            [ -f "$arquivo" ] || continue
+            if grep -q "packages.microsoft.com" "$arquivo" 2>/dev/null; then
+              sudo mv "$arquivo" "$arquivo.disabled"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install -y xvfb python3-tk
           xvfb-run -a -s "-screen 0 1360x900x24" python -m unittest discover -s tests -v
