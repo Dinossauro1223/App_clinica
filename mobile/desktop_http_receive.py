@@ -198,6 +198,7 @@ def processar_decisoes_pendentes_http(
     db, api, criterio_idoso="lipschitz", lms=None, limite=100
 ):
     """Retoma decisões que aguardam confirmação, preservando seu operation_id."""
+    im.garantir_tabelas(db)
     pendentes = outbox.listar_pendentes(db, _TIPO_DECISAO, limite=limite)
     confirmadas, erros = [], []
     for operacao in pendentes:
@@ -299,6 +300,7 @@ def decidir_propostas_http(
     Propostas de mapa sem id_correcao são diferenças de snapshot e continuam
     sendo aplicadas/ignoradas localmente, sem criar decisão remota.
     """
+    im.garantir_tabelas(db)
     if acao not in ("aprovar", "recusar"):
         raise ValueError("Ação de decisão inválida.")
     if not isinstance(propostas, list):
