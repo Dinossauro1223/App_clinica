@@ -1,0 +1,709 @@
+openapi: 3.1.0
+info:
+  title: NutriLab Operational API
+  version: 1.0.0
+  summary: Contrato OpenAPI inicial das rotas operacionais v1.
+  description: |
+    Este arquivo documenta somente a primeira fatia do contrato HTTP operacional
+    efetivamente implementado pelo servidor NutriLab: capacidades, autenticação,
+    identificação de sessão, mapa, correções e exportação administrativa.
+
+    Não representa a API operacional completa. Rotas de refeições, estoque,
+    almoxarifado, cozinha, suplementos, orientações, avisos e administração geral
+    ainda precisam de levantamento e inclusão antes de declarar cobertura total.
+
+    /api/v1 é atualmente um adaptador compatível com /api: validações, payloads,
+    regras de autorização e handlers são os mesmos. A versão do cliente (desktop
+    ou APK) é independente da versão da API. O servidor ainda não aplica uma
+    matriz mínima de versões de cliente.
+servers:
+  - url: http://{host}:8765
+    description: Servidor local ou endereço acessível pela rede privada protegida.
+    variables:
+      host:
+        default: 127.0.0.1
+        description: Nome ou endereço do computador que executa o servidor NutriLab.
+tags:
+  - name: Compatibilidade
+  - name: Autenticação
+  - name: Mapa
+  - name: Revisão nutricional
+  - name: Administração
+paths:
+  /api/v1/capabilities:
+    get:
+      tags: [Compatibilidade]
+      operationId: getApiCapabilities
+      summary: Consulta as capacidades publicadas pelo servidor.
+      security: []
+      responses:
+        "200":
+          description: Documento público de capacidades.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Capabilities"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/v1/login:
+    post:
+      tags: [Autenticação]
+      operationId: postLogin
+      summary: Autentica uma conta ativa e abre uma sessão.
+      description: |
+        O token retornado deve ser enviado nas rotas protegidas como
+        Authorization: Bearer <token>. A sessão atual expira após 12 horas.
+        Não envie credenciais em query strings nem persista o token em texto puro.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Sessão iniciada.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Login ou senha incorretos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Muitas tentativas de autenticação.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/eu:
+    get:
+      tags: [Autenticação]
+      operationId: getCurrentUser
+      summary: Consulta a conta associada ao token.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Identidade da sessão atual.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentUserResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/mapa:
+    get:
+      tags: [Mapa]
+      operationId: getMap
+      summary: Consulta o mapa de um setor e dia.
+      description: |
+        Administrador e nutricionista podem consultar datas permitidas pela regra
+        do servidor. A Copa opera no dia atual do servidor e pode consultar todos
+        os setores; setor identifica o setor solicitado, não uma permissão por leito.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: setor
+          in: query
+          required: true
+          description: Identificador do setor.
+          schema:
+            type: integer
+            minimum: 1
+        - name: data
+          in: query
+          required: false
+          description: Data solicitada (AAAA-MM-DD); para a Copa o servidor usa o dia atual.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Mapa e pendências do setor.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MapResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Mapa]
+      operationId: postMap
+      summary: Envia alterações ou um snapshot completo do mapa.
+      description: |
+        O servidor valida cada leito no setor informado e aplica as regras de
+        perfil. Para administrador/nutricionista, o envio normal cria rascunhos
+        que dependem de publicação; para a Copa, as alterações são propostas
+        segundo as regras de autorização. O modo completo exige timestamps por
+        leito e utiliza comparação de versão para evitar sobrescrever dados mais
+        recentes.
+
+        Esta rota não substitui o fluxo interno legado de sincronização desktop:
+        o desktop atual usa uma operação local especial que também marca a origem
+        como desktop e emite um aviso resumido para a Copa. Um endpoint HTTP
+        equivalente para esse fluxo ainda não está incluído nesta fatia.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OperationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MapWriteRequest"
+      responses:
+        "200":
+          description: Resultado da gravação do mapa.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MapWriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+
+  /api/v1/nutri/correcoes:
+    get:
+      tags: [Revisão nutricional]
+      operationId: getPendingCorrections
+      summary: Lista correções para revisão.
+      description: |
+        Requer perfil nutricionista ou administrador. Nutricionistas veem as
+        correções de mapa/refeição do seu setor conforme o vínculo cadastrado;
+        administrador pode consultar também correções de estoque.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pendente, aprovada, recusada]
+            default: pendente
+      responses:
+        "200":
+          description: Correções correspondentes ao filtro.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorrectionsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/nutri/correcoes/{correctionId}:
+    post:
+      tags: [Revisão nutricional]
+      operationId: decideCorrection
+      summary: Aprova ou recusa uma correção pendente.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: correctionId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/OperationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [acao]
+              properties:
+                acao:
+                  type: string
+                  enum: [aprovar, recusar]
+      responses:
+        "200":
+          description: Correção decidida.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/admin/exportar:
+    get:
+      tags: [Administração]
+      operationId: getAdminSnapshot
+      summary: Exporta um snapshot administrativo completo do dia.
+      description: |
+        Requer perfil administrador. O snapshot tem schema 4 e inclui todos os
+        setores, leitos (inclusive vazios), mapa do dia, catálogo de suplementos,
+        itens, configurações operacionais, refeições, estoque, movimentos, avisos
+        e correções pendentes. Trata-se de conteúdo operacional sensível; proteja
+        o transporte e o armazenamento do arquivo/resposta.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: data
+          in: query
+          required: false
+          description: Data do snapshot (AAAA-MM-DD).
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Snapshot administrativo completo.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSnapshot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: token
+  headers:
+    ApiVersion:
+      description: Caminho da API utilizado nesta resposta.
+      schema:
+        type: string
+        enum: [legacy, v1]
+  parameters:
+    OperationId:
+      name: X-Nutrilab-Operation-Id
+      in: header
+      required: false
+      description: |
+        Identificador estável de operação para reenvio seguro de POSTs compatíveis.
+        O mesmo identificador e o mesmo conteúdo retornam a resposta registrada;
+        reutilizá-lo com conteúdo diferente gera HTTP 409. O servidor não aplica
+        esse cabeçalho ao login.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+  responses:
+    BadRequest:
+      description: Dados inválidos ou inconsistentes.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Token ausente, inválido ou sessão expirada.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Perfil autenticado sem permissão para a operação.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Recurso não encontrado ou correção já decidida.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: Identificador de operação reutilizado com conteúdo diferente.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PayloadTooLarge:
+      description: Corpo excede o limite de 900 KB.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ServerError:
+      description: Erro interno não detalhado ao cliente.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      required: [erro]
+      properties:
+        erro:
+          type: string
+      additionalProperties: true
+    Capabilities:
+      type: object
+      required: [schema, schema_version, service, api, client_compatibility, features, resource_schemas]
+      properties:
+        schema:
+          const: nutrilab.api.capabilities
+        schema_version:
+          const: 1
+        service:
+          const: nutrilab.operational
+        api:
+          type: object
+          required: [supported_versions, legacy, v1, versioned_routes]
+          properties:
+            supported_versions:
+              type: array
+              items:
+                type: string
+                enum: [legacy, v1]
+            legacy:
+              type: object
+              properties:
+                base_path:
+                  const: /api
+                status:
+                  const: supported_during_migration
+            v1:
+              type: object
+              properties:
+                base_path:
+                  const: /api/v1
+                status:
+                  const: supported_via_compatibility_adapter
+                same_semantics_as_legacy:
+                  type: boolean
+            versioned_routes:
+              const: /api/v1
+        client_compatibility:
+          type: object
+          properties:
+            version_negotiation:
+              const: not_enforced
+            minimum_client_versions:
+              type: [object, "null"]
+        features:
+          type: object
+          additionalProperties:
+            type: boolean
+        resource_schemas:
+          type: object
+          additionalProperties: true
+      additionalProperties: true
+    LoginRequest:
+      type: object
+      required: [login, senha]
+      properties:
+        login:
+          type: string
+          minLength: 1
+        senha:
+          type: string
+          minLength: 1
+          writeOnly: true
+      additionalProperties: false
+    PublicUser:
+      type: object
+      required: [id, nome, perfil, id_setor, estoque]
+      properties:
+        id:
+          type: integer
+        nome:
+          type: string
+        perfil:
+          type: string
+          enum: [admin, nutricionista, copa, estoque_almox, estoque_cozinha]
+        id_setor:
+          type: [integer, "null"]
+        estoque:
+          type: [string, "null"]
+    LoginResponse:
+      type: object
+      required: [token, usuario, hoje]
+      properties:
+        token:
+          type: string
+          description: Token de sessão; guardar somente em memória protegida.
+        usuario:
+          $ref: "#/components/schemas/PublicUser"
+        hoje:
+          type: string
+          format: date
+    CurrentUserResponse:
+      type: object
+      required: [usuario, hoje]
+      properties:
+        usuario:
+          $ref: "#/components/schemas/PublicUser"
+        hoje:
+          type: string
+          format: date
+    MapLine:
+      type: object
+      description: Linha do mapa do setor. Os campos opcionais variam conforme a versão do registro e o perfil.
+      required: [id_leito]
+      properties:
+        id_leito:
+          type: integer
+        id_paciente:
+          type: [integer, string, "null"]
+        id_ocupacao:
+          type: [string, "null"]
+        nome:
+          type: string
+        ocupado:
+          type: boolean
+        atualizado_em:
+          type: [string, "null"]
+          description: Timestamp usado para resolver conflitos no snapshot completo.
+        visita:
+          type: object
+          additionalProperties: true
+        suplementos:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+      additionalProperties: true
+    MapResponse:
+      type: object
+      required: [data, setor, linhas, pendentes, propostas]
+      properties:
+        data:
+          type: string
+          format: date
+        setor:
+          type: object
+          additionalProperties: true
+        linhas:
+          type: array
+          items:
+            $ref: "#/components/schemas/MapLine"
+        pendentes:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        propostas:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    MapWriteRequest:
+      type: object
+      required: [setor, linhas]
+      properties:
+        setor:
+          type: integer
+          minimum: 1
+        data:
+          type: string
+          format: date
+        completo:
+          type: boolean
+          default: false
+        linhas:
+          type: array
+          items:
+            $ref: "#/components/schemas/MapLine"
+      additionalProperties: true
+    MapWriteResponse:
+      type: object
+      required: [ok, igual, pendente, rascunho, ignorados]
+      properties:
+        ok:
+          type: integer
+        igual:
+          type: integer
+        pendente:
+          type: integer
+        rascunho:
+          type: integer
+        ignorados:
+          type: integer
+    Correction:
+      type: object
+      required: [id, tipo, data, chave, valor_atual, valor_proposto, usuario]
+      properties:
+        id:
+          type: integer
+        tipo:
+          type: string
+          enum: [mapa, refeicao, estoque]
+        data:
+          type: string
+          format: date
+        chave:
+          type: string
+        valor_atual:
+          type: object
+          additionalProperties: true
+        valor_proposto:
+          type: object
+          additionalProperties: true
+        usuario:
+          type: string
+      additionalProperties: true
+    CorrectionsResponse:
+      type: object
+      required: [correcoes]
+      properties:
+        correcoes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Correction"
+    AdminSnapshot:
+      type: object
+      required:
+        - esquema
+        - data
+        - gerado_em
+        - setores
+        - leitos
+        - suplementos_catalogo
+        - itens
+        - mapa
+        - mapa_rascunho
+        - refeicoes_cfg
+        - janelas
+        - refeicoes
+        - estoque
+        - movimentos
+        - avisos
+        - correcoes_pendentes
+      properties:
+        esquema:
+          const: 4
+        data:
+          type: string
+          format: date
+        gerado_em:
+          type: string
+        setores:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        leitos:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        suplementos_catalogo:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        itens:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        mapa:
+          type: array
+          description: Snapshot de todos os leitos de todos os setores, incluindo leitos vazios.
+          items:
+            $ref: "#/components/schemas/MapLine"
+        mapa_rascunho:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        refeicoes_cfg:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        janelas:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        refeicoes:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        estoque:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        movimentos:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        avisos:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        correcoes_pendentes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Correction"
+      additionalProperties: true
