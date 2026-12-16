@@ -86,6 +86,36 @@ class TestDesktopHttpAlmox(unittest.TestCase):
     def _remoto(self):
         return self.api.get("admin/almox/catalogo")["itens"]
 
+    def test_payload_canonicaliza_unidades_de_embalagem_como_o_servidor(self):
+        from mobile.desktop_http_almox import _item_local_para_api
+
+        def converter(qtd, unidade):
+            return _item_local_para_api({
+                "nome": "Produto sintético",
+                "unidade": "un",
+                "categoria": "Grãos e cereais",
+                "embalagem_qtd": qtd,
+                "embalagem_un": unidade,
+            })
+
+        kg = converter(5, "kg")
+        mg = converter(350, "mg")
+        litros = converter(1.5, "l")
+        gramas = converter(250, "g")
+        unidades = converter(4, "un")
+        sem_embalagem = converter(None, "kg")
+
+        self.assertEqual((kg["embalagem_qtd"], kg["embalagem_un"]), (5000.0, "g"))
+        self.assertEqual((mg["embalagem_qtd"], mg["embalagem_un"]), (0.35, "g"))
+        self.assertEqual((litros["embalagem_qtd"], litros["embalagem_un"]), (1500.0, "ml"))
+        self.assertEqual((gramas["embalagem_qtd"], gramas["embalagem_un"]), (250.0, "g"))
+        self.assertEqual((unidades["embalagem_qtd"], unidades["embalagem_un"]), (4.0, "un"))
+        self.assertIsNone(sem_embalagem["embalagem_qtd"])
+        self.assertIsNone(sem_embalagem["embalagem_un"])
+
+        with self.assertRaises(ValueError):
+            converter(2, "caixa")
+
     def test_catalogo_local_cria_vinculo_e_espelha_produto_nutricional(self):
         id_local = self._criar_item_local()
 
