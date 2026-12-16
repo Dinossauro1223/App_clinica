@@ -8,7 +8,7 @@
 
 Disponibilizar uma camada HTTP reutilizável para que desktop e ferramentas técnicas possam conversar com o servidor pelo contrato público, sem importar funções internas de `mobile.servidor` nem abrir o banco SQLite operacional.
 
-Esta entrega prepara a migração; **não troca ainda a sincronização do mapa do desktop**. O fluxo atual documentado em [INTEGRACAO_DESKTOP.md](INTEGRACAO_DESKTOP.md) permanece ativo até que cada operação de sincronização seja migrada e validada ponta a ponta.
+Esta biblioteca fornece a sessão HTTP reutilizável, mas não armazena credenciais e não troca sozinha a sincronização da tela. O serviço `mobile/desktop_http_sync.py` já usa esse cliente para enviar catálogo e snapshots do mapa por HTTP; a conexão da tela desktop e o recebimento/revisão das alterações continuam em etapas próprias.
 
 ## Uso básico
 
@@ -54,6 +54,13 @@ A sincronização automática, leitura de propostas, aprovação/recusa, publica
 ## Testes
 
 `tests/test_mobile_api_client.py` cobre formação de URLs v1, identificação do cliente, login e uso do Bearer token, descarte de sessão, idempotência explícita, limites de payload, validação de origem/rota e tradução de erros. Os testes usam respostas simuladas e não dependem de aparelho, rede externa ou servidor em execução.
+
+
+## Primeira integração de mapa e catálogo
+
+`mobile/desktop_http_sync.py` recebe uma instância autenticada do cliente e executa o envio do catálogo ativo e do mapa completo por setor. Antes do POST, grava o payload e o `operation_id` em `Mobile_HTTP_Operacoes`; quando a resposta se perde, o reenvio reutiliza a mesma identidade. Após o POST, consulta novamente o mapa por HTTP e só atualiza `Mobile_Visto`/`Mobile_Enviado` quando a assinatura recebida corresponde ao estado enviado. O envio do mapa usa `POST /api/v1/admin/desktop/mapa/sincronizar`, e o catálogo usa `POST /api/v1/admin/desktop/suplementos/sincronizar`.
+
+A função de serviço já tem testes HTTP ponta a ponta com banco e servidor sintéticos. A tela do desktop ainda não foi conectada a esse serviço, e a sincronização automática em segundo plano permanece no fluxo legado até que exista uma sessão administrativa interativa na interface.
 
 ## Fila durável do desktop
 
