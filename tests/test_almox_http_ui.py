@@ -80,6 +80,20 @@ class TestAlmoxHttpUI(unittest.TestCase):
         self.assertIn("im.ler_mobile(mobile_db", self.source)
         self.assertIn("if api:", self.source)
 
+    def test_livro_de_movimentos_exige_sessao_http_e_executa_em_worker(self):
+        self.assertIn("Sincronizar movimentos com servidor", self.source)
+        metodo = self.trecho(
+            "    def _sincronizar_movimentos_http(self):",
+            "    def _exportar_retiradas_pdf(self):",
+        )
+        self.assertIn("api = self._sessao_api_mobile()", metodo)
+        self.assertIn("if not api:", metodo)
+        self.assertIn("sincronizar_movimentos_almox_http(self.db, api)", metodo)
+        self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
+        self.assertIn("ao_sucesso=sucesso", metodo)
+        self.assertNotIn("adb.registrar_movimento(", metodo)
+        self.assertNotIn("sincronizar_movimentos_almox_http(self.db, None)", metodo)
+
     def test_interface_almox_permanece_sintaticamente_valida(self):
         ast.parse(self.source)
 
