@@ -95,3 +95,11 @@ A janela `Atividade das copeiras` consulta `GET /api/v1/admin/mapa/atividade` qu
 ## Sincronização automática
 
 `mobile/desktop_http_auto_sync.py` combina `enviar_mapa_http` e `receber_snapshot_http` para a rotina de 30 segundos do `main.py`. Requer uma `SessaoDesktopAPI` autenticada como Administrador. Envia catálogo/mapas por HTTP, recebe snapshots e atualiza caches auxiliares sem aplicar propostas automaticamente. Quando o snapshot já é idêntico ao servidor, não cria novo POST. Sem sessão, o `main.py` mantém o caminho legado temporariamente.
+
+## Contas de acesso e saldos por HTTP
+
+Com sessão Administrador ativa, o módulo da tela consulta `GET /api/v1/admin/usuarios` e cria contas com `POST /api/v1/admin/usuarios`. A sessão Bearer já autentica o administrador; a interface não pede nem persiste outra senha administrativa. A senha digitada é somente a nova senha do usuário e é enviada pelo canal HTTPS/HTTP configurado para a API, sem ser salva no desktop.
+
+A consulta `Saldos por estoque` usa `GET /api/v1/admin/exportar?data=...`, atualiza os caches locais por meio dos mapeamentos existentes e lê a tabela de cache local para a apresentação. Em sessão HTTP ativa não abre o SQLite operacional do servidor. Sem sessão, a interface preserva os caminhos locais legados.
+
+O link do painel web é montado a partir de `desktop_api_url`, não de `localhost` fixo.

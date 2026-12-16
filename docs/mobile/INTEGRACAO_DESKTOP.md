@@ -117,3 +117,11 @@ A rotina periódica de 30 segundos verifica se o objeto principal do desktop pos
 O envio compara as assinaturas locais com o snapshot remoto antes de enfileirar: se o setor estiver igual e não houver operação incerta na fila, apenas confirma as marcas locais e não repete o POST. Operações pendentes são retomadas com o mesmo operation ID. Se não houver sessão HTTP ativa, permanece o caminho local legado para compatibilidade temporária; falha de rede em uma sessão ativa não aciona fallback silencioso para SQLite remoto.
 
 Detalhes: [DESKTOP_HTTP_AUTO_SYNC.md](DESKTOP_HTTP_AUTO_SYNC.md).
+
+## 14. Estoques e contas pela API HTTP
+
+Com sessão Administrador ativa, o botão `Saldos por estoque` consulta `GET /api/v1/admin/exportar?data=...` e atualiza os caches locais de saldo/movimento; não abre o banco operacional do servidor. Sem sessão, mantém o fluxo local legado.
+
+A janela `Contas de acesso` usa `GET /api/v1/admin/usuarios` e `POST /api/v1/admin/usuarios` com o Bearer token da sessão existente. Nesse modo não pede novamente a senha de outro administrador e não abre `mobile.db`. A senha informada é somente a da nova conta; a API aplica validações e permissões do servidor. Sem sessão HTTP, o formulário legado permanece disponível temporariamente.
+
+O botão `Abrir painel web` usa a origem configurada em `desktop_api_url`, então também abre o painel quando o servidor está em outro computador. O botão `Trocar banco` continua reservado à configuração local legada.

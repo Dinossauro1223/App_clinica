@@ -593,56 +593,118 @@ class MobileUI:
 
 
     def _ver_estoques_mobile(self):
-        """Exibe os saldos por item sem misturar os três estoques operacionais."""
-        try:
-            if os.path.isfile(self.mobile_db):
-                exportado = im.ler_mobile(self.mobile_db, self.data.isoformat())
+        """Consulta saldos por HTTP quando conectado; preserva fallback local."""
+        iso = self.data.isoformat()
+        usar_http = self.sessao_http.conectada
+        api = self.sessao_http.cliente if usar_http else None
+        self.lbl_status.configure(
+            text="Consultando saldos por API HTTP…"
+            if usar_http else "Atualizando saldos pelo banco local legado…"
+        )
+
+        def trabalho():
+            if usar_http:
+                exportado = api.get(
+                    "admin/exportar", parametros={"data": iso}
+                )
+                im.importar_estoque(self.db, exportado)
+            elif os.path.isfile(self.mobile_db):
+                exportado = im.ler_mobile(self.mobile_db, iso)
                 im.importar_estoque(self.db, exportado)
             else:
                 im.garantir_tabelas(self.db)
+
             with closing(mdb.conectar(self.db)) as banco:
-                linhas = [dict(r) for r in banco.execute(
-                    """SELECT m.estoque,m.item,m.unidade,m.qtd,m.atualizado_em,m.data
-                       FROM Mobile_Estoque_Dia m
-                       WHERE m.data=(SELECT MAX(x.data) FROM Mobile_Estoque_Dia x
-                                     WHERE x.estoque=m.estoque AND x.item=m.item AND x.data<=?)
-                       ORDER BY CASE m.estoque WHEN 'almox' THEN 1 WHEN 'cozinha' THEN 2 WHEN 'copa' THEN 3 ELSE 4 END,
-                                m.item COLLATE NOCASE""", (self.data.isoformat(),))]
-        except Exception as exc:
-            messagebox.showwarning("Estoques mobile", "Não foi possível ler os saldos importados:\\n%s" % exc,
-                                   parent=self.app)
-            return
-        janela = ctk.CTkToplevel(self.app)
-        janela.title("Estoques independentes — Mobile")
-        janela.geometry("920x600")
-        janela.transient(self.app)
-        ctk.CTkLabel(janela, text="Saldos por estoque", font=ctk.CTkFont(size=20, weight="bold"),
-                     text_color=VERDE_ESC).pack(anchor="w", padx=18, pady=(14, 2))
-        ctk.CTkLabel(janela, text="Cada saldo pertence a um único estoque. Transferências aparecem separadas por origem e destino; o catálogo de itens é compartilhado.",
-                     text_color=tema.SUAVE, wraplength=850, justify="left").pack(anchor="w", padx=18, pady=(0, 8))
-        quadro = ctk.CTkFrame(janela)
-        quadro.pack(fill="both", expand=True, padx=16, pady=6)
-        cols = ("estoque", "item", "unidade", "qtd", "data", "atualizado")
-        arvore = ttk.Treeview(quadro, columns=cols, show="headings")
-        for key, titulo, largura in (("estoque", "Estoque de destino", 160), ("item", "Item", 330),
-                                     ("unidade", "Unidade", 90), ("qtd", "Saldo", 100),
-                                     ("data", "Data do saldo", 110), ("atualizado", "Atualizado em", 120)):
-            arvore.heading(key, text=titulo)
-            arvore.column(key, width=largura, anchor="w")
-        arvore.tag_configure("almox", foreground=tema.cor_atual(tema.VERDE_ESC))
-        arvore.tag_configure("cozinha", foreground=tema.cor_atual(tema.LARANJA_TEXTO))
-        arvore.tag_configure("copa", foreground=tema.cor_atual(tema.AZUL))
-        nomes = {"almox": "Almoxarifado", "cozinha": "Cozinha", "copa": "Copa"}
-        for item in linhas:
-            estoque = item["estoque"]
-            arvore.insert("", "end", values=(nomes.get(estoque, estoque), item["item"], item["unidade"],
-                                               item["qtd"], item["data"],
-                                               (item["atualizado_em"] or "")[11:16]), tags=(estoque,))
-        sb = ttk.Scrollbar(quadro, orient="vertical", command=arvore.yview)
-        arvore.configure(yscrollcommand=sb.set)
-        arvore.pack(side="left", fill="both", expand=True, padx=5, pady=5)
-        sb.pack(side="right", fill="y", pady=5)
-        _btn(janela, "Fechar", janela.destroy, 110, CINZA, CINZA_HOVER).pack(anchor="e", padx=18, pady=(4, 14))
+                linhas = [
+                    dict(r) for r in banco.execute(
+                        """SELECT m.estoque,m.item,m.unidade,m.qtd,m.atualizado_em,m.data
+                           FROM Mobile_Estoque_Dia m
+                           WHERE m.data=(SELECT MAX(x.data) FROM Mobile_Estoque_Dia x
+                                         WHERE x.estoque=m.estoque AND x.item=m.item AND x.data<=?)
+                           ORDER BY CASE m.estoque WHEN 'almox' THEN 1 WHEN 'cozinha' THEN 2 WHEN 'copa' THEN 3 ELSE 4 END,
+                                    m.item COLLATE NOCASE""",
+                        (iso,),
+                    )
+                ]
+            return linhas
+
+        def sucesso(linhas):
+            if not self._widgets_disponiveis():
+                return
+            janela = ctk.CTkToplevel(self.app)
+            janela.title("Estoques independentes — Mobile")
+            janela.geometry("920x600")
+            janela.transient(self.app)
+            ctk.CTkLabel(
+                janela, text="Saldos por estoque",
+                font=ctk.CTkFont(size=20, weight="bold"),
+                text_color=VERDE_ESC,
+            ).pack(anchor="w", padx=18, pady=(14, 2))
+            ctk.CTkLabel(
+                janela,
+                text="Cada saldo pertence a um único estoque. Transferências aparecem separadas por origem e destino; o catálogo de itens é compartilhado.",
+                text_color=tema.SUAVE, wraplength=850, justify="left",
+            ).pack(anchor="w", padx=18, pady=(0, 8))
+            ctk.CTkLabel(
+                janela,
+                text="Fonte: API HTTP v1." if usar_http else "Fonte: banco local legado.",
+                text_color=tema.SUAVE, font=ctk.CTkFont(size=11),
+            ).pack(anchor="w", padx=18, pady=(0, 2))
+            quadro = ctk.CTkFrame(janela)
+            quadro.pack(fill="both", expand=True, padx=16, pady=6)
+            cols = ("estoque", "item", "unidade", "qtd", "data", "atualizado")
+            arvore = ttk.Treeview(quadro, columns=cols, show="headings")
+            for key, titulo, largura in (
+                ("estoque", "Estoque de destino", 160),
+                ("item", "Item", 330),
+                ("unidade", "Unidade", 90),
+                ("qtd", "Saldo", 100),
+                ("data", "Data do saldo", 110),
+                ("atualizado", "Atualizado em", 120),
+            ):
+                arvore.heading(key, text=titulo)
+                arvore.column(key, width=largura, anchor="w")
+            arvore.tag_configure("almox", foreground=tema.cor_atual(tema.VERDE_ESC))
+            arvore.tag_configure("cozinha", foreground=tema.cor_atual(tema.LARANJA_TEXTO))
+            arvore.tag_configure("copa", foreground=tema.cor_atual(tema.AZUL))
+            nomes = {"almox": "Almoxarifado", "cozinha": "Cozinha", "copa": "Copa"}
+            for item in linhas:
+                estoque = item["estoque"]
+                arvore.insert(
+                    "", "end",
+                    values=(
+                        nomes.get(estoque, estoque), item["item"], item["unidade"],
+                        item["qtd"], item["data"],
+                        (item["atualizado_em"] or "")[11:16],
+                    ),
+                    tags=(estoque,),
+                )
+            barra = ttk.Scrollbar(quadro, orient="vertical", command=arvore.yview)
+            arvore.configure(yscrollcommand=barra.set)
+            arvore.pack(side="left", fill="both", expand=True, padx=5, pady=5)
+            barra.pack(side="right", fill="y", pady=5)
+            _btn(
+                janela, "Fechar", janela.destroy, 110, CINZA, CINZA_HOVER
+            ).pack(anchor="e", padx=18, pady=(4, 14))
+
+        def erro(exc):
+            if self._widgets_disponiveis():
+                messagebox.showwarning(
+                    "Estoques mobile",
+                    "Não foi possível ler os saldos por %s:\n%s" % (
+                        "HTTP" if usar_http else "banco local", exc
+                    ),
+                    parent=self.app,
+                )
+                self.lbl_status.configure(
+                    text="Falha ao consultar saldos dos estoques."
+                )
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+            nome="nutrilab-mobile-estoques-http" if usar_http
+            else "nutrilab-mobile-estoques-legado",
+        )
 
     def _verificar(self):
         """Consulta alterações via HTTP quando autenticado; preserva fallback legado."""
@@ -1174,15 +1236,225 @@ class MobileUI:
         carregar()
 
 
+    def _abrir_contas_http(self):
+        """Gerencia usuários pelo endpoint administrativo, sem abrir mobile.db."""
+        if not self.sessao_http.conectada:
+            messagebox.showinfo(
+                "Contas de acesso",
+                "Conecte uma conta Administrador ao servidor HTTP primeiro.",
+                parent=self.app,
+            )
+            self._abrir_conexao_http()
+            return
+
+        api = self.sessao_http.cliente
+        janela = ctk.CTkToplevel(self.app)
+        janela.title("Contas de acesso do NutriLab Mobile")
+        janela.geometry("720x660")
+        janela.minsize(620, 540)
+        janela.transient(self.app)
+        janela.grab_set()
+
+        ctk.CTkLabel(
+            janela, text="Gerenciar contas de acesso",
+            font=ctk.CTkFont(size=21, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=20, pady=(18, 4))
+        ctk.CTkLabel(
+            janela,
+            text="As contas são criadas diretamente no servidor autenticado. A sessão Administrador autoriza a operação; nenhuma senha administrativa é solicitada ou gravada novamente.",
+            font=ctk.CTkFont(size=12), text_color=tema.SUAVE,
+            wraplength=660, justify="left",
+        ).pack(anchor="w", padx=20, pady=(0, 12))
+
+        formulario = ctk.CTkFrame(janela)
+        formulario.pack(fill="x", padx=20, pady=6)
+        formulario.grid_columnconfigure(1, weight=1)
+
+        campos = {}
+        definicoes = [
+            ("Nome completo", "nome"),
+            ("Login", "login"),
+            ("Senha da nova conta (mín. 6 caracteres)", "senha"),
+        ]
+        for linha, (rotulo, chave) in enumerate(definicoes):
+            ctk.CTkLabel(formulario, text=rotulo).grid(
+                row=linha, column=0, padx=12, pady=7, sticky="w"
+            )
+            campo = ctk.CTkEntry(
+                formulario, show="*" if chave == "senha" else "",
+                placeholder_text="Digite " + rotulo.lower(),
+            )
+            campo.grid(row=linha, column=1, padx=12, pady=7, sticky="ew")
+            campos[chave] = campo
+
+        ctk.CTkLabel(formulario, text="Perfil").grid(
+            row=3, column=0, padx=12, pady=7, sticky="w"
+        )
+        rotulos_perfil = {
+            "admin": "Administrador",
+            "nutricionista": "Nutrição",
+            "copa": "Copa",
+            "estoque_almox": "Almoxarifado",
+            "estoque_cozinha": "Cozinha",
+        }
+        perfis = list(rotulos_perfil)
+        perfil_var = ctk.StringVar(value="Administrador")
+        menu = ctk.CTkOptionMenu(
+            formulario, variable=perfil_var,
+            values=[rotulos_perfil[p] for p in perfis],
+        )
+        menu.grid(row=3, column=1, padx=12, pady=7, sticky="ew")
+
+        lista = ctk.CTkScrollableFrame(janela, label_text="Contas cadastradas no servidor")
+        lista.pack(fill="both", expand=True, padx=20, pady=(10, 12))
+        carregando = False
+
+        def mostrar_contas(usuarios):
+            for widget in lista.winfo_children():
+                widget.destroy()
+            for usuario in usuarios:
+                perfil = rotulos_perfil.get(usuario.get("perfil"), usuario.get("perfil", ""))
+                estado = "Ativa" if usuario.get("ativo") else "Desativada"
+                ctk.CTkLabel(
+                    lista,
+                    text="%s  ·  %s  ·  %s  ·  %s" % (
+                        usuario.get("nome") or "",
+                        usuario.get("login") or "",
+                        perfil,
+                        estado,
+                    ),
+                    anchor="w", justify="left",
+                ).pack(fill="x", padx=8, pady=4)
+
+        def carregar_contas():
+            nonlocal carregando
+            if carregando:
+                return
+            carregando = True
+            for widget in lista.winfo_children():
+                widget.destroy()
+            ctk.CTkLabel(
+                lista, text="Consultando contas no servidor…",
+                text_color=tema.SUAVE,
+            ).pack(anchor="w", padx=8, pady=8)
+
+            def buscar():
+                resposta = api.get("admin/usuarios")
+                usuarios = resposta.get("usuarios") if isinstance(resposta, dict) else None
+                if not isinstance(usuarios, list):
+                    raise ValueError("O servidor retornou uma lista de contas inválida.")
+                return usuarios
+
+            def sucesso(usuarios):
+                nonlocal carregando
+                carregando = False
+                if janela.winfo_exists():
+                    mostrar_contas(usuarios)
+
+            def erro(exc):
+                nonlocal carregando
+                carregando = False
+                if janela.winfo_exists():
+                    for widget in lista.winfo_children():
+                        widget.destroy()
+                    ctk.CTkLabel(
+                        lista, text="Não foi possível carregar as contas: %s" % exc,
+                        text_color=tema.ERRO, wraplength=620, justify="left",
+                    ).pack(anchor="w", padx=8, pady=8)
+
+            def finalizar():
+                nonlocal carregando
+                carregando = False
+
+            ui_workers.executar_em_segundo_plano(
+                janela, buscar, ao_sucesso=sucesso,
+                ao_erro=erro, ao_finalizar=finalizar,
+                nome="nutrilab-mobile-listar-contas-http",
+            )
+
+        def criar_conta():
+            nome = campos["nome"].get().strip()
+            login = campos["login"].get().strip().lower()
+            senha_nova = campos["senha"].get()
+            perfil_rotulo = menu.get()
+            perfil = next(
+                (p for p, rotulo in rotulos_perfil.items() if rotulo == perfil_rotulo),
+                None,
+            )
+            if not nome or not login or not perfil:
+                messagebox.showwarning(
+                    "Contas de acesso", "Informe nome, login e perfil.", parent=janela
+                )
+                return
+            if len(senha_nova) < 6:
+                messagebox.showwarning(
+                    "Contas de acesso",
+                    "A senha da nova conta precisa ter pelo menos 6 caracteres.",
+                    parent=janela,
+                )
+                return
+            campos["senha"].delete(0, "end")
+
+            def enviar():
+                return api.post(
+                    "admin/usuarios",
+                    {
+                        "login": login,
+                        "nome": nome,
+                        "perfil": perfil,
+                        "id_setor": None,
+                        "senha": senha_nova,
+                    },
+                )
+
+            def sucesso(_resultado):
+                if not janela.winfo_exists():
+                    return
+                campos["nome"].delete(0, "end")
+                campos["login"].delete(0, "end")
+                messagebox.showinfo(
+                    "Contas de acesso",
+                    "Conta %s criada com o perfil %s." % (
+                        login, rotulos_perfil[perfil]
+                    ),
+                    parent=janela,
+                )
+                carregar_contas()
+
+            def erro(exc):
+                if janela.winfo_exists():
+                    messagebox.showerror(
+                        "Não foi possível criar a conta", str(exc), parent=janela
+                    )
+
+            ui_workers.executar_em_segundo_plano(
+                janela, enviar, ao_sucesso=sucesso, ao_erro=erro,
+                nome="nutrilab-mobile-criar-conta-http",
+            )
+
+        acoes = ctk.CTkFrame(janela, fg_color="transparent")
+        acoes.pack(fill="x", padx=20, pady=(0, 16))
+        _btn(acoes, "Criar conta", criar_conta, 150).pack(side="left")
+        _btn(
+            acoes, "Atualizar lista", carregar_contas, 150,
+            CINZA, CINZA_HOVER,
+        ).pack(side="left", padx=8)
+        carregar_contas()
+
     def _abrir_contas(self):
-        """Permite ao administrador do servidor criar contas pelo programa desktop."""
+        """Usa a API quando conectado; preserva o formulário SQLite legado."""
+        if self.sessao_http.conectada:
+            return self._abrir_contas_http()
         if not os.path.isfile(self.mobile_db):
             messagebox.showwarning(
                 "Contas de acesso",
-                "O banco do servidor mobile ainda não foi encontrado. Inicie o servidor e tente novamente.",
+                "O banco local legado não foi encontrado. Conecte ao servidor HTTP para gerenciar contas.",
                 parent=self.app,
             )
+            self._abrir_conexao_http()
             return
+
+        # Sem sessão HTTP, mantém abaixo o fluxo local legado.
         janela = ctk.CTkToplevel(self.app)
         janela.title("Contas de acesso do NutriLab Mobile")
         janela.geometry("720x690")
@@ -1333,7 +1605,8 @@ class MobileUI:
         carregar_contas()
 
     def _abrir_painel(self):
-        webbrowser.open("http://localhost:8765")
+        """Abre o painel no servidor atualmente configurado, local ou remoto."""
+        webbrowser.open(self.sessao_http.url_configurada.rstrip("/") + "/")
 
     def _trocar_banco(self):
         caminho = filedialog.askopenfilename(title="Banco do servidor mobile (mobile.db)",
