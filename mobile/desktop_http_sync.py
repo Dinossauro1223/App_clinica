@@ -11,6 +11,7 @@ from contextlib import closing
 import mapa_db
 import integracao_mobile as im
 from mobile import desktop_http_outbox as outbox
+from mobile.api_client import ErroTransporte
 
 
 _LIMITE_HTTP = 900_000
@@ -37,7 +38,7 @@ def _erro_http_codigo(exc):
     status = getattr(exc, "status", None)
     if status is not None:
         return "http_%d" % int(status)
-    if isinstance(exc, (TimeoutError, OSError)):
+    if isinstance(exc, (ErroTransporte, TimeoutError, OSError)):
         return "falha_transporte"
     return "falha_requisicao"
 
@@ -76,13 +77,57 @@ def _catalogo_local(db):
     return saida
 
 
+def _catalogos_equivalentes(local, remoto):
+    campos_texto = ("nome", "modulo", "emb_un", "rotulo_medida", "unidade_dose_ref")
+    campos_num = (
+        "emb_qtd", "kcal_100", "ptn_100", "lip_100", "carb_100",
+        "sod_100", "gramas_por_medida", "dose_ref", "volume_final_ref_ml",
+    )
+
+    def normalizar(itens):
+        saida = []
+        for item in itens or []:
+            linha = {"id_suplemento": int(item["id_suplemento"])}
+            for campo in campos_texto:
+                valor = item.get(campo)
+                linha[campo] = str(valor).strip() if valor not in (None, "") else None
+            for campo in campos_num:
+                valor = item.get(campo)
+                if valor in (None, ""):
+                    linha[campo] = None
+                else:
+                    try:
+                        linha[campo] = round(float(valor), 6)
+                    except (TypeError, ValueError, OverflowError):
+                        return None
+            saida.append(linha)
+        return sorted(saida, key=lambda item: item["id_suplemento"])
+
+    a, b = normalizar(local), normalizar(remoto)
+    return a is not None and b is not None and a == b
+
+
 def _processar_catalogo_pendente(db, api, usuario_id, payload=None):
     chave = "catalogo_ativo|usuario:%s" % usuario_id
+    pendentes = outbox.listar_pendentes(
+        db, "desktop_suplementos", chave, limite=1000
+    )
     operation_id = None
     if payload is not None:
-        operation_id = outbox.enfileirar(
-            db, "desktop_suplementos", chave, payload
-        )
+        # Evita um POST e uma reconstrução completa do catálogo a cada abertura
+        # do painel quando o servidor já possui exatamente os dados locais.
+        # Se houver operações incertas na fila, processa-as primeiro com os IDs
+        # originais; não as descarta com base apenas em uma leitura posterior.
+        if pendentes:
+            operation_id = outbox.enfileirar(
+                db, "desktop_suplementos", chave, payload
+            )
+        else:
+            atual = api.get("suplementos").get("suplementos", [])
+            if not _catalogos_equivalentes(payload.get("suplementos", []), atual):
+                operation_id = outbox.enfileirar(
+                    db, "desktop_suplementos", chave, payload
+                )
     resultados = []
     for operacao in outbox.listar_pendentes(
         db, "desktop_suplementos", chave, limite=1000
