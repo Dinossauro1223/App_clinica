@@ -74,6 +74,9 @@ zero naquele item, do almoxarifado (saldo da origem menor que o retirado = movim
 
 ## 8. API (JSON, `Authorization: Bearer <token>`)
 
+**Compatibilidade versionada:** todas as rotas operacionais já existentes em `/api/...` também podem ser chamadas com o prefixo `/api/v1/...`. Nesta etapa, v1 é um adaptador para os mesmos handlers, validações, permissões e formatos legados; não altera payloads nem cria regras duplicadas. O servidor mantém as rotas antigas para APKs já instalados. Respostas HTTP de rotas operacionais incluem `X-Nutrilab-Api-Version: legacy` ou `v1`. Uma versão não implementada (por exemplo, `/api/v2/...`) é rejeitada com HTTP 426. A versão do aplicativo cliente ainda não é bloqueada por uma matriz mínima.
+
+
 `GET /api/capabilities` (capacidades públicas do servidor; [contrato](API_CAPACIDADES.md)) · `POST /api/login` · `GET /api/eu|setores|itens|avisos` · `POST /api/avisos/lidos` · `GET|POST /api/mapa` · `GET|POST /api/refeicoes` · `GET|POST /api/estoque` ·
 `POST /api/estoque/reposicao` · nutrição e admin: `GET /api/nutri/painel`, `GET /api/nutri/correcoes`, `POST /api/nutri/correcoes/<id> {acao}`,
 `POST /api/nutri/publicar {setor, data?, texto?}`, `POST /api/nutri/avisos`, `POST /api/nutri/janelas {setor?, refeicao, abre, fecha}` · admin: `GET|POST /api/admin/usuarios`,

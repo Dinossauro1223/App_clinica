@@ -156,8 +156,8 @@ Cada alteração enfileirada deve ter identificador único de operação, client
 | PR | Escopo | Critério de avanço |
 |---|---|---|
 | 1 — auditoria e decisão | Este documento e ADR-0010; sem mudança de runtime. | Dependências e sequência registradas. |
-| 2 — capacidades e contratos | Endpoint de capacidades, cabeçalhos de cliente, DTOs/validadores e testes, mantendo rotas legadas. | Cliente antigo continua aprovado; capacidades não revelam dados sensíveis. |
-| 3 — API operacional v1 | OpenAPI completa, rotas /api/v1 e adaptadores para /api. | Mesmas regras de autorização e resultados. |
+| 2 — capacidades iniciais | GET /api/capabilities público, estrutura versionada, documentação e testes; preserva /api e não divulga dados sensíveis (PR #323 integrada). | Integrado. A negociação mínima da versão do cliente e os metadados de identificação permanecem pendentes. |
+| 3 — adaptador de API v1 | Prefixo /api/v1 encaminha para os mesmos handlers; inclui cabeçalho de versão, rejeição HTTP 426 para versões não implementadas e testes de paridade/idempotência/permissão (PR #324 em validação). OpenAPI operacional completa fica em etapa subsequente. | Mesmas regras de autorização e resultados para cliente legado e v1; sem duplicar domínio. |
 | 4 — cliente HTTP desktop | Cliente comum; migrar mapa, publicação, exportação e revisão de propostas. | Testes E2E com bancos sintéticos separados; sem acesso direto no fluxo migrado. |
 | 5 — catálogo e estoque | Migrar catálogo, pedidos, saldo, movimentos e suplementos; criar endpoints ausentes. | Fluxos migrados deixam de abrir mobile.db diretamente. |
 | 6 — sincronização robusta | Cursor/revisões, fila desktop, dispositivo e conflitos por entidade. | Interrupção/reenvio não duplica nem descarta operações. |

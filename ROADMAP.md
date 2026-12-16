@@ -361,9 +361,9 @@ Detalhes em [`docs/referencias/CONFERENCIA_PLANILHA_PESO_ALT.md`](docs/referenci
 | Entrega | Estado |
 |---|---|
 | Identificar acoplamento atual entre desktop, módulo servidor e SQLite operacional | Concluído documentalmente nesta trilha; o desktop ainda importa mobile.servidor e acessa mobile.db diretamente. |
-| Definir separação entre versão do cliente, versão da API, esquema de recurso e release do servidor | Decidido na ADR-0010; ainda não implementado em runtime. |
-| Preservar rotas atuais e introduzir negociação de capacidades | Próxima entrega; pendente de código e testes de contrato. |
-| Criar API operacional versionada e OpenAPI própria | Pendente; não confundir com a API de arquivamento /v1/fechamentos. |
+| Definir separação entre versão do cliente, versão da API, esquema de recurso e release do servidor | Decidido na ADR-0010; capacidades públicas e versão de rota já expostas. Matriz mínima de clientes ainda não aplicada. |
+| Preservar rotas atuais e publicar capacidades | Integrado na PR #323; GET /api/capabilities não expõe dados clínicos e informa a matriz real de rotas. Negociação mínima de versões de clientes permanece pendente. |
+| Criar API operacional versionada e OpenAPI própria | Em implementação na PR #324: prefixo /api/v1 reutiliza handlers legados, mantém aliases /api e rejeita versões não suportadas com HTTP 426. OpenAPI operacional completa ainda pendente. Não confundir com /v1/fechamentos. |
 | Migrar o desktop para cliente HTTP, começando por mapa/publicação/exportação/revisões | Pendente; preservar fluxos locais até cobertura integral de cada módulo. |
 | Migrar catálogo, suplementos, estoque, pedidos e movimentações | Pendente; inventariar endpoints que ainda não existem. |
 | Revisões/cursor, fila do desktop, conflitos por entidade e identidade/revogação de dispositivos | Pendente; exige testes offline e de concorrência. |

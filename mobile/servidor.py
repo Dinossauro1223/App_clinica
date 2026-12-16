@@ -1863,12 +1863,17 @@ def capacidades_api():
         "schema_version": 1,
         "service": "nutrilab.operational",
         "api": {
-            "supported_versions": ["legacy"],
+            "supported_versions": ["legacy", "v1"],
             "legacy": {
                 "base_path": "/api",
                 "status": "supported_during_migration",
             },
-            "versioned_routes": "not_yet_available",
+            "v1": {
+                "base_path": "/api/v1",
+                "status": "supported_via_compatibility_adapter",
+                "same_semantics_as_legacy": True,
+            },
+            "versioned_routes": "/api/v1",
         },
         "client_compatibility": {
             "version_negotiation": "not_enforced",
@@ -1882,12 +1887,36 @@ def capacidades_api():
         "resource_schemas": {
             "admin_export": {
                 "version": 4,
-                "route": "/api/admin/exportar",
+                "route": "/api/v1/admin/exportar",
+                "legacy_route": "/api/admin/exportar",
                 "requires_admin": True,
                 "map_snapshot": "complete_for_requested_day",
             },
         },
     }
+
+
+def _normalizar_rota_api(caminho):
+    """Resolve aliases versionados para o mesmo handler legado.
+
+    A compatibilidade v1 reutiliza integralmente a validação e as regras atuais;
+    nenhuma regra de negócio é duplicada. Versões futuras não são interpretadas
+    parcialmente: recebem HTTP 426 até existir um adaptador explícito.
+    """
+    caminho = str(caminho or "")
+    encontrado = re.match(r"^/api/v([0-9]+)(?=/|$)", caminho)
+    if encontrado:
+        versao = encontrado.group(1)
+        if versao != "1":
+            raise Erro(
+                "Versão da API não suportada: v%s. Consulte /api/capabilities." % versao,
+                426,
+            )
+        sufixo = caminho[encontrado.end():]
+        return "/api" + sufixo, "v1"
+    if caminho == "/api" or caminho.startswith("/api/"):
+        return caminho, "legacy"
+    return caminho, None
 
 
 def _rotear(c, ip, m, p, q, b, auth):
@@ -2782,7 +2811,8 @@ def _rotear(c, ip, m, p, q, b, auth):
 
 
 def rotear(db, ip, m, p, q, b, auth, operation_id=None):
-    """Executa uma rota e, quando solicitado, torna POSTs repetidos idempotentes."""
+    """Executa rotas legadas e v1 pelo mesmo handler e pela mesma idempotência."""
+    p, _versao_api = _normalizar_rota_api(p)
     with LOCK:
         c = conectar(db)
         try:
@@ -2840,6 +2870,9 @@ class Manipulador(BaseHTTPRequestHandler):
         for k, v in (("Content-Type", tipo), ("Content-Length", str(len(corpo))), ("Cache-Control", "no-store"),
                      ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY")):
             self.send_header(k, v)
+        versao_api = getattr(_HTTP_CONTEXT, "api_version", None)
+        if versao_api:
+            self.send_header("X-Nutrilab-Api-Version", versao_api)
         if request_id:
             self.send_header("X-Request-ID", request_id)
         self.end_headers()
@@ -2939,6 +2972,7 @@ class Manipulador(BaseHTTPRequestHandler):
         _HTTP_CONTEXT.rota = urlparse(self.path).path
         _HTTP_CONTEXT.origem = self.client_address[0]
         _HTTP_CONTEXT.inicio = time.monotonic()
+        _HTTP_CONTEXT.api_version = None
         try:
             destino = self.connection.getsockname()[0]
             ip_origem = self.client_address[0]
@@ -2954,6 +2988,10 @@ class Manipulador(BaseHTTPRequestHandler):
                 raise Erro("Acesso permitido somente pela rede local ou pelo Tailscale autenticado.", 403)
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            caminho_api = u.path
+            if u.path == "/api" or u.path.startswith("/api/"):
+                caminho_api, versao_api = _normalizar_rota_api(u.path)
+                _HTTP_CONTEXT.api_version = versao_api
             if m == "GET" and u.path == "/health":
                 try:
                     db_uri = Path(self.server.db).resolve().as_uri() + "?mode=ro"
@@ -2975,9 +3013,9 @@ class Manipulador(BaseHTTPRequestHandler):
                 if not apk.is_file() or AQUI.resolve() not in apk.parents:
                     raise Erro("APK não encontrado nesta instalação. Recompile o pacote do NutriLab.", 404)
                 return self._enviar_apk(apk)
-            if m == "GET" and u.path == "/api/mobile/update":
+            if m == "GET" and caminho_api == "/api/mobile/update":
                 return self._enviar(200, self._informacoes_atualizacao_mobile())
-            if m == "GET" and not u.path.startswith("/api/"):
+            if m == "GET" and not caminho_api.startswith("/api/"):
                 raiz = (AQUI / "static").resolve()
                 if u.path in ("/", "/index.html"):
                     return self._enviar(200, (raiz / "index.html").read_bytes(), "text/html; charset=utf-8")
@@ -3005,7 +3043,7 @@ class Manipulador(BaseHTTPRequestHandler):
             _registrar_log_http("excecao_na_requisicao", erro=True)
             self._enviar(500, {"erro": "Erro interno do servidor."})
         finally:
-            for atributo in ("request_id", "metodo", "rota", "origem", "inicio"):
+            for atributo in ("request_id", "metodo", "rota", "origem", "inicio", "api_version"):
                 if hasattr(_HTTP_CONTEXT, atributo):
                     delattr(_HTTP_CONTEXT, atributo)
 

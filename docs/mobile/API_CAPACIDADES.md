@@ -11,7 +11,7 @@ Permitir que Desktop, APK e frontend consultem metadados técnicos do servidor a
 
 ## Estado atual
 
-A resposta declara somente a API legada, sob /api. Não anuncia /api/v1 como suportada porque as rotas versionadas ainda não foram implementadas. Também declara expressamente que a negociação de versão do cliente ainda não é aplicada pelo servidor.
+A resposta declara suporte à API legada (/api) e à API v1 (/api/v1). A v1 é, nesta etapa, um adaptador de caminhos: remove o prefixo /api/v1 e encaminha a solicitação ao mesmo handler que atende /api. Assim, regras de autorização, validação, payloads e respostas permanecem idênticos. O servidor responde com X-Nutrilab-Api-Version: v1 ou legacy. Versões não implementadas, como /api/v2, recebem HTTP 426. A versão do cliente e sua compatibilidade mínima ainda não são negociadas nem bloqueadas.
 
 A versão do documento de capacidades (schema_version 1), a versão do snapshot administrativo (resource_schemas.admin_export.version 4), a versão do APK e a versão futura da API são dimensões distintas.
 
@@ -23,12 +23,17 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
   "schema_version": 1,
   "service": "nutrilab.operational",
   "api": {
-    "supported_versions": ["legacy"],
+    "supported_versions": ["legacy", "v1"],
     "legacy": {
       "base_path": "/api",
       "status": "supported_during_migration"
     },
-    "versioned_routes": "not_yet_available"
+    "v1": {
+      "base_path": "/api/v1",
+      "status": "supported_via_compatibility_adapter",
+      "same_semantics_as_legacy": true
+    },
+    "versioned_routes": "/api/v1"
   },
   "client_compatibility": {
     "version_negotiation": "not_enforced",
@@ -42,7 +47,8 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
   "resource_schemas": {
     "admin_export": {
       "version": 4,
-      "route": "/api/admin/exportar",
+      "route": "/api/v1/admin/exportar",
+      "legacy_route": "/api/admin/exportar",
       "requires_admin": true,
       "map_snapshot": "complete_for_requested_day"
     }
@@ -55,31 +61,32 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
 | Campo | Significado |
 |---|---|
 | schema / schema_version | Identifica e versiona este documento de capacidades. Não é a versão da API operacional. |
-| api.supported_versions | Versões efetivamente atendidas pelo servidor. Neste momento, apenas o contrato legado. |
+| api.supported_versions | Versões de caminho atendidas pelo servidor: legado e adaptador v1. |
 | api.legacy | Base path e situação de suporte temporário das rotas existentes. |
-| api.versioned_routes | Informa que rotas versionadas ainda não estão disponíveis; não inferir suporte a v1. |
+| api.v1 | Prefixo versionado que encaminha para os mesmos handlers legados; não duplica regras de negócio. |
+| api.versioned_routes | Prefixo das rotas versionadas disponíveis. |
 | client_compatibility.version_negotiation | Indica se o servidor compara versões do cliente e aplica política de compatibilidade. Atualmente não. |
 | client_compatibility.minimum_client_versions | Reservado para a matriz mínima por plataforma; permanece null até existir política implementada e testada. |
 | features.post_idempotency | O servidor aceita X-Nutrilab-Operation-Id nos POSTs compatíveis e conserva a resposta para reenvio idêntico. |
 | features.stable_server_identity | Existe identidade persistente do servidor, também retornada por /api/status. Não é prova criptográfica nem substitui TLS/VPN/autenticação. |
 | features.health_check | Existe GET /health para prontidão local. |
-| resource_schemas.admin_export | Descreve a exportação administrativa atual; exige perfil autorizado e não torna seu número uma versão geral da API. |
+| resource_schemas.admin_export | Descreve a exportação administrativa atual em v1 e preserva o caminho legado; exige perfil autorizado e não torna seu número uma versão geral da API. |
 
 ## Regras para clientes
 
 1. Tratar a resposta como informação de capacidade, nunca como autorização.
 2. Continuar usando somente rotas documentadas e autorizadas para o perfil autenticado.
-3. Não assumir que uma rota versionada existe enquanto ela não aparecer em supported_versions e no contrato OpenAPI.
+3. Todas as rotas /api existentes também podem ser chamadas sob /api/v1 com os mesmos payloads e regras; a OpenAPI operacional ainda será publicada em etapa própria.
 4. Não assumir que versões de APK/desktop precisam coincidir: a matriz mínima ainda não é aplicada e será introduzida em etapa posterior.
 5. Em falha do endpoint, clientes legados podem continuar usando o fluxo atual; não descartar fila offline nem bloquear gravações já suportadas.
 6. Não incluir dados de paciente, credenciais, tokens, IPs ou dados pessoais nesta resposta.
 
 ## Testes
 
-tests/test_mobile_api_capabilities.py verifica acesso sem login, estrutura do documento, ausência de anúncio prematuro da v1, capacidades efetivamente existentes e ausência de campos de usuários, pacientes, tokens e rede.
+tests/test_mobile_api_capabilities.py verifica acesso sem login, paridade entre /api e /api/v1, cabeçalho de versão, login e leitura autenticada, rejeição de v2 com HTTP 426, idempotência compartilhada entre aliases, atualização do APK sob v1 e ausência de dados sensíveis.
 
 ## Próximas etapas
 
 - Acrescentar cabeçalhos padronizados de identificação/versionamento do cliente.
-- Implementar contrato OpenAPI operacional e rotas /api/v1 com adaptadores para /api.
+- Publicar a OpenAPI operacional completa, com os esquemas de requisição/resposta e regras de autorização.
 - Publicar a matriz de versões mínimas/suportadas somente quando ela for aplicada e coberta por testes.
