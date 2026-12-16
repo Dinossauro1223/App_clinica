@@ -1834,6 +1834,8 @@ def sincronizar_movimento_almox_desktop(c, u, b):
     device_id = str(b.get("device_id") or "").strip().lower()
     if not re.fullmatch(r"[0-9a-f]{32}", device_id):
         raise Erro("Identificador do dispositivo desktop inválido.")
+    if isinstance(b.get("id_movimento_desktop"), bool) or isinstance(b.get("id_item"), bool):
+        raise Erro("IDs local/remoto do movimento são inválidos.")
     try:
         id_local = int(b.get("id_movimento_desktop"))
         id_item = int(b.get("id_item"))
@@ -1846,6 +1848,8 @@ def sincronizar_movimento_almox_desktop(c, u, b):
     if not operation_id or len(operation_id) > 128:
         raise Erro("Informe o identificador estável da operação.")
     data_movimento = dia_valido(b.get("data"))
+    if data_movimento > hoje():
+        raise Erro("O movimento não pode ter data futura.")
     hora_movimento = str(b.get("hora") or "").strip()
     if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d", hora_movimento):
         raise Erro("Horário do movimento inválido. Use HH:MM:SS.")
@@ -1879,6 +1883,8 @@ def sincronizar_movimento_almox_desktop(c, u, b):
     if motivo == "consumo" and not refeicao:
         raise Erro("Movimentos de consumo precisam identificar a refeição.")
     responsavel = str(b.get("responsavel") or "").strip() or None
+    if responsavel and len(responsavel) > 120:
+        raise Erro("O responsável pode ter até 120 caracteres.")
     if operacao == "saida" and motivo != "estorno" and not responsavel:
         raise Erro("Movimentos de saída precisam identificar o responsável.")
     observacao = str(b.get("observacao") or "").strip()[:1000] or None
@@ -3202,13 +3208,19 @@ def _rotear(c, ip, m, p, q, b, auth):
                 except (TypeError, ValueError):
                     raise Erro("ID do item inválido.") from None
                 filtro_item = " AND m.id_item=?"
+            try:
+                limite = int(q.get("limite") or 500)
+            except (TypeError, ValueError):
+                raise Erro("Limite de movimentos inválido.") from None
+            if not 1 <= limite <= 1000:
+                raise Erro("O limite deve estar entre 1 e 1000.")
             movimentos = [dict(r) for r in c.execute(
                 """SELECT m.*,i.nome AS item,i.unidade
                    FROM almox_movimentos_desktop m
                    JOIN itens i ON i.id=m.id_item
                    WHERE m.data BETWEEN ? AND ?""" + filtro_item +
-                " ORDER BY m.data DESC,m.hora DESC,m.id",
-                parametros,
+                " ORDER BY m.data DESC,m.hora DESC,m.id LIMIT ?",
+                parametros + [limite],
             )]
             return {"movimentos": movimentos, "inicio": inicio, "fim": fim}
         if (m, p) == ("GET", "/api/admin/almox/catalogo"):
