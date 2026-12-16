@@ -1454,14 +1454,7 @@ class MobileUI:
             self._abrir_conexao_http()
             return
 
-        """Permite ao administrador do servidor criar contas pelo programa desktop."""
-        if not os.path.isfile(self.mobile_db):
-            messagebox.showwarning(
-                "Contas de acesso",
-                "O banco do servidor mobile ainda não foi encontrado. Inicie o servidor e tente novamente.",
-                parent=self.app,
-            )
-            return
+        # Sem sessão HTTP, mantém abaixo o fluxo local legado.
         janela = ctk.CTkToplevel(self.app)
         janela.title("Contas de acesso do NutriLab Mobile")
         janela.geometry("720x690")
