@@ -1,0 +1,33 @@
+# Integração HTTP do Almoxarifado desktop
+
+**Cliente:** `mobile/desktop_http_almox.py`
+**Rotas:** API operacional v1 (`/api/v1/admin/almox/catalogo`, `/api/v1/admin/itens`)
+**Autorização:** sessão Administrador mantida em memória pelo desktop.
+
+## Contrato do catálogo
+
+`GET /api/v1/admin/almox/catalogo` retorna ID remoto, nome, unidade, preço, embalagem, código TBCA, categoria, validade, estado ativo e o último saldo histórico do estoque `almox` por item. Cada linha inclui a data e o timestamp do saldo. O endpoint não mistura saldos de Copa ou Cozinha.
+
+As rotas `POST /api/v1/admin/itens` e `POST /api/v1/admin/itens/{id}` criam e atualizam o catálogo compartilhado. A atualização aceita nome, unidade e estado ativo; campos omitidos preservam o valor existente no servidor. Isso permite enviar somente os metadados que mudaram sem apagar preço, validade ou TBCA por omissão.
+
+## Vínculos e idempotência
+
+O desktop mantém a tabela local `Almox_Mobile_Vinculos` com o par `id_item_desktop` / `id_item_mobile`. A associação é persistente, portanto um produto não depende de os dois bancos produzirem o mesmo autoincremento.
+
+Quando não existe vínculo, o serviço tenta identificar correspondência por nome e unidade normalizados. Se houver nomes repetidos ou a mesma descrição com unidade divergente, a sincronização registra erro de revisão, em vez de criar duplicata.
+
+Antes de cada POST, o serviço grava a operação em `Mobile_HTTP_Operacoes`. Se a resposta se perder depois de o servidor gravar o item, a retomada usa o mesmo `X-Nutrilab-Operation-Id`; o endpoint devolve a confirmação anterior e o cliente recupera o ID remoto sem duplicar o produto.
+
+O código TBCA remoto é preservado quando o desktop ainda não registrou uma decisão explícita de vínculo (`tbca_vinculo_definido=0`). Um vínculo manual definido no desktop pode substituir ou remover o vínculo remoto.
+
+## Saldos e Gestão Alimentar
+
+A sincronização de catálogo não publica movimentos nem substitui saldos. Cada estoque continua com seu próprio livro-razão. O endpoint do catálogo oferece somente leitura do último saldo de Almoxarifado; as rotinas de movimentação continuam em etapas HTTP separadas.
+
+Após sincronizar, o serviço atualiza o espelho local de produtos usado pela Gestão Alimentar, mantendo `id_item_desktop` e `tipo_item` para que os vínculos das fichas técnicas não dependam do ID remoto.
+
+A importação de classificação copia categoria/validade para o item desktop apenas quando os valores remotos são específicos e não vazios. A categoria padrão e a validade vazia não apagam dados existentes.
+
+## Interface
+
+Com sessão Administrador HTTP ativa, os botões de sincronização do catálogo, importação de classificação, vínculo TBCA, criação de fichas demonstrativas e saldos consultam a API. Requisições de rede são executadas em segundo plano. Quando não há sessão HTTP, o fluxo SQLite antigo permanece como compatibilidade temporária; erros da API com sessão ativa não acionam fallback silencioso.
