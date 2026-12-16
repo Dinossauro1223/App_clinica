@@ -90,7 +90,7 @@ A seção 1 descreve o fluxo legado ainda utilizado pela tela existente: importa
 
 **Estado da revisão na interface:** com uma sessão Administrador HTTP ativa, os botões `Verificar`, `Aplicar marcados` e `Ignorar marcados` usam `mobile/desktop_http_receive.py`. O snapshot é baixado em segundo plano; propostas não são aplicadas automaticamente. A aplicação exige seleção e confirmação do usuário. Correções da Copa são aprovadas/recusadas no servidor antes de concluir a cópia local, com outbox e retomada idempotente. Sem sessão HTTP ativa, os três botões mantêm o fluxo legado.
 
-**Limites ainda legados:** comparação PC × Mobile, atividade das copeiras e sincronização automática de 30 segundos continuam usando o caminho local. Refeições e estoque são importados para caches locais a partir do snapshot HTTP, mas as rotinas de escrita, comparação de estoque, refeições e demais fluxos ainda não foram migrados. Não remover o acesso local até a migração integral e os testes ponta a ponta de cada fluxo.
+**Limites ainda legados:** atividade das copeiras e sincronização automática de 30 segundos continuam usando o caminho local. A comparação PC × Mobile também passou a usar `GET /api/v1/admin/exportar` quando há sessão HTTP; sem sessão, mantém o fallback local. Refeições e estoque são importados para caches locais a partir do snapshot HTTP, mas as rotinas de escrita, comparação de estoque, refeições e demais fluxos ainda não foram migrados. Não remover o acesso local até a migração integral e os testes ponta a ponta de cada fluxo.
 
 Documentação adicional: [CLIENTE_HTTP_API.md](CLIENTE_HTTP_API.md) e [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
 
@@ -101,3 +101,7 @@ O serviço `mobile/desktop_http_receive.py` recebe o snapshot administrativo por
 Correções criadas pela Copa são aprovadas/recusadas por `POST /api/v1/nutri/correcoes/{id}`. Cada decisão é persistida no outbox antes do POST. O servidor decide primeiro; o mapa local só é atualizado depois da confirmação. Se a resposta se perder, o mesmo operation ID é reutilizado. Se a correção já tiver sido decidida no painel web, o estado remoto é consultado; uma decisão oposta bloqueia a aplicação local.
 
 Documentação detalhada: [DESKTOP_HTTP_RECEIVE.md](DESKTOP_HTTP_RECEIVE.md).
+
+## 11. Comparação de mapas por HTTP
+
+Quando a sessão HTTP está conectada, a comparação PC × Mobile baixa o snapshot administrativo do dia em segundo plano, resolve o ID remoto do setor pelo nome e filtra o mapa recebido. O comparativo continua destacando o timestamp mais recente e não sobrescreve dados. Se o setor não existir no servidor, a comparação retorna erro em vez de mostrar um mapa remoto vazio. Sem sessão HTTP, o comparador mantém o fluxo local legado.

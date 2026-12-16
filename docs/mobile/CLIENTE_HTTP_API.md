@@ -83,3 +83,7 @@ A tela usa esse serviço nos botões Verificar, Aplicar marcados e Ignorar marca
 `mobile/desktop_http_receive.py` consulta `GET /api/v1/admin/exportar`, confere esquema 4, importa refeições/estoque/movimentos para caches locais e devolve propostas sem aplicá-las automaticamente. Para correções da Copa, persiste a decisão e a proposta no outbox local, envia `POST /api/v1/nutri/correcoes/{id}` com identificador idempotente e só então conclui a parte local. Um HTTP 404 é reconciliado consultando correções aprovadas/recusadas. Decisão oposta feita em outro painel é conflito; nenhuma alteração local é aplicada.
 
 A interface chama esse serviço em segundo plano quando há sessão Administrador ativa; a revisão humana continua obrigatória. Ver [DESKTOP_HTTP_RECEIVE.md](DESKTOP_HTTP_RECEIVE.md).
+
+## Comparação PC × Mobile
+
+A tela usa `GET /api/v1/admin/exportar?data=...` para buscar o snapshot e resolver o setor remoto quando há sessão Administrador ativa. A consulta é feita em segundo plano e não abre `mobile.db`. O comparativo mostra timestamps e não aplica nem sobrescreve diferenças. Sem sessão, permanece disponível o comparador local legado.
