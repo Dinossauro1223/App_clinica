@@ -481,17 +481,36 @@ class AlmoxUI:
                 "tbca_id": codigo, "tbca_vinculo_definido": True,
             }
             adb.salvar_item(self.db, dados)
-            resultado = im.sincronizar_catalogo_almox_desktop(self.db, self._tbca_base_mobile())
-            self._tbca_atualizar_produtos()
-            alimento = next((x for x in gadb.listar_alimentos(self.db, codigo, limite=2)
-                             if str(x.get("id_tbca")) == codigo), None)
-            nome = alimento["alimento"] if alimento else codigo
-            messagebox.showinfo(
-                "Vínculo TBCA",
-                f"Produto '{item['nome']}' vinculado a {codigo} — {nome}.\n"
-                f"Sincronização do catálogo: {resultado['sincronizados']} produto(s).",
-                parent=self.app
+            api = self._sessao_api_mobile()
+
+            def concluir(resultado):
+                self._tbca_atualizar_produtos()
+                alimento = next((x for x in gadb.listar_alimentos(self.db, codigo, limite=2)
+                                 if str(x.get("id_tbca")) == codigo), None)
+                nome = alimento["alimento"] if alimento else codigo
+                messagebox.showinfo(
+                    "Vínculo TBCA",
+                    f"Produto '{item['nome']}' vinculado a {codigo} — {nome}.\n"
+                    f"Sincronização do catálogo: {resultado['sincronizados']} produto(s).",
+                    parent=self.app,
+                )
+
+            if api:
+                ui_workers.executar_em_segundo_plano(
+                    self.app,
+                    lambda: sincronizar_catalogo_almox_http(self.db, api),
+                    ao_sucesso=concluir,
+                    ao_erro=lambda exc: messagebox.showerror(
+                        "Sincronização do vínculo TBCA", str(exc), parent=self.app
+                    ),
+                    nome="almox-tbca-vinculo-http",
+                )
+                return
+
+            resultado = im.sincronizar_catalogo_almox_desktop(
+                self.db, self._tbca_base_mobile()
             )
+            concluir(resultado)
         except Exception as exc:
             messagebox.showerror("Vínculo TBCA", str(exc), parent=self.app)
 
@@ -543,7 +562,13 @@ class AlmoxUI:
                 "tbca_vinculo_definido": True,
             })
             criados_almox.append(id_item)
-        resultado_sync = im.sincronizar_catalogo_almox_desktop(self.db, self._tbca_base_mobile())
+        api = self._sessao_api_mobile()
+        if api:
+            resultado_sync = sincronizar_catalogo_almox_http(self.db, api)
+        else:
+            resultado_sync = im.sincronizar_catalogo_almox_desktop(
+                self.db, self._tbca_base_mobile()
+            )
         fichas = gadb.criar_fichas_modelo_dieta_oral_tbca(self.db)
         if fichas.get("pendencias_vinculo"):
             raise ValueError("Não foi possível montar todas as fichas. Pendências: "
@@ -555,8 +580,9 @@ class AlmoxUI:
         }
 
     def _tbca_criar_fichas_demo(self):
-        try:
-            resultado = self._tbca_garantir_fichas_demo()
+        api = self._sessao_api_mobile()
+
+        def mostrar_resultado(resultado):
             self._tbca_atualizar_produtos()
             messagebox.showinfo(
                 "Fichas técnicas demonstrativas",
@@ -569,8 +595,21 @@ class AlmoxUI:
                 "Salada, acompanhamento com charque e suco ficam marcados como Revisar e não entram no cálculo "
                 "até que as quantidades/ingredientes ausentes sejam informados. "
                 "Os produtos DEMONSTRAÇÃO não possuem saldo, preço nem movimento de estoque.",
-                parent=self.app
+                parent=self.app,
             )
+
+        if api:
+            ui_workers.executar_em_segundo_plano(
+                self.app, self._tbca_garantir_fichas_demo,
+                ao_sucesso=mostrar_resultado,
+                ao_erro=lambda exc: messagebox.showerror(
+                    "Fichas técnicas demonstrativas", str(exc), parent=self.app
+                ),
+                nome="almox-tbca-fichas-demo-http",
+            )
+            return
+        try:
+            mostrar_resultado(self._tbca_garantir_fichas_demo())
         except Exception as exc:
             messagebox.showerror("Fichas técnicas demonstrativas", str(exc), parent=self.app)
 
@@ -1233,44 +1272,110 @@ class AlmoxUI:
             self.item_atual=adb.salvar_item(self.db,d);self._carregar_itens();self._atualizar_combos();self._atualizar_rotulo_embalagem();messagebox.showinfo("Almoxarifado","Item salvo. Para refletir o vínculo TBCA na Gestão Alimentar e no mobile, use 'Sincronizar catálogo mobile'.")
         except Exception as e:messagebox.showwarning("Item",str(e))
     def _sincronizar_catalogo_mobile(self):
+        api = self._sessao_api_mobile()
+        if api:
+            def sucesso(resultado):
+                self._carregar_itens()
+                self._atualizar_combos()
+                resumo = (
+                    "Produtos sincronizados: %d\n"
+                    "Novos no servidor: %d\n"
+                    "Atualizados: %d\n"
+                    "Espelho da Gestão Alimentar: %d"
+                ) % (
+                    resultado["sincronizados"], resultado["criados"],
+                    resultado["atualizados"], resultado["produtos_espelhados"],
+                )
+                if resultado["erros"]:
+                    resumo += "\n\nItens para revisão:\n" + "\n".join(
+                        "#%s: %s" % (item["id_item"], item["erro"])
+                        for item in resultado["erros"]
+                    )
+                    messagebox.showwarning("Sincronização do catálogo", resumo)
+                else:
+                    messagebox.showinfo("Sincronização do catálogo", resumo)
+
+            return ui_workers.executar_em_segundo_plano(
+                self.app,
+                lambda: sincronizar_catalogo_almox_http(self.db, api),
+                ao_sucesso=sucesso,
+                ao_erro=lambda exc: messagebox.showwarning(
+                    "Sincronização do catálogo", str(exc), parent=self.app
+                ),
+                nome="almox-catalogo-http",
+            )
+
         try:
-            base=self.base_dir
+            base = self.base_dir
             if not base:
                 import main
-                base=main.get_base_path()
-            mobile_db=im.caminho_mobile_db(self.db,base)
-            resultado=im.sincronizar_catalogo_almox_desktop(self.db,mobile_db)
+                base = main.get_base_path()
+            mobile_db = im.caminho_mobile_db(self.db, base)
+            resultado = im.sincronizar_catalogo_almox_desktop(self.db, mobile_db)
             self._carregar_itens()
             self._atualizar_combos()
-            resumo=(f"Produtos sincronizados: {resultado['sincronizados']}\\n"
-                    f"Novos no mobile: {resultado['criados']}\\n"
-                    f"Atualizados: {resultado['atualizados']}\\n"
-                    f"Espelho da Gestão Alimentar: {resultado['produtos_espelhados']}")
+            resumo = (
+                "Produtos sincronizados: %d\n"
+                "Novos no mobile: %d\n"
+                "Atualizados: %d\n"
+                "Espelho da Gestão Alimentar: %d"
+            ) % (
+                resultado["sincronizados"], resultado["criados"],
+                resultado["atualizados"], resultado["produtos_espelhados"],
+            )
             if resultado["erros"]:
-                resumo+="\\n\\nItens que precisam de revisão:\\n"+"\\n".join(
-                    f"#{x['id_item']}: {x['erro']}" for x in resultado["erros"])
-                messagebox.showwarning("Sincronização do catálogo",resumo)
+                resumo += "\n\nItens que precisam de revisão:\n" + "\n".join(
+                    "#%s: %s" % (item["id_item"], item["erro"])
+                    for item in resultado["erros"]
+                )
+                messagebox.showwarning("Sincronização do catálogo", resumo)
             else:
-                messagebox.showinfo("Sincronização do catálogo",resumo)
-        except Exception as e:
-            messagebox.showwarning("Sincronização do catálogo",str(e))
+                messagebox.showinfo("Sincronização do catálogo", resumo)
+        except Exception as exc:
+            messagebox.showwarning("Sincronização do catálogo", str(exc))
 
     def _importar_classificacao_mobile(self):
+        api = self._sessao_api_mobile()
+        if api:
+            def sucesso(resultado):
+                self._carregar_itens()
+                self._atualizar_combos()
+                messagebox.showinfo(
+                    "Classificação do mobile",
+                    "Itens atualizados: %d\n"
+                    "Vínculos sem produto no servidor: %d\n\n"
+                    "Categorias padrão e validades vazias não apagam dados já cadastrados no desktop."
+                    % (resultado["atualizados"], resultado["sem_vinculo"]),
+                )
+
+            return ui_workers.executar_em_segundo_plano(
+                self.app,
+                lambda: importar_classificacao_almox_http(self.db, api),
+                ao_sucesso=sucesso,
+                ao_erro=lambda exc: messagebox.showwarning(
+                    "Classificação do mobile", str(exc), parent=self.app
+                ),
+                nome="almox-classificacao-http",
+            )
+
         try:
-            base=self.base_dir
+            base = self.base_dir
             if not base:
                 import main
-                base=main.get_base_path()
-            mobile_db=im.caminho_mobile_db(self.db,base)
-            resultado=im.importar_classificacao_almox_mobile(self.db,mobile_db)
+                base = main.get_base_path()
+            mobile_db = im.caminho_mobile_db(self.db, base)
+            resultado = im.importar_classificacao_almox_mobile(self.db, mobile_db)
             self._carregar_itens()
             self._atualizar_combos()
-            messagebox.showinfo("Classificação do mobile",
-                f"Itens atualizados: {resultado['atualizados']}\n"
-                f"Vínculos sem produto mobile: {resultado['sem_vinculo']}\n\n"
-                "Categorias padrão e validades vazias não apagam dados já cadastrados no desktop.")
-        except Exception as e:
-            messagebox.showwarning("Classificação do mobile",str(e))
+            messagebox.showinfo(
+                "Classificação do mobile",
+                "Itens atualizados: %d\n"
+                "Vínculos sem produto mobile: %d\n\n"
+                "Categorias padrão e validades vazias não apagam dados já cadastrados no desktop."
+                % (resultado["atualizados"], resultado["sem_vinculo"]),
+            )
+        except Exception as exc:
+            messagebox.showwarning("Classificação do mobile", str(exc))
 
     def _alternar_item(self):
         if not self.item_atual:messagebox.showinfo("Item","Selecione um item.");return
