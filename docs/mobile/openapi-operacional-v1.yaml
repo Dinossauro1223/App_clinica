@@ -4,13 +4,14 @@ info:
   version: 1.0.0
   summary: Contrato OpenAPI inicial das rotas operacionais v1.
   description: |
-    Este arquivo documenta somente a primeira fatia do contrato HTTP operacional
+    Este arquivo documenta uma fatia incremental do contrato HTTP operacional
     efetivamente implementado pelo servidor NutriLab: capacidades, autenticação,
-    identificação de sessão, mapa, correções e exportação administrativa.
+    identificação de sessão, mapa, correções, exportação administrativa, catálogo
+    do Almoxarifado e livro de movimentos do Almoxarifado.
 
-    Não representa a API operacional completa. Rotas de refeições, estoque,
-    almoxarifado, cozinha, suplementos, orientações, avisos e administração geral
-    ainda precisam de levantamento e inclusão antes de declarar cobertura total.
+    Não representa a API operacional completa. Refeições, cozinha, orientações,
+    avisos e outras rotas de administração ainda precisam de levantamento e
+    inclusão antes de declarar cobertura total.
 
     /api/v1 é atualmente um adaptador compatível com /api: validações, payloads,
     regras de autorização e handlers são os mesmos. A versão do cliente (desktop
