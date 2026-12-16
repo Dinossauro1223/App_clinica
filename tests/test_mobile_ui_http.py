@@ -103,6 +103,44 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
         self.assertIn("servidor_mobile.conectar(self.mobile_db)", metodo)
         self.assertIn("usar_http_agora", metodo)
 
+    def test_saldos_de_estoque_consultam_snapshot_http_quando_sessao_ativa(self):
+        inicio = self.source.index("    def _ver_estoques_mobile(self):")
+        fim = self.source.index("\n    def _verificar(self):", inicio)
+        metodo = self.source[inicio:fim]
+        self.assertIn("self.sessao_http.conectada", metodo)
+        self.assertIn('api.get(\n                    "admin/exportar"', metodo)
+        self.assertIn("im.importar_estoque(self.db, exportado)", metodo)
+        self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
+        self.assertIn("im.ler_mobile(self.mobile_db, iso)", metodo)
+        self.assertNotIn("servidor_mobile.conectar(", metodo)
+
+    def test_contas_usa_endpoints_administrativos_quando_sessao_http_ativa(self):
+        inicio = self.source.index("    def _abrir_contas_http(self):")
+        fim = self.source.index("\n    def _abrir_contas(self):", inicio)
+        metodo = self.source[inicio:fim]
+        self.assertIn('api.get("admin/usuarios")', metodo)
+        self.assertIn('api.post(\n                    "admin/usuarios"', metodo)
+        self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
+        self.assertNotIn("servidor_mobile.conectar(", metodo)
+        self.assertNotIn("hash_senha(", metodo)
+        self.assertNotIn("senha_admin", metodo)
+
+    def test_gerenciar_contas_prioriza_http_e_mantem_fallback_legado(self):
+        inicio = self.source.index("    def _abrir_contas(self):")
+        fim = self.source.index("\n    def _abrir_painel(self):", inicio)
+        metodo = self.source[inicio:fim]
+        self.assertIn("if self.sessao_http.conectada:", metodo)
+        self.assertIn("return self._abrir_contas_http()", metodo)
+        self.assertIn("servidor_mobile.conectar(self.mobile_db)", metodo)
+        self.assertIn("servidor_mobile.criar_usuario(", metodo)
+
+    def test_painel_web_abre_endereco_http_configurado(self):
+        inicio = self.source.index("    def _abrir_painel(self):")
+        fim = self.source.index("\n    def _trocar_banco(self):", inicio)
+        metodo = self.source[inicio:fim]
+        self.assertIn("self.sessao_http.url_configurada", metodo)
+        self.assertNotIn("localhost:8765", metodo)
+
     def test_mobile_ui_permanece_sintaticamente_valida(self):
         ast.parse(self.source)
 
