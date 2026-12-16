@@ -25,7 +25,7 @@ def _iso_data(valor):
 
 
 def _validar_payload_http(payload):
-    bruto = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    bruto = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
     if len(bruto) > _LIMITE_HTTP:
         raise im.ErroMobile(
             "A sincronização excede o limite de 900 KB por requisição. "
