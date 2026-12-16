@@ -24,6 +24,7 @@ from mobile import servidor as servidor_mobile
 from mobile.api_client import ClienteAPI
 from mobile.desktop_api_session import ErroSessaoDesktop, SessaoDesktopAPI
 from mobile.desktop_http_sync import enviar_mapa_http
+from mobile.desktop_http_receive import receber_snapshot_http, decidir_propostas_http
 
 VERDE_ESC, VERDE, VERDE_HOVER = tema.VERDE_ESC, tema.VERDE, tema.VERDE_HOVER
 CINZA, CINZA_HOVER, AZUL, AZUL_HOVER, LARANJA, LARANJA_HOVER = (
@@ -103,6 +104,7 @@ class MobileUI:
         self._verificando = False
         self._conectando_http = False
         self._enviando_http = False
+        self._decidindo_http = False
 
     # --------------------------------------------------------------- montagem
     def mostrar(self):
@@ -511,36 +513,83 @@ class MobileUI:
         _btn(janela, "Fechar", janela.destroy, 110, CINZA, CINZA_HOVER).pack(anchor="e", padx=18, pady=(4, 14))
 
     def _verificar(self):
-        """Lê o Mobile e concilia os dados em segundo plano; widgets só mudam no thread do Tk."""
+        """Consulta alterações via HTTP quando autenticado; preserva fallback legado."""
         if self._verificando:
             return
         iso = self.data.isoformat()
         mobile_db = self.mobile_db
+        sessao_ativa = self.sessao_http.conectada
+        api = self.sessao_http.cliente if sessao_ativa else None
         self._verificando = True
         self.lbl_status.configure(text="Consultando alterações recebidas do Mobile…")
+
         def trabalho():
+            if sessao_ativa:
+                recebido = receber_snapshot_http(self.db, api, iso)
+                exportacao = recebido["exportacao"]
+                pendentes = len([
+                    item for item in exportacao.get("correcoes_pendentes", [])
+                    if item.get("tipo") != "mapa"
+                ])
+                return {
+                    "propostas": recebido["propostas"],
+                    "pendentes": pendentes,
+                    "decisoes": recebido.get("decisoes") or {},
+                    "http": True,
+                }
+
             ex = im.ler_mobile(mobile_db, iso)
             props = im.propostas_mapa(self.db, ex)
             im.importar_refeicoes(self.db, ex)
             im.importar_estoque(self.db, ex)
-            pendentes = len([k for k in ex.get("correcoes_pendentes", []) if k["tipo"] != "mapa"])
-            return props, pendentes
+            pendentes = len([
+                item for item in ex.get("correcoes_pendentes", [])
+                if item["tipo"] != "mapa"
+            ])
+            return {
+                "propostas": props,
+                "pendentes": pendentes,
+                "decisoes": {},
+                "http": False,
+            }
+
         def sucesso(resultado):
             if not self._widgets_disponiveis():
                 return
-            props, pendentes = resultado
+            props = resultado["propostas"]
+            pendentes = resultado["pendentes"]
+            decisoes = resultado.get("decisoes") or {}
             self._preencher(props, iso)
             self._resumo_texto(iso, pendentes)
-            self.lbl_status.configure(text=("%d item(ns) do mapa para conferir." % len(props)) if props else "Nada novo no mapa.")
+            prefixo = "HTTP: " if resultado.get("http") else ""
+            texto = (
+                "%s%d item(ns) do mapa para conferir." % (prefixo, len(props))
+                if props else prefixo + "Nada novo no mapa."
+            )
+            erros_decisao = decisoes.get("erros") or []
+            qtd_pendentes = int(decisoes.get("pendentes") or 0)
+            if qtd_pendentes:
+                texto += " %d decisão(ões) remota(s) aguardando retomada." % qtd_pendentes
+            if erros_decisao:
+                texto += " Houve falha ao retomar decisões pendentes; confira os detalhes."
+            self.lbl_status.configure(text=texto)
+
         def erro(exc):
             if self._widgets_disponiveis():
+                if getattr(exc, "status", None) == 401:
+                    self.sessao_http.desconectar()
+                    self._atualizar_botao_sessao_http()
                 messagebox.showwarning("Mobile", str(exc))
                 self.lbl_status.configure(text="Não foi possível consultar o Mobile.")
+
         def finalizar():
             self._verificando = False
+
         return ui_workers.executar_em_segundo_plano(
             self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
-            nome="nutrilab-mobile-verificar")
+            nome="nutrilab-mobile-verificar",
+        )
+
 
     def _preencher(self, props, iso):
         for iid in self.tree.get_children():
@@ -583,14 +632,76 @@ class MobileUI:
         if not sel:
             messagebox.showinfo("Mobile", "Selecione os itens que deseja aplicar.")
             return
+        if self._decidindo_http:
+            return
         riscos = [p for p in sel if p["tipo"] in ("troca", "liberar")]
         if riscos and not messagebox.askyesno(
                 "Confirmar", "%d item(ns) trocam o paciente do leito (zera os dados clínicos dele) ou liberam o leito "
                              "(apaga o registro do dia). Continuar?" % len(riscos)):
             return
         lms = getattr(getattr(self.app, "mapa", None), "lms", None)
+        criterio = mdb.obter_config(self.db, "criterio_idoso", "lipschitz")
+
+        if self.sessao_http.conectada:
+            api = self.sessao_http.cliente
+            self._decidindo_http = True
+            self.lbl_status.configure(text="Enviando aprovações por HTTP e aplicando as propostas confirmadas…")
+
+            def trabalho():
+                return decidir_propostas_http(
+                    self.db, api, sel, "aprovar",
+                    criterio_idoso=criterio, lms=lms,
+                )
+
+            def sucesso(resultado):
+                self._decidindo_http = False
+                if not self._widgets_disponiveis():
+                    return
+                erros = resultado.get("erros") or []
+                if erros:
+                    for erro in erros:
+                        if erro.get("status") == 401:
+                            self.sessao_http.desconectar()
+                            self._atualizar_botao_sessao_http()
+                            break
+                    messagebox.showwarning(
+                        "Aplicar propostas",
+                        "Aplicados localmente: %d\nDecisões remotas confirmadas: %d\n"
+                        "Operações pendentes: %d\n\n%s" % (
+                            resultado.get("aplicados", 0),
+                            resultado.get("decisoes_confirmadas", 0),
+                            resultado.get("pendentes", 0),
+                            "\n".join(item.get("erro", "") for item in erros),
+                        ),
+                    )
+                else:
+                    self.lbl_status.configure(
+                        text="%d proposta(s) aplicada(s); %d decisão(ões) remota(s) confirmada(s)." % (
+                            resultado.get("aplicados", 0),
+                            resultado.get("decisoes_confirmadas", 0),
+                        )
+                    )
+                self._verificar()
+
+            def erro(exc):
+                self._decidindo_http = False
+                if self._widgets_disponiveis():
+                    if getattr(exc, "status", None) == 401:
+                        self.sessao_http.desconectar()
+                        self._atualizar_botao_sessao_http()
+                    messagebox.showwarning("Aplicar propostas", str(exc))
+                    self.lbl_status.configure(text="Não foi possível concluir a aprovação HTTP.")
+
+            def finalizar():
+                self._decidindo_http = False
+
+            return ui_workers.executar_em_segundo_plano(
+                self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+                ao_finalizar=finalizar, nome="nutrilab-mobile-aplicar-http",
+            )
+
         try:
-            res = im.aplicar_mapa(self.db, sel, self.mobile_db, mdb.obter_config(self.db, "criterio_idoso", "lipschitz"), lms)
+            res = im.aplicar_mapa(self.db, sel, self.mobile_db, criterio, lms)
         except im.ErroMobile as e:
             messagebox.showwarning("Mobile", str(e))
             return
@@ -599,11 +710,67 @@ class MobileUI:
         self._verificar()
         self.lbl_status.configure(text="%d item(ns) aplicado(s) ao mapa." % res["aplicados"])
 
+
     def _ignorar(self):
         sel = self._selecionadas()
         if not sel:
             messagebox.showinfo("Mobile", "Selecione os itens que deseja ignorar.")
             return
+        if self._decidindo_http:
+            return
+
+        if self.sessao_http.conectada:
+            api = self.sessao_http.cliente
+            self._decidindo_http = True
+            self.lbl_status.configure(text="Enviando recusas por HTTP…")
+
+            def trabalho():
+                return decidir_propostas_http(
+                    self.db, api, sel, "recusar"
+                )
+
+            def sucesso(resultado):
+                self._decidindo_http = False
+                if not self._widgets_disponiveis():
+                    return
+                erros = resultado.get("erros") or []
+                if erros:
+                    messagebox.showwarning(
+                        "Ignorar propostas",
+                        "Ignoradas localmente: %d\nDecisões remotas confirmadas: %d\n"
+                        "Operações pendentes: %d\n\n%s" % (
+                            resultado.get("ignorados", 0),
+                            resultado.get("decisoes_confirmadas", 0),
+                            resultado.get("pendentes", 0),
+                            "\n".join(item.get("erro", "") for item in erros),
+                        ),
+                    )
+                else:
+                    self.lbl_status.configure(
+                        text="%d proposta(s) ignorada(s); %d decisão(ões) remota(s) confirmada(s)." % (
+                            resultado.get("ignorados", 0),
+                            resultado.get("decisoes_confirmadas", 0),
+                        )
+                    )
+                self._verificar()
+
+            def erro(exc):
+                self._decidindo_http = False
+                if self._widgets_disponiveis():
+                    if getattr(exc, "status", None) == 401:
+                        self.sessao_http.desconectar()
+                        self._atualizar_botao_sessao_http()
+                    messagebox.showwarning("Ignorar propostas", str(exc))
+                    self.lbl_status.configure(text="Não foi possível concluir a recusa HTTP.")
+
+            def finalizar():
+                self._decidindo_http = False
+
+            return ui_workers.executar_em_segundo_plano(
+                self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+                ao_finalizar=finalizar, nome="nutrilab-mobile-ignorar-http",
+            )
+
         try:
             im.ignorar_mapa(self.db, sel, self.mobile_db)
         except im.ErroMobile as e:
@@ -611,6 +778,7 @@ class MobileUI:
             return
         self._verificar()
         self.lbl_status.configure(text="%d item(ns) ignorado(s)." % len(sel))
+
 
     # ---------------------------------------------------------------- enviar
     def _enviar(self):
