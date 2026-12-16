@@ -121,6 +121,18 @@ class TestDesktopHttpAlmox(unittest.TestCase):
             self.desktop_db, self.api
         )
         self.assertEqual(primeira["criados"], 1)
+        from mobile import desktop_http_almox as servico
+        remoto_inicial = self._remoto()[0]
+        local_inicial = servico._itens_locais(self.desktop_db)[0]
+        payload_inicial = servico._item_local_para_api(local_inicial, remoto_inicial)
+        self.assertTrue(
+            servico._equivalente(payload_inicial, remoto_inicial),
+            "Divergência após primeira sincronização: payload=%r remoto=%r"
+            % (payload_inicial, {
+                chave: remoto_inicial.get(chave)
+                for chave in payload_inicial
+            }),
+        )
         resultado_igual = sincronizar_catalogo_almox_http(
             self.desktop_db, self.api
         )
