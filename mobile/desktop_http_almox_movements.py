@@ -6,9 +6,6 @@ identidade persistente do dispositivo e ID local; a outbox conserva a mesma
 operação nas retomadas. O saldo remoto só muda quando ainda coincide com o
 saldo anterior calculado pelo livro local.
 """
-import hashlib
-import json
-import secrets
 import uuid
 from contextlib import closing
 
@@ -165,35 +162,13 @@ def _payload_movimento(device_id, movimento, id_item_remoto, operation_id):
     }
 
 
-def _fingerprint_sem_operation(payload):
-    base = {k: v for k, v in payload.items() if k != "operation_id"}
-    return hashlib.sha256(json.dumps(
-        base, ensure_ascii=False, sort_keys=True,
-        separators=(",", ":"), allow_nan=False,
-    ).encode("utf-8")).hexdigest()
-
-
 def _obter_ou_enfileirar(db, device_id, movimento, id_item_remoto):
     local_id = int(movimento["id_movimento"])
     chave = "%s:%d" % (device_id, local_id)
-    pendentes = outbox.listar_pendentes(
-        db, _TIPO_OUTBOX, chave, limite=10
-    )
-    if pendentes:
-        operacao = pendentes[0]
-        payload_salvo = operacao.get("payload") or {}
-        esperado = _payload_movimento(
-            device_id, movimento, id_item_remoto,
-            str(payload_salvo.get("operation_id") or operacao["operation_id"]),
-        )
-        if _fingerprint_sem_operation(esperado) != _fingerprint_sem_operation(payload_salvo):
-            raise ErroMovimentoAlmoxHTTP(
-                "O movimento local #%d mudou depois de entrar na fila. "
-                "A operação pendente foi preservada para revisão." % local_id
-            )
-        return operacao["operation_id"], payload_salvo
-
-    operation_id = secrets.token_urlsafe(24)
+    # A identidade é determinística por instalação + ID local. Assim, até uma
+    # interrupção entre enfileirar e gravar o mapeamento local recupera o mesmo
+    # operation_id sem gerar uma segunda chamada lógica.
+    operation_id = "almox-%s-%d" % (device_id, local_id)
     payload = _payload_movimento(
         device_id, movimento, id_item_remoto, operation_id
     )
@@ -332,6 +307,7 @@ def sincronizar_movimentos_almox_http(db, api, limite=500):
             resultado["pendentes"] += 1
             continue
 
+        operation_id = "almox-%s-%d" % (device_id, local_id)
         try:
             operation_id, payload = _obter_ou_enfileirar(
                 db, device_id, movimento, id_remoto
