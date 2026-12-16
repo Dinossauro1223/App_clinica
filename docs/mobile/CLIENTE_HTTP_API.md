@@ -65,3 +65,9 @@ A função de serviço já tem testes HTTP ponta a ponta com banco e servidor si
 ## Outbox durável do desktop
 
 O módulo `mobile/desktop_http_outbox.py` persiste operações POST antes do envio, mantém o mesmo `X-Nutrilab-Operation-Id` entre tentativas e ordena a fila pela sequência real de inserção do SQLite. O payload é removido da fila ativa após confirmação ou rejeição. Detalhes: [DESKTOP_HTTP_OUTBOX.md](DESKTOP_HTTP_OUTBOX.md).
+
+## Sessão administrativa do desktop
+
+`mobile/desktop_api_session.py` encapsula o login administrativo e a vida útil do cliente HTTP. A classe `SessaoDesktopAPI` consulta as capacidades, exige suporte a v1, autentica e valida que o perfil seja `admin`. O token permanece no objeto `ClienteAPI` em memória e é apagado ao desconectar. O único dado persistido em `Mapa_Config` é a origem HTTP do servidor (`desktop_api_url`); login, senha e token não são gravados. Uma tentativa de reconexão inválida não derruba uma sessão administrativa válida que já esteja ativa.
+
+Os testes usam servidor e banco sintéticos e cobrem login válido, perfil Copa recusado, senha inválida, troca de sessão, logout e ausência de credenciais persistidas.
