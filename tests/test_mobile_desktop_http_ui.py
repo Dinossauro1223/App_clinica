@@ -78,7 +78,9 @@ class TestMobileUIHttpAutenticado(unittest.TestCase):
         self.assertIn("self._api_cliente.autenticado", obter)
         self.assertIn("self._api_cliente.encerrar_sessao()", obter)
         self.assertIn("self._api_cliente.encerrar_sessao()", envio)
-        self.assertNotIn("token", init.casefold())
+        self.assertNotIn("open(", init)
+        self.assertNotIn("write_text", init)
+        self.assertNotIn("json.dump", init)
 
     def test_resumo_exibe_so_quantidades_e_divergencias_da_conferencia(self):
         funcao = next(
