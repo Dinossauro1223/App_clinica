@@ -292,6 +292,56 @@ class TestDesktopHttpAlmoxMovements(unittest.TestCase):
         self.assertAlmostEqual(float(linha["qtd"]), 9.0)
         self.assertEqual(outbox.resumo(self.desktop_db)["pendente"], 1)
 
+    def test_movimento_retroativo_apos_evento_confirmado_fica_em_conflito(self):
+        from datetime import date, timedelta
+
+        adb.registrar_movimento(
+            self.desktop_db, self.data, self.id_item_local,
+            "entrada", 8, 2.5, observacao="Evento mais recente",
+        )
+        primeira = sincronizar_movimentos_almox_http(self.desktop_db, self.api)
+        self.assertEqual(primeira["sincronizados"], 1)
+
+        data_retroativa = (
+            date.fromisoformat(self.data) - timedelta(days=1)
+        ).isoformat()
+        id_retroativo = adb.registrar_movimento(
+            self.desktop_db, data_retroativa, self.id_item_local,
+            "entrada", 3, 2.0, observacao="Lançamento retroativo",
+        )
+
+        resultado = sincronizar_movimentos_almox_http(self.desktop_db, self.api)
+
+        self.assertEqual(resultado["sincronizados"], 0)
+        self.assertEqual(resultado["pendentes"], 1)
+        self.assertEqual(len(resultado["conflitos"]), 1)
+        self.assertIn("retroativo", resultado["conflitos"][0]["erro"].lower())
+        with closing(adb.conectar(self.desktop_db)) as conexao:
+            status = conexao.execute(
+                """SELECT status,codigo_erro FROM Almox_HTTP_Movimentos
+                   WHERE id_movimento_desktop=?""",
+                (id_retroativo,),
+            ).fetchone()
+        self.assertIsNotNone(status)
+        self.assertEqual(status["status"], "conflito")
+        self.assertEqual(status["codigo_erro"], "movimento_retroativo")
+
+        remoto = self.api.get(
+            "admin/almox/movimentos",
+            parametros={"inicio": data_retroativa, "fim": self.data},
+        )["movimentos"]
+        self.assertEqual(len(remoto), 1)
+        self.assertEqual(remoto[0]["data"], self.data)
+
+        saldo = self.api.get(
+            "estoque", parametros={"estoque": "almox", "data": self.data}
+        )
+        linha = next(
+            x for x in saldo["linhas"]
+            if int(x["id_item"]) == self._id_item_remoto_sem_sync()
+        )
+        self.assertAlmostEqual(float(linha["qtd"]), 8.0)
+
     def test_estorno_so_e_sincronizado_depois_do_movimento_original(self):
         original = adb.registrar_movimento(
             self.desktop_db, self.data, self.id_item_local,
