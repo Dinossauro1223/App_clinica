@@ -24,7 +24,7 @@ _ERRO_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
 
 
 def _agora():
-    return datetime.now().isoformat(timespec="seconds")
+    return datetime.now().isoformat(timespec="microseconds")
 
 
 def _serializar(valor, limite, rotulo):
