@@ -3645,17 +3645,38 @@ def _rotear(c, ip, m, p, q, b, auth):
         if (m, p) == ("GET", "/api/admin/almox/pedidos"):
             if not adm:
                 raise Erro("Apenas administradores podem consultar pedidos.", 403)
-            pedidos = [dict(r) for r in c.execute(
+            device_filtro = str(q.get("device_id") or "").strip().lower()
+            id_local_filtro = q.get("id_pedido_desktop")
+            where, valores = [], []
+            if device_filtro or id_local_filtro not in (None, ""):
+                if not re.fullmatch(r"[0-9a-f]{32}", device_filtro):
+                    raise Erro("Informe um device_id válido para filtrar pedidos.")
+                try:
+                    id_local_filtro = int(id_local_filtro)
+                except (TypeError, ValueError, OverflowError):
+                    raise Erro("ID local de pedido inválido.") from None
+                if id_local_filtro <= 0:
+                    raise Erro("ID local de pedido inválido.")
+                where.append("p.device_id=?")
+                where.append("p.id_pedido_desktop=?")
+                valores.extend((device_filtro, id_local_filtro))
+            sql_pedidos = (
                 """SELECT p.id,p.id_item,i.nome AS item,i.unidade,p.qtd,
                           p.solicitado_em,p.solicitado_nome,p.fornecedor,p.observacao,
                           p.status,p.recebido_em,p.recebido_nome,
                           p.quantidade_recebida,p.custo_total_recebido,p.id_movimento,
                           p.id_almox_movimento_desktop,p.device_id,p.id_pedido_desktop,
-                          p.id_movimento_desktop
-                   FROM pedidos_estoque p JOIN itens i ON i.id=p.id_item
-                   ORDER BY CASE p.status WHEN 'pendente' THEN 0 ELSE 1 END,
-                            p.solicitado_em DESC,p.id DESC
-                   LIMIT 500""")]
+                          p.id_movimento_desktop,p.pedido_operation_id,
+                          p.recebimento_operation_id
+                   FROM pedidos_estoque p JOIN itens i ON i.id=p.id_item"""
+                + (" WHERE " + " AND ".join(where) if where else "")
+                + (
+                    " ORDER BY CASE p.status WHEN 'pendente' THEN 0 ELSE 1 END,"
+                    " p.solicitado_em DESC,p.id DESC LIMIT 500"
+                    if not where else " LIMIT 1"
+                )
+            )
+            pedidos = [dict(r) for r in c.execute(sql_pedidos, valores)]
             return {"pedidos": pedidos}
         if (m, p) == ("GET", "/api/admin/almox/prazos"):
             if not adm:
