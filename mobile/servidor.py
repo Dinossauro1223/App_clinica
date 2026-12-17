@@ -29,6 +29,7 @@ import time
 import traceback
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -1872,7 +1873,11 @@ def sincronizar_movimento_almox_desktop(c, u, b):
     if quantidade <= 0:
         raise Erro("A quantidade do movimento precisa ser maior que zero.")
     valor_unitario = num(b.get("valor_unitario"), "valor unitário")
-    valor_total = round(quantidade * valor_unitario, 2)
+    valor_total = float(
+        (Decimal(str(quantidade)) * Decimal(str(valor_unitario))).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+    )
     saldo_antes = num(b.get("saldo_antes"), "saldo anterior")
     if saldo_antes < 0:
         raise Erro("O saldo anterior não pode ser negativo.")
@@ -3450,6 +3455,17 @@ def _rotear(c, ip, m, p, q, b, auth):
 def rotear(db, ip, m, p, q, b, auth, operation_id=None):
     """Executa rotas legadas e v1 pelo mesmo handler e pela mesma idempotência."""
     p, _versao_api = _normalizar_rota_api(p)
+    if (m, p) == ("POST", "/api/admin/almox/movimentos/sincronizar"):
+        cabecalho_operation_id = str(operation_id or "").strip()
+        corpo_operation_id = str(
+            b.get("operation_id") if isinstance(b, dict) else ""
+            or ""
+        ).strip()
+        if not cabecalho_operation_id or corpo_operation_id != cabecalho_operation_id:
+            raise Erro(
+                "O operation_id do corpo precisa corresponder ao cabeçalho X-Nutrilab-Operation-Id.",
+                400,
+            )
     with LOCK:
         c = conectar(db)
         try:
