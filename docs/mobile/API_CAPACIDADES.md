@@ -51,6 +51,26 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
       "legacy_route": "/api/admin/exportar",
       "requires_admin": true,
       "map_snapshot": "complete_for_requested_day"
+    },
+    "admin_almox_movements": {
+      "version": 1,
+      "write_route": "/api/v1/admin/almox/movimentos/sincronizar",
+      "read_route": "/api/v1/admin/almox/movimentos",
+      "requires_admin": true,
+      "identity": "device_id_and_local_movement_id",
+      "balance_conflict_http": 409,
+      "balance_applied_on": "server_receipt_date"
+    },
+    "admin_almox_orders": {
+      "version": 1,
+      "create_route": "/api/v1/admin/almox/pedidos/sincronizar",
+      "list_route": "/api/v1/admin/almox/pedidos",
+      "receive_route": "/api/v1/admin/almox/pedidos/{id}/receber/sincronizar",
+      "prazo_route": "/api/v1/admin/almox/prazos",
+      "requires_admin": true,
+      "identity": "device_id_and_local_order_id",
+      "partial_receipt": true,
+      "receipt_movement": "atomic_idempotent_almox_ledger_event"
     }
   }
 }
