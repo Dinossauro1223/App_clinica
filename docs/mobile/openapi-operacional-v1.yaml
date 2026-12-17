@@ -6,8 +6,8 @@ info:
   description: |
     Este arquivo documenta uma fatia incremental do contrato HTTP operacional
     efetivamente implementado pelo servidor NutriLab: capacidades, autenticação,
-    identificação de sessão, mapa, correções, exportação administrativa, catálogo
-    do Almoxarifado e livro de movimentos do Almoxarifado.
+    identificação de sessão, mapa, correções, gestão de contas administrativas,
+    exportação administrativa, catálogo e livro de movimentos do Almoxarifado.
 
     Não representa a API operacional completa. Refeições, cozinha, orientações,
     avisos e outras rotas de administração ainda precisam de levantamento e
@@ -373,6 +373,107 @@ paths:
           $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
+
+  /api/v1/admin/usuarios:
+    get:
+      tags: [Administração]
+      operationId: listAdminUsers
+      summary: Lista contas de acesso.
+      description: Requer Administrador. A resposta não contém senhas, hashes ou tokens.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Contas cadastradas.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUsersResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Administração]
+      operationId: createAdminUser
+      summary: Cria uma conta de acesso.
+      description: Requer Administrador. A senha é recebida somente para gerar a credencial e nunca é devolvida na resposta.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OperationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserCreateRequest"
+      responses:
+        "200":
+          description: Conta criada.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/usuarios/{userId}:
+    post:
+      tags: [Administração]
+      operationId: updateAdminUser
+      summary: Atualiza estado, vínculo de setor ou senha de uma conta.
+      description: Requer Administrador. Envie somente os campos que deseja alterar; a senha nunca é devolvida.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/OperationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserUpdateRequest"
+      responses:
+        "200":
+          description: Conta atualizada.
+          headers:
+            X-Nutrilab-Api-Version:
+              $ref: "#/components/headers/ApiVersion"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /api/v1/admin/exportar:
     get:
@@ -935,6 +1036,69 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Correction"
+    AdminUser:
+      type: object
+      required: [id, login, nome, perfil, id_setor, ativo]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        login:
+          type: string
+        nome:
+          type: string
+        perfil:
+          type: string
+          enum: [admin, nutricionista, copa, estoque_almox, estoque_cozinha]
+        id_setor:
+          type: [integer, "null"]
+        ativo:
+          type: boolean
+      additionalProperties: false
+    AdminUsersResponse:
+      type: object
+      required: [usuarios]
+      properties:
+        usuarios:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUser"
+      additionalProperties: false
+    AdminUserCreateRequest:
+      type: object
+      required: [login, nome, perfil, senha]
+      properties:
+        login:
+          type: string
+          minLength: 1
+          maxLength: 80
+        nome:
+          type: string
+          minLength: 1
+          maxLength: 120
+        perfil:
+          type: string
+          enum: [admin, nutricionista, copa, estoque_almox, estoque_cozinha]
+        id_setor:
+          type: [integer, "null"]
+        senha:
+          type: string
+          minLength: 6
+          writeOnly: true
+      additionalProperties: false
+    AdminUserUpdateRequest:
+      type: object
+      minProperties: 1
+      properties:
+        ativo:
+          type: boolean
+        id_setor:
+          type: [integer, "null"]
+        senha:
+          type: string
+          minLength: 6
+          writeOnly: true
+      additionalProperties: false
     DesktopMapSyncRequest:
       type: object
       required: [setor, linhas]
