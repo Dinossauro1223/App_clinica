@@ -381,6 +381,24 @@ class TestDesktopHttpAlmoxMovements(unittest.TestCase):
         estorno = next(x for x in self._movimentos_remotos() if x["motivo"] == "estorno")
         self.assertEqual(int(estorno["id_estorno_de_desktop"]), original)
 
+    def test_movimento_legado_sem_responsavel_preserva_valor_nulo(self):
+        adb.registrar_movimento(
+            self.desktop_db, self.data, self.id_item_local,
+            "entrada", 10, 5.0, usuario=None,
+        )
+        adb.registrar_movimento(
+            self.desktop_db, self.data, self.id_item_local,
+            "consumo", 2, refeicao="almoco", usuario=None,
+        )
+
+        resultado = sincronizar_movimentos_almox_http(self.desktop_db, self.api)
+
+        self.assertEqual(resultado["sincronizados"], 2)
+        self.assertEqual(resultado["pendentes"], 0)
+        remoto = self._movimentos_remotos()
+        consumo = next(item for item in remoto if item["motivo"] == "consumo")
+        self.assertIsNone(consumo["responsavel"])
+
     def test_endpoint_admin_recusa_perfil_copa(self):
         from mobile.api_client import ErroAPI
 
