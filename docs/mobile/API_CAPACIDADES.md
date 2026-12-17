@@ -45,6 +45,14 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
     "health_check": true
   },
   "resource_schemas": {
+    "admin_users": {
+      "version": 1,
+      "list_route": "/api/v1/admin/usuarios",
+      "create_route": "/api/v1/admin/usuarios",
+      "update_route": "/api/v1/admin/usuarios/{id}",
+      "requires_admin": true,
+      "managed_profiles": ["copa", "estoque_cozinha", "estoque_almox"]
+    },
     "admin_export": {
       "version": 4,
       "route": "/api/v1/admin/exportar",
@@ -71,6 +79,7 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
 | features.stable_server_identity | Existe identidade persistente do servidor, também retornada por /api/status. Não é prova criptográfica nem substitui TLS/VPN/autenticação. |
 | features.health_check | Existe GET /health para prontidão local. |
 | resource_schemas.admin_export | Descreve a exportação administrativa atual em v1 e preserva o caminho legado; exige perfil autorizado e não torna seu número uma versão geral da API. |
+| resource_schemas.admin_users | Descreve a consulta, criação e atualização de contas operacionais; as rotas exigem Administrador e a gestão da tela Configurações limita-se a Copa, Cozinha e Almoxarifado. |
 
 ## Regras para clientes
 
