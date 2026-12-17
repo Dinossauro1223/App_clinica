@@ -37,3 +37,5 @@ O servidor preserva data e hora do lançamento local para auditoria. O delta alt
 Antes de enviar movimentos, o serviço sincroniza o catálogo e resolve id_item_desktop para id_item remoto através de Almox_Mobile_Vinculos. O preço unitário de compra é enviado como snapshot da transação; o servidor atualiza o preço médio atual do catálogo usando o saldo anterior e a entrada.
 
 Não há sincronização de movimento por fallback SQLite quando existe uma sessão HTTP ativa. Sem sessão Administrador, o botão solicita conexão e não tenta escrever diretamente no banco operacional remoto.
+
+Movimentos antigos ou gerados por programações podem não possuir responsável. O servidor preserva esse campo como `NULL`; a interface atual continua exigindo responsável nos novos lançamentos manuais de saída.
