@@ -254,7 +254,9 @@ def sincronizar_movimentos_almox_http(db, api, limite=500):
         raise ValueError("O limite deve estar entre 1 e 1000.")
 
     _preparar_tabela_local(db)
-    catalogo = sincronizar_catalogo_almox_http(db, api)
+    catalogo = sincronizar_catalogo_almox_http(
+        db, api, preservar_preco_remoto=True
+    )
     if catalogo.get("erros"):
         raise ErroMovimentoAlmoxHTTP(
             "Não foi possível resolver todos os vínculos dos itens do Almoxarifado. "
