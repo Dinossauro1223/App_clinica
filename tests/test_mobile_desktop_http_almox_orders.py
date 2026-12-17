@@ -11,6 +11,13 @@ import mapa_db
 from mobile import servidor as sv
 from mobile.api_client import ClienteAPI, ErroAPI, ErroTransporte
 from mobile.desktop_http_almox import sincronizar_catalogo_almox_http
+import almox_reposicao as arep
+from mobile import desktop_http_outbox as outbox
+from mobile.desktop_http_almox_orders import (
+    sincronizar_pedidos_almox_http,
+    status_pedidos_almox_http,
+)
+from mobile.desktop_http_almox_movements import sincronizar_movimentos_almox_http
 
 
 class ClienteComRespostaRecebimentoPerdida:
@@ -446,6 +453,207 @@ class TestDesktopHttpAlmoxOrders(unittest.TestCase):
         self.assertEqual(contexto.exception.status, 403)
         self.assertEqual(self._pedidos(), [])
 
+
+
+class TestDesktopHttpAlmoxOrdersClient(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="nutrilab-http-orders-client-")
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.db = str(root / "clinica.db")
+        self.mobile_db = str(root / "mobile.db")
+        adb.inicializar(self.db)
+        mapa_db.inicializar(self.db)
+        arep.inicializar(self.db)
+        self.id_item = adb.salvar_item(self.db, {
+            "nome": "Arroz sintético para reposição",
+            "unidade": "kg",
+            "categoria": "Grãos e cereais",
+            "valor_unitario": 5,
+        })
+
+        self.senha = sv.preparar_banco(self.mobile_db)
+        self.server = sv.criar_servidor(self.mobile_db, 0, "127.0.0.1")
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self._parar_servidor)
+
+        self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
+        self.api = ClienteAPI(self.url, timeout=5, cliente="desktop", versao_cliente="1.0.0")
+        self.api.login("admin", self.senha)
+        self.data = sv.hoje()
+        self.id_pedido = arep.solicitar(
+            self.db, self.id_item, 10,
+            solicitado_por="Equipe sintética",
+            fornecedor="Fornecedor de teste",
+            observacao="Pedido criado em teste HTTP",
+            quando=self.data,
+        )
+
+    def _parar_servidor(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=5)
+
+    def _id_item_remoto(self):
+        with closing(adb.conectar(self.db)) as conexao:
+            row = conexao.execute(
+                "SELECT id_item_mobile FROM Almox_Mobile_Vinculos WHERE id_item_desktop=?",
+                (self.id_item,),
+            ).fetchone()
+        return int(row["id_item_mobile"])
+
+    def _saldo_remoto(self):
+        resposta = self.api.get(
+            "estoque", parametros={"estoque": "almox", "data": self.data}
+        )
+        item = next(
+            (row for row in resposta["linhas"]
+             if int(row["id_item"]) == self._id_item_remoto()),
+            None,
+        )
+        return float(item["qtd"]) if item else 0.0
+
+    def _pedido_remoto(self):
+        device_id = mapa_db.obter_config(self.db, "almox_http_device_id")
+        resposta = self.api.get(
+            "admin/almox/pedidos",
+            parametros={"device_id": device_id, "id_pedido_desktop": self.id_pedido},
+        )
+        pedidos = resposta["pedidos"]
+        return pedidos[0] if pedidos else None
+
+    def _contar_movimentos_remotos(self):
+        resposta = self.api.get(
+            "admin/almox/movimentos",
+            parametros={"inicio": self.data, "fim": self.data},
+        )
+        return [
+            item for item in resposta["movimentos"]
+            if int(item["id_item"]) == self._id_item_remoto()
+        ]
+
+    def _registrar_recebimento_local(self):
+        return arep.receber(
+            self.db, self.id_pedido, recebido_por="Equipe de recebimento",
+            quando=self.data, quantidade_recebida=6, valor_total_compra=30,
+        )
+
+    def test_pedido_pendente_eh_criado_sem_alterar_saldo(self):
+        resultado = sincronizar_pedidos_almox_http(self.db, self.api)
+
+        self.assertEqual(resultado["pedidos_criados"], 1)
+        self.assertEqual(resultado["recebimentos_confirmados"], 0)
+        self.assertEqual(self._saldo_remoto(), 0)
+        remoto = self._pedido_remoto()
+        self.assertEqual(remoto["status"], "pendente")
+        self.assertEqual(remoto["qtd"], 10)
+        self.assertEqual(remoto["fornecedor"], "Fornecedor de teste")
+        self.assertEqual(remoto["solicitado_nome"], "Equipe sintética")
+        estado = status_pedidos_almox_http(self.db)[self.id_pedido]
+        self.assertEqual(estado["status"], "pedido_confirmado")
+        self.assertEqual(estado["id_pedido_mobile"], remoto["id"])
+
+        outra = sincronizar_pedidos_almox_http(self.db, self.api)
+        self.assertEqual(outra["pedidos_criados"], 0)
+        self.assertEqual(len(self.api.get("admin/almox/pedidos")["pedidos"]), 1)
+        self.assertEqual(self._saldo_remoto(), 0)
+
+    def test_recebimento_parcial_sincroniza_livro_e_pedido_sem_duplo_saldo(self):
+        sincronizar_pedidos_almox_http(self.db, self.api)
+        self._registrar_recebimento_local()
+
+        resultado = sincronizar_pedidos_almox_http(self.db, self.api)
+
+        self.assertEqual(resultado["recebimentos_confirmados"], 1)
+        self.assertEqual(self._saldo_remoto(), 6)
+        self.assertEqual(len(self._contar_movimentos_remotos()), 1)
+        remoto = self._pedido_remoto()
+        self.assertEqual(remoto["status"], "recebido")
+        self.assertEqual(remoto["quantidade_recebida"], 6)
+        self.assertEqual(remoto["custo_total_recebido"], 30)
+        self.assertEqual(remoto["recebido_nome"], "Equipe de recebimento")
+        estado = status_pedidos_almox_http(self.db)[self.id_pedido]
+        self.assertEqual(estado["status"], "recebimento_confirmado")
+        self.assertEqual(
+            estado["id_movimento_mobile"],
+            remoto["id_almox_movimento_desktop"],
+        )
+        self.assertTrue(estado["recebimento_operation_id"])
+        self.assertEqual(
+            estado["recebimento_operation_id"],
+            remoto["recebimento_operation_id"],
+        )
+
+        repetido = sincronizar_pedidos_almox_http(self.db, self.api)
+        self.assertEqual(repetido["recebimentos_confirmados"], 0)
+        self.assertEqual(self._saldo_remoto(), 6)
+        self.assertEqual(len(self._contar_movimentos_remotos()), 1)
+
+    def test_resposta_perdida_reutiliza_id_e_nao_duplica_entrada(self):
+        sincronizar_pedidos_almox_http(self.db, self.api)
+        self._registrar_recebimento_local()
+
+        instavel = ClienteComRespostaRecebimentoPerdida(self.api)
+        primeira = sincronizar_pedidos_almox_http(self.db, instavel)
+        self.assertEqual(primeira["recebimentos_confirmados"], 0)
+        self.assertGreaterEqual(primeira["pendentes"], 1)
+        self.assertEqual(self._saldo_remoto(), 6)
+        self.assertEqual(len(self._contar_movimentos_remotos()), 1)
+        self.assertEqual(self._pedido_remoto()["status"], "recebido")
+
+        estado = status_pedidos_almox_http(self.db)[self.id_pedido]
+        operation_id = estado["recebimento_operation_id"]
+        chave = "%s:%d:%d" % (
+            estado["device_id"], self.id_pedido, estado["id_movimento_desktop"]
+        )
+        fila = outbox.listar_pendentes(
+            self.db, "desktop_almox_recebimento", chave
+        )
+        self.assertEqual(len(fila), 1)
+        self.assertEqual(fila[0]["operation_id"], operation_id)
+
+        retomada = sincronizar_pedidos_almox_http(self.db, self.api)
+        self.assertEqual(retomada["recebimentos_confirmados"], 1)
+        self.assertEqual(outbox.obter(self.db, operation_id)["status"], "confirmada")
+        self.assertEqual(self._saldo_remoto(), 6)
+        self.assertEqual(len(self._contar_movimentos_remotos()), 1)
+
+    def test_movimento_ja_enviado_pela_aba_movimentacoes_e_reutilizado(self):
+        self._registrar_recebimento_local()
+        movimento = sincronizar_movimentos_almox_http(self.db, self.api)
+        self.assertEqual(movimento["sincronizados"], 1)
+        self.assertEqual(self._saldo_remoto(), 6)
+        self.assertEqual(len(self._contar_movimentos_remotos()), 1)
+
+        resultado = sincronizar_pedidos_almox_http(self.db, self.api)
+        self.assertEqual(resultado["pedidos_criados"], 1)
+        self.assertEqual(resultado["recebimentos_confirmados"], 1)
+        self.assertEqual(self._saldo_remoto(), 6)
+        self.assertEqual(len(self._contar_movimentos_remotos()), 1)
+        self.assertEqual(self._pedido_remoto()["status"], "recebido")
+
+    def test_sincronizacao_exige_perfil_admin(self):
+        setor = self.api.post(
+            "admin/setores",
+            {"nome": "Setor teste copa pedidos", "prefixo": "TC", "inicio": 1, "fim": 1},
+        )
+        self.api.post(
+            "admin/usuarios",
+            {
+                "login": "copa_pedidos_http",
+                "nome": "Copa",
+                "perfil": "copa",
+                "id_setor": setor["id"],
+                "senha": "senha-copa-sintetica",
+            },
+        )
+        copa = ClienteAPI(self.url, timeout=5, cliente="desktop")
+        copa.login("copa_pedidos_http", "senha-copa-sintetica")
+        with self.assertRaises(Exception):
+            sincronizar_pedidos_almox_http(self.db, copa)
+        self.assertEqual(self.api.get("admin/almox/pedidos")["pedidos"], [])
+        self.assertEqual(self._saldo_remoto(), 0)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
