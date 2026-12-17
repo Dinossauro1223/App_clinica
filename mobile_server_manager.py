@@ -1,7 +1,12 @@
 """Consulta padronizada do estado e compatibilidade do servidor operacional."""
 from dataclasses import dataclass
+import http.client
+import ipaddress
 import re
+import time
+from urllib.parse import urlsplit
 
+from mobile import service_control
 from mobile.server_metadata import SERVICE_ID
 from mobile_server_health import ErroHealthServidor, database_identity, obter_health_servidor
 
@@ -171,4 +176,161 @@ def consultar_status_servidor(
         versoes_api=versoes_api_validas,
         banco_compativel=banco_compativel,
         detalhe="Servidor operacional pronto e compatível com a API solicitada.",
+    )
+
+
+
+@dataclass(frozen=True)
+class ResultadoParadaServidor:
+    estado: str
+    encerrado: bool
+    versao: str | None = None
+    build: str | None = None
+    detalhe: str = ""
+
+
+def parar_servidor_controlado(
+    url_health,
+    expected_db,
+    timeout=8.0,
+    raiz_controle=None,
+):
+    """Solicita parada somente ao serviço local que prova posse do token do processo.
+
+    Não usa taskkill, kill por PID nem encerra processo por aproximação. Um servidor
+    legado ou sem arquivo de controle permanece ativo e é informado como não gerenciável.
+    """
+    try:
+        destino = urlsplit(str(url_health))
+        if (
+            destino.scheme.lower() != "http"
+            or not destino.hostname
+            or destino.username
+            or destino.password
+            or (destino.path or "/") != "/health"
+            or destino.query
+        ):
+            return ResultadoParadaServidor(
+                "invalid_url", False, detalhe="O controle exige uma URL HTTP local terminada em /health."
+            )
+        try:
+            ip_local = ipaddress.ip_address(destino.hostname)
+            loopback = ip_local.is_loopback
+        except ValueError:
+            loopback = destino.hostname.lower() == "localhost"
+        if not loopback:
+            return ResultadoParadaServidor(
+                "not_loopback", False, detalhe="A parada controlada só pode ser solicitada por loopback."
+            )
+        porta = destino.port or 80
+    except ValueError:
+        return ResultadoParadaServidor(
+            "invalid_url", False, detalhe="A URL do health-check é inválida."
+        )
+
+    status = consultar_status_servidor(
+        str(url_health), expected_db=expected_db, timeout=0.8
+    )
+    if status.estado == "stopped":
+        return ResultadoParadaServidor(
+            "already_stopped", True, status.versao, status.build,
+            "O servidor já estava parado."
+        )
+    if status.estado not in ("ready", "legacy"):
+        return ResultadoParadaServidor(
+            status.estado, False, status.versao, status.build,
+            status.detalhe or "O servidor não está em condição segura para parada."
+        )
+
+    try:
+        controle = service_control.ler_arquivo_controle(expected_db, raiz_controle)
+    except (OSError, ValueError) as exc:
+        return ResultadoParadaServidor(
+            "control_invalid", False, status.versao, status.build,
+            "O estado local do serviço não pôde ser validado: %s" % exc
+        )
+    if controle is None:
+        return ResultadoParadaServidor(
+            "control_unsupported", False, status.versao, status.build,
+            "O servidor não publicou credencial de controle local; não será encerrado por PID."
+        )
+    if controle["port"] != porta or controle["database_id"] != database_identity(expected_db):
+        return ResultadoParadaServidor(
+            "control_mismatch", False, status.versao, status.build,
+            "O registro local não corresponde à porta e ao banco ativos."
+        )
+    if status.versao is not None and controle["server_version"] != status.versao:
+        return ResultadoParadaServidor(
+            "control_mismatch", False, status.versao, status.build,
+            "A versão do processo não corresponde ao registro local."
+        )
+    if status.build is not None and controle["server_build"] != status.build:
+        return ResultadoParadaServidor(
+            "control_mismatch", False, status.versao, status.build,
+            "A build do processo não corresponde ao registro local."
+        )
+
+    conexao = None
+    try:
+        conexao = http.client.HTTPConnection(
+            destino.hostname, porta, timeout=min(2.0, max(0.2, timeout))
+        )
+        conexao.request(
+            "POST",
+            "/_nutrilab/service/stop",
+            body=b"",
+            headers={
+                "Content-Length": "0",
+                "Cache-Control": "no-store",
+                "X-NutriLab-Service-Token": controle["token"],
+            },
+        )
+        resposta = conexao.getresponse()
+        corpo = resposta.read()
+        if resposta.status != 202:
+            estado = "control_unsupported" if resposta.status in (403, 404, 405) else "stop_rejected"
+            return ResultadoParadaServidor(
+                estado, False, status.versao, status.build,
+                "O servidor recusou a parada controlada (HTTP %d)." % resposta.status
+            )
+    except (OSError, http.client.HTTPException) as exc:
+        return ResultadoParadaServidor(
+            "stop_unavailable", False, status.versao, status.build,
+            "Não foi possível enviar o comando local de parada: %s" % exc
+        )
+    finally:
+        if conexao is not None:
+            conexao.close()
+
+    prazo = time.monotonic() + max(0.5, float(timeout))
+    while time.monotonic() < prazo:
+        estado_atual = consultar_status_servidor(
+            str(url_health), expected_db=expected_db, timeout=0.4
+        )
+        if estado_atual.estado == "stopped":
+            service_control.limpar_arquivo_controle(
+                expected_db, controle["pid"], controle["token"], raiz_controle
+            )
+            return ResultadoParadaServidor(
+                "stopped", True, controle["server_version"], controle["server_build"],
+                "A parada local autenticada foi concluída."
+            )
+        if estado_atual.estado in ("unavailable", "invalid_response"):
+            # Durante o fechamento o listener pode aceitar uma última conexão
+            # e cair antes de o processo limpar seu estado. Aguarda a confirmação
+            # de porta fechada; indisponibilidade transitória não autoriza
+            # encerrar outro processo nem iniciar uma segunda instância.
+            time.sleep(0.1)
+            continue
+        if estado_atual.estado not in ("ready", "legacy"):
+            return ResultadoParadaServidor(
+                "unexpected_state", False, estado_atual.versao, estado_atual.build,
+                "O health-check mudou para um estado inesperado após o comando de parada: "
+                + estado_atual.estado
+            )
+        time.sleep(0.1)
+
+    return ResultadoParadaServidor(
+        "timeout", False, status.versao, status.build,
+        "O serviço confirmou o comando, mas continuou respondendo após o prazo."
     )
