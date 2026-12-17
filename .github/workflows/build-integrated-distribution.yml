@@ -8,6 +8,7 @@ on:
       - feat/mobile-server-standalone-package-2026-12-17
       - feat/mobile-server-controlled-stop-restart-2026-12-17
       - feat/mobile-server-startup-rollback-2026-12-17
+      - feat/mobile-server-version-retention-2026-12-17
   pull_request:
     branches: [main]
     paths:
@@ -165,7 +166,7 @@ jobs:
       # published as an update, because it cannot update installations signed
       # with the official production certificate.
       - name: Gerar chave descartavel exclusiva para validacao
-        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17'
+        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17' || github.ref_name == 'feat/mobile-server-startup-rollback-2026-12-17' || github.ref_name == 'feat/mobile-server-version-retention-2026-12-17'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -184,7 +185,7 @@ jobs:
       # Push to main and manual distribution runs must use the real key.
       - name: Restaurar keystore oficial para distribuicao
         id: keystore
-        if: github.event_name != 'pull_request' && github.ref_name != 'feat/mobile-server-standalone-package-2026-12-17' && github.ref_name != 'feat/mobile-server-controlled-stop-restart-2026-12-17'
+        if: github.event_name != 'pull_request' && github.ref_name != 'feat/mobile-server-standalone-package-2026-12-17' && github.ref_name != 'feat/mobile-server-controlled-stop-restart-2026-12-17' && github.ref_name != 'feat/mobile-server-startup-rollback-2026-12-17' && github.ref_name != 'feat/mobile-server-version-retention-2026-12-17'
         shell: pwsh
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -217,14 +218,14 @@ jobs:
           "ready=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Executar o launcher real para compilar APK e desktop
-        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17' || steps.keystore.outputs.ready == 'true'
+        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17' || github.ref_name == 'feat/mobile-server-startup-rollback-2026-12-17' || github.ref_name == 'feat/mobile-server-version-retention-2026-12-17' || steps.keystore.outputs.ready == 'true'
         shell: cmd
         env:
           NUTRILAB_ANDROID_SDK: ${{ env.ANDROID_HOME }}
         run: call Gerar_e_Abrir_NutriLab.bat /recompilar-sem-abrir
 
       - name: Validar EXE, APK, ZIP e cópias dentro do pacote
-        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || steps.keystore.outputs.ready == 'true'
+        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17' || github.ref_name == 'feat/mobile-server-startup-rollback-2026-12-17' || github.ref_name == 'feat/mobile-server-version-retention-2026-12-17' || steps.keystore.outputs.ready == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
