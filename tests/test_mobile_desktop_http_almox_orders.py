@@ -150,6 +150,20 @@ class TestDesktopHttpAlmoxOrders(unittest.TestCase):
             "movimento": movimento,
         }
 
+    def test_capacidades_anuncia_recurso_de_pedidos_almox(self):
+        capacidades = self.api.capacidades()
+        recurso = capacidades["resource_schemas"]["admin_almox_orders"]
+        self.assertEqual(
+            recurso["create_route"],
+            "/api/v1/admin/almox/pedidos/sincronizar",
+        )
+        self.assertEqual(
+            recurso["receive_route"],
+            "/api/v1/admin/almox/pedidos/{id}/receber/sincronizar",
+        )
+        self.assertTrue(recurso["partial_receipt"])
+        self.assertTrue(recurso["requires_admin"])
+
     def test_criar_pedido_nao_altera_saldo_e_reenvio_nao_duplica(self):
         pedido_remoto, payload = self._criar_pedido()
 
