@@ -185,7 +185,15 @@ CREATE TABLE IF NOT EXISTS pedidos_estoque(
  recebido_em TEXT,
  recebido_por INTEGER,
  recebido_nome TEXT,
- id_movimento INTEGER
+ quantidade_recebida REAL,
+ custo_total_recebido REAL,
+ id_movimento INTEGER,
+ device_id TEXT,
+ id_pedido_desktop INTEGER,
+ pedido_operation_id TEXT,
+ pedido_fingerprint TEXT,
+ id_movimento_desktop INTEGER,
+ recebimento_operation_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_pedidos_estoque_item_status ON pedidos_estoque(id_item,status);
 CREATE TABLE IF NOT EXISTS estoque_dia(data TEXT, estoque TEXT, id_item INTEGER, qtd REAL,
@@ -389,6 +397,30 @@ def migrar(c):
         """CREATE UNIQUE INDEX IF NOT EXISTS ux_almox_mov_desktop_estorno
            ON almox_movimentos_desktop(device_id,id_estorno_de_desktop)
            WHERE id_estorno_de_desktop IS NOT NULL"""
+    )
+    # Campos de sincronização dos pedidos de reposição desktop.
+    colunas_pedidos = cols("pedidos_estoque")
+    for coluna, tipo in (
+        ("quantidade_recebida", "REAL"),
+        ("custo_total_recebido", "REAL"),
+        ("device_id", "TEXT"),
+        ("id_pedido_desktop", "INTEGER"),
+        ("pedido_operation_id", "TEXT"),
+        ("pedido_fingerprint", "TEXT"),
+        ("id_movimento_desktop", "INTEGER"),
+        ("recebimento_operation_id", "TEXT"),
+    ):
+        if coluna not in colunas_pedidos:
+            c.execute("ALTER TABLE pedidos_estoque ADD COLUMN %s %s" % (coluna, tipo))
+    c.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS ux_pedidos_estoque_device_local
+           ON pedidos_estoque(device_id,id_pedido_desktop)
+           WHERE device_id IS NOT NULL AND id_pedido_desktop IS NOT NULL"""
+    )
+    c.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS ux_pedidos_estoque_operation
+           ON pedidos_estoque(pedido_operation_id)
+           WHERE pedido_operation_id IS NOT NULL"""
     )
     # Avisos antigos eram exclusivos da Copa; manter esse destino nos bancos existentes.
     if "destinatarios_json" not in cols("avisos"):
@@ -2119,6 +2151,246 @@ def sincronizar_movimento_almox_desktop(c, u, b):
         "saldo": saldo_depois,
         "aplicado_em": aplicado_em,
     }
+
+
+
+def criar_pedido_almox_desktop(c, u, b):
+    """Cria um pedido de reposição do desktop sem alterar o saldo do Almox."""
+    if u.get("perfil") != "admin":
+        raise Erro("Somente o administrador pode sincronizar pedidos de reposição.", 403)
+    if not isinstance(b, dict):
+        raise Erro("O pedido de reposição precisa ser um objeto.")
+
+    device_id = str(b.get("device_id") or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{32}", device_id):
+        raise Erro("Identificador do dispositivo desktop inválido.")
+    if isinstance(b.get("id_pedido_desktop"), bool) or isinstance(b.get("id_item"), bool):
+        raise Erro("IDs local/remoto do pedido são inválidos.")
+    try:
+        id_local = int(b.get("id_pedido_desktop"))
+        id_item = int(b.get("id_item"))
+    except (TypeError, ValueError, OverflowError):
+        raise Erro("IDs local/remoto do pedido são inválidos.") from None
+    if id_local <= 0 or id_item <= 0:
+        raise Erro("IDs local/remoto do pedido precisam ser positivos.")
+
+    operation_id = str(b.get("operation_id") or "").strip()
+    if not operation_id or len(operation_id) > 128:
+        raise Erro("Informe o identificador estável do pedido.")
+    quantidade = num(b.get("quantidade"), "quantidade solicitada")
+    if quantidade <= 0:
+        raise Erro("A quantidade solicitada precisa ser maior que zero.")
+    solicitado_em = dia_valido(b.get("solicitado_em") or hoje())
+    if solicitado_em > hoje():
+        raise Erro("A data da solicitação não pode ser futura.")
+    solicitado_nome = str(b.get("solicitado_por") or "").strip() or None
+    fornecedor = str(b.get("fornecedor") or "").strip() or None
+    observacao = str(b.get("observacao") or "").strip() or None
+    if solicitado_nome and len(solicitado_nome) > 120:
+        raise Erro("O nome do solicitante pode ter até 120 caracteres.")
+    if fornecedor and len(fornecedor) > 160:
+        raise Erro("O fornecedor pode ter até 160 caracteres.")
+    if observacao and len(observacao) > 1000:
+        raise Erro("A observação pode ter até 1000 caracteres.")
+
+    if not c.execute(
+        "SELECT 1 FROM itens WHERE id=? AND ativo=1",
+        (id_item,),
+    ).fetchone():
+        raise Erro("Item do pedido não encontrado ou inativo.", 404)
+
+    campos = {
+        "device_id": device_id,
+        "id_pedido_desktop": id_local,
+        "id_item": id_item,
+        "quantidade": quantidade,
+        "solicitado_em": solicitado_em,
+        "solicitado_por": solicitado_nome,
+        "fornecedor": fornecedor,
+        "observacao": observacao,
+        "operation_id": operation_id,
+    }
+    fingerprint = hashlib.sha256(json.dumps(
+        campos, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+
+    anterior = c.execute(
+        """SELECT id,pedido_operation_id,pedido_fingerprint,status
+           FROM pedidos_estoque
+           WHERE device_id=? AND id_pedido_desktop=?""",
+        (device_id, id_local),
+    ).fetchone()
+    if anterior:
+        if (
+            anterior["pedido_operation_id"] != operation_id
+            or not hmac.compare_digest(anterior["pedido_fingerprint"] or "", fingerprint)
+        ):
+            raise Erro("Este pedido local já foi recebido com conteúdo diferente.", 409)
+        return {
+            "ok": True,
+            "duplicado": True,
+            "id_pedido_mobile": int(anterior["id"]),
+            "status": anterior["status"],
+        }
+
+    if c.execute(
+        "SELECT 1 FROM pedidos_estoque WHERE pedido_operation_id=?",
+        (operation_id,),
+    ).fetchone():
+        raise Erro("Identificador de operação já associado a outro pedido.", 409)
+
+    cur = c.execute(
+        """INSERT INTO pedidos_estoque(
+               id_item,qtd,solicitado_em,solicitado_por,solicitado_nome,
+               fornecedor,observacao,status,device_id,id_pedido_desktop,
+               pedido_operation_id,pedido_fingerprint
+           ) VALUES(?,?,?,?,?,?,?,'pendente',?,?,?,?)""",
+        (
+            id_item, quantidade, solicitado_em, u["id"], solicitado_nome,
+            fornecedor, observacao, device_id, id_local, operation_id,
+            fingerprint,
+        ),
+    )
+    return {
+        "ok": True,
+        "duplicado": False,
+        "id_pedido_mobile": int(cur.lastrowid),
+        "status": "pendente",
+    }
+
+
+def receber_pedido_almox_desktop(c, u, id_pedido, b):
+    """Recebe pedido com quantidade/custo efetivos e aplica o movimento em uma transação."""
+    if u.get("perfil") != "admin":
+        raise Erro("Somente o administrador pode registrar recebimentos de reposição.", 403)
+    if not isinstance(b, dict):
+        raise Erro("O recebimento do pedido precisa ser um objeto.")
+
+    pedido = c.execute(
+        "SELECT * FROM pedidos_estoque WHERE id=?",
+        (int(id_pedido),),
+    ).fetchone()
+    if not pedido:
+        raise Erro("Pedido de reposição não encontrado.", 404)
+
+    movimento = b.get("movimento")
+    if not isinstance(movimento, dict):
+        raise Erro("O recebimento precisa incluir o movimento local gerado no Almoxarifado.")
+
+    operation_id = str(b.get("operation_id") or "").strip()
+    if not operation_id or len(operation_id) > 128:
+        raise Erro("Informe o identificador estável do recebimento.")
+    if str(movimento.get("operation_id") or "").strip() != operation_id:
+        raise Erro("O operation_id do movimento precisa corresponder ao recebimento.")
+    if str(movimento.get("device_id") or "").strip().lower() != str(pedido["device_id"] or "").strip().lower():
+        raise Erro("O recebimento precisa usar o mesmo dispositivo que criou o pedido.")
+    if int(movimento.get("id_item") or 0) != int(pedido["id_item"]):
+        raise Erro("O movimento de recebimento pertence a outro item.")
+    if movimento.get("operacao") != "entrada" or movimento.get("motivo") != "compra":
+        raise Erro("O movimento do recebimento precisa ser uma entrada de compra.")
+    if str(movimento.get("data") or "")[:10] < str(pedido["solicitado_em"] or "")[:10]:
+        raise Erro("A data de recebimento não pode anteceder a solicitação.")
+
+    quantidade = num(b.get("quantidade_recebida", pedido["qtd"]), "quantidade recebida")
+    if quantidade <= 0:
+        raise Erro("A quantidade recebida precisa ser maior que zero.")
+    if b.get("custo_total_compra") not in (None, ""):
+        custo_total = Decimal(str(num(b.get("custo_total_compra"), "custo total da compra")))
+        if custo_total < 0:
+            raise Erro("O custo total não pode ser negativo.")
+        preco_unitario = custo_total / Decimal(str(quantidade))
+    elif b.get("valor_unitario") not in (None, ""):
+        preco_unitario = Decimal(str(num(b.get("valor_unitario"), "preço unitário")))
+        custo_total = (Decimal(str(quantidade)) * preco_unitario).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+    else:
+        item = c.execute(
+            "SELECT preco_unitario FROM itens WHERE id=?",
+            (int(pedido["id_item"]),),
+        ).fetchone()
+        if not item or item["preco_unitario"] is None:
+            raise Erro("Informe o preço unitário ou o custo total do lote.")
+        preco_unitario = Decimal(str(num(item["preco_unitario"], "preço unitário atual")))
+        custo_total = (Decimal(str(quantidade)) * preco_unitario).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+
+    preco_unitario = float(preco_unitario)
+    custo_total = float(custo_total.quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    ))
+    if abs(float(movimento.get("quantidade") or 0) - quantidade) > 0.000001:
+        raise Erro("A quantidade do movimento local não corresponde à quantidade recebida.")
+    if abs(float(movimento.get("valor_unitario") or 0) - preco_unitario) > 0.000001:
+        raise Erro("O preço unitário do movimento local não corresponde ao custo informado.")
+    if str(movimento.get("data") or "")[:10] != str(b.get("data_recebimento") or movimento.get("data"))[:10]:
+        raise Erro("A data do movimento precisa corresponder à data do recebimento.")
+
+    if pedido["status"] != "pendente":
+        if (
+            pedido["status"] == "recebido"
+            and pedido["recebimento_operation_id"] == operation_id
+            and int(pedido["id_movimento_desktop"] or 0) == int(movimento.get("id_movimento_desktop") or 0)
+        ):
+            remoto = c.execute(
+                """SELECT id,saldo_depois,aplicado_em FROM almox_movimentos_desktop
+                   WHERE device_id=? AND id_movimento_desktop=? AND operation_id=?""",
+                (
+                    movimento["device_id"], int(movimento["id_movimento_desktop"]),
+                    operation_id,
+                ),
+            ).fetchone()
+            if remoto:
+                return {
+                    "ok": True,
+                    "duplicado": True,
+                    "id_pedido_mobile": int(id_pedido),
+                    "id_movimento_mobile": int(remoto["id"]),
+                    "saldo": float(remoto["saldo_depois"]),
+                    "aplicado_em": remoto["aplicado_em"],
+                    "quantidade_recebida": float(pedido["quantidade_recebida"] or 0),
+                    "custo_total_recebido": float(pedido["custo_total_recebido"] or 0),
+                }
+        raise Erro("Este pedido já foi finalizado.", 409)
+
+    pedido_operation_id = str(pedido["pedido_operation_id"] or "")
+    if not pedido_operation_id:
+        # Pedidos criados no servidor pela interface antiga podem ser recebidos
+        # localmente sem device_id; não devem ser convertidos nesta rota.
+        raise Erro("Este pedido ainda não está vinculado ao desktop que o criou.", 409)
+
+    if not pedido["device_id"] or not pedido["id_pedido_desktop"]:
+        raise Erro("O pedido não possui identidade local compatível com recebimento HTTP.", 409)
+
+    resposta_movimento = sincronizar_movimento_almox_desktop(c, u, movimento)
+    cur = c.execute(
+        """UPDATE pedidos_estoque
+           SET status='recebido',recebido_em=?,recebido_por=?,recebido_nome=?,
+               quantidade_recebida=?,custo_total_recebido=?,id_movimento=?,
+               id_movimento_desktop=?,recebimento_operation_id=?
+           WHERE id=? AND status='pendente'""",
+        (
+            str(b.get("data_recebimento") or movimento["data"])[:10],
+            u["id"], str(b.get("recebido_por") or "").strip() or None,
+            quantidade, custo_total, int(resposta_movimento["id_movimento_mobile"]),
+            int(movimento["id_movimento_desktop"]), operation_id, int(id_pedido),
+        ),
+    )
+    if cur.rowcount != 1:
+        raise Erro("Não foi possível finalizar o recebimento do pedido.", 409)
+    return {
+        "ok": True,
+        "duplicado": bool(resposta_movimento.get("duplicado")),
+        "id_pedido_mobile": int(id_pedido),
+        "id_movimento_mobile": int(resposta_movimento["id_movimento_mobile"]),
+        "saldo": float(resposta_movimento["saldo"]),
+        "aplicado_em": resposta_movimento["aplicado_em"],
+        "quantidade_recebida": quantidade,
+        "custo_total_recebido": custo_total,
+    }
+
 
 
 def post_reposicao(c, u, est, b):
