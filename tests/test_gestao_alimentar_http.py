@@ -25,6 +25,7 @@ class TestGestaoAlimentarHTTP(unittest.TestCase):
         self.assertIn("return sessao.cliente", self.source)
         self.assertIn("from mobile.desktop_http_almox import sincronizar_catalogo_almox_http", self.source)
         self.assertIn("from mobile.desktop_http_transfers import importar_movimentos_cozinha_http", self.source)
+        self.assertIn("from mobile.desktop_http_refeicoes import carregar_relatorio_refeicoes_http", self.source)
 
     def test_sincronizacao_de_catalogo_nao_abre_sqlite_mobile(self):
         metodo = self.trecho(
@@ -39,7 +40,7 @@ class TestGestaoAlimentarHTTP(unittest.TestCase):
     def test_edicao_de_produto_e_saldo_inicial_usam_endpoints_http(self):
         metodo = self.trecho(
             "    def _editar_produto_almox(self, novo=False):",
-            "    def _mobile_db_path(self):",
+            "    def _novo_pedido_almox(self, id_item, parent=None):",
         )
         self.assertIn('api.get("admin/almox/catalogo")', metodo)
         self.assertIn('api.post(rota, payload, operation_id=operation_id)', metodo)
@@ -104,12 +105,28 @@ class TestGestaoAlimentarHTTP(unittest.TestCase):
         self.assertIn("importar_registros_producao_http(self.db, api, inicio, fim)", historico)
         self.assertNotIn("im.importar_registros_producao_mobile(", historico)
         self.assertNotIn("self.mobile_db", historico)
-    def test_relatorio_e_autorizacoes_de_refeicoes_permanecem_ate_migracao_http(self):
-        # O relatório e as autorizações são o próximo fluxo de migração.
-        self.assertIn("rdb.listar_refeicoes_servidas(self.mobile_db", self.source)
-        self.assertIn("rdb.resumo_custos(self.mobile_db", self.source)
-        self.assertIn("rdb.listar_autorizacoes_acompanhante(self.mobile_db", self.source)
-        self.assertIn("rdb.encerrar_autorizacao_acompanhante(self.mobile_db", self.source)
+    def test_relatorio_e_autorizacoes_de_refeicoes_usam_api_http_e_cache_desktop(self):
+        carregar = self.trecho(
+            "    def _carregar_refeicoes_servidas(self):",
+            "    def _exibir_relatorio_refeicoes(self, resultado, inicio, fim, cache=False):",
+        )
+        exibir = self.trecho(
+            "    def _exibir_relatorio_refeicoes(self, resultado, inicio, fim, cache=False):",
+            "    def _alterar_autorizacao_refeicao(self, situacao):",
+        )
+        alterar = self.trecho(
+            "    def _alterar_autorizacao_refeicao(self, situacao):",
+            "    def _cancelar_autorizacao_refeicao(self):",
+        )
+        self.assertIn("carregar_relatorio_refeicoes_http(api, inicio, fim)", carregar)
+        self.assertIn("ga.salvar_cache_relatorio_refeicoes(", carregar)
+        self.assertIn("ga.obter_cache_relatorio_refeicoes(", carregar)
+        self.assertIn("_exibir_relatorio_refeicoes(cache, inicio, fim, cache=True)", carregar)
+        self.assertIn('resultado.get("servicos")', exibir)
+        self.assertIn('resultado.get("autorizacoes")', exibir)
+        self.assertIn("alterar_autorizacao_refeicao_http(", alterar)
+        self.assertNotIn("rdb.", self.source)
+        self.assertNotIn("self.mobile_db", self.source)
 
 
 if __name__ == "__main__":
