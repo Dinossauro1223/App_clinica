@@ -4,10 +4,8 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
-from urllib.error import HTTPError
-
 from mobile import servidor as servidor_mobile
-from mobile.api_client import ClienteAPI
+from mobile.api_client import ClienteAPI, ErroAPI
 from mobile import desktop_http_accounts as contas_http
 
 
@@ -85,7 +83,7 @@ class TestContasCompartilhadasHTTP(unittest.TestCase):
         novo_cliente.encerrar_sessao()
 
         cliente_antigo = ClienteAPI(self.url, timeout=5, cliente="mobile-web")
-        with self.assertRaises(Exception):
+        with self.assertRaises(ErroAPI):
             cliente_antigo.login("copa_senha", "senha-antiga")
 
     def test_operacoes_exigem_autenticacao_administrativa(self):
@@ -97,9 +95,9 @@ class TestContasCompartilhadasHTTP(unittest.TestCase):
 
         copa = ClienteAPI(self.url, timeout=5, cliente="mobile-web")
         copa.login("copa_permissao", "senha-copa")
-        with self.assertRaises(Exception):
+        with self.assertRaises(ErroAPI):
             contas_http.listar_contas_compartilhadas(copa)
-        with self.assertRaises(Exception):
+        with self.assertRaises(ErroAPI):
             contas_http.alterar_estado_conta_compartilhada(copa, conta["id"], False)
         copa.encerrar_sessao()
 
