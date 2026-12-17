@@ -82,6 +82,7 @@ import subprocess
 import platform
 import re
 import mobile_server_health
+import mobile_server_manager
 import urllib.request
 import traceback
 from fpdf import FPDF
@@ -612,20 +613,25 @@ class AppClinica(ctk.CTk):
             if self._mobile_encerrando.is_set():
                 return
 
-            # Reutiliza somente um servidor NutriLab saudável com identidade de banco correta.
-            try:
-                with socket.create_connection(("127.0.0.1", 8765), timeout=0.35):
-                    if mobile_server_health.check_server_health(
-                        url_health, timeout=0.6, expected_db=caminho_db
-                    ):
-                        self._mobile_resultados.put(("ok", "Servidor mobile já estava ativo.", None))
-                        return
-                    raise RuntimeError(
-                        "A porta 8765 já está ocupada por um serviço que não passou no health-check "
-                        "do NutriLab ou usa outro banco. Nenhum processo desconhecido será encerrado."
-                    )
-            except OSError:
-                pass
+            # Reutiliza a API atual ou uma instalação antiga que ainda responda
+            # ao contrato básico de saúde e aponte para o banco esperado.
+            status_servidor = mobile_server_manager.consultar_status_servidor(
+                url_health, expected_db=caminho_db, timeout=0.6
+            )
+            if status_servidor.estado in ("ready", "legacy"):
+                detalhe = (
+                    "Servidor mobile versionado já estava ativo."
+                    if status_servidor.estado == "ready"
+                    else "Servidor mobile legado já estava ativo; atualização independente pendente."
+                )
+                self._mobile_resultados.put(("ok", detalhe, None))
+                return
+            if status_servidor.estado != "stopped":
+                raise RuntimeError(
+                    "A porta 8765 está ocupada, mas o servidor não pode ser reutilizado "
+                    "(estado=%s): %s. Nenhum processo desconhecido será encerrado."
+                    % (status_servidor.estado, status_servidor.detalhe)
+                )
 
             if self._mobile_encerrando.is_set():
                 return
