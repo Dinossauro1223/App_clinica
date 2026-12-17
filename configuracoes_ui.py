@@ -313,6 +313,8 @@ class ConfiguracoesUI:
 
     def _atualizar_contas_compartilhadas(self):
         """Lista contas por HTTP quando há sessão; mantém compatibilidade local offline."""
+        if self._contas_http_em_execucao:
+            return
         try:
             sessao = self._sessao_api_mobile()
         except Exception as exc:
