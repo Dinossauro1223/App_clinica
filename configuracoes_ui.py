@@ -240,8 +240,15 @@ class ConfiguracoesUI:
             return None
         self._contas_http_em_execucao = True
 
+        def sucesso(resposta):
+            # Libera antes do callback: criar/alterar pode enfileirar uma nova leitura.
+            self._contas_http_em_execucao = False
+            ao_sucesso(resposta)
+
         def erro(exc):
-            messagebox.showwarning(titulo, str(exc), parent=self.app)
+            self._contas_http_em_execucao = False
+            if self._widgets_contas_disponiveis():
+                messagebox.showwarning(titulo, str(exc), parent=self.app)
 
         def finalizar():
             self._contas_http_em_execucao = False
@@ -249,11 +256,17 @@ class ConfiguracoesUI:
         return ui_workers.executar_em_segundo_plano(
             self.app,
             trabalho,
-            ao_sucesso=ao_sucesso,
+            ao_sucesso=sucesso,
             ao_erro=erro,
             ao_finalizar=finalizar,
             nome="nutrilab-config-contas-http",
         )
+
+    def _widgets_contas_disponiveis(self):
+        try:
+            return bool(self.lista_contas and self.lista_contas.winfo_exists())
+        except Exception:
+            return False
 
     def _contas_compartilhadas(self, raiz):
         card = ctk.CTkFrame(raiz, fg_color=tema.BRANCO, border_width=1,
@@ -265,7 +278,13 @@ class ConfiguracoesUI:
         ctk.CTkLabel(card,
                      text="Cadastre aqui os acessos que serão usados no celular e no painel web. Todas as contas se conectam ao mesmo servidor e compartilham o mapa e os registros, respeitando as permissões de cada perfil.",
                      font=tema.fonte(12), text_color=tema.SUAVE, wraplength=820,
-                     justify="left").pack(anchor="w", padx=18, pady=(0, 12))
+                     justify="left").pack(anchor="w", padx=18, pady=(0, 6))
+        ctk.CTkLabel(
+            card,
+            text="Com sessão HTTP Administrador conectada na tela Mobile, esta área administra as contas diretamente no servidor. Sem sessão, o caminho local antigo permanece apenas para compatibilidade.",
+            font=tema.fonte(11), text_color=tema.SUAVE, wraplength=820,
+            justify="left",
+        ).pack(anchor="w", padx=18, pady=(0, 8))
         form = ctk.CTkFrame(card, fg_color="transparent")
         form.pack(fill="x", padx=14, pady=4)
         form.grid_columnconfigure((0, 1), weight=1)
@@ -313,7 +332,7 @@ class ConfiguracoesUI:
             api = sessao.cliente
 
             def sucesso(contas):
-                if not self.lista_contas.winfo_exists():
+                if not self._widgets_contas_disponiveis():
                     return
                 self._renderizar_contas_compartilhadas(contas)
 
@@ -426,6 +445,8 @@ class ConfiguracoesUI:
             api = sessao.cliente
 
             def sucesso(_resposta):
+                if not self._widgets_contas_disponiveis():
+                    return
                 self.conta_nome.delete(0, "end")
                 self.conta_login.delete(0, "end")
                 self.conta_senha.delete(0, "end")
@@ -487,7 +508,8 @@ class ConfiguracoesUI:
             api = sessao.cliente
 
             def sucesso(_resposta):
-                self._atualizar_contas_compartilhadas()
+                if self._widgets_contas_disponiveis():
+                    self._atualizar_contas_compartilhadas()
 
             self._executar_conta_http(
                 lambda: contas_http.alterar_estado_conta_compartilhada(api, uid, bool(ativo)),
