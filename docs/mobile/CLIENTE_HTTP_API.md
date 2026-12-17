@@ -121,3 +121,11 @@ A visualização de saldos consulta `/api/v1/estoque` separadamente para almox, 
 O serviço mobile/desktop_http_almox_movements.py sincroniza o livro local de entrada, consumo, perda, ajuste e estorno pela API v1. Cada movimento usa um identificador estável do dispositivo e do ID local; a outbox persiste o mesmo operation_id antes do POST. O servidor compara o saldo atual com saldo_antes e responde HTTP 409 sem aplicar o delta se houver divergência. O registro remoto conserva a data/hora original e a data de aplicação central, permitindo reconhecer envios que chegaram após um período offline.
 
 A interface Almoxarifado oferece uma ação manual para enviar os movimentos pendentes em ordem cronológica. Sem sessão Administrador, a ação informa a necessidade de conectar; não grava diretamente no SQLite operacional do servidor.
+
+## Pedidos e recebimentos do Almoxarifado
+
+As rotas administrativas v1 mantêm o espelho dos pedidos de reposição e o recebimento parcial/total. O envio inicial de um pedido não altera estoque: `POST /api/v1/admin/almox/pedidos/sincronizar` usa `device_id + id_pedido_desktop` e exige um `operation_id` estável. O cliente precisa persistir o ID remoto associado ao pedido local.
+
+O recebimento é uma única operação que inclui o movimento local e o pedido remoto: `POST /api/v1/admin/almox/pedidos/{id}/receber/sincronizar`. O servidor aplica o movimento imutável do livro de movimentos e atualiza o pedido na mesma transação. Reenviar com o mesmo identificador retorna o resultado anterior, sem somar o saldo novamente. A quantidade efetivamente recebida pode ser parcial e o custo pode ser informado como preço unitário ou custo total do lote.
+
+A UI de Reposição ainda não usa estas rotas; a conexão de pedidos, estado local/outbox e diálogos de recebimento será feita separadamente, preservando a compatibilidade offline.
