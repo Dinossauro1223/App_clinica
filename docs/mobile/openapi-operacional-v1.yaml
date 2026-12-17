@@ -1053,7 +1053,7 @@ components:
         id_setor:
           type: [integer, "null"]
         ativo:
-          type: boolean
+          $ref: "#/components/schemas/FlagValue"
       additionalProperties: false
     AdminUsersResponse:
       type: object
