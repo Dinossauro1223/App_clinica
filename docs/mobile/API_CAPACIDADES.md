@@ -114,3 +114,11 @@ As rotas `POST /api/v1/admin/itens` e `POST /api/v1/admin/itens/{id}` criam/atua
 ## Livro de movimentos do Almoxarifado
 
 A API publica o recurso admin_almox_movements na resposta de capacidades. As rotas de leitura e escrita exigem Administrador. A gravação usa identidade do dispositivo e ID local, idempotência por operation_id e comparação de saldo esperado; divergências respondem HTTP 409 sem alterar o estoque. A data/hora original do evento fica preservada e o saldo central recebe o delta na data de recebimento.
+
+## Pedidos e recebimentos de reposição do Almoxarifado
+
+A API v1 publica o recurso `admin_almox_orders` para sincronizar pedidos criados na base clínica desktop. `POST /api/v1/admin/almox/pedidos/sincronizar` cria o pedido no servidor sem alterar saldo; a identidade é `device_id + id_pedido_desktop` e o POST exige `X-Nutrilab-Operation-Id` igual ao campo `operation_id` do corpo.
+
+O recebimento usa `POST /api/v1/admin/almox/pedidos/{id}/receber/sincronizar`. O payload contém a quantidade efetivamente recebida (que pode ser parcial), o preço unitário ou custo total do lote, responsável e movimento imutável criado no livro local. A API aplica o movimento e marca o pedido recebido na mesma transação. O mesmo `operation_id` é usado no cabeçalho, no corpo do recebimento e no movimento; uma resposta perdida pode ser repetida sem criar outra entrada no estoque.
+
+`GET /api/v1/admin/almox/pedidos` retorna a quantidade solicitada e recebida, custo do lote, fornecedor, solicitante e estado. `GET /api/v1/admin/almox/prazos` fornece prazo médio, menor e maior por item, calculados apenas sobre pedidos recebidos. Todas essas rotas exigem Administrador. A sincronização ainda não está ligada aos botões da página Reposição; o fluxo local permanece ativo até a integração da interface em etapa própria.
