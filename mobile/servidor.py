@@ -2639,6 +2639,13 @@ def capacidades_api():
                 "requires_admin": True,
                 "map_snapshot": "complete_for_requested_day",
             },
+            "admin_almox_catalog": {
+                "version": 1,
+                "read_route": "/api/v1/admin/almox/catalogo",
+                "legacy_route": "/api/admin/almox/catalogo",
+                "requires_admin": True,
+                "balance_scope": "almox_only",
+            },
             "admin_almox_movements": {
                 "version": 1,
                 "write_route": "/api/v1/admin/almox/movimentos/sincronizar",
