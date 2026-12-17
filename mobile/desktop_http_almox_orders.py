@@ -290,9 +290,18 @@ def _sincronizar_recebimento_pedido(
             "O movimento local do pedido #%d pertence a outro item."
             % id_local_pedido
         )
-    operation_id = "almox-%s-%d" % (device_id, id_movimento_local)
+
+    # O movimento tem identidade própria, que também é usada pela rotina
+    # geral de sincronização do livro. O recebimento do pedido é uma operação
+    # distinta: não pode disputar o mesmo operation_id HTTP com outra rota.
+    movement_operation_id = "almox-%s-%d" % (
+        device_id, id_movimento_local
+    )
+    receipt_operation_id = "almox-recebimento-%s-%d" % (
+        device_id, id_movimento_local
+    )
     payload_movimento = _payload_movimento(
-        device_id, movimento, id_item_remoto, operation_id
+        device_id, movimento, id_item_remoto, movement_operation_id
     )
     quantidade = float(
         pedido.get("quantidade_recebida")
@@ -311,7 +320,7 @@ def _sincronizar_recebimento_pedido(
         pedido.get("recebido_por") or movimento.get("usuario") or ""
     ).strip() or None
     payload = {
-        "operation_id": operation_id,
+        "operation_id": receipt_operation_id,
         "data_recebimento": data_recebimento,
         "recebido_por": recebido_por,
         "quantidade_recebida": round(quantidade, 7),
@@ -320,9 +329,10 @@ def _sincronizar_recebimento_pedido(
     }
     chave = "%s:%d" % (device_id, id_movimento_local)
     outbox.enfileirar(
-        db, _TIPO_RECEBIMENTO, chave, payload, operation_id=operation_id
+        db, _TIPO_RECEBIMENTO, chave, payload,
+        operation_id=receipt_operation_id
     )
-    estado = outbox.obter(db, operation_id)
+    estado = outbox.obter(db, receipt_operation_id)
     if not estado:
         raise ErroPedidosAlmoxHTTP(
             "Não foi possível recuperar a operação persistida do recebimento."
@@ -339,10 +349,10 @@ def _sincronizar_recebimento_pedido(
             resposta = api.post(
                 "admin/almox/pedidos/%d/receber/sincronizar" % int(remoto["id"]),
                 estado["payload"],
-                operation_id=operation_id,
+                operation_id=receipt_operation_id,
             )
         except Exception as exc:
-            codigo = _registrar_falha(db, operation_id, exc)
+            codigo = _registrar_falha(db, receipt_operation_id, exc)
             raise ErroPedidosAlmoxHTTP(
                 "Não foi possível sincronizar o recebimento do pedido #%d. "
                 "O mesmo movimento continuará na fila local (%s)."
@@ -354,7 +364,9 @@ def _sincronizar_recebimento_pedido(
         resposta.get("id_movimento_mobile") if isinstance(resposta, dict) else None
     )
     if not id_movimento_remoto:
-        outbox.registrar_tentativa(db, operation_id, "resposta_sem_movimento_remoto")
+        outbox.registrar_tentativa(
+            db, receipt_operation_id, "resposta_sem_movimento_remoto"
+        )
         raise ErroPedidosAlmoxHTTP(
             "O servidor não retornou o ID remoto do movimento do pedido #%d."
             % id_local_pedido
@@ -369,11 +381,13 @@ def _sincronizar_recebimento_pedido(
         != int(id_movimento_remoto)
         or int(pedido_remoto.get("id_movimento_desktop") or 0)
         != id_movimento_local
-        or pedido_remoto.get("recebimento_operation_id") != operation_id
+        or pedido_remoto.get("recebimento_operation_id") != receipt_operation_id
         or abs(float(pedido_remoto.get("quantidade_recebida") or 0) - quantidade) > 0.000001
         or abs(float(pedido_remoto.get("custo_total_recebido") or 0) - custo_total) > 0.009
     ):
-        outbox.registrar_tentativa(db, operation_id, "conferencia_recebimento_divergente")
+        outbox.registrar_tentativa(
+            db, receipt_operation_id, "conferencia_recebimento_divergente"
+        )
         raise ErroPedidosAlmoxHTTP(
             "O recebimento foi aceito, mas a conferência do pedido remoto diverge do livro local."
         )
@@ -381,15 +395,19 @@ def _sincronizar_recebimento_pedido(
     resumo = {
         "id_pedido_mobile": int(remoto["id"]),
         "id_movimento_mobile": int(id_movimento_remoto),
+        "operation_id_recebimento": receipt_operation_id,
+        "operation_id_movimento": movement_operation_id,
         "quantidade_recebida": quantidade,
         "custo_total_recebido": custo_total,
         "saldo": resposta.get("saldo"),
         "aplicado_em": resposta.get("aplicado_em"),
     }
-    outbox.confirmar(db, operation_id, resumo)
+    outbox.confirmar(db, receipt_operation_id, resumo)
+    # O movimento usa sua identidade própria na outbox geral do livro,
+    # independentemente da identidade da operação que finalizou o pedido.
     _atualizar_status_local(
         db, id_movimento_local,
-        operation_id=operation_id,
+        operation_id=movement_operation_id,
         status="confirmada",
         remote_id=id_movimento_remoto,
     )
