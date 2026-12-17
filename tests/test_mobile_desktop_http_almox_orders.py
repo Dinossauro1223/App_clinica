@@ -326,6 +326,36 @@ class TestDesktopHttpAlmoxOrders(unittest.TestCase):
         self.assertEqual(self._saldo(), 0)
         self.assertEqual(self._pedidos()[0]["status"], "pendente")
 
+    def test_perfil_copa_nao_pode_registrar_recebimento(self):
+        pedido_remoto, _ = self._criar_pedido()
+        setor = self.api.post(
+            "admin/setores",
+            {"nome": "Setor Copa Recebimento", "prefixo": "CR", "inicio": 1, "fim": 1},
+        )
+        self.api.post(
+            "admin/usuarios",
+            {
+                "login": "copa_recebimento",
+                "nome": "Copa",
+                "perfil": "copa",
+                "id_setor": setor["id"],
+                "senha": "senha-copa-sintetica",
+            },
+        )
+        copa = ClienteAPI(self.url, timeout=5, cliente="desktop")
+        copa.login("copa_recebimento", "senha-copa-sintetica")
+        payload = self._payload_recebimento(pedido_remoto)
+
+        with self.assertRaises(ErroAPI) as contexto:
+            copa.post(
+                "admin/almox/pedidos/%d/receber/sincronizar" % pedido_remoto,
+                payload,
+                operation_id=self.receipt_operation_id,
+            )
+        self.assertEqual(contexto.exception.status, 403)
+        self.assertEqual(self._saldo(), 0)
+        self.assertEqual(self._pedidos()[0]["status"], "pendente")
+
     def test_perfil_copa_nao_pode_sincronizar_pedido(self):
         setor = self.api.post(
             "admin/setores",
