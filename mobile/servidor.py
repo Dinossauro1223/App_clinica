@@ -2283,8 +2283,9 @@ def receber_pedido_almox_desktop(c, u, id_pedido, b):
     operation_id = str(b.get("operation_id") or "").strip()
     if not operation_id or len(operation_id) > 128:
         raise Erro("Informe o identificador estável do recebimento.")
-    if str(movimento.get("operation_id") or "").strip() != operation_id:
-        raise Erro("O operation_id do movimento precisa corresponder ao recebimento.")
+    movement_operation_id = str(movimento.get("operation_id") or "").strip()
+    if not movement_operation_id or len(movement_operation_id) > 128:
+        raise Erro("Informe a identidade idempotente do movimento de recebimento.")
     if str(movimento.get("device_id") or "").strip().lower() != str(pedido["device_id"] or "").strip().lower():
         raise Erro("O recebimento precisa usar o mesmo dispositivo que criou o pedido.")
     if int(movimento.get("id_item") or 0) != int(pedido["id_item"]):
@@ -2341,7 +2342,7 @@ def receber_pedido_almox_desktop(c, u, id_pedido, b):
                    WHERE device_id=? AND id_movimento_desktop=? AND operation_id=?""",
                 (
                     movimento["device_id"], int(movimento["id_movimento_desktop"]),
-                    operation_id,
+                    movement_operation_id,
                 ),
             ).fetchone()
             if remoto:
@@ -3874,17 +3875,6 @@ def rotear(db, ip, m, p, q, b, auth, operation_id=None):
                 "O operation_id do corpo precisa corresponder ao cabeçalho X-Nutrilab-Operation-Id.",
                 400,
             )
-        if p.endswith("/receber/sincronizar"):
-            movimento = b.get("movimento") if isinstance(b, dict) else None
-            movimento_operation_id = (
-                str(movimento.get("operation_id") or "").strip()
-                if isinstance(movimento, dict) else ""
-            )
-            if movimento_operation_id != cabecalho_operation_id:
-                raise Erro(
-                    "O operation_id do movimento precisa corresponder ao recebimento.",
-                    400,
-                )
     with LOCK:
         c = conectar(db)
         try:
