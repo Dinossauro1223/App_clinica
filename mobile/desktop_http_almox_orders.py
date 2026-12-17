@@ -30,6 +30,10 @@ _TIPO_RECEBIMENTO = "desktop_almox_recebimento"
 class ErroPedidosAlmoxHTTP(Exception):
     """Falha de sincronização dos pedidos de reposição do Almoxarifado."""
 
+    def __init__(self, mensagem, status=None):
+        self.status = status
+        super().__init__(str(mensagem))
+
 
 def _preparar_tabelas(db):
     adb.inicializar(db)
@@ -211,7 +215,8 @@ def _sincronizar_criacao_pedido(
             raise ErroPedidosAlmoxHTTP(
                 "Não foi possível enviar o pedido #%d por HTTP. "
                 "A operação continua na fila local para retomada (%s)."
-                % (id_local, codigo)
+                % (id_local, codigo),
+                status=getattr(exc, "status", None),
             ) from exc
 
     id_remoto = resposta.get("id_pedido_mobile") if isinstance(resposta, dict) else None
@@ -341,7 +346,8 @@ def _sincronizar_recebimento_pedido(
             raise ErroPedidosAlmoxHTTP(
                 "Não foi possível sincronizar o recebimento do pedido #%d. "
                 "O mesmo movimento continuará na fila local (%s)."
-                % (id_local_pedido, codigo)
+                % (id_local_pedido, codigo),
+                status=getattr(exc, "status", None),
             ) from exc
 
     id_movimento_remoto = (
@@ -450,15 +456,15 @@ def sincronizar_pedidos_almox_http(db, api):
             remoto = _sincronizar_criacao_pedido(
                 db, api, device_id, pedido, id_item_remoto
             )
-            if pedido["status"] == "recebido" and remoto.get("status") == "pendente":
+            if pedido["status"] == "recebido" and remoto.get("status") in ("pendente", "recebido"):
                 _sincronizar_recebimento_pedido(
                     db, api, device_id, pedido, remoto, id_item_remoto
                 )
                 resultado["recebimentos_sincronizados"] += 1
             elif pedido["status"] == "pendente" and remoto.get("status") == "recebido":
                 raise ErroPedidosAlmoxHTTP(
-                    "O pedido #%d aparece recebido no servidor, mas continua pendente localmente."
-                    % id_local
+                    "O pedido #%d aparece recebido no servidor, mas continua pendente localmente.",
+                    status=409,
                 )
             resultado["pedidos_sincronizados"] += 1
         except Exception as exc:
@@ -469,7 +475,11 @@ def sincronizar_pedidos_almox_http(db, api):
                 id_remoto=(
                     _obter_vinculo_pedido(db, id_local) or {}
                 ).get("id_pedido_mobile"),
-                status="conflito" if getattr(exc, "status", None) == 409 else "pendente",
+                status=(
+                    "conflito" if getattr(exc, "status", None) == 409
+                    else "rejeitado" if getattr(exc, "status", None) in (400, 401, 403, 404, 413, 422)
+                    else "pendente"
+                ),
                 codigo=codigo,
             )
             resultado["erros"].append({
