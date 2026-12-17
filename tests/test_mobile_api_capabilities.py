@@ -60,6 +60,16 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertEqual(exportacao["legacy_route"], "/api/admin/exportar")
         self.assertTrue(exportacao["requires_admin"])
         self.assertEqual(exportacao["map_snapshot"], "complete_for_requested_day")
+        transferencias = dados["resource_schemas"]["admin_stock_transfers"]
+        self.assertEqual(transferencias["version"], 1)
+        self.assertEqual(
+            transferencias["read_route"],
+            "/api/v1/admin/movimentos/transferencias",
+        )
+        self.assertTrue(transferencias["requires_admin"])
+        self.assertEqual(transferencias["pagination"], ["limite", "offset"])
+        self.assertIn("historical_unit_price", transferencias["preserves"])
+        self.assertIn("historical_total_cost", transferencias["preserves"])
 
     def test_resposta_nao_expoe_dados_de_usuario_ou_rede(self):
         with urlopen(self.url, timeout=2) as resposta:
