@@ -18,11 +18,25 @@ class TestConfiguracoesContasHTTP(unittest.TestCase):
             node for node in cls.tree.body
             if isinstance(node, ast.ClassDef) and node.name == "ConfiguracoesUI"
         )
-        cls.metodos = {
-            node.name: ast.get_source_segment(cls.source, node)
+        cls.metodos_ast = {
+            node.name: node
             for node in cls.classe.body
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         }
+        cls.metodos = {
+            nome: ast.get_source_segment(cls.source, node)
+            for nome, node in cls.metodos_ast.items()
+        }
+
+    def _ramo_sessao_http(self, nome):
+        metodo = self.metodos_ast[nome]
+        for node in metodo.body:
+            if (
+                isinstance(node, ast.If)
+                and ast.unparse(node.test) == "sessao is not None and sessao.conectada"
+            ):
+                return ast.get_source_segment(self.source, node)
+        self.fail(f"O método {nome} não possui o ramo esperado para sessão HTTP ativa.")
 
     def test_configuracoes_reutilizam_a_mesma_sessao_http_da_tela_mobile(self):
         metodo = self.metodos["_sessao_api_mobile"]
@@ -51,7 +65,7 @@ class TestConfiguracoesContasHTTP(unittest.TestCase):
         self.assertIn("self._executar_conta_http(", estado)
         self.assertIn("self._executar_conta_http(", senha)
 
-    def test_falha_http_nao_chama_o_fallback_local_dentro_do_worker(self):
+    def test_ramo_http_nao_contem_acesso_sqlite_local_ou_fallback(self):
         for nome in (
             "_atualizar_contas_compartilhadas",
             "_criar_conta_compartilhada",
@@ -59,12 +73,11 @@ class TestConfiguracoesContasHTTP(unittest.TestCase):
             "_redefinir_senha_conta",
         ):
             with self.subTest(metodo=nome):
-                metodo = self.metodos[nome]
-                if "sessao.conectada" in metodo:
-                    trecho_http = metodo.split("if sessao is not None and sessao.conectada:", 1)[1]
-                    trecho_http = trecho_http.split("\n        return", 1)[0]
-                    self.assertNotIn("servidor_mobile.conectar(", trecho_http)
-                    self.assertNotIn("self._mobile_db_path()", trecho_http)
+                trecho_http = self._ramo_sessao_http(nome)
+                self.assertNotIn("servidor_mobile.conectar(", trecho_http)
+                self.assertNotIn("servidor_mobile.preparar_banco(", trecho_http)
+                self.assertNotIn("self._mobile_db_path()", trecho_http)
+                self.assertIn("return", trecho_http)
 
     def test_tela_configuracoes_permanece_sintaticamente_valida(self):
         ast.parse(self.source)
