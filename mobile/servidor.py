@@ -2386,6 +2386,21 @@ def capacidades_api():
                     "historical_unit_price", "historical_total_cost"
                 ],
             },
+            "admin_menu_publication": {
+                "version": 1,
+                "write_route": "/api/v1/admin/menu-dia/publicar",
+                "read_route": "/api/v1/menu-dia",
+                "requires_admin": True,
+                "preserves": ["versioned_snapshots", "frozen_recipe_and_images"],
+                "idempotency": "unchanged_preparations_do_not_create_new_version",
+            },
+            "production_history": {
+                "version": 1,
+                "read_route": "/api/v1/menu-dia/producao",
+                "filters": ["inicio", "fim"],
+                "pagination": ["limite", "offset"],
+                "preserves": ["production_snapshots", "cuba_measurements", "user", "timestamps"],
+            },
         },
     }
 
@@ -2558,7 +2573,17 @@ def _rotear(c, ip, m, p, q, b, auth):
         if m == "GET":
             if perfil not in perfis_leitura:
                 raise Erro("Sem permissão para consultar os registros de produção.", 403)
-            d = dia_valido(q.get("data") or hoje())
+            inicio = dia_valido(q.get("inicio") or q.get("data") or hoje())
+            fim = dia_valido(q.get("fim") or inicio)
+            if fim < inicio:
+                raise Erro("A data final não pode ser anterior à inicial.")
+            try:
+                limite = int(q.get("limite") or 1000)
+                offset = int(q.get("offset") or 0)
+            except (TypeError, ValueError):
+                raise Erro("Parâmetros de paginação inválidos.") from None
+            if not 1 <= limite <= 1000 or offset < 0:
+                raise Erro("A paginação deve usar limite entre 1 e 1000 e offset não negativo.")
             c.execute("""CREATE TABLE IF NOT EXISTS menu_dia_producao (
                 id_registro INTEGER PRIMARY KEY AUTOINCREMENT,
                 data TEXT NOT NULL, refeicao TEXT NOT NULL, id_preparacao_dia INTEGER NOT NULL,
@@ -2579,8 +2604,15 @@ def _rotear(c, ip, m, p, q, b, auth):
                 identificacao TEXT NOT NULL, peso_sobra_kg REAL NOT NULL DEFAULT 0,
                 peso_desperdicio_kg REAL NOT NULL DEFAULT 0, observacao TEXT, ordem INTEGER NOT NULL DEFAULT 0
             )""")
+            total = int(c.execute(
+                "SELECT COUNT(*) FROM menu_dia_producao WHERE data BETWEEN ? AND ?",
+                (inicio, fim),
+            ).fetchone()[0])
             registros = [dict(r) for r in c.execute(
-                "SELECT * FROM menu_dia_producao WHERE data=? ORDER BY refeicao,nome_preparacao_snapshot", (d,)
+                """SELECT * FROM menu_dia_producao WHERE data BETWEEN ? AND ?
+                   ORDER BY data,refeicao,nome_preparacao_snapshot,id_registro
+                   LIMIT ? OFFSET ?""",
+                (inicio, fim, limite, offset),
             ).fetchall()]
             for registro in registros:
                 registro["cubas"] = [dict(x) for x in c.execute(
@@ -2588,7 +2620,11 @@ def _rotear(c, ip, m, p, q, b, auth):
                     "FROM menu_dia_producao_cubas WHERE id_registro=? ORDER BY ordem,id_cuba",
                     (registro["id_registro"],)
                 ).fetchall()]
-            return {"data": d, "registros": registros}
+            return {
+                "data": inicio if inicio == fim else None,
+                "inicio": inicio, "fim": fim, "registros": registros,
+                "total": total, "mais": offset + len(registros) < total,
+            }
         if m == "POST":
             if perfil not in perfis_escrita:
                 raise Erro("Somente a cozinha, a nutrição e a administração podem registrar produção.", 403)
@@ -3398,6 +3434,113 @@ def _rotear(c, ip, m, p, q, b, auth):
                             i.validade,i.categoria COLLATE NOCASE,i.nome COLLATE NOCASE"""
             )]
             return {"itens": itens, "estoque": "almox"}
+        if (m == "POST" and p == "/api/admin/menu-dia/publicar"):
+            if not adm:
+                raise Erro("Apenas administradores podem publicar o Menu do Dia.", 403)
+            data = dia_valido(b.get("data") or "")
+            entradas = b.get("publicacoes")
+            validas = {"desjejum", "colacao", "almoco", "lanche", "jantar", "ceia"}
+            if not isinstance(entradas, list) or not 1 <= len(entradas) <= 6:
+                raise Erro("Informe entre uma e seis refeições para publicar.")
+            preparados = {}
+            for entrada in entradas:
+                if not isinstance(entrada, dict):
+                    raise Erro("Publicação do Menu do Dia inválida.")
+                ref = str(entrada.get("refeicao") or "").strip().lower()
+                snapshot_recebido = entrada.get("snapshot")
+                if ref not in validas or ref in preparados:
+                    raise Erro("Refeição inválida ou repetida na publicação.")
+                if not isinstance(snapshot_recebido, dict):
+                    raise Erro("Snapshot da refeição inválido.")
+                if snapshot_recebido.get("data") != data or snapshot_recebido.get("refeicao") != ref:
+                    raise Erro("O snapshot não corresponde à data e refeição solicitadas.")
+                preparacoes = snapshot_recebido.get("preparacoes")
+                if not isinstance(preparacoes, list) or len(preparacoes) > 200:
+                    raise Erro("Cada refeição pode conter até 200 preparações.")
+                for preparacao in preparacoes:
+                    if not isinstance(preparacao, dict) or not preparacao.get("nome"):
+                        raise Erro("Há uma preparação sem identificação no snapshot.")
+                preparados[ref] = preparacoes
+
+            c.execute("""CREATE TABLE IF NOT EXISTS menu_dia_publicacoes (
+                data TEXT NOT NULL, refeicao TEXT NOT NULL, snapshot_json TEXT NOT NULL,
+                publicado_em TEXT NOT NULL, PRIMARY KEY(data,refeicao)
+            )""")
+            c.execute("""CREATE TABLE IF NOT EXISTS menu_dia_publicacoes_historico (
+                id_publicacao INTEGER PRIMARY KEY AUTOINCREMENT,
+                data TEXT NOT NULL, refeicao TEXT NOT NULL, versao INTEGER NOT NULL,
+                snapshot_json TEXT NOT NULL, publicado_em TEXT NOT NULL,
+                UNIQUE(data,refeicao,versao)
+            )""")
+            publicados = []
+            for ref in sorted(preparados):
+                publicado_em = agora()
+                snapshot = {
+                    "esquema": 1, "data": data, "refeicao": ref,
+                    "publicado_em": publicado_em,
+                    "preparacoes": preparados[ref],
+                }
+                anterior = c.execute(
+                    "SELECT snapshot_json FROM menu_dia_publicacoes WHERE data=? AND refeicao=?",
+                    (data, ref),
+                ).fetchone()
+                historico = c.execute(
+                    "SELECT COALESCE(MAX(versao),0) AS versao FROM menu_dia_publicacoes_historico "
+                    "WHERE data=? AND refeicao=?",
+                    (data, ref),
+                ).fetchone()
+                ultima_versao = int(historico["versao"] or 0)
+                if anterior and ultima_versao == 0:
+                    legado = json.loads(anterior["snapshot_json"])
+                    legado_versao = int(legado.get("versao") or 1)
+                    legado["versao"] = legado_versao
+                    legado_bruto = json.dumps(
+                        legado, ensure_ascii=False, separators=(",", ":")
+                    )
+                    c.execute(
+                        """INSERT OR IGNORE INTO menu_dia_publicacoes_historico
+                           (data,refeicao,versao,snapshot_json,publicado_em)
+                           VALUES(?,?,?,?,?)""",
+                        (
+                            data, ref, legado_versao, legado_bruto,
+                            legado.get("publicado_em") or agora(),
+                        ),
+                    )
+                    c.execute(
+                        "UPDATE menu_dia_publicacoes SET snapshot_json=? WHERE data=? AND refeicao=?",
+                        (legado_bruto, data, ref),
+                    )
+                    ultima_versao = legado_versao
+                    anterior = {"snapshot_json": legado_bruto}
+                if anterior:
+                    antigo = json.loads(anterior["snapshot_json"])
+                    if antigo.get("preparacoes") == snapshot["preparacoes"]:
+                        publicados.append({
+                            "data": data, "refeicao": ref,
+                            "versao": ultima_versao, "alterado": False,
+                        })
+                        continue
+                versao = ultima_versao + 1
+                snapshot["versao"] = versao
+                bruto = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"))
+                c.execute(
+                    """INSERT INTO menu_dia_publicacoes_historico
+                       (data,refeicao,versao,snapshot_json,publicado_em)
+                       VALUES(?,?,?,?,?)""",
+                    (data, ref, versao, bruto, publicado_em),
+                )
+                c.execute(
+                    """INSERT INTO menu_dia_publicacoes(data,refeicao,snapshot_json,publicado_em)
+                       VALUES(?,?,?,?) ON CONFLICT(data,refeicao) DO UPDATE SET
+                       snapshot_json=excluded.snapshot_json,publicado_em=excluded.publicado_em""",
+                    (data, ref, bruto, publicado_em),
+                )
+                publicados.append({
+                    "data": data, "refeicao": ref, "versao": versao,
+                    "alterado": True, "preparacoes": len(preparados[ref]),
+                })
+            return {"publicacoes": publicados, "total": len(publicados)}
+
         if (m, p) == ("GET", "/api/admin/refeicoes"):
             return {"refeicoes": [cfg_refeicoes(c)[r] for r in REFEICOES]}
         if (m, p) == ("POST", "/api/admin/refeicoes"):
@@ -3891,17 +4034,35 @@ class Manipulador(BaseHTTPRequestHandler):
         # de shutdown fica numa thread de controle própria para que o worker
         # deste request nunca espere por um loop que pode estar aguardando
         # a finalização do próprio ciclo de despacho no Windows.
-        # Este handler é executado em um worker do ThreadingHTTPServer,
-        # separado do loop serve_forever. Envia a confirmação e solicita o
-        # shutdown diretamente neste worker, evitando corrida de threads.
         self._enviar(202, {"status": "stopping"})
-        try:
-            self.server.shutdown()
-        except Exception:
-            _registrar_log_preparo(
-                "falha ao encerrar servidor após parada autenticada: %s"
-                % traceback.format_exc()
-            )
+
+        def encerrar_listener():
+            try:
+                self.server.shutdown()
+                # O Windows pode manter o listener no estado de escuta por
+                # tempo suficiente para aceitar novas conexões do health-check
+                # mesmo após shutdown(). Encerra primeiro o socket TCP e só
+                # então libera o handle; ENOTCONN/WSAENOTCONN significa que
+                # ele já não aceitava conexões e não impede o fechamento.
+                try:
+                    self.server.socket.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                self.server.server_close()
+                _registrar_log_preparo(
+                    "parada autenticada concluída; socket TCP desligado e listener fechado"
+                )
+            except Exception:
+                _registrar_log_preparo(
+                    "falha ao encerrar servidor após parada autenticada: %s"
+                    % traceback.format_exc()
+                )
+
+        threading.Thread(
+            target=encerrar_listener,
+            name="NutriLabMobileControlledStop",
+            daemon=True,
+        ).start()
 
     def do_POST(self):
         if urlparse(self.path).path == "/_nutrilab/service/stop":
