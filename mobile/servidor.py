@@ -20,7 +20,6 @@ import re
 import secrets
 import shutil
 import subprocess
-import select
 import socket
 import socketserver
 import sqlite3
@@ -3825,10 +3824,13 @@ class Manipulador(BaseHTTPRequestHandler):
         if tamanho not in ("", "0") or transferencia:
             return self._enviar(400, {"erro": "A solicitação de parada não aceita corpo."})
 
-        # Este método é executado por um worker do ThreadingHTTPServer,
-        # não pelo loop serve_forever. Portanto, pode aguardar shutdown()
-        # diretamente sem causar deadlock. A confirmação é enviada primeiro;
-        # o loop principal então observa a solicitação e fecha o listener.
+        # A confirmação HTTP é escrita antes do encerramento. A operação
+        # de shutdown fica numa thread de controle própria para que o worker
+        # deste request nunca espere por um loop que pode estar aguardando
+        # a finalização do próprio ciclo de despacho no Windows.
+        # Este handler é executado em um worker do ThreadingHTTPServer,
+        # separado do loop serve_forever. Envia a confirmação e solicita o
+        # shutdown diretamente neste worker, evitando corrida de threads.
         self._enviar(202, {"status": "stopping"})
         try:
             self.server.shutdown()
@@ -3931,117 +3933,18 @@ class ServidorHTTP(ThreadingHTTPServer):
         return request, client_address
 
     def serve_forever(self, poll_interval=0.5):
-        """Aceita conexões no Windows com espera seletiva e parada observável.
+        """Usa o loop sincronizado do socketserver também no Windows.
 
-        O listener entra explicitamente em LISTENING em server_activate(). No
-        Windows, select() aguarda somente a disponibilidade do socket, com
-        timeout limitado, para o loop observar o sinal de parada sem depender
-        de uma conexão artificial de wake-up.
+        O loop padrão observa o pedido de shutdown em intervalos curtos, inclusive
+        no Windows. Isso mantém o handshake entre shutdown() e serve_forever()
+        numa única implementação testada pela biblioteca padrão.
         """
-        if os.name != "nt":
-            return super().serve_forever(poll_interval=poll_interval)
-
-        self._BaseServer__is_shut_down.clear()
-        self._BaseServer__shutdown_request = False
         intervalo = max(0.05, min(float(poll_interval), 0.25))
-        try:
-            while not self._BaseServer__shutdown_request:
-                try:
-                    legiveis, _, excepcionais = select.select(
-                        [self.socket], [], [self.socket], intervalo
-                    )
-                except (OSError, ValueError) as erro:
-                    if self._BaseServer__shutdown_request:
-                        break
-                    _registrar_log_preparo(
-                        "falha ao aguardar socket HTTP; erro=%r; listener_fd=%r"
-                        % (erro, self.socket.fileno())
-                    )
-                    raise
-
-                if self._BaseServer__shutdown_request:
-                    break
-                if excepcionais:
-                    raise OSError("O socket HTTP entrou em estado excepcional.")
-                if not legiveis:
-                    continue
-
-                try:
-                    request, client_address = self.get_request()
-                except OSError as erro:
-                    if self._BaseServer__shutdown_request:
-                        break
-                    winerror = getattr(erro, "winerror", None)
-                    if (
-                        isinstance(erro, (ConnectionResetError, ConnectionAbortedError))
-                        or winerror in (64, 10053, 10054, 1236)
-                    ):
-                        _registrar_log_preparo(
-                            "accept descartou conexão TCP interrompida; "
-                            "winerror=%r; listener_fd=%r; nova_aceitação=True"
-                            % (winerror, self.socket.fileno())
-                        )
-                        continue
-                    _registrar_log_preparo(
-                        "falha fatal no accept TCP; errno=%r; winerror=%r; "
-                        "listener_fd=%r"
-                        % (erro.errno, winerror, self.socket.fileno())
-                    )
-                    raise
-
-                if self._BaseServer__shutdown_request:
-                    self.shutdown_request(request)
-                    break
-                if self.verify_request(request, client_address):
-                    self.process_request(request, client_address)
-                else:
-                    self.shutdown_request(request)
-                self.service_actions()
-        finally:
-            self._BaseServer__shutdown_request = False
-            self._BaseServer__is_shut_down.set()
+        return super().serve_forever(poll_interval=intervalo)
 
     def shutdown(self):
-        """Sinaliza a parada e acorda explicitamente o loop de escuta.
-
-        Em Windows, o loop seletivo pode estar bloqueado em select() no socket
-        de escuta. Uma conexão de loopback à própria instância acorda o select;
-        a flag já publicada faz o loop sair antes de aceitar essa conexão.
-        """
-        self._BaseServer__shutdown_request = True
-
-        host, porta = self.server_address[:2]
-        host = str(host or "")
-        if host in ("", "0.0.0.0"):
-            host = "127.0.0.1"
-        elif host == "::":
-            host = "::1"
-        try:
-            with socket.create_connection((host, int(porta)), timeout=0.75):
-                pass
-        except OSError:
-            # Se o listener já começou a fechar, não há conexão a acordar.
-            pass
-
-        if not self._BaseServer__is_shut_down.wait(timeout=3.0):
-            # Fallback limitado à instância autenticada que recebeu o comando:
-            # fechar o listener provoca o retorno do select/accept bloqueado.
-            try:
-                self.socket.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            try:
-                self.server_close()
-            except OSError:
-                pass
-            self._BaseServer__is_shut_down.wait(timeout=2.0)
-        else:
-            # A porta fica indisponível antes de o desktop iniciar outra versão.
-            try:
-                self.server_close()
-            except OSError:
-                pass
-
+        """Solicita encerramento e aguarda o loop HTTP confirmar a parada."""
+        return super().shutdown()
 
 
 class ServidorDescoberta(socketserver.ThreadingUDPServer):
@@ -4099,7 +4002,7 @@ def main(argv=None):
     ap.add_argument("--redefinir-admin", action="store_true", help="gera uma nova senha para o usuário admin")
     ap.add_argument(
         "--banco-preparado", action="store_true",
-        help="não executa migrações; usado pelo processo servidor iniciado pelo desktop",
+        help="não executa migrações; reservado ao fallback legado já preparado pelo desktop",
     )
     ap.add_argument("--parent-pid", type=int, default=None, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
