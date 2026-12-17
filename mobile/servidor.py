@@ -2357,6 +2357,14 @@ def capacidades_api():
             "health_check": True,
         },
         "resource_schemas": {
+            "admin_users": {
+                "version": 1,
+                "list_route": "/api/v1/admin/usuarios",
+                "create_route": "/api/v1/admin/usuarios",
+                "update_route": "/api/v1/admin/usuarios/{id}",
+                "requires_admin": True,
+                "managed_profiles": ["copa", "estoque_cozinha", "estoque_almox"],
+            },
             "admin_export": {
                 "version": 4,
                 "route": "/api/v1/admin/exportar",
