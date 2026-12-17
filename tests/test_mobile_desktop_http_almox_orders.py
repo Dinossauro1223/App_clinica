@@ -75,7 +75,8 @@ class TestDesktopHttpAlmoxOrders(unittest.TestCase):
         self.id_pedido_local = 501
         self.id_movimento_local = 701
         self.order_operation_id = "pedido-%s-%d" % (self.device_id, self.id_pedido_local)
-        self.receipt_operation_id = "almox-%s-%d" % (self.device_id, self.id_movimento_local)
+        self.receipt_operation_id = "almox-recebimento-%s-%d" % (self.device_id, self.id_movimento_local)
+        self.movement_operation_id = "almox-%s-%d" % (self.device_id, self.id_movimento_local)
 
     def _parar_servidor(self):
         self.server.shutdown()
@@ -139,7 +140,7 @@ class TestDesktopHttpAlmoxOrders(unittest.TestCase):
             "responsavel": "Equipe do recebimento",
             "id_estorno_de_desktop": None,
             "saldo_antes": self._saldo(),
-            "operation_id": self.receipt_operation_id,
+            "operation_id": self.movement_operation_id,
         }
         return {
             "operation_id": self.receipt_operation_id,
@@ -319,19 +320,52 @@ class TestDesktopHttpAlmoxOrders(unittest.TestCase):
         self.assertEqual(contexto.exception.status, 400)
         self.assertEqual(self._pedidos(), [])
 
-    def test_corpo_recebimento_e_movimento_compartilham_operation_id(self):
+    def test_recebimento_usa_operation_id_proprio_e_movimento_tem_identidade_separada(self):
         pedido_remoto, _ = self._criar_pedido()
         payload = self._payload_recebimento(pedido_remoto)
-        payload["movimento"]["operation_id"] = "outro-operation"
-        with self.assertRaises(ErroAPI) as contexto:
-            self.api.post(
-                "admin/almox/pedidos/%d/receber/sincronizar" % pedido_remoto,
-                payload,
-                operation_id=self.receipt_operation_id,
-            )
-        self.assertEqual(contexto.exception.status, 400)
-        self.assertEqual(self._saldo(), 0)
-        self.assertEqual(self._pedidos()[0]["status"], "pendente")
+
+        self.assertNotEqual(
+            payload["operation_id"],
+            payload["movimento"]["operation_id"],
+        )
+        resposta = self.api.post(
+            "admin/almox/pedidos/%d/receber/sincronizar" % pedido_remoto,
+            payload,
+            operation_id=self.receipt_operation_id,
+        )
+        self.assertEqual(resposta["quantidade_recebida"], 6)
+        self.assertEqual(self._saldo(), 6)
+        self.assertEqual(self._pedidos()[0]["status"], "recebido")
+
+    def test_movimento_previamente_sincronizado_e_reutilizado_no_recebimento(self):
+        pedido_remoto, _ = self._criar_pedido()
+        payload = self._payload_recebimento(pedido_remoto)
+        movimento = payload["movimento"]
+
+        primeira = self.api.post(
+            "admin/almox/movimentos/sincronizar",
+            movimento,
+            operation_id=self.movement_operation_id,
+        )
+        self.assertFalse(primeira["duplicado"])
+        self.assertEqual(self._saldo(), 6)
+        self.assertEqual(len(self._movimentos()), 1)
+
+        recebimento = self.api.post(
+            "admin/almox/pedidos/%d/receber/sincronizar" % pedido_remoto,
+            payload,
+            operation_id=self.receipt_operation_id,
+        )
+        self.assertEqual(recebimento["quantidade_recebida"], 6)
+        self.assertEqual(self._saldo(), 6)
+        self.assertEqual(len(self._movimentos()), 1)
+        pedido = self._pedidos()[0]
+        self.assertEqual(pedido["status"], "recebido")
+        self.assertEqual(pedido["recebimento_operation_id"], self.receipt_operation_id)
+        self.assertEqual(
+            pedido["id_almox_movimento_desktop"],
+            primeira["id_movimento_mobile"],
+        )
 
     def test_nao_permite_receber_pedido_antes_da_solicitacao(self):
         pedido_remoto, _ = self._criar_pedido()
