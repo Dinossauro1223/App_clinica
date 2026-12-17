@@ -31,3 +31,7 @@ A importação de classificação copia categoria/validade para o item desktop a
 ## Interface
 
 Com sessão Administrador HTTP ativa, os botões de sincronização do catálogo, importação de classificação, vínculo TBCA, criação de fichas demonstrativas e saldos consultam a API. Requisições de rede são executadas em segundo plano. Quando não há sessão HTTP, o fluxo SQLite antigo permanece como compatibilidade temporária; erros da API com sessão ativa não acionam fallback silencioso.
+
+## Livro de movimentos via HTTP
+
+A sincronização de entradas, consumo, perdas, ajustes e estornos está descrita em [INTEGRACAO_ALMOX_MOVIMENTOS_HTTP.md](INTEGRACAO_ALMOX_MOVIMENTOS_HTTP.md). O catálogo é sincronizado antes dos eventos; cada movimento usa device_id + ID local e uma operação idempotente. O servidor só aplica o delta quando o saldo atual corresponde ao saldo anterior calculado pelo desktop; divergências permanecem pendentes para conciliação. O registro remoto conserva data/hora original e informa aplicado_em para identificar quando o saldo central foi atualizado.

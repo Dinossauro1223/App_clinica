@@ -133,3 +133,7 @@ Quando a sessão Administrador HTTP está conectada, as ações de sincronizaç�
 ## Almoxarifado desktop por API HTTP
 
 Com sessão Administrador ativa, a tela do Almoxarifado sincroniza catálogo e TBCA por HTTP, consulta a classificação remota e lê os três estoques por endpoints separados. O catálogo usa ID remoto persistente e outbox; nenhum movimento de estoque é criado pela sincronização de catálogo. Sem sessão HTTP, as funções locais antigas continuam temporariamente disponíveis. Detalhes: [INTEGRACAO_ALMOX_HTTP.md](INTEGRACAO_ALMOX_HTTP.md).
+
+## 15. Livro de movimentos do Almoxarifado
+
+A tela de movimentos do Almoxarifado oferece sincronização manual por HTTP quando existe sessão Administrador. O fluxo usa mobile/desktop_http_almox_movements.py, persiste operation_id antes do POST, envia eventos em ordem cronológica e registra o ID remoto após confirmação. Não aciona automaticamente fallback SQLite ao ocorrer erro HTTP. A semântica de saldo, conflito e estorno está em [INTEGRACAO_ALMOX_MOVIMENTOS_HTTP.md](INTEGRACAO_ALMOX_MOVIMENTOS_HTTP.md).

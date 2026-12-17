@@ -110,3 +110,7 @@ Para operações POST, o cliente deve gerar um identificador estável e enviá-l
 `GET /api/v1/admin/almox/catalogo` retorna o catálogo compartilhado com IDs do servidor, nome, unidade, preço, embalagem, vínculo TBCA, categoria, validade, estado ativo e o último saldo histórico do estoque `almox` por item. Os saldos dos estoques `copa` e `cozinha` não são misturados. A rota exige Administrador.
 
 As rotas `POST /api/v1/admin/itens` e `POST /api/v1/admin/itens/{id}` criam/atualizam o catálogo. A atualização aceita também `nome`, `unidade` e `ativo`; campos omitidos preservam o valor atual. Isso permite que o desktop mantenha seu vínculo persistente entre ID local e ID remoto sem apagar metadados TBCA ou comerciais quando um payload parcial for enviado. POST aceita `X-Nutrilab-Operation-Id` para reenvio idempotente.
+
+## Livro de movimentos do Almoxarifado
+
+A API publica o recurso admin_almox_movements na resposta de capacidades. As rotas de leitura e escrita exigem Administrador. A gravação usa identidade do dispositivo e ID local, idempotência por operation_id e comparação de saldo esperado; divergências respondem HTTP 409 sem alterar o estoque. A data/hora original do evento fica preservada e o saldo central recebe o delta na data de recebimento.

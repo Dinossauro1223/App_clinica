@@ -1507,6 +1507,10 @@ class AlmoxUI:
         self.t_mov=self._tree(self.conteudo,("Data","Item","Tipo","Quantidade","Preço unitário","Total","Refeição","Responsável","Observação"),(100,150,90,90,105,105,120,140,230),12)
         bar=ctk.CTkFrame(self.conteudo,fg_color="transparent");bar.pack(fill="x")
         ctk.CTkButton(bar,text="Estornar movimento selecionado",command=self._estornar,fg_color=tema.ERRO).pack(side="left",padx=4)
+        ctk.CTkButton(
+            bar,text="Sincronizar movimentos com servidor",
+            command=self._sincronizar_movimentos_http,fg_color=tema.AZUL
+        ).pack(side="left",padx=(8,4))
         self.e_relatorio_mes=ctk.CTkEntry(bar,width=105,placeholder_text="AAAA-MM");self.e_relatorio_mes.pack(side="left",padx=(16,3))
         _set(self.e_relatorio_mes,adb.hoje()[:7])
         ctk.CTkButton(bar,text="Baixar PDF das retiradas do mês",command=self._exportar_retiradas_pdf,
@@ -1537,6 +1541,62 @@ class AlmoxUI:
     def _carregar_movimentos(self):
         self.movs=adb.listar_movimentos(self.db);self.t_mov.delete(*self.t_mov.get_children())
         for x in self.movs:self.t_mov.insert("","end",iid=str(x["id_movimento"]),values=(x["data"],x["item"],x["motivo"],_num(x["quantidade"]),_br(x["valor_unitario"]),_br(x["valor_total"]),adb.REFEICOES_LABEL.get(x["refeicao"],"—"),x.get("usuario") or "Não informado",x.get("observacao") or "—"))
+    def _sincronizar_movimentos_http(self):
+        """Replica o livro local ao servidor sem alterar movimentos já registrados."""
+        api = self._sessao_api_mobile()
+        if not api:
+            messagebox.showwarning(
+                "Sincronização de movimentos",
+                "Conecte uma sessão Administrador HTTP antes de sincronizar o livro de movimentos.",
+                parent=self.app,
+            )
+            return
+
+        from mobile.desktop_http_almox_movements import (
+            sincronizar_movimentos_almox_http,
+        )
+
+        def sucesso(resultado):
+            self._carregar_movimentos()
+            self._atualizar_combos()
+            mensagem = (
+                "Movimentos confirmados no servidor: %d\n"
+                "Pendentes: %d"
+                % (resultado.get("sincronizados", 0), resultado.get("pendentes", 0))
+            )
+            conflitos = resultado.get("conflitos") or []
+            erros = resultado.get("erros") or []
+            if conflitos:
+                mensagem += "\n\nConflitos de saldo — nenhum desses movimentos foi aplicado:"
+                mensagem += "\n" + "\n".join(
+                    "#%s: %s" % (item.get("id_movimento"), item.get("erro"))
+                    for item in conflitos[:8]
+                )
+            if erros:
+                mensagem += "\n\nFalhas:"
+                mensagem += "\n" + "\n".join(
+                    "#%s: %s" % (item.get("id_movimento"), item.get("erro"))
+                    for item in erros[:8]
+                )
+            if conflitos or erros:
+                messagebox.showwarning(
+                    "Sincronização do Almoxarifado", mensagem, parent=self.app
+                )
+            else:
+                messagebox.showinfo(
+                    "Sincronização do Almoxarifado", mensagem, parent=self.app
+                )
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app,
+            lambda: sincronizar_movimentos_almox_http(self.db, api),
+            ao_sucesso=sucesso,
+            ao_erro=lambda exc: messagebox.showwarning(
+                "Sincronização do Almoxarifado", str(exc), parent=self.app
+            ),
+            nome="almox-movimentos-http",
+        )
+
     def _exportar_retiradas_pdf(self):
         mes=self.e_relatorio_mes.get().strip()
         try:
