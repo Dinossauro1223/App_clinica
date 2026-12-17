@@ -31,6 +31,37 @@ tags:
   - name: Revisão nutricional
   - name: Administração
 paths:
+  /health:
+    get:
+      tags: [Compatibilidade]
+      operationId: getOperationalServerHealth
+      summary: Consulta prontidão, identidade do banco e versão do servidor.
+      description: |
+        Endpoint público para sondagem da rede local. Retorna somente metadados
+        técnicos; não inclui credenciais, tokens ou conteúdo clínico. Clientes
+        antigos podem encontrar a resposta sem os campos de versão e devem tratar
+        esse formato como servidor legado durante a transição.
+      security: []
+      responses:
+        "200":
+          description: Serviço operacional ativo e banco preparado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerHealth"
+        "403":
+          description: Origem fora da rede privada permitida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerHealthError"
+        "503":
+          description: Serviço ativo, mas ainda sem banco pronto.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerHealthError"
+
   /api/v1/capabilities:
     get:
       tags: [Compatibilidade]
@@ -674,6 +705,52 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   schemas:
+    ServerHealth:
+      type: object
+      required:
+        - status
+        - database
+        - database_id
+        - service
+        - health_schema_version
+        - server_version
+        - server_build
+        - api_versions
+      properties:
+        status:
+          const: ok
+        database:
+          const: ready
+        database_id:
+          type: string
+          description: SHA-256 do caminho canônico do banco; permite comparar a instância sem expor o caminho.
+          pattern: '^[0-9a-f]{64}$'
+        service:
+          const: nutrilab.operational
+        health_schema_version:
+          type: integer
+          minimum: 2
+        server_version:
+          type: string
+          pattern: '^\d+\.\d+\.\d+$'
+        server_build:
+          type: string
+          maxLength: 80
+        api_versions:
+          type: array
+          items:
+            type: string
+            enum: [legacy, v1]
+      additionalProperties: false
+    ServerHealthError:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          const: error
+        database:
+          const: unavailable
+      additionalProperties: true
     Error:
       type: object
       required: [erro]
