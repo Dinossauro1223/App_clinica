@@ -417,8 +417,25 @@ paths:
       tags: [Administração]
       operationId: getAdminAlmoxOrders
       summary: Lista pedidos de reposição e recebimentos.
+      description: |
+        Use device_id junto com id_pedido_desktop para consultar a confirmação
+        de um pedido local específico após um POST. Sem os filtros, retorna a
+        lista administrativa mais recente.
       security:
         - bearerAuth: []
+      parameters:
+        - name: device_id
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{32}$"
+        - name: id_pedido_desktop
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
       responses:
         "200":
           description: Pedidos pendentes, recebidos e cancelados.
@@ -1609,6 +1626,10 @@ components:
           type: [integer, "null"]
         id_movimento_desktop:
           type: [integer, "null"]
+        pedido_operation_id:
+          type: [string, "null"]
+        recebimento_operation_id:
+          type: [string, "null"]
       additionalProperties: false
     AlmoxOrdersListResponse:
       type: object
