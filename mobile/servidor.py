@@ -193,7 +193,8 @@ CREATE TABLE IF NOT EXISTS pedidos_estoque(
  pedido_operation_id TEXT,
  pedido_fingerprint TEXT,
  id_movimento_desktop INTEGER,
- recebimento_operation_id TEXT
+ recebimento_operation_id TEXT,
+ id_almox_movimento_desktop INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_pedidos_estoque_item_status ON pedidos_estoque(id_item,status);
 CREATE TABLE IF NOT EXISTS estoque_dia(data TEXT, estoque TEXT, id_item INTEGER, qtd REAL,
@@ -409,6 +410,7 @@ def migrar(c):
         ("pedido_fingerprint", "TEXT"),
         ("id_movimento_desktop", "INTEGER"),
         ("recebimento_operation_id", "TEXT"),
+        ("id_almox_movimento_desktop", "INTEGER"),
     ):
         if coluna not in colunas_pedidos:
             c.execute("ALTER TABLE pedidos_estoque ADD COLUMN %s %s" % (coluna, tipo))
@@ -2368,7 +2370,7 @@ def receber_pedido_almox_desktop(c, u, id_pedido, b):
     cur = c.execute(
         """UPDATE pedidos_estoque
            SET status='recebido',recebido_em=?,recebido_por=?,recebido_nome=?,
-               quantidade_recebida=?,custo_total_recebido=?,id_movimento=?,
+               quantidade_recebida=?,custo_total_recebido=?,id_almox_movimento_desktop=?,
                id_movimento_desktop=?,recebimento_operation_id=?
            WHERE id=? AND status='pendente'""",
         (
@@ -3648,7 +3650,8 @@ def _rotear(c, ip, m, p, q, b, auth):
                           p.solicitado_em,p.solicitado_nome,p.fornecedor,p.observacao,
                           p.status,p.recebido_em,p.recebido_nome,
                           p.quantidade_recebida,p.custo_total_recebido,p.id_movimento,
-                          p.device_id,p.id_pedido_desktop,p.id_movimento_desktop
+                          p.id_almox_movimento_desktop,p.device_id,p.id_pedido_desktop,
+                          p.id_movimento_desktop
                    FROM pedidos_estoque p JOIN itens i ON i.id=p.id_item
                    ORDER BY CASE p.status WHEN 'pendente' THEN 0 ELSE 1 END,
                             p.solicitado_em DESC,p.id DESC
