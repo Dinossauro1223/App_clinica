@@ -20,6 +20,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import select
 import socket
 import socketserver
 import sqlite3
@@ -38,6 +39,7 @@ AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI.parent))
 import refeicoes_db as refeicoes_operacionais
 from mobile.server_metadata import metadados_health
+from mobile import service_control
 TZ = timezone(timedelta(hours=-3))  # America/Recife (sem horário de verão)
 REFEICOES = ["desjejum", "colacao", "almoco", "lanche", "jantar", "ceia"]
 ESTOQUES = ["almox", "cozinha", "copa"]
@@ -3797,7 +3799,48 @@ class Manipulador(BaseHTTPRequestHandler):
                 )
         self._tratar("GET")
 
+    def _parar_servico_local(self):
+        """Aceita parada apenas do próprio computador com o token local do processo."""
+        try:
+            origem = ipaddress.ip_address(self.client_address[0])
+        except ValueError:
+            return self._enviar(404, {"erro": "Recurso não encontrado."})
+
+        # O endpoint não é uma superfície de administração pela LAN:
+        # somente um cliente local com a credencial privada pode solicitá-lo.
+        if not origem.is_loopback:
+            return self._enviar(404, {"erro": "Recurso não encontrado."})
+
+        token_esperado = getattr(self.server, "service_control_token", None)
+        token_recebido = self.headers.get("X-NutriLab-Service-Token", "")
+        if (
+            not isinstance(token_esperado, str)
+            or not token_esperado
+            or not hmac.compare_digest(token_esperado, str(token_recebido))
+        ):
+            return self._enviar(403, {"erro": "Credencial local inválida."})
+
+        tamanho = self.headers.get("Content-Length", "0")
+        transferencia = self.headers.get("Transfer-Encoding")
+        if tamanho not in ("", "0") or transferencia:
+            return self._enviar(400, {"erro": "A solicitação de parada não aceita corpo."})
+
+        # Este método é executado por um worker do ThreadingHTTPServer,
+        # não pelo loop serve_forever. Portanto, pode aguardar shutdown()
+        # diretamente sem causar deadlock. A confirmação é enviada primeiro;
+        # o loop principal então observa a solicitação e fecha o listener.
+        self._enviar(202, {"status": "stopping"})
+        try:
+            self.server.shutdown()
+        except Exception:
+            _registrar_log_preparo(
+                "falha ao encerrar servidor após parada autenticada: %s"
+                % traceback.format_exc()
+            )
+
     def do_POST(self):
+        if urlparse(self.path).path == "/_nutrilab/service/stop":
+            return self._parar_servico_local()
         self._tratar("POST")
 
 
@@ -3888,28 +3931,41 @@ class ServidorHTTP(ThreadingHTTPServer):
         return request, client_address
 
     def serve_forever(self, poll_interval=0.5):
-        """Aceita conexões TCP bloqueando no Winsock, sem selector ou IOCP.
+        """Aceita conexões no Windows com espera seletiva e parada observável.
 
-        O listener já entra explicitamente em LISTENING em server_activate().
-        No Windows, accept() bloqueante é executado na thread dedicada do
-        servidor; cada conexão é entregue ao ThreadingMixIn, sem bloquear
-        novas aceitações enquanto o handler processa HTTP.
+        O listener entra explicitamente em LISTENING em server_activate(). No
+        Windows, select() aguarda somente a disponibilidade do socket, com
+        timeout limitado, para o loop observar o sinal de parada sem depender
+        de uma conexão artificial de wake-up.
         """
         if os.name != "nt":
             return super().serve_forever(poll_interval=poll_interval)
 
         self._BaseServer__is_shut_down.clear()
         self._BaseServer__shutdown_request = False
-        self.socket.settimeout(None)
+        intervalo = max(0.05, min(float(poll_interval), 0.25))
         try:
             while not self._BaseServer__shutdown_request:
-                _registrar_log_preparo(
-                    "accept TCP aguardando; listener_fd=%r; acceptconn=%r"
-                    % (
-                        self.socket.fileno(),
-                        self.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN),
+                try:
+                    legiveis, _, excepcionais = select.select(
+                        [self.socket], [], [self.socket], intervalo
                     )
-                )
+                except (OSError, ValueError) as erro:
+                    if self._BaseServer__shutdown_request:
+                        break
+                    _registrar_log_preparo(
+                        "falha ao aguardar socket HTTP; erro=%r; listener_fd=%r"
+                        % (erro, self.socket.fileno())
+                    )
+                    raise
+
+                if self._BaseServer__shutdown_request:
+                    break
+                if excepcionais:
+                    raise OSError("O socket HTTP entrou em estado excepcional.")
+                if not legiveis:
+                    continue
+
                 try:
                     request, client_address = self.get_request()
                 except OSError as erro:
@@ -3946,17 +4002,15 @@ class ServidorHTTP(ThreadingHTTPServer):
             self._BaseServer__is_shut_down.set()
 
     def shutdown(self):
-        """Acorda o accept bloqueante com uma conexão loopback e aguarda."""
+        """Sinaliza parada e aguarda o loop seletivo liberar o socket."""
         self._BaseServer__shutdown_request = True
-        host = self.server_address[0]
-        if host in ("0.0.0.0", "::", ""):
-            host = "127.0.0.1"
+        self._BaseServer__is_shut_down.wait()
+        # A porta deve ficar indisponível antes de o desktop iniciar outra versão.
+        # server_close() é idempotente e o CLI também o chama em seu finally.
         try:
-            with socket.create_connection((host, self.server_address[1]), timeout=1.0):
-                pass
+            self.server_close()
         except OSError:
             pass
-        self._BaseServer__is_shut_down.wait()
 
 
 
@@ -4021,6 +4075,29 @@ def main(argv=None):
     a = ap.parse_args(argv)
     senha = None if a.banco_preparado else preparar_banco(a.db, a.redefinir_admin)
     srv = criar_servidor(a.db, a.porta, "0.0.0.0")
+    controle = None
+    try:
+        controle_path, controle = service_control.registrar_arquivo_controle(
+            a.db,
+            int(srv.server_address[1]),
+            srv.database_id,
+            metadados_health()["server_version"],
+            metadados_health()["server_build"],
+        )
+        srv.service_control_path = str(controle_path)
+        srv.service_control_token = controle["token"]
+    except Exception:
+        # Sem um canal local autenticado não é seguro publicar uma instância
+        # independente que não possa ser parada por seu próprio desktop.
+        srv.server_close()
+        descoberta = getattr(srv, "discovery_server", None)
+        if descoberta is not None:
+            try:
+                descoberta.shutdown()
+                descoberta.server_close()
+            except Exception:
+                pass
+        raise
     _registrar_log_preparo(
         "processo servidor mobile iniciado; pid=%s; parent_pid=%s; banco_preparado=%s"
         % (os.getpid(), a.parent_pid, a.banco_preparado)
@@ -4090,6 +4167,13 @@ def main(argv=None):
             srv.server_close()
         except OSError:
             pass
+        if controle is not None:
+            try:
+                service_control.limpar_arquivo_controle(
+                    a.db, controle["pid"], controle["token"]
+                )
+            except Exception:
+                pass
         descoberta = getattr(srv, "discovery_server", None)
         if descoberta is not None:
             try:
