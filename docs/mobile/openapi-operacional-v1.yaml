@@ -462,7 +462,14 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/OperationId"
+        - name: X-Nutrilab-Operation-Id
+          in: header
+          required: true
+          description: Identidade estável do pedido/recebimento; o corpo precisa repetir o mesmo valor.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
       requestBody:
         required: true
         content:
@@ -508,7 +515,14 @@ paths:
           schema:
             type: integer
             minimum: 1
-        - $ref: "#/components/parameters/OperationId"
+        - name: X-Nutrilab-Operation-Id
+          in: header
+          required: true
+          description: Identidade estável do pedido/recebimento; o corpo precisa repetir o mesmo valor.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
       requestBody:
         required: true
         content:
@@ -1481,7 +1495,7 @@ components:
           minimum: 1
         status:
           type: string
-          enum: [pendente]
+          enum: [pendente, recebido, cancelado]
       additionalProperties: false
     AlmoxOrderReceiptRequest:
       type: object
