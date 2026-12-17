@@ -23,7 +23,7 @@ O cliente calcula saldo_antes a partir do livro local, respeitando a ordem crono
 
 - Quando os valores coincidem, o servidor aplica a entrada/saída e registra o evento.
 - Quando não coincidem, responde HTTP 409 e não altera o saldo. A operação permanece pendente como conflito para conferência.
-- Um movimento retroativo anterior a outro evento já confirmado no servidor é bloqueado pelo cliente para preservar a ordem do livro.
+- Um movimento retroativo anterior a outro evento já confirmado no servidor é bloqueado pelo cliente. O servidor também valida a cronologia global entre dispositivos e considera tanto os movimentos HTTP quanto as reposições/transferências do livro genérico; assim, dois eventos posteriores que se anulem no saldo não permitem inserir um registro antigo fora de ordem.
 - Estornos são enviados depois do evento original, referenciam seu ID local e só são aceitos uma vez, na quantidade e operação inversas.
 
 A integração não substitui inventário, contagem física ou conciliação de estoque. Na primeira conexão, o saldo remoto precisa estar conciliado com o saldo anterior do livro local; a API não cria um saldo de abertura artificial.
