@@ -56,6 +56,14 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
 }
 ```
 
+## Health-check versionado do servidor
+
+O endpoint público `GET /health` usa o contrato técnico `health_schema_version: 2` e publica `service`, `server_version`, `server_build` e `api_versions`, além do status do banco e de seu identificador não reversível. A versão do servidor é independente da versão do APK e da versão do executável desktop. O pacote pode definir `NUTRILAB_SERVER_VERSION` (padrão `1.0.0`) e `NUTRILAB_SERVER_BUILD` (ou usar o SHA disponibilizado pelo ambiente de build); em execução local sem metadados de compilação, o build aparece como `development`.
+
+O novo módulo `mobile_server_manager.consultar_status_servidor` classifica a resposta como pronta, parada, indisponível, legada, incompatível, desatualizada, serviço externo ou banco divergente. A consulta é somente leitura: não inicia nem encerra processos e não substitui autenticação. O health-check legado continua sendo aceito pelo helper antigo durante a transição, enquanto o gerenciador marca a ausência de metadados como `legacy`.
+
+A versão mínima do servidor só deve ser aplicada por um cliente quando existir requisito funcional explícito; não é derivada da versão do APK nem presumida como igual à versão desktop.
+
 ## Semântica dos campos
 
 | Campo | Significado |
