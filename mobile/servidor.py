@@ -1885,8 +1885,9 @@ def sincronizar_movimento_almox_desktop(c, u, b):
     responsavel = str(b.get("responsavel") or "").strip() or None
     if responsavel and len(responsavel) > 120:
         raise Erro("O responsável pode ter até 120 caracteres.")
-    if operacao == "saida" and motivo != "estorno" and not responsavel:
-        raise Erro("Movimentos de saída precisam identificar o responsável.")
+    # A coluna local de responsável é opcional em versões anteriores e em
+    # movimentos gerados por programação. Preservar vazio como NULL evita
+    # bloquear a migração de lançamentos históricos válidos.
     observacao = str(b.get("observacao") or "").strip()[:1000] or None
 
     id_estorno_local = b.get("id_estorno_de_desktop")
