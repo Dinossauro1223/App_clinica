@@ -1819,6 +1819,69 @@ def mover(c, u, est, iid, qtd, d):
     gravar(c, "estoque", d, "%s|%d" % (est, iid), {"qtd": qtd}, u["id"], a["por_perfil"] if a and a["por_perfil"] in STAFF else u["perfil"])
 
 
+def _verificar_ordem_movimento_almox(c, device_id, id_local, id_item, data, hora):
+    """Recusa retroatividade após evento posterior já recebido por qualquer origem."""
+    posterior = c.execute(
+        """SELECT id_movimento_desktop,device_id,data,hora
+           FROM almox_movimentos_desktop
+           WHERE id_item=? AND (
+               data>?
+               OR (data=? AND (
+                   hora>?
+                   OR (hora=? AND (
+                       device_id<>? OR id_movimento_desktop>?
+                   ))
+               ))
+           )
+           ORDER BY data,hora,id
+           LIMIT 1""",
+        (
+            int(id_item), data, data, hora, hora,
+            device_id, int(id_local),
+        ),
+    ).fetchone()
+    if posterior:
+        raise Erro(
+            "Movimento retroativo: já existe lançamento posterior no livro central "
+            "(%s %s, dispositivo %s, movimento #%s). Nenhum saldo foi alterado."
+            % (
+                posterior["data"], posterior["hora"],
+                posterior["device_id"], posterior["id_movimento_desktop"],
+            ),
+            409,
+        )
+
+    # O livro genérico registra reposições e transferências feitas por rotas
+    # anteriores. Elas também alteram o saldo do Almoxarifado e precisam
+    # participar da proteção cronológica.
+    hora_normalizada = (
+        "CASE WHEN instr(COALESCE(hora,''),'T')>0 "
+        "THEN substr(hora,12,8) ELSE substr(hora,1,8) END"
+    )
+    posterior_legado = c.execute(
+        """SELECT data,hora,origem,destino
+           FROM movimentos
+           WHERE id_item=? AND (origem='almox' OR destino='almox')
+             AND (
+                 data>?
+                 OR (data=? AND """ + hora_normalizada + """ >= ?)
+             )
+           ORDER BY data,hora
+           LIMIT 1""",
+        (int(id_item), data, data, hora),
+    ).fetchone()
+    if posterior_legado:
+        raise Erro(
+            "Movimento retroativo: já existe movimentação posterior no Almoxarifado "
+            "(%s %s, %s → %s). Nenhum saldo foi alterado."
+            % (
+                posterior_legado["data"], posterior_legado["hora"],
+                posterior_legado["origem"], posterior_legado["destino"],
+            ),
+            409,
+        )
+
+
 def sincronizar_movimento_almox_desktop(c, u, b):
     """Replica um movimento imutável do desktop e aplica seu delta ao saldo atual.
 
@@ -1972,6 +2035,10 @@ def sincronizar_movimento_almox_desktop(c, u, b):
             % (item["nome"], saldo_antes, saldo_remoto),
             409,
         )
+
+    _verificar_ordem_movimento_almox(
+        c, device_id, id_local, id_item, data_movimento, hora_movimento
+    )
 
     delta = quantidade if operacao == "entrada" else -quantidade
     saldo_depois = round(saldo_remoto + delta, 7)
