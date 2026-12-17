@@ -98,6 +98,28 @@ class TestReposicaoAlmox(unittest.TestCase):
         self.assertAlmostEqual(calculo["linhas"][0]["custo_total"], 5.0)
         self.assertAlmostEqual(calculo["custo_por_porcao"], 5.0)
 
+    def test_custo_unitario_com_meio_centavo_usa_round_half_up(self):
+        pedido = repo.solicitar(self.db, self.item, 1, quando="2026-11-01")
+        repo.receber(
+            self.db, pedido, quando="2026-11-02",
+            valor_unitario="1,005",
+        )
+        registro = repo.listar(self.db)[0]
+        movimento = almox_db.listar_movimentos(self.db, id_item=self.item)[0]
+        self.assertAlmostEqual(registro["custo_total_recebido"], 1.01)
+        self.assertAlmostEqual(movimento["valor_total"], 1.01)
+
+    def test_custo_total_com_meio_centavo_e_arredondado_uma_vez(self):
+        pedido = repo.solicitar(self.db, self.item, 1, quando="2026-11-01")
+        repo.receber(
+            self.db, pedido, quando="2026-11-02",
+            valor_total_compra="1,005",
+        )
+        registro = repo.listar(self.db)[0]
+        movimento = almox_db.listar_movimentos(self.db, id_item=self.item)[0]
+        self.assertAlmostEqual(registro["custo_total_recebido"], 1.01)
+        self.assertAlmostEqual(movimento["valor_total"], 1.01)
+
     def test_recebimento_por_custo_total_rejeita_quantidade_invalida(self):
         pedido = repo.solicitar(self.db, self.item, 5, quando="2026-11-01")
         with self.assertRaisesRegex(ValueError, "quantidade recebida"):
