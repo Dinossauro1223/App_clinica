@@ -6,19 +6,19 @@ O servidor HTTP utilizado pelos aplicativos móveis não deve ser interrompido a
 
 ## Comportamento implementado
 
-- O desktop continua preparando o banco mobile antes de iniciar a API. Esse preparo ainda usa o módulo canônico `mobile.servidor` e o lock compartilhado com o restante do desktop.
+- Para bancos operacionais já existentes, o desktop não executa mais as migrações usando seu próprio módulo: o processo standalone selecionado prepara o esquema e aplica as migrações da própria versão antes de abrir a API. O desktop só faz o bootstrap de um banco novo (ou usa o fallback legado sem pacote standalone), preservando a exibição segura da senha inicial.
 - O servidor HTTP é iniciado por `main.py --nutrilab-mobile-server` em um processo separado em Windows e Linux.
 - No Windows, o processo é destacado e não herda a janela/console do desktop. Em sistemas POSIX, inicia em uma nova sessão.
 - O novo processo não recebe `--parent-pid`; portanto, o encerramento da interface não aciona o monitor de processo pai do servidor.
 - Ao fechar o desktop, a aplicação libera a referência local ao processo sem enviar `terminate` ou `kill`.
 - Na inicialização seguinte, o desktop só reutiliza uma instância que responda ao endpoint `/health` e informe a identidade do mesmo banco. Uma porta ocupada por serviço desconhecido ou apontando para outro banco continua sendo tratada como conflito, sem encerramento automático.
-- O argumento legado `--parent-pid` permanece disponível para instalações e inicializadores antigos, mas deixa de ser usado pelo novo fluxo.
+- O argumento legado `--parent-pid` permanece disponível para instalações e inicializadores antigos, mas deixa de ser usado pelo novo fluxo. O sinalizador `--banco-preparado` fica restrito ao fallback embutido, em que o desktop realiza o bootstrap; o executável standalone inicia sem esse sinalizador e aplica suas próprias migrações.
 
 ## Limites atuais
 
 O ciclo de vida do processo HTTP e a distribuição standalone já foram separados do executável desktop. O servidor pode ser instalado em uma pasta persistente, ao lado do banco mobile, e continuar rodando quando o desktop for fechado ou atualizado.
 
-O preparo e as migrações do banco mobile ainda são coordenados pelo desktop durante a transição, porque existem rotinas desktop que acessam diretamente o SQLite. O ciclo de vida do processo HTTP já é independente do desktop: o serviço pode continuar atendendo os celulares depois que a interface desktop fecha ou é atualizada. O desktop identifica o serviço por health-check, banco, versão e build, sem exigir que os aplicativos mobile tenham a mesma versão do programa de computador.
+Para bancos existentes com pacote standalone, o próprio processo servidor aplica o esquema e as migrações compatíveis com sua versão, sem depender do módulo Python embarcado no desktop. O desktop realiza bootstrap apenas quando o banco ainda não existe, para preservar a entrega da senha inicial pela interface. Ainda há rotinas legadas do desktop que acessam diretamente o SQLite; elas serão migradas para HTTP antes de retirar o compartilhamento local do banco. O ciclo de vida do processo HTTP já é independente do desktop: o serviço pode continuar atendendo os celulares depois que a interface desktop fecha ou é atualizada. O desktop identifica o serviço por health-check, banco, versão e build, sem exigir que os aplicativos mobile tenham a mesma versão do programa de computador.
 
 O gerenciamento administrativo já oferece consulta de estado/versão e reinício controlado. A inicialização de uma versão standalone recém-instalada inclui tentativa de rollback para a versão íntegra anterior quando o novo processo não passa no health-check. A limpeza de versões antigas é uma ação manual com prévia e confirmação, descrita adiante. A migração das rotinas desktop que ainda acessam diretamente o SQLite deve continuar antes de eliminar o compartilhamento local do banco.
 
@@ -28,7 +28,7 @@ O endpoint `GET /health` agora informa também o identificador do serviço (`nut
 
 O módulo `mobile_server_manager.consultar_status_servidor` faz uma leitura somente de health-check e classifica o serviço: pronto, parado, indisponível, legado, serviço externo, banco divergente, API incompatível, versão inválida ou versão abaixo de um mínimo informado pelo chamador. O worker de inicialização do desktop já usa essa classificação: reutiliza servidores novos ou legados compatíveis e não tenta iniciar outro processo quando a porta está ocupada por serviço desconhecido, banco divergente ou serviço ainda indisponível. A comparação com versão mínima é opcional e não presume que o servidor deva ter a mesma versão do desktop ou do APK.
 
-A consulta do gerenciador continua somente de leitura. O worker desktop usa o instalador standalone quando o serviço está parado; parada, reinício e ativação de uma versão nova em serviço já ativo serão implementados na próxima etapa.
+A consulta do gerenciador continua somente de leitura. O worker desktop usa o instalador standalone quando o serviço está parado. A parada autenticada, o reinício controlado, a inicialização com rollback e a retenção de versões antigas já possuem fluxos administrativos próprios.
 
 
 ## Distribuição standalone do servidor
@@ -56,7 +56,7 @@ O manifesto é validado por hashes SHA-256 para detectar corrupção ou divergê
 
 O processo publica um arquivo de estado em um diretório privado do usuário atual, separado do banco e da pasta do executável desktop. O arquivo contém PID, porta, identidade do banco, versão/build e um token aleatório. Em Windows, ele fica sob `%LOCALAPPDATA%/NutriLab/servidor_mobile/<database_id>/service.json`; em Linux, sob `$XDG_STATE_HOME/nutrilab/servidor_mobile/<database_id>/service.json` (ou `~/.local/state` quando a variável não está definida).
 
-O endpoint interno `POST /_nutrilab/service/stop` não faz parte da API pública nem é anunciado aos celulares. Só aceita chamadas de loopback e exige o token privado do arquivo de controle. O handler HTTP executa em uma thread worker separada do loop `serve_forever`: envia primeiro a confirmação `202` e chama `shutdown()` diretamente nesse worker. Assim, o loop principal observa o sinal de parada e termina sem criar uma segunda thread de controle nem bloquear o envio da resposta. O cliente desktop verifica antes o health-check, banco, porta, versão e build, envia o token apenas por loopback e aguarda o serviço parar.
+O endpoint interno `POST /_nutrilab/service/stop` não faz parte da API pública nem é anunciado aos celulares. Só aceita chamadas de loopback e exige o token privado do arquivo de controle. O servidor confirma a solicitação e encerra o loop HTTP em outra thread para terminar de enviar a resposta. O cliente desktop verifica antes o health-check, banco, porta, versão e build, envia o token apenas por loopback e aguarda o serviço parar.
 
 O servidor usa o ciclo padrão de `socketserver` em Windows e Linux, com intervalo de observação limitado a 250 ms. O comando autenticado de parada usa o handshake sincronizado da própria biblioteca: o handler confirma a solicitação, o loop observa o sinal de encerramento e retorna; em seguida, o `finally` do processo fecha o listener. O desktop só inicia outra versão depois que o health-check confirma a porta indisponível. Assim, não há fechamento do socket por uma thread externa nem dependência de flags privadas para coordenar o encerramento.
 
