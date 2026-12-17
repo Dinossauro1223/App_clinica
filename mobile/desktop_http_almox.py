@@ -363,7 +363,7 @@ def _espelhar_produtos(db, remotos, vinculos, locais):
     return gadb.sincronizar_produtos_almox(db, produtos)
 
 
-def sincronizar_catalogo_almox_http(db, api):
+def sincronizar_catalogo_almox_http(db, api, preservar_preco_remoto=False):
     """Sincroniza itens locais com o catálogo central e mantém os vínculos.
 
     Todas as operações de escrita passam pela outbox antes do POST. Uma resposta
@@ -441,6 +441,12 @@ def sincronizar_catalogo_almox_http(db, api):
                 local["tbca_id"] = remoto.get("tbca_id")
 
             corpo = _item_local_para_api(local, remoto)
+            if preservar_preco_remoto and remoto is not None:
+                # A pré-sincronização que antecede a réplica dos movimentos
+                # não pode publicar o preço médio final local antes dos eventos
+                # de compra; isso faria o servidor ponderar as mesmas compras
+                # novamente ao aplicar cada movimento.
+                corpo["preco_unitario"] = _numero(remoto.get("preco_unitario"))
             if remoto is None:
                 operation_id = _enfileirar_item(
                     db, id_local, None, "criar", corpo
