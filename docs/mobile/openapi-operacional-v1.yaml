@@ -412,6 +412,131 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /api/v1/admin/almox/pedidos:
+    get:
+      tags: [Administração]
+      operationId: getAdminAlmoxOrders
+      summary: Lista pedidos de reposição e recebimentos.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Pedidos pendentes, recebidos e cancelados.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlmoxOrdersListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/almox/prazos:
+    get:
+      tags: [Administração]
+      operationId: getAdminAlmoxOrderLeadTimes
+      summary: Consulta prazos médios, mínimos e máximos de recebimento.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Estatísticas por item com base apenas em pedidos recebidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlmoxOrderLeadTimesResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/almox/pedidos/sincronizar:
+    post:
+      tags: [Administração]
+      operationId: postAdminAlmoxOrderSync
+      summary: Replica um pedido de reposição criado no desktop.
+      description: |
+        Requer Administrador. Cria somente o pedido; não altera o saldo do
+        Almoxarifado. A identidade é composta por device_id + id_pedido_desktop.
+        Reenvios devem reutilizar o mesmo operation_id e o mesmo conteúdo.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OperationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlmoxOrderSyncRequest"
+      responses:
+        "200":
+          description: Pedido criado ou já recebido anteriormente.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlmoxOrderSyncResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/admin/almox/pedidos/{pedidoId}/receber/sincronizar:
+    post:
+      tags: [Administração]
+      operationId: postAdminAlmoxOrderReceiptSync
+      summary: Registra recebimento total ou parcial e seu movimento de estoque.
+      description: |
+        Requer Administrador. O payload inclui o evento imutável produzido no
+        livro local. O servidor confirma o movimento de entrada e atualiza o
+        pedido dentro da mesma transação SQLite. O saldo não é alterado por uma
+        chamada separada nem por uma repetição do POST. A quantidade efetivamente
+        recebida pode ser diferente da quantidade solicitada, preservando o custo
+        total do lote e o responsável informado.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pedidoId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/OperationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlmoxOrderReceiptRequest"
+      responses:
+        "200":
+          description: Recebimento confirmado, incluindo ID do movimento remoto e saldo final.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlmoxOrderReceiptResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Pedido já finalizado, identidade reutilizada ou conflito do movimento/saldo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
   /api/v1/admin/almox/catalogo:
     get:
       tags: [Administração]
@@ -1302,6 +1427,214 @@ components:
         fim:
           type: string
           format: date
+      additionalProperties: false
+    AlmoxOrderSyncRequest:
+      type: object
+      required:
+        - device_id
+        - id_pedido_desktop
+        - id_item
+        - quantidade
+        - solicitado_em
+        - operation_id
+      properties:
+        device_id:
+          type: string
+          pattern: "^[0-9a-f]{32}$"
+        id_pedido_desktop:
+          type: integer
+          minimum: 1
+        id_item:
+          type: integer
+          minimum: 1
+          description: ID do item no catálogo remoto obtido pelo vínculo desktop/mobile.
+        quantidade:
+          type: number
+          exclusiveMinimum: 0
+        solicitado_em:
+          type: string
+          format: date
+        solicitado_por:
+          type: [string, "null"]
+          maxLength: 120
+        fornecedor:
+          type: [string, "null"]
+          maxLength: 160
+        observacao:
+          type: [string, "null"]
+          maxLength: 1000
+        operation_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+      additionalProperties: false
+    AlmoxOrderSyncResponse:
+      type: object
+      required: [ok, duplicado, id_pedido_mobile, status]
+      properties:
+        ok:
+          type: boolean
+        duplicado:
+          type: boolean
+        id_pedido_mobile:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [pendente]
+      additionalProperties: false
+    AlmoxOrderReceiptRequest:
+      type: object
+      required:
+        - operation_id
+        - data_recebimento
+        - quantidade_recebida
+        - movimento
+      properties:
+        operation_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        data_recebimento:
+          type: string
+          format: date
+        recebido_por:
+          type: [string, "null"]
+          maxLength: 120
+        quantidade_recebida:
+          type: number
+          exclusiveMinimum: 0
+        custo_total_compra:
+          type: number
+          minimum: 0
+        valor_unitario:
+          type: number
+          minimum: 0
+        movimento:
+          $ref: "#/components/schemas/AlmoxMovementSyncRequest"
+      additionalProperties: false
+    AlmoxOrderReceiptResponse:
+      type: object
+      required:
+        - ok
+        - duplicado
+        - id_pedido_mobile
+        - id_movimento_mobile
+        - saldo
+        - aplicado_em
+        - quantidade_recebida
+        - custo_total_recebido
+      properties:
+        ok:
+          type: boolean
+        duplicado:
+          type: boolean
+        id_pedido_mobile:
+          type: integer
+        id_movimento_mobile:
+          type: integer
+        saldo:
+          type: number
+        aplicado_em:
+          type: string
+          format: date
+        quantidade_recebida:
+          type: number
+        custo_total_recebido:
+          type: number
+      additionalProperties: false
+    AlmoxOrder:
+      type: object
+      required:
+        - id
+        - id_item
+        - item
+        - unidade
+        - qtd
+        - solicitado_em
+        - status
+      properties:
+        id:
+          type: integer
+        id_item:
+          type: integer
+        item:
+          type: string
+        unidade:
+          type: string
+        qtd:
+          type: number
+        solicitado_em:
+          type: string
+        solicitado_nome:
+          type: [string, "null"]
+        fornecedor:
+          type: [string, "null"]
+        observacao:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [pendente, recebido, cancelado]
+        recebido_em:
+          type: [string, "null"]
+        recebido_nome:
+          type: [string, "null"]
+        quantidade_recebida:
+          type: [number, "null"]
+        custo_total_recebido:
+          type: [number, "null"]
+        id_movimento:
+          type: [integer, "null"]
+        device_id:
+          type: [string, "null"]
+        id_pedido_desktop:
+          type: [integer, "null"]
+        id_movimento_desktop:
+          type: [integer, "null"]
+      additionalProperties: false
+    AlmoxOrdersListResponse:
+      type: object
+      required: [pedidos]
+      properties:
+        pedidos:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlmoxOrder"
+      additionalProperties: false
+    AlmoxOrderLeadTime:
+      type: object
+      required:
+        - id_item
+        - nome
+        - pedidos_recebidos
+        - prazo_medio_dias
+        - menor_prazo_dias
+        - maior_prazo_dias
+        - pendentes
+      properties:
+        id_item:
+          type: integer
+        nome:
+          type: string
+        pedidos_recebidos:
+          type: integer
+        prazo_medio_dias:
+          type: [number, "null"]
+        menor_prazo_dias:
+          type: [number, "null"]
+        maior_prazo_dias:
+          type: [number, "null"]
+        pendentes:
+          type: integer
+      additionalProperties: false
+    AlmoxOrderLeadTimesResponse:
+      type: object
+      required: [prazos]
+      properties:
+        prazos:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlmoxOrderLeadTime"
       additionalProperties: false
     AdminItemWriteRequest:
       type: object
