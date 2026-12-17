@@ -228,6 +228,12 @@ class TestDesktopHttpAlmoxOrders(unittest.TestCase):
         self.assertEqual(pedidos[0]["quantidade_recebida"], 6)
         self.assertEqual(pedidos[0]["custo_total_recebido"], 30)
         self.assertEqual(pedidos[0]["recebido_nome"], "Equipe do recebimento")
+        self.assertIsNone(pedidos[0]["id_movimento"])
+        self.assertEqual(
+            pedidos[0]["id_almox_movimento_desktop"],
+            resposta["id_movimento_mobile"],
+        )
+        self.assertEqual(pedidos[0]["id_movimento_desktop"], self.id_movimento_local)
 
         movimentos = self._movimentos()
         self.assertEqual(len(movimentos), 1)
