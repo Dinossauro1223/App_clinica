@@ -212,6 +212,17 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
                     thread.join(timeout=2)
                 http.server_close()
 
+    def test_loop_http_usa_shutdown_sincronizado_da_biblioteca_padrao(self):
+        import inspect
+
+        fonte_loop = inspect.getsource(servidor.ServidorHTTP.serve_forever)
+        fonte_parada = inspect.getsource(servidor.ServidorHTTP.shutdown)
+        self.assertIn("super().serve_forever(poll_interval=intervalo)", fonte_loop)
+        self.assertIn("max(0.05, min(float(poll_interval), 0.25))", fonte_loop)
+        self.assertIn("super().shutdown()", fonte_parada)
+        self.assertNotIn("_BaseServer__shutdown_request", fonte_loop)
+        self.assertNotIn("select.select(", fonte_loop)
+
     def test_arquivo_de_controle_so_e_removido_pelo_pid_e_token_corretos(self):
         removido = service_control.limpar_arquivo_controle(
             self.db,
