@@ -60,6 +60,16 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertEqual(exportacao["legacy_route"], "/api/admin/exportar")
         self.assertTrue(exportacao["requires_admin"])
         self.assertEqual(exportacao["map_snapshot"], "complete_for_requested_day")
+        usuarios = dados["resource_schemas"]["admin_users"]
+        self.assertEqual(usuarios["version"], 1)
+        self.assertEqual(usuarios["list_route"], "/api/v1/admin/usuarios")
+        self.assertEqual(usuarios["create_route"], "/api/v1/admin/usuarios")
+        self.assertEqual(usuarios["update_route"], "/api/v1/admin/usuarios/{id}")
+        self.assertTrue(usuarios["requires_admin"])
+        self.assertEqual(
+            usuarios["managed_profiles"],
+            ["copa", "estoque_cozinha", "estoque_almox"],
+        )
 
     def test_resposta_nao_expoe_dados_de_usuario_ou_rede(self):
         with urlopen(self.url, timeout=2) as resposta:
