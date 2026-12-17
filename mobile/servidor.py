@@ -3828,35 +3828,17 @@ class Manipulador(BaseHTTPRequestHandler):
         # de shutdown fica numa thread de controle própria para que o worker
         # deste request nunca espere por um loop que pode estar aguardando
         # a finalização do próprio ciclo de despacho no Windows.
+        # Este handler é executado em um worker do ThreadingHTTPServer,
+        # separado do loop serve_forever. Envia a confirmação e solicita o
+        # shutdown diretamente neste worker, evitando corrida de threads.
         self._enviar(202, {"status": "stopping"})
-
-        def encerrar_listener():
-            try:
-                self.server.shutdown()
-                # O Windows pode manter o listener no estado de escuta por
-                # tempo suficiente para aceitar novas conexões do health-check
-                # mesmo após shutdown(). Encerra primeiro o socket TCP e só
-                # então libera o handle; ENOTCONN/WSAENOTCONN significa que
-                # ele já não aceitava conexões e não impede o fechamento.
-                try:
-                    self.server.socket.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-                self.server.server_close()
-                _registrar_log_preparo(
-                    "parada autenticada concluída; socket TCP desligado e listener fechado"
-                )
-            except Exception:
-                _registrar_log_preparo(
-                    "falha ao encerrar servidor após parada autenticada: %s"
-                    % traceback.format_exc()
-                )
-
-        threading.Thread(
-            target=encerrar_listener,
-            name="NutriLabMobileControlledStop",
-            daemon=True,
-        ).start()
+        try:
+            self.server.shutdown()
+        except Exception:
+            _registrar_log_preparo(
+                "falha ao encerrar servidor após parada autenticada: %s"
+                % traceback.format_exc()
+            )
 
     def do_POST(self):
         if urlparse(self.path).path == "/_nutrilab/service/stop":
