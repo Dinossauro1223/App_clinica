@@ -20,6 +20,11 @@ from mobile.desktop_http_almox import (
     importar_classificacao_almox_http,
     sincronizar_catalogo_almox_http,
 )
+from mobile.desktop_http_almox_orders import (
+    ErroPedidosAlmoxHTTP,
+    status_pedidos_almox_http,
+    sincronizar_pedidos_almox_http,
+)
 import nutrientes_ui
 import perf_monitor
 
@@ -46,6 +51,7 @@ class AlmoxUI:
         self._tbca_inicializado = False
         self._tbca_nome_cache = {}
         self._itens_busca_after_id = None
+        self._pedidos_http_em_andamento = False
     def _garantir_tbca(self):
         """Inicializa o catálogo uma vez por instância; cliques em itens não repetem migrações."""
         if not self._tbca_inicializado:
@@ -1389,6 +1395,78 @@ class AlmoxUI:
         if hasattr(self,"cb_mov_item"):self.cb_mov_item.configure(values=[f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in self.itens])
         if hasattr(self,"cb_prog_item"):self.cb_prog_item.configure(values=[f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in self.itens])
         if hasattr(self,"e_mov_busca") and hasattr(self,"cb_mov_item"):self._filtrar_itens_movimento()
+    def _sincronizar_pedidos_http(self, silencioso=False):
+        """Envia pedidos e recebimentos locais sem bloquear a interface."""
+        if self._pedidos_http_em_andamento:
+            return
+        api=self._sessao_api_mobile()
+        if not api:
+            if not silencioso:
+                messagebox.showinfo(
+                    "Sincronização de pedidos",
+                    "Conecte uma conta Administrador na tela Mobile antes de sincronizar pedidos e recebimentos.",
+                    parent=self.app,
+                )
+            return
+        self._pedidos_http_em_andamento=True
+        if hasattr(self,"lbl_rep_http"):
+            self.lbl_rep_http.configure(text="Sincronizando catálogo, pedidos e recebimentos via API HTTP…")
+
+        def trabalho():
+            return sincronizar_pedidos_almox_http(self.db,api)
+
+        def sucesso(resultado):
+            if not hasattr(self,"t_rep") or not self.t_rep.winfo_exists():
+                return
+            self._carregar_reposicoes()
+            erros=resultado.get("erros") or []
+            conflitos=resultado.get("conflitos") or []
+            texto=(
+                "Pedidos criados: %d · recebimentos confirmados: %d · pendentes: %d"
+                % (
+                    int(resultado.get("pedidos_criados") or 0),
+                    int(resultado.get("recebimentos_confirmados") or 0),
+                    int(resultado.get("pendentes") or 0),
+                )
+            )
+            if conflitos:
+                texto+=" · conflitos: %d" % len(conflitos)
+            if erros:
+                texto+=" · erros: %d" % len(erros)
+            self.lbl_rep_http.configure(
+                text=texto,
+                text_color=tema.LARANJA_TEXTO if erros or conflitos else tema.VERDE,
+            )
+            if not silencioso and (erros or conflitos):
+                detalhes=(conflitos+erros)[:8]
+                messagebox.showwarning(
+                    "Sincronização de pedidos",
+                    texto+"\\n\\n"+"\\n".join(
+                        "Pedido #%s: %s" % (item.get("id_pedido"),item.get("erro",""))
+                        for item in detalhes
+                    ),
+                    parent=self.app,
+                )
+            elif not silencioso:
+                messagebox.showinfo("Sincronização de pedidos",texto,parent=self.app)
+
+        def erro(exc):
+            if hasattr(self,"lbl_rep_http") and self.lbl_rep_http.winfo_exists():
+                self.lbl_rep_http.configure(
+                    text="Falha na sincronização HTTP. Os pedidos continuam salvos localmente: %s" % exc,
+                    text_color=tema.LARANJA_TEXTO,
+                )
+            if not silencioso:
+                messagebox.showwarning("Sincronização de pedidos",str(exc),parent=self.app)
+
+        def finalizar():
+            self._pedidos_http_em_andamento=False
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app,trabalho,ao_sucesso=sucesso,ao_erro=erro,
+            ao_finalizar=finalizar,nome="almox-pedidos-recebimentos-http",
+        )
+
     def _reposicao(self):
         self._atualizar_combos()
         form=ctk.CTkFrame(self.conteudo,fg_color="transparent");form.pack(fill="x")
@@ -1401,10 +1479,13 @@ class AlmoxUI:
         self.e_rep_obs=ctk.CTkEntry(self.conteudo,placeholder_text="Observação do pedido (opcional)")
         self.e_rep_obs.pack(fill="x",pady=4)
         ctk.CTkLabel(self.conteudo,text="Pedidos: selecione um pedido pendente e registre o recebimento para atualizar o saldo").pack(anchor="w",pady=(8,2))
-        self.t_rep= self._tree(self.conteudo,("Item","Qtd. pedida","Qtd. recebida","Custo total","Solicitado em","Solicitante","Fornecedor","Estado","Recebido em"),(150,85,90,100,100,110,130,80,100),8)
+        self.t_rep= self._tree(self.conteudo,("Item","Qtd. pedida","Qtd. recebida","Custo total","Solicitado em","Solicitante","Fornecedor","Estado","Recebido em","Sincronização"),(145,80,85,95,95,105,120,75,95,135),8)
         bar=ctk.CTkFrame(self.conteudo,fg_color="transparent");bar.pack(fill="x")
         ctk.CTkButton(bar,text="Registrar recebimento",command=self._receber_reposicao).pack(side="left",padx=3)
+        ctk.CTkButton(bar,text="Sincronizar pedidos/recebimentos HTTP",command=self._sincronizar_pedidos_http).pack(side="left",padx=3)
         ctk.CTkButton(bar,text="Atualizar",command=self._carregar_reposicoes).pack(side="left",padx=3)
+        self.lbl_rep_http=ctk.CTkLabel(self.conteudo,text="Os pedidos permanecem locais até haver uma sessão Administrador HTTP.",anchor="w",text_color=tema.SUAVE)
+        self.lbl_rep_http.pack(fill="x",padx=4,pady=(2,4))
         ctk.CTkLabel(self.conteudo,text="Prazo médio por insumo — somente pedidos efetivamente recebidos").pack(anchor="w",pady=(10,2))
         self.t_prazos=self._tree(self.conteudo,("Item","Pedidos recebidos","Prazo médio (dias)","Menor","Maior","Pendentes"),(180,130,140,90,90,100),6)
         self._carregar_reposicoes()
@@ -1416,18 +1497,38 @@ class AlmoxUI:
                            fornecedor=self.e_rep_fornecedor.get(),observacao=self.e_rep_obs.get())
             _set(self.e_rep_qtd,"");_set(self.e_rep_obs,"")
             self._carregar_reposicoes()
-            messagebox.showinfo("Reposição","Pedido registrado. O saldo só será atualizado no recebimento.")
+            if self._sessao_api_mobile():
+                self._sincronizar_pedidos_http(silencioso=True)
+                mensagem="Pedido salvo localmente; sincronização HTTP iniciada. O saldo só muda no recebimento."
+            else:
+                mensagem="Pedido registrado localmente. O saldo só será atualizado no recebimento; conecte Administrador HTTP para sincronizar."
+            messagebox.showinfo("Reposição",mensagem,parent=self.app)
         except Exception as e:messagebox.showwarning("Reposição",str(e))
 
     def _carregar_reposicoes(self):
         pedidos=arep.listar(self.db)
+        try:
+            estados_http=status_pedidos_almox_http(self.db)
+        except Exception:
+            estados_http={}
+        rotulos_http={
+            "pedido_confirmado":"Pedido no servidor",
+            "recebimento_confirmado":"Recebido no servidor",
+            "pendente":"Pendente de envio",
+            "conflito":"Conflito para revisão",
+            "rejeitada":"Envio recusado",
+        }
         self.t_rep.delete(*self.t_rep.get_children())
         for p in pedidos:
+            estado_http=estados_http.get(int(p["id_pedido"])) or {}
+            sincronizacao=rotulos_http.get(estado_http.get("status"),"Não enviado")
+            if p["status"]=="cancelado" and not estado_http:
+                sincronizacao="Cancelado local"
             self.t_rep.insert("","end",iid=str(p["id_pedido"]),values=(
                 p["item"],_num(p["quantidade"]),_num(p.get("quantidade_recebida")) if p.get("quantidade_recebida") is not None else "—",
                 _br(p.get("custo_total_recebido")) if p.get("custo_total_recebido") is not None else "—",
                 p["solicitado_em"],p["solicitado_por"] or "—",
-                p["fornecedor"] or "—",p["status"],p["recebido_em"] or "—"))
+                p["fornecedor"] or "—",p["status"],p["recebido_em"] or "—",sincronizacao))
         self.t_prazos.delete(*self.t_prazos.get_children())
         for p in arep.prazos_medios(self.db):
             medio="—" if p["prazo_medio_dias"] is None else _num(p["prazo_medio_dias"])
@@ -1478,7 +1579,12 @@ class AlmoxUI:
                 if preco is None:return
                 arep.receber(self.db,pedido_id,recebido_por=nome,valor_unitario=preco)
             self._carregar_reposicoes();self._atualizar_combos()
-            messagebox.showinfo("Reposição","Recebimento registrado e entrada lançada no estoque.")
+            if self._sessao_api_mobile():
+                self._sincronizar_pedidos_http(silencioso=True)
+                mensagem="Recebimento salvo no livro local. A sincronização HTTP do pedido e movimento foi iniciada."
+            else:
+                mensagem="Recebimento salvo localmente e entrada lançada no estoque. Conecte Administrador HTTP para transmitir ao servidor."
+            messagebox.showinfo("Reposição",mensagem,parent=self.app)
         except Exception as e:messagebox.showwarning("Reposição",str(e))
 
     def _movimentos(self):
