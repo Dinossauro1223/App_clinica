@@ -7,6 +7,7 @@ on:
       - feat/build-apk-integrado-2026-11-24
       - feat/mobile-server-standalone-package-2026-12-17
       - feat/mobile-server-controlled-stop-restart-2026-12-17
+      - feat/mobile-server-startup-rollback-2026-12-17
   pull_request:
     branches: [main]
     paths:
