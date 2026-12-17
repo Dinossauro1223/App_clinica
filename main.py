@@ -653,93 +653,68 @@ class AppClinica(ctk.CTk):
             if self._mobile_encerrando.is_set():
                 return
 
+            # O HTTP roda em processo próprio em todos os sistemas operacionais.
+            # Assim, fechar ou atualizar a interface desktop não derruba a API que
+            # continua atendendo os aplicativos móveis na rede hospitalar.
+            if getattr(sys, "frozen", False):
+                comando = [sys.executable, "--nutrilab-mobile-server"]
+            else:
+                comando = [
+                    sys.executable,
+                    os.path.abspath(__file__),
+                    "--nutrilab-mobile-server",
+                ]
+            comando.extend([
+                "--porta", "8765",
+                "--db", str(caminho_db),
+                "--banco-preparado",
+            ])
+            ambiente_servidor = os.environ.copy()
+            ambiente_servidor["NUTRILAB_SKIP_UPDATE"] = "1"
+            opcoes_processo = {
+                "cwd": os.path.dirname(os.path.abspath(caminho_db)),
+                "stdin": subprocess.DEVNULL,
+                "stdout": subprocess.DEVNULL,
+                "stderr": subprocess.DEVNULL,
+                "close_fds": True,
+                "env": ambiente_servidor,
+            }
             if os.name == "nt":
-                if getattr(sys, "frozen", False):
-                    comando = [sys.executable, "--nutrilab-mobile-server"]
-                else:
-                    comando = [
-                        sys.executable,
-                        os.path.abspath(__file__),
-                        "--nutrilab-mobile-server",
-                    ]
-                comando.extend([
-                    "--porta", "8765",
-                    "--db", str(caminho_db),
-                    "--banco-preparado",
-                    "--parent-pid", str(os.getpid()),
-                ])
-                ambiente_servidor = os.environ.copy()
-                ambiente_servidor["NUTRILAB_SKIP_UPDATE"] = "1"
-                processo = subprocess.Popen(
-                    comando,
-                    cwd=os.path.dirname(os.path.abspath(caminho_db)),
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                    close_fds=True,
-                    env=ambiente_servidor,
+                # O processo não deve depender do console ou da janela do desktop.
+                opcoes_processo["creationflags"] = (
+                    getattr(subprocess, "DETACHED_PROCESS", 0)
+                    | getattr(subprocess, "CREATE_NO_WINDOW", 0)
                 )
-                with self._mobile_lock:
-                    if self._mobile_encerrando.is_set():
-                        self._parar_processo_servidor_mobile(processo)
-                        return
-                    self._processo_servidor_mobile = processo
-                self._registrar_progresso_servidor_mobile(
-                    "processo servidor mobile iniciado; pid=%s" % processo.pid
-                )
-                if not mobile_server_health.wait_for_server_health(
-                    url_health, timeout=20.0, interval=0.2, expected_db=caminho_db
-                ):
-                    codigo_saida = processo.poll()
-                    raise RuntimeError(
-                        "O processo servidor mobile não respondeu ao health-check "
-                        "em 20 segundos (exit_code=%r)." % codigo_saida
-                    )
-                self._registrar_progresso_servidor_mobile(
-                    "health-check do processo servidor concluído"
-                )
-                self._mobile_resultados.put((
-                    "ok",
-                    "Servidor mobile em processo isolado e pronto para conexões.",
-                    senha_inicial,
-                ))
-                return
+            else:
+                # Cria uma sessão independente para não herdar o ciclo de vida
+                # do terminal/sessão que iniciou a interface.
+                opcoes_processo["start_new_session"] = True
 
-            servidor = modulo.criar_servidor(caminho_db, 8765, "0.0.0.0")
-            thread = threading.Thread(
-                target=servidor.serve_forever, name="NutriLabMobile", daemon=True
-            )
-            # O lock fecha a corrida entre registrar/iniciar o servidor e o fechamento da janela.
+            processo = subprocess.Popen(comando, **opcoes_processo)
             with self._mobile_lock:
                 if self._mobile_encerrando.is_set():
-                    servidor.server_close()
+                    self._parar_processo_servidor_mobile(processo)
                     return
-                self._servidor_mobile = servidor
-                self._thread_servidor_mobile = thread
-                thread.start()
-            self._registrar_progresso_servidor_mobile("thread HTTP iniciada")
-
-            # Mantém o arquivo aberto enquanto o servidor vive para que o dump
-            # periódico registre pilhas se as requisições externas travarem depois
-            # de um health-check inicial bem-sucedido.
-            caminho_log_diagnostico = os.path.join(
-                os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__)),
-                "logs", "servidor_mobile.log"
+                self._processo_servidor_mobile = processo
+            self._registrar_progresso_servidor_mobile(
+                "processo servidor mobile independente iniciado; pid=%s" % processo.pid
             )
-            servidor._diagnostico_log = open(caminho_log_diagnostico, "a", encoding="utf-8")
-            faulthandler.dump_traceback_later(
-                10.0, file=servidor._diagnostico_log, repeat=True
-            )
-
             if not mobile_server_health.wait_for_server_health(
-                url_health, timeout=3.0, interval=0.15, expected_db=caminho_db
+                url_health, timeout=20.0, interval=0.2, expected_db=caminho_db
             ):
+                codigo_saida = processo.poll()
                 raise RuntimeError(
-                    "O servidor foi iniciado, mas não respondeu ao health-check em até 3 segundos."
+                    "O processo servidor mobile não respondeu ao health-check "
+                    "em 20 segundos (exit_code=%r)." % codigo_saida
                 )
-            self._registrar_progresso_servidor_mobile("health-check concluído")
-            self._mobile_resultados.put(("ok", "Banco preparado e API pronta para receber conexões.", senha_inicial))
+            self._registrar_progresso_servidor_mobile(
+                "health-check do processo servidor concluído"
+            )
+            self._mobile_resultados.put((
+                "ok",
+                "Servidor mobile em processo independente e pronto para conexões.",
+                senha_inicial,
+            ))
         except Exception as erro:
             if processo is not None:
                 self._parar_processo_servidor_mobile(processo)
@@ -880,7 +855,13 @@ class AppClinica(ctk.CTk):
                 self._processo_servidor_mobile = None
 
         if processo is not None:
-            self._parar_processo_servidor_mobile(processo)
+            # O servidor HTTP é um serviço independente: o encerramento da
+            # interface apenas libera a referência local e não encerra o processo.
+            # Parada/reinício controlados serão feitos pela gestão do serviço.
+            try:
+                processo.poll()
+            except Exception:
+                pass
 
         if servidor is not None:
             try:

@@ -4,6 +4,8 @@ from __future__ import annotations
 import ast
 import json
 import os
+import re
+import signal
 import sqlite3
 import tempfile
 import subprocess
@@ -127,6 +129,31 @@ def validar_accept_apos_resets(porta: int, processo=None, log_path=None) -> None
         ) from erro
     print("OK: servidor continuou atendendo após um par TCP com reset.", flush=True)
 
+
+
+def obter_pid_servidor_mobile(log_path: Path) -> int | None:
+    """Obtém o PID anunciado pela instância iniciada neste smoke test."""
+    try:
+        conteudo = log_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    encontrados = re.findall(
+        r"processo servidor mobile iniciado; pid=(\d+); parent_pid=None;",
+        conteudo,
+    )
+    return int(encontrados[-1]) if encontrados else None
+
+
+def aguardar_porta_ativa(porta: int, timeout: float = 5.0) -> bool:
+    """Confirma que a API continua ativa depois do fechamento do desktop."""
+    limite = time.monotonic() + timeout
+    while time.monotonic() < limite:
+        try:
+            with socket.create_connection(("127.0.0.1", porta), timeout=0.3):
+                return True
+        except OSError:
+            time.sleep(0.1)
+    return False
 
 
 def aguardar_porta_liberada(porta: int, timeout: float = 8.0) -> bool:
@@ -274,9 +301,33 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 processo.kill()
                 processo.wait(timeout=5)
+
+        # O servidor é deliberadamente independente da interface desktop.
+        # Verifica essa propriedade e, em seguida, encerra somente o PID
+        # publicado pela instância criada neste smoke test para liberar a porta
+        # e permitir a limpeza segura do banco sintético.
+        log_servidor = exe.parent / "logs" / "servidor_mobile.log"
+        pid_servidor = obter_pid_servidor_mobile(log_servidor)
+        if pid_servidor is not None:
+            if pid_servidor == processo.pid:
+                raise RuntimeError("O PID do servidor independente não pode ser o PID do desktop.")
+            if not aguardar_porta_ativa(8765, timeout=5.0):
+                raise RuntimeError(
+                    "O servidor mobile não permaneceu ativo após o fechamento do NutriLab.exe."
+                )
+            try:
+                os.kill(pid_servidor, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            except OSError as erro:
+                raise RuntimeError(
+                    "Não foi possível encerrar o PID do servidor criado pelo smoke test (%s): %s"
+                    % (pid_servidor, erro)
+                ) from erro
+
         if not aguardar_porta_liberada(8765, timeout=8.0):
             raise RuntimeError(
-                "O processo servidor mobile filho não encerrou após o fechamento do NutriLab.exe."
+                "O servidor mobile de teste permaneceu ativo após o encerramento explícito do PID criado."
             )
         if banco_mobile_teste is not None:
             for sufixo in ("", "-wal", "-shm", "-journal"):
