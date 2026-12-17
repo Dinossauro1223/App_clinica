@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Pedidos de reposição do almoxarifado desktop e prazo médio real."""
 from contextlib import closing
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 import sqlite3
 import almox_db as adb
 
@@ -76,14 +76,20 @@ def receber(db, id_pedido, *, recebido_por=None, quando=None, valor_unitario=Non
             qtd_recebida=adb._d(quantidade_recebida if quantidade_recebida not in (None,"") else pedido["quantidade"],
                                 "quantidade recebida",True,Decimal("0.0000001"))
             if valor_total_compra not in (None,""):
-                total=adb._d(valor_total_compra,"custo total da compra",True,0)
+                total=adb._d(valor_total_compra,"custo total da compra",True,0).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
                 preco=total/qtd_recebida
             elif valor_unitario not in (None,""):
                 preco=adb._d(valor_unitario,"valor unitário recebido",True,0)
-                total=(qtd_recebida*preco).quantize(Decimal("0.01"))
+                total=(qtd_recebida*preco).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
             elif pedido["valor_unitario"] is not None:
                 preco=adb._d(pedido["valor_unitario"],"valor unitário recebido",True,0)
-                total=(qtd_recebida*preco).quantize(Decimal("0.01"))
+                total=(qtd_recebida*preco).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
             else:
                 raise ValueError("Informe o valor unitário ou o custo total do lote.")
             saldo = Decimal(str(adb._saldo(c, int(pedido["id_item"]))))
