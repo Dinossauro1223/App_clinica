@@ -208,6 +208,22 @@ class TestDesktopHttpAlmoxOrders(unittest.TestCase):
         self.assertEqual(contexto.exception.status, 409)
         self.assertEqual(len(self._pedidos()), 1)
 
+    def test_listar_pedido_filtrado_por_device_e_id_local(self):
+        pedido_remoto, payload = self._criar_pedido()
+        consulta = self.api.get(
+            "admin/almox/pedidos",
+            parametros={
+                "device_id": self.device_id,
+                "id_pedido_desktop": self.id_pedido_local,
+            },
+        )
+        self.assertEqual(len(consulta["pedidos"]), 1)
+        pedido = consulta["pedidos"][0]
+        self.assertEqual(pedido["id"], pedido_remoto)
+        self.assertEqual(pedido["pedido_operation_id"], payload["operation_id"])
+        self.assertEqual(pedido["device_id"], self.device_id)
+        self.assertEqual(pedido["id_pedido_desktop"], self.id_pedido_local)
+
     def test_recebimento_parcial_aplica_movimento_uma_vez_e_preserva_custo(self):
         pedido_remoto, _ = self._criar_pedido()
         payload = self._payload_recebimento(pedido_remoto, quantidade=6, custo_total=30)
