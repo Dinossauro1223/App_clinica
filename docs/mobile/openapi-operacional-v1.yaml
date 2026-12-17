@@ -1599,6 +1599,10 @@ components:
           type: [number, "null"]
         id_movimento:
           type: [integer, "null"]
+          description: ID legado da tabela genérica movimentos; permanece null para recebimentos da trilha desktop.
+        id_almox_movimento_desktop:
+          type: [integer, "null"]
+          description: ID remoto do movimento imutável da tabela almox_movimentos_desktop.
         device_id:
           type: [string, "null"]
         id_pedido_desktop:
