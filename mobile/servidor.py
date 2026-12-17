@@ -2645,6 +2645,17 @@ def capacidades_api():
                 "balance_conflict_http": 409,
                 "balance_applied_on": "server_receipt_date",
             },
+            "admin_almox_orders": {
+                "version": 1,
+                "create_route": "/api/v1/admin/almox/pedidos/sincronizar",
+                "list_route": "/api/v1/admin/almox/pedidos",
+                "receive_route": "/api/v1/admin/almox/pedidos/{id}/receber/sincronizar",
+                "prazo_route": "/api/v1/admin/almox/prazos",
+                "requires_admin": True,
+                "identity": "device_id_and_local_order_id",
+                "partial_receipt": True,
+                "receipt_movement": "atomic_idempotent_almox_ledger_event",
+            },
         },
     }
 
@@ -3633,11 +3644,15 @@ def _rotear(c, ip, m, p, q, b, auth):
             if not adm:
                 raise Erro("Apenas administradores podem consultar pedidos.", 403)
             pedidos = [dict(r) for r in c.execute(
-                """SELECT p.id,p.id_item,i.nome AS item,p.qtd,p.solicitado_em,p.solicitado_nome,
-                          p.fornecedor,p.observacao,p.status,p.recebido_em,p.recebido_nome,p.id_movimento
+                """SELECT p.id,p.id_item,i.nome AS item,i.unidade,p.qtd,
+                          p.solicitado_em,p.solicitado_nome,p.fornecedor,p.observacao,
+                          p.status,p.recebido_em,p.recebido_nome,
+                          p.quantidade_recebida,p.custo_total_recebido,p.id_movimento,
+                          p.device_id,p.id_pedido_desktop,p.id_movimento_desktop
                    FROM pedidos_estoque p JOIN itens i ON i.id=p.id_item
-                   ORDER BY CASE p.status WHEN 'pendente' THEN 0 ELSE 1 END,p.solicitado_em DESC
-                   LIMIT 200""")]
+                   ORDER BY CASE p.status WHEN 'pendente' THEN 0 ELSE 1 END,
+                            p.solicitado_em DESC,p.id DESC
+                   LIMIT 500""")]
             return {"pedidos": pedidos}
         if (m, p) == ("GET", "/api/admin/almox/prazos"):
             if not adm:
@@ -3648,12 +3663,30 @@ def _rotear(c, ip, m, p, q, b, auth):
                           ROUND(AVG(CASE WHEN p.status='recebido'
                               THEN julianday(substr(p.recebido_em,1,10))-julianday(substr(p.solicitado_em,1,10))
                               END),1) AS prazo_medio_dias,
+                          MIN(CASE WHEN p.status='recebido'
+                              THEN julianday(substr(p.recebido_em,1,10))-julianday(substr(p.solicitado_em,1,10))
+                              END) AS menor_prazo_dias,
+                          MAX(CASE WHEN p.status='recebido'
+                              THEN julianday(substr(p.recebido_em,1,10))-julianday(substr(p.solicitado_em,1,10))
+                              END) AS maior_prazo_dias,
                           SUM(CASE WHEN p.status='pendente' THEN 1 ELSE 0 END) AS pendentes
                    FROM itens i LEFT JOIN pedidos_estoque p ON p.id_item=i.id
                    GROUP BY i.id,i.nome
                    HAVING pedidos_recebidos>0 OR pendentes>0
                    ORDER BY prazo_medio_dias DESC,i.nome COLLATE NOCASE""")]
             return {"prazos": prazos}
+        if (m == "POST" and p == "/api/admin/almox/pedidos/sincronizar"):
+            return criar_pedido_almox_desktop(c, u, b)
+        if (
+            m == "POST"
+            and p.startswith("/api/admin/almox/pedidos/")
+            and p.endswith("/receber/sincronizar")
+        ):
+            try:
+                pedido_id = int(p.split("/")[-3])
+            except (TypeError, ValueError):
+                raise Erro("ID do pedido inválido.") from None
+            return receber_pedido_almox_desktop(c, u, pedido_id, b)
         if (m, p) == ("POST", "/api/admin/almox/pedidos"):
             if not adm:
                 raise Erro("Apenas administradores podem registrar pedidos.", 403)
@@ -3794,17 +3827,40 @@ def _rotear(c, ip, m, p, q, b, auth):
 def rotear(db, ip, m, p, q, b, auth, operation_id=None):
     """Executa rotas legadas e v1 pelo mesmo handler e pela mesma idempotência."""
     p, _versao_api = _normalizar_rota_api(p)
-    if (m, p) == ("POST", "/api/admin/almox/movimentos/sincronizar"):
+    rotas_operacao_corpo = (
+        (m == "POST" and p == "/api/admin/almox/movimentos/sincronizar")
+        or (m == "POST" and p == "/api/admin/almox/pedidos/sincronizar")
+        or (
+            m == "POST"
+            and p.startswith("/api/admin/almox/pedidos/")
+            and p.endswith("/receber/sincronizar")
+        )
+    )
+    if rotas_operacao_corpo:
         cabecalho_operation_id = str(operation_id or "").strip()
         corpo_operation_id = str(
             b.get("operation_id") if isinstance(b, dict) else ""
             or ""
         ).strip()
-        if not cabecalho_operation_id or corpo_operation_id != cabecalho_operation_id:
+        if (
+            not cabecalho_operation_id
+            or corpo_operation_id != cabecalho_operation_id
+        ):
             raise Erro(
                 "O operation_id do corpo precisa corresponder ao cabeçalho X-Nutrilab-Operation-Id.",
                 400,
             )
+        if p.endswith("/receber/sincronizar"):
+            movimento = b.get("movimento") if isinstance(b, dict) else None
+            movimento_operation_id = (
+                str(movimento.get("operation_id") or "").strip()
+                if isinstance(movimento, dict) else ""
+            )
+            if movimento_operation_id != cabecalho_operation_id:
+                raise Erro(
+                    "O operation_id do movimento precisa corresponder ao recebimento.",
+                    400,
+                )
     with LOCK:
         c = conectar(db)
         try:
