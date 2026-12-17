@@ -53,67 +53,65 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
         self.assertIn("if not janela.winfo_exists():", self.source)
         self.assertIn("A janela pode ter sido fechada durante a chamada HTTP.", self.source)
 
-    def test_verificar_usa_recebimento_http_quando_sessao_ativa(self):
+    def test_verificar_exige_api_http_e_nao_abre_banco_mobile_local(self):
         inicio = self.source.index("    def _verificar(self):")
         fim = self.source.index("\n    def _preencher(", inicio)
         metodo = self.source[inicio:fim]
-        self.assertIn("self.sessao_http.conectada", metodo)
+        self.assertIn("if not self.sessao_http.conectada:", metodo)
+        self.assertIn("self._abrir_conexao_http()", metodo)
         self.assertIn("receber_snapshot_http(self.db, api, iso)", metodo)
         self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
-        self.assertIn("im.ler_mobile(mobile_db, iso)", metodo)
-
-    def test_aplicar_e_ignorar_enviam_decisao_http_sem_remover_fallback_legacy(self):
+        self.assertNotIn("im.ler_mobile(", metodo)
+    def test_aplicar_e_ignorar_exigem_decisao_remota_por_http(self):
         inicio = self.source.index("    def _aplicar(self):")
         meio = self.source.index("    def _ignorar(self):", inicio)
-        fim = self.source.index("    # ---------------------------------------------------------------- enviar", meio)
+        fim = self.source.index("\n    def _enviar(", meio)
         aplicar = self.source[inicio:meio]
         ignorar = self.source[meio:fim]
+        self.assertIn("if not self.sessao_http.conectada:", aplicar)
         self.assertIn('sel, "aprovar"', aplicar)
         self.assertIn("decidir_propostas_http(", aplicar)
-        self.assertIn("im.aplicar_mapa(self.db, sel, self.mobile_db", aplicar)
+        self.assertIn("if not self.sessao_http.conectada:", ignorar)
         self.assertIn('sel, "recusar"', ignorar)
         self.assertIn("decidir_propostas_http(", ignorar)
-        self.assertIn("im.ignorar_mapa(self.db, sel, self.mobile_db)", ignorar)
+        self.assertNotIn("im.aplicar_mapa(", aplicar)
+        self.assertNotIn("im.ignorar_mapa(", ignorar)
         self.assertIn("ui_workers.executar_em_segundo_plano(", aplicar)
         self.assertIn("ui_workers.executar_em_segundo_plano(", ignorar)
-
-    def test_comparar_usa_snapshot_http_quando_sessao_ativa(self):
+    def test_comparar_exige_snapshot_http_sem_abrir_banco_operacional(self):
         inicio = self.source.index("    def _comparar(self):")
         fim = self.source.index("\n    def _mostrar_comparacao(", inicio)
         metodo = self.source[inicio:fim]
-        self.assertIn("self.sessao_http.conectada", metodo)
-        self.assertIn('api.get(\n                    "admin/exportar"', metodo)
+        self.assertIn("if not self.sessao_http.conectada:", metodo)
+        self.assertIn("self._abrir_conexao_http()", metodo)
+        self.assertIn('api.get(\n                "admin/exportar"', metodo)
         self.assertIn('item.get("id_setor")', metodo)
         self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
-        self.assertIn("servidor_mobile.LOCK", metodo)
-        self.assertIn("servidor_mobile.conectar(mobile_db)", metodo)
-
-    def test_comparativo_visual_indica_se_origem_foi_http_ou_legada(self):
+        self.assertNotIn("servidor_mobile.", metodo)
+    def test_comparativo_visual_identifica_snapshot_http(self):
         self.assertIn("def _mostrar_comparacao(self, iso, pc, mobile, via_http=False):", self.source)
         self.assertIn("Consulta via API HTTP v1.", self.source)
-        self.assertIn("Consulta pelo fluxo local legado.", self.source)
-
-    def test_atividade_das_copeiras_usa_api_http_quando_sessao_ativa(self):
+        self.assertNotIn("Consulta pelo fluxo local legado.", self.source)
+    def test_atividade_das_copeiras_exige_api_http(self):
         inicio = self.source.index("    def _abrir_atividade(self):")
-        fim = self.source.index("\n    def _abrir_contas(", inicio)
+        fim = self.source.index("\n    def _abrir_contas_http(", inicio)
         metodo = self.source[inicio:fim]
-        self.assertIn("self.sessao_http.conectada", metodo)
-        self.assertIn('api.get(\n                        "admin/mapa/atividade"', metodo)
+        self.assertIn("if not self.sessao_http.conectada:", metodo)
+        self.assertIn("self._abrir_conexao_http()", metodo)
+        self.assertIn('api.get(\n                    "admin/mapa/atividade"', metodo)
         self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
-        self.assertIn("servidor_mobile.conectar(self.mobile_db)", metodo)
-        self.assertIn("usar_http_agora", metodo)
-
-    def test_saldos_de_estoque_consultam_snapshot_http_quando_sessao_ativa(self):
+        self.assertNotIn("servidor_mobile.", metodo)
+    def test_saldos_exibem_cache_offline_sem_abrir_mobile_db(self):
         inicio = self.source.index("    def _ver_estoques_mobile(self):")
         fim = self.source.index("\n    def _verificar(self):", inicio)
         metodo = self.source[inicio:fim]
         self.assertIn("self.sessao_http.conectada", metodo)
         self.assertIn('api.get(\n                    "admin/exportar"', metodo)
         self.assertIn("im.importar_estoque(self.db, exportado)", metodo)
-        self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
-        self.assertIn("im.ler_mobile(self.mobile_db, iso)", metodo)
-        self.assertNotIn("servidor_mobile.conectar(", metodo)
-
+        self.assertIn("im.garantir_tabelas(self.db)", metodo)
+        self.assertIn("Cache local do desktop (pode estar desatualizado).", metodo)
+        self.assertNotIn("im.ler_mobile(", metodo)
+        self.assertNotIn("servidor_mobile.", metodo)
     def test_contas_usa_endpoints_administrativos_quando_sessao_http_ativa(self):
         inicio = self.source.index("    def _abrir_contas_http(self):")
         fim = self.source.index("\n    def _abrir_contas(self):", inicio)
@@ -125,21 +123,26 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
         self.assertNotIn("hash_senha(", metodo)
         self.assertNotIn("senha_admin", metodo)
 
-    def test_gerenciar_contas_prioriza_http_e_mantem_fallback_legado(self):
+    def test_gerenciar_contas_direciona_para_interface_http(self):
         inicio = self.source.index("    def _abrir_contas(self):")
         fim = self.source.index("\n    def _abrir_painel(self):", inicio)
         metodo = self.source[inicio:fim]
-        self.assertIn("if self.sessao_http.conectada:", metodo)
         self.assertIn("return self._abrir_contas_http()", metodo)
-        self.assertIn("servidor_mobile.conectar(self.mobile_db)", metodo)
-        self.assertIn("servidor_mobile.criar_usuario(", metodo)
-
+        self.assertNotIn("servidor_mobile.", metodo)
+        self.assertNotIn("self.mobile_db", metodo)
     def test_painel_web_abre_endereco_http_configurado(self):
         inicio = self.source.index("    def _abrir_painel(self):")
         fim = self.source.index("\n    def _trocar_banco(self):", inicio)
         metodo = self.source[inicio:fim]
         self.assertIn("self.sessao_http.url_configurada", metodo)
         self.assertNotIn("localhost:8765", metodo)
+
+    def test_tela_mobile_nao_acessa_banco_operacional_local(self):
+        self.assertNotIn("from mobile import servidor as servidor_mobile", self.source)
+        self.assertNotIn("self.mobile_db", self.source)
+        self.assertNotIn("servidor_mobile.conectar(", self.source)
+        self.assertNotIn("im.ler_mobile(", self.source)
+        self.assertNotIn("import hmac", self.source)
 
     def test_mobile_ui_permanece_sintaticamente_valida(self):
         ast.parse(self.source)
