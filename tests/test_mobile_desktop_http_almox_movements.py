@@ -341,6 +341,75 @@ class TestDesktopHttpAlmoxMovements(unittest.TestCase):
         self.assertAlmostEqual(float(linha["qtd"]), 9.0)
         self.assertEqual(outbox.resumo(self.desktop_db)["pendente"], 1)
 
+    def test_servidor_bloqueia_movimento_antigo_apos_eventos_de_outro_dispositivo(self):
+        id_remoto = self._id_item_remoto()
+        device_a = "a" * 32
+        device_b = "b" * 32
+
+        primeiro = {
+            "device_id": device_a,
+            "id_movimento_desktop": 1,
+            "id_item": id_remoto,
+            "data": self.data,
+            "hora": "12:00:00",
+            "operacao": "entrada",
+            "motivo": "compra",
+            "quantidade": 2,
+            "valor_unitario": 6,
+            "saldo_antes": 0,
+            "operation_id": "almox-a-1",
+        }
+        self.api.post(
+            "admin/almox/movimentos/sincronizar",
+            primeiro,
+            operation_id=primeiro["operation_id"],
+        )
+        segundo = {
+            **primeiro,
+            "id_movimento_desktop": 2,
+            "hora": "13:00:00",
+            "operacao": "saida",
+            "motivo": "perda",
+            "quantidade": 2,
+            "saldo_antes": 2,
+            "responsavel": "Equipe B",
+            "operation_id": "almox-a-2",
+        }
+        self.api.post(
+            "admin/almox/movimentos/sincronizar",
+            segundo,
+            operation_id=segundo["operation_id"],
+        )
+
+        retroativo = {
+            **primeiro,
+            "device_id": device_b,
+            "id_movimento_desktop": 1,
+            "hora": "10:00:00",
+            "quantidade": 1,
+            "valor_unitario": 5,
+            "saldo_antes": 0,
+            "operation_id": "almox-b-1",
+        }
+        from mobile.api_client import ErroAPI
+        with self.assertRaises(ErroAPI) as contexto:
+            self.api.post(
+                "admin/almox/movimentos/sincronizar",
+                retroativo,
+                operation_id=retroativo["operation_id"],
+            )
+        self.assertEqual(contexto.exception.status, 409)
+        movimentos = self._movimentos_remotos()
+        self.assertEqual(len(movimentos), 2)
+        saldo = self.api.get(
+            "estoque", parametros={"estoque": "almox", "data": self.data}
+        )
+        linha = next(
+            item for item in saldo["linhas"]
+            if int(item["id_item"]) == id_remoto
+        )
+        self.assertAlmostEqual(float(linha["qtd"]), 0.0)
+
     def test_movimento_retroativo_apos_evento_confirmado_fica_em_conflito(self):
         from datetime import date, timedelta
 
