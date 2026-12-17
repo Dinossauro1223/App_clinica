@@ -37,6 +37,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI.parent))
 import refeicoes_db as refeicoes_operacionais
+from mobile.server_metadata import metadados_health
 TZ = timezone(timedelta(hours=-3))  # America/Recife (sem horário de verão)
 REFEICOES = ["desjejum", "colacao", "almoco", "lanche", "jantar", "ceia"]
 ESTOQUES = ["almox", "cozinha", "copa"]
@@ -3784,7 +3785,8 @@ class Manipulador(BaseHTTPRequestHandler):
                     return self._enviar(503, {"status": "error", "database": "unavailable"})
                 return self._enviar(200, {
                     "status": "ok", "database": "ready",
-                    "database_id": self.server.database_id
+                    "database_id": self.server.database_id,
+                    **metadados_health(),
                 })
             except (OSError, ValueError):
                 return self._enviar(503, {"status": "error", "database": "unavailable"})
