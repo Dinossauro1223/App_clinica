@@ -19,3 +19,11 @@ O servidor HTTP utilizado pelos aplicativos móveis não deve ser interrompido a
 Esta mudança separa o ciclo de vida do processo HTTP, mas ainda não constitui um pacote de servidor com distribuição e atualização próprias. No executável atual, o processo servidor continua sendo iniciado a partir do mesmo pacote do NutriLab desktop. O preparo do banco também continua sendo iniciado pelo desktop durante a transição, porque ainda existem rotinas desktop que acessam diretamente o SQLite.
 
 As próximas etapas precisam introduzir gerenciamento explícito de serviço (status, início, parada e reinício seguros), identificar a versão/build do servidor no health-check e distribuir/atualizar o servidor independentemente do executável desktop. A migração das rotinas desktop restantes para a API também deve continuar antes de eliminar o compartilhamento local do banco.
+
+## Identificação da versão do servidor
+
+O endpoint `GET /health` agora informa também o identificador do serviço (`nutrilab.operational`), a versão semântica do servidor, o identificador de build, as versões de API publicadas e a versão do próprio contrato de saúde. Esses dados não incluem caminho local, credenciais, tokens nem informações clínicas.
+
+O módulo `mobile_server_manager.consultar_status_servidor` faz uma leitura somente de health-check e classifica o serviço: pronto, parado, indisponível, legado, serviço externo, banco divergente, API incompatível, versão inválida ou versão abaixo de um mínimo informado pelo chamador. O worker de inicialização do desktop já usa essa classificação: reutiliza servidores novos ou legados compatíveis e não tenta iniciar outro processo quando a porta está ocupada por serviço desconhecido, banco divergente ou serviço ainda indisponível. A comparação com versão mínima é opcional e não presume que o servidor deva ter a mesma versão do desktop ou do APK.
+
+Nesta etapa, o gerenciador não inicia nem encerra processos. O fluxo de início atual permanece no desktop; os controles de instalação, parada e reinício seguros serão implementados depois que o empacotamento próprio do servidor estiver disponível.
