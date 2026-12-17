@@ -4002,15 +4002,45 @@ class ServidorHTTP(ThreadingHTTPServer):
             self._BaseServer__is_shut_down.set()
 
     def shutdown(self):
-        """Sinaliza parada e aguarda o loop seletivo liberar o socket."""
+        """Sinaliza a parada e acorda explicitamente o loop de escuta.
+
+        Em Windows, o loop seletivo pode estar bloqueado em select() no socket
+        de escuta. Uma conexão de loopback à própria instância acorda o select;
+        a flag já publicada faz o loop sair antes de aceitar essa conexão.
+        """
         self._BaseServer__shutdown_request = True
-        self._BaseServer__is_shut_down.wait()
-        # A porta deve ficar indisponível antes de o desktop iniciar outra versão.
-        # server_close() é idempotente e o CLI também o chama em seu finally.
+
+        host, porta = self.server_address[:2]
+        host = str(host or "")
+        if host in ("", "0.0.0.0"):
+            host = "127.0.0.1"
+        elif host == "::":
+            host = "::1"
         try:
-            self.server_close()
+            with socket.create_connection((host, int(porta)), timeout=0.75):
+                pass
         except OSError:
+            # Se o listener já começou a fechar, não há conexão a acordar.
             pass
+
+        if not self._BaseServer__is_shut_down.wait(timeout=3.0):
+            # Fallback limitado à instância autenticada que recebeu o comando:
+            # fechar o listener provoca o retorno do select/accept bloqueado.
+            try:
+                self.socket.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                self.server_close()
+            except OSError:
+                pass
+            self._BaseServer__is_shut_down.wait(timeout=2.0)
+        else:
+            # A porta fica indisponível antes de o desktop iniciar outra versão.
+            try:
+                self.server_close()
+            except OSError:
+                pass
 
 
 
