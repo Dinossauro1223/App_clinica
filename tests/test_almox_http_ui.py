@@ -36,7 +36,10 @@ class TestAlmoxHttpUI(unittest.TestCase):
         self.assertIn("api.get(", metodo)
         self.assertIn('"estoque"', metodo)
         self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
-        self.assertIn("im.ler_mobile(mobile_db", metodo)
+        self.assertIn("im.garantir_tabelas(self.db)", metodo)
+        self.assertIn("Cache local do desktop (pode estar desatualizado)", metodo)
+        self.assertNotIn("im.caminho_mobile_db(", metodo)
+        self.assertNotIn("im.ler_mobile(", metodo)
         self.assertIn("if api:", metodo)
 
     def test_catalogo_e_classificacao_priorizam_servico_http_com_sessao(self):
@@ -46,9 +49,9 @@ class TestAlmoxHttpUI(unittest.TestCase):
         )
         self.assertIn("sincronizar_catalogo_almox_http(self.db, api)", metodo)
         self.assertIn("importar_classificacao_almox_http(self.db, api)", metodo)
-        self.assertIn("if api:", metodo)
-        self.assertIn("im.sincronizar_catalogo_almox_desktop", metodo)
-        self.assertIn("im.importar_classificacao_almox_mobile", metodo)
+        self.assertIn("if not api:", metodo)
+        self.assertNotIn("im.sincronizar_catalogo_almox_desktop", metodo)
+        self.assertNotIn("im.importar_classificacao_almox_mobile", metodo)
         self.assertGreaterEqual(
             metodo.count("ui_workers.executar_em_segundo_plano("), 2
         )
@@ -69,16 +72,27 @@ class TestAlmoxHttpUI(unittest.TestCase):
         self.assertIn("self._sessao_api_mobile()", vinculo)
         self.assertIn("sincronizar_catalogo_almox_http", vinculo)
         self.assertIn("ui_workers.executar_em_segundo_plano(", vinculo)
+        self.assertIn("O vínculo foi salvo no banco do desktop", vinculo)
+        self.assertNotIn("im.sincronizar_catalogo_almox_desktop", vinculo)
         self.assertIn("self._sessao_api_mobile()", demo)
+        self.assertIn("if not api:", demo)
+        self.assertNotIn("im.sincronizar_catalogo_almox_desktop", demo)
         self.assertIn("sincronizar_catalogo_almox_http", demo)
-        self.assertIn("if api:", botao)
+        self.assertIn("if not api:", botao)
         self.assertIn("ui_workers.executar_em_segundo_plano(", botao)
 
-    def test_sem_sessao_http_fluxos_locais_sao_preservados(self):
-        self.assertIn("im.sincronizar_catalogo_almox_desktop", self.source)
-        self.assertIn("im.importar_classificacao_almox_mobile", self.source)
-        self.assertIn("im.ler_mobile(mobile_db", self.source)
-        self.assertIn("if api:", self.source)
+    def test_sem_sessao_http_estoques_usam_cache_do_desktop_e_nao_mobile_db(self):
+        saldos = self.trecho(
+            "    def _estoques_mobile(self):",
+            "    def _tbca_ui(self):",
+        )
+        self.assertIn("im.garantir_tabelas(self.db)", saldos)
+        self.assertIn("Cache local do desktop (pode estar desatualizado)", saldos)
+        self.assertNotIn("im.caminho_mobile_db(", self.source)
+        self.assertNotIn("im.ler_mobile(", self.source)
+        self.assertNotIn("im.sincronizar_catalogo_almox_desktop", self.source)
+        self.assertNotIn("im.importar_classificacao_almox_mobile", self.source)
+        self.assertIn("Conecte uma sessão Administrador HTTP", self.source)
 
     def test_livro_de_movimentos_exige_sessao_http_e_executa_em_worker(self):
         self.assertIn("Sincronizar movimentos com servidor", self.source)
