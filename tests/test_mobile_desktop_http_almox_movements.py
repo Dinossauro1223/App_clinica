@@ -399,6 +399,47 @@ class TestDesktopHttpAlmoxMovements(unittest.TestCase):
         consumo = next(item for item in remoto if item["motivo"] == "consumo")
         self.assertIsNone(consumo["responsavel"])
 
+    def test_operation_id_do_corpo_precisa_corresponder_ao_cabecalho(self):
+        id_item_remoto = self._id_item_remoto()
+        payload = {
+            "device_id": "a" * 32,
+            "id_movimento_desktop": 88001,
+            "id_item": id_item_remoto,
+            "data": self.data,
+            "hora": "10:00:00",
+            "operacao": "entrada",
+            "motivo": "compra",
+            "quantidade": 1,
+            "valor_unitario": 1,
+            "saldo_antes": 0,
+            "operation_id": "op-corpo",
+        }
+        from mobile.api_client import ErroAPI
+        with self.assertRaises(ErroAPI) as contexto:
+            self.api.post(
+                "admin/almox/movimentos/sincronizar",
+                payload,
+                operation_id="op-cabecalho",
+            )
+        self.assertEqual(contexto.exception.status, 400)
+        self.assertEqual(self._movimentos_remotos(), [])
+
+    def test_arredondamento_monetario_preserva_round_half_up_do_livro_local(self):
+        adb.registrar_movimento(
+            self.desktop_db, self.data, self.id_item_local,
+            "entrada", 1, 1.005, observacao="Preço de teste",
+        )
+        with closing(adb.conectar(self.desktop_db)) as conexao:
+            local = conexao.execute(
+                "SELECT valor_total FROM Almox_Movimentos ORDER BY id_movimento DESC LIMIT 1"
+            ).fetchone()
+        self.assertAlmostEqual(float(local["valor_total"]), 1.01)
+
+        resultado = sincronizar_movimentos_almox_http(self.desktop_db, self.api)
+        self.assertEqual(resultado["sincronizados"], 1)
+        remoto = self._movimentos_remotos()
+        self.assertAlmostEqual(float(remoto[0]["valor_total"]), 1.01)
+
     def test_endpoint_admin_recusa_perfil_copa(self):
         from mobile.api_client import ErroAPI
 
