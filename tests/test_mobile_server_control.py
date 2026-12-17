@@ -211,6 +211,18 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
                     thread.join(timeout=2)
                 http.server_close()
 
+    def test_shutdown_acorda_loop_selectivo_com_conexao_de_loopback(self):
+        import inspect
+
+        fonte = inspect.getsource(servidor.ServidorHTTP.shutdown)
+        self.assertIn("_BaseServer__shutdown_request = True", fonte)
+        self.assertIn("socket.create_connection", fonte)
+        self.assertIn("_BaseServer__is_shut_down.wait", fonte)
+        self.assertLess(
+            fonte.index("_BaseServer__shutdown_request = True"),
+            fonte.index("socket.create_connection"),
+        )
+
     def test_arquivo_de_controle_so_e_removido_pelo_pid_e_token_corretos(self):
         removido = service_control.limpar_arquivo_controle(
             self.db,
