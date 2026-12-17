@@ -270,19 +270,40 @@ class TestServidorHTTPWindows(unittest.TestCase):
                 http.handle_error(None, endereco)
             fallback.assert_called_once()
 
-    def test_servidor_mobile_windows_e_iniciado_em_processo_separado(self):
+    def test_servidor_mobile_e_iniciado_em_processo_independente_em_todos_os_sistemas(self):
         caminho_main = Path(__file__).resolve().parents[1] / "main.py"
         conteudo = caminho_main.read_text(encoding="utf-8")
-        self.assertLess(
-            conteudo.index('if len(sys.argv) > 1 and sys.argv[1] == "--nutrilab-mobile-server":'),
-            conteudo.index("import customtkinter as ctk"),
+        inicio_cli = conteudo.index(
+            'if len(sys.argv) > 1 and sys.argv[1] == "--nutrilab-mobile-server":'
         )
-        self.assertIn('comando = [sys.executable, "--nutrilab-mobile-server"]', conteudo)
-        self.assertIn('"--banco-preparado"', conteudo)
-        self.assertIn('"--parent-pid"', conteudo)
-        self.assertIn('ambiente_servidor["NUTRILAB_SKIP_UPDATE"] = "1"', conteudo)
-        self.assertIn("subprocess.Popen(", conteudo)
-        self.assertIn("self._processo_servidor_mobile = processo", conteudo)
+        self.assertLess(inicio_cli, conteudo.index("import customtkinter as ctk"))
+
+        inicio_worker = conteudo.index("def _iniciar_servidor_mobile_worker")
+        fim_worker = conteudo.index("\n    def _processar_resultado_servidor_mobile", inicio_worker)
+        worker = conteudo[inicio_worker:fim_worker]
+        self.assertIn('comando = [sys.executable, "--nutrilab-mobile-server"]', worker)
+        self.assertIn('"--banco-preparado"', worker)
+        self.assertNotIn('"--parent-pid"', worker)
+        self.assertIn('ambiente_servidor["NUTRILAB_SKIP_UPDATE"] = "1"', worker)
+        self.assertIn("subprocess.Popen(comando, **opcoes_processo)", worker)
+        self.assertIn('opcoes_processo["start_new_session"] = True', worker)
+        self.assertIn('getattr(subprocess, "DETACHED_PROCESS"', worker)
+        self.assertIn('getattr(subprocess, "CREATE_NO_WINDOW"', worker)
+        self.assertIn('opcoes_processo["creationflags"]', worker)
+        self.assertIn('getattr(subprocess, "DETACHED_PROCESS", 0)', worker)
+        self.assertIn('getattr(subprocess, "CREATE_NO_WINDOW", 0)', worker)
+        self.assertIn("self._processo_servidor_mobile = processo", worker)
+        self.assertIn("mobile_server_health.wait_for_server_health", worker)
+
+    def test_fechamento_do_desktop_nao_encerra_o_servidor_http_independente(self):
+        caminho_main = Path(__file__).resolve().parents[1] / "main.py"
+        conteudo = caminho_main.read_text(encoding="utf-8")
+        inicio = conteudo.index("def _encerrar_servidor_mobile")
+        fim = conteudo.index("\n    def _encerrar_e_destruir", inicio)
+        encerramento = conteudo[inicio:fim]
+        self.assertNotIn("_parar_processo_servidor_mobile(processo)", encerramento)
+        self.assertIn("processo.poll()", encerramento)
+        self.assertIn("self._processo_servidor_mobile = None", encerramento)
 
     def test_cli_do_servidor_pula_migracao_quando_banco_ja_esta_preparado(self):
         from unittest import mock
