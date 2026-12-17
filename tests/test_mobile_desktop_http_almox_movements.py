@@ -180,6 +180,42 @@ class TestDesktopHttpAlmoxMovements(unittest.TestCase):
             ).fetchone()["n"]
         self.assertEqual(sincronizados, 5)
 
+    def test_compras_offline_nao_sao_ponderadas_duas_vezes_no_preco_medio(self):
+        # Estabelece o saldo/base inicial central e local.
+        adb.registrar_movimento(
+            self.desktop_db, self.data, self.id_item_local,
+            "entrada", 100, 5.0, observacao="Saldo inicial conciliado",
+        )
+        primeira = sincronizar_movimentos_almox_http(
+            self.desktop_db, self.api
+        )
+        self.assertEqual(primeira["sincronizados"], 1)
+
+        # A compra offline altera o preço médio local antes do POST.
+        adb.registrar_movimento(
+            self.desktop_db, self.data, self.id_item_local,
+            "entrada", 20, 6.0, observacao="Compra recebida offline",
+        )
+        with closing(adb.conectar(self.desktop_db)) as conexao:
+            preco_local = float(conexao.execute(
+                "SELECT valor_unitario FROM Almox_Itens WHERE id_item=?",
+                (self.id_item_local,),
+            ).fetchone()["valor_unitario"])
+        self.assertAlmostEqual(preco_local, (100 * 5.0 + 20 * 6.0) / 120)
+
+        segunda = sincronizar_movimentos_almox_http(
+            self.desktop_db, self.api
+        )
+        self.assertEqual(segunda["sincronizados"], 1)
+        id_remoto = self._id_item_remoto_sem_sync()
+        remoto = self.api.get("admin/almox/catalogo")["itens"]
+        item_remoto = next(
+            item for item in remoto if int(item["id_item"]) == id_remoto
+        )
+        self.assertAlmostEqual(
+            float(item_remoto["preco_unitario"]), preco_local, places=6
+        )
+
     def test_resposta_perdida_reusa_operation_id_sem_aplicar_delta_duas_vezes(self):
         adb.registrar_movimento(
             self.desktop_db, self.data, self.id_item_local,
