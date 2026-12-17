@@ -121,3 +121,12 @@ A visualização de saldos consulta `/api/v1/estoque` separadamente para almox, 
 O serviço mobile/desktop_http_almox_movements.py sincroniza o livro local de entrada, consumo, perda, ajuste e estorno pela API v1. Cada movimento usa um identificador estável do dispositivo e do ID local; a outbox persiste o mesmo operation_id antes do POST. O servidor compara o saldo atual com saldo_antes e responde HTTP 409 sem aplicar o delta se houver divergência. O registro remoto conserva a data/hora original e a data de aplicação central, permitindo reconhecer envios que chegaram após um período offline.
 
 A interface Almoxarifado oferece uma ação manual para enviar os movimentos pendentes em ordem cronológica. Sem sessão Administrador, a ação informa a necessidade de conectar; não grava diretamente no SQLite operacional do servidor.
+
+
+## Gestão de contas compartilhadas em Configurações
+
+A área **Configurações → Contas compartilhadas** reutiliza a mesma instância de `SessaoDesktopAPI` que a tela Mobile mantém no objeto principal do desktop. Com uma sessão Administrador ativa, a listagem chama `GET /api/v1/admin/usuarios`; a criação usa `POST /api/v1/admin/usuarios`; ativação, desativação e redefinição de senha usam `POST /api/v1/admin/usuarios/{id}`.
+
+As operações de rede são executadas por `ui_workers`. A senha de uma conta é enviada somente ao servidor na operação solicitada; não é armazenada no desktop. O serviço `mobile/desktop_http_accounts.py` filtra os perfis compartilhados (`copa`, `estoque_cozinha` e `estoque_almox`) e não abre `mobile.db`.
+
+A compatibilidade local permanece temporariamente disponível quando não existe sessão HTTP. Uma falha HTTP com sessão ativa é exibida ao usuário e não aciona gravação local alternativa.
