@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import io
+import uuid
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
@@ -14,6 +15,8 @@ from ui_textbox import AutoGrowTextbox
 import gestao_alimentar_db as ga
 import refeicoes_db as rdb
 import integracao_mobile as im
+from mobile.desktop_http_almox import sincronizar_catalogo_almox_http
+from mobile.desktop_http_transfers import importar_movimentos_cozinha_http
 import ui_workers
 import tema
 import nutrientes_ui
@@ -803,41 +806,96 @@ class GestaoAlimentarUI:
             self.carregar_fichas()
 
     # ------------------------------------------------------------ almoxarifado
+    def _sessao_api_mobile(self):
+        """Retorna a sessão HTTP administrativa já autenticada no módulo Mobile."""
+        sessao = getattr(self.app, "_sessao_api_mobile", None)
+        if sessao is None or not getattr(sessao, "conectada", False):
+            return None
+        try:
+            return sessao.cliente
+        except Exception:
+            return None
+
+    def _exigir_api_mobile(self, titulo):
+        api = self._sessao_api_mobile()
+        if api:
+            return api
+        messagebox.showinfo(
+            titulo,
+            "Conecte uma conta Administrador ao servidor HTTP pelo módulo Mobile para executar esta operação.",
+            parent=self.app,
+        )
+        abrir_mobile = getattr(self.app, "tela_mobile", None)
+        if callable(abrir_mobile):
+            try:
+                abrir_mobile()
+            except Exception:
+                pass
+        return None
+
     def sincronizar(self, silencioso=False):
-        """Sincroniza o catálogo fora da thread gráfica para não congelar a interface."""
+        """Atualiza o espelho local de produtos somente pela API HTTP administrativa."""
         if self._sincronizando:
             return None
+        api = self._sessao_api_mobile()
+        if not api:
+            try:
+                ga.inicializar(self.db)
+                total = len(ga.listar_produtos_almox_resumo(self.db))
+                if self.lbl_status and self._widgets_disponiveis():
+                    self.lbl_status.configure(
+                        text="Sem sessão HTTP: exibindo %d produto(s) do último cache local." % total
+                    )
+            except Exception:
+                total = 0
+            if not silencioso:
+                self._exigir_api_mobile("Sincronizar Almoxarifado")
+            return None
+
         self._sincronizando = True
         if self.lbl_status:
-            self.lbl_status.configure(text="Sincronizando Almoxarifado…")
+            self.lbl_status.configure(text="Sincronizando catálogo do Almoxarifado por HTTP…")
+
         def trabalho():
-            mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
-            linhas = im.ler_produtos_almox(mobile_db)
-            qtd = ga.sincronizar_produtos_almox(self.db, linhas)
-            return mobile_db, qtd
+            return sincronizar_catalogo_almox_http(self.db, api)
+
         def sucesso(resultado):
             if not self._widgets_disponiveis():
                 return
-            self.mobile_db, qtd = resultado
-            self.lbl_status.configure(text=f"Almoxarifado sincronizado: {qtd} produto(s) · banco mobile: {self.mobile_db}")
+            self.lbl_status.configure(
+                text="Almoxarifado sincronizado por HTTP: %d produto(s) no espelho local."
+                % resultado.get("produtos_espelhados", 0)
+            )
             if self.produtos_tree is not None and self.produtos_tree.winfo_exists():
                 self.carregar_produtos()
             if (self._ficha_selecionada and self.fichas_tree is not None
                     and self.fichas_tree.winfo_exists()):
                 self._mostrar_detalhes(self._ficha_selecionada)
+            erros = resultado.get("erros") or []
+            if erros and not silencioso:
+                messagebox.showwarning(
+                    "Sincronização do Almoxarifado",
+                    "%d produto(s) exigem revisão. O restante foi sincronizado." % len(erros),
+                    parent=self.app,
+                )
+
         def erro(exc):
-            if not self._widgets_disponiveis():
-                return
-            self.lbl_status.configure(text="Almoxarifado não sincronizado. Consulte a aba Almoxarifado.")
-            if not silencioso:
-                mensagem = ("Não foi possível ler o Almoxarifado mobile. Confira se o servidor/banco está inicializado.\n\n"
-                            + str(exc))
-                messagebox.showwarning("Sincronização do Almoxarifado", mensagem)
+            if self._widgets_disponiveis():
+                self.lbl_status.configure(
+                    text="Almoxarifado não sincronizado por HTTP."
+                )
+                if not silencioso:
+                    messagebox.showwarning(
+                        "Sincronização do Almoxarifado", str(exc), parent=self.app
+                    )
+
         def finalizar():
             self._sincronizando = False
+
         return ui_workers.executar_em_segundo_plano(
-            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
-            nome="nutrilab-sincronizar-almoxarifado")
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+            ao_finalizar=finalizar, nome="nutrilab-sincronizar-almoxarifado-http",
+        )
 
     def _widgets_disponiveis(self):
         try:
@@ -858,40 +916,56 @@ class GestaoAlimentarUI:
             return
         janela = _PainelJanela(self.app, "Cadastrar produto do Almoxarifado" if novo else "Editar produto e vínculo TBCA")
         janela.title("Cadastrar produto do Almoxarifado" if novo else "Editar produto e vínculo TBCA")
-        janela.geometry("760x600")
-        janela.minsize(650, 520)
+        janela.geometry("760x620")
+        janela.minsize(650, 540)
         janela.transient(self.app)
         janela.grab_set()
-        ctk.CTkLabel(janela, text="Catálogo compartilhado com o mobile",
-                     font=ctk.CTkFont(size=18, weight="bold"), text_color=VERDE_ESC).pack(
-                         anchor="w", padx=20, pady=(16, 4))
-        ctk.CTkLabel(janela,
-                     text="O conteúdo da embalagem (g/mL/un) é diferente da quantidade de embalagens em estoque. O vínculo TBCA será reutilizado ao montar fichas técnicas.",
-                     font=ctk.CTkFont(size=11), text_color=tema.SUAVE, wraplength=700,
-                     justify="left").pack(anchor="w", padx=20, pady=(0, 10))
+        ctk.CTkLabel(
+            janela, text="Catálogo compartilhado com o mobile",
+            font=ctk.CTkFont(size=18, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=20, pady=(16, 4))
+        ctk.CTkLabel(
+            janela,
+            text="O conteúdo da embalagem (g/mL/un) é diferente da quantidade de embalagens em estoque. O vínculo TBCA será reutilizado ao montar fichas técnicas.",
+            font=ctk.CTkFont(size=11), text_color=tema.SUAVE,
+            wraplength=700, justify="left",
+        ).pack(anchor="w", padx=20, pady=(0, 10))
         form = ctk.CTkFrame(janela, fg_color="transparent")
         form.pack(fill="both", expand=True, padx=18)
         form.grid_columnconfigure(1, weight=1)
+
         def campo(rotulo, linha, valor="", placeholder=""):
-            ctk.CTkLabel(form, text=rotulo).grid(row=linha, column=0, sticky="w", padx=4, pady=6)
+            ctk.CTkLabel(form, text=rotulo).grid(
+                row=linha, column=0, sticky="w", padx=4, pady=6
+            )
             entrada = ctk.CTkEntry(form, placeholder_text=placeholder)
             entrada.grid(row=linha, column=1, sticky="ew", padx=4, pady=6)
             if valor not in (None, ""):
                 entrada.insert(0, str(valor))
             return entrada
+
         nome = campo("Nome do produto *", 0, item.get("nome") if item else "", "Ex.: Leite integral")
         unidade = campo("Unidade de estoque *", 1, item.get("unidade_estoque") if item else "pacote", "Ex.: pacote, frasco, lata")
         preco = campo("Preço por unidade de estoque (R$)", 2, item.get("preco_unitario") if item else "", "Ex.: 8,50")
         conteudo = campo("Conteúdo de cada embalagem", 3, item.get("embalagem_qtd") if item else "", "Ex.: 500")
-        ctk.CTkLabel(form, text="Unidade do conteúdo").grid(row=4, column=0, sticky="w", padx=4, pady=6)
+        ctk.CTkLabel(form, text="Unidade do conteúdo").grid(
+            row=4, column=0, sticky="w", padx=4, pady=6
+        )
         unidade_var = ctk.StringVar(value=(item.get("embalagem_un") if item else None) or "g")
         seg = tema.segmentado(form, values=["g", "mL", "un"], variable=unidade_var)
         seg.grid(row=4, column=1, sticky="w", padx=4, pady=6)
-        saldo = campo("Saldo do almoxarifado (embalagens)", 5, "", "Deixe vazio para não alterar o saldo")
+        saldo = campo(
+            "Saldo do almoxarifado (embalagens)", 5, "",
+            "Deixe vazio para não alterar o saldo",
+        )
         alimentos = ga.listar_alimentos(self.db, limite=10000)
-        rotulos = ["— sem vínculo com a TBCA —"] + [f"{a['id_tbca']} | {a['alimento']}" for a in alimentos]
+        rotulos = ["— sem vínculo com a TBCA —"] + [
+            f"{a['id_tbca']} | {a['alimento']}" for a in alimentos
+        ]
         por_id = {str(a["id_tbca"]): a for a in alimentos}
-        ctk.CTkLabel(form, text="Alimento da TBCA").grid(row=6, column=0, sticky="w", padx=4, pady=6)
+        ctk.CTkLabel(form, text="Alimento da TBCA").grid(
+            row=6, column=0, sticky="w", padx=4, pady=6
+        )
         tbca = ctk.CTkComboBox(form, values=rotulos, width=480)
         tbca.grid(row=6, column=1, sticky="ew", padx=4, pady=6)
         tbca.set("— sem vínculo com a TBCA —")
@@ -901,51 +975,155 @@ class GestaoAlimentarUI:
                 tbca.set(f"{alimento['id_tbca']} | {alimento['alimento']}")
         if not alimentos:
             tbca.configure(state="disabled")
-            ctk.CTkLabel(form, text="Importe a base TBCA na aba Base TBCA para habilitar o vínculo.",
-                         font=ctk.CTkFont(size=10), text_color=tema.SUAVE).grid(row=7, column=1, sticky="w", padx=4)
+            ctk.CTkLabel(
+                form, text="Importe a base TBCA na aba Base TBCA para habilitar o vínculo.",
+                font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
+            ).grid(row=7, column=1, sticky="w", padx=4)
+
+        prazo_label = ctk.CTkLabel(
+            form, text="Prazo médio: consultando API quando a janela for salva…",
+            font=ctk.CTkFont(size=11), text_color=tema.SUAVE,
+            wraplength=690, justify="left",
+        )
+        prazo_label.grid(row=7, column=0, columnspan=2, sticky="w", padx=4, pady=(8, 2))
         if item:
-            try:
-                self.mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
-                prazo = im.prazo_medio_produto(self.mobile_db, id_item)
-            except Exception:
-                prazo = None
-            if prazo:
-                texto_prazo = "Prazo médio de recebimento: %.1f dia(s) corrido(s) · %d pedido(s) recebido(s) · %d pendente(s)" % (
-                    prazo["prazo_medio_dias"] or 0, prazo["pedidos_recebidos"], prazo["pendentes"])
+            api_prazo = self._sessao_api_mobile()
+            if api_prazo:
+                def carregar_prazo():
+                    resultado = api_prazo.get("admin/almox/prazos")
+                    return next(
+                        (p for p in resultado.get("prazos", [])
+                         if int(p.get("id_item", -1)) == int(id_item)),
+                        None,
+                    )
+                def prazo_ok(prazo):
+                    if not self._widgets_disponiveis() or not janela.winfo_exists():
+                        return
+                    if prazo:
+                        texto = (
+                            "Prazo médio de recebimento: %.1f dia(s) corrido(s) · "
+                            "%d pedido(s) recebido(s) · %d pendente(s)"
+                        ) % (
+                            prazo.get("prazo_medio_dias") or 0,
+                            prazo.get("pedidos_recebidos") or 0,
+                            prazo.get("pendentes") or 0,
+                        )
+                    else:
+                        texto = "Ainda não há histórico de pedidos e recebimentos para este insumo."
+                    prazo_label.configure(text=texto)
+                ui_workers.executar_em_segundo_plano(
+                    self.app, carregar_prazo, ao_sucesso=prazo_ok,
+                    ao_erro=lambda exc: prazo_label.configure(
+                        text="Prazo médio indisponível: %s" % exc
+                    ),
+                    nome="nutrilab-prazo-produto-http",
+                )
             else:
-                texto_prazo = "Ainda não há histórico de pedidos e recebimentos para este insumo."
-            ctk.CTkLabel(form, text=texto_prazo, font=ctk.CTkFont(size=11),
-                         text_color=tema.SUAVE, wraplength=690, justify="left").grid(
-                             row=7, column=0, columnspan=2, sticky="w", padx=4, pady=(8, 2))
+                prazo_label.configure(
+                    text="Conecte a sessão Administrador HTTP para consultar o prazo médio."
+                )
+
         rodape = ctk.CTkFrame(janela, fg_color="transparent")
         rodape.pack(fill="x", padx=18, pady=14)
+
         def salvar():
+            api = self._exigir_api_mobile("Salvar produto do Almoxarifado")
+            if not api:
+                return
             escolha = tbca.get().strip()
             tbca_id = None if not escolha or escolha.startswith("—") else escolha.split(" | ", 1)[0].strip()
-            dados = {"nome": nome.get(), "unidade": unidade.get(), "preco_unitario": preco.get(),
-                     "embalagem_qtd": conteudo.get(), "embalagem_un": unidade_var.get(), "tbca_id": tbca_id}
-            try:
-                self.mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
-                im.salvar_produto_almox(self.mobile_db, dados, id_item=id_item,
-                                        estoque_inicial=saldo.get().strip() or None)
-            except Exception as exc:
-                messagebox.showwarning("Almoxarifado", str(exc))
+            dados_form = {
+                "nome": nome.get().strip(),
+                "unidade": unidade.get().strip(),
+                "preco_unitario": preco.get().strip() or None,
+                "embalagem_qtd": conteudo.get().strip() or None,
+                "embalagem_un": unidade_var.get(),
+                "tbca_id": tbca_id,
+            }
+            if not dados_form["nome"] or not dados_form["unidade"]:
+                messagebox.showwarning(
+                    "Almoxarifado", "Nome e unidade são obrigatórios.", parent=janela
+                )
                 return
-            janela.destroy()
-            self.sincronizar(silencioso=True)
-            self.lbl_status.configure(text="Produto salvo no catálogo compartilhado. Sincronizando o espelho da ficha técnica…")
+            saldo_inicial = saldo.get().strip()
+            operation_id = uuid.uuid4().hex
+            botao_salvar.configure(state="disabled", text="Salvando…")
+
+            def trabalho():
+                catalogo = api.get("admin/almox/catalogo")
+                remoto = None if novo else next(
+                    (x for x in catalogo.get("itens", [])
+                     if int(x.get("id_item", -1)) == int(id_item)),
+                    None,
+                )
+                if not novo and remoto is None:
+                    raise ValueError("O produto não existe mais no catálogo do servidor.")
+                payload = {
+                    **dados_form,
+                    "categoria": (remoto or {}).get("categoria") or "Gêneros alimentícios",
+                    "validade": (remoto or {}).get("validade"),
+                    "ativo": (remoto or {}).get("ativo", True),
+                }
+                rota = "admin/itens" if novo else "admin/itens/%d" % int(id_item)
+                resposta = api.post(rota, payload, operation_id=operation_id)
+                id_salvo = int(resposta.get("id") or id_item)
+                saldo_atualizado = False
+                if saldo_inicial:
+                    api.post(
+                        "estoque",
+                        {
+                            "estoque": "almox",
+                            "data": date.today().isoformat(),
+                            "linhas": [{"id_item": id_salvo, "qtd": saldo_inicial}],
+                        },
+                        operation_id=uuid.uuid4().hex,
+                    )
+                    saldo_atualizado = True
+                sincronizacao = sincronizar_catalogo_almox_http(self.db, api)
+                return {
+                    "id": id_salvo,
+                    "saldo_atualizado": saldo_atualizado,
+                    "sincronizacao": sincronizacao,
+                }
+
+            def sucesso(resultado):
+                if not self._widgets_disponiveis():
+                    return
+                janela.destroy()
+                self.sincronizar(silencioso=True)
+                texto = "Produto salvo e compartilhado com o Mobile por HTTP."
+                if not resultado["saldo_atualizado"]:
+                    texto += " O saldo inicial não foi alterado."
+                messagebox.showinfo("Almoxarifado", texto, parent=self.app)
+
+            def erro(exc):
+                if self._widgets_disponiveis() and janela.winfo_exists():
+                    botao_salvar.configure(state="normal", text="Salvar produto")
+                    messagebox.showwarning("Almoxarifado", str(exc), parent=janela)
+
+            return ui_workers.executar_em_segundo_plano(
+                self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+                nome="nutrilab-almox-salvar-produto-http",
+            )
+
+        botao_salvar = _btn(rodape, "Salvar produto", salvar, 140)
+        botao_salvar.pack(side="right", padx=4)
         _btn(rodape, "Cancelar", janela.destroy, 100, cor=CINZA, hover=tema.SUAVE).pack(side="right", padx=4)
         if item:
-            _btn(rodape, "＋ Pedido de reposição", lambda: self._novo_pedido_almox(id_item, janela),
-                 165, cor=tema.AZUL, hover=tema.AZUL_HOVER).pack(side="left", padx=4)
-        _btn(rodape, "Salvar produto", salvar, 140).pack(side="right", padx=4)
-
+            _btn(
+                rodape, "＋ Pedido de reposição",
+                lambda: self._novo_pedido_almox(id_item, janela),
+                165, cor=tema.AZUL, hover=tema.AZUL_HOVER,
+            ).pack(side="left", padx=4)
 
     def _mobile_db_path(self):
         self.mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
         return self.mobile_db
 
     def _novo_pedido_almox(self, id_item, parent=None):
+        api = self._exigir_api_mobile("Pedido de reposição")
+        if not api:
+            return
         produto = ga.obter_produto_almox(self.db, id_item)
         if not produto:
             messagebox.showwarning("Pedido de reposição", "Produto não encontrado.")
@@ -955,11 +1133,14 @@ class GestaoAlimentarUI:
         janela.geometry("460x360")
         janela.transient(parent or self.app)
         janela.grab_set()
-        ctk.CTkLabel(janela, text="Pedido de reposição",
-                     font=ctk.CTkFont(size=17, weight="bold"), text_color=VERDE_ESC).pack(
-                         anchor="w", padx=18, pady=(16, 4))
-        ctk.CTkLabel(janela, text=produto["nome"], font=ctk.CTkFont(size=13, weight="bold")).pack(
-            anchor="w", padx=18, pady=(0, 12))
+        ctk.CTkLabel(
+            janela, text="Pedido de reposição",
+            font=ctk.CTkFont(size=17, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=18, pady=(16, 4))
+        ctk.CTkLabel(
+            janela, text=produto["nome"],
+            font=ctk.CTkFont(size=13, weight="bold"),
+        ).pack(anchor="w", padx=18, pady=(0, 12))
         ctk.CTkLabel(janela, text="Quantidade de embalagens/unidades solicitadas").pack(anchor="w", padx=18)
         qtd = ctk.CTkEntry(janela, placeholder_text="Ex.: 20")
         qtd.pack(fill="x", padx=18, pady=(4, 10))
@@ -969,108 +1150,207 @@ class GestaoAlimentarUI:
         ctk.CTkLabel(janela, text="Observação (opcional)").pack(anchor="w", padx=18)
         obs = ctk.CTkEntry(janela, placeholder_text="Prazo informado, número do pedido…")
         obs.pack(fill="x", padx=18, pady=(4, 12))
+
         def salvar_pedido():
-            try:
-                im.criar_pedido_almox(self._mobile_db_path(), id_item, qtd.get(),
-                                      fornecedor.get(), obs.get(), getpass.getuser())
-            except Exception as exc:
-                messagebox.showwarning("Pedido de reposição", str(exc), parent=janela)
+            quantidade = qtd.get().strip()
+            if not quantidade:
+                messagebox.showwarning(
+                    "Pedido de reposição", "Informe a quantidade solicitada.", parent=janela
+                )
                 return
-            janela.destroy()
-            messagebox.showinfo("Pedido registrado",
-                                "O pedido foi registrado. Quando o material chegar, marque o recebimento para calcular o prazo e atualizar o estoque.",
-                                parent=parent or self.app)
-            self._abrir_pedidos_almox()
+            botao.configure(state="disabled", text="Registrando…")
+            def trabalho():
+                return api.post(
+                    "admin/almox/pedidos",
+                    {
+                        "id_item": int(id_item),
+                        "qtd": quantidade,
+                        "fornecedor": fornecedor.get().strip() or None,
+                        "observacao": obs.get().strip() or None,
+                    },
+                    operation_id=uuid.uuid4().hex,
+                )
+            def sucesso(_):
+                if not self._widgets_disponiveis():
+                    return
+                janela.destroy()
+                messagebox.showinfo(
+                    "Pedido registrado",
+                    "O pedido foi registrado no servidor. Quando o material chegar, confirme o recebimento para atualizar o estoque e calcular o prazo.",
+                    parent=parent or self.app,
+                )
+                self._abrir_pedidos_almox()
+            def erro(exc):
+                if self._widgets_disponiveis() and janela.winfo_exists():
+                    botao.configure(state="normal", text="Registrar pedido")
+                    messagebox.showwarning("Pedido de reposição", str(exc), parent=janela)
+            ui_workers.executar_em_segundo_plano(
+                self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+                nome="nutrilab-almox-pedido-http",
+            )
+
         rodape = ctk.CTkFrame(janela, fg_color="transparent")
         rodape.pack(fill="x", padx=18, pady=12)
         _btn(rodape, "Cancelar", janela.destroy, 100, cor=CINZA, hover=tema.SUAVE).pack(side="right", padx=4)
-        _btn(rodape, "Registrar pedido", salvar_pedido, 140).pack(side="right", padx=4)
+        botao = _btn(rodape, "Registrar pedido", salvar_pedido, 140)
+        botao.pack(side="right", padx=4)
 
     def _abrir_pedidos_almox(self):
-        try:
-            pedidos = im.listar_pedidos_almox(self._mobile_db_path(), apenas_pendentes=True)
-        except Exception as exc:
-            messagebox.showwarning("Pedidos de reposição", str(exc))
+        api = self._exigir_api_mobile("Pedidos de reposição")
+        if not api:
             return
-        janela = _PainelJanela(self.app, "Pedidos de reposição pendentes")
-        janela.title("Pedidos de reposição pendentes")
-        janela.geometry("820x500")
-        ctk.CTkLabel(janela, text="Pedidos aguardando recebimento",
-                     font=ctk.CTkFont(size=18, weight="bold"), text_color=VERDE_ESC).pack(
-                         anchor="w", padx=18, pady=(16, 8))
-        frame, arvore = _tree(janela, [
-            ("item", "Insumo", 220, "w"), ("qtd", "Quantidade", 100, "e"),
-            ("data", "Solicitado em", 150, "center"), ("por", "Solicitado por", 130, "w"),
-            ("forn", "Fornecedor", 150, "w")], altura=12)
-        frame.pack(fill="both", expand=True, padx=14, pady=8)
-        for pedido in pedidos:
-            arvore.insert("", "end", iid=str(pedido["id"]), values=(
-                pedido["item"], _fmt_num(pedido["qtd"]), pedido["solicitado_em"],
-                pedido["solicitado_nome"] or "—", pedido["fornecedor"] or "—"))
-        def receber():
-            sel = arvore.selection()
-            if not sel:
-                messagebox.showinfo("Recebimento", "Selecione um pedido pendente.", parent=janela)
+
+        def montar(pedidos):
+            if not self._widgets_disponiveis():
                 return
-            pedido_id = int(sel[0])
-            if not messagebox.askyesno("Confirmar recebimento",
-                                       "Confirmar a chegada do pedido? A quantidade será adicionada ao estoque do almoxarifado.",
-                                       parent=janela):
-                return
-            try:
-                im.receber_pedido_almox(self._mobile_db_path(), pedido_id, getpass.getuser())
-            except Exception as exc:
-                messagebox.showwarning("Recebimento", str(exc), parent=janela)
-                return
-            janela.destroy()
-            self.sincronizar(silencioso=True)
-            messagebox.showinfo("Recebimento registrado",
-                                "A entrada foi registrada no estoque e o prazo de recebimento foi calculado.",
-                                parent=self.app)
-        rodape = ctk.CTkFrame(janela, fg_color="transparent")
-        rodape.pack(fill="x", padx=14, pady=(0, 14))
-        _btn(rodape, "Atualizar lista", lambda: (janela.destroy(), self._abrir_pedidos_almox()),
-             130, cor=CINZA, hover=tema.SUAVE).pack(side="left")
-        _btn(rodape, "Registrar recebimento", receber, 170).pack(side="right")
+            janela = _PainelJanela(self.app, "Pedidos de reposição pendentes")
+            janela.title("Pedidos de reposição pendentes")
+            janela.geometry("820x500")
+            ctk.CTkLabel(
+                janela, text="Pedidos aguardando recebimento",
+                font=ctk.CTkFont(size=18, weight="bold"), text_color=VERDE_ESC,
+            ).pack(anchor="w", padx=18, pady=(16, 8))
+            frame, arvore = _tree(janela, [
+                ("item", "Insumo", 220, "w"), ("qtd", "Quantidade", 100, "e"),
+                ("data", "Solicitado em", 150, "center"), ("por", "Solicitado por", 130, "w"),
+                ("forn", "Fornecedor", 150, "w"),
+            ], altura=12)
+            frame.pack(fill="both", expand=True, padx=14, pady=8)
+            for pedido in pedidos:
+                if pedido.get("status") != "pendente":
+                    continue
+                arvore.insert(
+                    "", "end", iid=str(pedido["id"]),
+                    values=(
+                        pedido["item"], _fmt_num(pedido["qtd"]),
+                        pedido["solicitado_em"], pedido.get("solicitado_nome") or "—",
+                        pedido.get("fornecedor") or "—",
+                    ),
+                )
+
+            def receber():
+                sel = arvore.selection()
+                if not sel:
+                    messagebox.showinfo("Recebimento", "Selecione um pedido pendente.", parent=janela)
+                    return
+                pedido_id = int(sel[0])
+                if not messagebox.askyesno(
+                    "Confirmar recebimento",
+                    "Confirmar a chegada do pedido? A quantidade será adicionada ao estoque do Almoxarifado.",
+                    parent=janela,
+                ):
+                    return
+                btn_receber.configure(state="disabled", text="Registrando…")
+                def trabalho_receber():
+                    return api.post(
+                        "admin/almox/pedidos/%d/receber" % pedido_id,
+                        {}, operation_id=uuid.uuid4().hex,
+                    )
+                def recebido(_):
+                    if not self._widgets_disponiveis():
+                        return
+                    janela.destroy()
+                    self.sincronizar(silencioso=True)
+                    messagebox.showinfo(
+                        "Recebimento registrado",
+                        "A entrada foi registrada no servidor e o saldo do Almoxarifado foi atualizado.",
+                        parent=self.app,
+                    )
+                    self._abrir_pedidos_almox()
+                def falha(exc):
+                    if self._widgets_disponiveis() and janela.winfo_exists():
+                        btn_receber.configure(state="normal", text="Registrar recebimento")
+                        messagebox.showwarning("Recebimento", str(exc), parent=janela)
+                ui_workers.executar_em_segundo_plano(
+                    self.app, trabalho_receber, ao_sucesso=recebido,
+                    ao_erro=falha, nome="nutrilab-almox-receber-http",
+                )
+
+            rodape = ctk.CTkFrame(janela, fg_color="transparent")
+            rodape.pack(fill="x", padx=14, pady=(0, 14))
+            _btn(
+                rodape, "Atualizar lista",
+                lambda: (janela.destroy(), self._abrir_pedidos_almox()),
+                130, cor=CINZA, hover=tema.SUAVE,
+            ).pack(side="left")
+            btn_receber = _btn(rodape, "Registrar recebimento", receber, 170)
+            btn_receber.pack(side="right")
+
+        def erro(exc):
+            if self._widgets_disponiveis():
+                messagebox.showwarning("Pedidos de reposição", str(exc), parent=self.app)
+
+        ui_workers.executar_em_segundo_plano(
+            self.app,
+            lambda: api.get("admin/almox/pedidos").get("pedidos", []),
+            ao_sucesso=montar, ao_erro=erro,
+            nome="nutrilab-almox-pedidos-http",
+        )
 
     def _abrir_prazos_almox(self):
-        try:
-            prazos = im.listar_prazos_almox(self._mobile_db_path())
-        except Exception as exc:
-            messagebox.showwarning("Prazo médio de reposição", str(exc))
+        api = self._exigir_api_mobile("Prazo médio de reposição")
+        if not api:
             return
-        janela = _PainelJanela(self.app, "Prazo médio de recebimento por insumo")
-        janela.title("Prazo médio de recebimento por insumo")
-        janela.geometry("760x540")
-        ctk.CTkLabel(janela, text="Prazo médio de reposição",
-                     font=ctk.CTkFont(size=19, weight="bold"), text_color=VERDE_ESC).pack(
-                         anchor="w", padx=20, pady=(18, 4))
-        ctk.CTkLabel(janela, text="Dias corridos entre o registro do pedido e a confirmação do recebimento. A média é calculada apenas com pedidos recebidos.",
-                     font=ctk.CTkFont(size=11), text_color=tema.SUAVE, wraplength=700,
-                     justify="left").pack(anchor="w", padx=20, pady=(0, 12))
-        lista = ctk.CTkScrollableFrame(janela, fg_color="transparent")
-        lista.pack(fill="both", expand=True, padx=16, pady=8)
-        if not prazos:
-            ctk.CTkLabel(lista, text="Ainda não há pedidos e recebimentos registrados.").pack(anchor="w", padx=8, pady=8)
-            return
-        maximo = max([float(p["prazo_medio_dias"] or 0) for p in prazos] + [1.0])
-        for p in prazos:
-            linha = ctk.CTkFrame(lista, corner_radius=10)
-            linha.pack(fill="x", padx=4, pady=5)
-            cab = ctk.CTkFrame(linha, fg_color="transparent")
-            cab.pack(fill="x", padx=12, pady=(8, 2))
-            ctk.CTkLabel(cab, text=p["nome"], font=ctk.CTkFont(size=12, weight="bold")).pack(side="left")
-            prazo = p["prazo_medio_dias"]
-            ctk.CTkLabel(cab, text=("%.1f dia(s)" % prazo) if prazo is not None else "Sem recebimentos",
-                         text_color=VERDE_ESC, font=ctk.CTkFont(size=12, weight="bold")).pack(side="right")
-            barra = ctk.CTkProgressBar(linha, height=9, progress_color=VERDE)
-            barra.pack(fill="x", padx=12, pady=3)
-            barra.set(float(prazo or 0) / maximo)
-            ctk.CTkLabel(linha, text="%d pedido(s) recebido(s) · %d pendente(s)" %
-                         (p["pedidos_recebidos"], p["pendentes"] or 0),
-                         font=ctk.CTkFont(size=10), text_color=tema.SUAVE).pack(anchor="w", padx=12, pady=(0, 8))
 
-    @perf_monitor.medir_funcao()
+        def montar(resultado):
+            if not self._widgets_disponiveis():
+                return
+            prazos = resultado.get("prazos") or []
+            janela = _PainelJanela(self.app, "Prazo médio de recebimento por insumo")
+            janela.title("Prazo médio de recebimento por insumo")
+            janela.geometry("760x540")
+            ctk.CTkLabel(
+                janela, text="Prazo médio de reposição",
+                font=ctk.CTkFont(size=19, weight="bold"), text_color=VERDE_ESC,
+            ).pack(anchor="w", padx=20, pady=(18, 4))
+            ctk.CTkLabel(
+                janela,
+                text="Dias corridos entre o registro do pedido e a confirmação do recebimento. A média é calculada apenas com pedidos recebidos.",
+                font=ctk.CTkFont(size=11), text_color=tema.SUAVE,
+                wraplength=700, justify="left",
+            ).pack(anchor="w", padx=20, pady=(0, 12))
+            lista = ctk.CTkScrollableFrame(janela, fg_color="transparent")
+            lista.pack(fill="both", expand=True, padx=16, pady=8)
+            if not prazos:
+                ctk.CTkLabel(
+                    lista, text="Ainda não há pedidos e recebimentos registrados."
+                ).pack(anchor="w", padx=8, pady=8)
+                return
+            maximo = max([float(p.get("prazo_medio_dias") or 0) for p in prazos] + [1.0])
+            for p in prazos:
+                linha = ctk.CTkFrame(lista, corner_radius=10)
+                linha.pack(fill="x", padx=4, pady=5)
+                cab = ctk.CTkFrame(linha, fg_color="transparent")
+                cab.pack(fill="x", padx=12, pady=(8, 2))
+                ctk.CTkLabel(
+                    cab, text=p["nome"], font=ctk.CTkFont(size=12, weight="bold")
+                ).pack(side="left")
+                prazo = p.get("prazo_medio_dias")
+                ctk.CTkLabel(
+                    cab,
+                    text=("%.1f dia(s)" % prazo) if prazo is not None else "Sem recebimentos",
+                    text_color=VERDE_ESC, font=ctk.CTkFont(size=12, weight="bold"),
+                ).pack(side="right")
+                barra = ctk.CTkProgressBar(linha, height=9, progress_color=VERDE)
+                barra.pack(fill="x", padx=12, pady=3)
+                barra.set(float(prazo or 0) / maximo)
+                ctk.CTkLabel(
+                    linha,
+                    text="%d pedido(s) recebido(s) · %d pendente(s)" % (
+                        p.get("pedidos_recebidos") or 0, p.get("pendentes") or 0
+                    ),
+                    font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
+                ).pack(anchor="w", padx=12, pady=(0, 8))
+
+        ui_workers.executar_em_segundo_plano(
+            self.app, lambda: api.get("admin/almox/prazos"),
+            ao_sucesso=montar,
+            ao_erro=lambda exc: messagebox.showwarning(
+                "Prazo médio de reposição", str(exc), parent=self.app
+            ),
+            nome="nutrilab-almox-prazos-http",
+        )
+
     def carregar_produtos(self):
         if not self.produtos_tree:
             return
@@ -1178,43 +1458,97 @@ class GestaoAlimentarUI:
 
 
     def gerar_rascunhos_por_horario(self):
-        """Importa retiradas e sugere fichas quando horário + agenda identificam uma única preparação."""
+        """Importa transferências por HTTP e sugere fichas pela janela de refeição."""
+        api = self._exigir_api_mobile("Geração automática por horário")
+        if not api:
+            return
+        if self._importando_retiradas:
+            return
         try:
             inicio, fim = self._periodo_consumo()
-            self.mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
-            importacao = im.importar_movimentos_cozinha(self.db, self.mobile_db, inicio, fim)
-            janelas = im.ler_janelas_refeicoes(self.mobile_db)
-            primeiro = __import__("datetime").date.fromisoformat(inicio)
-            ultimo = __import__("datetime").date.fromisoformat(fim)
-            totais = {"alocadas": 0, "rascunhos": 0, "sem_horario": 0,
-                      "horario_ambiguo": 0, "sem_preparacao": 0, "varias_preparacoes": 0,
-                      "ja_alocadas": 0, "sem_porcoes": 0}
+        except Exception as exc:
+            messagebox.showerror(
+                "Geração automática por horário", str(exc), parent=self.tab_consumo
+            )
+            return
+        self._importando_retiradas = True
+        if self.lbl_consumo_status:
+            self.lbl_consumo_status.configure(text="Consultando transferências e horários por HTTP…")
+
+        def trabalho():
+            importacao = importar_movimentos_cozinha_http(self.db, api, inicio, fim)
+            config = api.get("admin/refeicoes").get("refeicoes", [])
+            janelas = {
+                str(x["refeicao"]).strip().lower(): {
+                    "abre": x.get("abre"), "fecha": x.get("fecha")
+                }
+                for x in config if x.get("ativa")
+            }
+            from datetime import date as data_cls, timedelta
+            primeiro = data_cls.fromisoformat(inicio)
+            ultimo = data_cls.fromisoformat(fim)
+            totais = {
+                "alocadas": 0, "rascunhos": 0, "sem_horario": 0,
+                "horario_ambiguo": 0, "sem_preparacao": 0,
+                "varias_preparacoes": 0, "ja_alocadas": 0, "sem_porcoes": 0,
+            }
             erros = []
             dia = primeiro
             while dia <= ultimo:
                 data = dia.isoformat()
                 movimentos = ga.listar_movimentos_cozinha(self.db, data, data)
-                resultado = ga.gerar_rascunhos_por_horario(self.db, data, movimentos, janelas)
+                resultado = ga.gerar_rascunhos_por_horario(
+                    self.db, data, movimentos, janelas
+                )
                 for chave in totais:
                     totais[chave] += int(resultado.get(chave, 0))
                 erros.extend(resultado.get("erros", []))
-                dia += __import__("datetime").timedelta(days=1)
+                dia += timedelta(days=1)
+            return importacao, totais, erros
+
+        def sucesso(resultado):
+            self._importando_retiradas = False
+            if not self._widgets_disponiveis():
+                return
+            importacao, totais, erros = resultado
             self.carregar_consumo()
             texto = (
-                "Importação de movimentos: %s retirada(s) Almoxarifado → Cozinha.\n\n"
-                "Alocações automáticas: %d\nRascunhos de fichas criados: %d\n"
-                "Sem horário compatível: %d\nHorários sobrepostos: %d\n"
-                "Sem preparação agendada: %d\nMais de uma preparação na refeição: %d\n"
-                "Já alocadas/sem saldo pendente: %d\nPreparações sem porções: %d"
-            ) % (importacao.get("retiradas_cozinha", 0), totais["alocadas"], totais["rascunhos"],
-                 totais["sem_horario"], totais["horario_ambiguo"], totais["sem_preparacao"],
-                 totais["varias_preparacoes"], totais["ja_alocadas"], totais["sem_porcoes"])
+                "Importação de movimentos: %s retirada(s) Almoxarifado → Cozinha.\\n\\n"
+                "Alocações automáticas: %d\\nRascunhos de fichas criados: %d\\n"
+                "Sem horário compatível: %d\\nHorários sobrepostos: %d\\n"
+                "Sem preparação agendada: %d\\nMais de uma preparação na refeição: %d\\n"
+                "Já alocadas/sem saldo pendente: %d\\nPreparações sem porções: %d"
+            ) % (
+                importacao.get("retiradas_cozinha", 0), totais["alocadas"],
+                totais["rascunhos"], totais["sem_horario"],
+                totais["horario_ambiguo"], totais["sem_preparacao"],
+                totais["varias_preparacoes"], totais["ja_alocadas"],
+                totais["sem_porcoes"],
+            )
             if erros:
-                texto += "\n\nOcorrências: " + " | ".join(erros[:4])
-            texto += "\n\nAs fichas geradas estão marcadas como 'Rascunho automático'. Revise quantidades, unidades e vínculos TBCA antes de utilizá-las."
-            messagebox.showinfo("Geração automática por horário", texto, parent=self.tab_consumo)
-        except Exception as exc:
-            messagebox.showerror("Geração automática por horário", str(exc), parent=self.tab_consumo)
+                texto += "\\n\\nOcorrências: " + " | ".join(erros[:4])
+            texto += (
+                "\\n\\nAs fichas geradas estão marcadas como 'Rascunho automático'. "
+                "Revise quantidades, unidades e vínculos TBCA antes de utilizá-las."
+            )
+            messagebox.showinfo(
+                "Geração automática por horário", texto, parent=self.tab_consumo
+            )
+
+        def erro(exc):
+            self._importando_retiradas = False
+            if self._widgets_disponiveis():
+                messagebox.showerror(
+                    "Geração automática por horário", str(exc), parent=self.tab_consumo
+                )
+
+        def finalizar():
+            self._importando_retiradas = False
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+            ao_finalizar=finalizar, nome="nutrilab-rascunhos-horario-http",
+        )
 
     def _periodo_consumo(self):
         ini, fim = self.e_consumo_inicio.get().strip(), self.e_consumo_fim.get().strip()
@@ -1225,38 +1559,54 @@ class GestaoAlimentarUI:
     def importar_retiradas(self):
         if self._importando_retiradas:
             return None
+        api = self._exigir_api_mobile("Importação de retiradas")
+        if not api:
+            return None
         try:
             inicio, fim = self._periodo_consumo()
-            self.mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
         except Exception as exc:
             messagebox.showerror("Importação de retiradas", str(exc), parent=self.tab_consumo)
             return None
         self._importando_retiradas = True
         if self.lbl_consumo_status:
-            self.lbl_consumo_status.configure(text="Importando retiradas do Mobile…")
+            self.lbl_consumo_status.configure(text="Importando retiradas do Mobile por HTTP…")
+
         def trabalho():
-            return im.importar_movimentos_cozinha(self.db, self.mobile_db, inicio, fim)
-        def sucesso(r):
+            return importar_movimentos_cozinha_http(self.db, api, inicio, fim)
+
+        def sucesso(resultado):
             if not self._widgets_disponiveis():
                 return
             self.carregar_consumo()
             if self.lbl_consumo_status:
                 self.lbl_consumo_status.configure(
-                    text=f"Importação concluída: {r['retiradas_cozinha']} retirada(s) Almoxarifado → Cozinha; {r['importados']} movimento(s) no total. Chave original preservada; repetir a importação não duplica registros."
+                    text=(
+                        "Importação HTTP concluída: %d retirada(s) Almoxarifado → Cozinha; "
+                        "%d movimento(s) consultado(s). IDs e snapshots históricos preservados; "
+                        "repetir a importação não duplica registros."
+                    ) % (
+                        resultado["retiradas_cozinha"],
+                        resultado.get("consultados_no_servidor", resultado["importados"]),
+                    )
                 )
+
         def erro(exc):
             if not self._widgets_disponiveis():
                 return
             messagebox.showerror("Importação de retiradas", str(exc), parent=self.tab_consumo)
             if self.lbl_consumo_status:
-                self.lbl_consumo_status.configure(text="Não foi possível importar. Confira o servidor mobile e as datas informadas.")
+                self.lbl_consumo_status.configure(
+                    text="Não foi possível importar as retiradas pela API HTTP."
+                )
+
         def finalizar():
             self._importando_retiradas = False
-        return ui_workers.executar_em_segundo_plano(
-            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
-            nome="nutrilab-importar-retiradas")
 
-    @perf_monitor.medir_funcao()
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+            ao_finalizar=finalizar, nome="nutrilab-importar-retiradas-http",
+        )
+
     def carregar_consumo(self):
         if not self.tree_movimentos:
             return None
