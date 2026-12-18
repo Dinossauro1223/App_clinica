@@ -4167,11 +4167,10 @@ class Manipulador(BaseHTTPRequestHandler):
         if tamanho not in ("", "0") or transferencia:
             return self._enviar(400, {"erro": "A solicitação de parada não aceita corpo."})
 
-        # O handler HTTP apenas confirma e agenda a parada. O listener é
-        # encerrado por uma thread de controle separada, depois que a resposta
-        # 202 pode ser entregue integralmente ao cliente. O próprio loop
-        # principal executa server_close() e remove o registro local no finally;
-        # o worker HTTP nunca fecha o socket que serve_forever está monitorando.
+        # A resposta 202 precisa ser completamente enviada antes do sinal
+        # de parada. O loop principal observa o evento em até 100 ms, sai e
+        # executa server_close() e a limpeza do registro no próprio finally.
+        # Este worker HTTP nunca fecha o listener.
         servidor = self.server
         self._enviar(202, {"status": "stopping"})
         self.wfile.flush()
@@ -4179,25 +4178,7 @@ class Manipulador(BaseHTTPRequestHandler):
             if servidor.service_stop_scheduled:
                 return
             servidor.service_stop_scheduled = True
-
-        def encerrar_apos_resposta():
-            # Dá ao cliente tempo para receber a confirmação antes que a porta
-            # deixe de aceitar conexões. O intervalo é curto e não bloqueia o
-            # worker HTTP nem a thread principal do servidor.
-            time.sleep(0.1)
-            try:
-                servidor.shutdown()
-            except Exception:
-                _registrar_log_preparo(
-                    "falha ao encerrar servidor após parada autenticada: %s"
-                    % traceback.format_exc()
-                )
-
-        threading.Thread(
-            target=encerrar_apos_resposta,
-            name="NutriLabParadaControlada",
-            daemon=True,
-        ).start()
+            servidor.service_stop_event.set()
 
     def do_POST(self):
         if urlparse(self.path).path == "/_nutrilab/service/stop":
@@ -4298,7 +4279,7 @@ class ServidorHTTP(ThreadingHTTPServer):
         desperta select imediatamente; o evento é verificado antes de aceitar
         outra requisição, e o finally sinaliza que o listener saiu do loop.
         """
-        intervalo = max(0.05, min(float(poll_interval), 0.25))
+        intervalo = max(0.02, min(float(poll_interval), 0.1))
         self.service_loop_stopped.clear()
         self.service_loop_started.set()
         try:
@@ -4318,22 +4299,10 @@ class ServidorHTTP(ThreadingHTTPServer):
             self.service_loop_stopped.set()
 
     def shutdown(self):
-        """Sinaliza a saída e acorda o listener sem usar APIs privadas do socketserver."""
+        """Sinaliza a saída e aguarda o loop principal fechar o listener."""
         self.service_stop_event.set()
-        if self.service_loop_stopped.is_set() and not self.service_loop_started.is_set():
+        if self.service_loop_stopped.is_set():
             return
-
-        try:
-            with socket.create_connection(
-                ("127.0.0.1", int(self.server_address[1])),
-                timeout=0.8,
-            ):
-                pass
-        except OSError:
-            # A conexão é apenas um wake-up. Se o listener já saiu, não há
-            # necessidade de uma conexão bem-sucedida para confirmar a parada.
-            pass
-
         if not self.service_loop_stopped.wait(timeout=5.0):
             raise TimeoutError(
                 "O loop HTTP não confirmou a parada após o sinal de encerramento."
