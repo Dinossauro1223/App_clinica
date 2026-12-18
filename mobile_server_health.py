@@ -1,4 +1,5 @@
 """Health-check HTTP estrito para confirmar que a API NutriLab Mobile está pronta."""
+import errno
 import hashlib
 import http.client
 import json
@@ -7,21 +8,29 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
+class ErroHealthServidor(Exception):
+    """Falha classificada ao consultar o endpoint público de saúde."""
+
+    def __init__(self, estado, mensagem):
+        super().__init__(mensagem)
+        self.estado = str(estado)
+
+
 def database_identity(path):
     """Identificador não reversível para validar que servidor e desktop apontam ao mesmo DB."""
     resolved = str(Path(path).resolve()).casefold()
     return hashlib.sha256(resolved.encode("utf-8")).hexdigest()
 
 
-def check_server_health(url, timeout=0.5, expected_db=None):
-    """Valida a API por conexão direta; nunca encaminha loopback a um proxy do ambiente."""
+def obter_health_servidor(url, timeout=0.5):
+    """Lê o documento de saúde sem proxy e preserva a classe da falha de conexão."""
     conexao = None
     try:
         destino = urlsplit(url)
         if destino.scheme.lower() != "http" or not destino.hostname:
-            return False
+            raise ErroHealthServidor("invalid_url", "A URL do health-check é inválida.")
         if destino.username or destino.password:
-            return False
+            raise ErroHealthServidor("invalid_url", "A URL do health-check não pode conter credenciais.")
         caminho = destino.path or "/"
         if destino.query:
             caminho += "?" + destino.query
@@ -33,20 +42,56 @@ def check_server_health(url, timeout=0.5, expected_db=None):
             headers={"Accept": "application/json", "Cache-Control": "no-cache"},
         )
         resposta = conexao.getresponse()
+        corpo = resposta.read()
         if resposta.status != 200:
-            resposta.read()
-            return False
-        data = json.loads(resposta.read().decode("utf-8"))
+            raise ErroHealthServidor(
+                "unavailable", "O servidor respondeu HTTP %s." % resposta.status
+            )
+        try:
+            data = json.loads(corpo.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ErroHealthServidor(
+                "invalid_response", "O servidor retornou um health-check inválido."
+            ) from exc
+        if not isinstance(data, dict):
+            raise ErroHealthServidor(
+                "invalid_response", "O documento de saúde não é um objeto JSON."
+            )
+        return data
+    except ErroHealthServidor:
+        raise
+    except (TimeoutError, http.client.HTTPException) as exc:
+        raise ErroHealthServidor("unavailable", "O health-check não respondeu no prazo.") from exc
+    except OSError as exc:
+        # Windows pode expor WSAECONNREFUSED (10061) como OSError genérico,
+        # enquanto POSIX usa errno.ECONNREFUSED. Ambos significam porta sem listener.
+        if (
+            isinstance(exc, ConnectionRefusedError)
+            or getattr(exc, "winerror", None) == 10061
+            or getattr(exc, "errno", None) in (errno.ECONNREFUSED, 10061)
+        ):
+            raise ErroHealthServidor(
+                "stopped", "Não há serviço escutando neste endereço."
+            ) from exc
+        raise ErroHealthServidor("unavailable", "Não foi possível alcançar o servidor.") from exc
+    except ValueError as exc:
+        raise ErroHealthServidor("invalid_url", "A URL do health-check é inválida.") from exc
+    finally:
+        if conexao is not None:
+            conexao.close()
+
+
+def check_server_health(url, timeout=0.5, expected_db=None):
+    """Valida prontidão e, opcionalmente, a identidade do banco esperado."""
+    try:
+        data = obter_health_servidor(url, timeout=timeout)
         return (
             data.get("status") == "ok"
             and data.get("database") == "ready"
             and (expected_db is None or data.get("database_id") == database_identity(expected_db))
         )
-    except (http.client.HTTPException, OSError, ValueError, json.JSONDecodeError):
+    except ErroHealthServidor:
         return False
-    finally:
-        if conexao is not None:
-            conexao.close()
 
 
 def wait_for_server_health(url, timeout=3.0, interval=0.15, expected_db=None):

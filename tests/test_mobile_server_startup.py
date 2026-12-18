@@ -35,6 +35,14 @@ class TestHealthCheckMobile(unittest.TestCase):
         self.assertEqual(data["status"], "ok")
         self.assertEqual(data["database"], "ready")
         self.assertEqual(data["database_id"], mobile_server_health.database_identity(self.db))
+        from mobile.server_metadata import (
+            HEALTH_SCHEMA_VERSION, SERVER_VERSION, SERVICE_ID, SUPPORTED_API_VERSIONS,
+        )
+        self.assertEqual(data["service"], SERVICE_ID)
+        self.assertEqual(data["health_schema_version"], HEALTH_SCHEMA_VERSION)
+        self.assertEqual(data["server_version"], SERVER_VERSION)
+        self.assertTrue(data["server_build"])
+        self.assertEqual(data["api_versions"], list(SUPPORTED_API_VERSIONS))
 
     def test_health_check_helper_and_wait_for_helper(self):
         self.assertTrue(mobile_server_health.check_server_health(self.url))
@@ -192,6 +200,12 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
         texto = fonte.read_text(encoding="utf-8")
         self.assertIn('modulo = import_module("mobile.servidor")', texto)
         self.assertNotIn('spec_from_file_location("nutrilab_servidor_mobile"', texto)
+        self.assertIn("import mobile_server_manager", texto)
+        self.assertIn(
+            "status_servidor = mobile_server_manager.consultar_status_servidor(",
+            texto,
+        )
+        self.assertIn('if status_servidor.estado in ("ready", "legacy"):', texto)
 
     def test_preparo_e_migracao_mobile_compartilham_lock(self):
         raiz = Path(__file__).resolve().parents[1]
