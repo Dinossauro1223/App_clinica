@@ -13,11 +13,11 @@ import customtkinter as ctk
 from ui_textbox import AutoGrowTextbox
 
 import gestao_alimentar_db as ga
-import refeicoes_db as rdb
 import integracao_mobile as im
 from mobile.desktop_http_almox import sincronizar_catalogo_almox_http
 from mobile.desktop_http_transfers import importar_movimentos_cozinha_http
 from mobile.desktop_http_menu import publicar_menu_dia_http, importar_registros_producao_http
+from mobile.desktop_http_refeicoes import carregar_relatorio_refeicoes_http, alterar_autorizacao_refeicao_http
 import ui_workers
 import tema
 import nutrientes_ui
@@ -151,7 +151,6 @@ class GestaoAlimentarUI:
 
     def __init__(self, app, db_path, base_dir):
         self.app, self.db, self.base_dir = app, db_path, base_dir
-        self.mobile_db = im.caminho_mobile_db(db_path, base_dir)
         self.fichas_tree = None
         self.produtos_tree = None
         self.tbca_tree = None
@@ -169,6 +168,8 @@ class GestaoAlimentarUI:
         self._sincronizando = False
         self._importando_tbca = False
         self._importando_retiradas = False
+        self._carregando_refeicoes = False
+        self._alterando_autorizacao_refeicao = False
         self._tbca_busca_after_id = None
         self._abas_montadas = set()
         self._montadores_abas = {}
@@ -1117,10 +1118,6 @@ class GestaoAlimentarUI:
                 165, cor=tema.AZUL, hover=tema.AZUL_HOVER,
             ).pack(side="left", padx=4)
 
-    def _mobile_db_path(self):
-        self.mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
-        return self.mobile_db
-
     def _novo_pedido_almox(self, id_item, parent=None):
         api = self._exigir_api_mobile("Pedido de reposição")
         if not api:
@@ -1976,80 +1973,201 @@ class GestaoAlimentarUI:
 
     def _carregar_refeicoes_servidas(self):
         try:
-            rdb.inicializar(self.mobile_db)
             inicio = self.e_ref_inicio.get().strip()
             fim = self.e_ref_fim.get().strip()
-            servicos = rdb.listar_refeicoes_servidas(self.mobile_db, inicio, fim)
-            custos = rdb.resumo_custos(self.mobile_db, inicio, fim)
-            nomes = {"pacientes": "Pacientes", "funcionarios": "Funcionários",
-                     "acompanhantes": "Acompanhantes"}
-            resumo = "   ·   ".join(
-                f"{nomes[k]}: {_fmt_brl(custos.get(k, {}).get('custo'))} "
-                f"({custos.get(k, {}).get('servicos', 0)} serviço(s))"
-                for k in nomes
-            )
-            self.lbl_ref_custos.configure(text=f"Período {inicio} a {fim}   |   {resumo}")
-            for iid in self.tree_refeicoes.get_children():
-                self.tree_refeicoes.delete(iid)
-            refs = {"desjejum": "Desjejum", "colacao": "Colação", "almoco": "Almoço",
-                    "lanche": "Lanche da tarde", "jantar": "Jantar", "ceia": "Ceia"}
-            publicos = {"paciente": "Paciente", "funcionario": "Funcionário",
-                        "acompanhante": "Acompanhante"}
-            for i, row in enumerate(servicos):
-                self.tree_refeicoes.insert("", "end", iid=str(i), values=(
-                    row.get("data_refeicao"), str(row.get("servido_em", "")).replace("T", " ")[11:16],
-                    refs.get(row.get("refeicao"), row.get("refeicao")),
-                    publicos.get(row.get("publico"), row.get("publico")),
-                    row.get("destinatario_nome_snapshot"), row.get("nome_paciente_snapshot") or "—",
-                    row.get("leito_snapshot") or "—", _fmt_num(row.get("quantidade")),
-                    _fmt_brl(row.get("custo_total_snapshot")), row.get("usuario_registro") or "—"
-                ), tags=("linha_par" if i % 2 == 0 else "linha_impar",))
-            for iid in self.tree_ref_aut.get_children():
-                self.tree_ref_aut.delete(iid)
-            autorizacoes = rdb.listar_autorizacoes_acompanhante(self.mobile_db, situacao="ativa")
-            for i, row in enumerate(autorizacoes):
-                vig = str(row.get("inicio_vigencia", ""))[:16].replace("T", " ")
-                if row.get("fim_vigencia"):
-                    vig += " até " + str(row["fim_vigencia"])[:16].replace("T", " ")
-                else:
-                    vig += " em aberto"
-                self.tree_ref_aut.insert("", "end", iid=str(row["id_autorizacao"]), values=(
-                    row["id_autorizacao"], row["nome_paciente_snapshot"], row["leito_snapshot"],
-                    row["quantidade_acompanhantes"], ", ".join(refs.get(x, x) for x in row["refeicoes"]),
-                    row["justificativa"], row["autorizado_por"], vig
-                ), tags=("linha_par" if i % 2 == 0 else "linha_impar",))
+            from datetime import date as data_cls
+            inicio = data_cls.fromisoformat(inicio).isoformat()
+            fim = data_cls.fromisoformat(fim).isoformat()
+            if fim < inicio:
+                raise ValueError("A data final deve ser igual ou posterior à inicial.")
         except Exception as exc:
             messagebox.showerror("Relatório de refeições", str(exc), parent=self.app)
+            return None
+
+        if self._carregando_refeicoes:
+            return None
+        api = self._sessao_api_mobile()
+        if not api:
+            cache = ga.obter_cache_relatorio_refeicoes(self.db, inicio, fim)
+            if cache:
+                self._exibir_relatorio_refeicoes(cache, inicio, fim, cache=True)
+                return cache
+            self._exigir_api_mobile("Relatório de refeições")
+            self.lbl_ref_custos.configure(
+                text="Sem sessão HTTP e sem cache local para este intervalo. Conecte o servidor para atualizar."
+            )
+            return None
+
+        self._carregando_refeicoes = True
+        self.lbl_ref_custos.configure(
+            text="Consultando serviços, custos e autorizações no servidor HTTP…"
+        )
+
+        def trabalho():
+            resultado = carregar_relatorio_refeicoes_http(api, inicio, fim)
+            ga.salvar_cache_relatorio_refeicoes(self.db, inicio, fim, resultado)
+            return resultado
+
+        def sucesso(resultado):
+            self._carregando_refeicoes = False
+            if self._widgets_disponiveis():
+                self._exibir_relatorio_refeicoes(resultado, inicio, fim, cache=False)
+
+        def erro(exc):
+            self._carregando_refeicoes = False
+            if not self._widgets_disponiveis():
+                return
+            cache = ga.obter_cache_relatorio_refeicoes(self.db, inicio, fim)
+            if cache:
+                self._exibir_relatorio_refeicoes(cache, inicio, fim, cache=True)
+                messagebox.showwarning(
+                    "Relatório de refeições",
+                    "Não foi possível atualizar os dados do servidor. "
+                    "O relatório abaixo é o último cache local do mesmo período e pode estar desatualizado.\n\n%s"
+                    % exc,
+                    parent=self.app,
+                )
+            else:
+                self.lbl_ref_custos.configure(
+                    text="Falha ao consultar o servidor HTTP; não há cache local para este período."
+                )
+                messagebox.showerror("Relatório de refeições", str(exc), parent=self.app)
+
+        def finalizar():
+            self._carregando_refeicoes = False
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+            ao_finalizar=finalizar, nome="nutrilab-relatorio-refeicoes-http",
+        )
+
+    def _exibir_relatorio_refeicoes(self, resultado, inicio, fim, cache=False):
+        if not self._widgets_disponiveis():
+            return
+        custos = resultado.get("custos") or {}
+        servicos = resultado.get("servicos") or []
+        autorizacoes = resultado.get("autorizacoes") or []
+        nomes = {
+            "pacientes": "Pacientes",
+            "funcionarios": "Funcionários",
+            "acompanhantes": "Acompanhantes",
+        }
+        resumo = "   ·   ".join(
+            f"{nomes[chave]}: {_fmt_brl(custos.get(chave, {}).get('custo'))} "
+            f"({custos.get(chave, {}).get('servicos', 0)} serviço(s))"
+            for chave in nomes
+        )
+        situacao = "Cache local" if cache else "Servidor HTTP"
+        atualizado = resultado.get("cache_atualizado_em")
+        if cache and atualizado:
+            situacao += " de %s" % str(atualizado)[:16].replace("T", " ")
+        aviso = " · pode estar desatualizado" if cache else " · atualizado"
+        self.lbl_ref_custos.configure(
+            text=f"Período {inicio} a {fim}   |   {resumo}   |   {situacao}{aviso}"
+        )
+
+        for iid in self.tree_refeicoes.get_children():
+            self.tree_refeicoes.delete(iid)
+        refs = {
+            "desjejum": "Desjejum", "colacao": "Colação", "almoco": "Almoço",
+            "lanche": "Lanche da tarde", "jantar": "Jantar", "ceia": "Ceia",
+        }
+        publicos = {
+            "paciente": "Paciente", "funcionario": "Funcionário",
+            "acompanhante": "Acompanhante",
+        }
+        for indice, row in enumerate(servicos):
+            self.tree_refeicoes.insert(
+                "", "end", iid=str(row.get("id_servico", indice)),
+                values=(
+                    row.get("data_refeicao"),
+                    str(row.get("servido_em", "")).replace("T", " ")[11:16],
+                    refs.get(row.get("refeicao"), row.get("refeicao")),
+                    publicos.get(row.get("publico"), row.get("publico")),
+                    row.get("destinatario_nome_snapshot"),
+                    row.get("nome_paciente_snapshot") or "—",
+                    row.get("leito_snapshot") or "—",
+                    _fmt_num(row.get("quantidade")),
+                    _fmt_brl(row.get("custo_total_snapshot")),
+                    row.get("usuario_registro") or "—",
+                ),
+                tags=("linha_par" if indice % 2 == 0 else "linha_impar",),
+            )
+
+        for iid in self.tree_ref_aut.get_children():
+            self.tree_ref_aut.delete(iid)
+        for indice, row in enumerate(autorizacoes):
+            vigencia = str(row.get("inicio_vigencia", ""))[:16].replace("T", " ")
+            if row.get("fim_vigencia"):
+                vigencia += " até " + str(row["fim_vigencia"])[:16].replace("T", " ")
+            else:
+                vigencia += " em aberto"
+            self.tree_ref_aut.insert(
+                "", "end", iid=str(row["id_autorizacao"]),
+                values=(
+                    row["id_autorizacao"], row["nome_paciente_snapshot"],
+                    row["leito_snapshot"], row["quantidade_acompanhantes"],
+                    ", ".join(refs.get(x, x) for x in row.get("refeicoes", [])),
+                    row["justificativa"], row["autorizado_por"], vigencia,
+                ),
+                tags=("linha_par" if indice % 2 == 0 else "linha_impar",),
+            )
+
+    def _alterar_autorizacao_refeicao(self, situacao):
+        selecao = self.tree_ref_aut.selection()
+        if not selecao:
+            messagebox.showinfo(
+                "Autorizações", "Selecione uma autorização ativa.", parent=self.app
+            )
+            return
+        rotulo = "Cancelar" if situacao == "cancelada" else "Encerrar"
+        if not messagebox.askyesno(
+            rotulo + " autorização",
+            rotulo + " esta autorização? Refeições já servidas serão preservadas.",
+            parent=self.app,
+        ):
+            return
+        api = self._exigir_api_mobile("Autorizações de acompanhantes")
+        if not api or self._alterando_autorizacao_refeicao:
+            return
+        self._alterando_autorizacao_refeicao = True
+        id_autorizacao = int(selecao[0])
+
+        def trabalho():
+            return alterar_autorizacao_refeicao_http(
+                api, id_autorizacao, situacao
+            )
+
+        def sucesso(_resultado):
+            self._alterando_autorizacao_refeicao = False
+            if not self._widgets_disponiveis():
+                return
+            messagebox.showinfo(
+                "Autorizações",
+                "Autorização %s com sucesso. Os serviços já registrados foram preservados."
+                % ("cancelada" if situacao == "cancelada" else "encerrada"),
+                parent=self.app,
+            )
+            self._carregar_refeicoes_servidas()
+
+        def erro(exc):
+            self._alterando_autorizacao_refeicao = False
+            if self._widgets_disponiveis():
+                messagebox.showerror("Autorizações", str(exc), parent=self.app)
+
+        def finalizar():
+            self._alterando_autorizacao_refeicao = False
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+            ao_finalizar=finalizar, nome="nutrilab-autorizacao-refeicao-http",
+        )
 
     def _cancelar_autorizacao_refeicao(self):
-        selecao = self.tree_ref_aut.selection()
-        if not selecao:
-            messagebox.showinfo("Autorizações", "Selecione uma autorização ativa.", parent=self.app)
-            return
-        if not messagebox.askyesno("Cancelar autorização",
-                                   "Cancelar esta autorização? Refeições já servidas serão preservadas.",
-                                   parent=self.app):
-            return
-        try:
-            rdb.encerrar_autorizacao_acompanhante(self.mobile_db, int(selecao[0]), "cancelada")
-            self._carregar_refeicoes_servidas()
-        except Exception as exc:
-            messagebox.showerror("Autorizações", str(exc), parent=self.app)
+        return self._alterar_autorizacao_refeicao("cancelada")
 
     def _encerrar_autorizacao_refeicao(self):
-        selecao = self.tree_ref_aut.selection()
-        if not selecao:
-            messagebox.showinfo("Autorizações", "Selecione uma autorização ativa.", parent=self.app)
-            return
-        if not messagebox.askyesno("Encerrar autorização",
-                                   "Encerrar esta autorização? O histórico de refeições já servidas será preservado.",
-                                   parent=self.app):
-            return
-        try:
-            rdb.encerrar_autorizacao_acompanhante(self.mobile_db, int(selecao[0]), "encerrada")
-            self._carregar_refeicoes_servidas()
-        except Exception as exc:
-            messagebox.showerror("Autorizações", str(exc), parent=self.app)
+        return self._alterar_autorizacao_refeicao("encerrada")
 
 
 def _extrair_id_tbca(valor):
