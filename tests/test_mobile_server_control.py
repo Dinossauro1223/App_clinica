@@ -218,7 +218,7 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
         fonte_parada = inspect.getsource(servidor.ServidorHTTP.shutdown)
         self.assertIn("self.service_loop_stopped.clear()", fonte_loop)
         self.assertIn("self.service_loop_started.set()", fonte_loop)
-        self.assertIn("select.select([self]", fonte_loop)
+        self.assertIn("select.select([self.socket]", fonte_loop)
         self.assertIn("self.service_stop_event.is_set()", fonte_loop)
         self.assertIn("self._handle_request_noblock()", fonte_loop)
         self.assertIn("self.service_loop_stopped.set()", fonte_loop)
