@@ -217,7 +217,7 @@ jobs:
           "ready=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Executar o launcher real para compilar APK e desktop
-        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17' || steps.keystore.outputs.ready == 'true'
+        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17' || github.ref_name == 'feat/mobile-server-startup-rollback-rebased-2026-12-18' || steps.keystore.outputs.ready == 'true'
         shell: cmd
         env:
           NUTRILAB_ANDROID_SDK: ${{ env.ANDROID_HOME }}
