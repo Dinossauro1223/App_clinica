@@ -332,8 +332,13 @@ class TestInstalacaoServidorMobile(unittest.TestCase):
         patch_status, patch_controle = self._simular_servidor_ativo("1.1.0")
 
         with patch_status, patch_controle:
+            previa = mobile_server_install.planejar_limpeza_servidores_antigos(self.db)
+            confirmadas = [
+                {"versao": item["versao"], "build": item["build"]}
+                for item in previa["remover"]
+            ]
             resultado = mobile_server_install.limpar_servidores_antigos(
-                self.db, confirmar=True
+                self.db, confirmar=True, versoes_confirmadas=confirmadas
             )
 
         self.assertEqual(resultado["status"], "concluido")
@@ -384,6 +389,14 @@ class TestInstalacaoServidorMobile(unittest.TestCase):
     def test_limpeza_falha_fechada_sem_arquivo_de_controle_local(self):
         versoes = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
         instalados = self._instalar_versoes_para_retencao(versoes)
+        patch_status, patch_controle = self._simular_servidor_ativo("1.3.0")
+        with patch_status, patch_controle:
+            previa = mobile_server_install.planejar_limpeza_servidores_antigos(self.db)
+        confirmadas = [
+            {"versao": item["versao"], "build": item["build"]}
+            for item in previa["remover"]
+        ]
+
         from types import SimpleNamespace
         with (
             mock.patch(
@@ -392,9 +405,26 @@ class TestInstalacaoServidorMobile(unittest.TestCase):
                     estado="ready", versao="1.3.0", build="build-1.3.0", detalhe="ok"
                 ),
             ),
-            mock.patch("mobile_server_install.service_control.ler_arquivo_controle", return_value=None),
+            mock.patch(
+                "mobile_server_install.service_control.ler_arquivo_controle",
+                return_value=None,
+            ),
         ):
             with self.assertRaises(mobile_server_install.ErroPacoteServidor):
+                mobile_server_install.limpar_servidores_antigos(
+                    self.db, confirmar=True, versoes_confirmadas=confirmadas
+                )
+        self.assertTrue(all(caminho.is_file() for caminho in instalados.values()))
+
+    def test_limpeza_confirmada_exige_lista_exata_de_versoes(self):
+        versoes = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]
+        instalados = self._instalar_versoes_para_retencao(versoes)
+        patch_status, patch_controle = self._simular_servidor_ativo("1.2.0")
+        with patch_status, patch_controle:
+            with self.assertRaisesRegex(
+                mobile_server_install.ErroPacoteServidor,
+                "exige a lista exata",
+            ):
                 mobile_server_install.limpar_servidores_antigos(
                     self.db, confirmar=True
                 )
