@@ -742,10 +742,105 @@ class AppClinica(ctk.CTk):
                 url_health, timeout=20.0, interval=0.2, expected_db=caminho_db
             ):
                 codigo_saida = processo.poll()
-                raise RuntimeError(
+                motivo_falha = (
                     "O processo servidor mobile não respondeu ao health-check "
                     "em 20 segundos (exit_code=%r)." % codigo_saida
                 )
+
+                # Rollback automático somente para o processo standalone que
+                # acabou de ser criado por este worker. Nunca encerra uma
+                # instância encontrada anteriormente nem um serviço desconhecido.
+                if executavel_servidor is not None and not self._mobile_encerrando.is_set():
+                    self._registrar_progresso_servidor_mobile(
+                        "health-check falhou; verificando rollback para versão anterior"
+                    )
+                    self._parar_processo_servidor_mobile(processo)
+                    if processo.poll() is not None:
+                        with self._mobile_lock:
+                            if self._processo_servidor_mobile is processo:
+                                self._processo_servidor_mobile = None
+
+                        status_apos_falha = mobile_server_manager.consultar_status_servidor(
+                            url_health, expected_db=caminho_db, timeout=0.6
+                        )
+                        if status_apos_falha.estado == "stopped":
+                            executavel_anterior = mobile_server_install.obter_servidor_anterior(
+                                caminho_db, executavel_servidor
+                            )
+                        else:
+                            executavel_anterior = None
+                            motivo_falha += (
+                                " A porta não ficou livre após o encerramento do processo "
+                                "(estado=%s); nenhuma outra instância será iniciada."
+                                % status_apos_falha.estado
+                            )
+
+                        if executavel_anterior is not None:
+                            identidade_anterior = mobile_server_install.metadados_servidor_instalado(
+                                executavel_anterior
+                            )
+                            ambiente_anterior = ambiente_servidor.copy()
+                            ambiente_anterior["NUTRILAB_SERVER_VERSION"] = identidade_anterior["server_version"]
+                            ambiente_anterior["NUTRILAB_SERVER_BUILD"] = identidade_anterior["server_build"]
+                            opcoes_processo_anterior = dict(opcoes_processo)
+                            opcoes_processo_anterior["env"] = ambiente_anterior
+                            comando_anterior = [str(executavel_anterior)] + [
+                                "--porta", "8765",
+                                "--db", str(caminho_db),
+                                "--banco-preparado",
+                            ]
+                            processo = subprocess.Popen(
+                                comando_anterior, **opcoes_processo_anterior
+                            )
+                            with self._mobile_lock:
+                                if self._mobile_encerrando.is_set():
+                                    self._parar_processo_servidor_mobile(processo)
+                                    return
+                                self._processo_servidor_mobile = processo
+                            self._registrar_progresso_servidor_mobile(
+                                "rollback iniciado; versão anterior=%s; pid=%s"
+                                % (identidade_anterior["server_version"], processo.pid)
+                            )
+                            if mobile_server_health.wait_for_server_health(
+                                url_health, timeout=20.0, interval=0.2, expected_db=caminho_db
+                            ):
+                                self._registrar_progresso_servidor_mobile(
+                                    "rollback concluído; servidor anterior pronto"
+                                )
+                                self._mobile_resultados.put((
+                                    "ok",
+                                    "A versão mais recente não iniciou corretamente. "
+                                    "A versão anterior (%s) foi restaurada e está pronta."
+                                    % identidade_anterior["server_version"],
+                                    senha_inicial,
+                                ))
+                                return
+
+                            codigo_rollback = processo.poll()
+                            self._parar_processo_servidor_mobile(processo)
+                            with self._mobile_lock:
+                                if self._processo_servidor_mobile is processo:
+                                    self._processo_servidor_mobile = None
+                            self._mobile_resultados.put((
+                                "erro",
+                                "A versão mais recente falhou e a versão anterior (%s) "
+                                "também não passou no health-check (exit_code=%r). "
+                                "O servidor permaneceu encerrado; versões instaladas foram preservadas."
+                                % (identidade_anterior["server_version"], codigo_rollback),
+                                None,
+                            ))
+                            return
+
+                        if executavel_anterior is None:
+                            if status_apos_falha.estado == "stopped":
+                                motivo_falha += (
+                                    " Não existe uma versão anterior íntegra para rollback; "
+                                    "o serviço permanece parado e as versões instaladas foram preservadas."
+                                )
+                            self._mobile_resultados.put(("erro", motivo_falha, None))
+                            return
+
+                raise RuntimeError(motivo_falha)
             self._registrar_progresso_servidor_mobile(
                 "health-check do processo servidor concluído"
             )
@@ -860,7 +955,7 @@ class AppClinica(ctk.CTk):
             pass
 
     def _encerrar_servidor_mobile(self):
-        """Cancela a inicialização pendente e encerra apenas o servidor desta instância."""
+        """Cancela a inicialização e libera referências sem parar o serviço HTTP independente."""
         self._mobile_encerrando.set()
         poll_id = getattr(self, "_mobile_poll_id", None)
         if poll_id is not None:
