@@ -919,11 +919,61 @@ def importar_estoque(db, ex):
 
 
 
-def importar_movimentos_cozinha(db, mobile_db, inicio, fim):
-    """Importa transferências do mobile por intervalo, preservando IDs, usuário e preço histórico.
+def importar_movimentos_cozinha_dados(db, rows, inicio, fim):
+    """Persiste transferências recebidas por qualquer transporte, de modo idempotente."""
+    from datetime import date
+    try:
+        inicio = date.fromisoformat(str(inicio)).isoformat()
+        fim = date.fromisoformat(str(fim)).isoformat()
+    except (TypeError, ValueError):
+        raise ErroMobile("Informe as datas no formato AAAA-MM-DD.")
+    if fim < inicio:
+        raise ErroMobile("A data final deve ser igual ou posterior à data inicial.")
 
-    A chave (data, id_mobile) torna a operação idempotente. A função não altera o saldo do mobile.
-    """
+    preparados = []
+    for r in rows or []:
+        r = dict(r)
+        preco = r.get("preco_unitario_snapshot")
+        custo = r.get("custo_snapshot")
+        # Em registros antigos sem snapshots, conserva o comportamento anterior:
+        # estima pelo preço disponível no item, sem sobrescrever o histórico conhecido.
+        if custo is None and preco is not None:
+            custo = float(r["qtd"]) * float(preco)
+        id_item = r.get("id_item")
+        preparados.append((
+            r["data"], r["id"], r["hora"], r["origem"], r["destino"],
+            r.get("item") or ("Item #%s" % id_item),
+            r.get("unidade") or "", r["qtd"], int(r.get("divergente") or 0),
+            id_item, r.get("por_usuario"), preco, custo, r.get("observacao"),
+        ))
+
+    garantir_tabelas(db)
+    with closing(mdb.conectar(db)) as destino:
+        destino.executemany("""INSERT INTO Mobile_Movimentos
+            (data,id_mobile,hora,origem,destino,item,unidade,qtd,divergente,id_item_mobile,por_usuario,
+             valor_unitario_snapshot,custo_snapshot,observacao)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(data,id_mobile) DO UPDATE SET
+             hora=excluded.hora,origem=excluded.origem,destino=excluded.destino,item=excluded.item,
+             unidade=excluded.unidade,qtd=excluded.qtd,divergente=excluded.divergente,
+             id_item_mobile=excluded.id_item_mobile,por_usuario=excluded.por_usuario,
+             valor_unitario_snapshot=COALESCE(excluded.valor_unitario_snapshot,Mobile_Movimentos.valor_unitario_snapshot),
+             custo_snapshot=COALESCE(excluded.custo_snapshot,Mobile_Movimentos.custo_snapshot),
+             observacao=COALESCE(excluded.observacao,Mobile_Movimentos.observacao)""", preparados)
+        destino.commit()
+    return {
+        "importados": len(preparados),
+        "inicio": inicio,
+        "fim": fim,
+        "retiradas_cozinha": sum(
+            1 for x in preparados
+            if str(x[3]).lower() == "almox" and str(x[4]).lower() == "cozinha"
+        ),
+    }
+
+
+def importar_movimentos_cozinha(db, mobile_db, inicio, fim):
+    """Compatibilidade legada: importa transferências lendo a base SQLite mobile."""
     from datetime import date
     try:
         inicio = date.fromisoformat(str(inicio)).isoformat()
@@ -943,44 +993,19 @@ def importar_movimentos_cozinha(db, mobile_db, inicio, fim):
         price_select = "m.preco_unitario_snapshot" if "preco_unitario_snapshot" in cols_mov else "NULL"
         cost_select = "m.custo_snapshot" if "custo_snapshot" in cols_mov else "NULL"
         obs_select = "m.observacao" if "observacao" in cols_mov else "NULL"
-        rows = origem.execute(f"""SELECT m.data,m.id,m.hora,m.origem,m.destino,m.id_item,m.qtd,m.divergente,
-                    {user_select} AS por_usuario,COALESCE({price_select},NULL) AS preco_unitario_snapshot,
-                    COALESCE({cost_select},NULL) AS custo_snapshot,{obs_select} AS observacao,i.nome AS item,i.unidade,
-                    {preco_select} AS preco_atual
-                FROM movimentos m LEFT JOIN itens i ON i.id=m.id_item
-                WHERE m.data BETWEEN ? AND ? ORDER BY m.data,m.hora,m.id""", (inicio, fim)).fetchall()
-        preparados = []
-        for r in rows:
-            preco = r["preco_unitario_snapshot"]
-            custo = r["custo_snapshot"]
-            # Só calcula com preço atual quando o registro histórico é anterior ao recurso de snapshot;
-            # o custo resultante fica marcado como estimado pela ausência de valor histórico.
-            if custo is None and preco is not None:
-                custo = float(r["qtd"]) * float(preco)
-            preparados.append((
-                r["data"], r["id"], r["hora"], r["origem"], r["destino"], r["item"] or ("Item #%s" % r["id_item"]),
-                r["unidade"] or "", r["qtd"], int(r["divergente"] or 0), r["id_item"], r["por_usuario"],
-                preco, custo, r["observacao"]
-            ))
+        rows = [dict(r) for r in origem.execute(
+            f"""SELECT m.data,m.id,m.hora,m.origem,m.destino,m.id_item,m.qtd,m.divergente,
+                        {user_select} AS por_usuario,
+                        {price_select} AS preco_unitario_snapshot,
+                        {cost_select} AS custo_snapshot,{obs_select} AS observacao,
+                        i.nome AS item,i.unidade,{preco_select} AS preco_atual
+                 FROM movimentos m LEFT JOIN itens i ON i.id=m.id_item
+                 WHERE m.data BETWEEN ? AND ? ORDER BY m.data,m.hora,m.id""",
+            (inicio, fim),
+        ).fetchall()]
     finally:
         origem.close()
-    garantir_tabelas(db)
-    with closing(mdb.conectar(db)) as destino:
-        destino.executemany("""INSERT INTO Mobile_Movimentos
-            (data,id_mobile,hora,origem,destino,item,unidade,qtd,divergente,id_item_mobile,por_usuario,
-             valor_unitario_snapshot,custo_snapshot,observacao)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            ON CONFLICT(data,id_mobile) DO UPDATE SET
-             hora=excluded.hora,origem=excluded.origem,destino=excluded.destino,item=excluded.item,
-             unidade=excluded.unidade,qtd=excluded.qtd,divergente=excluded.divergente,
-             id_item_mobile=excluded.id_item_mobile,por_usuario=excluded.por_usuario,
-             valor_unitario_snapshot=COALESCE(excluded.valor_unitario_snapshot,Mobile_Movimentos.valor_unitario_snapshot),
-             custo_snapshot=COALESCE(excluded.custo_snapshot,Mobile_Movimentos.custo_snapshot),
-             observacao=COALESCE(excluded.observacao,Mobile_Movimentos.observacao)""", preparados)
-        destino.commit()
-    return {"importados": len(preparados), "inicio": inicio, "fim": fim,
-            "retiradas_cozinha": sum(1 for x in preparados if str(x[3]).lower()=="almox" and str(x[4]).lower()=="cozinha")}
-
+    return importar_movimentos_cozinha_dados(db, rows, inicio, fim)
 
 def resumo(db, data_iso):
     garantir_tabelas(db)
