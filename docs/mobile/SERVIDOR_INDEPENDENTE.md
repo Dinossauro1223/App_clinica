@@ -76,3 +76,6 @@ A limpeza só gera candidatos quando o health-check confirma um servidor version
 
 Antes da remoção, a interface mostra as versões candidatas e pede confirmação. A rotina recalcula o plano e valida novamente o manifesto e os hashes de cada pasta candidata; links simbólicos, caminhos fora da pasta de versões e instalações modificadas são preservados. Apenas diretórios de executáveis e runtimes antigos são removidos. O banco mobile, os dados operacionais/clínicos, arquivos de backup e o serviço ativo não fazem parte dessa limpeza.
 
+
+
+A confirmação da limpeza é vinculada à lista exata de versões/builds exibida na prévia. Antes de remover qualquer pasta, o plano é recalculado; se a lista mudou desde a confirmação, a operação aborta sem excluir arquivos. Durante a remoção, a identidade do servidor ativo é revalidada antes de cada pasta candidata.
