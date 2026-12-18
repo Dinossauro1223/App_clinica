@@ -4169,9 +4169,8 @@ class Manipulador(BaseHTTPRequestHandler):
 
         # O handler HTTP apenas confirma e agenda a parada. O listener é
         # encerrado por uma thread de controle separada, depois que a resposta
-        # 202 pode ser entregue integralmente ao cliente. O próprio loop
-        # principal executa server_close() e remove o registro local no finally;
-        # o worker HTTP nunca fecha o socket que serve_forever está monitorando.
+        # 202 pode ser entregue integralmente ao cliente. O fechamento e a
+        # limpeza do arquivo local ficam no finally do processo principal.
         servidor = self.server
         self._enviar(202, {"status": "stopping"})
         self.wfile.flush()
@@ -4181,9 +4180,7 @@ class Manipulador(BaseHTTPRequestHandler):
             servidor.service_stop_scheduled = True
 
         def encerrar_apos_resposta():
-            # Dá ao cliente tempo para receber a confirmação antes que a porta
-            # deixe de aceitar conexões. O intervalo é curto e não bloqueia o
-            # worker HTTP nem a thread principal do servidor.
+            # Permite que o cliente receba a confirmação antes do shutdown.
             time.sleep(0.1)
             try:
                 servidor.shutdown()
@@ -4302,16 +4299,7 @@ class ServidorHTTP(ThreadingHTTPServer):
         return super().serve_forever(poll_interval=intervalo)
 
     def shutdown(self):
-        """Solicita encerramento e acorda explicitamente o listener no Windows.
-
-        O BaseServer.shutdown() publica a solicitação e espera o evento interno
-        do loop. Em alguns runners Windows o seletor do listener não reage
-        prontamente apenas ao timeout de polling; uma conexão loopback local
-        acorda o select sem depender de PID, processo externo ou encerramento
-        forçado. O socket é fechado pelo finally do processo após o loop sair.
-        """
-        # Preserva a implementação sincronizada da biblioteca padrão:
-        # super().shutdown() continua sendo a autoridade para aguardar a saída.
+        """Encerra o loop socketserver e o acorda explicitamente no Windows."""
         base_shutdown = super().shutdown
         finalizado = threading.Event()
         falhas = []
@@ -4331,9 +4319,8 @@ class ServidorHTTP(ThreadingHTTPServer):
         )
         solicitacao.start()
 
-        # A solicitação já foi publicada pela thread acima. Abrir uma conexão
-        # loopback torna o listener legível e desperta o seletor em Windows;
-        # se a parada já começou, a conexão simplesmente falha e é ignorada.
+        # A conexão loopback acorda o seletor do listener em Windows. Não
+        # chama uma rota HTTP nem altera o banco ou outro processo.
         try:
             with socket.create_connection(
                 ("127.0.0.1", int(self.server_address[1])),
@@ -4349,6 +4336,7 @@ class ServidorHTTP(ThreadingHTTPServer):
             )
         if falhas:
             raise falhas[0]
+
 
 
 class ServidorDescoberta(socketserver.ThreadingUDPServer):
