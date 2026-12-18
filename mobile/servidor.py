@@ -4167,24 +4167,37 @@ class Manipulador(BaseHTTPRequestHandler):
         if tamanho not in ("", "0") or transferencia:
             return self._enviar(400, {"erro": "A solicitação de parada não aceita corpo."})
 
-        # O handler roda em um worker do ThreadingHTTPServer, separado do
-        # loop serve_forever. Envia e descarrega a confirmação antes de pedir
-        # shutdown diretamente neste worker; assim não há deadlock nem corrida
-        # com uma thread auxiliar que possa perder o pedido de encerramento.
+        # O handler HTTP apenas confirma e agenda a parada. O listener é
+        # encerrado por uma thread de controle separada, depois que a resposta
+        # 202 pode ser entregue integralmente ao cliente. O próprio loop
+        # principal executa server_close() e remove o registro local no finally;
+        # o worker HTTP nunca fecha o socket que serve_forever está monitorando.
+        servidor = self.server
         self._enviar(202, {"status": "stopping"})
         self.wfile.flush()
-        try:
-            # O shutdown() encerra o loop de escuta e retorna somente após a
-            # confirmação da thread principal. Fechamos também o socket aqui,
-            # antes de responder ao próximo health-check; server_close() é
-            # idempotente e o finally do processo pode repeti-lo com segurança.
-            self.server.shutdown()
-            self.server.server_close()
-        except Exception:
-            _registrar_log_preparo(
-                "falha ao encerrar servidor após parada autenticada: %s"
-                % traceback.format_exc()
-            )
+        with servidor.service_stop_lock:
+            if servidor.service_stop_scheduled:
+                return
+            servidor.service_stop_scheduled = True
+
+        def encerrar_apos_resposta():
+            # Dá ao cliente tempo para receber a confirmação antes que a porta
+            # deixe de aceitar conexões. O intervalo é curto e não bloqueia o
+            # worker HTTP nem a thread principal do servidor.
+            time.sleep(0.1)
+            try:
+                servidor.shutdown()
+            except Exception:
+                _registrar_log_preparo(
+                    "falha ao encerrar servidor após parada autenticada: %s"
+                    % traceback.format_exc()
+                )
+
+        threading.Thread(
+            target=encerrar_apos_resposta,
+            name="NutriLabParadaControlada",
+            daemon=True,
+        ).start()
 
     def do_POST(self):
         if urlparse(self.path).path == "/_nutrilab/service/stop":
