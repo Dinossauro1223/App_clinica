@@ -181,6 +181,37 @@ class TestInstalacaoServidorMobile(unittest.TestCase):
             ["1.0.0", "1.1.0"],
         )
 
+    def test_localiza_versao_anterior_integra_para_rollback(self):
+        versoes = [
+            ("1.0.0", b"servidor-v1"),
+            ("1.1.0", b"servidor-v1.1"),
+            ("1.2.0", b"servidor-v1.2"),
+        ]
+        executaveis = {}
+        for versao, conteudo in versoes:
+            arquivo_zip = self.raiz / ("servidor-%s.zip" % versao)
+            criar_zip_servidor(arquivo_zip, versao=versao, conteudo_exe=conteudo)
+            executaveis[versao] = mobile_server_install.instalar_pacote_servidor(
+                arquivo_zip, self.db
+            )
+
+        anterior = mobile_server_install.obter_servidor_anterior(
+            self.db, executaveis["1.2.0"]
+        )
+        self.assertEqual(anterior, executaveis["1.1.0"])
+        self.assertEqual(anterior.read_bytes(), b"servidor-v1.1")
+
+        self.assertIsNone(
+            mobile_server_install.obter_servidor_anterior(
+                self.db, executaveis["1.0.0"]
+            )
+        )
+        self.assertIsNone(
+            mobile_server_install.obter_servidor_anterior(
+                self.db, self.raiz / "nao-instalado" / "NutriLabServidor.exe"
+            )
+        )
+
     def test_bundle_com_mesma_versao_e_build_diferente_nao_cai_silenciosamente_na_versao_antiga(self):
         base = self.raiz / "recursos"
         compartilhamento = base / "compartilhamento"
