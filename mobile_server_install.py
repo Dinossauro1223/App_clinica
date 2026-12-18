@@ -454,9 +454,12 @@ def limpar_servidores_antigos(
     )
     if confirmar is not True:
         return plano
+    if versoes_confirmadas is None:
+        raise ErroPacoteServidor(
+            "A limpeza exige a lista exata de versões/builds apresentada na prévia confirmada."
+        )
 
-    if versoes_confirmadas is not None:
-        if not isinstance(versoes_confirmadas, list):
+    if not isinstance(versoes_confirmadas, list):
             raise ValueError("A lista de versões confirmadas precisa ser uma lista.")
         esperadas = []
         for item in versoes_confirmadas:
@@ -511,7 +514,11 @@ def limpar_servidores_antigos(
                 "build": item["build"],
                 "erro": str(exc),
             })
-            if "identidade do servidor ativo mudou" in str(exc).lower():
+            mensagem_erro = str(exc).lower()
+            if (
+                "identidade do servidor ativo mudou" in mensagem_erro
+                or "a limpeza foi bloqueada:" in mensagem_erro
+            ):
                 break
     return {
         **plano,
