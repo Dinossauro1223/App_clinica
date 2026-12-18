@@ -4302,8 +4302,53 @@ class ServidorHTTP(ThreadingHTTPServer):
         return super().serve_forever(poll_interval=intervalo)
 
     def shutdown(self):
-        """Solicita encerramento e aguarda o loop HTTP confirmar a parada."""
-        return super().shutdown()
+        """Solicita encerramento e acorda explicitamente o listener no Windows.
+
+        O BaseServer.shutdown() publica a solicitação e espera o evento interno
+        do loop. Em alguns runners Windows o seletor do listener não reage
+        prontamente apenas ao timeout de polling; uma conexão loopback local
+        acorda o select sem depender de PID, processo externo ou encerramento
+        forçado. O socket é fechado pelo finally do processo após o loop sair.
+        """
+        # Preserva a implementação sincronizada da biblioteca padrão:
+        # super().shutdown() continua sendo a autoridade para aguardar a saída.
+        base_shutdown = super().shutdown
+        finalizado = threading.Event()
+        falhas = []
+
+        def solicitar_shutdown():
+            try:
+                base_shutdown()
+            except BaseException as exc:
+                falhas.append(exc)
+            finally:
+                finalizado.set()
+
+        solicitacao = threading.Thread(
+            target=solicitar_shutdown,
+            name="NutriLabShutdownConfirmacao",
+            daemon=True,
+        )
+        solicitacao.start()
+
+        # A solicitação já foi publicada pela thread acima. Abrir uma conexão
+        # loopback torna o listener legível e desperta o seletor em Windows;
+        # se a parada já começou, a conexão simplesmente falha e é ignorada.
+        try:
+            with socket.create_connection(
+                ("127.0.0.1", int(self.server_address[1])),
+                timeout=0.5,
+            ):
+                pass
+        except OSError:
+            pass
+
+        if not finalizado.wait(timeout=5.0):
+            raise TimeoutError(
+                "O loop HTTP não confirmou a parada após o sinal de encerramento."
+            )
+        if falhas:
+            raise falhas[0]
 
 
 class ServidorDescoberta(socketserver.ThreadingUDPServer):
