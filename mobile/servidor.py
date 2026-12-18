@@ -4289,53 +4289,43 @@ class ServidorHTTP(ThreadingHTTPServer):
         return request, client_address
 
     def serve_forever(self, poll_interval=0.5):
-        """Usa o loop sincronizado do socketserver também no Windows.
-
-        A implementação padrão sincroniza o evento de parada e o loop de
-        escuta. O intervalo curto limita a latência de desligamento sem manter
-        um loop select customizado que possa ignorar o pedido de shutdown.
-        """
+        """Loop HTTP com sinal de parada explícito e wake-up compatível com Windows."""
         intervalo = max(0.05, min(float(poll_interval), 0.25))
-        return super().serve_forever(poll_interval=intervalo)
+        self.service_loop_stopped.clear()
+        self.service_loop_started.set()
+        try:
+            while not self.service_stop_event.is_set():
+                try:
+                    leitura, _, _ = select.select([self.socket], [], [], intervalo)
+                except (OSError, ValueError):
+                    if self.service_stop_event.is_set():
+                        break
+                    raise
+                if self.service_stop_event.is_set():
+                    break
+                if leitura:
+                    self._handle_request_noblock()
+                self.service_actions()
+        finally:
+            self.service_loop_stopped.set()
 
     def shutdown(self):
-        """Encerra o loop socketserver e o acorda explicitamente no Windows."""
-        base_shutdown = super().shutdown
-        finalizado = threading.Event()
-        falhas = []
-
-        def solicitar_shutdown():
-            try:
-                base_shutdown()
-            except BaseException as exc:
-                falhas.append(exc)
-            finally:
-                finalizado.set()
-
-        solicitacao = threading.Thread(
-            target=solicitar_shutdown,
-            name="NutriLabShutdownConfirmacao",
-            daemon=True,
-        )
-        solicitacao.start()
-
-        # A conexão loopback acorda o seletor do listener em Windows. Não
-        # chama uma rota HTTP nem altera o banco ou outro processo.
+        """Sinaliza a saída e acorda o listener sem usar APIs privadas do socketserver."""
+        self.service_stop_event.set()
+        if self.service_loop_stopped.is_set() and not self.service_loop_started.is_set():
+            return
         try:
             with socket.create_connection(
                 ("127.0.0.1", int(self.server_address[1])),
-                timeout=0.5,
+                timeout=0.8,
             ):
                 pass
         except OSError:
             pass
-
-        if not finalizado.wait(timeout=5.0):
+        if not self.service_loop_stopped.wait(timeout=5.0):
             raise TimeoutError(
                 "O loop HTTP não confirmou a parada após o sinal de encerramento."
             )
-        if falhas:
-            raise falhas[0]
 
 
 
@@ -4348,6 +4338,10 @@ def criar_servidor(db, porta=0, host="127.0.0.1"):
     srv = ServidorHTTP((host, porta), Manipulador)
     srv.service_stop_lock = threading.Lock()
     srv.service_stop_scheduled = False
+    srv.service_stop_event = threading.Event()
+    srv.service_loop_started = threading.Event()
+    srv.service_loop_stopped = threading.Event()
+    srv.service_loop_stopped.set()
     srv.db = str(db)
     caminho_db = Path(db).resolve()
     srv.database_id = hashlib.sha256(str(caminho_db).casefold().encode("utf-8")).hexdigest()
