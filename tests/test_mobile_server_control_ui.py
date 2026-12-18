@@ -117,6 +117,16 @@ class TestControleServidorNaConfiguracao(unittest.TestCase):
             callback.index("mobile_server_install.limpar_servidores_antigos("),
         )
 
+    def test_limpeza_e_reinicio_sao_mutuamente_exclusivos(self):
+        reinicio = self.metodos["_reiniciar_servidor_mobile"]
+        limpeza = self.metodos["_limpar_versoes_servidor_mobile"]
+
+        self.assertIn("self._limpeza_servidor_em_execucao", reinicio)
+        self.assertIn("self._controle_servidor_em_execucao", limpeza)
+        self.assertIn('getattr(self, "btn_limpar_versoes_servidor", None)', reinicio)
+        self.assertIn('getattr(self, "btn_reiniciar_servidor", None)', limpeza)
+        self.assertIn("if not self._controle_servidor_em_execucao", limpeza)
+
     def test_limpeza_informa_que_dados_clinicos_e_banco_nao_sao_removidos(self):
         metodo = self.metodos["_limpar_versoes_servidor_mobile"]
         self.assertIn("não afeta o banco mobile nem os dados clínicos", metodo)
