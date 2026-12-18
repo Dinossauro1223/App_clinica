@@ -4304,7 +4304,7 @@ class ServidorHTTP(ThreadingHTTPServer):
         try:
             while not self.service_stop_event.is_set():
                 try:
-                    leitura, _, _ = select.select([self], [], [], intervalo)
+                    leitura, _, _ = select.select([self.socket], [], [], intervalo)
                 except (OSError, ValueError):
                     if self.service_stop_event.is_set():
                         break
