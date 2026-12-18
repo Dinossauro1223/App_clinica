@@ -4313,6 +4313,8 @@ class ServidorDescoberta(socketserver.ThreadingUDPServer):
 
 def criar_servidor(db, porta=0, host="127.0.0.1"):
     srv = ServidorHTTP((host, porta), Manipulador)
+    srv.service_stop_lock = threading.Lock()
+    srv.service_stop_scheduled = False
     srv.db = str(db)
     caminho_db = Path(db).resolve()
     srv.database_id = hashlib.sha256(str(caminho_db).casefold().encode("utf-8")).hexdigest()
