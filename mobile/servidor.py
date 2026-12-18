@@ -2375,6 +2375,17 @@ def capacidades_api():
                 "balance_conflict_http": 409,
                 "balance_applied_on": "server_receipt_date",
             },
+            "admin_stock_transfers": {
+                "version": 1,
+                "read_route": "/api/v1/admin/movimentos/transferencias",
+                "requires_admin": True,
+                "filters": ["inicio", "fim"],
+                "pagination": ["limite", "offset"],
+                "preserves": [
+                    "mobile_movement_id", "user_id",
+                    "historical_unit_price", "historical_total_cost"
+                ],
+            },
         },
     }
 
@@ -3280,6 +3291,58 @@ def _rotear(c, ip, m, p, q, b, auth):
                     "total": sum(x["atualizacoes"] for x in ranking)}
         if (m, p) == ("GET", "/api/admin/exportar"):
             return exportar(c, dia_alvo(u, q.get("data")))
+        if (m, p) == ("GET", "/api/admin/movimentos/transferencias"):
+            if not adm:
+                raise Erro("Apenas administradores podem consultar transferências.", 403)
+            inicio = dia_valido(q.get("inicio") or "2000-01-01")
+            fim = dia_valido(q.get("fim") or hoje())
+            if fim < inicio:
+                raise Erro("A data final não pode ser anterior à inicial.")
+            try:
+                limite = int(q.get("limite") or 1000)
+                offset = int(q.get("offset") or 0)
+            except (TypeError, ValueError):
+                raise Erro("Parâmetros de paginação inválidos.") from None
+            if not 1 <= limite <= 1000 or offset < 0:
+                raise Erro("A paginação deve usar limite entre 1 e 1000 e offset não negativo.")
+            colunas = {r[1] for r in c.execute("PRAGMA table_info(movimentos)")}
+            obrigatorias = {"id", "data", "hora", "origem", "destino", "id_item", "qtd"}
+            if not obrigatorias.issubset(colunas):
+                raise Erro("O histórico de transferências está incompleto.", 500)
+            por_usuario = "m.por_usuario" if "por_usuario" in colunas else "NULL"
+            divergente = "m.divergente" if "divergente" in colunas else "0"
+            preco_snapshot = (
+                "m.preco_unitario_snapshot"
+                if "preco_unitario_snapshot" in colunas else "NULL"
+            )
+            custo_snapshot = (
+                "m.custo_snapshot" if "custo_snapshot" in colunas else "NULL"
+            )
+            observacao = "m.observacao" if "observacao" in colunas else "NULL"
+            total = int(c.execute(
+                "SELECT COUNT(*) FROM movimentos WHERE data BETWEEN ? AND ?",
+                (inicio, fim),
+            ).fetchone()[0])
+            linhas = [dict(r) for r in c.execute(
+                """SELECT m.data,m.id,m.hora,m.origem,m.destino,m.id_item,m.qtd,
+                          %s AS divergente,%s AS por_usuario,
+                          %s AS preco_unitario_snapshot,%s AS custo_snapshot,
+                          %s AS observacao,i.nome AS item,i.unidade,
+                          i.preco_unitario AS preco_atual
+                   FROM movimentos m
+                   LEFT JOIN itens i ON i.id=m.id_item
+                   WHERE m.data BETWEEN ? AND ?
+                   ORDER BY m.data,m.hora,m.id LIMIT ? OFFSET ?"""
+                % (divergente, por_usuario, preco_snapshot, custo_snapshot, observacao),
+                (inicio, fim, limite, offset),
+            )]
+            return {
+                "movimentos": linhas,
+                "inicio": inicio,
+                "fim": fim,
+                "total": total,
+                "mais": offset + len(linhas) < total,
+            }
         if (m == "POST" and p == "/api/admin/almox/movimentos/sincronizar"):
             return sincronizar_movimento_almox_desktop(c, u, b)
         if (m == "GET" and p == "/api/admin/almox/movimentos"):
