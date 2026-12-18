@@ -4394,27 +4394,34 @@ class Manipulador(BaseHTTPRequestHandler):
         if tamanho not in ("", "0") or transferencia:
             return self._enviar(400, {"erro": "A solicitação de parada não aceita corpo."})
 
-        # A confirmação HTTP é escrita antes do encerramento. A operação
-        # de shutdown fica numa thread de controle própria para que o worker
-        # deste request nunca espere por um loop que pode estar aguardando
-        # a finalização do próprio ciclo de despacho no Windows.
-        # Este handler é executado em um worker do ThreadingHTTPServer,
-        # separado do loop serve_forever. Envia a confirmação e solicita o
-        # shutdown diretamente neste worker, evitando corrida de threads.
+        # O handler HTTP apenas confirma e agenda a parada. O listener é
+        # encerrado por uma thread de controle separada, depois que a resposta
+        # 202 pode ser entregue integralmente ao cliente. O fechamento e a
+        # limpeza do arquivo local ficam no finally do processo principal.
+        servidor = self.server
         self._enviar(202, {"status": "stopping"})
         self.wfile.flush()
-        try:
-            # O shutdown() encerra o loop de escuta e retorna somente após a
-            # confirmação da thread principal. Fechamos também o socket aqui,
-            # antes de responder ao próximo health-check; server_close() é
-            # idempotente e o finally do processo pode repeti-lo com segurança.
-            self.server.shutdown()
-            self.server.server_close()
-        except Exception:
-            _registrar_log_preparo(
-                "falha ao encerrar servidor após parada autenticada: %s"
-                % traceback.format_exc()
-            )
+        with servidor.service_stop_lock:
+            if servidor.service_stop_scheduled:
+                return
+            servidor.service_stop_scheduled = True
+
+        def encerrar_apos_resposta():
+            # Permite que o cliente receba a confirmação antes do shutdown.
+            time.sleep(0.1)
+            try:
+                servidor.shutdown()
+            except Exception:
+                _registrar_log_preparo(
+                    "falha ao encerrar servidor após parada autenticada: %s"
+                    % traceback.format_exc()
+                )
+
+        threading.Thread(
+            target=encerrar_apos_resposta,
+            name="NutriLabParadaControlada",
+            daemon=True,
+        ).start()
 
     def do_POST(self):
         if urlparse(self.path).path == "/_nutrilab/service/stop":
@@ -4519,8 +4526,44 @@ class ServidorHTTP(ThreadingHTTPServer):
         return super().serve_forever(poll_interval=intervalo)
 
     def shutdown(self):
-        """Solicita encerramento e aguarda o loop HTTP confirmar a parada."""
-        return super().shutdown()
+        """Encerra o loop socketserver e o acorda explicitamente no Windows."""
+        base_shutdown = super().shutdown
+        finalizado = threading.Event()
+        falhas = []
+
+        def solicitar_shutdown():
+            try:
+                base_shutdown()
+            except BaseException as exc:
+                falhas.append(exc)
+            finally:
+                finalizado.set()
+
+        solicitacao = threading.Thread(
+            target=solicitar_shutdown,
+            name="NutriLabShutdownConfirmacao",
+            daemon=True,
+        )
+        solicitacao.start()
+
+        # A conexão loopback acorda o seletor do listener em Windows. Não
+        # chama uma rota HTTP nem altera o banco ou outro processo.
+        try:
+            with socket.create_connection(
+                ("127.0.0.1", int(self.server_address[1])),
+                timeout=0.5,
+            ):
+                pass
+        except OSError:
+            pass
+
+        if not finalizado.wait(timeout=5.0):
+            raise TimeoutError(
+                "O loop HTTP não confirmou a parada após o sinal de encerramento."
+            )
+        if falhas:
+            raise falhas[0]
+
 
 
 class ServidorDescoberta(socketserver.ThreadingUDPServer):
@@ -4530,6 +4573,8 @@ class ServidorDescoberta(socketserver.ThreadingUDPServer):
 
 def criar_servidor(db, porta=0, host="127.0.0.1"):
     srv = ServidorHTTP((host, porta), Manipulador)
+    srv.service_stop_lock = threading.Lock()
+    srv.service_stop_scheduled = False
     srv.db = str(db)
     caminho_db = Path(db).resolve()
     srv.database_id = hashlib.sha256(str(caminho_db).casefold().encode("utf-8")).hexdigest()
