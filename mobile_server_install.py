@@ -35,6 +35,25 @@ def diretorio_instalacao(db_path: str | Path) -> Path:
     return Path(db_path).expanduser().resolve().parent / "servidor_mobile"
 
 
+def precisa_preparar_banco_no_desktop(
+    db_path: str | Path, servidor_standalone: bool
+) -> bool:
+    """Usa bootstrap desktop apenas para banco novo ou servidor legado.
+
+    Em bancos existentes, o pacote standalone é responsável por aplicar o
+    próprio esquema/migrações. O desktop só prepara um arquivo novo para manter
+    a entrega da senha inicial pela interface já existente.
+    """
+    if not servidor_standalone:
+        return True
+    caminho = Path(db_path).expanduser()
+    try:
+        return not caminho.is_file() or caminho.stat().st_size <= 0
+    except OSError:
+        # Falha fechada: não presumir que um banco inacessível esteja pronto.
+        return True
+
+
 def _versao_numerica(valor):
     if not isinstance(valor, str):
         return None

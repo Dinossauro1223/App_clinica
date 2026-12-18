@@ -6,19 +6,19 @@ O servidor HTTP utilizado pelos aplicativos móveis não deve ser interrompido a
 
 ## Comportamento implementado
 
-- O desktop continua preparando o banco mobile antes de iniciar a API. Esse preparo ainda usa o módulo canônico `mobile.servidor` e o lock compartilhado com o restante do desktop.
+- Para bancos operacionais já existentes, o desktop não executa mais as migrações usando seu próprio módulo: o processo standalone selecionado prepara o esquema e aplica as migrações da própria versão antes de abrir a API. O desktop só faz o bootstrap de um banco novo (ou usa o fallback legado sem pacote standalone), preservando a exibição segura da senha inicial.
 - O servidor HTTP é iniciado por `main.py --nutrilab-mobile-server` em um processo separado em Windows e Linux.
 - No Windows, o processo é destacado e não herda a janela/console do desktop. Em sistemas POSIX, inicia em uma nova sessão.
 - O novo processo não recebe `--parent-pid`; portanto, o encerramento da interface não aciona o monitor de processo pai do servidor.
 - Ao fechar o desktop, a aplicação libera a referência local ao processo sem enviar `terminate` ou `kill`.
 - Na inicialização seguinte, o desktop só reutiliza uma instância que responda ao endpoint `/health` e informe a identidade do mesmo banco. Uma porta ocupada por serviço desconhecido ou apontando para outro banco continua sendo tratada como conflito, sem encerramento automático.
-- O argumento legado `--parent-pid` permanece disponível para instalações e inicializadores antigos, mas deixa de ser usado pelo novo fluxo.
+- O argumento legado `--parent-pid` permanece disponível para instalações e inicializadores antigos, mas deixa de ser usado pelo novo fluxo. O sinalizador `--banco-preparado` fica restrito ao fallback embutido, em que o desktop realiza o bootstrap; o executável standalone inicia sem esse sinalizador e aplica suas próprias migrações.
 
 ## Limites atuais
 
 O ciclo de vida do processo HTTP e a distribuição standalone já foram separados do executável desktop. O servidor pode ser instalado em uma pasta persistente, ao lado do banco mobile, e continuar rodando quando o desktop for fechado ou atualizado.
 
-O preparo e as migrações do banco mobile ainda são coordenados pelo desktop durante a transição, porque existem rotinas desktop que acessam diretamente o SQLite. O ciclo de vida do processo HTTP já é independente do desktop: o serviço pode continuar atendendo os celulares depois que a interface desktop fecha ou é atualizada. O desktop identifica o serviço por health-check, banco, versão e build, sem exigir que os aplicativos mobile tenham a mesma versão do programa de computador.
+Para bancos existentes com pacote standalone, o próprio processo servidor aplica o esquema e as migrações compatíveis com sua versão, sem depender do módulo Python embarcado no desktop. O desktop realiza bootstrap apenas quando o banco ainda não existe, para preservar a entrega da senha inicial pela interface. Ainda há rotinas legadas do desktop que acessam diretamente o SQLite; elas serão migradas para HTTP antes de retirar o compartilhamento local do banco. O ciclo de vida do processo HTTP já é independente do desktop: o serviço pode continuar atendendo os celulares depois que a interface desktop fecha ou é atualizada. O desktop identifica o serviço por health-check, banco, versão e build, sem exigir que os aplicativos mobile tenham a mesma versão do programa de computador.
 
 O gerenciamento administrativo já oferece consulta de estado/versão e reinício controlado. A inicialização de uma versão standalone recém-instalada inclui tentativa de rollback para a versão íntegra anterior quando o novo processo não passa no health-check. A limpeza de versões antigas é uma ação manual com prévia e confirmação, descrita adiante. A migração das rotinas desktop que ainda acessam diretamente o SQLite deve continuar antes de eliminar o compartilhamento local do banco.
 
@@ -28,7 +28,7 @@ O endpoint `GET /health` agora informa também o identificador do serviço (`nut
 
 O módulo `mobile_server_manager.consultar_status_servidor` faz uma leitura somente de health-check e classifica o serviço: pronto, parado, indisponível, legado, serviço externo, banco divergente, API incompatível, versão inválida ou versão abaixo de um mínimo informado pelo chamador. O worker de inicialização do desktop já usa essa classificação: reutiliza servidores novos ou legados compatíveis e não tenta iniciar outro processo quando a porta está ocupada por serviço desconhecido, banco divergente ou serviço ainda indisponível. A comparação com versão mínima é opcional e não presume que o servidor deva ter a mesma versão do desktop ou do APK.
 
-A consulta do gerenciador continua somente de leitura. O worker desktop usa o instalador standalone quando o serviço está parado; parada, reinício e ativação de uma versão nova em serviço já ativo serão implementados na próxima etapa.
+A consulta do gerenciador continua somente de leitura. O worker desktop usa o instalador standalone quando o serviço está parado. A parada autenticada, o reinício controlado, a inicialização com rollback e a retenção de versões antigas já possuem fluxos administrativos próprios.
 
 
 ## Distribuição standalone do servidor

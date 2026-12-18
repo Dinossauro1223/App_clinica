@@ -53,6 +53,38 @@ class TestInstalacaoServidorMobile(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_bootstrap_desktop_so_ocorre_para_banco_novo_ou_servidor_legado(self):
+        # Sem standalone, preserva o caminho de compatibilidade antigo.
+        self.db.parent.mkdir(parents=True, exist_ok=True)
+        self.db.write_bytes(b"SQLite existente")
+        self.assertTrue(
+            mobile_server_install.precisa_preparar_banco_no_desktop(
+                self.db, servidor_standalone=False
+            )
+        )
+
+        # Com standalone, banco existente pertence às migrações do servidor.
+        self.assertFalse(
+            mobile_server_install.precisa_preparar_banco_no_desktop(
+                self.db, servidor_standalone=True
+            )
+        )
+
+        # Banco ausente ou arquivo vazio exige bootstrap inicial no desktop.
+        ausente = self.raiz / "novo" / "mobile.db"
+        self.assertTrue(
+            mobile_server_install.precisa_preparar_banco_no_desktop(
+                ausente, servidor_standalone=True
+            )
+        )
+        vazio = self.raiz / "vazio.db"
+        vazio.touch()
+        self.assertTrue(
+            mobile_server_install.precisa_preparar_banco_no_desktop(
+                vazio, servidor_standalone=True
+            )
+        )
+
     def test_instala_em_pasta_de_dados_versionada_e_valida_os_hashes(self):
         criar_zip_servidor(self.zip)
         executavel = mobile_server_install.instalar_pacote_servidor(self.zip, self.db)

@@ -235,13 +235,52 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
         )
 
     def test_preparo_e_migracao_mobile_compartilham_lock(self):
+        import ast
+
         raiz = Path(__file__).resolve().parents[1]
         fonte_main = (raiz / "main.py").read_text(encoding="utf-8")
-        fonte_integracao = (raiz / "integracao_mobile.py").read_text(encoding="utf-8")
-        self.assertIn(
-            "with modulo.LOCK:\n                        senha_inicial = modulo.preparar_banco",
-            fonte_main,
+        arvore = ast.parse(fonte_main)
+        classe = next(
+            no for no in arvore.body
+            if isinstance(no, ast.ClassDef) and no.name == "AppClinica"
         )
+        metodo = next(
+            no for no in classe.body
+            if isinstance(no, ast.FunctionDef)
+            and no.name == "_iniciar_servidor_mobile_worker"
+        )
+
+        def usa_lock_do_modulo(no):
+            return (
+                isinstance(no, ast.Attribute)
+                and isinstance(no.value, ast.Name)
+                and no.value.id == "modulo"
+                and no.attr == "LOCK"
+            )
+
+        def prepara_banco_do_modulo(no):
+            return (
+                isinstance(no, ast.Call)
+                and isinstance(no.func, ast.Attribute)
+                and isinstance(no.func.value, ast.Name)
+                and no.func.value.id == "modulo"
+                and no.func.attr == "preparar_banco"
+            )
+
+        blocos_com_lock = [
+            no for no in ast.walk(metodo)
+            if isinstance(no, (ast.With, ast.AsyncWith))
+            and any(usa_lock_do_modulo(item.context_expr) for item in no.items)
+        ]
+        self.assertTrue(
+            any(
+                any(prepara_banco_do_modulo(item) for item in ast.walk(bloco))
+                for bloco in blocos_com_lock
+            ),
+            "o bootstrap legado precisa executar preparar_banco dentro de modulo.LOCK",
+        )
+
+        fonte_integracao = (raiz / "integracao_mobile.py").read_text(encoding="utf-8")
         self.assertIn(
             "with sv.LOCK:\n        c = sv.conectar(mobile_db)",
             fonte_integracao,
@@ -255,6 +294,46 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
             "with servidor_mobile.LOCK:\n                servidor_mobile.preparar_banco(caminho)",
             fonte_config,
         )
+
+
+    def test_servidor_standalone_assume_migracoes_do_banco_existente(self):
+        import ast
+
+        raiz = Path(__file__).resolve().parents[1]
+        fonte_main = (raiz / "main.py").read_text(encoding="utf-8")
+        fonte_servidor = (raiz / "mobile" / "servidor.py").read_text(encoding="utf-8")
+
+        self.assertIn(
+            "preparar_no_desktop = mobile_server_install.precisa_preparar_banco_no_desktop(",
+            fonte_main,
+        )
+        self.assertIn("if executavel_servidor is None:", fonte_main)
+        self.assertIn('comando.append("--banco-preparado")', fonte_main)
+        self.assertIn(
+            "banco mobile existente; esquema e migrações serão aplicados",
+            fonte_main,
+        )
+        self.assertIn(
+            'help="não executa migrações; reservado ao fallback legado já preparado pelo desktop"',
+            fonte_servidor,
+        )
+        arvore = ast.parse(fonte_main)
+        classe = next(
+            no for no in arvore.body
+            if isinstance(no, ast.ClassDef) and no.name == "AppClinica"
+        )
+        metodo = next(
+            no for no in classe.body
+            if isinstance(no, ast.FunctionDef)
+            and no.name == "_iniciar_servidor_mobile_worker"
+        )
+        opcoes_banco_preparado = [
+            no.value for no in ast.walk(metodo)
+            if isinstance(no, ast.Constant)
+            and no.value == "--banco-preparado"
+        ]
+        # O sinalizador aparece uma única vez, condicionado ao fallback legado.
+        self.assertEqual(opcoes_banco_preparado, ["--banco-preparado"])
 
     def test_estado_do_worker_e_inicializado_antes_de_iniciar_servidor(self):
         import ast

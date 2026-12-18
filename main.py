@@ -651,26 +651,47 @@ class AppClinica(ctk.CTk):
             if self._mobile_encerrando.is_set():
                 return
 
-            # Usa a instância canônica do pacote. Carregar o mesmo arquivo por
-            # spec_from_file_location cria outro módulo e outro LOCK global,
-            # permitindo que desktop e servidor concorram pelo mesmo SQLite.
-            modulo = import_module("mobile.servidor")
-            self._registrar_progresso_servidor_mobile("módulo mobile carregado")
+            # Seleciona primeiro o pacote. Quando ele existe e o banco já foi
+            # criado, somente o servidor instalado aplica seu esquema e suas
+            # migrações; assim uma versão antiga do desktop não precisa conhecer
+            # as colunas/tabelas exigidas pela versão nova do serviço.
+            executavel_servidor = mobile_server_install.obter_servidor_para_iniciar(
+                caminho_db, get_base_path()
+            )
+            if executavel_servidor is not None:
+                self._registrar_progresso_servidor_mobile(
+                    "pacote standalone selecionado; versão=%s"
+                    % executavel_servidor.parent.name
+                )
 
-            # O banco é preparado antes de abrir o socket, evitando API sem esquema inicializado.
-            caminho_log = os.path.join(get_writable_path("logs"), "servidor_mobile.log")
-            os.makedirs(os.path.dirname(caminho_log), exist_ok=True)
-            with open(caminho_log, "a", encoding="utf-8") as log_diagnostico:
-                faulthandler.dump_traceback_later(12.0, file=log_diagnostico, repeat=False)
-                try:
-                    # A sincronização periódica pode iniciar enquanto a interface termina
-                    # de montar. Compartilha o mesmo lock usado pela integração desktop/mobile
-                    # para impedir migrações concorrentes no mesmo arquivo SQLite.
-                    with modulo.LOCK:
-                        senha_inicial = modulo.preparar_banco(caminho_db, False)
-                finally:
-                    faulthandler.cancel_dump_traceback_later()
-            self._registrar_progresso_servidor_mobile("banco mobile preparado")
+            preparar_no_desktop = mobile_server_install.precisa_preparar_banco_no_desktop(
+                caminho_db, servidor_standalone=(executavel_servidor is not None)
+            )
+            senha_inicial = None
+            if preparar_no_desktop:
+                # O desktop só faz bootstrap quando o banco ainda não existe,
+                # para que a senha inicial possa ser mostrada pela interface.
+                # Em fallback legado, também prepara antes de passar o banco
+                # pronto ao servidor embutido.
+                modulo = import_module("mobile.servidor")
+                self._registrar_progresso_servidor_mobile("módulo mobile carregado")
+                caminho_log = os.path.join(get_writable_path("logs"), "servidor_mobile.log")
+                os.makedirs(os.path.dirname(caminho_log), exist_ok=True)
+                with open(caminho_log, "a", encoding="utf-8") as log_diagnostico:
+                    faulthandler.dump_traceback_later(12.0, file=log_diagnostico, repeat=False)
+                    try:
+                        with modulo.LOCK:
+                            senha_inicial = modulo.preparar_banco(caminho_db, False)
+                    finally:
+                        faulthandler.cancel_dump_traceback_later()
+                self._registrar_progresso_servidor_mobile(
+                    "bootstrap inicial do banco concluído pelo desktop"
+                )
+            else:
+                self._registrar_progresso_servidor_mobile(
+                    "banco mobile existente; esquema e migrações serão aplicados "
+                    "pelo processo standalone"
+                )
             if self._mobile_encerrando.is_set():
                 return
 
@@ -680,15 +701,8 @@ class AppClinica(ctk.CTk):
             # Prefere o servidor standalone instalado em uma pasta persistente
             # ao lado do banco mobile. O fallback preserva instalações antigas e
             # ambientes de desenvolvimento ainda sem o pacote separado.
-            executavel_servidor = mobile_server_install.obter_servidor_para_iniciar(
-                caminho_db, get_base_path()
-            )
             if executavel_servidor is not None:
                 comando = [str(executavel_servidor)]
-                self._registrar_progresso_servidor_mobile(
-                    "pacote standalone selecionado; versão=%s"
-                    % executavel_servidor.parent.name
-                )
             elif getattr(sys, "frozen", False):
                 comando = [sys.executable, "--nutrilab-mobile-server"]
             else:
@@ -700,8 +714,11 @@ class AppClinica(ctk.CTk):
             comando.extend([
                 "--porta", "8765",
                 "--db", str(caminho_db),
-                "--banco-preparado",
             ])
+            if executavel_servidor is None:
+                # Só o servidor embutido usa o caminho legado em que o desktop
+                # entrega um banco previamente preparado.
+                comando.append("--banco-preparado")
             ambiente_servidor = os.environ.copy()
             ambiente_servidor["NUTRILAB_SKIP_UPDATE"] = "1"
             if executavel_servidor is not None:
@@ -784,10 +801,11 @@ class AppClinica(ctk.CTk):
                             ambiente_anterior["NUTRILAB_SERVER_BUILD"] = identidade_anterior["server_build"]
                             opcoes_processo_anterior = dict(opcoes_processo)
                             opcoes_processo_anterior["env"] = ambiente_anterior
+                            # A versão restaurada também é dona das próprias
+                            # migrações; rollback não depende do código do desktop.
                             comando_anterior = [str(executavel_anterior)] + [
                                 "--porta", "8765",
                                 "--db", str(caminho_db),
-                                "--banco-preparado",
                             ]
                             processo = subprocess.Popen(
                                 comando_anterior, **opcoes_processo_anterior
