@@ -24,7 +24,7 @@ import evolucao_nutricional as evregras
 import midias_usuario
 import integracao_mobile
 import migracao_retroativa
-import refeicoes_db as rdb
+from mobile import desktop_http_refeicoes as refeicoes_http
 from mobile import servidor as servidor_mobile
 import mobile_server_manager
 import mobile_server_install
@@ -1451,7 +1451,7 @@ class ConfiguracoesUI:
         atualizar()
 
     def _refeicoes(self, raiz):
-        """Configura janelas independentes para pacientes e funcionários."""
+        """Configura janelas de distribuição pelo servidor HTTP autenticado."""
         card = ctk.CTkFrame(raiz, fg_color=tema.BRANCO, border_width=1,
                             border_color=tema.BORDA, corner_radius=12)
         card.pack(fill="x", padx=24, pady=12)
@@ -1460,21 +1460,9 @@ class ConfiguracoesUI:
                          anchor="w", padx=18, pady=(16, 4))
         ctk.CTkLabel(
             card,
-            text="Configure separadamente as janelas de pacientes e funcionários. Os horários não vêm preenchidos por padrão: informe os períodos adotados pelo hospital. A contagem de acompanhantes é tratada por autorização individual da assistência social.",
+            text="Configure separadamente as janelas de pacientes e funcionários. Os horários são lidos e gravados no servidor pela API HTTP; nenhuma conexão SQLite do servidor é aberta pelo desktop.",
             font=tema.fonte(12), text_color=tema.SUAVE, wraplength=820, justify="left"
         ).pack(anchor="w", padx=18, pady=(0, 10))
-        try:
-            # As janelas e o histórico operacional ficam no banco compartilhado
-            # usado pelo servidor mobile, não no banco clínico local do desktop.
-            caminho_db = self._mobile_db_path()
-            rdb.inicializar(caminho_db)
-            existentes = {(x["publico"], x["refeicao"]): x
-                          for x in rdb.listar_janelas(caminho_db)}
-        except Exception as erro:
-            ctk.CTkLabel(card, text=f"Não foi possível carregar as janelas: {erro}",
-                         text_color=tema.LARANJA_TEXTO, wraplength=760).pack(
-                             anchor="w", padx=18, pady=(0, 14))
-            return
 
         nomes = {
             "desjejum": "Desjejum", "colacao": "Colação", "almoco": "Almoço",
@@ -1492,12 +1480,8 @@ class ConfiguracoesUI:
             ctk.CTkLabel(grade, text=nome, font=tema.fonte(12),
                          text_color=tema.TEXTO).grid(row=linha, column=0, padx=4, pady=5, sticky="w")
             for publico, coluna_inicio in (("paciente", 1), ("funcionario", 3)):
-                janela = existentes.get((publico, refeicao), {})
                 for deslocamento, campo in ((0, "inicio"), (1, "fim")):
                     entrada = ctk.CTkEntry(grade, width=112, placeholder_text="HH:MM")
-                    valor = janela.get(campo)
-                    if valor:
-                        entrada.insert(0, valor)
                     entrada.grid(row=linha, column=coluna_inicio + deslocamento,
                                  padx=4, pady=3, sticky="ew")
                     campos[(publico, refeicao, campo)] = entrada
@@ -1508,34 +1492,140 @@ class ConfiguracoesUI:
                               text_color=tema.SUAVE, wraplength=800, justify="left")
         status.pack(anchor="w", padx=18, pady=(2, 6))
 
-        def salvar():
+        def widgets_disponiveis():
             try:
-                alteradas = 0
-                for publico in ("paciente", "funcionario"):
-                    for refeicao in nomes:
-                        inicio = campos[(publico, refeicao, "inicio")].get().strip()
-                        fim = campos[(publico, refeicao, "fim")].get().strip()
-                        if not inicio and not fim:
-                            if rdb.remover_janela(caminho_db, publico, refeicao):
-                                alteradas += 1
-                            continue
-                        if not inicio or not fim:
-                            raise ValueError(f"Preencha início e fim de {nomes[refeicao]} para {publico}.")
-                        rdb.salvar_janela(caminho_db, publico, refeicao, inicio, fim)
-                        alteradas += 1
+                return bool(status.winfo_exists())
+            except Exception:
+                return False
+
+        def carregar():
+            api = self._sessao_api_contas_compartilhadas()
+            if api is None:
                 status.configure(
-                    text=f"{alteradas} janela(s) salva(s). Campos vazios permanecem sem configuração.",
-                    text_color=tema.VERDE)
-            except Exception as erro:
-                status.configure(text=str(erro), text_color=tema.LARANJA_TEXTO)
+                    text="Conecte uma conta Administrador ao servidor HTTP para consultar e alterar os horários.",
+                    text_color=tema.LARANJA_TEXTO,
+                )
+                return
+            status.configure(text="Consultando horários no servidor…", text_color=tema.SUAVE)
 
-        ctk.CTkButton(card, text="Salvar horários das refeições", command=salvar,
-                      fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
-                      font=tema.fonte(12, "bold")).pack(anchor="w", padx=18, pady=(4, 14))
+            def buscar():
+                return refeicoes_http.listar_janelas_refeicoes_http(api)
 
+            def sucesso(janelas):
+                if not widgets_disponiveis():
+                    return
+                existentes = {
+                    (item["publico"], item["refeicao"]): item
+                    for item in janelas
+                }
+                for (publico, refeicao, campo), entrada in campos.items():
+                    entrada.delete(0, "end")
+                    valor = existentes.get((publico, refeicao), {}).get(campo)
+                    if valor:
+                        entrada.insert(0, str(valor))
+                status.configure(
+                    text="Horários carregados do servidor HTTP.",
+                    text_color=tema.VERDE,
+                )
+
+            def erro(exc):
+                if widgets_disponiveis():
+                    status.configure(
+                        text="Não foi possível consultar os horários: " + str(exc),
+                        text_color=tema.ERRO,
+                    )
+
+            ui_workers.executar_em_segundo_plano(
+                self.app, buscar, ao_sucesso=sucesso, ao_erro=erro,
+                nome="nutrilab-config-carregar-janelas-refeicoes-http",
+            )
+
+        def salvar():
+            api = self._sessao_api_contas_compartilhadas()
+            if api is None:
+                status.configure(
+                    text="Conecte uma conta Administrador ao servidor HTTP antes de salvar.",
+                    text_color=tema.LARANJA_TEXTO,
+                )
+                return
+            operacoes = []
+            for publico in ("paciente", "funcionario"):
+                for refeicao, nome in nomes.items():
+                    inicio = campos[(publico, refeicao, "inicio")].get().strip()
+                    fim = campos[(publico, refeicao, "fim")].get().strip()
+                    if bool(inicio) != bool(fim):
+                        status.configure(
+                            text=f"Preencha início e fim ou deixe ambos vazios: {nome} — {publico}.",
+                            text_color=tema.LARANJA_TEXTO,
+                        )
+                        return
+                    if inicio and fim:
+                        try:
+                            hora_inicio = __import__("datetime").time.fromisoformat(inicio)
+                            hora_fim = __import__("datetime").time.fromisoformat(fim)
+                        except ValueError:
+                            status.configure(
+                                text=f"Use o formato HH:MM: {nome} — {publico}.",
+                                text_color=tema.LARANJA_TEXTO,
+                            )
+                            return
+                        if hora_inicio >= hora_fim:
+                            status.configure(
+                                text=f"O início deve ser anterior ao fim: {nome} — {publico}.",
+                                text_color=tema.LARANJA_TEXTO,
+                            )
+                            return
+                    operacoes.append((publico, refeicao, inicio or None, fim or None))
+
+            status.configure(text="Salvando horários no servidor HTTP…", text_color=tema.SUAVE)
+
+            def enviar():
+                for publico, refeicao, inicio, fim in operacoes:
+                    refeicoes_http.salvar_janela_refeicao_http(
+                        api, publico, refeicao, inicio, fim
+                    )
+                return len(operacoes)
+
+            def sucesso(total):
+                if widgets_disponiveis():
+                    status.configure(
+                        text=f"{total} configuração(ões) enviada(s) ao servidor. Campos vazios removem a janela.",
+                        text_color=tema.VERDE,
+                    )
+
+            def erro(exc):
+                if widgets_disponiveis():
+                    status.configure(
+                        text="Falha ao salvar horários pela API HTTP: " + str(exc)
+                        + ". Revise os campos e tente novamente.",
+                        text_color=tema.ERRO,
+                    )
+
+            ui_workers.executar_em_segundo_plano(
+                self.app, enviar, ao_sucesso=sucesso, ao_erro=erro,
+                nome="nutrilab-config-salvar-janelas-refeicoes-http",
+            )
+
+        botoes = ctk.CTkFrame(card, fg_color="transparent")
+        botoes.pack(anchor="w", padx=18, pady=(4, 14))
+        ctk.CTkButton(
+            botoes, text="Conectar servidor HTTP",
+            command=self._conectar_servidor_contas_compartilhadas,
+            fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO,
+        ).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(
+            botoes, text="Atualizar horários", command=carregar,
+            fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO,
+        ).pack(side="left", padx=6)
+        ctk.CTkButton(
+            botoes, text="Salvar horários das refeições", command=salvar,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+            font=tema.fonte(12, "bold"),
+        ).pack(side="left", padx=6)
+        carregar()
 
     def _precos_refeicoes(self, raiz):
-        """Define o custo por porção por refeição e público no banco compartilhado com o mobile."""
+        """Define custos unitários por refeição através da API HTTP do servidor."""
         card = ctk.CTkFrame(raiz, fg_color=tema.BRANCO, border_width=1,
                             border_color=tema.BORDA, corner_radius=12)
         card.pack(fill="x", padx=24, pady=12)
@@ -1544,19 +1634,10 @@ class ConfiguracoesUI:
                          anchor="w", padx=18, pady=(16, 4))
         ctk.CTkLabel(
             card,
-            text="Informe o custo unitário de cada refeição para pacientes, funcionários e acompanhantes. O valor fica salvo no banco compartilhado e é copiado para cada registro quando a refeição é servida. O custo só entra no relatório após o registro da entrega.",
+            text="Informe o custo unitário de cada refeição para pacientes, funcionários e acompanhantes. Os valores são lidos e gravados no servidor pela API HTTP, preservando o custo registrado em cada entrega.",
             font=tema.fonte(12), text_color=tema.SUAVE, wraplength=820, justify="left"
         ).pack(anchor="w", padx=18, pady=(0, 10))
-        try:
-            caminho_db = self._mobile_db_path()
-            rdb.inicializar(caminho_db)
-            existentes = {(x["publico"], x["refeicao"]): x
-                          for x in rdb.listar_precos_refeicoes(caminho_db)}
-        except Exception as erro:
-            ctk.CTkLabel(card, text=f"Não foi possível carregar os custos: {erro}",
-                         text_color=tema.LARANJA_TEXTO, wraplength=760).pack(
-                             anchor="w", padx=18, pady=(0, 14))
-            return
+
         nomes = {
             "desjejum": "Desjejum", "colacao": "Colação", "almoco": "Almoço",
             "lanche": "Lanche da tarde", "jantar": "Jantar", "ceia": "Ceia"
@@ -1575,9 +1656,6 @@ class ConfiguracoesUI:
                          text_color=tema.TEXTO).grid(row=linha, column=0, padx=4, pady=5, sticky="w")
             for coluna, (publico, _) in enumerate(publicos, start=1):
                 entrada = ctk.CTkEntry(grade, width=120, placeholder_text="Custo / porção")
-                valor = existentes.get((publico, refeicao), {}).get("valor_unitario")
-                if valor is not None:
-                    entrada.insert(0, str(valor).replace(".", ","))
                 entrada.grid(row=linha, column=coluna, padx=4, pady=3, sticky="ew")
                 campos[(publico, refeicao)] = entrada
         for coluna in range(1, 4):
@@ -1587,27 +1665,133 @@ class ConfiguracoesUI:
                               text_color=tema.SUAVE, wraplength=800, justify="left")
         status.pack(anchor="w", padx=18, pady=(2, 6))
 
-        def salvar():
+        def widgets_disponiveis():
             try:
-                alterados = 0
-                for publico, _ in publicos:
-                    for refeicao in nomes:
-                        valor = campos[(publico, refeicao)].get().strip().replace(",", ".")
-                        if not valor:
-                            if rdb.remover_preco_refeicao(caminho_db, publico, refeicao):
-                                alterados += 1
-                            continue
-                        rdb.salvar_preco_refeicao(caminho_db, publico, refeicao, valor)
-                        alterados += 1
-                status.configure(
-                    text=f"{alterados} preço(s) atualizado(s). Campos vazios removem o preço configurado.",
-                    text_color=tema.VERDE)
-            except Exception as erro:
-                status.configure(text=str(erro), text_color=tema.LARANJA_TEXTO)
+                return bool(status.winfo_exists())
+            except Exception:
+                return False
 
-        ctk.CTkButton(card, text="Salvar custos por porção", command=salvar,
-                      fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
-                      font=tema.fonte(12, "bold")).pack(anchor="w", padx=18, pady=(4, 14))
+        def carregar():
+            api = self._sessao_api_contas_compartilhadas()
+            if api is None:
+                status.configure(
+                    text="Conecte uma conta Administrador ao servidor HTTP para consultar e alterar os custos.",
+                    text_color=tema.LARANJA_TEXTO,
+                )
+                return
+            status.configure(text="Consultando custos no servidor…", text_color=tema.SUAVE)
+
+            def buscar():
+                return refeicoes_http.listar_precos_refeicoes_http(api)
+
+            def sucesso(precos):
+                if not widgets_disponiveis():
+                    return
+                existentes = {
+                    (item["publico"], item["refeicao"]): item
+                    for item in precos
+                }
+                for chave, entrada in campos.items():
+                    entrada.delete(0, "end")
+                    valor = existentes.get(chave, {}).get("valor_unitario")
+                    if valor is not None:
+                        entrada.insert(0, str(valor).replace(".", ","))
+                status.configure(
+                    text="Custos carregados do servidor HTTP.",
+                    text_color=tema.VERDE,
+                )
+
+            def erro(exc):
+                if widgets_disponiveis():
+                    status.configure(
+                        text="Não foi possível consultar os custos: " + str(exc),
+                        text_color=tema.ERRO,
+                    )
+
+            ui_workers.executar_em_segundo_plano(
+                self.app, buscar, ao_sucesso=sucesso, ao_erro=erro,
+                nome="nutrilab-config-carregar-precos-refeicoes-http",
+            )
+
+        def salvar():
+            api = self._sessao_api_contas_compartilhadas()
+            if api is None:
+                status.configure(
+                    text="Conecte uma conta Administrador ao servidor HTTP antes de salvar.",
+                    text_color=tema.LARANJA_TEXTO,
+                )
+                return
+            operacoes = []
+            from decimal import Decimal, InvalidOperation
+            for publico, _ in publicos:
+                for refeicao in nomes:
+                    valor = campos[(publico, refeicao)].get().strip().replace(",", ".")
+                    if valor:
+                        try:
+                            numero = Decimal(valor)
+                        except InvalidOperation:
+                            status.configure(
+                                text=f"Informe um custo numérico válido para {nomes[refeicao]} — {publico}.",
+                                text_color=tema.LARANJA_TEXTO,
+                            )
+                            return
+                        if not numero.is_finite() or numero < 0:
+                            status.configure(
+                                text=f"O custo não pode ser negativo ou inválido: {nomes[refeicao]} — {publico}.",
+                                text_color=tema.LARANJA_TEXTO,
+                            )
+                            return
+                        valor = format(numero, "f")
+                    else:
+                        valor = None
+                    operacoes.append((publico, refeicao, valor))
+
+            status.configure(text="Salvando custos no servidor HTTP…", text_color=tema.SUAVE)
+
+            def enviar():
+                for publico, refeicao, valor in operacoes:
+                    refeicoes_http.salvar_preco_refeicao_http(
+                        api, publico, refeicao, valor
+                    )
+                return len(operacoes)
+
+            def sucesso(total):
+                if widgets_disponiveis():
+                    status.configure(
+                        text=f"{total} configuração(ões) enviada(s) ao servidor. Campos vazios removem o custo.",
+                        text_color=tema.VERDE,
+                    )
+
+            def erro(exc):
+                if widgets_disponiveis():
+                    status.configure(
+                        text="Falha ao salvar custos pela API HTTP: " + str(exc)
+                        + ". Revise os campos e tente novamente.",
+                        text_color=tema.ERRO,
+                    )
+
+            ui_workers.executar_em_segundo_plano(
+                self.app, enviar, ao_sucesso=sucesso, ao_erro=erro,
+                nome="nutrilab-config-salvar-precos-refeicoes-http",
+            )
+
+        botoes = ctk.CTkFrame(card, fg_color="transparent")
+        botoes.pack(anchor="w", padx=18, pady=(4, 14))
+        ctk.CTkButton(
+            botoes, text="Conectar servidor HTTP",
+            command=self._conectar_servidor_contas_compartilhadas,
+            fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO,
+        ).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(
+            botoes, text="Atualizar custos", command=carregar,
+            fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO,
+        ).pack(side="left", padx=6)
+        ctk.CTkButton(
+            botoes, text="Salvar custos por porção", command=salvar,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+            font=tema.fonte(12, "bold"),
+        ).pack(side="left", padx=6)
+        carregar()
 
     def _backups(self, raiz):
         """Lista snapshots locais por data e permite restauração protegida."""
