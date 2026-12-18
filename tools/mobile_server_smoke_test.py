@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from mobile import servidor
-from mobile_server_manager import consultar_status_servidor
+from mobile import servidor, service_control
+from mobile_server_manager import consultar_status_servidor, parar_servidor_controlado
 
 
 def _porta_livre() -> int:
@@ -114,12 +114,45 @@ def executar(executavel: str | Path, manifesto_path: str | Path, timeout: float 
             )
         finally:
             if processo.poll() is None:
-                processo.terminate()
-                try:
-                    processo.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    processo.kill()
-                    processo.wait(timeout=5)
+                resultado_parada = parar_servidor_controlado(
+                    url + "/health",
+                    expected_db=banco,
+                    timeout=5.0,
+                )
+                if resultado_parada.encerrado:
+                    # Uma parada autenticada pode devolver health=stopped pouco
+                    # antes de o processo terminar o finally/fechar o socket.
+                    try:
+                        processo.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        processo.terminate()
+                        try:
+                            processo.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            processo.kill()
+                            processo.wait(timeout=5)
+                elif processo.poll() is None:
+                    # O processo foi criado exclusivamente por este smoke test;
+                    # uma inicialização travada precisa ser recolhida no runner.
+                    processo.terminate()
+                    try:
+                        processo.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        processo.kill()
+                        processo.wait(timeout=5)
+
+                # Só remove o registro se o processo de teste realmente saiu e
+                # o PID/token ainda forem os da instância criada nesta execução.
+                if processo.poll() is not None:
+                    try:
+                        controle = service_control.ler_arquivo_controle(banco)
+                        if controle is not None and controle["pid"] == processo.pid:
+                            service_control.limpar_arquivo_controle(
+                                banco, controle["pid"], controle["token"]
+                            )
+                    except (OSError, ValueError):
+                        pass
+
 
 
 def main(argv=None) -> int:
