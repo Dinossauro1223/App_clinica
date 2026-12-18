@@ -59,6 +59,7 @@ class ConfiguracoesUI:
         self._controle_servidor_em_execucao = False
         self._consulta_servidor_em_execucao = False
         self._limpeza_servidor_em_execucao = False
+        self._contas_http_em_execucao = False
 
     def mostrar(self):
         raiz = self.app.area_principal
@@ -225,6 +226,50 @@ class ConfiguracoesUI:
             raise RuntimeError("Não foi possível localizar o banco principal do NutriLab.")
         return integracao_mobile.caminho_mobile_db(banco_clinica, Path(__file__).resolve().parent)
 
+    def _sessao_api_contas_compartilhadas(self):
+        """Retorna a sessão administrativa HTTP ativa, sem consultar SQLite mobile."""
+        sessao = getattr(self.app, "_sessao_api_mobile", None)
+        if sessao is None or not getattr(sessao, "conectada", False):
+            return None
+        try:
+            return sessao.cliente
+        except Exception:
+            return None
+
+    def _contas_compartilhadas_widgets_disponiveis(self):
+        try:
+            return bool(
+                self.lista_contas.winfo_exists()
+                and self.lbl_status_contas.winfo_exists()
+            )
+        except Exception:
+            return False
+
+    def _estado_acoes_contas_compartilhadas(self, habilitado):
+        estado = "normal" if habilitado else "disabled"
+        for nome in (
+            "btn_criar_conta_compartilhada",
+            "btn_atualizar_contas_compartilhadas",
+        ):
+            widget = getattr(self, nome, None)
+            try:
+                if widget is not None and widget.winfo_exists():
+                    widget.configure(state=estado)
+            except Exception:
+                pass
+
+    def _conectar_servidor_contas_compartilhadas(self):
+        """Abre a tela Mobile para autenticar uma sessão administrativa HTTP."""
+        abrir_mobile = getattr(self.app, "tela_mobile", None)
+        if callable(abrir_mobile):
+            abrir_mobile()
+            return
+        messagebox.showwarning(
+            "Conectar servidor",
+            "Abra o módulo Mobile e use 'Conectar servidor HTTP' com uma conta Administrador.",
+            parent=self.app,
+        )
+
     def _contas_compartilhadas(self, raiz):
         card = ctk.CTkFrame(raiz, fg_color=tema.BRANCO, border_width=1,
                             border_color=tema.BORDA, corner_radius=12)
@@ -232,10 +277,12 @@ class ConfiguracoesUI:
         ctk.CTkLabel(card, text="Contas compartilhadas da Copa, Cozinha e Almoxarifado",
                      font=tema.fonte(16, "bold"), text_color=tema.TEXTO).pack(
                          anchor="w", padx=18, pady=(16, 4))
-        ctk.CTkLabel(card,
-                     text="Cadastre aqui os acessos que serão usados no celular e no painel web. Todas as contas se conectam ao mesmo servidor e compartilham o mapa e os registros, respeitando as permissões de cada perfil.",
-                     font=tema.fonte(12), text_color=tema.SUAVE, wraplength=820,
-                     justify="left").pack(anchor="w", padx=18, pady=(0, 12))
+        ctk.CTkLabel(
+            card,
+            text="As contas são administradas no servidor pela API HTTP. A sessão Administrador é mantida em memória; senhas e tokens não são gravados nas Configurações.",
+            font=tema.fonte(12), text_color=tema.SUAVE, wraplength=820,
+            justify="left",
+        ).pack(anchor="w", padx=18, pady=(0, 12))
         form = ctk.CTkFrame(card, fg_color="transparent")
         form.pack(fill="x", padx=14, pady=4)
         form.grid_columnconfigure((0, 1), weight=1)
@@ -248,75 +295,351 @@ class ConfiguracoesUI:
         self.conta_perfil = ctk.CTkOptionMenu(
             form, values=["Copa", "Cozinha", "Almoxarifado"],
             fg_color=tema.VERDE, button_color=tema.VERDE,
-            button_hover_color=tema.VERDE_HOVER)
+            button_hover_color=tema.VERDE_HOVER,
+        )
         self.conta_perfil.set("Copa")
         self.conta_perfil.grid(row=1, column=1, sticky="ew", padx=4, pady=4)
+
         acoes = ctk.CTkFrame(card, fg_color="transparent")
-        acoes.pack(fill="x", padx=18, pady=(4, 10))
-        ctk.CTkButton(acoes, text="＋ Criar conta", command=self._criar_conta_compartilhada,
-                      fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
-                      font=tema.fonte(12, "bold")).pack(side="left", padx=4)
-        ctk.CTkButton(acoes, text="Atualizar lista", command=self._atualizar_contas_compartilhadas,
-                      fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO).pack(side="left", padx=4)
+        acoes.pack(fill="x", padx=18, pady=(4, 6))
+        self.btn_criar_conta_compartilhada = ctk.CTkButton(
+            acoes, text="＋ Criar conta", command=self._criar_conta_compartilhada,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+            font=tema.fonte(12, "bold"),
+        )
+        self.btn_criar_conta_compartilhada.pack(side="left", padx=4)
+        self.btn_atualizar_contas_compartilhadas = ctk.CTkButton(
+            acoes, text="Atualizar lista", command=self._atualizar_contas_compartilhadas,
+            fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO,
+        )
+        self.btn_atualizar_contas_compartilhadas.pack(side="left", padx=4)
+        ctk.CTkButton(
+            acoes, text="Conectar servidor HTTP",
+            command=self._conectar_servidor_contas_compartilhadas,
+            fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO,
+        ).pack(side="left", padx=4)
+
+        self.lbl_status_contas = ctk.CTkLabel(
+            card,
+            text="Conecte uma conta Administrador ao servidor HTTP para listar e gerenciar as contas.",
+            font=tema.fonte(11), text_color=tema.SUAVE,
+            wraplength=820, justify="left",
+        )
+        self.lbl_status_contas.pack(anchor="w", padx=18, pady=(0, 4))
         self.lista_contas = ctk.CTkScrollableFrame(card, height=190, fg_color="transparent")
         self.lista_contas.pack(fill="x", padx=14, pady=(0, 14))
         self._atualizar_contas_compartilhadas()
 
-    def _atualizar_contas_compartilhadas(self):
-        try:
-            sv = servidor_mobile
-            caminho = self._mobile_db_path()
-            # A tela de configurações pode ser montada enquanto o worker inicia
-            # o servidor. Usa o mesmo lock para impedir DDL concorrente no SQLite.
-            with sv.LOCK:
-                sv.preparar_banco(caminho)
-                c = sv.conectar(caminho)
-                try:
-                    contas = [dict(r) for r in c.execute(
-                        "SELECT id,login,nome,perfil,ativo,criado_em FROM usuarios "
-                        "WHERE perfil IN ('copa','estoque_cozinha','estoque_almox') ORDER BY perfil,nome COLLATE NOCASE")]
-                finally:
-                    c.close()
-        except Exception as exc:
-            if hasattr(self, "lista_contas"):
-                for w in self.lista_contas.winfo_children():
-                    w.destroy()
-                ctk.CTkLabel(self.lista_contas, text="Não foi possível carregar as contas: " + str(exc),
-                             text_color=tema.SUAVE, wraplength=760).pack(anchor="w", padx=8, pady=8)
-            return
-        for w in self.lista_contas.winfo_children():
-            w.destroy()
+    def _mostrar_contas_compartilhadas(self, contas):
+        for widget in self.lista_contas.winfo_children():
+            widget.destroy()
         if not contas:
-            ctk.CTkLabel(self.lista_contas, text="Nenhuma conta da Copa, Cozinha ou Almoxarifado cadastrada ainda.",
-                         text_color=tema.SUAVE).pack(anchor="w", padx=8, pady=8)
+            ctk.CTkLabel(
+                self.lista_contas,
+                text="Nenhuma conta da Copa, Cozinha ou Almoxarifado cadastrada ainda.",
+                text_color=tema.SUAVE,
+            ).pack(anchor="w", padx=8, pady=8)
             return
-        rotulos = {"copa": "Copa", "estoque_cozinha": "Cozinha", "estoque_almox": "Almoxarifado"}
+
+        rotulos = {
+            "copa": "Copa",
+            "estoque_cozinha": "Cozinha",
+            "estoque_almox": "Almoxarifado",
+        }
         for conta in contas:
+            perfil = str(conta.get("perfil") or "")
+            if perfil not in rotulos:
+                continue
+            uid = int(conta["id"])
+            nome = str(conta.get("nome") or "")
+            login = str(conta.get("login") or "")
+            ativo = bool(conta.get("ativo"))
             linha = ctk.CTkFrame(self.lista_contas, fg_color=tema.FUNDO, corner_radius=8)
             linha.pack(fill="x", padx=3, pady=3)
             info = ctk.CTkFrame(linha, fg_color="transparent")
             info.pack(side="left", fill="x", expand=True, padx=10, pady=7)
-            estado = "Ativa" if conta["ativo"] else "Desativada"
-            ctk.CTkLabel(info, text=conta["nome"] + " · " + rotulos[conta["perfil"]],
-                         font=tema.fonte(12, "bold"), text_color=tema.TEXTO).pack(anchor="w")
-            ctk.CTkLabel(info, text=conta["login"] + " · " + estado,
-                         font=tema.fonte(11), text_color=tema.SUAVE).pack(anchor="w")
-            if conta["ativo"]:
-                ctk.CTkButton(linha, text="Desativar", width=92, height=30,
-                              fg_color=tema.SUAVE, hover_color=tema.BORDA,
-                              text_color=tema.TEXTO,
-                              command=lambda uid=conta["id"]: self._alterar_estado_conta(uid, False)).pack(
-                                  side="right", padx=8, pady=6)
-            else:
-                ctk.CTkButton(linha, text="Reativar", width=92, height=30,
-                              fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
-                              command=lambda uid=conta["id"]: self._alterar_estado_conta(uid, True)).pack(
-                                  side="right", padx=8, pady=6)
-            ctk.CTkButton(linha, text="Nova senha", width=92, height=30,
-                          fg_color=tema.SUAVE, hover_color=tema.BORDA,
-                          text_color=tema.TEXTO,
-                          command=lambda uid=conta["id"], nome=conta["nome"]: self._redefinir_senha_conta(uid, nome)).pack(
-                              side="right", padx=4, pady=6)
+            estado = "Ativa" if ativo else "Desativada"
+            ctk.CTkLabel(
+                info, text=nome + " · " + rotulos[perfil],
+                font=tema.fonte(12, "bold"), text_color=tema.TEXTO,
+            ).pack(anchor="w")
+            ctk.CTkLabel(
+                info, text=login + " · " + estado,
+                font=tema.fonte(11), text_color=tema.SUAVE,
+            ).pack(anchor="w")
+            ctk.CTkButton(
+                linha, text="Desativar" if ativo else "Reativar",
+                width=92, height=30,
+                fg_color=tema.SUAVE if ativo else tema.VERDE,
+                hover_color=tema.BORDA if ativo else tema.VERDE_HOVER,
+                text_color=tema.TEXTO if ativo else tema.BRANCO,
+                command=lambda user_id=uid, novo_estado=not ativo:
+                    self._alterar_estado_conta(user_id, novo_estado),
+            ).pack(side="right", padx=8, pady=6)
+            ctk.CTkButton(
+                linha, text="Nova senha", width=92, height=30,
+                fg_color=tema.SUAVE, hover_color=tema.BORDA,
+                text_color=tema.TEXTO,
+                command=lambda user_id=uid, user_nome=nome:
+                    self._redefinir_senha_conta(user_id, user_nome),
+            ).pack(side="right", padx=4, pady=6)
+
+    def _atualizar_contas_compartilhadas(self):
+        if self._contas_http_em_execucao:
+            return
+        api = self._sessao_api_contas_compartilhadas()
+        if api is None:
+            self.lbl_status_contas.configure(
+                text="Sem sessão HTTP Administrador. Use 'Conectar servidor HTTP' e depois atualize a lista.",
+                text_color=tema.LARANJA_TEXTO,
+            )
+            for widget in self.lista_contas.winfo_children():
+                widget.destroy()
+            ctk.CTkLabel(
+                self.lista_contas,
+                text="A lista de contas é consultada diretamente no servidor autenticado; não há leitura local do mobile.db.",
+                text_color=tema.SUAVE, wraplength=760, justify="left",
+            ).pack(anchor="w", padx=8, pady=8)
+            return
+
+        self._contas_http_em_execucao = True
+        self._estado_acoes_contas_compartilhadas(False)
+        self.lbl_status_contas.configure(
+            text="Consultando as contas no servidor HTTP…",
+            text_color=tema.SUAVE,
+        )
+
+        def buscar():
+            resposta = api.get("admin/usuarios")
+            usuarios = resposta.get("usuarios") if isinstance(resposta, dict) else None
+            if not isinstance(usuarios, list):
+                raise ValueError("O servidor retornou uma lista de contas inválida.")
+            perfis = set(PERFIS_COMPARTILHADOS.values())
+            return [
+                item for item in usuarios
+                if isinstance(item, dict) and item.get("perfil") in perfis
+            ]
+
+        def sucesso(contas):
+            self._contas_http_em_execucao = False
+            self._estado_acoes_contas_compartilhadas(True)
+            if not self._contas_compartilhadas_widgets_disponiveis():
+                return
+            self._mostrar_contas_compartilhadas(contas)
+            self.lbl_status_contas.configure(
+                text="Lista atualizada pelo servidor HTTP.",
+                text_color=tema.VERDE,
+            )
+
+        def erro(exc):
+            self._contas_http_em_execucao = False
+            self._estado_acoes_contas_compartilhadas(True)
+            if not self._contas_compartilhadas_widgets_disponiveis():
+                return
+            for widget in self.lista_contas.winfo_children():
+                widget.destroy()
+            self.lbl_status_contas.configure(
+                text="Não foi possível consultar as contas no servidor: " + str(exc),
+                text_color=tema.ERRO,
+            )
+
+        def finalizar():
+            self._contas_http_em_execucao = False
+            self._estado_acoes_contas_compartilhadas(True)
+
+        ui_workers.executar_em_segundo_plano(
+            self.app, buscar, ao_sucesso=sucesso, ao_erro=erro,
+            ao_finalizar=finalizar,
+            nome="nutrilab-config-listar-contas-http",
+        )
+
+    def _criar_conta_compartilhada(self):
+        nome = self.conta_nome.get().strip()
+        login = self.conta_login.get().strip().lower()
+        senha = self.conta_senha.get()
+        perfil = PERFIS_COMPARTILHADOS.get(self.conta_perfil.get())
+        if not nome or not login or not senha or not perfil:
+            messagebox.showwarning(
+                "Criar conta", "Preencha nome, login, senha e perfil.",
+                parent=self.app,
+            )
+            return
+        if len(senha) < 6:
+            messagebox.showwarning(
+                "Criar conta", "A senha precisa ter pelo menos 6 caracteres.",
+                parent=self.app,
+            )
+            return
+        api = self._sessao_api_contas_compartilhadas()
+        if api is None:
+            messagebox.showinfo(
+                "Criar conta",
+                "Conecte uma conta Administrador ao servidor HTTP antes de criar usuários.",
+                parent=self.app,
+            )
+            return
+        if self._contas_http_em_execucao:
+            return
+
+        self.conta_senha.delete(0, "end")
+        self._contas_http_em_execucao = True
+        self._estado_acoes_contas_compartilhadas(False)
+        self.lbl_status_contas.configure(
+            text="Criando a conta no servidor…", text_color=tema.SUAVE
+        )
+
+        def enviar():
+            return api.post(
+                "admin/usuarios",
+                {
+                    "login": login,
+                    "nome": nome,
+                    "perfil": perfil,
+                    "id_setor": None,
+                    "senha": senha,
+                },
+            )
+
+        def sucesso(_resposta):
+            self._contas_http_em_execucao = False
+            self._estado_acoes_contas_compartilhadas(True)
+            if not self._contas_compartilhadas_widgets_disponiveis():
+                return
+            self.conta_nome.delete(0, "end")
+            self.conta_login.delete(0, "end")
+            messagebox.showinfo(
+                "Conta criada", "A conta foi criada no servidor e já pode ser usada no mobile.",
+                parent=self.app,
+            )
+            # Aguarda o finalizador do worker liberar a ação anterior antes
+            # de iniciar a nova consulta da lista.
+            self.app.after(0, self._atualizar_contas_compartilhadas)
+
+        def erro(exc):
+            self._contas_http_em_execucao = False
+            self._estado_acoes_contas_compartilhadas(True)
+            if self._contas_compartilhadas_widgets_disponiveis():
+                messagebox.showwarning("Criar conta", str(exc), parent=self.app)
+
+        ui_workers.executar_em_segundo_plano(
+            self.app, enviar, ao_sucesso=sucesso, ao_erro=erro,
+            ao_finalizar=self._finalizar_contas_http,
+            nome="nutrilab-config-criar-conta-http",
+        )
+
+    def _finalizar_contas_http(self):
+        self._contas_http_em_execucao = False
+        self._estado_acoes_contas_compartilhadas(True)
+
+    def _alterar_estado_conta(self, uid, ativo):
+        acao = "reativar" if ativo else "desativar"
+        if not messagebox.askyesno(
+            "Contas compartilhadas", "Deseja " + acao + " esta conta?",
+            parent=self.app,
+        ):
+            return
+        api = self._sessao_api_contas_compartilhadas()
+        if api is None:
+            messagebox.showwarning(
+                "Contas compartilhadas",
+                "A sessão administrativa HTTP expirou. Conecte novamente ao servidor.",
+                parent=self.app,
+            )
+            return
+        if self._contas_http_em_execucao:
+            return
+        self._contas_http_em_execucao = True
+        self._estado_acoes_contas_compartilhadas(False)
+        self.lbl_status_contas.configure(
+            text=("Reativando" if ativo else "Desativando") + " conta no servidor…",
+            text_color=tema.SUAVE,
+        )
+
+        def atualizar():
+            return api.post(
+                "admin/usuarios/" + str(int(uid)),
+                {"ativo": bool(ativo)},
+            )
+
+        def sucesso(_resposta):
+            self._contas_http_em_execucao = False
+            self._estado_acoes_contas_compartilhadas(True)
+            if not self._contas_compartilhadas_widgets_disponiveis():
+                return
+            self.lbl_status_contas.configure(
+                text="Estado da conta atualizado no servidor.", text_color=tema.VERDE
+            )
+            self.app.after(0, self._atualizar_contas_compartilhadas)
+
+        def erro(exc):
+            self._contas_http_em_execucao = False
+            self._estado_acoes_contas_compartilhadas(True)
+            if self._contas_compartilhadas_widgets_disponiveis():
+                messagebox.showwarning(
+                    "Contas compartilhadas", str(exc), parent=self.app
+                )
+
+        ui_workers.executar_em_segundo_plano(
+            self.app, atualizar, ao_sucesso=sucesso, ao_erro=erro,
+            ao_finalizar=self._finalizar_contas_http,
+            nome="nutrilab-config-alterar-conta-http",
+        )
+
+    def _redefinir_senha_conta(self, uid, nome):
+        janela = ctk.CTkInputDialog(
+            text="Nova senha para " + nome + " (mínimo 6 caracteres):",
+            title="Redefinir senha",
+        )
+        senha = janela.get_input()
+        if not senha:
+            return
+        if len(senha) < 6:
+            messagebox.showwarning(
+                "Redefinir senha", "A senha precisa ter pelo menos 6 caracteres.",
+                parent=self.app,
+            )
+            return
+        api = self._sessao_api_contas_compartilhadas()
+        if api is None:
+            messagebox.showwarning(
+                "Redefinir senha",
+                "A sessão administrativa HTTP expirou. Conecte novamente ao servidor.",
+                parent=self.app,
+            )
+            return
+        if self._contas_http_em_execucao:
+            return
+        self._contas_http_em_execucao = True
+        self._estado_acoes_contas_compartilhadas(False)
+
+        def atualizar():
+            return api.post(
+                "admin/usuarios/" + str(int(uid)),
+                {"senha": senha},
+            )
+
+        def sucesso(_resposta):
+            self._contas_http_em_execucao = False
+            self._estado_acoes_contas_compartilhadas(True)
+            if not self._contas_compartilhadas_widgets_disponiveis():
+                return
+            messagebox.showinfo(
+                "Senha atualizada",
+                "A nova senha já pode ser usada no aplicativo e no painel web.",
+                parent=self.app,
+            )
+
+        def erro(exc):
+            self._contas_http_em_execucao = False
+            self._estado_acoes_contas_compartilhadas(True)
+            if self._contas_compartilhadas_widgets_disponiveis():
+                messagebox.showwarning("Redefinir senha", str(exc), parent=self.app)
+
+        ui_workers.executar_em_segundo_plano(
+            self.app, atualizar, ao_sucesso=sucesso, ao_erro=erro,
+            ao_finalizar=self._finalizar_contas_http,
+            nome="nutrilab-config-redefinir-senha-http",
+        )
 
     def _aplicar_escala_fonte(self, valor):
         try:
@@ -335,67 +658,6 @@ class ConfiguracoesUI:
             self.lbl_status.configure(text=f"Não foi possível aplicar a escala: {exc}",
                                       text_color=tema.ERRO)
 
-    def _criar_conta_compartilhada(self):
-        nome, login, senha = self.conta_nome.get().strip(), self.conta_login.get().strip(), self.conta_senha.get()
-        perfil = PERFIS_COMPARTILHADOS[self.conta_perfil.get()]
-        if not nome or not login or not senha:
-            messagebox.showwarning("Criar conta", "Preencha nome, login e senha.", parent=self.app)
-            return
-        try:
-            caminho = self._mobile_db_path()
-            with servidor_mobile.LOCK:
-                servidor_mobile.preparar_banco(caminho)
-                c = servidor_mobile.conectar(caminho)
-                try:
-                    servidor_mobile.criar_usuario(c, login, nome, perfil, None, senha)
-                    c.commit()
-                finally:
-                    c.close()
-        except Exception as exc:
-            messagebox.showwarning("Criar conta", str(exc), parent=self.app)
-            return
-        self.conta_nome.delete(0, "end")
-        self.conta_login.delete(0, "end")
-        self.conta_senha.delete(0, "end")
-        self._atualizar_contas_compartilhadas()
-        messagebox.showinfo("Conta criada", "A conta foi criada no banco compartilhado. A pessoa já pode entrar pelo aplicativo ou pelo site usando o servidor configurado.", parent=self.app)
-
-    def _alterar_estado_conta(self, uid, ativo):
-        acao = "reativar" if ativo else "desativar"
-        if not messagebox.askyesno("Contas compartilhadas", "Deseja " + acao + " esta conta?", parent=self.app):
-            return
-        try:
-            caminho = self._mobile_db_path()
-            c = servidor_mobile.conectar(caminho)
-            try:
-                c.execute("UPDATE usuarios SET ativo=? WHERE id=? AND perfil IN ('copa','estoque_almox')",
-                          (int(bool(ativo)), int(uid)))
-                c.commit()
-            finally:
-                c.close()
-        except Exception as exc:
-            messagebox.showwarning("Contas compartilhadas", str(exc), parent=self.app)
-            return
-        self._atualizar_contas_compartilhadas()
-
-    def _redefinir_senha_conta(self, uid, nome):
-        janela = ctk.CTkInputDialog(text="Nova senha para " + nome + " (mínimo 6 caracteres):",
-                                    title="Redefinir senha")
-        senha = janela.get_input()
-        if not senha:
-            return
-        try:
-            caminho = self._mobile_db_path()
-            c = servidor_mobile.conectar(caminho)
-            try:
-                servidor_mobile.definir_senha(c, int(uid), senha)
-                c.commit()
-            finally:
-                c.close()
-        except Exception as exc:
-            messagebox.showwarning("Redefinir senha", str(exc), parent=self.app)
-            return
-        messagebox.showinfo("Senha atualizada", "A nova senha já pode ser usada no aplicativo e no site.", parent=self.app)
 
     def _base_recursos(self):
         return Path(__file__).resolve().parent

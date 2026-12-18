@@ -59,6 +59,75 @@ class TestPreferenciasConfiguracoes(unittest.TestCase):
         self.assertIn("def _alterar_estado_conta", codigo)
         self.assertIn("def _redefinir_senha_conta", codigo)
 
+    def test_contas_compartilhadas_usam_api_http_sem_acesso_direto_ao_mobile_db(self):
+        codigo = Path(cfg.__file__).read_text(encoding="utf-8")
+        arvore = ast.parse(codigo)
+        classe = next(
+            no for no in arvore.body
+            if isinstance(no, ast.ClassDef) and no.name == "ConfiguracoesUI"
+        )
+        nomes = (
+            "_criar_conta_compartilhada",
+            "_atualizar_contas_compartilhadas",
+            "_alterar_estado_conta",
+            "_redefinir_senha_conta",
+        )
+        metodos = {}
+        for nome in nomes:
+            encontrados = [
+                no for no in classe.body
+                if isinstance(no, ast.FunctionDef) and no.name == nome
+            ]
+            self.assertEqual(
+                len(encontrados), 1,
+                "%s não pode ter implementações duplicadas que se sobrescrevam" % nome,
+            )
+            metodos[nome] = ast.get_source_segment(codigo, encontrados[0])
+
+        bloco = "".join(metodos.values())
+        self.assertIn('api.post(', metodos["_criar_conta_compartilhada"])
+        self.assertIn('"admin/usuarios"', metodos["_criar_conta_compartilhada"])
+        self.assertIn('"admin/usuarios/" + str(int(uid))', metodos["_alterar_estado_conta"])
+        self.assertIn('{"ativo": bool(ativo)}', metodos["_alterar_estado_conta"])
+        self.assertIn('{"senha": senha}', metodos["_redefinir_senha_conta"])
+        for nome, metodo in metodos.items():
+            self.assertIn("ui_workers.executar_em_segundo_plano", metodo)
+            for acesso_direto in (
+                "servidor_mobile.conectar(",
+                "servidor_mobile.LOCK",
+                "servidor_mobile.preparar_banco(",
+                "servidor_mobile.criar_usuario(",
+                "servidor_mobile.definir_senha(",
+                "sqlite3.connect(",
+            ):
+                self.assertNotIn(acesso_direto, metodo)
+
+        inicio_conexao = codigo.index(
+            "    def _conectar_servidor_contas_compartilhadas(self):"
+        )
+        fim_conexao = codigo.index("\n    def ", inicio_conexao + 8)
+        bloco_conexao = codigo[inicio_conexao:fim_conexao]
+        self.assertIn('getattr(self.app, "tela_mobile", None)', bloco_conexao)
+        self.assertIn("abrir_mobile()", bloco_conexao)
+
+    def test_contas_compartilhadas_nao_gravam_senha_ou_token_na_configuracao(self):
+        codigo = Path(cfg.__file__).read_text(encoding="utf-8")
+        inicio = codigo.index("    def _contas_compartilhadas(self, raiz):")
+        fim = codigo.index("    def _aplicar_escala_fonte(self, valor):", inicio)
+        bloco = codigo[inicio:fim]
+        inicio_sessao = codigo.index("    def _sessao_api_contas_compartilhadas(self):")
+        fim_sessao = codigo.index(
+            "    def _contas_compartilhadas_widgets_disponiveis(self):",
+            inicio_sessao,
+        )
+        bloco_sessao = codigo[inicio_sessao:fim_sessao]
+        self.assertIn('getattr(self.app, "_sessao_api_mobile", None)', bloco_sessao)
+        self.assertIn("return sessao.cliente", bloco_sessao)
+        self.assertIn("self.conta_senha.delete(0, \"end\")", bloco)
+        self.assertNotIn("senha_admin", bloco)
+        self.assertNotIn("CAMINHO", bloco)
+        self.assertNotIn("json.dump", bloco)
+
     def test_escala_de_interface_tem_faixa_acessivel_e_persistencia(self):
         codigo = Path(tema.__file__).read_text(encoding="utf-8")
         self.assertIn("set_widget_scaling", codigo)
