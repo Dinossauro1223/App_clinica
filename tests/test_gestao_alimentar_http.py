@@ -87,11 +87,28 @@ class TestGestaoAlimentarHTTP(unittest.TestCase):
         self.assertNotIn("im.importar_movimentos_cozinha(", self.source)
         self.assertNotIn("im.ler_janelas_refeicoes(", self.source)
 
-    def test_recursos_nao_migrados_nao_sao_removidos_antecipadamente(self):
-        # Publicação do Menu do Dia e histórico/autorizações de refeições possuem
-        # contratos próprios ainda não incluídos nesta etapa.
-        self.assertIn("im.publicar_menu_dia(self.db, self.mobile_db", self.source)
+    def test_publicacao_menu_e_historico_producao_usam_api_http(self):
+        publicar = self.trecho(
+            "    def publicar_menu_mobile(self):",
+            "    def abrir_registro_producao(self):",
+        )
+        historico = self.trecho(
+            "    def abrir_historico_producao(self):",
+            "    def alocar_retirada(self):",
+        )
+        self.assertIn("self._exigir_api_mobile(", publicar)
+        self.assertIn("publicar_menu_dia_http(self.db, api, data)", publicar)
+        self.assertNotIn("im.publicar_menu_dia(", publicar)
+        self.assertNotIn("self.mobile_db", publicar)
+        self.assertIn("self._sessao_api_mobile()", historico)
+        self.assertIn("importar_registros_producao_http(self.db, api, inicio, fim)", historico)
+        self.assertNotIn("im.importar_registros_producao_mobile(", historico)
+        self.assertNotIn("self.mobile_db", historico)
+    def test_relatorio_e_autorizacoes_de_refeicoes_permanecem_ate_migracao_http(self):
+        # O relatório e as autorizações são o próximo fluxo de migração.
         self.assertIn("rdb.listar_refeicoes_servidas(self.mobile_db", self.source)
+        self.assertIn("rdb.resumo_custos(self.mobile_db", self.source)
+        self.assertIn("rdb.listar_autorizacoes_acompanhante(self.mobile_db", self.source)
         self.assertIn("rdb.encerrar_autorizacao_acompanhante(self.mobile_db", self.source)
 
 

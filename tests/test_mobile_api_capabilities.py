@@ -70,6 +70,17 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertEqual(transferencias["pagination"], ["limite", "offset"])
         self.assertIn("historical_unit_price", transferencias["preserves"])
         self.assertIn("historical_total_cost", transferencias["preserves"])
+        menu = dados["resource_schemas"]["admin_menu_publication"]
+        self.assertEqual(menu["version"], 1)
+        self.assertEqual(menu["write_route"], "/api/v1/admin/menu-dia/publicar")
+        self.assertEqual(menu["read_route"], "/api/v1/menu-dia")
+        self.assertTrue(menu["requires_admin"])
+        self.assertIn("versioned_snapshots", menu["preserves"])
+        producao = dados["resource_schemas"]["production_history"]
+        self.assertEqual(producao["version"], 1)
+        self.assertEqual(producao["read_route"], "/api/v1/menu-dia/producao")
+        self.assertEqual(producao["pagination"], ["limite", "offset"])
+        self.assertIn("cuba_measurements", producao["preserves"])
 
     def test_resposta_nao_expoe_dados_de_usuario_ou_rede(self):
         with urlopen(self.url, timeout=2) as resposta:
