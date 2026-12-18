@@ -47,7 +47,7 @@ class TestControleServidorNaConfiguracao(unittest.TestCase):
         self.assertIn("messagebox.askyesno", metodo)
         self.assertIn("ui_workers.executar_em_segundo_plano", metodo)
         self.assertIn("mobile_server_manager.parar_servidor_controlado", metodo)
-        self.assertIn("timeout=8.0", metodo)
+        self.assertIn("timeout=15.0", metodo)
 
     def test_pacote_novo_e_validado_antes_de_parar_o_servidor_atual(self):
         metodo = self.metodos["_reiniciar_servidor_mobile"]
