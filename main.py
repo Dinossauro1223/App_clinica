@@ -470,7 +470,18 @@ class AppClinica(ctk.CTk):
                 sufixo_remoto = " · Tailscale: " + str(remoto) if remoto else ""
                 pendentes = int(getattr(self, "_sincronizacao_mobile_propostas", 0) or 0)
                 erro_sync = getattr(self, "_sincronizacao_mobile_erro", "")
-                if erro_sync:
+                sessao_http = getattr(self, "_sessao_api_mobile", None)
+                conectado_http = bool(
+                    sessao_http is not None
+                    and getattr(sessao_http, "conectada", False)
+                )
+                if not conectado_http:
+                    texto = (
+                        "● Servidor conectado — autentique um Administrador pela API HTTP "
+                        "para sincronizar os setores · IP: " + str(endereco) + sufixo_remoto
+                    )
+                    cor = tema.LARANJA_TEXTO
+                elif erro_sync:
                     texto = "● Servidor conectado — falha ao sincronizar dados: " + str(erro_sync)[:110]
                     cor = tema.LARANJA_TEXTO
                 elif not getattr(self, "_sincronizacao_mobile_concluida", False):
@@ -493,9 +504,20 @@ class AppClinica(ctk.CTk):
             return
 
     def _sincronizar_mobile_periodicamente(self):
-        """Sincroniza mapa, refeições e estoques sem bloquear a interface nem aprovar prontuários."""
+        """Sincroniza somente por API HTTP autenticada; não abre o mobile.db."""
         if getattr(self, "_modo_testes", False) or getattr(self, "_encerrando_app", False):
             return
+
+        sessao_http = getattr(self, "_sessao_api_mobile", None)
+        if sessao_http is None or not getattr(sessao_http, "conectada", False):
+            # Sem sessão Administrador, mantém os dados locais e o cache já
+            # recebido, mas não tenta ler/escrever o SQLite operacional remoto.
+            try:
+                self.after(30000, self._sincronizar_mobile_periodicamente)
+            except tk.TclError:
+                pass
+            return
+
         if getattr(self, "_sincronizacao_mobile_em_andamento", False):
             try:
                 self.after(30000, self._sincronizar_mobile_periodicamente)
@@ -507,30 +529,9 @@ class AppClinica(ctk.CTk):
         def trabalho():
             banco_desktop = caminho_do_banco()
             data_iso = datetime.now().date().isoformat()
-
-            # Com sessão administrativa HTTP ativa, desktop e servidor trocam
-            # dados somente pela API v1. Uma falha HTTP não cai silenciosamente
-            # no acesso direto ao mobile.db; isso preserva a autenticação escolhida.
-            sessao_http = getattr(self, "_sessao_api_mobile", None)
-            if sessao_http is not None and getattr(sessao_http, "conectada", False):
-                from mobile.desktop_http_auto_sync import sincronizar_automaticamente_http
-                return sincronizar_automaticamente_http(
-                    banco_desktop, sessao_http.cliente, data_iso
-                )
-
-            # Compatibilidade temporária para instalações ainda sem sessão HTTP.
-            # O fluxo legado será removido quando todos os clientes forem migrados.
-            with urllib.request.urlopen("http://127.0.0.1:8765/api/status", timeout=1.0) as resposta:
-                if resposta.status != 200:
-                    return None
-                estado = json.loads(resposta.read().decode("utf-8"))
-            if estado.get("status") != "online":
-                return None
-            banco_mobile = im.caminho_mobile_db(banco_desktop, get_base_path())
-            if not os.path.isfile(banco_mobile):
-                return None
-            return im.sincronizar_automaticamente(
-                banco_desktop, banco_mobile, data_iso
+            from mobile.desktop_http_auto_sync import sincronizar_automaticamente_http
+            return sincronizar_automaticamente_http(
+                banco_desktop, sessao_http.cliente, data_iso
             )
 
         def sucesso(resultado):
@@ -538,14 +539,12 @@ class AppClinica(ctk.CTk):
                 return
             self._sincronizacao_mobile_propostas = resultado.get("revisoes_pendentes", 0)
             self._sincronizacao_mobile_erro = ""
-            self._sincronizacao_mobile_via_http = bool(resultado.get("via_http"))
+            self._sincronizacao_mobile_via_http = True
             self._sincronizacao_mobile_concluida = True
 
         def erro(exc):
             self._sincronizacao_mobile_erro = str(exc)
-            self._sincronizacao_mobile_via_http = bool(
-                getattr(getattr(self, "_sessao_api_mobile", None), "conectada", False)
-            )
+            self._sincronizacao_mobile_via_http = True
 
         def finalizar():
             self._sincronizacao_mobile_em_andamento = False
