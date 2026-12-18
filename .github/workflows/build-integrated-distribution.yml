@@ -7,6 +7,7 @@ on:
       - feat/build-apk-integrado-2026-11-24
       - feat/mobile-server-standalone-package-2026-12-17
       - feat/mobile-server-controlled-stop-restart-2026-12-17
+      - feat/mobile-server-startup-rollback-rebased-2026-12-18
   pull_request:
     branches: [main]
     paths:
@@ -164,7 +165,7 @@ jobs:
       # published as an update, because it cannot update installations signed
       # with the official production certificate.
       - name: Gerar chave descartavel exclusiva para validacao
-        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17'
+        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17' || github.ref_name == 'feat/mobile-server-startup-rollback-rebased-2026-12-18'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -183,7 +184,7 @@ jobs:
       # Push to main and manual distribution runs must use the real key.
       - name: Restaurar keystore oficial para distribuicao
         id: keystore
-        if: github.event_name != 'pull_request' && github.ref_name != 'feat/mobile-server-standalone-package-2026-12-17' && github.ref_name != 'feat/mobile-server-controlled-stop-restart-2026-12-17'
+        if: github.event_name != 'pull_request' && github.ref_name != 'feat/mobile-server-standalone-package-2026-12-17' && github.ref_name != 'feat/mobile-server-controlled-stop-restart-2026-12-17' && github.ref_name != 'feat/mobile-server-startup-rollback-rebased-2026-12-18'
         shell: pwsh
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -223,7 +224,7 @@ jobs:
         run: call Gerar_e_Abrir_NutriLab.bat /recompilar-sem-abrir
 
       - name: Validar EXE, APK, ZIP e cópias dentro do pacote
-        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || steps.keystore.outputs.ready == 'true'
+        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17' || github.ref_name == 'feat/mobile-server-startup-rollback-rebased-2026-12-18' || steps.keystore.outputs.ready == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
