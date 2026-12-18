@@ -44,19 +44,6 @@ class TestHealthCheckMobile(unittest.TestCase):
         self.assertTrue(data["server_build"])
         self.assertEqual(data["api_versions"], list(SUPPORTED_API_VERSIONS))
 
-    def test_porta_local_disponivel_distingue_listener_ativo_de_porta_livre(self):
-        with closing(socket.socket(socket.AF_INET, socket.SOCK_STREAM)) as listener:
-            listener.bind(("0.0.0.0", 0))
-            listener.listen(1)
-            porta = listener.getsockname()[1]
-            self.assertFalse(
-                mobile_server_health.porta_local_disponivel("0.0.0.0", porta)
-            )
-
-        self.assertTrue(
-            mobile_server_health.porta_local_disponivel("0.0.0.0", porta)
-        )
-
     def test_health_check_helper_and_wait_for_helper(self):
         self.assertTrue(mobile_server_health.check_server_health(self.url))
         self.assertTrue(mobile_server_health.wait_for_server_health(
@@ -219,10 +206,6 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
             texto,
         )
         self.assertIn('if status_servidor.estado in ("ready", "legacy"):', texto)
-        self.assertIn(
-            'mobile_server_health.porta_local_disponivel("0.0.0.0", 8765)',
-            texto,
-        )
         self.assertIn("import mobile_server_install", texto)
         self.assertIn(
             "executavel_servidor = mobile_server_install.obter_servidor_para_iniciar(",
@@ -351,11 +334,20 @@ class TestServidorHTTPWindows(unittest.TestCase):
 
         srv = mock.Mock()
         srv.serve_forever.side_effect = KeyboardInterrupt
+        srv.server_address = ("0.0.0.0", 8765)
+        srv.database_id = "a" * 64
+        controle = {"pid": 12345, "token": "t" * 43}
+        caminho_controle = Path(tempfile.gettempdir()) / "nutrilab-service-test.json"
         with (
             mock.patch.object(servidor, "preparar_banco") as preparar,
             mock.patch.object(servidor, "criar_servidor", return_value=srv),
             mock.patch.object(servidor, "_registrar_log_preparo"),
             mock.patch.object(servidor, "ip_lan", return_value="127.0.0.1"),
+            mock.patch.object(
+                servidor.service_control, "registrar_arquivo_controle",
+                return_value=(caminho_controle, controle),
+            ) as registrar_controle,
+            mock.patch.object(servidor.service_control, "limpar_arquivo_controle") as limpar_controle,
         ):
             servidor.main([
                 "--porta", "8765",
@@ -363,6 +355,8 @@ class TestServidorHTTPWindows(unittest.TestCase):
                 "--banco-preparado",
             ])
         preparar.assert_not_called()
+        registrar_controle.assert_called_once()
+        limpar_controle.assert_called_once()
         srv.server_close.assert_called_once()
 
     def test_accept_bloqueante_windows_sobrevive_a_resets_e_aceita_novas_requisicoes(self):

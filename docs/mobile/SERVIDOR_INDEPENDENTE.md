@@ -52,4 +52,14 @@ O manifesto é validado por hashes SHA-256 para detectar corrupção ou divergê
 - Se não houver pacote standalone, permanece o inicializador legado do servidor embutido no desktop.
 - O smoke test do build integrado inicia o executável standalone com um banco sintético, verifica `/health`, a página web e a entrega do APK e encerra o processo de teste.
 
-Esta etapa ainda não reinicia automaticamente uma versão antiga que permaneça ativa após uma atualização do desktop. Também não remove versões antigas. A próxima etapa precisa acrescentar controle verificável de status, parada e reinício; só depois será seguro ativar uma nova versão em um servidor que já esteja atendendo celulares e remover builds antigas.
+### Controle local de parada e reinício
+
+O processo publica um arquivo de estado em um diretório privado do usuário atual, separado do banco e da pasta do executável desktop. O arquivo contém PID, porta, identidade do banco, versão/build e um token aleatório. Em Windows, ele fica sob `%LOCALAPPDATA%/NutriLab/servidor_mobile/<database_id>/service.json`; em Linux, sob `$XDG_STATE_HOME/nutrilab/servidor_mobile/<database_id>/service.json` (ou `~/.local/state` quando a variável não está definida).
+
+O endpoint interno `POST /_nutrilab/service/stop` não faz parte da API pública nem é anunciado aos celulares. Só aceita chamadas de loopback e exige o token privado do arquivo de controle. O handler HTTP executa em uma thread worker separada do loop `serve_forever`: envia primeiro a confirmação `202` e chama `shutdown()` diretamente nesse worker. Assim, o loop principal observa o sinal de parada e termina sem criar uma segunda thread de controle nem bloquear o envio da resposta. O cliente desktop verifica antes o health-check, banco, porta, versão e build, envia o token apenas por loopback e aguarda o serviço parar.
+
+No Windows e nos demais sistemas, o servidor usa o loop sincronizado de `socketserver`, com intervalo máximo de 250 ms para observar a solicitação de parada. O handler HTTP já está em uma thread worker separada; após enviar `202`, chama `shutdown()` diretamente, aguarda a confirmação do loop e só então fecha o listener. Isso evita tanto o deadlock do loop chamador quanto a corrida de uma thread auxiliar.
+
+A parada nunca usa `taskkill`, `kill(pid)` ou encerra processos por aproximação. Se faltar o arquivo de controle, se o token não conferir, se o health-check apontar para outro banco ou se o servidor não oferecer o endpoint, a operação falha sem tentar forçar o encerramento. O arquivo só é removido quando PID e token ainda correspondem à instância que o criou.
+
+A ativação automática de uma versão nova ainda não está habilitada. O próximo passo é ligar a parada controlada a uma ação administrativa explícita de atualização/reinício, manter a versão anterior para rollback e só então fazer limpeza de versões antigas.
