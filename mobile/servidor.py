@@ -3825,30 +3825,19 @@ class Manipulador(BaseHTTPRequestHandler):
         if tamanho not in ("", "0") or transferencia:
             return self._enviar(400, {"erro": "A solicitação de parada não aceita corpo."})
 
-        # Este método é executado por um worker do ThreadingHTTPServer,
-        # não pelo loop serve_forever. Portanto, pode aguardar shutdown()
-        # diretamente sem causar deadlock. A confirmação é enviada primeiro;
-        # o loop principal então observa a solicitação e fecha o listener.
+        # O handler roda em um worker do ThreadingHTTPServer, separado do
+        # loop serve_forever. Envia e descarrega a confirmação antes de pedir
+        # shutdown diretamente neste worker; assim não há deadlock nem corrida
+        # com uma thread auxiliar que possa perder o pedido de encerramento.
         self._enviar(202, {"status": "stopping"})
-        servidor = self.server
-
-        def encerrar_apos_confirmacao():
-            # O handler precisa retornar para liberar completamente a conexão
-            # HTTP antes de a thread de controle aguardar o loop principal.
-            time.sleep(0.1)
-            try:
-                servidor.shutdown()
-            except Exception:
-                _registrar_log_preparo(
-                    "falha ao encerrar servidor após parada autenticada: %s"
-                    % traceback.format_exc()
-                )
-
-        threading.Thread(
-            target=encerrar_apos_confirmacao,
-            name="NutriLabMobileControlledStop",
-            daemon=True,
-        ).start()
+        self.wfile.flush()
+        try:
+            self.server.shutdown()
+        except Exception:
+            _registrar_log_preparo(
+                "falha ao encerrar servidor após parada autenticada: %s"
+                % traceback.format_exc()
+            )
 
     def do_POST(self):
         if urlparse(self.path).path == "/_nutrilab/service/stop":
