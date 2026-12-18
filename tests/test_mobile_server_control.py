@@ -223,7 +223,7 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
         self.assertIn("self._handle_request_noblock()", fonte_loop)
         self.assertIn("self.service_loop_stopped.set()", fonte_loop)
         self.assertIn("self.service_stop_event.set()", fonte_parada)
-        self.assertIn("self.service_stop_event.wait(timeout=5.0)", fonte_parada)
+        self.assertIn("self.service_loop_stopped.wait(timeout=5.0)", fonte_parada)
         self.assertNotIn("_BaseServer__shutdown_request", fonte_loop)
         self.assertNotIn("super().serve_forever", fonte_loop)
         self.assertNotIn("super().shutdown", fonte_parada)
