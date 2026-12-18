@@ -60,6 +60,12 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertEqual(exportacao["legacy_route"], "/api/admin/exportar")
         self.assertTrue(exportacao["requires_admin"])
         self.assertEqual(exportacao["map_snapshot"], "complete_for_requested_day")
+        catalogo = dados["resource_schemas"]["admin_almox_catalog"]
+        self.assertEqual(catalogo["version"], 1)
+        self.assertEqual(catalogo["read_route"], "/api/v1/admin/almox/catalogo")
+        self.assertEqual(catalogo["legacy_route"], "/api/admin/almox/catalogo")
+        self.assertTrue(catalogo["requires_admin"])
+        self.assertEqual(catalogo["balance_scope"], "almox_only")
 
     def test_resposta_nao_expoe_dados_de_usuario_ou_rede(self):
         with urlopen(self.url, timeout=2) as resposta:
