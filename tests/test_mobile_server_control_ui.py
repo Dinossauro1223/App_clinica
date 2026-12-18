@@ -117,6 +117,11 @@ class TestControleServidorNaConfiguracao(unittest.TestCase):
             callback.index("mobile_server_install.limpar_servidores_antigos("),
         )
 
+    def test_limpeza_passa_a_lista_exata_de_versoes_confirmadas(self):
+        metodo = self.metodos["_limpar_versoes_servidor_mobile"]
+        self.assertIn("versoes_confirmadas=[", metodo)
+        self.assertIn('"versao": item["versao"]', metodo)
+        self.assertIn('"build": item["build"]', metodo)
     def test_limpeza_informa_que_dados_clinicos_e_banco_nao_sao_removidos(self):
         metodo = self.metodos["_limpar_versoes_servidor_mobile"]
         self.assertIn("não afeta o banco mobile nem os dados clínicos", metodo)
