@@ -811,7 +811,12 @@ class ConfiguracoesUI:
             ui_workers.executar_em_segundo_plano(
                 self.app,
                 lambda: mobile_server_install.limpar_servidores_antigos(
-                    caminho_db, confirmar=True
+                    caminho_db,
+                    confirmar=True,
+                    versoes_confirmadas=[
+                        {"versao": item["versao"], "build": item["build"]}
+                        for item in remover
+                    ],
                 ),
                 ao_sucesso=limpeza_concluida,
                 ao_erro=erro_limpeza,
