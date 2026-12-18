@@ -17,6 +17,7 @@ import refeicoes_db as rdb
 import integracao_mobile as im
 from mobile.desktop_http_almox import sincronizar_catalogo_almox_http
 from mobile.desktop_http_transfers import importar_movimentos_cozinha_http
+from mobile.desktop_http_menu import publicar_menu_dia_http, importar_registros_producao_http
 import ui_workers
 import tema
 import nutrientes_ui
@@ -1669,19 +1670,55 @@ class GestaoAlimentarUI:
             messagebox.showerror("Preparações esperadas",str(exc),parent=self.tab_consumo)
 
     def publicar_menu_mobile(self):
+        api = self._exigir_api_mobile("Publicar Menu do Dia")
+        if not api:
+            return
         try:
             _inicio, data = self._periodo_consumo()
-            resultado = im.publicar_menu_dia(self.db, self.mobile_db, data)
-            alteradas = sum(1 for x in resultado["publicacoes"] if x.get("alterado"))
+        except Exception as exc:
+            messagebox.showerror(
+                "Publicar Menu do Dia", str(exc), parent=self.tab_consumo
+            )
+            return
+
+        self.lbl_consumo_status.configure(
+            text="Enviando snapshots do Menu do Dia ao servidor por HTTP…"
+        )
+
+        def trabalho():
+            return publicar_menu_dia_http(self.db, api, data)
+
+        def sucesso(resultado):
+            if not self._widgets_disponiveis():
+                return
+            publicacoes = resultado.get("publicacoes") or []
+            alteradas = sum(1 for item in publicacoes if item.get("alterado"))
+            self.lbl_consumo_status.configure(
+                text="Menu do Dia publicado no servidor por HTTP: %d refeição(ões), %d versão(ões) nova(s)."
+                % (resultado.get("total", len(publicacoes)), alteradas)
+            )
             messagebox.showinfo(
                 "Menu do Dia publicado",
-                f"Publicação concluída para {data}.\n"
-                f"Refeições verificadas: {resultado['total']}.\n"
-                f"Snapshots novos/atualizados: {alteradas}.\n"
-                "O aplicativo mobile receberá a versão publicada quando consultar o Menu do Dia.",
-                parent=self.tab_consumo)
-        except Exception as exc:
-            messagebox.showerror("Publicar Menu do Dia", str(exc), parent=self.tab_consumo)
+                "Publicação concluída para %s.\nRefeições verificadas: %d.\n"
+                "Snapshots novos/atualizados: %d.\n"
+                "O histórico de versões permanece no servidor; o Mobile receberá a versão publicada na consulta."
+                % (data, resultado.get("total", len(publicacoes)), alteradas),
+                parent=self.tab_consumo,
+            )
+
+        def erro(exc):
+            if self._widgets_disponiveis():
+                self.lbl_consumo_status.configure(
+                    text="Falha ao publicar o Menu do Dia por HTTP."
+                )
+                messagebox.showerror(
+                    "Publicar Menu do Dia", str(exc), parent=self.tab_consumo
+                )
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+            nome="nutrilab-menu-dia-publicar-http",
+        )
 
     def abrir_registro_producao(self):
         try:
@@ -1693,19 +1730,55 @@ class GestaoAlimentarUI:
     def abrir_historico_producao(self):
         try:
             inicio, fim = self._periodo_consumo()
-            try:
-                mobile_db = self._mobile_db_path()
-                if os.path.isfile(mobile_db):
-                    im.importar_registros_producao_mobile(self.db, mobile_db, inicio, fim)
-            except Exception as exc:
+        except Exception as exc:
+            messagebox.showerror(
+                "Histórico da produção", str(exc), parent=self.tab_consumo
+            )
+            return
+
+        api = self._sessao_api_mobile()
+        if not api:
+            messagebox.showinfo(
+                "Histórico da produção",
+                "Sem conexão HTTP: será exibida a última cópia de produção já importada no desktop, que pode estar desatualizada.",
+                parent=self.tab_consumo,
+            )
+            RegistroProducaoHistoricoDialog(self.app, self.db, inicio, fim)
+            return
+
+        self.lbl_consumo_status.configure(
+            text="Consultando histórico de produção no servidor por HTTP…"
+        )
+
+        def trabalho():
+            return importar_registros_producao_http(self.db, api, inicio, fim)
+
+        def sucesso(resultado):
+            if not self._widgets_disponiveis():
+                return
+            RegistroProducaoHistoricoDialog(self.app, self.db, inicio, fim)
+            self.lbl_consumo_status.configure(
+                text="Histórico sincronizado por HTTP: %d registro(s) importado(s), %d já atualizado(s)/ignorados."
+                % (
+                    resultado.get("importados", 0),
+                    resultado.get("ignorados", 0),
+                )
+            )
+
+        def erro(exc):
+            if self._widgets_disponiveis():
                 messagebox.showwarning(
                     "Sincronização da produção mobile",
-                    "Não foi possível importar todos os registros da cozinha. "
-                    "O histórico desktop será aberto com os dados já disponíveis.\n\n%s" % exc,
-                    parent=self.tab_consumo)
-            RegistroProducaoHistoricoDialog(self.app, self.db, inicio, fim)
-        except Exception as exc:
-            messagebox.showerror("Histórico da produção", str(exc), parent=self.tab_consumo)
+                    "Não foi possível importar o histórico por HTTP. "
+                    "O relatório será aberto com os dados já disponíveis no desktop.\n\n%s" % exc,
+                    parent=self.tab_consumo,
+                )
+                RegistroProducaoHistoricoDialog(self.app, self.db, inicio, fim)
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+            nome="nutrilab-historico-producao-http",
+        )
 
     def alocar_retirada(self):
         sel = self.tree_movimentos.selection() if self.tree_movimentos else ()
