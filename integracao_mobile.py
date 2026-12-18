@@ -1436,3 +1436,169 @@ def sincronizar_automaticamente(db, mobile_db, data_iso):
         "itens_estoque_importados": estoque,
         "movimentos_importados": movimentos,
     }
+
+
+def preparar_snapshots_menu_dia(db, data_iso, refeicao=None):
+    """Monta snapshots imutáveis do Menu do Dia sem acessar o banco do servidor."""
+    import gestao_alimentar_db as ga
+    from datetime import date
+
+    try:
+        data_iso = date.fromisoformat(str(data_iso)).isoformat()
+    except (TypeError, ValueError):
+        raise ErroMobile("Informe a data no formato AAAA-MM-DD.")
+    refeicao = str(refeicao or "").strip().lower() or None
+    validas = {"desjejum", "colacao", "almoco", "lanche", "jantar", "ceia"}
+    if refeicao and refeicao not in validas:
+        raise ErroMobile("Selecione uma refeição válida.")
+
+    agrupadas = {}
+    for prep in ga.listar_preparacoes_dia(db, data_iso, refeicao):
+        ficha = ga.obter_ficha(db, prep["id_ficha"]) if prep.get("id_ficha") else None
+        if ficha:
+            fotos = {}
+            for tipo in ("porcao_individual", "recipiente_cheio"):
+                foto = ga.obter_imagem_ficha(db, ficha["id_ficha"], tipo)
+                if foto and foto.get("conteudo"):
+                    fotos[tipo] = {
+                        "mime_type": foto["mime_type"],
+                        "sha256": foto["sha256"],
+                        "data_url": "data:%s;base64,%s" % (
+                            foto["mime_type"],
+                            base64.b64encode(bytes(foto["conteudo"])).decode("ascii"),
+                        ),
+                    }
+            ficha["imagens"] = fotos
+        agrupadas.setdefault(prep["refeicao"], []).append({
+            "id_preparacao_dia": prep["id_preparacao_dia"],
+            "nome": prep["nome"],
+            "categoria": prep.get("categoria"),
+            "porcoes_previstas": prep.get("porcoes_previstas"),
+            "ficha": ficha,
+        })
+
+    alvos = [refeicao] if refeicao else sorted(validas)
+    publicacoes = []
+    for ref in alvos:
+        publicacoes.append({
+            "refeicao": ref,
+            "snapshot": {
+                "esquema": 1,
+                "data": data_iso,
+                "refeicao": ref,
+                "preparacoes": agrupadas.get(ref, []),
+            },
+        })
+    return {"data": data_iso, "publicacoes": publicacoes, "total": len(publicacoes)}
+
+
+def importar_registros_producao_dados(db, registros):
+    """Importa snapshots de produção recebidos por HTTP sem abrir o mobile.db."""
+    import gestao_alimentar_db as ga
+
+    ga.inicializar(db)
+    importados = ignorados = 0
+    local = ga.conectar(db)
+    try:
+        local.execute("BEGIN IMMEDIATE")
+        for registro_original in registros or []:
+            registro = dict(registro_original)
+            preparacao = local.execute(
+                "SELECT id_ficha FROM GA_Preparacoes_Dia "
+                "WHERE id_preparacao_dia=? AND data=? AND refeicao=?",
+                (
+                    int(registro["id_preparacao_dia"]),
+                    registro["data"],
+                    registro["refeicao"],
+                ),
+            ).fetchone()
+            if not preparacao:
+                ignorados += 1
+                continue
+
+            atualizado = str(
+                registro.get("atualizado_em")
+                or registro.get("criado_em")
+                or ""
+            )
+            existente = local.execute(
+                "SELECT id_registro,atualizado_em FROM GA_Producao_Preparacao "
+                "WHERE id_preparacao_dia=? AND data=?",
+                (int(registro["id_preparacao_dia"]), registro["data"]),
+            ).fetchone()
+            if existente and str(existente["atualizado_em"] or "") >= atualizado:
+                ignorados += 1
+                continue
+
+            valores = (
+                registro["refeicao"],
+                preparacao["id_ficha"],
+                registro["nome_preparacao_snapshot"],
+                registro.get("categoria_snapshot"),
+                registro.get("porcoes_planejadas"),
+                registro.get("porcoes_produzidas"),
+                registro.get("porcoes_faltantes") or 0,
+                int(registro.get("faltou_preparacao") or 0),
+                registro.get("peso_por_porcao_g"),
+                registro.get("observacao") or "",
+                registro.get("usuario") or "mobile",
+                atualizado or ga._agora(),
+            )
+            if existente:
+                id_local = existente["id_registro"]
+                local.execute(
+                    """UPDATE GA_Producao_Preparacao SET
+                       refeicao=?,id_ficha=?,nome_preparacao_snapshot=?,categoria_snapshot=?,
+                       porcoes_planejadas=?,porcoes_produzidas=?,porcoes_faltantes=?,faltou_preparacao=?,
+                       peso_por_porcao_g=?,observacao=?,usuario=?,atualizado_em=?
+                       WHERE id_registro=?""",
+                    (*valores, id_local),
+                )
+                local.execute(
+                    "DELETE FROM GA_Producao_Cubas WHERE id_registro=?",
+                    (id_local,),
+                )
+            else:
+                criado = registro.get("criado_em") or atualizado or ga._agora()
+                cursor = local.execute(
+                    """INSERT INTO GA_Producao_Preparacao(
+                       id_preparacao_dia,data,refeicao,id_ficha,nome_preparacao_snapshot,categoria_snapshot,
+                       porcoes_planejadas,porcoes_produzidas,porcoes_faltantes,faltou_preparacao,
+                       peso_por_porcao_g,observacao,usuario,criado_em,atualizado_em
+                       ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        int(registro["id_preparacao_dia"]),
+                        registro["data"],
+                        *valores[:10],
+                        valores[10],
+                        criado,
+                        valores[11],
+                    ),
+                )
+                id_local = cursor.lastrowid
+
+            cubas = registro.get("cubas") or []
+            local.executemany(
+                """INSERT INTO GA_Producao_Cubas(
+                   id_registro,identificacao,peso_desperdicio_kg,peso_sobra_kg,observacao,ordem
+                   ) VALUES(?,?,?,?,?,?)""",
+                [
+                    (
+                        id_local,
+                        cuba["identificacao"],
+                        cuba.get("peso_desperdicio_kg") or 0,
+                        cuba.get("peso_sobra_kg") or 0,
+                        cuba.get("observacao") or "",
+                        cuba.get("ordem") or ordem,
+                    )
+                    for ordem, cuba in enumerate(cubas, 1)
+                ],
+            )
+            importados += 1
+        local.commit()
+    except Exception:
+        local.rollback()
+        raise
+    finally:
+        local.close()
+    return {"importados": importados, "ignorados": ignorados}
