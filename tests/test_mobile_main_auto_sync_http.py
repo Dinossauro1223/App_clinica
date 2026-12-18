@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Contrato da sincronização periódica do main.py com transporte HTTP preferencial."""
+"""Contrato da sincronização periódica exclusivamente pela API HTTP autenticada."""
 import ast
 import unittest
 from pathlib import Path
@@ -30,22 +30,24 @@ class TestMainPeriodicHttpSync(unittest.TestCase):
         )
         cls.codigo_metodo = ast.get_source_segment(cls.source, cls.metodo)
 
-    def test_sessao_admin_conectada_prioriza_sincronizacao_http(self):
+    def test_sincronizacao_exige_sessao_admin_http(self):
         self.assertIn('getattr(self, "_sessao_api_mobile", None)', self.codigo_metodo)
         self.assertIn('getattr(sessao_http, "conectada", False)', self.codigo_metodo)
+        self.assertIn("if sessao_http is None", self.codigo_metodo)
         self.assertIn("sincronizar_automaticamente_http(", self.codigo_metodo)
-        self.assertLess(
-            self.codigo_metodo.index("sincronizar_automaticamente_http("),
-            self.codigo_metodo.index('urllib.request.urlopen("http://127.0.0.1:8765/api/status"'),
+
+    def test_sincronizacao_periodica_nao_tem_fallback_sqlite_ou_http_anonimo(self):
+        proibidos = (
+            "im.caminho_mobile_db(",
+            "im.sincronizar_automaticamente(",
+            "urllib.request.urlopen(",
+            "sqlite3.connect(",
         )
+        for trecho in proibidos:
+            with self.subTest(trecho=trecho):
+                self.assertNotIn(trecho, self.codigo_metodo)
 
-    def test_fluxo_legado_fica_condicionado_a_ausencia_de_sessao_http(self):
-        self.assertIn("im.caminho_mobile_db(", self.codigo_metodo)
-        self.assertIn("im.sincronizar_automaticamente(", self.codigo_metodo)
-        self.assertIn("if sessao_http is not None and getattr(sessao_http, \"conectada\", False):", self.codigo_metodo)
-        self.assertIn("Compatibilidade temporária para instalações ainda sem sessão HTTP.", self.codigo_metodo)
-
-    def test_falha_http_nao_e_capturada_para_cair_no_sqlite_legado(self):
+    def test_falha_http_nao_e_capturada_para_tentar_transporte_local(self):
         trabalho = next(
             node for node in ast.walk(self.metodo)
             if isinstance(node, ast.FunctionDef) and node.name == "trabalho"
@@ -56,7 +58,6 @@ class TestMainPeriodicHttpSync(unittest.TestCase):
             and isinstance(node.func, ast.Name)
             and node.func.id == "sincronizar_automaticamente_http"
         )
-        pais = []
         mapa = {}
         for node in ast.walk(trabalho):
             for child in ast.iter_child_nodes(node):
@@ -69,9 +70,11 @@ class TestMainPeriodicHttpSync(unittest.TestCase):
                 continue
             vistos.add(id(atual))
             for pai in mapa.get(id(atual), []):
-                pais.append(pai)
+                self.assertFalse(
+                    isinstance(pai, ast.Try),
+                    "Falha HTTP não pode acionar fallback SQLite/local.",
+                )
                 pilha.append(pai)
-        self.assertFalse(any(isinstance(node, ast.Try) for node in pais))
 
     def test_sincronizacao_periodica_continua_em_worker(self):
         self.assertIn("ui_workers.executar_em_segundo_plano(", self.codigo_metodo)
