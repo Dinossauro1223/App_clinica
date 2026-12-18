@@ -212,7 +212,7 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
                     thread.join(timeout=2)
                 http.server_close()
 
-    def test_loop_http_usa_evento_e_wakeup_explicitos_sem_estado_privado(self):
+    def test_loop_http_usa_evento_e_parada_direta_apos_resposta(self):
         import inspect
 
         fonte_loop = inspect.getsource(servidor.ServidorHTTP.serve_forever)
@@ -224,7 +224,6 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
         self.assertIn("self._handle_request_noblock()", fonte_loop)
         self.assertIn("self.service_loop_stopped.set()", fonte_loop)
         self.assertIn("self.service_stop_event.set()", fonte_parada)
-        self.assertIn("socket.create_connection(", fonte_parada)
         self.assertIn("self.service_loop_stopped.wait(timeout=5.0)", fonte_parada)
         self.assertNotIn("_BaseServer__shutdown_request", fonte_loop)
         self.assertNotIn("super().serve_forever", fonte_loop)
@@ -232,7 +231,11 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
 
         fonte_handler = inspect.getsource(servidor.Manipulador._parar_servico_local)
         self.assertIn("with servidor.service_stop_lock", fonte_handler)
-        self.assertIn("def encerrar_apos_resposta()", fonte_handler)
+        self.assertLess(
+            fonte_handler.index("self.wfile.flush()"),
+            fonte_handler.index("servidor.service_stop_event.set()"),
+        )
+        self.assertNotIn("threading.Thread(", fonte_handler)
         self.assertNotIn("servidor.server_close()", fonte_handler)
 
     def test_arquivo_de_controle_so_e_removido_pelo_pid_e_token_corretos(self):
