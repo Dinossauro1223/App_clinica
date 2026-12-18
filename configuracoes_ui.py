@@ -975,7 +975,7 @@ class ConfiguracoesUI:
             return mobile_server_manager.parar_servidor_controlado(
                 "http://127.0.0.1:8765/health",
                 expected_db=caminho_db,
-                timeout=8.0,
+                timeout=15.0,
             )
 
         ui_workers.executar_em_segundo_plano(
