@@ -51,6 +51,26 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
       "legacy_route": "/api/admin/exportar",
       "requires_admin": true,
       "map_snapshot": "complete_for_requested_day"
+    },
+    "admin_almox_movements": {
+      "version": 1,
+      "write_route": "/api/v1/admin/almox/movimentos/sincronizar",
+      "read_route": "/api/v1/admin/almox/movimentos",
+      "requires_admin": true,
+      "identity": "device_id_and_local_movement_id",
+      "balance_conflict_http": 409,
+      "balance_applied_on": "server_receipt_date"
+    },
+    "admin_almox_orders": {
+      "version": 1,
+      "create_route": "/api/v1/admin/almox/pedidos/sincronizar",
+      "list_route": "/api/v1/admin/almox/pedidos",
+      "receive_route": "/api/v1/admin/almox/pedidos/{id}/receber/sincronizar",
+      "prazo_route": "/api/v1/admin/almox/prazos",
+      "requires_admin": true,
+      "identity": "device_id_and_local_order_id",
+      "partial_receipt": true,
+      "receipt_movement": "atomic_idempotent_almox_ledger_event"
     }
   }
 }
@@ -114,3 +134,11 @@ As rotas `POST /api/v1/admin/itens` e `POST /api/v1/admin/itens/{id}` criam/atua
 ## Livro de movimentos do Almoxarifado
 
 A API publica o recurso admin_almox_movements na resposta de capacidades. As rotas de leitura e escrita exigem Administrador. A gravação usa identidade do dispositivo e ID local, idempotência por operation_id e comparação de saldo esperado; divergências respondem HTTP 409 sem alterar o estoque. A data/hora original do evento fica preservada e o saldo central recebe o delta na data de recebimento.
+
+## Pedidos e recebimentos de reposição do Almoxarifado
+
+A API v1 publica o recurso `admin_almox_orders` para sincronizar pedidos criados na base clínica desktop. `POST /api/v1/admin/almox/pedidos/sincronizar` cria o pedido no servidor sem alterar saldo; a identidade é `device_id + id_pedido_desktop` e o POST exige `X-Nutrilab-Operation-Id` igual ao campo `operation_id` do corpo.
+
+O recebimento usa `POST /api/v1/admin/almox/pedidos/{id}/receber/sincronizar`. O payload contém a quantidade efetivamente recebida (que pode ser parcial), o preço unitário ou custo total do lote, responsável e movimento imutável criado no livro local. A API aplica o movimento e marca o pedido recebido na mesma transação. O `operation_id` do recebimento é repetido no cabeçalho e no campo de nível superior do corpo. O objeto `movimento` mantém um `operation_id` próprio, distinto e estável, pois pode ter sido sincronizado antes pela aba Movimentações. Assim, a rota reconhece o mesmo movimento já aplicado e finaliza o pedido sem duplicar o saldo.
+
+`GET /api/v1/admin/almox/pedidos` retorna a quantidade solicitada e recebida, custo do lote, fornecedor, solicitante e estado. `GET /api/v1/admin/almox/prazos` fornece prazo médio, menor e maior por item, calculados apenas sobre pedidos recebidos. Todas essas rotas exigem Administrador. A sincronização ainda não está ligada aos botões da página Reposição; o fluxo local permanece ativo até a integração da interface em etapa própria.
