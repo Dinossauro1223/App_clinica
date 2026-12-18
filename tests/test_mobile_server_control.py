@@ -218,8 +218,16 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
         fonte_parada = inspect.getsource(servidor.ServidorHTTP.shutdown)
         self.assertIn("super().serve_forever(poll_interval=intervalo)", fonte_loop)
         self.assertIn("max(0.05, min(float(poll_interval), 0.25))", fonte_loop)
-        self.assertIn("super().shutdown()", fonte_parada)
+        self.assertIn("base_shutdown = super().shutdown", fonte_parada)
+        self.assertIn("socket.create_connection(", fonte_parada)
+        self.assertIn("finalizado.wait(timeout=5.0)", fonte_parada)
+        self.assertIn("threading.Thread(", fonte_parada)
         self.assertNotIn("_BaseServer__shutdown_request", fonte_loop)
+
+        fonte_handler = inspect.getsource(servidor.Manipulador._parar_servico_local)
+        self.assertIn("with servidor.service_stop_lock", fonte_handler)
+        self.assertIn("def encerrar_apos_resposta()", fonte_handler)
+        self.assertNotIn("servidor.server_close()", fonte_handler)
         self.assertNotIn("select.select(", fonte_loop)
 
     def test_arquivo_de_controle_so_e_removido_pelo_pid_e_token_corretos(self):
