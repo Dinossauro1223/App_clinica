@@ -384,6 +384,18 @@ class TestInstalacaoServidorMobile(unittest.TestCase):
         )
         self.assertEqual(anterior, instalados["1.4.0"])
 
+    def test_limpeza_aborta_quando_lista_de_versoes_muda_apos_confirmacao(self):
+        versoes = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"]
+        instalados = self._instalar_versoes_para_retencao(versoes)
+        status_preview, control_preview = self._simular_servidor_ativo("1.1.0")
+        with status_preview, control_preview:
+            previa = mobile_server_install.planejar_limpeza_servidores_antigos(self.db)
+        confirmadas = [{"versao": item["versao"], "build": item["build"]} for item in previa["remover"]]
+        status_atual, control_atual = self._simular_servidor_ativo("1.3.0")
+        with status_atual, control_atual:
+            with self.assertRaisesRegex(mobile_server_install.ErroPacoteServidor, "mudou desde a prévia confirmada"):
+                mobile_server_install.limpar_servidores_antigos(self.db, confirmar=True, versoes_confirmadas=confirmadas)
+        self.assertTrue(all(caminho.is_file() for caminho in instalados.values()))
     def test_limpeza_falha_fechada_sem_arquivo_de_controle_local(self):
         versoes = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
         instalados = self._instalar_versoes_para_retencao(versoes)
