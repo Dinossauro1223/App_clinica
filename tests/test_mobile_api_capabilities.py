@@ -81,6 +81,16 @@ class TestCapacidadesAPI(unittest.TestCase):
         self.assertEqual(producao["read_route"], "/api/v1/menu-dia/producao")
         self.assertEqual(producao["pagination"], ["limite", "offset"])
         self.assertIn("cuba_measurements", producao["preserves"])
+        relatorio = dados["resource_schemas"]["meal_service_report"]
+        self.assertEqual(relatorio["version"], 1)
+        self.assertEqual(relatorio["read_route"], "/api/v1/refeicoes/relatorio")
+        self.assertTrue(relatorio["requires_staff"])
+        self.assertIn("historical_total_cost", relatorio["preserves"])
+        autorizacoes = dados["resource_schemas"]["companion_authorizations"]
+        self.assertEqual(autorizacoes["version"], 1)
+        self.assertEqual(autorizacoes["read_route"], "/api/v1/refeicoes/autorizacoes")
+        self.assertEqual(autorizacoes["write_route"], "/api/v1/refeicoes/autorizacoes/{id}")
+        self.assertTrue(autorizacoes["global_read_requires_admin"])
 
     def test_resposta_nao_expoe_dados_de_usuario_ou_rede(self):
         with urlopen(self.url, timeout=2) as resposta:
