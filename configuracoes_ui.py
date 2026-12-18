@@ -58,6 +58,7 @@ class ConfiguracoesUI:
         self.app = app
         self._controle_servidor_em_execucao = False
         self._consulta_servidor_em_execucao = False
+        self._limpeza_servidor_em_execucao = False
 
     def mostrar(self):
         raiz = self.app.area_principal
@@ -504,6 +505,13 @@ class ConfiguracoesUI:
             fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO,
         )
         self.btn_reiniciar_servidor.pack(side="left", padx=4)
+        self.btn_limpar_versoes_servidor = ctk.CTkButton(
+            acoes_servidor,
+            text="Limpar versões antigas",
+            command=self._limpar_versoes_servidor_mobile,
+            fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO,
+        )
+        self.btn_limpar_versoes_servidor.pack(side="left", padx=4)
         ctk.CTkLabel(
             acoes_servidor,
             text="Servidores legados sem token continuam ativos; não há encerramento forçado.",
@@ -714,6 +722,110 @@ class ConfiguracoesUI:
             ao_sucesso=sucesso,
             ao_erro=falha,
             nome="reiniciar-servidor-mobile",
+        )
+
+    def _limpar_versoes_servidor_mobile(self):
+        """Mostra uma prévia e só remove versões após confirmação explícita."""
+        if self._limpeza_servidor_em_execucao:
+            return
+        try:
+            caminho_db = self._mobile_db_path()
+        except Exception as exc:
+            messagebox.showwarning("Servidor mobile", str(exc), parent=self.app)
+            return
+
+        self._limpeza_servidor_em_execucao = True
+        botao = getattr(self, "btn_limpar_versoes_servidor", None)
+        if self._widget_config_disponivel(botao):
+            botao.configure(state="disabled")
+        if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+            self.lbl_status_servico.configure(
+                text="Verificando versões instaladas e identidade do servidor ativo…"
+            )
+
+        def liberar_controles():
+            self._limpeza_servidor_em_execucao = False
+            if self._widget_config_disponivel(getattr(self, "btn_limpar_versoes_servidor", None)):
+                self.btn_limpar_versoes_servidor.configure(state="normal")
+
+        def erro_limpeza(erro):
+            liberar_controles()
+            detalhe = str(erro)
+            if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+                self.lbl_status_servico.configure(text=detalhe)
+            messagebox.showerror("Limpeza de versões do servidor", detalhe, parent=self.app)
+
+        def plano_pronto(plano):
+            liberar_controles()
+            remover = plano.get("remover", [])
+            if not remover:
+                mensagem = (
+                    "Não há versões antigas para remover. "
+                    "As versões instaladas já estão dentro da política de retenção."
+                )
+                if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+                    self.lbl_status_servico.configure(text=mensagem)
+                return
+
+            ativa = plano.get("ativa") or {}
+            lista = "\n".join(
+                "• %s · build %s" % (item["versao"], item["build"])
+                for item in remover
+            )
+            confirmacao = messagebox.askyesno(
+                "Confirmar limpeza de versões antigas",
+                "Servidor ativo: %s · build %s\n"
+                "Serão preservadas as três versões mais recentes e a versão ativa.\n\n"
+                "Pastas que serão removidas:\n%s\n\n"
+                "A limpeza não afeta o banco mobile nem os dados clínicos. Continuar?"
+                % (ativa.get("versao", "não identificado"), ativa.get("build", "não identificado"), lista),
+                parent=self.app,
+            )
+            if not confirmacao:
+                if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+                    self.lbl_status_servico.configure(text="Limpeza de versões cancelada; nenhum arquivo foi removido.")
+                return
+
+            self._limpeza_servidor_em_execucao = True
+            if self._widget_config_disponivel(getattr(self, "btn_limpar_versoes_servidor", None)):
+                self.btn_limpar_versoes_servidor.configure(state="disabled")
+            if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+                self.lbl_status_servico.configure(
+                    text="Revalidando o servidor ativo e removendo somente as versões confirmadas…"
+                )
+
+            def limpeza_concluida(resultado):
+                liberar_controles()
+                quantidade = len(resultado.get("removidos", []))
+                falhas = resultado.get("falhas", [])
+                mensagem = "%d versão(ões) antiga(s) removida(s)." % quantidade
+                if falhas:
+                    mensagem += " %d pasta(s) foram preservadas por falha de validação ou acesso." % len(falhas)
+                if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+                    self.lbl_status_servico.configure(text=mensagem)
+                if falhas:
+                    messagebox.showwarning("Limpeza parcialmente concluída", mensagem, parent=self.app)
+                else:
+                    messagebox.showinfo("Limpeza concluída", mensagem, parent=self.app)
+
+            ui_workers.executar_em_segundo_plano(
+                self.app,
+                lambda: mobile_server_install.limpar_servidores_antigos(
+                    caminho_db, confirmar=True
+                ),
+                ao_sucesso=limpeza_concluida,
+                ao_erro=erro_limpeza,
+                nome="limpar-versoes-antigas-servidor-mobile",
+            )
+
+        ui_workers.executar_em_segundo_plano(
+            self.app,
+            lambda: mobile_server_install.planejar_limpeza_servidores_antigos(
+                caminho_db
+            ),
+            ao_sucesso=plano_pronto,
+            ao_erro=erro_limpeza,
+            nome="planejar-limpeza-servidor-mobile",
         )
 
     def _compartilhar(self, tipo, canal):

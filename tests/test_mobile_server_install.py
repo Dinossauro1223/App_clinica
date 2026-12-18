@@ -5,7 +5,10 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
+
+from mobile import service_control
 
 import mobile_server_install
 from mobile.server_metadata import SERVICE_ID, SERVER_VERSION
@@ -240,6 +243,164 @@ class TestInstalacaoServidorMobile(unittest.TestCase):
         self.assertIsNone(
             mobile_server_install.obter_servidor_para_iniciar(self.db, self.raiz / "recursos")
         )
+
+
+    def _instalar_versoes_para_retencao(self, versoes):
+        instalados = {}
+        for versao in versoes:
+            arquivo_zip = self.raiz / ("retencao-%s.zip" % versao)
+            criar_zip_servidor(
+                arquivo_zip,
+                versao=versao,
+                conteudo_exe=("servidor-" + versao).encode("utf-8"),
+                build="build-" + versao,
+            )
+            instalados[versao] = mobile_server_install.instalar_pacote_servidor(
+                arquivo_zip, self.db
+            )
+        return instalados
+
+    def _simular_servidor_ativo(self, versao):
+        from types import SimpleNamespace
+
+        return (
+            mock.patch(
+                "mobile_server_manager.consultar_status_servidor",
+                return_value=SimpleNamespace(
+                    estado="ready",
+                    versao=versao,
+                    build="build-" + versao,
+                    detalhe="ok",
+                ),
+            ),
+            mock.patch(
+                "mobile_server_install.service_control.ler_arquivo_controle",
+                return_value={
+                    "pid": 12345,
+                    "port": 8765,
+                    "database_id": service_control.identidade_banco(self.db),
+                    "server_version": versao,
+                    "server_build": "build-" + versao,
+                    "token": "T" * 43,
+                },
+            ),
+        )
+
+    def test_previa_preserva_as_tres_mais_recentes_e_a_versao_ativa(self):
+        versoes = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"]
+        instalados = self._instalar_versoes_para_retencao(versoes)
+        patch_status, patch_controle = self._simular_servidor_ativo("1.1.0")
+
+        with patch_status, patch_controle:
+            plano = mobile_server_install.planejar_limpeza_servidores_antigos(self.db)
+
+        self.assertEqual(plano["status"], "pronto")
+        self.assertEqual(plano["ativa"]["versao"], "1.1.0")
+        self.assertEqual(
+            [item["versao"] for item in plano["retidas"]],
+            ["1.1.0", "1.3.0", "1.4.0", "1.5.0"],
+        )
+        self.assertEqual(
+            [item["versao"] for item in plano["remover"]],
+            ["1.0.0", "1.2.0"],
+        )
+        for versao in versoes:
+            if versao in ("1.0.0", "1.2.0"):
+                self.assertTrue(instalados[versao].exists())
+
+    def test_limpeza_nao_remove_nada_sem_confirmacao_explicita(self):
+        versoes = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]
+        self._instalar_versoes_para_retencao(versoes)
+        patch_status, patch_controle = self._simular_servidor_ativo("1.2.0")
+
+        with patch_status, patch_controle:
+            resultado = mobile_server_install.limpar_servidores_antigos(
+                self.db, confirmar=False
+            )
+
+        self.assertEqual(resultado["status"], "pronto")
+        self.assertNotIn("removidos", resultado)
+        self.assertEqual(resultado["remover"] and len(resultado["remover"]), 2)
+        self.assertEqual(
+            [item["versao"] for item in mobile_server_install.listar_servidores_instalados(self.db)],
+            versoes,
+        )
+
+    def test_limpeza_confirmada_preserva_ativa_e_rollback_da_versao_mais_nova(self):
+        versoes = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"]
+        instalados = self._instalar_versoes_para_retencao(versoes)
+        patch_status, patch_controle = self._simular_servidor_ativo("1.1.0")
+
+        with patch_status, patch_controle:
+            resultado = mobile_server_install.limpar_servidores_antigos(
+                self.db, confirmar=True
+            )
+
+        self.assertEqual(resultado["status"], "concluido")
+        self.assertEqual(
+            [item["versao"] for item in resultado["removidos"]],
+            ["1.0.0", "1.2.0"],
+        )
+        restantes = mobile_server_install.listar_servidores_instalados(self.db)
+        self.assertEqual(
+            [item["versao"] for item in restantes],
+            ["1.1.0", "1.3.0", "1.4.0", "1.5.0"],
+        )
+        self.assertTrue(instalados["1.1.0"].is_file())
+        anterior = mobile_server_install.obter_servidor_anterior(
+            self.db, instalados["1.5.0"]
+        )
+        self.assertEqual(anterior, instalados["1.4.0"])
+
+    def test_limpeza_falha_fechada_sem_arquivo_de_controle_local(self):
+        versoes = ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
+        instalados = self._instalar_versoes_para_retencao(versoes)
+        from types import SimpleNamespace
+        with (
+            mock.patch(
+                "mobile_server_manager.consultar_status_servidor",
+                return_value=SimpleNamespace(
+                    estado="ready", versao="1.3.0", build="build-1.3.0", detalhe="ok"
+                ),
+            ),
+            mock.patch("mobile_server_install.service_control.ler_arquivo_controle", return_value=None),
+        ):
+            with self.assertRaises(mobile_server_install.ErroPacoteServidor):
+                mobile_server_install.limpar_servidores_antigos(
+                    self.db, confirmar=True
+                )
+        self.assertTrue(all(caminho.is_file() for caminho in instalados.values()))
+
+    def test_limpeza_bloqueia_health_check_de_outro_banco_ou_servico(self):
+        self._instalar_versoes_para_retencao(
+            ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
+        )
+        from types import SimpleNamespace
+        with mock.patch(
+            "mobile_server_manager.consultar_status_servidor",
+            return_value=SimpleNamespace(
+                estado="database_mismatch", versao="1.3.0", build="build-1.3.0",
+                detalhe="banco divergente",
+            ),
+        ):
+            with self.assertRaises(mobile_server_install.ErroPacoteServidor):
+                mobile_server_install.planejar_limpeza_servidores_antigos(self.db)
+
+    def test_retencao_minima_exige_duas_versoes_para_rollback(self):
+        with self.assertRaises(ValueError):
+            mobile_server_install.planejar_limpeza_servidores_antigos(
+                self.db, manter_ultimas=1
+            )
+
+    def test_previa_sem_excesso_de_versoes_nao_precisa_tocar_no_servidor(self):
+        self._instalar_versoes_para_retencao(["1.0.0", "1.1.0", "1.2.0"])
+        with mock.patch(
+            "mobile_server_manager.consultar_status_servidor",
+            side_effect=AssertionError("sem candidatos não deve consultar o servidor"),
+        ):
+            plano = mobile_server_install.planejar_limpeza_servidores_antigos(self.db)
+        self.assertEqual(plano["status"], "nada_a_limpar")
+        self.assertEqual(plano["remover"], [])
 
 
 if __name__ == "__main__":
