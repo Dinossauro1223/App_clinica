@@ -52,6 +52,13 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
       "requires_admin": true,
       "map_snapshot": "complete_for_requested_day"
     },
+    "admin_almox_catalog": {
+      "version": 1,
+      "read_route": "/api/v1/admin/almox/catalogo",
+      "legacy_route": "/api/admin/almox/catalogo",
+      "requires_admin": true,
+      "balance_scope": "almox_only"
+    },
     "admin_almox_movements": {
       "version": 1,
       "write_route": "/api/v1/admin/almox/movimentos/sincronizar",
@@ -91,6 +98,9 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
 | features.stable_server_identity | Existe identidade persistente do servidor, também retornada por /api/status. Não é prova criptográfica nem substitui TLS/VPN/autenticação. |
 | features.health_check | Existe GET /health para prontidão local. |
 | resource_schemas.admin_export | Descreve a exportação administrativa atual em v1 e preserva o caminho legado; exige perfil autorizado e não torna seu número uma versão geral da API. |
+| resource_schemas.admin_almox_catalog | Descreve a leitura do catálogo do Almoxarifado; retorna somente o saldo do estoque almox e exige Administrador. |
+| resource_schemas.admin_almox_movements | Descreve o livro imutável de movimentos HTTP, sua identidade local e a proteção contra divergência de saldo. |
+| resource_schemas.admin_almox_orders | Descreve pedidos, recebimentos parciais e prazos do Almoxarifado sincronizados por HTTP. |
 
 ## Regras para clientes
 
@@ -126,6 +136,8 @@ O servidor valida todos os itens antes de substituir o catálogo; uma entrada in
 Para operações POST, o cliente deve gerar um identificador estável e enviá-lo em `X-Nutrilab-Operation-Id`; o reenvio com o mesmo identificador e conteúdo retorna a confirmação anterior. A resposta não contém dados de pacientes.
 
 ## Catálogo do Almoxarifado por HTTP
+
+A capacidade `admin_almox_catalog` descreve esta leitura e informa que os saldos retornados pertencem exclusivamente ao estoque `almox`.
 
 `GET /api/v1/admin/almox/catalogo` retorna o catálogo compartilhado com IDs do servidor, nome, unidade, preço, embalagem, vínculo TBCA, categoria, validade, estado ativo e o último saldo histórico do estoque `almox` por item. Os saldos dos estoques `copa` e `cozinha` não são misturados. A rota exige Administrador.
 
