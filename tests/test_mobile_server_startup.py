@@ -336,6 +336,49 @@ class TestServidorHTTPWindows(unittest.TestCase):
         self.assertIn("self._processo_servidor_mobile = processo", worker)
         self.assertIn("mobile_server_health.wait_for_server_health", worker)
 
+    def test_rollback_usa_versao_anterior_somente_apos_parar_o_processo_recente(self):
+        fonte = Path(__file__).resolve().parents[1] / "main.py"
+        conteudo = fonte.read_text(encoding="utf-8")
+        inicio = conteudo.index("def _iniciar_servidor_mobile_worker")
+        fim = conteudo.index("\n    def _processar_resultado_servidor_mobile", inicio)
+        worker = conteudo[inicio:fim]
+
+        self.assertIn("mobile_server_install.obter_servidor_anterior(", worker)
+        self.assertIn('if status_apos_falha.estado == "stopped":', worker)
+        self.assertIn('if executavel_servidor is not None and not self._mobile_encerrando.is_set():', worker)
+        self.assertIn("A versão anterior (%s) foi restaurada e está pronta.", worker)
+        self.assertIn("também não passou no health-check", worker)
+        self.assertIn("Não existe uma versão anterior íntegra para rollback", worker)
+
+        inicio_rollback = worker.index("health-check falhou; verificando rollback")
+        parar_atual = worker.index(
+            "self._parar_processo_servidor_mobile(processo)", inicio_rollback
+        )
+        confirmar_parada = worker.index('if status_apos_falha.estado == "stopped":')
+        escolher_anterior = worker.index("mobile_server_install.obter_servidor_anterior(")
+        iniciar_anterior = worker.index("comando_anterior = [str(executavel_anterior)]")
+        self.assertLess(parar_atual, confirmar_parada)
+        self.assertLess(confirmar_parada, escolher_anterior)
+        self.assertLess(escolher_anterior, iniciar_anterior)
+
+        sem_anterior = worker.index("if executavel_anterior is None:")
+        erro_final = worker.index('self._mobile_resultados.put(("erro", motivo_falha, None))', sem_anterior)
+        retorno_final = worker.index("return", erro_final)
+        retry_generico = worker.index("raise RuntimeError(motivo_falha)", retorno_final)
+        self.assertLess(retorno_final, retry_generico)
+
+    def test_rollback_nao_tenta_fallback_quando_a_porta_esta_ocupada(self):
+        fonte = Path(__file__).resolve().parents[1] / "main.py"
+        conteudo = fonte.read_text(encoding="utf-8")
+        inicio = conteudo.index("def _iniciar_servidor_mobile_worker")
+        fim = conteudo.index("\n    def _processar_resultado_servidor_mobile", inicio)
+        worker = conteudo[inicio:fim]
+        trecho = worker.split('if status_apos_falha.estado == "stopped":', 1)[1]
+        self.assertIn("executavel_anterior = None", worker.split(
+            'if status_apos_falha.estado == "stopped":', 1
+        )[0] + trecho)
+        self.assertIn("A porta não ficou livre", worker)
+
     def test_fechamento_do_desktop_nao_encerra_o_servidor_http_independente(self):
         caminho_main = Path(__file__).resolve().parents[1] / "main.py"
         conteudo = caminho_main.read_text(encoding="utf-8")
@@ -343,6 +386,8 @@ class TestServidorHTTPWindows(unittest.TestCase):
         fim = conteudo.index("\n    def _encerrar_e_destruir", inicio)
         encerramento = conteudo[inicio:fim]
         self.assertNotIn("_parar_processo_servidor_mobile(processo)", encerramento)
+        self.assertNotIn("processo.terminate(", encerramento)
+        self.assertNotIn("processo.kill(", encerramento)
         self.assertIn("processo.poll()", encerramento)
         self.assertIn("self._processo_servidor_mobile = None", encerramento)
 

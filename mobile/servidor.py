@@ -4169,9 +4169,8 @@ class Manipulador(BaseHTTPRequestHandler):
 
         # O handler HTTP apenas confirma e agenda a parada. O listener é
         # encerrado por uma thread de controle separada, depois que a resposta
-        # 202 pode ser entregue integralmente ao cliente. O próprio loop
-        # principal executa server_close() e remove o registro local no finally;
-        # o worker HTTP nunca fecha o socket que serve_forever está monitorando.
+        # 202 pode ser entregue integralmente ao cliente. O fechamento e a
+        # limpeza do arquivo local ficam no finally do processo principal.
         servidor = self.server
         self._enviar(202, {"status": "stopping"})
         self.wfile.flush()
@@ -4181,9 +4180,7 @@ class Manipulador(BaseHTTPRequestHandler):
             servidor.service_stop_scheduled = True
 
         def encerrar_apos_resposta():
-            # Dá ao cliente tempo para receber a confirmação antes que a porta
-            # deixe de aceitar conexões. O intervalo é curto e não bloqueia o
-            # worker HTTP nem a thread principal do servidor.
+            # Permite que o cliente receba a confirmação antes do shutdown.
             time.sleep(0.1)
             try:
                 servidor.shutdown()
@@ -4292,12 +4289,7 @@ class ServidorHTTP(ThreadingHTTPServer):
         return request, client_address
 
     def serve_forever(self, poll_interval=0.5):
-        """Loop HTTP com sinal de parada explícito e wake-up compatível com Windows.
-
-        Usa select sobre o listener. A conexão loopback criada por shutdown()
-        desperta select imediatamente; o evento é verificado antes de aceitar
-        outra requisição, e o finally sinaliza que o listener saiu do loop.
-        """
+        """Loop HTTP com sinal de parada explícito e wake-up compatível com Windows."""
         intervalo = max(0.05, min(float(poll_interval), 0.25))
         self.service_loop_stopped.clear()
         self.service_loop_started.set()
@@ -4322,7 +4314,6 @@ class ServidorHTTP(ThreadingHTTPServer):
         self.service_stop_event.set()
         if self.service_loop_stopped.is_set() and not self.service_loop_started.is_set():
             return
-
         try:
             with socket.create_connection(
                 ("127.0.0.1", int(self.server_address[1])),
@@ -4330,10 +4321,7 @@ class ServidorHTTP(ThreadingHTTPServer):
             ):
                 pass
         except OSError:
-            # A conexão é apenas um wake-up. Se o listener já saiu, não há
-            # necessidade de uma conexão bem-sucedida para confirmar a parada.
             pass
-
         if not self.service_loop_stopped.wait(timeout=5.0):
             raise TimeoutError(
                 "O loop HTTP não confirmou a parada após o sinal de encerramento."
