@@ -3832,7 +3832,12 @@ class Manipulador(BaseHTTPRequestHandler):
         self._enviar(202, {"status": "stopping"})
         self.wfile.flush()
         try:
+            # O shutdown() encerra o loop de escuta e retorna somente após a
+            # confirmação da thread principal. Fechamos também o socket aqui,
+            # antes de responder ao próximo health-check; server_close() é
+            # idempotente e o finally do processo pode repeti-lo com segurança.
             self.server.shutdown()
+            self.server.server_close()
         except Exception:
             _registrar_log_preparo(
                 "falha ao encerrar servidor após parada autenticada: %s"
