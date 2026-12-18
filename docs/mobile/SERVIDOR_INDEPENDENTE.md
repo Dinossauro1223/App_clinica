@@ -18,9 +18,9 @@ O servidor HTTP utilizado pelos aplicativos móveis não deve ser interrompido a
 
 O ciclo de vida do processo HTTP e a distribuição standalone já foram separados do executável desktop. O servidor pode ser instalado em uma pasta persistente, ao lado do banco mobile, e continuar rodando quando o desktop for fechado ou atualizado.
 
-O preparo e as migrações do banco mobile ainda são coordenados pelo desktop durante a transição, porque existem rotinas desktop que acessam diretamente o SQLite. A consulta de status do gerenciador continua somente leitura; o worker desktop usa o instalador para selecionar e iniciar um processo quando o serviço está parado. A troca de versão de um servidor que já esteja ativo ainda não é automática.
+O preparo e as migrações do banco mobile ainda são coordenados pelo desktop durante a transição, porque existem rotinas desktop que acessam diretamente o SQLite. O ciclo de vida do processo HTTP já é independente do desktop: o serviço pode continuar atendendo os celulares depois que a interface desktop fecha ou é atualizada. O desktop identifica o serviço por health-check, banco, versão e build, sem exigir que os aplicativos mobile tenham a mesma versão do programa de computador.
 
-As próximas etapas precisam introduzir controle explícito e verificável do processo (status, início, parada e reinício seguros), rollback e limpeza controlada das versões antigas. A migração das rotinas desktop restantes para a API também deve continuar antes de eliminar o compartilhamento local do banco.
+O gerenciamento administrativo já oferece consulta de estado/versão e reinício controlado. A inicialização de uma versão standalone recém-instalada inclui tentativa de rollback para a versão íntegra anterior quando o novo processo não passa no health-check. A limpeza de versões antigas é uma ação manual com prévia e confirmação, descrita adiante. A migração das rotinas desktop que ainda acessam diretamente o SQLite deve continuar antes de eliminar o compartilhamento local do banco.
 
 ## Identificação da versão do servidor
 
@@ -58,12 +58,21 @@ O processo publica um arquivo de estado em um diretório privado do usuário atu
 
 O endpoint interno `POST /_nutrilab/service/stop` não faz parte da API pública nem é anunciado aos celulares. Só aceita chamadas de loopback e exige o token privado do arquivo de controle. O handler HTTP executa em uma thread worker separada do loop `serve_forever`: envia primeiro a confirmação `202` e chama `shutdown()` diretamente nesse worker. Assim, o loop principal observa o sinal de parada e termina sem criar uma segunda thread de controle nem bloquear o envio da resposta. O cliente desktop verifica antes o health-check, banco, porta, versão e build, envia o token apenas por loopback e aguarda o serviço parar.
 
-No Windows e nos demais sistemas, o servidor usa o loop sincronizado de `socketserver`, com intervalo máximo de 250 ms para observar a solicitação de parada. O handler HTTP já está em uma thread worker separada; após enviar `202`, chama `shutdown()` diretamente, aguarda a confirmação do loop e só então fecha o listener. Isso evita tanto o deadlock do loop chamador quanto a corrida de uma thread auxiliar.
+O servidor usa o ciclo padrão de `socketserver` em Windows e Linux, com intervalo de observação limitado a 250 ms. O comando autenticado de parada usa o handshake sincronizado da própria biblioteca: o handler confirma a solicitação, o loop observa o sinal de encerramento e retorna; em seguida, o `finally` do processo fecha o listener. O desktop só inicia outra versão depois que o health-check confirma a porta indisponível. Assim, não há fechamento do socket por uma thread externa nem dependência de flags privadas para coordenar o encerramento.
 
 A parada nunca usa `taskkill`, `kill(pid)` ou encerra processos por aproximação. Se faltar o arquivo de controle, se o token não conferir, se o health-check apontar para outro banco ou se o servidor não oferecer o endpoint, a operação falha sem tentar forçar o encerramento. O arquivo só é removido quando PID e token ainda correspondem à instância que o criou.
 
-A ativação automática de uma versão nova ainda não está habilitada. O próximo passo é ligar a parada controlada a uma ação administrativa explícita de atualização/reinício, manter a versão anterior para rollback e só então fazer limpeza de versões antigas.
+### Rollback automático na inicialização
 
-### Rollback após falha de inicialização
+Quando o desktop inicia uma versão standalone recém-selecionada e ela não passa no health-check, o worker encerra somente o processo filho que acabou de criar. Em seguida confirma que a porta está parada e consulta a lista de instalações íntegras. Se houver uma versão semântica anterior, inicia somente essa versão e confere novamente o health-check e a identidade do banco.
 
-Se o executável standalone recém-instalado não responder ao health-check do banco esperado, o gerenciador encerra somente o processo filho iniciado por aquela tentativa. A versão anterior só é iniciada depois que esse processo termina e o health-check confirma que a porta está livre para o banco correto. O rollback preserva todas as versões instaladas e não altera o banco clínico. Se não houver versão anterior íntegra ou se a porta continuar ocupada, o servidor permanece parado para diagnóstico; uma instância que já estava ativa antes da tentativa nunca é encerrada.
+O rollback não atua sobre servidores que já estavam ativos antes da tentativa, processos desconhecidos ou servidores legados sem controle próprio. Se a porta continuar ocupada, se o processo recém-criado não puder ser encerrado ou se não existir uma versão anterior íntegra, nenhuma segunda instância é iniciada. Se a versão anterior também falhar, o servidor permanece parado e os pacotes são preservados para diagnóstico.
+
+### Retenção e limpeza de versões antigas
+
+As versões instaladas são preservadas por padrão. A limpeza é uma ação administrativa explícita na tela Configurações; não ocorre durante a inicialização, atualização ou rollback. A prévia mantém as três versões semânticas mais recentes e também a versão ativa, mesmo quando ela é mais antiga que as três últimas. A retenção mínima de duas versões recentes preserva uma candidata de rollback para a próxima atualização.
+
+A limpeza só gera candidatos quando o health-check confirma um servidor versionado compatível com o banco esperado e o arquivo privado de controle local confirma a mesma porta, identidade do banco, versão e build. Servidor parado, legado, inacessível, com banco divergente, sem arquivo de controle ou com metadados inconsistentes bloqueia a operação sem remover arquivos.
+
+Antes da remoção, a interface mostra as versões candidatas e pede confirmação. A rotina recalcula o plano e valida novamente o manifesto e os hashes de cada pasta candidata; links simbólicos, caminhos fora da pasta de versões e instalações modificadas são preservados. Apenas diretórios de executáveis e runtimes antigos são removidos. O banco mobile, os dados operacionais/clínicos, arquivos de backup e o serviço ativo não fazem parte dessa limpeza.
+
