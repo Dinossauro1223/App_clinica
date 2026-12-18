@@ -223,16 +223,6 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
             'mobile_server_health.porta_local_disponivel("0.0.0.0", 8765)',
             texto,
         )
-        self.assertIn("import mobile_server_install", texto)
-        self.assertIn(
-            "executavel_servidor = mobile_server_install.obter_servidor_para_iniciar(",
-            texto,
-        )
-        self.assertIn('comando = [str(executavel_servidor)]', texto)
-        self.assertIn(
-            "mobile_server_install.metadados_servidor_instalado(",
-            texto,
-        )
 
     def test_preparo_e_migracao_mobile_compartilham_lock(self):
         raiz = Path(__file__).resolve().parents[1]

@@ -9,17 +9,10 @@ set "EXE=%SAIDA%\NutriLab.exe"
 set "APK=%RAIZ%mobile\apk\saida\NutriLab-Mobile.apk"
 set "DISTDIR=%RAIZ%Distribuicao"
 set "ZIP=%DISTDIR%\NutriLab-Desktop.zip"
-set "SERVER_ZIP=%DISTDIR%\NutriLab-Servidor.zip"
 set "COMPARTILHAR=%SAIDA%\_internal\compartilhamento"
 set "LOGDIR=%~dp0logs"
 set "LOG=%LOGDIR%\compilacao_local.log"
 set "PY_CMD="
-rem Versão do serviço HTTP é independente da versão do APK e do desktop.
-if not defined NUTRILAB_SERVER_VERSION set "NUTRILAB_SERVER_VERSION=1.0.0"
-if not defined NUTRILAB_SERVER_BUILD (
-    for /f "delims=" %%S in ('git -C "%~dp0" rev-parse HEAD 2^>nul') do set "NUTRILAB_SERVER_BUILD=%%S"
-)
-if not defined NUTRILAB_SERVER_BUILD set "NUTRILAB_SERVER_BUILD=local"
 set "PYTHON_USER_DIR=%LOCALAPPDATA%\Programs\Python\Python312"
 
 rem Atualizacao automatica ocorre dentro do executavel por runtime hook.
@@ -97,27 +90,15 @@ if not exist "%APK%" goto ERRO_APK_AUSENTE
 for %%F in ("%APK%") do if %%~zF LSS 10000 goto ERRO_APK_INVALIDO
 
 echo.
-echo [7/11] Compilando servidor mobile independente...
-if not exist "%DISTDIR%" mkdir "%DISTDIR%"
-if exist "dist\NutriLabServidor" rmdir /s /q "dist\NutriLabServidor"
-call %PY_CMD% -m PyInstaller --clean --noconfirm packaging\mobile_server\servidor_mobile.spec >> "%LOG%" 2>&1
-if errorlevel 1 goto ERRO_COMPILACAO
-if not exist "dist\NutriLabServidor\NutriLabServidor.exe" goto ERRO_COMPILACAO
-call %PY_CMD% tools\package_mobile_server.py --origem "dist\NutriLabServidor" --saida "%SERVER_ZIP%" >> "%LOG%" 2>&1
-if errorlevel 1 goto ERRO_PACOTE
-if not exist "%SERVER_ZIP%" goto ERRO_PACOTE
-
-echo.
-echo [8/11] Compilando NutriLab.exe com instalador do servidor...
+echo [7/10] Compilando NutriLab.exe...
 if exist "dist" rmdir /s /q "dist"
 call %PY_CMD% -m PyInstaller --clean --noconfirm packaging\desktop\app_clinica.spec >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_COMPILACAO
 if not exist "dist\NutriLab\NutriLab.exe" goto ERRO_EXE_AUSENTE
 if not exist "dist\NutriLab\_internal\python312.dll" goto ERRO_DLL_AUSENTE
-if not exist "dist\NutriLab\_internal\compartilhamento\NutriLab-Servidor.zip" goto ERRO_PACOTE
 
 echo.
-echo [9/11] Instalando o pacote em "Executavel do programa"...
+echo [8/10] Instalando o pacote em "Executavel do programa"...
 if exist "%SAIDA%" rmdir /s /q "%SAIDA%"
 move /Y "dist\NutriLab" "%SAIDA%" >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_SAIDA
@@ -125,7 +106,7 @@ if not exist "%EXE%" goto ERRO_SAIDA
 if not exist "%EXE%\..\_internal\python312.dll" goto ERRO_DLL_AUSENTE
 
 echo.
-echo [10/11] Incorporando o APK ao pacote desktop...
+echo [9/10] Incorporando o APK ao servidor mobile empacotado...
 if not exist "%SAIDA%\_internal\mobile" goto ERRO_APK_DESTINO
 if not exist "%SAIDA%\_internal\mobile\apk\saida" mkdir "%SAIDA%\_internal\mobile\apk\saida"
 copy /y "%APK%" "%SAIDA%\_internal\mobile\apk\saida\NutriLab-Mobile.apk" >> "%LOG%" 2>&1
@@ -133,7 +114,8 @@ if errorlevel 1 goto ERRO_APK_COPIA
 if not exist "%SAIDA%\_internal\mobile\apk\saida\NutriLab-Mobile.apk" goto ERRO_APK_COPIA
 
 echo.
-echo [11/11] Preparando arquivos para compartilhamento...
+echo [10/10] Preparando arquivos para compartilhamento...
+if not exist "%DISTDIR%" mkdir "%DISTDIR%"
 copy /y "%APK%" "%DISTDIR%\NutriLab-Mobile.apk" >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_PACOTE
 if exist "%ZIP%" del /q "%ZIP%"
@@ -145,9 +127,7 @@ copy /y "%ZIP%" "%COMPARTILHAR%\NutriLab-Desktop.zip" >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_PACOTE
 copy /y "%APK%" "%COMPARTILHAR%\NutriLab-Mobile.apk" >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_PACOTE
-copy /y "%SERVER_ZIP%" "%COMPARTILHAR%\NutriLab-Servidor.zip" >> "%LOG%" 2>&1
-if errorlevel 1 goto ERRO_PACOTE
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$a=(Get-FileHash -LiteralPath $env:APK -Algorithm SHA256).Hash; $d=(Get-FileHash -LiteralPath $env:ZIP -Algorithm SHA256).Hash; $s=(Get-FileHash -LiteralPath $env:SERVER_ZIP -Algorithm SHA256).Hash; @('NutriLab Mobile APK SHA-256: '+$a,'NutriLab Desktop ZIP SHA-256: '+$d,'NutriLab Servidor ZIP SHA-256: '+$s) | Set-Content -LiteralPath (Join-Path $env:DISTDIR 'manifesto-sha256.txt') -Encoding UTF8" >> "%LOG%" 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$a=(Get-FileHash -LiteralPath $env:APK -Algorithm SHA256).Hash; $d=(Get-FileHash -LiteralPath $env:ZIP -Algorithm SHA256).Hash; @('NutriLab Mobile APK SHA-256: '+$a,'NutriLab Desktop ZIP SHA-256: '+$d) | Set-Content -LiteralPath (Join-Path $env:DISTDIR 'manifesto-sha256.txt') -Encoding UTF8" >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_PACOTE
 copy /y "%DISTDIR%\manifesto-sha256.txt" "%COMPARTILHAR%\manifesto-sha256.txt" >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_PACOTE

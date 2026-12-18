@@ -67,31 +67,6 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertIn('if /I "%~1"=="/recompilar-sem-abrir" goto COMPILAR', texto)
         self.assertIn('if /I "%~1"=="/recompilar-sem-abrir" exit /b 0', texto)
 
-    def test_launcher_define_versao_e_build_independentes_do_servidor(self):
-        self.assertIn("NUTRILAB_SERVER_VERSION=1.0.0", self.launcher)
-        self.assertIn("NUTRILAB_SERVER_BUILD", self.launcher)
-        self.assertIn('git -C "%~dp0" rev-parse HEAD', self.launcher)
-
-    def test_spec_desktop_embute_o_zip_do_servidor_na_pasta_compartilhamento(self):
-        spec = (RAIZ / "packaging" / "desktop" / "app_clinica.spec").read_text(encoding="utf-8")
-        self.assertIn("NutriLab-Servidor.zip", spec)
-        self.assertIn('"compartilhamento"', spec)
-
-    def test_compilacao_integrada_gera_servidor_standalone_antes_do_desktop(self):
-        texto = self.launcher.replace(chr(92), "/")
-        chamada_apk = 'call "%RAIZ%scripts/build/mobile/Gerar_APK.bat" /integrado'
-        chamada_server = "call %PY_CMD% -m PyInstaller --clean --noconfirm packaging/mobile_server/servidor_mobile.spec"
-        chamada_zip = "call %PY_CMD% tools/package_mobile_server.py --origem"
-        chamada_desktop = "call %PY_CMD% -m PyInstaller --clean --noconfirm packaging/desktop/app_clinica.spec"
-        self.assertIn(chamada_server, texto)
-        self.assertIn(chamada_zip, texto)
-        self.assertIn('set "SERVER_ZIP=%DISTDIR%/NutriLab-Servidor.zip"', texto)
-        self.assertIn('if not exist "dist/NutriLab/_internal/compartilhamento/NutriLab-Servidor.zip" goto ERRO_PACOTE', texto)
-        self.assertIn('copy /y "%SERVER_ZIP%" "%COMPARTILHAR%/NutriLab-Servidor.zip"', texto)
-        self.assertLess(texto.index(chamada_apk), texto.index(chamada_server))
-        self.assertLess(texto.index(chamada_server), texto.index(chamada_zip))
-        self.assertLess(texto.index(chamada_zip), texto.index(chamada_desktop))
-
     def test_wrapper_antigo_encaminha_para_gerador_canonico(self):
         wrapper = (RAIZ / "mobile" / "apk" / "Gerar_APK.bat").read_text(encoding="utf-8")
         self.assertIn(r"scripts\build\mobile\Gerar_APK.bat", wrapper)

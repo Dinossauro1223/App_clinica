@@ -60,14 +60,6 @@ ARQUIVOS_DATA = [
     (ARQUIVO_LMS_OMS, 'data/references/oms'),
     (ARQUIVO_CLASSIFICACOES_OMS, 'data/references/oms'),
 ]
-# O pacote standalone do servidor é embutido como instalador, mas instalado
-# em pasta versionada fora do executável desktop no primeiro uso.
-ARQUIVO_PACOTE_SERVIDOR = os.path.join(
-    RAIZ, "Distribuicao", "NutriLab-Servidor.zip"
-)
-if os.path.isfile(ARQUIVO_PACOTE_SERVIDOR):
-    ARQUIVOS_DATA.append((ARQUIVO_PACOTE_SERVIDOR, "compartilhamento"))
-
 # A base completa é fornecida/instalada localmente sob as condições da fonte.
 # O arquivo é ignorado pelo Git para evitar redistribuição não autorizada.
 ARQUIVO_TBCA_NATIVA = os.path.join(RAIZ, 'dados', 'tbca_2024.csv.gz')

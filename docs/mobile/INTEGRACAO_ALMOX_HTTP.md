@@ -35,3 +35,9 @@ Com sessão Administrador HTTP ativa, os botões de sincronização do catálogo
 ## Livro de movimentos via HTTP
 
 A sincronização de entradas, consumo, perdas, ajustes e estornos está descrita em [INTEGRACAO_ALMOX_MOVIMENTOS_HTTP.md](INTEGRACAO_ALMOX_MOVIMENTOS_HTTP.md). O catálogo é sincronizado antes dos eventos; cada movimento usa device_id + ID local e uma operação idempotente. O servidor só aplica o delta quando o saldo atual corresponde ao saldo anterior calculado pelo desktop; divergências permanecem pendentes para conciliação. O registro remoto conserva data/hora original e informa aplicado_em para identificar quando o saldo central foi atualizado.
+
+## Pedidos e recebimentos por HTTP
+
+Os endpoints de pedidos criam um espelho remoto do pedido local sem alterar saldo. A identidade é o dispositivo e o ID do pedido desktop. O recebimento sincroniza o movimento do livro e marca o pedido na mesma transação, preservando quantidade recebida, custo total do lote e responsável. O recebimento usa um `operation_id` próprio no cabeçalho e no corpo; o objeto de movimento conserva outro identificador estável, que pode já ter sido aplicado pela sincronização de Movimentações. Uma resposta perdida pode ser repetida sem duplicar a entrada. Os prazos médios/mínimos/máximos são calculados no servidor somente para pedidos recebidos.
+
+A tela `Reposição` continua gravando primeiro em `almox_reposicao.py` e no livro `Almox_Movimentos` local. Com sessão Administrador HTTP ativa, ela inicia `mobile/desktop_http_almox_orders.py` em segundo plano, mantém uma tabela de IDs remotos e apresenta o estado da sincronização por pedido. O serviço envia o movimento imutável em ordem cronológica antes de confirmar o recebimento; a rota de pedido reconhece um movimento previamente sincronizado e não soma o saldo novamente. Sem sessão ou rede, pedido e recebimento continuam locais, com envio posterior pela ação manual.

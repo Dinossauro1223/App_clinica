@@ -5,7 +5,6 @@ on:
     branches:
       - main
       - feat/build-apk-integrado-2026-11-24
-      - feat/mobile-server-standalone-package-2026-12-17
   pull_request:
     branches: [main]
     paths:
@@ -66,14 +65,6 @@ on:
       - mapa_ui.py
       - app_clinica.spec
       - packaging/desktop/app_clinica.spec
-      - packaging/mobile_server/servidor_mobile.spec
-      - mobile/server_entry.py
-      - mobile_server_install.py
-      - tools/package_mobile_server.py
-      - tools/mobile_server_smoke_test.py
-      - tests/test_mobile_server_install.py
-      - tests/test_mobile_server_startup.py
-      - tests/test_package_mobile_server.py
       - tests/test_pediatria_oms_dados.py
       - tests/test_pediatria_prontuario.py
       - tests/test_windows_package_contract.py
@@ -155,8 +146,8 @@ jobs:
       # Pull requests use an isolated validation key only. Their APK is never
       # published as an update, because it cannot update installations signed
       # with the official production certificate.
-      - name: Gerar chave descartavel exclusiva para validacao
-        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17'
+      - name: Gerar chave descartavel exclusiva para validacao da PR
+        if: github.event_name == 'pull_request'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -175,7 +166,7 @@ jobs:
       # Push to main and manual distribution runs must use the real key.
       - name: Restaurar keystore oficial para distribuicao
         id: keystore
-        if: github.event_name != 'pull_request' && github.ref_name != 'feat/mobile-server-standalone-package-2026-12-17'
+        if: github.event_name != 'pull_request'
         shell: pwsh
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -208,14 +199,14 @@ jobs:
           "ready=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Executar o launcher real para compilar APK e desktop
-        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || steps.keystore.outputs.ready == 'true'
+        if: github.event_name == 'pull_request' || steps.keystore.outputs.ready == 'true'
         shell: cmd
         env:
           NUTRILAB_ANDROID_SDK: ${{ env.ANDROID_HOME }}
         run: call Gerar_e_Abrir_NutriLab.bat /recompilar-sem-abrir
 
       - name: Validar EXE, APK, ZIP e cópias dentro do pacote
-        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || steps.keystore.outputs.ready == 'true'
+        if: github.event_name == 'pull_request' || steps.keystore.outputs.ready == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -224,9 +215,7 @@ jobs:
           $apk = Join-Path $saida "_internal\mobile\apk\saida\NutriLab-Mobile.apk"
           $zip = Join-Path $saida "_internal\compartilhamento\NutriLab-Desktop.zip"
           $apkCompartilhado = Join-Path $saida "_internal\compartilhamento\NutriLab-Mobile.apk"
-          $serverZip = Join-Path $saida "_internal\compartilhamento\NutriLab-Servidor.zip"
-          $serverZipDist = Join-Path (Get-Location) "Distribuicao\NutriLab-Servidor.zip"
-          foreach ($arquivo in @($exe, $apk, $zip, $apkCompartilhado, $serverZip, $serverZipDist)) {
+          foreach ($arquivo in @($exe, $apk, $zip, $apkCompartilhado)) {
             if (!(Test-Path -LiteralPath $arquivo -PathType Leaf)) {
               throw "Artefato obrigatório ausente: $arquivo"
             }
@@ -239,62 +228,18 @@ jobs:
           Expand-Archive -LiteralPath $zip -DestinationPath $temp -Force
           $exeZip = Join-Path $temp "NutriLab.exe"
           $apkZip = Join-Path $temp "_internal\mobile\apk\saida\NutriLab-Mobile.apk"
-          $serverZipDesktop = Join-Path $temp "_internal\compartilhamento\NutriLab-Servidor.zip"
           if (!(Test-Path -LiteralPath $exeZip -PathType Leaf)) {
             throw "O ZIP desktop não contém NutriLab.exe."
           }
           if (!(Test-Path -LiteralPath $apkZip -PathType Leaf)) {
             throw "O ZIP desktop não contém o APK no caminho do servidor mobile."
           }
-          if (!(Test-Path -LiteralPath $serverZipDesktop -PathType Leaf)) {
-            throw "O ZIP desktop não contém o pacote standalone do servidor."
-          }
-          $shaServerZip = (Get-FileHash -LiteralPath $serverZip -Algorithm SHA256).Hash
-          $shaServerZipDesktop = (Get-FileHash -LiteralPath $serverZipDesktop -Algorithm SHA256).Hash
-          $shaServerZipDist = (Get-FileHash -LiteralPath $serverZipDist -Algorithm SHA256).Hash
-          if ($shaServerZip -ne $shaServerZipDesktop -or $shaServerZip -ne $shaServerZipDist) {
-            throw "Os pacotes standalone do servidor não correspondem entre si."
-          }
-          $serverTemp = Join-Path $env:RUNNER_TEMP "nutrilab-servidor-standalone-validacao"
-          if (Test-Path $serverTemp) { Remove-Item $serverTemp -Recurse -Force }
-          Expand-Archive -LiteralPath $serverZip -DestinationPath $serverTemp -Force
-          $serverExe = Join-Path $serverTemp "NutriLabServidor.exe"
-          $serverManifestPath = Join-Path $serverTemp "manifest.json"
-          if (!(Test-Path -LiteralPath $serverExe -PathType Leaf) -or !(Test-Path -LiteralPath $serverManifestPath -PathType Leaf)) {
-            throw "O ZIP standalone precisa conter NutriLabServidor.exe e manifest.json."
-          }
-          $serverManifest = Get-Content -Raw -LiteralPath $serverManifestPath | ConvertFrom-Json
-          if ($serverManifest.schema -ne "nutrilab.mobile-server-package" -or $serverManifest.schema_version -ne 1 -or $serverManifest.service -ne "nutrilab.operational") {
-            throw "Manifesto do servidor standalone inválido."
-          }
-          if ($serverManifest.executable -ne "NutriLabServidor.exe" -or [string]::IsNullOrWhiteSpace([string]$serverManifest.server_version)) {
-            throw "Metadados de versão ou executável ausentes no servidor standalone."
-          }
-          if ($serverManifest.health_schema_version -lt 2 -or $serverManifest.api_versions -notcontains "v1") {
-            throw "O executável standalone não anuncia o contrato de saúde/API esperado."
-          }
-          if (!$serverManifest.files -or $serverManifest.files.PSObject.Properties.Count -lt 1) {
-            throw "Manifesto do servidor não lista os arquivos do executável."
-          }
-          foreach ($arquivoManifesto in $serverManifest.files.PSObject.Properties) {
-            $relativoServidor = ([string]$arquivoManifesto.Name).Replace('/', [System.IO.Path]::DirectorySeparatorChar)
-            $arquivoServidor = Join-Path $serverTemp $relativoServidor
-            if (!(Test-Path -LiteralPath $arquivoServidor -PathType Leaf)) {
-              throw "Arquivo listado no manifesto não foi empacotado: $($arquivoManifesto.Name)"
-            }
-            $hashArquivo = (Get-FileHash -LiteralPath $arquivoServidor -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($hashArquivo -ne ([string]$arquivoManifesto.Value).ToLowerInvariant()) {
-              throw "Hash divergente no servidor standalone: $($arquivoManifesto.Name)"
-            }
-          }
           $shaOrigem = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash
           $shaPacote = (Get-FileHash -LiteralPath $apkZip -Algorithm SHA256).Hash
           if ($shaOrigem -ne $shaPacote) {
             throw "O APK dentro do ZIP não corresponde ao APK compilado."
           }
-          Write-Host "EXE, APK, ZIP desktop e ZIP standalone validados. SHA-256 APK: $shaOrigem; servidor: $shaServerZip"
-          python tools/mobile_server_smoke_test.py --executavel $serverExe --manifesto $serverManifestPath
-          if ($LASTEXITCODE -ne 0) { throw "O smoke test do executável standalone falhou." }
+          Write-Host "EXE, APK e ZIP validados. SHA-256 APK: $shaOrigem"
           $versoesTexto = Get-Content -Raw -LiteralPath "mobile/android/version.properties"
           $versoes = ConvertFrom-StringData -StringData $versoesTexto
           $aapt = Join-Path $env:ANDROID_HOME "build-tools\34.0.0\aapt.exe"

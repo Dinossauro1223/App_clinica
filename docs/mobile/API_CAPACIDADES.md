@@ -51,6 +51,33 @@ A versão do documento de capacidades (schema_version 1), a versão do snapshot 
       "legacy_route": "/api/admin/exportar",
       "requires_admin": true,
       "map_snapshot": "complete_for_requested_day"
+    },
+    "admin_almox_catalog": {
+      "version": 1,
+      "read_route": "/api/v1/admin/almox/catalogo",
+      "legacy_route": "/api/admin/almox/catalogo",
+      "requires_admin": true,
+      "balance_scope": "almox_only"
+    },
+    "admin_almox_movements": {
+      "version": 1,
+      "write_route": "/api/v1/admin/almox/movimentos/sincronizar",
+      "read_route": "/api/v1/admin/almox/movimentos",
+      "requires_admin": true,
+      "identity": "device_id_and_local_movement_id",
+      "balance_conflict_http": 409,
+      "balance_applied_on": "server_receipt_date"
+    },
+    "admin_almox_orders": {
+      "version": 1,
+      "create_route": "/api/v1/admin/almox/pedidos/sincronizar",
+      "list_route": "/api/v1/admin/almox/pedidos",
+      "receive_route": "/api/v1/admin/almox/pedidos/{id}/receber/sincronizar",
+      "prazo_route": "/api/v1/admin/almox/prazos",
+      "requires_admin": true,
+      "identity": "device_id_and_local_order_id",
+      "partial_receipt": true,
+      "receipt_movement": "atomic_idempotent_almox_ledger_event"
     }
   }
 }
@@ -79,6 +106,7 @@ A versão mínima do servidor só deve ser aplicada por um cliente quando existi
 | features.stable_server_identity | Existe identidade persistente do servidor, também retornada por /api/status. Não é prova criptográfica nem substitui TLS/VPN/autenticação. |
 | features.health_check | Existe GET /health para prontidão local. |
 | resource_schemas.admin_export | Descreve a exportação administrativa atual em v1 e preserva o caminho legado; exige perfil autorizado e não torna seu número uma versão geral da API. |
+| resource_schemas.admin_almox_catalog | Descreve a leitura do catálogo do Almoxarifado; retorna somente o saldo do estoque almox e exige Administrador. |
 
 ## Regras para clientes
 
@@ -115,6 +143,8 @@ Para operações POST, o cliente deve gerar um identificador estável e enviá-l
 
 ## Catálogo do Almoxarifado por HTTP
 
+A capacidade `admin_almox_catalog` descreve esta leitura e informa que os saldos retornados pertencem exclusivamente ao estoque `almox`.
+
 `GET /api/v1/admin/almox/catalogo` retorna o catálogo compartilhado com IDs do servidor, nome, unidade, preço, embalagem, vínculo TBCA, categoria, validade, estado ativo e o último saldo histórico do estoque `almox` por item. Os saldos dos estoques `copa` e `cozinha` não são misturados. A rota exige Administrador.
 
 As rotas `POST /api/v1/admin/itens` e `POST /api/v1/admin/itens/{id}` criam/atualizam o catálogo. A atualização aceita também `nome`, `unidade` e `ativo`; campos omitidos preservam o valor atual. Isso permite que o desktop mantenha seu vínculo persistente entre ID local e ID remoto sem apagar metadados TBCA ou comerciais quando um payload parcial for enviado. POST aceita `X-Nutrilab-Operation-Id` para reenvio idempotente.
@@ -122,3 +152,11 @@ As rotas `POST /api/v1/admin/itens` e `POST /api/v1/admin/itens/{id}` criam/atua
 ## Livro de movimentos do Almoxarifado
 
 A API publica o recurso admin_almox_movements na resposta de capacidades. As rotas de leitura e escrita exigem Administrador. A gravação usa identidade do dispositivo e ID local, idempotência por operation_id e comparação de saldo esperado; divergências respondem HTTP 409 sem alterar o estoque. A data/hora original do evento fica preservada e o saldo central recebe o delta na data de recebimento.
+
+## Pedidos e recebimentos de reposição do Almoxarifado
+
+A API v1 publica o recurso `admin_almox_orders` para sincronizar pedidos criados na base clínica desktop. `POST /api/v1/admin/almox/pedidos/sincronizar` cria o pedido no servidor sem alterar saldo; a identidade é `device_id + id_pedido_desktop` e o POST exige `X-Nutrilab-Operation-Id` igual ao campo `operation_id` do corpo.
+
+O recebimento usa `POST /api/v1/admin/almox/pedidos/{id}/receber/sincronizar`. O payload contém a quantidade efetivamente recebida (que pode ser parcial), o preço unitário ou custo total do lote, responsável e movimento imutável criado no livro local. A API aplica o movimento e marca o pedido recebido na mesma transação. O `operation_id` do recebimento é repetido no cabeçalho e no campo de nível superior do corpo. O objeto `movimento` mantém um `operation_id` próprio, distinto e estável, pois pode ter sido sincronizado antes pela aba Movimentações. Assim, a rota reconhece o mesmo movimento já aplicado e finaliza o pedido sem duplicar o saldo.
+
+`GET /api/v1/admin/almox/pedidos` retorna a quantidade solicitada e recebida, custo do lote, fornecedor, solicitante e estado. `GET /api/v1/admin/almox/prazos` fornece prazo médio, menor e maior por item, calculados apenas sobre pedidos recebidos. Todas essas rotas exigem Administrador. A aba `Reposição` agora mantém os pedidos e recebimentos no banco clínico local e oferece sincronização HTTP quando há sessão Administrador. Os POSTs de criação/recebimento são idempotentes; o movimento pode ter sido enviado antes pela aba Movimentações e é reconhecido pelo identificador próprio. Sem sessão, os registros continuam disponíveis offline e aguardam envio.

@@ -83,7 +83,6 @@ import platform
 import re
 import mobile_server_health
 import mobile_server_manager
-import mobile_server_install
 import urllib.request
 import traceback
 from fpdf import FPDF
@@ -677,19 +676,7 @@ class AppClinica(ctk.CTk):
             # O HTTP roda em processo próprio em todos os sistemas operacionais.
             # Assim, fechar ou atualizar a interface desktop não derruba a API que
             # continua atendendo os aplicativos móveis na rede hospitalar.
-            # Prefere o servidor standalone instalado em uma pasta persistente
-            # ao lado do banco mobile. O fallback preserva instalações antigas e
-            # ambientes de desenvolvimento ainda sem o pacote separado.
-            executavel_servidor = mobile_server_install.obter_servidor_para_iniciar(
-                caminho_db, get_base_path()
-            )
-            if executavel_servidor is not None:
-                comando = [str(executavel_servidor)]
-                self._registrar_progresso_servidor_mobile(
-                    "pacote standalone selecionado; versão=%s"
-                    % executavel_servidor.parent.name
-                )
-            elif getattr(sys, "frozen", False):
+            if getattr(sys, "frozen", False):
                 comando = [sys.executable, "--nutrilab-mobile-server"]
             else:
                 comando = [
@@ -704,12 +691,6 @@ class AppClinica(ctk.CTk):
             ])
             ambiente_servidor = os.environ.copy()
             ambiente_servidor["NUTRILAB_SKIP_UPDATE"] = "1"
-            if executavel_servidor is not None:
-                identidade_servidor = mobile_server_install.metadados_servidor_instalado(
-                    executavel_servidor
-                )
-                ambiente_servidor["NUTRILAB_SERVER_VERSION"] = identidade_servidor["server_version"]
-                ambiente_servidor["NUTRILAB_SERVER_BUILD"] = identidade_servidor["server_build"]
             opcoes_processo = {
                 "cwd": os.path.dirname(os.path.abspath(caminho_db)),
                 "stdin": subprocess.DEVNULL,
