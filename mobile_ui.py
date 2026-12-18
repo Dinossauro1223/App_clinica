@@ -5,7 +5,6 @@ Receber o que a copa registrou no celular (o nutricionista confere antes de entr
 Regras e tabelas: docs/mobile/INTEGRACAO_DESKTOP.md. A tela também abre sozinha:  python mobile_ui.py
 """
 import os
-import hmac
 import socket
 import webbrowser
 from datetime import date, datetime, timedelta, timezone
@@ -20,7 +19,6 @@ import integracao_mobile as im
 import mapa_db as mdb
 import ui_workers
 import tema
-from mobile import servidor as servidor_mobile
 from mobile.api_client import ClienteAPI
 from mobile.desktop_api_session import ErroSessaoDesktop, SessaoDesktopAPI
 from mobile.desktop_http_sync import enviar_mapa_http
@@ -94,7 +92,6 @@ class MobileUI:
         self.data = date.today()
         self.propostas = {}
         self.setores = []
-        self.mobile_db = im.caminho_mobile_db(db_path, base_dir)
         sessao = getattr(app, "_sessao_api_mobile", None)
         if not isinstance(sessao, SessaoDesktopAPI) or sessao.db_path != str(db_path):
             sessao = SessaoDesktopAPI(db_path)
@@ -111,7 +108,6 @@ class MobileUI:
     def mostrar(self):
         self.app.limpar_area_principal()
         area = self.app.area_principal
-        self.mobile_db = im.caminho_mobile_db(self.db, self.base_dir)
         self.setores = mdb.listar_setores(self.db)
 
         topo = ctk.CTkFrame(area, fg_color="transparent")
@@ -407,9 +403,18 @@ class MobileUI:
 
     # --------------------------------------------------------------- receber
     def _comparar(self):
-        """Compara o mapa local com o snapshot remoto via HTTP, se conectado."""
+        """Compara o mapa do desktop com o snapshot servido pela API HTTP."""
         if self._comparando_http:
             return
+        if not self.sessao_http.conectada:
+            messagebox.showinfo(
+                "Comparar mapas",
+                "Conecte uma conta Administrador ao servidor HTTP para comparar os mapas.",
+                parent=self.app,
+            )
+            self._abrir_conexao_http()
+            return
+
         iso = self.data.isoformat()
         nome = self.cb_setor.get()
         sid = next((s["id_setor"] for s in self.setores if s["nome"] == nome), None)
@@ -421,68 +426,48 @@ class MobileUI:
             )
             return
 
-        usar_http = self.sessao_http.conectada
-        api = self.sessao_http.cliente if usar_http else None
-        mobile_db = self.mobile_db
+        api = self.sessao_http.cliente
         self._comparando_http = True
-        self.lbl_status.configure(
-            text="Consultando mapas por HTTP…" if usar_http
-            else "Comparando mapas pelo fluxo local legado…"
-        )
+        self.lbl_status.configure(text="Consultando mapas por HTTP…")
 
         def trabalho():
             pc = {
                 item["leito"]["codigo"]: item["registro"]
                 for item in mdb.mapa_do_dia(self.db, iso, sid)
             }
-            if usar_http:
-                exportacao = api.get(
-                    "admin/exportar", parametros={"data": iso}
+            exportacao = api.get(
+                "admin/exportar", parametros={"data": iso}
+            )
+            setor_remoto_por_id = {
+                int(item["id"]): str(item.get("nome") or "").strip().casefold()
+                for item in exportacao.get("setores", [])
+                if item.get("id") is not None
+            }
+            ids_setor_remoto = {
+                id_setor
+                for id_setor, nome_setor in setor_remoto_por_id.items()
+                if nome_setor == nome.strip().casefold()
+            }
+            if not ids_setor_remoto:
+                raise ValueError(
+                    "O setor '%s' não foi encontrado no servidor remoto." % nome
                 )
-                setor_remoto_por_id = {
-                    int(item["id"]): str(item.get("nome") or "").strip().casefold()
-                    for item in exportacao.get("setores", [])
-                    if item.get("id") is not None
-                }
-                ids_setor_remoto = {
-                    id_setor
-                    for id_setor, nome_setor in setor_remoto_por_id.items()
-                    if nome_setor == nome.strip().casefold()
-                }
-                if not ids_setor_remoto:
-                    raise ValueError(
-                        "O setor '%s' não foi encontrado no servidor remoto." % nome
-                    )
-                mobile = {
-                    str(item.get("codigo") or "").strip(): item
-                    for item in exportacao.get("mapa", [])
-                    if item.get("id_setor") is not None
-                    and int(item["id_setor"]) in ids_setor_remoto
-                }
-                return pc, mobile, True
-
-            with servidor_mobile.LOCK:
-                conexao = servidor_mobile.conectar(mobile_db)
-                try:
-                    servidor_mobile.migrar(conexao)
-                    mobile = {
-                        item["codigo"]: item
-                        for item in servidor_mobile.linhas_mapa(conexao, sid, iso)
-                    }
-                finally:
-                    conexao.close()
-            return pc, mobile, False
+            mobile = {
+                str(item.get("codigo") or "").strip(): item
+                for item in exportacao.get("mapa", [])
+                if item.get("id_setor") is not None
+                and int(item["id_setor"]) in ids_setor_remoto
+            }
+            return pc, mobile
 
         def sucesso(resultado):
             self._comparando_http = False
             if not self._widgets_disponiveis():
                 return
-            pc, mobile, via_http = resultado
-            self._mostrar_comparacao(iso, pc, mobile, via_http)
+            pc, mobile = resultado
+            self._mostrar_comparacao(iso, pc, mobile, True)
             self.lbl_status.configure(
                 text="Comparação concluída por HTTP; nenhum lado foi sobrescrito."
-                if via_http else
-                "Comparação local concluída; nenhum lado foi sobrescrito."
             )
 
         def erro(exc):
@@ -501,8 +486,7 @@ class MobileUI:
         return ui_workers.executar_em_segundo_plano(
             self.app, trabalho, ao_sucesso=sucesso,
             ao_erro=erro, ao_finalizar=finalizar,
-            nome="nutrilab-mobile-comparar-http" if usar_http
-            else "nutrilab-mobile-comparar-legado",
+            nome="nutrilab-mobile-comparar-http",
         )
 
     def _mostrar_comparacao(self, iso, pc, mobile, via_http=False):
@@ -516,7 +500,7 @@ class MobileUI:
             font=ctk.CTkFont(size=20, weight="bold"),
             text_color=VERDE_ESC,
         ).pack(anchor="w", padx=18, pady=(16, 2))
-        origem = "Consulta via API HTTP v1." if via_http else "Consulta pelo fluxo local legado."
+        origem = "Consulta via API HTTP v1."
         ctk.CTkLabel(
             janela,
             text="O timestamp mais recente é destacado. Nenhum lado é sobrescrito automaticamente. " + origem,
@@ -593,13 +577,13 @@ class MobileUI:
 
 
     def _ver_estoques_mobile(self):
-        """Consulta saldos por HTTP quando conectado; preserva fallback local."""
+        """Atualiza saldos pela API; sem conexão, mostra apenas o cache do desktop."""
         iso = self.data.isoformat()
         usar_http = self.sessao_http.conectada
         api = self.sessao_http.cliente if usar_http else None
         self.lbl_status.configure(
             text="Consultando saldos por API HTTP…"
-            if usar_http else "Atualizando saldos pelo banco local legado…"
+            if usar_http else "Sem sessão HTTP: exibindo a última cópia de saldos recebida."
         )
 
         def trabalho():
@@ -608,10 +592,8 @@ class MobileUI:
                     "admin/exportar", parametros={"data": iso}
                 )
                 im.importar_estoque(self.db, exportado)
-            elif os.path.isfile(self.mobile_db):
-                exportado = im.ler_mobile(self.mobile_db, iso)
-                im.importar_estoque(self.db, exportado)
             else:
+                # A cópia operacional local é apenas cache; não abrimos o mobile.db.
                 im.garantir_tabelas(self.db)
 
             with closing(mdb.conectar(self.db)) as banco:
@@ -645,9 +627,12 @@ class MobileUI:
                 text="Cada saldo pertence a um único estoque. Transferências aparecem separadas por origem e destino; o catálogo de itens é compartilhado.",
                 text_color=tema.SUAVE, wraplength=850, justify="left",
             ).pack(anchor="w", padx=18, pady=(0, 8))
+            origem = (
+                "API HTTP v1 (atualizado agora)."
+                if usar_http else "Cache local do desktop (pode estar desatualizado)."
+            )
             ctk.CTkLabel(
-                janela,
-                text="Fonte: API HTTP v1." if usar_http else "Fonte: banco local legado.",
+                janela, text="Fonte: " + origem,
                 text_color=tema.SUAVE, font=ctk.CTkFont(size=11),
             ).pack(anchor="w", padx=18, pady=(0, 2))
             quadro = ctk.CTkFrame(janela)
@@ -669,15 +654,15 @@ class MobileUI:
             arvore.tag_configure("copa", foreground=tema.cor_atual(tema.AZUL))
             nomes = {"almox": "Almoxarifado", "cozinha": "Cozinha", "copa": "Copa"}
             for item in linhas:
-                estoque = item["estoque"]
+                estoque_nome = item["estoque"]
                 arvore.insert(
                     "", "end",
                     values=(
-                        nomes.get(estoque, estoque), item["item"], item["unidade"],
+                        nomes.get(estoque_nome, estoque_nome), item["item"], item["unidade"],
                         item["qtd"], item["data"],
                         (item["atualizado_em"] or "")[11:16],
                     ),
-                    tags=(estoque,),
+                    tags=(estoque_nome,),
                 )
             barra = ttk.Scrollbar(quadro, orient="vertical", command=arvore.yview)
             arvore.configure(yscrollcommand=barra.set)
@@ -692,7 +677,7 @@ class MobileUI:
                 messagebox.showwarning(
                     "Estoques mobile",
                     "Não foi possível ler os saldos por %s:\n%s" % (
-                        "HTTP" if usar_http else "banco local", exc
+                        "HTTP" if usar_http else "cache local", exc
                     ),
                     parent=self.app,
                 )
@@ -703,48 +688,39 @@ class MobileUI:
         return ui_workers.executar_em_segundo_plano(
             self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
             nome="nutrilab-mobile-estoques-http" if usar_http
-            else "nutrilab-mobile-estoques-legado",
+            else "nutrilab-mobile-estoques-cache",
         )
 
     def _verificar(self):
-        """Consulta alterações via HTTP quando autenticado; preserva fallback legado."""
+        """Consulta alterações no servidor exclusivamente pela API HTTP v1."""
         if self._verificando or self._decidindo_http:
             return
+        if not self.sessao_http.conectada:
+            messagebox.showinfo(
+                "Mobile",
+                "Conecte uma conta Administrador ao servidor HTTP para receber as alterações.",
+                parent=self.app,
+            )
+            self._abrir_conexao_http()
+            return
+
         iso = self.data.isoformat()
-        mobile_db = self.mobile_db
-        sessao_ativa = self.sessao_http.conectada
-        api = self.sessao_http.cliente if sessao_ativa else None
+        api = self.sessao_http.cliente
         self._verificando = True
-        self.lbl_status.configure(text="Consultando alterações recebidas do Mobile…")
+        self.lbl_status.configure(text="Consultando alterações recebidas do Mobile por HTTP…")
 
         def trabalho():
-            if sessao_ativa:
-                recebido = receber_snapshot_http(self.db, api, iso)
-                exportacao = recebido["exportacao"]
-                pendentes = len([
-                    item for item in exportacao.get("correcoes_pendentes", [])
-                    if item.get("tipo") != "mapa"
-                ])
-                return {
-                    "propostas": recebido["propostas"],
-                    "pendentes": pendentes,
-                    "decisoes": recebido.get("decisoes") or {},
-                    "http": True,
-                }
-
-            ex = im.ler_mobile(mobile_db, iso)
-            props = im.propostas_mapa(self.db, ex)
-            im.importar_refeicoes(self.db, ex)
-            im.importar_estoque(self.db, ex)
+            recebido = receber_snapshot_http(self.db, api, iso)
+            exportacao = recebido["exportacao"]
             pendentes = len([
-                item for item in ex.get("correcoes_pendentes", [])
-                if item["tipo"] != "mapa"
+                item for item in exportacao.get("correcoes_pendentes", [])
+                if item.get("tipo") != "mapa"
             ])
             return {
-                "propostas": props,
+                "propostas": recebido["propostas"],
                 "pendentes": pendentes,
-                "decisoes": {},
-                "http": False,
+                "decisoes": recebido.get("decisoes") or {},
+                "http": True,
             }
 
         def sucesso(resultado):
@@ -755,10 +731,9 @@ class MobileUI:
             decisoes = resultado.get("decisoes") or {}
             self._preencher(props, iso)
             self._resumo_texto(iso, pendentes)
-            prefixo = "HTTP: " if resultado.get("http") else ""
             texto = (
-                "%s%d item(ns) do mapa para conferir." % (prefixo, len(props))
-                if props else prefixo + "Nada novo no mapa."
+                "HTTP: %d item(ns) do mapa para conferir." % len(props)
+                if props else "HTTP: Nada novo no mapa."
             )
             erros_decisao = decisoes.get("erros") or []
             qtd_pendentes = int(decisoes.get("pendentes") or 0)
@@ -771,16 +746,15 @@ class MobileUI:
         def erro(exc):
             if self._widgets_disponiveis():
                 messagebox.showwarning("Mobile", str(exc))
-                self.lbl_status.configure(text="Não foi possível consultar o Mobile.")
+                self.lbl_status.configure(text="Não foi possível consultar o Mobile por HTTP.")
 
         def finalizar():
             self._verificando = False
 
         return ui_workers.executar_em_segundo_plano(
             self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro, ao_finalizar=finalizar,
-            nome="nutrilab-mobile-verificar",
+            nome="nutrilab-mobile-verificar-http",
         )
-
 
     def _preencher(self, props, iso):
         for iid in self.tree.get_children():
@@ -825,6 +799,14 @@ class MobileUI:
             return
         if self._decidindo_http:
             return
+        if not self.sessao_http.conectada:
+            messagebox.showinfo(
+                "Aplicar propostas",
+                "Conecte uma conta Administrador ao servidor HTTP para aprovar alterações.",
+                parent=self.app,
+            )
+            self._abrir_conexao_http()
+            return
         riscos = [p for p in sel if p["tipo"] in ("troca", "liberar")]
         if riscos and not messagebox.askyesno(
                 "Confirmar", "%d item(ns) trocam o paciente do leito (zera os dados clínicos dele) ou liberam o leito "
@@ -832,67 +814,54 @@ class MobileUI:
             return
         lms = getattr(getattr(self.app, "mapa", None), "lms", None)
         criterio = mdb.obter_config(self.db, "criterio_idoso", "lipschitz")
+        api = self.sessao_http.cliente
+        self._decidindo_http = True
+        self.lbl_status.configure(text="Enviando aprovações por HTTP e aplicando as propostas confirmadas…")
 
-        if self.sessao_http.conectada:
-            api = self.sessao_http.cliente
-            self._decidindo_http = True
-            self.lbl_status.configure(text="Enviando aprovações por HTTP e aplicando as propostas confirmadas…")
-
-            def trabalho():
-                return decidir_propostas_http(
-                    self.db, api, sel, "aprovar",
-                    criterio_idoso=criterio, lms=lms,
-                )
-
-            def sucesso(resultado):
-                self._decidindo_http = False
-                if not self._widgets_disponiveis():
-                    return
-                erros = resultado.get("erros") or []
-                if erros:
-                    messagebox.showwarning(
-                        "Aplicar propostas",
-                        "Aplicados localmente: %d\nDecisões remotas confirmadas: %d\n"
-                        "Operações pendentes: %d\n\n%s" % (
-                            resultado.get("aplicados", 0),
-                            resultado.get("decisoes_confirmadas", 0),
-                            resultado.get("pendentes", 0),
-                            "\n".join(item.get("erro", "") for item in erros),
-                        ),
-                    )
-                else:
-                    self.lbl_status.configure(
-                        text="%d proposta(s) aplicada(s); %d decisão(ões) remota(s) confirmada(s)." % (
-                            resultado.get("aplicados", 0),
-                            resultado.get("decisoes_confirmadas", 0),
-                        )
-                    )
-                self._verificar()
-
-            def erro(exc):
-                self._decidindo_http = False
-                if self._widgets_disponiveis():
-                    messagebox.showwarning("Aplicar propostas", str(exc))
-                    self.lbl_status.configure(text="Não foi possível concluir a aprovação HTTP.")
-
-            def finalizar():
-                self._decidindo_http = False
-
-            return ui_workers.executar_em_segundo_plano(
-                self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
-                ao_finalizar=finalizar, nome="nutrilab-mobile-aplicar-http",
+        def trabalho():
+            return decidir_propostas_http(
+                self.db, api, sel, "aprovar",
+                criterio_idoso=criterio, lms=lms,
             )
 
-        try:
-            res = im.aplicar_mapa(self.db, sel, self.mobile_db, criterio, lms)
-        except im.ErroMobile as e:
-            messagebox.showwarning("Mobile", str(e))
-            return
-        if res["erros"]:
-            messagebox.showwarning("Mobile", "Alguns itens não foram aplicados:\n" + "\n".join(res["erros"]))
-        self._verificar()
-        self.lbl_status.configure(text="%d item(ns) aplicado(s) ao mapa." % res["aplicados"])
+        def sucesso(resultado):
+            self._decidindo_http = False
+            if not self._widgets_disponiveis():
+                return
+            erros = resultado.get("erros") or []
+            if erros:
+                messagebox.showwarning(
+                    "Aplicar propostas",
+                    "Aplicados localmente: %d\nDecisões remotas confirmadas: %d\n"
+                    "Operações pendentes: %d\n\n%s" % (
+                        resultado.get("aplicados", 0),
+                        resultado.get("decisoes_confirmadas", 0),
+                        resultado.get("pendentes", 0),
+                        "\n".join(item.get("erro", "") for item in erros),
+                    ),
+                )
+            else:
+                self.lbl_status.configure(
+                    text="%d proposta(s) aplicada(s); %d decisão(ões) remota(s) confirmada(s)." % (
+                        resultado.get("aplicados", 0),
+                        resultado.get("decisoes_confirmadas", 0),
+                    )
+                )
+            self._verificar()
 
+        def erro(exc):
+            self._decidindo_http = False
+            if self._widgets_disponiveis():
+                messagebox.showwarning("Aplicar propostas", str(exc))
+                self.lbl_status.configure(text="Não foi possível concluir a aprovação HTTP.")
+
+        def finalizar():
+            self._decidindo_http = False
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+            ao_finalizar=finalizar, nome="nutrilab-mobile-aplicar-http",
+        )
 
     def _ignorar(self):
         sel = self._selecionadas()
@@ -901,66 +870,61 @@ class MobileUI:
             return
         if self._decidindo_http:
             return
-
-        if self.sessao_http.conectada:
-            api = self.sessao_http.cliente
-            self._decidindo_http = True
-            self.lbl_status.configure(text="Enviando recusas por HTTP…")
-
-            def trabalho():
-                return decidir_propostas_http(
-                    self.db, api, sel, "recusar"
-                )
-
-            def sucesso(resultado):
-                self._decidindo_http = False
-                if not self._widgets_disponiveis():
-                    return
-                erros = resultado.get("erros") or []
-                if erros:
-                    messagebox.showwarning(
-                        "Ignorar propostas",
-                        "Ignoradas localmente: %d\nDecisões remotas confirmadas: %d\n"
-                        "Operações pendentes: %d\n\n%s" % (
-                            resultado.get("ignorados", 0),
-                            resultado.get("decisoes_confirmadas", 0),
-                            resultado.get("pendentes", 0),
-                            "\n".join(item.get("erro", "") for item in erros),
-                        ),
-                    )
-                else:
-                    self.lbl_status.configure(
-                        text="%d proposta(s) ignorada(s); %d decisão(ões) remota(s) confirmada(s)." % (
-                            resultado.get("ignorados", 0),
-                            resultado.get("decisoes_confirmadas", 0),
-                        )
-                    )
-                self._verificar()
-
-            def erro(exc):
-                self._decidindo_http = False
-                if self._widgets_disponiveis():
-                    messagebox.showwarning("Ignorar propostas", str(exc))
-                    self.lbl_status.configure(text="Não foi possível concluir a recusa HTTP.")
-
-            def finalizar():
-                self._decidindo_http = False
-
-            return ui_workers.executar_em_segundo_plano(
-                self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
-                ao_finalizar=finalizar, nome="nutrilab-mobile-ignorar-http",
+        if not self.sessao_http.conectada:
+            messagebox.showinfo(
+                "Ignorar propostas",
+                "Conecte uma conta Administrador ao servidor HTTP para recusar alterações.",
+                parent=self.app,
             )
-
-        try:
-            im.ignorar_mapa(self.db, sel, self.mobile_db)
-        except im.ErroMobile as e:
-            messagebox.showwarning("Mobile", str(e))
+            self._abrir_conexao_http()
             return
-        self._verificar()
-        self.lbl_status.configure(text="%d item(ns) ignorado(s)." % len(sel))
 
+        api = self.sessao_http.cliente
+        self._decidindo_http = True
+        self.lbl_status.configure(text="Enviando recusas por HTTP…")
 
-    # ---------------------------------------------------------------- enviar
+        def trabalho():
+            return decidir_propostas_http(self.db, api, sel, "recusar")
+
+        def sucesso(resultado):
+            self._decidindo_http = False
+            if not self._widgets_disponiveis():
+                return
+            erros = resultado.get("erros") or []
+            if erros:
+                messagebox.showwarning(
+                    "Ignorar propostas",
+                    "Ignoradas localmente: %d\nDecisões remotas confirmadas: %d\n"
+                    "Operações pendentes: %d\n\n%s" % (
+                        resultado.get("ignorados", 0),
+                        resultado.get("decisoes_confirmadas", 0),
+                        resultado.get("pendentes", 0),
+                        "\n".join(item.get("erro", "") for item in erros),
+                    ),
+                )
+            else:
+                self.lbl_status.configure(
+                    text="%d proposta(s) ignorada(s); %d decisão(ões) remota(s) confirmada(s)." % (
+                        resultado.get("ignorados", 0),
+                        resultado.get("decisoes_confirmadas", 0),
+                    )
+                )
+            self._verificar()
+
+        def erro(exc):
+            self._decidindo_http = False
+            if self._widgets_disponiveis():
+                messagebox.showwarning("Ignorar propostas", str(exc))
+                self.lbl_status.configure(text="Não foi possível concluir a recusa HTTP.")
+
+        def finalizar():
+            self._decidindo_http = False
+
+        return ui_workers.executar_em_segundo_plano(
+            self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
+            ao_finalizar=finalizar, nome="nutrilab-mobile-ignorar-http",
+        )
+
     def _enviar(self):
         """Envia o snapshot por HTTP; a revisão das propostas continua humana."""
         if not self.sessao_http.conectada:
@@ -1068,12 +1032,13 @@ class MobileUI:
     # ------------------------------------------------------------------ outros
 
     def _abrir_atividade(self):
-        usar_http = self.sessao_http.conectada
-        if not usar_http and not os.path.exists(self.mobile_db):
-            messagebox.showwarning(
+        if not self.sessao_http.conectada:
+            messagebox.showinfo(
                 "Atividade das copeiras",
-                "O banco do mobile não foi encontrado. Conecte ao servidor HTTP ou confira o caminho local.",
+                "Conecte uma conta Administrador ao servidor HTTP para consultar a atividade.",
+                parent=self.app,
             )
+            self._abrir_conexao_http()
             return
 
         janela = ctk.CTkToplevel(self.app)
@@ -1112,7 +1077,7 @@ class MobileUI:
             total = int(dados.get("total") or 0)
             resumo.configure(
                 text="%s · %d atualização(ões)%s" % (
-                    chave, total, " · API HTTP" if via_http else " · acesso local"
+                    chave, total, " · API HTTP"
                 )
             )
             if not linhas:
@@ -1173,42 +1138,19 @@ class MobileUI:
                 chave = hoje.strftime("%Y")
             parametros["periodo"] = periodo_api
 
-            usar_http_agora = self.sessao_http.conectada
-            api = self.sessao_http.cliente if usar_http_agora else None
+            api = self.sessao_http.cliente
 
             def trabalho():
-                if usar_http_agora:
-                    return api.get(
-                        "admin/mapa/atividade", parametros=parametros
-                    )
-
-                if periodo_api == "mes":
-                    filtro = "substr(atualizado_em,1,7)=?"
-                else:
-                    filtro = "substr(atualizado_em,1,4)=?"
-                with servidor_mobile.conectar(self.mobile_db) as banco:
-                    linhas = [dict(r) for r in banco.execute(
-                        "SELECT por_usuario id_usuario,por_nome nome,por_perfil perfil,"
-                        "COUNT(*) atualizacoes,COUNT(DISTINCT data) dias_ativos,"
-                        "COUNT(DISTINCT id_setor) setores "
-                        "FROM mapa_historico WHERE por_perfil='copa' AND " + filtro +
-                        " GROUP BY por_usuario,por_nome,por_perfil "
-                        "ORDER BY atualizacoes DESC,nome COLLATE NOCASE",
-                        (chave,),
-                    )]
-                return {
-                    "periodo": periodo_api,
-                    "chave": chave,
-                    "ranking": linhas,
-                    "total": sum(int(item["atualizacoes"]) for item in linhas),
-                }
+                return api.get(
+                    "admin/mapa/atividade", parametros=parametros
+                )
 
             def sucesso(dados):
                 nonlocal carregando
                 carregando = False
                 if not janela.winfo_exists():
                     return
-                mostrar_resultado(dados, usar_http_agora)
+                mostrar_resultado(dados, True)
 
             def erro(exc):
                 nonlocal carregando
@@ -1229,8 +1171,7 @@ class MobileUI:
             return ui_workers.executar_em_segundo_plano(
                 janela, trabalho, ao_sucesso=sucesso,
                 ao_erro=erro, ao_finalizar=finalizar,
-                nome="nutrilab-mobile-atividade-http" if usar_http_agora
-                else "nutrilab-mobile-atividade-legado",
+                nome="nutrilab-mobile-atividade-http",
             )
 
         carregar()
@@ -1442,167 +1383,8 @@ class MobileUI:
         carregar_contas()
 
     def _abrir_contas(self):
-        """Usa a API quando conectado; preserva o formulário SQLite legado."""
-        if self.sessao_http.conectada:
-            return self._abrir_contas_http()
-        if not os.path.isfile(self.mobile_db):
-            messagebox.showwarning(
-                "Contas de acesso",
-                "O banco local legado não foi encontrado. Conecte ao servidor HTTP para gerenciar contas.",
-                parent=self.app,
-            )
-            self._abrir_conexao_http()
-            return
-
-        # Sem sessão HTTP, mantém abaixo o fluxo local legado.
-        janela = ctk.CTkToplevel(self.app)
-        janela.title("Contas de acesso do NutriLab Mobile")
-        janela.geometry("720x690")
-        janela.minsize(620, 560)
-        janela.transient(self.app)
-        janela.grab_set()
-
-        ctk.CTkLabel(
-            janela, text="Gerenciar contas de acesso",
-            font=ctk.CTkFont(size=21, weight="bold"), text_color=VERDE_ESC,
-        ).pack(anchor="w", padx=20, pady=(18, 4))
-        ctk.CTkLabel(
-            janela,
-            text="Crie usuários para o mobile. A criação exige a senha de uma conta administradora já ativa.",
-            font=ctk.CTkFont(size=12), text_color=tema.SUAVE, wraplength=660, justify="left",
-        ).pack(anchor="w", padx=20, pady=(0, 12))
-
-        formulario = ctk.CTkFrame(janela)
-        formulario.pack(fill="x", padx=20, pady=6)
-        formulario.grid_columnconfigure(1, weight=1)
-
-        campos = {}
-        definicoes = [
-            ("Nome completo", "nome"),
-            ("Login", "login"),
-            ("Senha da nova conta (mín. 6 caracteres)", "senha"),
-            ("Senha de um administrador atual (autorização)", "senha_admin"),
-        ]
-        for linha, (rotulo, chave) in enumerate(definicoes):
-            ctk.CTkLabel(formulario, text=rotulo).grid(
-                row=linha, column=0, padx=12, pady=7, sticky="w"
-            )
-            campo = ctk.CTkEntry(
-                formulario, show="*" if "senha" in chave else "",
-                placeholder_text="Digite " + rotulo.lower(),
-            )
-            campo.grid(row=linha, column=1, padx=12, pady=7, sticky="ew")
-            campos[chave] = campo
-
-        ctk.CTkLabel(formulario, text="Perfil").grid(
-            row=4, column=0, padx=12, pady=7, sticky="w"
-        )
-        rotulos_perfil = {
-            "admin": "Administrador",
-            "nutricionista": "Nutrição",
-            "copa": "Copa",
-            "estoque_almox": "Almoxarifado",
-            "estoque_cozinha": "Cozinha",
-        }
-        perfis = list(rotulos_perfil)
-        perfil_var = ctk.StringVar(value="Administrador")
-        menu = ctk.CTkOptionMenu(
-            formulario, variable=perfil_var,
-            values=[rotulos_perfil[p] for p in perfis],
-        )
-        menu.grid(row=4, column=1, padx=12, pady=7, sticky="ew")
-
-        lista = ctk.CTkScrollableFrame(janela, label_text="Contas já cadastradas")
-        lista.pack(fill="both", expand=True, padx=20, pady=(10, 12))
-
-        def carregar_contas():
-            for widget in lista.winfo_children():
-                widget.destroy()
-            try:
-                with servidor_mobile.conectar(self.mobile_db) as banco:
-                    usuarios = banco.execute(
-                        "SELECT login,nome,perfil,ativo FROM usuarios ORDER BY login COLLATE NOCASE"
-                    ).fetchall()
-                for usuario in usuarios:
-                    perfil = rotulos_perfil.get(usuario["perfil"], usuario["perfil"])
-                    estado = "Ativa" if usuario["ativo"] else "Desativada"
-                    ctk.CTkLabel(
-                        lista,
-                        text="%s  ·  %s  ·  %s  ·  %s" % (
-                            usuario["nome"], usuario["login"], perfil, estado
-                        ),
-                        anchor="w", justify="left",
-                    ).pack(fill="x", padx=8, pady=4)
-            except Exception as exc:
-                ctk.CTkLabel(
-                    lista, text="Não foi possível carregar as contas: %s" % exc,
-                    text_color=tema.ERRO, wraplength=620, justify="left",
-                ).pack(anchor="w", padx=8, pady=8)
-
-        def criar_conta():
-            nome = campos["nome"].get().strip()
-            login = campos["login"].get().strip().lower()
-            senha_nova = campos["senha"].get()
-            senha_admin = campos["senha_admin"].get()
-            perfil_rotulo = menu.get()
-            perfil = next((p for p, rotulo in rotulos_perfil.items() if rotulo == perfil_rotulo), None)
-            if not nome or not login or not perfil:
-                messagebox.showwarning(
-                    "Contas de acesso", "Informe nome, login e perfil.", parent=janela
-                )
-                return
-            if len(senha_nova) < 6:
-                messagebox.showwarning(
-                    "Contas de acesso", "A senha da nova conta precisa ter pelo menos 6 caracteres.",
-                    parent=janela,
-                )
-                return
-            if not senha_admin:
-                messagebox.showwarning(
-                    "Contas de acesso", "Informe a senha de um administrador ativo para autorizar a criação.",
-                    parent=janela,
-                )
-                return
-            banco = None
-            try:
-                banco = servidor_mobile.conectar(self.mobile_db)
-                administradores = banco.execute(
-                    "SELECT salt,senha FROM usuarios WHERE perfil='admin' AND ativo=1"
-                ).fetchall()
-                autorizado = any(
-                    hmac.compare_digest(
-                        servidor_mobile.hash_senha(senha_admin, item["salt"]),
-                        item["senha"],
-                    )
-                    for item in administradores
-                )
-                if not autorizado:
-                    raise ValueError("Senha administrativa incorreta ou nenhuma conta administradora ativa.")
-                servidor_mobile.criar_usuario(
-                    banco, login, nome, perfil, None, senha_nova
-                )
-                banco.commit()
-                for chave in campos:
-                    campos[chave].delete(0, "end")
-                carregar_contas()
-                messagebox.showinfo(
-                    "Contas de acesso",
-                    "Conta %s criada com o perfil %s." % (login, rotulos_perfil[perfil]),
-                    parent=janela,
-                )
-            except Exception as exc:
-                if banco:
-                    banco.rollback()
-                messagebox.showerror("Não foi possível criar a conta", str(exc), parent=janela)
-            finally:
-                if banco:
-                    banco.close()
-
-        acoes = ctk.CTkFrame(janela, fg_color="transparent")
-        acoes.pack(fill="x", padx=20, pady=(0, 16))
-        _btn(acoes, "Criar conta", criar_conta, 150).pack(side="left")
-        _btn(acoes, "Atualizar lista", carregar_contas, 150, CINZA, CINZA_HOVER).pack(side="left", padx=8)
-        carregar_contas()
+        """Encaminha o gerenciamento de contas para a interface administrativa HTTP."""
+        return self._abrir_contas_http()
 
     def _abrir_painel(self):
         """Abre o painel no servidor atualmente configurado, local ou remoto."""
