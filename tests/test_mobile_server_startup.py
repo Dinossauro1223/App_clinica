@@ -44,6 +44,19 @@ class TestHealthCheckMobile(unittest.TestCase):
         self.assertTrue(data["server_build"])
         self.assertEqual(data["api_versions"], list(SUPPORTED_API_VERSIONS))
 
+    def test_porta_local_disponivel_distingue_listener_ativo_de_porta_livre(self):
+        with closing(socket.socket(socket.AF_INET, socket.SOCK_STREAM)) as listener:
+            listener.bind(("0.0.0.0", 0))
+            listener.listen(1)
+            porta = listener.getsockname()[1]
+            self.assertFalse(
+                mobile_server_health.porta_local_disponivel("0.0.0.0", porta)
+            )
+
+        self.assertTrue(
+            mobile_server_health.porta_local_disponivel("0.0.0.0", porta)
+        )
+
     def test_health_check_helper_and_wait_for_helper(self):
         self.assertTrue(mobile_server_health.check_server_health(self.url))
         self.assertTrue(mobile_server_health.wait_for_server_health(
@@ -206,6 +219,10 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
             texto,
         )
         self.assertIn('if status_servidor.estado in ("ready", "legacy"):', texto)
+        self.assertIn(
+            'mobile_server_health.porta_local_disponivel("0.0.0.0", 8765)',
+            texto,
+        )
 
     def test_preparo_e_migracao_mobile_compartilham_lock(self):
         raiz = Path(__file__).resolve().parents[1]
