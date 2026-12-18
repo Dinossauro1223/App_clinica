@@ -192,7 +192,7 @@ class ResultadoParadaServidor:
 def parar_servidor_controlado(
     url_health,
     expected_db,
-    timeout=8.0,
+    timeout=15.0,
     raiz_controle=None,
 ):
     """Solicita parada somente ao serviço local que prova posse do token do processo.
