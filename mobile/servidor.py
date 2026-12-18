@@ -3830,13 +3830,25 @@ class Manipulador(BaseHTTPRequestHandler):
         # diretamente sem causar deadlock. A confirmação é enviada primeiro;
         # o loop principal então observa a solicitação e fecha o listener.
         self._enviar(202, {"status": "stopping"})
-        try:
-            self.server.shutdown()
-        except Exception:
-            _registrar_log_preparo(
-                "falha ao encerrar servidor após parada autenticada: %s"
-                % traceback.format_exc()
-            )
+        servidor = self.server
+
+        def encerrar_apos_confirmacao():
+            # O handler precisa retornar para liberar completamente a conexão
+            # HTTP antes de a thread de controle aguardar o loop principal.
+            time.sleep(0.1)
+            try:
+                servidor.shutdown()
+            except Exception:
+                _registrar_log_preparo(
+                    "falha ao encerrar servidor após parada autenticada: %s"
+                    % traceback.format_exc()
+                )
+
+        threading.Thread(
+            target=encerrar_apos_confirmacao,
+            name="NutriLabMobileControlledStop",
+            daemon=True,
+        ).start()
 
     def do_POST(self):
         if urlparse(self.path).path == "/_nutrilab/service/stop":
