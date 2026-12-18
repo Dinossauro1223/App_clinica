@@ -250,6 +250,26 @@ def listar_servidores_instalados(db_path: str | Path):
     return sorted(encontrados, key=lambda item: item["ordem"])
 
 
+
+def obter_servidor_anterior(
+    db_path: str | Path, executavel_atual: str | Path
+) -> Path | None:
+    """Retorna a versão íntegra imediatamente anterior à que falhou, sem instalar/remover nada."""
+    atual = Path(executavel_atual).expanduser().resolve()
+    instalacoes = listar_servidores_instalados(db_path)
+    item_atual = next(
+        (item for item in instalacoes if item["executavel"].resolve() == atual),
+        None,
+    )
+    if item_atual is None:
+        return None
+    anteriores = [
+        item for item in instalacoes
+        if item["ordem"] < item_atual["ordem"]
+    ]
+    return anteriores[-1]["executavel"] if anteriores else None
+
+
 def _localizar_zip_embutido(base_recursos: str | Path) -> Path | None:
     base = Path(base_recursos).expanduser()
     candidatos = (

@@ -4167,10 +4167,9 @@ class Manipulador(BaseHTTPRequestHandler):
         if tamanho not in ("", "0") or transferencia:
             return self._enviar(400, {"erro": "A solicitação de parada não aceita corpo."})
 
-        # A resposta 202 precisa ser completamente enviada antes do sinal
-        # de parada. O loop principal observa o evento em até 100 ms, sai e
-        # executa server_close() e a limpeza do registro no próprio finally.
-        # Este worker HTTP nunca fecha o listener.
+        # A resposta 202 precisa ser completamente enviada antes do sinal.
+        # O loop principal observa o evento em até 100 ms e executa o finally.
+        # Este worker HTTP nunca fecha o listener nem precisa criar outra thread.
         servidor = self.server
         self._enviar(202, {"status": "stopping"})
         self.wfile.flush()
@@ -4273,12 +4272,7 @@ class ServidorHTTP(ThreadingHTTPServer):
         return request, client_address
 
     def serve_forever(self, poll_interval=0.5):
-        """Loop HTTP com sinal de parada explícito e wake-up compatível com Windows.
-
-        Usa select sobre o listener. A conexão loopback criada por shutdown()
-        desperta select imediatamente; o evento é verificado antes de aceitar
-        outra requisição, e o finally sinaliza que o listener saiu do loop.
-        """
+        """Loop HTTP com evento de parada explícito e polling curto no Windows."""
         intervalo = max(0.02, min(float(poll_interval), 0.1))
         self.service_loop_stopped.clear()
         self.service_loop_started.set()

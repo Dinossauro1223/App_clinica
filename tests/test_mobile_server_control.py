@@ -211,7 +211,7 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
                     thread.join(timeout=2)
                 http.server_close()
 
-    def test_loop_http_usa_evento_e_wakeup_explicitos_sem_estado_privado(self):
+    def test_loop_http_usa_evento_e_parada_direta_apos_resposta(self):
         import inspect
 
         fonte_loop = inspect.getsource(servidor.ServidorHTTP.serve_forever)
@@ -230,7 +230,10 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
 
         fonte_handler = inspect.getsource(servidor.Manipulador._parar_servico_local)
         self.assertIn("with servidor.service_stop_lock", fonte_handler)
-        self.assertLess(fonte_handler.index("self.wfile.flush()"), fonte_handler.index("servidor.service_stop_event.set()"))
+        self.assertLess(
+            fonte_handler.index("self.wfile.flush()"),
+            fonte_handler.index("servidor.service_stop_event.set()"),
+        )
         self.assertNotIn("threading.Thread(", fonte_handler)
         self.assertNotIn("servidor.server_close()", fonte_handler)
 
