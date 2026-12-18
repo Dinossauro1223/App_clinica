@@ -637,15 +637,15 @@ class TestTela(_Base):
     def test_tela_monta_sem_erro(self):
         ui = _importar_mobile_ui().MobileUI(mock.MagicMock(), self.db, os.path.dirname(self.db))
         ui.mostrar()
-        self.assertEqual(ui.mobile_db, im.caminho_mobile_db(self.db, os.path.dirname(self.db)))
-        self.assertTrue(ui.mobile_db.endswith(os.path.join("mobile", "dados", "mobile.db")))
+        # A tela não armazena nem resolve um caminho SQLite do servidor.
+        self.assertFalse(hasattr(ui, "mobile_db"))
 
     @unittest.skipIf(not SERVIDOR_OK, "servidor mobile atualizado (pacote Mobile Completo) não instalado")
     def test_tela_confere_e_aplica(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
         mob = os.path.join(tmp, "mobile.db")
-        sv.preparar_banco(mob)
+        senha_admin = sv.preparar_banco(mob)
         c = sv.conectar(mob)
         sid = sv.criar_setor(c, {"nome": "Clinica A", "prefixo": "A", "inicio": 1, "fim": 4})["id"]
         lid = c.execute("SELECT id FROM leitos WHERE codigo='A02'").fetchone()["id"]
@@ -653,13 +653,27 @@ class TestTela(_Base):
                      [{"id_leito": lid, "nome": "Joao Teste", "idade_anos": 8}])
         c.commit()
         c.close()
-        mdb.salvar_config(self.db, "mobile_db", mob)
+        servidor = sv.criar_servidor(mob, 0, "127.0.0.1")
+        thread_servidor = threading.Thread(
+            target=servidor.serve_forever, daemon=True
+        )
+        thread_servidor.start()
+
+        def parar_servidor():
+            servidor.shutdown()
+            servidor.server_close()
+            thread_servidor.join(timeout=5)
+
+        self.addCleanup(parar_servidor)
+        url = "http://127.0.0.1:%d" % servidor.server_address[1]
+
         app = mock.MagicMock()
         app.mapa = None  # sem a tela do Mapa: critério e tabelas LMS padrão
         mobile_ui = _importar_mobile_ui()
         ui = mobile_ui.MobileUI(app, self.db, os.path.dirname(self.db))
+        ui.sessao_http.conectar(url, "admin", senha_admin)
 
-        # Este teste valida o fluxo da tela, não o agendamento concorrente.
+        # Este teste valida o fluxo da tela com a API HTTP real, não o agendamento concorrente.
         # Executa os workers de forma determinística; a thread real é coberta
         # separadamente por tests/test_ui_workers.py.
         def executar_sincrono(janela, trabalho, ao_sucesso=None, ao_erro=None,

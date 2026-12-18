@@ -117,9 +117,12 @@ class TestContasPeloDesktop(unittest.TestCase):
         self.assertIn('"Contas de acesso"', codigo)
         self.assertIn("def _abrir_contas(self):", codigo)
         self.assertIn('"admin": "Administrador"', codigo)
-        self.assertIn("servidor_mobile.criar_usuario(", codigo)
-        self.assertIn("hmac.compare_digest(", codigo)
-        self.assertIn("perfil='admin' AND ativo=1", codigo)
+        self.assertIn("def _abrir_contas_http(self):", codigo)
+        self.assertIn('api.get("admin/usuarios")', codigo)
+        self.assertIn('"admin/usuarios"', codigo)
+        self.assertNotIn("servidor_mobile.criar_usuario(", codigo)
+        self.assertNotIn("import hmac", codigo)
+        self.assertNotIn("hmac.compare_digest(", codigo)
 
     def test_servidor_aceita_criar_e_autenticar_nova_conta_admin(self):
         with tempfile.TemporaryDirectory() as pasta:
