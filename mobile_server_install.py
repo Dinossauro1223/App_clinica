@@ -445,9 +445,8 @@ def limpar_servidores_antigos(
 ) -> dict:
     """Remove somente versões incluídas na prévia explicitamente confirmada.
 
-    Quando a interface fornece ``versoes_confirmadas``, a lista é comparada
-    com o plano recalculado imediatamente antes da exclusão. Se versão ou
-    build mudar, a operação aborta sem remover nenhuma pasta.
+    A lista versão/build apresentada ao usuário é obrigatória para excluir.
+    O plano é recalculado; qualquer diferença aborta antes da primeira remoção.
     """
     plano = planejar_limpeza_servidores_antigos(
         db_path, url_health=url_health, manter_ultimas=manter_ultimas
@@ -458,24 +457,31 @@ def limpar_servidores_antigos(
         raise ErroPacoteServidor(
             "A limpeza exige a lista exata de versões/builds apresentada na prévia confirmada."
         )
-
     if not isinstance(versoes_confirmadas, list):
-            raise ValueError("A lista de versões confirmadas precisa ser uma lista.")
-        esperadas = []
-        for item in versoes_confirmadas:
-            if not isinstance(item, dict):
-                raise ValueError("Cada versão confirmada precisa informar versão e build.")
-            versao = item.get("versao")
-            build = item.get("build")
-            if not isinstance(versao, str) or not versao or not isinstance(build, str) or not build:
-                raise ValueError("Versão/build confirmados inválidos.")
-            esperadas.append((versao, build))
-        atuais = [(item["versao"], item["build"]) for item in plano.get("remover", [])]
-        if sorted(esperadas) != sorted(atuais):
-            raise ErroPacoteServidor(
-                "A lista de versões/builds mudou desde a prévia confirmada. "
-                "Nenhuma pasta foi removida; gere uma nova prévia."
-            )
+        raise ValueError("A lista de versões confirmadas precisa ser uma lista.")
+
+    esperadas = []
+    for item in versoes_confirmadas:
+        if not isinstance(item, dict):
+            raise ValueError("Cada versão confirmada precisa informar versão e build.")
+        versao = item.get("versao")
+        build = item.get("build")
+        if (
+            not isinstance(versao, str) or not versao
+            or not isinstance(build, str) or not build
+        ):
+            raise ValueError("Versão/build confirmados inválidos.")
+        esperadas.append((versao, build))
+
+    atuais = [
+        (item["versao"], item["build"])
+        for item in plano.get("remover", [])
+    ]
+    if sorted(esperadas) != sorted(atuais):
+        raise ErroPacoteServidor(
+            "A lista de versões/builds mudou desde a prévia confirmada. "
+            "Nenhuma pasta foi removida; gere uma nova prévia."
+        )
 
     if plano["status"] != "pronto" or not plano["remover"]:
         return {**plano, "removidos": [], "falhas": []}
@@ -488,33 +494,38 @@ def limpar_servidores_antigos(
         try:
             ativa_atual = _identidade_servidor_ativo(db_path, url_health)
             ativa_planejada = plano.get("ativa") or {}
-            if (
-                ativa_atual["versao"] != ativa_planejada.get("versao")
-                or ativa_atual["build"] != ativa_planejada.get("build")
-                or ativa_atual["pid"] != ativa_planejada.get("pid")
-                or ativa_atual["porta"] != ativa_planejada.get("porta")
+            if any(
+                ativa_atual[chave] != ativa_planejada.get(chave)
+                for chave in ("versao", "build", "pid", "porta")
             ):
                 raise ErroPacoteServidor(
                     "A identidade do servidor ativo mudou durante a limpeza; "
                     "as próximas pastas serão preservadas."
                 )
             if pasta.is_symlink() or pasta.resolve().parent != raiz:
-                raise ErroPacoteServidor("A pasta candidata não pertence ao diretório de versões.")
+                raise ErroPacoteServidor(
+                    "A pasta candidata não pertence ao diretório de versões."
+                )
             manifesto = _ler_manifesto_diretorio(pasta, verificar_hashes=True)
             if (
                 manifesto["server_version"] != item["versao"]
                 or manifesto.get("server_build", "unknown") != item["build"]
             ):
-                raise ErroPacoteServidor("A instalação mudou após a prévia de limpeza.")
+                raise ErroPacoteServidor(
+                    "A instalação mudou após a prévia de limpeza."
+                )
             shutil.rmtree(pasta)
-            removidos.append({"versao": item["versao"], "build": item["build"]})
+            removidos.append({
+                "versao": item["versao"],
+                "build": item["build"],
+            })
         except (OSError, ErroPacoteServidor) as exc:
+            mensagem_erro = str(exc).lower()
             falhas.append({
                 "versao": item["versao"],
                 "build": item["build"],
                 "erro": str(exc),
             })
-            mensagem_erro = str(exc).lower()
             if (
                 "identidade do servidor ativo mudou" in mensagem_erro
                 or "a limpeza foi bloqueada:" in mensagem_erro
