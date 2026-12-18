@@ -20,7 +20,6 @@ import re
 import secrets
 import shutil
 import subprocess
-import select
 import socket
 import socketserver
 import sqlite3
@@ -4291,9 +4290,9 @@ class ServidorHTTP(ThreadingHTTPServer):
     def serve_forever(self, poll_interval=0.5):
         """Usa o loop sincronizado do socketserver também no Windows.
 
-        A implementação padrão sincroniza o evento de parada e o loop de
-        escuta. O intervalo curto limita a latência de desligamento sem manter
-        um loop select customizado que possa ignorar o pedido de shutdown.
+        O loop padrão observa o pedido de shutdown em intervalos curtos, inclusive
+        no Windows. Isso mantém o handshake entre shutdown() e serve_forever()
+        numa única implementação testada pela biblioteca padrão.
         """
         intervalo = max(0.05, min(float(poll_interval), 0.25))
         return super().serve_forever(poll_interval=intervalo)
@@ -4396,7 +4395,7 @@ def main(argv=None):
     ap.add_argument("--redefinir-admin", action="store_true", help="gera uma nova senha para o usuário admin")
     ap.add_argument(
         "--banco-preparado", action="store_true",
-        help="não executa migrações; usado pelo processo servidor iniciado pelo desktop",
+        help="não executa migrações; reservado ao fallback legado já preparado pelo desktop",
     )
     ap.add_argument("--parent-pid", type=int, default=None, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
