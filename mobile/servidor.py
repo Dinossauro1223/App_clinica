@@ -2401,6 +2401,20 @@ def capacidades_api():
                 "pagination": ["limite", "offset"],
                 "preserves": ["production_snapshots", "cuba_measurements", "user", "timestamps"],
             },
+            "meal_service_report": {
+                "version": 1,
+                "read_route": "/api/v1/refeicoes/relatorio",
+                "requires_staff": True,
+                "preserves": ["service_snapshots", "historical_unit_cost", "historical_total_cost"],
+            },
+            "companion_authorizations": {
+                "version": 1,
+                "read_route": "/api/v1/refeicoes/autorizacoes",
+                "write_route": "/api/v1/refeicoes/autorizacoes/{id}",
+                "global_read_requires_admin": True,
+                "filters": ["situacao"],
+                "preserves": ["patient_identity", "authorization_history", "served_meals"],
+            },
         },
     }
 
@@ -3077,12 +3091,20 @@ def _rotear(c, ip, m, p, q, b, auth):
             raise Erro("Sem permissão.", 403)
         refeicoes_operacionais.inicializar(db)
         if m == "GET":
+            situacao = q.get("situacao")
+            if q.get("todos") == "1":
+                if not adm:
+                    raise Erro("A consulta global de autorizações exige perfil Administrador.", 403)
+                return {"autorizacoes": refeicoes_operacionais.listar_autorizacoes_acompanhante(
+                    db, situacao=situacao
+                )}
             s = setor_alvo(c, u, q.get("setor"))
             d = dia_alvo(u, q.get("data"))
             ids = {x["id_ocupacao"] for x in linhas_mapa(c, s["id"], d)
                    if x.get("ocupado") and x.get("id_ocupacao")}
-            return {"autorizacoes": [a for a in refeicoes_operacionais.listar_autorizacoes_acompanhante(db)
-                                     if a["id_paciente"] in ids]}
+            return {"autorizacoes": [a for a in refeicoes_operacionais.listar_autorizacoes_acompanhante(
+                db, situacao=situacao
+            ) if a["id_paciente"] in ids]}
         if m == "POST":
             if not staff:
                 raise Erro("Somente a nutrição e o administrador podem autorizar refeições de acompanhantes.", 403)
