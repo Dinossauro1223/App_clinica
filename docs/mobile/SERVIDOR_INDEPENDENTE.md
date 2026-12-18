@@ -63,3 +63,7 @@ No Windows e nos demais sistemas, o servidor usa o loop sincronizado de `sockets
 A parada nunca usa `taskkill`, `kill(pid)` ou encerra processos por aproximação. Se faltar o arquivo de controle, se o token não conferir, se o health-check apontar para outro banco ou se o servidor não oferecer o endpoint, a operação falha sem tentar forçar o encerramento. O arquivo só é removido quando PID e token ainda correspondem à instância que o criou.
 
 A ativação automática de uma versão nova ainda não está habilitada. O próximo passo é ligar a parada controlada a uma ação administrativa explícita de atualização/reinício, manter a versão anterior para rollback e só então fazer limpeza de versões antigas.
+
+### Rollback após falha de inicialização
+
+Se o executável standalone recém-instalado não responder ao health-check do banco esperado, o gerenciador encerra somente o processo filho iniciado por aquela tentativa. A versão anterior só é iniciada depois que esse processo termina e o health-check confirma que a porta está livre para o banco correto. O rollback preserva todas as versões instaladas e não altera o banco clínico. Se não houver versão anterior íntegra ou se a porta continuar ocupada, o servidor permanece parado para diagnóstico; uma instância que já estava ativa antes da tentativa nunca é encerrada.
