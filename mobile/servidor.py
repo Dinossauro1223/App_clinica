@@ -20,7 +20,6 @@ import re
 import secrets
 import shutil
 import subprocess
-import select
 import socket
 import socketserver
 import sqlite3
@@ -3825,10 +3824,13 @@ class Manipulador(BaseHTTPRequestHandler):
         if tamanho not in ("", "0") or transferencia:
             return self._enviar(400, {"erro": "A solicitação de parada não aceita corpo."})
 
-        # O handler roda em um worker do ThreadingHTTPServer, separado do
-        # loop serve_forever. Envia e descarrega a confirmação antes de pedir
-        # shutdown diretamente neste worker; assim não há deadlock nem corrida
-        # com uma thread auxiliar que possa perder o pedido de encerramento.
+        # A confirmação HTTP é escrita antes do encerramento. A operação
+        # de shutdown fica numa thread de controle própria para que o worker
+        # deste request nunca espere por um loop que pode estar aguardando
+        # a finalização do próprio ciclo de despacho no Windows.
+        # Este handler é executado em um worker do ThreadingHTTPServer,
+        # separado do loop serve_forever. Envia a confirmação e solicita o
+        # shutdown diretamente neste worker, evitando corrida de threads.
         self._enviar(202, {"status": "stopping"})
         self.wfile.flush()
         try:
@@ -3934,9 +3936,9 @@ class ServidorHTTP(ThreadingHTTPServer):
     def serve_forever(self, poll_interval=0.5):
         """Usa o loop sincronizado do socketserver também no Windows.
 
-        A implementação padrão sincroniza o evento de parada e o loop de
-        escuta. O intervalo curto limita a latência de desligamento sem manter
-        um loop select customizado que possa ignorar o pedido de shutdown.
+        O loop padrão observa o pedido de shutdown em intervalos curtos, inclusive
+        no Windows. Isso mantém o handshake entre shutdown() e serve_forever()
+        numa única implementação testada pela biblioteca padrão.
         """
         intervalo = max(0.05, min(float(poll_interval), 0.25))
         return super().serve_forever(poll_interval=intervalo)
@@ -4001,7 +4003,7 @@ def main(argv=None):
     ap.add_argument("--redefinir-admin", action="store_true", help="gera uma nova senha para o usuário admin")
     ap.add_argument(
         "--banco-preparado", action="store_true",
-        help="não executa migrações; usado pelo processo servidor iniciado pelo desktop",
+        help="não executa migrações; reservado ao fallback legado já preparado pelo desktop",
     )
     ap.add_argument("--parent-pid", type=int, default=None, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)

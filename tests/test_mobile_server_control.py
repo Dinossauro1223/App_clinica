@@ -65,6 +65,7 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
         self.assertEqual(resultado.estado, "stopped")
         self.thread.join(timeout=1)
         self.assertFalse(self.thread.is_alive())
+        self.assertEqual(self.http.socket.fileno(), -1)
         self.assertFalse(self.control_path.exists())
 
     def test_aguarda_indisponibilidade_transitoria_ate_health_confirmar_parada(self):
