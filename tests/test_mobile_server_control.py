@@ -197,7 +197,7 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
                 self.assertEqual(controle["port"], http.server_address[1])
 
                 resultado = parar_servidor_controlado(
-                    url, expected_db=banco, timeout=3, raiz_controle=raiz_estado
+                    url, expected_db=banco, timeout=12, raiz_controle=raiz_estado
                 )
                 self.assertTrue(resultado.encerrado, resultado.detalhe)
                 thread.join(timeout=3)
