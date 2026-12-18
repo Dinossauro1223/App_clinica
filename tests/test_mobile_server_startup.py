@@ -269,14 +269,12 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
             fonte_integracao,
         )
         fonte_config = (raiz / "configuracoes_ui.py").read_text(encoding="utf-8")
-        self.assertIn(
-            "with sv.LOCK:\n                sv.preparar_banco(caminho)",
-            fonte_config,
-        )
-        self.assertIn(
-            "with servidor_mobile.LOCK:\n                servidor_mobile.preparar_banco(caminho)",
-            fonte_config,
-        )
+        # O fluxo de contas foi migrado para a API HTTP; não deve voltar
+        # a abrir o mobile.db nem executar migrações pela interface de contas.
+        self.assertNotIn("servidor_mobile.preparar_banco(", fonte_config)
+        self.assertNotIn("servidor_mobile.conectar(", fonte_config)
+        self.assertIn("api.post(", fonte_config)
+        self.assertIn('"admin/usuarios"', fonte_config)
 
 
     def test_servidor_standalone_assume_migracoes_do_banco_existente(self):
