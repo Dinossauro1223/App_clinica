@@ -628,10 +628,24 @@ class AppClinica(ctk.CTk):
                 self._mobile_resultados.put(("ok", detalhe, None))
                 return
             if status_servidor.estado != "stopped":
-                raise RuntimeError(
-                    "A porta 8765 está ocupada, mas o servidor não pode ser reutilizado "
-                    "(estado=%s): %s. Nenhum processo desconhecido será encerrado."
-                    % (status_servidor.estado, status_servidor.detalhe)
+                # Timeout/indisponibilidade no health-check não significa,
+                # por si só, que a porta está ocupada. No Windows pode haver
+                # uma tentativa TCP sem resposta mesmo sem listener ativo.
+                # Um bind exclusivo confirma a disponibilidade sem tocar em
+                # processos que não pertencem ao NutriLab.
+                porta_livre = (
+                    status_servidor.estado == "unavailable"
+                    and mobile_server_health.porta_local_disponivel("0.0.0.0", 8765)
+                )
+                if not porta_livre:
+                    raise RuntimeError(
+                        "A porta 8765 está ocupada ou indisponível para bind, "
+                        "mas o servidor não pode ser reutilizado (estado=%s): %s. "
+                        "Nenhum processo desconhecido será encerrado."
+                        % (status_servidor.estado, status_servidor.detalhe)
+                    )
+                self._registrar_progresso_servidor_mobile(
+                    "health-check sem resposta; bind exclusivo confirmou a porta 8765 livre"
                 )
 
             if self._mobile_encerrando.is_set():
