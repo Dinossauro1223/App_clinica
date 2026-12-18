@@ -14,6 +14,10 @@ from mobile.api_client import ClienteAPI
 from mobile.desktop_http_refeicoes import (
     carregar_relatorio_refeicoes_http,
     alterar_autorizacao_refeicao_http,
+    listar_janelas_refeicoes_http,
+    salvar_janela_refeicao_http,
+    listar_precos_refeicoes_http,
+    salvar_preco_refeicao_http,
 )
 
 
@@ -160,6 +164,36 @@ class TestDesktopHttpRefeicoes(unittest.TestCase):
                 "refeicoes/autorizacoes",
                 parametros={"todos": "1", "situacao": "ativa"},
             )
+
+    def test_janelas_refeicoes_sao_lidas_e_gravadas_por_http(self):
+        salvar_janela_refeicao_http(self.api, "paciente", "almoco", "11:00", "13:30")
+        janelas = listar_janelas_refeicoes_http(self.api)
+        item = next(x for x in janelas if x["publico"] == "paciente" and x["refeicao"] == "almoco")
+        self.assertEqual((item["inicio"], item["fim"]), ("11:00", "13:30"))
+        salvar_janela_refeicao_http(self.api, "paciente", "almoco")
+        janelas = listar_janelas_refeicoes_http(self.api)
+        self.assertFalse(any(x["publico"] == "paciente" and x["refeicao"] == "almoco" for x in janelas))
+
+    def test_janelas_refeicoes_validam_horarios_antes_do_post(self):
+        for inicio, fim in (("11:00", ""), ("13:30", "11:00"), ("25:00", "26:00")):
+            with self.subTest(inicio=inicio, fim=fim):
+                with self.assertRaises(ValueError):
+                    salvar_janela_refeicao_http(self.api, "paciente", "almoco", inicio, fim)
+
+    def test_precos_refeicoes_sao_lidos_e_gravados_por_http(self):
+        salvar_preco_refeicao_http(self.api, "acompanhante", "almoco", "12,75")
+        precos = listar_precos_refeicoes_http(self.api)
+        item = next(x for x in precos if x["publico"] == "acompanhante" and x["refeicao"] == "almoco")
+        self.assertAlmostEqual(float(item["valor_unitario"]), 12.75)
+        salvar_preco_refeicao_http(self.api, "acompanhante", "almoco")
+        precos = listar_precos_refeicoes_http(self.api)
+        self.assertFalse(any(x["publico"] == "acompanhante" and x["refeicao"] == "almoco" for x in precos))
+
+    def test_precos_refeicoes_rejeitam_valores_invalidos(self):
+        for valor in ("-1", "NaN", "Infinity", "abc"):
+            with self.subTest(valor=valor):
+                with self.assertRaises(ValueError):
+                    salvar_preco_refeicao_http(self.api, "paciente", "almoco", valor)
 
     def test_cache_offline_fica_no_banco_do_desktop_e_respeita_periodo(self):
         dados = {
