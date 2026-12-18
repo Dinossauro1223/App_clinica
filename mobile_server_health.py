@@ -3,6 +3,7 @@ import errno
 import hashlib
 import http.client
 import json
+import socket
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -20,6 +21,26 @@ def database_identity(path):
     """Identificador não reversível para validar que servidor e desktop apontam ao mesmo DB."""
     resolved = str(Path(path).resolve()).casefold()
     return hashlib.sha256(resolved.encode("utf-8")).hexdigest()
+
+
+def porta_local_disponivel(host, porta):
+    """Confirma por bind exclusivo se a porta pode ser usada localmente.
+
+    Um timeout no health-check não prova que existe outro servidor. O bind
+    exclusivo diferencia uma porta livre de um listener desconhecido sem
+    encerrar nem interferir em qualquer processo.
+    """
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        exclusivo = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        if exclusivo is not None:
+            sock.setsockopt(socket.SOL_SOCKET, exclusivo, 1)
+        sock.bind((str(host), int(porta)))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
 
 
 def obter_health_servidor(url, timeout=0.5):

@@ -83,6 +83,7 @@ import platform
 import re
 import mobile_server_health
 import mobile_server_manager
+import mobile_server_install
 import urllib.request
 import traceback
 from fpdf import FPDF
@@ -627,10 +628,24 @@ class AppClinica(ctk.CTk):
                 self._mobile_resultados.put(("ok", detalhe, None))
                 return
             if status_servidor.estado != "stopped":
-                raise RuntimeError(
-                    "A porta 8765 está ocupada, mas o servidor não pode ser reutilizado "
-                    "(estado=%s): %s. Nenhum processo desconhecido será encerrado."
-                    % (status_servidor.estado, status_servidor.detalhe)
+                # Timeout/indisponibilidade no health-check não significa,
+                # por si só, que a porta está ocupada. No Windows pode haver
+                # uma tentativa TCP sem resposta mesmo sem listener ativo.
+                # Um bind exclusivo confirma a disponibilidade sem tocar em
+                # processos que não pertencem ao NutriLab.
+                porta_livre = (
+                    status_servidor.estado == "unavailable"
+                    and mobile_server_health.porta_local_disponivel("0.0.0.0", 8765)
+                )
+                if not porta_livre:
+                    raise RuntimeError(
+                        "A porta 8765 está ocupada ou indisponível para bind, "
+                        "mas o servidor não pode ser reutilizado (estado=%s): %s. "
+                        "Nenhum processo desconhecido será encerrado."
+                        % (status_servidor.estado, status_servidor.detalhe)
+                    )
+                self._registrar_progresso_servidor_mobile(
+                    "health-check sem resposta; bind exclusivo confirmou a porta 8765 livre"
                 )
 
             if self._mobile_encerrando.is_set():
@@ -662,7 +677,19 @@ class AppClinica(ctk.CTk):
             # O HTTP roda em processo próprio em todos os sistemas operacionais.
             # Assim, fechar ou atualizar a interface desktop não derruba a API que
             # continua atendendo os aplicativos móveis na rede hospitalar.
-            if getattr(sys, "frozen", False):
+            # Prefere o servidor standalone instalado em uma pasta persistente
+            # ao lado do banco mobile. O fallback preserva instalações antigas e
+            # ambientes de desenvolvimento ainda sem o pacote separado.
+            executavel_servidor = mobile_server_install.obter_servidor_para_iniciar(
+                caminho_db, get_base_path()
+            )
+            if executavel_servidor is not None:
+                comando = [str(executavel_servidor)]
+                self._registrar_progresso_servidor_mobile(
+                    "pacote standalone selecionado; versão=%s"
+                    % executavel_servidor.parent.name
+                )
+            elif getattr(sys, "frozen", False):
                 comando = [sys.executable, "--nutrilab-mobile-server"]
             else:
                 comando = [
@@ -677,6 +704,12 @@ class AppClinica(ctk.CTk):
             ])
             ambiente_servidor = os.environ.copy()
             ambiente_servidor["NUTRILAB_SKIP_UPDATE"] = "1"
+            if executavel_servidor is not None:
+                identidade_servidor = mobile_server_install.metadados_servidor_instalado(
+                    executavel_servidor
+                )
+                ambiente_servidor["NUTRILAB_SERVER_VERSION"] = identidade_servidor["server_version"]
+                ambiente_servidor["NUTRILAB_SERVER_BUILD"] = identidade_servidor["server_build"]
             opcoes_processo = {
                 "cwd": os.path.dirname(os.path.abspath(caminho_db)),
                 "stdin": subprocess.DEVNULL,
