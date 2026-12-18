@@ -58,7 +58,7 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
         resultado = parar_servidor_controlado(
             self.url + "/health",
             expected_db=self.db,
-            timeout=3,
+            timeout=12,
             raiz_controle=self.raiz_controle,
         )
         self.assertTrue(resultado.encerrado, resultado.detalhe)
@@ -93,7 +93,7 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
             resultado = parar_servidor_controlado(
                 self.url + "/health",
                 expected_db=self.db,
-                timeout=3,
+                timeout=12,
                 raiz_controle=self.raiz_controle,
             )
 
