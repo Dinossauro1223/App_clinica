@@ -20,6 +20,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import select
 import socket
 import socketserver
 import sqlite3
