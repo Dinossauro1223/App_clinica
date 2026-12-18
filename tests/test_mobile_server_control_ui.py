@@ -89,5 +89,44 @@ class TestControleServidorNaConfiguracao(unittest.TestCase):
         ast.parse(self.source)
 
 
+    def test_cartao_mobile_exibe_acao_de_limpeza_de_versoes(self):
+        metodo = self.metodos["_distribuicao"]
+        self.assertIn("Limpar versões antigas", metodo)
+        self.assertIn("self._limpar_versoes_servidor_mobile", metodo)
+
+    def test_limpeza_exige_previa_confirmacao_e_revalidacao_em_worker(self):
+        metodo = self.metodos["_limpar_versoes_servidor_mobile"]
+        self.assertIn("mobile_server_install.planejar_limpeza_servidores_antigos(", metodo)
+        self.assertIn("ao_sucesso=plano_pronto", metodo)
+        self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
+
+        # A prévia é executada em worker; a confirmação ocorre depois, no
+        # callback de sucesso. Só após a confirmação outro worker remove dados.
+        inicio_callback = metodo.index("def plano_pronto(plano):")
+        fim_callback = metodo.index(
+            "ui_workers.executar_em_segundo_plano(\n            self.app,\n"
+            "            lambda: mobile_server_install.planejar_limpeza_servidores_antigos(",
+            inicio_callback,
+        )
+        callback = metodo[inicio_callback:fim_callback]
+        self.assertIn("messagebox.askyesno", callback)
+        self.assertIn("mobile_server_install.limpar_servidores_antigos(", callback)
+        self.assertIn("confirmar=True", callback)
+        self.assertLess(
+            callback.index("messagebox.askyesno"),
+            callback.index("mobile_server_install.limpar_servidores_antigos("),
+        )
+
+    def test_limpeza_informa_que_dados_clinicos_e_banco_nao_sao_removidos(self):
+        metodo = self.metodos["_limpar_versoes_servidor_mobile"]
+        self.assertIn("não afeta o banco mobile nem os dados clínicos", metodo)
+        self.assertIn("Serão preservadas as três versões mais recentes e a versão ativa", metodo)
+
+    def test_limpeza_nao_bloqueia_a_thread_da_interface(self):
+        metodo = self.metodos["_limpar_versoes_servidor_mobile"]
+        self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
+        self.assertNotIn("shutil.rmtree", metodo)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

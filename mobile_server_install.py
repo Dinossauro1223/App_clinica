@@ -12,6 +12,7 @@ import tempfile
 import zipfile
 
 from mobile.server_metadata import SERVICE_ID
+from mobile import service_control
 
 
 SCHEMA = "nutrilab.mobile-server-package"
@@ -93,9 +94,13 @@ def _validar_manifesto(manifesto):
 
 
 def _ler_manifesto_diretorio(pasta: Path, verificar_hashes=True):
+    pasta = Path(pasta)
+    if pasta.is_symlink() or not pasta.is_dir():
+        raise ErroPacoteServidor("A pasta da instalação não é um diretório local válido.")
+    raiz_real = pasta.resolve()
     caminho = pasta / "manifest.json"
-    if not caminho.is_file():
-        raise ErroPacoteServidor("Manifesto ausente na instalação do servidor.")
+    if caminho.is_symlink() or not caminho.is_file():
+        raise ErroPacoteServidor("Manifesto ausente ou inseguro na instalação do servidor.")
     try:
         manifesto = _validar_manifesto(json.loads(caminho.read_text(encoding="utf-8")))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -103,8 +108,12 @@ def _ler_manifesto_diretorio(pasta: Path, verificar_hashes=True):
     if verificar_hashes:
         for nome, esperado in manifesto["files"].items():
             arquivo = pasta.joinpath(*PurePosixPath(nome).parts)
-            if not arquivo.is_file():
-                raise ErroPacoteServidor("Arquivo ausente na instalação: %s." % nome)
+            if arquivo.is_symlink() or not arquivo.is_file():
+                raise ErroPacoteServidor("Arquivo ausente ou inseguro na instalação: %s." % nome)
+            try:
+                arquivo.resolve().relative_to(raiz_real)
+            except ValueError as exc:
+                raise ErroPacoteServidor("Arquivo fora da pasta da instalação: %s." % nome) from exc
             digest = hashlib.sha256()
             with arquivo.open("rb") as origem:
                 for bloco in iter(lambda: origem.read(1024 * 1024), b""):
@@ -230,15 +239,22 @@ def instalar_pacote_servidor(arquivo_zip: str | Path, db_path: str | Path) -> Pa
 def listar_servidores_instalados(db_path: str | Path):
     """Lista instalações íntegras, ordenadas por versão semântica crescente."""
     raiz = diretorio_instalacao(db_path) / "versions"
-    if not raiz.is_dir():
+    if raiz.is_symlink() or not raiz.is_dir():
         return []
     encontrados = []
+    raiz_real = raiz.resolve()
     for pasta in raiz.iterdir():
-        if not pasta.is_dir():
+        if pasta.is_symlink() or not pasta.is_dir():
+            continue
+        try:
+            pasta.resolve().relative_to(raiz_real)
+        except ValueError:
             continue
         try:
             manifesto = _ler_manifesto_diretorio(pasta, verificar_hashes=True)
         except (OSError, ErroPacoteServidor):
+            continue
+        if manifesto["server_version"] != pasta.name:
             continue
         executavel = pasta / EXECUTAVEL
         encontrados.append({
@@ -268,6 +284,201 @@ def obter_servidor_anterior(
         if item["ordem"] < item_atual["ordem"]
     ]
     return anteriores[-1]["executavel"] if anteriores else None
+
+
+def _identidade_servidor_ativo(db_path: str | Path, url_health: str):
+    """Exige health-check, banco e arquivo de controle que identifiquem a mesma instância."""
+    from urllib.parse import urlsplit
+    import mobile_server_manager
+
+    destino = urlsplit(str(url_health))
+    if (
+        destino.scheme.lower() != "http"
+        or not destino.hostname
+        or destino.username
+        or destino.password
+        or (destino.path or "/") != "/health"
+        or destino.query
+    ):
+        raise ErroPacoteServidor("A identificação do servidor ativo exige URL local /health.")
+    try:
+        import ipaddress
+        endereco = ipaddress.ip_address(destino.hostname)
+        loopback = endereco.is_loopback
+    except ValueError:
+        loopback = destino.hostname.lower() == "localhost"
+    if not loopback:
+        raise ErroPacoteServidor("A limpeza de versões só consulta o servidor por loopback.")
+
+    status = mobile_server_manager.consultar_status_servidor(
+        str(url_health), expected_db=db_path, timeout=1.0
+    )
+    if status.estado != "ready" or not status.versao or not status.build:
+        raise ErroPacoteServidor(
+            "A limpeza foi bloqueada: o health-check não confirmou um servidor versionado "
+            "e compatível com este banco (%s)." % status.estado
+        )
+    try:
+        controle = service_control.ler_arquivo_controle(db_path)
+    except (OSError, ValueError) as exc:
+        raise ErroPacoteServidor(
+            "A limpeza foi bloqueada: o arquivo local de controle não pôde ser validado."
+        ) from exc
+    if controle is None:
+        raise ErroPacoteServidor(
+            "A limpeza foi bloqueada: não existe arquivo de controle local para o servidor ativo."
+        )
+    porta = destino.port or 80
+    if (
+        controle["port"] != porta
+        or controle["database_id"] != service_control.identidade_banco(db_path)
+        or controle["server_version"] != status.versao
+        or controle["server_build"] != status.build
+    ):
+        raise ErroPacoteServidor(
+            "A limpeza foi bloqueada: health-check e arquivo de controle identificam "
+            "instâncias diferentes."
+        )
+    return {
+        "versao": status.versao,
+        "build": status.build,
+        "porta": porta,
+        "pid": controle["pid"],
+    }
+
+
+def planejar_limpeza_servidores_antigos(
+    db_path: str | Path,
+    url_health: str = "http://127.0.0.1:8765/health",
+    manter_ultimas: int = 3,
+) -> dict:
+    """Gera prévia não destrutiva; preserva a versão ativa e as mais recentes.
+
+    A limpeza exige servidor versionado ativo e identificado pelo health-check
+    e pelo arquivo de controle local. Mantém no mínimo duas versões recentes
+    para que uma delas possa servir de rollback, além da versão em uso.
+    """
+    if (
+        not isinstance(manter_ultimas, int)
+        or isinstance(manter_ultimas, bool)
+        or manter_ultimas < 2
+    ):
+        raise ValueError("A retenção precisa preservar pelo menos duas versões recentes.")
+
+    instalacoes = listar_servidores_instalados(db_path)
+    if not instalacoes:
+        return {
+            "status": "sem_instalacoes",
+            "ativa": None,
+            "retidas": [],
+            "remover": [],
+            "manter_ultimas": manter_ultimas,
+        }
+    if len(instalacoes) <= manter_ultimas:
+        return {
+            "status": "nada_a_limpar",
+            "ativa": None,
+            "retidas": [
+                {"versao": item["versao"], "build": item["build"], "motivo": "entre as mais recentes"}
+                for item in reversed(instalacoes)
+            ],
+            "remover": [],
+            "manter_ultimas": manter_ultimas,
+        }
+
+    ativa = _identidade_servidor_ativo(db_path, url_health)
+    instalacao_ativa = next(
+        (
+            item for item in instalacoes
+            if item["versao"] == ativa["versao"] and item["build"] == ativa["build"]
+        ),
+        None,
+    )
+    if instalacao_ativa is None:
+        raise ErroPacoteServidor(
+            "A versão ativa (%s, build %s) não corresponde a uma instalação íntegra; "
+            "nenhuma versão será removida."
+            % (ativa["versao"], ativa["build"])
+        )
+
+    manter = {}
+    recentes = instalacoes[-manter_ultimas:]
+    for item in recentes:
+        manter[item["versao"]] = {
+            "versao": item["versao"],
+            "build": item["build"],
+            "motivo": "entre as %d versões mais recentes" % manter_ultimas,
+        }
+    manter[instalacao_ativa["versao"]] = {
+        "versao": instalacao_ativa["versao"],
+        "build": instalacao_ativa["build"],
+        "motivo": (
+            manter.get(instalacao_ativa["versao"], {}).get("motivo", "")
+            + ("; " if instalacao_ativa["versao"] in manter else "")
+            + "versão atualmente ativa"
+        ),
+    }
+    remover = [
+        {
+            "versao": item["versao"],
+            "build": item["build"],
+            "diretorio": str(item["executavel"].parent),
+        }
+        for item in instalacoes
+        if item["versao"] not in manter
+    ]
+    return {
+        "status": "pronto",
+        "ativa": ativa,
+        "retidas": sorted(manter.values(), key=lambda item: _versao_numerica(item["versao"])),
+        "remover": remover,
+        "manter_ultimas": manter_ultimas,
+    }
+
+
+def limpar_servidores_antigos(
+    db_path: str | Path,
+    confirmar: bool = False,
+    url_health: str = "http://127.0.0.1:8765/health",
+    manter_ultimas: int = 3,
+) -> dict:
+    """Remove somente versões listadas na prévia e exige confirmação explícita."""
+    plano = planejar_limpeza_servidores_antigos(
+        db_path, url_health=url_health, manter_ultimas=manter_ultimas
+    )
+    if confirmar is not True:
+        return plano
+    if plano["status"] != "pronto" or not plano["remover"]:
+        return {**plano, "removidos": [], "falhas": []}
+
+    raiz = (diretorio_instalacao(db_path) / "versions").resolve()
+    removidos = []
+    falhas = []
+    for item in plano["remover"]:
+        pasta = Path(item["diretorio"])
+        try:
+            if pasta.is_symlink() or pasta.resolve().parent != raiz:
+                raise ErroPacoteServidor("A pasta candidata não pertence ao diretório de versões.")
+            manifesto = _ler_manifesto_diretorio(pasta, verificar_hashes=True)
+            if (
+                manifesto["server_version"] != item["versao"]
+                or manifesto.get("server_build", "unknown") != item["build"]
+            ):
+                raise ErroPacoteServidor("A instalação mudou após a prévia de limpeza.")
+            shutil.rmtree(pasta)
+            removidos.append({"versao": item["versao"], "build": item["build"]})
+        except (OSError, ErroPacoteServidor) as exc:
+            falhas.append({
+                "versao": item["versao"],
+                "build": item["build"],
+                "erro": str(exc),
+            })
+    return {
+        **plano,
+        "status": "concluido" if not falhas else "parcial",
+        "removidos": removidos,
+        "falhas": falhas,
+    }
 
 
 def _localizar_zip_embutido(base_recursos: str | Path) -> Path | None:
