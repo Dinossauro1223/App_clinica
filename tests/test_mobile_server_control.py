@@ -72,19 +72,24 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
             f"thread_alive={self.thread.is_alive()} "
             f"socket_fd={self.http.socket.fileno()}",
         )
+        self.thread.join(timeout=1)
+        self.assertFalse(
+            self.thread.is_alive(),
+            "O loop marcou saída, mas a thread principal não terminou.",
+        )
+        self.assertEqual(
+            self.http.socket.fileno(),
+            -1,
+            "A thread terminou, mas o socket HTTP continua aberto.",
+        )
         estado_final = consultar_status_servidor(
             self.url + "/health", expected_db=self.db, timeout=0.8
         )
         self.assertEqual(
             estado_final.estado,
             "stopped",
-            "O loop saiu, mas o health-check não classificou a porta como parada: "
+            "O listener foi fechado, mas o health-check não classificou a porta como parada: "
             f"estado={estado_final.estado}; detalhe={estado_final.detalhe}",
-        )
-        self.thread.join(timeout=1)
-        self.assertFalse(
-            self.thread.is_alive(),
-            "O loop marcou saída, mas a thread principal não terminou.",
         )
         self.assertTrue(resultado.encerrado, resultado.detalhe)
         self.assertEqual(resultado.estado, "stopped")
