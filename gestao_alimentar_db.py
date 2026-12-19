@@ -253,11 +253,62 @@ CREATE TABLE IF NOT EXISTS GA_Producao_Cubas (
 CREATE INDEX IF NOT EXISTS idx_ga_producao_data ON GA_Producao_Preparacao(data, refeicao);
 CREATE INDEX IF NOT EXISTS idx_ga_producao_cubas_registro ON GA_Producao_Cubas(id_registro, ordem);
 
+CREATE TABLE IF NOT EXISTS GA_Cache_Relatorio_Refeicoes (
+    inicio TEXT NOT NULL,
+    fim TEXT NOT NULL,
+    dados_json TEXT NOT NULL,
+    atualizado_em TEXT NOT NULL,
+    PRIMARY KEY(inicio,fim)
+);
+
 """
 
 
 def _agora():
     return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+
+def salvar_cache_relatorio_refeicoes(db_path, inicio, fim, dados):
+    """Persiste no banco desktop a última consulta HTTP de serviços/custos/refeições."""
+    bruto = json.dumps(dados, ensure_ascii=False, separators=(",", ":"))
+    conn = conectar(db_path)
+    try:
+        conn.execute(
+            """INSERT INTO GA_Cache_Relatorio_Refeicoes(
+                   inicio,fim,dados_json,atualizado_em
+               ) VALUES(?,?,?,?)
+               ON CONFLICT(inicio,fim) DO UPDATE SET
+                   dados_json=excluded.dados_json,
+                   atualizado_em=excluded.atualizado_em""",
+            (str(inicio), str(fim), bruto, _agora()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def obter_cache_relatorio_refeicoes(db_path, inicio, fim):
+    """Retorna somente o cache local do mesmo intervalo, sem consultar o servidor."""
+    conn = conectar(db_path)
+    try:
+        row = conn.execute(
+            """SELECT dados_json,atualizado_em
+               FROM GA_Cache_Relatorio_Refeicoes WHERE inicio=? AND fim=?""",
+            (str(inicio), str(fim)),
+        ).fetchone()
+        if not row:
+            return None
+        try:
+            dados = json.loads(row["dados_json"])
+        except (TypeError, ValueError):
+            return None
+        if not isinstance(dados, dict):
+            return None
+        dados["cache_atualizado_em"] = row["atualizado_em"]
+        return dados
+    finally:
+        conn.close()
 
 
 def conectar(db_path):
