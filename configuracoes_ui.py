@@ -26,6 +26,9 @@ import integracao_mobile
 import migracao_retroativa
 import refeicoes_db as rdb
 from mobile import servidor as servidor_mobile
+import mobile_server_manager
+import mobile_server_install
+import ui_workers
 
 CAMINHO = os.path.join(os.path.expanduser("~"), ".nutrilab", "preferencias.json")
 PERFIS_COMPARTILHADOS = {"Copa": "copa", "Cozinha": "estoque_cozinha", "Almoxarifado": "estoque_almox"}
@@ -53,6 +56,8 @@ class ConfiguracoesUI:
 
     def __init__(self, app):
         self.app = app
+        self._controle_servidor_em_execucao = False
+        self._consulta_servidor_em_execucao = False
 
     def mostrar(self):
         raiz = self.app.area_principal
@@ -477,6 +482,33 @@ class ConfiguracoesUI:
                       fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO).pack(side="left", padx=4)
         ctk.CTkButton(linha_acoes, text="E-mail · programa", command=lambda: self._compartilhar("desktop", "email"),
                       fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO).pack(side="left", padx=4)
+        self.lbl_status_servico = ctk.CTkLabel(
+            card,
+            text="O reinício exige que o servidor atual ofereça controle local autenticado.",
+            font=tema.fonte(11), text_color=tema.SUAVE, wraplength=820, justify="left",
+        )
+        self.lbl_status_servico.pack(anchor="w", padx=18, pady=(2, 6))
+        acoes_servidor = ctk.CTkFrame(card, fg_color="transparent")
+        acoes_servidor.pack(fill="x", padx=14, pady=(0, 8))
+        self.btn_verificar_servidor = ctk.CTkButton(
+            acoes_servidor,
+            text="Verificar estado/versão",
+            command=self._verificar_estado_servidor_mobile,
+            fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO,
+        )
+        self.btn_verificar_servidor.pack(side="left", padx=4)
+        self.btn_reiniciar_servidor = ctk.CTkButton(
+            acoes_servidor,
+            text="Reiniciar / aplicar versão instalada",
+            command=self._reiniciar_servidor_mobile,
+            fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO,
+        )
+        self.btn_reiniciar_servidor.pack(side="left", padx=4)
+        ctk.CTkLabel(
+            acoes_servidor,
+            text="Servidores legados sem token continuam ativos; não há encerramento forçado.",
+            font=tema.fonte(11), text_color=tema.SUAVE, wraplength=560,
+        ).pack(side="left", padx=8)
         ctk.CTkLabel(card,
                      text="Observação: WhatsApp Web e links mailto não permitem anexar automaticamente um arquivo local. O NutriLab abre a conversa ou o e-mail e a pasta do arquivo para você anexá-lo.",
                      font=tema.fonte(11), text_color=tema.SUAVE, wraplength=820, justify="left").pack(
@@ -510,6 +542,179 @@ class ConfiguracoesUI:
         if ip == "127.0.0.1":
             rede_status += " Não foi possível detectar o IP da rede; confira a conexão Wi-Fi/LAN."
         self.lbl_qr_status.configure(text=rede_status + " · " + apk_status)
+
+    def _verificar_estado_servidor_mobile(self):
+        """Consulta versão, build, banco e compatibilidade sem bloquear a interface."""
+        if self._consulta_servidor_em_execucao:
+            return
+        try:
+            caminho_db = self._mobile_db_path()
+        except Exception as exc:
+            messagebox.showwarning("Servidor mobile", str(exc), parent=self.app)
+            return
+
+        self._consulta_servidor_em_execucao = True
+        if self._widget_config_disponivel(getattr(self, "btn_verificar_servidor", None)):
+            self.btn_verificar_servidor.configure(state="disabled")
+        if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+            self.lbl_status_servico.configure(text="Consultando estado e versão do servidor…")
+
+        def sucesso(status):
+            self._consulta_servidor_em_execucao = False
+            if self._widget_config_disponivel(getattr(self, "btn_verificar_servidor", None)):
+                self.btn_verificar_servidor.configure(state="normal")
+            descricoes = {
+                "ready": "Servidor atualizado e compatível",
+                "legacy": "Servidor legado ativo; atualização controlada indisponível",
+                "stopped": "Servidor parado",
+                "unavailable": "Servidor indisponível ou ainda iniciando",
+                "foreign_service": "A porta responde a outro serviço",
+                "database_mismatch": "O servidor aponta para outro banco",
+                "incompatible_api": "O servidor não anuncia a API v1",
+                "outdated": "A versão do servidor está abaixo do mínimo exigido",
+                "invalid_version": "Metadados de versão inválidos",
+            }
+            texto = descricoes.get(status.estado, "Estado do servidor: " + str(status.estado))
+            if status.versao:
+                texto += " · versão " + status.versao
+            if status.build:
+                texto += " · build " + status.build
+            if status.banco_compativel is False:
+                texto += " · banco divergente"
+            if status.detalhe and status.estado not in ("ready", "stopped"):
+                texto += " · " + status.detalhe
+            if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+                self.lbl_status_servico.configure(text=texto)
+
+        def falha(erro):
+            self._consulta_servidor_em_execucao = False
+            if self._widget_config_disponivel(getattr(self, "btn_verificar_servidor", None)):
+                self.btn_verificar_servidor.configure(state="normal")
+            if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+                self.lbl_status_servico.configure(text="Falha ao consultar servidor: " + str(erro))
+
+        ui_workers.executar_em_segundo_plano(
+            self.app,
+            lambda: mobile_server_manager.consultar_status_servidor(
+                "http://127.0.0.1:8765/health",
+                expected_db=caminho_db,
+                timeout=1.0,
+            ),
+            ao_sucesso=sucesso,
+            ao_erro=falha,
+            nome="consultar-estado-servidor-mobile",
+        )
+
+    @staticmethod
+    def _widget_config_disponivel(widget):
+        try:
+            return widget is not None and bool(widget.winfo_exists())
+        except (AttributeError, tk.TclError, RuntimeError):
+            return False
+
+    def _reiniciar_servidor_mobile(self):
+        """Para somente uma instância local autenticada e reaplica a versão instalada."""
+        if self._controle_servidor_em_execucao:
+            return
+        if not messagebox.askyesno(
+            "Reiniciar servidor mobile",
+            "As conexões dos celulares serão interrompidas temporariamente. "
+            "O NutriLab tentará iniciar a versão standalone instalada (ou o modo legado, "
+            "quando ainda não houver pacote separado). Continuar?",
+            parent=self.app,
+        ):
+            return
+        try:
+            caminho_db = self._mobile_db_path()
+        except Exception as exc:
+            messagebox.showwarning("Servidor mobile", str(exc), parent=self.app)
+            return
+
+        self._controle_servidor_em_execucao = True
+        if hasattr(self, "btn_reiniciar_servidor"):
+            self.btn_reiniciar_servidor.configure(state="disabled")
+        if hasattr(self, "lbl_status_servico"):
+            self.lbl_status_servico.configure(
+                text="Verificando identidade local e solicitando parada autenticada…"
+            )
+
+        def sucesso(resultado):
+            self._controle_servidor_em_execucao = False
+            if self._widget_config_disponivel(getattr(self, "btn_reiniciar_servidor", None)):
+                self.btn_reiniciar_servidor.configure(state="normal")
+            if not resultado.encerrado:
+                detalhe = resultado.detalhe or "O servidor não foi encerrado."
+                if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+                    self.lbl_status_servico.configure(text=detalhe)
+                messagebox.showwarning(
+                    "Servidor não reiniciado",
+                    detalhe + "\n\nNenhum processo foi encerrado à força.",
+                    parent=self.app,
+                )
+                if self._widget_config_disponivel(getattr(self, "lbl_qr_status", None)):
+                    self._atualizar_qr()
+                return
+
+            if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+                self.lbl_status_servico.configure(
+                    text="Parada confirmada. Iniciando a versão instalada…"
+                )
+            try:
+                self.app._iniciar_servidor_mobile()
+            except Exception as exc:
+                if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+                    self.lbl_status_servico.configure(
+                        text="O serviço foi parado, mas não foi possível iniciar: " + str(exc)
+                    )
+                messagebox.showerror(
+                    "Falha ao iniciar servidor",
+                    "A parada foi confirmada, mas a inicialização falhou. "
+                    "A Clínica continua aberta.\n\n" + str(exc),
+                    parent=self.app,
+                )
+                return
+            def atualizar_qr_se_disponivel():
+                if self._widget_config_disponivel(getattr(self, "lbl_qr_status", None)):
+                    self._atualizar_qr()
+                    self._verificar_estado_servidor_mobile()
+
+            if self._widget_config_disponivel(getattr(self, "lbl_qr_status", None)):
+                self.app.after(1200, atualizar_qr_se_disponivel)
+            messagebox.showinfo(
+                "Servidor mobile",
+                "O comando de parada foi confirmado. O NutriLab está iniciando novamente "
+                "o servidor e selecionará a versão standalone instalada quando disponível.",
+                parent=self.app,
+            )
+
+        def falha(erro):
+            self._controle_servidor_em_execucao = False
+            if self._widget_config_disponivel(getattr(self, "btn_reiniciar_servidor", None)):
+                self.btn_reiniciar_servidor.configure(state="normal")
+            detalhe = str(erro)
+            if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
+                self.lbl_status_servico.configure(text=detalhe)
+            messagebox.showerror("Servidor mobile", detalhe, parent=self.app)
+
+        def preparar_e_parar():
+            # Instala e valida a versão empacotada antes de interromper o serviço
+            # atual. Um conflito de versão/hash mantém o servidor existente ativo.
+            mobile_server_install.obter_servidor_para_iniciar(
+                caminho_db, Path(__file__).resolve().parent
+            )
+            return mobile_server_manager.parar_servidor_controlado(
+                "http://127.0.0.1:8765/health",
+                expected_db=caminho_db,
+                timeout=15.0,
+            )
+
+        ui_workers.executar_em_segundo_plano(
+            self.app,
+            preparar_e_parar,
+            ao_sucesso=sucesso,
+            ao_erro=falha,
+            nome="reiniciar-servidor-mobile",
+        )
 
     def _compartilhar(self, tipo, canal):
         pasta = self._pasta_compartilhamento()

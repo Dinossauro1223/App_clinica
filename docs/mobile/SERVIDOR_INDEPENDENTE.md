@@ -52,4 +52,14 @@ O manifesto é validado por hashes SHA-256 para detectar corrupção ou divergê
 - Se não houver pacote standalone, permanece o inicializador legado do servidor embutido no desktop.
 - O smoke test do build integrado inicia o executável standalone com um banco sintético, verifica `/health`, a página web e a entrega do APK e encerra o processo de teste.
 
-Esta etapa ainda não reinicia automaticamente uma versão antiga que permaneça ativa após uma atualização do desktop. Também não remove versões antigas. A próxima etapa precisa acrescentar controle verificável de status, parada e reinício; só depois será seguro ativar uma nova versão em um servidor que já esteja atendendo celulares e remover builds antigas.
+### Controle local de parada e reinício
+
+O processo publica um arquivo de estado em um diretório privado do usuário atual, separado do banco e da pasta do executável desktop. O arquivo contém PID, porta, identidade do banco, versão/build e um token aleatório. Em Windows, ele fica sob `%LOCALAPPDATA%/NutriLab/servidor_mobile/<database_id>/service.json`; em Linux, sob `$XDG_STATE_HOME/nutrilab/servidor_mobile/<database_id>/service.json` (ou `~/.local/state` quando a variável não está definida).
+
+O endpoint interno `POST /_nutrilab/service/stop` não faz parte da API pública nem é anunciado aos celulares. Só aceita chamadas de loopback e exige o token privado do arquivo de controle. Depois de validar a credencial, o handler HTTP envia a confirmação `202` e descarrega a resposta antes de marcar o evento de parada. A trava local impede solicitações duplicadas. O loop HTTP consulta esse evento em intervalos curtos e deixa de aceitar novas requisições. No próprio `finally` do loop, o listener é fechado antes de sinalizar `service_loop_stopped`; em seguida, o `finally` do processo principal remove o arquivo de controle se PID e token ainda corresponderem à instância. O fechamento externo repetido do socket é idempotente. O worker HTTP não fecha o listener nem cria outra thread para solicitar a parada. O desktop aguarda o health-check confirmar a indisponibilidade antes de iniciar outra versão.
+
+
+
+A parada nunca usa `taskkill`, `kill(pid)` ou encerra processos por aproximação. Se faltar o arquivo de controle, se o token não conferir, se o health-check apontar para outro banco ou se o servidor não oferecer o endpoint, a operação falha sem tentar forçar o encerramento. O arquivo só é removido quando PID e token ainda correspondem à instância que o criou.
+
+A ativação automática de uma versão nova ainda não está habilitada. O próximo passo é ligar a parada controlada a uma ação administrativa explícita de atualização/reinício, manter a versão anterior para rollback e só então fazer limpeza de versões antigas.
