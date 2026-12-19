@@ -4142,14 +4142,12 @@ class Manipulador(BaseHTTPRequestHandler):
         self._tratar("GET")
 
     def _parar_servico_local(self):
-        """Aceita parada apenas do próprio computador com o token local do processo."""
+        """Aceita parada local autenticada e só confirma após fechar o listener."""
         try:
             origem = ipaddress.ip_address(self.client_address[0])
         except ValueError:
             return self._enviar(404, {"erro": "Recurso não encontrado."})
 
-        # O endpoint não é uma superfície de administração pela LAN:
-        # somente um cliente local com a credencial privada pode solicitá-lo.
         if not origem.is_loopback:
             return self._enviar(404, {"erro": "Recurso não encontrado."})
 
@@ -4167,18 +4165,25 @@ class Manipulador(BaseHTTPRequestHandler):
         if tamanho not in ("", "0") or transferencia:
             return self._enviar(400, {"erro": "A solicitação de parada não aceita corpo."})
 
-        # A resposta 202 precisa ser completamente enviada antes do sinal
-        # de parada. O loop principal observa o evento em até 100 ms, sai e
-        # executa server_close() e a limpeza do registro no próprio finally.
-        # Este worker HTTP nunca fecha o listener.
         servidor = self.server
-        self._enviar(202, {"status": "stopping"})
-        self.wfile.flush()
         with servidor.service_stop_lock:
-            if servidor.service_stop_scheduled:
-                return
-            servidor.service_stop_scheduled = True
-            servidor.service_stop_event.set()
+            if not servidor.service_stop_scheduled:
+                servidor.service_stop_scheduled = True
+                servidor.service_stop_event.set()
+
+        # Esta conexão já foi aceita, portanto continua válida depois que
+        # server_close() fecha apenas o socket de escuta. A resposta final é
+        # enviada somente após o loop confirmar que o listener foi fechado.
+        if not servidor.service_loop_stopped.wait(timeout=5.0):
+            self._enviar(
+                503,
+                {"status": "stopping", "erro": "O listener não confirmou a parada."},
+            )
+            self.wfile.flush()
+            return
+
+        self._enviar(202, {"status": "stopped"})
+        self.wfile.flush()
 
     def do_POST(self):
         if urlparse(self.path).path == "/_nutrilab/service/stop":
