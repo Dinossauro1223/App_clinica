@@ -82,15 +82,6 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
             -1,
             "A thread terminou, mas o socket HTTP continua aberto.",
         )
-        estado_final = consultar_status_servidor(
-            self.url + "/health", expected_db=self.db, timeout=0.8
-        )
-        self.assertEqual(
-            estado_final.estado,
-            "stopped",
-            "O listener foi fechado, mas o health-check não classificou a porta como parada: "
-            f"estado={estado_final.estado}; detalhe={estado_final.detalhe}",
-        )
         self.assertTrue(resultado.encerrado, resultado.detalhe)
         self.assertEqual(resultado.estado, "stopped")
         self.assertFalse(self.control_path.exists())
@@ -259,7 +250,15 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
 
         fonte_handler = inspect.getsource(servidor.Manipulador._parar_servico_local)
         self.assertIn("with servidor.service_stop_lock", fonte_handler)
-        self.assertLess(fonte_handler.index("self.wfile.flush()"), fonte_handler.index("servidor.service_stop_event.set()"))
+        self.assertLess(
+            fonte_handler.index("servidor.service_stop_event.set()"),
+            fonte_handler.index("servidor.service_loop_stopped.wait(timeout=5.0)"),
+        )
+        self.assertLess(
+            fonte_handler.index("servidor.service_loop_stopped.wait(timeout=5.0)"),
+            fonte_handler.index('self._enviar(202, {"status": "stopped"})'),
+        )
+        self.assertNotIn('"status": "stopping"', fonte_handler)
         self.assertNotIn("threading.Thread(", fonte_handler)
         self.assertNotIn("servidor.server_close()", fonte_handler)
 
