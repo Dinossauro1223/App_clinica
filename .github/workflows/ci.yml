@@ -82,6 +82,10 @@ jobs:
       - name: Conferir sincronização dos assets mobile
         run: python tools/sync_mobile_assets.py --check
 
+      - name: Teste focado de parada controlada do servidor mobile (Windows)
+        if: runner.os == 'Windows'
+        run: python -m unittest discover -s tests -p "test_mobile_server_control.py" -v
+
       - name: Testes (Windows)
         if: runner.os == 'Windows'
         run: python -m unittest discover -s tests -v
