@@ -61,6 +61,17 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
             timeout=12,
             raiz_controle=self.raiz_controle,
         )
+        self.assertTrue(
+            self.http.service_stop_event.is_set(),
+            "O endpoint aceitou a parada, mas não marcou o evento local. "
+            f"estado_evento={self.http.service_stop_event.is_set()}",
+        )
+        self.assertTrue(
+            self.http.service_loop_stopped.wait(timeout=1),
+            "O evento foi marcado, mas o loop HTTP não saiu. "
+            f"thread_alive={self.thread.is_alive()} "
+            f"socket_fd={self.http.socket.fileno()}",
+        )
         self.assertTrue(resultado.encerrado, resultado.detalhe)
         self.assertEqual(resultado.estado, "stopped")
         self.thread.join(timeout=1)
