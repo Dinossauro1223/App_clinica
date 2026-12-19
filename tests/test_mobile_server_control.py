@@ -244,6 +244,11 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
         self.assertIn("select.select([self.socket]", fonte_loop)
         self.assertIn("self.service_stop_event.is_set()", fonte_loop)
         self.assertIn("self._handle_request_noblock()", fonte_loop)
+        self.assertIn("self.server_close()", fonte_loop)
+        self.assertLess(
+            fonte_loop.index("self.server_close()"),
+            fonte_loop.index("self.service_loop_stopped.set()"),
+        )
         self.assertIn("self.service_loop_stopped.set()", fonte_loop)
         self.assertIn("self.service_stop_event.set()", fonte_parada)
         self.assertIn("self.service_loop_stopped.wait(timeout=5.0)", fonte_parada)
