@@ -234,7 +234,7 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
                     thread.join(timeout=2)
                 http.server_close()
 
-    def test_loop_http_usa_evento_e_wakeup_explicitos_sem_estado_privado(self):
+    def test_loop_http_usa_evento_e_fecha_listener_antes_da_confirmacao(self):
         import inspect
 
         fonte_loop = inspect.getsource(servidor.ServidorHTTP.serve_forever)
