@@ -35,6 +35,25 @@ def diretorio_instalacao(db_path: str | Path) -> Path:
     return Path(db_path).expanduser().resolve().parent / "servidor_mobile"
 
 
+def precisa_preparar_banco_no_desktop(
+    db_path: str | Path, servidor_standalone: bool
+) -> bool:
+    """Usa bootstrap desktop apenas para banco novo ou servidor legado.
+
+    Em bancos existentes, o pacote standalone é responsável por aplicar o
+    próprio esquema/migrações. O desktop só prepara um arquivo novo para manter
+    a entrega da senha inicial pela interface já existente.
+    """
+    if not servidor_standalone:
+        return True
+    caminho = Path(db_path).expanduser()
+    try:
+        return not caminho.is_file() or caminho.stat().st_size <= 0
+    except OSError:
+        # Falha fechada: não presumir que um banco inacessível esteja pronto.
+        return True
+
+
 def _versao_numerica(valor):
     if not isinstance(valor, str):
         return None
@@ -459,84 +478,45 @@ def limpar_servidores_antigos(
         )
     if not isinstance(versoes_confirmadas, list):
         raise ValueError("A lista de versões confirmadas precisa ser uma lista.")
-
     esperadas = []
     for item in versoes_confirmadas:
         if not isinstance(item, dict):
             raise ValueError("Cada versão confirmada precisa informar versão e build.")
         versao = item.get("versao")
         build = item.get("build")
-        if (
-            not isinstance(versao, str) or not versao
-            or not isinstance(build, str) or not build
-        ):
+        if not isinstance(versao, str) or not versao or not isinstance(build, str) or not build:
             raise ValueError("Versão/build confirmados inválidos.")
         esperadas.append((versao, build))
-
-    atuais = [
-        (item["versao"], item["build"])
-        for item in plano.get("remover", [])
-    ]
+    atuais = [(item["versao"], item["build"]) for item in plano.get("remover", [])]
     if sorted(esperadas) != sorted(atuais):
         raise ErroPacoteServidor(
             "A lista de versões/builds mudou desde a prévia confirmada. "
             "Nenhuma pasta foi removida; gere uma nova prévia."
         )
-
     if plano["status"] != "pronto" or not plano["remover"]:
         return {**plano, "removidos": [], "falhas": []}
-
     raiz = (diretorio_instalacao(db_path) / "versions").resolve()
-    removidos = []
-    falhas = []
+    removidos, falhas = [], []
     for item in plano["remover"]:
         pasta = Path(item["diretorio"])
         try:
             ativa_atual = _identidade_servidor_ativo(db_path, url_health)
             ativa_planejada = plano.get("ativa") or {}
-            if any(
-                ativa_atual[chave] != ativa_planejada.get(chave)
-                for chave in ("versao", "build", "pid", "porta")
-            ):
-                raise ErroPacoteServidor(
-                    "A identidade do servidor ativo mudou durante a limpeza; "
-                    "as próximas pastas serão preservadas."
-                )
+            if any(ativa_atual[k] != ativa_planejada.get(k) for k in ("versao", "build", "pid", "porta")):
+                raise ErroPacoteServidor("A identidade do servidor ativo mudou durante a limpeza; as próximas pastas serão preservadas.")
             if pasta.is_symlink() or pasta.resolve().parent != raiz:
-                raise ErroPacoteServidor(
-                    "A pasta candidata não pertence ao diretório de versões."
-                )
+                raise ErroPacoteServidor("A pasta candidata não pertence ao diretório de versões.")
             manifesto = _ler_manifesto_diretorio(pasta, verificar_hashes=True)
-            if (
-                manifesto["server_version"] != item["versao"]
-                or manifesto.get("server_build", "unknown") != item["build"]
-            ):
-                raise ErroPacoteServidor(
-                    "A instalação mudou após a prévia de limpeza."
-                )
+            if manifesto["server_version"] != item["versao"] or manifesto.get("server_build", "unknown") != item["build"]:
+                raise ErroPacoteServidor("A instalação mudou após a prévia de limpeza.")
             shutil.rmtree(pasta)
-            removidos.append({
-                "versao": item["versao"],
-                "build": item["build"],
-            })
+            removidos.append({"versao": item["versao"], "build": item["build"]})
         except (OSError, ErroPacoteServidor) as exc:
             mensagem_erro = str(exc).lower()
-            falhas.append({
-                "versao": item["versao"],
-                "build": item["build"],
-                "erro": str(exc),
-            })
-            if (
-                "identidade do servidor ativo mudou" in mensagem_erro
-                or "a limpeza foi bloqueada:" in mensagem_erro
-            ):
+            falhas.append({"versao": item["versao"], "build": item["build"], "erro": str(exc)})
+            if "identidade do servidor ativo mudou" in mensagem_erro or "a limpeza foi bloqueada:" in mensagem_erro:
                 break
-    return {
-        **plano,
-        "status": "concluido" if not falhas else "parcial",
-        "removidos": removidos,
-        "falhas": falhas,
-    }
+    return {**plano, "status": "concluido" if not falhas else "parcial", "removidos": removidos, "falhas": falhas}
 
 def _localizar_zip_embutido(base_recursos: str | Path) -> Path | None:
     base = Path(base_recursos).expanduser()

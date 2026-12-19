@@ -772,9 +772,9 @@ class ConfiguracoesUI:
             messagebox.showerror("Limpeza de versões do servidor", detalhe, parent=self.app)
 
         def plano_pronto(plano):
+            liberar_controles()
             remover = plano.get("remover", [])
             if not remover:
-                liberar_controles()
                 mensagem = (
                     "Não há versões antigas para remover. "
                     "As versões instaladas já estão dentro da política de retenção."
@@ -798,7 +798,6 @@ class ConfiguracoesUI:
                 parent=self.app,
             )
             if not confirmacao:
-                liberar_controles()
                 if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
                     self.lbl_status_servico.configure(text="Limpeza de versões cancelada; nenhum arquivo foi removido.")
                 return
