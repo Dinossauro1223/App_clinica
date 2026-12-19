@@ -4296,7 +4296,14 @@ class ServidorHTTP(ThreadingHTTPServer):
                     self._handle_request_noblock()
                 self.service_actions()
         finally:
-            self.service_loop_stopped.set()
+            # A confirmação de parada só pode ser publicada depois que o
+            # listener realmente deixou de aceitar conexões. O chamador ainda
+            # pode executar server_close() no finally externo; fechar duas
+            # vezes é seguro e evita depender da thread chamadora no Windows.
+            try:
+                self.server_close()
+            finally:
+                self.service_loop_stopped.set()
 
     def shutdown(self):
         """Sinaliza a saída e aguarda o loop principal fechar o listener."""
