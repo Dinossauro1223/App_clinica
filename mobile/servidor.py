@@ -4273,11 +4273,11 @@ class ServidorHTTP(ThreadingHTTPServer):
         return request, client_address
 
     def serve_forever(self, poll_interval=0.5):
-        """Loop HTTP com sinal de parada explícito e wake-up compatível com Windows.
+        """Loop HTTP com evento de parada próprio e encerramento confirmado.
 
-        Usa select sobre o listener. A conexão loopback criada por shutdown()
-        desperta select imediatamente; o evento é verificado antes de aceitar
-        outra requisição, e o finally sinaliza que o listener saiu do loop.
+        O polling limitado a 100 ms permite observar a solicitação autenticada
+        sem depender de estado interno do socketserver. Ao sair, o loop fecha
+        o listener antes de sinalizar service_loop_stopped.
         """
         intervalo = max(0.02, min(float(poll_interval), 0.1))
         self.service_loop_stopped.clear()
