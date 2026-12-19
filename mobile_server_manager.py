@@ -1,6 +1,7 @@
 """Consulta padronizada do estado e compatibilidade do servidor operacional."""
 from dataclasses import dataclass
 import http.client
+import json
 import ipaddress
 import re
 import time
@@ -292,6 +293,20 @@ def parar_servidor_controlado(
             return ResultadoParadaServidor(
                 estado, False, status.versao, status.build,
                 "O servidor recusou a parada controlada (HTTP %d)." % resposta.status
+            )
+        try:
+            confirmacao = json.loads(corpo.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            confirmacao = {}
+        if isinstance(confirmacao, dict) and confirmacao.get("status") == "stopped":
+            # O endpoint só envia esse estado depois que serve_forever fechou
+            # o listener. Não é necessário depender de ECONNREFUSED no Windows.
+            service_control.limpar_arquivo_controle(
+                expected_db, controle["pid"], controle["token"], raiz_controle
+            )
+            return ResultadoParadaServidor(
+                "stopped", True, controle["server_version"], controle["server_build"],
+                "O servidor confirmou o fechamento do listener."
             )
     except (OSError, http.client.HTTPException) as exc:
         return ResultadoParadaServidor(

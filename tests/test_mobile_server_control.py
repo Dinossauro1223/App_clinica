@@ -61,34 +61,43 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
             timeout=12,
             raiz_controle=self.raiz_controle,
         )
+        self.assertTrue(
+            self.http.service_stop_event.is_set(),
+            "O endpoint aceitou a parada, mas não marcou o evento local. "
+            f"estado_evento={self.http.service_stop_event.is_set()}",
+        )
+        self.assertTrue(
+            self.http.service_loop_stopped.wait(timeout=1),
+            "O evento foi marcado, mas o loop HTTP não saiu. "
+            f"thread_alive={self.thread.is_alive()} "
+            f"socket_fd={self.http.socket.fileno()}",
+        )
+        self.thread.join(timeout=1)
+        self.assertFalse(
+            self.thread.is_alive(),
+            "O loop marcou saída, mas a thread principal não terminou.",
+        )
+        self.assertEqual(
+            self.http.socket.fileno(),
+            -1,
+            "A thread terminou, mas o socket HTTP continua aberto.",
+        )
         self.assertTrue(resultado.encerrado, resultado.detalhe)
         self.assertEqual(resultado.estado, "stopped")
-        self.thread.join(timeout=1)
-        self.assertFalse(self.thread.is_alive())
         self.assertFalse(self.control_path.exists())
 
-    def test_aguarda_indisponibilidade_transitoria_ate_health_confirmar_parada(self):
+    def test_confirmacao_final_de_parada_nao_depende_de_health_timeout_windows(self):
         consultar_original = mobile_server_manager.consultar_status_servidor
         chamadas = {"quantidade": 0}
 
-        def simular_queda_transitoria(*args, **kwargs):
+        def contar_health(*args, **kwargs):
             chamadas["quantidade"] += 1
-            if chamadas["quantidade"] == 2:
-                return StatusServidorMobile(
-                    estado="unavailable",
-                    url=self.url + "/health",
-                    acessivel=True,
-                    versao=self.controle["server_version"],
-                    build=self.controle["server_build"],
-                    banco_compativel=True,
-                    detalhe="listener encerrando",
-                )
             return consultar_original(*args, **kwargs)
 
         with mock.patch.object(
             mobile_server_manager,
             "consultar_status_servidor",
-            side_effect=simular_queda_transitoria,
+            side_effect=contar_health,
         ):
             resultado = parar_servidor_controlado(
                 self.url + "/health",
@@ -99,9 +108,15 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
 
         self.assertTrue(resultado.encerrado, resultado.detalhe)
         self.assertEqual(resultado.estado, "stopped")
+        self.assertEqual(
+            chamadas["quantidade"],
+            1,
+            "A confirmação final do canal local deve dispensar uma segunda "
+            "consulta HTTP que pode expirar no Windows.",
+        )
         self.thread.join(timeout=1)
         self.assertFalse(self.thread.is_alive())
-        self.assertGreaterEqual(chamadas["quantidade"], 3)
+        self.assertEqual(self.http.socket.fileno(), -1)
 
     def test_token_incorreto_e_rejeitado_e_nao_derruba_servidor(self):
         conexao = http.client.HTTPConnection("127.0.0.1", self.http.server_address[1], timeout=2)
@@ -211,7 +226,7 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
                     thread.join(timeout=2)
                 http.server_close()
 
-    def test_loop_http_usa_evento_e_parada_direta_apos_resposta(self):
+    def test_loop_http_usa_evento_e_fecha_listener_antes_da_confirmacao(self):
         import inspect
 
         fonte_loop = inspect.getsource(servidor.ServidorHTTP.serve_forever)
@@ -221,6 +236,11 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
         self.assertIn("select.select([self.socket]", fonte_loop)
         self.assertIn("self.service_stop_event.is_set()", fonte_loop)
         self.assertIn("self._handle_request_noblock()", fonte_loop)
+        self.assertIn("self.server_close()", fonte_loop)
+        self.assertLess(
+            fonte_loop.index("self.server_close()"),
+            fonte_loop.index("self.service_loop_stopped.set()"),
+        )
         self.assertIn("self.service_loop_stopped.set()", fonte_loop)
         self.assertIn("self.service_stop_event.set()", fonte_parada)
         self.assertIn("self.service_loop_stopped.wait(timeout=5.0)", fonte_parada)
@@ -231,9 +251,15 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
         fonte_handler = inspect.getsource(servidor.Manipulador._parar_servico_local)
         self.assertIn("with servidor.service_stop_lock", fonte_handler)
         self.assertLess(
-            fonte_handler.index("self.wfile.flush()"),
             fonte_handler.index("servidor.service_stop_event.set()"),
+            fonte_handler.index("servidor.service_loop_stopped.wait(timeout=5.0)"),
         )
+        self.assertLess(
+            fonte_handler.index("servidor.service_loop_stopped.wait(timeout=5.0)"),
+            fonte_handler.index('self._enviar(202, {"status": "stopped"})'),
+        )
+        self.assertIn('"status": "stopped"', fonte_handler)
+        self.assertIn('"status": "stopping"', fonte_handler)
         self.assertNotIn("threading.Thread(", fonte_handler)
         self.assertNotIn("servidor.server_close()", fonte_handler)
 
