@@ -4390,7 +4390,7 @@ def main(argv=None):
     ap.add_argument("--redefinir-admin", action="store_true", help="gera uma nova senha para o usuário admin")
     ap.add_argument(
         "--banco-preparado", action="store_true",
-        help="não executa migrações; usado pelo processo servidor iniciado pelo desktop",
+        help="não executa migrações; reservado ao fallback legado já preparado pelo desktop",
     )
     ap.add_argument("--parent-pid", type=int, default=None, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
