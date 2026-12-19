@@ -258,7 +258,8 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
             fonte_handler.index("servidor.service_loop_stopped.wait(timeout=5.0)"),
             fonte_handler.index('self._enviar(202, {"status": "stopped"})'),
         )
-        self.assertNotIn('"status": "stopping"', fonte_handler)
+        self.assertIn('"status": "stopped"', fonte_handler)
+        self.assertIn('"status": "stopping"', fonte_handler)
         self.assertNotIn("threading.Thread(", fonte_handler)
         self.assertNotIn("servidor.server_close()", fonte_handler)
 
