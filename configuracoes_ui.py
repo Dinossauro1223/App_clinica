@@ -622,7 +622,7 @@ class ConfiguracoesUI:
 
     def _reiniciar_servidor_mobile(self):
         """Para somente uma instância local autenticada e reaplica a versão instalada."""
-        if self._controle_servidor_em_execucao:
+        if self._controle_servidor_em_execucao or self._limpeza_servidor_em_execucao:
             return
         if not messagebox.askyesno(
             "Reiniciar servidor mobile",
@@ -639,9 +639,11 @@ class ConfiguracoesUI:
             return
 
         self._controle_servidor_em_execucao = True
-        if hasattr(self, "btn_reiniciar_servidor"):
+        if self._widget_config_disponivel(getattr(self, "btn_reiniciar_servidor", None)):
             self.btn_reiniciar_servidor.configure(state="disabled")
-        if hasattr(self, "lbl_status_servico"):
+        if self._widget_config_disponivel(getattr(self, "btn_limpar_versoes_servidor", None)):
+            self.btn_limpar_versoes_servidor.configure(state="disabled")
+        if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
             self.lbl_status_servico.configure(
                 text="Verificando identidade local e solicitando parada autenticada…"
             )
@@ -650,6 +652,10 @@ class ConfiguracoesUI:
             self._controle_servidor_em_execucao = False
             if self._widget_config_disponivel(getattr(self, "btn_reiniciar_servidor", None)):
                 self.btn_reiniciar_servidor.configure(state="normal")
+            if not self._limpeza_servidor_em_execucao and self._widget_config_disponivel(
+                getattr(self, "btn_limpar_versoes_servidor", None)
+            ):
+                self.btn_limpar_versoes_servidor.configure(state="normal")
             if not resultado.encerrado:
                 detalhe = resultado.detalhe or "O servidor não foi encerrado."
                 if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
@@ -699,6 +705,10 @@ class ConfiguracoesUI:
             self._controle_servidor_em_execucao = False
             if self._widget_config_disponivel(getattr(self, "btn_reiniciar_servidor", None)):
                 self.btn_reiniciar_servidor.configure(state="normal")
+            if not self._limpeza_servidor_em_execucao and self._widget_config_disponivel(
+                getattr(self, "btn_limpar_versoes_servidor", None)
+            ):
+                self.btn_limpar_versoes_servidor.configure(state="normal")
             detalhe = str(erro)
             if self._widget_config_disponivel(getattr(self, "lbl_status_servico", None)):
                 self.lbl_status_servico.configure(text=detalhe)
