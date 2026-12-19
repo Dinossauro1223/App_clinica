@@ -95,28 +95,18 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
         self.assertEqual(resultado.estado, "stopped")
         self.assertFalse(self.control_path.exists())
 
-    def test_aguarda_indisponibilidade_transitoria_ate_health_confirmar_parada(self):
+    def test_confirmacao_final_de_parada_nao_depende_de_health_timeout_windows(self):
         consultar_original = mobile_server_manager.consultar_status_servidor
         chamadas = {"quantidade": 0}
 
-        def simular_queda_transitoria(*args, **kwargs):
+        def contar_health(*args, **kwargs):
             chamadas["quantidade"] += 1
-            if chamadas["quantidade"] == 2:
-                return StatusServidorMobile(
-                    estado="unavailable",
-                    url=self.url + "/health",
-                    acessivel=True,
-                    versao=self.controle["server_version"],
-                    build=self.controle["server_build"],
-                    banco_compativel=True,
-                    detalhe="listener encerrando",
-                )
             return consultar_original(*args, **kwargs)
 
         with mock.patch.object(
             mobile_server_manager,
             "consultar_status_servidor",
-            side_effect=simular_queda_transitoria,
+            side_effect=contar_health,
         ):
             resultado = parar_servidor_controlado(
                 self.url + "/health",
@@ -127,9 +117,15 @@ class TestParadaControladaServidorMobile(unittest.TestCase):
 
         self.assertTrue(resultado.encerrado, resultado.detalhe)
         self.assertEqual(resultado.estado, "stopped")
+        self.assertEqual(
+            chamadas["quantidade"],
+            1,
+            "A confirmação final do canal local deve dispensar uma segunda "
+            "consulta HTTP que pode expirar no Windows.",
+        )
         self.thread.join(timeout=1)
         self.assertFalse(self.thread.is_alive())
-        self.assertGreaterEqual(chamadas["quantidade"], 3)
+        self.assertEqual(self.http.socket.fileno(), -1)
 
     def test_token_incorreto_e_rejeitado_e_nao_derruba_servidor(self):
         conexao = http.client.HTTPConnection("127.0.0.1", self.http.server_address[1], timeout=2)
