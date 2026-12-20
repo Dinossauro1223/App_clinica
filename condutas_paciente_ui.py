@@ -283,24 +283,19 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
             font=tema.fonte(12, "bold"), text_color=tema.SUAVE,
         ).pack(anchor="w", padx=20, pady=(0, 10))
 
-        # Reaproveita o aviso automático das sugestões ligadas às informações clínicas do Mapa.
-        frame_alertas = ctk.CTkFrame(self, fg_color="transparent")
-        frame_alertas.pack(fill="x", padx=14, pady=(0, 8))
-        try:
-            from condutas_alta_ui import PainelCondutasAlta
-            pasta = getattr(self.app, "pasta_condutas_alta", None)
-            PainelCondutasAlta(
-                frame_alertas, self.db, self.registro["id_paciente"],
-                self.registro.get("nome_paciente") or "",
-                pasta(self.registro["id_paciente"]) if callable(pasta) else None,
-                janela_pai=self.app,
-            ).pack(fill="x", padx=4, pady=4)
-        except (ImportError, AttributeError, KeyError, OSError, ValueError) as erro:
-            ctk.CTkLabel(
-                frame_alertas,
-                text="As sugestões automáticas não puderam ser carregadas: " + str(erro),
-                text_color=tema.LARANJA, wraplength=820, justify="left",
-            ).pack(fill="x", padx=8, pady=4)
+        # Mostra os títulos das sugestões automáticas que correspondem aos dados clínicos
+        # atuais e oferece abertura do fluxo já existente para revisão profissional.
+        frame_alertas = ctk.CTkFrame(self, fg_color=tema.LARANJA_CLARO, border_width=1,
+                                     border_color=tema.LARANJA, corner_radius=10)
+        frame_alertas.pack(fill="x", padx=18, pady=(0, 8))
+        self.lbl_sugestoes = ctk.CTkLabel(
+            frame_alertas, text="", text_color=tema.TEXTO, anchor="w",
+            justify="left", wraplength=820, font=ctk.CTkFont(size=11),
+        )
+        self.lbl_sugestoes.pack(side="left", fill="x", expand=True, padx=12, pady=9)
+        _botao(frame_alertas, "Revisar sugestões", self._abrir_sugestoes, 145,
+               tema.LARANJA, tema.LARANJA).pack(side="right", padx=10, pady=6)
+        self._atualizar_sugestoes()
 
         seletor = ctk.CTkFrame(self, fg_color=tema.FUNDO, corner_radius=10)
         seletor.pack(fill="x", padx=18, pady=(0, 10))
@@ -336,6 +331,44 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
         self._recarregar()
 
         self.protocol("WM_DELETE_WINDOW", lambda: _fechar_modal(self))
+
+    def _atualizar_sugestoes(self):
+        try:
+            import condutas_alta as ca
+            sessao = ca.SessaoCondutasAlta(
+                self.db, self.registro["id_paciente"], self.registro.get("nome_paciente") or "",
+            )
+            if sessao.sem_registro:
+                texto = "Sugestões automáticas: ainda não há dados do Mapa suficientes para avaliar este paciente."
+            else:
+                aplicaveis = sessao.aplicaveis()
+                cartoes = {item["codigo"]: item for item in sessao.cartoes()}
+                if not aplicaveis:
+                    texto = "Sugestões automáticas conforme o caso: nenhuma conduta específica foi indicada pelos dados atuais."
+                else:
+                    titulos = []
+                    for conduta in aplicaveis:
+                        cartao = cartoes.get(conduta.codigo, {})
+                        estado = cartao.get("estado", "pendente")
+                        sufixo = " (já revisada)" if estado != "pendente" else " (aguardando revisão)"
+                        titulos.append(str(conduta.titulo) + sufixo)
+                    texto = "Sugestões automáticas conforme o caso: " + "; ".join(titulos) + "."
+            self.lbl_sugestoes.configure(text=texto, text_color=tema.TEXTO)
+        except (ImportError, AttributeError, KeyError, OSError, ValueError) as erro:
+            self.lbl_sugestoes.configure(
+                text="As sugestões automáticas não puderam ser avaliadas: " + str(erro),
+                text_color=tema.LARANJA,
+            )
+
+    def _abrir_sugestoes(self):
+        from condutas_alta_ui import abrir_condutas_alta
+        pasta = getattr(self.app, "pasta_condutas_alta", None)
+        return abrir_condutas_alta(
+            self.app, self.db, self.registro["id_paciente"],
+            self.registro.get("nome_paciente") or "",
+            pasta(self.registro["id_paciente"]) if callable(pasta) else None,
+            ao_fechar=self._atualizar_sugestoes,
+        )
 
     def _recarregar(self, _id_novo=None):
         try:
