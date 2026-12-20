@@ -215,8 +215,10 @@ def instalar_pacote_servidor(arquivo_zip: str | Path, db_path: str | Path) -> Pa
         if mesma_build:
             return destino / EXECUTAVEL
         raise FileExistsError(
-            "A versão %s já está instalada com outro build ou conteúdo. "
-            "Aumente NUTRILAB_SERVER_VERSION para publicar a nova versão."
+            "A versão de servidor %s já está instalada com outro build ou conteúdo. "
+            "Instalações publicadas são imutáveis. Para atualizar o SERVIDOR, "
+            "publique uma nova NUTRILAB_SERVER_VERSION; atualizar o desktop não exige "
+            "reinstalar nem recriar o servidor."
             % versao
         )
 
@@ -520,23 +522,46 @@ def _localizar_zip_embutido(base_recursos: str | Path) -> Path | None:
 
 
 def obter_servidor_para_iniciar(db_path: str | Path, base_recursos: str | Path) -> Path | None:
-    """Instala o bundle embutido se preciso e retorna a maior versão válida disponível.
+    """Reutiliza uma instalação existente; instala o bundle só quando ele publica servidor mais novo.
 
-    Chame somente quando não houver um servidor respondendo em /health. Uma
-    instalação nova nunca encerra ou substitui o processo que estiver em execução.
+    A versão do desktop/build não governa o ciclo de vida do servidor. Um pacote
+    embutido com a mesma versão semântica (mesmo que tenha outro commit/build ou
+    hashes diferentes) não substitui a instalação persistente. Só uma versão
+    semântica do SERVIDOR estritamente maior é candidata a instalação/atualização.
+
+    Chame somente quando não houver um servidor respondendo em /health. Esta
+    função nunca encerra nem substitui o processo que estiver em execução.
     """
     instalacoes = listar_servidores_instalados(db_path)
     pacote = _localizar_zip_embutido(base_recursos)
     if pacote is not None:
         try:
-            instalar_pacote_servidor(pacote, db_path)
-        except FileExistsError:
-            # Mesmo número de versão com conteúdo/build diferente é erro de
-            # release: nunca escolher silenciosamente uma instalação anterior.
-            raise
+            manifesto_embutido = _validar_zip(pacote)
         except (OSError, ErroPacoteServidor, zipfile.BadZipFile):
             if not instalacoes:
                 raise
+        else:
+            ordem_embutida = _versao_numerica(manifesto_embutido["server_version"])
+            ordem_instalada = instalacoes[-1]["ordem"] if instalacoes else None
+
+            # Desktop atualizado com o mesmo pacote/mesma versão do servidor:
+            # usa a instalação que já está ao lado do banco, sem extrair outra.
+            # Uma versão de servidor maior é uma atualização explícita e separada.
+            if ordem_instalada is None or ordem_embutida > ordem_instalada:
+                try:
+                    instalar_pacote_servidor(pacote, db_path)
+                except FileExistsError:
+                    # Outra instância pode ter instalado o mesmo pacote ao mesmo
+                    # tempo. Aceita apenas se a versão concorrente ficou íntegra.
+                    concorrentes = listar_servidores_instalados(db_path)
+                    if not any(
+                        item["versao"] == manifesto_embutido["server_version"]
+                        for item in concorrentes
+                    ):
+                        raise
+                except (OSError, ErroPacoteServidor, zipfile.BadZipFile):
+                    if not instalacoes:
+                        raise
         instalacoes = listar_servidores_instalados(db_path)
     return instalacoes[-1]["executavel"] if instalacoes else None
 
