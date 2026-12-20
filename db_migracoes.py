@@ -621,6 +621,11 @@ def _pep_copeiras_up(conn):
     """Amplia os papéis da equipe PEP sem apagar rascunhos ou snapshots anteriores."""
     if conn.execute("PRAGMA foreign_keys").fetchone()[0]:
         raise RuntimeError("A migração de equipe PEP requer foreign_keys desligado na conexão.")
+    contagens_anteriores = {
+        "Pep_Equipe": conn.execute("SELECT COUNT(*) FROM Pep_Equipe").fetchone()[0],
+        "Pep_Rascunho_Equipe": conn.execute("SELECT COUNT(*) FROM Pep_Rascunho_Equipe").fetchone()[0],
+        "Pep_Evolucao_Equipe": conn.execute("SELECT COUNT(*) FROM Pep_Evolucao_Equipe").fetchone()[0],
+    }
 
     conn.execute("""CREATE TABLE Pep_Equipe_nova (
         id_membro INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -708,6 +713,17 @@ def _pep_copeiras_up(conn):
     conn.execute("""CREATE TRIGGER tr_pep_evolucao_equipe_delete_imutavel
         BEFORE DELETE ON Pep_Evolucao_Equipe
         BEGIN SELECT RAISE(ABORT, 'Equipe da evolução final não pode ser apagada.'); END""")
+
+    contagens_novas = {
+        "Pep_Equipe": conn.execute("SELECT COUNT(*) FROM Pep_Equipe").fetchone()[0],
+        "Pep_Rascunho_Equipe": conn.execute("SELECT COUNT(*) FROM Pep_Rascunho_Equipe").fetchone()[0],
+        "Pep_Evolucao_Equipe": conn.execute("SELECT COUNT(*) FROM Pep_Evolucao_Equipe").fetchone()[0],
+    }
+    if contagens_novas != contagens_anteriores:
+        raise RuntimeError(
+            "A migração PEP alterou a quantidade de integrantes/vínculos: "
+            f"antes={contagens_anteriores}, depois={contagens_novas}"
+        )
 
 
 _PEP_COPEIRAS_UP = (_pep_copeiras_up,)
