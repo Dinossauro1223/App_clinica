@@ -1,0 +1,116 @@
+# -*- coding: utf-8 -*-
+"""Testes do catálogo editável de condutas e dos anexos congelados por aplicação."""
+import os
+import tempfile
+import unittest
+
+import condutas_paciente as cp
+import db_migracoes
+import mapa_db as mdb
+
+
+DATA = "2026-12-20"
+
+
+class BaseCondutasPaciente(unittest.TestCase):
+    def setUp(self):
+        fd, self.db = tempfile.mkstemp(suffix=".db")
+        os.close(fd)
+        mdb.inicializar(self.db)
+        db_migracoes.aplicar_migracoes(self.db, backup=False)
+        setor = mdb.listar_setores(self.db)[0]
+        id_leito = mdb.criar_leito(self.db, setor["id_setor"], "CONDUTA-TESTE")
+        mdb.salvar_registro(self.db, {
+            "data": DATA, "id_leito": id_leito, "nome_paciente": "Paciente Teste Condutas",
+            "idade_anos": 50, "sexo": "M", "peso_kg": 70, "altura_cm": 170,
+            "via": "Oral", "suplementos": [],
+        })
+        self.registro = mdb.obter_registro(self.db, DATA, id_leito)
+
+    def tearDown(self):
+        try:
+            os.remove(self.db)
+        except FileNotFoundError:
+            pass
+
+
+class TestCatalogoVazio(BaseCondutasPaciente):
+    def test_catalogo_nasce_vazio_sem_condutas_predefinidas(self):
+        self.assertEqual(cp.listar_modelos(self.db), [])
+
+    def test_titulo_e_obrigatorio_e_anexo_tem_extensoes_permitidas(self):
+        with self.assertRaises(cp.ErroCondutasPaciente):
+            cp.salvar_modelo(self.db, "   ", "Texto")
+        with self.assertRaises(cp.ErroCondutasPaciente):
+            cp.salvar_modelo(
+                self.db, "Arquivo não permitido", "Texto",
+                arquivo_nome="programa.exe", arquivo_conteudo=b"conteudo",
+            )
+
+
+class TestAplicacaoCondutas(BaseCondutasPaciente):
+    def test_anexo_e_texto_ficam_congelados_no_historico_do_paciente(self):
+        arquivo_original = b"%PDF-1.7\nDocumento original"
+        id_modelo = cp.salvar_modelo(
+            self.db, "Orientação alimentar", "Texto inicial.",
+            arquivo_nome="orientacao.pdf", arquivo_mime="application/pdf",
+            arquivo_conteudo=arquivo_original,
+        )
+        aplicacao = cp.aplicar_conduta(
+            self.db, self.registro["id_registro"], self.registro["id_paciente"],
+            id_modelo, por="Nutricionista Teste",
+        )
+        self.assertGreater(aplicacao, 0)
+
+        cp.salvar_modelo(
+            self.db, "Orientação alimentar revisada", "Texto atualizado.",
+            id_conduta=id_modelo, arquivo_nome="orientacao_nova.pdf",
+            arquivo_mime="application/pdf", arquivo_conteudo=b"%PDF-1.7\nDocumento novo",
+        )
+        aplicadas = cp.listar_aplicadas(self.db, self.registro["id_registro"])
+        self.assertEqual(len(aplicadas), 1)
+        self.assertEqual(aplicadas[0]["titulo_snapshot"], "Orientação alimentar")
+        self.assertEqual(aplicadas[0]["texto_snapshot"], "Texto inicial.")
+        self.assertEqual(aplicadas[0]["arquivo_nome_snapshot"], "orientacao.pdf")
+        self.assertEqual(bytes(aplicadas[0]["arquivo_conteudo_snapshot"]), arquivo_original)
+        self.assertEqual(aplicadas[0]["aplicado_por"], "Nutricionista Teste")
+
+    def test_nao_permite_aplicar_duas_vezes_o_mesmo_modelo_no_registro(self):
+        id_modelo = cp.salvar_modelo(self.db, "Orientação", "Texto.")
+        args = (self.db, self.registro["id_registro"], self.registro["id_paciente"], id_modelo)
+        cp.aplicar_conduta(*args)
+        with self.assertRaises(cp.ErroCondutasPaciente):
+            cp.aplicar_conduta(*args)
+
+    def test_nao_permite_vincular_a_conduta_de_outro_paciente(self):
+        setor = mdb.listar_setores(self.db)[0]
+        outro_leito = mdb.criar_leito(self.db, setor["id_setor"], "CONDUTA-OUTRO")
+        mdb.salvar_registro(self.db, {
+            "data": DATA, "id_leito": outro_leito, "nome_paciente": "Outro Paciente",
+            "idade_anos": 60, "sexo": "F", "peso_kg": 60, "altura_cm": 160,
+            "via": "Oral", "suplementos": [],
+        })
+        outro = mdb.obter_registro(self.db, DATA, outro_leito)
+        modelo = cp.salvar_modelo(self.db, "Orientação", "Texto.")
+        with self.assertRaises(cp.ErroCondutasPaciente):
+            cp.aplicar_conduta(
+                self.db, self.registro["id_registro"], outro["id_paciente"], modelo,
+            )
+
+    def test_arquivar_modelo_nao_apaga_aplicacao_ou_anexo(self):
+        id_modelo = cp.salvar_modelo(
+            self.db, "Conduta arquivável", "Texto.",
+            arquivo_nome="folha.pdf", arquivo_conteudo=b"pdf",
+        )
+        cp.aplicar_conduta(
+            self.db, self.registro["id_registro"], self.registro["id_paciente"], id_modelo,
+        )
+        self.assertTrue(cp.arquivar_modelo(self.db, id_modelo))
+        self.assertEqual(cp.listar_modelos(self.db), [])
+        historico = cp.listar_aplicadas(self.db, self.registro["id_registro"])
+        self.assertEqual(historico[0]["titulo_snapshot"], "Conduta arquivável")
+        self.assertEqual(bytes(historico[0]["arquivo_conteudo_snapshot"]), b"pdf")
+
+
+if __name__ == "__main__":
+    unittest.main()
