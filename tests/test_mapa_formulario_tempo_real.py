@@ -42,7 +42,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertNotIn("_parent_frame", self.form)
 
     def test_imagens_das_tres_escalas_aparecem_no_formulario_lateral(self):
-        bloco = self.form.split('self._secao("Escalas de apoio à visita — mostrar ao paciente")', 1)[1]
+        bloco = self.form.split('self._secao("Escalas de apoio à visita")', 1)[1]
         for tipo, campo in (("bristol", "self.cb_bristol"),
                             ("urina", "self.cb_urina"),
                             ("aceitacao", "self.cb_aceitacao")):
@@ -52,8 +52,15 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("def _caminho_imagem_escala", self.form)
         self.assertIn("def _adicionar_previa_escala", self.form)
         self.assertIn("Image.Resampling.LANCZOS", self.form)
+        self.assertIn("image_cache.carregar_imagem_rgb(caminho)", self.form)
+        self.assertNotIn('"Mostrar escala"', self.form)
         self.assertIn("altura_disponivel = 210", self.form)
         self.assertIn("self._largura_conteudo_fixa - 48", self.form)
+        self.assertIn("self.tree.bind(\"<Button-3>\", self._menu_contextual_leito", self.source)
+        self.assertIn("Excluir leito (somente quando estiver vazio)", self.source)
+        self.assertIn("alergias_intolerancias", self.form)
+        self.assertIn("self._garantir_editor_evolucao_embutida()", self.form)
+        self.assertIn("container=self.frame_editor_evolucao", self.form)
         self.assertNotIn('placeholder.bind("<Configure>"', self.form)
         self.assertIn("Evacuação nas últimas 24 horas:", self.form)
         self.assertIn("Frequência de evacuações:", self.form)
@@ -93,7 +100,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertNotIn("def _agendar_ajuste_linha_responsiva", self.form)
         self.assertNotIn('f.bind("<Configure>"', self.form)
         self.assertIn("width=max(220, self._largura_conteudo_fixa - 280)", self.form)
-        self.assertIn('height=44, wrap="word"', self.form)
+        self.assertIn('height=54 if attr == "t_alergias" else 44, wrap="word"', self.form)
 
     def test_meta_energetica_depende_de_faixa_kcal_por_kg(self):
         self.assertIn('values=["25", "30", "35"]', self.form)
