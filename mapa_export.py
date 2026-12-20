@@ -530,10 +530,10 @@ def _data_consulta_copeiras(valor):
 
 
 def _alergias_intolerancias_copeiras(db_path, registro, data_iso):
-    """Busca a alergia/intolerância da anamnese mais recente até a data do mapa.
+    """Prioriza o campo clínico do mapa e usa a anamnese como compatibilidade legada.
 
-    O mapa clínico ainda não tem campo próprio para esse dado. A informação é
-    lida somente da anamnese estruturada já registrada no módulo ambulatorial.
+    A informação preenchida no registro do leito é a fonte principal. Para
+    pacientes sem esse dado no mapa, preserva a recuperação da anamnese estruturada.
     """
     registro = registro or {}
     for chave in ("alergias_intolerancias", "alergias", "intolerancias"):
