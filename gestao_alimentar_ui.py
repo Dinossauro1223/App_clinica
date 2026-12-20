@@ -249,7 +249,7 @@ class GestaoAlimentarUI:
 
         passos_primeiro_uso = (
             ("1", "Almoxarifado", "Confira os produtos, unidades, embalagens e saldos.", "Almoxarifado"),
-            ("2", "Banco de dados nutricional", "Pesquise alimentos e confira a composição disponível.", "Banco de dados nutricional"),
+            ("2", "Banco de dados nutricional", "Banco de dados nutricional: pesquise alimentos e confira a composição disponível.", "Banco de dados nutricional"),
             ("3", "Fichas técnicas", "Cadastre ingredientes, rendimento, porções e modo de preparo.", "Fichas técnicas"),
             ("4", "Cardápios", "Escolha a data, a refeição e as preparações planejadas.", "Cardápios"),
             ("5", "Programação", "Confira a necessidade prevista de insumos antes da produção.", "Programação"),
@@ -673,7 +673,7 @@ class GestaoAlimentarUI:
         if resultado["criados"]:
             texto = f"{resultado['criados']} ficha(s) demonstrativa(s) criada(s). Revise quantidades, FC, rendimento e modo de preparo antes de utilizar."
         else:
-            texto = "Nenhuma ficha foi criada: é necessário importar a banco de dados nutricional e vincular cada ingrediente ao item correspondente do Almoxarifado."
+            texto = "Nenhuma ficha foi criada: é necessário importar o banco de dados nutricional e vincular cada ingrediente ao item correspondente do Almoxarifado."
         if resultado["pendencias_vinculo"]:
             texto += "\nPendências: " + ", ".join(resultado["pendencias_vinculo"])
         if resultado["ignoradas_existentes"]:
@@ -712,7 +712,7 @@ class GestaoAlimentarUI:
         if resultado["estoque_incompleto"]:
             alertas.append(f"{resultado['estoque_incompleto']} ingrediente(s) sem estoque/cadastro completo")
         if resultado.get("vinculos_tbca_incompativeis"):
-            alertas.append(f"{resultado['vinculos_tbca_incompativeis']} ingrediente(s) com código banco de dados nutricional diferente do produto do Almoxarifado")
+            alertas.append(f"{resultado['vinculos_tbca_incompativeis']} ingrediente(s) com código do banco de dados nutricional diferente do produto do Almoxarifado")
         publico_rotulo = ("Paciente — sem sal" if ficha.get("publico") == "paciente_sem_sal" else
                           "Funcionário/acompanhante — normal" if ficha.get("publico") == "funcionario_normal" else
                           "CLASSIFICAÇÃO PENDENTE — selecione o público antes de usar")
@@ -887,7 +887,7 @@ class GestaoAlimentarUI:
     def _editar_produto_almox(self, novo=False):
         selecionado = self.produtos_tree.selection() if self.produtos_tree else ()
         if not novo and not selecionado:
-            messagebox.showinfo("Almoxarifado", "Selecione um produto para editar ou vincular à banco de dados nutricional.")
+            messagebox.showinfo("Almoxarifado", "Selecione um produto para editar ou vincular ao banco de dados nutricional.")
             return
         id_item = None if novo else int(selecionado[0])
         item = None if novo else ga.obter_produto_almox(self.db, id_item)
@@ -906,7 +906,7 @@ class GestaoAlimentarUI:
         ).pack(anchor="w", padx=20, pady=(16, 4))
         ctk.CTkLabel(
             janela,
-            text="O conteúdo da embalagem (g/mL/un) é diferente da quantidade de embalagens em estoque. O vínculo banco de dados nutricional será reutilizado ao montar fichas técnicas.",
+            text="O conteúdo da embalagem (g/mL/un) é diferente da quantidade de embalagens em estoque. O vínculo ao banco de dados nutricional será reutilizado ao montar fichas técnicas.",
             font=ctk.CTkFont(size=11), text_color=tema.SUAVE,
             wraplength=700, justify="left",
         ).pack(anchor="w", padx=20, pady=(0, 10))
@@ -939,16 +939,16 @@ class GestaoAlimentarUI:
             "Deixe vazio para não alterar o saldo",
         )
         alimentos = ga.listar_alimentos(self.db, limite=10000)
-        rotulos = ["— sem vínculo com a banco de dados nutricional —"] + [
+        rotulos = ["— sem vínculo com o banco de dados nutricional —"] + [
             f"{a['id_tbca']} | {a['alimento']}" for a in alimentos
         ]
         por_id = {str(a["id_tbca"]): a for a in alimentos}
-        ctk.CTkLabel(form, text="Alimento da banco de dados nutricional").grid(
+        ctk.CTkLabel(form, text="Alimento do banco de dados nutricional").grid(
             row=6, column=0, sticky="w", padx=4, pady=6
         )
         tbca = ctk.CTkComboBox(form, values=rotulos, width=480)
         tbca.grid(row=6, column=1, sticky="ew", padx=4, pady=6)
-        tbca.set("— sem vínculo com a banco de dados nutricional —")
+        tbca.set("— sem vínculo com o banco de dados nutricional —")
         if item and item.get("tbca_id"):
             alimento = por_id.get(str(item["tbca_id"]))
             if alimento:
@@ -956,7 +956,7 @@ class GestaoAlimentarUI:
         if not alimentos:
             tbca.configure(state="disabled")
             ctk.CTkLabel(
-                form, text="Importe a base banco de dados nutricional na aba Banco de dados nutricional para habilitar o vínculo.",
+                form, text="Importe a banco de dados nutricional na aba Banco de dados nutricional para habilitar o vínculo.",
                 font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
             ).grid(row=7, column=1, sticky="w", padx=4)
 
@@ -1881,7 +1881,7 @@ class GestaoAlimentarUI:
         if len(selecionados) != 1:
             messagebox.showinfo(
                 "Composição nutricional",
-                "Selecione apenas um alimento da banco de dados nutricional para consultar todos os nutrientes.",
+                "Selecione apenas um alimento do banco de dados nutricional para consultar todos os nutrientes.",
                 parent=self.app,
             )
             return
@@ -1896,7 +1896,7 @@ class GestaoAlimentarUI:
             messagebox.showwarning("Composição nutricional", "O alimento selecionado não foi localizado na base.", parent=self.app)
             return
         nutrientes_ui.mostrar_composicao_nutricional(
-            self.app, f"banco de dados nutricional {codigo} · {item['alimento']}",
+            self.app, f"Banco de dados nutricional {codigo} · {item['alimento']}",
             item, item.get("nutrientes_adicionais"),
             base="por 100 g de alimento",
         )
@@ -2156,7 +2156,7 @@ def _extrair_id_tbca(valor):
     return texto.split(" | ", 1)[0].strip() or None
 
 class FichaDialog:
-    """Editor de preparação com linhas de ingrediente e vínculo opcional à banco de dados nutricional/Almoxarifado."""
+    """Editor de preparação com linhas de ingrediente e vínculo opcional ao banco de dados nutricional/Almoxarifado."""
 
     def __init__(self, tela: GestaoAlimentarUI, ficha, ao_salvar):
         self.tela, self.ao_salvar, self.ficha = tela, ao_salvar, ficha
@@ -2251,7 +2251,7 @@ class FichaDialog:
             tela,
             text=("Para cada ingrediente, informe quanto será usado por pessoa e escolha a unidade (g, kg, mL, L ou unidade). "
                   "O fator de correção (FC) ajusta a quantidade de compra para a parte realmente utilizada; preencha conforme a ficha ou o padrão adotado pelo serviço. "
-                  "Depois, escolha o alimento correspondente na banco de dados nutricional. Se não houver correspondência, use o rótulo nutricional cadastrado no Almoxarifado. "
+                  "Depois, escolha o alimento correspondente no banco de dados nutricional. Se não houver correspondência, use o rótulo nutricional cadastrado no Almoxarifado. "
                   "Para alimentos já prontos, selecione o item identificado como PRONTA e informe a quantidade servida."),
             text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=1100,
             justify="left", anchor="w").pack(fill="x", padx=5, pady=(0, 4))
@@ -2307,7 +2307,7 @@ class FichaDialog:
             ("1. Identificação: dê um nome fácil de reconhecer, escolha a categoria e informe quantas porções a receita rende (rendimento total da preparação pronta). "
              "Escolha para quem será servida: paciente (sem sal) ou funcionário/acompanhante (normal). Cadastre versões separadas quando forem diferentes."),
             ("2. Ingredientes: clique em “Adicionar ingrediente” e preencha uma linha para cada item. Informe a quantidade usada por pessoa e a unidade. "
-             "Use a banco de dados nutricional se encontrar o mesmo alimento; caso contrário, selecione o produto com rótulo nutricional no Almoxarifado. Confira o rótulo nutricional do produto no Almoxarifado. Não escolha apenas pelo nome parecido."),
+             "Use o banco de dados nutricional se encontrar o mesmo alimento; caso contrário, selecione o produto com rótulo nutricional no Almoxarifado. Confira o rótulo nutricional do produto no Almoxarifado. Não escolha apenas pelo nome parecido."),
             ("3. Preparo e imagens: escreva as etapas na ordem em que a equipe deve executá-las, cada ação em uma linha. "
              "As fotos são opcionais e ajudam a mostrar a porção individual e como a preparação deve ficar pronta."),
             ("4. Revisão: confira rendimento, ingredientes, unidades, fonte nutricional e público. Verifique o cálculo da oferta oral do paciente e se os valores calculados fazem sentido "
@@ -2453,7 +2453,7 @@ class FichaDialog:
         if rotulo_incompleto:
             linhas.append(f"• {rotulo_incompleto} rótulo(s) não informam kcal e/ou proteína por porção; esses nutrientes continuarão indisponíveis.")
         if sem_densidade:
-            linhas.append(f"• {sem_densidade} ingrediente(s) em mL/L sem densidade: a banco de dados nutricional não poderá converter volume em gramas.")
+            linhas.append(f"• {sem_densidade} ingrediente(s) em mL/L sem densidade: o banco de dados nutricional não poderá converter volume em gramas.")
         if sem_estoque:
             linhas.append(f"• {sem_estoque} ingrediente(s) sem vínculo com Almoxarifado: custo e saldo podem ficar incompletos.")
         if not (sem_tbca or sem_densidade or sem_estoque or rotulo_incompativel or rotulo_incompleto):
@@ -2594,7 +2594,7 @@ class FichaDialog:
 
         linha_tbca = ctk.CTkFrame(linha, fg_color="transparent")
         linha_tbca.pack(fill="x", padx=6, pady=2)
-        ctk.CTkLabel(linha_tbca, text="banco de dados nutricional:", text_color=tema.SUAVE).pack(side="left", padx=(0, 4))
+        ctk.CTkLabel(linha_tbca, text="Banco de dados nutricional:", text_color=tema.SUAVE).pack(side="left", padx=(0, 4))
         tbca = ctk.CTkComboBox(
             linha_tbca, width=210, values=self._opcoes_tbca,
             command=lambda valor: self._selecionar_tbca(registro, valor)
@@ -2674,7 +2674,7 @@ class FichaDialog:
         return f"{produto['id_mobile']} | {produto['nome']}{sufixo}"
 
     def _selecionar_tbca(self, registro, valor):
-        """Vincula o nome escolhido ao ID banco de dados nutricional e preenche referências da própria tabela."""
+        """Vincula o nome escolhido ao código do alimento e preenche referências da própria tabela."""
         alimento = self._tbca_por_rotulo.get(valor)
         if not alimento:
             return
@@ -2690,7 +2690,7 @@ class FichaDialog:
         if alimento.get("npu") is not None:
             registro["npu"].delete(0, "end")
             registro["npu"].insert(0, str(alimento["npu"]))
-        # Se houver um único produto do estoque associado a este ID banco de dados nutricional, vincula-o
+        # Se houver um único produto do estoque associado a este código do alimento, vincula-o
         # automaticamente. Havendo mais de uma apresentação, exige escolha humana.
         correspondentes = [p for p in self.produtos if str(p.get("tbca_id") or "") == str(alimento["id_tbca"])]
         if len(correspondentes) == 1:
