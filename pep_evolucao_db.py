@@ -388,10 +388,15 @@ def fechar_rascunho(db_path, id_rascunho, id_usuario, senha, *, confirmado=False
             raise EvolucaoPEPError("O elaborador do rascunho está inativo ou não existe.")
         estagiarios = [m["nome"] for m in membros if m["funcao"] == "estagiario"]
         nutricionistas = [f"{m['nome']} — {m['crn']}" for m in membros if m["funcao"] == "nutricionista"]
+        copeiras = [m["nome"] for m in membros if m["funcao"] == "copeira"]
         if estagiarios:
             dados["estagiarios"] = estagiarios
         elif not dados.get("estagiarios"):
             dados.pop("estagiarios", None)
+        if copeiras:
+            dados["copeiras"] = copeiras
+        elif not dados.get("copeiras"):
+            dados.pop("copeiras", None)
         assinatura = f"{conta[0]} — {conta[1]}"
         if assinatura not in nutricionistas:
             nutricionistas.append(assinatura)
