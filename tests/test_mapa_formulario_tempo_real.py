@@ -63,7 +63,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("container=self.frame_editor_evolucao", self.form)
         self.assertIn("Adicionar fórmula nutricional", self.source)
         self.assertIn('"modulo": "Fórmula enteral"', self.source)
-        self.assertIn("peso nutricional e as metas de energia e proteína", self.source)
+        self.assertIn("pelo peso nutricional e pelas metas de energia e proteína", self.source)
         pep = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
         self.assertIn('self.db, modulo="Fórmula enteral"', pep)
         self.assertIn("self.formula_por_nome = {s[\"nome\"]: s for s in self.formulas}", pep)
