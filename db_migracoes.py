@@ -729,6 +729,47 @@ def _pep_copeiras_up(conn):
 _PEP_COPEIRAS_UP = (_pep_copeiras_up,)
 
 
+
+# --- v18: catálogo editável de condutas aplicadas ao paciente -------------------------------------------
+# Os modelos podem ser alterados, mas cada aplicação guarda cópia imutável do título, texto e anexo.
+_CONDUTAS_PACIENTE_UP = (
+    """CREATE TABLE IF NOT EXISTS Mapa_Condutas_Modelos (
+        id_conduta INTEGER PRIMARY KEY AUTOINCREMENT,
+        titulo TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(trim(titulo)) > 0),
+        texto TEXT NOT NULL DEFAULT '',
+        arquivo_nome TEXT,
+        arquivo_mime TEXT,
+        arquivo_conteudo BLOB,
+        ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0, 1)),
+        criado_em TEXT NOT NULL,
+        atualizado_em TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS Mapa_Condutas_Aplicadas (
+        id_aplicacao INTEGER PRIMARY KEY AUTOINCREMENT,
+        id_registro INTEGER NOT NULL,
+        id_paciente INTEGER NOT NULL,
+        id_conduta INTEGER NOT NULL,
+        titulo_snapshot TEXT NOT NULL,
+        texto_snapshot TEXT NOT NULL DEFAULT '',
+        arquivo_nome_snapshot TEXT,
+        arquivo_mime_snapshot TEXT,
+        arquivo_conteudo_snapshot BLOB,
+        aplicado_em TEXT NOT NULL,
+        aplicado_por TEXT,
+        UNIQUE (id_registro, id_conduta)
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_mapa_condutas_aplicadas_paciente "
+    "ON Mapa_Condutas_Aplicadas (id_paciente, aplicado_em, id_aplicacao)",
+    "CREATE INDEX IF NOT EXISTS ix_mapa_condutas_aplicadas_registro "
+    "ON Mapa_Condutas_Aplicadas (id_registro, id_aplicacao)",
+)
+_CONDUTAS_PACIENTE_DOWN = (
+    "DROP INDEX IF EXISTS ix_mapa_condutas_aplicadas_registro",
+    "DROP INDEX IF EXISTS ix_mapa_condutas_aplicadas_paciente",
+    "DROP TABLE IF EXISTS Mapa_Condutas_Aplicadas",
+    "DROP TABLE IF EXISTS Mapa_Condutas_Modelos",
+)
+
 MIGRACOES = (
     Migracao(versao=1, nome="baseline_esquema_legado", up=(), down=None, baseline=True),
     Migracao(versao=2, nome="condutas_alta", up=_CONDUTAS_ALTA_UP, down=_CONDUTAS_ALTA_DOWN),
@@ -774,7 +815,7 @@ MIGRACOES = (
            BEGIN SELECT RAISE(ABORT, 'Documento PEP importado é imutável.'); END""",
     ), down=None),
     Migracao(versao=17, nome="pep_equipe_copeiras", up=_PEP_COPEIRAS_UP, down=None),
-)
+    Migracao(versao=18, nome="condutas_personalizadas_por_paciente",\n             up=_CONDUTAS_PACIENTE_UP, down=_CONDUTAS_PACIENTE_DOWN),\n)
 
 
 @dataclass
