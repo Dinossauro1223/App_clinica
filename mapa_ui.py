@@ -3730,6 +3730,7 @@ class FormRegistro(_Janela):
         self._id_paciente = self.reg.get("id_paciente")
         self._historico_anterior_chave = None
         self._historico_anterior_cache = None
+        self._editor_evolucao_embutido = None
         self._data_nascimento = None
         paciente_vinculado = mdb.obter_paciente(ui.db, self._id_paciente)
         if paciente_vinculado:
@@ -3928,6 +3929,8 @@ class FormRegistro(_Janela):
         self.btn_etapa_proxima.configure(
             state="disabled" if indice == len(self._etapas_containers) - 1 else "normal"
         )
+        if indice == 6 and not self.somente_leitura:
+            self._garantir_editor_evolucao_embutida()
         self._agendar_rolagem_formulario()
 
     def _etapa_anterior(self):
@@ -4761,15 +4764,17 @@ class FormRegistro(_Janela):
         q = self._secao("Observações da Nutrição")
         ctk.CTkLabel(
             q,
-            text="Registre a conduta e as observações clínicas no formulário específico. "
-                 "Essas informações não são misturadas ao texto automático da evolução.",
+            text="O editor de observações, conduta, equipe responsável e evolução aparece "
+                 "diretamente nesta etapa.",
             text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left"
         ).pack(anchor="w", padx=12, pady=(2, 8))
-        self.b_evolucao = _btn(
-            q, "Registrar observações e conduta da Nutrição", self._abrir_evolucao,
-            285, tema.VERDE_ESC, tema.VERDE_HOVER, 30
+        self.lbl_editor_evolucao_status = ctk.CTkLabel(
+            q, text="O editor será carregado ao entrar nesta etapa.",
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
         )
-        self.b_evolucao.pack(anchor="w", padx=10, pady=(0, 10))
+        self.lbl_editor_evolucao_status.pack(anchor="w", padx=12, pady=(0, 6))
+        self.frame_editor_evolucao = ctk.CTkFrame(q, fg_color="transparent")
+        self.frame_editor_evolucao.pack(fill="both", expand=True, padx=4, pady=(0, 8))
 
         # Etapa 8: texto automático para revisão e cópia para o prontuário/SUS.
         self._etapa_montagem = 7
@@ -4851,7 +4856,7 @@ class FormRegistro(_Janela):
         if self.somente_leitura:
             self.b_salvar.pack_forget()
             self.b_alta.pack_forget()
-            self.b_evolucao.pack_forget()
+
         # A distribuição horizontal/vertical é definida uma única vez.
         # Não existem callbacks de largura que reorganizem os controles durante o uso.
         self._aplicar_layout_fixo_linhas()
@@ -6690,22 +6695,50 @@ class FormRegistro(_Janela):
         except tk.TclError as exc:
             messagebox.showerror("Evolução nutricional", f"Não foi possível copiar o texto: {exc}", parent=self)
 
-    def _abrir_evolucao(self):
+    def _garantir_editor_evolucao_embutida(self):
+        """Abre o editor PEP dentro da etapa de observações, sem uma segunda página."""
         if self.somente_leitura:
             return
+        editor = self._editor_evolucao_embutido
+        if editor is not None:
+            try:
+                if editor.winfo_exists():
+                    return
+            except tk.TclError:
+                self._editor_evolucao_embutido = None
         if not self._salvar(manter_aberto=True):
+            self.lbl_editor_evolucao_status.configure(
+                text="Revise os campos obrigatórios do leito antes de abrir a evolução.",
+                text_color=tema.ERRO,
+            )
             return
         registro = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"])
         if not registro or not registro.get("id_paciente"):
-            messagebox.showwarning("Evolução nutricional", "Salve e vincule o paciente ao cadastro clínico antes de preparar a evolução.", parent=self)
+            self.lbl_editor_evolucao_status.configure(
+                text="Vincule o paciente a um cadastro para registrar a evolução nutricional.",
+                text_color=tema.LARANJA,
+            )
             return
         self.reg = registro
         self._id_paciente = registro["id_paciente"]
         try:
             from pep_evolucao_ui import FormEvolucaoUI
-            FormEvolucaoUI(self.ui, registro, self)
+            self.lbl_editor_evolucao_status.pack_forget()
+            self._editor_evolucao_embutido = FormEvolucaoUI(
+                self.ui, registro, self, container=self.frame_editor_evolucao
+            )
         except Exception as erro:
-            messagebox.showerror("Evolução nutricional", f"Não foi possível abrir o editor de evolução.\n\n{erro}", parent=self)
+            self.lbl_editor_evolucao_status.configure(
+                text=f"Não foi possível abrir o editor de evolução: {erro}",
+                text_color=tema.ERRO,
+            )
+            self.lbl_editor_evolucao_status.pack(anchor="w", padx=12, pady=(0, 6))
+
+    def _abrir_evolucao(self):
+        """Compatibilidade com chamadas antigas: direciona para a etapa integrada."""
+        if self.somente_leitura:
+            return
+        self._garantir_editor_evolucao_embutida()
     
     def _salvar(self, manter_aberto=False):
         try:
