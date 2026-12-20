@@ -336,24 +336,14 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
     def _atualizar_sugestoes(self):
         try:
             import condutas_alta as ca
-            sessao = ca.SessaoCondutasAlta(
-                self.db, self.registro["id_paciente"], self.registro.get("nome_paciente") or "",
-            )
-            if sessao.sem_registro:
-                texto = "Sugestões automáticas: ainda não há dados do Mapa suficientes para avaliar este paciente."
+            catalogo = ca.carregar_catalogo()
+            tokens = ca.tokens_do_registro(self.registro)
+            aplicaveis = ca.condutas_aplicaveis(catalogo, tokens)
+            if not aplicaveis:
+                texto = "Sugestões automáticas para este registro: nenhuma conduta específica foi indicada pelos dados preenchidos."
             else:
-                aplicaveis = sessao.aplicaveis()
-                cartoes = {item["codigo"]: item for item in sessao.cartoes()}
-                if not aplicaveis:
-                    texto = "Sugestões automáticas conforme o caso: nenhuma conduta específica foi indicada pelos dados atuais."
-                else:
-                    titulos = []
-                    for conduta in aplicaveis:
-                        cartao = cartoes.get(conduta.codigo, {})
-                        estado = cartao.get("estado", "pendente")
-                        sufixo = " (já revisada)" if estado != "pendente" else " (aguardando revisão)"
-                        titulos.append(str(conduta.titulo) + sufixo)
-                    texto = "Sugestões automáticas conforme o caso: " + "; ".join(titulos) + "."
+                titulos = [str(conduta.titulo) for conduta in aplicaveis]
+                texto = "Condutas sugeridas para este registro: " + "; ".join(titulos) + "."
             self.lbl_sugestoes.configure(text=texto, text_color=tema.TEXTO)
         except (ImportError, AttributeError, KeyError, OSError, ValueError, sqlite3.Error) as erro:
             self.lbl_sugestoes.configure(
