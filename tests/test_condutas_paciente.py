@@ -79,7 +79,11 @@ class TestAplicacaoCondutas(BaseCondutasPaciente):
         self.assertEqual(historico_paciente[0]["data_registro"], DATA)
         self.assertEqual(aplicadas[0]["texto_snapshot"], "Texto inicial.")
         self.assertEqual(aplicadas[0]["arquivo_nome_snapshot"], "orientacao.pdf")
-        self.assertEqual(bytes(aplicadas[0]["arquivo_conteudo_snapshot"]), arquivo_original)
+        self.assertNotIn("arquivo_conteudo_snapshot", aplicadas[0])
+        anexo = cp.obter_anexo_aplicado(
+            self.db, aplicadas[0]["id_aplicacao"], id_paciente=self.registro["id_paciente"],
+        )
+        self.assertEqual(bytes(anexo["arquivo_conteudo_snapshot"]), arquivo_original)
         self.assertEqual(aplicadas[0]["aplicado_por"], "Nutricionista Teste")
 
     def test_aplicacao_em_novo_registro_do_mesmo_paciente_preserva_historico(self):
@@ -161,7 +165,10 @@ class TestAplicacaoCondutas(BaseCondutasPaciente):
         self.assertEqual(cp.listar_modelos(self.db), [])
         historico = cp.listar_aplicadas(self.db, self.registro["id_registro"])
         self.assertEqual(historico[0]["titulo_snapshot"], "Conduta arquivável")
-        self.assertEqual(bytes(historico[0]["arquivo_conteudo_snapshot"]), b"pdf")
+        anexo = cp.obter_anexo_aplicado(
+            self.db, historico[0]["id_aplicacao"], id_paciente=self.registro["id_paciente"],
+        )
+        self.assertEqual(bytes(anexo["arquivo_conteudo_snapshot"]), b"pdf")
 
 
 if __name__ == "__main__":
