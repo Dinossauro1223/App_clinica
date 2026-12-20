@@ -11,6 +11,7 @@ from pediatria_oms import (
     classificar_escore_z,
     TabelaReferenciaOMS,
     avaliar_indicador,
+    estimar_idade_dias_por_meses,
 )
 
 
@@ -29,6 +30,14 @@ class TestCalculoEscoreZ(unittest.TestCase):
 
 
 class TestIdadeEmMeses(unittest.TestCase):
+    def test_idade_em_dias_estimados_quando_nao_ha_data_de_nascimento(self):
+        self.assertEqual(estimar_idade_dias_por_meses(36), 1096)
+        self.assertEqual(estimar_idade_dias_por_meses(0), 0)
+        with self.assertRaises(ValueError):
+            estimar_idade_dias_por_meses(-1)
+        with self.assertRaises(ValueError):
+            estimar_idade_dias_por_meses(229)
+
     def test_meses_completos_entre_datas(self):
         self.assertEqual(calcular_idade_meses("2020-01-31", "2020-02-29"), 0)
         self.assertEqual(calcular_idade_meses("2020-01-15", "2020-02-15"), 1)

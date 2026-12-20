@@ -530,10 +530,10 @@ def _data_consulta_copeiras(valor):
 
 
 def _alergias_intolerancias_copeiras(db_path, registro, data_iso):
-    """Busca a alergia/intolerância da anamnese mais recente até a data do mapa.
+    """Prioriza o campo clínico do mapa e usa a anamnese como compatibilidade legada.
 
-    O mapa clínico ainda não tem campo próprio para esse dado. A informação é
-    lida somente da anamnese estruturada já registrada no módulo ambulatorial.
+    A informação preenchida no registro do leito é a fonte principal. Para
+    pacientes sem esse dado no mapa, preserva a recuperação da anamnese estruturada.
     """
     registro = registro or {}
     for chave in ("alergias_intolerancias", "alergias", "intolerancias"):
@@ -682,41 +682,33 @@ def _dados_linha_copeiras(item, data_iso, db_path=None):
     consistencia = str(registro.get("consistencia") or "").strip()
     via = str(registro.get("via") or "").strip().casefold()
     bases = {
-        "geral": "Geral / Livre", "geral / livre": "Geral / Livre",
-        "livre": "Geral / Livre", "branda": "Branda", "pastosa": "Pastosa",
+        "geral": "Livre", "geral / livre": "Livre", "livre": "Livre",
+        "branda": "Branda", "pastosa": "Pastosa",
+        "líq/past": "Líquida pastosa", "líquida pastosa": "Líquida pastosa",
+        "liq/past": "Líquida pastosa", "liquida pastosa": "Líquida pastosa",
         "líquida": "Líquida", "liquida": "Líquida",
-        "líquida completa": "Líquida completa", "liquida completa": "Líquida completa",
-        "líquida restrita": "Líquida restrita", "liquida restrita": "Líquida restrita",
-        "enteral": "Enteral (sonda)", "mista": "Mista (oral + enteral)",
-        "mista (oral + enteral)": "Mista (oral + enteral)",
-        "jejum": "Jejum / Zero", "zero": "Jejum / Zero",
-        "jejum / zero": "Jejum / Zero",
     }
     via_zero = via in ("zero", "jejum")
     via_enteral = via == "enteral"
     via_mista = via == "mista"
     tipo_key = tipo.casefold()
     consistencia_key = consistencia.casefold()
-
     caracteristicas = []
+
+    # A coluna "Dieta base" informa somente via e consistência. Restrições
+    # terapêuticas (hipossódica, diabética, renal etc.) ficam em Características.
     if via_zero or tipo_key in ("jejum", "zero", "jejum / zero"):
-        dieta_base = "Jejum / Zero"
+        dieta_base = "Zero"
     elif via_enteral or tipo_key == "enteral":
-        dieta_base = "Enteral (sonda)"
+        dieta_base = "Enteral"
     elif via_mista or tipo_key.startswith("mista"):
         dieta_base = "Mista (oral + enteral)"
-    elif tipo_key in bases:
-        dieta_base = bases[tipo_key]
-    elif tipo and tipo_key != "outra":
-        # Hipossódica, diabética, hipogordurosa etc. são a dieta prescrita,
-        # não devem ser escondidas por uma consistência como Pastosa.
-        dieta_base = tipo
     else:
-        dieta_base = bases.get(consistencia_key, consistencia or "Geral / Livre")
-
-    if consistencia and consistencia_key not in ("livre", "geral"):
-        if consistencia.casefold() != dieta_base.casefold():
-            caracteristicas.append("Consistência: " + consistencia)
+        dieta_base = bases.get(consistencia_key, "Livre")
+        if tipo_key in bases and consistencia_key in ("", "geral", "livre"):
+            dieta_base = bases[tipo_key]
+        elif tipo and tipo_key not in ("outra", "geral", "livre"):
+            caracteristicas.append(tipo)
 
     if db_path:
         try:
@@ -877,7 +869,7 @@ def exportar_excel_copeiras(caminho, linhas_mapa, data_iso, setor_nome,
             identificacao += setor + (f" ({sigla})" if sigla else "")
             faixa.value = identificacao.upper()
             faixa.font = Font(name="Arial", size=9, bold=True, color=verde)
-            faixa.alignment = Alignment(horizontal="left", vertical="center")
+            faixa.alignment = Alignment(horizontal="center", vertical="center")
             for coluna in range(1, 18):
                 celula_faixa = ws.cell(row=linha_atual, column=coluna)
                 celula_faixa.fill = PatternFill("solid", fgColor=cinza_claro)

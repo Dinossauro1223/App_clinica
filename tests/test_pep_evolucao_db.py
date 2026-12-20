@@ -43,6 +43,48 @@ class TestPepEvolucaoDB(unittest.TestCase):
             "observacoes": "Observação sintética", "conduta": "Conduta sintética"
         }
 
+    def test_migracao_17_preserva_equipe_existente_e_admite_copeira(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            banco_antigo = os.path.join(pasta, "pep-v16.db")
+            db_migracoes.aplicar_migracoes(banco_antigo, alvo=16, backup=False)
+            with closing(sqlite3.connect(banco_antigo)) as conn:
+                conn.execute(
+                    "INSERT INTO Pep_Equipe "
+                    "(nome, funcao, crn, crn_conferido, id_usuario, ativo, criado_em) "
+                    "VALUES ('Estagiário Legado', 'estagiario', NULL, 0, NULL, 1, '2026-12-01')"
+                )
+                membro = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+                conn.execute(
+                    "INSERT INTO Pep_Rascunhos "
+                    "(id_paciente, paciente_nome, data_evolucao, dados_json, id_elaborador, "
+                    "status, criado_em, atualizado_em) "
+                    "VALUES (1, 'Paciente Legado', '2026-12-01', '{}', ?, 'rascunho', "
+                    "'2026-12-01T10:00:00', '2026-12-01T10:00:00')",
+                    (membro,),
+                )
+                rascunho = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+                conn.execute(
+                    "INSERT INTO Pep_Rascunho_Equipe (id_rascunho, id_membro, papel) "
+                    "VALUES (?, ?, 'estagiario')",
+                    (rascunho, membro),
+                )
+                conn.commit()
+
+            db_migracoes.aplicar_migracoes(banco_antigo, backup=False)
+            copeira = evdb.cadastrar_membro(banco_antigo, "Copeira Nova", "copeira")
+            with closing(sqlite3.connect(banco_antigo)) as conn:
+                equipe = conn.execute(
+                    "SELECT nome, funcao FROM Pep_Equipe ORDER BY id_membro"
+                ).fetchall()
+                colaboracao = conn.execute(
+                    "SELECT papel FROM Pep_Rascunho_Equipe WHERE id_rascunho=? AND id_membro=?",
+                    (rascunho, membro),
+                ).fetchone()
+            self.assertIn(("Estagiário Legado", "estagiario"), equipe)
+            self.assertIn(("Copeira Nova", "copeira"), equipe)
+            self.assertEqual(colaboracao[0], "estagiario")
+            self.assertGreater(copeira, membro)
+
     def test_cadastra_e_lista_equipe(self):
         nutri = self._nutri()
         est = self._intern()
@@ -54,6 +96,32 @@ class TestPepEvolucaoDB(unittest.TestCase):
             self._nutri(crn_conferido=False)
         with self.assertRaises(ValueError):
             evdb.cadastrar_membro(self.db, "Nutri", "nutricionista", crn="123", crn_conferido=True, id_usuario=self.uid)
+
+    def test_copeira_pode_integrar_equipe_e_aparecer_na_evolucao(self):
+        est = self._intern()
+        self._nutri()
+        copeira = evdb.cadastrar_membro(self.db, "Copeira Teste", "copeira")
+        self.assertEqual(
+            evdb.listar_equipe(self.db, "copeira")[0]["id_membro"], copeira
+        )
+        dados = self._dados() | {"copeiras": ["Copeira Teste"], "alergias_intolerancias": "Alergia a ovo."}
+        rid = evdb.salvar_rascunho(
+            self.db, 1, "25/11/2026", dados, est, colaboradores_ids=[copeira]
+        )
+        eid = evdb.fechar_rascunho(
+            self.db, rid, self.uid, "senha-forte-123", confirmado=True
+        )
+        with closing(sqlite3.connect(self.db)) as c:
+            texto = c.execute(
+                "SELECT texto FROM Pep_Evolucoes WHERE id_evolucao=?", (eid,)
+            ).fetchone()[0]
+            equipe = c.execute(
+                "SELECT papel, nome_snapshot FROM Pep_Evolucao_Equipe WHERE id_evolucao=?",
+                (eid,),
+            ).fetchall()
+        self.assertIn("**Equipe de copa:** Copeira Teste.", texto)
+        self.assertIn("**Alergias e intolerâncias:** Alergia a ovo.", texto)
+        self.assertIn(("copeira", "Copeira Teste"), equipe)
 
     def test_estagiario_nao_pode_receber_conta_de_fechamento(self):
         with self.assertRaises(ValueError):
@@ -121,7 +189,7 @@ class TestPepEvolucaoDB(unittest.TestCase):
                 "FROM Pep_Evolucoes E JOIN Pep_Evolucao_Metadados M USING(id_evolucao) WHERE E.id_evolucao=?", (eid,)).fetchone()
             self.assertEqual(row[0], "Paciente Sintético")
             self.assertIn("**TNO:** Regular (75% de consumo estimado)", row[1])
-            self.assertIn("**Observações:** Observação sintética", row[1])
+            self.assertIn("**Observações:** Observação sintética.", row[1])
             self.assertEqual(row[2:5], ("Nutricionista Teste", "CRN-6 1234", "Estagiário Teste"))
             self.assertTrue(row[5])
             self.assertIn('"via": "Oral"', row[6])

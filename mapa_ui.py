@@ -415,6 +415,7 @@ class MapaUI:
         rolagem.pack(side="right", fill="y")
         rolagem_x.pack(side="bottom", fill="x")
         self.tree.bind("<Double-1>", self._duplo_clique_leito)
+        self.tree.bind("<Button-3>", self._menu_contextual_leito, add="+")
         self.tree.bind("<Return>", self._atalho_editar)
         self.tree.bind("<F2>", self._atalho_editar)
         self.tree.bind("<Control-h>", self._atalho_historico)
@@ -1040,6 +1041,90 @@ class MapaUI:
             messagebox.showinfo("Mapa", "Selecione um leito na lista.")
             return None
         return next((it for it in self.linhas if str(it["leito"]["id_leito"]) == sel[0]), None)
+
+    def _menu_contextual_leito(self, evento):
+        """Abre as ações disponíveis para a linha de leito clicada com o botão direito."""
+        iid = self.tree.identify_row(evento.y)
+        if not iid or not self.tree.parent(iid):
+            return
+        item = next(
+            (linha for linha in self.linhas
+             if str(linha["leito"]["id_leito"]) == str(iid)),
+            None,
+        )
+        if item is None:
+            return
+        self.tree.selection_set(iid)
+        self.tree.focus(iid)
+        ocupado = bool(item.get("registro"))
+        menu = tk.Menu(self.tree, tearoff=False)
+        menu.add_command(
+            label="Copiar paciente",
+            command=self._atalho_copiar_leito,
+            state="normal" if ocupado else "disabled",
+        )
+        menu.add_command(
+            label="Recortar / mover paciente",
+            command=self._atalho_mover_leito,
+            state="normal" if ocupado else "disabled",
+        )
+        menu.add_command(label="Colar paciente neste leito", command=self._atalho_colar_leito)
+        menu.add_separator()
+        menu.add_command(
+            label="Dar alta / transferir paciente",
+            command=self._remover,
+            state="normal" if ocupado else "disabled",
+        )
+        menu.add_separator()
+        menu.add_command(
+            label="Excluir leito (somente quando estiver vazio)",
+            command=self._excluir_leito_contexto,
+            state="disabled" if ocupado else "normal",
+        )
+        try:
+            menu.tk_popup(evento.x_root, evento.y_root)
+        finally:
+            try:
+                menu.grab_release()
+            except tk.TclError:
+                pass
+        return "break"
+
+    def _excluir_leito_contexto(self):
+        """Exclui cadastro vazio ou arquiva leito histórico, preservando registros clínicos."""
+        item = self._selecionado()
+        if not item:
+            return
+        leito = item["leito"]
+        if item.get("registro"):
+            messagebox.showwarning(
+                "Leito ocupado",
+                "A exclusão só está disponível quando o leito estiver vazio.",
+                parent=self.app,
+            )
+            return
+        if not messagebox.askyesno(
+            "Excluir leito vazio",
+            f"Deseja retirar o leito {leito['codigo']} do mapa?\n\n"
+            "Esta ação só pode ser feita quando o leito estiver vazio nesta data. "
+            "Se já houver histórico de pacientes, o cadastro será arquivado para "
+            "preservar os registros antigos.",
+            parent=self.app,
+        ):
+            return
+        try:
+            excluido = mdb.remover_leito(self.db, leito["id_leito"])
+        except ValueError as erro:
+            messagebox.showwarning("Leito em uso", str(erro), parent=self.app)
+            return
+        if excluido:
+            messagebox.showinfo("Leito", f"Leito {leito['codigo']} excluído do cadastro.", parent=self.app)
+        else:
+            messagebox.showinfo(
+                "Leito", f"Leito {leito['codigo']} arquivado. O histórico clínico foi preservado.",
+                parent=self.app,
+            )
+        self._recarregar()
 
     def _editar(self, id_leito=None):
         it = next((linha for linha in self.linhas
@@ -1948,7 +2033,7 @@ class _Janela(ctk.CTkFrame):
 
 class DialogConfig(_Janela):
     def __init__(self, ui):
-        super().__init__(ui, "Configurações do Mapa", "560x590")
+        super().__init__(ui, "Configurações do Mapa", "600x680")
         ctk.CTkLabel(self, text="Critério de IMC para idosos (60 anos ou mais):").pack(anchor="w", padx=20, pady=(20, 2))
         self.cb_imc = ctk.CTkComboBox(self, values=list(nc.CRITERIOS_IMC_IDOSO.values()), width=500, state="readonly")
         self.cb_imc.pack(padx=20)
@@ -1978,7 +2063,43 @@ class DialogConfig(_Janela):
         self.lb_ritmo = ctk.CTkLabel(self, text="", text_color=tema.SUAVE, wraplength=500, justify="left")
         self.lb_ritmo.pack(anchor="w", padx=20, pady=(4, 0))
         self._atualizar_texto_ritmo()
+        ctk.CTkLabel(
+            self, text="Fórmulas nutricionais enterais",
+            font=tema.fonte(13, "bold"), text_color=tema.VERDE_ESC,
+        ).pack(anchor="w", padx=20, pady=(12, 2))
+        ctk.CTkLabel(
+            self,
+            text="Cadastre a ficha técnica da fórmula com os valores por 100 mL. Depois, adicione "
+                 "a fórmula à suplementação do leito; no PEP, o volume-alvo será calculado "
+                 "pelo peso nutricional e pelas metas de energia e proteína.",
+            text_color=tema.SUAVE, wraplength=540, justify="left",
+        ).pack(anchor="w", padx=20, pady=(0, 6))
+        _btn(
+            self, "Adicionar fórmula nutricional",
+            self._adicionar_formula_nutricional, 230,
+        ).pack(anchor="w", padx=20, pady=(0, 8))
         _btn(self, "Salvar", self._salvar, 120).pack(pady=16)
+
+    def _adicionar_formula_nutricional(self):
+        """Abre o cadastro como modal sobre as configurações, preservando a tela pai."""
+        dados_iniciais = {
+            "modulo": "Fórmula enteral",
+            "emb_un": "ml",
+            "tipo_formula": "nao_informado",
+            "classificacao_nutricional": "nao_informado",
+            "grau_hidrolise": "nao_informado",
+            "tipo_fibra": "nao_informado",
+        }
+        if self.app is not None and hasattr(self.app, "abrir_painel_modal"):
+            self.app.abrir_painel_modal(
+                "Cadastrar fórmula enteral",
+                lambda: DialogSuplemento(
+                    self.ui, dados_iniciais, painel_ja_aberto=True
+                ),
+                largura=760,
+            )
+        else:
+            DialogSuplemento(self.ui, dados_iniciais)
 
     def _atualizar_texto_ritmo(self, *_):
         """Diz, em frase simples, o que o modo escolhido faz. No automático mostra o que o programa está fazendo
@@ -3032,9 +3153,16 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
 
 
 class DialogSuplemento(_Janela):
-    def __init__(self, ui, sup):
-        super().__init__(ui, "Suplemento", "760x900")
+    def __init__(self, ui, sup, *, painel_ja_aberto=False):
         self.sup = sup or {}
+        titulo = (
+            "Fórmula nutricional"
+            if str(self.sup.get("modulo") or "").strip().casefold() == "fórmula enteral"
+            else "Suplemento"
+        )
+        super().__init__(
+            ui, titulo, "760x900", painel_ja_aberto=painel_ja_aberto
+        )
         self.e = {}
         quadro = ctk.CTkScrollableFrame(self, fg_color="transparent")
         quadro.pack(fill="both", expand=True, padx=20, pady=14)
@@ -3645,6 +3773,7 @@ class FormRegistro(_Janela):
         self._id_paciente = self.reg.get("id_paciente")
         self._historico_anterior_chave = None
         self._historico_anterior_cache = None
+        self._editor_evolucao_embutido = None
         self._data_nascimento = None
         paciente_vinculado = mdb.obter_paciente(ui.db, self._id_paciente)
         if paciente_vinculado:
@@ -3843,6 +3972,8 @@ class FormRegistro(_Janela):
         self.btn_etapa_proxima.configure(
             state="disabled" if indice == len(self._etapas_containers) - 1 else "normal"
         )
+        if indice == 6 and not self.somente_leitura:
+            self._garantir_editor_evolucao_embutida()
         self._agendar_rolagem_formulario()
 
     def _etapa_anterior(self):
@@ -4562,12 +4693,13 @@ class FormRegistro(_Janela):
         self._etapa_montagem = 5
         self._etapa_container = self._etapas_containers[5]
         q = self._secao("Observações")
-        for attr, rot in (("t_sim", "Preferências:"), ("t_nao", "Aversões:")):
+        for attr, rot in (("t_sim", "Preferências:"), ("t_nao", "Aversões:"),
+                          ("t_alergias", "Alergias e intolerâncias:")):
             l = self._linha(q)
             ctk.CTkLabel(l, text=rot, width=190, anchor="w").pack(side="left")
             t = self._reg(AutoGrowTextbox(
                 l, width=max(220, self._largura_conteudo_fixa - 280),
-                height=44, wrap="word",
+                height=54 if attr == "t_alergias" else 44, wrap="word",
             ))
             t.pack(side="left")
             setattr(self, attr, t)
@@ -4638,7 +4770,7 @@ class FormRegistro(_Janela):
         self._etapa_montagem = 5
         self._etapa_container = self._etapas_containers[5]
         # Escalas ilustradas para avaliação durante a visita; respostas ficam no registro do dia.
-        q = self._secao("Escalas de apoio à visita — mostrar ao paciente")
+        q = self._secao("Escalas de apoio à visita")
         l = self._linha(q)
         self._adicionar_previa_escala(q, "bristol")
         ctk.CTkLabel(l, text="Escala de Bristol").pack(side="left", padx=(0, 6))
@@ -4649,7 +4781,6 @@ class FormRegistro(_Janela):
             width=260, state="readonly"))
         self.cb_bristol.set("—")
         self.cb_bristol.pack(side="left", padx=(0, 8))
-        _btn(l, "Mostrar escala", lambda: self._mostrar_escala("bristol"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
         l = self._linha(q)
         self._adicionar_previa_escala(q, "urina")
         ctk.CTkLabel(l, text="Coloração da urina").pack(side="left", padx=(0, 6))
@@ -4660,7 +4791,6 @@ class FormRegistro(_Janela):
             width=260, state="readonly"))
         self.cb_urina.set("—")
         self.cb_urina.pack(side="left", padx=(0, 8))
-        _btn(l, "Mostrar escala", lambda: self._mostrar_escala("urina"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
         l = self._linha(q)
         self._adicionar_previa_escala(q, "aceitacao")
         ctk.CTkLabel(l, text="Preferências e aversões alimentares").pack(side="left", padx=(0, 6))
@@ -4668,8 +4798,7 @@ class FormRegistro(_Janela):
             l, values=["—", "0%", "25%", "50%", "75%", "100%"], width=130, state="readonly"))
         self.cb_aceitacao.set("—")
         self.cb_aceitacao.pack(side="left", padx=(0, 8))
-        _btn(l, "Mostrar escala", lambda: self._mostrar_escala("aceitacao"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
-        ctk.CTkLabel(q, text="Selecione a resposta indicada pelo paciente. As imagens podem ser ampliadas durante a conversa.",
+        ctk.CTkLabel(q, text="As imagens permanecem visíveis durante o preenchimento para facilitar a escolha da resposta.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 8))
 
         # Etapa 7: observações e conduta registradas pelo nutricionista.
@@ -4678,15 +4807,17 @@ class FormRegistro(_Janela):
         q = self._secao("Observações da Nutrição")
         ctk.CTkLabel(
             q,
-            text="Registre a conduta e as observações clínicas no formulário específico. "
-                 "Essas informações não são misturadas ao texto automático da evolução.",
+            text="O editor de observações, conduta, equipe responsável e evolução aparece "
+                 "diretamente nesta etapa.",
             text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left"
         ).pack(anchor="w", padx=12, pady=(2, 8))
-        self.b_evolucao = _btn(
-            q, "Registrar observações e conduta da Nutrição", self._abrir_evolucao,
-            285, tema.VERDE_ESC, tema.VERDE_HOVER, 30
+        self.lbl_editor_evolucao_status = ctk.CTkLabel(
+            q, text="O editor será carregado ao entrar nesta etapa.",
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
         )
-        self.b_evolucao.pack(anchor="w", padx=10, pady=(0, 10))
+        self.lbl_editor_evolucao_status.pack(anchor="w", padx=12, pady=(0, 6))
+        self.frame_editor_evolucao = ctk.CTkFrame(q, fg_color="transparent")
+        self.frame_editor_evolucao.pack(fill="both", expand=True, padx=4, pady=(0, 8))
 
         # Etapa 8: texto automático para revisão e cópia para o prontuário/SUS.
         self._etapa_montagem = 7
@@ -4768,7 +4899,7 @@ class FormRegistro(_Janela):
         if self.somente_leitura:
             self.b_salvar.pack_forget()
             self.b_alta.pack_forget()
-            self.b_evolucao.pack_forget()
+
         # A distribuição horizontal/vertical é definida uma única vez.
         # Não existem callbacks de largura que reorganizem os controles durante o uso.
         self._aplicar_layout_fixo_linhas()
@@ -4873,6 +5004,7 @@ class FormRegistro(_Janela):
         self._atualizar_campos_dieta_oral()
         self.t_sim.insert("1.0", r.get("obs_sim") or "")
         self.t_nao.insert("1.0", r.get("obs_nao") or "")
+        self.t_alergias.insert("1.0", r.get("alergias_intolerancias") or "")
         if r.get("fi_estado"):
             self.seg_fi.set({"P": "Presente", "A": "Ausente"}[r["fi_estado"]])
         _set_entry(self.e_fi_freq, _fmt(r.get("fi_freq")).replace(",0", "") if r.get("fi_freq") else "")
@@ -5006,6 +5138,10 @@ class FormRegistro(_Janela):
                 )
                 return
             from PIL import Image
+            imagem_original = image_cache.carregar_imagem_rgb(caminho)
+            if imagem_original is None:
+                placeholder.configure(text="Não foi possível carregar a imagem desta escala.")
+                return
             # A prévia usa a mesma largura fixa calculada para os quadros da ficha.
             # A imagem é redimensionada uma vez, sem bind de Configure nem nova
             # decodificação ao redimensionar a janela.
@@ -5220,7 +5356,9 @@ class FormRegistro(_Janela):
             ], ensure_ascii=False),
             "condicoes": ",".join(c for c, var in self.var_cond.items() if var.get()) or None,
             "consistencia": (self.seg_cons.get() or None) if self.seg_via.get() == "Oral" else None,
-            "obs_sim": self.t_sim.get("1.0", "end-1c").strip(), "obs_nao": self.t_nao.get("1.0", "end-1c").strip(),
+            "obs_sim": self.t_sim.get("1.0", "end-1c").strip(),
+            "obs_nao": self.t_nao.get("1.0", "end-1c").strip(),
+            "alergias_intolerancias": self.t_alergias.get("1.0", "end-1c").strip() or None,
             "fi_estado": fi, "fi_freq": n(self.e_fi_freq) if fi == "P" else None,
             "fi_dias_ausente": int(dias) if (fi == "A" and dias is not None) else None,
             "suplementos": list(self._suplementos),
@@ -5276,7 +5414,15 @@ class FormRegistro(_Janela):
         idade_meses = int((anos or 0) * 12 + meses_extra)
         if idade_meses < 0:
             return None, None, None, "Idade não pode ser negativa."
-        return idade_meses, None, float(idade_meses), None
+        # A curva OMS pediátrica termina aos 228 meses. Acima dessa faixa,
+        # preservamos a idade em meses para que o avaliador sinalize "fora da faixa"
+        # sem tentar consultar uma idade diária que não existe na tabela.
+        if idade_meses > 228:
+            return idade_meses, None, float(idade_meses), None
+        # Sem data de nascimento, a idade em dias é aproximada a partir dos anos
+        # e meses completos informados, permitindo consultar a curva OMS 2006.
+        idade_dias_estimada = oms.estimar_idade_dias_por_meses(idade_meses)
+        return idade_meses, idade_dias_estimada, idade_dias_estimada / 30.4375, None
 
     def _recalcular_pediatria(self, imc):
         idade_meses, idade_dias, meses_decimais, nascimento = self._idade_para_oms()
@@ -5301,7 +5447,9 @@ class FormRegistro(_Janela):
         self._resultado_pediatria = {
             "status": "calculado" if any(x.get("status") == "calculado" for x in resultados.values()) else "pendente",
             "data_avaliacao": self.data_iso, "data_nascimento": nascimento,
-            "idade_dias": idade_dias, "idade_meses_completos": idade_meses,
+            "idade_dias": idade_dias,
+            "idade_dias_estimados": bool(idade_dias is not None and not self._data_nascimento),
+            "idade_meses_completos": idade_meses,
             "idade_meses_decimais": round(meses_decimais, 4), "sexo": sexo,
             "peso_kg": medidas["peso_idade"], "altura_cm": medidas["estatura_idade"],
             "imc": imc, "resultados": resultados,
@@ -5321,8 +5469,8 @@ class FormRegistro(_Janela):
             linhas = ["Tabelas LMS oficiais OMS não carregadas: " + aviso]
         if idade_meses > 228:
             linhas.insert(0, "Faixa OMS pediátrica encerrada aos 228 meses (19 anos completos).")
-        elif idade_meses <= 60 and idade_dias is None:
-            linhas.insert(0, "Para OMS 2006, informe/vincule a data de nascimento para calcular a idade exata em dias.")
+        elif idade_meses <= 60 and not self._data_nascimento:
+            linhas.insert(0, "Idade diária estimada a partir dos anos e meses informados; cadastre a data de nascimento para maior precisão.")
         self.lbl_oms_pediatria.configure(text="OMS pediatria — " + " | ".join(linhas))
         imc_oms = resultados["imc_idade"]
         if imc_oms["status"] == "calculado":
@@ -6323,6 +6471,8 @@ class FormRegistro(_Janela):
             valor = historico.get(chave)
             if chave in campos and valor not in (None, "") and hasattr(self, atributo):
                 getattr(self, atributo).set(opcoes.get(valor, valor))
+                if chave == "sexo":
+                    self._sexo_mudou(self.seg_sexo.get())
                 self.reg[chave] = valor
 
         combos = {
@@ -6348,13 +6498,88 @@ class FormRegistro(_Janela):
                 getattr(self, atributo).set(historico.get(chave) or "")
                 self.reg[chave] = historico.get(chave)
 
-        for chave, atributo in (("obs_sim", "t_sim"), ("obs_nao", "t_nao")):
+        for chave, atributo in (
+            ("obs_sim", "t_sim"), ("obs_nao", "t_nao"),
+            ("alergias_intolerancias", "t_alergias"),
+        ):
             valor = historico.get(chave)
             if chave in campos and valor not in (None, "") and hasattr(self, atributo):
                 widget = getattr(self, atributo)
                 widget.delete("1.0", "end")
                 widget.insert("1.0", str(valor))
                 self.reg[chave] = valor
+
+        if "antropometria_nao_realizada" in campos:
+            nao_realizada = bool(historico.get("antropometria_nao_realizada"))
+            self.var_antropometria_nao_realizada.set(1 if nao_realizada else 0)
+            self.t_motivo_antropometria.configure(
+                state="normal" if nao_realizada else "disabled"
+            )
+            self.reg["antropometria_nao_realizada"] = int(nao_realizada)
+
+        if "motivo_antropometria_nao_realizada" in campos:
+            motivo = str(historico.get("motivo_antropometria_nao_realizada") or "")
+            self.t_motivo_antropometria.configure(state="normal")
+            self.t_motivo_antropometria.delete("1.0", "end")
+            self.t_motivo_antropometria.insert("1.0", motivo)
+            if not bool(historico.get("antropometria_nao_realizada")):
+                self.t_motivo_antropometria.configure(state="disabled")
+            self.reg["motivo_antropometria_nao_realizada"] = motivo or None
+
+        # Importa restrições e características dietéticas sem substituir escolhas
+        # já feitas no registro atual.
+        if "caracteristicas_json" in campos or any(
+            item.get("campo_legado") in campos for item in self._caracteristicas_catalogo
+        ):
+            try:
+                bruto = historico.get("caracteristicas_json") or "[]"
+                codigos = set(
+                    str(x).strip().casefold()
+                    for x in (json.loads(bruto) if isinstance(bruto, str) else bruto or [])
+                    if str(x).strip()
+                )
+            except (TypeError, ValueError):
+                codigos = set()
+            for item_carac in self._caracteristicas_catalogo:
+                campo_legado = item_carac.get("campo_legado")
+                marcada = (
+                    bool(historico.get(campo_legado))
+                    if campo_legado and campo_legado in campos
+                    else item_carac["codigo"].casefold() in codigos
+                )
+                self.var_carac[item_carac["codigo"]].set(1 if marcada else 0)
+                if campo_legado and campo_legado in campos:
+                    self.reg[campo_legado] = historico.get(campo_legado)
+            if "caracteristicas_json" in campos:
+                self.reg["caracteristicas_json"] = historico.get("caracteristicas_json") or "[]"
+
+        if "condicoes" in campos:
+            ativas = mdb.codigos_condicoes(historico.get("condicoes"))
+            for codigo, var in self.var_cond.items():
+                var.set(1 if codigo in ativas else 0)
+            self.reg["condicoes"] = historico.get("condicoes")
+
+        if "avaliacao_json" in campos:
+            try:
+                avaliacao_salva = historico.get("avaliacao_json") or "{}"
+                avaliacao_salva = (
+                    json.loads(avaliacao_salva)
+                    if isinstance(avaliacao_salva, str) else avaliacao_salva
+                )
+                dados_av = avaliacao_salva.get("dados") or {}
+                dados_hidrica = avaliacao_salva.get("meta_hidrica") or {}
+                if dados_av.get("edema") in avaliacao.EDEMA:
+                    self.cb_av_edema.set(dados_av["edema"])
+                if dados_av.get("ascite") in avaliacao.ASCITE:
+                    self.cb_av_ascite.set(dados_av["ascite"])
+                for nivel, cb in self.av_amputacoes.items():
+                    cb.set(str((dados_av.get("amputacoes") or {}).get(nivel, 0)))
+                diurese = dados_hidrica.get("diurese_24h_ml")
+                if diurese is not None:
+                    _set_entry(self.e_diurese_24h, diurese)
+                self.reg["avaliacao_json"] = historico.get("avaliacao_json")
+            except (TypeError, ValueError, KeyError):
+                pass
 
         if "altura_origem" in campos:
             self._altura_metodo = historico.get("altura_metodo")
@@ -6386,6 +6611,12 @@ class FormRegistro(_Janela):
         sexo = nc.norm_sexo(p.get("sexo"))
         if sexo:
             self.seg_sexo.set({"H": "Homem", "M": "Mulher"}[sexo])
+            self.reg["sexo"] = sexo
+        cor = str(p.get("cor") or "").strip()
+        if cor and hasattr(self, "seg_cor"):
+            cor_ui = {"B": "Branco", "N": "Negro"}.get(cor, cor)
+            self.seg_cor.set(cor_ui)
+            self.reg["cor"] = cor
         nascimento = p.get("data_nascimento") or ""
         referencia = datetime.fromisoformat(self.data_iso).date()
         try:
@@ -6397,6 +6628,10 @@ class FormRegistro(_Janela):
                 anos, meses = divmod(total_meses, 12)
                 _set_entry(self.e_idade, anos)
                 _set_entry(self.e_meses, meses)
+                # A idade calculada pela data de nascimento atual prevalece sobre
+                # a idade registrada na internação anterior.
+                self.reg["idade_anos"] = anos
+                self.reg["idade_meses"] = meses
         except (ValueError, AttributeError):
             # Sem nascimento válido, preserva a idade que o profissional já informou.
             pass
@@ -6411,51 +6646,32 @@ class FormRegistro(_Janela):
             anterior = None
         if anterior:
             chaves = (
+                "idade_anos", "idade_meses", "sexo", "cor",
                 "aj_cm", "pp_cm", "pb_cm", "altura_cm", "peso_kg",
-                "altura_origem", "peso_origem",
+                "altura_origem", "peso_origem", "antropometria_nao_realizada",
+                "motivo_antropometria_nao_realizada",
                 "via", "tipo_dieta", "meta_kcal", "meta_kcal_metodo", "dri_pal",
                 "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional",
                 "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g",
-                "meta_fibras_g", "consistencia", "obs_sim", "obs_nao",
+                "meta_fibras_g", "consistencia", "dm", "has", "laxativa",
+                "constipante", "drc", "itu", "caracteristicas_json", "condicoes",
+                "avaliacao_json", "obs_sim", "obs_nao", "alergias_intolerancias",
                 "fi_estado", "fi_freq", "fi_dias_ausente", "suplementos",
             )
             campos = {
                 chave for chave in chaves
-                if (self.reg.get(chave) in (None, "") or (chave == "suplementos" and not self.reg.get(chave)))
+                if (
+                    self.reg.get(chave) in (None, "")
+                    or (chave == "suplementos" and not self.reg.get(chave))
+                    or (chave == "caracteristicas_json" and self.reg.get(chave) in ("[]", []))
+                )
                 and anterior.get(chave) not in (None, "", [])
             }
             if campos:
-                resumo = [
-                    f"Origem: {anterior.get('data')} · leito {anterior.get('leito_codigo') or 'não identificado'}"
-                    + (f" · setor {anterior.get('setor')}" if anterior.get("setor") else ""),
-                    "Somente os campos abaixo serão sugeridos; informações já preenchidas no mapa atual serão preservadas:",
-                ]
-                rotulos = {
-                    "peso_kg": "Peso", "altura_cm": "Estatura", "aj_cm": "Altura do joelho",
-                    "pp_cm": "Perímetro da panturrilha", "pb_cm": "Perímetro do braço",
-                    "via": "Via", "tipo_dieta": "Tipo de dieta", "consistencia": "Consistência",
-                    "meta_kcal": "Meta energética", "meta_proteina_g": "Meta proteica",
-                    "meta_fibras_g": "Meta de fibras", "obs_sim": "Preferências",
-                    "obs_nao": "Aversões", "suplementos": "Suplementos",
-                }
-                for chave in chaves:
-                    if chave not in campos:
-                        continue
-                    valor = anterior.get(chave)
-                    if chave == "suplementos":
-                        valor = ", ".join(str(x.get("nome") or "Suplemento") for x in valor or [])
-                    elif chave in ("obs_sim", "obs_nao"):
-                        valor = str(valor).replace("\\n", " ")
-                    resumo.append(f"• {rotulos.get(chave, chave)}: {str(valor)[:110]}")
-                if messagebox.askyesno(
-                    "Recuperar dados clínicos anteriores",
-                    f"Foi encontrado um registro anterior deste paciente.\n\n"
-                    + "\n".join(resumo)
-                    + "\n\nDeseja preencher somente esses campos vazios com os dados anteriores? "
-                      "Revise e atualize as informações antes de salvar a avaliação atual.",
-                    parent=self,
-                ):
-                    self._aplicar_historico_paciente(anterior, campos)
+                # A seleção do paciente cadastrado importa automaticamente os dados
+                # clínicos mais recentes nos campos ainda vazios, sem sobrescrever
+                # informações que já tenham sido digitadas nesta avaliação.
+                self._aplicar_historico_paciente(anterior, campos)
         self._recalcular()
         self.focus_force()
 
@@ -6624,22 +6840,50 @@ class FormRegistro(_Janela):
         except tk.TclError as exc:
             messagebox.showerror("Evolução nutricional", f"Não foi possível copiar o texto: {exc}", parent=self)
 
-    def _abrir_evolucao(self):
+    def _garantir_editor_evolucao_embutida(self):
+        """Abre o editor PEP dentro da etapa de observações, sem uma segunda página."""
         if self.somente_leitura:
             return
+        editor = self._editor_evolucao_embutido
+        if editor is not None:
+            try:
+                if editor.winfo_exists():
+                    return
+            except tk.TclError:
+                self._editor_evolucao_embutido = None
         if not self._salvar(manter_aberto=True):
+            self.lbl_editor_evolucao_status.configure(
+                text="Revise os campos obrigatórios do leito antes de abrir a evolução.",
+                text_color=tema.ERRO,
+            )
             return
         registro = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"])
         if not registro or not registro.get("id_paciente"):
-            messagebox.showwarning("Evolução nutricional", "Salve e vincule o paciente ao cadastro clínico antes de preparar a evolução.", parent=self)
+            self.lbl_editor_evolucao_status.configure(
+                text="Vincule o paciente a um cadastro para registrar a evolução nutricional.",
+                text_color=tema.LARANJA,
+            )
             return
         self.reg = registro
         self._id_paciente = registro["id_paciente"]
         try:
             from pep_evolucao_ui import FormEvolucaoUI
-            FormEvolucaoUI(self.ui, registro, self)
+            self.lbl_editor_evolucao_status.pack_forget()
+            self._editor_evolucao_embutido = FormEvolucaoUI(
+                self.ui, registro, self, container=self.frame_editor_evolucao
+            )
         except Exception as erro:
-            messagebox.showerror("Evolução nutricional", f"Não foi possível abrir o editor de evolução.\n\n{erro}", parent=self)
+            self.lbl_editor_evolucao_status.configure(
+                text=f"Não foi possível abrir o editor de evolução: {erro}",
+                text_color=tema.ERRO,
+            )
+            self.lbl_editor_evolucao_status.pack(anchor="w", padx=12, pady=(0, 6))
+
+    def _abrir_evolucao(self):
+        """Compatibilidade com chamadas antigas: direciona para a etapa integrada."""
+        if self.somente_leitura:
+            return
+        self._garantir_editor_evolucao_embutida()
     
     def _salvar(self, manter_aberto=False):
         try:

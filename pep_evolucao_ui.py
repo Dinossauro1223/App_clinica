@@ -25,26 +25,45 @@ import monitoramento_enteral
 
 
 class FormEvolucaoUI(ctk.CTkFrame):
-    def __init__(self, ui, registro, form_registro):
+    def __init__(self, ui, registro, form_registro, container=None):
         self.ui, self.reg, self.form_registro = ui, registro, form_registro
         self.app = ui.app
-        self.painel = self.app.abrir_painel_modal(
-            "Evolução nutricional", lambda: None, largura=620)
-        super().__init__(self.painel, fg_color="transparent")
+        self.embutido = container is not None
+        self.painel = None
+        if container is None:
+            self.painel = self.app.abrir_painel_modal(
+                "Evolução nutricional", lambda: None, largura=620)
+            pai = self.painel
+        else:
+            pai = container
+        super().__init__(pai, fg_color="transparent")
         self.pack(fill="both", expand=True)
         self.db = ui.db
         self.paciente = mdb.obter_paciente(self.db, registro.get("id_paciente")) or {}
         self.equipe = evdb.listar_equipe(self.db)
         self.estagiarios = [m for m in self.equipe if m["funcao"] == "estagiario"]
         self.nutricionistas = [m for m in self.equipe if m["funcao"] == "nutricionista" and m["id_usuario"]]
+        self.copeiras = [m for m in self.equipe if m["funcao"] == "copeira"]
         self.dados_existentes = registro.get("evolucao") or {}
         self.id_rascunho = self.dados_existentes.get("id_rascunho")
+        self.colaboradores_existentes = []
+        self.elaborador_existente_id = None
         self._rascunho_fechado = False
         if self.id_rascunho:
             atual = evdb.obter_rascunho(self.db, self.id_rascunho)
             self._rascunho_fechado = bool(atual and atual["status"] == "fechada")
             if atual:
                 self.dados_existentes = atual["dados"]
+                self.colaboradores_existentes = [
+                    int(m["id_membro"]) for m in (atual.get("colaboradores") or [])
+                    if m.get("id_membro") is not None
+                ]
+                self.elaborador_existente_id = atual.get("id_elaborador")
+                if (
+                    self.elaborador_existente_id is not None
+                    and int(self.elaborador_existente_id) not in self.colaboradores_existentes
+                ):
+                    self.colaboradores_existentes.append(int(self.elaborador_existente_id))
         self._montar()
         self._preencher()
         self._atualizar_correcao()
@@ -66,7 +85,10 @@ class FormEvolucaoUI(ctk.CTkFrame):
         return e
 
     def _montar(self):
-        raiz = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        raiz = (
+            ctk.CTkFrame(self, fg_color="transparent")
+            if self.embutido else ctk.CTkScrollableFrame(self, fg_color="transparent")
+        )
         raiz.pack(fill="both", expand=True)
         ctk.CTkLabel(raiz, text="EVOLUÇÃO NUTRICIONAL",
                      font=tema.fonte(22, "bold"), text_color=tema.VERDE_ESC).pack(
@@ -153,8 +175,20 @@ class FormEvolucaoUI(ctk.CTkFrame):
             var = tk.IntVar(value=0)
             ctk.CTkCheckBox(linha, text=motivo.capitalize(), variable=var).pack(side="left", padx=(0, 12))
             self.tne_vars[motivo] = var
-        self.formulas = [s for s in self.reg.get("suplementos", [])
-                         if s.get("kcal_100") is not None and s.get("ptn_100") is not None]
+        # O catálogo global cadastrado em Configurações é a fonte principal;
+        # fórmulas antigas já vinculadas ao leito continuam disponíveis por compatibilidade.
+        catalogo_formulas = mdb.listar_suplementos(
+            self.db, modulo="Fórmula enteral"
+        )
+        formulas_por_nome = {}
+        for item_formula in catalogo_formulas + list(self.reg.get("suplementos", [])):
+            if (
+                item_formula.get("nome")
+                and item_formula.get("kcal_100") not in (None, "")
+                and item_formula.get("ptn_100") not in (None, "")
+            ):
+                formulas_por_nome[str(item_formula["nome"])] = item_formula
+        self.formulas = list(formulas_por_nome.values())
         self.formula_por_nome = {s["nome"]: s for s in self.formulas}
         nomes = list(self.formula_por_nome) or ["Sem ficha completa"]
         linha = ctk.CTkFrame(self.q_enteral, fg_color="transparent")
@@ -343,23 +377,22 @@ class FormEvolucaoUI(ctk.CTkFrame):
         q = self._secao(raiz, "Equipe responsável")
         ctk.CTkLabel(q, text="Elaborador principal (estagiário ou nutricionista):",
                      font=tema.fonte(11), text_color=tema.TEXTO).pack(anchor="w", padx=12)
-        op_elab = [f"{m['id_membro']} — {m['nome']}" for m in self.equipe]
-        self.membro_por_op = {f"{m['id_membro']} — {m['nome']}": m for m in self.equipe}
-        self.cb_elaborador = ctk.CTkComboBox(q, values=op_elab or ["Cadastre a equipe nas Configurações"],
-                                             width=360, state="readonly")
-        self.cb_elaborador.set(op_elab[0] if op_elab else "Cadastre a equipe nas Configurações")
+        self.cb_elaborador = ctk.CTkComboBox(
+            q, values=["Cadastre um integrante"], width=360, state="readonly")
+        self.cb_elaborador.set("Cadastre um integrante")
         self.cb_elaborador.pack(anchor="w", padx=12, pady=(4, 8))
+        self.frame_colaboradores = ctk.CTkFrame(q, fg_color="transparent")
+        self.frame_colaboradores.pack(fill="x", padx=12, pady=(0, 4))
         self.colab_vars = {}
-        for m in self.equipe:
-            var = tk.IntVar(value=1 if m["id_membro"] == (self.equipe[0]["id_membro"] if self.equipe else None) else 0)
-            ctk.CTkCheckBox(q, text=f"{m['nome']} ({m['funcao']})", variable=var).pack(anchor="w", padx=12, pady=1)
-            self.colab_vars[m["id_membro"]] = var
+        self.b_adicionar_equipe = ctk.CTkButton(
+            q, text="Adicionar integrante à equipe", command=self._adicionar_membro_equipe,
+            width=220, height=32, fg_color=tema.SUAVE, hover_color=tema.VERDE_ESC)
+        self.b_adicionar_equipe.pack(anchor="w", padx=12, pady=(2, 8))
         ctk.CTkLabel(q, text="Nutricionista que revisará e fechará:", font=tema.fonte(11),
                      text_color=tema.TEXTO).pack(anchor="w", padx=12, pady=(8, 2))
-        self.revisor_por_op = {f"{m['id_usuario']} — {m['nome']} ({m['crn']})": m for m in self.nutricionistas}
-        self.cb_revisor = ctk.CTkComboBox(q, values=list(self.revisor_por_op) or ["Cadastre um nutricionista"],
-                                          width=360, state="readonly")
-        self.cb_revisor.set(next(iter(self.revisor_por_op), "Cadastre um nutricionista"))
+        self.cb_revisor = ctk.CTkComboBox(
+            q, values=["Cadastre um nutricionista"], width=360, state="readonly")
+        self.cb_revisor.set("Cadastre um nutricionista")
         self.cb_revisor.pack(anchor="w", padx=12, pady=(0, 6))
         self.e_senha = ctk.CTkEntry(q, width=250, placeholder_text="Senha do nutricionista", show="*")
         self.e_senha.pack(anchor="w", padx=12, pady=(0, 8))
@@ -369,6 +402,18 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.var_autorizar_porcao = tk.IntVar(value=0)
         ctk.CTkCheckBox(q, text="Na revisão, autorizar porção oral solicitada",
                         variable=self.var_autorizar_porcao).pack(anchor="w", padx=12, pady=(2, 10))
+        self._atualizar_equipe(
+            preservar=False, selecionar_ids=self.colaboradores_existentes
+        )
+        if self.elaborador_existente_id is not None:
+            principal = next(
+                (m for m in self.equipe if m["id_membro"] == int(self.elaborador_existente_id)),
+                None,
+            )
+            if principal:
+                self.cb_elaborador.set(
+                    f"{principal['id_membro']} — {principal['nome']}"
+                )
 
         q_evolucao = self._secao(raiz, "Etapa 8 — Evolução Nutricional")
         ctk.CTkLabel(
@@ -404,8 +449,9 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.b_fechar = ctk.CTkButton(rodape, text="Revisar e fechar", command=self._fechar,
                                       fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO)
         self.b_fechar.pack(side="left", padx=8)
-        ctk.CTkButton(rodape, text="Voltar ao registro", command=self._fechar_painel,
-                      fg_color=tema.SUAVE, hover_color=tema.VERDE_ESC).pack(side="right")
+        if not self.embutido:
+            ctk.CTkButton(rodape, text="Voltar ao registro", command=self._fechar_painel,
+                          fg_color=tema.SUAVE, hover_color=tema.VERDE_ESC).pack(side="right")
         if self._rascunho_fechado:
             self._somente_leitura()
 
@@ -789,7 +835,24 @@ class FormEvolucaoUI(ctk.CTkFrame):
             "porcao_oral_solicitada": bool(self.var_solicitar_porcao.get()) if via == "oral" else False,
             "observacoes": self.t_observacoes.get("1.0", "end-1c").strip(),
             "conduta": self.t_conduta.get("1.0", "end-1c").strip(),
+            "alergias_intolerancias": self.reg.get("alergias_intolerancias"),
         }
+        ids_selecionados = {mid for mid, var in self.colab_vars.items() if var.get()}
+        membro_principal = self.membro_por_op.get(self.cb_elaborador.get())
+        if membro_principal:
+            ids_selecionados.add(membro_principal["id_membro"])
+        dados["estagiarios"] = [
+            m["nome"] for m in self.equipe
+            if m["id_membro"] in ids_selecionados and m["funcao"] == "estagiario"
+        ]
+        dados["nutricionistas"] = [
+            m["nome"] for m in self.equipe
+            if m["id_membro"] in ids_selecionados and m["funcao"] == "nutricionista"
+        ]
+        dados["copeiras"] = [
+            m["nome"] for m in self.equipe
+            if m["id_membro"] in ids_selecionados and m["funcao"] == "copeira"
+        ]
         dados["avaliacao_renal"] = self._dados_renal() if self.reg.get("drc") else None
         suplementacao = []
         for s, qtd, etapas in self.sup_fields:
@@ -901,6 +964,152 @@ class FormEvolucaoUI(ctk.CTkFrame):
                 dados["progressao_enteral"] = {"solicitada": False, "autorizada": False}
         return dados
 
+    def _atualizar_equipe(self, preservar=True, selecionar_ids=None):
+        """Atualiza os controles a partir do cadastro persistente da equipe."""
+        ids_atuais = {
+            mid for mid, var in getattr(self, "colab_vars", {}).items()
+            if preservar and var.get()
+        }
+        if selecionar_ids:
+            ids_atuais.update(selecionar_ids)
+        elaborador_atual = self.cb_elaborador.get() if preservar else ""
+        revisor_atual = self.cb_revisor.get() if preservar else ""
+        self.equipe = evdb.listar_equipe(self.db)
+        self.estagiarios = [m for m in self.equipe if m["funcao"] == "estagiario"]
+        self.nutricionistas = [
+            m for m in self.equipe if m["funcao"] == "nutricionista" and m["id_usuario"]
+        ]
+        self.copeiras = [m for m in self.equipe if m["funcao"] == "copeira"]
+        membros_elegiveis = [
+            m for m in self.equipe if m["funcao"] in {"estagiario", "nutricionista"}
+        ]
+        self.membro_por_op = {
+            f"{m['id_membro']} — {m['nome']}": m for m in membros_elegiveis
+        }
+        opcoes_elaborador = list(self.membro_por_op) or ["Cadastre um estagiário ou nutricionista"]
+        self.cb_elaborador.configure(values=opcoes_elaborador)
+        if elaborador_atual in self.membro_por_op:
+            self.cb_elaborador.set(elaborador_atual)
+        else:
+            self.cb_elaborador.set(opcoes_elaborador[0])
+        for filho in self.frame_colaboradores.winfo_children():
+            filho.destroy()
+        self.colab_vars = {}
+        for membro in self.equipe:
+            selecionado = membro["id_membro"] in ids_atuais
+            var = tk.IntVar(master=self, value=1 if selecionado else 0)
+            ctk.CTkCheckBox(
+                self.frame_colaboradores,
+                text=f"{membro['nome']} ({membro['funcao']})",
+                variable=var,
+            ).pack(anchor="w", pady=1)
+            self.colab_vars[membro["id_membro"]] = var
+        self.revisor_por_op = {
+            f"{m['id_usuario']} — {m['nome']} ({m['crn']})": m
+            for m in self.nutricionistas
+        }
+        opcoes_revisor = list(self.revisor_por_op) or ["Cadastre um nutricionista"]
+        self.cb_revisor.configure(values=opcoes_revisor)
+        self.cb_revisor.set(
+            revisor_atual if revisor_atual in self.revisor_por_op else opcoes_revisor[0]
+        )
+
+    def _adicionar_membro_equipe(self):
+        """Cadastra estagiário, nutricionista vinculado a conta ou copeira sem sair do leito."""
+        janela = ctk.CTkToplevel(self)
+        janela.title("Adicionar integrante à equipe")
+        janela.geometry("480x400")
+        janela.transient(self.winfo_toplevel())
+        janela.grab_set()
+        janela.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(
+            janela, text="Novo integrante da equipe", font=tema.fonte(17, "bold"),
+            text_color=tema.VERDE_ESC,
+        ).pack(anchor="w", padx=18, pady=(18, 8))
+        e_nome = ctk.CTkEntry(janela, width=420, placeholder_text="Nome do integrante")
+        e_nome.pack(fill="x", padx=18, pady=6)
+        cb_funcao = ctk.CTkComboBox(
+            janela, values=["Estagiário", "Nutricionista", "Copeira"],
+            state="readonly", width=420,
+        )
+        cb_funcao.set("Estagiário")
+        cb_funcao.pack(fill="x", padx=18, pady=6)
+        frame_conta = ctk.CTkFrame(janela, fg_color="transparent")
+        usuarios = evdb.listar_usuarios_pep(self.db)
+        contas_por_op = {
+            f"{u['id_usuario']} — {u['nome_completo']} — CRN {u['crn']}": u
+            for u in usuarios
+        }
+        cb_conta = ctk.CTkComboBox(
+            frame_conta, values=list(contas_por_op) or ["Nenhuma conta PEP ativa"],
+            state="readonly", width=420,
+        )
+        cb_conta.pack(fill="x", pady=(4, 6))
+        var_crn = tk.IntVar(master=janela, value=0)
+        chk_crn = ctk.CTkCheckBox(
+            frame_conta, text="Confirmei que o CRN da conta foi conferido",
+            variable=var_crn,
+        )
+        chk_crn.pack(anchor="w", pady=(2, 6))
+        ctk.CTkLabel(
+            frame_conta,
+            text="O nutricionista precisa estar vinculado a uma conta PEP ativa e com CRN correspondente.",
+            text_color=tema.SUAVE, wraplength=410, justify="left",
+        ).pack(anchor="w")
+
+        def atualizar_campos(_valor=None):
+            if cb_funcao.get() == "Nutricionista":
+                frame_conta.pack(fill="x", padx=18, pady=6)
+                if not e_nome.get().strip() and contas_por_op:
+                    conta = contas_por_op.get(cb_conta.get())
+                    if conta:
+                        e_nome.insert(0, conta["nome_completo"])
+            else:
+                frame_conta.pack_forget()
+                chk_crn.deselect()
+
+        cb_funcao.configure(command=atualizar_campos)
+        atualizar_campos()
+
+        def salvar():
+            funcao = {
+                "Estagiário": "estagiario",
+                "Nutricionista": "nutricionista",
+                "Copeira": "copeira",
+            }.get(cb_funcao.get())
+            nome = e_nome.get().strip()
+            if not nome:
+                messagebox.showwarning("Equipe", "Informe o nome do integrante.", parent=janela)
+                return
+            try:
+                if funcao == "nutricionista":
+                    conta = contas_por_op.get(cb_conta.get())
+                    if not conta:
+                        raise ValueError("Selecione uma conta PEP ativa para o nutricionista.")
+                    if not var_crn.get():
+                        raise ValueError("Confirme que o CRN da conta foi conferido.")
+                    id_membro = evdb.cadastrar_membro(
+                        self.db, nome, funcao, crn=conta.get("crn"),
+                        crn_conferido=True, id_usuario=int(conta["id_usuario"]),
+                    )
+                else:
+                    id_membro = evdb.cadastrar_membro(self.db, nome, funcao)
+                janela.destroy()
+                self._atualizar_equipe(preservar=True, selecionar_ids=[id_membro])
+            except (ValueError, sqlite3.Error) as exc:
+                messagebox.showerror("Não foi possível cadastrar integrante", str(exc), parent=janela)
+
+        botoes = ctk.CTkFrame(janela, fg_color="transparent")
+        botoes.pack(fill="x", padx=18, pady=(12, 18))
+        ctk.CTkButton(
+            botoes, text="Salvar integrante", command=salvar,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+        ).pack(side="left")
+        ctk.CTkButton(
+            botoes, text="Cancelar", command=janela.destroy,
+            fg_color=tema.SUAVE, hover_color=tema.VERDE_ESC,
+        ).pack(side="right")
+
     def _colaboradores(self):
         ids = [mid for mid, var in self.colab_vars.items() if var.get()]
         op = self.cb_elaborador.get()
@@ -915,7 +1124,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         """Gera a evolução estruturada e a apresenta na etapa 8."""
         try:
             dados = dados if dados is not None else self._dados()
-            texto = ev.gerar_evolucao(dados)
+            texto = regras.gerar_evolucao(dados)
             self.t_evolucao.configure(state="normal")
             self.t_evolucao.delete("1.0", "end")
             self.t_evolucao.insert("1.0", texto)
@@ -1082,4 +1291,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.b_fechar.configure(state="disabled")
 
     def _fechar_painel(self):
-        self.app.fechar_painel_lateral(self.painel)
+        if self.embutido:
+            return
+        if self.painel is not None:
+            self.app.fechar_painel_lateral(self.painel)

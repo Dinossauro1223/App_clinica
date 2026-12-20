@@ -73,11 +73,11 @@ def cadastrar_membro(db_path, nome, funcao, *, crn=None, crn_conferido=False, id
     funcao = str(funcao or "").strip().casefold()
     if not nome:
         raise ValueError("Informe o nome do integrante.")
-    if funcao not in {"estagiario", "nutricionista"}:
-        raise ValueError("Função deve ser estagiario ou nutricionista.")
-    if funcao == "estagiario":
+    if funcao not in {"estagiario", "nutricionista", "copeira"}:
+        raise ValueError("Função deve ser estagiario, nutricionista ou copeira.")
+    if funcao in {"estagiario", "copeira"}:
         if crn or id_usuario is not None or crn_conferido:
-            raise ValueError("Estagiário não pode receber CRN nem vínculo de conta de fechamento.")
+            raise ValueError("Estagiário/copeira não recebe CRN nem vínculo de conta de fechamento.")
         crn_limpo, conferido, usuario = None, 0, None
     else:
         crn_limpo = _crn(crn)
@@ -118,6 +118,16 @@ def listar_equipe(db_path, funcao=None, ativos=True):
             sql += " AND ativo=1"
         sql += " ORDER BY nome COLLATE NOCASE"
         return [dict(r) for r in conn.execute(sql, params)]
+
+
+def listar_usuarios_pep(db_path):
+    """Lista contas PEP ativas para vínculo seguro de nutricionistas à equipe."""
+    with closing(_conectar(db_path)) as conn:
+        _exigir_schema(conn)
+        return [dict(r) for r in conn.execute(
+            "SELECT id_usuario, nome_completo, crn FROM Pep_Usuarios "
+            "WHERE ativo=1 ORDER BY nome_completo COLLATE NOCASE"
+        )]
 
 
 def desativar_membro(db_path, id_membro):
@@ -378,10 +388,15 @@ def fechar_rascunho(db_path, id_rascunho, id_usuario, senha, *, confirmado=False
             raise EvolucaoPEPError("O elaborador do rascunho está inativo ou não existe.")
         estagiarios = [m["nome"] for m in membros if m["funcao"] == "estagiario"]
         nutricionistas = [f"{m['nome']} — {m['crn']}" for m in membros if m["funcao"] == "nutricionista"]
+        copeiras = [m["nome"] for m in membros if m["funcao"] == "copeira"]
         if estagiarios:
             dados["estagiarios"] = estagiarios
         elif not dados.get("estagiarios"):
             dados.pop("estagiarios", None)
+        if copeiras:
+            dados["copeiras"] = copeiras
+        elif not dados.get("copeiras"):
+            dados.pop("copeiras", None)
         assinatura = f"{conta[0]} — {conta[1]}"
         if assinatura not in nutricionistas:
             nutricionistas.append(assinatura)

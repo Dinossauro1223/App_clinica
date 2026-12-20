@@ -86,6 +86,26 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertNotIn("Estimativa automática", texto)
         self.assertNotIn("automaticamente", texto.casefold())
 
+    def test_observacoes_sao_separadas_por_pontos_incluem_alergias_sem_aviso_bibliografico(self):
+        registro = self._registro()
+        registro["alergias_intolerancias"] = "Alergia à proteína do leite"
+        texto = ev.gerar_evolucao_mapa(
+            registro,
+            data_iso="2026-12-02",
+            leito_codigo="EX-01",
+            metodo_energetico="Método próprio do setor",
+        )
+        self.assertIn("Tipo de dieta: Geral.", texto)
+        self.assertIn("Edema: Ausente. Ascite: Ausente.", texto)
+        self.assertIn(
+            "Função intestinal: presente, 3x/dia. "
+            "Preferências: Aceita almoço parcialmente. "
+            "Aversões: Recusou o jantar. "
+            "Alergias e intolerâncias: Alergia à proteína do leite.",
+            texto,
+        )
+        self.assertNotIn("Fundamentação bibliográfica pendente", texto)
+
     def test_meta_parcial_nao_inventa_meta_proteica_igual_a_zero(self):
         registro = self._registro()
         registro["meta_proteina_g"] = None

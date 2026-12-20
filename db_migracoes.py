@@ -617,6 +617,118 @@ def _condutas_alta_sem_condutas_up(conn):
 _CONDUTAS_ALTA_SEM_CONDUTAS_UP = (_condutas_alta_sem_condutas_up,)
 
 
+def _pep_copeiras_up(conn):
+    """Amplia os papéis da equipe PEP sem apagar rascunhos ou snapshots anteriores."""
+    if conn.execute("PRAGMA foreign_keys").fetchone()[0]:
+        raise RuntimeError("A migração de equipe PEP requer foreign_keys desligado na conexão.")
+    contagens_anteriores = {
+        "Pep_Equipe": conn.execute("SELECT COUNT(*) FROM Pep_Equipe").fetchone()[0],
+        "Pep_Rascunho_Equipe": conn.execute("SELECT COUNT(*) FROM Pep_Rascunho_Equipe").fetchone()[0],
+        "Pep_Evolucao_Equipe": conn.execute("SELECT COUNT(*) FROM Pep_Evolucao_Equipe").fetchone()[0],
+    }
+
+    conn.execute("""CREATE TABLE Pep_Equipe_nova (
+        id_membro INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL,
+        funcao TEXT NOT NULL CHECK (funcao IN ('estagiario', 'nutricionista', 'copeira')),
+        crn TEXT,
+        crn_conferido INTEGER NOT NULL DEFAULT 0 CHECK (crn_conferido IN (0, 1)),
+        id_usuario INTEGER REFERENCES Pep_Usuarios(id_usuario),
+        ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0, 1)),
+        criado_em TEXT NOT NULL,
+        CHECK (
+            (funcao IN ('estagiario', 'copeira') AND crn IS NULL
+                AND crn_conferido = 0)
+            OR (funcao = 'nutricionista' AND crn IS NOT NULL)
+        )
+    )""")
+    conn.execute(
+        "INSERT INTO Pep_Equipe_nova "
+        "(id_membro, nome, funcao, crn, crn_conferido, id_usuario, ativo, criado_em) "
+        "SELECT id_membro, nome, funcao, crn, crn_conferido, id_usuario, ativo, criado_em "
+        "FROM Pep_Equipe"
+    )
+
+    # Os vínculos de rascunhos e evoluções também restringem o papel por CHECK.
+    conn.execute("DROP TRIGGER IF EXISTS tr_pep_rascunho_equipe_ins_fechado")
+    conn.execute("DROP TRIGGER IF EXISTS tr_pep_rascunho_equipe_upd_fechado")
+    conn.execute("DROP TRIGGER IF EXISTS tr_pep_rascunho_equipe_del_fechado")
+    conn.execute("DROP TRIGGER IF EXISTS tr_pep_evolucao_equipe_update_imutavel")
+    conn.execute("DROP TRIGGER IF EXISTS tr_pep_evolucao_equipe_delete_imutavel")
+
+    conn.execute("""CREATE TABLE Pep_Rascunho_Equipe_nova (
+        id_rascunho INTEGER NOT NULL REFERENCES Pep_Rascunhos(id_rascunho),
+        id_membro INTEGER NOT NULL REFERENCES Pep_Equipe(id_membro),
+        papel TEXT NOT NULL CHECK (papel IN ('estagiario', 'nutricionista', 'copeira')),
+        PRIMARY KEY (id_rascunho, id_membro)
+    )""")
+    conn.execute(
+        "INSERT INTO Pep_Rascunho_Equipe_nova (id_rascunho, id_membro, papel) "
+        "SELECT id_rascunho, id_membro, papel FROM Pep_Rascunho_Equipe"
+    )
+    conn.execute("""CREATE TABLE Pep_Evolucao_Equipe_nova (
+        id_evolucao INTEGER NOT NULL REFERENCES Pep_Evolucoes(id_evolucao),
+        id_membro INTEGER NOT NULL REFERENCES Pep_Equipe(id_membro),
+        papel TEXT NOT NULL CHECK (papel IN ('estagiario', 'nutricionista', 'copeira')),
+        nome_snapshot TEXT NOT NULL,
+        crn_snapshot TEXT,
+        PRIMARY KEY (id_evolucao, id_membro)
+    )""")
+    conn.execute(
+        "INSERT INTO Pep_Evolucao_Equipe_nova "
+        "(id_evolucao, id_membro, papel, nome_snapshot, crn_snapshot) "
+        "SELECT id_evolucao, id_membro, papel, nome_snapshot, crn_snapshot "
+        "FROM Pep_Evolucao_Equipe"
+    )
+
+    conn.execute("DROP TABLE Pep_Rascunho_Equipe")
+    conn.execute("DROP TABLE Pep_Evolucao_Equipe")
+    conn.execute("ALTER TABLE Pep_Rascunho_Equipe_nova RENAME TO Pep_Rascunho_Equipe")
+    conn.execute("ALTER TABLE Pep_Evolucao_Equipe_nova RENAME TO Pep_Evolucao_Equipe")
+
+    conn.execute("DROP INDEX IF EXISTS ux_pep_equipe_usuario")
+    conn.execute("DROP TABLE Pep_Equipe")
+    conn.execute("ALTER TABLE Pep_Equipe_nova RENAME TO Pep_Equipe")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_pep_equipe_usuario "
+        "ON Pep_Equipe(id_usuario) WHERE id_usuario IS NOT NULL"
+    )
+
+    # Restaura proteção de rascunhos em revisão e de assinaturas finais.
+    conn.execute("""CREATE TRIGGER tr_pep_rascunho_equipe_ins_fechado
+        BEFORE INSERT ON Pep_Rascunho_Equipe
+        WHEN (SELECT status FROM Pep_Rascunhos WHERE id_rascunho=NEW.id_rascunho) = 'fechada'
+        BEGIN SELECT RAISE(ABORT, 'Equipe de evolução fechada não pode ser alterada.'); END""")
+    conn.execute("""CREATE TRIGGER tr_pep_rascunho_equipe_upd_fechado
+        BEFORE UPDATE ON Pep_Rascunho_Equipe
+        WHEN (SELECT status FROM Pep_Rascunhos WHERE id_rascunho=OLD.id_rascunho) = 'fechada'
+        BEGIN SELECT RAISE(ABORT, 'Equipe de evolução fechada não pode ser alterada.'); END""")
+    conn.execute("""CREATE TRIGGER tr_pep_rascunho_equipe_del_fechado
+        BEFORE DELETE ON Pep_Rascunho_Equipe
+        WHEN (SELECT status FROM Pep_Rascunhos WHERE id_rascunho=OLD.id_rascunho) = 'fechada'
+        BEGIN SELECT RAISE(ABORT, 'Equipe de evolução fechada não pode ser alterada.'); END""")
+    conn.execute("""CREATE TRIGGER tr_pep_evolucao_equipe_update_imutavel
+        BEFORE UPDATE ON Pep_Evolucao_Equipe
+        BEGIN SELECT RAISE(ABORT, 'Equipe da evolução final é imutável.'); END""")
+    conn.execute("""CREATE TRIGGER tr_pep_evolucao_equipe_delete_imutavel
+        BEFORE DELETE ON Pep_Evolucao_Equipe
+        BEGIN SELECT RAISE(ABORT, 'Equipe da evolução final não pode ser apagada.'); END""")
+
+    contagens_novas = {
+        "Pep_Equipe": conn.execute("SELECT COUNT(*) FROM Pep_Equipe").fetchone()[0],
+        "Pep_Rascunho_Equipe": conn.execute("SELECT COUNT(*) FROM Pep_Rascunho_Equipe").fetchone()[0],
+        "Pep_Evolucao_Equipe": conn.execute("SELECT COUNT(*) FROM Pep_Evolucao_Equipe").fetchone()[0],
+    }
+    if contagens_novas != contagens_anteriores:
+        raise RuntimeError(
+            "A migração PEP alterou a quantidade de integrantes/vínculos: "
+            f"antes={contagens_anteriores}, depois={contagens_novas}"
+        )
+
+
+_PEP_COPEIRAS_UP = (_pep_copeiras_up,)
+
+
 MIGRACOES = (
     Migracao(versao=1, nome="baseline_esquema_legado", up=(), down=None, baseline=True),
     Migracao(versao=2, nome="condutas_alta", up=_CONDUTAS_ALTA_UP, down=_CONDUTAS_ALTA_DOWN),
@@ -661,6 +773,7 @@ MIGRACOES = (
            BEFORE DELETE ON Pep_Documentos_Origem
            BEGIN SELECT RAISE(ABORT, 'Documento PEP importado é imutável.'); END""",
     ), down=None),
+    Migracao(versao=17, nome="pep_equipe_copeiras", up=_PEP_COPEIRAS_UP, down=None),
 )
 
 
