@@ -359,6 +359,26 @@ class TestBanco(unittest.TestCase):
             mdb.criar_leito(self.db, self.setor, "L01")
         self.assertEqual(mdb.criar_leitos_sequencia(self.db, self.setor, "L", 4, 7), 2)  # só L06 e L07
 
+    def test_alergias_intolerancias_persistem_e_sao_recuperadas_no_historico(self):
+        leito = self.leitos[0]["id_leito"]
+        reg = registro_base(
+            self.db, leito, "2026-10-25",
+            alergias_intolerancias="Alergia à proteína do leite; intolerância à lactose",
+        )
+        mdb.salvar_registro(self.db, reg)
+        salvo = mdb.obter_registro(self.db, "2026-10-25", leito)
+        self.assertEqual(
+            salvo["alergias_intolerancias"],
+            "Alergia à proteína do leite; intolerância à lactose",
+        )
+        anterior = mdb.ultimo_registro_paciente(
+            self.db, salvo["id_paciente"], "2026-10-26"
+        )
+        self.assertEqual(
+            anterior["alergias_intolerancias"],
+            "Alergia à proteína do leite; intolerância à lactose",
+        )
+
     def test_registro_completo(self):
         sup = next(s for s in mdb.listar_suplementos(self.db) if s["nome"] == "Fresubin")
         reg = registro_base(self.db, self.leitos[0]["id_leito"], "2026-10-25",
