@@ -393,8 +393,7 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
         if not aplicadas:
             ctk.CTkLabel(
                 self.lista,
-                text="Nenhuma conduta aplicada neste registro.
-A aplicação é opcional e o histórico começa vazio.",
+                text="Nenhuma conduta aplicada neste registro.\\nA aplicação é opcional e o histórico começa vazio.",
                 text_color=tema.SUAVE, justify="center", wraplength=680,
             ).pack(fill="x", padx=14, pady=30)
             return
