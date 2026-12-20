@@ -182,7 +182,8 @@ def aplicar_conduta(db_path, id_registro, id_paciente, id_conduta, *, por=None, 
             c.commit()
             return int(cur.lastrowid)
     except sqlite3.IntegrityError as exc:
-        if "UNIQUE" in str(exc).upper():
+        detalhe = str(exc).casefold()
+        if "unique" in detalhe or "já registrada e imutável" in detalhe:
             raise ErroCondutasPaciente("Esta conduta já foi aplicada ao registro atual.") from exc
         raise
 
