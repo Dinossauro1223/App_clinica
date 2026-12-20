@@ -981,6 +981,10 @@ def gerar_evolucao(dados):
         conduta = _pontuar_texto_evolucao(dados["conduta"])
         if conduta:
             linhas.append("**Conduta:** " + conduta)
+    if dados.get("alergias_intolerancias"):
+        alergias = _pontuar_texto_evolucao(dados["alergias_intolerancias"])
+        if alergias:
+            linhas.append("**Alergias e intolerâncias:** " + alergias)
     if dados.get("estagiarios"):
         nomes = dados["estagiarios"] if isinstance(dados["estagiarios"], (list, tuple)) else [dados["estagiarios"]]
         linhas.append("**Estagiário:** " + ", ".join(str(x) for x in nomes) + ".")
