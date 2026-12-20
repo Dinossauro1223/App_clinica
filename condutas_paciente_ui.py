@@ -457,7 +457,7 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
                 meta += " · por " + item["aplicado_por"]
             ctk.CTkLabel(cartao, text=meta, text_color=tema.SUAVE, anchor="w"
                          ).pack(fill="x", padx=12, pady=(0, 5))
-            if item.get("arquivo_conteudo_snapshot") and item.get("arquivo_nome_snapshot"):
+            if item.get("arquivo_nome_snapshot"):
                 _botao(
                     cartao, "Salvar documento anexado",
                     lambda doc=dict(item): self._salvar_anexo_aplicado(doc),
@@ -499,7 +499,14 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
         messagebox.showinfo("Conduta aplicada", f"“{titulo}” foi registrada no histórico deste paciente.", parent=self)
 
     def _salvar_anexo_aplicado(self, item):
-        nome = os.path.basename(item.get("arquivo_nome_snapshot") or "documento")
+        try:
+            anexo = cp.obter_anexo_aplicado(
+                self.db, item["id_aplicacao"], id_paciente=self.registro["id_paciente"],
+            )
+        except (cp.ErroCondutasPaciente, sqlite3.Error, OSError, ValueError) as erro:
+            messagebox.showerror("Documento da conduta", str(erro), parent=self)
+            return
+        nome = os.path.basename(anexo.get("arquivo_nome_snapshot") or "documento")
         caminho = filedialog.asksaveasfilename(
             parent=self, title="Salvar documento da conduta",
             initialfile=nome, defaultextension=cp.extensao_anexo(nome),
@@ -509,7 +516,7 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
             return
         try:
             with open(caminho, "wb") as arquivo:
-                arquivo.write(bytes(item["arquivo_conteudo_snapshot"]))
+                arquivo.write(bytes(anexo["arquivo_conteudo_snapshot"]))
         except OSError as erro:
             messagebox.showerror("Documento da conduta", f"Não foi possível salvar o anexo: {erro}", parent=self)
             return
