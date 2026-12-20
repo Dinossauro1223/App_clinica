@@ -5402,6 +5402,11 @@ class FormRegistro(_Janela):
         idade_meses = int((anos or 0) * 12 + meses_extra)
         if idade_meses < 0:
             return None, None, None, "Idade não pode ser negativa."
+        # A curva OMS pediátrica termina aos 228 meses. Acima dessa faixa,
+        # preservamos a idade em meses para que o avaliador sinalize "fora da faixa"
+        # sem tentar consultar uma idade diária que não existe na tabela.
+        if idade_meses > 228:
+            return idade_meses, None, float(idade_meses), None
         # Sem data de nascimento, a idade em dias é aproximada a partir dos anos
         # e meses completos informados, permitindo consultar a curva OMS 2006.
         idade_dias_estimada = oms.estimar_idade_dias_por_meses(idade_meses)
