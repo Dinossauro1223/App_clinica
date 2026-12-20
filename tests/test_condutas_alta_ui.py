@@ -608,7 +608,8 @@ class TestMapa(Base):
         self.ui.tree.selection_set(self.iid)
         with mock.patch("condutas_paciente_ui.DialogAplicarCondutas") as dialogo:
             self.ui._aplicar_condutas_paciente()
-        dialogo.assert_called_once_with(self.app, self.db, self.ui.linhas[0]["registro"], self.ui.linhas[0]["leito"])
+        selecionado = next(item for item in self.ui.linhas if str(item["leito"]["id_leito"]) == self.iid)
+        dialogo.assert_called_once_with(self.app, self.db, selecionado["registro"], selecionado["leito"])
 
     def test_recarregar_mapa_atualiza_linhas_sem_recriar_e_preserva_selecao(self):
         self.ui.mostrar_mapa()
