@@ -43,6 +43,48 @@ class TestPepEvolucaoDB(unittest.TestCase):
             "observacoes": "Observação sintética", "conduta": "Conduta sintética"
         }
 
+    def test_migracao_17_preserva_equipe_existente_e_admite_copeira(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            banco_antigo = os.path.join(pasta, "pep-v16.db")
+            db_migracoes.aplicar_migracoes(banco_antigo, alvo=16, backup=False)
+            with closing(sqlite3.connect(banco_antigo)) as conn:
+                conn.execute(
+                    "INSERT INTO Pep_Equipe "
+                    "(nome, funcao, crn, crn_conferido, id_usuario, ativo, criado_em) "
+                    "VALUES ('Estagiário Legado', 'estagiario', NULL, 0, NULL, 1, '2026-12-01')"
+                )
+                membro = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+                conn.execute(
+                    "INSERT INTO Pep_Rascunhos "
+                    "(id_paciente, paciente_nome, data_evolucao, dados_json, id_elaborador, "
+                    "status, criado_em, atualizado_em) "
+                    "VALUES (1, 'Paciente Legado', '2026-12-01', '{}', ?, 'rascunho', "
+                    "'2026-12-01T10:00:00', '2026-12-01T10:00:00')",
+                    (membro,),
+                )
+                rascunho = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+                conn.execute(
+                    "INSERT INTO Pep_Rascunho_Equipe (id_rascunho, id_membro, papel) "
+                    "VALUES (?, ?, 'estagiario')",
+                    (rascunho, membro),
+                )
+                conn.commit()
+
+            db_migracoes.aplicar_migracoes(banco_antigo, backup=False)
+            copeira = evdb.cadastrar_membro(banco_antigo, "Copeira Nova", "copeira")
+            with closing(sqlite3.connect(banco_antigo)) as conn:
+                equipe = conn.execute(
+                    "SELECT nome, funcao FROM Pep_Equipe ORDER BY id_membro"
+                ).fetchall()
+                colaboracao = conn.execute(
+                    "SELECT papel FROM Pep_Rascunho_Equipe WHERE id_rascunho=? AND id_membro=?",
+                    (rascunho, membro),
+                ).fetchone()
+            self.assertIn(("Estagiário Legado", "estagiario"), equipe)
+            self.assertIn(("Copeira Nova", "copeira"), equipe)
+            self.assertEqual(colaboracao[0], "estagiario")
+            self.assertGreater(copeira, membro)
+
     def test_cadastra_e_lista_equipe(self):
         nutri = self._nutri()
         est = self._intern()
