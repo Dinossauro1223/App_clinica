@@ -197,8 +197,7 @@ class DialogGerenciarCondutas(ctk.CTkToplevel):
         if not modelos:
             ctk.CTkLabel(
                 self.lista,
-                text="Nenhuma conduta cadastrada.
-Use “Nova conduta” para criar o primeiro modelo.",
+                text="Nenhuma conduta cadastrada.\\nUse “Nova conduta” para criar o primeiro modelo.",
                 text_color=tema.SUAVE, justify="center", wraplength=560,
             ).pack(fill="x", padx=16, pady=34)
             self.lbl_estado.configure(text="Catálogo vazio. Nenhuma conduta será aplicada automaticamente.")
