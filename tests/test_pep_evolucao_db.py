@@ -116,12 +116,12 @@ class TestPepEvolucaoDB(unittest.TestCase):
                 "SELECT texto FROM Pep_Evolucoes WHERE id_evolucao=?", (eid,)
             ).fetchone()[0]
             equipe = c.execute(
-                "SELECT nome_snapshot FROM Pep_Evolucao_Equipe WHERE id_evolucao=?",
+                "SELECT papel, nome_snapshot FROM Pep_Evolucao_Equipe WHERE id_evolucao=?",
                 (eid,),
             ).fetchall()
         self.assertIn("**Equipe de copa:** Copeira Teste.", texto)
         self.assertIn("**Alergias e intolerâncias:** Alergia a ovo.", texto)
-        self.assertIn(("Copeira Teste",), equipe)
+        self.assertIn(("copeira", "Copeira Teste"), equipe)
 
     def test_estagiario_nao_pode_receber_conta_de_fechamento(self):
         with self.assertRaises(ValueError):
