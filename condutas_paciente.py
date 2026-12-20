@@ -199,7 +199,9 @@ def listar_aplicadas(db_path, id_registro=None, *, id_paciente=None):
         filtros.append("A.id_paciente=?")
         parametros.append(int(id_paciente))
     sql = (
-        "SELECT A.*, R.data AS data_registro, L.codigo AS leito_codigo, S.nome AS setor_nome "
+        "SELECT A.id_aplicacao, A.id_registro, A.id_paciente, A.id_conduta, A.titulo_snapshot, "
+        "A.texto_snapshot, A.arquivo_nome_snapshot, A.arquivo_mime_snapshot, A.aplicado_em, A.aplicado_por, "
+        "R.data AS data_registro, L.codigo AS leito_codigo, S.nome AS setor_nome "
         "FROM Mapa_Condutas_Aplicadas A "
         "LEFT JOIN Mapa_Registros R ON R.id_registro=A.id_registro "
         "LEFT JOIN Mapa_Leitos L ON L.id_leito=R.id_leito "
@@ -214,6 +216,24 @@ def listar_aplicadas(db_path, id_registro=None, *, id_paciente=None):
         if "Mapa_Condutas_Aplicadas" in str(exc):
             raise ErroCondutasPaciente("O histórico de aplicações de condutas ainda não foi criado. Atualize o NutriLab.") from exc
         raise
+
+
+def obter_anexo_aplicado(db_path, id_aplicacao, *, id_paciente):
+    """Carrega o BLOB somente sob demanda e valida que pertence ao paciente atual."""
+    try:
+        with closing(_conectar(db_path)) as c:
+            row = c.execute(
+                "SELECT arquivo_nome_snapshot, arquivo_mime_snapshot, arquivo_conteudo_snapshot "
+                "FROM Mapa_Condutas_Aplicadas WHERE id_aplicacao=? AND id_paciente=?",
+                (int(id_aplicacao), int(id_paciente)),
+            ).fetchone()
+    except sqlite3.OperationalError as exc:
+        if "Mapa_Condutas_Aplicadas" in str(exc):
+            raise ErroCondutasPaciente("O histórico de aplicações ainda não foi criado. Atualize o NutriLab.") from exc
+        raise
+    if not row or row["arquivo_conteudo_snapshot"] is None:
+        raise ErroCondutasPaciente("O documento não está disponível nesta aplicação.")
+    return dict(row)
 
 
 def extensao_anexo(nome):
