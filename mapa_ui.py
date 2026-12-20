@@ -6442,6 +6442,7 @@ class FormRegistro(_Janela):
             "meta_fibras_g": "e_meta_fibras", "dri_semanas_gestacao": "e_dri_semanas",
             "dri_meses_posparto": "e_dri_meses_posparto",
             "fi_freq": "e_fi_freq", "fi_dias_ausente": "e_fi_dias",
+            "motivo_antropometria_nao_realizada": "t_motivo_antropometria",
         }
         for chave, atributo in entradas.items():
             if chave in campos and hasattr(self, atributo):
@@ -6494,6 +6495,69 @@ class FormRegistro(_Janela):
                 widget.delete("1.0", "end")
                 widget.insert("1.0", str(valor))
                 self.reg[chave] = valor
+
+        if "antropometria_nao_realizada" in campos:
+            nao_realizada = bool(historico.get("antropometria_nao_realizada"))
+            self.var_antropometria_nao_realizada.set(1 if nao_realizada else 0)
+            self.t_motivo_antropometria.configure(
+                state="normal" if nao_realizada else "disabled"
+            )
+            self.reg["antropometria_nao_realizada"] = int(nao_realizada)
+
+        # Importa restrições e características dietéticas sem substituir escolhas
+        # já feitas no registro atual.
+        if "caracteristicas_json" in campos or any(
+            item.get("campo_legado") in campos for item in self._caracteristicas_catalogo
+        ):
+            try:
+                bruto = historico.get("caracteristicas_json") or "[]"
+                codigos = set(
+                    str(x).strip().casefold()
+                    for x in (json.loads(bruto) if isinstance(bruto, str) else bruto or [])
+                    if str(x).strip()
+                )
+            except (TypeError, ValueError):
+                codigos = set()
+            for item_carac in self._caracteristicas_catalogo:
+                campo_legado = item_carac.get("campo_legado")
+                marcada = (
+                    bool(historico.get(campo_legado))
+                    if campo_legado and campo_legado in campos
+                    else item_carac["codigo"].casefold() in codigos
+                )
+                self.var_carac[item_carac["codigo"]].set(1 if marcada else 0)
+                if campo_legado and campo_legado in campos:
+                    self.reg[campo_legado] = historico.get(campo_legado)
+            if "caracteristicas_json" in campos:
+                self.reg["caracteristicas_json"] = historico.get("caracteristicas_json") or "[]"
+
+        if "condicoes" in campos:
+            ativas = mdb.codigos_condicoes(historico.get("condicoes"))
+            for codigo, var in self.var_cond.items():
+                var.set(1 if codigo in ativas else 0)
+            self.reg["condicoes"] = historico.get("condicoes")
+
+        if "avaliacao_json" in campos:
+            try:
+                avaliacao_salva = historico.get("avaliacao_json") or "{}"
+                avaliacao_salva = (
+                    json.loads(avaliacao_salva)
+                    if isinstance(avaliacao_salva, str) else avaliacao_salva
+                )
+                dados_av = avaliacao_salva.get("dados") or {}
+                dados_hidrica = avaliacao_salva.get("meta_hidrica") or {}
+                if dados_av.get("edema") in avaliacao.EDEMA:
+                    self.cb_av_edema.set(dados_av["edema"])
+                if dados_av.get("ascite") in avaliacao.ASCITE:
+                    self.cb_av_ascite.set(dados_av["ascite"])
+                for nivel, cb in self.av_amputacoes.items():
+                    cb.set(str((dados_av.get("amputacoes") or {}).get(nivel, 0)))
+                diurese = dados_hidrica.get("diurese_24h_ml")
+                if diurese is not None:
+                    _set_entry(self.e_diurese_24h, diurese)
+                self.reg["avaliacao_json"] = historico.get("avaliacao_json")
+            except (TypeError, ValueError, KeyError):
+                pass
 
         if "altura_origem" in campos:
             self._altura_metodo = historico.get("altura_metodo")
@@ -6550,17 +6614,25 @@ class FormRegistro(_Janela):
             anterior = None
         if anterior:
             chaves = (
+                "idade_anos", "idade_meses", "sexo", "cor",
                 "aj_cm", "pp_cm", "pb_cm", "altura_cm", "peso_kg",
-                "altura_origem", "peso_origem",
+                "altura_origem", "peso_origem", "antropometria_nao_realizada",
+                "motivo_antropometria_nao_realizada",
                 "via", "tipo_dieta", "meta_kcal", "meta_kcal_metodo", "dri_pal",
                 "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional",
                 "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g",
-                "meta_fibras_g", "consistencia", "obs_sim", "obs_nao",
-                "alergias_intolerancias", "fi_estado", "fi_freq", "fi_dias_ausente", "suplementos",
+                "meta_fibras_g", "consistencia", "dm", "has", "laxativa",
+                "constipante", "drc", "itu", "caracteristicas_json", "condicoes",
+                "avaliacao_json", "obs_sim", "obs_nao", "alergias_intolerancias",
+                "fi_estado", "fi_freq", "fi_dias_ausente", "suplementos",
             )
             campos = {
                 chave for chave in chaves
-                if (self.reg.get(chave) in (None, "") or (chave == "suplementos" and not self.reg.get(chave)))
+                if (
+                    self.reg.get(chave) in (None, "")
+                    or (chave == "suplementos" and not self.reg.get(chave))
+                    or (chave == "caracteristicas_json" and self.reg.get(chave) in ("[]", []))
+                )
                 and anterior.get(chave) not in (None, "", [])
             }
             if campos:
