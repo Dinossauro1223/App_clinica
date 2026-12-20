@@ -79,7 +79,7 @@ class TestExportacaoXLSXCopeiras(unittest.TestCase):
         for trecho in (
             "INTERNOS", "CLÍNICA MÉDICA", "EXTERNOS", "OBSERVAÇÃO ADULTO",
             "Paciente de Teste", "72 anos", "Hipossódica",
-            "Consistência: Pastosa", "Alergia à proteína do leite",
+            "Pastosa", "Alergia à proteína do leite",
             "Não oferecer leite", "Aceita frutas", "Suplemento hiperproteico",
             "Desjejum", "07:30", "Lanche", "15:00", "LEGENDA DO PREENCHIMENTO",
         ):
@@ -91,8 +91,10 @@ class TestExportacaoXLSXCopeiras(unittest.TestCase):
         )
         self.assertIsNone(ws.cell(linha_paciente, 12).value)
         self.assertIsNone(ws.cell(linha_paciente, 17).value)
-        self.assertEqual(ws.cell(linha_paciente, 4).value, "Hipossódica")
-        self.assertEqual(ws.cell(linha_paciente, 5).value, "Consistência: Pastosa")
+        self.assertEqual(ws.cell(linha_paciente, 4).value, "Pastosa")
+        self.assertEqual(ws.cell(linha_paciente, 5).value, "Hipossódica")
+        self.assertTrue(ws.cell(6, 1).font.bold)
+        self.assertEqual(ws.cell(6, 1).alignment.horizontal, "center")
         self.assertTrue(ws.cell(linha_paciente, 6).fill.fgColor.rgb.endswith("F4CCCC"))
         self.assertIsNone(ws.print_title_rows)
         self.assertIsNone(ws.print_title_cols)
