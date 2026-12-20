@@ -1931,8 +1931,15 @@ class MapaUI:
             if mdb.suplemento_tem_dados(s)
         ]
         if self._sups:
-            self.lbl_sup_vazio.place_forget()
+            # Esvaziar o texto também funciona com widgets/fakes que não
+            # implementam place_forget; o rótulo deixa de ficar visível.
+            self.lbl_sup_vazio.configure(text="")
+            if hasattr(self.lbl_sup_vazio, "place_forget"):
+                self.lbl_sup_vazio.place_forget()
         else:
+            self.lbl_sup_vazio.configure(
+                text="Nenhum suplemento com dados técnicos cadastrados para exibir."
+            )
             self.lbl_sup_vazio.place(relx=0.5, rely=0.5, anchor="center")
         for s in self._sups:
             emb = f"{_fmt(s['emb_qtd']).replace(',0', '')} {s['emb_un']}" if s["emb_qtd"] else ""
@@ -2326,6 +2333,10 @@ class DialogAdicionarLeitos(_Janela):
         )
         self.intervalos_scroll.pack(fill="both", expand=True, padx=16, pady=(0, 4))
         self._adicionar_intervalo()
+        # Compatibilidade com integrações e testes que ainda preenchem o
+        # primeiro intervalo pelo contrato antigo do diálogo.
+        self.e_de = self.linhas_intervalos[0]["de"]
+        self.e_ate = self.linhas_intervalos[0]["ate"]
 
         _btn(
             self, "＋ Adicionar outro intervalo", self._adicionar_intervalo,
