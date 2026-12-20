@@ -637,6 +637,22 @@ def formatar_antropometria(dados):
 def _fmt_numero_evolucao(valor):
     return formatar_numero_pt(_numero(valor, "Incremento diário", minimo=0.000001))
 
+def _pontuar_texto_evolucao(valor):
+    """Garante pontuação terminal nos textos livres sem alterar a pontuação interna."""
+    texto = str(valor or "").strip()
+    if not texto:
+        return ""
+    partes = []
+    for linha in texto.splitlines():
+        linha = linha.strip()
+        if not linha:
+            continue
+        if linha[-1] not in ".!?…":
+            linha += "."
+        partes.append(linha)
+    return " ".join(partes)
+
+
 def gerar_evolucao(dados):
     """Gera a evolução clínica a partir dos dados estruturados."""
     fontes_usadas = dados.get("_fontes_usadas")
@@ -958,15 +974,22 @@ def gerar_evolucao(dados):
             itens.append(f"{s['nome']} — {formatar_numero_pt(qtd, 1)} {s['unidade']}/etapa × {etapas} etapas")
         linhas.append("**Suplementação:** " + " + ".join(itens) + ".")
     if dados.get("observacoes"):
-        linhas.append("**Observações:** " + str(dados["observacoes"]).strip())
+        observacoes = _pontuar_texto_evolucao(dados["observacoes"])
+        if observacoes:
+            linhas.append("**Observações:** " + observacoes)
     if dados.get("conduta"):
-        linhas.append("**Conduta:** " + str(dados["conduta"]).strip())
+        conduta = _pontuar_texto_evolucao(dados["conduta"])
+        if conduta:
+            linhas.append("**Conduta:** " + conduta)
     if dados.get("estagiarios"):
         nomes = dados["estagiarios"] if isinstance(dados["estagiarios"], (list, tuple)) else [dados["estagiarios"]]
         linhas.append("**Estagiário:** " + ", ".join(str(x) for x in nomes) + ".")
     if dados.get("nutricionistas"):
         nomes = dados["nutricionistas"] if isinstance(dados["nutricionistas"], (list, tuple)) else [dados["nutricionistas"]]
         linhas.append("**Nutricionista responsável:** " + "; ".join(str(x) for x in nomes) + ".")
+    if dados.get("copeiras"):
+        nomes = dados["copeiras"] if isinstance(dados["copeiras"], (list, tuple)) else [dados["copeiras"]]
+        linhas.append("**Equipe de copa:** " + "; ".join(str(x) for x in nomes) + ".")
     texto_final = "\n\n".join(linhas)
     if incluir_referencias and fontes_usadas:
         texto_final += _formatar_referencias(fontes_usadas)
@@ -1353,6 +1376,8 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         achados.append("Preferências: " + str(r["obs_sim"]).strip())
     if r.get("obs_nao"):
         achados.append("Aversões: " + str(r["obs_nao"]).strip())
+    if r.get("alergias_intolerancias"):
+        achados.append("Alergias e intolerâncias: " + str(r["alergias_intolerancias"]).strip())
     if escalas.get("aceitacao"):
         achados.append("Aceitação alimentar observada: " + str(escalas["aceitacao"]))
     if escalas.get("bristol"):
@@ -1610,7 +1635,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "via": via,
         "dieta_oral": dieta_oral,
         "suplementacao": suplementos,
-        "observacoes": " ".join(achados) if achados else None,
+        "observacoes": " ".join(_pontuar_texto_evolucao(item) for item in achados) if achados else None,
         "conduta": None,
         "_fontes_usadas": fontes_usadas,
         "_incluir_referencias": False,
