@@ -187,14 +187,29 @@ def aplicar_conduta(db_path, id_registro, id_paciente, id_conduta, *, por=None, 
         raise
 
 
-def listar_aplicadas(db_path, id_registro):
-    """Lista aplicações do registro, com o anexo congelado no momento da aplicação."""
+def listar_aplicadas(db_path, id_registro=None, *, id_paciente=None):
+    """Lista o histórico do paciente ou de um registro, sem carregar anexos de outros pacientes."""
+    if id_registro is None and id_paciente is None:
+        raise ErroCondutasPaciente("Informe o paciente ou o registro para consultar as condutas aplicadas.")
+    filtros, parametros = [], []
+    if id_registro is not None:
+        filtros.append("A.id_registro=?")
+        parametros.append(int(id_registro))
+    if id_paciente is not None:
+        filtros.append("A.id_paciente=?")
+        parametros.append(int(id_paciente))
+    sql = (
+        "SELECT A.*, R.data AS data_registro, L.codigo AS leito_codigo, S.nome AS setor_nome "
+        "FROM Mapa_Condutas_Aplicadas A "
+        "LEFT JOIN Mapa_Registros R ON R.id_registro=A.id_registro "
+        "LEFT JOIN Mapa_Leitos L ON L.id_leito=R.id_leito "
+        "LEFT JOIN Mapa_Setores S ON S.id_setor=L.id_setor "
+        "WHERE " + " AND ".join(filtros) +
+        " ORDER BY A.aplicado_em DESC, A.id_aplicacao DESC"
+    )
     try:
         with closing(_conectar(db_path)) as c:
-            return [dict(r) for r in c.execute(
-                "SELECT * FROM Mapa_Condutas_Aplicadas WHERE id_registro=? "
-                "ORDER BY aplicado_em, id_aplicacao", (int(id_registro),)
-            )]
+            return [dict(r) for r in c.execute(sql, parametros)]
     except sqlite3.OperationalError as exc:
         if "Mapa_Condutas_Aplicadas" in str(exc):
             raise ErroCondutasPaciente("O histórico de aplicações de condutas ainda não foi criado. Atualize o NutriLab.") from exc
