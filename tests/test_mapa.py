@@ -379,6 +379,19 @@ class TestBanco(unittest.TestCase):
             "Alergia à proteína do leite; intolerância à lactose",
         )
 
+        # Importações e payloads legados que não conhecem o campo não podem
+        # apagar uma alergia já registrada no mesmo leito/dia.
+        legado = registro_base(
+            self.db, leito, "2026-10-25",
+            nome_paciente="Maria de Souza Lima",
+        )
+        mdb.salvar_registro(self.db, legado)
+        atualizado = mdb.obter_registro(self.db, "2026-10-25", leito)
+        self.assertEqual(
+            atualizado["alergias_intolerancias"],
+            "Alergia à proteína do leite; intolerância à lactose",
+        )
+
     def test_registro_completo(self):
         sup = next(s for s in mdb.listar_suplementos(self.db) if s["nome"] == "Fresubin")
         reg = registro_base(self.db, self.leitos[0]["id_leito"], "2026-10-25",
