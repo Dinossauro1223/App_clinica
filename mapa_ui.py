@@ -2033,7 +2033,7 @@ class _Janela(ctk.CTkFrame):
 
 class DialogConfig(_Janela):
     def __init__(self, ui):
-        super().__init__(ui, "Configurações do Mapa", "560x590")
+        super().__init__(ui, "Configurações do Mapa", "600x680")
         ctk.CTkLabel(self, text="Critério de IMC para idosos (60 anos ou mais):").pack(anchor="w", padx=20, pady=(20, 2))
         self.cb_imc = ctk.CTkComboBox(self, values=list(nc.CRITERIOS_IMC_IDOSO.values()), width=500, state="readonly")
         self.cb_imc.pack(padx=20)
@@ -2063,7 +2063,33 @@ class DialogConfig(_Janela):
         self.lb_ritmo = ctk.CTkLabel(self, text="", text_color=tema.SUAVE, wraplength=500, justify="left")
         self.lb_ritmo.pack(anchor="w", padx=20, pady=(4, 0))
         self._atualizar_texto_ritmo()
+        ctk.CTkLabel(
+            self, text="Fórmulas nutricionais enterais",
+            font=tema.fonte(13, "bold"), text_color=tema.VERDE_ESC,
+        ).pack(anchor="w", padx=20, pady=(12, 2))
+        ctk.CTkLabel(
+            self,
+            text="Cadastre novas fórmulas com os valores da ficha técnica por 100 mL. "
+                 "Ao selecionar a fórmula no leito, o PEP calcula o volume-alvo usando "
+                 "o peso nutricional e as metas de energia e proteína.",
+            text_color=tema.SUAVE, wraplength=540, justify="left",
+        ).pack(anchor="w", padx=20, pady=(0, 6))
+        _btn(
+            self, "Adicionar fórmula nutricional",
+            self._adicionar_formula_nutricional, 230,
+        ).pack(anchor="w", padx=20, pady=(0, 8))
         _btn(self, "Salvar", self._salvar, 120).pack(pady=16)
+
+    def _adicionar_formula_nutricional(self):
+        """Inclui fórmula enteral no catálogo técnico sem duplicar o motor de cálculo."""
+        DialogSuplemento(self.ui, {
+            "modulo": "Fórmulas enterais",
+            "emb_un": "ml",
+            "tipo_formula": "nao_informado",
+            "classificacao_nutricional": "nao_informado",
+            "grau_hidrolise": "nao_informado",
+            "tipo_fibra": "nao_informado",
+        })
 
     def _atualizar_texto_ritmo(self, *_):
         """Diz, em frase simples, o que o modo escolhido faz. No automático mostra o que o programa está fazendo
