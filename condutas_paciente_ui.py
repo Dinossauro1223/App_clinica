@@ -239,9 +239,7 @@ class DialogGerenciarCondutas(ctk.CTkToplevel):
     def _arquivar(self, id_conduta, titulo):
         if not messagebox.askyesno(
             "Arquivar modelo",
-            f"Retirar “{titulo}” do menu de aplicação?
-
-"
+            f"Retirar “{titulo}” do menu de aplicação? "
             "As condutas já aplicadas e seus documentos continuarão no histórico dos pacientes.",
             parent=self,
         ):
