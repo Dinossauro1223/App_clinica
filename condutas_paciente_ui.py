@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import mimetypes
 import tkinter as tk
 from tkinter import filedialog, messagebox
@@ -190,7 +191,7 @@ class DialogGerenciarCondutas(ctk.CTkToplevel):
             widget.destroy()
         try:
             modelos = cp.listar_modelos(self.db)
-        except (cp.ErroCondutasPaciente, OSError, ValueError) as erro:
+        except (cp.ErroCondutasPaciente, OSError, ValueError, sqlite3.Error) as erro:
             self.lbl_estado.configure(text=str(erro), text_color=ERRO)
             return
         if not modelos:
@@ -354,7 +355,7 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
                         titulos.append(str(conduta.titulo) + sufixo)
                     texto = "Sugestões automáticas conforme o caso: " + "; ".join(titulos) + "."
             self.lbl_sugestoes.configure(text=texto, text_color=tema.TEXTO)
-        except (ImportError, AttributeError, KeyError, OSError, ValueError) as erro:
+        except (ImportError, AttributeError, KeyError, OSError, ValueError, sqlite3.Error) as erro:
             self.lbl_sugestoes.configure(
                 text="As sugestões automáticas não puderam ser avaliadas: " + str(erro),
                 text_color=tema.LARANJA,
@@ -363,18 +364,47 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
     def _abrir_sugestoes(self):
         from condutas_alta_ui import abrir_condutas_alta
         pasta = getattr(self.app, "pasta_condutas_alta", None)
-        return abrir_condutas_alta(
-            self.app, self.db, self.registro["id_paciente"],
-            self.registro.get("nome_paciente") or "",
-            pasta(self.registro["id_paciente"]) if callable(pasta) else None,
-            ao_fechar=self._atualizar_sugestoes,
-        )
+
+        def ao_fechar():
+            if not self.winfo_exists():
+                return
+            self._atualizar_sugestoes()
+            try:
+                self.grab_set()
+            except tk.TclError:
+                pass
+
+        # A tela antiga de revisão abre no painel lateral principal. Libera o grab
+        # deste modal enquanto ela estiver em uso e o recupera ao fechar a revisão.
+        try:
+            self.grab_release()
+        except (AttributeError, tk.TclError):
+            pass
+        try:
+            janela = abrir_condutas_alta(
+                self.app, self.db, self.registro["id_paciente"],
+                self.registro.get("nome_paciente") or "",
+                pasta(self.registro["id_paciente"]) if callable(pasta) else None,
+                ao_fechar=ao_fechar,
+            )
+        except Exception:
+            try:
+                self.grab_set()
+            except tk.TclError:
+                pass
+            raise
+        if janela is None:
+            try:
+                self.grab_set()
+            except tk.TclError:
+                pass
+        return janela
 
     def _recarregar(self, _id_novo=None):
         try:
             modelos = cp.listar_modelos(self.db)
             aplicadas = cp.listar_aplicadas(self.db, self.registro["id_registro"])
-        except (cp.ErroCondutasPaciente, OSError, ValueError) as erro:
+        except (cp.ErroCondutasPaciente, OSError, ValueError, sqlite3.Error) as erro:
             messagebox.showerror("Condutas", str(erro), parent=self)
             return
         ja_aplicadas = {int(item["id_conduta"]) for item in aplicadas}
