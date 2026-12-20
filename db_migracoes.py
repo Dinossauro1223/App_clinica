@@ -633,7 +633,7 @@ def _pep_copeiras_up(conn):
         criado_em TEXT NOT NULL,
         CHECK (
             (funcao IN ('estagiario', 'copeira') AND crn IS NULL
-                AND crn_conferido = 0 AND id_usuario IS NULL)
+                AND crn_conferido = 0)
             OR (funcao = 'nutricionista' AND crn IS NOT NULL)
         )
     )""")
