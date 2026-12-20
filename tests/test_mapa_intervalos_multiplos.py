@@ -49,6 +49,21 @@ class TestCadastroIntervalosDescontinuos(unittest.TestCase):
         self.assertEqual(mapa_db.listar_leitos(self.db, self.setor), [])
 
 
+
+class TestDialogSetorLivreEIntervalos(unittest.TestCase):
+    def test_dialog_permite_digitar_setor_e_adicionar_varios_intervalos(self):
+        raiz = Path(__file__).resolve().parents[1]
+        fonte = (raiz / "mapa_ui.py").read_text(encoding="utf-8")
+        inicio = fonte.index("class DialogAdicionarLeitos")
+        fim = fonte.index("class DialogOrdemSetores", inicio)
+        dialogo = fonte[inicio:fim]
+        self.assertIn('state="normal"', dialogo)
+        self.assertIn("ctk.CTkScrollableFrame", dialogo)
+        self.assertIn("def _adicionar_intervalo(self):", dialogo)
+        self.assertIn("def _obter_intervalos(self):", dialogo)
+        self.assertIn("mdb.criar_setor(self.ui.db, nome_setor)", dialogo)
+        self.assertIn("mdb.criar_leitos_intervalos(self.ui.db, id_setor, intervalos)", dialogo)
+
 class TestSuplementosComDados(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
