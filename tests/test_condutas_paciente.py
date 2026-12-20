@@ -152,6 +152,14 @@ class TestAplicacaoCondutas(BaseCondutasPaciente):
                     "DELETE FROM Mapa_Condutas_Aplicadas WHERE id_registro=?",
                     (self.registro["id_registro"],),
                 )
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "INSERT OR REPLACE INTO Mapa_Condutas_Aplicadas "
+                    "(id_registro, id_paciente, id_conduta, titulo_snapshot, texto_snapshot, aplicado_em) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (self.registro["id_registro"], self.registro["id_paciente"], id_modelo,
+                     "Substituição indevida", "Texto alterado", DATA),
+                )
 
     def test_arquivar_modelo_nao_apaga_aplicacao_ou_anexo(self):
         id_modelo = cp.salvar_modelo(
