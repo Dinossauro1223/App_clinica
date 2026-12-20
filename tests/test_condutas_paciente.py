@@ -71,10 +71,44 @@ class TestAplicacaoCondutas(BaseCondutasPaciente):
         aplicadas = cp.listar_aplicadas(self.db, self.registro["id_registro"])
         self.assertEqual(len(aplicadas), 1)
         self.assertEqual(aplicadas[0]["titulo_snapshot"], "Orientação alimentar")
+        historico_paciente = cp.listar_aplicadas(
+            self.db, id_paciente=self.registro["id_paciente"],
+        )
+        self.assertEqual(len(historico_paciente), 1)
+        self.assertEqual(historico_paciente[0]["id_registro"], self.registro["id_registro"])
+        self.assertEqual(historico_paciente[0]["data_registro"], DATA)
         self.assertEqual(aplicadas[0]["texto_snapshot"], "Texto inicial.")
         self.assertEqual(aplicadas[0]["arquivo_nome_snapshot"], "orientacao.pdf")
         self.assertEqual(bytes(aplicadas[0]["arquivo_conteudo_snapshot"]), arquivo_original)
         self.assertEqual(aplicadas[0]["aplicado_por"], "Nutricionista Teste")
+
+    def test_aplicacao_em_novo_registro_do_mesmo_paciente_preserva_historico(self):
+        modelo = cp.salvar_modelo(self.db, "Conduta recorrente", "Texto.")
+        cp.aplicar_conduta(
+            self.db, self.registro["id_registro"], self.registro["id_paciente"], modelo,
+        )
+        setor = mdb.listar_setores(self.db)[0]
+        outro_leito = mdb.criar_leito(self.db, setor["id_setor"], "CONDUTA-SEGUNDO-REGISTRO")
+        mdb.salvar_registro(self.db, {
+            "data": "2026-12-21", "id_leito": outro_leito,
+            "id_paciente": self.registro["id_paciente"],
+            "nome_paciente": self.registro["nome_paciente"],
+            "idade_anos": 50, "sexo": "M", "peso_kg": 70, "altura_cm": 170,
+            "via": "Oral", "suplementos": [],
+        })
+        novo_registro = mdb.obter_registro(self.db, "2026-12-21", outro_leito)
+        cp.aplicar_conduta(
+            self.db, novo_registro["id_registro"], novo_registro["id_paciente"], modelo,
+        )
+        historico = cp.listar_aplicadas(
+            self.db, id_paciente=self.registro["id_paciente"],
+        )
+        self.assertEqual(len(historico), 2)
+        self.assertEqual(
+            {item["id_registro"] for item in historico},
+            {self.registro["id_registro"], novo_registro["id_registro"]},
+        )
+        self.assertTrue(all(item["titulo_snapshot"] == "Conduta recorrente" for item in historico))
 
     def test_nao_permite_aplicar_duas_vezes_o_mesmo_modelo_no_registro(self):
         id_modelo = cp.salvar_modelo(self.db, "Orientação", "Texto.")
