@@ -6442,7 +6442,6 @@ class FormRegistro(_Janela):
             "meta_fibras_g": "e_meta_fibras", "dri_semanas_gestacao": "e_dri_semanas",
             "dri_meses_posparto": "e_dri_meses_posparto",
             "fi_freq": "e_fi_freq", "fi_dias_ausente": "e_fi_dias",
-            "motivo_antropometria_nao_realizada": "t_motivo_antropometria",
         }
         for chave, atributo in entradas.items():
             if chave in campos and hasattr(self, atributo):
@@ -6460,6 +6459,8 @@ class FormRegistro(_Janela):
             valor = historico.get(chave)
             if chave in campos and valor not in (None, "") and hasattr(self, atributo):
                 getattr(self, atributo).set(opcoes.get(valor, valor))
+                if chave == "sexo":
+                    self._sexo_mudou(self.seg_sexo.get())
                 self.reg[chave] = valor
 
         combos = {
@@ -6503,6 +6504,15 @@ class FormRegistro(_Janela):
                 state="normal" if nao_realizada else "disabled"
             )
             self.reg["antropometria_nao_realizada"] = int(nao_realizada)
+
+        if "motivo_antropometria_nao_realizada" in campos:
+            motivo = str(historico.get("motivo_antropometria_nao_realizada") or "")
+            self.t_motivo_antropometria.configure(state="normal")
+            self.t_motivo_antropometria.delete("1.0", "end")
+            self.t_motivo_antropometria.insert("1.0", motivo)
+            if not bool(historico.get("antropometria_nao_realizada")):
+                self.t_motivo_antropometria.configure(state="disabled")
+            self.reg["motivo_antropometria_nao_realizada"] = motivo or None
 
         # Importa restrições e características dietéticas sem substituir escolhas
         # já feitas no registro atual.
