@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Testes do catálogo editável de condutas e dos anexos congelados por aplicação."""
 import os
+import sqlite3
 import tempfile
 import unittest
 
@@ -96,6 +97,23 @@ class TestAplicacaoCondutas(BaseCondutasPaciente):
             cp.aplicar_conduta(
                 self.db, self.registro["id_registro"], outro["id_paciente"], modelo,
             )
+
+    def test_aplicacao_clinica_nao_pode_ser_alterada_ou_excluida_por_sql(self):
+        id_modelo = cp.salvar_modelo(self.db, "Registro imutável", "Texto.")
+        cp.aplicar_conduta(
+            self.db, self.registro["id_registro"], self.registro["id_paciente"], id_modelo,
+        )
+        with sqlite3.connect(self.db) as conn:
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE Mapa_Condutas_Aplicadas SET texto_snapshot='alterado' WHERE id_registro=?",
+                    (self.registro["id_registro"],),
+                )
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "DELETE FROM Mapa_Condutas_Aplicadas WHERE id_registro=?",
+                    (self.registro["id_registro"],),
+                )
 
     def test_arquivar_modelo_nao_apaga_aplicacao_ou_anexo(self):
         id_modelo = cp.salvar_modelo(
