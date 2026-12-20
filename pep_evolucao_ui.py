@@ -163,8 +163,20 @@ class FormEvolucaoUI(ctk.CTkFrame):
             var = tk.IntVar(value=0)
             ctk.CTkCheckBox(linha, text=motivo.capitalize(), variable=var).pack(side="left", padx=(0, 12))
             self.tne_vars[motivo] = var
-        self.formulas = [s for s in self.reg.get("suplementos", [])
-                         if s.get("kcal_100") is not None and s.get("ptn_100") is not None]
+        # O catálogo global cadastrado em Configurações é a fonte principal;
+        # fórmulas antigas já vinculadas ao leito continuam disponíveis por compatibilidade.
+        catalogo_formulas = mdb.listar_suplementos(
+            self.db, modulo="Fórmula enteral"
+        )
+        formulas_por_nome = {}
+        for item_formula in catalogo_formulas + list(self.reg.get("suplementos", [])):
+            if (
+                item_formula.get("nome")
+                and item_formula.get("kcal_100") not in (None, "")
+                and item_formula.get("ptn_100") not in (None, "")
+            ):
+                formulas_por_nome[str(item_formula["nome"])] = item_formula
+        self.formulas = list(formulas_por_nome.values())
         self.formula_por_nome = {s["nome"]: s for s in self.formulas}
         nomes = list(self.formula_por_nome) or ["Sem ficha completa"]
         linha = ctk.CTkFrame(self.q_enteral, fg_color="transparent")
