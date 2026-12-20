@@ -415,6 +415,7 @@ class MapaUI:
         rolagem.pack(side="right", fill="y")
         rolagem_x.pack(side="bottom", fill="x")
         self.tree.bind("<Double-1>", self._duplo_clique_leito)
+        self.tree.bind("<Button-3>", self._menu_contextual_leito, add="+")
         self.tree.bind("<Return>", self._atalho_editar)
         self.tree.bind("<F2>", self._atalho_editar)
         self.tree.bind("<Control-h>", self._atalho_historico)
@@ -4562,12 +4563,13 @@ class FormRegistro(_Janela):
         self._etapa_montagem = 5
         self._etapa_container = self._etapas_containers[5]
         q = self._secao("Observações")
-        for attr, rot in (("t_sim", "Preferências:"), ("t_nao", "Aversões:")):
+        for attr, rot in (("t_sim", "Preferências:"), ("t_nao", "Aversões:"),
+                          ("t_alergias", "Alergias e intolerâncias:")):
             l = self._linha(q)
             ctk.CTkLabel(l, text=rot, width=190, anchor="w").pack(side="left")
             t = self._reg(AutoGrowTextbox(
                 l, width=max(220, self._largura_conteudo_fixa - 280),
-                height=44, wrap="word",
+                height=54 if attr == "t_alergias" else 44, wrap="word",
             ))
             t.pack(side="left")
             setattr(self, attr, t)
@@ -4638,7 +4640,7 @@ class FormRegistro(_Janela):
         self._etapa_montagem = 5
         self._etapa_container = self._etapas_containers[5]
         # Escalas ilustradas para avaliação durante a visita; respostas ficam no registro do dia.
-        q = self._secao("Escalas de apoio à visita — mostrar ao paciente")
+        q = self._secao("Escalas de apoio à visita")
         l = self._linha(q)
         self._adicionar_previa_escala(q, "bristol")
         ctk.CTkLabel(l, text="Escala de Bristol").pack(side="left", padx=(0, 6))
@@ -4649,7 +4651,6 @@ class FormRegistro(_Janela):
             width=260, state="readonly"))
         self.cb_bristol.set("—")
         self.cb_bristol.pack(side="left", padx=(0, 8))
-        _btn(l, "Mostrar escala", lambda: self._mostrar_escala("bristol"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
         l = self._linha(q)
         self._adicionar_previa_escala(q, "urina")
         ctk.CTkLabel(l, text="Coloração da urina").pack(side="left", padx=(0, 6))
@@ -4660,7 +4661,6 @@ class FormRegistro(_Janela):
             width=260, state="readonly"))
         self.cb_urina.set("—")
         self.cb_urina.pack(side="left", padx=(0, 8))
-        _btn(l, "Mostrar escala", lambda: self._mostrar_escala("urina"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
         l = self._linha(q)
         self._adicionar_previa_escala(q, "aceitacao")
         ctk.CTkLabel(l, text="Preferências e aversões alimentares").pack(side="left", padx=(0, 6))
@@ -4668,8 +4668,7 @@ class FormRegistro(_Janela):
             l, values=["—", "0%", "25%", "50%", "75%", "100%"], width=130, state="readonly"))
         self.cb_aceitacao.set("—")
         self.cb_aceitacao.pack(side="left", padx=(0, 8))
-        _btn(l, "Mostrar escala", lambda: self._mostrar_escala("aceitacao"), 125, CINZA_BTN, CINZA_HOVER, 28).pack(side="left")
-        ctk.CTkLabel(q, text="Selecione a resposta indicada pelo paciente. As imagens podem ser ampliadas durante a conversa.",
+        ctk.CTkLabel(q, text="As imagens permanecem visíveis durante o preenchimento para facilitar a escolha da resposta.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 8))
 
         # Etapa 7: observações e conduta registradas pelo nutricionista.
@@ -4873,6 +4872,7 @@ class FormRegistro(_Janela):
         self._atualizar_campos_dieta_oral()
         self.t_sim.insert("1.0", r.get("obs_sim") or "")
         self.t_nao.insert("1.0", r.get("obs_nao") or "")
+        self.t_alergias.insert("1.0", r.get("alergias_intolerancias") or "")
         if r.get("fi_estado"):
             self.seg_fi.set({"P": "Presente", "A": "Ausente"}[r["fi_estado"]])
         _set_entry(self.e_fi_freq, _fmt(r.get("fi_freq")).replace(",0", "") if r.get("fi_freq") else "")
@@ -5006,6 +5006,10 @@ class FormRegistro(_Janela):
                 )
                 return
             from PIL import Image
+            imagem_original = image_cache.carregar_imagem_rgb(caminho)
+            if imagem_original is None:
+                placeholder.configure(text="Não foi possível carregar a imagem desta escala.")
+                return
             # A prévia usa a mesma largura fixa calculada para os quadros da ficha.
             # A imagem é redimensionada uma vez, sem bind de Configure nem nova
             # decodificação ao redimensionar a janela.
@@ -5220,7 +5224,9 @@ class FormRegistro(_Janela):
             ], ensure_ascii=False),
             "condicoes": ",".join(c for c, var in self.var_cond.items() if var.get()) or None,
             "consistencia": (self.seg_cons.get() or None) if self.seg_via.get() == "Oral" else None,
-            "obs_sim": self.t_sim.get("1.0", "end-1c").strip(), "obs_nao": self.t_nao.get("1.0", "end-1c").strip(),
+            "obs_sim": self.t_sim.get("1.0", "end-1c").strip(),
+            "obs_nao": self.t_nao.get("1.0", "end-1c").strip(),
+            "alergias_intolerancias": self.t_alergias.get("1.0", "end-1c").strip() or None,
             "fi_estado": fi, "fi_freq": n(self.e_fi_freq) if fi == "P" else None,
             "fi_dias_ausente": int(dias) if (fi == "A" and dias is not None) else None,
             "suplementos": list(self._suplementos),
@@ -6348,7 +6354,10 @@ class FormRegistro(_Janela):
                 getattr(self, atributo).set(historico.get(chave) or "")
                 self.reg[chave] = historico.get(chave)
 
-        for chave, atributo in (("obs_sim", "t_sim"), ("obs_nao", "t_nao")):
+        for chave, atributo in (
+            ("obs_sim", "t_sim"), ("obs_nao", "t_nao"),
+            ("alergias_intolerancias", "t_alergias"),
+        ):
             valor = historico.get(chave)
             if chave in campos and valor not in (None, "") and hasattr(self, atributo):
                 widget = getattr(self, atributo)
