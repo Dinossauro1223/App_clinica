@@ -63,6 +63,9 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("container=self.frame_editor_evolucao", self.form)
         self.assertIn("Adicionar fórmula nutricional", self.source)
         self.assertIn('"modulo": "Fórmula enteral"', self.source)
+        config = self.source.split("class DialogConfig", 1)[1].split("class DialogSuplemento", 1)[0]
+        self.assertIn("self.app.abrir_painel_modal(", config)
+        self.assertIn("painel_ja_aberto=True", config)
         self.assertIn("pelo peso nutricional e pelas metas de energia e proteína", self.source)
         pep = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
         self.assertIn('self.db, modulo="Fórmula enteral"', pep)
