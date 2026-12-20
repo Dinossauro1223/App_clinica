@@ -1158,10 +1158,18 @@ def criar_leitos_intervalos(db_path, id_setor, intervalos):
     normalizados = []
     for indice, faixa in enumerate(intervalos or [], 1):
         try:
-            inicio, fim = faixa
-            inicio, fim = int(inicio), int(fim)
-        except (TypeError, ValueError):
-            raise ValueError(f"Intervalo {indice} inválido; informe início e fim inteiros.")
+            inicio_bruto, fim_bruto = faixa
+            inicio_num = nc.parse_num(inicio_bruto)
+            fim_num = nc.parse_num(fim_bruto)
+            if (
+                inicio_num is None or fim_num is None
+                or not float(inicio_num).is_integer()
+                or not float(fim_num).is_integer()
+            ):
+                raise ValueError
+            inicio, fim = int(inicio_num), int(fim_num)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError(f"Intervalo {indice} inválido; informe início e fim como números inteiros.")
         if inicio < 1 or fim < inicio:
             raise ValueError(f"Intervalo {indice} inválido; os números devem ser positivos e crescentes.")
         if fim - inicio + 1 > 500:
