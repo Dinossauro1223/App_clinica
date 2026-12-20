@@ -75,6 +75,12 @@ class TestSuplementosComDados(unittest.TestCase):
         itens = mapa_db.listar_suplementos(self.db, apenas_ativos=False)
         fresubin = next(item for item in itens if item["nome"] == "Fresubin")
         self.assertFalse(mapa_db.suplemento_tem_dados(fresubin))
+        self.assertFalse(mapa_db.suplemento_tem_dados({
+            "nome": "Nutrison Energy MF 1.5", "modulo": "Fórmula enteral",
+            "observacao": "Produto identificado como fórmula para nutrição enteral pelo fabricante; "
+                          "ficha nutricional específica pendente. https://example.org/ficha",
+        }))
+
 
     def test_cadastro_com_composicao_ou_identificacao_tecnica_permanece_exibivel(self):
         identificador = mapa_db.salvar_suplemento(self.db, {
