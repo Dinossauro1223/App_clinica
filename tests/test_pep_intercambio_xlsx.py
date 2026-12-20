@@ -163,7 +163,9 @@ class TestPepIntercambioXlsx(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )}
             self.assertIn("Pep_Documentos_Origem", tabelas)
-            self.assertIsNone(db_migracoes.MIGRACOES[-1].down)
+            migracao_pep = next(m for m in db_migracoes.MIGRACOES if m.versao == 17)
+            self.assertEqual(migracao_pep.nome, "pep_equipe_copeiras")
+            self.assertIsNone(migracao_pep.down)
             conn.execute(
                 "INSERT INTO Pep_Documentos_Origem "
                 "(id_paciente, source_system, source_instance_id, source_patient_id, "
