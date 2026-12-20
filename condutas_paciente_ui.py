@@ -355,8 +355,13 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
         from condutas_alta_ui import abrir_condutas_alta
         pasta = getattr(self.app, "pasta_condutas_alta", None)
 
-        def ao_fechar():
+        def restaurar_janela():
             if not self.winfo_exists():
+                return
+            try:
+                self.deiconify()
+                self.lift()
+            except tk.TclError:
                 return
             self._atualizar_sugestoes()
             try:
@@ -364,10 +369,14 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
             except tk.TclError:
                 pass
 
-        # A tela antiga de revisão abre no painel lateral principal. Libera o grab
-        # deste modal enquanto ela estiver em uso e o recupera ao fechar a revisão.
+        def ao_fechar():
+            restaurar_janela()
+
+        # A revisão existente abre no painel lateral principal. Oculta o modal e
+        # libera o grab enquanto o usuário revisa; ao fechar, restaura a aplicação.
         try:
             self.grab_release()
+            self.withdraw()
         except (AttributeError, tk.TclError):
             pass
         try:
@@ -378,16 +387,10 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
                 ao_fechar=ao_fechar,
             )
         except Exception:
-            try:
-                self.grab_set()
-            except tk.TclError:
-                pass
+            restaurar_janela()
             raise
         if janela is None:
-            try:
-                self.grab_set()
-            except tk.TclError:
-                pass
+            restaurar_janela()
         return janela
 
     def _recarregar(self, _id_novo=None):
