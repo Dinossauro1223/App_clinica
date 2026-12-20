@@ -2156,7 +2156,7 @@ def _extrair_id_tbca(valor):
     return texto.split(" | ", 1)[0].strip() or None
 
 class FichaDialog:
-    """Editor de preparação com linhas de ingrediente e vínculo opcional ao banco de dados nutricional e do Almoxarifado."""
+    """Editor de preparação com linhas de ingrediente e vínculo opcional ao banco de dados nutricional e ao Almoxarifado."""
 
     def __init__(self, tela: GestaoAlimentarUI, ficha, ao_salvar):
         self.tela, self.ao_salvar, self.ficha = tela, ao_salvar, ficha
