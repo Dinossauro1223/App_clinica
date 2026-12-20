@@ -1,0 +1,207 @@
+# -*- coding: utf-8 -*-
+"""Modelos editáveis de conduta e aplicações individuais no Mapa Nutricional.
+
+O catálogo começa vazio. Cada aplicação guarda uma cópia do título, texto e
+anexo do modelo naquele momento, preservando o histórico quando o modelo muda.
+As sugestões clínicas automáticas de condutas de alta continuam no módulo
+condutas_alta.py e não são substituídas por este catálogo.
+"""
+from __future__ import annotations
+
+import mimetypes
+import os
+import sqlite3
+from contextlib import closing
+from datetime import datetime
+
+import mapa_db as mdb
+
+
+MAX_ANEXO_BYTES = 25 * 1024 * 1024
+EXTENSOES_PERMITIDAS = {
+    ".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".csv",
+    ".xls", ".xlsx", ".ppt", ".pptx", ".png", ".jpg", ".jpeg",
+}
+
+
+class ErroCondutasPaciente(ValueError):
+    """Erro de validação ou de persistência das condutas personalizadas."""
+
+
+def _agora(agora=None):
+    if agora is None:
+        return datetime.now().astimezone().isoformat(timespec="seconds")
+    if isinstance(agora, datetime):
+        return agora.isoformat(timespec="seconds")
+    return str(agora)
+
+
+def _conectar(db_path):
+    c = mdb.conectar(db_path)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def _validar_anexo(nome, mime, dados):
+    nome = (nome or "").strip()
+    if dados is None:
+        if nome or mime:
+            raise ErroCondutasPaciente("O nome e o tipo do arquivo precisam acompanhar o conteúdo do anexo.")
+        return None, None, None
+    try:
+        dados = bytes(dados)
+    except (TypeError, ValueError):
+        raise ErroCondutasPaciente("O arquivo anexado não pôde ser lido.")
+    if not nome:
+        raise ErroCondutasPaciente("Informe o nome do arquivo anexado.")
+    extensao = os.path.splitext(nome)[1].lower()
+    if extensao not in EXTENSOES_PERMITIDAS:
+        raise ErroCondutasPaciente(
+            "Tipo de arquivo não permitido. Anexe PDF, DOC/DOCX, ODT, RTF, TXT, "
+            "CSV, XLS/XLSX, PPT/PPTX ou imagem PNG/JPG."
+        )
+    if len(dados) > MAX_ANEXO_BYTES:
+        raise ErroCondutasPaciente("O anexo ultrapassa o limite de 25 MB.")
+    mime = (mime or mimetypes.guess_type(nome)[0] or "application/octet-stream").strip()
+    return os.path.basename(nome), mime, sqlite3.Binary(dados)
+
+
+def listar_modelos(db_path, *, incluir_inativos=False):
+    """Lista títulos disponíveis sem carregar o conteúdo binário dos anexos."""
+    sql = ("SELECT id_conduta, titulo, texto, arquivo_nome, arquivo_mime, ativo, "
+           "criado_em, atualizado_em FROM Mapa_Condutas_Modelos")
+    if not incluir_inativos:
+        sql += " WHERE ativo=1"
+    sql += " ORDER BY titulo COLLATE NOCASE, id_conduta"
+    try:
+        with closing(_conectar(db_path)) as c:
+            return [dict(r) for r in c.execute(sql)]
+    except sqlite3.OperationalError as exc:
+        if "Mapa_Condutas_Modelos" in str(exc):
+            raise ErroCondutasPaciente(
+                "O banco ainda não recebeu a atualização do catálogo de condutas. "
+                "Feche e abra o NutriLab atualizado."
+            ) from exc
+        raise
+
+
+def obter_modelo(db_path, id_conduta):
+    try:
+        with closing(_conectar(db_path)) as c:
+            row = c.execute(
+                "SELECT * FROM Mapa_Condutas_Modelos WHERE id_conduta=?", (int(id_conduta),)
+            ).fetchone()
+    except sqlite3.OperationalError as exc:
+        if "Mapa_Condutas_Modelos" in str(exc):
+            raise ErroCondutasPaciente("O catálogo de condutas ainda não foi criado. Atualize o NutriLab.") from exc
+        raise
+    return dict(row) if row else None
+
+
+def salvar_modelo(db_path, titulo, texto="", *, id_conduta=None, arquivo_nome=None,
+                  arquivo_mime=None, arquivo_conteudo=None, agora=None):
+    """Cria ou edita um tipo de conduta; anexo é opcional e fica armazenado no banco."""
+    titulo = " ".join(str(titulo or "").split())
+    texto = str(texto or "").strip()
+    if not titulo:
+        raise ErroCondutasPaciente("Informe o título da conduta.")
+    if len(titulo) > 120:
+        raise ErroCondutasPaciente("O título deve ter no máximo 120 caracteres.")
+    if len(texto) > 100_000:
+        raise ErroCondutasPaciente("O texto da conduta ultrapassa o limite de 100.000 caracteres.")
+    arquivo_nome, arquivo_mime, arquivo_conteudo = _validar_anexo(
+        arquivo_nome, arquivo_mime, arquivo_conteudo
+    )
+    quando = _agora(agora)
+    try:
+        with closing(_conectar(db_path)) as c:
+            if id_conduta is None:
+                cur = c.execute(
+                    "INSERT INTO Mapa_Condutas_Modelos "
+                    "(titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, ativo, criado_em, atualizado_em) "
+                    "VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
+                    (titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, quando, quando),
+                )
+                novo = int(cur.lastrowid)
+            else:
+                novo = int(id_conduta)
+                cur = c.execute(
+                    "UPDATE Mapa_Condutas_Modelos SET titulo=?, texto=?, arquivo_nome=?, arquivo_mime=?, "
+                    "arquivo_conteudo=?, atualizado_em=? WHERE id_conduta=? AND ativo=1",
+                    (titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, quando, novo),
+                )
+                if not cur.rowcount:
+                    raise ErroCondutasPaciente("Esta conduta não existe ou já foi arquivada.")
+            c.commit()
+            return novo
+    except sqlite3.IntegrityError as exc:
+        if "titulo" in str(exc).lower() or "unique" in str(exc).lower():
+            raise ErroCondutasPaciente("Já existe uma conduta cadastrada com esse título.") from exc
+        raise
+
+
+def arquivar_modelo(db_path, id_conduta, *, agora=None):
+    """Retira o modelo do menu sem apagar aplicações e anexos do histórico."""
+    with closing(_conectar(db_path)) as c:
+        cur = c.execute(
+            "UPDATE Mapa_Condutas_Modelos SET ativo=0, atualizado_em=? "
+            "WHERE id_conduta=? AND ativo=1",
+            (_agora(agora), int(id_conduta)),
+        )
+        c.commit()
+        return bool(cur.rowcount)
+
+
+def aplicar_conduta(db_path, id_registro, id_paciente, id_conduta, *, por=None, agora=None):
+    """Aplica ao registro atual e congela uma cópia integral do modelo."""
+    id_registro, id_paciente, id_conduta = int(id_registro), int(id_paciente), int(id_conduta)
+    quando = _agora(agora)
+    try:
+        with closing(_conectar(db_path)) as c:
+            registro = c.execute(
+                "SELECT id_paciente FROM Mapa_Registros WHERE id_registro=?", (id_registro,)
+            ).fetchone()
+            if not registro or registro["id_paciente"] is None:
+                raise ErroCondutasPaciente("O registro selecionado não está vinculado a um paciente cadastrado.")
+            if int(registro["id_paciente"]) != id_paciente:
+                raise ErroCondutasPaciente("O paciente mudou neste leito. Atualize o mapa antes de aplicar a conduta.")
+            modelo = c.execute(
+                "SELECT * FROM Mapa_Condutas_Modelos WHERE id_conduta=? AND ativo=1", (id_conduta,)
+            ).fetchone()
+            if not modelo:
+                raise ErroCondutasPaciente("Selecione uma conduta ativa do catálogo.")
+            cur = c.execute(
+                "INSERT INTO Mapa_Condutas_Aplicadas "
+                "(id_registro, id_paciente, id_conduta, titulo_snapshot, texto_snapshot, "
+                "arquivo_nome_snapshot, arquivo_mime_snapshot, arquivo_conteudo_snapshot, aplicado_em, aplicado_por) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (id_registro, id_paciente, id_conduta, modelo["titulo"], modelo["texto"],
+                 modelo["arquivo_nome"], modelo["arquivo_mime"], modelo["arquivo_conteudo"],
+                 quando, str(por or "").strip() or None),
+            )
+            c.commit()
+            return int(cur.lastrowid)
+    except sqlite3.IntegrityError as exc:
+        if "UNIQUE" in str(exc).upper():
+            raise ErroCondutasPaciente("Esta conduta já foi aplicada ao registro atual.") from exc
+        raise
+
+
+def listar_aplicadas(db_path, id_registro):
+    """Lista aplicações do registro, com o anexo congelado no momento da aplicação."""
+    try:
+        with closing(_conectar(db_path)) as c:
+            return [dict(r) for r in c.execute(
+                "SELECT * FROM Mapa_Condutas_Aplicadas WHERE id_registro=? "
+                "ORDER BY aplicado_em, id_aplicacao", (int(id_registro),)
+            )]
+    except sqlite3.OperationalError as exc:
+        if "Mapa_Condutas_Aplicadas" in str(exc):
+            raise ErroCondutasPaciente("O histórico de aplicações de condutas ainda não foi criado. Atualize o NutriLab.") from exc
+        raise
+
+
+def extensao_anexo(nome):
+    """Extensão segura para salvar/abrir uma cópia do documento anexado."""
+    extensao = os.path.splitext(os.path.basename(str(nome or "")))[1].lower()
+    return extensao if extensao in EXTENSOES_PERMITIDAS else ".bin"
