@@ -5371,7 +5371,10 @@ class FormRegistro(_Janela):
         idade_meses = int((anos or 0) * 12 + meses_extra)
         if idade_meses < 0:
             return None, None, None, "Idade não pode ser negativa."
-        return idade_meses, None, float(idade_meses), None
+        # Sem data de nascimento, a idade em dias é aproximada a partir dos anos
+        # e meses completos informados, permitindo consultar a curva OMS 2006.
+        idade_dias_estimada = oms.estimar_idade_dias_por_meses(idade_meses)
+        return idade_meses, idade_dias_estimada, idade_dias_estimada / 30.4375, None
 
     def _recalcular_pediatria(self, imc):
         idade_meses, idade_dias, meses_decimais, nascimento = self._idade_para_oms()
@@ -5396,7 +5399,9 @@ class FormRegistro(_Janela):
         self._resultado_pediatria = {
             "status": "calculado" if any(x.get("status") == "calculado" for x in resultados.values()) else "pendente",
             "data_avaliacao": self.data_iso, "data_nascimento": nascimento,
-            "idade_dias": idade_dias, "idade_meses_completos": idade_meses,
+            "idade_dias": idade_dias,
+            "idade_dias_estimados": bool(idade_dias is not None and not self._data_nascimento),
+            "idade_meses_completos": idade_meses,
             "idade_meses_decimais": round(meses_decimais, 4), "sexo": sexo,
             "peso_kg": medidas["peso_idade"], "altura_cm": medidas["estatura_idade"],
             "imc": imc, "resultados": resultados,
@@ -5416,8 +5421,8 @@ class FormRegistro(_Janela):
             linhas = ["Tabelas LMS oficiais OMS não carregadas: " + aviso]
         if idade_meses > 228:
             linhas.insert(0, "Faixa OMS pediátrica encerrada aos 228 meses (19 anos completos).")
-        elif idade_meses <= 60 and idade_dias is None:
-            linhas.insert(0, "Para OMS 2006, informe/vincule a data de nascimento para calcular a idade exata em dias.")
+        elif idade_meses <= 60 and not self._data_nascimento:
+            linhas.insert(0, "Idade diária estimada a partir dos anos e meses informados; cadastre a data de nascimento para maior precisão.")
         self.lbl_oms_pediatria.configure(text="OMS pediatria — " + " | ".join(linhas))
         imc_oms = resultados["imc_idade"]
         if imc_oms["status"] == "calculado":
