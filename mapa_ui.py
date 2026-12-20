@@ -1042,6 +1042,90 @@ class MapaUI:
             return None
         return next((it for it in self.linhas if str(it["leito"]["id_leito"]) == sel[0]), None)
 
+    def _menu_contextual_leito(self, evento):
+        """Abre as ações disponíveis para a linha de leito clicada com o botão direito."""
+        iid = self.tree.identify_row(evento.y)
+        if not iid or not self.tree.parent(iid):
+            return
+        item = next(
+            (linha for linha in self.linhas
+             if str(linha["leito"]["id_leito"]) == str(iid)),
+            None,
+        )
+        if item is None:
+            return
+        self.tree.selection_set(iid)
+        self.tree.focus(iid)
+        ocupado = bool(item.get("registro"))
+        menu = tk.Menu(self.tree, tearoff=False)
+        menu.add_command(
+            label="Copiar paciente",
+            command=self._atalho_copiar_leito,
+            state="normal" if ocupado else "disabled",
+        )
+        menu.add_command(
+            label="Recortar / mover paciente",
+            command=self._atalho_mover_leito,
+            state="normal" if ocupado else "disabled",
+        )
+        menu.add_command(label="Colar paciente neste leito", command=self._atalho_colar_leito)
+        menu.add_separator()
+        menu.add_command(
+            label="Dar alta / transferir paciente",
+            command=self._remover,
+            state="normal" if ocupado else "disabled",
+        )
+        menu.add_separator()
+        menu.add_command(
+            label="Excluir leito (somente quando estiver vazio)",
+            command=self._excluir_leito_contexto,
+            state="disabled" if ocupado else "normal",
+        )
+        try:
+            menu.tk_popup(evento.x_root, evento.y_root)
+        finally:
+            try:
+                menu.grab_release()
+            except tk.TclError:
+                pass
+        return "break"
+
+    def _excluir_leito_contexto(self):
+        """Exclui cadastro vazio ou arquiva leito histórico, preservando registros clínicos."""
+        item = self._selecionado()
+        if not item:
+            return
+        leito = item["leito"]
+        if item.get("registro"):
+            messagebox.showwarning(
+                "Leito ocupado",
+                "A exclusão só está disponível quando o leito estiver vazio.",
+                parent=self.app,
+            )
+            return
+        if not messagebox.askyesno(
+            "Excluir leito vazio",
+            f"Deseja retirar o leito {leito['codigo']} do mapa?\n\n"
+            "Esta ação só pode ser feita quando o leito estiver vazio nesta data. "
+            "Se já houver histórico de pacientes, o cadastro será arquivado para "
+            "preservar os registros antigos.",
+            parent=self.app,
+        ):
+            return
+        try:
+            excluido = mdb.remover_leito(self.db, leito["id_leito"])
+        except ValueError as erro:
+            messagebox.showwarning("Leito em uso", str(erro), parent=self.app)
+            return
+        if excluido:
+            messagebox.showinfo("Leito", f"Leito {leito['codigo']} excluído do cadastro.", parent=self.app)
+        else:
+            messagebox.showinfo(
+                "Leito", f"Leito {leito['codigo']} arquivado. O histórico clínico foi preservado.",
+                parent=self.app,
+            )
+        self._recarregar()
+
     def _editar(self, id_leito=None):
         it = next((linha for linha in self.linhas
                    if id_leito is not None and str(linha["leito"]["id_leito"]) == str(id_leito)), None)
@@ -6426,7 +6510,7 @@ class FormRegistro(_Janela):
                 "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional",
                 "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g",
                 "meta_fibras_g", "consistencia", "obs_sim", "obs_nao",
-                "fi_estado", "fi_freq", "fi_dias_ausente", "suplementos",
+                "alergias_intolerancias", "fi_estado", "fi_freq", "fi_dias_ausente", "suplementos",
             )
             campos = {
                 chave for chave in chaves
@@ -6434,37 +6518,10 @@ class FormRegistro(_Janela):
                 and anterior.get(chave) not in (None, "", [])
             }
             if campos:
-                resumo = [
-                    f"Origem: {anterior.get('data')} · leito {anterior.get('leito_codigo') or 'não identificado'}"
-                    + (f" · setor {anterior.get('setor')}" if anterior.get("setor") else ""),
-                    "Somente os campos abaixo serão sugeridos; informações já preenchidas no mapa atual serão preservadas:",
-                ]
-                rotulos = {
-                    "peso_kg": "Peso", "altura_cm": "Estatura", "aj_cm": "Altura do joelho",
-                    "pp_cm": "Perímetro da panturrilha", "pb_cm": "Perímetro do braço",
-                    "via": "Via", "tipo_dieta": "Tipo de dieta", "consistencia": "Consistência",
-                    "meta_kcal": "Meta energética", "meta_proteina_g": "Meta proteica",
-                    "meta_fibras_g": "Meta de fibras", "obs_sim": "Preferências",
-                    "obs_nao": "Aversões", "suplementos": "Suplementos",
-                }
-                for chave in chaves:
-                    if chave not in campos:
-                        continue
-                    valor = anterior.get(chave)
-                    if chave == "suplementos":
-                        valor = ", ".join(str(x.get("nome") or "Suplemento") for x in valor or [])
-                    elif chave in ("obs_sim", "obs_nao"):
-                        valor = str(valor).replace("\\n", " ")
-                    resumo.append(f"• {rotulos.get(chave, chave)}: {str(valor)[:110]}")
-                if messagebox.askyesno(
-                    "Recuperar dados clínicos anteriores",
-                    f"Foi encontrado um registro anterior deste paciente.\n\n"
-                    + "\n".join(resumo)
-                    + "\n\nDeseja preencher somente esses campos vazios com os dados anteriores? "
-                      "Revise e atualize as informações antes de salvar a avaliação atual.",
-                    parent=self,
-                ):
-                    self._aplicar_historico_paciente(anterior, campos)
+                # A seleção do paciente cadastrado importa automaticamente os dados
+                # clínicos mais recentes nos campos ainda vazios, sem sobrescrever
+                # informações que já tenham sido digitadas nesta avaliação.
+                self._aplicar_historico_paciente(anterior, campos)
         self._recalcular()
         self.focus_force()
 
