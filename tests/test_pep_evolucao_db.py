@@ -55,6 +55,32 @@ class TestPepEvolucaoDB(unittest.TestCase):
         with self.assertRaises(ValueError):
             evdb.cadastrar_membro(self.db, "Nutri", "nutricionista", crn="123", crn_conferido=True, id_usuario=self.uid)
 
+    def test_copeira_pode_integrar_equipe_e_aparecer_na_evolucao(self):
+        est = self._intern()
+        self._nutri()
+        copeira = evdb.cadastrar_membro(self.db, "Copeira Teste", "copeira")
+        self.assertEqual(
+            evdb.listar_equipe(self.db, "copeira")[0]["id_membro"], copeira
+        )
+        dados = self._dados() | {"copeiras": ["Copeira Teste"], "alergias_intolerancias": "Alergia a ovo."}
+        rid = evdb.salvar_rascunho(
+            self.db, 1, "25/11/2026", dados, est, colaboradores_ids=[copeira]
+        )
+        eid = evdb.fechar_rascunho(
+            self.db, rid, self.uid, "senha-forte-123", confirmado=True
+        )
+        with closing(sqlite3.connect(self.db)) as c:
+            texto = c.execute(
+                "SELECT texto FROM Pep_Evolucoes WHERE id_evolucao=?", (eid,)
+            ).fetchone()[0]
+            equipe = c.execute(
+                "SELECT nome_snapshot FROM Pep_Evolucao_Equipe WHERE id_evolucao=?",
+                (eid,),
+            ).fetchall()
+        self.assertIn("**Equipe de copa:** Copeira Teste.", texto)
+        self.assertIn("**Alergias e intolerâncias:** Alergia a ovo.", texto)
+        self.assertIn(("Copeira Teste",), equipe)
+
     def test_estagiario_nao_pode_receber_conta_de_fechamento(self):
         with self.assertRaises(ValueError):
             evdb.cadastrar_membro(self.db, "Estagiário", "estagiario", id_usuario=self.uid)
@@ -121,7 +147,7 @@ class TestPepEvolucaoDB(unittest.TestCase):
                 "FROM Pep_Evolucoes E JOIN Pep_Evolucao_Metadados M USING(id_evolucao) WHERE E.id_evolucao=?", (eid,)).fetchone()
             self.assertEqual(row[0], "Paciente Sintético")
             self.assertIn("**TNO:** Regular (75% de consumo estimado)", row[1])
-            self.assertIn("**Observações:** Observação sintética", row[1])
+            self.assertIn("**Observações:** Observação sintética.", row[1])
             self.assertEqual(row[2:5], ("Nutricionista Teste", "CRN-6 1234", "Estagiário Teste"))
             self.assertTrue(row[5])
             self.assertIn('"via": "Oral"', row[6])
