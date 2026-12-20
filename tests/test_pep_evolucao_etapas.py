@@ -25,7 +25,7 @@ class TestEtapasEvolucaoPEP(unittest.TestCase):
         self.assertIn('self._secao(raiz, "Etapa 8 — Evolução Nutricional")', fonte)
         self.assertIn("self.t_evolucao = AutoGrowTextbox", fonte)
         self.assertIn("def _atualizar_previa_evolucao(self, dados=None):", fonte)
-        self.assertIn("texto = ev.gerar_evolucao(dados)", fonte)
+        self.assertIn("texto = regras.gerar_evolucao(dados)", fonte)
         self.assertIn("def _copiar_evolucao(self):", fonte)
         self.assertIn('dados["texto_evolucao_gerada"] = texto_evolucao', fonte)
 
