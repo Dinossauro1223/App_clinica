@@ -46,12 +46,24 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.copeiras = [m for m in self.equipe if m["funcao"] == "copeira"]
         self.dados_existentes = registro.get("evolucao") or {}
         self.id_rascunho = self.dados_existentes.get("id_rascunho")
+        self.colaboradores_existentes = []
+        self.elaborador_existente_id = None
         self._rascunho_fechado = False
         if self.id_rascunho:
             atual = evdb.obter_rascunho(self.db, self.id_rascunho)
             self._rascunho_fechado = bool(atual and atual["status"] == "fechada")
             if atual:
                 self.dados_existentes = atual["dados"]
+                self.colaboradores_existentes = [
+                    int(m["id_membro"]) for m in (atual.get("colaboradores") or [])
+                    if m.get("id_membro") is not None
+                ]
+                self.elaborador_existente_id = atual.get("id_elaborador")
+                if (
+                    self.elaborador_existente_id is not None
+                    and int(self.elaborador_existente_id) not in self.colaboradores_existentes
+                ):
+                    self.colaboradores_existentes.append(int(self.elaborador_existente_id))
         self._montar()
         self._preencher()
         self._atualizar_correcao()
@@ -390,7 +402,18 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.var_autorizar_porcao = tk.IntVar(value=0)
         ctk.CTkCheckBox(q, text="Na revisão, autorizar porção oral solicitada",
                         variable=self.var_autorizar_porcao).pack(anchor="w", padx=12, pady=(2, 10))
-        self._atualizar_equipe(preservar=False)
+        self._atualizar_equipe(
+            preservar=False, selecionar_ids=self.colaboradores_existentes
+        )
+        if self.elaborador_existente_id is not None:
+            principal = next(
+                (m for m in self.equipe if m["id_membro"] == int(self.elaborador_existente_id)),
+                None,
+            )
+            if principal:
+                self.cb_elaborador.set(
+                    f"{principal['id_membro']} — {principal['nome']}"
+                )
 
         q_evolucao = self._secao(raiz, "Etapa 8 — Evolução Nutricional")
         ctk.CTkLabel(
