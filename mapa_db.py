@@ -1368,6 +1368,8 @@ def suplemento_tem_dados(suplemento):
     observacoes_automaticas = (
         "Classificação inicial sugerida;",
         "Produto identificado no catálogo oficial",
+        "Produto identificado como fórmula para nutrição enteral",
+        "Produto identificado pelo fabricante para uso oral e enteral",
         "Cadastro criado a partir de denominação",
     )
     return bool(observacao and not observacao.startswith(observacoes_automaticas))
