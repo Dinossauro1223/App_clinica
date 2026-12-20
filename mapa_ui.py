@@ -2081,15 +2081,25 @@ class DialogConfig(_Janela):
         _btn(self, "Salvar", self._salvar, 120).pack(pady=16)
 
     def _adicionar_formula_nutricional(self):
-        """Inclui fórmula enteral no catálogo técnico sem duplicar o motor de cálculo."""
-        DialogSuplemento(self.ui, {
+        """Abre o cadastro como modal sobre as configurações, preservando a tela pai."""
+        dados_iniciais = {
             "modulo": "Fórmula enteral",
             "emb_un": "ml",
             "tipo_formula": "nao_informado",
             "classificacao_nutricional": "nao_informado",
             "grau_hidrolise": "nao_informado",
             "tipo_fibra": "nao_informado",
-        })
+        }
+        if self.app is not None and hasattr(self.app, "abrir_painel_modal"):
+            self.app.abrir_painel_modal(
+                "Cadastrar fórmula enteral",
+                lambda: DialogSuplemento(
+                    self.ui, dados_iniciais, painel_ja_aberto=True
+                ),
+                largura=760,
+            )
+        else:
+            DialogSuplemento(self.ui, dados_iniciais)
 
     def _atualizar_texto_ritmo(self, *_):
         """Diz, em frase simples, o que o modo escolhido faz. No automático mostra o que o programa está fazendo
@@ -3143,14 +3153,16 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
 
 
 class DialogSuplemento(_Janela):
-    def __init__(self, ui, sup):
+    def __init__(self, ui, sup, *, painel_ja_aberto=False):
         self.sup = sup or {}
         titulo = (
             "Fórmula nutricional"
             if str(self.sup.get("modulo") or "").strip().casefold() == "fórmula enteral"
             else "Suplemento"
         )
-        super().__init__(ui, titulo, "760x900")
+        super().__init__(
+            ui, titulo, "760x900", painel_ja_aberto=painel_ja_aberto
+        )
         self.e = {}
         quadro = ctk.CTkScrollableFrame(self, fg_color="transparent")
         quadro.pack(fill="both", expand=True, padx=20, pady=14)
