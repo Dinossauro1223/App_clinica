@@ -29,6 +29,14 @@ class TestEtapasEvolucaoPEP(unittest.TestCase):
         self.assertIn("def _copiar_evolucao(self):", fonte)
         self.assertIn('dados["texto_evolucao_gerada"] = texto_evolucao', fonte)
 
+    def test_reabre_rascunho_com_equipe_e_elaborador_preservados(self):
+        fonte = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
+        self.assertIn('atual.get("colaboradores")', fonte)
+        self.assertIn("self.colaboradores_existentes", fonte)
+        self.assertIn("selecionar_ids=self.colaboradores_existentes", fonte)
+        self.assertIn("self.elaborador_existente_id", fonte)
+        self.assertIn("self.cb_elaborador.set(", fonte)
+
     def test_incremento_enteral_diario_nao_tem_valor_padrao(self):
         fonte = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
         self.assertIn('self._entry(linha, "incremento (mL/dia ou por refeição)", "", largura=150)', fonte)
