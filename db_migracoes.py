@@ -768,8 +768,17 @@ _CONDUTAS_PACIENTE_UP = (
     """CREATE TRIGGER IF NOT EXISTS tr_mapa_condutas_aplicadas_delete_imutavel
        BEFORE DELETE ON Mapa_Condutas_Aplicadas
        BEGIN SELECT RAISE(ABORT, 'Aplicação de conduta é um registro clínico imutável.'); END""",
+    """CREATE TRIGGER IF NOT EXISTS tr_mapa_condutas_aplicadas_insert_imutavel
+       BEFORE INSERT ON Mapa_Condutas_Aplicadas
+       WHEN EXISTS (
+           SELECT 1 FROM Mapa_Condutas_Aplicadas A
+           WHERE A.id_aplicacao=NEW.id_aplicacao
+              OR (A.id_registro=NEW.id_registro AND A.id_conduta=NEW.id_conduta)
+       )
+       BEGIN SELECT RAISE(ABORT, 'Aplicação de conduta já registrada e imutável.'); END""",
 )
 _CONDUTAS_PACIENTE_DOWN = (
+    "DROP TRIGGER IF EXISTS tr_mapa_condutas_aplicadas_insert_imutavel",
     "DROP TRIGGER IF EXISTS tr_mapa_condutas_aplicadas_delete_imutavel",
     "DROP TRIGGER IF EXISTS tr_mapa_condutas_aplicadas_update_imutavel",
     "DROP INDEX IF EXISTS ix_mapa_condutas_aplicadas_registro",
