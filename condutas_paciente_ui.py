@@ -403,12 +403,20 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
     def _recarregar(self, _id_novo=None):
         try:
             modelos = cp.listar_modelos(self.db)
-            aplicadas = cp.listar_aplicadas(self.db, self.registro["id_registro"])
+            aplicadas = cp.listar_aplicadas(self.db, id_paciente=self.registro["id_paciente"])
         except (cp.ErroCondutasPaciente, OSError, ValueError, sqlite3.Error) as erro:
             messagebox.showerror("Condutas", str(erro), parent=self)
             return
-        ja_aplicadas = {int(item["id_conduta"]) for item in aplicadas}
-        disponiveis = [m for m in modelos if int(m["id_conduta"]) not in ja_aplicadas]
+        self._aplicadas = aplicadas
+        id_registro_atual = int(self.registro["id_registro"])
+        ja_aplicadas_no_registro = {
+            int(item["id_conduta"]) for item in aplicadas
+            if int(item["id_registro"]) == id_registro_atual
+        }
+        disponiveis = [
+            modelo for modelo in modelos
+            if int(modelo["id_conduta"]) not in ja_aplicadas_no_registro
+        ]
         self._mapa_modelos = {m["titulo"]: int(m["id_conduta"]) for m in disponiveis}
         titulos = list(self._mapa_modelos)
         self.cb_modelos.configure(values=titulos or [""])
@@ -423,7 +431,7 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
         if not aplicadas:
             ctk.CTkLabel(
                 self.lista,
-                text="Nenhuma conduta aplicada neste registro.\nA aplicação é opcional e o histórico começa vazio.",
+                text="Nenhuma conduta aplicada anteriormente a este paciente. A aplicação é opcional.",
                 text_color=tema.SUAVE, justify="center", wraplength=680,
             ).pack(fill="x", padx=14, pady=30)
             return
@@ -438,8 +446,13 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
                 cartao, text=item.get("texto_snapshot") or "Este modelo não possui texto.",
                 text_color=tema.TEXTO, anchor="w", justify="left", wraplength=780,
             ).pack(fill="x", padx=12, pady=(0, 5))
-            data = item.get("aplicado_em") or ""
-            meta = "Aplicada em: " + data
+            data = item.get("data_registro") or ""
+            meta = "Registro clínico de: " + data
+            if item.get("leito_codigo"):
+                meta += " · leito " + str(item["leito_codigo"])
+            if item.get("setor_nome"):
+                meta += " · " + str(item["setor_nome"])
+            meta += " · aplicada em: " + (item.get("aplicado_em") or "")
             if item.get("aplicado_por"):
                 meta += " · por " + item["aplicado_por"]
             ctk.CTkLabel(cartao, text=meta, text_color=tema.SUAVE, anchor="w"
@@ -459,6 +472,19 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
         id_conduta = self._mapa_modelos.get(titulo)
         if not id_conduta:
             messagebox.showinfo("Aplicar condutas", "Cadastre e selecione um modelo antes de aplicar.", parent=self)
+            return
+        outras_aplicacoes = [
+            item for item in getattr(self, "_aplicadas", [])
+            if int(item["id_conduta"]) == id_conduta
+            and int(item["id_registro"]) != int(self.registro["id_registro"])
+        ]
+        if outras_aplicacoes and not messagebox.askyesno(
+            "Aplicar novamente",
+            f"“{titulo}” já foi aplicada anteriormente a este paciente.\n\n"
+            "Deseja registrar uma nova aplicação para o registro atual? "
+            "A aplicação anterior e seu documento continuarão preservados no histórico.",
+            parent=self,
+        ):
             return
         por = os.environ.get("USERNAME") or os.environ.get("USER") or ""
         try:
