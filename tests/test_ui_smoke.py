@@ -760,8 +760,14 @@ class TestInterface(unittest.TestCase):
         self.assertEqual(len(d.tree.items), 4)
         d._fechar()
         self.assertEqual(len(self.ui.tree.items), 4)  # mapa passou a mostrar o setor UTI (U01..U03 + U10)
+        # A lista administrativa agora omite cadastros-semente sem dados técnicos,
+        # mantendo seus registros no banco para preservar vínculos e histórico.
+        total_suplementos_com_dados = sum(
+            mapa_ui.mdb.suplemento_tem_dados(s)
+            for s in mapa_ui.mdb.listar_suplementos(self.db, apenas_ativos=True)
+        )
         self.ui.mostrar_suplementos()
-        self.assertEqual(len(self.ui.tree_sup.items), 25)
+        self.assertEqual(len(self.ui.tree_sup.items), total_suplementos_com_dados)
         ds = mapa_ui.DialogSuplemento(self.ui, None)
         self.assertNotEqual(ds.cb_mod.cget("state"), "readonly")
         ds.e["nome"].insert(0, "Módulo de fibra X")
@@ -769,10 +775,10 @@ class TestInterface(unittest.TestCase):
         ds.e["preco"].insert(0, "19,9")
         ds.cb_un.set("g")
         ds._salvar()  # uma categoria precisa ser informada
-        self.assertEqual(len(self.ui.tree_sup.items), 25)
+        self.assertEqual(len(self.ui.tree_sup.items), total_suplementos_com_dados)
         ds.cb_mod.set("Categoria digitada no cadastro")
         ds._salvar()
-        self.assertEqual(len(self.ui.tree_sup.items), 26)
+        self.assertEqual(len(self.ui.tree_sup.items), total_suplementos_com_dados + 1)
         self.assertIn("Categoria digitada no cadastro", mapa_ui.mdb.listar_modulos(self.db))
         novo = [v for v in self.ui.tree_sup.items.values() if v[0] == "Módulo de fibra X"][0]
         self.assertEqual((novo[1], novo[3], novo[8]),
