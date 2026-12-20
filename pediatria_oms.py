@@ -123,6 +123,21 @@ def calcular_idade_meses(nascimento, referencia):
     return meses
 
 
+def estimar_idade_dias_por_meses(idade_meses):
+    """Converte meses completos em idade diária aproximada para a curva OMS 2006.
+
+    A idade exata calculada pela data de nascimento deve ser preferida sempre que
+    estiver disponível. A aproximação usa a duração média de um mês civil.
+    """
+    try:
+        meses = int(idade_meses)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Idade em meses precisa ser um número inteiro.") from exc
+    if meses < 0 or meses > 228:
+        raise ValueError("Idade em meses fora da faixa pediátrica.")
+    return int(round(meses * 30.4375))
+
+
 def calcular_idade_dias(nascimento, referencia):
     """Retorna dias corridos entre datas ISO (AAAA-MM-DD), sem arredondar."""
     try:
