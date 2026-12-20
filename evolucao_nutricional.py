@@ -1268,12 +1268,6 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         elif not metas:
             linhas_extra = [linha + citacao if "mifflin" in linha.casefold() and citacao.strip() not in linha else linha
                             for linha in linhas_extra]
-    elif metodo_texto and "manual" not in metodo_casefold:
-        linhas_extra.append(
-            "Fundamentação bibliográfica pendente: a fonte do método energético registrado "
-            "não está cadastrada; revisar a referência antes de utilizar esta afirmação."
-        )
-
     via = str(r.get("via") or "")
     registro_anterior = registro_anterior or historico_anterior
     comparacao_dieta_oral = _comparar_dieta_oral_com_dia_anterior(
