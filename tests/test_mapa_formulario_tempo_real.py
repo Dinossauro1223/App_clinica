@@ -85,7 +85,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
             "Observações",
             "Função intestinal",
             "Triagem nutricional — NRS-2002",
-            "Escalas de apoio à visita — mostrar ao paciente",
+            "Escalas de apoio à visita",
         )
         for secao in secoes:
             self.assertIn(f'self._secao("{secao}")' if secao != "Identificação  -  Leito" else 'self._secao(f"Identificação  -  Leito', self.form)
