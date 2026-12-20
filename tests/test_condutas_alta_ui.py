@@ -603,6 +603,23 @@ class TestMapa(Base):
         for evento in ("<ButtonPress-1>", "<B1-Motion>", "<ButtonRelease-1>"):
             self.assertIn(evento, self.ui.tree.bindings)
 
+    def test_arrastar_linha_persiste_nova_posicao_no_mesmo_setor(self):
+        self.ui.mostrar_mapa()
+        setor = mdb.listar_setores(self.db)[0]
+        itens = [x for x in self.ui.linhas if x["leito"]["id_setor"] == setor["id_setor"]]
+        ids = [x["leito"]["id_leito"] for x in itens]
+        origem, destino = str(ids[0]), str(ids[2])
+        self.ui._arraste_leito = {
+            "iid": origem, "pai": self.ui.tree.parent(origem), "y": 0, "moveu": True,
+        }
+        self.ui.tree.identify_row = mock.Mock(return_value=destino)
+        self.ui.tree.bbox = mock.Mock(return_value=(0, 10, 100, 20))
+        with mock.patch.object(self.ui, "_recarregar"):
+            self.ui._finalizar_arraste_leito(mock.Mock(y=30))
+        esperado = [ids[1], ids[2], ids[0], *ids[3:]]
+        observado = [x["id_leito"] for x in mdb.listar_leitos(self.db, setor["id_setor"])]
+        self.assertEqual(observado, esperado)
+
     def test_botao_aplicar_condutas_abre_fluxo_independente_da_alta(self):
         self.ui.mostrar_mapa()
         self.ui.tree.selection_set(self.iid)
