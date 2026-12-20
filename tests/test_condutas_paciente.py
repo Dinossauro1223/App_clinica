@@ -4,6 +4,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 
 import condutas_paciente as cp
 import db_migracoes
@@ -141,7 +142,10 @@ class TestAplicacaoCondutas(BaseCondutasPaciente):
         cp.aplicar_conduta(
             self.db, self.registro["id_registro"], self.registro["id_paciente"], id_modelo,
         )
-        with sqlite3.connect(self.db) as conn:
+        # O context manager de sqlite3 controla commit/rollback, mas não fecha
+        # a conexão. O fechamento explícito evita manter o arquivo bloqueado no
+        # Windows quando tearDown remove o banco temporário.
+        with closing(sqlite3.connect(self.db)) as conn:
             with self.assertRaises(sqlite3.IntegrityError):
                 conn.execute(
                     "UPDATE Mapa_Condutas_Aplicadas SET texto_snapshot='alterado' WHERE id_registro=?",
