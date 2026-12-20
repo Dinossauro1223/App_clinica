@@ -598,6 +598,18 @@ class TestMapa(Base):
         self.assertEqual(self.ui.tree.tags[self.iid], ("visita",))
         self.assertEqual(self.ui.lbl_condutas.opts["text"], "")
 
+    def test_arraste_de_leitos_fica_ativo_na_lista_do_mapa(self):
+        self.ui.mostrar_mapa()
+        for evento in ("<ButtonPress-1>", "<B1-Motion>", "<ButtonRelease-1>"):
+            self.assertIn(evento, self.ui.tree.bindings)
+
+    def test_botao_aplicar_condutas_abre_fluxo_independente_da_alta(self):
+        self.ui.mostrar_mapa()
+        self.ui.tree.selection_set(self.iid)
+        with mock.patch("condutas_paciente_ui.DialogAplicarCondutas") as dialogo:
+            self.ui._aplicar_condutas_paciente()
+        dialogo.assert_called_once_with(self.app, self.db, self.ui.linhas[0]["registro"], self.ui.linhas[0]["leito"])
+
     def test_recarregar_mapa_atualiza_linhas_sem_recriar_e_preserva_selecao(self):
         self.ui.mostrar_mapa()
         segundo = registrar(self.db, nome="Segundo Paciente", leito="L02", data=DATA.isoformat())
