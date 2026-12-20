@@ -815,7 +815,9 @@ MIGRACOES = (
            BEGIN SELECT RAISE(ABORT, 'Documento PEP importado é imutável.'); END""",
     ), down=None),
     Migracao(versao=17, nome="pep_equipe_copeiras", up=_PEP_COPEIRAS_UP, down=None),
-    Migracao(versao=18, nome="condutas_personalizadas_por_paciente",\n             up=_CONDUTAS_PACIENTE_UP, down=_CONDUTAS_PACIENTE_DOWN),\n)
+    Migracao(versao=18, nome="condutas_personalizadas_por_paciente",
+             up=_CONDUTAS_PACIENTE_UP, down=_CONDUTAS_PACIENTE_DOWN),
+)
 
 
 @dataclass
