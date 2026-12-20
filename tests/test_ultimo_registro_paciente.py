@@ -69,7 +69,7 @@ class TestUltimoRegistroPorPaciente(unittest.TestCase):
         raiz = Path(__file__).resolve().parents[1]
         codigo = (raiz / "mapa_ui.py").read_text(encoding="utf-8")
         inicio = codigo.index("    def _paciente_escolhido(self, p):")
-        fim = codigo.index("    def _procurar_cadastrados", inicio)
+        fim = codigo.index("    def _atalho_salvar", inicio)
         selecao = codigo[inicio:fim]
         self.assertIn("mdb.ultimo_registro_paciente(", selecao)
         self.assertIn("self.reg.get(chave) in (None, \"\")", selecao)
