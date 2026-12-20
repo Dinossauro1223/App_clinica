@@ -6599,6 +6599,12 @@ class FormRegistro(_Janela):
         sexo = nc.norm_sexo(p.get("sexo"))
         if sexo:
             self.seg_sexo.set({"H": "Homem", "M": "Mulher"}[sexo])
+            self.reg["sexo"] = sexo
+        cor = str(p.get("cor") or "").strip()
+        if cor and hasattr(self, "seg_cor"):
+            cor_ui = {"B": "Branco", "N": "Negro"}.get(cor, cor)
+            self.seg_cor.set(cor_ui)
+            self.reg["cor"] = cor
         nascimento = p.get("data_nascimento") or ""
         referencia = datetime.fromisoformat(self.data_iso).date()
         try:
@@ -6610,6 +6616,10 @@ class FormRegistro(_Janela):
                 anos, meses = divmod(total_meses, 12)
                 _set_entry(self.e_idade, anos)
                 _set_entry(self.e_meses, meses)
+                # A idade calculada pela data de nascimento atual prevalece sobre
+                # a idade registrada na internação anterior.
+                self.reg["idade_anos"] = anos
+                self.reg["idade_meses"] = meses
         except (ValueError, AttributeError):
             # Sem nascimento válido, preserva a idade que o profissional já informou.
             pass
