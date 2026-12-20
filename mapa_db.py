@@ -1148,6 +1148,59 @@ def criar_leitos_sequencia(db_path, id_setor, prefixo, inicio, fim, largura=2):
     return criados
 
 
+def criar_leitos_intervalos(db_path, id_setor, intervalos):
+    """Cria vários intervalos numéricos no mesmo setor, preservando códigos existentes.
+
+    Cada faixa aceita até 500 leitos. As faixas podem ser descontínuas, por exemplo
+    [(10, 15), (33, 46)]. Toda a operação é validada antes da gravação e executada
+    em uma única transação.
+    """
+    normalizados = []
+    for indice, faixa in enumerate(intervalos or [], 1):
+        try:
+            inicio, fim = faixa
+            inicio, fim = int(inicio), int(fim)
+        except (TypeError, ValueError):
+            raise ValueError(f"Intervalo {indice} inválido; informe início e fim inteiros.")
+        if inicio < 1 or fim < inicio:
+            raise ValueError(f"Intervalo {indice} inválido; os números devem ser positivos e crescentes.")
+        if fim - inicio + 1 > 500:
+            raise ValueError(f"Intervalo {indice} ultrapassa o limite de 500 leitos.")
+        normalizados.append((inicio, fim))
+    if not normalizados:
+        raise ValueError("Informe pelo menos um intervalo de leitos.")
+
+    criados = 0
+    with closing(conectar(db_path)) as c:
+        c.execute("BEGIN IMMEDIATE")
+        if not c.execute(
+            "SELECT 1 FROM Mapa_Setores WHERE id_setor=?", (id_setor,)
+        ).fetchone():
+            c.rollback()
+            raise ValueError("O setor selecionado não existe mais.")
+        ordem = c.execute(
+            "SELECT COALESCE(MAX(ordem), 0) + 1 FROM Mapa_Leitos WHERE id_setor=?",
+            (id_setor,),
+        ).fetchone()[0]
+        for inicio, fim in normalizados:
+            for numero in range(inicio, fim + 1):
+                codigo = str(numero)
+                existe = c.execute(
+                    "SELECT 1 FROM Mapa_Leitos WHERE id_setor=? AND codigo=?",
+                    (id_setor, codigo),
+                ).fetchone()
+                if existe:
+                    continue
+                c.execute(
+                    "INSERT INTO Mapa_Leitos (id_setor, codigo, ordem, ativo) VALUES (?, ?, ?, 1)",
+                    (id_setor, codigo, ordem),
+                )
+                ordem += 1
+                criados += 1
+        c.commit()
+    return criados
+
+
 def alterar_leito_ativo(db_path, id_leito, ativo):
     with closing(conectar(db_path)) as c:
         c.execute("UPDATE Mapa_Leitos SET ativo=? WHERE id_leito=?", (1 if ativo else 0, id_leito))
@@ -1276,6 +1329,40 @@ def listar_suplementos(db_path, apenas_ativos=True, modulo=None):
     sql += " ORDER BY COALESCE(modulo, ''), nome"
     with closing(conectar(db_path)) as c:
         return _rows(c.execute(sql, par))
+
+
+def suplemento_tem_dados(suplemento):
+    """Indica se há dados técnicos/identificadores além do nome e da categoria sugerida.
+
+    Notas automáticas de seed/cadastro pendente não contam como ficha técnica.
+    O registro permanece no banco; a interface usa este critério para não exibir
+    itens que ainda não podem ser administrados.
+    """
+    item = dict(suplemento or {})
+    campos_numericos = (
+        "preco", "emb_qtd", "kcal_100", "ptn_100", "lip_100", "carb_100",
+        "sod_100", "osmolaridade_ref", "dose_ref", "volume_final_ref_ml",
+        "agua_recomendada_ml", "fibra_g_100", "gramas_por_medida",
+    )
+    if any(item.get(campo) not in (None, "") for campo in campos_numericos):
+        return True
+
+    campos_textuais = (
+        "fabricante", "apresentacao", "fonte_ficha", "url_ficha",
+        "consultado_em", "versao_ficha", "preco_fonte", "preco_vigente_em",
+        "rotulo_medida", "fonte_osmolaridade", "proteinas_hidrolisadas",
+        "fonte_classificacao", "descricao_fibra", "fonte_fibra",
+    )
+    if any(str(item.get(campo) or "").strip() for campo in campos_textuais):
+        return True
+
+    observacao = str(item.get("observacao") or "").strip()
+    observacoes_automaticas = (
+        "Classificação inicial sugerida;",
+        "Produto identificado no catálogo oficial",
+        "Cadastro criado a partir de denominação",
+    )
+    return bool(observacao and not observacao.startswith(observacoes_automaticas))
 
 
 def listar_candidatos_suplementos(db_path):
