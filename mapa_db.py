@@ -1079,6 +1079,33 @@ def alterar_ordem_setor(db_path, id_setor, direcao):
         return True
 
 
+
+def reordenar_leitos(db_path, id_setor, ids_ordenados):
+    """Persiste a sequência dos leitos de um único setor, sem permitir transferências entre setores."""
+    try:
+        setor_id = int(id_setor)
+        ids = [int(valor) for valor in ids_ordenados]
+    except (TypeError, ValueError):
+        raise ValueError("A ordem dos leitos contém identificadores inválidos.")
+    if len(ids) != len(set(ids)):
+        raise ValueError("Um leito não pode aparecer mais de uma vez na nova ordem.")
+    with closing(conectar(db_path)) as c:
+        atuais = [int(r["id_leito"]) for r in c.execute(
+            "SELECT id_leito FROM Mapa_Leitos WHERE id_setor=? AND ativo=1 ORDER BY ordem, id_leito",
+            (setor_id,),
+        )]
+        if not atuais:
+            raise ValueError("O setor selecionado não possui leitos ativos.")
+        if set(ids) != set(atuais) or len(ids) != len(atuais):
+            raise ValueError("A nova ordem precisa conter exatamente os leitos ativos do mesmo setor.")
+        c.executemany(
+            "UPDATE Mapa_Leitos SET ordem=? WHERE id_leito=? AND id_setor=? AND ativo=1",
+            ((posicao, id_leito, setor_id) for posicao, id_leito in enumerate(ids)),
+        )
+        c.commit()
+    return True
+
+
 def rotulo_setor(setor):
     """Rótulo amigável com sigla, mantendo o nome canônico para persistência."""
     nome = setor.get("nome", "")
