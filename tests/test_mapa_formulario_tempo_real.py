@@ -62,7 +62,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("self._garantir_editor_evolucao_embutida()", self.form)
         self.assertIn("container=self.frame_editor_evolucao", self.form)
         self.assertIn("Adicionar fórmula nutricional", self.source)
-        self.assertIn("Fórmulas enterais", self.source)
+        self.assertIn('"modulo": "Fórmula enteral"', self.source)
         self.assertIn("peso nutricional e as metas de energia e proteína", self.source)
         self.assertNotIn('placeholder.bind("<Configure>"', self.form)
         self.assertIn("Evacuação nas últimas 24 horas:", self.form)
