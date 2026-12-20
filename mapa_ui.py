@@ -2069,9 +2069,9 @@ class DialogConfig(_Janela):
         ).pack(anchor="w", padx=20, pady=(12, 2))
         ctk.CTkLabel(
             self,
-            text="Cadastre novas fórmulas com os valores da ficha técnica por 100 mL. "
-                 "Ao selecionar a fórmula no leito, o PEP calcula o volume-alvo usando "
-                 "o peso nutricional e as metas de energia e proteína.",
+            text="Cadastre a ficha técnica da fórmula com os valores por 100 mL. Depois, adicione "
+                 "a fórmula à suplementação do leito; no PEP, o volume-alvo será calculado "
+                 "pelo peso nutricional e pelas metas de energia e proteína.",
             text_color=tema.SUAVE, wraplength=540, justify="left",
         ).pack(anchor="w", padx=20, pady=(0, 6))
         _btn(
@@ -2083,7 +2083,7 @@ class DialogConfig(_Janela):
     def _adicionar_formula_nutricional(self):
         """Inclui fórmula enteral no catálogo técnico sem duplicar o motor de cálculo."""
         DialogSuplemento(self.ui, {
-            "modulo": "Fórmulas enterais",
+            "modulo": "Fórmula enteral",
             "emb_un": "ml",
             "tipo_formula": "nao_informado",
             "classificacao_nutricional": "nao_informado",
@@ -3144,8 +3144,13 @@ class DialogSubstituirSuplemento(ctk.CTkToplevel):
 
 class DialogSuplemento(_Janela):
     def __init__(self, ui, sup):
-        super().__init__(ui, "Suplemento", "760x900")
         self.sup = sup or {}
+        titulo = (
+            "Fórmula nutricional"
+            if str(self.sup.get("modulo") or "").strip().casefold() == "fórmula enteral"
+            else "Suplemento"
+        )
+        super().__init__(ui, titulo, "760x900")
         self.e = {}
         quadro = ctk.CTkScrollableFrame(self, fg_color="transparent")
         quadro.pack(fill="both", expand=True, padx=20, pady=14)
