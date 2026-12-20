@@ -546,11 +546,13 @@ class MapaUI:
         if not origem or not destino:
             return
         setor_id = origem["leito"].get("id_setor")
-        if setor_id is None or str(setor_id) != str(destino["leito"].get("id_setor")):
+        if (setor_id is None or str(setor_id) != str(destino["leito"].get("id_setor"))
+                or origem["leito"].get("ativo", 1) != 1 or destino["leito"].get("ativo", 1) != 1):
             return
         ids = [
             str(item["leito"]["id_leito"]) for item in self.linhas
             if str(item["leito"].get("id_setor")) == str(setor_id)
+            and item["leito"].get("ativo", 1) == 1
         ]
         if origem_iid not in ids or str(destino_iid) not in ids:
             return
@@ -891,8 +893,8 @@ class MapaUI:
                                         text_color=VERMELHO)
         elif com_pendencia:
             self.lbl_condutas.configure(
-                text=f"{com_pendencia} {'paciente' if com_pendencia == 1 else 'pacientes'} com condutas de alta "
-                     "pendentes: confirme antes da alta (botão \"Condutas de alta\").", text_color=LARANJA)
+                text=f"{com_pendencia} {'paciente' if com_pendencia == 1 else 'pacientes'} com sugestões de condutas de alta "
+                     "aguardando revisão. A alta hospitalar é independente; a revisão é opcional.", text_color=LARANJA)
         else:
             self.lbl_condutas.configure(text="")
 
