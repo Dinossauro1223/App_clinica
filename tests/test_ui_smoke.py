@@ -472,6 +472,25 @@ class TestInterface(unittest.TestCase):
         self.assertIn("Primeiro preenchimento", self.ui.lbl_inicio.opts["text"])
         self.assertIn("0 de 4 leitos", self.ui.lbl_resumo.opts["text"])
 
+    def test_mapa_usa_rolagem_integrada_e_toolbar_unificada(self):
+        self.ui.mostrar_mapa()
+        self.assertIs(self.ui._area_scroll_mapa.master, self.app.area_principal)
+        # Quatro leitos vazios e um cabeçalho de setor participam do mesmo fluxo de rolagem.
+        self.assertEqual(self.ui.tree.opts.get("height"), 5)
+
+        textos_widgets = []
+        def percorrer(widget):
+            for filho in widget.winfo_children():
+                texto = filho.opts.get("text")
+                if texto:
+                    textos_widgets.append(texto)
+                percorrer(filho)
+
+        percorrer(self.ui._area_scroll_mapa)
+        self.assertIn("PACIENTES E LEITOS", textos_widgets)
+        self.assertIn("Importar dados de teste", textos_widgets)
+        self.assertNotIn("Colunas", textos_widgets)
+
     def _preencher_form(self, form, nome="Maria de Souza"):
         form.e_nome.insert(0, nome)
         form.seg_acomp.set("Sim")
