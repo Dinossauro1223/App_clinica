@@ -1116,6 +1116,9 @@ public class MainActivity extends Activity {
             extensoes.put("text/csv", ".csv");
             extensoes.put("text/csv;charset=utf-8", ".csv");
             extensoes.put("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx");
+            extensoes.put("application/vnd.ms-excel", ".xls");
+            extensoes.put("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx");
+            extensoes.put("application/msword", ".doc");
             extensoes.put("application/json", ".json");
             extensoes.put("application/zip", ".zip");
             String extensao = extensoes.get(tipo);
