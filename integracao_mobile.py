@@ -669,6 +669,20 @@ def _cmp(campo, v):
         return int(bool(v)) if campo not in ("idade_meses",) else int(v or 0)
     if campo == "idade_anos":
         return _n(v)
+    if campo == "caracteristicas_copa_json":
+        if v in (None, ""):
+            return ()
+        try:
+            itens = json.loads(v) if isinstance(v, str) else v
+        except (TypeError, ValueError):
+            return _t(v).casefold()
+        if isinstance(itens, list):
+            return tuple(sorted(
+                str(item).strip().casefold()
+                for item in itens
+                if str(item).strip()
+            ))
+        return _t(v).casefold()
     if campo == "suplementos":
         campos = ("id_suplemento", "nome", "modulo", "ml_oferta", "volume_inicial_ml", "meta_ml_oferta",
                   "incremento_diario_ml", "data_inicio_evolucao", "agua_ml", "agua_separada_ml",
