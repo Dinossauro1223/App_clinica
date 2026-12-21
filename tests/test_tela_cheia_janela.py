@@ -23,6 +23,8 @@ class TestJanelaInicial(unittest.TestCase):
         self.assertIn("def _aplicar_geometria_janela_proporcional(self):", classe)
         self.assertIn("SetThreadDpiAwarenessContext", classe)
         self.assertIn("SetWindowPos", classe)
+        self.assertNotIn("SetWindowLongPtrW", classe)
+        self.assertNotIn("ShowWindow(hwnd, 9)", classe)
         self.assertNotIn("escala = 0.94", classe)
         self.assertNotIn('self.after(250, self._ativar_tela_cheia)', construtor)
         self.assertIn('self.bind("<F11>", self._alternar_tela_cheia', construtor)
