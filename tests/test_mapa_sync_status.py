@@ -31,7 +31,8 @@ class TestStatusVisualLeito(unittest.TestCase):
         registro["escalas_visita_json"] = "{}"
         self.assertTrue(registro_precisa_visita(registro))
 
-    def test_atualizacao_mobile_tem_prioridade_amarela(self):
+    def test_atualizacao_mobile_tem_prioridade_amarela_apenas_em_leitos_ocupados(self):
+        self.assertEqual(status_visual_leito(None, sincronizacao_pendente=True), "vago")
         self.assertEqual(status_visual_leito({}, sincronizacao_pendente=True), "sync_pendente")
         self.assertEqual(status_visual_leito(self.registro_completo(), sincronizacao_pendente=True),
                          "sync_pendente")
