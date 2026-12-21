@@ -289,11 +289,52 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
 .mapa-setor-cabecalho h2{margin:0 0 3px}
 .mapa-setor .barra{margin:12px 0 0}
 @media(max-width:560px){.mapa-setor-cabecalho{align-items:flex-start}}
+
+/* Visita clínica: quadros claros, texto escuro e hierarquia equivalente ao computador. */
+.visita-clinica{background:#edf5ef!important;border:1px solid #c8d9cc!important;color:#20342a}
+.visita-clinica h3,.visita-clinica h4,.visita-acompanhamento h3,.visita-acompanhamento h4{color:#24583d}
+.visita-clinica .mini,.visita-acompanhamento .mini{color:#4c6254}
+.visita-acompanhamento{background:#f1f6f1!important;border:1px solid #d1dfd3!important;color:#20342a}
+.visita-acompanhamento img{background:#fff;border:1px solid #d8e3da;padding:5px}
+.mapa-documento-opcoes{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.mapa-documento-opcoes .btn{flex:1 1 210px}
+.mapa-documento{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;width:100vw;height:100vh;height:100dvh;background:#f4f8f5;color:#20342a;overscroll-behavior:none}
+.mapa-documento[hidden]{display:none!important}
+.mapa-documento-topo{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px;padding:6px 12px;background:#173d30;color:#fff}
+.mapa-documento-topo b{font-size:.92rem}
+.mapa-documento-topo small{font-size:.75rem;opacity:.88}
+.mapa-documento-conteudo{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom;padding:8px}
+.mapa-documento-setor{margin:0 0 12px;padding:7px 10px;background:#dcece0;color:#1c5037;border:1px solid #bfd4c4;border-radius:7px;font-weight:800}
+.mapa-documento-tabela{width:max-content;min-width:100%;border-collapse:collapse;background:#fff;font-size:12px;line-height:1.35}
+.mapa-documento-tabela th{position:sticky;top:0;z-index:1;background:#0f3d2e;color:#fff;padding:8px 7px;text-align:left;white-space:normal}
+.mapa-documento-tabela td{max-width:280px;min-width:64px;padding:7px;border:1px solid #cbd8ce;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
+.mapa-documento-tabela tbody tr:nth-child(even){background:#f0f6f1}
+.mapa-documento-tabela .mapa-doc-alergia{background:#fff0ee;color:#8e2924;font-weight:750}
+.mapa-documento-acoes{position:fixed;z-index:2;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:9px}
+.mapa-documento-acoes[hidden]{display:none!important}
+.mapa-documento-fechar{display:grid;place-items:center;width:48px;height:48px;border:0;border-radius:50%;background:#b3261e;color:#fff;font-size:30px;font-weight:800;box-shadow:0 3px 12px #0004}
+.mapa-documento-exportar{min-height:46px;padding:0 15px;border:0;border-radius:24px;background:#0f4c5c;color:#fff;font-weight:800;box-shadow:0 3px 12px #0004}
+@media(orientation:landscape){
+ .mapa-documento-topo{min-height:34px;padding:3px 10px}
+ .mapa-documento-conteudo{padding:5px}
+ .mapa-documento-acoes{top:calc(6px + env(safe-area-inset-top));bottom:auto;right:8px}
+ .mapa-documento-fechar{width:42px;height:42px;font-size:27px}
+ .mapa-documento-exportar{min-height:40px}
+ .mapa-documento-tabela{font-size:11px}
+}
 </style>
 </head>
 <body>
 <div id="app"><div role="status" style="max-width:520px;margin:18vh auto;padding:24px 18px;text-align:center;color:#1d2a2a;font:16px/1.5 system-ui"><strong style="display:block;font-size:1.35rem;color:#0f4c5c">NutriLab</strong>Carregando a interface…</div></div>
-<script>
+<script><div id="mapaDocumento" class="mapa-documento" hidden role="dialog" aria-modal="true" aria-label="Visualização de mapa">
+ <div class="mapa-documento-topo"><div><b id="mapaDocumentoTitulo">Mapa</b><br><small id="mapaDocumentoData"></small></div><span>Documento do servidor</span></div>
+ <div id="mapaDocumentoConteudo" class="mapa-documento-conteudo" tabindex="0"></div>
+ <div id="mapaDocumentoAcoes" class="mapa-documento-acoes" hidden>
+  <button type="button" id="mapaDocumentoDrive" class="mapa-documento-exportar" onclick="exportarDocumentoMapa()">Exportar para o Drive</button>
+  <button type="button" class="mapa-documento-fechar" aria-label="Fechar documento" onclick="fecharDocumentoMapa()">×</button>
+ </div>
+</div>
+
 /* Diagnóstico antecipado: impede que uma falha de inicialização deixe somente uma tela branca. */
 (function(){
   function mostrarFalha(mensagem){
