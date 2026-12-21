@@ -48,11 +48,17 @@ def _categoria_segura(categoria) -> Path:
 
 
 def _nome_seguro(nome_arquivo) -> str:
-    nome = Path(str(nome_arquivo or "")).name.strip()
-    nome = nome.replace("\x00", "").replace("/", "_").replace("\\", "_")
-    if not nome or nome in (".", ".."):
-        raise ValueError("O nome do arquivo exportado é obrigatório.")
-    return nome
+    original = str(nome_arquivo or "").strip()
+    if (
+        not original
+        or original in (".", "..")
+        or "\x00" in original
+        or "/" in original
+        or "\\" in original
+        or Path(original).name != original
+    ):
+        raise ValueError("O nome do arquivo exportado precisa ser simples, sem caminhos.")
+    return original
 
 
 def destino_exportacao(categoria, nome_arquivo, raiz=None) -> Path:
@@ -149,10 +155,14 @@ def listar_arquivos(categoria, raiz=None) -> list[dict]:
                 "extensao": caminho.suffix.lower(),
                 "modificado_em": datetime.fromtimestamp(info.st_mtime).strftime("%d/%m/%Y %H:%M"),
                 "tamanho": info.st_size,
+                "_ordenacao": info.st_mtime,
             })
         except OSError:
             continue
-    return sorted(arquivos, key=lambda item: item["modificado_em"], reverse=True)
+    arquivos.sort(key=lambda item: item["_ordenacao"], reverse=True)
+    for item in arquivos:
+        item.pop("_ordenacao", None)
+    return arquivos
 
 
 def abrir_arquivo(caminho) -> bool:
