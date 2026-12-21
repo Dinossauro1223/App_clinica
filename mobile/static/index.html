@@ -1650,7 +1650,13 @@ function opcoesRadio(nome,opcoes,atual){
 function visitaHtml(l){
  if(!ehAdminMobile())return '';
  const d=l.visita||{},escala=jsonMobile(d.escalas_visita_json),nrs=jsonMobile(d.nrs2002_json);
+ const metaHidricaSalva=jsonMobile(d.meta_hidrica_json);
  const respostas=nrs.respostas||{},pesoBase=Number(d.peso_kg)||0;
+ const idadeMetaHidrica=(Number(l.idade_anos)||0)+(Number(l.idade_meses)||0)/12;
+ const fatorHidricoDefault=idadeMetaHidrica<18?null:idadeMetaHidrica<=55?35:idadeMetaHidrica<=75?30:25;
+ const fatorHidricoSelecionado=Number(metaHidricaSalva.fator_ml_kg)||fatorHidricoDefault;
+ const opcoesFatorHidrico=[['40','40 mL/kg/dia — jovem ativo'],['35','35 mL/kg/dia — adulto'],['30','30 mL/kg/dia — 55 a 75 anos'],['25','25 mL/kg/dia — acima de 75 anos']]
+  .map(([valor,rotulo])=>'<option value="'+valor+'" '+(Number(fatorHidricoSelecionado)===Number(valor)?'selected':'')+'>'+rotulo+'</option>').join('');
  const fatorKcal=Number(d.meta_kcal_kg)||(Number(d.meta_kcal)>0&&pesoBase>0?Number(d.meta_kcal)/pesoBase:0);
  const fatorPtn=Number(d.meta_proteina_g_kg)||(Number(d.meta_proteina_g)>0&&pesoBase>0?Number(d.meta_proteina_g)/pesoBase:0);
  const pergunta=(codigo,texto)=>'<div class=f><b>'+texto+'</b><select class="nrs-'+codigo+'" onchange="recalcularNrsMobile(this)"><option value="—">— selecione —</option><option value="Não" '+(respostas[codigo]===false?'selected':'')+'>Não</option><option value="Sim" '+(respostas[codigo]===true?'selected':'')+'>Sim</option></select></div>';
@@ -1679,8 +1685,12 @@ function visitaHtml(l){
   '<div class=filtros><label class=f>Diurese em 24 horas (mL)<input class=v-diurese-24h type=number min=0 max=19500 step=1 value="'+v(d.diurese_24h_ml)+'"></label>'+
   '<label class=f>Ingestão hídrica em 24 horas (mL)<input class=v-ingestao-hidrica type=number min=0 max=20000 step=1 value="'+v(d.ingestao_hidrica_ml)+'"></label></div></div>'+
   '<h4>Meta hídrica diária</h4>'+
+  '<div data-meta-hidrica-nao-drc style="display:'+(l.drc||idadeMetaHidrica<18?'none':'')+'"><label class=f>Referência hídrica (mL/kg/dia)<select class=v-fator-hidrico onchange="calcularMetaHidricaMobile(this)">'+
+  '<option value="">— selecione —</option>'+opcoesFatorHidrico+'</select></label>'+
+  '<p class=mini>Selecione o fator conforme a avaliação clínica. O total é calculado com o peso nutricional corrigido.</p></div>'+
+  '<p class=mini data-meta-hidrica-pediatria style="display:'+(idadeMetaHidrica>=18||l.drc?'none':'')+'">Menores de 18 anos: individualizar pela referência pediátrica; não aplicar automaticamente a tabela de adultos/idosos.</p>'+
   '<button type=button class="btn sec" onclick="calcularMetaHidricaMobile(this)">Calcular referência hídrica</button>'+
-  '<p class="mini v-meta-hidrica-result">A meta será calculada a partir do peso corrigido e da condição renal, quando houver dados suficientes.</p>'+
+  '<p class="mini v-meta-hidrica-result">Selecione o fator em mL/kg/dia para calcular o volume hídrico total diário.</p>'+
   '<input type=hidden class=v-meta-hidrica value="'+v(d.meta_hidrica_ml)+'">'+
   '<input type=hidden class=v-meta-hidrica-json value="'+esc(d.meta_hidrica_json||'')+'">'+
   '<label class=tg><input type=checkbox class=v-itu '+(d.itu?'checked':'')+'> Infecção do trato urinário (ITU)</label>'+
@@ -1871,6 +1881,7 @@ function calcularMetaHidricaMobile(btn){
  const idade=(numeroMobile(card.querySelector('.ia')?.value)||0)+(numeroMobile(card.querySelector('.im')?.value)||0)/12;
  const drc=!!card.querySelector('.car-drc')?.checked,hemodialise=!!visita.querySelector('.v-hemodialise')?.checked;
  const diurese=numeroMobile(visita.querySelector('.v-diurese-24h')?.value);
+ const fator=numeroMobile(visita.querySelector('.v-fator-hidrico')?.value);
  let avj=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value);
  if(!avj.resultado)calcularAvaliacaoMobile(btn);
  avj=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value);
@@ -1892,21 +1903,49 @@ function calcularMetaHidricaMobile(btn){
     ?'Referência: '+fmtMl(meta)+' mL/dia (500 mL + '+fmtMl(diurese)+' mL de diurese). Não é limite universal; confirmar com a nefrologia.'
     :'Referência calculada: '+fmtMl(meta)+' mL/dia (500 mL + '+fmtMl(diurese)+' mL de diurese). Esta referência é usada em hemodiálise; sem hemodiálise, não é restrição universal da DRC e deve ser individualizada com a nefrologia.';
   }
- }else if(antropometriaNaoRealizada){metodo='Antropometria não realizada';referencia='Meta hídrica pendente de avaliação antropométrica válida.';mensagem='Antropometria não realizada nesta visita. Não foi calculada meta hídrica automática.';}
- else if(resultado.amputacao_valida===false){metodo='Pendente';referencia='A correção antropométrica não foi validada.';mensagem='Revise a correção por amputações antes de calcular a meta hídrica.';}
- else if(idade<18){metodo='Pediatria — individualizar';referencia='A tabela HU-UFGD/EBSERH de adultos/idosos não deve ser aplicada automaticamente a menores de 18 anos.';mensagem='Não foi aplicada fórmula automática para menores de 18 anos. Individualize a meta hídrica.';}
- else if(peso===null||peso<=0){metodo='Pendente';referencia='Informe ou estime o peso e calcule a avaliação antropométrica antes da meta hídrica.';mensagem=referencia;}
- else{const fator=idade<=55?35:idade<=75?30:25;metodo=idade<=55?'35 mL/kg/dia — adulto':idade<=75?'30 mL/kg/dia — 55 a 75 anos':'25 mL/kg/dia — acima de 75 anos';meta=Math.round(peso*fator);referencia='HU-UFGD/EBSERH. PRT.EMTN.001 — Indicação e acompanhamento nutricional em paciente adulto/idoso em uso de terapia nutricional enteral. Versão 02, 15 ago. 2024, p. 6. Tabela adaptada de Waitzberg (2009).';mensagem='Referência estimada: '+fmtMl(meta)+' mL/dia ('+fator+' mL/kg/dia × '+fmtMl(peso)+' kg de peso corrigido). Individualizar conforme avaliação clínica.';}
+ }else if(idade<18){
+  metodo='Pediatria — individualizar';
+  referencia='A tabela HU-UFGD/EBSERH de adultos/idosos não deve ser aplicada automaticamente a menores de 18 anos.';
+  mensagem='Não foi aplicada fórmula automática para menores de 18 anos. Individualize a meta hídrica pela referência pediátrica.';
+ }else if(antropometriaNaoRealizada){
+  metodo='Antropometria não realizada';
+  referencia='Meta hídrica pendente de avaliação antropométrica válida.';
+  mensagem='Antropometria não realizada nesta visita. Não foi calculada meta hídrica automática.';
+ }else if(resultado.amputacao_valida===false){
+  metodo='Pendente';
+  referencia='A correção antropométrica não foi validada.';
+  mensagem='Revise a correção por amputações antes de calcular a meta hídrica.';
+ }else if(peso===null||peso<=0){
+  metodo='Pendente';
+  referencia='Informe ou estime o peso e calcule a avaliação antropométrica antes da meta hídrica.';
+  mensagem=referencia;
+ }else if(fator===null||![25,30,35,40].includes(fator)){
+  metodo='Pendente';
+  referencia='Selecione o fator em mL/kg/dia para o paciente sem DRC.';
+  mensagem=referencia;
+ }else{
+  meta=Math.round(peso*fator);
+  metodo=fator+' mL/kg/dia';
+  referencia=fator===40
+   ?'HU-UFGD/EBSERH. PRT.EMTN.001, versão 02 (2024), p. 6. A opção 40 mL/kg/dia corresponde à referência para jovem ativo; selecione somente quando aplicável.'
+   :'HU-UFGD/EBSERH. PRT.EMTN.001 — Indicação e acompanhamento nutricional em paciente adulto/idoso em uso de terapia nutricional enteral. Versão 02, 15 ago. 2024, p. 6. Tabela adaptada de Waitzberg (2009).';
+  mensagem='Meta hídrica estimada: '+fmtMl(meta)+' mL/dia ('+fator+' mL/kg/dia × '+fmtMl(peso)+' kg de peso nutricional corrigido). Contabilize água da dieta, diluições, lavagens e soluções/soros.';
+ }
  visita.querySelector('.v-meta-hidrica-result').textContent=mensagem;
  visita.querySelector('.v-meta-hidrica').value=meta===null?'':String(meta);
- visita.querySelector('.v-meta-hidrica-json').value=JSON.stringify({metodo,referencia,diurese_24h_ml:diurese,hemodialise,meta_ml_dia:meta});
+ const dadosMeta={metodo,referencia,fator_ml_kg:drc?null:fator,peso_considerado_kg:drc?null:peso,
+  diurese_24h_ml:drc?diurese:null,hemodialise,drc,meta_ml_dia:meta};
+ visita.querySelector('.v-meta-hidrica-json').value=JSON.stringify(dadosMeta);
  const avjAtual=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value);
- visita.querySelector('.v-avaliacao-json').value=JSON.stringify({...avjAtual,meta_hidrica:{metodo,referencia,diurese_24h_ml:diurese,hemodialise,meta_ml_dia:meta}});
+ visita.querySelector('.v-avaliacao-json').value=JSON.stringify({...avjAtual,meta_hidrica:dadosMeta});
  return meta;
 }
 function atualizaCamposDrc(el){
  const card=el.closest('details.leito'),campos=card?.querySelector('[data-campos-drc]');
+ const seletor=card?.querySelector('[data-meta-hidrica-nao-drc]');
  if(campos)campos.style.display=el.checked?'':'none';
+ if(seletor)seletor.style.display=el.checked?'none':'';
+ calcularMetaHidricaMobile(el);
 }
 function atualizaOrigemAntropometria(el){
  // A procedência é independente para cada medida. AJ, PP e PB permanecem visíveis.
