@@ -2369,13 +2369,13 @@ function atualizarCamposMapaRenderizado(){
 let DOCUMENTO_MAPA_ATUAL=null;
 function botoesMapaMobileHtml(){
  if(S.u?.perfil==='copa'){
-  return '<section class="cartao mapa-documento-opcoes"><button class=btn onclick="abrirDocumentoMapa(\\'copeiras\\')">Visualizar mapa das copeiras</button></section>';
+  return '<section class="cartao mapa-documento-opcoes"><button class=btn data-tipo=copeiras onclick="abrirDocumentoMapa(this.dataset.tipo)">Visualizar mapa das copeiras</button></section>';
  }
  if(S.u?.perfil==='admin'){
-  return '<section class="cartao mapa-documento-opcoes"><button class=btn onclick="abrirDocumentoMapa(\\'copeiras\\')">Visualizar mapa das copeiras</button><button class="btn sec" onclick="abrirDocumentoMapa(\\'visitas\\')">Visualizar mapa de visitas</button></section>';
+  return '<section class="cartao mapa-documento-opcoes"><button class=btn data-tipo=copeiras onclick="abrirDocumentoMapa(this.dataset.tipo)">Visualizar mapa das copeiras</button><button class="btn sec" data-tipo=visitas onclick="abrirDocumentoMapa(this.dataset.tipo)">Visualizar mapa de visitas</button></section>';
  }
  if(S.u?.perfil==='nutricionista'){
-  return '<section class="cartao mapa-documento-opcoes"><button class=btn onclick="abrirDocumentoMapa(\\'visitas\\')">Visualizar mapa de visitas</button></section>';
+  return '<section class="cartao mapa-documento-opcoes"><button class=btn data-tipo=visitas onclick="abrirDocumentoMapa(this.dataset.tipo)">Visualizar mapa de visitas</button></section>';
  }
  return '';
 }
@@ -2421,7 +2421,7 @@ async function abrirDocumentoMapa(tipo){
   conteudo.innerHTML=(dados.setores||[]).map(setor=>conteudoTabelaDocumentoMapa(setor,tipo)).join('')||'<div class=cartao>Nenhum setor disponível para este documento.</div>';
   conteudo.scrollTop=0;conteudo.scrollLeft=0;
  }catch(e){
-  conteudo.innerHTML='<div class="cartao alerta"><b>Não foi possível carregar o mapa.</b><p>'+esc(e?.message||e)+'</p><button class="btn sec" onclick="abrirDocumentoMapa(\\''+tipo+'\\')">Tentar novamente</button></div>';
+  conteudo.innerHTML='<div class="cartao alerta"><b>Não foi possível carregar o mapa.</b><p>'+esc(e?.message||e)+'</p><button class="btn sec" data-tipo="'+esc(tipo)+'" onclick="abrirDocumentoMapa(this.dataset.tipo)">Tentar novamente</button></div>';
  }
 }
 function fecharDocumentoMapa(){
