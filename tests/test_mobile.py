@@ -1743,6 +1743,33 @@ class MobileTest(unittest.TestCase):
 
 
 
+    def test_csv_do_relatorio_mobile_e_salvo_na_pasta_central(self):
+        from pathlib import Path
+
+        raiz = Path(self.tmp.name) / "Exportações"
+        dia = sv.hoje()
+        url = (
+            self.base + "/api/refeicoes/relatorio/exportar.csv"
+            + "?setor=1&inicio=" + dia + "&fim=" + dia
+        )
+        pedido = urllib.request.Request(
+            url, headers={"Authorization": "Bearer " + self.t["cop"]}
+        )
+        with mock.patch.object(
+            sv.exportacoes.caminhos_app, "diretorio_exportacoes",
+            return_value=raiz,
+        ):
+            with urllib.request.urlopen(pedido, timeout=10) as resposta:
+                csv = resposta.read().decode("utf-8-sig")
+                self.assertEqual(resposta.status, 200)
+                self.assertTrue(resposta.headers.get("Content-Type", "").startswith("text/csv"))
+        self.assertIn("Paciente", csv)
+        arquivos = list((raiz / "Refeições e consumo").glob("*.csv"))
+        self.assertEqual(len(arquivos), 1)
+        self.assertIn(dia, arquivos[0].name)
+        self.assertGreater(arquivos[0].stat().st_size, 0)
+
+
 class MobileVisitaCopaContratoTest(unittest.TestCase):
     def test_copa_exibe_somente_campos_operacionais_do_xlsx(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
@@ -1892,6 +1919,10 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertIn("public void salvarPdf", java)
         self.assertIn("SALVAR_PDF", java)
         self.assertIn("setBuiltInZoomControls(true)", java)
+        self.assertIn("public void salvarArquivo(String nome, String mime, String base64)", java)
+        self.assertIn('"text/csv"', java)
+        self.assertIn("/api/refeicoes/relatorio/exportar.csv", html)
+        self.assertIn("/api/refeicoes/relatorio/exportar.csv", servidor)
 
     def test_relatorio_mensal_almoxarifado_substitui_atalho_de_mapa_no_perfil(self):
         raiz = Path(__file__).resolve().parents[1]
