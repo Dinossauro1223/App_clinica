@@ -103,8 +103,9 @@ public class MainActivity extends Activity {
     private android.widget.ProgressBar barraDownload;
     private android.widget.TextView textoDownload;
     private Runnable atualizarProgressoDownload;
-    private byte[] pdfPendente;
-    private String nomePdfPendente;
+    private byte[] documentoPendente;
+    private String nomeDocumentoPendente;
+    private String mimeDocumentoPendente;
     private int orientacaoAnteriorMapa = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     private boolean mapaHorizontalAtivo = false;
 
@@ -666,19 +667,25 @@ public class MainActivity extends Activity {
             retornoArquivo = null;
         }
         if (codigo == SALVAR_PDF) {
-            byte[] conteudo = pdfPendente;
-            String nome = nomePdfPendente;
-            pdfPendente = null;
-            nomePdfPendente = null;
+            byte[] conteudo = documentoPendente;
+            String nome = nomeDocumentoPendente;
+            String mime = mimeDocumentoPendente;
+            documentoPendente = null;
+            nomeDocumentoPendente = null;
+            mimeDocumentoPendente = null;
             if (resultado == RESULT_OK && dados != null && dados.getData() != null && conteudo != null) {
                 try (OutputStream destino = getContentResolver().openOutputStream(dados.getData(), "w")) {
                     if (destino == null) throw new Exception("O Android não abriu o destino escolhido.");
                     destino.write(conteudo);
                     destino.flush();
-                    android.widget.Toast.makeText(this, "PDF salvo no destino selecionado.", android.widget.Toast.LENGTH_LONG).show();
+                    android.widget.Toast.makeText(this,
+                            "Arquivo salvo no destino selecionado.",
+                            android.widget.Toast.LENGTH_LONG).show();
                 } catch (Exception e) {
-                    android.util.Log.e("NutriLabPDF", "Falha ao salvar o mapa no destino escolhido.", e);
-                    android.widget.Toast.makeText(this, "Não foi possível salvar o PDF no destino escolhido.", android.widget.Toast.LENGTH_LONG).show();
+                    android.util.Log.e("NutriLabExport", "Falha ao salvar documento no destino escolhido.", e);
+                    android.widget.Toast.makeText(this,
+                            "Não foi possível salvar o arquivo no destino escolhido.",
+                            android.widget.Toast.LENGTH_LONG).show();
                 }
             }
             return;
@@ -1094,45 +1101,71 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void salvarPdf(String nome, String base64) {
+            salvarArquivo(nome, "application/pdf", base64);
+        }
+
+        @JavascriptInterface
+        public void salvarArquivo(String nome, String mime, String base64) {
             if (base64 == null || base64.isEmpty() || base64.length() > 28_000_000) {
-                avisar("O PDF está vazio ou é muito grande para exportar pelo celular.");
+                avisar("O arquivo está vazio ou é muito grande para exportar pelo celular.");
+                return;
+            }
+            String tipo = mime == null ? "" : mime.trim().toLowerCase(Locale.ROOT);
+            java.util.Map<String, String> extensoes = new java.util.HashMap<>();
+            extensoes.put("application/pdf", ".pdf");
+            extensoes.put("text/csv", ".csv");
+            extensoes.put("text/csv;charset=utf-8", ".csv");
+            extensoes.put("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx");
+            extensoes.put("application/json", ".json");
+            extensoes.put("application/zip", ".zip");
+            String extensao = extensoes.get(tipo);
+            if (extensao == null) {
+                avisar("Este tipo de arquivo não está habilitado para exportação pelo NutriLab.");
                 return;
             }
             try {
                 byte[] conteudo = Base64.decode(base64, Base64.DEFAULT);
-                if (conteudo.length < 5 || conteudo[0] != '%' || conteudo[1] != 'P'
-                        || conteudo[2] != 'D' || conteudo[3] != 'F' || conteudo[4] != '-') {
-                    avisar("O arquivo recebido não é um PDF válido.");
+                if (conteudo.length == 0) {
+                    avisar("O arquivo recebido está vazio.");
                     return;
                 }
-                final String nomeSeguro = (nome == null ? "NutriLab-Mapa.pdf" : nome)
+                if ("application/pdf".equals(tipo)
+                        && (conteudo.length < 5 || conteudo[0] != '%' || conteudo[1] != 'P'
+                        || conteudo[2] != 'D' || conteudo[3] != 'F' || conteudo[4] != '-')) {
+                    avisar("O documento recebido não é um PDF válido.");
+                    return;
+                }
+                String nomeSeguro = (nome == null ? "NutriLab-Exportacao" : nome)
                         .replaceAll("[^A-Za-z0-9._-]", "_");
-                if (!nomeSeguro.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
-                    avisar("O nome do documento precisa terminar em .pdf.");
-                    return;
+                if (!nomeSeguro.toLowerCase(Locale.ROOT).endsWith(extensao)) {
+                    nomeSeguro += extensao;
                 }
-                final byte[] pdf = conteudo;
+                final String tituloDocumento = nomeSeguro;
+                final byte[] bytesDocumento = conteudo;
+                final String mimeDocumento = tipo;
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
-                        pdfPendente = pdf;
-                        nomePdfPendente = nomeSeguro;
+                        documentoPendente = bytesDocumento;
+                        nomeDocumentoPendente = tituloDocumento;
+                        mimeDocumentoPendente = mimeDocumento;
                         Intent destino = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                         destino.addCategory(Intent.CATEGORY_OPENABLE);
-                        destino.setType("application/pdf");
-                        destino.putExtra(Intent.EXTRA_TITLE, nomeSeguro);
+                        destino.setType(mimeDocumento);
+                        destino.putExtra(Intent.EXTRA_TITLE, tituloDocumento);
                         try {
                             startActivityForResult(destino, SALVAR_PDF);
                         } catch (Exception e) {
-                            pdfPendente = null;
-                            nomePdfPendente = null;
-                            android.util.Toast.makeText(MainActivity.this,
-                                    "Nenhum aplicativo de destino conseguiu receber o PDF.",
+                            documentoPendente = null;
+                            nomeDocumentoPendente = null;
+                            mimeDocumentoPendente = null;
+                            android.widget.Toast.makeText(MainActivity.this,
+                                    "Nenhum aplicativo de destino conseguiu receber o arquivo.",
                                     android.widget.Toast.LENGTH_LONG).show();
                         }
                     }
                 });
             } catch (IllegalArgumentException e) {
-                avisar("Não foi possível decodificar o PDF recebido do servidor.");
+                avisar("Não foi possível decodificar o arquivo recebido do servidor.");
             }
         }
 
