@@ -180,7 +180,7 @@ class TestConversaoDocx(BaseDocumentosCondutas):
         )
         self._anexar_conduta(
             self.registro["id_registro"], paciente, "Conduta congelada",
-            pdf_sintetico(texto="MATERIAL GERAL CONGELADO"), "congelado",
+            pdf_sintetico(orientacoes=True, texto="MATERIAL GERAL CONGELADO"), "congelado",
         )
         resultado = compilador.gerar_docx_condutas_internacao(
             self.db, self.registro["id_registro"],
@@ -188,7 +188,11 @@ class TestConversaoDocx(BaseDocumentosCondutas):
         self.assertIsNotNone(resultado)
         self.assertEqual(resultado["quantidade_documentos"], 2)
         doc = Document(io.BytesIO(resultado["conteudo"]))
-        self.assertGreaterEqual(len(doc.sections), 2)
+        self.assertGreaterEqual(len(doc.sections), 3)
+        self.assertTrue(
+            any(secao.page_width > secao.page_height for secao in doc.sections),
+            "A orientação paisagem do anexo combinado foi perdida.",
+        )
         protecao = doc.settings.element.find(qn("w:documentProtection"))
         self.assertIsNotNone(protecao)
         self.assertEqual(protecao.get(qn("w:edit")), "readOnly")

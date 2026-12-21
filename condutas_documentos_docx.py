@@ -295,6 +295,33 @@ def _converter_anexo(anexo, diretorio):
     return saida
 
 
+def _copiar_layout_ultima_secao(destino, origem):
+    """Transfere o layout da seção final do anexo para a seção final do documento mestre.
+
+    docxcompose preserva seções intermediárias, mas não copia o sectPr final do
+    documento anexado. Sem esta etapa, uma última página em paisagem ou em papel
+    personalizado poderia herdar o layout do documento anterior.
+    """
+    from copy import deepcopy
+    from docx.oxml.ns import qn
+
+    tags_layout = {
+        qn("w:pgSz"), qn("w:pgMar"), qn("w:paperSrc"),
+        qn("w:pgBorders"), qn("w:lnNumType"), qn("w:cols"),
+        qn("w:formProt"), qn("w:vAlign"), qn("w:noEndnote"),
+        qn("w:titlePg"), qn("w:textDirection"), qn("w:bidi"),
+        qn("w:rtlGutter"), qn("w:docGrid"), qn("w:printerSettings"),
+    }
+    origem_sectpr = origem.sections[-1]._sectPr
+    destino_sectpr = destino.sections[-1]._sectPr
+    for filho in list(destino_sectpr):
+        if filho.tag in tags_layout:
+            destino_sectpr.remove(filho)
+    for filho in origem_sectpr:
+        if filho.tag in tags_layout:
+            destino_sectpr.append(deepcopy(filho))
+
+
 def _marcar_intervalo_editavel(documento, elementos, identificador):
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
@@ -414,7 +441,9 @@ def gerar_docx_condutas_internacao(db_path, id_registro):
                 corpo = mestre.element.body
                 anteriores = set(corpo.iterchildren())
                 inicio_secao = len(mestre.sections) - 1
-                compositor.append(Document(str(caminho_docx)))
+                documento_origem = Document(str(caminho_docx))
+                compositor.append(documento_origem)
+                _copiar_layout_ultima_secao(mestre, documento_origem)
                 elementos_novos = [
                     e for e in corpo.iterchildren()
                     if e not in anteriores
