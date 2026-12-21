@@ -728,7 +728,8 @@ class TestInterface(unittest.TestCase):
                 pdfs = list(visita.glob("*.pdf"))
                 self.assertTrue(pdfs)
                 self.assertGreater(pdfs[0].stat().st_size, 0)
-                abrir.assert_called_once_with(pdfs[0])
+                abrir.assert_called_once()
+                self.assertEqual(Path(abrir.call_args.args[0]), pdfs[0])
         finally:
             raiz.cleanup()
 
