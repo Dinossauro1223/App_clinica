@@ -508,10 +508,13 @@ class AlmoxUI:
     def _tbca_atualizar_produtos(self):
         itens = adb.listar_itens(self.db, True)
         valores = [f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in itens]
-        if hasattr(self, "cb_tbca_produto"):
-            self.cb_tbca_produto.configure(values=valores)
-            if valores and self.cb_tbca_produto.get() not in valores:
-                self.cb_tbca_produto.set(valores[0])
+        if self._widget_ativo("cb_tbca_produto"):
+            try:
+                self.cb_tbca_produto.configure(values=valores)
+                if valores and self.cb_tbca_produto.get() not in valores:
+                    self.cb_tbca_produto.set(valores[0])
+            except (AttributeError, tk.TclError):
+                pass
         self.itens = itens
         return itens
 
@@ -538,8 +541,11 @@ class AlmoxUI:
             }
             adb.salvar_item(self.db, dados)
             api = self._sessao_api_mobile()
+            geracao_origem = self._geracao_pagina
 
             def concluir(resultado):
+                if geracao_origem != self._geracao_pagina:
+                    return
                 self._tbca_atualizar_produtos()
                 alimento = next((x for x in gadb.listar_alimentos(self.db, codigo, limite=2)
                                  if str(x.get("id_tbca")) == codigo), None)
@@ -564,8 +570,12 @@ class AlmoxUI:
                 self.app,
                 lambda: sincronizar_catalogo_almox_http(self.db, api),
                 ao_sucesso=concluir,
-                ao_erro=lambda exc: messagebox.showerror(
-                    "Sincronização do vínculo TBCA", str(exc), parent=self.app
+                ao_erro=lambda exc: (
+                    messagebox.showerror(
+                        "Sincronização do vínculo TBCA", str(exc), parent=self.app
+                    )
+                    if geracao_origem == self._geracao_pagina
+                    else None
                 ),
                 nome="almox-tbca-vinculo-http",
             )
@@ -638,8 +648,11 @@ class AlmoxUI:
 
     def _tbca_criar_fichas_demo(self):
         api = self._sessao_api_mobile()
+        geracao_origem = self._geracao_pagina
 
         def mostrar_resultado(resultado):
+            if geracao_origem != self._geracao_pagina:
+                return
             self._tbca_atualizar_produtos()
             messagebox.showinfo(
                 "Fichas técnicas demonstrativas",
@@ -665,8 +678,12 @@ class AlmoxUI:
         ui_workers.executar_em_segundo_plano(
             self.app, self._tbca_garantir_fichas_demo,
             ao_sucesso=mostrar_resultado,
-            ao_erro=lambda exc: messagebox.showerror(
-                "Fichas técnicas demonstrativas", str(exc), parent=self.app
+            ao_erro=lambda exc: (
+                messagebox.showerror(
+                    "Fichas técnicas demonstrativas", str(exc), parent=self.app
+                )
+                if geracao_origem == self._geracao_pagina
+                else None
             ),
             nome="almox-tbca-fichas-demo-http",
         )
