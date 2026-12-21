@@ -1,0 +1,124 @@
+# -*- coding: utf-8 -*-
+"""Testes do diretório central de exportações do NutriLab."""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import exportacoes
+
+
+class TestExportacoes(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.raiz = Path(self.temp.name) / "Exportações"
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_geracao_cria_subpastas_e_substitui_arquivo_com_mesmo_nome(self):
+        primeiro = exportacoes.gerar_exportacao(
+            "Mapas/Visitas nutricionais",
+            "Mapa_2026-12-21.pdf",
+            lambda caminho: Path(caminho).write_bytes(b"%PDF-primeira"),
+            raiz=self.raiz,
+        )
+        self.assertTrue(primeiro.is_file())
+        self.assertEqual(primeiro.read_bytes(), b"%PDF-primeira")
+
+        segundo = exportacoes.gerar_exportacao(
+            "Mapas/Visitas nutricionais",
+            "Mapa_2026-12-21.pdf",
+            lambda caminho: Path(caminho).write_bytes(b"%PDF-versao-mais-recente"),
+            raiz=self.raiz,
+        )
+        self.assertEqual(primeiro, segundo)
+        self.assertEqual(segundo.read_bytes(), b"%PDF-versao-mais-recente")
+        arquivos = list(primeiro.parent.iterdir())
+        self.assertEqual([x.name for x in arquivos], ["Mapa_2026-12-21.pdf"])
+
+    def test_falha_na_geracao_nao_apaga_exportacao_valida_anterior(self):
+        destino = exportacoes.gerar_exportacao(
+            "Almoxarifado/Movimentações",
+            "Retiradas_2026-12.pdf",
+            lambda caminho: Path(caminho).write_bytes(b"PDF antigo"),
+            raiz=self.raiz,
+        )
+
+        def falhar(caminho):
+            Path(caminho).write_bytes(b"PDF incompleto")
+            raise RuntimeError("falha simulada durante geração")
+
+        with self.assertRaisesRegex(RuntimeError, "falha simulada"):
+            exportacoes.gerar_exportacao(
+                "Almoxarifado/Movimentações",
+                "Retiradas_2026-12.pdf",
+                falhar,
+                raiz=self.raiz,
+            )
+        self.assertEqual(destino.read_bytes(), b"PDF antigo")
+        self.assertEqual(
+            [x.name for x in destino.parent.iterdir()],
+            ["Retiradas_2026-12.pdf"],
+        )
+
+    def test_registrar_arquivo_e_listar_por_categoria_com_metadados(self):
+        origem = Path(self.temp.name) / "consulta.pdf"
+        origem.write_bytes(b"%PDF-consulta")
+        destino = exportacoes.registrar_exportacao(
+            "Consultas e prontuários",
+            "Consulta_123.pdf",
+            origem,
+            raiz=self.raiz,
+        )
+        self.assertEqual(destino.read_bytes(), origem.read_bytes())
+        categorias = dict(exportacoes.categorias_disponiveis(self.raiz))
+        self.assertEqual(
+            categorias["Consultas e prontuários"],
+            "Consultas e prontuários",
+        )
+        arquivos = exportacoes.listar_arquivos(
+            "Consultas e prontuários", raiz=self.raiz
+        )
+        self.assertEqual(len(arquivos), 1)
+        self.assertEqual(arquivos[0]["nome"], "Consulta_123.pdf")
+        self.assertEqual(arquivos[0]["extensao"], ".pdf")
+        self.assertGreater(arquivos[0]["tamanho"], 0)
+        self.assertTrue(arquivos[0]["caminho"].endswith("Consulta_123.pdf"))
+
+    def test_impede_traversal_de_categoria_ou_nome(self):
+        for categoria in ("../fora", "Mapas/../../fora", "/tmp/fora"):
+            with self.subTest(categoria=categoria):
+                with self.assertRaises(ValueError):
+                    exportacoes.destino_exportacao(
+                        categoria, "arquivo.pdf", raiz=self.raiz
+                    )
+        with self.assertRaises(ValueError):
+            exportacoes.destino_exportacao(
+                "Mapas", "../fora.pdf", raiz=self.raiz
+            )
+
+    def test_abertura_externa_usa_associacao_padrao_do_sistema(self):
+        arquivo = exportacoes.gerar_exportacao(
+            "Outros", "registro.csv",
+            lambda caminho: Path(caminho).write_text("a;b\n1;2", encoding="utf-8"),
+            raiz=self.raiz,
+        )
+        if os.name == "nt":
+            with mock.patch("exportacoes.os.startfile") as abrir:
+                exportacoes.abrir_arquivo(arquivo)
+            abrir.assert_called_once_with(str(arquivo.resolve()))
+        else:
+            with mock.patch("exportacoes.subprocess.Popen") as abrir:
+                exportacoes.abrir_arquivo(arquivo)
+            self.assertTrue(abrir.called)
+            self.assertEqual(abrir.call_args.args[0][-1], str(arquivo.resolve()))
+
+    def test_raiz_e_pasta_da_categoria_sao_criadas(self):
+        exportacoes.abrir_pasta("Fichas técnicas", raiz=self.raiz)
+        self.assertTrue((self.raiz / "Fichas técnicas").is_dir())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
