@@ -589,7 +589,7 @@ def _mapear(row):
         "pediatria_oms_json", "escalas_visita_json", "alergias_intolerancias",
         "edema", "ascite", "drc_estagio", "hemodialise", "diurese_24h_ml",
         "ingestao_hidrica_ml", "meta_hidrica_ml", "meta_hidrica_json", "amputacoes_json",
-        "itu")
+        "itu", "caracteristicas_copa_json")
     sexo_mobile = row.get("sexo") if "sexo" in row else visita.get("sexo")
     m = {"nome_paciente": _t(row.get("nome")), "idade_anos": _n(row.get("idade_anos")), "idade_meses": _n(row.get("idade_meses")),
          "acompanhante": int(bool(row.get("acompanhante"))),
@@ -1183,6 +1183,14 @@ def _linha_mobile(reg, vivo, db_path=None):
         visita["alergias_intolerancias"] = visita_mobile.get("alergias_intolerancias") or ""
     if visita.get("caracteristicas_copa_json") in (None, ""):
         visita["caracteristicas_copa_json"] = visita_mobile.get("caracteristicas_copa_json")
+    # O servidor normaliza estas marcações ausentes para False. O snapshot
+    # desktop precisa enviar o mesmo estado inicial para a conferência de
+    # assinatura após o POST e para a idempotência dos ciclos HTTP seguintes.
+    for campo in ("antropometria_nao_realizada", "hemodialise", "itu"):
+        valor = visita.get(campo)
+        if valor in (None, ""):
+            valor = visita_mobile.get(campo, False)
+        visita[campo] = bool(valor)
     if visita.get("meta_kcal") in (None, "") and metas_pep.get("kcal_dia") is not None:
         visita["meta_kcal"] = metas_pep["kcal_dia"]
     if visita.get("meta_proteina_g") in (None, "") and metas_pep.get("proteina_g_dia") is not None:
