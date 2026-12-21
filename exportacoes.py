@@ -183,13 +183,57 @@ def listar_arquivos(categoria, raiz=None) -> list[dict]:
     return arquivos
 
 
+def _obter_caminho_curto_windows(caminho: str) -> str | None:
+    """Obtém o nome curto 8.3 quando o volume Windows o disponibiliza."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        get_short_path = kernel32.GetShortPathNameW
+        get_short_path.argtypes = (
+            wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD,
+        )
+        get_short_path.restype = wintypes.DWORD
+        necessario = get_short_path(caminho, None, 0)
+        if not necessario:
+            return None
+        buffer = ctypes.create_unicode_buffer(necessario + 1)
+        escrito = get_short_path(caminho, buffer, len(buffer))
+        if not escrito:
+            return None
+        return buffer.value or None
+    except (AttributeError, OSError, TypeError, ValueError):
+        return None
+
+
+def _caminho_curto_windows(caminho, *, resolver=None) -> str:
+    """Usa o alias 8.3 para contornar limites de caminho/URI de leitores no Windows."""
+    original = os.fspath(caminho)
+    if resolver is None:
+        if os.name != "nt":
+            return original
+        resolver = _obter_caminho_curto_windows
+    try:
+        curto = resolver(original)
+    except (OSError, TypeError, ValueError):
+        curto = None
+    # O API pode devolver o mesmo nome quando 8.3 está desativado. Nesse caso,
+    # preserva o caminho Unicode original em vez de produzir um caminho inválido.
+    if curto and len(curto) < len(original):
+        return curto
+    return original
+
+
 def abrir_arquivo(caminho) -> bool:
-    """Abre externamente o documento usando a associação padrão do sistema."""
+    """Abre o documento pela associação padrão, preservando nomes Unicode longos."""
     arquivo = Path(caminho).resolve()
     if not arquivo.is_file():
         raise FileNotFoundError("O arquivo exportado não foi encontrado.")
     if os.name == "nt":
-        os.startfile(str(arquivo))
+        # ShellExecute recebe o caminho de arquivo, não uma URL file:// codificada.
+        # O alias 8.3 evita falhas em pastas profundas e nomes com acentos/travessões.
+        os.startfile(_caminho_curto_windows(str(arquivo)))
     elif sys.platform == "darwin":
         subprocess.Popen(["open", str(arquivo)])
     else:
@@ -207,7 +251,7 @@ def abrir_pasta(categoria=None, raiz=None) -> bool:
             raise ValueError("Categoria inválida.")
         pasta.mkdir(parents=True, exist_ok=True)
     if os.name == "nt":
-        os.startfile(str(pasta))
+        os.startfile(_caminho_curto_windows(str(pasta)))
     elif sys.platform == "darwin":
         subprocess.Popen(["open", str(pasta)])
     else:
