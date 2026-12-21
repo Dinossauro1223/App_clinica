@@ -70,6 +70,19 @@ class _Base(unittest.TestCase):
 
 
 class TestMapeamento(unittest.TestCase):
+    def test_lista_vazia_de_caracteristicas_copa_equivale_a_ausencia(self):
+        self.assertEqual(im._cmp("caracteristicas_copa_json", None), ())
+        self.assertEqual(im._cmp("caracteristicas_copa_json", ""), ())
+        self.assertEqual(im._cmp("caracteristicas_copa_json", "[]"), ())
+        self.assertEqual(
+            im._cmp("caracteristicas_copa_json", '["Pastosa", "Sem sal"]'),
+            ("pastosa", "sem sal"),
+        )
+        self.assertNotEqual(
+            im._cmp("caracteristicas_copa_json", "[]"),
+            im._cmp("caracteristicas_copa_json", '["Pastosa"]'),
+        )
+
     def test_dieta_e_diagnostico(self):
         self.assertEqual(im.dieta_para_desktop("Geral"), {"consistencia": "Livre"})
         self.assertEqual(im.dieta_para_desktop("pastosa"), {"consistencia": "Pastosa"})
