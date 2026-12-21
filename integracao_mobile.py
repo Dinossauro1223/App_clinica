@@ -776,7 +776,7 @@ def _cmp(campo, v):
 def _vazio(campo, v):
     if campo == "suplementos":
         return not v
-    return _cmp(campo, v) in (None, 0, "")
+    return _cmp(campo, v) in (None, 0, "", ())
 
 
 def _timestamp_maior(novo, atual):
