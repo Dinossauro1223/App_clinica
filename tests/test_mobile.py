@@ -1280,7 +1280,11 @@ class MobileTest(unittest.TestCase):
         # Isola o cenário de publicação: os dois leitos devem iniciar vagos,
         # independentemente dos registros criados por testes anteriores.
         with closing(sv.conectar(self.db)) as c:
-            c.execute("DELETE FROM mapa_rascunho WHERE id_leito IN (4,5)")
+            c.execute(
+                "DELETE FROM mapa_rascunho WHERE data=? AND id_leito IN "
+                "(SELECT id FROM leitos WHERE id_setor=?)",
+                (sv.hoje(), 1),
+            )
             c.execute("DELETE FROM mapa_dia WHERE id_leito IN (4,5)")
             c.commit()
         cop, cop2, nut = self.t["cop"], self.t["cop2"], self.t["nut"]
@@ -1649,6 +1653,7 @@ class MobileTest(unittest.TestCase):
         with closing(sv.conectar(self.db)) as conexao:
             linha = sv.linhas_mapa(conexao, 1, sv.hoje())[0]
         linha.update({
+            "ocupado": 1,
             "nome": "Paciente Documento Sintético",
             "dieta": "Hipossódica",
             "via": "Oral",
