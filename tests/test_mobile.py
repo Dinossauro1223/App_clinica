@@ -1680,6 +1680,10 @@ class MobileTest(unittest.TestCase):
             "setor": 1, "linhas": [linha],
         })
         self.assertEqual(codigo, 200, resposta)
+        # O administrador trabalha em rascunho; publique explicitamente para
+        # que o mapa operacional da Copa receba o novo snapshot.
+        codigo, publicado = self.chamar(self.adm, "POST", "/api/nutri/publicar", {"setor": 1})
+        self.assertEqual(codigo, 200, publicado)
 
         codigo, copa = self.chamar(self.t["cop"], "GET", "/api/mapa/visualizacao?tipo=copeiras")
         self.assertEqual(codigo, 200, copa)
