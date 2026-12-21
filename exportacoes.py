@@ -42,7 +42,10 @@ def raiz_exportacoes(raiz=None) -> Path:
 
 
 def _categoria_segura(categoria) -> Path:
-    texto = str(categoria or "Outros").strip().replace("\\", "/")
+    original = str(categoria or "Outros").strip()
+    if original.startswith(("/", "\\\\")) or (len(original) >= 2 and original[1] == ":"):
+        raise ValueError("Categoria de exportação precisa ser relativa à pasta Exportações.")
+    texto = original.replace("\\", "/")
     partes = [parte.strip() for parte in texto.split("/") if parte.strip()]
     if not partes:
         partes = ["Outros"]
