@@ -589,7 +589,7 @@ def _mapear(row):
         "pediatria_oms_json", "escalas_visita_json", "alergias_intolerancias",
         "edema", "ascite", "drc_estagio", "hemodialise", "diurese_24h_ml",
         "ingestao_hidrica_ml", "meta_hidrica_ml", "meta_hidrica_json", "amputacoes_json",
-        "itu", "caracteristicas_copa_json")
+        "itu")
     sexo_mobile = row.get("sexo") if "sexo" in row else visita.get("sexo")
     m = {"nome_paciente": _t(row.get("nome")), "idade_anos": _n(row.get("idade_anos")), "idade_meses": _n(row.get("idade_meses")),
          "acompanhante": int(bool(row.get("acompanhante"))),
@@ -612,29 +612,50 @@ def _mapear(row):
             avaliacao_salva = {}
     if not isinstance(avaliacao_salva, dict):
         avaliacao_salva = {}
-    if any(visita.get(campo) not in (None, "") for campo in ("edema", "ascite", "drc_estagio", "hemodialise",
-                                                               "diurese_24h_ml", "ingestao_hidrica_ml", "amputacoes_json",
-                                                               "meta_hidrica_json")):
-        dados_avaliacao = avaliacao_salva.get("dados") or {}
-        if not isinstance(dados_avaliacao, dict):
-            dados_avaliacao = {}
-        for campo in ("edema", "ascite", "drc_estagio", "hemodialise",
-                      "diurese_24h_ml", "ingestao_hidrica_ml"):
-            if visita.get(campo) not in (None, ""):
-                dados_avaliacao[campo] = visita[campo]
-        amputacoes = visita.get("amputacoes_json")
-        if amputacoes not in (None, ""):
-            try:
-                dados_avaliacao["amputacoes"] = json.loads(amputacoes) if isinstance(amputacoes, str) else amputacoes
-            except (TypeError, ValueError):
-                dados_avaliacao["amputacoes"] = {}
+    dados_avaliacao_original = avaliacao_salva.get("dados") or {}
+    if not isinstance(dados_avaliacao_original, dict):
+        dados_avaliacao_original = {}
+    dados_avaliacao = dict(dados_avaliacao_original)
+    avaliacao_alterada = False
+    for campo in ("edema", "ascite", "drc_estagio", "hemodialise",
+                  "diurese_24h_ml", "ingestao_hidrica_ml"):
+        valor = visita.get(campo)
+        if valor in (None, ""):
+            continue
+        # Campos novos abrem com valores neutros. Não criar divergência no
+        # primeiro envio se o desktop ainda não tinha esse dado registrado.
+        if campo in ("edema", "ascite") and valor == "Ausente" and campo not in dados_avaliacao_original:
+            continue
+        if campo == "hemodialise" and not bool(valor) and campo not in dados_avaliacao_original:
+            continue
+        if dados_avaliacao.get(campo) != valor:
+            dados_avaliacao[campo] = valor
+            avaliacao_alterada = True
+    amputacoes = visita.get("amputacoes_json")
+    if amputacoes not in (None, ""):
+        try:
+            amputacoes_obj = json.loads(amputacoes) if isinstance(amputacoes, str) else amputacoes
+        except (TypeError, ValueError):
+            amputacoes_obj = {}
+        if isinstance(amputacoes_obj, dict):
+            if "amputacoes" in dados_avaliacao_original or any(
+                int(valor or 0) for valor in amputacoes_obj.values()
+            ):
+                if dados_avaliacao.get("amputacoes") != amputacoes_obj:
+                    dados_avaliacao["amputacoes"] = amputacoes_obj
+                    avaliacao_alterada = True
+    meta_json = visita.get("meta_hidrica_json")
+    if meta_json not in (None, ""):
+        try:
+            meta_json_obj = json.loads(meta_json) if isinstance(meta_json, str) else meta_json
+        except (TypeError, ValueError):
+            meta_json_obj = None
+        if isinstance(meta_json_obj, dict) and meta_json_obj:
+            if avaliacao_salva.get("meta_hidrica") != meta_json_obj:
+                avaliacao_salva["meta_hidrica"] = meta_json_obj
+                avaliacao_alterada = True
+    if avaliacao_alterada:
         avaliacao_salva["dados"] = dados_avaliacao
-        meta_json = visita.get("meta_hidrica_json")
-        if meta_json not in (None, ""):
-            try:
-                avaliacao_salva["meta_hidrica"] = json.loads(meta_json) if isinstance(meta_json, str) else meta_json
-            except (TypeError, ValueError):
-                pass
         m["avaliacao_json"] = json.dumps(avaliacao_salva, ensure_ascii=False)
     if not m["via"] and not m["consistencia"]:
         m.update(dieta_para_desktop(row.get("dieta")))
@@ -643,7 +664,8 @@ def _mapear(row):
 
 def _cmp(campo, v):
     """Valor normalizado, só para comparar sem confundir NULL e falso/vazio."""
-    if campo in ("idade_meses", "acompanhante", "dm", "has", "laxativa", "constipante", "drc"):
+    if campo in ("idade_meses", "acompanhante", "dm", "has", "laxativa", "constipante",
+                 "drc", "antropometria_nao_realizada", "hemodialise", "itu"):
         return int(bool(v)) if campo not in ("idade_meses",) else int(v or 0)
     if campo == "idade_anos":
         return _n(v)
