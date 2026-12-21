@@ -1681,7 +1681,7 @@ function visitaHtml(l){
   '<div class=filtros>'+amputacaoHtml+'</div>'+
   '<div data-campos-drc style="display:'+(l.drc?'':'none')+'"><h4>Condição renal</h4>'+
   '<label class=f>Estágio da DRC<select class=v-drc-estagio>'+selectOpts(['','G1','G2','G3a','G3b','G4','G5','G5D'],d.drc_estagio||'')+'</select></label>'+
-  '<label class=tg><input type=checkbox class=v-hemodialise '+(d.hemodialise?'checked':'')+'> Em hemodiálise</label>'+
+  '<label class=tg><input type=checkbox class=v-hemodialise '+(d.hemodialise?'checked':'')+' onchange="calcularMetaHidricaMobile(this)"> Em hemodiálise</label>'+
   '<div class=filtros><label class=f>Diurese em 24 horas (mL)<input class=v-diurese-24h type=number min=0 max=19500 step=1 value="'+v(d.diurese_24h_ml)+'"></label>'+
   '<label class=f>Ingestão hídrica em 24 horas (mL)<input class=v-ingestao-hidrica type=number min=0 max=20000 step=1 value="'+v(d.ingestao_hidrica_ml)+'"></label></div></div>'+
   '<h4>Meta hídrica diária</h4>'+
