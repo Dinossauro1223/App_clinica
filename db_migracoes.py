@@ -787,6 +787,12 @@ _CONDUTAS_PACIENTE_DOWN = (
     "DROP TABLE IF EXISTS Mapa_Condutas_Modelos",
 )
 
+_CONDUTAS_DOCUMENTO_MODO_UP = (
+    "ALTER TABLE Mapa_Condutas_Modelos ADD COLUMN arquivo_modo TEXT NOT NULL DEFAULT 'editavel' CHECK (arquivo_modo IN ('editavel', 'congelado'))",
+    "ALTER TABLE Mapa_Condutas_Aplicadas ADD COLUMN arquivo_modo_snapshot TEXT NOT NULL DEFAULT 'editavel' CHECK (arquivo_modo_snapshot IN ('editavel', 'congelado'))",
+)
+
+
 MIGRACOES = (
     Migracao(versao=1, nome="baseline_esquema_legado", up=(), down=None, baseline=True),
     Migracao(versao=2, nome="condutas_alta", up=_CONDUTAS_ALTA_UP, down=_CONDUTAS_ALTA_DOWN),
@@ -834,6 +840,8 @@ MIGRACOES = (
     Migracao(versao=17, nome="pep_equipe_copeiras", up=_PEP_COPEIRAS_UP, down=None),
     Migracao(versao=18, nome="condutas_personalizadas_por_paciente",
              up=_CONDUTAS_PACIENTE_UP, down=_CONDUTAS_PACIENTE_DOWN),
+    Migracao(versao=19, nome="condutas_documentos_modo_editavel_ou_congelado",
+             up=_CONDUTAS_DOCUMENTO_MODO_UP, down=None),
 )
 
 

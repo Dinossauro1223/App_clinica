@@ -18,6 +18,7 @@ import mapa_db as mdb
 
 
 MAX_ANEXO_BYTES = 25 * 1024 * 1024
+MODOS_DOCUMENTO = ("editavel", "congelado")
 EXTENSOES_PERMITIDAS = {
     ".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".csv",
     ".xls", ".xlsx", ".ppt", ".pptx", ".png", ".jpg", ".jpeg",
@@ -42,12 +43,15 @@ def _conectar(db_path):
     return c
 
 
-def _validar_anexo(nome, mime, dados):
+def _validar_anexo(nome, mime, dados, modo="editavel"):
     nome = (nome or "").strip()
+    modo = str(modo or "editavel").strip().lower()
+    if modo not in MODOS_DOCUMENTO:
+        raise ErroCondutasPaciente("Escolha se o documento da conduta será editável ou congelado.")
     if dados is None:
         if nome or mime:
             raise ErroCondutasPaciente("O nome e o tipo do arquivo precisam acompanhar o conteúdo do anexo.")
-        return None, None, None
+        return None, None, None, modo
     try:
         dados = bytes(dados)
     except (TypeError, ValueError):
@@ -63,12 +67,17 @@ def _validar_anexo(nome, mime, dados):
     if len(dados) > MAX_ANEXO_BYTES:
         raise ErroCondutasPaciente("O anexo ultrapassa o limite de 25 MB.")
     mime = (mime or mimetypes.guess_type(nome)[0] or "application/octet-stream").strip()
-    return os.path.basename(nome), mime, sqlite3.Binary(dados)
+    extensao = os.path.splitext(nome)[1].lower()
+    if extensao in {".png", ".jpg", ".jpeg"} and modo == "editavel":
+        raise ErroCondutasPaciente(
+            "Imagens não possuem texto editável. Cadastre esse anexo como documento congelado."
+        )
+    return os.path.basename(nome), mime, sqlite3.Binary(dados), modo
 
 
 def listar_modelos(db_path, *, incluir_inativos=False):
     """Lista títulos disponíveis sem carregar o conteúdo binário dos anexos."""
-    sql = ("SELECT id_conduta, titulo, texto, arquivo_nome, arquivo_mime, ativo, "
+    sql = ("SELECT id_conduta, titulo, texto, arquivo_nome, arquivo_mime, arquivo_modo, ativo, "
            "criado_em, atualizado_em FROM Mapa_Condutas_Modelos")
     if not incluir_inativos:
         sql += " WHERE ativo=1"
@@ -99,7 +108,7 @@ def obter_modelo(db_path, id_conduta):
 
 
 def salvar_modelo(db_path, titulo, texto="", *, id_conduta=None, arquivo_nome=None,
-                  arquivo_mime=None, arquivo_conteudo=None, agora=None):
+                  arquivo_mime=None, arquivo_conteudo=None, arquivo_modo="editavel", agora=None):
     """Cria ou edita um tipo de conduta; anexo é opcional e fica armazenado no banco."""
     titulo = " ".join(str(titulo or "").split())
     texto = str(texto or "").strip()
@@ -109,8 +118,8 @@ def salvar_modelo(db_path, titulo, texto="", *, id_conduta=None, arquivo_nome=No
         raise ErroCondutasPaciente("O título deve ter no máximo 120 caracteres.")
     if len(texto) > 100_000:
         raise ErroCondutasPaciente("O texto da conduta ultrapassa o limite de 100.000 caracteres.")
-    arquivo_nome, arquivo_mime, arquivo_conteudo = _validar_anexo(
-        arquivo_nome, arquivo_mime, arquivo_conteudo
+    arquivo_nome, arquivo_mime, arquivo_conteudo, arquivo_modo = _validar_anexo(
+        arquivo_nome, arquivo_mime, arquivo_conteudo, arquivo_modo
     )
     quando = _agora(agora)
     try:
@@ -118,17 +127,17 @@ def salvar_modelo(db_path, titulo, texto="", *, id_conduta=None, arquivo_nome=No
             if id_conduta is None:
                 cur = c.execute(
                     "INSERT INTO Mapa_Condutas_Modelos "
-                    "(titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, ativo, criado_em, atualizado_em) "
-                    "VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
-                    (titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, quando, quando),
+                    "(titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, arquivo_modo, ativo, criado_em, atualizado_em) "
+                    "VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)",
+                    (titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, arquivo_modo, quando, quando),
                 )
                 novo = int(cur.lastrowid)
             else:
                 novo = int(id_conduta)
                 cur = c.execute(
                     "UPDATE Mapa_Condutas_Modelos SET titulo=?, texto=?, arquivo_nome=?, arquivo_mime=?, "
-                    "arquivo_conteudo=?, atualizado_em=? WHERE id_conduta=? AND ativo=1",
-                    (titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, quando, novo),
+                    "arquivo_conteudo=?, arquivo_modo=?, atualizado_em=? WHERE id_conduta=? AND ativo=1",
+                    (titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, arquivo_modo, quando, novo),
                 )
                 if not cur.rowcount:
                     raise ErroCondutasPaciente("Esta conduta não existe ou já foi arquivada.")
@@ -173,11 +182,11 @@ def aplicar_conduta(db_path, id_registro, id_paciente, id_conduta, *, por=None, 
             cur = c.execute(
                 "INSERT INTO Mapa_Condutas_Aplicadas "
                 "(id_registro, id_paciente, id_conduta, titulo_snapshot, texto_snapshot, "
-                "arquivo_nome_snapshot, arquivo_mime_snapshot, arquivo_conteudo_snapshot, aplicado_em, aplicado_por) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "arquivo_nome_snapshot, arquivo_mime_snapshot, arquivo_conteudo_snapshot, arquivo_modo_snapshot, "
+                "aplicado_em, aplicado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (id_registro, id_paciente, id_conduta, modelo["titulo"], modelo["texto"],
                  modelo["arquivo_nome"], modelo["arquivo_mime"], modelo["arquivo_conteudo"],
-                 quando, str(por or "").strip() or None),
+                 modelo.get("arquivo_modo") or "editavel", quando, str(por or "").strip() or None),
             )
             c.commit()
             return int(cur.lastrowid)
@@ -201,7 +210,7 @@ def listar_aplicadas(db_path, id_registro=None, *, id_paciente=None):
         parametros.append(int(id_paciente))
     sql = (
         "SELECT A.id_aplicacao, A.id_registro, A.id_paciente, A.id_conduta, A.titulo_snapshot, "
-        "A.texto_snapshot, A.arquivo_nome_snapshot, A.arquivo_mime_snapshot, A.aplicado_em, A.aplicado_por, "
+        "A.texto_snapshot, A.arquivo_nome_snapshot, A.arquivo_mime_snapshot, A.arquivo_modo_snapshot, A.aplicado_em, A.aplicado_por, "
         "R.data AS data_registro, L.codigo AS leito_codigo, S.nome AS setor_nome "
         "FROM Mapa_Condutas_Aplicadas A "
         "LEFT JOIN Mapa_Registros R ON R.id_registro=A.id_registro "
@@ -224,7 +233,7 @@ def obter_anexo_aplicado(db_path, id_aplicacao, *, id_paciente):
     try:
         with closing(_conectar(db_path)) as c:
             row = c.execute(
-                "SELECT arquivo_nome_snapshot, arquivo_mime_snapshot, arquivo_conteudo_snapshot "
+                "SELECT arquivo_nome_snapshot, arquivo_mime_snapshot, arquivo_conteudo_snapshot, arquivo_modo_snapshot "
                 "FROM Mapa_Condutas_Aplicadas WHERE id_aplicacao=? AND id_paciente=?",
                 (int(id_aplicacao), int(id_paciente)),
             ).fetchone()
