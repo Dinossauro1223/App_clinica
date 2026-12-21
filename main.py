@@ -456,7 +456,7 @@ class AppClinica(ctk.CTk):
             # O ícone incorporado ao executável continua disponível no Windows.
             pass
         # Abre como janela convencional e redimensionável, dimensionada pela tela atual.
-        # A geometria usa 94% da área útil do monitor, mantendo a proporção da tela.
+        # A geometria ocupa integralmente a área de trabalho, preservando moldura e barra de título.
         self.state("normal")
         self.resizable(True, True)
         self._aplicar_geometria_janela_proporcional()
