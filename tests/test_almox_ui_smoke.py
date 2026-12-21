@@ -87,6 +87,25 @@ class TestAlmoxUI(unittest.TestCase):
         self.assertIn("geracao_origem != self._geracao_pagina", pedidos)
         self.assertIn("geracao_origem != self._geracao_pagina", movimentos)
 
+    def test_callbacks_de_catalogo_e_tbca_ignoram_guias_anteriores(self):
+        fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
+        for nome, proximo in (
+            ("_tbca_vincular_produto", "_tbca_garantir_fichas_demo"),
+            ("_tbca_criar_fichas_demo", "_tbca_criar_cardapio_demo"),
+            ("_sincronizar_catalogo_mobile", "_importar_classificacao_mobile"),
+            ("_importar_classificacao_mobile", "_alternar_item"),
+        ):
+            bloco = fonte.split(f"    def {nome}(self):", 1)[1].split(
+                f"    def {proximo}", 1
+            )[0]
+            self.assertIn("geracao_origem = self._geracao_pagina", bloco)
+            self.assertIn("geracao_origem != self._geracao_pagina", bloco)
+
+        atualizar_tbca = fonte.split("    def _tbca_atualizar_produtos(self):", 1)[1].split(
+            "    def _tbca_vincular_produto", 1
+        )[0]
+        self.assertIn('self._widget_ativo("cb_tbca_produto")', atualizar_tbca)
+
     def test_lista_de_itens_usa_atualizacao_incremental(self):
         fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
         bloco = fonte.split("    def _carregar_itens(self):", 1)[1].split("    def _selecionar_item(", 1)[0]
