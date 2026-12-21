@@ -59,12 +59,30 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
         self.assertIn("ent_senha.delete(0, \"end\")", helper)
         self.assertIn("ao_conectar(api, usuario)", helper)
 
+    def test_operacoes_com_login_abrem_modal_e_retomam_acao(self):
+        for metodo, callback in (
+            ("_comparar", "self._comparar()"),
+            ("_verificar", "self._verificar()"),
+            ("_aplicar", "self._aplicar()"),
+            ("_ignorar", "self._ignorar()"),
+            ("_enviar", "self._enviar()"),
+            ("_abrir_atividade", "self._abrir_atividade()"),
+            ("_abrir_contas_http", "self._abrir_contas_http()"),
+        ):
+            inicio = self.source.index(f"    def {metodo}(self")
+            proximo = self.source.find("\n    def ", inicio + 8)
+            trecho = self.source[inicio:proximo if proximo >= 0 else len(self.source)]
+            self.assertIn("self._abrir_conexao_http(", trecho, metodo)
+            self.assertIn("ao_conectar=lambda *_:", trecho, metodo)
+            self.assertIn(callback, trecho, metodo)
+        self.assertNotIn("Conecte uma conta Administrador ao servidor HTTP", self.source)
+
     def test_verificar_exige_api_http_e_nao_abre_banco_mobile_local(self):
         inicio = self.source.index("    def _verificar(self):")
         fim = self.source.index("\n    def _preencher(", inicio)
         metodo = self.source[inicio:fim]
         self.assertIn("if not self.sessao_http.conectada:", metodo)
-        self.assertIn("self._abrir_conexao_http()", metodo)
+        self.assertIn("self._abrir_conexao_http(", metodo)
         self.assertIn("receber_snapshot_http(self.db, api, iso)", metodo)
         self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
         self.assertNotIn("im.ler_mobile(", metodo)
