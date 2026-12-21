@@ -1669,11 +1669,11 @@ function visitaHtml(l){
   '<div class=filtros><label class=tg><input type=checkbox class=v-edema '+(d.edema?'checked':'')+'> Edema</label><label class=f>Localização/grau do edema<input class=v-edema-detalhe type=text maxlength=160 value="'+esc(d.edema_detalhe||'')+'"></label></div>'+
   '<div class=filtros><label class=tg><input type=checkbox class=v-ascite '+(d.ascite?'checked':'')+'> Ascite</label><label class=f>Grau/observação da ascite<input class=v-ascite-detalhe type=text maxlength=160 value="'+esc(d.ascite_detalhe||'')+'"></label></div>'+
   '<label class=f>Membros amputados / segmento<input class=v-amputacoes type=text maxlength=200 value="'+esc(d.amputacoes||'')+'"></label>'+
-  '<h4>Condição renal</h4>'+
+  '<div data-campos-drc style="display:'+(l.drc?'':'none')+'"><h4>Condição renal</h4>'+
   '<label class=f>Estágio da DRC<select class=v-drc-estagio>'+selectOpts(['','G1','G2','G3a','G3b','G4','G5','G5D'],d.drc_estagio||'')+'</select></label>'+
   '<label class=tg><input type=checkbox class=v-hemodialise '+(d.hemodialise?'checked':'')+'> Em hemodiálise</label>'+
   '<div class=filtros><label class=f>Diurese em 24 horas (mL)<input class=v-diurese-24h type=number min=0 max=20000 step=1 value="'+v(d.diurese_24h_ml)+'"></label>'+
-  '<label class=f>Ingestão hídrica em 24 horas (mL)<input class=v-ingestao-hidrica type=number min=0 max=20000 step=1 value="'+v(d.ingestao_hidrica_ml)+'"></label></div>'+
+  '<label class=f>Ingestão hídrica em 24 horas (mL)<input class=v-ingestao-hidrica type=number min=0 max=20000 step=1 value="'+v(d.ingestao_hidrica_ml)+'"></label></div></div>'+
   '<label class=tg><input type=checkbox class=v-itu '+(d.itu?'checked':'')+'> Infecção do trato urinário (ITU)</label>'+
   '<h4>Função intestinal</h4>'+
   '<label class=f>Evacuação nas últimas 24 horas<select class=v-fi-estado onchange="atualizaFuncaoIntestinal(this)"><option value="">— selecione —</option><option value="P" '+(d.fi_estado==='P'?'selected':'')+'>Presente</option><option value="A" '+(d.fi_estado==='A'?'selected':'')+'>Ausente</option></select></label>'+
@@ -1701,7 +1701,11 @@ function visitaHtml(l){
   '<label class=f>Origem da altura<select class=v-altura-origem onchange="atualizaOrigemAntropometria(this)"><option value="">—</option>'+origem(d.altura_origem)+'</select></label>'+
   '<label class=f>Peso (kg)<input class=v-peso type=number min=0 step=0.1 value="'+v(d.peso_kg)+'" oninput="atualizaMetaKcal(this)"></label>'+
   '<label class=f>Origem do peso<select class=v-peso-origem onchange="atualizaOrigemAntropometria(this)"><option value="">—</option>'+origem(d.peso_origem)+'</select></label></div>'+
+  '<div class=filtros><label class=f>Método da altura<input class=v-altura-metodo type=text maxlength=240 value="'+esc(d.altura_metodo||'')+'"></label>'+
+  '<label class=f>Método do peso<input class=v-peso-metodo type=text maxlength=240 value="'+esc(d.peso_metodo||'')+'"></label>'+
+  '<label class=f>Data da pesagem<input class=v-peso-medido-em type=date value="'+esc(d.peso_medido_em||'')+'"></label></div>'+
   '<div class="mini v-metas-estimadas">Metas importadas da evolução nutricional: '+(d.meta_kcal?fmtMl(d.meta_kcal)+' kcal/dia':'energia não disponível')+' · '+(d.meta_proteina_g?fmtMl(d.meta_proteina_g)+' g de proteínas/dia':'proteína não disponível')+'.</div>'+
+  '<label class=f>Meta de fibras (g/dia)<input class=v-meta-fibras type=number min=0 max=500 step=0.1 value="'+v(d.meta_fibras_g)+'"></label>'+
   '<div class=filtros><label class=f>Data de reavaliação<input class=v-data-reavaliacao type=date value="'+esc(d.data_reavaliacao||'')+'"></label>'+
   '<label class=f>Tipo de dieta<select class=v-tipo-dieta>'+selectDieta(d.tipo_dieta)+'</select></label>'+
   '<label class=f>Condições relatadas<input class=v-condicoes type=text value="'+esc(d.condicoes||'')+'"></label></div>'+
@@ -1717,6 +1721,10 @@ function visitaHtml(l){
   '<div class=oms-curva></div>'+
   '<div class="mini v-sup-totais">Os aportes serão calculados automaticamente a partir dos volumes ofertados e das metas da evolução clínica.</div>'+
   '</section>';
+}
+function atualizaCamposDrc(el){
+ const card=el.closest('details.leito'),campos=card?.querySelector('[data-campos-drc]');
+ if(campos)campos.style.display=el.checked?'':'none';
 }
 function atualizaOrigemAntropometria(el){
  // A procedência é independente para cada medida. AJ, PP e PB permanecem visíveis.
@@ -1814,8 +1822,9 @@ function coletaVisita(card){
  return {
   aj_cm:num('.v-aj'),pp_cm:num('.v-pp'),pb_cm:num('.v-pb'),
   aj_origem:texto('.v-aj-origem'),pp_origem:texto('.v-pp-origem'),pb_origem:texto('.v-pb-origem'),
-  altura_cm:num('.v-altura'),altura_origem:texto('.v-altura-origem'),peso_kg:num('.v-peso'),peso_origem:texto('.v-peso-origem'),
-  meta_kcal:meta('metaKcal'),meta_proteina_g:meta('metaPtn'),
+  altura_cm:num('.v-altura'),altura_origem:texto('.v-altura-origem'),altura_metodo:texto('.v-altura-metodo'),
+  peso_kg:num('.v-peso'),peso_origem:texto('.v-peso-origem'),peso_metodo:texto('.v-peso-metodo'),peso_medido_em:texto('.v-peso-medido-em'),
+  meta_kcal:meta('metaKcal'),meta_proteina_g:meta('metaPtn'),meta_fibras_g:num('.v-meta-fibras'),
   meta_kcal_kg:meta('metaKcalKg'),meta_proteina_g_kg:meta('metaPtnKg'),
   data_reavaliacao:texto('.v-data-reavaliacao'),tipo_dieta:texto('.v-tipo-dieta'),condicoes:texto('.v-condicoes'),
   fi_estado:texto('.v-fi-estado'),fi_freq:num('.v-fi-freq'),fi_dias_ausente:num('.v-fi-dias'),
@@ -1865,9 +1874,13 @@ function leitoCopaHtml(l){
    const partes=[REF[p.refeicao]||p.refeicao||''];
    if(p.dose!=null)partes.push(fmtMl(p.dose)+' '+un);
    if(p.horario)partes.push(p.horario);
+   if(p.agua_adicionada_ml!=null)partes.push('água misturada '+fmtMl(p.agua_adicionada_ml)+' mL');
+   if(p.agua_separada_ml!=null)partes.push('água separada '+fmtMl(p.agua_separada_ml)+' mL');
    return partes.filter(Boolean).join(' · ');
   }).filter(Boolean);
   if(!detalhes.length&&Number(s.ml_oferta||0)>0)detalhes.push(fmtMl(s.ml_oferta)+' '+un);
+  if(s.agua_ml!=null)detalhes.push('água/dia '+fmtMl(s.agua_ml)+' mL');
+  if(s.agua_separada_ml!=null)detalhes.push('água separada/dia '+fmtMl(s.agua_separada_ml)+' mL');
   return '<li><b>'+nome+'</b>'+(detalhes.length?'<div class=mini>'+detalhes.map(esc).join('<br>')+'</div>':'')+'</li>';
  }).join('');
  const hidden=(cls,value)=>'<input type=hidden class="'+cls+'" value="'+esc(value??'')+'">';
@@ -1905,7 +1918,8 @@ const leito=(l,P,propostas=[])=>S.u?.perfil==='copa'?leitoCopaHtml(l):`<details 
    const marcadoAutomaticamente=!!l[k]&&autoAtivo;
    const marcadoManualmente=!!l[k]&&!autoAtivo;
    const atributos=k==='laxativa'||k==='constipante'
-     ?'data-auto="'+(marcadoAutomaticamente?'1':'0')+'" data-manual="'+(marcadoManualmente?'1':'0')+'" onchange="marcaCaracteristicaManual(this)"':'';
+     ?'data-auto="'+(marcadoAutomaticamente?'1':'0')+'" data-manual="'+(marcadoManualmente?'1':'0')+'" onchange="marcaCaracteristicaManual(this)"'
+     :k==='drc'?'onchange="atualizaCamposDrc(this)"':'';
    return `<label class=tg><input type=checkbox class="car-${k}" ${l[k]?'checked':''} ${atributos}>${t}</label>`;
   }).join('')}</div></div>
  <label class=f>Diagnóstico (opcional)<input type=text class=dg value="${esc(l.diagnostico)}"></label>
