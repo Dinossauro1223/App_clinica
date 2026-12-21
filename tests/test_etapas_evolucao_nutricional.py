@@ -28,7 +28,7 @@ class TestEtapasObservacoesEvolucao(unittest.TestCase):
         self.assertIn("self.lbl_editor_evolucao_status", etapa_7)
         self.assertIn("observações clínicas", etapa_7.lower())
         self.assertIn("conduta nutricional", etapa_7.lower())
-        self.assertIn("uma única evolução", etapa_7)
+        self.assertIn("uma única vez", etapa_7)
 
         self.assertIn("def _garantir_editor_evolucao_embutida(self):", codigo)
         self.assertIn("container=self.frame_editor_evolucao", codigo)
