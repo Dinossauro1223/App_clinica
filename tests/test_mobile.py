@@ -1738,6 +1738,10 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
             servidor._normalizar_visita({"edema": "edema muito grave"})
         with self.assertRaises(servidor.Erro):
             servidor._normalizar_visita({"amputacoes_json": {"Mão": 3}})
+        with self.assertRaises(servidor.Erro):
+            servidor._normalizar_visita({"meta_hidrica_json": {"fator_ml_kg": 38}})
+        with self.assertRaises(servidor.Erro):
+            servidor._normalizar_visita({"meta_hidrica_json": ["objeto inválido"]})
 
 if __name__ == "__main__":
     unittest.main()
