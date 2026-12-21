@@ -138,7 +138,7 @@ class TestExportacoes(unittest.TestCase):
         )
         arquivo.parent.mkdir(parents=True, exist_ok=True)
         arquivo.write_bytes(b"%PDF-teste")
-        alias = r"C:\\MAPA_N~1.PDF"
+        alias = r"C:\MAPA_N~1.PDF"
         caminhos_verificados = []
 
         def existe(caminho):
@@ -162,7 +162,7 @@ class TestExportacoes(unittest.TestCase):
         )
         caminho.parent.mkdir(parents=True, exist_ok=True)
         caminho.write_bytes(b"%PDF-teste")
-        alias = r"C:\\Users\\THIAGO~1\\DOCUME~1\\PROGRA~1\\MAPA_N~1.PDF"
+        alias = r"C:\Users\THIAGO~1\DOCUME~1\PROGRA~1\MAPA_N~1.PDF"
 
         resolvido = exportacoes._caminho_curto_windows(
             str(caminho.resolve()),
