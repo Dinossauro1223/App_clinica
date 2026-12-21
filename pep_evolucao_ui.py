@@ -672,7 +672,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         except (TypeError, ValueError):
             partes.append("Informe kcal/kg e g proteína/kg para calcular as metas energéticas e proteicas.")
 
-        meta_hidrica = self._dados_meta_hidrica_registro()
+        meta_hidrica = FormEvolucaoUI._dados_meta_hidrica_registro(self)
         volume_hidrico = meta_hidrica.get("meta_ml_dia")
         if volume_hidrico is not None and volume_hidrico > 0:
             texto_hidrico = f"Meta hídrica: {volume_hidrico:.0f} mL/dia"
