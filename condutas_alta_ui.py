@@ -663,7 +663,7 @@ class JanelaCondutasAlta(ctk.CTkFrame):
             )
             return
         estado, msg = ex.imprimir_pdf(caminho)
-        cor = {"impresso": VERDE_ESC, "aberto": LARANJA}.get(estado, VERMELHO)
+        cor = {"impresso": VERDE_ESC, "dialogo": VERDE_ESC, "aberto": LARANJA}.get(estado, VERMELHO)
         n = paginas["numero"]
         self._msg(
             f"{msg} ({n} {_plural(n, 'página', 'páginas')}). Cópia em PDF: {caminho}",
