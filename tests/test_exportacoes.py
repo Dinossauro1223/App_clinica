@@ -87,6 +87,17 @@ class TestExportacoes(unittest.TestCase):
         self.assertGreater(arquivos[0]["tamanho"], 0)
         self.assertTrue(arquivos[0]["caminho"].endswith("Consulta_123.pdf"))
 
+    def test_seletor_nao_exibe_pasta_pai_vazia_como_categoria(self):
+        (self.raiz / "Mapas" / "Visitas nutricionais").mkdir(parents=True)
+        (self.raiz / "Mapas" / "Copeiras").mkdir(parents=True)
+        categorias = dict(exportacoes.categorias_disponiveis(self.raiz))
+        self.assertNotIn("Mapas", categorias)
+        self.assertEqual(categorias["Mapas / Copeiras"], "Mapas/Copeiras")
+        self.assertEqual(
+            categorias["Mapas / Visitas nutricionais"],
+            "Mapas/Visitas nutricionais",
+        )
+
     def test_impede_traversal_de_categoria_ou_nome(self):
         for categoria in ("../fora", "Mapas/../../fora", "/tmp/fora"):
             with self.subTest(categoria=categoria):
