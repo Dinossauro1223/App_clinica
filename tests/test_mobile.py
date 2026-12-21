@@ -1680,9 +1680,10 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         for campo in ("v-drc-estagio", "v-hemodialise", "v-diurese-24h",
                       "v-ingestao-hidrica", "v-meta-hidrica", "v-meta-hidrica-json", "v-itu"):
             self.assertIn(campo, html)
-        self.assertIn("if(!hemodialise)", html)
+        self.assertIn("if(drc)", html)
         self.assertIn("DRC sem hemodiálise", html)
         self.assertIn("500+diurese", html.replace(" ", ""))
+        self.assertIn("não é restrição universal da DRC", html)
 
     def test_coleta_visita_envia_campos_novos_para_o_servidor(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
