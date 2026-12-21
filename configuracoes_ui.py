@@ -2055,12 +2055,14 @@ class ConfiguracoesUI:
             try:
                 data_exportacao = __import__("datetime").date.today().isoformat()
                 nome = "NutriLab_base_teste_%s.db" % data_exportacao
+                def gerar_base(temporario):
+                    # O exportador de base usa criação exclusiva e atômica:
+                    # remove o placeholder vazio criado pelo gerenciador central.
+                    Path(temporario).unlink(missing_ok=True)
+                    base_testes.exportar_base_teste(caminho_db, temporario)
+
                 arquivo = exportacoes.gerar_exportacao(
-                    "Backups",
-                    nome,
-                    lambda temporario: base_testes.exportar_base_teste(
-                        caminho_db, temporario
-                    ),
+                    "Backups", nome, gerar_base
                 )
             except Exception as erro:
                 messagebox.showerror("Falha na exportação", str(erro))
