@@ -39,7 +39,7 @@ class TestEtapasObservacoesEvolucao(unittest.TestCase):
         self.assertIn("def _dados_adicionais_evolucao_pep(self):", codigo)
         self.assertIn("def _complemento_textual_evolucao_pep(dados):", codigo)
         self.assertIn("complemento_pep", codigo)
-        self.assertIn("texto = texto.rstrip() + \\"\\n\\n\\" + complemento_pep", codigo)
+        self.assertIn('texto = texto.rstrip() + "\\n\\n" + complemento_pep', codigo)
 
         # Os campos editáveis continuam na etapa 7 do PEP, mas o bloco de
         # prévia/geração/cópia da evolução é condicional e fica oculto no Mapa.
