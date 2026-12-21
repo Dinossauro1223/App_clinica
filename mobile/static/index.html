@@ -326,7 +326,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
 </head>
 <body>
 <div id="app"><div role="status" style="max-width:520px;margin:18vh auto;padding:24px 18px;text-align:center;color:#1d2a2a;font:16px/1.5 system-ui"><strong style="display:block;font-size:1.35rem;color:#0f4c5c">NutriLab</strong>Carregando a interface…</div></div>
-<script><div id="mapaDocumento" class="mapa-documento" hidden role="dialog" aria-modal="true" aria-label="Visualização de mapa">
+<div id="mapaDocumento" class="mapa-documento" hidden role="dialog" aria-modal="true" aria-label="Visualização de mapa">
  <div class="mapa-documento-topo"><div><b id="mapaDocumentoTitulo">Mapa</b><br><small id="mapaDocumentoData"></small></div><span>Documento do servidor</span></div>
  <div id="mapaDocumentoConteudo" class="mapa-documento-conteudo" tabindex="0"></div>
  <div id="mapaDocumentoAcoes" class="mapa-documento-acoes" hidden>
@@ -334,7 +334,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
   <button type="button" class="mapa-documento-fechar" aria-label="Fechar documento" onclick="fecharDocumentoMapa()">×</button>
  </div>
 </div>
-
+<script>
 /* Diagnóstico antecipado: impede que uma falha de inicialização deixe somente uma tela branca. */
 (function(){
   function mostrarFalha(mensagem){
