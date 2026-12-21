@@ -246,6 +246,82 @@ def obter_anexo_aplicado(db_path, id_aplicacao, *, id_paciente):
     return dict(row)
 
 
+def listar_aplicadas_internacao_atual(db_path, id_registro):
+    """Lista documentos aplicados durante a internação que contém o registro informado.
+
+    Registros encerrados por transferência interna permanecem na mesma internação.
+    Uma alta hospitalar anterior (alta sem motivo de transferência interna) inicia
+    uma nova fronteira e impede que documentos de uma internação antiga sejam
+    incorporados ao DOCX da internação atual.
+    """
+    try:
+        id_registro = int(id_registro)
+    except (TypeError, ValueError):
+        raise ErroCondutasPaciente("Registro clínico inválido para montar o documento de alta.")
+    with closing(_conectar(db_path)) as c:
+        atual = c.execute(
+            "SELECT id_registro, id_paciente, data, criado_em FROM Mapa_Registros WHERE id_registro=?",
+            (id_registro,),
+        ).fetchone()
+        if not atual or atual["id_paciente"] is None:
+            raise ErroCondutasPaciente("O registro não está vinculado a um paciente cadastrado.")
+        linhas = [dict(r) for r in c.execute(
+            "SELECT id_registro, data, criado_em, alta_em, alta_motivo "
+            "FROM Mapa_Registros WHERE id_paciente=? ORDER BY data, criado_em, id_registro",
+            (atual["id_paciente"],),
+        )]
+    def transferencia_interna(motivo):
+        bruto = str(motivo or "").casefold()
+        normalizado = "".join(
+            ch for ch in unicodedata.normalize("NFKD", bruto)
+            if not unicodedata.combining(ch)
+        )
+        return "transfer" in normalizado and "intern" in normalizado
+
+    data_atual = str(atual["data"] or "")
+    criado_atual = str(atual["criado_em"] or "")
+    altas_anteriores = [
+        r for r in linhas
+        if r["alta_em"]
+        and not transferencia_interna(r["alta_motivo"])
+        and (
+            str(r["data"] or "") < data_atual
+            or (
+                str(r["data"] or "") == data_atual
+                and criado_atual
+                and str(r["alta_em"]) <= criado_atual
+            )
+        )
+    ]
+    ultima_alta = max(
+        altas_anteriores,
+        key=lambda r: (str(r["data"] or ""), str(r["alta_em"] or "")),
+        default=None,
+    )
+    ids_registros = {id_registro}
+    for linha in linhas:
+        if int(linha["id_registro"]) == id_registro:
+            continue
+        data_linha = str(linha["data"] or "")
+        if data_linha > data_atual:
+            continue
+        if ultima_alta is None or data_linha > str(ultima_alta["data"] or ""):
+            ids_registros.add(int(linha["id_registro"]))
+        elif (
+            data_linha == str(ultima_alta["data"] or "")
+            and linha["criado_em"]
+            and linha["criado_em"] > ultima_alta["alta_em"]
+        ):
+            ids_registros.add(int(linha["id_registro"]))
+
+    aplicadas = listar_aplicadas(db_path, id_paciente=atual["id_paciente"])
+    selecionadas = [item for item in aplicadas if int(item["id_registro"]) in ids_registros]
+    return sorted(
+        selecionadas,
+        key=lambda item: (str(item.get("aplicado_em") or ""), int(item["id_aplicacao"])),
+    )
+
+
 def extensao_anexo(nome):
     """Extensão segura para salvar/abrir uma cópia do documento anexado."""
     extensao = os.path.splitext(os.path.basename(str(nome or "")))[1].lower()
