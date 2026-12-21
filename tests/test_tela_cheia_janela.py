@@ -25,6 +25,7 @@ class TestJanelaInicial(unittest.TestCase):
         self.assertIn('self.attributes("-fullscreen", False)', classe)
         self.assertIn("def _alternar_tela_cheia(self", classe)
         self.assertIn("def _sair_tela_cheia(self", classe)
+        self.assertIn("if not esta_em_tela_cheia and not esta_maximizada:", classe)
 
 
 if __name__ == "__main__":
