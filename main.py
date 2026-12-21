@@ -278,7 +278,19 @@ class AppClinica(ctk.CTk):
                 return False
 
     def _sair_tela_cheia(self, _evento=None):
-        """Retorna a uma janela comum, centralizada, para facilitar o redimensionamento."""
+        """Retorna à janela comum somente quando a tela cheia está ativa."""
+        try:
+            esta_em_tela_cheia = bool(self.attributes("-fullscreen"))
+        except tk.TclError:
+            esta_em_tela_cheia = False
+        try:
+            esta_maximizada = str(self.state()).lower() == "zoomed"
+        except tk.TclError:
+            esta_maximizada = False
+        # No modo janela, Esc deve continuar funcionando nas páginas e não
+        # pode redefinir o tamanho que o usuário ajustou manualmente.
+        if not esta_em_tela_cheia and not esta_maximizada:
+            return None
         try:
             self.attributes("-fullscreen", False)
             self.state("normal")
