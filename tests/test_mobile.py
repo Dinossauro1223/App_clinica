@@ -1647,49 +1647,90 @@ class MobileTest(unittest.TestCase):
 
 
 class MobileVisitaCopaContratoTest(unittest.TestCase):
-    def test_copa_exibe_apenas_campos_operacionais_do_xlsx(self):
+    def test_copa_exibe_somente_campos_operacionais_do_xlsx(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn("function leitoCopaHtml(l)", html)
+        bloco = html.split("function leitoCopaHtml(l){", 1)[1].split("const leito=", 1)[0]
         for campo in ("Dieta base", "Características da dieta", "Alergias e intolerâncias",
                       "Aversões", "Preferências", "Suplementos", "Acompanhante"):
-            self.assertIn(campo, html)
-        bloco = html.split("function leitoCopaHtml(l){", 1)[1].split("const leito=", 1)[0]
+            self.assertIn(campo, bloco)
         for proibido in ("Diagnóstico", "Sexo", "Cor", "Visita clínica", "NRS-2002", "Curvas de crescimento"):
             self.assertNotIn(proibido, bloco)
+        self.assertIn("caracteristicas_copa_json", bloco)
+        self.assertIn("água misturada não informada", bloco)
+        self.assertIn("água separada não informada", bloco)
         self.assertIn("S.u?.perfil==='copa'?leitoCopaHtml(l)", html)
 
-    def test_visita_administrador_coleta_campos_complementares(self):
+    def test_visita_administrador_disponibiliza_estimativas_aj_pb_e_correcao_antropometrica(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
-        for campo in ("v-alergias", "v-antropometria-nao-realizada", "v-motivo-antropometria",
-                      "v-edema", "v-ascite", "v-amputacoes", "v-drc-estagio",
-                      "v-hemodialise", "v-diurese-24h", "v-ingestao-hidrica", "v-itu", "v-peso-metodo", "v-altura-metodo", "v-peso-medido-em", "v-meta-fibras"):
+        for campo in ("v-aj", "v-pb", "v-peso", "v-altura", "v-edema", "v-ascite",
+                      "v-amputacao", "v-antropometria-nao-realizada", "v-motivo-antropometria",
+                      "v-peso-metodo", "v-altura-metodo", "v-peso-medido-em"):
             self.assertIn(campo, html)
-        for campo in ("alergias_intolerancias", "antropometria_nao_realizada",
-                      "motivo_antropometria_nao_realizada", "edema_detalhe", "ascite_detalhe",
-                      "amputacoes", "drc_estagio", "hemodialise", "diurese_24h_ml",
-                      "ingestao_hidrica_ml", "itu", "peso_metodo", "altura_metodo", "peso_medido_em", "meta_fibras_g"):
-            self.assertIn(campo, html)
+        for funcao in ("calcularAvaliacaoMobile", "calcularMetaHidricaMobile"):
+            self.assertIn("function " + funcao, html)
+        for coeficiente in ("0.68,2.64,-50.08", "1.19,3.21,-86.82", "64.19,2.02,-0.04"):
+            self.assertIn(coeficiente, html)
+        self.assertIn("peso nutricional corrigido", html)
+        self.assertIn("IMC com peso corrigido", html)
 
-    def test_servidor_valida_campos_adicionais_da_visita(self):
+    def test_visita_administrador_disponibiliza_drc_meta_hidrica_e_itu(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        for campo in ("v-drc-estagio", "v-hemodialise", "v-diurese-24h",
+                      "v-ingestao-hidrica", "v-meta-hidrica", "v-meta-hidrica-json", "v-itu"):
+            self.assertIn(campo, html)
+        self.assertIn("if(!hemodialise)", html)
+        self.assertIn("DRC sem hemodiálise", html)
+        self.assertIn("500+diurese", html.replace(" ", ""))
+
+    def test_coleta_visita_envia_campos_novos_para_o_servidor(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        inicio = html.index("function coletaVisita(card)")
+        fim = html.index("\nasync function abrirCurvasOms", inicio)
+        coleta = html[inicio:fim]
+        for campo in ("alergias_intolerancias", "antropometria_nao_realizada",
+                      "motivo_antropometria_nao_realizada", "edema:texto", "ascite:texto",
+                      "amputacoes_json", "drc_estagio", "hemodialise", "diurese_24h_ml",
+                      "ingestao_hidrica_ml", "meta_hidrica_ml", "meta_hidrica_json",
+                      "avaliacao_json", "itu"):
+            self.assertIn(campo, coleta)
+
+    def test_servidor_valida_e_serializa_campos_clinicos_estruturados(self):
         import mobile.servidor as servidor
         visita = servidor._normalizar_visita({
-            "alergias_intolerancias": "Leite", "antropometria_nao_realizada": True,
-            "motivo_antropometria_nao_realizada": "Recusa", "edema": True,
-            "edema_detalhe": "MMII", "ascite": True, "ascite_detalhe": "Moderada",
-            "amputacoes": "Membro inferior direito", "drc_estagio": "G5D",
-            "hemodialise": True, "diurese_24h_ml": 350, "ingestao_hidrica_ml": 900, "itu": True,
+            "alergias_intolerancias": "Leite",
+            "antropometria_nao_realizada": True,
+            "motivo_antropometria_nao_realizada": "Recusa",
+            "edema": "+ tornozelo (1 kg)",
+            "ascite": "Moderada (6 kg)",
+            "amputacoes_json": {"Mão": 1, "Pé": 0},
+            "drc_estagio": "G5D", "hemodialise": True,
+            "diurese_24h_ml": 350, "ingestao_hidrica_ml": 900,
+            "meta_hidrica_ml": 850,
+            "meta_hidrica_json": {"metodo": "Hemodiálise: 500 mL + diurese de 24h"},
+            "caracteristicas_copa_json": ["Hipossódica"], "itu": True,
         })
         self.assertEqual(visita["alergias_intolerancias"], "Leite")
         self.assertTrue(visita["antropometria_nao_realizada"])
+        self.assertEqual(visita["edema"], "+ tornozelo (1 kg)")
+        self.assertEqual(visita["ascite"], "Moderada (6 kg)")
+        self.assertEqual(json.loads(visita["amputacoes_json"]), {"Mão": 1, "Pé": 0})
         self.assertEqual(visita["drc_estagio"], "G5D")
         self.assertEqual(visita["diurese_24h_ml"], 350)
+        self.assertEqual(visita["meta_hidrica_ml"], 850)
+        self.assertEqual(json.loads(visita["meta_hidrica_json"])["metodo"], "Hemodiálise: 500 mL + diurese de 24h")
+        self.assertEqual(json.loads(visita["caracteristicas_copa_json"]), ["Hipossódica"])
         self.assertTrue(visita["itu"])
         with self.assertRaises(servidor.Erro):
             servidor._normalizar_visita({"antropometria_nao_realizada": True})
         with self.assertRaises(servidor.Erro):
             servidor._normalizar_visita({"drc_estagio": "G6"})
         with self.assertRaises(servidor.Erro):
-            servidor._normalizar_visita({"diurese_24h_ml": 25000})
+            servidor._normalizar_visita({"diurese_24h_ml": 20000})
+        with self.assertRaises(servidor.Erro):
+            servidor._normalizar_visita({"edema": "edema muito grave"})
+        with self.assertRaises(servidor.Erro):
+            servidor._normalizar_visita({"amputacoes_json": {"Mão": 3}})
 
 if __name__ == "__main__":
     unittest.main()
