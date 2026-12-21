@@ -435,17 +435,17 @@ class TestSaida(Base):
         self.assertTrue(any("pip install fpdf2" in c[2] for c in self.chamadas("showerror")))
         self.assertFalse(os.path.exists(self.destino))
 
-    def test_imprimir_grava_o_pdf_na_pasta_e_manda_para_a_impressora(self):
+    def test_imprimir_grava_o_pdf_na_pasta_e_abre_dialogo(self):
         j = self.janela(pasta_saida=os.path.join(self.saida, "paciente_1"))
         clicar(cartao(j, "TST-01"), "Confirmar com este texto")
         with mock.patch.object(ex, "imprimir_pdf",
-                               return_value=("impresso", "Enviado para a impressora padrão do computador.")) as imp:
+                               return_value=("dialogo", "Janela de impressão aberta para selecionar impressora e páginas.")) as imp:
             j._imprimir()
         caminho = imp.call_args[0][0]
         self.assertTrue(os.path.exists(caminho))
         self.assertEqual(os.path.dirname(caminho), self.pasta_condutas)
         self.assertEqual(os.path.basename(caminho), "Orientacoes_de_alta_Paciente_Sintetico_2026-11-15.pdf")
-        self.assertIn("Enviado para a impressora", j.lbl_msg.opts["text"])
+        self.assertIn("Janela de impressão aberta", j.lbl_msg.opts["text"])
         self.assertEqual(j.lbl_msg.opts["text_color"], cui.VERDE_ESC)
 
     def test_falha_de_impressao_aparece_em_vermelho_e_o_pdf_fica_salvo(self):
