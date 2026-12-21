@@ -59,8 +59,10 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("self.tree.bind(\"<Button-3>\", self._menu_contextual_leito", self.source)
         self.assertIn("Excluir leito (somente quando estiver vazio)", self.source)
         self.assertIn("alergias_intolerancias", self.form)
-        self.assertIn("self._garantir_editor_evolucao_embutida()", self.form)
-        self.assertIn("container=self.frame_editor_evolucao", self.form)
+        self.assertNotIn("self._garantir_editor_evolucao_embutida()", self.form)
+        self.assertNotIn("container=self.frame_editor_evolucao", self.form)
+        self.assertNotIn("FormEvolucaoUI", self.source)
+        self.assertIn("uma única evolução", self.source)
         self.assertIn("Adicionar fórmula nutricional", self.source)
         self.assertIn('"modulo": "Fórmula enteral"', self.source)
         config = self.source.split("class DialogConfig", 1)[1].split("class DialogSuplemento", 1)[0]
