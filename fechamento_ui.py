@@ -124,18 +124,34 @@ class FechamentoUI:
                 resultado = exportacao.exportar_pacote_fechamento(
                     snapshot, temporario
                 )
-                nome = "Fechamento_Diario_%s.zip" % snapshot["data_competencia"]
+                data_nome = snapshot["data_competencia"]
+                # Disponibiliza cada componente individualmente para abertura
+                # direta na Visão geral, além do ZIP íntegro do pacote.
+                for arquivo in Path(resultado["diretorio"]).iterdir():
+                    if arquivo.is_file():
+                        nome_individual = "Fechamento_%s_%s" % (
+                            data_nome, arquivo.name
+                        )
+                        exportacoes.registrar_exportacao(
+                            "Fechamentos diários", nome_individual, arquivo
+                        )
+                nome = "Fechamento_Diario_%s.zip" % data_nome
                 caminho = exportacoes.registrar_exportacao(
                     "Fechamentos diários", nome, resultado["arquivo_zip"]
                 )
+            caminho_pdf = exportacoes.destino_exportacao(
+                "Fechamentos diários",
+                "Fechamento_%s_Relatorio_Diario.pdf" % snapshot["data_competencia"],
+            )
             self._status("Pacote documental local: " + str(caminho))
             if messagebox.askyesno(
                 "Exportação concluída",
                 "Pacote completo salvo em Exportações:\n" + str(caminho) +
-                "\n\nDeseja abri-lo agora?",
+                "\n\nOs arquivos PDF, XLSX, JSON, CSV e manifesto também foram salvos separadamente. "
+                "Deseja abrir o relatório PDF agora?",
                 parent=self.app,
             ):
-                exportacoes.abrir_arquivo(caminho)
+                exportacoes.abrir_arquivo(caminho_pdf)
         except Exception as exc:
             self._status(str(exc), True)
             messagebox.showerror("Falha na exportação", str(exc), parent=self.app)
