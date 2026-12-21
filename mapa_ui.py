@@ -97,7 +97,7 @@ def _organizar_botoes_responsivos(
         largura_texto = int(round(medida * max(0.8, min(2.0, escala)))) + 30
         return max(largura_configurada, largura_texto, 54)
 
-    def colunas_por_largura( largura, larguras, espacamento):
+    def colunas_por_largura(largura, larguras, espacamento):
         """Escolhe a maior grade cujas colunas naturais cabem sem uniformizar os botões."""
         limite = min(max_colunas, len(larguras))
         for quantidade in range(limite, 0, -1):
