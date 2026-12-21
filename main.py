@@ -17,6 +17,13 @@ _LOG_ERROS = os.path.join(_PASTA_LOGS, "erros_programa.log")
 _LOG_FAULT = os.path.join(_PASTA_LOGS, "crash_nativo.log")
 
 
+# PyInstaller console=False pode deixar stdout/stderr como None. Corrigir antes
+# de importar bibliotecas que emitem avisos durante a inicialização (ex.: CustomTkinter).
+from runtime_stdio import garantir_fluxos_texto
+
+garantir_fluxos_texto(_LOG_ERROS)
+
+
 def _registrar_erro_global(tipo, valor, tb, origem="excecao_nao_tratada"):
     try:
         with open(_LOG_ERROS, "a", encoding="utf-8") as arquivo:
