@@ -836,6 +836,14 @@ def propostas_mapa(db, ex):
                 continue
             setor, codigo = leito_de[lid]
             mob = _mapear(row)
+            # Este campo é uma projeção de leitura derivada do cadastro desktop.
+            # A Copa não o edita e ele não é um campo clínico persistível; mantê-lo
+            # na assinatura preserva a detecção de mudanças publicadas, mas removê-lo
+            # das propostas evita correções artificiais em toda sincronização.
+            mob_proposta = {
+                campo: valor for campo, valor in mob.items()
+                if campo != "caracteristicas_copa_json"
+            }
             extra = {"dieta": _t(row.get("dieta")), "diagnostico": _t(row.get("diagnostico"))}
             if id_corr is None and (extra["dieta"] or extra["diagnostico"]):
                 extras.append((data, setor, codigo, extra["dieta"], extra["diagnostico"], _agora()))
@@ -852,11 +860,11 @@ def propostas_mapa(db, ex):
             if reg is None:
                 if not mob["nome_paciente"]:
                     continue
-                tipo, padrao, campos = "novo", True, [k for k in mob if k == "acompanhante" or not _vazio(k, mob[k])]
-            elif not mob["nome_paciente"]:
+                tipo, padrao, campos = "novo", True, [k for k in mob_proposta if k == "acompanhante" or not _vazio(k, mob_proposta[k])]
+            elif not mob_proposta["nome_paciente"]:
                 tipo, padrao, campos = "liberar", False, ["nome_paciente"]
             else:
-                campos = [k for k in mob if (k == "acompanhante" or not _vazio(k, mob[k])) and _cmp(k, mob[k]) != _cmp(k, reg.get(k))]
+                campos = [k for k in mob_proposta if (k == "acompanhante" or not _vazio(k, mob_proposta[k])) and _cmp(k, mob_proposta[k]) != _cmp(k, reg.get(k))]
                 if not campos:
                     continue
                 if "nome_paciente" in campos:
@@ -864,7 +872,8 @@ def propostas_mapa(db, ex):
                 else:
                     tipo, padrao = "alterado", all(_vazio(k, reg.get(k)) for k in campos)
             out.append({"data": data, "chave": "%s|%s" % (setor, codigo), "setor": setor, "leito": codigo, "tipo": tipo,
-                        "campos": campos, "mobile": mob, "extra": extra, "desktop": {k: reg.get(k) for k in mob} if reg else {},
+                        "campos": campos, "mobile": mob_proposta, "extra": extra,
+                        "desktop": {k: reg.get(k) for k in mob_proposta} if reg else {},
                         "padrao": padrao, "assinatura": ass, "id_correcao": id_corr})
     if extras:
         with closing(mdb.conectar(db)) as c:
