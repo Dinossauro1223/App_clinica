@@ -1789,6 +1789,7 @@ class AlmoxUI:
                 if (
                     geracao_origem == self._geracao_pagina
                     and self.pagina == "Movimentações"
+                    and self._widget_ativo("t_mov")
                 )
                 else None
             ),
