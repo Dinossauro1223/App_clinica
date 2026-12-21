@@ -28,6 +28,7 @@ from mobile import desktop_http_refeicoes as refeicoes_http
 from mobile import servidor as servidor_mobile
 import mobile_server_manager
 import mobile_server_install
+import exportacoes
 import ui_workers
 
 CAMINHO = os.path.join(os.path.expanduser("~"), ".nutrilab", "preferencias.json")
@@ -2045,14 +2046,6 @@ class ConfiguracoesUI:
         ).pack(anchor="w", padx=18, pady=(0, 12))
 
         def exportar():
-            destino = filedialog.asksaveasfilename(
-                title="Exportar cópia da base para testes",
-                defaultextension=".db",
-                initialfile="NutriLab_base_teste.db",
-                filetypes=[("Banco SQLite", "*.db"), ("Todos os arquivos", "*.*")]
-            )
-            if not destino:
-                return
             if not messagebox.askyesno(
                 "Confirmar exportação",
                 "O arquivo incluirá pacientes, prontuários e demais registros clínicos presentes no banco. "
@@ -2060,13 +2053,22 @@ class ConfiguracoesUI:
             ):
                 return
             try:
-                arquivo = base_testes.exportar_base_teste(caminho_db, destino)
+                data_exportacao = __import__("datetime").date.today().isoformat()
+                nome = "NutriLab_base_teste_%s.db" % data_exportacao
+                arquivo = exportacoes.gerar_exportacao(
+                    "Backups",
+                    nome,
+                    lambda temporario: base_testes.exportar_base_teste(
+                        caminho_db, temporario
+                    ),
+                )
             except Exception as erro:
                 messagebox.showerror("Falha na exportação", str(erro))
                 return
             messagebox.showinfo(
                 "Exportação concluída",
-                "Cópia consistente criada e validada. A base em uso não foi alterada.\n\n" + str(arquivo)
+                "Cópia consistente criada e validada em Exportações/Backups. "
+                "A base em uso não foi alterada.\n\n" + str(arquivo)
             )
 
         def importar_e_abrir():
