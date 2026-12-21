@@ -2072,15 +2072,18 @@ function leitoCopaHtml(l){
  }).join('');
  const hidden=(cls,value)=>'<input type=hidden class="'+cls+'" value="'+esc(value??'')+'">';
  const check=(cls,on)=>'<input type=checkbox class="'+cls+'" '+(on?'checked':'')+' hidden>';
- return '<details class="cartao leito" data-id="'+l.id_leito+'" data-paciente-id="'+(l.id_paciente??'')+'" data-ocupacao-id="'+esc(l.id_ocupacao||'')+'" data-sup-json="'+esc(JSON.stringify(l.suplementos||[]))+'">'+
-  '<summary><b class=cod>'+esc(l.codigo)+'</b> '+(l.nome?esc(l.nome):'<i class=mini>leito livre</i>')+'</summary>'+
-  '<div class=cartao><b>Paciente:</b> '+(esc(l.nome)||'—')+'<br><b>Idade:</b> '+(esc(idade(l))||'—')+'<br><b>Dieta base:</b> '+esc(base)+'</div>'+
+ const ocupado=!!String(l.nome||'').trim();
+ const conteudoPaciente=ocupado?
+  '<div class=cartao><b>Paciente:</b> '+esc(l.nome)+'<br><b>Idade:</b> '+(esc(idade(l))||'—')+'<br><b>Dieta base:</b> '+esc(base)+'</div>'+
   '<div class=cartao><b>Características da dieta</b><p>'+esc(caracteristicas.join(', ')||'Não informadas')+'</p></div>'+
   '<div class=cartao><b>Alergias e intolerâncias</b><p>'+esc(d.alergias_intolerancias||'Não informado')+'</p></div>'+
   '<div class=cartao><b>Aversões</b><p>'+esc(l.pref_nao||'Não informadas')+'</p></div>'+
   '<div class=cartao><b>Preferências</b><p>'+esc(l.pref_sim||'Não informadas')+'</p></div>'+
   '<div class=cartao><b>Suplementos</b>'+(suplementos?'<ul>'+suplementos+'</ul>':'<p>Não há suplemento registrado.</p>')+'</div>'+
-  '<div class=cartao><b>Acompanhante:</b> '+(l.acompanhante?'Sim':'Não')+'</div>'+
+  '<div class=cartao><b>Acompanhante:</b> '+(l.acompanhante?'Sim':'Não')+'</div>'
+  :'<div class=cartao>Leito livre</div>';
+ return '<details class="cartao leito" data-id="'+l.id_leito+'" data-paciente-id="'+(l.id_paciente??'')+'" data-ocupacao-id="'+esc(l.id_ocupacao||'')+'" data-sup-json="'+esc(JSON.stringify(l.suplementos||[]))+'">'+
+  '<summary><b class=cod>'+esc(l.codigo)+'</b> '+(ocupado?esc(l.nome):'<i class=mini>leito livre</i>')+'</summary>'+conteudoPaciente+
   '<div hidden>'+hidden('nm',l.nome)+hidden('ia',l.idade_anos)+hidden('im',l.idade_meses)+hidden('sexo',l.sexo)+hidden('cor',l.cor)+
   hidden('di',l.dieta)+hidden('cons',l.consistencia)+hidden('via',l.via)+
   check('car-dm',l.dm)+check('car-has',l.has)+check('car-laxativa',l.laxativa)+check('car-constipante',l.constipante)+check('car-drc',l.drc)+
