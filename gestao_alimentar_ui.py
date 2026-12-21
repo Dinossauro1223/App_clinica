@@ -1428,7 +1428,8 @@ class GestaoAlimentarUI:
         # Dois quadros com a mesma divisão vertical: cada Treeview recebe metade
         # da área útil, sem deixar o quadro de custo/porção comprimido no rodapé.
         tab_prep.grid_columnconfigure(0, weight=1)
-        tab_prep.grid_rowconfigure((0, 1), weight=1, uniform="consumo_preparacoes")
+        tab_prep.grid_rowconfigure(0, weight=1, uniform="consumo_preparacoes")
+        tab_prep.grid_rowconfigure(1, weight=1, uniform="consumo_preparacoes")
 
         painel_previsto = ctk.CTkFrame(tab_prep, fg_color=tema.BRANCO, corner_radius=8)
         painel_previsto.grid(row=0, column=0, sticky="nsew", padx=6, pady=(6, 3))
