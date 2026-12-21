@@ -1509,6 +1509,7 @@ def _montar_documento_mapa_mobile(c, u, tipo, data_solicitada=None):
                     {"leito": {"codigo": linha.get("codigo")}, "registro": registro},
                     data, db_path=None,
                 )
+                operacional["alergias"] = str(visita.get("alergias_intolerancias") or operacional.get("alergias") or "").strip()
                 if operacional.get("vago"):
                     registros.append({
                         "leito": str(linha.get("codigo") or ""),
@@ -1607,6 +1608,8 @@ def _movimentos_retiradas_mes(c, mes):
     if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", mes):
         raise Erro("Informe o mês no formato AAAA-MM.")
     ano, numero = (int(x) for x in mes.split("-"))
+    if ano < 2000 or not 1 <= numero <= 12:
+        raise Erro("Competência inválida.")
     inicio = "%04d-%02d-01" % (ano, numero)
     if numero == 12:
         proximo = date(ano + 1, 1, 1)
