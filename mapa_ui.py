@@ -1479,30 +1479,38 @@ class MapaUI:
     def _nome_setor(self):
         return next((mdb.rotulo_setor(s) for s in self.setores if s["id_setor"] == self.id_setor), "Todos_os_setores")
 
-    def _exportar(self, extensao, rotulo, funcao, nome_arquivo=None, linhas=None):
+    def _exportar(self, extensao, rotulo, funcao, nome_arquivo=None, linhas=None, categoria=None):
+        import exportacoes
         linhas_exportacao = self.linhas if linhas is None else linhas
         if not linhas_exportacao:
             messagebox.showinfo("Exportar", "Não há leitos para exportar.")
             return
-        nome = nome_arquivo or f"Mapa_{self._nome_setor().replace(' ', '_')}_{self.data.strftime('%Y-%m-%d')}{extensao}"
-        caminho = filedialog.asksaveasfilename(defaultextension=extensao, initialfile=nome,
-                                               filetypes=[(rotulo, "*" + extensao)])
-        if not caminho:
-            return
+        nome = nome_arquivo or (
+            f"Mapa_Nutricional_{self._nome_setor().replace(' ', '_')}_"
+            f"{self.data.strftime('%Y-%m-%d')}{extensao}"
+        )
+        if categoria is None:
+            categoria = "Mapas/Copeiras" if "Copeiras" in rotulo else "Mapas/Visitas nutricionais"
         try:
-            funcao(caminho)
+            caminho = exportacoes.gerar_exportacao(categoria, nome, funcao)
         except ImportError as e:
             messagebox.showerror("Biblioteca ausente", f"{e}\n\nInstale com:  pip install openpyxl fpdf2")
             return
         except OSError as e:
             messagebox.showerror("Exportar", f"Não foi possível gravar o arquivo:\n{e}")
             return
-        except Exception as e:  # erro inesperado de biblioteca: mostra em vez de falhar em silêncio
+        except Exception as e:
             messagebox.showerror("Exportar", f"Erro ao gerar o arquivo:\n{type(e).__name__}: {e}")
             return
-        if messagebox.askyesno("Exportar", "Arquivo gerado. Deseja abri-lo agora?"):
-            if hasattr(os, "startfile"):
-                os.startfile(caminho)  # Windows
+        if messagebox.askyesno(
+            "Exportar",
+            f"Arquivo salvo em Exportações:\n{caminho}\n\nDeseja abri-lo agora?",
+            parent=self.app,
+        ):
+            try:
+                exportacoes.abrir_arquivo(caminho)
+            except Exception as exc:
+                messagebox.showerror("Abrir exportação", str(exc), parent=self.app)
 
     def _exportar_pdf(self):
         import mapa_export as mex
@@ -1520,7 +1528,8 @@ class MapaUI:
             lambda c: mex.exportar_pdf(
                 c, self.linhas, self.data.isoformat(), self._nome_setor(),
                 incluir_vagos=incluir_vagos, db_path=self.db
-            )
+            ),
+            categoria="Mapas/Visitas nutricionais",
         )
 
     def _importar_excel(self):
@@ -1571,6 +1580,7 @@ class MapaUI:
                 incluir_vagos=incluir_vagos, db_path=self.db
             ),
             nome_arquivo=nome,
+            categoria="Mapas/Visitas nutricionais",
         )
 
     def _exportar_excel_copeiras(self):
@@ -1591,6 +1601,7 @@ class MapaUI:
             ),
             nome_arquivo=nome,
             linhas=linhas_copeiras,
+            categoria="Mapas/Copeiras",
         )
 
     def _abrir_impressao(self):
