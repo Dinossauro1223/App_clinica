@@ -281,8 +281,8 @@ class TestImpressao(unittest.TestCase):
             77, "Chrome_WidgetWin_1", user32=user32, aguardar=lambda _segundos: None
         ))
         teclas = [e[1:] for e in user32.eventos if e[0] == "key"]
-        self.assertEqual(teclas, [(0x11, 0, 0), (0x10, 0, 0), (0x50, 0, 0),
-                                  (0x50, 0, 0x0002), (0x10, 0, 0x0002), (0x11, 0, 0x0002)])
+        self.assertEqual(teclas, [(0x11, 0), (0x10, 0), (0x50, 0),
+                                  (0x50, 0x0002), (0x10, 0x0002), (0x11, 0x0002)])
 
     def test_nao_envia_atalho_se_o_windows_nao_conceder_foco_ao_leitor(self):
         class User32:
