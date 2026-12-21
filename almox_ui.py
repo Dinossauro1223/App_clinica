@@ -1363,7 +1363,11 @@ class AlmoxUI:
             )
             return
 
+        geracao_origem = self._geracao_pagina
+
         def sucesso(resultado):
+            if geracao_origem != self._geracao_pagina:
+                return
             self._carregar_itens()
             self._atualizar_combos()
             resumo = (
@@ -1388,8 +1392,12 @@ class AlmoxUI:
             self.app,
             lambda: sincronizar_catalogo_almox_http(self.db, api),
             ao_sucesso=sucesso,
-            ao_erro=lambda exc: messagebox.showwarning(
-                "Sincronização do catálogo", str(exc), parent=self.app
+            ao_erro=lambda exc: (
+                messagebox.showwarning(
+                    "Sincronização do catálogo", str(exc), parent=self.app
+                )
+                if geracao_origem == self._geracao_pagina
+                else None
             ),
             nome="almox-catalogo-http",
         )
@@ -1404,7 +1412,11 @@ class AlmoxUI:
             )
             return
 
+        geracao_origem = self._geracao_pagina
+
         def sucesso(resultado):
+            if geracao_origem != self._geracao_pagina:
+                return
             self._carregar_itens()
             self._atualizar_combos()
             messagebox.showinfo(
@@ -1419,8 +1431,12 @@ class AlmoxUI:
             self.app,
             lambda: importar_classificacao_almox_http(self.db, api),
             ao_sucesso=sucesso,
-            ao_erro=lambda exc: messagebox.showwarning(
-                "Classificação do mobile", str(exc), parent=self.app
+            ao_erro=lambda exc: (
+                messagebox.showwarning(
+                    "Classificação do mobile", str(exc), parent=self.app
+                )
+                if geracao_origem == self._geracao_pagina
+                else None
             ),
             nome="almox-classificacao-http",
         )
