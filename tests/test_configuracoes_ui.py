@@ -107,8 +107,9 @@ class TestPreferenciasConfiguracoes(unittest.TestCase):
         )
         fim_conexao = codigo.index("\n    def ", inicio_conexao + 8)
         bloco_conexao = codigo[inicio_conexao:fim_conexao]
-        self.assertIn('getattr(self.app, "tela_mobile", None)', bloco_conexao)
-        self.assertIn("abrir_mobile()", bloco_conexao)
+        self.assertIn("abrir_dialogo_conexao_http(", bloco_conexao)
+        self.assertIn('getattr(getattr(self.app, "mapa", None), "db", None)', bloco_conexao)
+        self.assertNotIn("tela_mobile", bloco_conexao)
 
     def test_contas_compartilhadas_nao_gravam_senha_ou_token_na_configuracao(self):
         codigo = Path(cfg.__file__).read_text(encoding="utf-8")
