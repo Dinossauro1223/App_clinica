@@ -258,7 +258,7 @@ class MobileUI:
         except Exception:
             return
 
-    def _abrir_conexao_http(self):
+    def _abrir_conexao_http(self, ao_conectar=None, titulo="Conectar ao servidor NutriLab"):
         """Abre a janela única de login HTTP no próprio desktop."""
         if self._conectando_http:
             return
@@ -279,6 +279,8 @@ class MobileUI:
             self.lbl_status.configure(
                 text="Sessão administrativa conectada. O computador continuará funcionando localmente; o HTTP será usado quando solicitado."
             )
+            if callable(ao_conectar):
+                ao_conectar(_api, usuario)
 
         def fechado():
             self._conectando_http = False
@@ -287,6 +289,7 @@ class MobileUI:
         return abrir_dialogo_conexao_http(
             self.app, self.db, ao_conectar=conectado, ao_fechar=fechado,
             status_widget=getattr(self, "lbl_status", None),
+            titulo=titulo,
         )
 
     def _desconectar_http(self):
@@ -330,12 +333,10 @@ class MobileUI:
         if self._comparando_http:
             return
         if not self.sessao_http.conectada:
-            messagebox.showinfo(
-                "Comparar mapas",
-                "Conecte uma conta Administrador ao servidor HTTP para comparar os mapas.",
-                parent=self.app,
+            self._abrir_conexao_http(
+                ao_conectar=lambda *_: self._comparar(),
+                titulo="Comparar mapas",
             )
-            self._abrir_conexao_http()
             return
 
         iso = self.data.isoformat()
@@ -619,12 +620,10 @@ class MobileUI:
         if self._verificando or self._decidindo_http:
             return
         if not self.sessao_http.conectada:
-            messagebox.showinfo(
-                "Mobile",
-                "Conecte uma conta Administrador ao servidor HTTP para receber as alterações.",
-                parent=self.app,
+            self._abrir_conexao_http(
+                ao_conectar=lambda *_: self._verificar(),
+                titulo="Receber alterações do Mobile",
             )
-            self._abrir_conexao_http()
             return
 
         iso = self.data.isoformat()
@@ -723,12 +722,10 @@ class MobileUI:
         if self._decidindo_http:
             return
         if not self.sessao_http.conectada:
-            messagebox.showinfo(
-                "Aplicar propostas",
-                "Conecte uma conta Administrador ao servidor HTTP para aprovar alterações.",
-                parent=self.app,
+            self._abrir_conexao_http(
+                ao_conectar=lambda *_: self._aplicar(),
+                titulo="Aprovar alterações do Mobile",
             )
-            self._abrir_conexao_http()
             return
         riscos = [p for p in sel if p["tipo"] in ("troca", "liberar")]
         if riscos and not messagebox.askyesno(
@@ -794,12 +791,10 @@ class MobileUI:
         if self._decidindo_http:
             return
         if not self.sessao_http.conectada:
-            messagebox.showinfo(
-                "Ignorar propostas",
-                "Conecte uma conta Administrador ao servidor HTTP para recusar alterações.",
-                parent=self.app,
+            self._abrir_conexao_http(
+                ao_conectar=lambda *_: self._ignorar(),
+                titulo="Recusar alterações do Mobile",
             )
-            self._abrir_conexao_http()
             return
 
         api = self.sessao_http.cliente
@@ -851,11 +846,10 @@ class MobileUI:
     def _enviar(self):
         """Envia o snapshot por HTTP; a revisão das propostas continua humana."""
         if not self.sessao_http.conectada:
-            messagebox.showinfo(
-                "Conectar servidor",
-                "Conecte uma conta Administrador ao servidor HTTP antes de enviar o mapa.",
+            self._abrir_conexao_http(
+                ao_conectar=lambda *_: self._enviar(),
+                titulo="Enviar mapa ao Mobile",
             )
-            self._abrir_conexao_http()
             return
         if self._enviando_http:
             return
@@ -956,12 +950,10 @@ class MobileUI:
 
     def _abrir_atividade(self):
         if not self.sessao_http.conectada:
-            messagebox.showinfo(
-                "Atividade das copeiras",
-                "Conecte uma conta Administrador ao servidor HTTP para consultar a atividade.",
-                parent=self.app,
+            self._abrir_conexao_http(
+                ao_conectar=lambda *_: self._abrir_atividade(),
+                titulo="Atividade das copeiras",
             )
-            self._abrir_conexao_http()
             return
 
         janela = ctk.CTkToplevel(self.app)
@@ -1103,12 +1095,10 @@ class MobileUI:
     def _abrir_contas_http(self):
         """Gerencia usuários pelo endpoint administrativo, sem abrir mobile.db."""
         if not self.sessao_http.conectada:
-            messagebox.showinfo(
-                "Contas de acesso",
-                "Conecte uma conta Administrador ao servidor HTTP primeiro.",
-                parent=self.app,
+            self._abrir_conexao_http(
+                ao_conectar=lambda *_: self._abrir_contas_http(),
+                titulo="Contas de acesso",
             )
-            self._abrir_conexao_http()
             return
 
         api = self.sessao_http.cliente
