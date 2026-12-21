@@ -24,7 +24,9 @@ class TestMapaPdfWindowsPaths(unittest.TestCase):
         inicio = self.exportacoes.index("def abrir_arquivo(caminho)")
         fim = self.exportacoes.index("\ndef abrir_pasta", inicio)
         bloco = self.exportacoes[inicio:fim]
-        self.assertIn("_caminho_curto_windows(str(arquivo))", bloco)
+        self.assertIn("_caminho_curto_windows(caminho_absoluto)", bloco)
+        self.assertLess(bloco.index("_caminho_curto_windows(caminho_absoluto)"), bloco.index("os.path.isfile(caminho_sistema)"))
+        self.assertIn("os.path.isfile(caminho_sistema)", bloco)
         self.assertIn("os.startfile(", bloco)
         self.assertNotIn("file://", bloco)
 
@@ -33,7 +35,9 @@ class TestMapaPdfWindowsPaths(unittest.TestCase):
         fim = self.mapa.index("    def _exportar_pdf(self)", inicio)
         bloco = self.mapa[inicio:fim]
         self.assertIn('nome = f"Mapa_{self.data.strftime(\'%Y-%m-%d\')}.pdf"', bloco)
-        self.assertNotIn("Mapa_Nutricional_{self._nome_setor()", bloco)
+        trecho_pdf = bloco.split('elif extensao.lower() == ".pdf":', 1)[1].split("else:", 1)[0]
+        self.assertIn('nome = f"Mapa_{self.data.strftime(\'%Y-%m-%d\')}.pdf"', trecho_pdf)
+        self.assertIn("Mapa_Nutricional_{self._nome_setor()", bloco)
 
     def test_pdf_de_impressao_tem_nome_curto_e_categoria_contextual(self):
         inicio = self.mapa.index("    def _executar_exportacao_impressao(self, acao):")
