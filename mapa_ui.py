@@ -16,6 +16,7 @@ import perf_monitor
 import image_cache
 from datetime import date, datetime, timedelta
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import ttk, messagebox, filedialog, simpledialog
 
 import customtkinter as ctk
@@ -64,12 +65,50 @@ def _btn(master, texto, comando, largura=140, cor=VERDE, hover=VERDE_HOVER, altu
 def _organizar_botoes_responsivos(
     container, botoes, *, largura_minima=150, max_colunas=10, expandir=True,
 ):
-    """Distribui controles em uma grade que se reorganiza sem comprimir os botões."""
+    """Reorganiza ações sem deformar os botões que precisam respeitar o texto."""
     botoes = tuple(botoes)
     if not botoes:
         return
 
-    estado = {"largura": None, "colunas": None, "largura_botao": None}
+    estado = {"chave": None}
+
+    def largura_natural(botao):
+        try:
+            texto = str(botao.cget("text") or "")
+        except (AttributeError, tk.TclError):
+            texto = ""
+        try:
+            largura_configurada = int(float(botao.cget("width")))
+        except (AttributeError, TypeError, ValueError, tk.TclError):
+            largura_configurada = 0
+
+        # O rótulo é medido com a mesma família/tamanho usados por _btn.
+        # O acréscimo cobre as margens internas do CTkButton.
+        try:
+            fonte = tkfont.Font(root=container, family="Segoe UI", size=12, weight="bold")
+            medida = int(fonte.measure(texto))
+        except (AttributeError, TypeError, ValueError, tk.TclError):
+            medida = len(texto) * 7
+        try:
+            obter_escala = getattr(ctk, "get_widget_scaling", None)
+            escala = float(obter_escala()) if callable(obter_escala) else 1.0
+        except (TypeError, ValueError, RuntimeError):
+            escala = 1.0
+        largura_texto = int(round(medida * max(0.8, min(2.0, escala)))) + 30
+        return max(largura_configurada, largura_texto, 54)
+
+    def colunas_por_largura( largura, larguras, espacamento):
+        """Escolhe a maior grade cujas colunas naturais cabem sem uniformizar os botões."""
+        limite = min(max_colunas, len(larguras))
+        for quantidade in range(limite, 0, -1):
+            larguras_colunas = [
+                max(larguras[indice] for indice in range(coluna, len(larguras), quantidade))
+                for coluna in range(quantidade)
+            ]
+            necessario = sum(larguras_colunas) + espacamento * quantidade
+            if necessario <= largura:
+                return quantidade
+        return 1
 
     def reorganizar(evento=None):
         try:
@@ -77,28 +116,33 @@ def _organizar_botoes_responsivos(
             if largura <= 1:
                 return
             espacamento = 8
-            colunas = ui_layout.colunas_responsivas(
-                largura,
-                largura_minima=largura_minima,
-                espacamento=espacamento,
-                max_colunas=max_colunas,
-            )
-            largura_botao = (
-                ui_layout.largura_coluna_responsiva(
+            if expandir:
+                colunas = ui_layout.colunas_responsivas(
+                    largura,
+                    largura_minima=largura_minima,
+                    espacamento=espacamento,
+                    max_colunas=max_colunas,
+                )
+                largura_botao = ui_layout.largura_coluna_responsiva(
                     largura, colunas, espacamento=espacamento,
                     largura_minima=largura_minima,
                 )
-                if expandir else None
-            )
-            chave = (largura, colunas, largura_botao)
-            if estado["largura"] == largura and estado["colunas"] == colunas and estado["largura_botao"] == largura_botao:
+                larguras = ()
+            else:
+                larguras = tuple(largura_natural(botao) for botao in botoes)
+                colunas = colunas_por_largura(largura, larguras, espacamento)
+                largura_botao = None
+
+            chave = (largura, colunas, largura_botao, larguras)
+            if estado["chave"] == chave:
                 return
 
             for coluna in range(max_colunas):
+                ativa = coluna < colunas
                 container.grid_columnconfigure(
                     coluna,
-                    weight=1 if coluna < colunas else 0,
-                    uniform="mapa_acoes_responsivas" if coluna < colunas else "",
+                    weight=1 if expandir and ativa else 0,
+                    uniform="mapa_acoes_responsivas" if expandir and ativa else "",
                     minsize=0,
                 )
 
@@ -106,13 +150,15 @@ def _organizar_botoes_responsivos(
                 linha, coluna = divmod(indice, colunas)
                 if expandir:
                     botao.configure(width=largura_botao, height=max(42, tema.ALTURA_CONTROLE))
+                else:
+                    botao.configure(width=larguras[indice])
                 botao.grid(
                     row=linha, column=coluna,
                     sticky="ew" if expandir else "w",
                     padx=(4, 4), pady=(3, 3),
                 )
 
-            estado["largura"], estado["colunas"], estado["largura_botao"] = chave
+            estado["chave"] = chave
         except (AttributeError, tk.TclError, TypeError, ValueError):
             return
 
