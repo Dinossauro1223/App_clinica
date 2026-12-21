@@ -30,6 +30,7 @@ import mobile_server_manager
 import mobile_server_install
 import exportacoes
 import ui_workers
+from mobile.desktop_api_dialog import abrir_dialogo_conexao_http
 
 CAMINHO = os.path.join(os.path.expanduser("~"), ".nutrilab", "preferencias.json")
 PERFIS_COMPARTILHADOS = {"Copa": "copa", "Cozinha": "estoque_cozinha", "Almoxarifado": "estoque_almox"}
@@ -260,15 +261,17 @@ class ConfiguracoesUI:
                 pass
 
     def _conectar_servidor_contas_compartilhadas(self):
-        """Abre a tela Mobile para autenticar uma sessão administrativa HTTP."""
-        abrir_mobile = getattr(self.app, "tela_mobile", None)
-        if callable(abrir_mobile):
-            abrir_mobile()
+        """Abre a janela de autenticação diretamente no computador."""
+        db_path = getattr(getattr(self.app, "mapa", None), "db", None)
+        if not db_path:
+            messagebox.showwarning(
+                "Conectar servidor", "O banco principal do computador não está disponível.",
+                parent=self.app,
+            )
             return
-        messagebox.showwarning(
-            "Conectar servidor",
-            "Abra o módulo Mobile e use 'Conectar servidor HTTP' com uma conta Administrador.",
-            parent=self.app,
+        return abrir_dialogo_conexao_http(
+            self.app, db_path,
+            ao_conectar=lambda *_: self._atualizar_contas_compartilhadas(),
         )
 
     def _contas_compartilhadas(self, raiz):
@@ -473,11 +476,14 @@ class ConfiguracoesUI:
             return
         api = self._sessao_api_contas_compartilhadas()
         if api is None:
-            messagebox.showinfo(
-                "Criar conta",
-                "Conecte uma conta Administrador ao servidor HTTP antes de criar usuários.",
-                parent=self.app,
-            )
+            db_path = getattr(getattr(self.app, "mapa", None), "db", None)
+            if db_path:
+                abrir_dialogo_conexao_http(
+                    self.app, db_path,
+                    ao_conectar=lambda *_: self._criar_conta_compartilhada(),
+                )
+            else:
+                messagebox.showwarning("Criar conta", "O banco principal do computador não está disponível.", parent=self.app)
             return
         if self._contas_http_em_execucao:
             return
@@ -541,11 +547,14 @@ class ConfiguracoesUI:
             return
         api = self._sessao_api_contas_compartilhadas()
         if api is None:
-            messagebox.showwarning(
-                "Contas compartilhadas",
-                "A sessão administrativa HTTP expirou. Conecte novamente ao servidor.",
-                parent=self.app,
-            )
+            db_path = getattr(getattr(self.app, "mapa", None), "db", None)
+            if db_path:
+                abrir_dialogo_conexao_http(
+                    self.app, db_path,
+                    ao_conectar=lambda *_: self._alterar_estado_conta(uid, ativo),
+                )
+            else:
+                messagebox.showwarning("Contas compartilhadas", "O banco principal do computador não está disponível.", parent=self.app)
             return
         if self._contas_http_em_execucao:
             return
@@ -602,11 +611,14 @@ class ConfiguracoesUI:
             return
         api = self._sessao_api_contas_compartilhadas()
         if api is None:
-            messagebox.showwarning(
-                "Redefinir senha",
-                "A sessão administrativa HTTP expirou. Conecte novamente ao servidor.",
-                parent=self.app,
-            )
+            db_path = getattr(getattr(self.app, "mapa", None), "db", None)
+            if db_path:
+                abrir_dialogo_conexao_http(
+                    self.app, db_path,
+                    ao_conectar=lambda *_: self._redefinir_senha_conta(uid, nome),
+                )
+            else:
+                messagebox.showwarning("Redefinir senha", "O banco principal do computador não está disponível.", parent=self.app)
             return
         if self._contas_http_em_execucao:
             return
@@ -1523,10 +1535,14 @@ class ConfiguracoesUI:
         def carregar():
             api = self._sessao_api_contas_compartilhadas()
             if api is None:
-                status.configure(
-                    text="Conecte uma conta Administrador ao servidor HTTP para consultar e alterar os horários.",
-                    text_color=tema.LARANJA_TEXTO,
-                )
+                db_path = getattr(getattr(self.app, "mapa", None), "db", None)
+                if db_path:
+                    abrir_dialogo_conexao_http(
+                        self.app, db_path, ao_conectar=lambda *_: carregar(),
+                        status_widget=status, titulo="Horários de distribuição",
+                    )
+                else:
+                    status.configure(text="Banco do computador indisponível para autenticação.", text_color=tema.LARANJA_TEXTO)
                 return
             status.configure(text="Consultando horários no servidor…", text_color=tema.SUAVE)
 
@@ -1565,10 +1581,14 @@ class ConfiguracoesUI:
         def salvar():
             api = self._sessao_api_contas_compartilhadas()
             if api is None:
-                status.configure(
-                    text="Conecte uma conta Administrador ao servidor HTTP antes de salvar.",
-                    text_color=tema.LARANJA_TEXTO,
-                )
+                db_path = getattr(getattr(self.app, "mapa", None), "db", None)
+                if db_path:
+                    abrir_dialogo_conexao_http(
+                        self.app, db_path, ao_conectar=lambda *_: salvar(),
+                        status_widget=status, titulo="Salvar horários de distribuição",
+                    )
+                else:
+                    status.configure(text="Banco do computador indisponível para autenticação.", text_color=tema.LARANJA_TEXTO)
                 return
             operacoes = []
             for publico in ("paciente", "funcionario"):
@@ -1646,6 +1666,182 @@ class ConfiguracoesUI:
         ).pack(side="left", padx=6)
         carregar()
 
+    def _precos_refeicoes(self, raiz):
+        """Define custos unitários por refeição através da API HTTP do servidor."""
+        card = ctk.CTkFrame(raiz, fg_color=tema.BRANCO, border_width=1,
+                            border_color=tema.BORDA, corner_radius=12)
+        card.pack(fill="x", padx=24, pady=12)
+        ctk.CTkLabel(card, text="Custos por porção das refeições",
+                     font=tema.fonte(16, "bold"), text_color=tema.TEXTO).pack(
+                         anchor="w", padx=18, pady=(16, 4))
+        ctk.CTkLabel(
+            card,
+            text="Informe o custo unitário de cada refeição para pacientes, funcionários e acompanhantes. Os valores são lidos e gravados no servidor pela API HTTP, preservando o custo registrado em cada entrega.",
+            font=tema.fonte(12), text_color=tema.SUAVE, wraplength=820, justify="left"
+        ).pack(anchor="w", padx=18, pady=(0, 10))
+
+        nomes = {
+            "desjejum": "Desjejum", "colacao": "Colação", "almoco": "Almoço",
+            "lanche": "Lanche da tarde", "jantar": "Jantar", "ceia": "Ceia"
+        }
+        publicos = (("paciente", "Paciente"), ("funcionario", "Funcionário"),
+                    ("acompanhante", "Acompanhante"))
+        grade = ctk.CTkFrame(card, fg_color="transparent")
+        grade.pack(fill="x", padx=18, pady=(2, 8))
+        titulos = ("Refeição", "Paciente (R$)", "Funcionário (R$)", "Acompanhante (R$)")
+        for coluna, titulo in enumerate(titulos):
+            ctk.CTkLabel(grade, text=titulo, font=tema.fonte(11, "bold"),
+                         text_color=tema.TEXTO).grid(row=0, column=coluna, padx=4, pady=4, sticky="w")
+        campos = {}
+        for linha, (refeicao, nome) in enumerate(nomes.items(), start=1):
+            ctk.CTkLabel(grade, text=nome, font=tema.fonte(12),
+                         text_color=tema.TEXTO).grid(row=linha, column=0, padx=4, pady=5, sticky="w")
+            for coluna, (publico, _) in enumerate(publicos, start=1):
+                entrada = ctk.CTkEntry(grade, width=120, placeholder_text="Custo / porção")
+                entrada.grid(row=linha, column=coluna, padx=4, pady=3, sticky="ew")
+                campos[(publico, refeicao)] = entrada
+        for coluna in range(1, 4):
+            grade.grid_columnconfigure(coluna, weight=1)
+
+        status = ctk.CTkLabel(card, text="", font=tema.fonte(11),
+                              text_color=tema.SUAVE, wraplength=800, justify="left")
+        status.pack(anchor="w", padx=18, pady=(2, 6))
+
+        def widgets_disponiveis():
+            try:
+                return bool(status.winfo_exists())
+            except Exception:
+                return False
+
+        def carregar():
+            api = self._sessao_api_contas_compartilhadas()
+            if api is None:
+                db_path = getattr(getattr(self.app, "mapa", None), "db", None)
+                if db_path:
+                    abrir_dialogo_conexao_http(
+                        self.app, db_path, ao_conectar=lambda *_: carregar(),
+                        status_widget=status, titulo="Custos por porção das refeições",
+                    )
+                else:
+                    status.configure(text="Banco do computador indisponível para autenticação.", text_color=tema.LARANJA_TEXTO)
+                return
+            status.configure(text="Consultando custos no servidor…", text_color=tema.SUAVE)
+
+            def buscar():
+                return refeicoes_http.listar_precos_refeicoes_http(api)
+
+            def sucesso(precos):
+                if not widgets_disponiveis():
+                    return
+                existentes = {
+                    (item["publico"], item["refeicao"]): item
+                    for item in precos
+                }
+                for chave, entrada in campos.items():
+                    entrada.delete(0, "end")
+                    valor = existentes.get(chave, {}).get("valor_unitario")
+                    if valor is not None:
+                        entrada.insert(0, str(valor).replace(".", ","))
+                status.configure(
+                    text="Custos carregados do servidor HTTP.",
+                    text_color=tema.VERDE,
+                )
+
+            def erro(exc):
+                if widgets_disponiveis():
+                    status.configure(
+                        text="Não foi possível consultar os custos: " + str(exc),
+                        text_color=tema.ERRO,
+                    )
+
+            ui_workers.executar_em_segundo_plano(
+                self.app, buscar, ao_sucesso=sucesso, ao_erro=erro,
+                nome="nutrilab-config-carregar-precos-refeicoes-http",
+            )
+
+        def salvar():
+            api = self._sessao_api_contas_compartilhadas()
+            if api is None:
+                db_path = getattr(getattr(self.app, "mapa", None), "db", None)
+                if db_path:
+                    abrir_dialogo_conexao_http(
+                        self.app, db_path, ao_conectar=lambda *_: salvar(),
+                        status_widget=status, titulo="Salvar horários de distribuição",
+                    )
+                else:
+                    status.configure(text="Banco do computador indisponível para autenticação.", text_color=tema.LARANJA_TEXTO)
+                return
+            operacoes = []
+            from decimal import Decimal, InvalidOperation
+            for publico, _ in publicos:
+                for refeicao in nomes:
+                    valor = campos[(publico, refeicao)].get().strip().replace(",", ".")
+                    if valor:
+                        try:
+                            numero = Decimal(valor)
+                        except InvalidOperation:
+                            status.configure(
+                                text=f"Informe um custo numérico válido para {nomes[refeicao]} — {publico}.",
+                                text_color=tema.LARANJA_TEXTO,
+                            )
+                            return
+                        if not numero.is_finite() or numero < 0:
+                            status.configure(
+                                text=f"O custo não pode ser negativo ou inválido: {nomes[refeicao]} — {publico}.",
+                                text_color=tema.LARANJA_TEXTO,
+                            )
+                            return
+                        valor = format(numero, "f")
+                    else:
+                        valor = None
+                    operacoes.append((publico, refeicao, valor))
+
+            status.configure(text="Salvando custos no servidor HTTP…", text_color=tema.SUAVE)
+
+            def enviar():
+                for publico, refeicao, valor in operacoes:
+                    refeicoes_http.salvar_preco_refeicao_http(
+                        api, publico, refeicao, valor
+                    )
+                return len(operacoes)
+
+            def sucesso(total):
+                if widgets_disponiveis():
+                    status.configure(
+                        text=f"{total} configuração(ões) enviada(s) ao servidor. Campos vazios removem o custo.",
+                        text_color=tema.VERDE,
+                    )
+
+            def erro(exc):
+                if widgets_disponiveis():
+                    status.configure(
+                        text="Falha ao salvar custos pela API HTTP: " + str(exc)
+                        + ". Revise os campos e tente novamente.",
+                        text_color=tema.ERRO,
+                    )
+
+            ui_workers.executar_em_segundo_plano(
+                self.app, enviar, ao_sucesso=sucesso, ao_erro=erro,
+                nome="nutrilab-config-salvar-precos-refeicoes-http",
+            )
+
+        botoes = ctk.CTkFrame(card, fg_color="transparent")
+        botoes.pack(anchor="w", padx=18, pady=(4, 14))
+        ctk.CTkButton(
+            botoes, text="Conectar servidor HTTP",
+            command=self._conectar_servidor_contas_compartilhadas,
+            fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO,
+        ).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(
+            botoes, text="Atualizar custos", command=carregar,
+            fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO,
+        ).pack(side="left", padx=6)
+        ctk.CTkButton(
+            botoes, text="Salvar custos por porção", command=salvar,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+            font=tema.fonte(12, "bold"),
+        ).pack(side="left", padx=6)
+        carregar()
     def _precos_refeicoes(self, raiz):
         """Define custos unitários por refeição através da API HTTP do servidor."""
         card = ctk.CTkFrame(raiz, fg_color=tema.BRANCO, border_width=1,
