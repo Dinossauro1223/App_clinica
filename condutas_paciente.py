@@ -11,6 +11,7 @@ from __future__ import annotations
 import mimetypes
 import os
 import sqlite3
+import unicodedata
 from contextlib import closing
 from datetime import datetime
 
