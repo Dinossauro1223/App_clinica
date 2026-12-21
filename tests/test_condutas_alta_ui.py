@@ -386,7 +386,7 @@ class TestSaida(Base):
         self.assertIn("TST-03", aviso[0][2])
         self.assertIn("PDF salvo (1 página)", j.lbl_msg.opts["text"])
         self.abrir_arquivo_mock.assert_called_once()
-        self.assertEqual(Path(self.abrir_arquivo_mock.call_args.args[0]), Path(self.destino))
+        self.assertEqual(Path(self.abrir_arquivo_mock.call_args.args[0]).resolve(), Path(self.destino).resolve())
 
     def test_aviso_cancelado_nao_gera_arquivo(self):
         j = self.janela()
@@ -444,7 +444,7 @@ class TestSaida(Base):
             j._imprimir()
         caminho = imp.call_args[0][0]
         self.assertTrue(os.path.exists(caminho))
-        self.assertEqual(os.path.dirname(caminho), self.pasta_condutas)
+        self.assertEqual(Path(caminho).resolve().parent, Path(self.pasta_condutas).resolve())
         self.assertEqual(os.path.basename(caminho), "Orientacoes_de_alta_Paciente_Sintetico_2026-11-15.pdf")
         self.assertIn("Janela de impressão aberta", j.lbl_msg.opts["text"])
         self.assertEqual(j.lbl_msg.opts["text_color"], cui.VERDE_ESC)
