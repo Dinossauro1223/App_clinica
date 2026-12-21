@@ -857,7 +857,9 @@ def _normalizar_visita(raw):
             meta_hidrica_dados = json.loads(meta_hidrica_json)
         except (TypeError, ValueError):
             raise Erro("A meta hídrica está em formato inválido.")
-        fator_hidrico = meta_hidrica_dados.get("fator_ml_kg") if isinstance(meta_hidrica_dados, dict) else None
+        if not isinstance(meta_hidrica_dados, dict):
+            raise Erro("A meta hídrica precisa formar um objeto.")
+        fator_hidrico = meta_hidrica_dados.get("fator_ml_kg")
         if fator_hidrico not in (None, 25, 25.0, 30, 30.0, 35, 35.0, 40, 40.0):
             raise Erro("Fator hídrico em mL/kg/dia inválido.")
     amplitudes = saida.get("amputacoes_json")
