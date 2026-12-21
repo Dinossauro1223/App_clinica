@@ -28,6 +28,11 @@ from mapa_ui import (VERDE_ESC, VERDE, VERDE_HOVER, FUNDO, CINZA_BTN, CINZA_HOVE
                      _set_entry, _tornar_modal)
 
 AZUL, AZUL_HOVER = tema.AZUL, tema.AZUL_HOVER
+
+
+class _ExportacaoCancelada(Exception):
+    """Interrompe um temporário quando o gerador já informou a falha ao usuário."""
+
 LARANJA_HOVER = tema.LARANJA
 COR_ESTADO = {"pendente": LARANJA, "confirmada": VERDE_ESC, "nao_se_aplica": tema.SUAVE}
 ROTULO_ESTADO = {"pendente": "PENDENTE", "confirmada": "CONFIRMADA", "nao_se_aplica": "NÃO SE APLICA"}
@@ -593,40 +598,77 @@ class JanelaCondutasAlta(ctk.CTkFrame):
         return None
 
     def _exportar(self, perfil):
+        import exportacoes
         modelo = self._preparar_saida(perfil)
         if modelo is None:
             return
-        caminho = filedialog.asksaveasfilename(parent=self, defaultextension=".pdf",
-                                               initialfile=ex.nome_sugerido(modelo, perfil),
-                                               filetypes=[("PDF", "*.pdf")])
-        if not caminho:
-            return
+        nome = ex.nome_sugerido(modelo, perfil)
         funcao = ex.exportar_pdf_paciente if perfil == "paciente" else ex.exportar_pdf_profissional
-        n = self._gerar(funcao, caminho, modelo)
-        if n is None:
+        paginas = {}
+
+        def gerar(temporario):
+            numero = self._gerar(funcao, temporario, modelo)
+            if numero is None:
+                raise _ExportacaoCancelada()
+            paginas["numero"] = numero
+
+        try:
+            caminho = exportacoes.gerar_exportacao(
+                "Condutas de alta", nome, gerar
+            )
+        except _ExportacaoCancelada:
             return
+        except Exception as erro:
+            messagebox.showerror(
+                "Exportar", f"Não foi possível salvar o PDF em Exportações:\n{erro}",
+                parent=self,
+            )
+            return
+        n = paginas["numero"]
         self._msg(f"PDF salvo ({n} {_plural(n, 'página', 'páginas')}): {caminho}")
-        if messagebox.askyesno("Exportar", "Arquivo gerado. Deseja abri-lo agora?", parent=self) \
-                and hasattr(os, "startfile"):
-            os.startfile(caminho)  # Windows
+        if messagebox.askyesno(
+            "Exportar",
+            f"PDF salvo em Exportações:\n{caminho}\n\nDeseja abri-lo agora?",
+            parent=self,
+        ):
+            try:
+                exportacoes.abrir_arquivo(caminho)
+            except Exception as erro:
+                messagebox.showerror("Abrir PDF", str(erro), parent=self)
 
     def _imprimir(self):
+        import exportacoes
         modelo = self._preparar_saida("paciente")
         if modelo is None:
             return
-        pasta = self.pasta_saida or os.path.join(tempfile.gettempdir(), "NutriLab_impressao")
+        caminho_nome = ex.nome_sugerido(modelo, "paciente")
+        paginas = {}
+
+        def gerar(temporario):
+            numero = self._gerar(ex.exportar_pdf_paciente, temporario, modelo)
+            if numero is None:
+                raise _ExportacaoCancelada()
+            paginas["numero"] = numero
+
         try:
-            os.makedirs(pasta, exist_ok=True)
-        except OSError as erro:
-            messagebox.showerror("Imprimir", f"Não foi possível preparar a pasta do PDF:\n{erro}", parent=self)
+            caminho = exportacoes.gerar_exportacao(
+                "Condutas de alta", caminho_nome, gerar
+            )
+        except _ExportacaoCancelada:
             return
-        caminho = os.path.join(pasta, ex.nome_sugerido(modelo, "paciente"))
-        n = self._gerar(ex.exportar_pdf_paciente, caminho, modelo)
-        if n is None:
+        except Exception as erro:
+            messagebox.showerror(
+                "Imprimir", f"Não foi possível preparar o PDF em Exportações:\n{erro}",
+                parent=self,
+            )
             return
         estado, msg = ex.imprimir_pdf(caminho)
-        cor = {"impresso": VERDE_ESC, "aberto": LARANJA}.get(estado, VERMELHO)
-        self._msg(f"{msg} ({n} {_plural(n, 'página', 'páginas')}). Cópia em PDF: {caminho}", cor)
+        cor = {"impresso": VERDE_ESC, "dialogo": VERDE_ESC, "aberto": LARANJA}.get(estado, VERMELHO)
+        n = paginas["numero"]
+        self._msg(
+            f"{msg} ({n} {_plural(n, 'página', 'páginas')}). Cópia em PDF: {caminho}",
+            cor,
+        )
 
     def _entregar(self):
         if not self._salvar_cabecalho():

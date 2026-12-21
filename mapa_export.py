@@ -1129,6 +1129,227 @@ def _linhas_refeicoes_orais_pdf(db_path, linhas_mapa, data_iso):
         return []
 
 
+
+def exportar_pdf_mapa_mobile(caminho, documento, pdf_factory=None):
+    """Gera no servidor o PDF operacional da Copa ou o mapa clínico de visitas."""
+    documento = documento if isinstance(documento, dict) else {}
+    tipo = str(documento.get("tipo") or "").strip().lower()
+    if tipo not in ("copeiras", "visitas"):
+        raise ValueError("Tipo de mapa mobile inválido.")
+    if pdf_factory is None:
+        from fpdf import FPDF as pdf_factory
+
+    if tipo == "copeiras":
+        titulo = "MAPA DE DIETAS E SUPLEMENTACAO - COPA / COPEIRAS"
+        colunas = [
+            ("leito", "LEITO", 12), ("paciente", "PACIENTE", 38),
+            ("idade", "IDADE", 14), ("dieta", "DIETA BASE", 27),
+            ("caracteristicas", "CARACTERISTICAS DA DIETA", 45),
+            ("alergias", "ALERGIAS / INTOLERANCIAS", 45),
+            ("aversoes", "AVERSOES - NAO OFERECER", 38),
+            ("preferencias", "PREFERENCIAS", 38),
+            ("suplemento", "SUPLEMENTO", 50),
+            ("horario", "HORARIO / QUANTIDADE", 50),
+            ("acompanhante", "ACOMP.", 14),
+        ]
+    else:
+        titulo = "MAPA DE VISITAS NUTRICIONAIS"
+        colunas = [
+            ("leito", "LEITO", 12), ("paciente", "PACIENTE", 40),
+            ("idade", "IDADE", 14), ("sexo_cor", "SEXO / COR", 20),
+            ("dieta", "DIETA / VIA", 32), ("antropometria", "ANTROPOMETRIA", 48),
+            ("metas", "METAS DIARIAS", 40), ("caracteristicas", "CARACTERISTICAS", 42),
+            ("diagnostico", "DIAGNOSTICO / CONDICOES", 52),
+            ("alergias", "ALERGIAS / INTOLERANCIAS", 45),
+            ("preferencias", "PREFERENCIAS / AVERSOES", 45),
+            ("suplemento", "SUPLEMENTACAO / ENTERAL", 52),
+        ]
+
+    pdf = pdf_factory(orientation="L", unit="mm", format="A3")
+    pdf.set_auto_page_break(False)
+    pdf.set_margins(7, 7, 7)
+    largura_total = sum(coluna[2] for coluna in colunas)
+    largura_util = 406.0
+    escala = min(1.0, largura_util / largura_total)
+    larguras = [coluna[2] * escala for coluna in colunas]
+    inicio_x = 7.0
+    y_inicio_cabecalho = 27.0
+    altura_cabecalho = 10.0
+    y_max = 284.0
+    setor_atual = ""
+
+    def cabecalho():
+        nonlocal setor_atual
+        pdf.add_page()
+        pdf.set_text_color(*VERDE_PDF)
+        pdf.set_font("Helvetica", "B", 13)
+        pdf.text(inicio_x, 12, _l1(titulo))
+        pdf.set_font("Helvetica", "", 8)
+        pdf.text(inicio_x, 18, _l1("DATA: " + _fmt_data(documento.get("data"))))
+        pdf.text(330, 18, _l1("SETOR: " + (setor_atual or "TODOS OS SETORES")))
+        x = inicio_x
+        pdf.set_draw_color(120, 135, 125)
+        for _chave, rotulo, largura in colunas:
+            pdf.set_fill_color(*VERDE_PDF)
+            pdf.rect(x, y_inicio_cabecalho, largura, altura_cabecalho, "FD")
+            pdf.set_text_color(255, 255, 255)
+            pdf.set_font("Helvetica", "B", 6.3)
+            linhas = _quebrar(pdf, rotulo, max(2, largura - 2))[:2]
+            base_y = y_inicio_cabecalho + (altura_cabecalho / 2) - ((len(linhas) - 1) * 2.3 / 2)
+            for indice, linha in enumerate(linhas):
+                pdf.text(x + max(0.7, (largura - pdf.get_string_width(linha)) / 2),
+                         base_y + indice * 2.3 + 0.8, linha)
+            x += largura
+
+    def faixa_setor(nome):
+        nonlocal setor_atual
+        setor_atual = str(nome or "Setor")
+        pdf.set_fill_color(221, 239, 228)
+        pdf.set_draw_color(15, 61, 46)
+        pdf.rect(inicio_x, pdf.get_y() if hasattr(pdf, "get_y") else 0, largura_total * escala, 6, "FD")
+        y = pdf.get_y() if hasattr(pdf, "get_y") else 0
+        pdf.set_text_color(*VERDE_PDF)
+        pdf.set_font("Helvetica", "B", 8)
+        pdf.text(inicio_x + 1.5, y + 4.2, _l1(setor_atual))
+        return y + 7.0
+
+    def desenhar_linha(registro, y):
+        valores = [str(registro.get(chave) or "") for chave, _rotulo, _largura in colunas]
+        linhas_por_celula = []
+        pdf.set_font("Helvetica", "", 7)
+        for indice, valor in enumerate(valores):
+            linhas = _quebrar(pdf, valor, max(2, larguras[indice] - 2)) if valor else [""]
+            linhas_por_celula.append(linhas[:24] or [""])
+        altura = max(10.0, max(len(linhas) for linhas in linhas_por_celula) * 3.3 + 3.0)
+        if y + altura > y_max:
+            cabecalho()
+            y = y_inicio_cabecalho + altura_cabecalho
+        x = inicio_x
+        for indice, linhas in enumerate(linhas_por_celula):
+            largura = larguras[indice]
+            if tipo == "copeiras" and indice == 5 and valores[indice].strip():
+                pdf.set_fill_color(255, 237, 235)
+            elif (indice % 2) == 0:
+                pdf.set_fill_color(247, 250, 247)
+            else:
+                pdf.set_fill_color(255, 255, 255)
+            pdf.set_draw_color(185, 195, 188)
+            pdf.rect(x, y, largura, altura, "FD")
+            pdf.set_text_color(*(VERMELHO_PDF if tipo == "copeiras" and indice == 5 and valores[indice].strip()
+                                 else (35, 49, 44)))
+            pdf.set_font("Helvetica", "B" if indice == 0 else "", 7)
+            for j, linha in enumerate(linhas):
+                pdf.text(x + 1.0, y + 3.8 + j * 3.3, _l1(linha))
+            x += largura
+        return y + altura
+
+    cabecalho()
+    y = y_inicio_cabecalho + altura_cabecalho
+    setores = documento.get("setores") or []
+    for setor in setores:
+        if y + 9 > y_max:
+            cabecalho()
+            y = y_inicio_cabecalho + altura_cabecalho
+        nome_setor = str(setor.get("nome") or "Setor")
+        if nome_setor != setor_atual:
+            setor_atual = nome_setor
+            pdf.set_fill_color(221, 239, 228)
+            pdf.set_draw_color(15, 61, 46)
+            pdf.rect(inicio_x, y, largura_total * escala, 6, "FD")
+            pdf.set_text_color(*VERDE_PDF)
+            pdf.set_font("Helvetica", "B", 8)
+            pdf.text(inicio_x + 1.5, y + 4.2, _l1(nome_setor))
+            y += 7.0
+        linhas = setor.get("linhas") or []
+        if not linhas:
+            linhas = [{"leito": "—", "paciente": "Nenhum leito cadastrado"}]
+        for registro in linhas:
+            if y + 10 > y_max:
+                cabecalho()
+                y = y_inicio_cabecalho + altura_cabecalho
+                pdf.set_fill_color(221, 239, 228)
+                pdf.rect(inicio_x, y, largura_total * escala, 6, "FD")
+                pdf.set_text_color(*VERDE_PDF)
+                pdf.set_font("Helvetica", "B", 8)
+                pdf.text(inicio_x + 1.5, y + 4.2, _l1(nome_setor))
+                y += 7.0
+            y = desenhar_linha(registro, y)
+    pdf.output(caminho)
+    return caminho
+
+
+def exportar_pdf_retiradas_mobile(caminho, movimentos, ano, mes, pdf_factory=None):
+    """Relatório mensal simplificado do livro remoto de retiradas do Almoxarifado."""
+    ano, mes = int(ano), int(mes)
+    if ano < 2000 or mes < 1 or mes > 12:
+        raise ValueError("Competência inválida.")
+    if pdf_factory is None:
+        from fpdf import FPDF as pdf_factory
+    pdf = pdf_factory(orientation="L", unit="mm", format="A4")
+    pdf.set_auto_page_break(False)
+    pdf.set_margins(10, 10, 10)
+    meses = ("", "JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO",
+             "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO")
+    linhas = list(movimentos or [])
+    total = sum(float(x.get("valor_total") or x.get("custo") or 0) for x in linhas)
+
+    def cabecalho():
+        pdf.add_page()
+        pdf.set_text_color(*VERDE_PDF)
+        pdf.set_font("Helvetica", "B", 14)
+        pdf.text(10, 14, _l1("RELATORIO MENSAL DE RETIRADAS - ALMOXARIFADO"))
+        pdf.set_font("Helvetica", "", 8)
+        pdf.text(10, 20, _l1("%s / %s  |  Gerado em %s" % (meses[mes], ano, datetime.now().strftime("%d/%m/%Y"))))
+        pdf.set_font("Helvetica", "B", 8)
+        y = 27
+        larguras = (25, 23, 65, 34, 24, 28, 30, 48)
+        rotulos = ("DATA", "HORA", "ITEM", "TIPO", "QUANTIDADE", "PREÇO UNIT.", "TOTAL", "RESPONSÁVEL / OBSERVAÇÃO")
+        x = 10
+        for largura, rotulo in zip(larguras, rotulos):
+            pdf.set_fill_color(*VERDE_PDF)
+            pdf.rect(x, y, largura, 8, "FD")
+            pdf.set_text_color(255, 255, 255)
+            pdf.text(x + 1, y + 5.2, _l1(rotulo))
+            x += largura
+        return y + 8
+
+    y = cabecalho()
+    for mov in linhas:
+        pdf.set_font("Helvetica", "", 7)
+        valores = (
+            _fmt_data(mov.get("data")), str(mov.get("hora") or ""),
+            str(mov.get("item") or mov.get("nome") or ""),
+            str(mov.get("tipo") or mov.get("motivo") or "RETIRADA"),
+            _fmt_num_pt(mov.get("quantidade") or mov.get("qtd")),
+            ("R$ " + _fmt_num_pt(mov.get("valor_unitario") or mov.get("preco_unitario") or 0, 2, milhar=True)),
+            ("R$ " + _fmt_num_pt(mov.get("valor_total") or mov.get("custo") or 0, 2, milhar=True)),
+            str(mov.get("responsavel") or mov.get("usuario") or "") + (
+                " - " + str(mov.get("observacao") or "") if mov.get("observacao") else ""
+            ),
+        )
+        larguras = (25, 23, 65, 34, 24, 28, 30, 48)
+        preparados = []
+        for valor, largura in zip(valores, larguras):
+            preparados.append(_quebrar(pdf, valor, largura - 2)[:4] or [""])
+        altura = max(8, max(len(x) for x in preparados) * 3.2 + 2)
+        if y + altura > 192:
+            y = cabecalho()
+        x = 10
+        for indice, (valor, largura) in enumerate(zip(preparados, larguras)):
+            pdf.set_fill_color(247, 250, 247)
+            pdf.set_draw_color(190, 198, 192)
+            pdf.rect(x, y, largura, altura, "FD")
+            pdf.set_text_color(35, 49, 44)
+            for j, linha in enumerate(valor):
+                pdf.text(x + 1, y + 3.8 + j * 3.2, _l1(linha))
+            x += largura
+        y += altura
+    pdf.set_text_color(*VERDE_PDF)
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.text(10, 202, _l1("Registros: %s  |  Valor total documentado: %s" % (len(linhas), ("R$ " + _fmt_num_pt(total, 2, milhar=True)))))
+    pdf.output(caminho)
+    return caminho
+
 def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
                   pdf_factory=None, db_path=None, formato_papel="A4"):
     """Gera o mapa em PDF paisagem A4/A3, dimensionando as linhas pelo conteúdo."""

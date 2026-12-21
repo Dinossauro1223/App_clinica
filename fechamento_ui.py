@@ -3,12 +3,14 @@
 from datetime import date
 from pathlib import Path
 import threading
+import tempfile
 import customtkinter as ctk
 from tkinter import messagebox
 import fechamento_diario as diario
 import fechamento_exportacao as exportacao
 import fechamento_historico as historico
 import tema
+import exportacoes
 import fechamento_fila as fila_arquivamento
 import arquivamento_cliente as cliente_arquivamento
 import arquivamento_credenciais as credenciais_arquivamento
@@ -111,15 +113,45 @@ class FechamentoUI:
             if snapshot is None:
                 item = self._id_selecionado()
                 versoes = historico.listar_versoes(self.raiz, item["fechamento_id"])
-                snapshot = historico.carregar_versao(self.raiz, item["fechamento_id"], versoes[-1]["versao"])
-            resultado = exportacao.exportar_pacote_fechamento(snapshot, self.raiz / "exportacoes")
-            self._status("Pacote documental local: " + resultado["arquivo_zip"])
-            messagebox.showinfo(
-                "Exportação concluída",
-                "Pacote criado em:\n" + resultado["arquivo_zip"] +
-                "\n\nA exportação não confirma recebimento pelo servidor hospitalar.",
-                parent=self.app,
+                snapshot = historico.carregar_versao(
+                    self.raiz, item["fechamento_id"], versoes[-1]["versao"]
+                )
+            # O pacote completo é gerado numa pasta temporária e publicado como
+            # um ZIP estável na pasta central. O histórico local original segue
+            # preservado, e o arquivo central substitui a exportação anterior
+            # da mesma data somente depois de o pacote novo estar completo.
+            with tempfile.TemporaryDirectory(prefix="nutrilab-fechamento-") as temporario:
+                resultado = exportacao.exportar_pacote_fechamento(
+                    snapshot, temporario
+                )
+                data_nome = snapshot["data_competencia"]
+                # Disponibiliza cada componente individualmente para abertura
+                # direta na Visão geral, além do ZIP íntegro do pacote.
+                for arquivo in Path(resultado["diretorio"]).iterdir():
+                    if arquivo.is_file():
+                        nome_individual = "Fechamento_%s_%s" % (
+                            data_nome, arquivo.name
+                        )
+                        exportacoes.registrar_exportacao(
+                            "Fechamentos diários", nome_individual, arquivo
+                        )
+                nome = "Fechamento_Diario_%s.zip" % data_nome
+                caminho = exportacoes.registrar_exportacao(
+                    "Fechamentos diários", nome, resultado["arquivo_zip"]
+                )
+            caminho_pdf = exportacoes.destino_exportacao(
+                "Fechamentos diários",
+                "Fechamento_%s_Relatorio_Diario.pdf" % snapshot["data_competencia"],
             )
+            self._status("Pacote documental local: " + str(caminho))
+            if messagebox.askyesno(
+                "Exportação concluída",
+                "Pacote completo salvo em Exportações:\n" + str(caminho) +
+                "\n\nOs arquivos PDF, XLSX, JSON, CSV e manifesto também foram salvos separadamente. "
+                "Deseja abrir o relatório PDF agora?",
+                parent=self.app,
+            ):
+                exportacoes.abrir_arquivo(caminho_pdf)
         except Exception as exc:
             self._status(str(exc), True)
             messagebox.showerror("Falha na exportação", str(exc), parent=self.app)

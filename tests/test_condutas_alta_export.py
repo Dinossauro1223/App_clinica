@@ -240,23 +240,85 @@ class TestImpressao(unittest.TestCase):
     def tearDown(self):
         os.remove(self.arq)
 
-    def test_windows_usa_o_verbo_print(self):
-        chamadas = []
-        estado, msg = ex.imprimir_pdf(self.arq, plataforma="win32", startfile=lambda *a: chamadas.append(a))
-        self.assertEqual((estado, chamadas), ("impresso", [(self.arq, "print")]))
-        self.assertIn("impressora", msg)
+    def test_windows_abre_o_leitor_e_solicita_dialogo_do_sistema_no_edge(self):
+        abriram, atalhos = [], []
+        estado, mensagem = ex.imprimir_pdf(
+            self.arq, plataforma="win32", startfile=lambda *args: abriram.append(args),
+            localizar_janela=lambda nome: (123, "relatorio.pdf - Microsoft Edge", "Chrome_WidgetWin_1"),
+            acionar_atalho=lambda hwnd, classe: atalhos.append((hwnd, classe)) or True,
+            aguardar=lambda _segundos: None,
+        )
+        self.assertEqual(estado, "dialogo")
+        self.assertEqual(abriram, [(self.arq,)])  # não usar o verbo 'print', que imprime silenciosamente
+        self.assertEqual(atalhos, [(123, "Chrome_WidgetWin_1")])
+        self.assertIn("Selecione a impressora", mensagem)
 
-    def test_windows_sem_verbo_print_abre_o_pdf(self):
-        chamadas = []
+    def test_windows_sem_janela_identificada_deixa_pdf_aberto_e_nao_imprime_silenciosamente(self):
+        abriram = []
+        estado, mensagem = ex.imprimir_pdf(
+            self.arq, plataforma="win32", startfile=lambda *args: abriram.append(args),
+            localizar_janela=lambda _nome: None, aguardar=lambda _segundos: None, tempo_limite=0,
+        )
+        self.assertEqual(estado, "aberto")
+        self.assertEqual(abriram, [(self.arq,)])
+        self.assertIn("Ctrl+P", mensagem)
 
-        def startfile(caminho, verbo=None):
-            chamadas.append(verbo)
-            if verbo == "print":
-                raise OSError("sem aplicativo associado")
+    def test_atalho_edge_usa_ctrl_shift_p_para_dialogo_nativo(self):
+        class User32:
+            def __init__(self):
+                self.eventos = []
+            def ShowWindow(self, hwnd, estado):
+                self.eventos.append(("show", hwnd, estado))
+            def SetForegroundWindow(self, hwnd):
+                self.eventos.append(("foreground", hwnd))
+                return True
+            def GetForegroundWindow(self):
+                return 77
+            def keybd_event(self, tecla, _scan, flags, _extra):
+                self.eventos.append(("key", tecla, flags))
+        user32 = User32()
+        self.assertTrue(ex._acionar_atalho_impressao_windows(
+            77, "Chrome_WidgetWin_1", user32=user32, aguardar=lambda _segundos: None
+        ))
+        teclas = [e[1:] for e in user32.eventos if e[0] == "key"]
+        self.assertEqual(teclas, [(0x11, 0), (0x10, 0), (0x50, 0),
+                                  (0x50, 0x0002), (0x10, 0x0002), (0x11, 0x0002)])
 
-        estado, msg = ex.imprimir_pdf(self.arq, plataforma="win32", startfile=startfile)
-        self.assertEqual((estado, chamadas), ("aberto", ["print", None]))
-        self.assertIn("Ctrl+P", msg)
+    def test_nao_envia_atalho_se_o_windows_nao_conceder_foco_ao_leitor(self):
+        class User32:
+            def __init__(self):
+                self.teclas = []
+            def ShowWindow(self, *_args):
+                pass
+            def GetForegroundWindow(self):
+                return 999
+            def SetForegroundWindow(self, *_args):
+                return False
+            def keybd_event(self, *args):
+                self.teclas.append(args)
+        user32 = User32()
+        self.assertFalse(ex._acionar_atalho_impressao_windows(
+            88, "Chrome_WidgetWin_1", user32=user32, aguardar=lambda _segundos: None
+        ))
+        self.assertEqual(user32.teclas, [])
+
+    def test_atalho_leitor_pdf_usa_ctrl_p(self):
+        class User32:
+            def __init__(self):
+                self.eventos = []
+            def ShowWindow(self, *_args):
+                pass
+            def SetForegroundWindow(self, *_args):
+                return True
+            def GetForegroundWindow(self):
+                return 88
+            def keybd_event(self, tecla, _scan, flags, _extra):
+                self.eventos.append((tecla, flags))
+        user32 = User32()
+        self.assertTrue(ex._acionar_atalho_impressao_windows(
+            88, "AcrobatSDIWindow", user32=user32, aguardar=lambda _segundos: None
+        ))
+        self.assertEqual(user32.eventos, [(0x11, 0), (0x50, 0), (0x50, 0x0002), (0x11, 0x0002)])
 
     def test_linux_usa_lp_quando_existe(self):
         class R:
@@ -278,12 +340,10 @@ class TestImpressao(unittest.TestCase):
 
     def test_arquivo_inexistente_e_falha_do_sistema(self):
         self.assertEqual(ex.imprimir_pdf(self.arq + ".nao", plataforma="linux")[0], "erro")
-
         def quebra(*a, **k):
             raise OSError("falhou")
         self.assertEqual(ex.imprimir_pdf(self.arq, plataforma="linux", localizar=lambda n: "/x/" + n, executar=quebra)[0],
                          "erro")
-
 
 @unittest.skipUnless(TEM_FPDF, "biblioteca fpdf não instalada neste Python (pip install -r requirements.txt)")
 class TestComFpdfReal(unittest.TestCase):

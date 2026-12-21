@@ -51,11 +51,27 @@ class AlmoxUI:
         self._tbca_nome_cache = {}
         self._itens_busca_after_id = None
         self._pedidos_http_em_andamento = False
+        self._geracao_pagina = 0
     def _garantir_tbca(self):
         """Inicializa o catálogo uma vez por instância; cliques em itens não repetem migrações."""
         if not self._tbca_inicializado:
             gadb.inicializar(self.db)
             self._tbca_inicializado = True
+
+    @staticmethod
+    def _widget_disponivel(widget):
+        """Verifica com segurança se um widget Tk ainda pertence a uma janela viva."""
+        if widget is None:
+            return False
+        try:
+            return bool(widget.winfo_exists())
+        except Exception:
+            # Referências de widgets destruídos continuam acessíveis em Python,
+            # mas qualquer chamada Tcl sobre elas pode lançar TclError.
+            return False
+
+    def _widget_ativo(self, atributo):
+        return self._widget_disponivel(getattr(self, atributo, None))
 
     @perf_monitor.medir_funcao()
     def mostrar(self):
@@ -67,7 +83,8 @@ class AlmoxUI:
         ctk.CTkButton(topo,text="Saldos mobile por setor",command=self._estoques_mobile,width=190,
                       fg_color=tema.AZUL,hover_color=tema.AZUL_HOVER).pack(side="right",padx=(8,0))
         nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=(2,8))
-        self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=(4,10))
+        self._conteudo_host=ctk.CTkFrame(area,fg_color="transparent");self._conteudo_host.pack(fill="both",expand=True,padx=16,pady=(4,10))
+        self.conteudo=ctk.CTkFrame(self._conteudo_host,fg_color="transparent");self.conteudo.pack(fill="both",expand=True)
         paginas=("Resumo e custos","Itens","TBCA","Movimentações","Reposição","Análise e Curva ABC")
         self.seletor=tema.segmentado(
             nav,values=list(paginas),command=self.ir,height=38,corner_radius=10,
@@ -79,14 +96,57 @@ class AlmoxUI:
         self.ir(self.pagina)
     @perf_monitor.medir_funcao()
     def ir(self,p):
+        """Troca a página de forma transacional: a anterior continua visível até a nova montar."""
         self._cancelar_busca_itens_pendente()
+        paginas={
+            "Resumo e custos":self._resumo,
+            "Itens":self._itens_ui,
+            "TBCA":self._tbca_ui,
+            "Reposição":self._reposicao,
+            "Movimentações":self._movimentos,
+            "Análise e Curva ABC":self._analise,
+        }
+        construtor=paginas.get(p)
+        if construtor is None:
+            return False
+
+        anterior=getattr(self,"conteudo",None)
+        nova_geracao = self._geracao_pagina + 1
+        novo=ctk.CTkFrame(self._conteudo_host,fg_color="transparent")
+        novo.place(relx=0,rely=0,relwidth=1,relheight=1)
+        self.conteudo=novo
+        try:
+            construtor()
+        except Exception as exc:
+            try:
+                novo.destroy()
+            except Exception:
+                pass
+            self.conteudo=anterior
+            if hasattr(self,"seletor"):
+                self.seletor.set(self.pagina)
+            messagebox.showerror(
+                "Almoxarifado",
+                "Não foi possível abrir a guia %s. A tela anterior foi preservada.\n\n%s"
+                % (p,str(exc)),
+                parent=self.app,
+            )
+            return False
+
         self.pagina=p
+        # Callbacks assíncronos das guias anteriores não podem escrever em
+        # Treeviews/labels que serão destruídos nesta troca.
+        self._geracao_pagina = nova_geracao
         if hasattr(self,"seletor"):
             self.seletor.set(p)
-        for w in self.conteudo.winfo_children():w.destroy()
-        {"Resumo e custos":self._resumo,"Itens":self._itens_ui,"TBCA":self._tbca_ui,
-         "Reposição":self._reposicao,"Movimentações":self._movimentos,
-         "Análise e Curva ABC":self._analise}[p]()
+        novo.place_forget()
+        novo.pack(fill="both",expand=True)
+        if anterior is not None:
+            try:
+                anterior.destroy()
+            except Exception:
+                pass
+        return True
     def _tree(self,parent,cols,widths=None,height=9):
         box=tema.cartao(parent);box.pack(fill="both",expand=True,pady=8,padx=2)
         t=ttk.Treeview(box,columns=cols,show="headings",height=height)
@@ -448,10 +508,13 @@ class AlmoxUI:
     def _tbca_atualizar_produtos(self):
         itens = adb.listar_itens(self.db, True)
         valores = [f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in itens]
-        if hasattr(self, "cb_tbca_produto"):
-            self.cb_tbca_produto.configure(values=valores)
-            if valores and self.cb_tbca_produto.get() not in valores:
-                self.cb_tbca_produto.set(valores[0])
+        if self._widget_ativo("cb_tbca_produto"):
+            try:
+                self.cb_tbca_produto.configure(values=valores)
+                if valores and self.cb_tbca_produto.get() not in valores:
+                    self.cb_tbca_produto.set(valores[0])
+            except (AttributeError, tk.TclError):
+                pass
         self.itens = itens
         return itens
 
@@ -478,8 +541,11 @@ class AlmoxUI:
             }
             adb.salvar_item(self.db, dados)
             api = self._sessao_api_mobile()
+            geracao_origem = self._geracao_pagina
 
             def concluir(resultado):
+                if geracao_origem != self._geracao_pagina:
+                    return
                 self._tbca_atualizar_produtos()
                 alimento = next((x for x in gadb.listar_alimentos(self.db, codigo, limite=2)
                                  if str(x.get("id_tbca")) == codigo), None)
@@ -504,8 +570,12 @@ class AlmoxUI:
                 self.app,
                 lambda: sincronizar_catalogo_almox_http(self.db, api),
                 ao_sucesso=concluir,
-                ao_erro=lambda exc: messagebox.showerror(
-                    "Sincronização do vínculo TBCA", str(exc), parent=self.app
+                ao_erro=lambda exc: (
+                    messagebox.showerror(
+                        "Sincronização do vínculo TBCA", str(exc), parent=self.app
+                    )
+                    if geracao_origem == self._geracao_pagina
+                    else None
                 ),
                 nome="almox-tbca-vinculo-http",
             )
@@ -578,8 +648,11 @@ class AlmoxUI:
 
     def _tbca_criar_fichas_demo(self):
         api = self._sessao_api_mobile()
+        geracao_origem = self._geracao_pagina
 
         def mostrar_resultado(resultado):
+            if geracao_origem != self._geracao_pagina:
+                return
             self._tbca_atualizar_produtos()
             messagebox.showinfo(
                 "Fichas técnicas demonstrativas",
@@ -605,8 +678,12 @@ class AlmoxUI:
         ui_workers.executar_em_segundo_plano(
             self.app, self._tbca_garantir_fichas_demo,
             ao_sucesso=mostrar_resultado,
-            ao_erro=lambda exc: messagebox.showerror(
-                "Fichas técnicas demonstrativas", str(exc), parent=self.app
+            ao_erro=lambda exc: (
+                messagebox.showerror(
+                    "Fichas técnicas demonstrativas", str(exc), parent=self.app
+                )
+                if geracao_origem == self._geracao_pagina
+                else None
             ),
             nome="almox-tbca-fichas-demo-http",
         )
@@ -1286,7 +1363,11 @@ class AlmoxUI:
             )
             return
 
+        geracao_origem = self._geracao_pagina
+
         def sucesso(resultado):
+            if geracao_origem != self._geracao_pagina:
+                return
             self._carregar_itens()
             self._atualizar_combos()
             resumo = (
@@ -1311,8 +1392,12 @@ class AlmoxUI:
             self.app,
             lambda: sincronizar_catalogo_almox_http(self.db, api),
             ao_sucesso=sucesso,
-            ao_erro=lambda exc: messagebox.showwarning(
-                "Sincronização do catálogo", str(exc), parent=self.app
+            ao_erro=lambda exc: (
+                messagebox.showwarning(
+                    "Sincronização do catálogo", str(exc), parent=self.app
+                )
+                if geracao_origem == self._geracao_pagina
+                else None
             ),
             nome="almox-catalogo-http",
         )
@@ -1327,7 +1412,11 @@ class AlmoxUI:
             )
             return
 
+        geracao_origem = self._geracao_pagina
+
         def sucesso(resultado):
+            if geracao_origem != self._geracao_pagina:
+                return
             self._carregar_itens()
             self._atualizar_combos()
             messagebox.showinfo(
@@ -1342,8 +1431,12 @@ class AlmoxUI:
             self.app,
             lambda: importar_classificacao_almox_http(self.db, api),
             ao_sucesso=sucesso,
-            ao_erro=lambda exc: messagebox.showwarning(
-                "Classificação do mobile", str(exc), parent=self.app
+            ao_erro=lambda exc: (
+                messagebox.showwarning(
+                    "Classificação do mobile", str(exc), parent=self.app
+                )
+                if geracao_origem == self._geracao_pagina
+                else None
             ),
             nome="almox-classificacao-http",
         )
@@ -1356,10 +1449,22 @@ class AlmoxUI:
         linhas=adb.historico_precos(self.db,self.item_atual)
         messagebox.showinfo("Histórico de preços","\n".join(f"{x['registrado_em']} — {_br(x['valor_unitario'])} ({x['origem']})" for x in linhas) or "Sem histórico.")
     def _atualizar_combos(self):
-        self.itens=adb.listar_itens(self.db,True)
-        if hasattr(self,"cb_mov_item"):self.cb_mov_item.configure(values=[f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in self.itens])
-        if hasattr(self,"cb_prog_item"):self.cb_prog_item.configure(values=[f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in self.itens])
-        if hasattr(self,"e_mov_busca") and hasattr(self,"cb_mov_item"):self._filtrar_itens_movimento()
+        """Atualiza apenas controles ainda vivos; atributos antigos podem apontar para widgets destruídos."""
+        self.itens = adb.listar_itens(self.db, True)
+        valores = [
+            f"{x['id_item']} — {x['nome']} ({x['unidade']})"
+            for x in self.itens
+        ]
+        for atributo in ("cb_mov_item", "cb_prog_item", "cb_rep_item"):
+            widget = getattr(self, atributo, None)
+            if self._widget_disponivel(widget):
+                try:
+                    widget.configure(values=valores)
+                except Exception:
+                    # A guia pode ter sido destruída entre a consulta e o configure.
+                    continue
+        if self._widget_ativo("e_mov_busca") and self._widget_ativo("cb_mov_item"):
+            self._filtrar_itens_movimento()
     def _sincronizar_pedidos_http(self, silencioso=False):
         """Envia pedidos e recebimentos locais sem bloquear a interface."""
         if self._pedidos_http_em_andamento:
@@ -1380,8 +1485,15 @@ class AlmoxUI:
         def trabalho():
             return sincronizar_pedidos_almox_http(self.db,api)
 
+        geracao_origem = self._geracao_pagina
+
         def sucesso(resultado):
-            if not hasattr(self,"t_rep") or not self.t_rep.winfo_exists():
+            if (
+                geracao_origem != self._geracao_pagina
+                or self.pagina != "Reposição"
+                or not self._widget_ativo("t_rep")
+                or not self._widget_ativo("lbl_rep_http")
+            ):
                 return
             self._carregar_reposicoes()
             erros=resultado.get("erros") or []
@@ -1416,12 +1528,16 @@ class AlmoxUI:
                 messagebox.showinfo("Sincronização de pedidos",texto,parent=self.app)
 
         def erro(exc):
-            if hasattr(self,"lbl_rep_http") and self.lbl_rep_http.winfo_exists():
+            guia_ativa = (
+                geracao_origem == self._geracao_pagina
+                and self.pagina == "Reposição"
+            )
+            if guia_ativa and self._widget_ativo("lbl_rep_http"):
                 self.lbl_rep_http.configure(
                     text="Falha na sincronização HTTP. Os pedidos continuam salvos localmente: %s" % exc,
                     text_color=tema.LARANJA_TEXTO,
                 )
-            if not silencioso:
+            if not silencioso and guia_ativa:
                 messagebox.showwarning("Sincronização de pedidos",str(exc),parent=self.app)
 
         def finalizar():
@@ -1471,6 +1587,8 @@ class AlmoxUI:
         except Exception as e:messagebox.showwarning("Reposição",str(e))
 
     def _carregar_reposicoes(self):
+        if not self._widget_ativo("t_rep") or not self._widget_ativo("t_prazos"):
+            return
         pedidos=arep.listar(self.db)
         try:
             estados_http=status_pedidos_almox_http(self.db)
@@ -1588,12 +1706,21 @@ class AlmoxUI:
                       fg_color=VERDE).pack(side="left",padx=4)
         self._carregar_movimentos()
     def _filtrar_itens_movimento(self):
-        termo=self.e_mov_busca.get().strip()
-        itens=adb.listar_itens(self.db,True,termo=termo or None)
-        valores=[f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in itens]
-        self.cb_mov_item.configure(values=valores)
-        if self.cb_mov_item.get() not in valores:
-            self.cb_mov_item.set(valores[0] if valores else "")
+        if not self._widget_ativo("e_mov_busca") or not self._widget_ativo("cb_mov_item"):
+            return
+        try:
+            termo = self.e_mov_busca.get().strip()
+            itens = adb.listar_itens(self.db, True, termo=termo or None)
+            valores = [
+                f"{x['id_item']} — {x['nome']} ({x['unidade']})"
+                for x in itens
+            ]
+            self.cb_mov_item.configure(values=valores)
+            if self.cb_mov_item.get() not in valores:
+                self.cb_mov_item.set(valores[0] if valores else "")
+        except Exception:
+            # A troca rápida de guia pode destruir esses controles durante o filtro.
+            return
 
     def _registrar(self):
         try:
@@ -1610,8 +1737,26 @@ class AlmoxUI:
         except Exception as e:messagebox.showwarning("Movimento",str(e))
     @perf_monitor.medir_funcao()
     def _carregar_movimentos(self):
-        self.movs=adb.listar_movimentos(self.db);self.t_mov.delete(*self.t_mov.get_children())
-        for x in self.movs:self.t_mov.insert("","end",iid=str(x["id_movimento"]),values=(x["data"],x["item"],x["motivo"],_num(x["quantidade"]),_br(x["valor_unitario"]),_br(x["valor_total"]),adb.REFEICOES_LABEL.get(x["refeicao"],"—"),x.get("usuario") or "Não informado",x.get("observacao") or "—"))
+        if not self._widget_ativo("t_mov"):
+            return
+        self.movs = adb.listar_movimentos(self.db)
+        try:
+            self.t_mov.delete(*self.t_mov.get_children())
+            for x in self.movs:
+                self.t_mov.insert(
+                    "", "end", iid=str(x["id_movimento"]),
+                    values=(
+                        x["data"], x["item"], x["motivo"],
+                        _num(x["quantidade"]), _br(x["valor_unitario"]),
+                        _br(x["valor_total"]),
+                        adb.REFEICOES_LABEL.get(x["refeicao"], "—"),
+                        x.get("usuario") or "Não informado",
+                        x.get("observacao") or "—",
+                    ),
+                )
+        except Exception:
+            # Se a aba foi substituída, não tentar escrever na Treeview antiga.
+            return
     def _sincronizar_movimentos_http(self):
         """Replica o livro local ao servidor sem alterar movimentos já registrados."""
         api = self._sessao_api_mobile()
@@ -1627,7 +1772,15 @@ class AlmoxUI:
             sincronizar_movimentos_almox_http,
         )
 
+        geracao_origem = self._geracao_pagina
+
         def sucesso(resultado):
+            if (
+                geracao_origem != self._geracao_pagina
+                or self.pagina != "Movimentações"
+                or not self._widget_ativo("t_mov")
+            ):
+                return
             self._carregar_movimentos()
             self._atualizar_combos()
             mensagem = (
@@ -1662,30 +1815,53 @@ class AlmoxUI:
             self.app,
             lambda: sincronizar_movimentos_almox_http(self.db, api),
             ao_sucesso=sucesso,
-            ao_erro=lambda exc: messagebox.showwarning(
-                "Sincronização do Almoxarifado", str(exc), parent=self.app
+            ao_erro=lambda exc: (
+                messagebox.showwarning(
+                    "Sincronização do Almoxarifado", str(exc), parent=self.app
+                )
+                if (
+                    geracao_origem == self._geracao_pagina
+                    and self.pagina == "Movimentações"
+                    and self._widget_ativo("t_mov")
+                )
+                else None
             ),
             nome="almox-movimentos-http",
         )
 
     def _exportar_retiradas_pdf(self):
-        mes=self.e_relatorio_mes.get().strip()
+        import exportacoes
+        mes = self.e_relatorio_mes.get().strip()
         try:
-            if len(mes)!=7 or mes[4]!="-":
+            if len(mes) != 7 or mes[4] != "-":
                 raise ValueError("Informe o mês no formato AAAA-MM.")
-            ano,numero=(int(x) for x in mes.split("-"))
-            if ano<2000 or numero<1 or numero>12:
+            ano, numero = (int(x) for x in mes.split("-"))
+            if ano < 2000 or numero < 1 or numero > 12:
                 raise ValueError("Mês inválido. Use AAAA-MM.")
-            destino=filedialog.asksaveasfilename(
-                parent=self.conteudo, title="Salvar relatório mensal de retiradas",
-                defaultextension=".pdf", initialfile=f"Retiradas_Almoxarifado_{mes}.pdf",
-                filetypes=[("Documento PDF","*.pdf")])
-            if not destino:
-                return
-            aexp.exportar_relatorio_retiradas_pdf(self.db,destino,ano,numero)
-            messagebox.showinfo("Relatório de retiradas",f"PDF gerado com sucesso:\n{destino}")
+            nome = f"Retiradas_Almoxarifado_{mes}.pdf"
+            destino = exportacoes.gerar_exportacao(
+                "Almoxarifado/Movimentações",
+                nome,
+                lambda temporario: aexp.exportar_relatorio_retiradas_pdf(
+                    self.db, temporario, ano, numero
+                ),
+            )
+            if messagebox.askyesno(
+                "Relatório de retiradas",
+                f"PDF salvo em Exportações:\n{destino}\n\nDeseja abri-lo agora?",
+                parent=self.app,
+            ):
+                exportacoes.abrir_arquivo(destino)
+            else:
+                messagebox.showinfo(
+                    "Relatório de retiradas",
+                    f"PDF salvo em:\n{destino}",
+                    parent=self.app,
+                )
         except Exception as exc:
-            messagebox.showerror("Relatório de retiradas",str(exc))
+            messagebox.showerror(
+                "Relatório de retiradas", str(exc), parent=self.app
+            )
 
     def _estornar(self):
         sel=self.t_mov.selection()

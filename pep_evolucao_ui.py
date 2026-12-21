@@ -25,10 +25,14 @@ import monitoramento_enteral
 
 
 class FormEvolucaoUI(ctk.CTkFrame):
-    def __init__(self, ui, registro, form_registro, container=None):
+    def __init__(
+        self, ui, registro, form_registro, container=None,
+        exibir_previa_evolucao=True,
+    ):
         self.ui, self.reg, self.form_registro = ui, registro, form_registro
         self.app = ui.app
         self.embutido = container is not None
+        self.exibir_previa_evolucao = bool(exibir_previa_evolucao)
         self.painel = None
         if container is None:
             self.painel = self.app.abrir_painel_modal(
@@ -90,9 +94,15 @@ class FormEvolucaoUI(ctk.CTkFrame):
             if self.embutido else ctk.CTkScrollableFrame(self, fg_color="transparent")
         )
         raiz.pack(fill="both", expand=True)
-        ctk.CTkLabel(raiz, text="EVOLUÇÃO NUTRICIONAL",
-                     font=tema.fonte(22, "bold"), text_color=tema.VERDE_ESC).pack(
-                         anchor="w", padx=18, pady=(16, 4))
+        ctk.CTkLabel(
+            raiz,
+            text=(
+                "EVOLUÇÃO NUTRICIONAL"
+                if self.exibir_previa_evolucao
+                else "OBSERVAÇÕES, CONDUTA E EQUIPE RESPONSÁVEL"
+            ),
+            font=tema.fonte(22, "bold"), text_color=tema.VERDE_ESC,
+        ).pack(anchor="w", padx=18, pady=(16, 4))
         ctk.CTkLabel(raiz,
                      text=f"{self.reg.get('nome_paciente', 'Paciente')} · {mdb.iso_para_br(self.reg.get('data', ''))}",
                      font=tema.fonte(12), text_color=tema.SUAVE).pack(anchor="w", padx=18, pady=(0, 12))
@@ -415,28 +425,38 @@ class FormEvolucaoUI(ctk.CTkFrame):
                     f"{principal['id_membro']} — {principal['nome']}"
                 )
 
-        q_evolucao = self._secao(raiz, "Etapa 8 — Evolução Nutricional")
-        ctk.CTkLabel(
-            q_evolucao,
-            text="Prévia gerada a partir dos dados estruturados, observações e conduta. Revise antes de copiar ou fechar.",
-            font=tema.fonte(10), text_color=tema.SUAVE, wraplength=760, justify="left",
-        ).pack(anchor="w", padx=12, pady=(0, 6))
-        self.t_evolucao = AutoGrowTextbox(
-            q_evolucao, height=190, border_width=1, border_color=tema.BORDA,
-        )
-        self.t_evolucao.pack(fill="x", padx=12, pady=(0, 8))
-        botoes_evolucao = ctk.CTkFrame(q_evolucao, fg_color="transparent")
-        botoes_evolucao.pack(fill="x", padx=12, pady=(0, 10))
-        ctk.CTkButton(
-            botoes_evolucao, text="Gerar/atualizar evolução",
-            command=self._atualizar_previa_evolucao, width=190,
-            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
-        ).pack(side="left")
-        ctk.CTkButton(
-            botoes_evolucao, text="Copiar evolução",
-            command=self._copiar_evolucao, width=150,
-            fg_color=tema.SUAVE, hover_color=tema.VERDE_ESC,
-        ).pack(side="right")
+        if self.exibir_previa_evolucao:
+            q_evolucao = self._secao(raiz, "Etapa 8 — Evolução Nutricional")
+            ctk.CTkLabel(
+                q_evolucao,
+                text="Prévia gerada a partir dos dados estruturados, observações e conduta. Revise antes de copiar ou fechar.",
+                font=tema.fonte(10), text_color=tema.SUAVE, wraplength=760, justify="left",
+            ).pack(anchor="w", padx=12, pady=(0, 6))
+            self.t_evolucao = AutoGrowTextbox(
+                q_evolucao, height=190, border_width=1, border_color=tema.BORDA,
+            )
+            self.t_evolucao.pack(fill="x", padx=12, pady=(0, 8))
+            botoes_evolucao = ctk.CTkFrame(q_evolucao, fg_color="transparent")
+            botoes_evolucao.pack(fill="x", padx=12, pady=(0, 10))
+            ctk.CTkButton(
+                botoes_evolucao, text="Gerar/atualizar evolução",
+                command=self._atualizar_previa_evolucao, width=190,
+                fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+            ).pack(side="left")
+            ctk.CTkButton(
+                botoes_evolucao, text="Copiar evolução",
+                command=self._copiar_evolucao, width=150,
+                fg_color=tema.SUAVE, hover_color=tema.VERDE_ESC,
+            ).pack(side="right")
+        else:
+            # O editor de observações/conduta continua funcional na etapa 7,
+            # mas a prévia completa é exibida somente na etapa 8 do formulário
+            # principal do Mapa. Este Textbox não é gerenciado por geometria:
+            # os métodos internos do PEP podem atualizá-lo sem mostrá-lo.
+            self.t_evolucao = AutoGrowTextbox(
+                self, height=1, width=1,
+                border_width=0, fg_color="transparent",
+            )
 
         self.lbl_status = ctk.CTkLabel(raiz, text="", font=tema.fonte(11), text_color=tema.SUAVE,
                                        wraplength=760, justify="left")

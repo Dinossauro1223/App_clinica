@@ -692,34 +692,46 @@ class TestInterface(unittest.TestCase):
         self.assertEqual(ro.seg_sexo.opts.get("state"), "disabled")
 
     def test_exportar_pelas_telas(self):
+        from pathlib import Path
         self.ui.mostrar_mapa()
         f = mapa_ui.FormRegistro(self.ui, self._primeiro_leito())
         self._preencher_form(f)
         f._salvar()
         self.ui._recarregar()
-        FD.destino = os.path.join(tempfile.gettempdir(), "teste_ui.xlsx")
-        # a tela pergunta "Deseja abri-lo agora?" e o fake responde sim: sem este mock, no Windows o teste abria o
-        # programa de verdade (o Excel, ou a janela "Selecione um aplicativo" quando não há nenhum associado)
-        with mock.patch.object(os, "startfile", create=True) as abrir:
-            self.ui._exportar_excel()
-        self.assertTrue(os.path.exists(FD.destino))
-        abrir.assert_called_once_with(FD.destino)
-        FD.destino = os.path.join(tempfile.gettempdir(), "teste_ui_copeiras.xlsx")
-        with mock.patch.object(os, "startfile", create=True) as abrir:
-            self.ui._exportar_excel_copeiras()
-        self.assertTrue(os.path.exists(FD.destino))
-        abrir.assert_called_once_with(FD.destino)
-        # PDF com o FPDF simulado (a biblioteca real não existe neste ambiente de teste)
-        original = mex.exportar_pdf
-        mex.exportar_pdf = lambda c, l, d, s, **kw: original(c, l, d, s, pdf_factory=FakePDF)
+        raiz = tempfile.TemporaryDirectory()
         try:
-            FD.destino = os.path.join(tempfile.gettempdir(), "teste_ui.pdf")
-            with mock.patch.object(os, "startfile", create=True) as abrir:
-                self.ui._exportar_pdf()
-            self.assertTrue(os.path.exists(FD.destino))
-            abrir.assert_called_once_with(FD.destino)
+            with mock.patch(
+                "exportacoes.caminhos_app.diretorio_exportacoes",
+                return_value=Path(raiz.name),
+            ), mock.patch("exportacoes.abrir_arquivo") as abrir:
+                self.ui._exportar_excel()
+                visita = Path(raiz.name) / "Mapas" / "Visitas nutricionais"
+                self.assertTrue(any(x.suffix == ".xlsx" and x.stat().st_size for x in visita.iterdir()))
+                abrir.assert_called_once()
+                abrir.reset_mock()
+
+                self.ui._exportar_excel_copeiras()
+                copa = Path(raiz.name) / "Mapas" / "Copeiras"
+                self.assertTrue(any(x.suffix == ".xlsx" and x.stat().st_size for x in copa.iterdir()))
+                abrir.assert_called_once()
+                abrir.reset_mock()
+
+                # PDF com o FPDF simulado (a biblioteca real não existe neste ambiente de teste).
+                original = mex.exportar_pdf
+                mex.exportar_pdf = lambda c, l, d, s, **kw: original(
+                    c, l, d, s, pdf_factory=FakePDF
+                )
+                try:
+                    self.ui._exportar_pdf()
+                finally:
+                    mex.exportar_pdf = original
+                pdfs = list(visita.glob("*.pdf"))
+                self.assertTrue(pdfs)
+                self.assertGreater(pdfs[0].stat().st_size, 0)
+                abrir.assert_called_once()
+                self.assertEqual(Path(abrir.call_args.args[0]).resolve(), pdfs[0].resolve())
         finally:
-            mex.exportar_pdf = original
+            raiz.cleanup()
 
     def test_adicionar_leitos_por_fluxo_simples(self):
         self.ui.mostrar_mapa()

@@ -1280,7 +1280,11 @@ class MobileTest(unittest.TestCase):
         # Isola o cenário de publicação: os dois leitos devem iniciar vagos,
         # independentemente dos registros criados por testes anteriores.
         with closing(sv.conectar(self.db)) as c:
-            c.execute("DELETE FROM mapa_rascunho WHERE id_leito IN (4,5)")
+            c.execute(
+                "DELETE FROM mapa_rascunho WHERE data=? AND id_leito IN "
+                "(SELECT id FROM leitos WHERE id_setor=?)",
+                (sv.hoje(), 1),
+            )
             c.execute("DELETE FROM mapa_dia WHERE id_leito IN (4,5)")
             c.commit()
         cop, cop2, nut = self.t["cop"], self.t["cop2"], self.t["nut"]
@@ -1645,6 +1649,144 @@ class MobileTest(unittest.TestCase):
 
 
 
+    def test_documento_copa_e_visitas_tem_permissoes_e_campos_separados(self):
+        with closing(sv.conectar(self.db)) as conexao:
+            linha = sv.linhas_mapa(conexao, 1, sv.hoje())[0]
+        linha.update({
+            "ocupado": 1,
+            "nome": "Paciente Documento Sintético",
+            "dieta": "Hipossódica",
+            "via": "Oral",
+            "consistencia": "Pastosa",
+            "sexo": "H",
+            "cor": "B",
+            "diagnostico": "Diagnóstico sintético",
+            "pref_sim": "Aceita frutas",
+            "pref_nao": "Não oferecer leite",
+            "acompanhante": 1,
+            "suplementos": [],
+            "visita": {
+                "alergias_intolerancias": "Alergia sintética a ovo",
+                "aj_cm": 52,
+                "peso_kg": 62,
+                "meta_kcal": 1800,
+                "meta_proteina_g": 90,
+                "meta_hidrica_ml": 1900,
+                "edema": "Ausente",
+                "ascite": "Ausente",
+            },
+        })
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "linhas": [linha],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        # O administrador trabalha em rascunho; publique explicitamente para
+        # que o mapa operacional da Copa receba o novo snapshot.
+        codigo, publicado = self.chamar(self.adm, "POST", "/api/nutri/publicar", {"setor": 1})
+        self.assertEqual(codigo, 200, publicado)
+
+        codigo, copa = self.chamar(self.t["cop"], "GET", "/api/mapa/visualizacao?tipo=copeiras")
+        self.assertEqual(codigo, 200, copa)
+        paciente_copa = next(
+            x for setor in copa["setores"] for x in setor["linhas"]
+            if x["paciente"] == "Paciente Documento Sintético"
+        )
+        self.assertEqual(paciente_copa["dieta"], "Pastosa")
+        self.assertIn("Alergia sintética a ovo", paciente_copa["alergias"])
+        self.assertEqual(paciente_copa["aversoes"], "Não oferecer leite")
+        for campo_clinico in ("diagnostico", "sexo_cor", "antropometria", "metas"):
+            self.assertNotIn(campo_clinico, paciente_copa)
+
+        codigo, visitas = self.chamar(self.adm, "GET", "/api/mapa/visualizacao?tipo=visitas")
+        self.assertEqual(codigo, 200, visitas)
+        paciente_visitas = next(
+            x for setor in visitas["setores"] for x in setor["linhas"]
+            if x["paciente"] == "Paciente Documento Sintético"
+        )
+        self.assertIn("Diagnóstico sintético", paciente_visitas["diagnostico"])
+        self.assertIn("52 cm", paciente_visitas["antropometria"])
+        self.assertIn("1.800 kcal/dia", paciente_visitas["metas"])
+
+        for token, tipo in (
+            (self.t["cop"], "visitas"),
+            (self.t["alm"], "copeiras"),
+            (self.t["alm"], "visitas"),
+            (self.t["nut"], "copeiras"),
+        ):
+            codigo, erro = self.chamar(
+                token, "GET", "/api/mapa/visualizacao?tipo=" + tipo
+            )
+            self.assertEqual(codigo, 403, erro)
+
+        codigo, _ = self.chamar(self.t["nut"], "GET", "/api/mapa/visualizacao?tipo=visitas")
+        self.assertEqual(codigo, 200)
+
+    def test_pdf_de_mapas_e_retiradas_e_servico_sem_arquivo_persistente(self):
+        from pathlib import Path
+
+        raiz = Path(self.tmp.name) / "Exportações"
+        with mock.patch.object(
+            sv.exportacoes.caminhos_app, "diretorio_exportacoes",
+            return_value=raiz,
+        ):
+            for token, tipo in ((self.t["cop"], "copeiras"), (self.adm, "visitas")):
+                pedido = urllib.request.Request(
+                    self.base + "/api/mapa/visualizacao/pdf?tipo=" + tipo,
+                    headers={"Authorization": "Bearer " + token},
+                )
+                with urllib.request.urlopen(pedido, timeout=10) as resposta:
+                    pdf = resposta.read()
+                    self.assertEqual(resposta.status, 200)
+                    self.assertTrue(resposta.headers.get("Content-Type", "").startswith("application/pdf"))
+                    self.assertTrue(pdf.startswith(b"%PDF-"))
+
+            pedido = urllib.request.Request(
+                self.base + "/api/almox/retiradas/pdf?mes=2026-12",
+                headers={"Authorization": "Bearer " + self.t["alm"]},
+            )
+            with urllib.request.urlopen(pedido, timeout=10) as resposta:
+                pdf = resposta.read()
+                self.assertEqual(resposta.status, 200)
+                self.assertTrue(resposta.headers.get("Content-Type", "").startswith("application/pdf"))
+                self.assertTrue(pdf.startswith(b"%PDF-"))
+
+        self.assertTrue((raiz / "Mapas" / "Copeiras" / ("Mapa_Copeiras_" + sv.hoje() + ".pdf")).is_file())
+        self.assertTrue((raiz / "Mapas" / "Visitas nutricionais" / ("Mapa_Visitas_Nutricionais_" + sv.hoje() + ".pdf")).is_file())
+        self.assertTrue((raiz / "Almoxarifado" / "Movimentações" / "Retiradas_Almoxarifado_Mobile_2026-12.pdf").is_file())
+
+        codigo, dados = self.chamar(self.t["alm"], "GET", "/api/almox/retiradas?mes=2026-12")
+        self.assertEqual(codigo, 200, dados)
+        self.assertEqual(dados["mes"], "2026-12")
+        codigo, erro = self.chamar(self.t["cop"], "GET", "/api/almox/retiradas?mes=2026-12")
+        self.assertEqual(codigo, 403, erro)
+
+
+    def test_csv_do_relatorio_mobile_e_salvo_na_pasta_central(self):
+        from pathlib import Path
+
+        raiz = Path(self.tmp.name) / "Exportações"
+        dia = sv.hoje()
+        url = (
+            self.base + "/api/refeicoes/relatorio/exportar.csv"
+            + "?setor=1&inicio=" + dia + "&fim=" + dia
+        )
+        pedido = urllib.request.Request(
+            url, headers={"Authorization": "Bearer " + self.t["cop"]}
+        )
+        with mock.patch.object(
+            sv.exportacoes.caminhos_app, "diretorio_exportacoes",
+            return_value=raiz,
+        ):
+            with urllib.request.urlopen(pedido, timeout=10) as resposta:
+                csv = resposta.read().decode("utf-8-sig")
+                self.assertEqual(resposta.status, 200)
+                self.assertTrue(resposta.headers.get("Content-Type", "").startswith("text/csv"))
+        self.assertIn("Paciente", csv)
+        arquivos = list((raiz / "Refeições e consumo").glob("*.csv"))
+        self.assertEqual(len(arquivos), 1)
+        self.assertIn(dia, arquivos[0].name)
+        self.assertGreater(arquivos[0].stat().st_size, 0)
+
 
 class MobileVisitaCopaContratoTest(unittest.TestCase):
     def test_copa_exibe_somente_campos_operacionais_do_xlsx(self):
@@ -1753,6 +1895,81 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
             }
         })
         self.assertIsNotNone(visita_drc["meta_hidrica_json"])
+
+
+    def test_visita_administrativa_segue_a_ordem_do_pc_e_preserva_dados_carregados(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        visita = html.split("function visitaHtml(l){", 1)[1].split("\nfunction acompanhamentoHtml(l){", 1)[0]
+        for titulo in ("1. Antropometria", "2. Triagem nutricional", "3. Dieta e metas"):
+            self.assertIn(titulo, visita)
+        self.assertLess(visita.index("1. Antropometria"), visita.index("2. Triagem nutricional"))
+        self.assertLess(visita.index("2. Triagem nutricional"), visita.index("3. Dieta e metas"))
+        render_leito = html.split("const leito=(l,P,propostas=[])=>", 1)[1].split("\nconst salvar", 1)[0]
+        self.assertLess(render_leito.index("$" + "{visitaHtml(l)}"), render_leito.index("4. Suplementação / dieta enteral"))
+        self.assertLess(render_leito.index("4. Suplementação / dieta enteral"), render_leito.index("$" + "{acompanhamentoHtml(l)}"))
+        acompanhamento = html.split("function acompanhamentoHtml(l){", 1)[1].split("\nconst ALTURA_CHUMLEA_MOBILE", 1)[0]
+        self.assertIn("5. Acompanhamento e escalas", acompanhamento)
+        self.assertIn("Os dados já registrados foram carregados", visita)
+        self.assertIn(".visita-clinica{background:#edf5ef", html)
+        self.assertIn(".visita-acompanhamento{background:#f1f6f1", html)
+
+    def test_visualizador_mobile_usa_documento_remoto_gestos_e_exportacao_android(self):
+        raiz = Path(__file__).resolve().parents[1]
+        html = (raiz / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        java = (raiz / "mobile" / "android" / "app" / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java").read_text(encoding="utf-8")
+        servidor = (raiz / "mobile" / "servidor.py").read_text(encoding="utf-8")
+        for termo in (
+            "function abrirDocumentoMapa(tipo)", "function fecharDocumentoMapa()",
+            "function exportarDocumentoMapa()", "pinch-zoom", "touch-action:pan-x pan-y pinch-zoom",
+            "mapaDocumentoAcoes", "data-tipo=copeiras", "data-tipo=visitas",
+            "Documentos remotos são efêmeros", "/api/mapa/visualizacao/pdf",
+        ):
+            self.assertIn(termo, html)
+        for termo in (
+            '"/api/mapa/visualizacao"', '"/api/mapa/visualizacao/pdf"',
+            'perfil not in ("admin", "copa")',
+            'perfil not in ("admin", "nutricionista")',
+            "exportar_pdf_mapa_mobile",
+        ):
+            self.assertIn(termo, servidor)
+        self.assertIn("setOrientacaoMapa", java)
+        self.assertIn("Intent.ACTION_CREATE_DOCUMENT", java)
+        self.assertIn("public void salvarPdf", java)
+        self.assertIn("SALVAR_PDF", java)
+        self.assertIn("setBuiltInZoomControls(true)", java)
+        self.assertIn("public void salvarArquivo(String nome, String mime, String base64)", java)
+        self.assertIn('"text/csv"', java)
+        self.assertIn('"application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"', java)
+        self.assertIn('"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"', java)
+        self.assertIn("/api/refeicoes/relatorio/exportar.csv", html)
+        self.assertIn("/api/refeicoes/relatorio/exportar.csv", servidor)
+
+    def test_relatorio_mensal_almoxarifado_substitui_atalho_de_mapa_no_perfil(self):
+        raiz = Path(__file__).resolve().parents[1]
+        html = (raiz / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        servidor = (raiz / "mobile" / "servidor.py").read_text(encoding="utf-8")
+        exportador = (raiz / "mapa_export.py").read_text(encoding="utf-8")
+        self.assertIn("function painelRetiradasMesHtml()", html)
+        self.assertIn("Baixar PDF das retiradas do mês", html)
+        self.assertIn("S.est!=='almox'", html)
+        self.assertIn("['admin','estoque_almox']", html)
+        self.assertIn('"/api/almox/retiradas/pdf"', servidor)
+        self.assertIn("def exportar_pdf_retiradas_mobile(", exportador)
+
+
+
+    def test_acompanhamento_separado_mantem_funcao_intestinal_itu_e_coleta(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        funcao = html.split("function atualizaFuncaoIntestinal(el){", 1)[1].split("\nfunction coletaVisita(card){", 1)[0]
+        coleta = html.split("function coletaVisita(card){", 1)[1].split("\nasync function abrirCurvasOms", 1)[0]
+        self.assertIn("card.querySelector('.v-fi-estado')", funcao)
+        self.assertIn("card.querySelector('.v-fi-freq')", funcao)
+        self.assertIn("card.querySelector('.v-fi-dias')", funcao)
+        self.assertIn("fi_estado:texto('.v-fi-estado')", coleta)
+        self.assertIn("fi_diarreica:!!card.querySelector('.v-fi-diarreica')?.checked", coleta)
+        self.assertIn("itu:!!card.querySelector('.v-itu')?.checked", coleta)
+        self.assertIn("marcaCaracteristicaAutomatica(card,'constipante'", funcao)
+        self.assertIn("marcaCaracteristicaAutomatica(card,'laxativa'", funcao)
 
 if __name__ == "__main__":
     unittest.main()

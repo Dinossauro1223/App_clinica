@@ -17,6 +17,13 @@ _LOG_ERROS = os.path.join(_PASTA_LOGS, "erros_programa.log")
 _LOG_FAULT = os.path.join(_PASTA_LOGS, "crash_nativo.log")
 
 
+# PyInstaller console=False pode deixar stdout/stderr como None. Corrigir antes
+# de importar bibliotecas que emitem avisos durante a inicialização (ex.: CustomTkinter).
+from runtime_stdio import garantir_fluxos_texto
+
+garantir_fluxos_texto(_LOG_ERROS)
+
+
 def _registrar_erro_global(tipo, valor, tb, origem="excecao_nao_tratada"):
     try:
         with open(_LOG_ERROS, "a", encoding="utf-8") as arquivo:
@@ -257,6 +264,45 @@ def _criar_tabview_compat(master, fonte_abas=None, **kwargs):
 
 
 class AppClinica(ctk.CTk):
+    def _ativar_tela_cheia(self):
+        """Ativa tela cheia sem barra de título; usa maximização apenas como fallback."""
+        try:
+            self.attributes("-fullscreen", True)
+            self.lift()
+            return True
+        except tk.TclError:
+            try:
+                self.state("zoomed")
+                return False
+            except tk.TclError:
+                return False
+
+    def _sair_tela_cheia(self, _evento=None):
+        """Retorna a uma janela comum, centralizada, para facilitar o redimensionamento."""
+        try:
+            self.attributes("-fullscreen", False)
+            self.state("normal")
+            largura, altura = 1280, 800
+            tela_largura = max(largura, int(self.winfo_screenwidth()))
+            tela_altura = max(altura, int(self.winfo_screenheight()))
+            x = max(0, (tela_largura - largura) // 2)
+            y = max(0, (tela_altura - altura) // 2)
+            self.geometry(f"{largura}x{altura}+{x}+{y}")
+        except tk.TclError:
+            pass
+        return "break"
+
+    def _alternar_tela_cheia(self, _evento=None):
+        """F11 alterna entre tela cheia real e janela comum."""
+        try:
+            esta_em_tela_cheia = bool(self.attributes("-fullscreen"))
+        except tk.TclError:
+            esta_em_tela_cheia = False
+        if esta_em_tela_cheia:
+            return self._sair_tela_cheia()
+        self._ativar_tela_cheia()
+        return "break"
+
     def report_callback_exception(self, exc, val, tb):
         _registrar_erro_global(exc, val, tb, "callback_tkinter")
         try:
@@ -287,12 +333,12 @@ class AppClinica(ctk.CTk):
             # Algumas plataformas/temas não aceitam ICO como ícone da janela.
             # O ícone incorporado ao executável continua disponível no Windows.
             pass
-        self.geometry("950x750")
-        try:
-            self.state("zoomed")
-        except tk.TclError:
-            self.geometry("1280x800")
-        self.attributes("-fullscreen", False)
+        # O NutriLab abre em tela cheia real (sem apenas maximizar a janela).
+        # F11 alterna o modo e Esc retorna a uma janela convencional.
+        self.geometry("1280x800")
+        self.bind("<F11>", self._alternar_tela_cheia, add="+")
+        self.bind("<Escape>", self._sair_tela_cheia, add="+")
+        self.after(250, self._ativar_tela_cheia)
         self.protocol("WM_DELETE_WINDOW", self._ao_fechar)
 
         self.grid_rowconfigure(0, weight=0)
@@ -2235,7 +2281,14 @@ class AppClinica(ctk.CTk):
             caminho_pdf = os.path.join(pasta_paciente, nome_arquivo)
 
             pdf.output(caminho_pdf)
-            self.abrir_arquivo_externo(caminho_pdf)
+            # Mantém a cópia vinculada ao paciente e registra a exportação no
+            # catálogo central do programa para consulta pela Visão geral.
+            import exportacoes
+            nome_central = f"Consulta_{id_cons}_Paciente_{self.paciente_atual_id}_{data_slug}.pdf"
+            caminho_central = exportacoes.registrar_exportacao(
+                "Consultas e prontuários", nome_central, caminho_pdf
+            )
+            exportacoes.abrir_arquivo(caminho_central)
 
         except Exception as exc:
             import traceback

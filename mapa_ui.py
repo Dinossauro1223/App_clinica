@@ -34,6 +34,7 @@ import tema
 import pediatria_oms as oms
 import integracao_mobile as im
 import ui_workers
+import ui_layout
 import monitoramento_enteral as monitoramento_enteral
 import refeicoes_db as refeicoes_status_db
 import gestao_alimentar_db as ga
@@ -58,6 +59,68 @@ def _btn(master, texto, comando, largura=140, cor=VERDE, hover=VERDE_HOVER, altu
         corner_radius=tema.RAIO_CONTROLE, fg_color=cor, hover_color=hover,
         text_color=tema.BRANCO, font=tema.fonte(12, "bold")
     )
+
+
+def _organizar_botoes_responsivos(
+    container, botoes, *, largura_minima=150, max_colunas=10, expandir=True,
+):
+    """Distribui controles em uma grade que se reorganiza sem comprimir os botões."""
+    botoes = tuple(botoes)
+    if not botoes:
+        return
+
+    estado = {"largura": None, "colunas": None, "largura_botao": None}
+
+    def reorganizar(evento=None):
+        try:
+            largura = int(getattr(evento, "width", 0) or container.winfo_width())
+            if largura <= 1:
+                return
+            espacamento = 8
+            colunas = ui_layout.colunas_responsivas(
+                largura,
+                largura_minima=largura_minima,
+                espacamento=espacamento,
+                max_colunas=max_colunas,
+            )
+            largura_botao = (
+                ui_layout.largura_coluna_responsiva(
+                    largura, colunas, espacamento=espacamento,
+                    largura_minima=largura_minima,
+                )
+                if expandir else None
+            )
+            chave = (largura, colunas, largura_botao)
+            if estado["largura"] == largura and estado["colunas"] == colunas and estado["largura_botao"] == largura_botao:
+                return
+
+            for coluna in range(max_colunas):
+                container.grid_columnconfigure(
+                    coluna,
+                    weight=1 if coluna < colunas else 0,
+                    uniform="mapa_acoes_responsivas" if coluna < colunas else "",
+                    minsize=0,
+                )
+
+            for indice, botao in enumerate(botoes):
+                linha, coluna = divmod(indice, colunas)
+                if expandir:
+                    botao.configure(width=largura_botao, height=max(42, tema.ALTURA_CONTROLE))
+                botao.grid(
+                    row=linha, column=coluna,
+                    sticky="ew" if expandir else "w",
+                    padx=(4, 4), pady=(3, 3),
+                )
+
+            estado["largura"], estado["colunas"], estado["largura_botao"] = chave
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
+
+    container.bind("<Configure>", reorganizar, add="+")
+    try:
+        container.after_idle(reorganizar)
+    except (AttributeError, tk.TclError):
+        pass
 
 
 def _titulo(master, texto):
@@ -272,13 +335,8 @@ class MapaUI:
         return self._ritmo
 
     def _preparar_area(self):
+        """Prepara a área sem forçar uma largura maior que a tela do usuário."""
         self.app.limpar_area_principal()
-        try:
-            if self.app.winfo_width() < 1180:
-                alt = min(780, max(600, self.app.winfo_screenheight() - 90))
-                self.app.geometry(f"1240x{alt}")
-        except tk.TclError:
-            pass
         _estilo_tree()
         return self.app.area_principal
 
@@ -293,18 +351,30 @@ class MapaUI:
         cabecalho = ctk.CTkFrame(area, fg_color="transparent")
         cabecalho.pack(fill="x", padx=24, pady=(18, 8))
         titulo_area = ctk.CTkFrame(cabecalho, fg_color="transparent")
-        titulo_area.pack(side="left", fill="x", expand=True)
-        ctk.CTkLabel(titulo_area, text="NUTRILAB  /  ASSISTÊNCIA NUTRICIONAL",
-                     font=ctk.CTkFont(size=10, weight="bold"), text_color=tema.VERDE).pack(anchor="w")
+        titulo_area.pack(fill="x", expand=True)
+        ctk.CTkLabel(
+            titulo_area, text="NUTRILAB  /  ASSISTÊNCIA NUTRICIONAL",
+            font=ctk.CTkFont(size=10, weight="bold"), text_color=tema.VERDE,
+        ).pack(anchor="w")
         _titulo(titulo_area, "Mapa Nutricional").pack(anchor="w", pady=(1, 0))
-        ctk.CTkLabel(titulo_area, text="Acompanhamento diário dos pacientes e leitos",
-                     font=ctk.CTkFont(size=12), text_color=tema.SUAVE).pack(anchor="w", pady=(1, 0))
-        _btn(cabecalho, "Sincronização mobile", self._abrir_sincronizacao_mobile, 160,
-             tema.AZUL, tema.AZUL_HOVER).pack(side="right", padx=(8, 0))
-        _btn(cabecalho, "Configurações", self._abrir_config, 130, CINZA_BTN, CINZA_HOVER).pack(side="right", padx=(8, 0))
-        _btn(cabecalho, "Ordem do mapa geral", self._abrir_ordem_setores, 150, CINZA_BTN, CINZA_HOVER).pack(side="right", padx=6)
-        _btn(cabecalho, "Gerenciar setores", self._abrir_leitos, 135, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right", padx=6)
-        _btn(cabecalho, "+ Adicionar leitos", self._abrir_adicionar_leitos, 145, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right")
+        ctk.CTkLabel(
+            titulo_area, text="Acompanhamento diário dos pacientes e leitos",
+            font=ctk.CTkFont(size=12), text_color=tema.SUAVE,
+        ).pack(anchor="w", pady=(1, 0))
+
+        acoes_cabecalho = ctk.CTkFrame(cabecalho, fg_color="transparent")
+        acoes_cabecalho.pack(fill="x", pady=(9, 0))
+        botoes_cabecalho = [
+            _btn(acoes_cabecalho, "+ Adicionar leitos", self._abrir_adicionar_leitos, 145, tema.VERDE_ESC, tema.VERDE_HOVER),
+            _btn(acoes_cabecalho, "Gerenciar setores", self._abrir_leitos, 135, tema.VERDE_ESC, tema.VERDE_HOVER),
+            _btn(acoes_cabecalho, "Ordem do mapa geral", self._abrir_ordem_setores, 150, CINZA_BTN, CINZA_HOVER),
+            _btn(acoes_cabecalho, "Configurações", self._abrir_config, 130, CINZA_BTN, CINZA_HOVER),
+            _btn(acoes_cabecalho, "Sincronização mobile", self._abrir_sincronizacao_mobile, 160, tema.AZUL, tema.AZUL_HOVER),
+        ]
+        _organizar_botoes_responsivos(
+            acoes_cabecalho, botoes_cabecalho,
+            largura_minima=150, max_colunas=5, expandir=False,
+        )
 
         filtros = ctk.CTkFrame(
             area, fg_color=tema.BRANCO, corner_radius=14,
@@ -331,18 +401,24 @@ class MapaUI:
 
         acoes = ctk.CTkFrame(area, fg_color="transparent")
         acoes.pack(fill="x", padx=24, pady=(2, 7))
-        _btn(acoes, "+  Preencher leito", self._editar, 160).pack(side="left", padx=(0, 6))
-        _btn(acoes, "Histórico", self._historico, 94, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=3)
-        _btn(acoes, "Sugestões de alta", self._condutas_alta, 132, LARANJA, tema.LARANJA).pack(side="left", padx=3)
-        _btn(acoes, "Aplicar condutas", self._aplicar_condutas_paciente, 132, tema.VERDE, tema.VERDE_HOVER).pack(side="left", padx=3)
-        _btn(acoes, "Modelos de conduta", self._gerenciar_modelos_conduta, 142, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=3)
-        _btn(acoes, "Copiar último mapa", self._copiar_ultimo, 142, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=3)
-        _btn(acoes, "Remover", self._remover, 88, VERMELHO, VERMELHO_HOVER).pack(side="left", padx=3)
-        _btn(acoes, "Importar XLSX", self._importar_excel, 112, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right", padx=6)
-        _btn(acoes, "Excel · Visita", self._exportar_excel, 112, tema.AZUL, tema.AZUL_HOVER).pack(side="right")
-        _btn(acoes, "Excel · Copeiras", self._exportar_excel_copeiras, 126, tema.VERDE, tema.VERDE_HOVER).pack(side="right", padx=6)
-        _btn(acoes, "PDF", self._exportar_pdf, 64, tema.AZUL, tema.AZUL_HOVER).pack(side="right", padx=6)
-        _btn(acoes, "Imprimir", self._abrir_impressao, 100, tema.AZUL, tema.AZUL_HOVER).pack(side="right", padx=6)
+        botoes_acoes = [
+            _btn(acoes, "+  Preencher leito", self._editar, 160),
+            _btn(acoes, "Histórico", self._historico, 94, CINZA_BTN, CINZA_HOVER),
+            _btn(acoes, "Sugestões de alta", self._condutas_alta, 132, LARANJA, tema.LARANJA),
+            _btn(acoes, "Aplicar condutas", self._aplicar_condutas_paciente, 132, tema.VERDE, tema.VERDE_HOVER),
+            _btn(acoes, "Modelos de conduta", self._gerenciar_modelos_conduta, 142, CINZA_BTN, CINZA_HOVER),
+            _btn(acoes, "Copiar último mapa", self._copiar_ultimo, 142, CINZA_BTN, CINZA_HOVER),
+            _btn(acoes, "Remover", self._remover, 88, VERMELHO, VERMELHO_HOVER),
+            _btn(acoes, "Imprimir", self._abrir_impressao, 100, tema.AZUL, tema.AZUL_HOVER),
+            _btn(acoes, "PDF", self._exportar_pdf, 64, tema.AZUL, tema.AZUL_HOVER),
+            _btn(acoes, "Excel · Copeiras", self._exportar_excel_copeiras, 126, tema.VERDE, tema.VERDE_HOVER),
+            _btn(acoes, "Excel · Visita", self._exportar_excel, 112, tema.AZUL, tema.AZUL_HOVER),
+            _btn(acoes, "Importar XLSX", self._importar_excel, 112, tema.VERDE_ESC, tema.VERDE_HOVER),
+        ]
+        _organizar_botoes_responsivos(
+            acoes, botoes_acoes,
+            largura_minima=150, max_colunas=10, expandir=True,
+        )
 
         avisos = ctk.CTkFrame(area, fg_color="transparent")
         avisos.pack(fill="x", padx=26, pady=(0, 2))
@@ -365,22 +441,40 @@ class MapaUI:
                   "e associar os dados de outra instalação antes da etapa de gravação."),
             text_color=tema.SUAVE, anchor="w", justify="left", wraplength=940)
         self.lbl_inicio.pack(fill="x", padx=28, pady=(2, 0), anchor="w")
+        area.bind(
+            "<Configure>",
+            lambda evento: self.lbl_inicio.configure(
+                wraplength=max(320, int(evento.width) - 56)
+            ) if self.lbl_inicio.winfo_exists() else None,
+            add="+",
+        )
 
         quadro = ctk.CTkFrame(area, fg_color=tema.BRANCO, corner_radius=12,
                               border_width=1, border_color=tema.BORDA)
         quadro.pack(fill="both", expand=True, padx=24, pady=(5, 7))
         cab_tabela = ctk.CTkFrame(quadro, fg_color="transparent")
         cab_tabela.pack(fill="x", padx=14, pady=(10, 3))
-        ctk.CTkLabel(cab_tabela, text="PACIENTES E LEITOS",
-                     font=ctk.CTkFont(size=11, weight="bold"), text_color=tema.VERDE_ESC).pack(side="left")
+        ctk.CTkLabel(
+            cab_tabela, text="PACIENTES E LEITOS",
+            font=ctk.CTkFont(size=11, weight="bold"), text_color=tema.VERDE_ESC,
+        ).pack(anchor="w")
         ctk.CTkLabel(
             cab_tabela,
             text="Duplo clique edita · Ctrl+C copia · Ctrl+X move · Ctrl+V cola · arraste para reordenar",
             font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
-        ).pack(side="right")
-        _btn(cab_tabela, "Colunas", self._menu_colunas, 82, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
-        _btn(cab_tabela, "Importar dados de teste", self._importar_exemplo_visitas,
-             184, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
+            anchor="w", justify="left", wraplength=1100,
+        ).pack(fill="x", anchor="w", pady=(2, 4))
+        acoes_tabela = ctk.CTkFrame(cab_tabela, fg_color="transparent")
+        acoes_tabela.pack(fill="x")
+        botoes_tabela = [
+            _btn(acoes_tabela, "Importar dados de teste", self._importar_exemplo_visitas,
+                 184, CINZA_BTN, CINZA_HOVER, 28),
+            _btn(acoes_tabela, "Colunas", self._menu_colunas, 82, CINZA_BTN, CINZA_HOVER, 28),
+        ]
+        _organizar_botoes_responsivos(
+            acoes_tabela, botoes_tabela,
+            largura_minima=150, max_colunas=2, expandir=False,
+        )
         area_tabela = ctk.CTkFrame(quadro, fg_color="transparent")
         area_tabela.pack(fill="both", expand=True, padx=10, pady=(2, 0))
         self.colunas_mapa = [("leito", "Leito", 60, "center"), ("grupo", "Grupo", 85, "center"),
@@ -1479,30 +1573,45 @@ class MapaUI:
     def _nome_setor(self):
         return next((mdb.rotulo_setor(s) for s in self.setores if s["id_setor"] == self.id_setor), "Todos_os_setores")
 
-    def _exportar(self, extensao, rotulo, funcao, nome_arquivo=None, linhas=None):
+    def _exportar(self, extensao, rotulo, funcao, nome_arquivo=None, linhas=None, categoria=None):
+        import exportacoes
         linhas_exportacao = self.linhas if linhas is None else linhas
         if not linhas_exportacao:
             messagebox.showinfo("Exportar", "Não há leitos para exportar.")
             return
-        nome = nome_arquivo or f"Mapa_{self._nome_setor().replace(' ', '_')}_{self.data.strftime('%Y-%m-%d')}{extensao}"
-        caminho = filedialog.asksaveasfilename(defaultextension=extensao, initialfile=nome,
-                                               filetypes=[(rotulo, "*" + extensao)])
-        if not caminho:
-            return
+        if nome_arquivo:
+            nome = nome_arquivo
+        elif extensao.lower() == ".pdf":
+            # O nome do setor já aparece dentro do PDF e pode ser muito longo.
+            # Manter o nome do arquivo curto evita ultrapassar MAX_PATH no Windows.
+            nome = f"Mapa_{self.data.strftime('%Y-%m-%d')}.pdf"
+        else:
+            nome = (
+                f"Mapa_Nutricional_{self._nome_setor().replace(' ', '_')}_"
+                f"{self.data.strftime('%Y-%m-%d')}{extensao}"
+            )
+        if categoria is None:
+            categoria = "Mapas/Copeiras" if "Copeiras" in rotulo else "Mapas/Visitas nutricionais"
         try:
-            funcao(caminho)
+            caminho = exportacoes.gerar_exportacao(categoria, nome, funcao)
         except ImportError as e:
             messagebox.showerror("Biblioteca ausente", f"{e}\n\nInstale com:  pip install openpyxl fpdf2")
             return
         except OSError as e:
             messagebox.showerror("Exportar", f"Não foi possível gravar o arquivo:\n{e}")
             return
-        except Exception as e:  # erro inesperado de biblioteca: mostra em vez de falhar em silêncio
+        except Exception as e:
             messagebox.showerror("Exportar", f"Erro ao gerar o arquivo:\n{type(e).__name__}: {e}")
             return
-        if messagebox.askyesno("Exportar", "Arquivo gerado. Deseja abri-lo agora?"):
-            if hasattr(os, "startfile"):
-                os.startfile(caminho)  # Windows
+        if messagebox.askyesno(
+            "Exportar",
+            f"Arquivo salvo em Exportações:\n{caminho}\n\nDeseja abri-lo agora?",
+            parent=self.app,
+        ):
+            try:
+                exportacoes.abrir_arquivo(caminho)
+            except Exception as exc:
+                messagebox.showerror("Abrir exportação", str(exc), parent=self.app)
 
     def _exportar_pdf(self):
         import mapa_export as mex
@@ -1520,7 +1629,8 @@ class MapaUI:
             lambda c: mex.exportar_pdf(
                 c, self.linhas, self.data.isoformat(), self._nome_setor(),
                 incluir_vagos=incluir_vagos, db_path=self.db
-            )
+            ),
+            categoria="Mapas/Visitas nutricionais",
         )
 
     def _importar_excel(self):
@@ -1571,6 +1681,7 @@ class MapaUI:
                 incluir_vagos=incluir_vagos, db_path=self.db
             ),
             nome_arquivo=nome,
+            categoria="Mapas/Visitas nutricionais",
         )
 
     def _exportar_excel_copeiras(self):
@@ -1591,6 +1702,7 @@ class MapaUI:
             ),
             nome_arquivo=nome,
             linhas=linhas_copeiras,
+            categoria="Mapas/Copeiras",
         )
 
     def _abrir_impressao(self):
@@ -1719,6 +1831,7 @@ class MapaUI:
     def _executar_exportacao_impressao(self, acao):
         import tempfile
         import mapa_export as mex
+        import exportacoes
 
         linhas = self._linhas_filtro_impressao(mex)
         if not linhas:
@@ -1729,42 +1842,43 @@ class MapaUI:
             )
             return
 
-        caminho = None
-        temporario = acao != "salvar"
-        if temporario:
-            fd, caminho = tempfile.mkstemp(prefix="NutriLab_Mapa_", suffix=".pdf")
-            os.close(fd)
-        else:
-            nome = (
-                f"Mapa_{self._nome_exportacao_impressao().replace(' ', '_')}_"
-                f"{self.data.strftime('%Y-%m-%d')}.pdf"
-            )
-            caminho = filedialog.asksaveasfilename(
-                defaultextension=".pdf",
-                initialfile=nome,
-                filetypes=[("PDF", "*.pdf")],
-                parent=self.app,
-            )
-            if not caminho:
-                return
+        # A categoria já diferencia o tipo de mapa; não incluir o nome extenso
+        # do setor no arquivo, pois pode ultrapassar o limite de caminho do Windows.
+        nome_base = f"Mapa_{self.data.strftime('%Y-%m-%d')}.pdf"
 
-        try:
+        def gerar(caminho):
             mex.exportar_pdf(
                 caminho, linhas, self.data.isoformat(),
                 self._nome_exportacao_impressao(),
                 incluir_vagos=True, db_path=self.db,
                 formato_papel=self._papel_impressao.get(),
             )
-            if temporario:
-                self._arquivo_impressao = caminho
 
-            if acao == "salvar":
-                messagebox.showinfo(
-                    "Mapa exportado", "PDF salvo com sucesso.",
+        if acao == "salvar":
+            nome = "Imp_" + self.data.strftime('%Y-%m-%d') + ".pdf"
+            try:
+                caminho = exportacoes.gerar_exportacao(
+                    "Mapas/Visitas nutricionais", nome, gerar
+                )
+                if messagebox.askyesno(
+                    "Mapa exportado",
+                    f"PDF salvo em Exportações:\n{caminho}\n\nDeseja abri-lo agora?",
+                    parent=self.app,
+                ):
+                    exportacoes.abrir_arquivo(caminho)
+            except Exception as erro:
+                messagebox.showerror(
+                    "Exportar mapa",
+                    f"Não foi possível gravar o PDF:\n{type(erro).__name__}: {erro}",
                     parent=self.app,
                 )
-                return
+            return
 
+        fd, caminho = tempfile.mkstemp(prefix="NutriLab_Mapa_", suffix=".pdf")
+        os.close(fd)
+        try:
+            gerar(caminho)
+            self._arquivo_impressao = caminho
             abrir = getattr(os, "startfile", None)
             if acao == "imprimir" and abrir is not None:
                 try:
@@ -1784,10 +1898,10 @@ class MapaUI:
                         parent=self.app,
                     )
             else:
-                import webbrowser
-                from pathlib import Path
-                if not webbrowser.open(Path(caminho).resolve().as_uri()):
-                    raise OSError("Não foi possível abrir o PDF no visualizador padrão.")
+                # Entrega o caminho Unicode diretamente ao shell do sistema.
+                # Não montar file:// manualmente: nomes com acentos, travessão e
+                # caracteres fora do ASCII devem ser resolvidos pelo Windows.
+                exportacoes.abrir_arquivo(caminho)
                 if acao == "imprimir":
                     messagebox.showinfo(
                         "Impressão",
@@ -1795,11 +1909,10 @@ class MapaUI:
                         parent=self.app,
                     )
         except Exception as erro:
-            if temporario and caminho:
-                try:
-                    os.remove(caminho)
-                except OSError:
-                    pass
+            try:
+                os.remove(caminho)
+            except OSError:
+                pass
             messagebox.showerror(
                 "Imprimir mapa",
                 f"Não foi possível preparar o PDF:\n{type(erro).__name__}: {erro}",
@@ -4176,6 +4289,8 @@ class FormRegistro(_Janela):
         )
         if indice == 6 and not self.somente_leitura:
             self._garantir_editor_evolucao_embutida()
+        elif indice == 7:
+            self._atualizar_evolucao_automatica()
         self._agendar_rolagem_formulario()
 
     def _etapa_anterior(self):
@@ -4452,8 +4567,8 @@ class FormRegistro(_Janela):
              "Confira o aporte energético, proteico e de fibras."),
             ("Registre preferências, aversões, funcionamento intestinal e as escalas de Bristol, urina e aceitação. "
              "Use as imagens de apoio e confira os dados registrados."),
-            ("Registre a conduta e as observações da Nutrição no formulário próprio. "
-             "O conteúdo clínico digitado nessa etapa permanece separado do texto automático da evolução."),
+            ("Esta etapa não possui uma segunda evolução. A evolução nutricional única é consolidada "
+             "com os dados do mapa e revisada na etapa 8."),
             ("Revise a evolução nutricional gerada a partir dos dados do mapa. "
              "Confira comparações, cálculos e referências antes de copiar para o prontuário."),
         ]
@@ -5070,25 +5185,28 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(q, text="As imagens permanecem visíveis durante o preenchimento para facilitar a escolha da resposta.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 8))
 
-        # Etapa 7: observações e conduta registradas pelo nutricionista.
+        # Etapa 7: campos editáveis de observações, conduta e equipe responsável.
+        # A prévia textual da evolução não é exibida aqui; fica concentrada na etapa 8.
         self._etapa_montagem = 6
         self._etapa_container = self._etapas_containers[6]
         q = self._secao("Observações da Nutrição")
         ctk.CTkLabel(
             q,
-            text="O editor de observações, conduta, equipe responsável e evolução aparece "
-                 "diretamente nesta etapa.",
-            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left"
+            text=(
+                "Registre as observações clínicas, a conduta nutricional e a equipe responsável. "
+                "A evolução completa para revisão e cópia aparece uma única vez, na etapa 8."
+            ),
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
         ).pack(anchor="w", padx=12, pady=(2, 8))
         self.lbl_editor_evolucao_status = ctk.CTkLabel(
-            q, text="O editor será carregado ao entrar nesta etapa.",
+            q, text="O formulário de observações e conduta será carregado ao entrar nesta etapa.",
             text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
         )
         self.lbl_editor_evolucao_status.pack(anchor="w", padx=12, pady=(0, 6))
         self.frame_editor_evolucao = ctk.CTkFrame(q, fg_color="transparent")
         self.frame_editor_evolucao.pack(fill="both", expand=True, padx=4, pady=(0, 8))
 
-        # Etapa 8: texto automático para revisão e cópia para o prontuário/SUS.
+        # Etapa 8: evolução nutricional única, completa, para revisão e cópia para o prontuário/SUS.
         self._etapa_montagem = 7
         self._etapa_container = self._etapas_containers[7]
         q = self._secao("Evolução Nutricional — revisar e copiar")
@@ -7007,6 +7125,82 @@ class FormRegistro(_Janela):
         except (AttributeError, tk.TclError, TypeError, ValueError):
             return None
 
+    def _dados_adicionais_evolucao_pep(self):
+        """Reúne observações, conduta e equipe do PEP para a única evolução da etapa 8."""
+        editor = getattr(self, "_editor_evolucao_embutido", None)
+        try:
+            dados = dict((self.reg or {}).get("evolucao") or {})
+        except (TypeError, ValueError):
+            dados = {}
+
+        if editor is not None:
+            try:
+                if editor.winfo_exists():
+                    for atributo, chave in (
+                        ("t_observacoes", "observacoes"),
+                        ("t_conduta", "conduta"),
+                    ):
+                        campo = getattr(editor, atributo, None)
+                        if campo is not None and campo.winfo_exists():
+                            dados[chave] = campo.get("1.0", "end-1c").strip()
+
+                    equipe = list(getattr(editor, "equipe", []) or [])
+                    ids_selecionados = {
+                        int(mid)
+                        for mid, variavel in getattr(editor, "colab_vars", {}).items()
+                        if variavel.get()
+                    }
+                    membro_principal = getattr(editor, "membro_por_op", {}).get(
+                        editor.cb_elaborador.get()
+                    )
+                    if membro_principal:
+                        ids_selecionados.add(int(membro_principal["id_membro"]))
+
+                    for chave, funcao in (
+                        ("estagiarios", "estagiario"),
+                        ("nutricionistas", "nutricionista"),
+                        ("copeiras", "copeira"),
+                    ):
+                        dados[chave] = list(dict.fromkeys(
+                            str(membro["nome"])
+                            for membro in equipe
+                            if int(membro["id_membro"]) in ids_selecionados
+                            and membro.get("funcao") == funcao
+                            and membro.get("nome")
+                        ))
+            except (AttributeError, KeyError, tk.TclError, TypeError, ValueError):
+                # Os dados já salvos no registro continuam sendo usados se o editor
+                # estiver sendo fechado/destruído durante a atualização da prévia.
+                pass
+        return dados
+
+    @staticmethod
+    def _complemento_textual_evolucao_pep(dados):
+        """Formata apenas os textos livres/equipe do PEP, sem repetir a prévia antiga."""
+        partes = []
+        observacoes = str(dados.get("observacoes") or "").strip()
+        conduta = str(dados.get("conduta") or "").strip()
+        if observacoes:
+            partes.append("Observações da Nutrição:\n" + observacoes)
+        if conduta:
+            partes.append("Conduta nutricional:\n" + conduta)
+
+        equipe = []
+        for chave, rotulo in (
+            ("estagiarios", "Estagiário(s)"),
+            ("nutricionistas", "Nutricionista(s)"),
+            ("copeiras", "Equipe de copa"),
+        ):
+            nomes = dados.get(chave) or []
+            if isinstance(nomes, str):
+                nomes = [nomes]
+            nomes = list(dict.fromkeys(str(nome).strip() for nome in nomes if str(nome).strip()))
+            if nomes:
+                equipe.append(rotulo + ": " + ", ".join(nomes))
+        if equipe:
+            partes.append("Equipe responsável:\n" + "; ".join(equipe))
+        return "\n\n".join(partes)
+
     @perf_monitor.medir_funcao()
     def _atualizar_evolucao_automatica(self):
         """Atualiza a síntese final a partir dos dados do formulário, sem inventar achados."""
@@ -7087,7 +7281,11 @@ class FormRegistro(_Janela):
                     self.ui.db, reg
                 ),
             ).replace("**", "")
-            status = "Resumo atualizado com os campos atuais. Revise antes de copiar."
+            dados_pep = self._dados_adicionais_evolucao_pep()
+            complemento_pep = self._complemento_textual_evolucao_pep(dados_pep)
+            if complemento_pep:
+                texto = texto.rstrip() + "\n\n" + complemento_pep
+            status = "Resumo atualizado com os campos do Mapa, observações e conduta. Revise antes de copiar."
             cor = tema.SUAVE
         except (ValueError, TypeError, KeyError, sqlite3.Error) as exc:
             texto = (
@@ -7130,7 +7328,7 @@ class FormRegistro(_Janela):
             messagebox.showerror("Evolução nutricional", f"Não foi possível copiar o texto: {exc}", parent=self)
 
     def _garantir_editor_evolucao_embutida(self):
-        """Abre o editor PEP dentro da etapa de observações, sem uma segunda página."""
+        """Abre os campos PEP de observações/conduta sem mostrar uma segunda prévia."""
         if self.somente_leitura:
             return
         editor = self._editor_evolucao_embutido
@@ -7142,14 +7340,14 @@ class FormRegistro(_Janela):
                 self._editor_evolucao_embutido = None
         if not self._salvar(manter_aberto=True):
             self.lbl_editor_evolucao_status.configure(
-                text="Revise os campos obrigatórios do leito antes de abrir a evolução.",
+                text="Revise os campos obrigatórios do leito antes de abrir observações e conduta.",
                 text_color=tema.ERRO,
             )
             return
         registro = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"])
         if not registro or not registro.get("id_paciente"):
             self.lbl_editor_evolucao_status.configure(
-                text="Vincule o paciente a um cadastro para registrar a evolução nutricional.",
+                text="Vincule o paciente ao cadastro para registrar observações e conduta.",
                 text_color=tema.LARANJA,
             )
             return
@@ -7159,21 +7357,25 @@ class FormRegistro(_Janela):
             from pep_evolucao_ui import FormEvolucaoUI
             self.lbl_editor_evolucao_status.pack_forget()
             self._editor_evolucao_embutido = FormEvolucaoUI(
-                self.ui, registro, self, container=self.frame_editor_evolucao
+                self.ui,
+                registro,
+                self,
+                container=self.frame_editor_evolucao,
+                exibir_previa_evolucao=False,
             )
         except Exception as erro:
             self.lbl_editor_evolucao_status.configure(
-                text=f"Não foi possível abrir o editor de evolução: {erro}",
+                text=f"Não foi possível abrir observações e conduta: {erro}",
                 text_color=tema.ERRO,
             )
             self.lbl_editor_evolucao_status.pack(anchor="w", padx=12, pady=(0, 6))
 
     def _abrir_evolucao(self):
-        """Compatibilidade com chamadas antigas: direciona para a etapa integrada."""
+        """Compatibilidade: direciona para os campos clínicos da etapa 7."""
         if self.somente_leitura:
             return
         self._garantir_editor_evolucao_embutida()
-    
+
     def _salvar(self, manter_aberto=False):
         try:
             reg = self._coletar()
@@ -7308,14 +7510,38 @@ class FormRegistro(_Janela):
                     except (OSError, ValueError, sqlite3.Error) as erro:
                         erro_salvamento = erro
 
+        caminho_docx_origem = caminho_docx
+        caminho_docx_central = None
+        if caminho_docx_origem:
+            try:
+                import exportacoes
+                nome_central = "Condutas_Alta_Paciente_%s_%s.docx" % (
+                    atual["id_paciente"], self.data_iso
+                )
+                caminho_docx_central = str(exportacoes.registrar_exportacao(
+                    "Condutas de alta", nome_central, caminho_docx_origem
+                ))
+            except Exception as erro:
+                erro_salvamento = erro
+
         self.ui._recarregar()
         self.destroy()
-        if caminho_docx:
+        if caminho_docx_central:
             messagebox.showinfo(
                 "Alta registrada",
-                "Alta registrada e documento DOCX gerado com os anexos das condutas.\n\n"
-                f"Arquivo salvo em:\n{caminho_docx}\n\n"
+                "Alta registrada. O documento DOCX foi salvo na pasta Exportações.\n\n"
+                f"Arquivo central:\n{caminho_docx_central}\n\n"
+                f"Cópia vinculada ao paciente:\n{caminho_docx_origem}\n\n"
                 "Os trechos marcados como editáveis podem ser individualizados no Word.",
+                parent=getattr(self.ui, "app", None),
+            )
+        elif caminho_docx_origem:
+            messagebox.showwarning(
+                "Alta registrada; DOCX não centralizado",
+                "A alta foi registrada e o DOCX está salvo na pasta do paciente, "
+                "mas não foi possível copiá-lo para Exportações.\n\n"
+                f"Arquivo do paciente:\n{caminho_docx_origem}\n\n"
+                f"Motivo: {erro_salvamento}",
                 parent=getattr(self.ui, "app", None),
             )
         elif compilacao_docx and erro_salvamento:

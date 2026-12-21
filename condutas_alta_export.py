@@ -11,12 +11,15 @@ PDF só aceitam latin-1; símbolos fora dele são trocados (ver _TROCAS). `fpdf`
 """
 from __future__ import annotations
 
+import ctypes
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 import unicodedata
+from ctypes import wintypes
 
 import condutas_alta as ca
 
@@ -301,11 +304,92 @@ def nome_sugerido(modelo, perfil="paciente"):
 
 
 # ------------------------------------------------------------------------------------- impressão
-def imprimir_pdf(caminho, *, plataforma=None, startfile=None, executar=None, localizar=None):
-    """Manda o PDF para a impressora padrão. Devolve (estado, mensagem): 'impresso', 'aberto' ou 'erro'.
+def _user32_windows():
+    """Obtém user32 com assinaturas que preservam HWNDs de 64 bits."""
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+    user32.ShowWindow.restype = wintypes.BOOL
+    user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
+    user32.SetForegroundWindow.restype = wintypes.BOOL
+    user32.keybd_event.argtypes = (wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_void_p)
+    user32.keybd_event.restype = None
+    return user32
 
-    Windows: verbo "print" do leitor de PDF padrão; se ele não aceitar, abre o PDF para imprimir com Ctrl+P.
-    Linux/macOS: `lp` (CUPS) se existir; senão abre o arquivo. Não há como confirmar que a impressora imprimiu.
+
+def _localizar_janela_pdf_windows(nome_arquivo):
+    """Localiza a janela visível do leitor que abriu o PDF, sem escolher outra janela do usuário."""
+    try:
+        user32 = _user32_windows()
+        callback_tipo = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        user32.IsWindowVisible.argtypes = (wintypes.HWND,)
+        user32.IsWindowVisible.restype = wintypes.BOOL
+        user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+        user32.GetWindowTextW.restype = ctypes.c_int
+        user32.GetClassNameW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+        user32.GetClassNameW.restype = ctypes.c_int
+        user32.EnumWindows.argtypes = (callback_tipo, wintypes.LPARAM)
+        user32.EnumWindows.restype = wintypes.BOOL
+    except (AttributeError, OSError):
+        return None
+    alvo = os.path.basename(str(nome_arquivo)).casefold()
+    stem = os.path.splitext(alvo)[0]
+    encontradas = []
+
+    def visitar(hwnd, _parametro):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        titulo_buf = ctypes.create_unicode_buffer(1024)
+        classe_buf = ctypes.create_unicode_buffer(256)
+        user32.GetWindowTextW(hwnd, titulo_buf, len(titulo_buf))
+        titulo = titulo_buf.value.strip()
+        normalizado = titulo.casefold()
+        if titulo and (alvo in normalizado or (stem and stem in normalizado)):
+            user32.GetClassNameW(hwnd, classe_buf, len(classe_buf))
+            encontradas.append((hwnd, titulo, classe_buf.value))
+            return False
+        return True
+
+    callback = callback_tipo(visitar)
+    user32.EnumWindows(callback, 0)
+    return encontradas[0] if encontradas else None
+
+
+def _acionar_atalho_impressao_windows(hwnd, classe, *, user32=None, aguardar=None):
+    """Põe a janela do PDF em primeiro plano e abre a interface de impressão do leitor."""
+    user32 = user32 if user32 is not None else _user32_windows()
+    aguardar = aguardar or time.sleep
+    try:
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        if user32.GetForegroundWindow() != hwnd and not user32.SetForegroundWindow(hwnd):
+            return False
+        aguardar(0.25)
+        # Nunca envia Ctrl+P para a janela errada se o Windows não conceder foco.
+        if user32.GetForegroundWindow() != hwnd:
+            return False
+        # Em Edge/Chrome, Ctrl+Shift+P abre o diálogo de impressão do sistema Windows.
+        # Em leitores como Adobe Reader, Ctrl+P abre o diálogo próprio com impressora/páginas.
+        teclas = [0x11]  # VK_CONTROL
+        if "chrome_widgetwin" in str(classe or "").casefold():
+            teclas.append(0x10)  # VK_SHIFT
+        teclas.append(0x50)  # VK_P
+        for tecla in teclas:
+            user32.keybd_event(tecla, 0, 0, 0)
+        for tecla in reversed(teclas):
+            user32.keybd_event(tecla, 0, 0x0002, 0)  # KEYEVENTF_KEYUP
+        return True
+    except (AttributeError, OSError):
+        return False
+
+
+def imprimir_pdf(caminho, *, plataforma=None, startfile=None, executar=None, localizar=None,
+                 localizar_janela=None, acionar_atalho=None, aguardar=None, tempo_limite=8.0):
+    """Abre a janela de impressão para o usuário escolher impressora, páginas e cópias.
+
+    Windows: abre o PDF no leitor padrão e solicita o diálogo de impressão. Para Edge/Chrome
+    usa Ctrl+Shift+P (diálogo do sistema); nos outros leitores usa Ctrl+P.
+    Linux/macOS: usa `lp` (CUPS) se existir; senão abre o arquivo.
+    Devolve (estado, mensagem); abrir o diálogo não significa que o usuário já confirmou a impressão.
     """
     plataforma = plataforma or sys.platform
     executar = executar or subprocess.run
@@ -315,19 +399,34 @@ def imprimir_pdf(caminho, *, plataforma=None, startfile=None, executar=None, loc
     try:
         if plataforma.startswith("win"):
             abrir = startfile or os.startfile
-            try:
-                abrir(caminho, "print")
-                return "impresso", "Enviado para a impressora padrão do computador."
-            except OSError:
-                abrir(caminho)
-                return "aberto", ("O leitor de PDF não aceitou imprimir direto. O PDF foi aberto: use Ctrl+P para imprimir.")
+            abrir(caminho)  # "print" envia em silêncio à impressora padrão; não usar esse verbo.
+            localizar = localizar_janela or _localizar_janela_pdf_windows
+            acionar = acionar_atalho or _acionar_atalho_impressao_windows
+            aguardar = aguardar or time.sleep
+            limite = time.monotonic() + max(0.0, float(tempo_limite))
+            janela = None
+            while time.monotonic() <= limite:
+                janela = localizar(os.path.basename(caminho))
+                if janela:
+                    hwnd, _titulo, classe = janela
+                    if acionar(hwnd, classe):
+                        return "dialogo", (
+                            "Janela de impressão solicitada. Selecione a impressora, as páginas e as cópias, "
+                            "depois confirme a impressão."
+                        )
+                    break
+                aguardar(0.25)
+            return "aberto", (
+                "O PDF foi aberto no leitor padrão, mas não foi possível acionar o diálogo automaticamente. "
+                "Use Ctrl+P no leitor para selecionar a impressora e as páginas."
+            )
         lp = localizar("lp")
         if lp and executar([lp, caminho], capture_output=True, timeout=30).returncode == 0:
             return "impresso", "Enviado para a impressora padrão do computador."
         abridor = localizar("open" if plataforma == "darwin" else "xdg-open")
         if abridor:
             executar([abridor, caminho], capture_output=True, timeout=30)
-            return "aberto", "O PDF foi aberto: use o comando de imprimir do leitor de PDF."
-    except (OSError, subprocess.SubprocessError) as erro:
-        return "erro", f"Não foi possível imprimir ({type(erro).__name__}). Salve o PDF e imprima por outro programa."
-    return "erro", "Nenhum programa de impressão foi encontrado. Salve o PDF e imprima por outro programa."
+            return "aberto", "O PDF foi aberto: use o comando de imprimir do leitor."
+    except (OSError, subprocess.SubprocessError, ValueError) as erro:
+        return "erro", f"Não foi possível abrir a impressão ({type(erro).__name__}). O PDF continua salvo."
+    return "erro", "Nenhum programa de impressão foi encontrado. O PDF continua salvo."

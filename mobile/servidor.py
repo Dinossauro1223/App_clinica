@@ -28,6 +28,7 @@ import sys
 import threading
 import time
 import traceback
+import tempfile
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
@@ -38,6 +39,8 @@ from urllib.parse import parse_qs, unquote, urlparse
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI.parent))
 import refeicoes_db as refeicoes_operacionais
+import mapa_export
+import exportacoes
 from mobile.server_metadata import metadados_health
 from mobile import service_control
 TZ = timezone(timedelta(hours=-3))  # America/Recife (sem horário de verão)
@@ -1393,6 +1396,267 @@ def linhas_mapa(c, sid, d, rascunho=False):
                     l["suplementos"] = []
                 l["rascunho"] = True
     return out
+
+
+
+def _texto_numero_mobile(valor, unidade=""):
+    if valor in (None, ""):
+        return ""
+    try:
+        numero = float(valor)
+        if numero.is_integer():
+            inteiro = str(int(numero))
+            texto = (
+                f"{int(numero):,}".replace(",", ".")
+                if abs(numero) >= 1000 else inteiro
+            )
+        else:
+            texto = ("%.1f" % numero).replace(".", ",")
+    except (TypeError, ValueError, OverflowError):
+        texto = str(valor)
+    return (texto + (" " + unidade if unidade else "")).strip()
+
+
+def _idade_documento_mobile(linha):
+    anos, meses = linha.get("idade_anos"), linha.get("idade_meses")
+    if anos is None:
+        return ""
+    if int(anos) < 5 and meses:
+        return ("%sa%s" % (anos, meses)) if int(anos) else ("%sm" % meses)
+    return str(anos)
+
+
+def _caracteristicas_documento_mobile(linha, visita):
+    nomes = []
+    for campo, nome in (
+        ("dm", "Diabética"), ("has", "Hipertensão"), ("laxativa", "Laxativa"),
+        ("constipante", "Constipante"), ("drc", "Renal"),
+    ):
+        if linha.get(campo):
+            nomes.append(nome)
+    if visita.get("itu"):
+        nomes.append("ITU")
+    extras = visita.get("caracteristicas_copa_json")
+    if isinstance(extras, str):
+        try:
+            extras = json.loads(extras or "[]")
+        except (TypeError, ValueError):
+            extras = []
+    if isinstance(extras, list):
+        nomes.extend(str(x).strip() for x in extras if str(x).strip())
+    elif isinstance(extras, dict):
+        nomes.extend(str(x).strip() for x, ativo in extras.items() if ativo and str(x).strip())
+    return list(dict.fromkeys(nomes))
+
+
+def _suplementacao_documento_mobile(linha):
+    saida = []
+    for item in linha.get("suplementos") or []:
+        if not isinstance(item, dict):
+            continue
+        nome = str(item.get("nome") or item.get("modulo") or "Suplemento").strip()
+        preparacoes = item.get("preparacoes") or []
+        if isinstance(preparacoes, dict):
+            preparacoes = list(preparacoes.values())
+        if preparacoes:
+            for prep in preparacoes:
+                if not isinstance(prep, dict):
+                    continue
+                dose = _texto_numero_mobile(prep.get("dose"), item.get("unidade") or "mL")
+                refeicao = str(prep.get("refeicao") or "").strip()
+                horario = str(prep.get("horario") or "").strip()
+                detalhe = " · ".join(x for x in (refeicao, dose, horario) if x)
+                saida.append((nome, detalhe))
+        else:
+            dose = _texto_numero_mobile(item.get("volume_atual_ml") or item.get("ml_oferta"), item.get("unidade") or "mL")
+            refs = item.get("refeicoes") or []
+            if isinstance(refs, dict):
+                refs = list(refs.keys())
+            saida.append((nome, " · ".join(x for x in (dose, ", ".join(str(v) for v in refs)) if x)))
+    return saida
+
+
+def _montar_documento_mapa_mobile(c, u, tipo, data_solicitada=None):
+    """Consulta os snapshots do servidor e aplica a separação clínica/operacional por perfil."""
+    tipo = str(tipo or "copeiras").strip().lower()
+    perfil = u.get("perfil")
+    if tipo == "copeiras":
+        if perfil not in ("admin", "copa"):
+            raise Erro("Este perfil não tem permissão para visualizar o mapa operacional da Copa.", 403)
+    elif tipo == "visitas":
+        if perfil not in ("admin", "nutricionista"):
+            raise Erro("O mapa de visitas contém dados clínicos e é exclusivo da Administração e Nutrição.", 403)
+    else:
+        raise Erro("Selecione o mapa das copeiras ou o mapa de visitas.")
+
+    data = dia_alvo(u, data_solicitada or hoje())
+    setores = [dict(x) for x in c.execute("SELECT * FROM setores ORDER BY id")]
+    if perfil == "nutricionista" and u.get("id_setor") is not None:
+        setores = [x for x in setores if int(x["id"]) == int(u["id_setor"])]
+    saida = []
+    for setor in setores:
+        linhas = linhas_mapa(c, int(setor["id"]), data, rascunho=(perfil in STAFF))
+        registros = []
+        for linha in linhas:
+            visita = linha.get("visita") if isinstance(linha.get("visita"), dict) else {}
+            if tipo == "copeiras":
+                registro = {
+                    "nome_paciente": linha.get("nome") or "",
+                    "idade_anos": linha.get("idade_anos"),
+                    "idade_meses": linha.get("idade_meses"),
+                    "tipo_dieta": linha.get("dieta") or "",
+                    "consistencia": linha.get("consistencia") or "",
+                    "via": linha.get("via") or "",
+                    "acompanhante": linha.get("acompanhante"),
+                    "obs_sim": linha.get("pref_sim") or "",
+                    "obs_nao": linha.get("pref_nao") or "",
+                    "alergias_intolerancias": visita.get("alergias_intolerancias") or "",
+                    "suplementos": linha.get("suplementos") or [],
+                }
+                operacional = mapa_export._dados_linha_copeiras(
+                    {"leito": {"codigo": linha.get("codigo")}, "registro": registro},
+                    data, db_path=None,
+                )
+                operacional["alergias"] = str(visita.get("alergias_intolerancias") or operacional.get("alergias") or "").strip()
+                if operacional.get("vago"):
+                    registros.append({
+                        "leito": str(linha.get("codigo") or ""),
+                        "paciente": "LEITO VAGO",
+                        "idade": "", "dieta": "", "caracteristicas": "",
+                        "alergias": "", "aversoes": "", "preferencias": "",
+                        "suplemento": "", "horario": "", "acompanhante": "",
+                    })
+                    continue
+                caracteristicas = list(operacional.get("caracteristicas") or [])
+                caracteristicas.extend(_caracteristicas_documento_mobile(linha, visita))
+                suplementos = operacional.get("suplementos") or []
+                registros.append({
+                    "leito": str(linha.get("codigo") or ""),
+                    "paciente": operacional.get("paciente") or "",
+                    "idade": operacional.get("idade") or "",
+                    "dieta": operacional.get("dieta") or "",
+                    "caracteristicas": ", ".join(dict.fromkeys(caracteristicas)),
+                    "alergias": operacional.get("alergias") or "",
+                    "aversoes": operacional.get("aversoes") or "",
+                    "preferencias": operacional.get("preferencias") or "",
+                    "suplemento": "\n".join(str(x[0]) for x in suplementos if x and x[0]),
+                    "horario": "\n".join(str(x[1]) for x in suplementos if x and len(x) > 1 and x[1]),
+                    "acompanhante": operacional.get("acompanhante") or "",
+                })
+                continue
+
+            if not linha.get("ocupado") or not str(linha.get("nome") or "").strip():
+                registros.append({
+                    "leito": str(linha.get("codigo") or ""), "paciente": "LEITO VAGO",
+                    "idade": "", "sexo_cor": "", "dieta": "", "antropometria": "",
+                    "metas": "", "caracteristicas": "", "diagnostico": "",
+                    "alergias": "", "preferencias": "", "suplemento": "",
+                })
+                continue
+            sexo = {"H": "Masculino", "M": "Feminino"}.get(linha.get("sexo"), "")
+            cor = {"B": "Branca", "N": "Negra"}.get(linha.get("cor"), "")
+            antropometria = "; ".join(x for x in (
+                "AJ " + _texto_numero_mobile(visita.get("aj_cm"), "cm") if visita.get("aj_cm") is not None else "",
+                "PP " + _texto_numero_mobile(visita.get("pp_cm"), "cm") if visita.get("pp_cm") is not None else "",
+                "PB " + _texto_numero_mobile(visita.get("pb_cm"), "cm") if visita.get("pb_cm") is not None else "",
+                "Altura " + _texto_numero_mobile(visita.get("altura_cm"), "cm") if visita.get("altura_cm") is not None else "",
+                "Peso " + _texto_numero_mobile(visita.get("peso_kg"), "kg") if visita.get("peso_kg") is not None else "",
+                "Edema: " + str(visita.get("edema")) if visita.get("edema") else "",
+                "Ascite: " + str(visita.get("ascite")) if visita.get("ascite") else "",
+            ) if x)
+            metas = "; ".join(x for x in (
+                _texto_numero_mobile(visita.get("meta_kcal"), "kcal/dia"),
+                _texto_numero_mobile(visita.get("meta_proteina_g"), "g proteína/dia"),
+                _texto_numero_mobile(visita.get("meta_fibras_g"), "g fibras/dia"),
+                _texto_numero_mobile(visita.get("meta_hidrica_ml"), "mL água/dia"),
+            ) if x)
+            diagnostico = str(linha.get("diagnostico") or "").strip()
+            if visita.get("drc_estagio"):
+                diagnostico = " · ".join(x for x in (diagnostico, "DRC " + str(visita["drc_estagio"])) if x)
+            if visita.get("nrs2002_json"):
+                nrs = visita.get("nrs2002_json")
+                if isinstance(nrs, str):
+                    try:
+                        nrs = json.loads(nrs or "{}")
+                    except (TypeError, ValueError):
+                        nrs = {}
+                if isinstance(nrs, dict) and nrs.get("rotulo"):
+                    diagnostico = " · ".join(x for x in (diagnostico, "NRS-2002: " + str(nrs["rotulo"])) if x)
+            suplementos = _suplementacao_documento_mobile(linha)
+            registros.append({
+                "leito": str(linha.get("codigo") or ""),
+                "paciente": str(linha.get("nome") or ""),
+                "idade": _idade_documento_mobile(linha),
+                "sexo_cor": " · ".join(x for x in (sexo, cor) if x),
+                "dieta": " · ".join(x for x in (
+                    str(linha.get("via") or ""), str(linha.get("dieta") or ""),
+                    str(linha.get("consistencia") or ""),
+                ) if x),
+                "antropometria": antropometria,
+                "metas": metas,
+                "caracteristicas": ", ".join(_caracteristicas_documento_mobile(linha, visita)),
+                "diagnostico": diagnostico,
+                "alergias": str(visita.get("alergias_intolerancias") or ""),
+                "preferencias": "\n".join(x for x in (
+                    "Preferências: " + str(linha.get("pref_sim") or "") if linha.get("pref_sim") else "",
+                    "Aversões: " + str(linha.get("pref_nao") or "") if linha.get("pref_nao") else "",
+                ) if x),
+                "suplemento": "\n".join(
+                    " · ".join(x for x in (nome, detalhe) if x)
+                    for nome, detalhe in suplementos
+                ),
+            })
+        saida.append({"id": setor.get("id"), "nome": setor.get("nome") or "Setor", "linhas": registros})
+    return {"tipo": tipo, "data": data, "setores": saida}
+
+
+def _movimentos_retiradas_mes(c, mes):
+    """Combina retiradas operacionais e saídas confirmadas do desktop sem duplicar livros."""
+    mes = str(mes or "").strip()
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", mes):
+        raise Erro("Informe o mês no formato AAAA-MM.")
+    ano, numero = (int(x) for x in mes.split("-"))
+    if ano < 2000 or not 1 <= numero <= 12:
+        raise Erro("Competência inválida.")
+    inicio = "%04d-%02d-01" % (ano, numero)
+    if numero == 12:
+        proximo = date(ano + 1, 1, 1)
+    else:
+        proximo = date(ano, numero + 1, 1)
+    fim = (proximo - timedelta(days=1)).isoformat()
+    colunas_mov = {r[1] for r in c.execute("PRAGMA table_info(movimentos)")}
+    campo_destino = "m.destino" if "destino" in colunas_mov else "NULL"
+    campo_preco = "m.preco_unitario_snapshot" if "preco_unitario_snapshot" in colunas_mov else "NULL"
+    campo_custo = "m.custo_snapshot" if "custo_snapshot" in colunas_mov else "NULL"
+    campo_observacao = "m.observacao" if "observacao" in colunas_mov else "NULL"
+    campo_usuario = "m.por_usuario" if "por_usuario" in colunas_mov else "NULL"
+    legado = [dict(r) for r in c.execute(
+        """SELECT m.data,m.hora,i.nome AS item,i.unidade,
+                  'Transferência para ' || COALESCE(%s,'outro estoque') AS tipo,
+                  m.qtd AS quantidade,%s AS valor_unitario,
+                  %s AS valor_total,u.nome AS responsavel,
+                  %s AS observacao
+           FROM movimentos m
+           LEFT JOIN itens i ON i.id=m.id_item
+           LEFT JOIN usuarios u ON u.id=%s
+           WHERE m.data BETWEEN ? AND ? AND m.origem='almox'
+           ORDER BY m.data,m.hora,m.id""" % (
+               campo_destino, campo_preco, campo_custo, campo_observacao, campo_usuario
+           ), (inicio, fim)
+    )]
+    desktop = [dict(r) for r in c.execute(
+        """SELECT m.data,m.hora,i.nome AS item,i.unidade,m.motivo AS tipo,
+                  m.quantidade,m.valor_unitario,m.valor_total,m.responsavel,
+                  m.observacao,m.refeicao
+           FROM almox_movimentos_desktop m
+           LEFT JOIN itens i ON i.id=m.id_item
+           WHERE m.data BETWEEN ? AND ? AND m.operacao='saida'
+           ORDER BY m.data,m.hora,m.id""", (inicio, fim)
+    )]
+    movimentos = legado + desktop
+    movimentos.sort(key=lambda x: (str(x.get("data") or ""), str(x.get("hora") or ""), str(x.get("item") or "")))
+    return {"mes": mes, "inicio": inicio, "fim": fim, "movimentos": movimentos}
+
 
 
 def resumo_estoque_suplementos(c, data_referencia=None):
@@ -2911,6 +3175,12 @@ def _rotear(c, ip, m, p, q, b, auth):
     u = usuario(c, auth)
     perfil = u["perfil"]
     adm, staff = perfil == "admin", perfil in STAFF
+    if m == "GET" and p == "/api/mapa/visualizacao":
+        return _montar_documento_mapa_mobile(c, u, q.get("tipo"), q.get("data"))
+    if m == "GET" and p == "/api/almox/retiradas":
+        if perfil not in ("admin", "estoque_almox"):
+            raise Erro("Somente o administrador e o perfil do Almoxarifado podem baixar o relatório de retiradas.", 403)
+        return _movimentos_retiradas_mes(c, q.get("mes"))
     if m == "GET" and p == "/api/menu-dia":
         if perfil not in ("admin", "nutricionista", "copa", "estoque_cozinha"):
             raise Erro("Sem permissão para consultar o Menu do Dia.", 403)
@@ -4377,6 +4647,114 @@ class Manipulador(BaseHTTPRequestHandler):
                     tipo = mimetypes.guess_type(arquivo.name)[0] or "application/octet-stream"
                     return self._enviar(200, arquivo.read_bytes(), tipo)
                 raise Erro("Página não encontrada.", 404)
+            if m == "GET" and caminho_api == "/api/refeicoes/relatorio/exportar.csv":
+                auth = self.headers.get("Authorization", "")
+                relatorio = rotear(
+                    self.server.db, self.client_address[0], "GET",
+                    "/api/refeicoes/relatorio", q, {}, auth,
+                )
+                registros = relatorio.get("registros") or []
+                colunas = (
+                    "Data", "Setor", "Paciente", "ID do paciente", "Episódio",
+                    "Leito", "Refeição", "Situação registrada", "Oferta confirmada",
+                    "Consumo percentual informado", "Observação",
+                    "Usuário responsável", "Atualizado em",
+                )
+                rotulos_status = {
+                    "ofertada": "Ofertada", "consumida": "Consumida",
+                    "nao_realizada": "Não realizada", "nao_ofertada": "Não ofertada",
+                    "fora_periodo": "Fora do período",
+                }
+                inicio = str(q.get("inicio") or "")
+                fim = str(q.get("fim") or "")
+                setor = str(q.get("setor") or "todos")
+                nome = "Refeicoes_Consumo_Setor-%s_%s_%s.csv" % (
+                    re.sub(r"[^A-Za-z0-9_-]", "_", setor),
+                    re.sub(r"[^0-9-]", "", inicio),
+                    re.sub(r"[^0-9-]", "", fim),
+                )
+
+                def gerar_csv(caminho_csv):
+                    with open(caminho_csv, "w", newline="", encoding="utf-8-sig") as arquivo_csv:
+                        escritor = csv.writer(arquivo_csv, delimiter=";")
+                        escritor.writerow(colunas)
+                        for item in registros:
+                            oferta = item.get("oferta_confirmada")
+                            escritor.writerow((
+                                item.get("data_refeicao") or "",
+                                item.get("setor_snapshot") or "",
+                                item.get("nome_paciente_snapshot") or "",
+                                item.get("id_paciente") or "",
+                                item.get("id_episodio") or "",
+                                item.get("leito_snapshot") or "",
+                                item.get("refeicao") or "",
+                                rotulos_status.get(item.get("status"), item.get("status") or ""),
+                                "Sim" if oferta == 1 else "Não" if oferta == 0 else "Não informado",
+                                "" if item.get("consumo_percentual") is None else item.get("consumo_percentual"),
+                                item.get("observacao") or "",
+                                item.get("usuario_registro") or "",
+                                item.get("atualizado_em") or "",
+                            ))
+
+                caminho_csv = exportacoes.gerar_exportacao(
+                    "Refeições e consumo", nome, gerar_csv
+                )
+                return self._enviar(
+                    200, caminho_csv.read_bytes(), "text/csv; charset=utf-8"
+                )
+            if m == "GET" and caminho_api in (
+                "/api/mapa/visualizacao/pdf", "/api/almox/retiradas/pdf"
+            ):
+                auth = self.headers.get("Authorization", "")
+                if caminho_api == "/api/mapa/visualizacao/pdf":
+                    documento = rotear(
+                        self.server.db, self.client_address[0], "GET",
+                        "/api/mapa/visualizacao", q, {}, auth,
+                    )
+                    exportar = mapa_export.exportar_pdf_mapa_mobile
+                    prefixo = "NutriLab-Mapa"
+                else:
+                    documento = rotear(
+                        self.server.db, self.client_address[0], "GET",
+                        "/api/almox/retiradas", q, {}, auth,
+                    )
+                    exportar = mapa_export.exportar_pdf_retiradas_mobile
+                    prefixo = "NutriLab-Retiradas"
+                temporario = None
+                try:
+                    with tempfile.NamedTemporaryFile(
+                        prefix=prefixo + "-", suffix=".pdf", delete=False
+                    ) as arquivo:
+                        temporario = Path(arquivo.name)
+                    if caminho_api == "/api/mapa/visualizacao/pdf":
+                        exportar(str(temporario), documento)
+                        data_documento = str(documento.get("data") or hoje())
+                        tipo_documento = str(documento.get("tipo") or "")
+                        if tipo_documento == "copeiras":
+                            categoria_exportacao = "Mapas/Copeiras"
+                            nome_exportacao = "Mapa_Copeiras_%s.pdf" % data_documento
+                        else:
+                            categoria_exportacao = "Mapas/Visitas nutricionais"
+                            nome_exportacao = "Mapa_Visitas_Nutricionais_%s.pdf" % data_documento
+                    else:
+                        mes = documento["mes"]
+                        ano, numero = (int(x) for x in mes.split("-"))
+                        exportar(str(temporario), documento["movimentos"], ano, numero)
+                        categoria_exportacao = "Almoxarifado/Movimentações"
+                        nome_exportacao = "Retiradas_Almoxarifado_Mobile_%s.pdf" % mes
+                    # O servidor guarda a mesma cópia no diretório Exportações do PC.
+                    # Uma nova geração com o mesmo nome substitui a anterior.
+                    exportacoes.registrar_exportacao(
+                        categoria_exportacao, nome_exportacao, temporario
+                    )
+                    conteudo_pdf = temporario.read_bytes()
+                finally:
+                    if temporario is not None:
+                        try:
+                            temporario.unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                return self._enviar(200, conteudo_pdf, "application/pdf")
             b = {}
             if m == "POST":
                 n = int(self.headers.get("Content-Length") or 0)

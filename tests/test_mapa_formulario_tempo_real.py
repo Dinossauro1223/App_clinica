@@ -61,6 +61,13 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("alergias_intolerancias", self.form)
         self.assertIn("self._garantir_editor_evolucao_embutida()", self.form)
         self.assertIn("container=self.frame_editor_evolucao", self.form)
+        self.assertIn("exibir_previa_evolucao=False", self.form)
+        self.assertIn("uma única vez", self.source)
+        pep = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
+        self.assertIn("if self.exibir_previa_evolucao:", pep)
+        self.assertIn("self.t_observacoes", pep)
+        self.assertIn("self.t_conduta", pep)
+        self.assertIn("Equipe responsável", pep)
         self.assertIn("Adicionar fórmula nutricional", self.source)
         self.assertIn('"modulo": "Fórmula enteral"', self.source)
         config = self.source.split("class DialogConfig", 1)[1].split("class DialogSuplemento", 1)[0]

@@ -1,0 +1,30 @@
+"""Contrato de abertura em tela cheia real no desktop."""
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TestTelaCheiaInicial(unittest.TestCase):
+    def test_janela_inicia_em_fullscreen_real_e_oferece_atalhos_de_retorno(self):
+        codigo = (ROOT / "main.py").read_text(encoding="utf-8")
+        inicio = codigo.index("class AppClinica")
+        fim = codigo.index("\nif __name__ == \"__main__\":", inicio)
+        classe = codigo[inicio:fim]
+        construtor = classe.split("    def __init__(self):", 1)[1].split(
+            "    def ", 1
+        )[0]
+        self.assertIn('self.after(250, self._ativar_tela_cheia)', construtor)
+        self.assertIn('self.bind("<F11>", self._alternar_tela_cheia', construtor)
+        self.assertIn('self.bind("<Escape>", self._sair_tela_cheia', construtor)
+        self.assertNotIn('self.state("zoomed")', construtor)
+        self.assertNotIn('self.attributes("-fullscreen", False)', construtor)
+        self.assertIn('self.attributes("-fullscreen", True)', classe)
+        self.assertIn('self.attributes("-fullscreen", False)', classe)
+        self.assertIn("def _alternar_tela_cheia(self", classe)
+        self.assertIn("def _sair_tela_cheia(self", classe)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
