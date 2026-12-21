@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.database.Cursor;
 import android.content.pm.PackageManager;
+import android.content.pm.ActivityInfo;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.net.DhcpInfo;
@@ -31,6 +32,7 @@ import android.webkit.WebViewClient;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -65,6 +67,7 @@ public class MainActivity extends Activity {
     private static final int ESCANEAR_QR = 4104;
     private static final int PEDIR_CAMERA_SCANNER = 4105;
     private static final int PEDIR_NOTIFICACAO = 4106;
+    private static final int SALVAR_PDF = 4107;
 
     /** A pagina do NutriLab tem o elemento #app; qualquer outra pagina (por exemplo a do download do APK) nao tem. */
     private static final String E_NUTRILAB = "(function(){return !!document.getElementById('app')})()";
@@ -100,6 +103,10 @@ public class MainActivity extends Activity {
     private android.widget.ProgressBar barraDownload;
     private android.widget.TextView textoDownload;
     private Runnable atualizarProgressoDownload;
+    private byte[] pdfPendente;
+    private String nomePdfPendente;
+    private int orientacaoAnteriorMapa = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+    private boolean mapaHorizontalAtivo = false;
 
     @Override
     protected void onCreate(Bundle estado) {
@@ -110,6 +117,9 @@ public class MainActivity extends Activity {
         WebSettings ajustes = web.getSettings();
         ajustes.setJavaScriptEnabled(true);
         ajustes.setDomStorageEnabled(true);
+        ajustes.setSupportZoom(true);
+        ajustes.setBuiltInZoomControls(true);
+        ajustes.setDisplayZoomControls(false);
         web.addJavascriptInterface(new Ponte(), "Android");
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -655,6 +665,24 @@ public class MainActivity extends Activity {
             retornoArquivo.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultado, dados));
             retornoArquivo = null;
         }
+        if (codigo == SALVAR_PDF) {
+            byte[] conteudo = pdfPendente;
+            String nome = nomePdfPendente;
+            pdfPendente = null;
+            nomePdfPendente = null;
+            if (resultado == RESULT_OK && dados != null && dados.getData() != null && conteudo != null) {
+                try (OutputStream destino = getContentResolver().openOutputStream(dados.getData(), "w")) {
+                    if (destino == null) throw new Exception("O Android não abriu o destino escolhido.");
+                    destino.write(conteudo);
+                    destino.flush();
+                    android.widget.Toast.makeText(this, "PDF salvo no destino selecionado.", android.widget.Toast.LENGTH_LONG).show();
+                } catch (Exception e) {
+                    android.util.Log.e("NutriLabPDF", "Falha ao salvar o mapa no destino escolhido.", e);
+                    android.widget.Toast.makeText(this, "Não foi possível salvar o PDF no destino escolhido.", android.widget.Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
     }
 
     @Override
@@ -1043,6 +1071,69 @@ public class MainActivity extends Activity {
         public void descobrirServidorAutomaticamente() {
             offlineMode = true;
             MainActivity.this.descobrirServidor(true);
+        }
+
+        @JavascriptInterface
+        public void setOrientacaoMapa(final boolean horizontal) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (horizontal) {
+                        if (!mapaHorizontalAtivo) {
+                            orientacaoAnteriorMapa = getRequestedOrientation();
+                            mapaHorizontalAtivo = true;
+                        }
+                        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+                    } else if (mapaHorizontalAtivo) {
+                        setRequestedOrientation(orientacaoAnteriorMapa);
+                        mapaHorizontalAtivo = false;
+                        orientacaoAnteriorMapa = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void salvarPdf(String nome, String base64) {
+            if (base64 == null || base64.isEmpty() || base64.length() > 28_000_000) {
+                avisar("O PDF está vazio ou é muito grande para exportar pelo celular.");
+                return;
+            }
+            try {
+                byte[] conteudo = Base64.decode(base64, Base64.DEFAULT);
+                if (conteudo.length < 5 || conteudo[0] != '%' || conteudo[1] != 'P'
+                        || conteudo[2] != 'D' || conteudo[3] != 'F' || conteudo[4] != '-') {
+                    avisar("O arquivo recebido não é um PDF válido.");
+                    return;
+                }
+                final String nomeSeguro = (nome == null ? "NutriLab-Mapa.pdf" : nome)
+                        .replaceAll("[^A-Za-z0-9._-]", "_");
+                if (!nomeSeguro.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+                    avisar("O nome do documento precisa terminar em .pdf.");
+                    return;
+                }
+                final byte[] pdf = conteudo;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        pdfPendente = pdf;
+                        nomePdfPendente = nomeSeguro;
+                        Intent destino = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        destino.addCategory(Intent.CATEGORY_OPENABLE);
+                        destino.setType("application/pdf");
+                        destino.putExtra(Intent.EXTRA_TITLE, nomeSeguro);
+                        try {
+                            startActivityForResult(destino, SALVAR_PDF);
+                        } catch (Exception e) {
+                            pdfPendente = null;
+                            nomePdfPendente = null;
+                            android.util.Toast.makeText(MainActivity.this,
+                                    "Nenhum aplicativo de destino conseguiu receber o PDF.",
+                                    android.widget.Toast.LENGTH_LONG).show();
+                        }
+                    }
+                });
+            } catch (IllegalArgumentException e) {
+                avisar("Não foi possível decodificar o PDF recebido do servidor.");
+            }
         }
 
         @JavascriptInterface
