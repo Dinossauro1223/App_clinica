@@ -307,7 +307,7 @@ def _localizar_janela_pdf_windows(nome_arquivo):
     """Localiza a janela visível do leitor que abriu o PDF, sem escolher outra janela do usuário."""
     try:
         user32 = ctypes.windll.user32
-        callback_tipo = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        callback_tipo = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_ssize_t)
     except (AttributeError, OSError):
         return None
     alvo = os.path.basename(str(nome_arquivo)).casefold()
@@ -339,8 +339,12 @@ def _acionar_atalho_impressao_windows(hwnd, classe, *, user32=None, aguardar=Non
     aguardar = aguardar or time.sleep
     try:
         user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-        user32.SetForegroundWindow(hwnd)
+        if user32.GetForegroundWindow() != hwnd and not user32.SetForegroundWindow(hwnd):
+            return False
         aguardar(0.25)
+        # Nunca envia Ctrl+P para a janela errada se o Windows não conceder foco.
+        if user32.GetForegroundWindow() != hwnd:
+            return False
         # Em Edge/Chrome, Ctrl+Shift+P abre o diálogo de impressão do sistema Windows.
         # Em leitores como Adobe Reader, Ctrl+P abre o diálogo próprio com impressora/páginas.
         teclas = [0x11]  # VK_CONTROL
