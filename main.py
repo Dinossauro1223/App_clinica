@@ -315,15 +315,68 @@ class AppClinica(ctk.CTk):
         )
 
     def _aplicar_geometria_janela_proporcional(self):
-        """Dimensiona e centraliza a janela a 94% da área útil, preservando a proporção da tela."""
-        origem_x, origem_y, area_largura, area_altura = self._obter_area_util_monitor()
-        escala = 0.94
-        largura = max(1, min(area_largura, int(round(area_largura * escala))))
-        altura = max(1, min(area_altura, int(round(area_altura * escala))))
-        x = origem_x + (area_largura - largura) // 2
-        y = origem_y + (area_altura - altura) // 2
-        self.geometry(f"{largura}x{altura}{x:+d}{y:+d}")
-        return largura, altura
+        """Ocupa toda a área útil do monitor em modo janela, com DPI correto e bordas redimensionáveis."""
+        contexto_dpi_anterior = None
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            user32 = ctypes.windll.user32
+            try:
+                definir_contexto_dpi = user32.SetThreadDpiAwarenessContext
+                definir_contexto_dpi.argtypes = (ctypes.c_void_p,)
+                definir_contexto_dpi.restype = ctypes.c_void_p
+                contexto_dpi_anterior = definir_contexto_dpi(ctypes.c_void_p(-4))
+            except (AttributeError, OSError):
+                contexto_dpi_anterior = None
+
+            self.update_idletasks()
+            origem_x, origem_y, area_largura, area_altura = self._obter_area_util_monitor()
+            hwnd = wintypes.HWND(self.winfo_id())
+
+            if os.name == "nt" and area_largura > 0 and area_altura > 0:
+                # Garante decoração normal mesmo ao retornar de uma sessão fullscreen.
+                get_style = user32.GetWindowLongPtrW
+                get_style.argtypes = (wintypes.HWND, ctypes.c_int)
+                get_style.restype = ctypes.c_ssize_t
+                set_style = user32.SetWindowLongPtrW
+                set_style.argtypes = (wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t)
+                set_style.restype = ctypes.c_ssize_t
+
+                estilo = int(get_style(hwnd, -16))
+                estilo = (estilo & ~0x80000000 & ~0x01000000) | 0x00CF0000
+                set_style(hwnd, -16, estilo)
+                user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+
+                user32.SetWindowPos.argtypes = (
+                    wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                    ctypes.c_int, ctypes.c_int, wintypes.UINT
+                )
+                user32.SetWindowPos.restype = wintypes.BOOL
+                flags = 0x0004 | 0x0020 | 0x0040  # NOZORDER | FRAMECHANGED | SHOWWINDOW
+                if not user32.SetWindowPos(
+                    hwnd, None, origem_x, origem_y, area_largura, area_altura, flags
+                ):
+                    raise ctypes.WinError()
+                return area_largura, area_altura
+
+            # Fallback para sistemas não Windows: usa as unidades nativas do Tk.
+            self.geometry(f"{area_largura}x{area_altura}{origem_x:+d}{origem_y:+d}")
+            return area_largura, area_altura
+        except (AttributeError, OSError, tk.TclError, ValueError):
+            # Fallback seguro se a API nativa não estiver disponível.
+            largura = max(1, int(self.winfo_screenwidth()))
+            altura = max(1, int(self.winfo_screenheight()))
+            self.geometry(f"{largura}x{altura}+0+0")
+            return largura, altura
+        finally:
+            if contexto_dpi_anterior:
+                try:
+                    ctypes.windll.user32.SetThreadDpiAwarenessContext(
+                        ctypes.c_void_p(contexto_dpi_anterior)
+                    )
+                except (AttributeError, OSError):
+                    pass
 
     def _ativar_tela_cheia(self):
         """Ativa tela cheia sem barra de título; usa maximização apenas como fallback."""
