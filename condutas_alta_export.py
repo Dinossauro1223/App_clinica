@@ -19,6 +19,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+from ctypes import wintypes
 
 import condutas_alta as ca
 
@@ -303,11 +304,32 @@ def nome_sugerido(modelo, perfil="paciente"):
 
 
 # ------------------------------------------------------------------------------------- impressão
+def _user32_windows():
+    """Obtém user32 com assinaturas que preservam HWNDs de 64 bits."""
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+    user32.ShowWindow.restype = wintypes.BOOL
+    user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
+    user32.SetForegroundWindow.restype = wintypes.BOOL
+    user32.keybd_event.argtypes = (wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_void_p)
+    user32.keybd_event.restype = None
+    return user32
+
+
 def _localizar_janela_pdf_windows(nome_arquivo):
     """Localiza a janela visível do leitor que abriu o PDF, sem escolher outra janela do usuário."""
     try:
-        user32 = ctypes.windll.user32
-        callback_tipo = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_ssize_t)
+        user32 = _user32_windows()
+        callback_tipo = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        user32.IsWindowVisible.argtypes = (wintypes.HWND,)
+        user32.IsWindowVisible.restype = wintypes.BOOL
+        user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+        user32.GetWindowTextW.restype = ctypes.c_int
+        user32.GetClassNameW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+        user32.GetClassNameW.restype = ctypes.c_int
+        user32.EnumWindows.argtypes = (callback_tipo, wintypes.LPARAM)
+        user32.EnumWindows.restype = wintypes.BOOL
     except (AttributeError, OSError):
         return None
     alvo = os.path.basename(str(nome_arquivo)).casefold()
@@ -335,7 +357,7 @@ def _localizar_janela_pdf_windows(nome_arquivo):
 
 def _acionar_atalho_impressao_windows(hwnd, classe, *, user32=None, aguardar=None):
     """Põe a janela do PDF em primeiro plano e abre a interface de impressão do leitor."""
-    user32 = user32 or ctypes.windll.user32
+    user32 = user32 if user32 is not None else _user32_windows()
     aguardar = aguardar or time.sleep
     try:
         user32.ShowWindow(hwnd, 9)  # SW_RESTORE
