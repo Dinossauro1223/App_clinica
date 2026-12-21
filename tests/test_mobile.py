@@ -1682,7 +1682,7 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
                       "v-fator-hidrico", "v-itu"):
             self.assertIn(campo, html)
         self.assertIn("if(drc)", html)
-        self.assertIn("DRC sem hemodiálise", html)
+        self.assertIn("sem hemodiálise, não é restrição universal da DRC", html)
         self.assertIn("500+diurese", html.replace(" ", ""))
         self.assertIn("não é restrição universal da DRC", html)
         self.assertIn("data-meta-hidrica-nao-drc", html)
