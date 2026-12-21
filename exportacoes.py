@@ -251,7 +251,7 @@ def abrir_pasta(categoria=None, raiz=None) -> bool:
             raise ValueError("Categoria inválida.")
         pasta.mkdir(parents=True, exist_ok=True)
     if os.name == "nt":
-        os.startfile(_caminho_curto_windows(str(pasta)))
+        os.startfile(str(pasta))
     elif sys.platform == "darwin":
         subprocess.Popen(["open", str(pasta)])
     else:
