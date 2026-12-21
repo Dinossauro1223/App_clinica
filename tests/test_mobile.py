@@ -1921,6 +1921,8 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertIn("setBuiltInZoomControls(true)", java)
         self.assertIn("public void salvarArquivo(String nome, String mime, String base64)", java)
         self.assertIn('"text/csv"', java)
+        self.assertIn('"application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"', java)
+        self.assertIn('"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"', java)
         self.assertIn("/api/refeicoes/relatorio/exportar.csv", html)
         self.assertIn("/api/refeicoes/relatorio/exportar.csv", servidor)
 
