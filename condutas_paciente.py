@@ -279,76 +279,57 @@ def listar_aplicadas_internacao_atual(db_path, id_registro):
         )
         return "transfer" in normalizado and "intern" in normalizado
 
-    def instante(valor):
-        if not valor:
-            return None
-        bruto = str(valor).strip().replace("Z", "+00:00")
+    por_data = {}
+    for linha in linhas:
+        por_data.setdefault(str(linha.get("data") or ""), []).append(linha)
+
+    datas = sorted(data for data in por_data if data)
+    data_anterior = None
+    alta_hospitalar_anterior = False
+    registros_episodio = []
+    ids_episodio_atual = None
+
+    for data_linha in datas:
         try:
-            momento = datetime.fromisoformat(bruto)
+            data_obj = datetime.strptime(data_linha, "%Y-%m-%d").date()
         except ValueError:
-            try:
-                momento = datetime.strptime(bruto, "%Y-%m-%d %H:%M")
-            except ValueError:
-                try:
-                    momento = datetime.strptime(bruto, "%Y-%m-%d")
-                except ValueError:
-                    return None
-        if momento.tzinfo is not None:
-            momento = momento.astimezone().replace(tzinfo=None)
-        return momento
-
-    data_atual = str(atual["data"] or "")
-    criado_atual = instante(atual["criado_em"])
-    altas_anteriores = []
-    for linha in linhas:
-        alta_em = instante(linha.get("alta_em"))
-        data_linha = str(linha.get("data") or "")
-        if (
-            alta_em is not None
-            and not transferencia_interna(linha.get("alta_motivo"))
-            and (
-                data_linha < data_atual
-                or (
-                    data_linha == data_atual
-                    and criado_atual is not None
-                    and alta_em <= criado_atual
-                )
-            )
-        ):
-            altas_anteriores.append(linha)
-
-    ultima_alta = max(
-        altas_anteriores,
-        key=lambda r: (
-            str(r.get("data") or ""),
-            instante(r.get("alta_em")) or datetime.min,
-        ),
-        default=None,
-    )
-    data_ultima_alta = str(ultima_alta.get("data") or "") if ultima_alta else None
-    instante_ultima_alta = instante(ultima_alta.get("alta_em")) if ultima_alta else None
-
-    ids_registros = {id_registro}
-    for linha in linhas:
-        id_linha = int(linha["id_registro"])
-        if id_linha == id_registro:
             continue
-        data_linha = str(linha.get("data") or "")
-        if data_linha > data_atual:
-            continue
-        if ultima_alta is None or data_linha > data_ultima_alta:
-            ids_registros.add(id_linha)
-        elif data_linha == data_ultima_alta:
-            criado_linha = instante(linha.get("criado_em"))
-            if (
-                criado_linha is not None
-                and instante_ultima_alta is not None
-                and criado_linha > instante_ultima_alta
-            ):
-                ids_registros.add(id_linha)
+        nova_internacao = not registros_episodio
+        if data_anterior is not None:
+            data_obj_anterior = datetime.strptime(data_anterior, "%Y-%m-%d").date()
+            intervalo = (data_obj - data_obj_anterior).days
+            nova_internacao = intervalo > 1 or (intervalo > 0 and alta_hospitalar_anterior)
+        if nova_internacao:
+            registros_episodio = []
+
+        registros_dia = sorted(
+            por_data[data_linha],
+            key=lambda r: (
+                str(r.get("criado_em") or ""),
+                int(r.get("id_registro") or 0),
+            ),
+        )
+        registros_episodio.extend(registros_dia)
+        if any(int(r["id_registro"]) == id_registro for r in registros_dia):
+            ids_episodio_atual = {int(r["id_registro"]) for r in registros_episodio}
+
+        altas_dia = [r for r in registros_dia if r.get("alta_em")]
+        alta_mais_recente = max(
+            altas_dia,
+            key=lambda r: (str(r.get("alta_em") or ""), int(r.get("id_registro") or 0)),
+            default=None,
+        )
+        alta_hospitalar_anterior = bool(
+            alta_mais_recente
+            and not transferencia_interna(alta_mais_recente.get("alta_motivo"))
+        )
+        data_anterior = data_linha
+
+    if ids_episodio_atual is None:
+        raise ErroCondutasPaciente("Não foi possível localizar a internação atual deste registro.")
 
     aplicadas = listar_aplicadas(db_path, id_paciente=atual["id_paciente"])
-    selecionadas = [item for item in aplicadas if int(item["id_registro"]) in ids_registros]
+    selecionadas = [item for item in aplicadas if int(item["id_registro"]) in ids_episodio_atual]
     return sorted(
         selecionadas,
         key=lambda item: (str(item.get("aplicado_em") or ""), int(item["id_aplicacao"])),
