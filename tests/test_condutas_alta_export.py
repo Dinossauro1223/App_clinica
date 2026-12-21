@@ -271,6 +271,9 @@ class TestImpressao(unittest.TestCase):
                 self.eventos.append(("show", hwnd, estado))
             def SetForegroundWindow(self, hwnd):
                 self.eventos.append(("foreground", hwnd))
+                return True
+            def GetForegroundWindow(self):
+                return 77
             def keybd_event(self, tecla, _scan, flags, _extra):
                 self.eventos.append(("key", tecla, flags))
         user32 = User32()
@@ -288,7 +291,9 @@ class TestImpressao(unittest.TestCase):
             def ShowWindow(self, *_args):
                 pass
             def SetForegroundWindow(self, *_args):
-                pass
+                return True
+            def GetForegroundWindow(self):
+                return 88
             def keybd_event(self, tecla, _scan, flags, _extra):
                 self.eventos.append((tecla, flags))
         user32 = User32()
