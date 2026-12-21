@@ -91,7 +91,7 @@ class TestEvolucaoNutricional(unittest.TestCase):
     def test_evolucao_registra_meta_hidrica_com_fator_e_peso_corrigido(self):
         dados = {
             "antropometria": {
-                "idade_anos": 45, "altura_m": 1.70,
+                "idade_anos": 45, "altura_m": 1.70, "altura_origem": "A",
                 "peso_kg": 62, "peso_origem": "A",
             },
             "metas": ev.calcular_metas(62, 30, 1.2),
@@ -112,7 +112,10 @@ class TestEvolucaoNutricional(unittest.TestCase):
 
     def test_evolucao_registra_meta_hidrica_drc_por_metodo_e_sem_fator_ml_kg(self):
         dados = {
-            "antropometria": {"idade_anos": 65, "peso_kg": 60},
+            "antropometria": {
+                "idade_anos": 65, "altura_m": 1.65, "altura_origem": "A",
+                "peso_kg": 60, "peso_origem": "A",
+            },
             "meta_hidrica": {
                 "metodo": "DRC — 500 mL + diurese de 24 h",
                 "fator_ml_kg": None,
