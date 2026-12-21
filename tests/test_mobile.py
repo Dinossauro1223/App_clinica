@@ -1654,7 +1654,8 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         for campo in ("Dieta base", "Características da dieta", "Alergias e intolerâncias",
                       "Aversões", "Preferências", "Suplementos", "Acompanhante"):
             self.assertIn(campo, bloco)
-        for proibido in ("Diagnóstico", "Sexo", "Cor", "Visita clínica", "NRS-2002", "Curvas de crescimento"):
+        for proibido in ("Diagnóstico", "Sexo", "Cor", "Visita clínica", "NRS-2002",
+                          "Curvas de crescimento", "Alterações clínicas devem ser realizadas"):
             self.assertNotIn(proibido, bloco)
         self.assertIn("caracteristicas_copa_json", bloco)
         self.assertIn("água misturada não informada", bloco)
