@@ -74,6 +74,7 @@ class TestMapeamento(unittest.TestCase):
         self.assertEqual(im._cmp("caracteristicas_copa_json", None), ())
         self.assertEqual(im._cmp("caracteristicas_copa_json", ""), ())
         self.assertEqual(im._cmp("caracteristicas_copa_json", "[]"), ())
+        self.assertTrue(im._vazio("caracteristicas_copa_json", "[]"))
         self.assertEqual(
             im._cmp("caracteristicas_copa_json", '["Pastosa", "Sem sal"]'),
             ("pastosa", "sem sal"),
