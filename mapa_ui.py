@@ -4289,6 +4289,8 @@ class FormRegistro(_Janela):
         )
         if indice == 6 and not self.somente_leitura:
             self._garantir_editor_evolucao_embutida()
+        elif indice == 7:
+            self._atualizar_evolucao_automatica()
         self._agendar_rolagem_formulario()
 
     def _etapa_anterior(self):
@@ -7123,6 +7125,82 @@ class FormRegistro(_Janela):
         except (AttributeError, tk.TclError, TypeError, ValueError):
             return None
 
+    def _dados_adicionais_evolucao_pep(self):
+        """Reúne observações, conduta e equipe do PEP para a única evolução da etapa 8."""
+        editor = getattr(self, "_editor_evolucao_embutido", None)
+        try:
+            dados = dict((self.reg or {}).get("evolucao") or {})
+        except (TypeError, ValueError):
+            dados = {}
+
+        if editor is not None:
+            try:
+                if editor.winfo_exists():
+                    for atributo, chave in (
+                        ("t_observacoes", "observacoes"),
+                        ("t_conduta", "conduta"),
+                    ):
+                        campo = getattr(editor, atributo, None)
+                        if campo is not None and campo.winfo_exists():
+                            dados[chave] = campo.get("1.0", "end-1c").strip()
+
+                    equipe = list(getattr(editor, "equipe", []) or [])
+                    ids_selecionados = {
+                        int(mid)
+                        for mid, variavel in getattr(editor, "colab_vars", {}).items()
+                        if variavel.get()
+                    }
+                    membro_principal = getattr(editor, "membro_por_op", {}).get(
+                        editor.cb_elaborador.get()
+                    )
+                    if membro_principal:
+                        ids_selecionados.add(int(membro_principal["id_membro"]))
+
+                    for chave, funcao in (
+                        ("estagiarios", "estagiario"),
+                        ("nutricionistas", "nutricionista"),
+                        ("copeiras", "copeira"),
+                    ):
+                        dados[chave] = list(dict.fromkeys(
+                            str(membro["nome"])
+                            for membro in equipe
+                            if int(membro["id_membro"]) in ids_selecionados
+                            and membro.get("funcao") == funcao
+                            and membro.get("nome")
+                        ))
+            except (AttributeError, KeyError, tk.TclError, TypeError, ValueError):
+                # Os dados já salvos no registro continuam sendo usados se o editor
+                # estiver sendo fechado/destruído durante a atualização da prévia.
+                pass
+        return dados
+
+    @staticmethod
+    def _complemento_textual_evolucao_pep(dados):
+        """Formata apenas os textos livres/equipe do PEP, sem repetir a prévia antiga."""
+        partes = []
+        observacoes = str(dados.get("observacoes") or "").strip()
+        conduta = str(dados.get("conduta") or "").strip()
+        if observacoes:
+            partes.append("Observações da Nutrição:\n" + observacoes)
+        if conduta:
+            partes.append("Conduta nutricional:\n" + conduta)
+
+        equipe = []
+        for chave, rotulo in (
+            ("estagiarios", "Estagiário(s)"),
+            ("nutricionistas", "Nutricionista(s)"),
+            ("copeiras", "Equipe de copa"),
+        ):
+            nomes = dados.get(chave) or []
+            if isinstance(nomes, str):
+                nomes = [nomes]
+            nomes = list(dict.fromkeys(str(nome).strip() for nome in nomes if str(nome).strip()))
+            if nomes:
+                equipe.append(rotulo + ": " + ", ".join(nomes))
+        if equipe:
+            partes.append("Equipe responsável:\n" + "; ".join(equipe))
+        return "\n\n".join(partes)
+
     @perf_monitor.medir_funcao()
     def _atualizar_evolucao_automatica(self):
         """Atualiza a síntese final a partir dos dados do formulário, sem inventar achados."""
@@ -7203,7 +7281,11 @@ class FormRegistro(_Janela):
                     self.ui.db, reg
                 ),
             ).replace("**", "")
-            status = "Resumo atualizado com os campos atuais. Revise antes de copiar."
+            dados_pep = self._dados_adicionais_evolucao_pep()
+            complemento_pep = self._complemento_textual_evolucao_pep(dados_pep)
+            if complemento_pep:
+                texto = texto.rstrip() + "\n\n" + complemento_pep
+            status = "Resumo atualizado com os campos do Mapa, observações e conduta. Revise antes de copiar."
             cor = tema.SUAVE
         except (ValueError, TypeError, KeyError, sqlite3.Error) as exc:
             texto = (
