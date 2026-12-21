@@ -14,7 +14,7 @@ def colunas_responsivas(
     largura_minima = max(1, int(largura_minima))
     espacamento = max(0, int(espacamento))
     max_colunas = max(1, int(max_colunas))
-    cabem = (largura + espacamento) // (largura_minima + espacamento)
+    cabem = max(0, (largura - espacamento) // (largura_minima + espacamento))
     return max(1, min(max_colunas, cabem))
 
 
