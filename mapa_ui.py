@@ -34,6 +34,7 @@ import tema
 import pediatria_oms as oms
 import integracao_mobile as im
 import ui_workers
+import ui_layout
 import monitoramento_enteral as monitoramento_enteral
 import refeicoes_db as refeicoes_status_db
 import gestao_alimentar_db as ga
@@ -58,6 +59,68 @@ def _btn(master, texto, comando, largura=140, cor=VERDE, hover=VERDE_HOVER, altu
         corner_radius=tema.RAIO_CONTROLE, fg_color=cor, hover_color=hover,
         text_color=tema.BRANCO, font=tema.fonte(12, "bold")
     )
+
+
+def _organizar_botoes_responsivos(
+    container, botoes, *, largura_minima=150, max_colunas=10, expandir=True,
+):
+    """Distribui controles em uma grade que se reorganiza sem comprimir os botões."""
+    botoes = tuple(botoes)
+    if not botoes:
+        return
+
+    estado = {"largura": None, "colunas": None, "largura_botao": None}
+
+    def reorganizar(evento=None):
+        try:
+            largura = int(getattr(evento, "width", 0) or container.winfo_width())
+            if largura <= 1:
+                return
+            espacamento = 8
+            colunas = ui_layout.colunas_responsivas(
+                largura,
+                largura_minima=largura_minima,
+                espacamento=espacamento,
+                max_colunas=max_colunas,
+            )
+            largura_botao = (
+                ui_layout.largura_coluna_responsiva(
+                    largura, colunas, espacamento=espacamento,
+                    largura_minima=largura_minima,
+                )
+                if expandir else None
+            )
+            chave = (largura, colunas, largura_botao)
+            if estado["largura"] == largura and estado["colunas"] == colunas and estado["largura_botao"] == largura_botao:
+                return
+
+            for coluna in range(max_colunas):
+                container.grid_columnconfigure(
+                    coluna,
+                    weight=1 if coluna < colunas else 0,
+                    uniform="mapa_acoes_responsivas" if coluna < colunas else "",
+                    minsize=0,
+                )
+
+            for indice, botao in enumerate(botoes):
+                linha, coluna = divmod(indice, colunas)
+                if expandir:
+                    botao.configure(width=largura_botao, height=max(42, tema.ALTURA_CONTROLE))
+                botao.grid(
+                    row=linha, column=coluna,
+                    sticky="ew" if expandir else "w",
+                    padx=(4, 4), pady=(3, 3),
+                )
+
+            estado["largura"], estado["colunas"], estado["largura_botao"] = chave
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
+
+    container.bind("<Configure>", reorganizar, add="+")
+    try:
+        container.after_idle(reorganizar)
+    except (AttributeError, tk.TclError):
+        pass
 
 
 def _titulo(master, texto):
@@ -272,13 +335,8 @@ class MapaUI:
         return self._ritmo
 
     def _preparar_area(self):
+        """Prepara a área sem forçar uma largura maior que a tela do usuário."""
         self.app.limpar_area_principal()
-        try:
-            if self.app.winfo_width() < 1180:
-                alt = min(780, max(600, self.app.winfo_screenheight() - 90))
-                self.app.geometry(f"1240x{alt}")
-        except tk.TclError:
-            pass
         _estilo_tree()
         return self.app.area_principal
 
@@ -293,18 +351,30 @@ class MapaUI:
         cabecalho = ctk.CTkFrame(area, fg_color="transparent")
         cabecalho.pack(fill="x", padx=24, pady=(18, 8))
         titulo_area = ctk.CTkFrame(cabecalho, fg_color="transparent")
-        titulo_area.pack(side="left", fill="x", expand=True)
-        ctk.CTkLabel(titulo_area, text="NUTRILAB  /  ASSISTÊNCIA NUTRICIONAL",
-                     font=ctk.CTkFont(size=10, weight="bold"), text_color=tema.VERDE).pack(anchor="w")
+        titulo_area.pack(fill="x", expand=True)
+        ctk.CTkLabel(
+            titulo_area, text="NUTRILAB  /  ASSISTÊNCIA NUTRICIONAL",
+            font=ctk.CTkFont(size=10, weight="bold"), text_color=tema.VERDE,
+        ).pack(anchor="w")
         _titulo(titulo_area, "Mapa Nutricional").pack(anchor="w", pady=(1, 0))
-        ctk.CTkLabel(titulo_area, text="Acompanhamento diário dos pacientes e leitos",
-                     font=ctk.CTkFont(size=12), text_color=tema.SUAVE).pack(anchor="w", pady=(1, 0))
-        _btn(cabecalho, "Sincronização mobile", self._abrir_sincronizacao_mobile, 160,
-             tema.AZUL, tema.AZUL_HOVER).pack(side="right", padx=(8, 0))
-        _btn(cabecalho, "Configurações", self._abrir_config, 130, CINZA_BTN, CINZA_HOVER).pack(side="right", padx=(8, 0))
-        _btn(cabecalho, "Ordem do mapa geral", self._abrir_ordem_setores, 150, CINZA_BTN, CINZA_HOVER).pack(side="right", padx=6)
-        _btn(cabecalho, "Gerenciar setores", self._abrir_leitos, 135, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right", padx=6)
-        _btn(cabecalho, "+ Adicionar leitos", self._abrir_adicionar_leitos, 145, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right")
+        ctk.CTkLabel(
+            titulo_area, text="Acompanhamento diário dos pacientes e leitos",
+            font=ctk.CTkFont(size=12), text_color=tema.SUAVE,
+        ).pack(anchor="w", pady=(1, 0))
+
+        acoes_cabecalho = ctk.CTkFrame(cabecalho, fg_color="transparent")
+        acoes_cabecalho.pack(fill="x", pady=(9, 0))
+        botoes_cabecalho = [
+            _btn(acoes_cabecalho, "+ Adicionar leitos", self._abrir_adicionar_leitos, 145, tema.VERDE_ESC, tema.VERDE_HOVER),
+            _btn(acoes_cabecalho, "Gerenciar setores", self._abrir_leitos, 135, tema.VERDE_ESC, tema.VERDE_HOVER),
+            _btn(acoes_cabecalho, "Ordem do mapa geral", self._abrir_ordem_setores, 150, CINZA_BTN, CINZA_HOVER),
+            _btn(acoes_cabecalho, "Configurações", self._abrir_config, 130, CINZA_BTN, CINZA_HOVER),
+            _btn(acoes_cabecalho, "Sincronização mobile", self._abrir_sincronizacao_mobile, 160, tema.AZUL, tema.AZUL_HOVER),
+        ]
+        _organizar_botoes_responsivos(
+            acoes_cabecalho, botoes_cabecalho,
+            largura_minima=150, max_colunas=5, expandir=False,
+        )
 
         filtros = ctk.CTkFrame(
             area, fg_color=tema.BRANCO, corner_radius=14,
@@ -331,18 +401,24 @@ class MapaUI:
 
         acoes = ctk.CTkFrame(area, fg_color="transparent")
         acoes.pack(fill="x", padx=24, pady=(2, 7))
-        _btn(acoes, "+  Preencher leito", self._editar, 160).pack(side="left", padx=(0, 6))
-        _btn(acoes, "Histórico", self._historico, 94, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=3)
-        _btn(acoes, "Sugestões de alta", self._condutas_alta, 132, LARANJA, tema.LARANJA).pack(side="left", padx=3)
-        _btn(acoes, "Aplicar condutas", self._aplicar_condutas_paciente, 132, tema.VERDE, tema.VERDE_HOVER).pack(side="left", padx=3)
-        _btn(acoes, "Modelos de conduta", self._gerenciar_modelos_conduta, 142, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=3)
-        _btn(acoes, "Copiar último mapa", self._copiar_ultimo, 142, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=3)
-        _btn(acoes, "Remover", self._remover, 88, VERMELHO, VERMELHO_HOVER).pack(side="left", padx=3)
-        _btn(acoes, "Importar XLSX", self._importar_excel, 112, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right", padx=6)
-        _btn(acoes, "Excel · Visita", self._exportar_excel, 112, tema.AZUL, tema.AZUL_HOVER).pack(side="right")
-        _btn(acoes, "Excel · Copeiras", self._exportar_excel_copeiras, 126, tema.VERDE, tema.VERDE_HOVER).pack(side="right", padx=6)
-        _btn(acoes, "PDF", self._exportar_pdf, 64, tema.AZUL, tema.AZUL_HOVER).pack(side="right", padx=6)
-        _btn(acoes, "Imprimir", self._abrir_impressao, 100, tema.AZUL, tema.AZUL_HOVER).pack(side="right", padx=6)
+        botoes_acoes = [
+            _btn(acoes, "+  Preencher leito", self._editar, 160),
+            _btn(acoes, "Histórico", self._historico, 94, CINZA_BTN, CINZA_HOVER),
+            _btn(acoes, "Sugestões de alta", self._condutas_alta, 132, LARANJA, tema.LARANJA),
+            _btn(acoes, "Aplicar condutas", self._aplicar_condutas_paciente, 132, tema.VERDE, tema.VERDE_HOVER),
+            _btn(acoes, "Modelos de conduta", self._gerenciar_modelos_conduta, 142, CINZA_BTN, CINZA_HOVER),
+            _btn(acoes, "Copiar último mapa", self._copiar_ultimo, 142, CINZA_BTN, CINZA_HOVER),
+            _btn(acoes, "Remover", self._remover, 88, VERMELHO, VERMELHO_HOVER),
+            _btn(acoes, "Imprimir", self._abrir_impressao, 100, tema.AZUL, tema.AZUL_HOVER),
+            _btn(acoes, "PDF", self._exportar_pdf, 64, tema.AZUL, tema.AZUL_HOVER),
+            _btn(acoes, "Excel · Copeiras", self._exportar_excel_copeiras, 126, tema.VERDE, tema.VERDE_HOVER),
+            _btn(acoes, "Excel · Visita", self._exportar_excel, 112, tema.AZUL, tema.AZUL_HOVER),
+            _btn(acoes, "Importar XLSX", self._importar_excel, 112, tema.VERDE_ESC, tema.VERDE_HOVER),
+        ]
+        _organizar_botoes_responsivos(
+            acoes, botoes_acoes,
+            largura_minima=150, max_colunas=10, expandir=True,
+        )
 
         avisos = ctk.CTkFrame(area, fg_color="transparent")
         avisos.pack(fill="x", padx=26, pady=(0, 2))
@@ -365,22 +441,40 @@ class MapaUI:
                   "e associar os dados de outra instalação antes da etapa de gravação."),
             text_color=tema.SUAVE, anchor="w", justify="left", wraplength=940)
         self.lbl_inicio.pack(fill="x", padx=28, pady=(2, 0), anchor="w")
+        area.bind(
+            "<Configure>",
+            lambda evento: self.lbl_inicio.configure(
+                wraplength=max(320, int(evento.width) - 56)
+            ) if self.lbl_inicio.winfo_exists() else None,
+            add="+",
+        )
 
         quadro = ctk.CTkFrame(area, fg_color=tema.BRANCO, corner_radius=12,
                               border_width=1, border_color=tema.BORDA)
         quadro.pack(fill="both", expand=True, padx=24, pady=(5, 7))
         cab_tabela = ctk.CTkFrame(quadro, fg_color="transparent")
         cab_tabela.pack(fill="x", padx=14, pady=(10, 3))
-        ctk.CTkLabel(cab_tabela, text="PACIENTES E LEITOS",
-                     font=ctk.CTkFont(size=11, weight="bold"), text_color=tema.VERDE_ESC).pack(side="left")
+        ctk.CTkLabel(
+            cab_tabela, text="PACIENTES E LEITOS",
+            font=ctk.CTkFont(size=11, weight="bold"), text_color=tema.VERDE_ESC,
+        ).pack(anchor="w")
         ctk.CTkLabel(
             cab_tabela,
             text="Duplo clique edita · Ctrl+C copia · Ctrl+X move · Ctrl+V cola · arraste para reordenar",
             font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
-        ).pack(side="right")
-        _btn(cab_tabela, "Colunas", self._menu_colunas, 82, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
-        _btn(cab_tabela, "Importar dados de teste", self._importar_exemplo_visitas,
-             184, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
+            anchor="w", justify="left", wraplength=1100,
+        ).pack(fill="x", anchor="w", pady=(2, 4))
+        acoes_tabela = ctk.CTkFrame(cab_tabela, fg_color="transparent")
+        acoes_tabela.pack(fill="x")
+        botoes_tabela = [
+            _btn(acoes_tabela, "Importar dados de teste", self._importar_exemplo_visitas,
+                 184, CINZA_BTN, CINZA_HOVER, 28),
+            _btn(acoes_tabela, "Colunas", self._menu_colunas, 82, CINZA_BTN, CINZA_HOVER, 28),
+        ]
+        _organizar_botoes_responsivos(
+            acoes_tabela, botoes_tabela,
+            largura_minima=150, max_colunas=2, expandir=False,
+        )
         area_tabela = ctk.CTkFrame(quadro, fg_color="transparent")
         area_tabela.pack(fill="both", expand=True, padx=10, pady=(2, 0))
         self.colunas_mapa = [("leito", "Leito", 60, "center"), ("grupo", "Grupo", 85, "center"),
@@ -3988,7 +4082,6 @@ class FormRegistro(_Janela):
         self._id_paciente = self.reg.get("id_paciente")
         self._historico_anterior_chave = None
         self._historico_anterior_cache = None
-        self._editor_evolucao_embutido = None
         self._data_nascimento = None
         paciente_vinculado = mdb.obter_paciente(ui.db, self._id_paciente)
         if paciente_vinculado:
@@ -4187,8 +4280,6 @@ class FormRegistro(_Janela):
         self.btn_etapa_proxima.configure(
             state="disabled" if indice == len(self._etapas_containers) - 1 else "normal"
         )
-        if indice == 6 and not self.somente_leitura:
-            self._garantir_editor_evolucao_embutida()
         self._agendar_rolagem_formulario()
 
     def _etapa_anterior(self):
@@ -5083,25 +5174,22 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(q, text="As imagens permanecem visíveis durante o preenchimento para facilitar a escolha da resposta.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 8))
 
-        # Etapa 7: observações e conduta registradas pelo nutricionista.
+        # Etapa 7: não há uma segunda evolução nesta etapa.
+        # A única evolução do mapa é consolidada e revisada na etapa 8.
         self._etapa_montagem = 6
         self._etapa_container = self._etapas_containers[6]
         q = self._secao("Observações da Nutrição")
         ctk.CTkLabel(
             q,
-            text="O editor de observações, conduta, equipe responsável e evolução aparece "
-                 "diretamente nesta etapa.",
-            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left"
-        ).pack(anchor="w", padx=12, pady=(2, 8))
-        self.lbl_editor_evolucao_status = ctk.CTkLabel(
-            q, text="O editor será carregado ao entrar nesta etapa.",
+            text=(
+                "A evolução nutricional não é redigida nesta etapa. "
+                "O sistema reúne os dados registrados no mapa e apresenta uma única evolução, "
+                "mais completa, para revisão e cópia na etapa 8."
+            ),
             text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
-        )
-        self.lbl_editor_evolucao_status.pack(anchor="w", padx=12, pady=(0, 6))
-        self.frame_editor_evolucao = ctk.CTkFrame(q, fg_color="transparent")
-        self.frame_editor_evolucao.pack(fill="both", expand=True, padx=4, pady=(0, 8))
+        ).pack(anchor="w", padx=12, pady=(2, 8))
 
-        # Etapa 8: texto automático para revisão e cópia para o prontuário/SUS.
+        # Etapa 8: evolução nutricional única, completa, para revisão e cópia para o prontuário/SUS.
         self._etapa_montagem = 7
         self._etapa_container = self._etapas_containers[7]
         q = self._secao("Evolução Nutricional — revisar e copiar")
@@ -7142,52 +7230,7 @@ class FormRegistro(_Janela):
         except tk.TclError as exc:
             messagebox.showerror("Evolução nutricional", f"Não foi possível copiar o texto: {exc}", parent=self)
 
-    def _garantir_editor_evolucao_embutida(self):
-        """Abre o editor PEP dentro da etapa de observações, sem uma segunda página."""
-        if self.somente_leitura:
-            return
-        editor = self._editor_evolucao_embutido
-        if editor is not None:
-            try:
-                if editor.winfo_exists():
-                    return
-            except tk.TclError:
-                self._editor_evolucao_embutido = None
-        if not self._salvar(manter_aberto=True):
-            self.lbl_editor_evolucao_status.configure(
-                text="Revise os campos obrigatórios do leito antes de abrir a evolução.",
-                text_color=tema.ERRO,
-            )
-            return
-        registro = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"])
-        if not registro or not registro.get("id_paciente"):
-            self.lbl_editor_evolucao_status.configure(
-                text="Vincule o paciente a um cadastro para registrar a evolução nutricional.",
-                text_color=tema.LARANJA,
-            )
-            return
-        self.reg = registro
-        self._id_paciente = registro["id_paciente"]
-        try:
-            from pep_evolucao_ui import FormEvolucaoUI
-            self.lbl_editor_evolucao_status.pack_forget()
-            self._editor_evolucao_embutido = FormEvolucaoUI(
-                self.ui, registro, self, container=self.frame_editor_evolucao
-            )
-        except Exception as erro:
-            self.lbl_editor_evolucao_status.configure(
-                text=f"Não foi possível abrir o editor de evolução: {erro}",
-                text_color=tema.ERRO,
-            )
-            self.lbl_editor_evolucao_status.pack(anchor="w", padx=12, pady=(0, 6))
-
-    def _abrir_evolucao(self):
-        """Compatibilidade com chamadas antigas: direciona para a etapa integrada."""
-        if self.somente_leitura:
-            return
-        self._garantir_editor_evolucao_embutida()
-    
-    def _salvar(self, manter_aberto=False):
+remover métodos do editor duplicado    def _salvar(self, manter_aberto=False):
         try:
             reg = self._coletar()
         except ValueError as e:
