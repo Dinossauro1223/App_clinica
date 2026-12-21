@@ -4088,6 +4088,7 @@ class FormRegistro(_Janela):
         self._id_paciente = self.reg.get("id_paciente")
         self._historico_anterior_chave = None
         self._historico_anterior_cache = None
+        self._editor_evolucao_embutido = None
         self._data_nascimento = None
         paciente_vinculado = mdb.obter_paciente(ui.db, self._id_paciente)
         if paciente_vinculado:
@@ -4286,6 +4287,8 @@ class FormRegistro(_Janela):
         self.btn_etapa_proxima.configure(
             state="disabled" if indice == len(self._etapas_containers) - 1 else "normal"
         )
+        if indice == 6 and not self.somente_leitura:
+            self._garantir_editor_evolucao_embutida()
         self._agendar_rolagem_formulario()
 
     def _etapa_anterior(self):
@@ -5180,20 +5183,26 @@ class FormRegistro(_Janela):
         ctk.CTkLabel(q, text="As imagens permanecem visíveis durante o preenchimento para facilitar a escolha da resposta.",
                      text_color=tema.SUAVE, font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(0, 8))
 
-        # Etapa 7: não há uma segunda evolução nesta etapa.
-        # A única evolução do mapa é consolidada e revisada na etapa 8.
+        # Etapa 7: campos editáveis de observações, conduta e equipe responsável.
+        # A prévia textual da evolução não é exibida aqui; fica concentrada na etapa 8.
         self._etapa_montagem = 6
         self._etapa_container = self._etapas_containers[6]
         q = self._secao("Observações da Nutrição")
         ctk.CTkLabel(
             q,
             text=(
-                "A evolução nutricional não é redigida nesta etapa. "
-                "O sistema reúne os dados registrados no mapa e apresenta uma única evolução, "
-                "mais completa, para revisão e cópia na etapa 8."
+                "Registre as observações clínicas, a conduta nutricional e a equipe responsável. "
+                "A evolução completa para revisão e cópia aparece uma única vez, na etapa 8."
             ),
             text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
         ).pack(anchor="w", padx=12, pady=(2, 8))
+        self.lbl_editor_evolucao_status = ctk.CTkLabel(
+            q, text="O formulário de observações e conduta será carregado ao entrar nesta etapa.",
+            text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
+        )
+        self.lbl_editor_evolucao_status.pack(anchor="w", padx=12, pady=(0, 6))
+        self.frame_editor_evolucao = ctk.CTkFrame(q, fg_color="transparent")
+        self.frame_editor_evolucao.pack(fill="both", expand=True, padx=4, pady=(0, 8))
 
         # Etapa 8: evolução nutricional única, completa, para revisão e cópia para o prontuário/SUS.
         self._etapa_montagem = 7
@@ -7236,7 +7245,56 @@ class FormRegistro(_Janela):
         except tk.TclError as exc:
             messagebox.showerror("Evolução nutricional", f"Não foi possível copiar o texto: {exc}", parent=self)
 
-remover métodos do editor duplicado    def _salvar(self, manter_aberto=False):
+    def _garantir_editor_evolucao_embutida(self):
+        """Abre os campos PEP de observações/conduta sem mostrar uma segunda prévia."""
+        if self.somente_leitura:
+            return
+        editor = self._editor_evolucao_embutido
+        if editor is not None:
+            try:
+                if editor.winfo_exists():
+                    return
+            except tk.TclError:
+                self._editor_evolucao_embutido = None
+        if not self._salvar(manter_aberto=True):
+            self.lbl_editor_evolucao_status.configure(
+                text="Revise os campos obrigatórios do leito antes de abrir observações e conduta.",
+                text_color=tema.ERRO,
+            )
+            return
+        registro = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"])
+        if not registro or not registro.get("id_paciente"):
+            self.lbl_editor_evolucao_status.configure(
+                text="Vincule o paciente ao cadastro para registrar observações e conduta.",
+                text_color=tema.LARANJA,
+            )
+            return
+        self.reg = registro
+        self._id_paciente = registro["id_paciente"]
+        try:
+            from pep_evolucao_ui import FormEvolucaoUI
+            self.lbl_editor_evolucao_status.pack_forget()
+            self._editor_evolucao_embutido = FormEvolucaoUI(
+                self.ui,
+                registro,
+                self,
+                container=self.frame_editor_evolucao,
+                exibir_previa_evolucao=False,
+            )
+        except Exception as erro:
+            self.lbl_editor_evolucao_status.configure(
+                text=f"Não foi possível abrir observações e conduta: {erro}",
+                text_color=tema.ERRO,
+            )
+            self.lbl_editor_evolucao_status.pack(anchor="w", padx=12, pady=(0, 6))
+
+    def _abrir_evolucao(self):
+        """Compatibilidade: direciona para os campos clínicos da etapa 7."""
+        if self.somente_leitura:
+            return
+        self._garantir_editor_evolucao_embutida()
+
+    def _salvar(self, manter_aberto=False):
         try:
             reg = self._coletar()
         except ValueError as e:
