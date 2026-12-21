@@ -1452,8 +1452,15 @@ class AlmoxUI:
         def trabalho():
             return sincronizar_pedidos_almox_http(self.db,api)
 
+        geracao_origem = self._geracao_pagina
+
         def sucesso(resultado):
-            if not hasattr(self,"t_rep") or not self.t_rep.winfo_exists():
+            if (
+                geracao_origem != self._geracao_pagina
+                or self.pagina != "Reposição"
+                or not self._widget_ativo("t_rep")
+                or not self._widget_ativo("lbl_rep_http")
+            ):
                 return
             self._carregar_reposicoes()
             erros=resultado.get("erros") or []
@@ -1488,12 +1495,16 @@ class AlmoxUI:
                 messagebox.showinfo("Sincronização de pedidos",texto,parent=self.app)
 
         def erro(exc):
-            if hasattr(self,"lbl_rep_http") and self.lbl_rep_http.winfo_exists():
+            guia_ativa = (
+                geracao_origem == self._geracao_pagina
+                and self.pagina == "Reposição"
+            )
+            if guia_ativa and self._widget_ativo("lbl_rep_http"):
                 self.lbl_rep_http.configure(
                     text="Falha na sincronização HTTP. Os pedidos continuam salvos localmente: %s" % exc,
                     text_color=tema.LARANJA_TEXTO,
                 )
-            if not silencioso:
+            if not silencioso and guia_ativa:
                 messagebox.showwarning("Sincronização de pedidos",str(exc),parent=self.app)
 
         def finalizar():
@@ -1728,7 +1739,15 @@ class AlmoxUI:
             sincronizar_movimentos_almox_http,
         )
 
+        geracao_origem = self._geracao_pagina
+
         def sucesso(resultado):
+            if (
+                geracao_origem != self._geracao_pagina
+                or self.pagina != "Movimentações"
+                or not self._widget_ativo("t_mov")
+            ):
+                return
             self._carregar_movimentos()
             self._atualizar_combos()
             mensagem = (
@@ -1763,8 +1782,15 @@ class AlmoxUI:
             self.app,
             lambda: sincronizar_movimentos_almox_http(self.db, api),
             ao_sucesso=sucesso,
-            ao_erro=lambda exc: messagebox.showwarning(
-                "Sincronização do Almoxarifado", str(exc), parent=self.app
+            ao_erro=lambda exc: (
+                messagebox.showwarning(
+                    "Sincronização do Almoxarifado", str(exc), parent=self.app
+                )
+                if (
+                    geracao_origem == self._geracao_pagina
+                    and self.pagina == "Movimentações"
+                )
+                else None
             ),
             nome="almox-movimentos-http",
         )
