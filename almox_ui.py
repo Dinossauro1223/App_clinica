@@ -96,7 +96,7 @@ class AlmoxUI:
 
         anterior=getattr(self,"conteudo",None)
         novo=ctk.CTkFrame(self._conteudo_host,fg_color="transparent")
-        novo.pack(fill="both",expand=True)
+        novo.place(relx=0,rely=0,relwidth=1,relheight=1)
         self.conteudo=novo
         try:
             construtor()
@@ -119,6 +119,8 @@ class AlmoxUI:
         self.pagina=p
         if hasattr(self,"seletor"):
             self.seletor.set(p)
+        novo.place_forget()
+        novo.pack(fill="both",expand=True)
         if anterior is not None:
             try:
                 anterior.destroy()
