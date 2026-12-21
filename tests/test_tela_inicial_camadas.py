@@ -87,7 +87,11 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         )[0]
         self.assertIn('self.state("normal")', construtor)
         self.assertIn("self.resizable(True, True)", construtor)
-        self.assertIn('self.geometry("1280x800")', construtor)
+        self.assertIn("self._aplicar_geometria_janela_proporcional()", construtor)
+        self.assertNotIn('self.geometry("1280x800")', construtor)
+        self.assertIn("def _obter_area_util_monitor(self):", classe)
+        self.assertIn("def _aplicar_geometria_janela_proporcional(self):", classe)
+        self.assertIn("escala = 0.94", classe)
         self.assertNotIn('self.after(250, self._ativar_tela_cheia)', construtor)
         self.assertIn('self.bind("<F11>", self._alternar_tela_cheia', construtor)
         self.assertIn('self.bind("<Escape>", self._sair_tela_cheia', construtor)
