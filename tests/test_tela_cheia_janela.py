@@ -10,7 +10,7 @@ class TestJanelaInicial(unittest.TestCase):
     def test_janela_inicia_em_modo_janela_e_mantem_tela_cheia_opcional(self):
         codigo = (ROOT / "main.py").read_text(encoding="utf-8")
         inicio = codigo.index("class AppClinica")
-        fim = codigo.index("\\nif __name__ == \\"__main__\\":", inicio)
+        fim = codigo.index('\\nif __name__ == "__main__":', inicio)
         classe = codigo[inicio:fim]
         construtor = classe.split("    def __init__(self):", 1)[1].split(
             "    def ", 1
