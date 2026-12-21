@@ -40,6 +40,7 @@ AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI.parent))
 import refeicoes_db as refeicoes_operacionais
 import mapa_export
+import exportacoes
 from mobile.server_metadata import metadados_health
 from mobile import service_control
 TZ = timezone(timedelta(hours=-3))  # America/Recife (sem horário de verão)
@@ -4665,10 +4666,25 @@ class Manipulador(BaseHTTPRequestHandler):
                         temporario = Path(arquivo.name)
                     if caminho_api == "/api/mapa/visualizacao/pdf":
                         exportar(str(temporario), documento)
+                        data_documento = str(documento.get("data") or hoje())
+                        tipo_documento = str(documento.get("tipo") or "")
+                        if tipo_documento == "copeiras":
+                            categoria_exportacao = "Mapas/Copeiras"
+                            nome_exportacao = "Mapa_Copeiras_%s.pdf" % data_documento
+                        else:
+                            categoria_exportacao = "Mapas/Visitas nutricionais"
+                            nome_exportacao = "Mapa_Visitas_Nutricionais_%s.pdf" % data_documento
                     else:
                         mes = documento["mes"]
                         ano, numero = (int(x) for x in mes.split("-"))
                         exportar(str(temporario), documento["movimentos"], ano, numero)
+                        categoria_exportacao = "Almoxarifado/Movimentações"
+                        nome_exportacao = "Retiradas_Almoxarifado_%s.pdf" % mes
+                    # O servidor guarda a mesma cópia no diretório Exportações do PC.
+                    # Uma nova geração com o mesmo nome substitui a anterior.
+                    exportacoes.registrar_exportacao(
+                        categoria_exportacao, nome_exportacao, temporario
+                    )
                     conteudo_pdf = temporario.read_bytes()
                 finally:
                     if temporario is not None:
