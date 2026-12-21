@@ -1678,12 +1678,17 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
     def test_visita_administrador_disponibiliza_drc_meta_hidrica_e_itu(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         for campo in ("v-drc-estagio", "v-hemodialise", "v-diurese-24h",
-                      "v-ingestao-hidrica", "v-meta-hidrica", "v-meta-hidrica-json", "v-itu"):
+                      "v-ingestao-hidrica", "v-meta-hidrica", "v-meta-hidrica-json",
+                      "v-fator-hidrico", "v-itu"):
             self.assertIn(campo, html)
         self.assertIn("if(drc)", html)
         self.assertIn("DRC sem hemodiálise", html)
         self.assertIn("500+diurese", html.replace(" ", ""))
         self.assertIn("não é restrição universal da DRC", html)
+        self.assertIn("data-meta-hidrica-nao-drc", html)
+        self.assertIn("fator_ml_kg:drc?null:fator", html)
+        self.assertIn("peso_considerado_kg:drc?null:peso", html)
+        self.assertIn("25,30,35,40", html.replace(" ", ""))
 
     def test_coleta_visita_envia_campos_novos_para_o_servidor(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
