@@ -1645,6 +1645,103 @@ class MobileTest(unittest.TestCase):
 
 
 
+    def test_documento_copa_e_visitas_tem_permissoes_e_campos_separados(self):
+        with closing(sv.conectar(self.db)) as conexao:
+            linha = sv.linhas_mapa(conexao, 1, sv.hoje())[0]
+        linha.update({
+            "nome": "Paciente Documento Sintético",
+            "dieta": "Hipossódica",
+            "via": "Oral",
+            "consistencia": "Pastosa",
+            "sexo": "H",
+            "cor": "B",
+            "diagnostico": "Diagnóstico sintético",
+            "pref_sim": "Aceita frutas",
+            "pref_nao": "Não oferecer leite",
+            "acompanhante": 1,
+            "suplementos": [],
+            "visita": {
+                "alergias_intolerancias": "Alergia sintética a ovo",
+                "aj_cm": 52,
+                "peso_kg": 62,
+                "meta_kcal": 1800,
+                "meta_proteina_g": 90,
+                "meta_hidrica_ml": 1900,
+                "edema": "Ausente",
+                "ascite": "Ausente",
+            },
+        })
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": 1, "linhas": [linha],
+        })
+        self.assertEqual(codigo, 200, resposta)
+
+        codigo, copa = self.chamar(self.t["cop"], "GET", "/api/mapa/visualizacao?tipo=copeiras")
+        self.assertEqual(codigo, 200, copa)
+        paciente_copa = next(
+            x for setor in copa["setores"] for x in setor["linhas"]
+            if x["paciente"] == "Paciente Documento Sintético"
+        )
+        self.assertEqual(paciente_copa["dieta"], "Pastosa")
+        self.assertIn("Alergia sintética a ovo", paciente_copa["alergias"])
+        self.assertEqual(paciente_copa["aversoes"], "Não oferecer leite")
+        for campo_clinico in ("diagnostico", "sexo_cor", "antropometria", "metas"):
+            self.assertNotIn(campo_clinico, paciente_copa)
+
+        codigo, visitas = self.chamar(self.adm, "GET", "/api/mapa/visualizacao?tipo=visitas")
+        self.assertEqual(codigo, 200, visitas)
+        paciente_visitas = next(
+            x for setor in visitas["setores"] for x in setor["linhas"]
+            if x["paciente"] == "Paciente Documento Sintético"
+        )
+        self.assertIn("Diagnóstico sintético", paciente_visitas["diagnostico"])
+        self.assertIn("52 cm", paciente_visitas["antropometria"])
+        self.assertIn("1.800 kcal/dia", paciente_visitas["metas"])
+
+        for token, tipo in (
+            (self.t["cop"], "visitas"),
+            (self.t["alm"], "copeiras"),
+            (self.t["alm"], "visitas"),
+            (self.t["nut"], "copeiras"),
+        ):
+            codigo, erro = self.chamar(
+                token, "GET", "/api/mapa/visualizacao?tipo=" + tipo
+            )
+            self.assertEqual(codigo, 403, erro)
+
+        codigo, _ = self.chamar(self.t["nut"], "GET", "/api/mapa/visualizacao?tipo=visitas")
+        self.assertEqual(codigo, 200)
+
+    def test_pdf_de_mapas_e_retiradas_e_servico_sem_arquivo_persistente(self):
+        for token, tipo in ((self.t["cop"], "copeiras"), (self.adm, "visitas")):
+            pedido = urllib.request.Request(
+                self.base + "/api/mapa/visualizacao/pdf?tipo=" + tipo,
+                headers={"Authorization": "Bearer " + token},
+            )
+            with urllib.request.urlopen(pedido, timeout=10) as resposta:
+                pdf = resposta.read()
+                self.assertEqual(resposta.status, 200)
+                self.assertTrue(resposta.headers.get("Content-Type", "").startswith("application/pdf"))
+                self.assertTrue(pdf.startswith(b"%PDF-"))
+
+        pedido = urllib.request.Request(
+            self.base + "/api/almox/retiradas/pdf?mes=2026-12",
+            headers={"Authorization": "Bearer " + self.t["alm"]},
+        )
+        with urllib.request.urlopen(pedido, timeout=10) as resposta:
+            pdf = resposta.read()
+            self.assertEqual(resposta.status, 200)
+            self.assertTrue(resposta.headers.get("Content-Type", "").startswith("application/pdf"))
+            self.assertTrue(pdf.startswith(b"%PDF-"))
+
+        codigo, dados = self.chamar(self.t["alm"], "GET", "/api/almox/retiradas?mes=2026-12")
+        self.assertEqual(codigo, 200, dados)
+        self.assertEqual(dados["mes"], "2026-12")
+        codigo, erro = self.chamar(self.t["cop"], "GET", "/api/almox/retiradas?mes=2026-12")
+        self.assertEqual(codigo, 403, erro)
+
+
+
 
 class MobileVisitaCopaContratoTest(unittest.TestCase):
     def test_copa_exibe_somente_campos_operacionais_do_xlsx(self):
