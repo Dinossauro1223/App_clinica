@@ -46,6 +46,12 @@ def abrir_dialogo_conexao_http(
 
     existente = getattr(app, "_janela_conexao_http", None)
     if _existe(existente):
+        callbacks = getattr(existente, "_nutrilab_callbacks", None)
+        if isinstance(callbacks, dict):
+            if callable(ao_conectar):
+                callbacks.setdefault("conectar", []).append(ao_conectar)
+            if callable(ao_fechar):
+                callbacks.setdefault("fechar", []).append(ao_fechar)
         try:
             existente.deiconify()
             existente.lift()
@@ -54,7 +60,14 @@ def abrir_dialogo_conexao_http(
             pass
         return existente
 
+    callbacks = {"conectar": [], "fechar": []}
+    if callable(ao_conectar):
+        callbacks["conectar"].append(ao_conectar)
+    if callable(ao_fechar):
+        callbacks["fechar"].append(ao_fechar)
+
     janela = ctk.CTkToplevel(app)
+    janela._nutrilab_callbacks = callbacks
     janela.title(titulo)
     janela.geometry("470x350")
     janela.transient(app)
@@ -96,11 +109,12 @@ def abrir_dialogo_conexao_http(
         estado["finalizado"] = True
         if getattr(app, "_janela_conexao_http", None) is janela:
             setattr(app, "_janela_conexao_http", None)
-        if callable(ao_fechar):
+        for callback in tuple(callbacks.get("fechar", ())):
             try:
-                ao_fechar()
+                callback()
             except Exception:
                 pass
+        callbacks["fechar"].clear()
 
     def fechar():
         if estado["fechado"]:
@@ -140,8 +154,16 @@ def abrir_dialogo_conexao_http(
         def sucesso(usuario):
             api = sessao.cliente
             fechar()
-            if callable(ao_conectar):
-                ao_conectar(api, usuario)
+            for callback in tuple(callbacks.get("conectar", ())):
+                try:
+                    callback(api, usuario)
+                except Exception as exc:
+                    messagebox.showwarning(
+                        "Servidor conectado",
+                        "A sessão foi autenticada, mas uma tela não conseguiu retomar a operação: %s" % exc,
+                        parent=app,
+                    )
+            callbacks["conectar"].clear()
 
         def erro(exc):
             estado["ocupado"] = False
