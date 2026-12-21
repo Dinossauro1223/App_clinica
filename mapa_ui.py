@@ -7321,6 +7321,18 @@ class FormRegistro(_Janela):
                     except (OSError, ValueError, sqlite3.Error) as erro:
                         erro_salvamento = erro
 
+        if caminho_docx:
+            try:
+                import exportacoes
+                nome_central = "Condutas_Alta_Paciente_%s_%s.docx" % (
+                    atual["id_paciente"], self.data_iso
+                )
+                caminho_docx = str(exportacoes.registrar_exportacao(
+                    "Condutas de alta", nome_central, caminho_docx
+                ))
+            except Exception as erro:
+                erro_salvamento = erro
+
         self.ui._recarregar()
         self.destroy()
         if caminho_docx:
