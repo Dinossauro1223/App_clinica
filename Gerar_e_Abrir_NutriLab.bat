@@ -21,12 +21,15 @@ if not defined NUTRILAB_SERVER_BUILD (
 )
 if not defined NUTRILAB_SERVER_BUILD set "NUTRILAB_SERVER_BUILD=local"
 set "PYTHON_USER_DIR=%LOCALAPPDATA%\Programs\Python\Python312"
+set "MODO_SOMENTE_DESKTOP="
+if /I "%~1"=="/somente-desktop" set "MODO_SOMENTE_DESKTOP=1"
 
 rem Atualizacao automatica ocorre dentro do executavel por runtime hook.
 rem Este launcher e usado para primeira instalacao, recompilacao e pos-atualizacao.
 if /I "%~1"=="/apos-atualizacao" goto COMPILAR
 if /I "%~1"=="/recompilar" goto COMPILAR
 if /I "%~1"=="/recompilar-sem-abrir" goto COMPILAR
+if defined MODO_SOMENTE_DESKTOP goto COMPILAR
 if defined NUTRILAB_SKIP_UPDATE goto VERIFICAR_EXE
 if exist "%EXE%" goto VERIFICAR_EXE
 
@@ -37,6 +40,8 @@ echo NutriLab - preparacao e compilacao
 echo ============================================================
 echo Pasta do programa: "%SAIDA%"
 echo Nenhum ambiente virtual sera criado.
+if defined MODO_SOMENTE_DESKTOP echo Modo rapido: reutilizando o APK e o pacote do servidor existentes.
+echo O cache de compilacao do PyInstaller sera preservado.
 echo.
 
 if not exist "packaging\desktop\app_clinica.spec" goto ERRO_FONTE
@@ -63,8 +68,10 @@ if errorlevel 1 goto ERRO_DEPENDENCIAS
 
 echo.
 echo [2/10] Sincronizando imagens canonicas com o mobile...
+if defined MODO_SOMENTE_DESKTOP goto PULAR_SYNC_ASSETS_MOBILE
 call %PY_CMD% tools\sync_mobile_assets.py --write >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_ASSETS_MOBILE
+:PULAR_SYNC_ASSETS_MOBILE
 
 echo.
 echo [3/10] Gerando identidade visual...
@@ -89,28 +96,41 @@ if errorlevel 1 goto ERRO_BANCO
 if not exist "modelo_banco\clinica.db" goto ERRO_BANCO_AUSENTE
 
 echo.
-echo [6/10] Compilando e validando o aplicativo Android...
+echo [6/10] Compilando ou validando os pacotes mobile...
+if defined MODO_SOMENTE_DESKTOP goto REUTILIZAR_PACOTES_MOBILE
 if not exist "%RAIZ%scripts\build\mobile\Gerar_APK.bat" goto ERRO_APK_FONTE
 call "%RAIZ%scripts\build\mobile\Gerar_APK.bat" /integrado
 if errorlevel 1 goto ERRO_APK
+goto VALIDAR_PACOTE_APK
+
+:REUTILIZAR_PACOTES_MOBILE
+if not exist "%APK%" goto ERRO_REUSO_MOBILE
+if not exist "%SERVER_ZIP%" goto ERRO_REUSO_MOBILE
+echo Reutilizando APK e pacote do servidor ja existentes. Fontes mobile nao foram recompiladas.
+
+:VALIDAR_PACOTE_APK
 if not exist "%APK%" goto ERRO_APK_AUSENTE
 for %%F in ("%APK%") do if %%~zF LSS 10000 goto ERRO_APK_INVALIDO
 
 echo.
 echo [7/11] Compilando servidor mobile independente...
+if defined MODO_SOMENTE_DESKTOP goto SERVIDOR_MOBILE_PRONTO
 if not exist "%DISTDIR%" mkdir "%DISTDIR%"
-if exist "dist\NutriLabServidor" rmdir /s /q "dist\NutriLabServidor"
-call %PY_CMD% -m PyInstaller --clean --noconfirm packaging\mobile_server\servidor_mobile.spec >> "%LOG%" 2>&1
+call %PY_CMD% -m PyInstaller --noconfirm packaging\mobile_server\servidor_mobile.spec >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_COMPILACAO
 if not exist "dist\NutriLabServidor\NutriLabServidor.exe" goto ERRO_COMPILACAO
 call %PY_CMD% tools\package_mobile_server.py --origem "dist\NutriLabServidor" --saida "%SERVER_ZIP%" >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_PACOTE
 if not exist "%SERVER_ZIP%" goto ERRO_PACOTE
+rem O ZIP ja contem o servidor completo; remove a copia descompactada temporaria.
+if exist "dist\NutriLabServidor" rmdir /s /q "dist\NutriLabServidor"
+
+:SERVIDOR_MOBILE_PRONTO
+if not exist "%SERVER_ZIP%" goto ERRO_PACOTE
 
 echo.
 echo [8/11] Compilando NutriLab.exe com instalador do servidor...
-if exist "dist" rmdir /s /q "dist"
-call %PY_CMD% -m PyInstaller --clean --noconfirm packaging\desktop\app_clinica.spec >> "%LOG%" 2>&1
+call %PY_CMD% -m PyInstaller --noconfirm packaging\desktop\app_clinica.spec >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_COMPILACAO
 if not exist "dist\NutriLab\NutriLab.exe" goto ERRO_EXE_AUSENTE
 if not exist "dist\NutriLab\_internal\python312.dll" goto ERRO_DLL_AUSENTE
@@ -136,6 +156,9 @@ echo.
 echo [11/11] Preparando arquivos para compartilhamento...
 copy /y "%APK%" "%DISTDIR%\NutriLab-Mobile.apk" >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_PACOTE
+if not exist "%COMPARTILHAR%" mkdir "%COMPARTILHAR%"
+rem Impede que uma copia antiga do pacote desktop seja incluida no novo ZIP.
+if exist "%COMPARTILHAR%\NutriLab-Desktop.zip" del /q "%COMPARTILHAR%\NutriLab-Desktop.zip"
 if exist "%ZIP%" del /q "%ZIP%"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; Compress-Archive -Path (Join-Path $env:SAIDA '*') -DestinationPath $env:ZIP -CompressionLevel Optimal -Force" >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_PACOTE
@@ -333,6 +356,11 @@ pause
 exit /b 1
 :ERRO_APK_COPIA
 echo ERRO: nao foi possivel incorporar o APK ao servidor mobile empacotado.
+pause
+exit /b 1
+:ERRO_REUSO_MOBILE
+echo ERRO: o modo /somente-desktop precisa do APK e de NutriLab-Servidor.zip gerados anteriormente.
+echo Execute Gerar_e_Abrir_NutriLab.bat sem argumentos para atualizar os pacotes mobile.
 pause
 exit /b 1
 :ERRO_PACOTE
