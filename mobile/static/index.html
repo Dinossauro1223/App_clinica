@@ -1676,7 +1676,7 @@ function visitaHtml(l){
   '<div data-campos-drc style="display:'+(l.drc?'':'none')+'"><h4>Condição renal</h4>'+
   '<label class=f>Estágio da DRC<select class=v-drc-estagio>'+selectOpts(['','G1','G2','G3a','G3b','G4','G5','G5D'],d.drc_estagio||'')+'</select></label>'+
   '<label class=tg><input type=checkbox class=v-hemodialise '+(d.hemodialise?'checked':'')+'> Em hemodiálise</label>'+
-  '<div class=filtros><label class=f>Diurese em 24 horas (mL)<input class=v-diurese-24h type=number min=0 max=20000 step=1 value="'+v(d.diurese_24h_ml)+'"></label>'+
+  '<div class=filtros><label class=f>Diurese em 24 horas (mL)<input class=v-diurese-24h type=number min=0 max=19500 step=1 value="'+v(d.diurese_24h_ml)+'"></label>'+
   '<label class=f>Ingestão hídrica em 24 horas (mL)<input class=v-ingestao-hidrica type=number min=0 max=20000 step=1 value="'+v(d.ingestao_hidrica_ml)+'"></label></div></div>'+
   '<h4>Meta hídrica diária</h4>'+
   '<button type=button class="btn sec" onclick="calcularMetaHidricaMobile(this)">Calcular referência hídrica</button>'+
@@ -1780,7 +1780,6 @@ function calcularAvaliacaoMobile(btn){
  const faixa=idade===null?null:idade<19?'crianca':idade<60?'adulto':'idoso';
  let tipoPeso=peso!==null&&!pesoJaEstimado?'Aferido':null;
  let tipoAltura=altura!==null&&!alturaJaEstimada?'Aferida':null;
- const amps=objetoJsonMobile(visita.querySelector('.v-amputacoes-json')?.value);
  const selecionadas=Object.fromEntries([...visita.querySelectorAll('.v-amputacao')].map(x=>[x.dataset.nivel,Number(x.value||0)]));
  const grupos={sup:0,inf:0};
  let amputacao=0,amputacaoValida=true;
@@ -1883,7 +1882,6 @@ function calcularMetaHidricaMobile(btn){
  else{const fator=idade<=55?35:idade<=75?30:25;meta=Math.round(peso*fator);metodo=fator+' mL/kg/dia';referencia='HU-UFGD/EBSERH. PRT.EMTN.001, versão 02, 15 ago. 2024, p. 6; tabela adaptada de Waitzberg (2009).';mensagem='Referência estimada: '+fmtMl(meta)+' mL/dia ('+fator+' mL/kg/dia × '+fmtMl(peso)+' kg de peso corrigido). Individualizar conforme avaliação clínica.';}
  visita.querySelector('.v-meta-hidrica-result').textContent=mensagem;
  visita.querySelector('.v-meta-hidrica').value=meta===null?'':String(meta);
- const anterior=objetoJsonMobile(visita.querySelector('.v-meta-hidrica-json')?.value);
  visita.querySelector('.v-meta-hidrica-json').value=JSON.stringify({metodo,referencia,diurese_24h_ml:diurese,hemodialise,meta_ml_dia:meta});
  const avj=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value);
  visita.querySelector('.v-avaliacao-json').value=JSON.stringify({...avj,meta_hidrica:{metodo,referencia,diurese_24h_ml:diurese,hemodialise,meta_ml_dia:meta}});
