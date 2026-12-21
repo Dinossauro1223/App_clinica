@@ -1742,6 +1742,17 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
             servidor._normalizar_visita({"meta_hidrica_json": {"fator_ml_kg": 38}})
         with self.assertRaises(servidor.Erro):
             servidor._normalizar_visita({"meta_hidrica_json": ["objeto inválido"]})
+        with self.assertRaises(servidor.Erro):
+            servidor._normalizar_visita({
+                "meta_hidrica_json": {"drc": True, "fator_ml_kg": 35}
+            })
+        visita_drc = servidor._normalizar_visita({
+            "meta_hidrica_json": {
+                "drc": True, "fator_ml_kg": None, "meta_ml_dia": 900,
+                "metodo": "DRC — 500 mL + diurese de 24 h",
+            }
+        })
+        self.assertIsNotNone(visita_drc["meta_hidrica_json"])
 
 if __name__ == "__main__":
     unittest.main()
