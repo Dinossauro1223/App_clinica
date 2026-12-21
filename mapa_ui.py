@@ -1579,10 +1579,17 @@ class MapaUI:
         if not linhas_exportacao:
             messagebox.showinfo("Exportar", "Não há leitos para exportar.")
             return
-        nome = nome_arquivo or (
-            f"Mapa_Nutricional_{self._nome_setor().replace(' ', '_')}_"
-            f"{self.data.strftime('%Y-%m-%d')}{extensao}"
-        )
+        if nome_arquivo:
+            nome = nome_arquivo
+        elif extensao.lower() == ".pdf":
+            # O nome do setor já aparece dentro do PDF e pode ser muito longo.
+            # Manter o nome do arquivo curto evita ultrapassar MAX_PATH no Windows.
+            nome = f"Mapa_{self.data.strftime('%Y-%m-%d')}.pdf"
+        else:
+            nome = (
+                f"Mapa_Nutricional_{self._nome_setor().replace(' ', '_')}_"
+                f"{self.data.strftime('%Y-%m-%d')}{extensao}"
+            )
         if categoria is None:
             categoria = "Mapas/Copeiras" if "Copeiras" in rotulo else "Mapas/Visitas nutricionais"
         try:
@@ -1835,10 +1842,9 @@ class MapaUI:
             )
             return
 
-        nome_base = (
-            f"Mapa_{self._nome_exportacao_impressao().replace(' ', '_')}_"
-            f"{self.data.strftime('%Y-%m-%d')}.pdf"
-        )
+        # A categoria já diferencia o tipo de mapa; não incluir o nome extenso
+        # do setor no arquivo, pois pode ultrapassar o limite de caminho do Windows.
+        nome_base = f"Mapa_{self.data.strftime('%Y-%m-%d')}.pdf"
 
         def gerar(caminho):
             mex.exportar_pdf(
@@ -1849,7 +1855,7 @@ class MapaUI:
             )
 
         if acao == "salvar":
-            nome = "Impressao_" + nome_base
+            nome = "Imp_" + self.data.strftime('%Y-%m-%d') + ".pdf"
             try:
                 caminho = exportacoes.gerar_exportacao(
                     "Mapas/Visitas nutricionais", nome, gerar
@@ -4556,8 +4562,8 @@ class FormRegistro(_Janela):
              "Confira o aporte energético, proteico e de fibras."),
             ("Registre preferências, aversões, funcionamento intestinal e as escalas de Bristol, urina e aceitação. "
              "Use as imagens de apoio e confira os dados registrados."),
-            ("Registre a conduta e as observações da Nutrição no formulário próprio. "
-             "O conteúdo clínico digitado nessa etapa permanece separado do texto automático da evolução."),
+            ("Esta etapa não possui uma segunda evolução. A evolução nutricional única é consolidada "
+             "com os dados do mapa e revisada na etapa 8."),
             ("Revise a evolução nutricional gerada a partir dos dados do mapa. "
              "Confira comparações, cálculos e referências antes de copiar para o prontuário."),
         ]
