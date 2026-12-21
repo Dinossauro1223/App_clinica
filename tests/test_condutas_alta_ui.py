@@ -385,7 +385,8 @@ class TestSaida(Base):
         self.assertIn("TST-02", aviso[0][2])
         self.assertIn("TST-03", aviso[0][2])
         self.assertIn("PDF salvo (1 página)", j.lbl_msg.opts["text"])
-        self.abrir_arquivo_mock.assert_called_once_with(self.destino)
+        self.abrir_arquivo_mock.assert_called_once()
+        self.assertEqual(Path(self.abrir_arquivo_mock.call_args.args[0]), Path(self.destino))
 
     def test_aviso_cancelado_nao_gera_arquivo(self):
         j = self.janela()
