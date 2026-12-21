@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import customtkinter as ctk
+from tkinter import ttk
 
+import exportacoes
 import tema
 
 
@@ -51,6 +53,8 @@ class InicioUI:
 
     def __init__(self, app):
         self.app = app
+        self._exportacoes_por_rotulo = {}
+        self._exportacoes_por_iid = {}
 
     def _abrir(self, item_menu: str, titulo: str, metodo: str):
         menu = getattr(self.app, "menu_lateral", None)
@@ -98,6 +102,91 @@ class InicioUI:
                 command=lambda t=alvo, m=metodo_atalho, mi=menu_item:
                     self._abrir(mi, t, m)
             ).grid(row=pos, column=0, sticky="ew", padx=12, pady=(0, 3))
+
+    @staticmethod
+    def _formatar_tamanho_exportacao(tamanho):
+        valor = float(tamanho or 0)
+        if valor < 1024:
+            return f"{int(valor)} B"
+        if valor < 1024 * 1024:
+            return f"{valor / 1024:.1f} KB".replace(".", ",")
+        return f"{valor / (1024 * 1024):.1f} MB".replace(".", ",")
+
+    def _categoria_exportacao_atual(self):
+        rotulo = self.cb_exportacoes.get() if hasattr(self, "cb_exportacoes") else ""
+        return self._exportacoes_por_rotulo.get(rotulo, "Outros")
+
+    def _atualizar_arquivos_exportados(self):
+        if not hasattr(self, "tree_exportacoes"):
+            return
+        try:
+            categorias = exportacoes.categorias_disponiveis()
+            self._exportacoes_por_rotulo = {rotulo: caminho for rotulo, caminho in categorias}
+            rotulos = list(self._exportacoes_por_rotulo)
+            self.cb_exportacoes.configure(values=rotulos)
+            if self.cb_exportacoes.get() not in self._exportacoes_por_rotulo:
+                padrao = next(
+                    (rotulo for rotulo, caminho in categorias
+                     if caminho == "Mapas/Visitas nutricionais"),
+                    rotulos[0] if rotulos else "Outros",
+                )
+                self.cb_exportacoes.set(padrao)
+            categoria = self._categoria_exportacao_atual()
+            arquivos = exportacoes.listar_arquivos(categoria)
+        except Exception as exc:
+            self.lbl_exportacoes_info.configure(
+                text=f"Não foi possível consultar as exportações: {exc}"
+            )
+            return
+
+        for iid in self.tree_exportacoes.get_children():
+            self.tree_exportacoes.delete(iid)
+        self._exportacoes_por_iid = {}
+        for indice, arquivo in enumerate(arquivos):
+            iid = f"arquivo-{indice}"
+            self._exportacoes_por_iid[iid] = arquivo["caminho"]
+            self.tree_exportacoes.insert(
+                "", "end", iid=iid,
+                values=(
+                    arquivo["nome"],
+                    arquivo["extensao"].lstrip(".").upper() or "Arquivo",
+                    arquivo["modificado_em"],
+                    self._formatar_tamanho_exportacao(arquivo["tamanho"]),
+                ),
+            )
+        raiz = exportacoes.raiz_exportacoes()
+        self.lbl_exportacoes_info.configure(
+            text=(
+                f"{len(arquivos)} arquivo(s) nesta categoria. "
+                f"Local: {raiz}. Dê dois cliques em um arquivo para abri-lo externamente."
+            )
+        )
+
+    def _abrir_exportacao_selecionada(self, _evento=None):
+        if not hasattr(self, "tree_exportacoes"):
+            return
+        selecao = self.tree_exportacoes.selection()
+        if not selecao:
+            return
+        caminho = self._exportacoes_por_iid.get(selecao[0])
+        if not caminho:
+            return
+        try:
+            exportacoes.abrir_arquivo(caminho)
+        except Exception as exc:
+            from tkinter import messagebox
+            messagebox.showerror(
+                "Abrir arquivo exportado", str(exc), parent=self.app
+            )
+
+    def _abrir_pasta_exportacoes(self):
+        try:
+            exportacoes.abrir_pasta(self._categoria_exportacao_atual())
+        except Exception as exc:
+            from tkinter import messagebox
+            messagebox.showerror(
+                "Exportações", str(exc), parent=self.app
+            )
 
     def mostrar(self):
         raiz = self.app.area_principal
@@ -173,6 +262,87 @@ class InicioUI:
             font=tema.fonte(11), text_color=tema.LARANJA_TEXTO,
             justify="left", anchor="w", wraplength=1050
         ).pack(fill="x", padx=14, pady=12)
+
+        tema.cabecalho_pagina(
+            conteudo, "Arquivos exportados",
+            "Consulte os documentos gerados pelo NutriLab. Dê dois cliques em um arquivo para abri-lo no programa associado."
+        ).pack(fill="x", padx=8, pady=(18, 8))
+
+        arquivos_card = tema.cartao(conteudo, corner_radius=16)
+        arquivos_card.pack(fill="x", padx=8, pady=(0, 10))
+        barra_arquivos = ctk.CTkFrame(arquivos_card, fg_color="transparent")
+        barra_arquivos.pack(fill="x", padx=12, pady=(10, 6))
+        ctk.CTkLabel(
+            barra_arquivos, text="Setor / função da exportação:",
+            font=tema.fonte(12, "bold"), text_color=tema.VERDE_ESC
+        ).pack(side="left", padx=(0, 8))
+        categorias = exportacoes.categorias_disponiveis()
+        self._exportacoes_por_rotulo = {rotulo: caminho for rotulo, caminho in categorias}
+        rotulos = list(self._exportacoes_por_rotulo)
+        padrao = next(
+            (rotulo for rotulo, caminho in categorias
+             if caminho == "Mapas/Visitas nutricionais"),
+            rotulos[0] if rotulos else "Outros",
+        )
+        self.cb_exportacoes = ctk.CTkComboBox(
+            barra_arquivos, values=rotulos, width=260,
+            command=lambda _valor: self._atualizar_arquivos_exportados()
+        )
+        self.cb_exportacoes.pack(side="left", padx=4)
+        self.cb_exportacoes.set(padrao)
+        ctk.CTkButton(
+            barra_arquivos, text="Atualizar lista", width=115,
+            command=self._atualizar_arquivos_exportados,
+        ).pack(side="left", padx=4)
+        ctk.CTkButton(
+            barra_arquivos, text="Abrir pasta", width=100,
+            command=self._abrir_pasta_exportacoes,
+            fg_color=tema.AZUL, hover_color=tema.AZUL_HOVER,
+        ).pack(side="left", padx=4)
+
+        quadro_arquivos = ctk.CTkFrame(arquivos_card, fg_color="transparent")
+        quadro_arquivos.pack(fill="x", padx=12, pady=(0, 4))
+        colunas_arquivos = ("arquivo", "tipo", "modificado", "tamanho")
+        self.tree_exportacoes = ttk.Treeview(
+            quadro_arquivos, columns=colunas_arquivos, show="headings", height=7
+        )
+        configuracoes_colunas = (
+            ("arquivo", "Arquivo", 450, "w"),
+            ("tipo", "Formato", 85, "center"),
+            ("modificado", "Modificado em", 145, "center"),
+            ("tamanho", "Tamanho", 100, "e"),
+        )
+        for chave, titulo, largura, ancora in configuracoes_colunas:
+            self.tree_exportacoes.heading(chave, text=titulo)
+            self.tree_exportacoes.column(chave, width=largura, minwidth=75, anchor=ancora)
+        barra_arquivos_y = ttk.Scrollbar(
+            quadro_arquivos, orient="vertical", command=self.tree_exportacoes.yview
+        )
+        barra_arquivos_x = ttk.Scrollbar(
+            quadro_arquivos, orient="horizontal", command=self.tree_exportacoes.xview
+        )
+        self.tree_exportacoes.configure(
+            yscrollcommand=barra_arquivos_y.set,
+            xscrollcommand=barra_arquivos_x.set,
+        )
+        self.tree_exportacoes.pack(side="left", fill="both", expand=True)
+        barra_arquivos_y.pack(side="right", fill="y")
+        barra_arquivos_x.pack(side="bottom", fill="x")
+        self.tree_exportacoes.bind(
+            "<Double-1>", self._abrir_exportacao_selecionada
+        )
+        rodape_exportacoes = ctk.CTkFrame(arquivos_card, fg_color="transparent")
+        rodape_exportacoes.pack(fill="x", padx=12, pady=(2, 10))
+        self.lbl_exportacoes_info = ctk.CTkLabel(
+            rodape_exportacoes, text="", font=tema.fonte(10),
+            text_color=tema.SUAVE, anchor="w", justify="left", wraplength=1000
+        )
+        self.lbl_exportacoes_info.pack(side="left", fill="x", expand=True)
+        ctk.CTkButton(
+            rodape_exportacoes, text="Abrir arquivo selecionado",
+            width=190, command=self._abrir_exportacao_selecionada,
+        ).pack(side="right", padx=4)
+        self._atualizar_arquivos_exportados()
 
         rodape = ctk.CTkFrame(conteudo, fg_color="transparent")
         rodape.pack(fill="x", padx=8, pady=(0, 12))
