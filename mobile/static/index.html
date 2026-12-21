@@ -659,6 +659,10 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
     init=init||{};
     const method=String(init.method||(input&&input.method)||'GET').toUpperCase(),path=pathOf(input);
     if(!path.startsWith('/api/'))return fetchOnline(input,init);
+    // Documentos remotos são efêmeros: nunca persistir JSON/PDF de mapas ou relatórios no aparelho.
+    if(path.startsWith('/api/mapa/visualizacao')||path.startsWith('/api/almox/retiradas/')){
+      return fetchOnline(input,{...init,cache:'no-store',headers:{...(init.headers||{}),'Cache-Control':'no-cache'}});
+    }
     if(method==='GET'){
       // Para a Copa, abrir um setor não aplica silenciosamente uma versão nova do servidor.
       // A atualização só entra na cópia local após confirmação no botão Receber.
@@ -2361,6 +2365,112 @@ function atualizarCamposMapaRenderizado(){
   document.querySelectorAll('#vista [data-sup] .sp-id').forEach(el=>atualizaSup(el));
 }
 
+
+let DOCUMENTO_MAPA_ATUAL=null;
+function botoesMapaMobileHtml(){
+ if(S.u?.perfil==='copa'){
+  return '<section class="cartao mapa-documento-opcoes"><button class=btn onclick="abrirDocumentoMapa(\\'copeiras\\')">Visualizar mapa das copeiras</button></section>';
+ }
+ if(S.u?.perfil==='admin'){
+  return '<section class="cartao mapa-documento-opcoes"><button class=btn onclick="abrirDocumentoMapa(\\'copeiras\\')">Visualizar mapa das copeiras</button><button class="btn sec" onclick="abrirDocumentoMapa(\\'visitas\\')">Visualizar mapa de visitas</button></section>';
+ }
+ if(S.u?.perfil==='nutricionista'){
+  return '<section class="cartao mapa-documento-opcoes"><button class=btn onclick="abrirDocumentoMapa(\\'visitas\\')">Visualizar mapa de visitas</button></section>';
+ }
+ return '';
+}
+function rotulosDocumentoMapa(tipo){
+ return tipo==='copeiras'
+  ?[['leito','Leito'],['paciente','Paciente'],['idade','Idade'],['dieta','Dieta base'],['caracteristicas','Características da dieta'],['alergias','Alergias / intolerâncias'],['aversoes','Aversões — não oferecer'],['preferencias','Preferências'],['suplemento','Suplemento'],['horario','Horário / quantidade'],['acompanhante','Acomp.']]
+  :[['leito','Leito'],['paciente','Paciente'],['idade','Idade'],['sexo_cor','Sexo / cor'],['dieta','Dieta / via'],['antropometria','Antropometria'],['metas','Metas diárias'],['caracteristicas','Características'],['diagnostico','Diagnóstico / condições'],['alergias','Alergias / intolerâncias'],['preferencias','Preferências / aversões'],['suplemento','Suplementação / enteral']];
+}
+function conteudoTabelaDocumentoMapa(setor,tipo){
+ const linhas=Array.isArray(setor.linhas)?setor.linhas:[];
+ const colunas=rotulosDocumentoMapa(tipo);
+ return '<section class=mapa-documento-setor>'+esc(setor.nome||'Setor')+'</section>'+
+  '<table class=mapa-documento-tabela><thead><tr>'+colunas.map(([key,label])=>'<th>'+esc(label)+'</th>').join('')+'</tr></thead><tbody>'+
+  (linhas.length?linhas.map(l=>'<tr>'+colunas.map(([key])=>{
+    const valor=l[key]==null?'':String(l[key]);
+    const classe=tipo==='copeiras'&&key==='alergias'&&valor.trim()?' class=mapa-doc-alergia':'';
+    return '<td'+classe+'>'+esc(valor||'—')+'</td>';
+  }).join('')+'</tr>').join(''):'<tr><td colspan="'+colunas.length+'">Nenhum leito cadastrado.</td></tr>')+
+  '</tbody></table>';
+}
+async function abrirDocumentoMapa(tipo){
+ if(!['copeiras','visitas'].includes(tipo))return;
+ const modal=document.getElementById('mapaDocumento');
+ const conteudo=document.getElementById('mapaDocumentoConteudo');
+ const acoes=document.getElementById('mapaDocumentoAcoes');
+ if(!modal||!conteudo||!acoes)return;
+ const titulo=tipo==='copeiras'?'Mapa das copeiras':'Mapa de visitas nutricionais';
+ conteudo.innerHTML='<div class=cartao>Solicitando o documento ao servidor…</div>';
+ document.getElementById('mapaDocumentoTitulo').textContent=titulo;
+ document.getElementById('mapaDocumentoData').textContent='Data: '+br(S.data||S.hoje);
+ acoes.hidden=true;
+ modal.hidden=false;
+ DOCUMENTO_MAPA_ATUAL={tipo,data:S.data||S.hoje};
+ try{
+  if(window.Android&&typeof Android.setOrientacaoMapa==='function')Android.setOrientacaoMapa(true);
+  else if(screen.orientation?.lock)screen.orientation.lock('landscape').catch(()=>{});
+ }catch(_e){}
+ try{
+  const dados=await api('/api/mapa/visualizacao?tipo='+encodeURIComponent(tipo)+'&data='+encodeURIComponent(S.data||S.hoje));
+  if(modal.hidden)return;
+  DOCUMENTO_MAPA_ATUAL={tipo,data:dados.data||S.data||S.hoje};
+  document.getElementById('mapaDocumentoData').textContent='Data: '+br(DOCUMENTO_MAPA_ATUAL.data)+' · '+(dados.setores||[]).length+' setor(es)';
+  conteudo.innerHTML=(dados.setores||[]).map(setor=>conteudoTabelaDocumentoMapa(setor,tipo)).join('')||'<div class=cartao>Nenhum setor disponível para este documento.</div>';
+  conteudo.scrollTop=0;conteudo.scrollLeft=0;
+ }catch(e){
+  conteudo.innerHTML='<div class="cartao alerta"><b>Não foi possível carregar o mapa.</b><p>'+esc(e?.message||e)+'</p><button class="btn sec" onclick="abrirDocumentoMapa(\\''+tipo+'\\')">Tentar novamente</button></div>';
+ }
+}
+function fecharDocumentoMapa(){
+ const modal=document.getElementById('mapaDocumento');
+ if(modal)modal.hidden=true;
+ const acoes=document.getElementById('mapaDocumentoAcoes');if(acoes)acoes.hidden=true;
+ DOCUMENTO_MAPA_ATUAL=null;
+ try{
+  if(window.Android&&typeof Android.setOrientacaoMapa==='function')Android.setOrientacaoMapa(false);
+  else if(screen.orientation?.unlock)screen.orientation.unlock();
+ }catch(_e){}
+}
+async function baixarPdfServidor(url,nome){
+ const resposta=await fetch(url,{method:'GET',cache:'no-store',headers:{Authorization:'Bearer '+(S.tok||''),'Cache-Control':'no-cache'}});
+ if(!resposta.ok){
+  let mensagem='Não foi possível gerar o PDF.';
+  try{mensagem=(await resposta.json()).erro||mensagem}catch(_e){}
+  throw new Error(mensagem);
+ }
+ const blob=await resposta.blob();
+ if(!blob.size||blob.type!=='application/pdf')throw new Error('O servidor não retornou um documento PDF válido.');
+ if(window.Android&&typeof Android.salvarPdf==='function'){
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  let binario='';
+  const bloco=8192;
+  for(let i=0;i<bytes.length;i+=bloco)binario+=String.fromCharCode(...bytes.subarray(i,Math.min(i+bloco,bytes.length)));
+  Android.salvarPdf(nome,btoa(binario));
+  return;
+ }
+ const urlTemporaria=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=urlTemporaria;link.download=nome;link.style.display='none';
+ document.body.appendChild(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(urlTemporaria),30000);
+}
+async function exportarDocumentoMapa(){
+ const documento=DOCUMENTO_MAPA_ATUAL;
+ if(!documento)return;
+ const nome=(documento.tipo==='copeiras'?'Mapa_Copeiras_':'Mapa_Visitas_')+documento.data+'.pdf';
+ try{
+  await baixarPdfServidor('/api/mapa/visualizacao/pdf?tipo='+encodeURIComponent(documento.tipo)+'&data='+encodeURIComponent(documento.data),nome);
+  aviso(window.Android&&typeof Android.salvarPdf==='function'?'PDF gerado pelo servidor. Escolha o Google Drive no destino de salvamento.':'PDF exportado para os downloads.',0);
+ }catch(e){aviso(e?.message||String(e),1)}
+}
+document.getElementById('mapaDocumentoConteudo')?.addEventListener('click',()=>{
+ const acoes=document.getElementById('mapaDocumentoAcoes');
+ if(acoes)acoes.hidden=!acoes.hidden;
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('mapaDocumento')?.hidden)fecharDocumentoMapa()});
+
 async function vMapa(){
   window._suplementosRemovidos=[];
   if(ehAdminMobile()){
@@ -2373,7 +2483,7 @@ async function vMapa(){
   if(S.u?.perfil==='copa'||S.u?.perfil==='admin'){
     const setores=[...(S.setores||[])];
     if(!setores.length){
-      $('#vista').innerHTML='<section class=cartao><h2>Mapa da Copa</h2><p>Não há setores cadastrados para esta unidade. Solicite ao administrador que confira o cadastro de setores e leitos.</p></section>';
+      $('#vista').innerHTML=botoesMapaMobileHtml()+'<section class=cartao><h2>Mapa da Copa</h2><p>Não há setores cadastrados para esta unidade. Solicite ao administrador que confira o cadastro de setores e leitos.</p></section>';
       return;
     }
     const resultados=[];
@@ -2403,7 +2513,7 @@ async function vMapa(){
         '</section>';
     }).join('');
     $('#vista').innerHTML=
-      '<section class="cartao mapa-copa-resumo"><h2>'+(S.u?.perfil==='admin'?'Atualização do mapa — todos os setores':'Mapa de todos os setores')+'</h2>'+
+      botoesMapaMobileHtml()+'<section class="cartao mapa-copa-resumo"><h2>'+(S.u?.perfil==='admin'?'Atualização do mapa — todos os setores':'Mapa de todos os setores')+'</h2>'+
       '<p class=mini>'+(S.u?.perfil==='admin'?'Os administradores podem revisar e editar todos os setores. Salve cada setor como rascunho e publique quando estiver conferido.':'Os leitos de todos os setores estão reunidos abaixo. Abra o leito desejado, preencha as informações e salve no próprio setor.')+'</p>'+
       '<div class=mapa-copa-indicadores><b>'+setores.length+' setor(es)</b><b>'+totalLeitos+' leito(s)</b>'+
       (setoresComErro?'<b class=mapa-aviso>'+setoresComErro+' setor(es) sem resposta</b>':'')+'</div></section>'+blocos;
@@ -2411,9 +2521,9 @@ async function vMapa(){
     return;
   }
 
-  if(!S.setor){$('#vista').innerHTML=filtros('setor')+semSetor;return}
+  if(!S.setor){$('#vista').innerHTML=botoesMapaMobileHtml()+filtros('setor')+semSetor;return}
   const j=await api(`/api/mapa?setor=${S.setor}&data=${S.data}`),st=ehStaff(),n=j.linhas.filter(l=>l.rascunho).length;
-  $('#vista').innerHTML=filtros('setor')+'<button class="btn sec peq" onclick="vMapa()">Atualizar mapa agora</button>'+
+  $('#vista').innerHTML=botoesMapaMobileHtml()+filtros('setor')+'<button class="btn sec peq" onclick="vMapa()">Atualizar mapa agora</button>'+
   (st?`<div class="cartao ${n?'alerta':''}"><b>${n?n+' leito(s) com mudanças ainda não publicadas para a copa':'Nenhuma mudança pendente de publicação'}</b>
     <p class=mini>O que você salva aqui fica em rascunho. A copa só recebe os dados (e o aviso com os leitos alterados) quando você publicar.</p>
     <input type=text id=pt placeholder="Recado opcional junto com o aviso"><button class=btn style="width:100%;margin-top:8px" onclick="publica()">Salvar e publicar para a copa</button></div>`
