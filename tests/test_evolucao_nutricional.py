@@ -88,6 +88,46 @@ class TestEvolucaoNutricional(unittest.TestCase):
                  "oferta": {"kcal_dia": 1000, "proteina_g_dia": 40}}
         self.assertNotIn("Adequação da meta", ev.gerar_evolucao(dados))
 
+    def test_evolucao_registra_meta_hidrica_com_fator_e_peso_corrigido(self):
+        dados = {
+            "antropometria": {
+                "idade_anos": 45, "altura_m": 1.70,
+                "peso_kg": 62, "peso_origem": "A",
+            },
+            "metas": ev.calcular_metas(62, 30, 1.2),
+            "meta_hidrica": {
+                "metodo": "35 mL/kg/dia — adulto",
+                "fator_ml_kg": 35,
+                "peso_considerado_kg": 62,
+                "meta_ml_dia": 2170,
+                "referencia": "Referência institucional.",
+            },
+            "meta_hidrica_ml_dia": 2170,
+            "via": "Oral",
+        }
+        texto = ev.gerar_evolucao(dados)
+        self.assertIn("Meta hídrica: 2.170 mL/dia", texto)
+        self.assertIn("35 mL/kg/dia × 62 kg de peso nutricional corrigido", texto)
+        self.assertIn("Referência da meta hídrica: Referência institucional.", texto)
+
+    def test_evolucao_registra_meta_hidrica_drc_por_metodo_e_sem_fator_ml_kg(self):
+        dados = {
+            "antropometria": {"idade_anos": 65, "peso_kg": 60},
+            "meta_hidrica": {
+                "metodo": "DRC — 500 mL + diurese de 24 h",
+                "fator_ml_kg": None,
+                "diurese_24h_ml": 300,
+                "meta_ml_dia": 800,
+                "drc": True,
+            },
+            "meta_hidrica_ml_dia": 800,
+            "via": "Oral",
+        }
+        texto = ev.gerar_evolucao(dados)
+        self.assertIn("Meta hídrica: 800 mL/dia", texto)
+        self.assertIn("DRC — 500 mL + diurese de 24 h", texto)
+        self.assertNotIn("mL/kg/dia ×", texto)
+
     def test_rejeita_parametros_invalidos(self):
         with self.assertRaises(ValueError):
             ev.calcular_metas(0, 30, 1.2)
