@@ -1299,7 +1299,7 @@ def exportar_pdf_retiradas_mobile(caminho, movimentos, ano, mes, pdf_factory=Non
         pdf.set_font("Helvetica", "B", 14)
         pdf.text(10, 14, _l1("RELATORIO MENSAL DE RETIRADAS - ALMOXARIFADO"))
         pdf.set_font("Helvetica", "", 8)
-        pdf.text(10, 20, _l1("%s / %s  |  Gerado em %s" % (meses[mes], ano, date.today().strftime("%d/%m/%Y"))))
+        pdf.text(10, 20, _l1("%s / %s  |  Gerado em %s" % (meses[mes], ano, datetime.now().strftime("%d/%m/%Y"))))
         pdf.set_font("Helvetica", "B", 8)
         y = 27
         larguras = (25, 23, 65, 34, 24, 28, 30, 48)
@@ -1321,8 +1321,8 @@ def exportar_pdf_retiradas_mobile(caminho, movimentos, ano, mes, pdf_factory=Non
             str(mov.get("item") or mov.get("nome") or ""),
             str(mov.get("tipo") or mov.get("motivo") or "RETIRADA"),
             _fmt_num_pt(mov.get("quantidade") or mov.get("qtd")),
-            _dinheiro(mov.get("valor_unitario") or mov.get("preco_unitario")),
-            _dinheiro(mov.get("valor_total") or mov.get("custo")),
+            ("R$ " + _fmt_num_pt(mov.get("valor_unitario") or mov.get("preco_unitario") or 0, 2, milhar=True)),
+            ("R$ " + _fmt_num_pt(mov.get("valor_total") or mov.get("custo") or 0, 2, milhar=True)),
             str(mov.get("responsavel") or mov.get("usuario") or "") + (
                 " - " + str(mov.get("observacao") or "") if mov.get("observacao") else ""
             ),
@@ -1346,7 +1346,7 @@ def exportar_pdf_retiradas_mobile(caminho, movimentos, ano, mes, pdf_factory=Non
         y += altura
     pdf.set_text_color(*VERDE_PDF)
     pdf.set_font("Helvetica", "B", 9)
-    pdf.text(10, 202, _l1("Registros: %s  |  Valor total documentado: %s" % (len(linhas), _dinheiro(total))))
+    pdf.text(10, 202, _l1("Registros: %s  |  Valor total documentado: %s" % (len(linhas), ("R$ " + _fmt_num_pt(total, 2, milhar=True)))))
     pdf.output(caminho)
     return caminho
 
