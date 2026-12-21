@@ -1892,10 +1892,10 @@ class MapaUI:
                         parent=self.app,
                     )
             else:
-                import webbrowser
-                from pathlib import Path
-                if not webbrowser.open(Path(caminho).resolve().as_uri()):
-                    raise OSError("Não foi possível abrir o PDF no visualizador padrão.")
+                # Entrega o caminho Unicode diretamente ao shell do sistema.
+                # Não montar file:// manualmente: nomes com acentos, travessão e
+                # caracteres fora do ASCII devem ser resolvidos pelo Windows.
+                exportacoes.abrir_arquivo(caminho)
                 if acao == "imprimir":
                     messagebox.showinfo(
                         "Impressão",
