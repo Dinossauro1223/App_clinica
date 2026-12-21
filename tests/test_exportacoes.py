@@ -116,7 +116,8 @@ class TestExportacoes(unittest.TestCase):
             self.assertEqual(abrir.call_args.args[0][-1], str(arquivo.resolve()))
 
     def test_raiz_e_pasta_da_categoria_sao_criadas(self):
-        exportacoes.abrir_pasta("Fichas técnicas", raiz=self.raiz)
+        with mock.patch("exportacoes.subprocess.Popen"):
+            exportacoes.abrir_pasta("Fichas técnicas", raiz=self.raiz)
         self.assertTrue((self.raiz / "Fichas técnicas").is_dir())
 
 
