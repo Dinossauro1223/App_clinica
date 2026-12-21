@@ -117,3 +117,29 @@ def caminho_regra_catalogo(nome: str, base_dir=None) -> Path:
     if canonico.is_file(): return canonico
     if legado.is_file(): return legado
     return canonico
+
+
+def diretorio_exportacoes() -> Path:
+    """Pasta persistente das exportações, ao lado do executável/raiz do código.
+
+    Em instalações sem permissão de escrita na pasta do programa, usa a pasta
+    local do usuário e mantém a mesma subestrutura. O caminho efetivo é exibido
+    pela tela Visão geral.
+    """
+    destino = caminho_instalacao("Exportações")
+    try:
+        destino.mkdir(parents=True, exist_ok=True)
+        # Teste curto de escrita: a existência da pasta não garante permissão.
+        teste = destino / ".nutrilab_write_test"
+        with teste.open("w", encoding="utf-8") as arquivo:
+            arquivo.write("ok")
+        teste.unlink(missing_ok=True)
+        return destino
+    except OSError:
+        base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+        if base:
+            fallback = Path(base) / "NutriLab" / "Exportações"
+        else:
+            fallback = Path.home() / "NutriLab" / "Exportações"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
