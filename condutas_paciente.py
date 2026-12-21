@@ -279,41 +279,73 @@ def listar_aplicadas_internacao_atual(db_path, id_registro):
         )
         return "transfer" in normalizado and "intern" in normalizado
 
+    def instante(valor):
+        if not valor:
+            return None
+        bruto = str(valor).strip().replace("Z", "+00:00")
+        try:
+            momento = datetime.fromisoformat(bruto)
+        except ValueError:
+            try:
+                momento = datetime.strptime(bruto, "%Y-%m-%d %H:%M")
+            except ValueError:
+                try:
+                    momento = datetime.strptime(bruto, "%Y-%m-%d")
+                except ValueError:
+                    return None
+        if momento.tzinfo is not None:
+            momento = momento.astimezone().replace(tzinfo=None)
+        return momento
+
     data_atual = str(atual["data"] or "")
-    criado_atual = str(atual["criado_em"] or "")
-    altas_anteriores = [
-        r for r in linhas
-        if r["alta_em"]
-        and not transferencia_interna(r["alta_motivo"])
-        and (
-            str(r["data"] or "") < data_atual
-            or (
-                str(r["data"] or "") == data_atual
-                and criado_atual
-                and str(r["alta_em"]) <= criado_atual
+    criado_atual = instante(atual["criado_em"])
+    altas_anteriores = []
+    for linha in linhas:
+        alta_em = instante(linha.get("alta_em"))
+        data_linha = str(linha.get("data") or "")
+        if (
+            alta_em is not None
+            and not transferencia_interna(linha.get("alta_motivo"))
+            and (
+                data_linha < data_atual
+                or (
+                    data_linha == data_atual
+                    and criado_atual is not None
+                    and alta_em <= criado_atual
+                )
             )
-        )
-    ]
+        ):
+            altas_anteriores.append(linha)
+
     ultima_alta = max(
         altas_anteriores,
-        key=lambda r: (str(r["data"] or ""), str(r["alta_em"] or "")),
+        key=lambda r: (
+            str(r.get("data") or ""),
+            instante(r.get("alta_em")) or datetime.min,
+        ),
         default=None,
     )
+    data_ultima_alta = str(ultima_alta.get("data") or "") if ultima_alta else None
+    instante_ultima_alta = instante(ultima_alta.get("alta_em")) if ultima_alta else None
+
     ids_registros = {id_registro}
     for linha in linhas:
-        if int(linha["id_registro"]) == id_registro:
+        id_linha = int(linha["id_registro"])
+        if id_linha == id_registro:
             continue
-        data_linha = str(linha["data"] or "")
+        data_linha = str(linha.get("data") or "")
         if data_linha > data_atual:
             continue
-        if ultima_alta is None or data_linha > str(ultima_alta["data"] or ""):
-            ids_registros.add(int(linha["id_registro"]))
-        elif (
-            data_linha == str(ultima_alta["data"] or "")
-            and linha["criado_em"]
-            and linha["criado_em"] > ultima_alta["alta_em"]
-        ):
-            ids_registros.add(int(linha["id_registro"]))
+        if ultima_alta is None or data_linha > data_ultima_alta:
+            ids_registros.add(id_linha)
+        elif data_linha == data_ultima_alta:
+            criado_linha = instante(linha.get("criado_em"))
+            if (
+                criado_linha is not None
+                and instante_ultima_alta is not None
+                and criado_linha > instante_ultima_alta
+            ):
+                ids_registros.add(id_linha)
 
     aplicadas = listar_aplicadas(db_path, id_paciente=atual["id_paciente"])
     selecionadas = [item for item in aplicadas if int(item["id_registro"]) in ids_registros]
