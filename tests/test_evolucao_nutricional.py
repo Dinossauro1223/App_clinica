@@ -108,7 +108,7 @@ class TestEvolucaoNutricional(unittest.TestCase):
         texto = ev.gerar_evolucao(dados)
         self.assertIn("Meta hídrica: 2.170 mL/dia", texto)
         self.assertIn("35 mL/kg/dia × 62 kg de peso nutricional corrigido", texto)
-        self.assertIn("Referência da meta hídrica: Referência institucional.", texto)
+        self.assertIn("**Referência da meta hídrica:** Referência institucional.", texto)
 
     def test_evolucao_registra_meta_hidrica_drc_por_metodo_e_sem_fator_ml_kg(self):
         dados = {
