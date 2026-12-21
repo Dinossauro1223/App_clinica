@@ -39,17 +39,18 @@ O pacote standalone carrega o próprio runtime Python, o frontend web mobile, o 
 
 ### Local de instalação e troca de versões
 
-Quando o desktop não encontra um serviço ativo no health-check, procura o ZIP que veio com a instalação. O instalador valida o manifesto, verifica os hashes, rejeita nomes duplicados, links simbólicos, caminhos de travessia e pacotes fora dos limites; em seguida extrai para uma pasta temporária e publica a pasta da versão por troca atômica.
+Quando o desktop não encontra um serviço ativo no health-check, primeiro consulta as instalações persistentes ao lado do banco mobile. Se já houver um servidor íntegro, ele é reutilizado. O ZIP embutido só é instalado quando publica uma versão semântica do SERVIDOR superior à que já está instalada. O manifesto continua validado, com hashes, rejeição de nomes duplicados, links simbólicos, caminhos de travessia e pacotes fora dos limites; uma nova versão é extraída em pasta temporária e publicada por troca atômica.
 
-As versões ficam ao lado do banco mobile, em `<pasta-do-mobile.db>/servidor_mobile/versions/<server_version>/`, e não dentro de `Executavel do programa`. A instalação preserva as versões anteriores. Uma versão já instalada é imutável: reempacotar conteúdo diferente com o mesmo `NUTRILAB_SERVER_VERSION` gera conflito; aumente a versão do servidor para publicar uma nova release. `NUTRILAB_SERVER_BUILD` identifica o commit/build, mas não substitui a versão semântica.
+As versões ficam ao lado do banco mobile, em `<pasta-do-mobile.db>/servidor_mobile/versions/<server_version>/`, e não dentro de `Executavel do programa`. A instalação preserva as versões anteriores e o banco operacional permanece no caminho persistente independente dos executáveis. Uma versão instalada é imutável: o mesmo `NUTRILAB_SERVER_VERSION` com outro build ou conteúdo não substitui a cópia existente; na inicialização, a cópia instalada é simplesmente reutilizada. Aumente `NUTRILAB_SERVER_VERSION` somente quando houver uma nova versão funcional do SERVIDOR, não em atualizações do desktop, commits ou builds. `NUTRILAB_SERVER_BUILD` identifica o build do serviço instalado e não obriga a reinstalação quando somente o desktop muda.
 
 O manifesto é validado por hashes SHA-256 para detectar corrupção ou divergência entre os arquivos e o manifesto. Esses hashes não são uma assinatura digital e não autenticam, sozinhos, a origem do pacote; a distribuição deve continuar sendo obtida de uma fonte confiável e protegida.
 
 ### Compatibilidade durante a transição
 
 - Se já existe um servidor respondendo ao health-check com o banco correto, o desktop o reutiliza e não troca arquivos nem encerra o processo ativo.
-- Se o serviço estiver parado e houver um pacote standalone válido, o desktop instala a versão ausente e inicia o executável instalado.
-- Se não houver pacote standalone, permanece o inicializador legado do servidor embutido no desktop.
+- Se o serviço estiver parado e houver uma instalação standalone íntegra, o desktop usa essa instalação, mesmo que o ZIP do novo desktop traga outro build da mesma versão semântica.
+- Se o pacote embutido anunciar uma versão semântica do servidor superior à instalação atual, ele é instalado ao lado da anterior; somente o servidor muda, o banco mobile não é recriado nem movido.
+- Se não houver instalação persistente, o pacote standalone é instalado na primeira execução. Se não houver pacote standalone, permanece o inicializador legado do servidor embutido no desktop.
 - O smoke test do build integrado inicia o executável standalone com um banco sintético, verifica `/health`, a página web e a entrega do APK e encerra o processo de teste.
 
 ### Controle local de parada e reinício

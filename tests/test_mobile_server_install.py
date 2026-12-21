@@ -247,28 +247,69 @@ class TestInstalacaoServidorMobile(unittest.TestCase):
             )
         )
 
-    def test_bundle_com_mesma_versao_e_build_diferente_nao_cai_silenciosamente_na_versao_antiga(self):
+    def test_atualizacao_do_desktop_reutiliza_servidor_instalado_mesmo_com_build_diferente(self):
         base = self.raiz / "recursos"
         compartilhamento = base / "compartilhamento"
         compartilhamento.mkdir(parents=True)
+        self.db.parent.mkdir(parents=True, exist_ok=True)
+        self.db.write_bytes(b"banco-mobile-persistente-com-dados-clinicos")
 
-        criar_zip_servidor(self.zip, versao="1.0.0", conteudo_exe=b"servidor-antigo", build="build-antiga")
+        criar_zip_servidor(
+            self.zip, versao="1.0.0", conteudo_exe=b"servidor-antigo", build="build-antiga",
+        )
         antiga = mobile_server_install.instalar_pacote_servidor(self.zip, self.db)
+        bytes_banco_antes = self.db.read_bytes()
 
+        # Uma nova compilação desktop embute o mesmo release do servidor, mas
+        # com SHA/build e binários diferentes. Isso não é atualização do servidor.
         novo_bundle = compartilhamento / mobile_server_install.NOME_PACOTE
         criar_zip_servidor(
             novo_bundle,
             versao="1.0.0",
-            conteudo_exe=b"servidor-novo",
-            build="build-nova",
+            conteudo_exe=b"servidor-novo-embutido-no-desktop",
+            build="commit-desktop-novo",
         )
-        with self.assertRaises(FileExistsError):
-            mobile_server_install.obter_servidor_para_iniciar(self.db, base)
+        selecionado = mobile_server_install.obter_servidor_para_iniciar(self.db, base)
 
-        self.assertEqual(antiga.read_bytes(), b"servidor-antigo")
+        self.assertEqual(selecionado, antiga)
+        self.assertEqual(selecionado.read_bytes(), b"servidor-antigo")
+        self.assertEqual(self.db.read_bytes(), bytes_banco_antes)
         self.assertEqual(
             [item["versao"] for item in mobile_server_install.listar_servidores_instalados(self.db)],
             ["1.0.0"],
+        )
+
+    def test_reutiliza_servidor_instalado_quando_desktop_novo_nao_embute_pacote(self):
+        criar_zip_servidor(self.zip, versao="1.0.0", conteudo_exe=b"servidor-persistente")
+        instalado = mobile_server_install.instalar_pacote_servidor(self.zip, self.db)
+
+        selecionado = mobile_server_install.obter_servidor_para_iniciar(
+            self.db, self.raiz / "recursos-sem-servidor",
+        )
+
+        self.assertEqual(selecionado, instalado)
+        self.assertEqual(selecionado.read_bytes(), b"servidor-persistente")
+
+    def test_bundle_com_versao_de_servidor_inferior_nao_faz_downgrade(self):
+        base = self.raiz / "recursos"
+        compartilhamento = base / "compartilhamento"
+        compartilhamento.mkdir(parents=True)
+        zip_novo = self.raiz / "servidor-1.2.0.zip"
+        criar_zip_servidor(zip_novo, versao="1.2.0", conteudo_exe=b"servidor-1.2.0")
+        instalado = mobile_server_install.instalar_pacote_servidor(zip_novo, self.db)
+
+        bundle_antigo = compartilhamento / mobile_server_install.NOME_PACOTE
+        criar_zip_servidor(
+            bundle_antigo, versao="1.0.0", conteudo_exe=b"servidor-1.0.0",
+        )
+        selecionado = mobile_server_install.obter_servidor_para_iniciar(self.db, base)
+
+        self.assertEqual(selecionado, instalado)
+        self.assertEqual(selecionado.parent.name, "1.2.0")
+        self.assertEqual(selecionado.read_bytes(), b"servidor-1.2.0")
+        self.assertEqual(
+            [item["versao"] for item in mobile_server_install.listar_servidores_instalados(self.db)],
+            ["1.2.0"],
         )
 
     def test_sem_bundle_e_sem_instalacao_retorna_none_para_fallback_legado(self):

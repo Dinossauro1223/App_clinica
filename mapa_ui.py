@@ -238,6 +238,7 @@ class MapaUI:
         self._status_sync_pendentes = set()
         self._sync_status_em_andamento = False
         self._sync_timer = None
+        self._arraste_leito = None
 
     # ------------------------------------------------------------------ configurações
     @property
@@ -332,7 +333,9 @@ class MapaUI:
         acoes.pack(fill="x", padx=24, pady=(2, 7))
         _btn(acoes, "+  Preencher leito", self._editar, 160).pack(side="left", padx=(0, 6))
         _btn(acoes, "Histórico", self._historico, 94, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=3)
-        _btn(acoes, "Condutas de alta", self._condutas_alta, 132, LARANJA, tema.LARANJA).pack(side="left", padx=3)
+        _btn(acoes, "Sugestões de alta", self._condutas_alta, 132, LARANJA, tema.LARANJA).pack(side="left", padx=3)
+        _btn(acoes, "Aplicar condutas", self._aplicar_condutas_paciente, 132, tema.VERDE, tema.VERDE_HOVER).pack(side="left", padx=3)
+        _btn(acoes, "Modelos de conduta", self._gerenciar_modelos_conduta, 142, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=3)
         _btn(acoes, "Copiar último mapa", self._copiar_ultimo, 142, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=3)
         _btn(acoes, "Remover", self._remover, 88, VERMELHO, VERMELHO_HOVER).pack(side="left", padx=3)
         _btn(acoes, "Importar XLSX", self._importar_excel, 112, tema.VERDE_ESC, tema.VERDE_HOVER).pack(side="right", padx=6)
@@ -372,7 +375,7 @@ class MapaUI:
                      font=ctk.CTkFont(size=11, weight="bold"), text_color=tema.VERDE_ESC).pack(side="left")
         ctk.CTkLabel(
             cab_tabela,
-            text="Duplo clique edita · Ctrl+C copia · Ctrl+X move · Ctrl+V cola",
+            text="Duplo clique edita · Ctrl+C copia · Ctrl+X move · Ctrl+V cola · arraste para reordenar",
             font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
         ).pack(side="right")
         _btn(cab_tabela, "Colunas", self._menu_colunas, 82, CINZA_BTN, CINZA_HOVER, 28).pack(side="right", padx=8)
@@ -414,6 +417,9 @@ class MapaUI:
         self.tree.pack(side="top", fill="both", expand=True)
         rolagem.pack(side="right", fill="y")
         rolagem_x.pack(side="bottom", fill="x")
+        self.tree.bind("<ButtonPress-1>", self._iniciar_arraste_leito, add="+")
+        self.tree.bind("<B1-Motion>", self._mover_arraste_leito, add="+")
+        self.tree.bind("<ButtonRelease-1>", self._finalizar_arraste_leito, add="+")
         self.tree.bind("<Double-1>", self._duplo_clique_leito)
         self.tree.bind("<Button-3>", self._menu_contextual_leito, add="+")
         self.tree.bind("<Return>", self._atalho_editar)
@@ -500,6 +506,72 @@ class MapaUI:
         self._colunas_visiveis = [c[0] for c in self.colunas_mapa if c[0] != "grupo"]
         mdb.salvar_config(self.db, "mapa_colunas_visiveis", json.dumps(self._colunas_visiveis))
         self._aplicar_colunas_visiveis()
+
+    def _iniciar_arraste_leito(self, evento):
+        """Inicia o gesto apenas sobre uma linha de leito, nunca sobre o cabeçalho do setor."""
+        try:
+            iid = self.tree.identify_row(evento.y)
+            pai = self.tree.parent(iid) if iid else ""
+        except (AttributeError, tk.TclError):
+            self._arraste_leito = None
+            return
+        if not iid or not pai:
+            self._arraste_leito = None
+            return
+        self._arraste_leito = {"iid": str(iid), "pai": str(pai), "y": int(evento.y), "moveu": False}
+
+    def _mover_arraste_leito(self, evento):
+        """Marca o gesto como arraste após sair da tolerância de um clique simples."""
+        estado = self._arraste_leito
+        if estado and abs(int(evento.y) - estado["y"]) >= 6:
+            estado["moveu"] = True
+
+    def _finalizar_arraste_leito(self, evento):
+        """Solta o leito acima/abaixo de outro, persistindo a ordem apenas no mesmo setor."""
+        estado, self._arraste_leito = self._arraste_leito, None
+        if not estado or not estado.get("moveu"):
+            return
+        try:
+            destino_iid = self.tree.identify_row(evento.y)
+            pai_destino = self.tree.parent(destino_iid) if destino_iid else ""
+            caixa = self.tree.bbox(destino_iid) if destino_iid else ()
+        except (AttributeError, tk.TclError):
+            return
+        origem_iid = estado["iid"]
+        if (not destino_iid or not pai_destino or str(pai_destino) != estado["pai"]
+                or str(destino_iid) == origem_iid or len(caixa) < 4):
+            return
+        por_id = {str(item["leito"]["id_leito"]): item for item in self.linhas}
+        origem, destino = por_id.get(origem_iid), por_id.get(str(destino_iid))
+        if not origem or not destino:
+            return
+        setor_id = origem["leito"].get("id_setor")
+        if (setor_id is None or str(setor_id) != str(destino["leito"].get("id_setor"))
+                or origem["leito"].get("ativo", 1) != 1 or destino["leito"].get("ativo", 1) != 1):
+            return
+        ids = [
+            str(item["leito"]["id_leito"]) for item in self.linhas
+            if str(item["leito"].get("id_setor")) == str(setor_id)
+            and item["leito"].get("ativo", 1) == 1
+        ]
+        if origem_iid not in ids or str(destino_iid) not in ids:
+            return
+        ids.remove(origem_iid)
+        indice = ids.index(str(destino_iid))
+        abaixo = int(evento.y) >= int(caixa[1]) + int(caixa[3]) // 2
+        ids.insert(indice + (1 if abaixo else 0), origem_iid)
+        try:
+            mdb.reordenar_leitos(self.db, setor_id, ids)
+        except (ValueError, sqlite3.Error) as erro:
+            messagebox.showwarning("Ordem dos leitos", str(erro), parent=self.app)
+            return
+        self._recarregar()
+        try:
+            self.tree.selection_set(origem_iid)
+            self.tree.focus(origem_iid)
+        except (AttributeError, tk.TclError):
+            pass
+        return "break"
 
     def _duplo_clique_leito(self, evento):
         """Seleciona a linha sob o ponteiro antes de abrir o formulário correspondente."""
@@ -821,8 +893,8 @@ class MapaUI:
                                         text_color=VERMELHO)
         elif com_pendencia:
             self.lbl_condutas.configure(
-                text=f"{com_pendencia} {'paciente' if com_pendencia == 1 else 'pacientes'} com condutas de alta "
-                     "pendentes: confirme antes da alta (botão \"Condutas de alta\").", text_color=LARANJA)
+                text=f"{com_pendencia} {'paciente' if com_pendencia == 1 else 'pacientes'} com sugestões de condutas de alta "
+                     "aguardando revisão. A alta hospitalar é independente; a revisão é opcional.", text_color=LARANJA)
         else:
             self.lbl_condutas.configure(text="")
 
@@ -833,6 +905,28 @@ class MapaUI:
         except (ca.ErroCondutasAlta, sqlite3.Error):
             return 0
         return res.get(r.get("id_paciente"), {}).get("pendentes", 0)
+
+    def _aplicar_condutas_paciente(self):
+        """Abre o catálogo de modelos e aplicações, sem interferir no fluxo de alta."""
+        it = self._selecionado()
+        if not it:
+            return
+        registro = it.get("registro")
+        if not registro:
+            messagebox.showinfo("Aplicar condutas", "Selecione um leito com paciente registrado.", parent=self.app)
+            return
+        if not registro.get("id_registro") or not registro.get("id_paciente"):
+            messagebox.showwarning(
+                "Aplicar condutas", "Este registro ainda não está vinculado a um paciente cadastrado.",
+                parent=self.app,
+            )
+            return
+        from condutas_paciente_ui import DialogAplicarCondutas
+        DialogAplicarCondutas(self.app, self.db, registro, it["leito"])
+
+    def _gerenciar_modelos_conduta(self):
+        from condutas_paciente_ui import DialogGerenciarCondutas
+        DialogGerenciarCondutas(self.app, self.db)
 
     def _condutas_alta(self):
         it = self._selecionado()
@@ -1069,6 +1163,11 @@ class MapaUI:
             state="normal" if ocupado else "disabled",
         )
         menu.add_command(label="Colar paciente neste leito", command=self._atalho_colar_leito)
+        menu.add_command(
+            label="Aplicar condutas ao paciente",
+            command=self._aplicar_condutas_paciente,
+            state="normal" if ocupado else "disabled",
+        )
         menu.add_separator()
         menu.add_command(
             label="Dar alta / transferir paciente",
@@ -1338,27 +1437,13 @@ class MapaUI:
             "Liberar leito",
             f"O que deseja registrar para {r['nome_paciente']} no leito {it['leito']['codigo']}?\n\n"
             "Sim: transferência interna para outro leito (não exige condutas de alta)\n"
-            "Não: alta hospitalar (alta do hospital; verifica as condutas de alta pendentes)\n"
+            "Não: alta hospitalar (encerra a internação no hospital)\n"
             "Cancelar: voltar ao mapa",
             parent=self.app,
         )
         if tipo_saida is None:
             return
         transferencia = bool(tipo_saida)
-        if not transferencia:
-            pend = self._pendencias_condutas(r)
-            if pend:
-                resp = messagebox.askyesnocancel(
-                    "Condutas de alta pendentes",
-                    f"{r['nome_paciente']} tem {pend} "
-                    f"{'conduta de alta' if pend == 1 else 'condutas de alta'} aguardando confirmação da nutricionista.\n\n"
-                    "Sim: abrir as condutas de alta agora (o paciente continua no mapa)\n"
-                    "Não: continuar com a alta mesmo assim\nCancelar: voltar")
-                if resp is None:
-                    return
-                if resp:
-                    self._abrir_condutas(it)
-                    return
         acao = "transferir" if transferencia else "dar alta"
         destino = "transferência interna" if transferencia else "alta hospitalar"
         if messagebox.askyesno(
