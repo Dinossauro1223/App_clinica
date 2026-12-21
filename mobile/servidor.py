@@ -1613,17 +1613,25 @@ def _movimentos_retiradas_mes(c, mes):
     else:
         proximo = date(ano, numero + 1, 1)
     fim = (proximo - timedelta(days=1)).isoformat()
+    colunas_mov = {r[1] for r in c.execute("PRAGMA table_info(movimentos)")}
+    campo_destino = "m.destino" if "destino" in colunas_mov else "NULL"
+    campo_preco = "m.preco_unitario_snapshot" if "preco_unitario_snapshot" in colunas_mov else "NULL"
+    campo_custo = "m.custo_snapshot" if "custo_snapshot" in colunas_mov else "NULL"
+    campo_observacao = "m.observacao" if "observacao" in colunas_mov else "NULL"
+    campo_usuario = "m.por_usuario" if "por_usuario" in colunas_mov else "NULL"
     legado = [dict(r) for r in c.execute(
         """SELECT m.data,m.hora,i.nome AS item,i.unidade,
-                  'Transferência para ' || COALESCE(m.destino,'outro estoque') AS tipo,
-                  m.qtd AS quantidade,m.preco_unitario_snapshot AS valor_unitario,
-                  m.custo_snapshot AS valor_total,u.nome AS responsavel,
-                  m.observacao
+                  'Transferência para ' || COALESCE(%s,'outro estoque') AS tipo,
+                  m.qtd AS quantidade,%s AS valor_unitario,
+                  %s AS valor_total,u.nome AS responsavel,
+                  %s AS observacao
            FROM movimentos m
            LEFT JOIN itens i ON i.id=m.id_item
-           LEFT JOIN usuarios u ON u.id=m.por_usuario
+           LEFT JOIN usuarios u ON u.id=%s
            WHERE m.data BETWEEN ? AND ? AND m.origem='almox'
-           ORDER BY m.data,m.hora,m.id""", (inicio, fim)
+           ORDER BY m.data,m.hora,m.id""" % (
+               campo_destino, campo_preco, campo_custo, campo_observacao, campo_usuario
+           ), (inicio, fim)
     )]
     desktop = [dict(r) for r in c.execute(
         """SELECT m.data,m.hora,i.nome AS item,i.unidade,m.motivo AS tipo,
