@@ -771,7 +771,6 @@ def _normalizar_visita(raw):
         "meta_fibras_g": (0, 500), "meta_hidrica_ml": (0, 20000),
         "diurese_24h_ml": (0, 19500), "ingestao_hidrica_ml": (0, 20000),
         "fi_freq": (0, 30), "fi_dias_ausente": (0, 365),
-        "diurese_24h_ml": (0, 20000), "ingestao_hidrica_ml": (0, 20000),
     }
     textos = {
         "sexo": 1, "altura_origem": 1, "altura_metodo": 240,
