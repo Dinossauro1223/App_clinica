@@ -1730,6 +1730,7 @@ class MapaUI:
     def _executar_exportacao_impressao(self, acao):
         import tempfile
         import mapa_export as mex
+        import exportacoes
 
         linhas = self._linhas_filtro_impressao(mex)
         if not linhas:
@@ -1740,42 +1741,44 @@ class MapaUI:
             )
             return
 
-        caminho = None
-        temporario = acao != "salvar"
-        if temporario:
-            fd, caminho = tempfile.mkstemp(prefix="NutriLab_Mapa_", suffix=".pdf")
-            os.close(fd)
-        else:
-            nome = (
-                f"Mapa_{self._nome_exportacao_impressao().replace(' ', '_')}_"
-                f"{self.data.strftime('%Y-%m-%d')}.pdf"
-            )
-            caminho = filedialog.asksaveasfilename(
-                defaultextension=".pdf",
-                initialfile=nome,
-                filetypes=[("PDF", "*.pdf")],
-                parent=self.app,
-            )
-            if not caminho:
-                return
+        nome_base = (
+            f"Mapa_{self._nome_exportacao_impressao().replace(' ', '_')}_"
+            f"{self.data.strftime('%Y-%m-%d')}.pdf"
+        )
 
-        try:
+        def gerar(caminho):
             mex.exportar_pdf(
                 caminho, linhas, self.data.isoformat(),
                 self._nome_exportacao_impressao(),
                 incluir_vagos=True, db_path=self.db,
                 formato_papel=self._papel_impressao.get(),
             )
-            if temporario:
-                self._arquivo_impressao = caminho
 
-            if acao == "salvar":
-                messagebox.showinfo(
-                    "Mapa exportado", "PDF salvo com sucesso.",
+        if acao == "salvar":
+            nome = "Impressao_" + nome_base
+            try:
+                caminho = exportacoes.gerar_exportacao(
+                    "Mapas/Visitas nutricionais", nome, gerar
+                )
+                if messagebox.askyesno(
+                    "Mapa exportado",
+                    f"PDF salvo em Exportações:\n{caminho}\n\nDeseja abri-lo agora?",
+                    parent=self.app,
+                ):
+                    exportacoes.abrir_arquivo(caminho)
+            except Exception as erro:
+                messagebox.showerror(
+                    "Exportar mapa",
+                    f"Não foi possível gravar o PDF:\n{type(erro).__name__}: {erro}",
                     parent=self.app,
                 )
-                return
+            return
 
+        fd, caminho = tempfile.mkstemp(prefix="NutriLab_Mapa_", suffix=".pdf")
+        os.close(fd)
+        try:
+            gerar(caminho)
+            self._arquivo_impressao = caminho
             abrir = getattr(os, "startfile", None)
             if acao == "imprimir" and abrir is not None:
                 try:
@@ -1806,11 +1809,10 @@ class MapaUI:
                         parent=self.app,
                     )
         except Exception as erro:
-            if temporario and caminho:
-                try:
-                    os.remove(caminho)
-                except OSError:
-                    pass
+            try:
+                os.remove(caminho)
+            except OSError:
+                pass
             messagebox.showerror(
                 "Imprimir mapa",
                 f"Não foi possível preparar o PDF:\n{type(erro).__name__}: {erro}",
