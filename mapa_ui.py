@@ -5307,6 +5307,16 @@ class FormRegistro(_Janela):
                     self.cb_meta_hidrica_ml_kg.set(metodo_hidrico_salvo)
             elif dados_hidrica.get("metodo") in avaliacao.FAIXAS_META_HIDRICA:
                 self.cb_meta_hidrica_ml_kg.set(dados_hidrica["metodo"])
+            else:
+                idade_meses_hidrica, _dias_hidrica, _decimais_hidrica, _erro_hidrica = self._idade_para_oms()
+                idade_anos_hidrica = (
+                    idade_meses_hidrica / 12.0 if idade_meses_hidrica is not None else None
+                )
+                metodo_hidrico_default = avaliacao.metodo_hidrico_automatico_por_idade(
+                    idade_anos_hidrica
+                )
+                if metodo_hidrico_default in avaliacao.FAIXAS_META_HIDRICA:
+                    self.cb_meta_hidrica_ml_kg.set(metodo_hidrico_default)
             _set_entry(self.e_diurese_24h, dados_hidrica.get("diurese_24h_ml"))
             if dados_av.get("edema") in avaliacao.EDEMA:
                 self.cb_av_edema.set(dados_av["edema"])
