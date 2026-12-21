@@ -1713,10 +1713,27 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(codigo, 200)
 
     def test_pdf_de_mapas_e_retiradas_e_servico_sem_arquivo_persistente(self):
-        for token, tipo in ((self.t["cop"], "copeiras"), (self.adm, "visitas")):
+        from pathlib import Path
+
+        raiz = Path(self.tmp.name) / "Exportações"
+        with mock.patch.object(
+            sv.exportacoes.caminhos_app, "diretorio_exportacoes",
+            return_value=raiz,
+        ):
+            for token, tipo in ((self.t["cop"], "copeiras"), (self.adm, "visitas")):
+                pedido = urllib.request.Request(
+                    self.base + "/api/mapa/visualizacao/pdf?tipo=" + tipo,
+                    headers={"Authorization": "Bearer " + token},
+                )
+                with urllib.request.urlopen(pedido, timeout=10) as resposta:
+                    pdf = resposta.read()
+                    self.assertEqual(resposta.status, 200)
+                    self.assertTrue(resposta.headers.get("Content-Type", "").startswith("application/pdf"))
+                    self.assertTrue(pdf.startswith(b"%PDF-"))
+
             pedido = urllib.request.Request(
-                self.base + "/api/mapa/visualizacao/pdf?tipo=" + tipo,
-                headers={"Authorization": "Bearer " + token},
+                self.base + "/api/almox/retiradas/pdf?mes=2026-12",
+                headers={"Authorization": "Bearer " + self.t["alm"]},
             )
             with urllib.request.urlopen(pedido, timeout=10) as resposta:
                 pdf = resposta.read()
@@ -1724,23 +1741,15 @@ class MobileTest(unittest.TestCase):
                 self.assertTrue(resposta.headers.get("Content-Type", "").startswith("application/pdf"))
                 self.assertTrue(pdf.startswith(b"%PDF-"))
 
-        pedido = urllib.request.Request(
-            self.base + "/api/almox/retiradas/pdf?mes=2026-12",
-            headers={"Authorization": "Bearer " + self.t["alm"]},
-        )
-        with urllib.request.urlopen(pedido, timeout=10) as resposta:
-            pdf = resposta.read()
-            self.assertEqual(resposta.status, 200)
-            self.assertTrue(resposta.headers.get("Content-Type", "").startswith("application/pdf"))
-            self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertTrue((raiz / "Mapas" / "Copeiras" / ("Mapa_Copeiras_" + sv.hoje() + ".pdf")).is_file())
+        self.assertTrue((raiz / "Mapas" / "Visitas nutricionais" / ("Mapa_Visitas_Nutricionais_" + sv.hoje() + ".pdf")).is_file())
+        self.assertTrue((raiz / "Almoxarifado" / "Movimentações" / "Retiradas_Almoxarifado_Mobile_2026-12.pdf").is_file())
 
         codigo, dados = self.chamar(self.t["alm"], "GET", "/api/almox/retiradas?mes=2026-12")
         self.assertEqual(codigo, 200, dados)
         self.assertEqual(dados["mes"], "2026-12")
         codigo, erro = self.chamar(self.t["cop"], "GET", "/api/almox/retiradas?mes=2026-12")
         self.assertEqual(codigo, 403, erro)
-
-
 
 
     def test_csv_do_relatorio_mobile_e_salvo_na_pasta_central(self):
