@@ -111,6 +111,39 @@ class TestPreferenciasConfiguracoes(unittest.TestCase):
         self.assertIn('getattr(getattr(self.app, "mapa", None), "db", None)', bloco_conexao)
         self.assertNotIn("tela_mobile", bloco_conexao)
 
+    def test_horarios_e_custos_de_refeicao_sao_locais_e_mobile_e_opcional(self):
+        codigo = Path(cfg.__file__).read_text(encoding="utf-8")
+        arvore = ast.parse(codigo)
+        classe = next(
+            no for no in arvore.body
+            if isinstance(no, ast.ClassDef) and no.name == "ConfiguracoesUI"
+        )
+        metodos = [
+            no for no in classe.body
+            if isinstance(no, ast.FunctionDef) and no.name == "_precos_refeicoes"
+        ]
+        self.assertEqual(
+            len(metodos), 1,
+            "A configuração de custos por refeição não pode ter métodos duplicados."
+        )
+        horarios = codigo.split("    def _refeicoes(self, raiz):", 1)[1].split(
+            "    def _precos_refeicoes(self, raiz):", 1
+        )[0]
+        custos = codigo.split("    def _precos_refeicoes(self, raiz):", 1)[1].split(
+            "    def _backups(self, raiz):", 1
+        )[0]
+        self.assertIn("import refeicoes_db as rdb", codigo)
+        self.assertIn("rdb.listar_janelas(db_path)", horarios)
+        self.assertIn("rdb.salvar_janela(db_path", horarios)
+        self.assertIn("rdb.remover_janela(db_path", horarios)
+        self.assertIn("Publicar no Mobile (opcional)", horarios)
+        self.assertIn("rdb.listar_precos_refeicoes(db_path)", custos)
+        self.assertIn("rdb.salvar_preco_refeicao(db_path", custos)
+        self.assertIn("rdb.remover_preco_refeicao(db_path", custos)
+        self.assertIn("Publicar no Mobile (opcional)", custos)
+        self.assertNotIn("Conecte uma conta Administrador", horarios)
+        self.assertNotIn("Conecte uma conta Administrador", custos)
+
     def test_contas_compartilhadas_nao_gravam_senha_ou_token_na_configuracao(self):
         codigo = Path(cfg.__file__).read_text(encoding="utf-8")
         inicio = codigo.index("    def _contas_compartilhadas(self, raiz):")
