@@ -1709,23 +1709,38 @@ class AlmoxUI:
         )
 
     def _exportar_retiradas_pdf(self):
-        mes=self.e_relatorio_mes.get().strip()
+        import exportacoes
+        mes = self.e_relatorio_mes.get().strip()
         try:
-            if len(mes)!=7 or mes[4]!="-":
+            if len(mes) != 7 or mes[4] != "-":
                 raise ValueError("Informe o mês no formato AAAA-MM.")
-            ano,numero=(int(x) for x in mes.split("-"))
-            if ano<2000 or numero<1 or numero>12:
+            ano, numero = (int(x) for x in mes.split("-"))
+            if ano < 2000 or numero < 1 or numero > 12:
                 raise ValueError("Mês inválido. Use AAAA-MM.")
-            destino=filedialog.asksaveasfilename(
-                parent=self.conteudo, title="Salvar relatório mensal de retiradas",
-                defaultextension=".pdf", initialfile=f"Retiradas_Almoxarifado_{mes}.pdf",
-                filetypes=[("Documento PDF","*.pdf")])
-            if not destino:
-                return
-            aexp.exportar_relatorio_retiradas_pdf(self.db,destino,ano,numero)
-            messagebox.showinfo("Relatório de retiradas",f"PDF gerado com sucesso:\n{destino}")
+            nome = f"Retiradas_Almoxarifado_{mes}.pdf"
+            destino = exportacoes.gerar_exportacao(
+                "Almoxarifado/Movimentações",
+                nome,
+                lambda temporario: aexp.exportar_relatorio_retiradas_pdf(
+                    self.db, temporario, ano, numero
+                ),
+            )
+            if messagebox.askyesno(
+                "Relatório de retiradas",
+                f"PDF salvo em Exportações:\n{destino}\n\nDeseja abri-lo agora?",
+                parent=self.app,
+            ):
+                exportacoes.abrir_arquivo(destino)
+            else:
+                messagebox.showinfo(
+                    "Relatório de retiradas",
+                    f"PDF salvo em:\n{destino}",
+                    parent=self.app,
+                )
         except Exception as exc:
-            messagebox.showerror("Relatório de retiradas",str(exc))
+            messagebox.showerror(
+                "Relatório de retiradas", str(exc), parent=self.app
+            )
 
     def _estornar(self):
         sel=self.t_mov.selection()
