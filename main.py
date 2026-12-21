@@ -333,12 +333,13 @@ class AppClinica(ctk.CTk):
             # Algumas plataformas/temas não aceitam ICO como ícone da janela.
             # O ícone incorporado ao executável continua disponível no Windows.
             pass
-        # O NutriLab abre em tela cheia real (sem apenas maximizar a janela).
-        # F11 alterna o modo e Esc retorna a uma janela convencional.
+        # O NutriLab abre em janela convencional, com barra de título e bordas.
+        # A janela pode ser redimensionada; F11 ativa tela cheia somente quando solicitado.
+        self.state("normal")
+        self.resizable(True, True)
         self.geometry("1280x800")
         self.bind("<F11>", self._alternar_tela_cheia, add="+")
         self.bind("<Escape>", self._sair_tela_cheia, add="+")
-        self.after(250, self._ativar_tela_cheia)
         self.protocol("WM_DELETE_WINDOW", self._ao_fechar)
 
         self.grid_rowconfigure(0, weight=0)
