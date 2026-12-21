@@ -77,11 +77,6 @@ def _organizar_botoes_responsivos(
             texto = str(botao.cget("text") or "")
         except (AttributeError, tk.TclError):
             texto = ""
-        try:
-            largura_configurada = int(float(botao.cget("width")))
-        except (AttributeError, TypeError, ValueError, tk.TclError):
-            largura_configurada = 0
-
         # O rótulo é medido com a mesma família/tamanho usados por _btn.
         # O acréscimo cobre as margens internas do CTkButton.
         try:
@@ -95,7 +90,7 @@ def _organizar_botoes_responsivos(
         except (TypeError, ValueError, RuntimeError):
             escala = 1.0
         largura_texto = int(round(medida * max(0.8, min(2.0, escala)))) + 30
-        return max(largura_configurada, largura_texto, 54)
+        return max(largura_texto, 54)
 
     def colunas_por_largura(largura, larguras, espacamento):
         """Escolhe a maior grade cujas colunas naturais cabem sem uniformizar os botões."""
