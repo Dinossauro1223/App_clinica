@@ -284,6 +284,24 @@ class TestImpressao(unittest.TestCase):
         self.assertEqual(teclas, [(0x11, 0, 0), (0x10, 0, 0), (0x50, 0, 0),
                                   (0x50, 0, 0x0002), (0x10, 0, 0x0002), (0x11, 0, 0x0002)])
 
+    def test_nao_envia_atalho_se_o_windows_nao_conceder_foco_ao_leitor(self):
+        class User32:
+            def __init__(self):
+                self.teclas = []
+            def ShowWindow(self, *_args):
+                pass
+            def GetForegroundWindow(self):
+                return 999
+            def SetForegroundWindow(self, *_args):
+                return False
+            def keybd_event(self, *args):
+                self.teclas.append(args)
+        user32 = User32()
+        self.assertFalse(ex._acionar_atalho_impressao_windows(
+            88, "Chrome_WidgetWin_1", user32=user32, aguardar=lambda _segundos: None
+        ))
+        self.assertEqual(user32.teclas, [])
+
     def test_atalho_leitor_pdf_usa_ctrl_p(self):
         class User32:
             def __init__(self):
