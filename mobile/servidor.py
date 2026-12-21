@@ -811,10 +811,6 @@ def _normalizar_visita(raw):
             raise Erro("Origem inválida em %s." % campo)
     if saida.get("fi_estado") not in (None, "P", "A"):
         raise Erro("Estado intestinal inválido.")
-    if saida.get("drc_estagio") not in (None, "G1", "G2", "G3a", "G3b", "G4", "G5", "G5D"):
-        raise Erro("Estágio da DRC inválido.")
-    if saida["antropometria_nao_realizada"] and not saida.get("motivo_antropometria_nao_realizada"):
-        raise Erro("Informe o motivo da antropometria não realizada.")
     diar = raw.get("fi_diarreica", False)
     if diar not in (None, "", True, False, 0, 1, "0", "1"):
         raise Erro("Marcação de fezes diarreicas inválida.")
@@ -824,6 +820,10 @@ def _normalizar_visita(raw):
         if valor not in (None, "", True, False, 0, 1, "0", "1"):
             raise Erro("Marcação inválida em %s." % campo)
         saida[campo] = valor is True or valor == 1 or valor == "1"
+    if saida.get("drc_estagio") not in (None, "G1", "G2", "G3a", "G3b", "G4", "G5", "G5D"):
+        raise Erro("Estágio da DRC inválido.")
+    if saida["antropometria_nao_realizada"] and not saida.get("motivo_antropometria_nao_realizada"):
+        raise Erro("Informe o motivo da antropometria não realizada.")
     for campo in json_campos:
         valor = raw.get(campo)
         if valor in (None, ""):
