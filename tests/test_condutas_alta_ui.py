@@ -16,6 +16,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from datetime import date, datetime
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -99,7 +100,7 @@ class Base(unittest.TestCase):
         self.reg = registrar(self.db, nome="Paciente Sintético", via="Enteral", dm=1, drc=1, condicoes="tb")
         self.saida = tempfile.mkdtemp(prefix="nutrilab_ui_")
         self.exportacoes_raiz = os.path.join(self.saida, "Exportações")
-        patcher = mock.patch.object(exportacoes.caminhos_app, "diretorio_exportacoes", return_value=self.exportacoes_raiz)
+        patcher = mock.patch.object(exportacoes, "raiz_exportacoes", return_value=Path(self.exportacoes_raiz))
         patcher.start()
         self.addCleanup(patcher.stop)
         abrir_patcher = mock.patch.object(exportacoes, "abrir_arquivo")
@@ -416,7 +417,7 @@ class TestSaida(Base):
         self.assertEqual(len(arquivos), 1)
         self.assertGreater(os.path.getsize(os.path.join(self.pasta_condutas, arquivos[0])), 0)
 
-    def test_escolha_de_arquivo_cancelada(self):
+    def test_cancelar_abertura_mantem_pdf_salvo(self):
         j = self.janela()
         clicar(cartao(j, "TST-01"), "Confirmar com este texto")
         cui.messagebox.resposta = False
