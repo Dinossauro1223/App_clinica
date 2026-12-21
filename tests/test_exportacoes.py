@@ -130,6 +130,31 @@ class TestExportacoes(unittest.TestCase):
             self.assertTrue(abrir.called)
             self.assertEqual(abrir.call_args.args[0][-1], str(arquivo.resolve()))
 
+    def test_abertura_windows_verifica_existencia_com_o_alias_curto(self):
+        if os.name != "nt":
+            self.skipTest("O fluxo ShellExecute só existe no Windows.")
+        arquivo = self.raiz / "Mapas" / "Visitas nutricionais" / (
+            "Mapa_Nutricional_DEMONSTRAÇÃO_—_NÃO_UTILIZAR_EM_ATENDIMENTO_2026-12-21.pdf"
+        )
+        arquivo.parent.mkdir(parents=True, exist_ok=True)
+        arquivo.write_bytes(b"%PDF-teste")
+        alias = r"C:\\MAPA_N~1.PDF"
+        caminhos_verificados = []
+
+        def existe(caminho):
+            caminhos_verificados.append(caminho)
+            return caminho == alias
+
+        with (
+            mock.patch("exportacoes._caminho_curto_windows", return_value=alias),
+            mock.patch("exportacoes.os.path.isfile", side_effect=existe),
+            mock.patch("exportacoes.os.startfile") as abrir,
+        ):
+            exportacoes.abrir_arquivo(arquivo)
+
+        self.assertEqual(caminhos_verificados, [alias])
+        abrir.assert_called_once_with(alias)
+
     def test_caminho_unicode_longo_usa_alias_83_quando_disponivel(self):
         caminho = (
             self.raiz / "Mapas" / "Visitas nutricionais"
