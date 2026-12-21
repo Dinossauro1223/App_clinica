@@ -1660,20 +1660,29 @@ function visitaHtml(l){
  const urina=['1 — Muito clara','2 — Clara','3 — Amarelo claro','4 — Amarelo','5 — Amarelo escuro','6 — Âmbar','7 — Âmbar escuro','8 — Marrom'];
  const origem=(valor)=>'<option value="">—</option>'+(valor==='F'?'<option value="F" selected>Referida (registro anterior)</option>':'')+'<option value="A" '+(valor==='A'?'selected':'')+'>Aferida</option><option value="I" '+(valor==='I'?'selected':'')+'>Referida</option><option value="E" disabled '+(valor==='E'?'selected':'')+'>Estimativa automática</option><option value="R" '+(valor==='R'?'selected':'')+'>Real (registro antigo)</option>';
  const origemMedida=(valor)=>'<option value="">—</option><option value="A" '+(valor==='A'?'selected':'')+'>Aferida</option><option value="I" '+(valor==='I'?'selected':'')+'>Referida</option>';
+ const amputacoes=jsonMobile(d.amputacoes_json);
+ const niveisAmputacao=['Mão','Antebraço + mão','Braço inteiro','Pé','Perna abaixo do joelho','Perna inteira'];
+ const amputacaoHtml=niveisAmputacao.map(n=>'<label class=f>'+esc(n)+'<select class=v-amputacao data-nivel="'+esc(n)+'">'+selectOpts(['0','1','2'],String(amputacoes[n]??0))+'</select></label>').join('');
  return '<section class="cartao visita-clinica" data-meta-kcal="'+v(d.meta_kcal)+'" data-meta-ptn="'+v(d.meta_proteina_g)+'" data-meta-kcal-kg="'+(fatorKcal||'')+'" data-meta-ptn-kg="'+(fatorPtn||'')+'" data-peso-base="'+v(d.peso_kg)+'" style="margin-top:12px">'+
   '<h3>Visita clínica — administrador</h3>'+
   '<h4>Informações complementares</h4>'+
   '<label class=f>Alergias e intolerâncias<textarea class=v-alergias rows=2 maxlength=500>'+esc(d.alergias_intolerancias||'')+'</textarea></label>'+
   '<label class=tg><input type=checkbox class=v-antropometria-nao-realizada '+(d.antropometria_nao_realizada?'checked':'')+'> Antropometria não realizada</label>'+
   '<label class=f>Motivo da não realização<input class=v-motivo-antropometria type=text maxlength=300 value="'+esc(d.motivo_antropometria_nao_realizada||'')+'"></label>'+
-  '<div class=filtros><label class=tg><input type=checkbox class=v-edema '+(d.edema?'checked':'')+'> Edema</label><label class=f>Localização/grau do edema<input class=v-edema-detalhe type=text maxlength=160 value="'+esc(d.edema_detalhe||'')+'"></label></div>'+
-  '<div class=filtros><label class=tg><input type=checkbox class=v-ascite '+(d.ascite?'checked':'')+'> Ascite</label><label class=f>Grau/observação da ascite<input class=v-ascite-detalhe type=text maxlength=160 value="'+esc(d.ascite_detalhe||'')+'"></label></div>'+
-  '<label class=f>Membros amputados / segmento<input class=v-amputacoes type=text maxlength=200 value="'+esc(d.amputacoes||'')+'"></label>'+
+  '<div class=filtros><label class=f>Edema<select class=v-edema>'+selectOpts(['Ausente','+ tornozelo (1 kg)','++ joelho (3,5 kg)','+++ raiz da coxa (5,5 kg)','++++ anasarca (11 kg)'],d.edema||'Ausente')+'</select></label>'+
+  '<label class=f>Ascite<select class=v-ascite>'+selectOpts(['Ausente','Leve (2,2 kg)','Moderada (6 kg)','Grave (14 kg)'],d.ascite||'Ausente')+'</select></label></div>'+
+  '<h4>Amputações</h4><p class=mini>Informe 0, 1 ou 2 para cada nível. Em cada membro, selecione somente o nível mais proximal aplicável.</p>'+
+  '<div class=filtros>'+amputacaoHtml+'</div>'+
   '<div data-campos-drc style="display:'+(l.drc?'':'none')+'"><h4>Condição renal</h4>'+
   '<label class=f>Estágio da DRC<select class=v-drc-estagio>'+selectOpts(['','G1','G2','G3a','G3b','G4','G5','G5D'],d.drc_estagio||'')+'</select></label>'+
   '<label class=tg><input type=checkbox class=v-hemodialise '+(d.hemodialise?'checked':'')+'> Em hemodiálise</label>'+
   '<div class=filtros><label class=f>Diurese em 24 horas (mL)<input class=v-diurese-24h type=number min=0 max=20000 step=1 value="'+v(d.diurese_24h_ml)+'"></label>'+
   '<label class=f>Ingestão hídrica em 24 horas (mL)<input class=v-ingestao-hidrica type=number min=0 max=20000 step=1 value="'+v(d.ingestao_hidrica_ml)+'"></label></div></div>'+
+  '<h4>Meta hídrica diária</h4>'+
+  '<button type=button class="btn sec" onclick="calcularMetaHidricaMobile(this)">Calcular referência hídrica</button>'+
+  '<p class="mini v-meta-hidrica-result">A meta será calculada a partir do peso corrigido e da condição renal, quando houver dados suficientes.</p>'+
+  '<input type=hidden class=v-meta-hidrica value="'+v(d.meta_hidrica_ml)+'">'+
+  '<input type=hidden class=v-meta-hidrica-json value="'+esc(d.meta_hidrica_json||'')+'">'+
   '<label class=tg><input type=checkbox class=v-itu '+(d.itu?'checked':'')+'> Infecção do trato urinário (ITU)</label>'+
   '<h4>Função intestinal</h4>'+
   '<label class=f>Evacuação nas últimas 24 horas<select class=v-fi-estado onchange="atualizaFuncaoIntestinal(this)"><option value="">— selecione —</option><option value="P" '+(d.fi_estado==='P'?'selected':'')+'>Presente</option><option value="A" '+(d.fi_estado==='A'?'selected':'')+'>Ausente</option></select></label>'+
@@ -1706,6 +1715,9 @@ function visitaHtml(l){
   '<label class=f>Data da pesagem<input class=v-peso-medido-em type=date value="'+esc(d.peso_medido_em||'')+'"></label></div>'+
   '<div class="mini v-metas-estimadas">Metas importadas da evolução nutricional: '+(d.meta_kcal?fmtMl(d.meta_kcal)+' kcal/dia':'energia não disponível')+' · '+(d.meta_proteina_g?fmtMl(d.meta_proteina_g)+' g de proteínas/dia':'proteína não disponível')+'.</div>'+
   '<label class=f>Meta de fibras (g/dia)<input class=v-meta-fibras type=number min=0 max=500 step=0.1 value="'+v(d.meta_fibras_g)+'"></label>'+
+  '<button type=button class="btn sec" onclick="calcularAvaliacaoMobile(this)">Calcular estimativas e peso corrigido</button>'+
+  '<p class="mini v-avaliacao-result">Calcule para estimar peso/altura quando não houver medida aferida e corrigir o peso por edema, ascite e amputações.</p>'+
+  '<input type=hidden class=v-avaliacao-json value="'+esc(d.avaliacao_json||'')+'">'+
   '<div class=filtros><label class=f>Data de reavaliação<input class=v-data-reavaliacao type=date value="'+esc(d.data_reavaliacao||'')+'"></label>'+
   '<label class=f>Tipo de dieta<select class=v-tipo-dieta>'+selectDieta(d.tipo_dieta)+'</select></label>'+
   '<label class=f>Condições relatadas<input class=v-condicoes type=text value="'+esc(d.condicoes||'')+'"></label></div>'+
@@ -1832,11 +1844,12 @@ function coletaVisita(card){
   alergias_intolerancias:texto('.v-alergias'),
   antropometria_nao_realizada:!!visita?.querySelector('.v-antropometria-nao-realizada')?.checked,
   motivo_antropometria_nao_realizada:texto('.v-motivo-antropometria'),
-  edema:!!visita?.querySelector('.v-edema')?.checked,edema_detalhe:texto('.v-edema-detalhe'),
-  ascite:!!visita?.querySelector('.v-ascite')?.checked,ascite_detalhe:texto('.v-ascite-detalhe'),
-  amputacoes:texto('.v-amputacoes'),drc_estagio:texto('.v-drc-estagio'),
-  hemodialise:!!visita?.querySelector('.v-hemodialise')?.checked,
+  edema:texto('.v-edema'),ascite:texto('.v-ascite'),
+  amputacoes_json:JSON.stringify(Object.fromEntries([...visita?.querySelectorAll('.v-amputacao')||[]].map(x=>[x.dataset.nivel,Number(x.value||0)]))),
+  drc_estagio:texto('.v-drc-estagio'),hemodialise:!!visita?.querySelector('.v-hemodialise')?.checked,
   diurese_24h_ml:num('.v-diurese-24h'),ingestao_hidrica_ml:num('.v-ingestao-hidrica'),
+  meta_hidrica_ml:num('.v-meta-hidrica'),meta_hidrica_json:texto('.v-meta-hidrica-json'),
+  avaliacao_json:texto('.v-avaliacao-json'),
   itu:!!visita?.querySelector('.v-itu')?.checked,
   nrs2002_json:JSON.stringify(nrs),nrs2002_classificacao:nrs.rotulo||'',
   escalas_visita_json:JSON.stringify(escalas)
@@ -1864,22 +1877,30 @@ async function abrirCurvasOms(btn){
 }
 function leitoCopaHtml(l){
  const d=l.visita||{},via=String(l.via||'').toLowerCase(),cons=String(l.consistencia||'').trim();
- const base=via==='zero'?'Zero':via==='enteral'?'Enteral':via==='mista'?'Mista (oral + enteral)':(cons||l.dieta||'Livre');
- const caracteristicas=[['dm','Diabética'],['has','Hipertensão'],['laxativa','Laxativa'],['constipante','Constipante'],['drc','Renal']]
-  .filter(([k])=>!!l[k]).map(([,t])=>t);
- if(d.itu)caracteristicas.push('ITU');
+ const base=via==='zero'?'Zero':via==='enteral'?'Enteral':via==='mista'?'Mista (oral + enteral)':(cons||String(l.dieta||'Livre').split(' · ')[0]);
+ const dinamicas=jsonMobile(d.caracteristicas_copa_json);
+ const caracteristicas=Array.isArray(dinamicas)&&dinamicas.length?dinamicas:
+  [['dm','Diabética'],['has','Hipertensão'],['laxativa','Laxativa'],['constipante','Constipante'],['drc','Renal']]
+   .filter(([k])=>!!l[k]).map(([,t])=>t).concat(d.itu?['ITU']:[]);
+ const suplementoRef=x=>REF[x]||({colacao:'Lanche da manhã',lanche:'Lanche da tarde'}[x]||x);
  const suplementos=(l.suplementos||[]).map(s=>{
-  const nome=esc(s.nome||s.modulo||'Suplemento'),un=String(s.unidade||s.emb_un||'mL');
+  const nome=esc(s.nome||s.modulo||'Suplemento'),un=String(s.unidade||s.emb_un||'');
   const detalhes=(s.preparacoes||[]).map(p=>{
-   const partes=[REF[p.refeicao]||p.refeicao||''];
-   if(p.dose!=null)partes.push(fmtMl(p.dose)+' '+un);
+   const partes=[suplementoRef(p.refeicao)||''];
+   if(p.dose!=null)partes.push([fmtMl(p.dose),un].filter(Boolean).join(' '));
    if(p.horario)partes.push(p.horario);
-   if(p.agua_adicionada_ml!=null)partes.push('água misturada '+fmtMl(p.agua_adicionada_ml)+' mL');
-   if(p.agua_separada_ml!=null)partes.push('água separada '+fmtMl(p.agua_separada_ml)+' mL');
+   partes.push(p.agua_adicionada_ml==null?'água misturada não informada':'água misturada '+fmtMl(p.agua_adicionada_ml)+' mL');
+   partes.push(p.agua_separada_ml==null?'água separada não informada':'água separada '+fmtMl(p.agua_separada_ml)+' mL');
    return partes.filter(Boolean).join(' · ');
   }).filter(Boolean);
-  if(!detalhes.length&&Number(s.ml_oferta||0)>0)detalhes.push(fmtMl(s.ml_oferta)+' '+un);
+  if(!detalhes.length){
+   const quantidade=s.ml_oferta??s.qtd_dia;
+   if(quantidade!=null)detalhes.push([fmtMl(quantidade),un].filter(Boolean).join(' ')+(s.qtd_dia!=null&&Number(quantidade)===Number(s.qtd_dia)?'/dia':''));
+   const refs=(s.refeicoes||[]).map(suplementoRef).filter(Boolean);
+   if(refs.length)detalhes.push(refs.join(', '));
+  }
   if(s.agua_ml!=null)detalhes.push('água/dia '+fmtMl(s.agua_ml)+' mL');
+  else if(detalhes.length)detalhes.push('água/dia não informada');
   if(s.agua_separada_ml!=null)detalhes.push('água separada/dia '+fmtMl(s.agua_separada_ml)+' mL');
   return '<li><b>'+nome+'</b>'+(detalhes.length?'<div class=mini>'+detalhes.map(esc).join('<br>')+'</div>':'')+'</li>';
  }).join('');
