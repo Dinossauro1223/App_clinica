@@ -7321,26 +7321,38 @@ class FormRegistro(_Janela):
                     except (OSError, ValueError, sqlite3.Error) as erro:
                         erro_salvamento = erro
 
-        if caminho_docx:
+        caminho_docx_origem = caminho_docx
+        caminho_docx_central = None
+        if caminho_docx_origem:
             try:
                 import exportacoes
                 nome_central = "Condutas_Alta_Paciente_%s_%s.docx" % (
                     atual["id_paciente"], self.data_iso
                 )
-                caminho_docx = str(exportacoes.registrar_exportacao(
-                    "Condutas de alta", nome_central, caminho_docx
+                caminho_docx_central = str(exportacoes.registrar_exportacao(
+                    "Condutas de alta", nome_central, caminho_docx_origem
                 ))
             except Exception as erro:
                 erro_salvamento = erro
 
         self.ui._recarregar()
         self.destroy()
-        if caminho_docx:
+        if caminho_docx_central:
             messagebox.showinfo(
                 "Alta registrada",
-                "Alta registrada e documento DOCX gerado com os anexos das condutas.\n\n"
-                f"Arquivo salvo em:\n{caminho_docx}\n\n"
+                "Alta registrada. O documento DOCX foi salvo na pasta Exportações.\n\n"
+                f"Arquivo central:\n{caminho_docx_central}\n\n"
+                f"Cópia vinculada ao paciente:\n{caminho_docx_origem}\n\n"
                 "Os trechos marcados como editáveis podem ser individualizados no Word.",
+                parent=getattr(self.ui, "app", None),
+            )
+        elif caminho_docx_origem:
+            messagebox.showwarning(
+                "Alta registrada; DOCX não centralizado",
+                "A alta foi registrada e o DOCX está salvo na pasta do paciente, "
+                "mas não foi possível copiá-lo para Exportações.\n\n"
+                f"Arquivo do paciente:\n{caminho_docx_origem}\n\n"
+                f"Motivo: {erro_salvamento}",
                 parent=getattr(self.ui, "app", None),
             )
         elif compilacao_docx and erro_salvamento:
