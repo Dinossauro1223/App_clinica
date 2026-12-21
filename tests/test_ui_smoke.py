@@ -491,6 +491,29 @@ class TestInterface(unittest.TestCase):
         self.assertIn("Importar dados de teste", textos_widgets)
         self.assertNotIn("Colunas", textos_widgets)
 
+    def test_botoes_de_acao_preservam_largura_proporcional_ao_texto(self):
+        class Grade(Frame):
+            def __init__(self):
+                super().__init__()
+                self.colunas = {}
+
+            def grid_columnconfigure(self, coluna, **kwargs):
+                self.colunas[coluna] = kwargs
+
+        container = Grade()
+        curto = W(text="PDF", width=20)
+        longo = W(text="Importar dados de teste", width=20)
+        mapa_ui._organizar_botoes_responsivos(
+            container, (curto, longo), max_colunas=2, expandir=False
+        )
+        container.bindings["<Configure>"](types.SimpleNamespace(width=600))
+
+        self.assertGreater(longo.opts["width"], curto.opts["width"])
+        self.assertTrue(all(
+            configuracao.get("weight") == 0 and configuracao.get("uniform") == ""
+            for configuracao in container.colunas.values()
+        ))
+
     def _preencher_form(self, form, nome="Maria de Souza"):
         form.e_nome.insert(0, nome)
         form.seg_acomp.set("Sim")
