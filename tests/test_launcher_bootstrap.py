@@ -50,7 +50,7 @@ class TestLauncherBootstrap(unittest.TestCase):
         sincronizador = 'call %PY_CMD% tools/sync_mobile_assets.py --write'
         self.assertIn(sincronizador, normalizado)
         self.assertLess(normalizado.index(sincronizador), normalizado.index(gerador))
-        self.assertLess(normalizado.index(gerador), normalizado.index("PyInstaller"))
+        self.assertLess(normalizado.index(gerador), normalizado.index("call %PY_CMD% -m PyInstaller"))
         self.assertLess(normalizado.index(gerador), normalizado.index("test_svg_pipeline.py"))
         self.assertLess(normalizado.index("pip install -r requirements-build.txt"), normalizado.index(gerador))
 
@@ -59,7 +59,7 @@ class TestLauncherBootstrap(unittest.TestCase):
         normalizado = texto.replace(chr(92), "/")
         chamada_apk = 'call "%RAIZ%scripts/build/mobile/Gerar_APK.bat" /integrado'
         self.assertIn(chamada_apk, normalizado)
-        self.assertLess(normalizado.index(chamada_apk), normalizado.index("PyInstaller"))
+        self.assertLess(normalizado.index(chamada_apk), normalizado.index("call %PY_CMD% -m PyInstaller"))
         self.assertIn('if errorlevel 1 goto ERRO_APK', texto)
         self.assertIn('"%SAIDA%/_internal/mobile/apk/saida/NutriLab-Mobile.apk"', normalizado)
         self.assertIn("Compress-Archive", texto)
