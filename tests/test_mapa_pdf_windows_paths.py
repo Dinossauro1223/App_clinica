@@ -28,7 +28,8 @@ class TestMapaPdfWindowsPaths(unittest.TestCase):
         self.assertLess(bloco.index("_caminho_curto_windows(caminho_absoluto)"), bloco.index("os.path.isfile(caminho_sistema)"))
         self.assertIn("os.path.isfile(caminho_sistema)", bloco)
         self.assertIn("os.startfile(", bloco)
-        self.assertNotIn("file://", bloco)
+        self.assertNotIn(".as_uri()", bloco)
+        self.assertNotIn("webbrowser.open", bloco)
 
     def test_nome_pdf_do_mapa_nao_repete_nome_extenso_do_setor(self):
         inicio = self.mapa.index("    def _exportar(self, extensao")
