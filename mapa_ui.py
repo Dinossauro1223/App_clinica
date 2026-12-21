@@ -162,11 +162,11 @@ def idade_aplica_curvas_oms(idade_meses):
 
 
 def status_visual_leito(registro, sincronizacao_pendente=False):
-    """Prioridade visual: atualização recebida, visita pendente, avaliação completa."""
-    if sincronizacao_pendente:
-        return "sync_pendente"
+    """Leito vazio é neutro; em leitos ocupados, sincronização pendente tem prioridade."""
     if registro is None:
         return "vago"
+    if sincronizacao_pendente:
+        return "sync_pendente"
     return "visita" if registro_precisa_visita(registro) else "completo"
 
 
@@ -343,173 +343,200 @@ class MapaUI:
     # =========================================================================== MAPA
     @perf_monitor.medir_funcao()
     def mostrar_mapa(self):
-        area = self._preparar_area()
+        area_base = self._preparar_area()
+        # A página inteira rola como uma unidade: título, ações, "Pacientes e leitos"
+        # e a lista acompanham a rolagem, sem cabeçalho permanentemente fixo.
+        area = ctk.CTkScrollableFrame(
+            area_base, fg_color="transparent", corner_radius=0
+        )
+        area.pack(fill="both", expand=True)
+        self._area_scroll_mapa = area
+
         self.setores = mdb.listar_setores(self.db)
         if self.id_setor not in [s["id_setor"] for s in self.setores]:
             self.id_setor = None
 
         cabecalho = ctk.CTkFrame(area, fg_color="transparent")
-        cabecalho.pack(fill="x", padx=24, pady=(18, 8))
+        cabecalho.pack(fill="x", padx=18, pady=(3, 3))
         titulo_area = ctk.CTkFrame(cabecalho, fg_color="transparent")
-        titulo_area.pack(fill="x", expand=True)
+        titulo_area.pack(side="left", fill="x", expand=True)
         ctk.CTkLabel(
             titulo_area, text="NUTRILAB  /  ASSISTÊNCIA NUTRICIONAL",
-            font=ctk.CTkFont(size=10, weight="bold"), text_color=tema.VERDE,
+            font=ctk.CTkFont(size=9, weight="bold"), text_color=tema.VERDE,
         ).pack(anchor="w")
-        _titulo(titulo_area, "Mapa Nutricional").pack(anchor="w", pady=(1, 0))
+        _titulo(titulo_area, "Mapa Nutricional").pack(anchor="w", pady=(0, 0))
         ctk.CTkLabel(
             titulo_area, text="Acompanhamento diário dos pacientes e leitos",
-            font=ctk.CTkFont(size=12), text_color=tema.SUAVE,
-        ).pack(anchor="w", pady=(1, 0))
+            font=ctk.CTkFont(size=11), text_color=tema.SUAVE,
+        ).pack(anchor="w", pady=(0, 0))
 
+        # Ações administrativas ficam alinhadas à direita do título, em uma única faixa.
         acoes_cabecalho = ctk.CTkFrame(cabecalho, fg_color="transparent")
-        acoes_cabecalho.pack(fill="x", pady=(9, 0))
+        acoes_cabecalho.pack(side="right", anchor="e", padx=(8, 0))
         botoes_cabecalho = [
-            _btn(acoes_cabecalho, "+ Adicionar leitos", self._abrir_adicionar_leitos, 145, tema.VERDE_ESC, tema.VERDE_HOVER),
-            _btn(acoes_cabecalho, "Gerenciar setores", self._abrir_leitos, 135, tema.VERDE_ESC, tema.VERDE_HOVER),
-            _btn(acoes_cabecalho, "Ordem do mapa geral", self._abrir_ordem_setores, 150, CINZA_BTN, CINZA_HOVER),
-            _btn(acoes_cabecalho, "Configurações", self._abrir_config, 130, CINZA_BTN, CINZA_HOVER),
-            _btn(acoes_cabecalho, "Sincronização mobile", self._abrir_sincronizacao_mobile, 160, tema.AZUL, tema.AZUL_HOVER),
+            _btn(acoes_cabecalho, "+ Adicionar leitos", self._abrir_adicionar_leitos, 140, tema.VERDE_ESC, tema.VERDE_HOVER, 30),
+            _btn(acoes_cabecalho, "Gerenciar setores", self._abrir_leitos, 130, tema.VERDE_ESC, tema.VERDE_HOVER, 30),
+            _btn(acoes_cabecalho, "Ordem do mapa geral", self._abrir_ordem_setores, 145, CINZA_BTN, CINZA_HOVER, 30),
+            _btn(acoes_cabecalho, "Configurações", self._abrir_config, 120, CINZA_BTN, CINZA_HOVER, 30),
+            _btn(acoes_cabecalho, "Sincronização mobile", self._abrir_sincronizacao_mobile, 150, tema.AZUL, tema.AZUL_HOVER, 30),
         ]
         _organizar_botoes_responsivos(
             acoes_cabecalho, botoes_cabecalho,
-            largura_minima=150, max_colunas=5, expandir=False,
+            largura_minima=110, max_colunas=5, expandir=False,
         )
 
+        # Filtros e ações operacionais pertencem ao mesmo cartão compacto.
         filtros = ctk.CTkFrame(
-            area, fg_color=tema.BRANCO, corner_radius=14,
+            area, fg_color=tema.BRANCO, corner_radius=10,
             border_width=1, border_color=tema.BORDA
         )
-        filtros.pack(fill="x", padx=24, pady=(4, 8))
-        ctk.CTkLabel(filtros, text="PERÍODO", font=ctk.CTkFont(size=10, weight="bold"),
-                     text_color=tema.SUAVE).pack(side="left", padx=(14, 8), pady=12)
-        _btn(filtros, "‹", lambda: self._mudar_dia(-1), 34, CINZA_BTN, CINZA_HOVER, 30).pack(side="left", pady=9)
-        self.e_data = ctk.CTkEntry(filtros, width=112, justify="center", height=32)
-        self.e_data.pack(side="left", padx=5, pady=9)
+        filtros.pack(fill="x", padx=18, pady=(0, 4))
+        linha_filtros = ctk.CTkFrame(filtros, fg_color="transparent")
+        linha_filtros.pack(fill="x", padx=8, pady=(4, 1))
+        ctk.CTkLabel(
+            linha_filtros, text="PERÍODO", font=ctk.CTkFont(size=9, weight="bold"),
+            text_color=tema.SUAVE
+        ).pack(side="left", padx=(5, 5), pady=3)
+        _btn(linha_filtros, "‹", lambda: self._mudar_dia(-1), 30, CINZA_BTN, CINZA_HOVER, 28).pack(side="left", padx=2, pady=2)
+        self.e_data = ctk.CTkEntry(linha_filtros, width=108, justify="center", height=28)
+        self.e_data.pack(side="left", padx=3, pady=2)
         self.e_data.bind("<Return>", lambda e: self._aplicar_data())
-        _btn(filtros, "›", lambda: self._mudar_dia(1), 34, CINZA_BTN, CINZA_HOVER, 30).pack(side="left", pady=9)
-        _btn(filtros, "Hoje", self._ir_hoje, 62, tema.VERDE_CLARO, tema.VERDE_CLARO, 30).pack(side="left", padx=(7, 18), pady=9)
-        ctk.CTkFrame(filtros, width=1, height=28, fg_color=tema.BORDA).pack(side="left", padx=(0, 14), pady=9)
-        ctk.CTkLabel(filtros, text="SETOR", font=ctk.CTkFont(size=10, weight="bold"),
-                     text_color=tema.SUAVE).pack(side="left", padx=(0, 8), pady=12)
+        _btn(linha_filtros, "›", lambda: self._mudar_dia(1), 30, CINZA_BTN, CINZA_HOVER, 28).pack(side="left", padx=2, pady=2)
+        _btn(linha_filtros, "Hoje", self._ir_hoje, 54, tema.VERDE_CLARO, tema.VERDE_CLARO, 28).pack(side="left", padx=(3, 10), pady=2)
+        ctk.CTkFrame(linha_filtros, width=1, height=24, fg_color=tema.BORDA).pack(side="left", padx=(0, 10), pady=2)
+        ctk.CTkLabel(
+            linha_filtros, text="SETOR", font=ctk.CTkFont(size=9, weight="bold"),
+            text_color=tema.SUAVE
+        ).pack(side="left", padx=(0, 5), pady=3)
         self.cb_setor = ctk.CTkComboBox(
-            filtros, values=["Visão geral (Internos e Externos)"] + [mdb.rotulo_setor(s) for s in self.setores],
-            width=245, height=32, state="readonly", command=self._trocar_setor)
-        self.cb_setor.pack(side="left", padx=(0, 12), pady=9)
-        self.cb_setor.set(next((mdb.rotulo_setor(s) for s in self.setores if s["id_setor"] == self.id_setor),
-                               "Visão geral (Internos e Externos)"))
+            linha_filtros,
+            values=["Visão geral (Internos e Externos)"] + [mdb.rotulo_setor(s) for s in self.setores],
+            width=235, height=28, state="readonly", command=self._trocar_setor
+        )
+        self.cb_setor.pack(side="left", padx=(0, 5), pady=2)
+        self.cb_setor.set(next(
+            (mdb.rotulo_setor(s) for s in self.setores if s["id_setor"] == self.id_setor),
+            "Visão geral (Internos e Externos)"
+        ))
 
-        acoes = ctk.CTkFrame(area, fg_color="transparent")
-        acoes.pack(fill="x", padx=24, pady=(2, 7))
+        acoes = ctk.CTkFrame(filtros, fg_color="transparent")
+        acoes.pack(fill="x", padx=4, pady=(0, 4))
         botoes_acoes = [
-            _btn(acoes, "+  Preencher leito", self._editar, 160),
-            _btn(acoes, "Histórico", self._historico, 94, CINZA_BTN, CINZA_HOVER),
-            _btn(acoes, "Sugestões de alta", self._condutas_alta, 132, LARANJA, tema.LARANJA),
-            _btn(acoes, "Aplicar condutas", self._aplicar_condutas_paciente, 132, tema.VERDE, tema.VERDE_HOVER),
-            _btn(acoes, "Modelos de conduta", self._gerenciar_modelos_conduta, 142, CINZA_BTN, CINZA_HOVER),
-            _btn(acoes, "Copiar último mapa", self._copiar_ultimo, 142, CINZA_BTN, CINZA_HOVER),
-            _btn(acoes, "Remover", self._remover, 88, VERMELHO, VERMELHO_HOVER),
-            _btn(acoes, "Imprimir", self._abrir_impressao, 100, tema.AZUL, tema.AZUL_HOVER),
-            _btn(acoes, "PDF", self._exportar_pdf, 64, tema.AZUL, tema.AZUL_HOVER),
-            _btn(acoes, "Excel · Copeiras", self._exportar_excel_copeiras, 126, tema.VERDE, tema.VERDE_HOVER),
-            _btn(acoes, "Excel · Visita", self._exportar_excel, 112, tema.AZUL, tema.AZUL_HOVER),
-            _btn(acoes, "Importar XLSX", self._importar_excel, 112, tema.VERDE_ESC, tema.VERDE_HOVER),
+            _btn(acoes, "+ Preencher leito", self._editar, 136, VERDE, VERDE_HOVER, 30),
+            _btn(acoes, "Histórico", self._historico, 84, CINZA_BTN, CINZA_HOVER, 30),
+            _btn(acoes, "Sugestões de alta", self._condutas_alta, 120, LARANJA, tema.LARANJA, 30),
+            _btn(acoes, "Aplicar condutas", self._aplicar_condutas_paciente, 118, tema.VERDE, tema.VERDE_HOVER, 30),
+            _btn(acoes, "Modelos de conduta", self._gerenciar_modelos_conduta, 126, CINZA_BTN, CINZA_HOVER, 30),
+            _btn(acoes, "Copiar último mapa", self._copiar_ultimo, 126, CINZA_BTN, CINZA_HOVER, 30),
+            _btn(acoes, "Remover", self._remover, 76, VERMELHO, VERMELHO_HOVER, 30),
+            _btn(acoes, "Imprimir", self._abrir_impressao, 86, tema.AZUL, tema.AZUL_HOVER, 30),
+            _btn(acoes, "PDF", self._exportar_pdf, 56, tema.AZUL, tema.AZUL_HOVER, 30),
+            _btn(acoes, "Excel · Copeiras", self._exportar_excel_copeiras, 120, tema.VERDE, tema.VERDE_HOVER, 30),
+            _btn(acoes, "Excel · Visita", self._exportar_excel, 102, tema.AZUL, tema.AZUL_HOVER, 30),
+            _btn(acoes, "Importar XLSX", self._importar_excel, 104, tema.VERDE_ESC, tema.VERDE_HOVER, 30),
+            _btn(acoes, "Importar dados de teste", self._importar_exemplo_visitas, 166, CINZA_BTN, CINZA_HOVER, 30),
         ]
         _organizar_botoes_responsivos(
             acoes, botoes_acoes,
-            largura_minima=150, max_colunas=10, expandir=True,
+            largura_minima=82, max_colunas=13, expandir=False,
         )
 
         avisos = ctk.CTkFrame(area, fg_color="transparent")
-        avisos.pack(fill="x", padx=26, pady=(0, 2))
-        self.lbl_aviso = ctk.CTkLabel(avisos, text="", text_color=LARANJA,
-                                      font=ctk.CTkFont(size=11, weight="bold"), anchor="w")
+        avisos.pack(fill="x", padx=20, pady=(0, 1))
+        self.lbl_aviso = ctk.CTkLabel(
+            avisos, text="", text_color=LARANJA,
+            font=ctk.CTkFont(size=10, weight="bold"), anchor="w"
+        )
         self.lbl_aviso.pack(fill="x", anchor="w")
-        self.lbl_condutas = ctk.CTkLabel(avisos, text="", text_color=LARANJA,
-                                         font=ctk.CTkFont(size=11, weight="bold"), anchor="w", justify="left")
+        self.lbl_condutas = ctk.CTkLabel(
+            avisos, text="", text_color=LARANJA,
+            font=ctk.CTkFont(size=10, weight="bold"), anchor="w", justify="left"
+        )
         self.lbl_condutas.pack(fill="x", anchor="w")
         self.lbl_status_sync = ctk.CTkLabel(
             avisos,
-            text="Legenda dos leitos: amarelo = atualização mobile/web pendente; verde = avaliação completa; laranja = precisa de visita.",
-            text_color=tema.SUAVE, font=ctk.CTkFont(size=10), anchor="w", justify="left")
+            text="Legenda dos leitos: amarelo = atualização mobile/web pendente · verde = avaliação completa · laranja = precisa de visita.",
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=9), anchor="w", justify="left"
+        )
         self.lbl_status_sync.pack(fill="x", anchor="w")
         self.lbl_inicio = ctk.CTkLabel(
             area,
-            text=("Para testar: clique em 'Importar dados de teste' (seis registros fictícios, "
-                  "em setor separado). Para dados reais: use '+ Preencher leito' ou dê duplo clique "
-                  "em um leito e escolha 'Buscar cadastrado'. Use 'Importar XLSX' para conferir "
-                  "e associar os dados de outra instalação antes da etapa de gravação."),
-            text_color=tema.SUAVE, anchor="w", justify="left", wraplength=940)
-        self.lbl_inicio.pack(fill="x", padx=28, pady=(2, 0), anchor="w")
+            text="Selecione um leito e clique em 'Preencher leito' ou dê duplo clique na linha para editar.",
+            text_color=tema.SUAVE, anchor="w", justify="left", wraplength=940,
+            font=ctk.CTkFont(size=10)
+        )
+        self.lbl_inicio.pack(fill="x", padx=22, pady=(1, 0), anchor="w")
         area.bind(
             "<Configure>",
             lambda evento: self.lbl_inicio.configure(
-                wraplength=max(320, int(evento.width) - 56)
+                wraplength=max(320, int(evento.width) - 44)
             ) if self.lbl_inicio.winfo_exists() else None,
             add="+",
         )
 
-        quadro = ctk.CTkFrame(area, fg_color=tema.BRANCO, corner_radius=12,
-                              border_width=1, border_color=tema.BORDA)
-        quadro.pack(fill="both", expand=True, padx=24, pady=(5, 7))
-        cab_tabela = ctk.CTkFrame(quadro, fg_color="transparent")
-        cab_tabela.pack(fill="x", padx=14, pady=(10, 3))
-        ctk.CTkLabel(
-            cab_tabela, text="PACIENTES E LEITOS",
-            font=ctk.CTkFont(size=11, weight="bold"), text_color=tema.VERDE_ESC,
-        ).pack(anchor="w")
-        ctk.CTkLabel(
-            cab_tabela,
-            text="Duplo clique edita · Ctrl+C copia · Ctrl+X move · Ctrl+V cola · arraste para reordenar",
-            font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
-            anchor="w", justify="left", wraplength=1100,
-        ).pack(fill="x", anchor="w", pady=(2, 4))
-        acoes_tabela = ctk.CTkFrame(cab_tabela, fg_color="transparent")
-        acoes_tabela.pack(fill="x")
-        botoes_tabela = [
-            _btn(acoes_tabela, "Importar dados de teste", self._importar_exemplo_visitas,
-                 184, CINZA_BTN, CINZA_HOVER, 28),
-            _btn(acoes_tabela, "Colunas", self._menu_colunas, 82, CINZA_BTN, CINZA_HOVER, 28),
-        ]
-        _organizar_botoes_responsivos(
-            acoes_tabela, botoes_tabela,
-            largura_minima=150, max_colunas=2, expandir=False,
+        quadro = ctk.CTkFrame(
+            area, fg_color=tema.BRANCO, corner_radius=10,
+            border_width=1, border_color=tema.BORDA
         )
+        quadro.pack(fill="x", padx=18, pady=(3, 5))
+        cab_tabela = ctk.CTkFrame(quadro, fg_color="transparent")
+        cab_tabela.pack(fill="x", padx=10, pady=(5, 1))
+        linha_titulo_tabela = ctk.CTkFrame(cab_tabela, fg_color="transparent")
+        linha_titulo_tabela.pack(fill="x")
+        ctk.CTkLabel(
+            linha_titulo_tabela, text="PACIENTES E LEITOS",
+            font=ctk.CTkFont(size=10, weight="bold"), text_color=tema.VERDE_ESC,
+        ).pack(side="left", anchor="w")
+        ctk.CTkLabel(
+            linha_titulo_tabela,
+            text="Duplo clique edita · Ctrl+C copia · Ctrl+X move · Ctrl+V cola · arraste para reordenar",
+            font=ctk.CTkFont(size=9), text_color=tema.SUAVE,
+            anchor="e", justify="right",
+        ).pack(side="right", anchor="e")
         area_tabela = ctk.CTkFrame(quadro, fg_color="transparent")
-        area_tabela.pack(fill="both", expand=True, padx=10, pady=(2, 0))
-        self.colunas_mapa = [("leito", "Leito", 60, "center"), ("grupo", "Grupo", 85, "center"),
-                             ("setor", "Setor", 180, "w"), ("acomp", "Acomp.", 60, "center"),
-                             ("paciente", "Paciente", 220, "w"), ("idade", "Idade", 50, "center"),
-                             ("imc", "IMC (classificação)", 170, "w"), ("via", "Via", 70, "center"),
-                             ("consist", "Consistência", 85, "center"),
-                             ("supl", "Terapia nutricional", 210, "w"), ("fi", "Função intestinal", 110, "center"),
-                             ("condutas", "Condutas de alta", 120, "center")]
+        area_tabela.pack(fill="x", expand=False, padx=8, pady=(1, 0))
+        self.colunas_mapa = [
+            ("leito", "Leito", 60, "center"), ("grupo", "Grupo", 85, "center"),
+            ("setor", "Setor", 180, "w"), ("acomp", "Acomp.", 60, "center"),
+            ("paciente", "Paciente", 220, "w"), ("idade", "Idade", 50, "center"),
+            ("imc", "IMC (classificação)", 170, "w"), ("via", "Via", 70, "center"),
+            ("consist", "Consistência", 85, "center"),
+            ("supl", "Terapia nutricional", 210, "w"), ("fi", "Função intestinal", 110, "center"),
+            ("condutas", "Condutas de alta", 120, "center"),
+        ]
         colunas = self.colunas_mapa
         self._colunas_visiveis = self._carregar_colunas_visiveis()
-        self.tree = ttk.Treeview(area_tabela, columns=[c[0] for c in colunas], show="tree headings",
-                                 style=ESTILO_TREE, selectmode="browse")
+        self.tree = ttk.Treeview(
+            area_tabela, columns=[c[0] for c in colunas], show="tree headings",
+            style=ESTILO_TREE, selectmode="browse", height=8
+        )
         self.tree.heading("#0", text="SETOR / GRUPO")
         self.tree.column("#0", width=235, minwidth=170, stretch=True, anchor="w")
         for chave, titulo, larg, anc in colunas:
             self.tree.heading(chave, text=titulo)
             self.tree.column(chave, width=larg, anchor=anc, stretch=chave in ("paciente", "supl", "setor"))
         self._aplicar_colunas_visiveis()
-        self.tree.tag_configure("setor_header", background=tema.cor_atual(tema.FUNDO),
-                                foreground=tema.cor_atual(tema.VERDE_ESC),
-                                font=("Segoe UI", 10, "bold"))
+        self.tree.tag_configure(
+            "setor_header", background=tema.cor_atual(tema.FUNDO),
+            foreground=tema.cor_atual(tema.VERDE_ESC), font=("Segoe UI", 9, "bold")
+        )
         self.tree.tag_configure("vago", foreground=tema.cor_atual(tema.SUAVE))
-        self.tree.tag_configure("condpend", font=("Segoe UI", 10, "bold"))
-        self.tree.tag_configure("sync_pendente", background=tema.cor_atual(tema.STATUS_SYNC_PENDENTE),
-                                foreground=tema.cor_atual(tema.STATUS_SYNC_PENDENTE_TEXTO))
-        self.tree.tag_configure("completo", background=tema.cor_atual(tema.STATUS_COMPLETO),
-                                foreground=tema.cor_atual(tema.STATUS_COMPLETO_TEXTO))
-        self.tree.tag_configure("visita", background=tema.cor_atual(tema.STATUS_VISITA),
-                                foreground=tema.cor_atual(tema.STATUS_VISITA_TEXTO))
-        rolagem = ttk.Scrollbar(area_tabela, orient="vertical", command=self.tree.yview)
+        self.tree.tag_configure("condpend", font=("Segoe UI", 9, "bold"))
+        self.tree.tag_configure(
+            "sync_pendente", background=tema.cor_atual(tema.STATUS_SYNC_PENDENTE),
+            foreground=tema.cor_atual(tema.STATUS_SYNC_PENDENTE_TEXTO)
+        )
+        self.tree.tag_configure(
+            "completo", background=tema.cor_atual(tema.STATUS_COMPLETO),
+            foreground=tema.cor_atual(tema.STATUS_COMPLETO_TEXTO)
+        )
+        self.tree.tag_configure(
+            "visita", background=tema.cor_atual(tema.STATUS_VISITA),
+            foreground=tema.cor_atual(tema.STATUS_VISITA_TEXTO)
+        )
         rolagem_x = ttk.Scrollbar(area_tabela, orient="horizontal", command=self.tree.xview)
-        self.tree.configure(yscrollcommand=rolagem.set, xscrollcommand=rolagem_x.set)
-        self.tree.pack(side="top", fill="both", expand=True)
-        rolagem.pack(side="right", fill="y")
+        self.tree.configure(xscrollcommand=rolagem_x.set)
+        self.tree.pack(side="top", fill="x", expand=False)
         rolagem_x.pack(side="bottom", fill="x")
         self.tree.bind("<ButtonPress-1>", self._iniciar_arraste_leito, add="+")
         self.tree.bind("<B1-Motion>", self._mover_arraste_leito, add="+")
@@ -528,31 +555,48 @@ class MapaUI:
         self.tree.bind("<Control-V>", self._atalho_colar_leito)
         self.tree.bind("<<TreeviewSelect>>", self._atualizar_detalhes)
 
-        self.painel_detalhes = ctk.CTkFrame(quadro, fg_color=tema.FUNDO, corner_radius=9)
-        self.painel_detalhes.pack(fill="x", padx=12, pady=(2, 6))
-        self.lbl_detalhe_identificacao = ctk.CTkLabel(self.painel_detalhes, text="Selecione um paciente para ver o resumo clínico completo.",
-            anchor="w", justify="left", wraplength=1100, text_color=tema.TEXTO, font=ctk.CTkFont(size=10, weight="bold"))
-        self.lbl_detalhe_identificacao.pack(fill="x", padx=10, pady=(7, 3))
+        # O resumo clínico continua acessível, mas acompanha a lista na rolagem da página.
+        self.painel_detalhes = ctk.CTkFrame(quadro, fg_color=tema.FUNDO, corner_radius=8)
+        self.painel_detalhes.pack(fill="x", padx=8, pady=(2, 4))
+        self.lbl_detalhe_identificacao = ctk.CTkLabel(
+            self.painel_detalhes,
+            text="Selecione um paciente para ver o resumo clínico completo.",
+            anchor="w", justify="left", wraplength=1100,
+            text_color=tema.TEXTO, font=ctk.CTkFont(size=9, weight="bold")
+        )
+        self.lbl_detalhe_identificacao.pack(fill="x", padx=8, pady=(4, 2))
         grade_detalhes = ctk.CTkFrame(self.painel_detalhes, fg_color="transparent")
-        grade_detalhes.pack(fill="x", padx=6, pady=(0, 6))
-        self.lbl_detalhe_antropometria = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
-        self.lbl_detalhe_antropometria.grid(row=0, column=0, sticky="nsew", padx=5, pady=3)
-        self.lbl_detalhe_terapia = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
-        self.lbl_detalhe_terapia.grid(row=0, column=1, sticky="nsew", padx=5, pady=3)
-        self.lbl_detalhe_intestinal = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
-        self.lbl_detalhe_intestinal.grid(row=1, column=0, sticky="nsew", padx=5, pady=3)
-        self.lbl_detalhe_preferencias = ctk.CTkLabel(grade_detalhes, text="", anchor="nw", justify="left", wraplength=540, text_color=tema.TEXTO)
-        self.lbl_detalhe_preferencias.grid(row=1, column=1, sticky="nsew", padx=5, pady=3)
-        # CustomTkinter não expõe esse método em todas as versões/test doubles.
-        # Quando disponível, configura as duas colunas separadamente (Tk aceita um índice por chamada).
+        grade_detalhes.pack(fill="x", padx=4, pady=(0, 3))
+        self.lbl_detalhe_antropometria = ctk.CTkLabel(
+            grade_detalhes, text="", anchor="nw", justify="left", wraplength=540,
+            text_color=tema.TEXTO, font=ctk.CTkFont(size=9)
+        )
+        self.lbl_detalhe_antropometria.grid(row=0, column=0, sticky="nsew", padx=4, pady=2)
+        self.lbl_detalhe_terapia = ctk.CTkLabel(
+            grade_detalhes, text="", anchor="nw", justify="left", wraplength=540,
+            text_color=tema.TEXTO, font=ctk.CTkFont(size=9)
+        )
+        self.lbl_detalhe_terapia.grid(row=0, column=1, sticky="nsew", padx=4, pady=2)
+        self.lbl_detalhe_intestinal = ctk.CTkLabel(
+            grade_detalhes, text="", anchor="nw", justify="left", wraplength=540,
+            text_color=tema.TEXTO, font=ctk.CTkFont(size=9)
+        )
+        self.lbl_detalhe_intestinal.grid(row=1, column=0, sticky="nsew", padx=4, pady=2)
+        self.lbl_detalhe_preferencias = ctk.CTkLabel(
+            grade_detalhes, text="", anchor="nw", justify="left", wraplength=540,
+            text_color=tema.TEXTO, font=ctk.CTkFont(size=9)
+        )
+        self.lbl_detalhe_preferencias.grid(row=1, column=1, sticky="nsew", padx=4, pady=2)
         configurar_colunas = getattr(grade_detalhes, "grid_columnconfigure", None)
         if callable(configurar_colunas):
             configurar_colunas(0, weight=1)
             configurar_colunas(1, weight=1)
 
-        self.lbl_resumo = ctk.CTkLabel(area, text="", font=ctk.CTkFont(size=11, weight="bold"),
-                                       text_color=tema.TEXTO)
-        self.lbl_resumo.pack(fill="x", padx=28, pady=(0, 12), anchor="w")
+        self.lbl_resumo = ctk.CTkLabel(
+            area, text="", font=ctk.CTkFont(size=10, weight="bold"),
+            text_color=tema.TEXTO
+        )
+        self.lbl_resumo.pack(fill="x", padx=22, pady=(0, 5), anchor="w")
         self._recarregar()
 
     def _carregar_colunas_visiveis(self):
@@ -728,6 +772,7 @@ class MapaUI:
         self._leitos_condutas_pendentes = set()
         grupos = _agrupar_linhas_por_setor(self.linhas)
         valores_vazios = tuple("" for _ in self.colunas_mapa)
+        linhas_visiveis_tabela = 0
 
         for grupo in grupos:
             itens_setor = grupo["linhas"]
@@ -738,6 +783,7 @@ class MapaUI:
             raizes_desejadas.append(iid_setor)
             ids_desejados.append(iid_setor)
             aberto = bool(self.tree.item(iid_setor, "open")) if iid_setor in ids_existentes else True
+            linhas_visiveis_tabela += 1 + (len(itens_setor) if aberto else 0)
             if iid_setor in ids_existentes:
                 self.tree.item(iid_setor, text=titulo_setor, values=valores_vazios,
                                tags=("setor_header",), open=aberto)
@@ -796,6 +842,13 @@ class MapaUI:
             if list(self.tree.get_children(iid_setor)) != ids_leitos_setor:
                 for indice, iid in enumerate(ids_leitos_setor):
                     self.tree.move(iid, iid_setor, indice)
+
+        # A lista inteira participa da rolagem da página; o Treeview não mantém
+        # uma segunda área vertical independente que prenda o título "Pacientes e leitos".
+        try:
+            self.tree.configure(height=max(1, linhas_visiveis_tabela))
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            pass
 
         ids_desejados_set = set(ids_desejados)
         removidos = set(ids_anteriores) - ids_desejados_set
