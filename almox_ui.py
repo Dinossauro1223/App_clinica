@@ -67,7 +67,8 @@ class AlmoxUI:
         ctk.CTkButton(topo,text="Saldos mobile por setor",command=self._estoques_mobile,width=190,
                       fg_color=tema.AZUL,hover_color=tema.AZUL_HOVER).pack(side="right",padx=(8,0))
         nav=ctk.CTkFrame(area,fg_color="transparent");nav.pack(fill="x",padx=18,pady=(2,8))
-        self.conteudo=ctk.CTkFrame(area,fg_color="transparent");self.conteudo.pack(fill="both",expand=True,padx=16,pady=(4,10))
+        self._conteudo_host=ctk.CTkFrame(area,fg_color="transparent");self._conteudo_host.pack(fill="both",expand=True,padx=16,pady=(4,10))
+        self.conteudo=ctk.CTkFrame(self._conteudo_host,fg_color="transparent");self.conteudo.pack(fill="both",expand=True)
         paginas=("Resumo e custos","Itens","TBCA","Movimentações","Reposição","Análise e Curva ABC")
         self.seletor=tema.segmentado(
             nav,values=list(paginas),command=self.ir,height=38,corner_radius=10,
@@ -79,14 +80,51 @@ class AlmoxUI:
         self.ir(self.pagina)
     @perf_monitor.medir_funcao()
     def ir(self,p):
+        """Troca a página de forma transacional: a anterior continua visível até a nova montar."""
         self._cancelar_busca_itens_pendente()
+        paginas={
+            "Resumo e custos":self._resumo,
+            "Itens":self._itens_ui,
+            "TBCA":self._tbca_ui,
+            "Reposição":self._reposicao,
+            "Movimentações":self._movimentos,
+            "Análise e Curva ABC":self._analise,
+        }
+        construtor=paginas.get(p)
+        if construtor is None:
+            return False
+
+        anterior=getattr(self,"conteudo",None)
+        novo=ctk.CTkFrame(self._conteudo_host,fg_color="transparent")
+        novo.pack(fill="both",expand=True)
+        self.conteudo=novo
+        try:
+            construtor()
+        except Exception as exc:
+            try:
+                novo.destroy()
+            except Exception:
+                pass
+            self.conteudo=anterior
+            if hasattr(self,"seletor"):
+                self.seletor.set(self.pagina)
+            messagebox.showerror(
+                "Almoxarifado",
+                "Não foi possível abrir a guia %s. A tela anterior foi preservada.\n\n%s"
+                % (p,str(exc)),
+                parent=self.app,
+            )
+            return False
+
         self.pagina=p
         if hasattr(self,"seletor"):
             self.seletor.set(p)
-        for w in self.conteudo.winfo_children():w.destroy()
-        {"Resumo e custos":self._resumo,"Itens":self._itens_ui,"TBCA":self._tbca_ui,
-         "Reposição":self._reposicao,"Movimentações":self._movimentos,
-         "Análise e Curva ABC":self._analise}[p]()
+        if anterior is not None:
+            try:
+                anterior.destroy()
+            except Exception:
+                pass
+        return True
     def _tree(self,parent,cols,widths=None,height=9):
         box=tema.cartao(parent);box.pack(fill="both",expand=True,pady=8,padx=2)
         t=ttk.Treeview(box,columns=cols,show="headings",height=height)
