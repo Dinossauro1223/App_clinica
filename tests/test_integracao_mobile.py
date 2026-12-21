@@ -285,6 +285,53 @@ class TestCaracteristicasCopaMobile(_Base):
         self.assertEqual(registro["motivo_antropometria_nao_realizada"], "Paciente recusou")
 
 
+    def test_avaliacao_antropometrica_e_meta_hidrica_fazem_ida_e_volta_no_json_canonico(self):
+        avaliacao = {
+            "dados": {
+                "sexo": "H", "cor": "B", "idade": 68, "aj": 52, "pb": 28,
+                "edema": "++ joelho (3,5 kg)", "ascite": "Moderada (6 kg)",
+                "amputacoes": {"Mão": 1, "Pé": 0},
+                "drc_estagio": "G5D", "hemodialise": True,
+                "diurese_24h_ml": 350, "ingestao_hidrica_ml": 900,
+            },
+            "peso_ajustado": 64.2,
+            "resultado": {
+                "peso": 68.0, "ajustado": 64.2, "ajustou": True,
+                "amput_pct": 0.7, "fluidos": 9.5, "amputacao_valida": True,
+            },
+            "meta_hidrica": {
+                "metodo": "Hemodiálise — 500 mL + diurese de 24 h",
+                "meta_ml_dia": 850, "diurese_24h_ml": 350,
+            },
+        }
+        linha = {
+            "nome": "Paciente Avaliação", "idade_anos": 68, "idade_meses": 0, "sexo": "H",
+            "visita": {
+                "avaliacao_json": json.dumps(avaliacao, ensure_ascii=False),
+                "meta_hidrica_ml": 850,
+            },
+        }
+        registro = im._mapear(linha)
+        salvo = json.loads(registro["avaliacao_json"])
+        self.assertEqual(salvo["dados"]["edema"], "++ joelho (3,5 kg)")
+        self.assertEqual(salvo["dados"]["amputacoes"], {"Mão": 1, "Pé": 0})
+        self.assertEqual(salvo["resultado"]["ajustado"], 64.2)
+        self.assertEqual(salvo["meta_hidrica"]["meta_ml_dia"], 850)
+        self.assertEqual(registro["meta_hidrica_ml"], 850)
+
+        publicado = im._linha_mobile({
+            "nome_paciente": "Paciente Avaliação", "avaliacao_json": registro["avaliacao_json"],
+            "meta_hidrica_ml": registro["meta_hidrica_ml"], "drc": 1,
+        }, {})
+        visita_publicada = publicado["visita"]
+        self.assertEqual(visita_publicada["edema"], "++ joelho (3,5 kg)")
+        self.assertEqual(visita_publicada["ascite"], "Moderada (6 kg)")
+        self.assertEqual(json.loads(visita_publicada["amputacoes_json"]), {"Mão": 1, "Pé": 0})
+        self.assertEqual(visita_publicada["diurese_24h_ml"], 350)
+        self.assertEqual(visita_publicada["meta_hidrica_ml"], 850)
+        self.assertEqual(json.loads(visita_publicada["meta_hidrica_json"])["meta_ml_dia"], 850)
+
+
 class TestTimestamps(unittest.TestCase):
     def test_comparacao_aceita_timestamp_naive_e_com_fuso(self):
         self.assertTrue(im._timestamp_maior("2026-11-12 12:00:00", "2026-11-12T11:00:00-03:00"))
