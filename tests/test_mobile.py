@@ -1937,5 +1937,19 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertIn("def exportar_pdf_retiradas_mobile(", exportador)
 
 
+
+    def test_acompanhamento_separado_mantem_funcao_intestinal_itu_e_coleta(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        funcao = html.split("function atualizaFuncaoIntestinal(el){", 1)[1].split("\nfunction coletaVisita(card){", 1)[0]
+        coleta = html.split("function coletaVisita(card){", 1)[1].split("\nasync function abrirCurvasOms", 1)[0]
+        self.assertIn("card.querySelector('.v-fi-estado')", funcao)
+        self.assertIn("card.querySelector('.v-fi-freq')", funcao)
+        self.assertIn("card.querySelector('.v-fi-dias')", funcao)
+        self.assertIn("fi_estado:texto('.v-fi-estado')", coleta)
+        self.assertIn("fi_diarreica:!!card.querySelector('.v-fi-diarreica')?.checked", coleta)
+        self.assertIn("itu:!!card.querySelector('.v-itu')?.checked", coleta)
+        self.assertIn("marcaCaracteristicaAutomatica(card,'constipante'", funcao)
+        self.assertIn("marcaCaracteristicaAutomatica(card,'laxativa'", funcao)
+
 if __name__ == "__main__":
     unittest.main()
