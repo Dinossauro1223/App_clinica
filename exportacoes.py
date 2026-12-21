@@ -43,16 +43,18 @@ def raiz_exportacoes(raiz=None) -> Path:
 
 def _categoria_segura(categoria) -> Path:
     original = str(categoria or "Outros").strip()
-    if original.startswith(("/", "\\\\")) or (len(original) >= 2 and original[1] == ":"):
+    separador_windows = chr(92)
+    if original.startswith("/") or original.startswith(separador_windows) or (
+        len(original) >= 2 and original[1] == ":"
+    ):
         raise ValueError("Categoria de exportação precisa ser relativa à pasta Exportações.")
-    texto = original.replace("\\", "/")
+    texto = original.replace(separador_windows, "/")
     partes = [parte.strip() for parte in texto.split("/") if parte.strip()]
     if not partes:
         partes = ["Outros"]
-    if any(parte in (".", "..") or ":" in parte or "\x00" in parte for parte in partes):
+    if any(parte in (".", "..") or ":" in parte or "\\x00" in parte for parte in partes):
         raise ValueError("Categoria de exportação inválida.")
     return Path(*partes)
-
 
 def _nome_seguro(nome_arquivo) -> str:
     original = str(nome_arquivo or "").strip()
