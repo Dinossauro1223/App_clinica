@@ -2041,9 +2041,13 @@ function leitoCopaHtml(l){
  const d=l.visita||{},via=String(l.via||'').toLowerCase(),cons=String(l.consistencia||'').trim();
  const base=via==='zero'?'Zero':via==='enteral'?'Enteral':via==='mista'?'Mista (oral + enteral)':(cons||String(l.dieta||'Livre').split(' · ')[0]);
  const dinamicas=jsonMobile(d.caracteristicas_copa_json);
- const caracteristicas=Array.isArray(dinamicas)&&dinamicas.length?dinamicas:
+ const caracteristicas=Array.isArray(dinamicas)&&dinamicas.length?[...dinamicas]:
   [['dm','Diabética'],['has','Hipertensão'],['laxativa','Laxativa'],['constipante','Constipante'],['drc','Renal']]
    .filter(([k])=>!!l[k]).map(([,t])=>t).concat(d.itu?['ITU']:[]);
+ const tipoDieta=String(d.tipo_dieta||'').trim(),tipoKey=tipoDieta.toLowerCase();
+ const consistenciaKey=cons.toLowerCase(),tiposBase=['geral','geral / livre','livre','branda','pastosa','líq/past','líquida'];
+ const tipoJaRepresentado=tiposBase.includes(tipoKey)&&['','geral','livre'].includes(consistenciaKey);
+ if(tipoDieta&&!['outra','geral','livre'].includes(tipoKey)&&!['zero','jejum','enteral','mista'].includes(via)&&!tipoJaRepresentado&&!caracteristicas.includes(tipoDieta))caracteristicas.push(tipoDieta);
  const suplementoRef=x=>REF[x]||({colacao:'Lanche da manhã',lanche:'Lanche da tarde'}[x]||x);
  const suplementos=(l.suplementos||[]).map(s=>{
   const nome=esc(s.nome||s.modulo||'Suplemento'),un=String(s.unidade||s.emb_un||'');
