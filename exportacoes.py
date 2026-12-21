@@ -1,0 +1,187 @@
+# -*- coding: utf-8 -*-
+"""Gerenciamento centralizado dos documentos exportados pelo NutriLab.
+
+Cada função gera em uma subpasta de Exportações. O nome final é estável:
+exportar novamente o mesmo documento substitui atomicamente o arquivo anterior.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Callable
+
+import caminhos_app
+
+
+CATEGORIAS_PADRAO = {
+    "Mapas / Visitas nutricionais": "Mapas/Visitas nutricionais",
+    "Mapas / Copeiras": "Mapas/Copeiras",
+    "Almoxarifado / Movimentações": "Almoxarifado/Movimentações",
+    "Almoxarifado / Análises": "Almoxarifado/Análises",
+    "Fichas técnicas": "Fichas técnicas",
+    "Cardápios": "Cardápios",
+    "Condutas de alta": "Condutas de alta",
+    "Consultas e prontuários": "Consultas e prontuários",
+    "Outros": "Outros",
+}
+
+
+def raiz_exportacoes(raiz=None) -> Path:
+    """Retorna a pasta raiz e garante que ela exista."""
+    destino = Path(raiz) if raiz is not None else caminhos_app.diretorio_exportacoes()
+    destino.mkdir(parents=True, exist_ok=True)
+    return destino
+
+
+def _categoria_segura(categoria) -> Path:
+    texto = str(categoria or "Outros").strip().replace("\\", "/")
+    partes = [parte.strip() for parte in texto.split("/") if parte.strip()]
+    if not partes:
+        partes = ["Outros"]
+    if any(parte in (".", "..") or ":" in parte or "\x00" in parte for parte in partes):
+        raise ValueError("Categoria de exportação inválida.")
+    return Path(*partes)
+
+
+def _nome_seguro(nome_arquivo) -> str:
+    nome = Path(str(nome_arquivo or "")).name.strip()
+    nome = nome.replace("\x00", "").replace("/", "_").replace("\\", "_")
+    if not nome or nome in (".", ".."):
+        raise ValueError("O nome do arquivo exportado é obrigatório.")
+    return nome
+
+
+def destino_exportacao(categoria, nome_arquivo, raiz=None) -> Path:
+    """Resolve o destino canônico de uma exportação."""
+    base = raiz_exportacoes(raiz)
+    pasta = (base / _categoria_segura(categoria)).resolve()
+    if base.resolve() not in pasta.parents and pasta != base.resolve():
+        raise ValueError("A categoria não pode sair da pasta Exportações.")
+    pasta.mkdir(parents=True, exist_ok=True)
+    destino = pasta / _nome_seguro(nome_arquivo)
+    if destino.resolve().parent != pasta:
+        raise ValueError("O arquivo não pode sair da pasta da categoria.")
+    return destino
+
+
+def gerar_exportacao(categoria, nome_arquivo, gerador: Callable[[str], object], raiz=None) -> Path:
+    """Gera primeiro num temporário e substitui o destino somente após sucesso."""
+    destino = destino_exportacao(categoria, nome_arquivo, raiz=raiz)
+    descritor, nome_temp = tempfile.mkstemp(
+        prefix="." + destino.stem + ".",
+        suffix=destino.suffix or ".tmp",
+        dir=str(destino.parent),
+    )
+    os.close(descritor)
+    temporario = Path(nome_temp)
+    try:
+        gerador(str(temporario))
+        if not temporario.is_file() or temporario.stat().st_size <= 0:
+            raise OSError("O gerador não produziu um arquivo válido.")
+        os.replace(temporario, destino)
+        return destino
+    finally:
+        try:
+            temporario.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def registrar_exportacao(categoria, nome_arquivo, arquivo_origem, raiz=None) -> Path:
+    """Registra uma exportação já criada, copiando-a com substituição atômica."""
+    origem = Path(arquivo_origem)
+    if not origem.is_file() or origem.stat().st_size <= 0:
+        raise OSError("O arquivo de origem da exportação não existe ou está vazio.")
+    destino = destino_exportacao(categoria, nome_arquivo, raiz=raiz)
+    if origem.resolve() == destino.resolve():
+        return destino
+    descritor, nome_temp = tempfile.mkstemp(
+        prefix="." + destino.stem + ".",
+        suffix=destino.suffix or ".tmp",
+        dir=str(destino.parent),
+    )
+    os.close(descritor)
+    temporario = Path(nome_temp)
+    try:
+        shutil.copy2(origem, temporario)
+        os.replace(temporario, destino)
+        return destino
+    finally:
+        try:
+            temporario.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def categorias_disponiveis(raiz=None) -> list[tuple[str, str]]:
+    """Lista categorias conhecidas e novas subpastas criadas por módulos."""
+    base = raiz_exportacoes(raiz)
+    itens = dict(CATEGORIAS_PADRAO)
+    for pasta in sorted((p for p in base.rglob("*") if p.is_dir()), key=lambda p: str(p).casefold()):
+        relativo = pasta.relative_to(base).as_posix()
+        rotulo = relativo.replace("/", " / ")
+        itens.setdefault(rotulo, relativo)
+    return sorted(itens.items(), key=lambda item: item[0].casefold())
+
+
+def listar_arquivos(categoria, raiz=None) -> list[dict]:
+    """Lista apenas os arquivos da subpasta selecionada, mais recentes primeiro."""
+    base = raiz_exportacoes(raiz)
+    pasta = (base / _categoria_segura(categoria)).resolve()
+    if base.resolve() not in pasta.parents:
+        raise ValueError("Categoria inválida.")
+    if not pasta.is_dir():
+        return []
+    arquivos = []
+    from datetime import datetime
+    for caminho in pasta.iterdir():
+        try:
+            if not caminho.is_file() or caminho.is_symlink():
+                continue
+            info = caminho.stat()
+            arquivos.append({
+                "nome": caminho.name,
+                "caminho": str(caminho.resolve()),
+                "extensao": caminho.suffix.lower(),
+                "modificado_em": datetime.fromtimestamp(info.st_mtime).strftime("%d/%m/%Y %H:%M"),
+                "tamanho": info.st_size,
+            })
+        except OSError:
+            continue
+    return sorted(arquivos, key=lambda item: item["modificado_em"], reverse=True)
+
+
+def abrir_arquivo(caminho) -> bool:
+    """Abre externamente o documento usando a associação padrão do sistema."""
+    arquivo = Path(caminho).resolve()
+    if not arquivo.is_file():
+        raise FileNotFoundError("O arquivo exportado não foi encontrado.")
+    if os.name == "nt":
+        os.startfile(str(arquivo))
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(arquivo)])
+    else:
+        subprocess.Popen(["xdg-open", str(arquivo)])
+    return True
+
+
+def abrir_pasta(categoria=None, raiz=None) -> bool:
+    """Abre a pasta raiz ou a categoria selecionada no gerenciador de arquivos."""
+    base = raiz_exportacoes(raiz)
+    pasta = base
+    if categoria:
+        pasta = (base / _categoria_segura(categoria)).resolve()
+        if pasta == base.resolve() or base.resolve() not in pasta.parents:
+            raise ValueError("Categoria inválida.")
+        pasta.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        os.startfile(str(pasta))
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(pasta)])
+    else:
+        subprocess.Popen(["xdg-open", str(pasta)])
+    return True
