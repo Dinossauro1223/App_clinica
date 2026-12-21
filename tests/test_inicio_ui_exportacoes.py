@@ -42,6 +42,22 @@ class TestVisaoGeralExportacoes(unittest.TestCase):
         self.assertIn("arquivo['modificado_em']", metodo)
         self.assertIn("arquivo['tamanho']", metodo)
 
+    def test_pdf_da_impressao_do_mapa_e_docx_da_alta_usam_pasta_central(self):
+        mapa = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
+        alta = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
+        trecho_impressao = mapa.split(
+            "    def _executar_exportacao_impressao(self, acao):", 1
+        )[1].split("    def _previsualizar_impressao(self):", 1)[0]
+        trecho_alta = alta.split(
+            "        caminho_docx_origem = caminho_docx", 1
+        )[1].split("    def _travar(self):", 1)[0]
+        self.assertIn('exportacoes.gerar_exportacao(', trecho_impressao)
+        self.assertIn('"Mapas/Visitas nutricionais"', trecho_impressao)
+        self.assertNotIn("asksaveasfilename", trecho_impressao)
+        self.assertIn("exportacoes.registrar_exportacao(", trecho_alta)
+        self.assertIn('"Condutas de alta"', trecho_alta)
+        self.assertIn("Cópia vinculada ao paciente", trecho_alta)
+
     def test_abertura_externa_retorna_erro_sem_encerrar_visao_geral(self):
         metodo = self.source.split(
             "    def _abrir_exportacao_selecionada(", 1
