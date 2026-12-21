@@ -63,7 +63,7 @@ def _converter_pdf_editavel(caminho_pdf, caminho_docx):
         from pdf2word_pro import Config, pdf_to_docx
         configuracao = Config(
             keep_page_breaks=True,
-            no_header_footer=True,
+            strip_header_footer=False,
             image_dpi=240,
             jobs=1,
         )

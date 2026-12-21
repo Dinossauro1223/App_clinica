@@ -787,12 +787,47 @@ _CONDUTAS_PACIENTE_DOWN = (
     "DROP TABLE IF EXISTS Mapa_Condutas_Modelos",
 )
 
-_CONDUTAS_DOCUMENTO_MODO_UP = (
-    "ALTER TABLE Mapa_Condutas_Modelos ADD COLUMN arquivo_modo TEXT NOT NULL DEFAULT 'editavel' CHECK (arquivo_modo IN ('editavel', 'congelado'))",
-    "ALTER TABLE Mapa_Condutas_Aplicadas ADD COLUMN arquivo_modo_snapshot TEXT NOT NULL DEFAULT 'editavel' CHECK (arquivo_modo_snapshot IN ('editavel', 'congelado'))",
-    "UPDATE Mapa_Condutas_Modelos SET arquivo_modo='congelado' WHERE lower(coalesce(arquivo_nome,'')) LIKE '%.png' OR lower(coalesce(arquivo_nome,'')) LIKE '%.jpg' OR lower(coalesce(arquivo_nome,'')) LIKE '%.jpeg'",
-    "UPDATE Mapa_Condutas_Aplicadas SET arquivo_modo_snapshot='congelado' WHERE lower(coalesce(arquivo_nome_snapshot,'')) LIKE '%.png' OR lower(coalesce(arquivo_nome_snapshot,'')) LIKE '%.jpg' OR lower(coalesce(arquivo_nome_snapshot,'')) LIKE '%.jpeg'",
-)
+def _migrar_modo_documento_conduta(conn):
+    """Adiciona os modos de anexo apenas quando faltarem e normaliza anexos de imagem.
+
+    A checagem torna a migração segura também quando um banco legado já possui
+    o esquema atualizado, mas perdeu a tabela de controle de migrações.
+    """
+    tabelas = {
+        r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )
+    }
+    esquemas = (
+        ("Mapa_Condutas_Modelos", "arquivo_modo",
+         "TEXT NOT NULL DEFAULT 'editavel' CHECK (arquivo_modo IN ('editavel', 'congelado'))"),
+        ("Mapa_Condutas_Aplicadas", "arquivo_modo_snapshot",
+         "TEXT NOT NULL DEFAULT 'editavel' CHECK (arquivo_modo_snapshot IN ('editavel', 'congelado'))"),
+    )
+    for tabela, coluna, definicao in esquemas:
+        if tabela not in tabelas:
+            raise RuntimeError(f"A tabela {tabela} deveria existir antes da migração 19.")
+        existentes = {
+            linha[1] for linha in conn.execute(f"PRAGMA table_info({tabela})")
+        }
+        if coluna not in existentes:
+            conn.execute(f"ALTER TABLE {tabela} ADD COLUMN {coluna} {definicao}")
+
+    conn.execute(
+        "UPDATE Mapa_Condutas_Modelos SET arquivo_modo='congelado' "
+        "WHERE lower(coalesce(arquivo_nome,'')) LIKE '%.png' "
+        "OR lower(coalesce(arquivo_nome,'')) LIKE '%.jpg' "
+        "OR lower(coalesce(arquivo_nome,'')) LIKE '%.jpeg'"
+    )
+    conn.execute(
+        "UPDATE Mapa_Condutas_Aplicadas SET arquivo_modo_snapshot='congelado' "
+        "WHERE lower(coalesce(arquivo_nome_snapshot,'')) LIKE '%.png' "
+        "OR lower(coalesce(arquivo_nome_snapshot,'')) LIKE '%.jpg' "
+        "OR lower(coalesce(arquivo_nome_snapshot,'')) LIKE '%.jpeg'"
+    )
+
+
+_CONDUTAS_DOCUMENTO_MODO_UP = (_migrar_modo_documento_conduta,)
 
 
 MIGRACOES = (
