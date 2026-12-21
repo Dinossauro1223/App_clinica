@@ -581,11 +581,15 @@ def _mapear(row):
     campos_visita = (
         "aj_cm", "pp_cm", "pb_cm", "aj_origem", "pp_origem", "pb_origem",
         "altura_cm", "altura_origem", "altura_metodo",
+        "antropometria_nao_realizada", "motivo_antropometria_nao_realizada",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
         "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
         "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao",
-        "pediatria_oms_json", "escalas_visita_json")
+        "pediatria_oms_json", "escalas_visita_json", "alergias_intolerancias",
+        "edema", "ascite", "drc_estagio", "hemodialise", "diurese_24h_ml",
+        "ingestao_hidrica_ml", "meta_hidrica_ml", "meta_hidrica_json", "amputacoes_json",
+        "itu", "caracteristicas_copa_json")
     sexo_mobile = row.get("sexo") if "sexo" in row else visita.get("sexo")
     m = {"nome_paciente": _t(row.get("nome")), "idade_anos": _n(row.get("idade_anos")), "idade_meses": _n(row.get("idade_meses")),
          "acompanhante": int(bool(row.get("acompanhante"))),
@@ -596,6 +600,8 @@ def _mapear(row):
          "laxativa": int(bool(row.get("laxativa"))), "constipante": int(bool(row.get("constipante"))),
          "drc": int(bool(row.get("drc"))), "suplementos": suplementos}
     m.update({campo: visita.get(campo) for campo in campos_visita})
+    m["meta_hidrica_ml"] = _n(visita.get("meta_hidrica_ml"))
+    m["alergias_intolerancias"] = _t(visita.get("alergias_intolerancias"))
     if not m["via"] and not m["consistencia"]:
         m.update(dieta_para_desktop(row.get("dieta")))
     return m
@@ -1028,7 +1034,7 @@ def _refeicao_para_mobile(valor):
     }.get(texto)
 
 
-def _linha_mobile(reg, vivo):
+def _linha_mobile(reg, vivo, db_path=None):
     """Registro do desktop -> linha do mapa do mobile; preserva campos clínicos próprios do mobile."""
     def total_agua(preparacoes, campo, total_registrado):
         valores = [p.get(campo) for p in preparacoes]
@@ -1082,15 +1088,34 @@ def _linha_mobile(reg, vivo):
     visita = {k: reg.get(k) for k in (
         "aj_cm", "pp_cm", "pb_cm", "aj_origem", "pp_origem", "pb_origem",
         "altura_cm", "altura_origem", "altura_metodo",
+        "antropometria_nao_realizada", "motivo_antropometria_nao_realizada",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
-        "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
+        "meta_proteina_g", "meta_fibras_g", "meta_hidrica_ml", "tipo_dieta", "condicoes", "fi_estado",
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
         "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao",
-        "pediatria_oms_json", "escalas_visita_json")}
+        "pediatria_oms_json", "escalas_visita_json", "alergias_intolerancias", "itu")}
     # Reutiliza os fatores por kg calculados e salvos na evolução PEP. Assim,
     # ao alterar o peso no mobile, as metas totais são recalculadas sem campos manuais.
     visita["meta_kcal_kg"] = metas_pep.get("kcal_kg") or visita_mobile.get("meta_kcal_kg")
     visita["meta_proteina_g_kg"] = metas_pep.get("proteina_g_kg") or visita_mobile.get("meta_proteina_g_kg")
+    avaliacao_salva = visita.get("avaliacao_json") or {}
+    if isinstance(avaliacao_salva, str):
+        try:
+            avaliacao_salva = json.loads(avaliacao_salva or "{}")
+        except (TypeError, ValueError):
+            avaliacao_salva = {}
+    entrada_mobile = (avaliacao_salva.get("entrada") or {}) if isinstance(avaliacao_salva, dict) else {}
+    meta_hidrica = (avaliacao_salva.get("meta_hidrica") or {}) if isinstance(avaliacao_salva, dict) else {}
+    for campo in ("edema", "ascite", "drc_estagio", "hemodialise", "diurese_24h_ml",
+                  "ingestao_hidrica_ml", "amputacoes_json"):
+        if visita.get(campo) in (None, ""):
+            visita[campo] = entrada_mobile.get(campo)
+    if meta_hidrica and visita_mobile.get("meta_hidrica_json") in (None, ""):
+        visita["meta_hidrica_json"] = json.dumps(meta_hidrica, ensure_ascii=False)
+    if visita.get("alergias_intolerancias") in (None, ""):
+        visita["alergias_intolerancias"] = visita_mobile.get("alergias_intolerancias") or ""
+    if visita.get("caracteristicas_copa_json") in (None, ""):
+        visita["caracteristicas_copa_json"] = visita_mobile.get("caracteristicas_copa_json")
     if visita.get("meta_kcal") in (None, "") and metas_pep.get("kcal_dia") is not None:
         visita["meta_kcal"] = metas_pep["kcal_dia"]
     if visita.get("meta_proteina_g") in (None, "") and metas_pep.get("proteina_g_dia") is not None:
@@ -1099,6 +1124,16 @@ def _linha_mobile(reg, vivo):
     # Como o mapa desktop ainda não possui coluna própria, preserva o valor já salvo no servidor.
     visita["fi_diarreica"] = (reg.get("fi_diarreica") if reg.get("fi_diarreica") is not None
                                else visita_mobile.get("fi_diarreica", False))
+    if db_path:
+        try:
+            caracteristicas = mdb.caracteristicas_selecionadas(db_path, reg)
+            visita["caracteristicas_copa_json"] = json.dumps(
+                [str(item.get("nome") or "").strip() for item in caracteristicas
+                 if str(item.get("nome") or "").strip()], ensure_ascii=False)
+        except (sqlite3.Error, TypeError, ValueError, KeyError):
+            visita["caracteristicas_copa_json"] = visita_mobile.get("caracteristicas_copa_json")
+    elif visita_mobile.get("caracteristicas_copa_json"):
+        visita["caracteristicas_copa_json"] = visita_mobile["caracteristicas_copa_json"]
     return {"id_paciente": reg.get("id_paciente"), "nome": reg["nome_paciente"],
             "idade_anos": reg.get("idade_anos"), "idade_meses": reg.get("idade_meses"),
             "sexo": reg.get("sexo") or "", "acompanhante": bool(reg.get("acompanhante")), "pref_sim": reg.get("obs_sim") or "", "pref_nao": reg.get("obs_nao") or "",
@@ -1126,7 +1161,7 @@ def _enviar_setor(db, sv, c, adm, nome, itens, data_iso, texto):
         cod, reg = it["leito"]["codigo"], it["registro"]
         lid = ids[cod]
         if reg:
-            linhas.append({"id_leito": lid, **_linha_mobile(reg, vivo.get(lid, {}))})
+            linhas.append({"id_leito": lid, **_linha_mobile(reg, vivo.get(lid, {}), db_path=db)})
             marcas.append((cod, lid, 1))
         else:
             # Envio completo: até leitos vazios entram na fotografia. Sem timestamp, o servidor não
