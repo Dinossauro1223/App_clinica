@@ -1107,9 +1107,18 @@ def _linha_mobile(reg, vivo, db_path=None):
     entrada_mobile = (avaliacao_salva.get("entrada") or {}) if isinstance(avaliacao_salva, dict) else {}
     meta_hidrica = (avaliacao_salva.get("meta_hidrica") or {}) if isinstance(avaliacao_salva, dict) else {}
     for campo in ("edema", "ascite", "drc_estagio", "hemodialise", "diurese_24h_ml",
-                  "ingestao_hidrica_ml", "amputacoes_json"):
+                  "ingestao_hidrica_ml"):
         if visita.get(campo) in (None, ""):
             visita[campo] = entrada_mobile.get(campo)
+    if visita.get("amputacoes_json") in (None, ""):
+        amplitudes = entrada_mobile.get("amputacoes_json")
+        if amplitudes in (None, ""):
+            amplitudes = entrada_mobile.get("amputacoes")
+        if amplitudes is not None:
+            visita["amputacoes_json"] = (
+                amplitudes if isinstance(amplitudes, str)
+                else json.dumps(amplitudes, ensure_ascii=False)
+            )
     if meta_hidrica and visita_mobile.get("meta_hidrica_json") in (None, ""):
         visita["meta_hidrica_json"] = json.dumps(meta_hidrica, ensure_ascii=False)
     if visita.get("alergias_intolerancias") in (None, ""):
