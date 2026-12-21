@@ -2235,7 +2235,14 @@ class AppClinica(ctk.CTk):
             caminho_pdf = os.path.join(pasta_paciente, nome_arquivo)
 
             pdf.output(caminho_pdf)
-            self.abrir_arquivo_externo(caminho_pdf)
+            # Mantém a cópia vinculada ao paciente e registra a exportação no
+            # catálogo central do programa para consulta pela Visão geral.
+            import exportacoes
+            nome_central = f"Consulta_{id_cons}_Paciente_{self.paciente_atual_id}_{data_slug}.pdf"
+            caminho_central = exportacoes.registrar_exportacao(
+                "Consultas e prontuários", nome_central, caminho_pdf
+            )
+            exportacoes.abrir_arquivo(caminho_central)
 
         except Exception as exc:
             import traceback
