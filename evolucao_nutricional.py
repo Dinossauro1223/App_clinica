@@ -741,7 +741,7 @@ def gerar_evolucao(dados):
         volume_hidrico = metas.get("hidrica_ml_dia")
     if volume_hidrico not in (None, ""):
         volume_hidrico = _numero(volume_hidrico, "Meta hídrica", minimo=0.000001)
-        texto_hidrico = f"Meta hídrica: {formatar_numero_pt(volume_hidrico)} mL/dia"
+        texto_hidrico = f"{formatar_numero_pt(volume_hidrico)} mL/dia"
         fator_hidrico = meta_hidrica.get("fator_ml_kg")
         peso_hidrico = meta_hidrica.get("peso_considerado_kg") or antropometria.get("peso_kg")
         if fator_hidrico not in (None, "") and peso_hidrico not in (None, ""):
