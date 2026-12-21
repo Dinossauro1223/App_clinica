@@ -38,9 +38,9 @@ class TestVisaoGeralExportacoes(unittest.TestCase):
         self.assertIn("self.cb_exportacoes.configure(values=rotulos)", metodo)
         self.assertIn("self.cb_exportacoes.set(padrao)", metodo)
         self.assertIn("self.tree_exportacoes.delete(iid)", metodo)
-        self.assertIn("self._exportacoes_por_iid[iid] = arquivo['caminho']", metodo)
-        self.assertIn("arquivo['modificado_em']", metodo)
-        self.assertIn("arquivo['tamanho']", metodo)
+        self.assertIn('self._exportacoes_por_iid[iid] = arquivo["caminho"]', metodo)
+        self.assertIn('arquivo["modificado_em"]', metodo)
+        self.assertIn('arquivo["tamanho"]', metodo)
 
     def test_pdf_da_impressao_do_mapa_e_docx_da_alta_usam_pasta_central(self):
         mapa = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
