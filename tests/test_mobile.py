@@ -1662,12 +1662,12 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         for campo in ("v-alergias", "v-antropometria-nao-realizada", "v-motivo-antropometria",
                       "v-edema", "v-ascite", "v-amputacoes", "v-drc-estagio",
-                      "v-hemodialise", "v-diurese-24h", "v-ingestao-hidrica", "v-itu"):
+                      "v-hemodialise", "v-diurese-24h", "v-ingestao-hidrica", "v-itu", "v-peso-metodo", "v-altura-metodo", "v-peso-medido-em", "v-meta-fibras"):
             self.assertIn(campo, html)
         for campo in ("alergias_intolerancias", "antropometria_nao_realizada",
                       "motivo_antropometria_nao_realizada", "edema_detalhe", "ascite_detalhe",
                       "amputacoes", "drc_estagio", "hemodialise", "diurese_24h_ml",
-                      "ingestao_hidrica_ml", "itu"):
+                      "ingestao_hidrica_ml", "itu", "peso_metodo", "altura_metodo", "peso_medido_em", "meta_fibras_g"):
             self.assertIn(campo, html)
 
     def test_servidor_valida_campos_adicionais_da_visita(self):
