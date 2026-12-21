@@ -851,6 +851,15 @@ def _normalizar_visita(raw):
         if len(serializado) > 30000:
             raise Erro("Dados clínicos excedem o limite permitido.")
         saida[campo] = serializado
+    meta_hidrica_json = saida.get("meta_hidrica_json")
+    if meta_hidrica_json:
+        try:
+            meta_hidrica_dados = json.loads(meta_hidrica_json)
+        except (TypeError, ValueError):
+            raise Erro("A meta hídrica está em formato inválido.")
+        fator_hidrico = meta_hidrica_dados.get("fator_ml_kg") if isinstance(meta_hidrica_dados, dict) else None
+        if fator_hidrico not in (None, 25, 25.0, 30, 30.0, 35, 35.0, 40, 40.0):
+            raise Erro("Fator hídrico em mL/kg/dia inválido.")
     amplitudes = saida.get("amputacoes_json")
     if amplitudes:
         try:
