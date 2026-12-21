@@ -227,17 +227,23 @@ def _caminho_curto_windows(caminho, *, resolver=None) -> str:
 
 def abrir_arquivo(caminho) -> bool:
     """Abre o documento pela associação padrão, preservando nomes Unicode longos."""
-    arquivo = Path(caminho).resolve()
-    if not arquivo.is_file():
-        raise FileNotFoundError("O arquivo exportado não foi encontrado.")
     if os.name == "nt":
-        # ShellExecute recebe o caminho de arquivo, não uma URL file:// codificada.
-        # O alias 8.3 evita falhas em pastas profundas e nomes com acentos/travessões.
-        os.startfile(_caminho_curto_windows(str(arquivo)))
-    elif sys.platform == "darwin":
-        subprocess.Popen(["open", str(arquivo)])
+        # Resolve o alias curto antes do teste de existência: caminhos com mais de
+        # MAX_PATH podem falhar no is_file() quando o executável não é longPathAware.
+        caminho_absoluto = os.path.abspath(os.fspath(caminho))
+        caminho_sistema = _caminho_curto_windows(caminho_absoluto)
+        if not os.path.isfile(caminho_sistema):
+            raise FileNotFoundError("O arquivo exportado não foi encontrado.")
+        # ShellExecute recebe o caminho local, nunca uma URL file:// montada manualmente.
+        os.startfile(caminho_sistema)
     else:
-        subprocess.Popen(["xdg-open", str(arquivo)])
+        arquivo = Path(caminho).resolve()
+        if not arquivo.is_file():
+            raise FileNotFoundError("O arquivo exportado não foi encontrado.")
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", str(arquivo)])
+        else:
+            subprocess.Popen(["xdg-open", str(arquivo)])
     return True
 
 
