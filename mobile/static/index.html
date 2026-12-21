@@ -1874,9 +1874,15 @@ function calcularMetaHidricaMobile(btn){
  if(!avj.resultado)calcularAvaliacaoMobile(btn);
  avj=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value);
  const resultado=avj.resultado||{};
- const peso=numeroMobile(resultado.ajustado)??numeroMobile(visita.querySelector('.v-peso')?.value);
+ const antropometriaNaoRealizada=!!visita.querySelector('.v-antropometria-nao-realizada')?.checked;
+ const temResultado=Object.prototype.hasOwnProperty.call(avj,'resultado');
+ const peso=temResultado
+   ? (numeroMobile(resultado.ajustado)??numeroMobile(avj.peso_ajustado))
+   : numeroMobile(visita.querySelector('.v-peso')?.value);
  let meta=null,metodo='',referencia='',mensagem='';
- if(drc){
+ if(antropometriaNaoRealizada){metodo='Antropometria não realizada';referencia='Meta hídrica pendente de avaliação antropométrica válida.';mensagem='Antropometria não realizada nesta visita. Não foi calculada meta hídrica automática.';}
+ else if(resultado.amputacao_valida===false){metodo='Pendente';referencia='A correção antropométrica não foi validada.';mensagem='Revise a correção por amputações antes de calcular a meta hídrica.';}
+ else if(drc){
   if(!hemodialise){metodo='DRC — individualizar';referencia='A restrição hídrica depende da função renal, diurese residual, edema, perdas e balanço hídrico. Não aplicar automaticamente 500 mL + diurese fora da hemodiálise.';mensagem='DRC sem hemodiálise: não foi aplicada automaticamente a fórmula 500 mL + diurese. Individualize com a equipe de nefrologia.';}
   else if(diurese===null||diurese<0||diurese>19500){metodo='Hemodiálise — 500 mL + diurese de 24 h';referencia='National Kidney Foundation. Patient Education Handbook. Fluid management for hemodialysis.';mensagem='Informe a diurese medida nas últimas 24 horas (inclusive zero quando anúrico) para calcular a referência.';}
   else{meta=Math.round(500+diurese);metodo='Hemodiálise — 500 mL + diurese de 24 h';referencia='National Kidney Foundation. Patient Education Handbook. Fluid management for hemodialysis.';mensagem='Referência: '+fmtMl(meta)+' mL/dia (500 mL + '+fmtMl(diurese)+' mL de diurese). Não é limite universal; confirmar com a nefrologia.';}
@@ -2075,7 +2081,7 @@ function leitoCopaHtml(l){
   hidden('di',l.dieta)+hidden('cons',l.consistencia)+hidden('via',l.via)+
   check('car-dm',l.dm)+check('car-has',l.has)+check('car-laxativa',l.laxativa)+check('car-constipante',l.constipante)+check('car-drc',l.drc)+
   hidden('dg',l.diagnostico)+hidden('ps',l.pref_sim)+hidden('pn',l.pref_nao)+check('ac',l.acompanhante)+'</div>'+
-  '<p class=mini>As informações deste perfil são somente para consulta. Alterações clínicas devem ser realizadas pelo Administrador.</p></details>';
+  '</details>';
 }
 const leito=(l,P,propostas=[])=>S.u?.perfil==='copa'?leitoCopaHtml(l):`<details class="cartao leito" data-id=${l.id_leito} data-paciente-id="${l.id_paciente??''}" data-ocupacao-id="${esc(l.id_ocupacao||'')}" data-sup-json="${esc(JSON.stringify(l.suplementos||[]))}"><summary><b class=cod>${esc(l.codigo)}</b>${l.nome?esc(l.nome)+(idade(l)?', '+idade(l):''):'<i class=mini>livre</i>'} <span class=mini>${esc(l.dieta)}</span><br>${chips(l,l.id_leito,P)}<br><span class=mini>${l.atualizado_em?'Atualizado por '+esc(l.por_nome||'usuário')+' · '+esc(l.por_perfil||'')+' · '+esc(l.atualizado_em.replace('T',' ').slice(0,16)):'Sem atualização registrada'}</span></summary>
  ${propostaMapaHtml(l,propostas)}
