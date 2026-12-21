@@ -1646,3 +1646,49 @@ class MobileTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MobileVisitaCopaContratoTest(unittest.TestCase):
+    def test_copa_exibe_apenas_campos_operacionais_do_xlsx(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("function leitoCopaHtml(l)", html)
+        for campo in ("Dieta base", "Características da dieta", "Alergias e intolerâncias",
+                      "Aversões", "Preferências", "Suplementos", "Acompanhante"):
+            self.assertIn(campo, html)
+        bloco = html.split("function leitoCopaHtml(l){", 1)[1].split("const leito=", 1)[0]
+        for proibido in ("Diagnóstico", "Sexo", "Cor", "Visita clínica", "NRS-2002", "Curvas de crescimento"):
+            self.assertNotIn(proibido, bloco)
+        self.assertIn("S.u?.perfil==='copa'?leitoCopaHtml(l)", html)
+
+    def test_visita_administrador_coleta_campos_complementares(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        for campo in ("v-alergias", "v-antropometria-nao-realizada", "v-motivo-antropometria",
+                      "v-edema", "v-ascite", "v-amputacoes", "v-drc-estagio",
+                      "v-hemodialise", "v-diurese-24h", "v-ingestao-hidrica", "v-itu"):
+            self.assertIn(campo, html)
+        for campo in ("alergias_intolerancias", "antropometria_nao_realizada",
+                      "motivo_antropometria_nao_realizada", "edema_detalhe", "ascite_detalhe",
+                      "amputacoes", "drc_estagio", "hemodialise", "diurese_24h_ml",
+                      "ingestao_hidrica_ml", "itu"):
+            self.assertIn(campo, html)
+
+    def test_servidor_valida_campos_adicionais_da_visita(self):
+        import mobile.servidor as servidor
+        visita = servidor._normalizar_visita({
+            "alergias_intolerancias": "Leite", "antropometria_nao_realizada": True,
+            "motivo_antropometria_nao_realizada": "Recusa", "edema": True,
+            "edema_detalhe": "MMII", "ascite": True, "ascite_detalhe": "Moderada",
+            "amputacoes": "Membro inferior direito", "drc_estagio": "G5D",
+            "hemodialise": True, "diurese_24h_ml": 350, "ingestao_hidrica_ml": 900, "itu": True,
+        })
+        self.assertEqual(visita["alergias_intolerancias"], "Leite")
+        self.assertTrue(visita["antropometria_nao_realizada"])
+        self.assertEqual(visita["drc_estagio"], "G5D")
+        self.assertEqual(visita["diurese_24h_ml"], 350)
+        self.assertTrue(visita["itu"])
+        with self.assertRaises(servidor.Erro):
+            servidor._normalizar_visita({"antropometria_nao_realizada": True})
+        with self.assertRaises(servidor.Erro):
+            servidor._normalizar_visita({"drc_estagio": "G6"})
+        with self.assertRaises(servidor.Erro):
+            servidor._normalizar_visita({"diurese_24h_ml": 25000})

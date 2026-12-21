@@ -769,6 +769,7 @@ def _normalizar_visita(raw):
         "meta_kcal": (0, 10000), "meta_proteina_g": (0, 1000),
         "meta_kcal_kg": (0, 100), "meta_proteina_g_kg": (0, 10),
         "meta_fibras_g": (0, 500), "fi_freq": (0, 30), "fi_dias_ausente": (0, 365),
+        "diurese_24h_ml": (0, 20000), "ingestao_hidrica_ml": (0, 20000),
     }
     textos = {
         "sexo": 1, "altura_origem": 1, "altura_metodo": 240,
@@ -776,7 +777,9 @@ def _normalizar_visita(raw):
         "aj_origem": 1, "pp_origem": 1, "pb_origem": 1,
         "data_reavaliacao": 10, "tipo_dieta": 120, "condicoes": 200,
         "fi_estado": 1, "nrs2002_classificacao": 300,
-        "avaliacao_classificacao": 300,
+        "avaliacao_classificacao": 300, "alergias_intolerancias": 500,
+        "motivo_antropometria_nao_realizada": 300, "edema_detalhe": 160,
+        "ascite_detalhe": 160, "amputacoes": 200, "drc_estagio": 8,
     }
     json_campos = ("nrs2002_json", "avaliacao_json", "pediatria_oms_json", "escalas_visita_json")
     saida = {}
@@ -808,10 +811,19 @@ def _normalizar_visita(raw):
             raise Erro("Origem inválida em %s." % campo)
     if saida.get("fi_estado") not in (None, "P", "A"):
         raise Erro("Estado intestinal inválido.")
+    if saida.get("drc_estagio") not in (None, "G1", "G2", "G3a", "G3b", "G4", "G5", "G5D"):
+        raise Erro("Estágio da DRC inválido.")
+    if saida["antropometria_nao_realizada"] and not saida.get("motivo_antropometria_nao_realizada"):
+        raise Erro("Informe o motivo da antropometria não realizada.")
     diar = raw.get("fi_diarreica", False)
     if diar not in (None, "", True, False, 0, 1, "0", "1"):
         raise Erro("Marcação de fezes diarreicas inválida.")
     saida["fi_diarreica"] = diar is True or diar == 1 or diar == "1"
+    for campo in ("antropometria_nao_realizada", "edema", "ascite", "hemodialise", "itu"):
+        valor = raw.get(campo, False)
+        if valor not in (None, "", True, False, 0, 1, "0", "1"):
+            raise Erro("Marcação inválida em %s." % campo)
+        saida[campo] = valor is True or valor == 1 or valor == "1"
     for campo in json_campos:
         valor = raw.get(campo)
         if valor in (None, ""):
