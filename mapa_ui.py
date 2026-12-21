@@ -1998,13 +1998,34 @@ class MapaUI:
         rol = ttk.Scrollbar(quadro, orient="vertical", command=self.tree_sup.yview)
         self.tree_sup.configure(yscrollcommand=rol.set)
         self.tree_sup.pack(side="left", fill="both", expand=True, padx=(6, 0), pady=6)
+        self.lbl_sup_vazio = ctk.CTkLabel(
+            quadro,
+            text="Nenhum suplemento com dados técnicos cadastrados para exibir.",
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=12),
+        )
         rol.pack(side="right", fill="y", pady=6)
         self.tree_sup.bind("<Double-1>", lambda e: self._editar_suplemento())
         self._recarregar_suplementos()
 
     def _recarregar_suplementos(self):
         self.tree_sup.delete(*self.tree_sup.get_children())
-        self._sups = mdb.listar_suplementos(self.db, apenas_ativos=not self.var_inativos.get())
+        self._sups = [
+            s for s in mdb.listar_suplementos(
+                self.db, apenas_ativos=not self.var_inativos.get()
+            )
+            if mdb.suplemento_tem_dados(s)
+        ]
+        if self._sups:
+            # Esvaziar o texto também funciona com widgets/fakes que não
+            # implementam place_forget; o rótulo deixa de ficar visível.
+            self.lbl_sup_vazio.configure(text="")
+            if hasattr(self.lbl_sup_vazio, "place_forget"):
+                self.lbl_sup_vazio.place_forget()
+        else:
+            self.lbl_sup_vazio.configure(
+                text="Nenhum suplemento com dados técnicos cadastrados para exibir."
+            )
+            self.lbl_sup_vazio.place(relx=0.5, rely=0.5, anchor="center")
         for s in self._sups:
             emb = f"{_fmt(s['emb_qtd']).replace(',0', '')} {s['emb_un']}" if s["emb_qtd"] else ""
             self.tree_sup.insert("", "end", iid=str(s["id_suplemento"]), tags=() if s["ativo"] else ("inativo",),
@@ -2366,55 +2387,151 @@ class DialogLeitos(_Janela):
 
 
 class DialogAdicionarLeitos(_Janela):
-    """Fluxo simples para cadastrar um leito ou uma faixa numérica sem prefixos técnicos."""
+    """Cadastro de leitos em vários intervalos e com setores personalizados."""
     def __init__(self, ui):
-        super().__init__(ui, "Adicionar leitos", "500x390")
+        super().__init__(ui, "Adicionar leitos", "620x650")
         self.setores = mdb.listar_setores(ui.db)
-        ctk.CTkLabel(self, text="Escolha onde os leitos serão adicionados.",
-                     font=ctk.CTkFont(size=14, weight="bold")).pack(anchor="w", padx=22, pady=(20, 4))
-        ctk.CTkLabel(self, text="Setor").pack(anchor="w", padx=22, pady=(14, 2))
-        self.cb_setor = ctk.CTkComboBox(self, values=[mdb.rotulo_setor(x) for x in self.setores],
-                                        width=440, state="readonly")
+        self.linhas_intervalos = []
+
+        ctk.CTkLabel(
+            self, text="Escolha ou informe o setor onde os leitos serão adicionados.",
+            font=ctk.CTkFont(size=14, weight="bold")
+        ).pack(anchor="w", padx=22, pady=(18, 4))
+        ctk.CTkLabel(self, text="Setor").pack(anchor="w", padx=22, pady=(10, 2))
+        self.cb_setor = ctk.CTkComboBox(
+            self, values=[mdb.rotulo_setor(x) for x in self.setores],
+            width=560, state="normal"
+        )
         self.cb_setor.pack(padx=22, anchor="w")
-        atual = next((mdb.rotulo_setor(x) for x in self.setores if x["id_setor"] == ui.id_setor), None)
+        atual = next(
+            (mdb.rotulo_setor(x) for x in self.setores if x["id_setor"] == ui.id_setor),
+            None,
+        )
         self.cb_setor.set(atual or (mdb.rotulo_setor(self.setores[0]) if self.setores else ""))
-        linha = ctk.CTkFrame(self, fg_color="transparent")
-        linha.pack(fill="x", padx=22, pady=(16, 4))
-        ctk.CTkLabel(linha, text="Do leito").pack(side="left")
-        self.e_de = ctk.CTkEntry(linha, width=90, placeholder_text="Ex.: 10")
-        self.e_de.pack(side="left", padx=(8, 18))
-        ctk.CTkLabel(linha, text="Até o leito").pack(side="left")
-        self.e_ate = ctk.CTkEntry(linha, width=90, placeholder_text="Ex.: 15")
-        self.e_ate.pack(side="left", padx=8)
-        ctk.CTkLabel(self, text="Para adicionar apenas um leito, informe o mesmo número nos dois campos.",
-                     text_color=tema.SUAVE, wraplength=440, justify="left").pack(anchor="w", padx=22, pady=(4, 12))
-        self.lbl_ajuda = ctk.CTkLabel(self, text="Os leitos já existentes serão preservados.",
-                                      text_color=tema.SUAVE)
-        self.lbl_ajuda.pack(anchor="w", padx=22)
-        _btn(self, "Adicionar leitos", self._adicionar, 180).pack(pady=(22, 8))
-        _btn(self, "Cancelar", self._fechar, 100, CINZA_BTN, CINZA_HOVER).pack()
+
+        ctk.CTkLabel(
+            self, text="Cadastre todos os intervalos deste setor. Você pode pular numerações.",
+            font=ctk.CTkFont(size=12, weight="bold")
+        ).pack(anchor="w", padx=22, pady=(16, 4))
+        self.intervalos_scroll = ctk.CTkScrollableFrame(
+            self, height=260, fg_color="transparent"
+        )
+        self.intervalos_scroll.pack(fill="both", expand=True, padx=16, pady=(0, 4))
+        self._adicionar_intervalo()
+        # Compatibilidade com integrações e testes que ainda preenchem o
+        # primeiro intervalo pelo contrato antigo do diálogo.
+        self.e_de = self.linhas_intervalos[0]["de"]
+        self.e_ate = self.linhas_intervalos[0]["ate"]
+
+        _btn(
+            self, "＋ Adicionar outro intervalo", self._adicionar_intervalo,
+            220, CINZA_BTN, CINZA_HOVER
+        ).pack(anchor="w", padx=22, pady=(4, 6))
+        ctk.CTkLabel(
+            self,
+            text="Para cadastrar um único leito, repita o número nos campos “Do leito” e “Até o leito”. "
+                 "Intervalos já existentes serão preservados.",
+            text_color=tema.SUAVE, wraplength=560, justify="left"
+        ).pack(anchor="w", padx=22, pady=(2, 8))
+        _btn(self, "Adicionar leitos", self._adicionar, 180).pack(pady=(8, 6))
+        _btn(self, "Cancelar", self._fechar, 100, CINZA_BTN, CINZA_HOVER).pack(pady=(0, 12))
         self.protocol("WM_DELETE_WINDOW", self._fechar)
+
+    def _renumerar_intervalos(self):
+        for indice, item in enumerate(self.linhas_intervalos, 1):
+            item["rotulo"].configure(text=f"Intervalo {indice}")
+
+    def _adicionar_intervalo(self):
+        linha = ctk.CTkFrame(self.intervalos_scroll, fg_color=tema.BRANCO,
+                             corner_radius=10, border_width=1,
+                             border_color=tema.BORDA)
+        linha.pack(fill="x", padx=4, pady=4)
+        rotulo = ctk.CTkLabel(
+            linha, text="", width=95,
+            font=ctk.CTkFont(size=11, weight="bold"),
+            text_color=tema.VERDE_ESC,
+        )
+        rotulo.pack(side="left", padx=(10, 4), pady=10)
+        ctk.CTkLabel(linha, text="Do leito").pack(side="left", padx=(3, 2))
+        e_de = ctk.CTkEntry(linha, width=82, placeholder_text="Ex.: 10")
+        e_de.pack(side="left", padx=(2, 8), pady=8)
+        ctk.CTkLabel(linha, text="Até o leito").pack(side="left", padx=(2, 2))
+        e_ate = ctk.CTkEntry(linha, width=82, placeholder_text="Ex.: 15")
+        e_ate.pack(side="left", padx=(2, 6), pady=8)
+        item = {"frame": linha, "rotulo": rotulo, "de": e_de, "ate": e_ate}
+        self.linhas_intervalos.append(item)
+        if len(self.linhas_intervalos) > 1:
+            _btn(
+                linha, "Remover", lambda alvo=item: self._remover_intervalo(alvo),
+                75, VERMELHO, VERMELHO_HOVER
+            ).pack(side="right", padx=8, pady=6)
+        self._renumerar_intervalos()
+        return item
+
+    def _remover_intervalo(self, item):
+        if len(self.linhas_intervalos) <= 1:
+            return
+        self.linhas_intervalos.remove(item)
+        item["frame"].destroy()
+        self._renumerar_intervalos()
 
     def _fechar(self):
         self.destroy()
 
+    def _obter_intervalos(self):
+        intervalos = []
+        for indice, item in enumerate(self.linhas_intervalos, 1):
+            bruto_de = item["de"].get().strip()
+            bruto_ate = item["ate"].get().strip()
+            if not bruto_de and not bruto_ate:
+                continue
+            de, ate = nc.parse_num(bruto_de), nc.parse_num(bruto_ate)
+            if (
+                de is None or ate is None or int(de) != de or int(ate) != ate
+                or de < 1 or ate < de or ate - de + 1 > 500
+            ):
+                raise ValueError(
+                    f"Confira o intervalo {indice}: use números inteiros positivos, "
+                    "com início menor ou igual ao fim e até 500 leitos por intervalo."
+                )
+            intervalos.append((int(de), int(ate)))
+        if not intervalos:
+            raise ValueError("Informe pelo menos um intervalo de leitos.")
+        return intervalos
+
     def _adicionar(self):
-        setor = next((x for x in self.setores if mdb.rotulo_setor(x) == self.cb_setor.get()), None)
-        de, ate = nc.parse_num(self.e_de.get()), nc.parse_num(self.e_ate.get())
-        if not setor:
-            messagebox.showwarning("Adicionar leitos", "Selecione um setor.", parent=self)
-            return
-        if de is None or ate is None or int(de) != de or int(ate) != ate or de < 1 or ate < de:
-            messagebox.showwarning("Adicionar leitos", "Informe números inteiros maiores que zero e um intervalo crescente.",
-                                   parent=self)
-            return
         try:
-            n = mdb.criar_leitos_sequencia(self.ui.db, setor["id_setor"], "", int(de), int(ate), largura=1)
-        except ValueError as e:
-            messagebox.showwarning("Adicionar leitos", str(e), parent=self)
+            intervalos = self._obter_intervalos()
+        except (TypeError, ValueError) as erro:
+            messagebox.showwarning("Adicionar leitos", str(erro), parent=self)
             return
-        self.ui.id_setor = setor["id_setor"]
-        messagebox.showinfo("Leitos adicionados", f"{n} novo(s) leito(s) adicionado(s).", parent=self)
+
+        nome_setor = " ".join(self.cb_setor.get().split())
+        if not nome_setor:
+            messagebox.showwarning(
+                "Adicionar leitos", "Selecione um setor ou digite o nome de um novo setor.",
+                parent=self,
+            )
+            return
+        chave = nome_setor.casefold()
+        setor = next(
+            (s for s in self.setores
+             if mdb.rotulo_setor(s).strip().casefold() == chave
+             or str(s.get("nome") or "").strip().casefold() == chave),
+            None,
+        )
+        try:
+            id_setor = setor["id_setor"] if setor else mdb.criar_setor(self.ui.db, nome_setor)
+            total = mdb.criar_leitos_intervalos(self.ui.db, id_setor, intervalos)
+        except ValueError as erro:
+            messagebox.showwarning("Adicionar leitos", str(erro), parent=self)
+            return
+        self.ui.id_setor = id_setor
+        messagebox.showinfo(
+            "Leitos adicionados",
+            f"{total} novo(s) leito(s) adicionado(s) ao setor “{nome_setor}”.",
+            parent=self,
+        )
         self.destroy()
         self.ui.mostrar_mapa()
 

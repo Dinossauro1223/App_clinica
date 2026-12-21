@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class TestOrientacaoPrimeiroUso(unittest.TestCase):
     def test_gestao_alimentar_apresenta_ordem_de_primeiro_uso(self):
         fonte = (ROOT / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
-        for termo in ("PRIMEIRO USO", "Almoxarifado:", "Base TBCA:",
+        for termo in ("PRIMEIRO USO", "Almoxarifado:", "Banco de dados nutricional:",
                       "Fichas técnicas:", "Cardápios:", "Programação:",
                       "Consumo observado:"):
             self.assertIn(termo, fonte)
@@ -27,7 +27,7 @@ class TestOrientacaoPrimeiroUso(unittest.TestCase):
         self.assertIn("self.tabs.set(nome)", fonte)
         self.assertIn("self._garantir_aba_montada(nome)", fonte)
         self.assertIn("command=self._montar_aba_selecionada", fonte)
-        for nome in ("Almoxarifado", "Base TBCA", "Fichas técnicas",
+        for nome in ("Almoxarifado", "Banco de dados nutricional", "Fichas técnicas",
                      "Cardápios", "Programação", "Consumo observado"):
             self.assertIn(nome, fonte)
 
