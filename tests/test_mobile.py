@@ -1694,7 +1694,7 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
                       "motivo_antropometria_nao_realizada", "edema:texto", "ascite:texto",
                       "amputacoes_json", "drc_estagio", "hemodialise", "diurese_24h_ml",
                       "ingestao_hidrica_ml", "meta_hidrica_ml", "meta_hidrica_json",
-                      "avaliacao_json", "itu"):
+                      "avaliacao_json", "caracteristicas_copa_json", "itu"):
             self.assertIn(campo, coleta)
 
     def test_servidor_valida_e_serializa_campos_clinicos_estruturados(self):
