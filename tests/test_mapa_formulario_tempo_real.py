@@ -62,7 +62,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("self._garantir_editor_evolucao_embutida()", self.form)
         self.assertIn("container=self.frame_editor_evolucao", self.form)
         self.assertIn("exibir_previa_evolucao=False", self.form)
-        self.assertIn("uma única evolução", self.source)
+        self.assertIn("uma única vez", self.source)
         pep = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
         self.assertIn("if self.exibir_previa_evolucao:", pep)
         self.assertIn("self.t_observacoes", pep)
