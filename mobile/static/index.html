@@ -2065,13 +2065,14 @@ function marcaCaracteristicaManual(campo){
 }
 function atualizaFuncaoIntestinal(el){
  const card=el.closest('details.leito');if(!card)return;
- const visita=card.querySelector('.visita-clinica');if(!visita)return;
- const estado=visita.querySelector('.v-fi-estado')?.value||'';
- const presente=visita.querySelector('[data-fi-presente]'),ausente=visita.querySelector('[data-fi-ausente]'),diarreicas=visita.querySelector('[data-fi-diarreicas]');
+ // As escalas e a função intestinal ficam na etapa de acompanhamento,
+ // separada do painel de antropometria, mas continuam ligadas ao mesmo leito.
+ const estado=card.querySelector('.v-fi-estado')?.value||'';
+ const presente=card.querySelector('[data-fi-presente]'),ausente=card.querySelector('[data-fi-ausente]'),diarreicas=card.querySelector('[data-fi-diarreicas]');
  if(presente)presente.style.display=estado==='P'?'':'none';
  if(ausente)ausente.style.display=estado==='A'?'':'none';
  if(diarreicas)diarreicas.style.display=estado==='P'?'':'none';
- const campoFreq=visita.querySelector('.v-fi-freq'),campoDias=visita.querySelector('.v-fi-dias'),campoDiarreia=visita.querySelector('.v-fi-diarreica');
+ const campoFreq=card.querySelector('.v-fi-freq'),campoDias=card.querySelector('.v-fi-dias'),campoDiarreia=card.querySelector('.v-fi-diarreica');
  if(estado!=='P'){
   if(campoFreq)campoFreq.value='';
   if(campoDiarreia)campoDiarreia.checked=false;
@@ -2101,7 +2102,7 @@ function coletaVisita(card){
   meta_kcal_kg:meta('metaKcalKg'),meta_proteina_g_kg:meta('metaPtnKg'),
   data_reavaliacao:texto('.v-data-reavaliacao'),tipo_dieta:texto('.v-tipo-dieta'),condicoes:texto('.v-condicoes'),
   fi_estado:texto('.v-fi-estado'),fi_freq:num('.v-fi-freq'),fi_dias_ausente:num('.v-fi-dias'),
-  fi_diarreica:!!visita?.querySelector('.v-fi-diarreica')?.checked,
+  fi_diarreica:!!card.querySelector('.v-fi-diarreica')?.checked,
   alergias_intolerancias:texto('.v-alergias'),
   antropometria_nao_realizada:!!visita?.querySelector('.v-antropometria-nao-realizada')?.checked,
   motivo_antropometria_nao_realizada:texto('.v-motivo-antropometria'),
@@ -2112,7 +2113,7 @@ function coletaVisita(card){
   meta_hidrica_ml:num('.v-meta-hidrica'),meta_hidrica_json:texto('.v-meta-hidrica-json'),
   avaliacao_json:texto('.v-avaliacao-json'),
   caracteristicas_copa_json:texto('.v-caracteristicas-copa'),
-  itu:!!visita?.querySelector('.v-itu')?.checked,
+  itu:!!card.querySelector('.v-itu')?.checked,
   nrs2002_json:JSON.stringify(nrs),nrs2002_classificacao:nrs.rotulo||'',
   escalas_visita_json:JSON.stringify(escalas)
  };
