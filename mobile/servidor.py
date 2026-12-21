@@ -1404,7 +1404,14 @@ def _texto_numero_mobile(valor, unidade=""):
         return ""
     try:
         numero = float(valor)
-        texto = str(int(numero)) if numero.is_integer() else ("%.1f" % numero).replace(".", ",")
+        if numero.is_integer():
+            inteiro = str(int(numero))
+            texto = (
+                f"{int(numero):,}".replace(",", ".")
+                if abs(numero) >= 1000 else inteiro
+            )
+        else:
+            texto = ("%.1f" % numero).replace(".", ",")
     except (TypeError, ValueError, OverflowError):
         texto = str(valor)
     return (texto + (" " + unidade if unidade else "")).strip()
