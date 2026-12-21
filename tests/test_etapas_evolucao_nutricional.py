@@ -38,6 +38,12 @@ class TestEtapasObservacoesEvolucao(unittest.TestCase):
         self.assertIn("self._atualizar_evolucao_automatica()", codigo)
         self.assertIn("def _dados_adicionais_evolucao_pep(self):", codigo)
         self.assertIn("def _complemento_textual_evolucao_pep(dados):", codigo)
+        self.assertIn('("t_observacoes", "observacoes")', codigo)
+        self.assertIn('("t_conduta", "conduta")', codigo)
+        for campo in ("estagiarios", "nutricionistas", "copeiras",
+                      "Observações da Nutrição:", "Conduta nutricional:",
+                      "Equipe responsável:"):
+            self.assertIn(campo, codigo)
         self.assertIn("complemento_pep", codigo)
         self.assertIn('texto = texto.rstrip() + "\\n\\n" + complemento_pep', codigo)
 
