@@ -1851,5 +1851,60 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         })
         self.assertIsNotNone(visita_drc["meta_hidrica_json"])
 
+
+    def test_visita_administrativa_segue_a_ordem_do_pc_e_preserva_dados_carregados(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        visita = html.split("function visitaHtml(l){", 1)[1].split("\nfunction acompanhamentoHtml(l){", 1)[0]
+        for titulo in ("1. Antropometria", "2. Triagem nutricional", "3. Dieta e metas"):
+            self.assertIn(titulo, visita)
+        self.assertLess(visita.index("1. Antropometria"), visita.index("2. Triagem nutricional"))
+        self.assertLess(visita.index("2. Triagem nutricional"), visita.index("3. Dieta e metas"))
+        render_leito = html.split("const leito=(l,P,propostas=[])=>", 1)[1].split("\nconst salvar", 1)[0]
+        self.assertLess(render_leito.index("$" + "{visitaHtml(l)}"), render_leito.index("4. Suplementação / dieta enteral"))
+        self.assertLess(render_leito.index("4. Suplementação / dieta enteral"), render_leito.index("$" + "{acompanhamentoHtml(l)}"))
+        acompanhamento = html.split("function acompanhamentoHtml(l){", 1)[1].split("\nconst ALTURA_CHUMLEA_MOBILE", 1)[0]
+        self.assertIn("5. Acompanhamento e escalas", acompanhamento)
+        self.assertIn("Os dados já registrados foram carregados", visita)
+        self.assertIn(".visita-clinica{background:#edf5ef", html)
+        self.assertIn(".visita-acompanhamento{background:#f1f6f1", html)
+
+    def test_visualizador_mobile_usa_documento_remoto_gestos_e_exportacao_android(self):
+        raiz = Path(__file__).resolve().parents[1]
+        html = (raiz / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        java = (raiz / "mobile" / "android" / "app" / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java").read_text(encoding="utf-8")
+        servidor = (raiz / "mobile" / "servidor.py").read_text(encoding="utf-8")
+        for termo in (
+            "function abrirDocumentoMapa(tipo)", "function fecharDocumentoMapa()",
+            "function exportarDocumentoMapa()", "pinch-zoom", "touch-action:pan-x pan-y pinch-zoom",
+            "mapaDocumentoAcoes", "data-tipo=copeiras", "data-tipo=visitas",
+            "Documentos remotos são efêmeros", "/api/mapa/visualizacao/pdf",
+        ):
+            self.assertIn(termo, html)
+        for termo in (
+            '"/api/mapa/visualizacao"', '"/api/mapa/visualizacao/pdf"',
+            'perfil not in ("admin", "copa")',
+            'perfil not in ("admin", "nutricionista")',
+            "exportar_pdf_mapa_mobile",
+        ):
+            self.assertIn(termo, servidor)
+        self.assertIn("setOrientacaoMapa", java)
+        self.assertIn("Intent.ACTION_CREATE_DOCUMENT", java)
+        self.assertIn("public void salvarPdf", java)
+        self.assertIn("SALVAR_PDF", java)
+        self.assertIn("setBuiltInZoomControls(true)", java)
+
+    def test_relatorio_mensal_almoxarifado_substitui_atalho_de_mapa_no_perfil(self):
+        raiz = Path(__file__).resolve().parents[1]
+        html = (raiz / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        servidor = (raiz / "mobile" / "servidor.py").read_text(encoding="utf-8")
+        exportador = (raiz / "mapa_export.py").read_text(encoding="utf-8")
+        self.assertIn("function painelRetiradasMesHtml()", html)
+        self.assertIn("Baixar PDF das retiradas do mês", html)
+        self.assertIn("S.est!=='almox'", html)
+        self.assertIn("['admin','estoque_almox']", html)
+        self.assertIn('"/api/almox/retiradas/pdf"', servidor)
+        self.assertIn("def exportar_pdf_retiradas_mobile(", exportador)
+
+
 if __name__ == "__main__":
     unittest.main()
