@@ -78,6 +78,17 @@ class TestFluxoGuiadoCozinhaUI(unittest.TestCase):
         self.assertIn("Não entram no cálculo da oferta oral", FONTE)
         self.assertIn("ga.salvar_preparacoes_dia(self.db,self.e_data.get().strip(),self.cb_ref.get(),self.rows)", FONTE)
 
+    def test_etapa_preparacoes_cabe_no_painel_lateral_e_botao_fica_visivel(self):
+        trecho = FONTE.split("class PreparacoesDiaDialog:", 1)[1].split("class AlocarRetiradaDialog:", 1)[0]
+        self.assertIn('largura=760', trecho)
+        self.assertIn('self.e_nome.grid(row=0, column=0', trecho)
+        self.assertIn('self.e_porcoes.grid(row=0, column=1', trecho)
+        self.assertIn('self.cb_ficha.grid(row=1, column=0', trecho)
+        self.assertIn('self.cb_categoria.grid(row=1, column=1', trecho)
+        self.assertIn('text="Adicionar preparação à lista"', trecho)
+        self.assertIn('row=2, column=0, columnspan=2', trecho)
+        self.assertIn('], altura=6)', trecho)
+
     def test_render_da_lista_atualiza_conferencia_sem_apagar_contrato(self):
         inicio = FONTE.index("class PreparacoesDiaDialog:")
         fim = FONTE.index("class AlocarRetiradaDialog:", inicio)
