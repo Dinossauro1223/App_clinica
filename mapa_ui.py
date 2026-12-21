@@ -554,6 +554,8 @@ class MapaUI:
         self.tree.bind("<Control-v>", self._atalho_colar_leito)
         self.tree.bind("<Control-V>", self._atalho_colar_leito)
         self.tree.bind("<<TreeviewSelect>>", self._atualizar_detalhes)
+        self.tree.bind("<<TreeviewOpen>>", self._agendar_ajuste_altura_treeview, add="+")
+        self.tree.bind("<<TreeviewClose>>", self._agendar_ajuste_altura_treeview, add="+")
 
         # O resumo clínico continua acessível, mas acompanha a lista na rolagem da página.
         self.painel_detalhes = ctk.CTkFrame(quadro, fg_color=tema.FUNDO, corner_radius=8)
@@ -772,7 +774,6 @@ class MapaUI:
         self._leitos_condutas_pendentes = set()
         grupos = _agrupar_linhas_por_setor(self.linhas)
         valores_vazios = tuple("" for _ in self.colunas_mapa)
-        linhas_visiveis_tabela = 0
 
         for grupo in grupos:
             itens_setor = grupo["linhas"]
@@ -783,7 +784,6 @@ class MapaUI:
             raizes_desejadas.append(iid_setor)
             ids_desejados.append(iid_setor)
             aberto = bool(self.tree.item(iid_setor, "open")) if iid_setor in ids_existentes else True
-            linhas_visiveis_tabela += 1 + (len(itens_setor) if aberto else 0)
             if iid_setor in ids_existentes:
                 self.tree.item(iid_setor, text=titulo_setor, values=valores_vazios,
                                tags=("setor_header",), open=aberto)
@@ -843,13 +843,6 @@ class MapaUI:
                 for indice, iid in enumerate(ids_leitos_setor):
                     self.tree.move(iid, iid_setor, indice)
 
-        # A lista inteira participa da rolagem da página; o Treeview não mantém
-        # uma segunda área vertical independente que prenda o título "Pacientes e leitos".
-        try:
-            self.tree.configure(height=max(1, linhas_visiveis_tabela))
-        except (AttributeError, tk.TclError, TypeError, ValueError):
-            pass
-
         ids_desejados_set = set(ids_desejados)
         removidos = set(ids_anteriores) - ids_desejados_set
         excluir = [iid for iid in removidos if self.tree.parent(iid) not in removidos]
@@ -858,6 +851,7 @@ class MapaUI:
         if list(self.tree.get_children("")) != raizes_desejadas:
             for indice, iid in enumerate(raizes_desejadas):
                 self.tree.move(iid, "", indice)
+        self._ajustar_altura_treeview()
         self._mostrar_aviso_condutas(com_pendencia)
         self._aplicar_tags_status()
         self._atualizar_status_sync()
@@ -887,6 +881,25 @@ class MapaUI:
                 text=f"{ocupados} de {total} leitos com registro  ·  {past} em dieta pastosa  ·  "
                      f"{acomp} com acompanhante  ·  {ocupados - sup_oral - enteral} em via oral sem suplemento  ·  "
                      f"{sup_oral} com suplementação oral  ·  {enteral} em dieta enteral")
+
+    def _agendar_ajuste_altura_treeview(self, _evento=None):
+        """Recalcula a altura depois que o Treeview abre ou recolhe um setor."""
+        try:
+            self.tree.after(1, self._ajustar_altura_treeview)
+        except (AttributeError, tk.TclError):
+            self._ajustar_altura_treeview()
+
+    def _ajustar_altura_treeview(self):
+        """Dimensiona a lista por todas as linhas atualmente visíveis."""
+        try:
+            altura = 0
+            for iid_setor in self.tree.get_children(""):
+                altura += 1
+                if self.tree.item(iid_setor, "open"):
+                    altura += len(self.tree.get_children(iid_setor))
+            self.tree.configure(height=max(1, altura))
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            pass
 
     @staticmethod
     def _chave_status_sync(setor, leito):
