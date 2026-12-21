@@ -1644,8 +1644,6 @@ class MobileTest(unittest.TestCase):
         self.assertIn("assets/static/{nome}", build)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class MobileVisitaCopaContratoTest(unittest.TestCase):
@@ -1692,3 +1690,6 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
             servidor._normalizar_visita({"drc_estagio": "G6"})
         with self.assertRaises(servidor.Erro):
             servidor._normalizar_visita({"diurese_24h_ml": 25000})
+
+if __name__ == "__main__":
+    unittest.main()
