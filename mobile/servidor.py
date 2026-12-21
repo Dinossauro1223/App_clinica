@@ -4741,7 +4741,7 @@ class Manipulador(BaseHTTPRequestHandler):
                         ano, numero = (int(x) for x in mes.split("-"))
                         exportar(str(temporario), documento["movimentos"], ano, numero)
                         categoria_exportacao = "Almoxarifado/Movimentações"
-                        nome_exportacao = "Retiradas_Almoxarifado_%s.pdf" % mes
+                        nome_exportacao = "Retiradas_Almoxarifado_Mobile_%s.pdf" % mes
                     # O servidor guarda a mesma cópia no diretório Exportações do PC.
                     # Uma nova geração com o mesmo nome substitui a anterior.
                     exportacoes.registrar_exportacao(
