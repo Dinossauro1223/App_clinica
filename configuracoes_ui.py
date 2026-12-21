@@ -25,6 +25,7 @@ import midias_usuario
 import integracao_mobile
 import migracao_retroativa
 from mobile import desktop_http_refeicoes as refeicoes_http
+import refeicoes_db as rdb
 from mobile import servidor as servidor_mobile
 import mobile_server_manager
 import mobile_server_install
