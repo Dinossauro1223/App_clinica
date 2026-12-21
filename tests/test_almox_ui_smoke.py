@@ -34,6 +34,19 @@ class TestAlmoxUI(unittest.TestCase):
         bloco_ir = fonte.split("    def ir(self,p):", 1)[1].split("    def _tree(", 1)[0]
         self.assertIn("self._cancelar_busca_itens_pendente()", bloco_ir)
 
+    def test_troca_de_guia_e_transacional_e_preserva_a_tela_anterior_em_falha(self):
+        fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
+        mostrar = fonte.split("    def mostrar(self):", 1)[1].split("    def ir(self,p):", 1)[0]
+        bloco = fonte.split("    def ir(self,p):", 1)[1].split("    def _tree(", 1)[0]
+        self.assertIn("self._conteudo_host", mostrar)
+        self.assertIn("self.ir(self.pagina)", mostrar)
+        self.assertIn("novo.place(relx=0,rely=0,relwidth=1,relheight=1)", bloco)
+        self.assertIn("construtor()", bloco)
+        self.assertIn("novo.place_forget()", bloco)
+        self.assertIn("anterior.destroy()", bloco)
+        self.assertIn("A tela anterior foi preservada.", bloco)
+        self.assertIn("self.conteudo=anterior", bloco)
+
     def test_lista_de_itens_usa_atualizacao_incremental(self):
         fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
         bloco = fonte.split("    def _carregar_itens(self):", 1)[1].split("    def _selecionar_item(", 1)[0]
