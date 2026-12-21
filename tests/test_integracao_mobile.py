@@ -252,6 +252,39 @@ class TestMapeamento(unittest.TestCase):
         self.assertIn("versão antiga", str(erro.exception))
 
 
+class TestCaracteristicasCopaMobile(_Base):
+    def test_linha_mobile_recebe_alergias_meta_hidrica_e_caracteristicas_personalizadas(self):
+        reg = {
+            "nome_paciente": "Paciente Copa",
+            "sexo": "M", "idade_anos": 44, "idade_meses": 0,
+            "acompanhante": 1, "alergias_intolerancias": "Alergia à proteína do leite",
+            "dm": 1, "has": 0, "drc": 0, "caracteristicas_json": "[]",
+            "meta_hidrica_ml": 1800,
+        }
+        linha = im._linha_mobile(reg, {}, db_path=self.db)
+        visita = linha["visita"]
+        self.assertEqual(visita["alergias_intolerancias"], "Alergia à proteína do leite")
+        self.assertEqual(visita["meta_hidrica_ml"], 1800)
+        nomes = json.loads(visita["caracteristicas_copa_json"])
+        self.assertIn("Diabetes mellitus", nomes)
+
+    def test_mapear_mobile_preserva_alergias_meta_hidrica_e_antropometria(self):
+        linha = {
+            "nome": "Paciente Copa", "idade_anos": 44, "idade_meses": 0, "sexo": "M",
+            "visita": {
+                "alergias_intolerancias": "Intolerância à lactose",
+                "meta_hidrica_ml": 1650,
+                "antropometria_nao_realizada": True,
+                "motivo_antropometria_nao_realizada": "Paciente recusou",
+            },
+        }
+        registro = im._mapear(linha)
+        self.assertEqual(registro["alergias_intolerancias"], "Intolerância à lactose")
+        self.assertEqual(registro["meta_hidrica_ml"], 1650)
+        self.assertTrue(registro["antropometria_nao_realizada"])
+        self.assertEqual(registro["motivo_antropometria_nao_realizada"], "Paciente recusou")
+
+
 class TestTimestamps(unittest.TestCase):
     def test_comparacao_aceita_timestamp_naive_e_com_fuso(self):
         self.assertTrue(im._timestamp_maior("2026-11-12 12:00:00", "2026-11-12T11:00:00-03:00"))
