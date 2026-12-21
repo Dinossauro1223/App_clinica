@@ -96,6 +96,21 @@ jobs:
           if (!(Test-Path $exe)) {
             throw "Executável não encontrado: $exe"
           }
+          # O CustomTkinter tenta carregar estes arquivos em tempo de importação.
+          # Validar a presença deles no pacote evita fallback silencioso por asset ausente.
+          $fontes = @(
+            "dist/NutriLab/_internal/customtkinter/assets/fonts/CustomTkinter_shapes_font.otf",
+            "dist/NutriLab/_internal/customtkinter/assets/fonts/Roboto/Roboto-Regular.ttf",
+            "dist/NutriLab/_internal/customtkinter/assets/fonts/Roboto/Roboto-Medium.ttf"
+          )
+          foreach ($fonte in $fontes) {
+            if (!(Test-Path $fonte)) {
+              throw "Fonte obrigatória do CustomTkinter não foi empacotada: $fonte"
+            }
+            if ((Get-Item $fonte).Length -le 1000) {
+              throw "Fonte do CustomTkinter está vazia ou incompleta: $fonte"
+            }
+          }
           $dll = "dist/NutriLab/_internal/python312.dll"
           $hashlib = Get-ChildItem "dist/NutriLab/_internal" -Filter "_hashlib*.pyd" -Recurse | Select-Object -First 1
           if (!$hashlib) {
