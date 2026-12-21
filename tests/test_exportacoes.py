@@ -117,14 +117,44 @@ class TestExportacoes(unittest.TestCase):
             raiz=self.raiz,
         )
         if os.name == "nt":
-            with mock.patch("exportacoes.os.startfile") as abrir:
+            caminho_absoluto = str(arquivo.resolve())
+            with (
+                mock.patch("exportacoes._caminho_curto_windows", return_value=caminho_absoluto),
+                mock.patch("exportacoes.os.startfile") as abrir,
+            ):
                 exportacoes.abrir_arquivo(arquivo)
-            abrir.assert_called_once_with(str(arquivo.resolve()))
+            abrir.assert_called_once_with(caminho_absoluto)
         else:
             with mock.patch("exportacoes.subprocess.Popen") as abrir:
                 exportacoes.abrir_arquivo(arquivo)
             self.assertTrue(abrir.called)
             self.assertEqual(abrir.call_args.args[0][-1], str(arquivo.resolve()))
+
+    def test_caminho_unicode_longo_usa_alias_83_quando_disponivel(self):
+        caminho = (
+            self.raiz / "Mapas" / "Visitas nutricionais"
+            / "Mapa_Nutricional_DEMONSTRAÇÃO_—_NÃO_UTILIZAR_EM_ATENDIMENTO_2026-12-21.pdf"
+        )
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        caminho.write_bytes(b"%PDF-teste")
+        alias = r"C:\\Users\\THIAGO~1\\DOCUME~1\\PROGRA~1\\MAPA_N~1.PDF"
+
+        resolvido = exportacoes._caminho_curto_windows(
+            str(caminho.resolve()),
+            resolver=lambda _original: alias,
+        )
+        self.assertEqual(resolvido, alias)
+        self.assertLess(len(resolvido), len(str(caminho.resolve())))
+
+    def test_caminho_original_e_preservado_quando_alias_83_nao_existe(self):
+        original = str((self.raiz / "arquivo com acento.pdf").resolve())
+        self.assertEqual(
+            exportacoes._caminho_curto_windows(
+                original,
+                resolver=lambda _original: None,
+            ),
+            original,
+        )
 
     def test_raiz_e_pasta_da_categoria_sao_criadas(self):
         if os.name == "nt":
