@@ -117,7 +117,9 @@ class TestContratoVisualGestaoAlimentar(unittest.TestCase):
         )[0]
         self.assertNotIn("PASSO A PASSO · COMO CADASTRAR UMA FICHA", fichas)
         self.assertIn('self.tabs.add("Banco de dados nutricional")', self.fonte)
-        self.assertNotIn("TBCA", self.fonte)
+        # A aba de fichas não repete o tutorial; a orientação do botão de
+        # exemplos pode mencionar TBCA, pois agora a geração usa a base importada.
+        self.assertNotIn("TBCA", fichas)
 
 
 if __name__ == "__main__":
