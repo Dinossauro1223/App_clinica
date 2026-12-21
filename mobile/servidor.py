@@ -862,6 +862,8 @@ def _normalizar_visita(raw):
         fator_hidrico = meta_hidrica_dados.get("fator_ml_kg")
         if fator_hidrico not in (None, 25, 25.0, 30, 30.0, 35, 35.0, 40, 40.0):
             raise Erro("Fator hídrico em mL/kg/dia inválido.")
+        if meta_hidrica_dados.get("drc") is True and fator_hidrico is not None:
+            raise Erro("Pacientes com DRC não podem receber fator hídrico em mL/kg/dia.")
     amplitudes = saida.get("amputacoes_json")
     if amplitudes:
         try:
