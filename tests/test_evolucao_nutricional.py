@@ -106,7 +106,7 @@ class TestEvolucaoNutricional(unittest.TestCase):
             "via": "Oral",
         }
         texto = ev.gerar_evolucao(dados)
-        self.assertIn("Meta hídrica: 2.170 mL/dia", texto)
+        self.assertIn("**Meta hídrica:** 2.170 mL/dia", texto)
         self.assertIn("35 mL/kg/dia × 62 kg de peso nutricional corrigido", texto)
         self.assertIn("**Referência da meta hídrica:** Referência institucional.", texto)
 
@@ -127,7 +127,7 @@ class TestEvolucaoNutricional(unittest.TestCase):
             "via": "Oral",
         }
         texto = ev.gerar_evolucao(dados)
-        self.assertIn("Meta hídrica: 800 mL/dia", texto)
+        self.assertIn("**Meta hídrica:** 800 mL/dia", texto)
         self.assertIn("DRC — 500 mL + diurese de 24 h", texto)
         self.assertNotIn("mL/kg/dia ×", texto)
 
