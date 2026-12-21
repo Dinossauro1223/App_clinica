@@ -20,6 +20,7 @@ import mapa_db as mdb
 import ui_workers
 import tema
 from mobile.api_client import ClienteAPI
+from mobile.desktop_api_dialog import abrir_dialogo_conexao_http, obter_sessao_desktop_api
 from mobile.desktop_api_session import ErroSessaoDesktop, SessaoDesktopAPI
 from mobile.desktop_http_sync import enviar_mapa_http
 from mobile.desktop_http_receive import receber_snapshot_http, decidir_propostas_http
@@ -92,11 +93,7 @@ class MobileUI:
         self.data = date.today()
         self.propostas = {}
         self.setores = []
-        sessao = getattr(app, "_sessao_api_mobile", None)
-        if not isinstance(sessao, SessaoDesktopAPI) or sessao.db_path != str(db_path):
-            sessao = SessaoDesktopAPI(db_path)
-            setattr(app, "_sessao_api_mobile", sessao)
-        self.sessao_http = sessao
+        self.sessao_http = obter_sessao_desktop_api(app, db_path)
         self._atualizando_banco = False
         self._verificando = False
         self._conectando_http = False
@@ -262,109 +259,35 @@ class MobileUI:
             return
 
     def _abrir_conexao_http(self):
-        """Abre diálogo de login; credenciais são usadas uma vez e não persistidas."""
+        """Abre a janela única de login HTTP no próprio desktop."""
         if self._conectando_http:
             return
-        janela = ctk.CTkToplevel(self.app)
-        janela.title("Conectar ao servidor NutriLab")
-        janela.geometry("470x330")
-        janela.transient(self.app)
-        janela.grab_set()
+        self._conectando_http = True
 
-        ctk.CTkLabel(
-            janela, text="Sessão administrativa HTTP",
-            font=ctk.CTkFont(size=19, weight="bold"), text_color=VERDE_ESC,
-        ).pack(anchor="w", padx=22, pady=(20, 4))
-        ctk.CTkLabel(
-            janela,
-            text="Informe o endereço do servidor e uma conta Administrador. "
-                 "A senha e o token não serão gravados.",
-            font=ctk.CTkFont(size=12), text_color=tema.SUAVE,
-            wraplength=420, justify="left",
-        ).pack(anchor="w", padx=22, pady=(0, 14))
-
-        ctk.CTkLabel(janela, text="Endereço HTTP").pack(anchor="w", padx=22)
-        ent_url = ctk.CTkEntry(janela, width=420)
-        ent_url.pack(fill="x", padx=22, pady=(2, 8))
-        ent_url.insert(0, self.sessao_http.url_configurada)
-
-        ctk.CTkLabel(janela, text="Login").pack(anchor="w", padx=22)
-        ent_login = ctk.CTkEntry(janela, width=420)
-        ent_login.pack(fill="x", padx=22, pady=(2, 8))
-
-        ctk.CTkLabel(janela, text="Senha").pack(anchor="w", padx=22)
-        ent_senha = ctk.CTkEntry(janela, width=420, show="*")
-        ent_senha.pack(fill="x", padx=22, pady=(2, 12))
-
-        acoes = ctk.CTkFrame(janela, fg_color="transparent")
-        acoes.pack(fill="x", padx=22, pady=(2, 16))
-
-        def fechar():
-            try:
-                janela.grab_release()
-                janela.destroy()
-            except Exception:
-                pass
-
-        def conectar():
-            if self._conectando_http:
+        def conectado(_api, usuario):
+            self._conectando_http = False
+            self._atualizar_botao_sessao_http()
+            if not self._widgets_disponiveis():
                 return
-            url = ent_url.get().strip()
-            login = ent_login.get().strip()
-            senha = ent_senha.get()
-            if not url or not login or not senha:
-                messagebox.showwarning(
-                    "Conectar servidor", "Informe o endereço, o login e a senha.",
-                    parent=janela,
-                )
-                return
-
-            ent_senha.delete(0, "end")
-            self._conectando_http = True
-            botao_conectar.configure(state="disabled")
-            self.lbl_status.configure(text="Autenticando no servidor HTTP…")
-
-            def trabalho():
-                return self.sessao_http.conectar(url, login, senha)
-
-            def sucesso(usuario):
-                fechar()
-                self._atualizar_botao_sessao_http()
-                self.lbl_banco.configure(
-                    text="API HTTP conectada: %s · %s" % (
-                        self.sessao_http.url_configurada,
-                        usuario.get("nome") or usuario.get("login") or "Administrador",
-                    ),
-                    text_color=tema.VERDE,
-                )
-                self.lbl_status.configure(
-                    text="Sessão administrativa conectada. O envio manual usará a API HTTP."
-                )
-
-            def erro(exc):
-                try:
-                    if not janela.winfo_exists():
-                        return
-                    botao_conectar.configure(state="normal")
-                    messagebox.showwarning("Conectar servidor", str(exc), parent=janela)
-                    if self._widgets_disponiveis():
-                        self.lbl_status.configure(text="Não foi possível autenticar no servidor HTTP.")
-                except Exception:
-                    # A janela pode ter sido fechada durante a chamada HTTP.
-                    return
-
-            def finalizar():
-                self._conectando_http = False
-
-            ui_workers.executar_em_segundo_plano(
-                self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
-                ao_finalizar=finalizar, nome="nutrilab-desktop-login-http",
+            self.lbl_banco.configure(
+                text="API HTTP conectada: %s · %s" % (
+                    self.sessao_http.url_configurada,
+                    usuario.get("nome") or usuario.get("login") or "Administrador",
+                ),
+                text_color=tema.VERDE,
+            )
+            self.lbl_status.configure(
+                text="Sessão administrativa conectada. O computador continuará funcionando localmente; o HTTP será usado quando solicitado."
             )
 
-        botao_conectar = _btn(acoes, "Conectar", conectar, 130)
-        botao_conectar.pack(side="left")
-        _btn(acoes, "Cancelar", fechar, 110, CINZA, CINZA_HOVER).pack(side="right")
-        ent_login.focus_set()
+        def fechado():
+            self._conectando_http = False
+            self._atualizar_botao_sessao_http()
+
+        return abrir_dialogo_conexao_http(
+            self.app, self.db, ao_conectar=conectado, ao_fechar=fechado,
+            status_widget=getattr(self, "lbl_status", None),
+        )
 
     def _desconectar_http(self):
         self.sessao_http.desconectar()
