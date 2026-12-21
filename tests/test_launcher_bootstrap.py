@@ -116,12 +116,11 @@ class TestLauncherBootstrap(unittest.TestCase):
     def test_launcher_preserva_cache_e_limpa_saida_temporaria(self):
         texto = self.launcher
         self.assertNotIn("PyInstaller --clean", texto)
-        self.assertNotIn('if exist "dist\\\\NutriLab" rmdir /s /q "dist"', texto)
-        apagar_zip_anterior = r'if exist "%COMPARTILHAR%\\NutriLab-Desktop.zip" del /q "%COMPARTILHAR%\\NutriLab-Desktop.zip"'
+        self.assertNotIn('if exist "dist" rmdir /s /q "dist"', texto)
+        apagar_zip_anterior = r'if exist "%COMPARTILHAR%\NutriLab-Desktop.zip" del /q "%COMPARTILHAR%\NutriLab-Desktop.zip"'
         self.assertIn(apagar_zip_anterior, texto)
         self.assertLess(texto.index(apagar_zip_anterior), texto.index("Compress-Archive"))
-        self.assertIn(r'if exist "dist\\NutriLabServidor" rmdir /s /q "dist\\NutriLabServidor"', texto)
-
+        self.assertIn(r'if exist "dist\NutriLabServidor" rmdir /s /q "dist\NutriLabServidor"', texto)
 
 if __name__ == "__main__":
     unittest.main()
