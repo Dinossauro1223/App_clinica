@@ -938,7 +938,17 @@ class MapaUI:
         def sucesso(pendentes):
             if data_iso != self.data.isoformat():
                 return
-            self._status_sync_pendentes = set(pendentes or ())
+            chaves_leitos_ocupados = {
+                self._chave_status_sync(
+                    item["leito"].get("setor") or (item.get("registro") or {}).get("setor"),
+                    item["leito"].get("codigo"),
+                )
+                for item in getattr(self, "linhas", ())
+                if item.get("registro") is not None
+            }
+            # Propostas antigas associadas a um leito que voltou a ficar vazio
+            # não devem pintar a linha nem inflar a contagem de pendências.
+            self._status_sync_pendentes = set(pendentes or ()) & chaves_leitos_ocupados
             self._aplicar_tags_status()
             qtd = len(self._status_sync_pendentes)
             texto = ("Amarelo: atualização mobile/web pendente · Verde: avaliação completa · "
