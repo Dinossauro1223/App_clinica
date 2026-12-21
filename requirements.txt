@@ -18,3 +18,11 @@ qrcode==8.2       # geração local dos QR codes de instalação e conexão
 openpyxl==3.1.5
 matplotlib==3.10.9
 tzdata==2026.5         # banco de fusos IANA; no Windows é obrigatório para zoneinfo "America/Recife"
+
+# Geração e composição de documentos DOCX; conversão PDF editável e renderização fiel.
+python-docx==1.2.0
+docxcompose==2.2.0
+pdf2word-pro==0.1.0
+pdfplumber==0.11.11
+pypdf==7.4.2
+pypdfium2==5.15.2

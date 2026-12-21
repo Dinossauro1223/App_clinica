@@ -187,7 +187,7 @@ def aplicar_conduta(db_path, id_registro, id_paciente, id_conduta, *, por=None, 
                 "aplicado_em, aplicado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (id_registro, id_paciente, id_conduta, modelo["titulo"], modelo["texto"],
                  modelo["arquivo_nome"], modelo["arquivo_mime"], modelo["arquivo_conteudo"],
-                 modelo.get("arquivo_modo") or "editavel", quando, str(por or "").strip() or None),
+                 modelo["arquivo_modo"] or "editavel", quando, str(por or "").strip() or None),
             )
             c.commit()
             return int(cur.lastrowid)

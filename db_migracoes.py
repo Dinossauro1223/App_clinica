@@ -790,6 +790,8 @@ _CONDUTAS_PACIENTE_DOWN = (
 _CONDUTAS_DOCUMENTO_MODO_UP = (
     "ALTER TABLE Mapa_Condutas_Modelos ADD COLUMN arquivo_modo TEXT NOT NULL DEFAULT 'editavel' CHECK (arquivo_modo IN ('editavel', 'congelado'))",
     "ALTER TABLE Mapa_Condutas_Aplicadas ADD COLUMN arquivo_modo_snapshot TEXT NOT NULL DEFAULT 'editavel' CHECK (arquivo_modo_snapshot IN ('editavel', 'congelado'))",
+    "UPDATE Mapa_Condutas_Modelos SET arquivo_modo='congelado' WHERE lower(coalesce(arquivo_nome,'')) LIKE '%.png' OR lower(coalesce(arquivo_nome,'')) LIKE '%.jpg' OR lower(coalesce(arquivo_nome,'')) LIKE '%.jpeg'",
+    "UPDATE Mapa_Condutas_Aplicadas SET arquivo_modo_snapshot='congelado' WHERE lower(coalesce(arquivo_nome_snapshot,'')) LIKE '%.png' OR lower(coalesce(arquivo_nome_snapshot,'')) LIKE '%.jpg' OR lower(coalesce(arquivo_nome_snapshot,'')) LIKE '%.jpeg'",
 )
 
 
