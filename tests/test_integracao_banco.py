@@ -187,7 +187,8 @@ class TestConfigurarBancoDados(BaseApp):
         self.assertEqual(
             tabelas(caminho),
             self.ESQUEMA | self.REFERENCIAS_EXAMES | self.CONDUTAS_ALTA | self.AMBULATORIAL | self.ALMOX | self.PEP
-            | {"HGT_Registros", "PA_Registros", "Suplemento_Substituicoes", "schema_migrations"},
+            | {"HGT_Registros", "PA_Registros", "Suplemento_Substituicoes", "schema_migrations",
+               "Mapa_Condutas_Modelos", "Mapa_Condutas_Aplicadas"},
         )
         self.assertGreater(consulta(caminho, "SELECT COUNT(*) FROM Exames_Catalogo")[0][0], 15)
         self.assertEqual(consulta(caminho, "SELECT COUNT(*) FROM Regras_Complementares"), [(1,)])
