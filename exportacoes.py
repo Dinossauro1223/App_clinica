@@ -52,7 +52,7 @@ def _categoria_segura(categoria) -> Path:
     partes = [parte.strip() for parte in texto.split("/") if parte.strip()]
     if not partes:
         partes = ["Outros"]
-    if any(parte in (".", "..") or ":" in parte or "\\x00" in parte for parte in partes):
+    if any(parte in (".", "..") or ":" in parte or chr(0) in parte for parte in partes):
         raise ValueError("Categoria de exportação inválida.")
     return Path(*partes)
 
