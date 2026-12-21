@@ -464,7 +464,7 @@ class TestGestaoAlimentar(unittest.TestCase):
             "Cebola, crua", "Alho, cru", "Óleo de soja", "Sal, refinado",
         ]
         for i, nome in enumerate(nomes, 1):
-            ws.append([f"TB{ i:03d }", "Alimento", 70, 1.0, 1.0, "", 100, nome, 100, 10, 10, 2])
+            ws.append([f"TB{i:03d}", "Alimento", 70, 1.0, 1.0, "", 100, nome, 100, 10, 10, 2])
         wb.save(caminho)
         ga.importar_tbca_excel(self.db, str(caminho))
 
