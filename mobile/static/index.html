@@ -1859,9 +1859,9 @@ function calcularAvaliacaoMobile(btn){
  const texto=[...saida,...avisos].join(' ');
  visita.querySelector('.v-avaliacao-result').textContent=texto||'Preencha idade, sexo, cor e medidas necessárias para calcular.';
  const anterior=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value);
- const entrada={idade,sexo,cor,aj_cm:aj,pb_cm:pb,peso_kg:peso,altura_cm:altura,edema:visita.querySelector('.v-edema')?.value||'Ausente',ascite:visita.querySelector('.v-ascite')?.value||'Ausente',amputacoes:selecionadas};
- const resultado={peso,peso_corrigido:ajustado,ajustado,altura_cm:altura,imc,fluidos,amput_pct:amputacao,amputacao_valida:amputacaoValida,tipo_peso:tipoPeso||'Aferido',tipo_alt:tipoAltura||'Aferida',avisos};
- visita.querySelector('.v-avaliacao-json').value=JSON.stringify({...anterior,origem:'visita_mobile',entrada,resultado});
+ const dados={idade,sexo,cor,aj,pb,peso,altura,edema:visita.querySelector('.v-edema')?.value||'Ausente',ascite:visita.querySelector('.v-ascite')?.value||'Ausente',amputacoes:selecionadas};
+ const resultado={peso,peso_corrigido:ajustado,ajustado,ajustou:ajustado!==null&&(fluidos>0||amputacao>0),altura_m:altura===null?null:altura/100,imc,fluidos,amput_pct:amputacao,amputacao_valida:amputacaoValida,tipo_peso:tipoPeso||'Aferido',tipo_alt:tipoAltura||'Aferida',avisos};
+ visita.querySelector('.v-avaliacao-json').value=JSON.stringify({...anterior,origem:'visita_mobile',dados,peso_ajustado:ajustado,resultado});
  if(peso!==null)atualizaMetaKcal(visita.querySelector('.v-peso'));
  return {peso,altura,ajustado,imc,amputacao,amputacaoValida,fluidos,avisos};
 }
@@ -1870,7 +1870,10 @@ function calcularMetaHidricaMobile(btn){
  const idade=(numeroMobile(card.querySelector('.ia')?.value)||0)+(numeroMobile(card.querySelector('.im')?.value)||0)/12;
  const drc=!!card.querySelector('.car-drc')?.checked,hemodialise=!!visita.querySelector('.v-hemodialise')?.checked;
  const diurese=numeroMobile(visita.querySelector('.v-diurese-24h')?.value);
- const avj=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value),resultado=avj.resultado||{};
+ let avj=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value);
+ if(!avj.resultado)calcularAvaliacaoMobile(btn);
+ avj=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value);
+ const resultado=avj.resultado||{};
  const peso=numeroMobile(resultado.ajustado)??numeroMobile(visita.querySelector('.v-peso')?.value);
  let meta=null,metodo='',referencia='',mensagem='';
  if(drc){
@@ -1883,8 +1886,8 @@ function calcularMetaHidricaMobile(btn){
  visita.querySelector('.v-meta-hidrica-result').textContent=mensagem;
  visita.querySelector('.v-meta-hidrica').value=meta===null?'':String(meta);
  visita.querySelector('.v-meta-hidrica-json').value=JSON.stringify({metodo,referencia,diurese_24h_ml:diurese,hemodialise,meta_ml_dia:meta});
- const avj=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value);
- visita.querySelector('.v-avaliacao-json').value=JSON.stringify({...avj,meta_hidrica:{metodo,referencia,diurese_24h_ml:diurese,hemodialise,meta_ml_dia:meta}});
+ const avjAtual=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value);
+ visita.querySelector('.v-avaliacao-json').value=JSON.stringify({...avjAtual,meta_hidrica:{metodo,referencia,diurese_24h_ml:diurese,hemodialise,meta_ml_dia:meta}});
  return meta;
 }
 function atualizaCamposDrc(el){
