@@ -34,7 +34,8 @@ class TestTabelasConsumoUI(unittest.TestCase):
     def test_quadros_consumo_por_preparacao_dividem_area_verticalmente(self):
         fonte = (Path(__file__).resolve().parents[1] / "gestao_alimentar_ui.py").read_text(encoding="utf-8")
         bloco = fonte.split("    def _montar_tab_consumo(self):", 1)[1].split("    def gerar_rascunhos_por_horario(self):", 1)[0]
-        self.assertIn('tab_prep.grid_rowconfigure((0, 1), weight=1, uniform="consumo_preparacoes")', bloco)
+        self.assertIn('tab_prep.grid_rowconfigure(0, weight=1, uniform="consumo_preparacoes")', bloco)
+        self.assertIn('tab_prep.grid_rowconfigure(1, weight=1, uniform="consumo_preparacoes")', bloco)
         self.assertIn('text="Consumo por preparação e ingrediente"', bloco)
         self.assertIn('text="Produção real e custo por porção"', bloco)
         self.assertIn('("data","Data",90,"center")', bloco)
