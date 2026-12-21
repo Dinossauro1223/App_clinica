@@ -137,6 +137,15 @@ def categorias_disponiveis(raiz=None) -> list[tuple[str, str]]:
     base = raiz_exportacoes(raiz)
     itens = dict(CATEGORIAS_PADRAO)
     for pasta in sorted((p for p in base.rglob("*") if p.is_dir()), key=lambda p: str(p).casefold()):
+        try:
+            tem_arquivos = any(item.is_file() and not item.is_symlink() for item in pasta.iterdir())
+            tem_subpastas = any(item.is_dir() and not item.is_symlink() for item in pasta.iterdir())
+        except OSError:
+            continue
+        # Não mostrar níveis-pai vazios (por exemplo, "Mapas") como uma
+        # função selecionável; mostrar categorias finais e pastas com arquivos.
+        if tem_subpastas and not tem_arquivos:
+            continue
         relativo = pasta.relative_to(base).as_posix()
         rotulo = relativo.replace("/", " / ")
         itens.setdefault(rotulo, relativo)
