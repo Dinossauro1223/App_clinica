@@ -663,7 +663,7 @@ class GestaoAlimentarUI:
             self.lbl_nutrientes.configure(text="")
 
     def criar_modelos_almoco(self):
-        """Gera versões demonstrativas sem sal/normal apenas com vínculos ao banco de dados nutricional e estoque completos."""
+        """Gera fichas demonstrativas pela TBCA; vínculo com estoque real é complementar."""
         try:
             resultado = ga.criar_fichas_modelo_almoco(self.db)
         except Exception as exc:
@@ -671,11 +671,23 @@ class GestaoAlimentarUI:
             return
         self.carregar_fichas()
         if resultado["criados"]:
-            texto = f"{resultado['criados']} ficha(s) demonstrativa(s) criada(s). Revise quantidades, FC, rendimento e modo de preparo antes de utilizar."
+            texto = (
+                f"{resultado['criados']} ficha(s) demonstrativa(s) criada(s) com composição da TBCA. "
+                "Revise quantidades, FC, rendimento e modo de preparo antes de utilizar."
+            )
+        elif resultado["pendencias_vinculo"]:
+            texto = "Não foi possível criar as fichas porque faltam alimentos correspondentes na TBCA."
         else:
-            texto = "Nenhuma ficha foi criada: é necessário importar o banco de dados nutricional e vincular cada ingrediente ao item correspondente do Almoxarifado."
+            texto = "As fichas demonstrativas já existiam; nenhum registro foi duplicado."
         if resultado["pendencias_vinculo"]:
-            texto += "\nPendências: " + ", ".join(resultado["pendencias_vinculo"])
+            texto += "\nPendências TBCA: " + ", ".join(resultado["pendencias_vinculo"])
+        pendencias_almox = resultado.get("pendencias_almoxarifado") or []
+        if pendencias_almox:
+            texto += (
+                f"\n\n{len(pendencias_almox)} ingrediente(s) ainda não têm produto real vinculado "
+                "no Almoxarifado. A composição nutricional pela TBCA está disponível; custo e saldo "
+                "de estoque ficarão pendentes, sem criar produtos ou quantidades fictícias."
+            )
         if resultado["ignoradas_existentes"]:
             texto += f"\n{len(resultado['ignoradas_existentes'])} ficha(s) já existiam e foram preservadas."
         messagebox.showinfo("Exemplos de almoço", texto, parent=self.app)
