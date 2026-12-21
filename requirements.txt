@@ -1,6 +1,6 @@
 # NutriLab — dependências de EXECUÇÃO com versões fixadas.
 #
-# Python de referência: 3.12.x (64 bits). Mínimo exigido pelos pacotes abaixo: 3.10.
+# Python de referência: 3.12.x (64 bits). Mínimo exigido pelos pacotes abaixo: 3.11.
 # Critério de escolha: somente versões publicadas há mais de 14 dias (11/2026) e que
 # instalam juntas sem conflito (`pip check`) em Python 3.12.
 #
@@ -13,8 +13,16 @@
 # e se sobrepõem. O verificador de ambiente falha se encontrar essa combinação.
 customtkinter==5.2.2   # última 5.x (2024-01-10). O major 6.0.0 (2026-06-24) exige tarefa própria com teste de interface
 fpdf2==2.8.9
-pillow==12.3.0
+pillow==13.0.0
 qrcode==8.2       # geração local dos QR codes de instalação e conexão
 openpyxl==3.1.5
 matplotlib==3.10.9
 tzdata==2026.5         # banco de fusos IANA; no Windows é obrigatório para zoneinfo "America/Recife"
+
+# Geração e composição de documentos DOCX; conversão PDF editável e renderização fiel.
+python-docx==1.2.0
+docxcompose==2.2.0
+pdf2word-pro==0.1.0
+pdfplumber==0.11.11
+pypdf==7.1.0
+pypdfium2==5.15.2

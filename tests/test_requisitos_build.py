@@ -22,7 +22,7 @@ class TestRequisitosBuild(unittest.TestCase):
     def test_pillow_permanece_fixado_no_ambiente_base(self):
         runtime = ler_requirements(ROOT / "requirements.txt")
         build = ler_requirements(ROOT / "requirements-build.txt")
-        self.assertEqual(runtime.get("pillow"), "12.3.0")
+        self.assertEqual(runtime.get("pillow"), "13.0.0")
         self.assertNotIn("pillow", build)
 
     def test_ferramentas_especificas_de_build_continuam_declaradas(self):

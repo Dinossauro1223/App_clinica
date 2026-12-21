@@ -18,6 +18,11 @@ from ui_textbox import AutoGrowTextbox
 VERDE = tema.VERDE
 VERDE_ESC = tema.VERDE_ESC
 VERDE_HOVER = tema.VERDE_HOVER
+ROTULO_MODO_DOCUMENTO = {
+    "Editável — pode ser individualizado para o paciente": "editavel",
+    "Congelado — material geral, sem edição do conteúdo": "congelado",
+}
+MODO_DOCUMENTO_ROTULO = {v: k for k, v in ROTULO_MODO_DOCUMENTO.items()}
 CINZA = tema.SUAVE
 AZUL = tema.AZUL
 AZUL_HOVER = tema.AZUL_HOVER
@@ -51,9 +56,10 @@ class DialogEditarConduta(ctk.CTkToplevel):
         self._arquivo_nome = self.modelo.get("arquivo_nome") if self.modelo else None
         self._arquivo_mime = self.modelo.get("arquivo_mime") if self.modelo else None
         self._arquivo_bytes = self.modelo.get("arquivo_conteudo") if self.modelo else None
+        self._arquivo_modo = (self.modelo.get("arquivo_modo") if self.modelo else None) or "editavel"
         self.title("Editar modelo de conduta" if modelo else "Nova conduta")
-        self.geometry("760x690")
-        self.minsize(620, 540)
+        self.geometry("760x730")
+        self.minsize(620, 560)
         self.transient(pai)
         self.grab_set()
 
@@ -86,6 +92,16 @@ class DialogEditarConduta(ctk.CTkToplevel):
         anexo.pack(fill="x", padx=22, pady=(0, 12))
         ctk.CTkLabel(anexo, text="Documento vinculado a este tipo de conduta (opcional):",
                      font=tema.fonte(12, "bold")).pack(anchor="w", padx=12, pady=(10, 3))
+        ctk.CTkLabel(
+            anexo,
+            text="Defina como o documento entrará no DOCX gerado na alta:",
+            text_color=tema.SUAVE,
+        ).pack(anchor="w", padx=12, pady=(0, 3))
+        self.cb_modo_documento = ctk.CTkComboBox(
+            anexo, values=list(ROTULO_MODO_DOCUMENTO), state="readonly", width=640,
+        )
+        self.cb_modo_documento.pack(anchor="w", padx=12, pady=(0, 8))
+        self.cb_modo_documento.set(MODO_DOCUMENTO_ROTULO.get(self._arquivo_modo, list(ROTULO_MODO_DOCUMENTO)[0]))
         self.lbl_arquivo = ctk.CTkLabel(
             anexo,
             text=("Documento atual: " + self._arquivo_nome) if self._arquivo_nome else "Nenhum documento anexado.",
@@ -130,10 +146,14 @@ class DialogEditarConduta(ctk.CTkToplevel):
             messagebox.showerror("Anexo", str(erro), parent=self)
             return
         self._arquivo_nome, self._arquivo_mime, self._arquivo_bytes = nome, mime, dados
+        if os.path.splitext(nome)[1].lower() in {".png", ".jpg", ".jpeg"}:
+            self.cb_modo_documento.set(ROTULO_MODO_DOCUMENTO["congelado"])
         self.lbl_arquivo.configure(text="Documento selecionado: " + nome, text_color=VERDE_ESC)
 
     def _remover_anexo(self):
         self._arquivo_nome = self._arquivo_mime = self._arquivo_bytes = None
+        self._arquivo_modo = "editavel"
+        self.cb_modo_documento.set(ROTULO_MODO_DOCUMENTO["editavel"])
         self.lbl_arquivo.configure(text="Nenhum documento anexado.", text_color=tema.SUAVE)
 
     def _salvar(self):
@@ -146,6 +166,7 @@ class DialogEditarConduta(ctk.CTkToplevel):
                 arquivo_nome=self._arquivo_nome,
                 arquivo_mime=self._arquivo_mime,
                 arquivo_conteudo=self._arquivo_bytes,
+                arquivo_modo=ROTULO_MODO_DOCUMENTO.get(self.cb_modo_documento.get(), "editavel"),
             )
         except (cp.ErroCondutasPaciente, OSError, ValueError) as erro:
             messagebox.showwarning("Modelo de conduta", str(erro), parent=self)
@@ -209,11 +230,14 @@ class DialogGerenciarCondutas(ctk.CTkToplevel):
             conteudo.pack(side="left", fill="x", expand=True, padx=10, pady=8)
             ctk.CTkLabel(conteudo, text=modelo["titulo"], font=tema.fonte(13, "bold"),
                          text_color=VERDE_ESC, anchor="w").pack(fill="x")
+            modo_doc = modelo.get("arquivo_modo") or "editavel"
+            detalhe_doc = (
+                ("Documento anexado: " + modelo["arquivo_nome"] + " · "
+                 + ("EDITÁVEL" if modo_doc == "editavel" else "CONGELADO"))
+                if modelo.get("arquivo_nome") else "Sem documento anexado"
+            )
             ctk.CTkLabel(
-                conteudo,
-                text=("Documento anexado: " + modelo["arquivo_nome"]) if modelo.get("arquivo_nome")
-                     else "Sem documento anexado",
-                text_color=tema.SUAVE, anchor="w",
+                conteudo, text=detalhe_doc, text_color=tema.SUAVE, anchor="w",
             ).pack(fill="x")
             acoes = ctk.CTkFrame(linha, fg_color="transparent")
             acoes.pack(side="right", padx=8, pady=6)
@@ -442,6 +466,9 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
                 meta += " · leito " + str(item["leito_codigo"])
             if item.get("setor_nome"):
                 meta += " · " + str(item["setor_nome"])
+            if item.get("arquivo_nome_snapshot"):
+                modo_doc = item.get("arquivo_modo_snapshot") or "editavel"
+                meta += " · documento " + ("editável" if modo_doc == "editavel" else "congelado")
             meta += " · aplicada em: " + (item.get("aplicado_em") or "")
             if item.get("aplicado_por"):
                 meta += " · por " + item["aplicado_por"]

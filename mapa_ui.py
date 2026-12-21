@@ -7152,17 +7152,100 @@ class FormRegistro(_Janela):
                 "O paciente continuará no histórico, mas deixará de aparecer no mapa a partir desta data.",
                 parent=self):
             return
+
+        compilacao_docx = None
+        erro_compilacao = None
         try:
             mdb.salvar_registro(self.ui.db, reg, self.ui.criterio_idoso, self.ui.lms)
             atual = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"])
+            if atual and atual.get("id_paciente"):
+                from condutas_documentos_docx import (
+                    ErroGeracaoDocx, gerar_docx_condutas_internacao,
+                )
+                try:
+                    compilacao_docx = gerar_docx_condutas_internacao(
+                        self.ui.db, atual["id_registro"],
+                    )
+                except (ErroGeracaoDocx, OSError, ValueError, sqlite3.Error) as erro:
+                    erro_compilacao = erro
+                    if not messagebox.askyesno(
+                        "Documento das condutas",
+                        "Não foi possível reunir os documentos das condutas em um DOCX.\n\n"
+                        f"Motivo: {erro}\n\n"
+                        "Deseja concluir a alta mesmo sem o DOCX? "
+                        "Escolha “Não” para cancelar a alta e corrigir os anexos.",
+                        parent=self,
+                    ):
+                        return
             por = os.environ.get("USERNAME") or os.environ.get("USER") or "usuário local"
             quando = f"{self.data_iso} {datetime.now().strftime('%H:%M:%S')}"
             mdb.registrar_alta(self.ui.db, atual, por=por, quando=quando)
         except ValueError as e:
             messagebox.showwarning("Alta", str(e), parent=self)
             return
+
+        caminho_docx = None
+        erro_salvamento = None
+        if compilacao_docx:
+            try:
+                from condutas_documentos_docx import salvar_docx_condutas
+                app = getattr(self.ui, "app", None)
+                pasta_saida = getattr(app, "pasta_condutas_alta", None)
+                if callable(pasta_saida):
+                    pasta_saida = pasta_saida(atual["id_paciente"])
+                else:
+                    pasta_saida = os.path.join(
+                        os.path.dirname(os.path.abspath(self.ui.db)),
+                        "arquivos_pacientes", f"paciente_{atual['id_paciente']}",
+                    )
+                caminho_docx = salvar_docx_condutas(
+                    pasta_saida, compilacao_docx,
+                    sufixo=datetime.now().strftime("%H%M%S"),
+                )
+            except (OSError, ValueError, sqlite3.Error) as erro:
+                erro_salvamento = erro
+                caminho_alternativo = filedialog.asksaveasfilename(
+                    parent=self,
+                    title="Salvar DOCX das condutas em outro local",
+                    initialfile=compilacao_docx.get("nome_arquivo") or "Condutas_na_alta.docx",
+                    defaultextension=".docx",
+                    filetypes=[("Documento Word", "*.docx")],
+                )
+                if caminho_alternativo:
+                    try:
+                        from condutas_documentos_docx import salvar_docx_condutas
+                        pasta_alternativa, nome_alternativo = os.path.split(caminho_alternativo)
+                        copia = dict(compilacao_docx)
+                        copia["nome_arquivo"] = nome_alternativo
+                        caminho_docx = salvar_docx_condutas(pasta_alternativa, copia)
+                    except (OSError, ValueError, sqlite3.Error) as erro:
+                        erro_salvamento = erro
+
         self.ui._recarregar()
         self.destroy()
+        if caminho_docx:
+            messagebox.showinfo(
+                "Alta registrada",
+                "Alta registrada e documento DOCX gerado com os anexos das condutas.\n\n"
+                f"Arquivo salvo em:\n{caminho_docx}\n\n"
+                "Os trechos marcados como editáveis podem ser individualizados no Word.",
+                parent=getattr(self.ui, "app", None),
+            )
+        elif compilacao_docx and erro_salvamento:
+            messagebox.showwarning(
+                "Alta registrada; DOCX não salvo",
+                "A alta foi registrada, mas o DOCX gerado não pôde ser gravado. "
+                "Os anexos originais e o conteúdo gerado não foram apagados.\n\n"
+                f"Motivo: {erro_salvamento}",
+                parent=getattr(self.ui, "app", None),
+            )
+        elif erro_compilacao:
+            messagebox.showwarning(
+                "Alta registrada sem DOCX",
+                "A alta foi registrada conforme confirmado, mas o DOCX das condutas não foi gerado.\n\n"
+                f"Motivo: {erro_compilacao}",
+                parent=getattr(self.ui, "app", None),
+            )
 
     def _travar(self):
         for w in self._widgets:

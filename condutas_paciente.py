@@ -11,6 +11,7 @@ from __future__ import annotations
 import mimetypes
 import os
 import sqlite3
+import unicodedata
 from contextlib import closing
 from datetime import datetime
 
@@ -18,6 +19,7 @@ import mapa_db as mdb
 
 
 MAX_ANEXO_BYTES = 25 * 1024 * 1024
+MODOS_DOCUMENTO = ("editavel", "congelado")
 EXTENSOES_PERMITIDAS = {
     ".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".csv",
     ".xls", ".xlsx", ".ppt", ".pptx", ".png", ".jpg", ".jpeg",
@@ -42,12 +44,15 @@ def _conectar(db_path):
     return c
 
 
-def _validar_anexo(nome, mime, dados):
+def _validar_anexo(nome, mime, dados, modo="editavel"):
     nome = (nome or "").strip()
+    modo = str(modo or "editavel").strip().lower()
+    if modo not in MODOS_DOCUMENTO:
+        raise ErroCondutasPaciente("Escolha se o documento da conduta será editável ou congelado.")
     if dados is None:
         if nome or mime:
             raise ErroCondutasPaciente("O nome e o tipo do arquivo precisam acompanhar o conteúdo do anexo.")
-        return None, None, None
+        return None, None, None, modo
     try:
         dados = bytes(dados)
     except (TypeError, ValueError):
@@ -63,12 +68,17 @@ def _validar_anexo(nome, mime, dados):
     if len(dados) > MAX_ANEXO_BYTES:
         raise ErroCondutasPaciente("O anexo ultrapassa o limite de 25 MB.")
     mime = (mime or mimetypes.guess_type(nome)[0] or "application/octet-stream").strip()
-    return os.path.basename(nome), mime, sqlite3.Binary(dados)
+    extensao = os.path.splitext(nome)[1].lower()
+    if extensao in {".png", ".jpg", ".jpeg"} and modo == "editavel":
+        raise ErroCondutasPaciente(
+            "Imagens não possuem texto editável. Cadastre esse anexo como documento congelado."
+        )
+    return os.path.basename(nome), mime, sqlite3.Binary(dados), modo
 
 
 def listar_modelos(db_path, *, incluir_inativos=False):
     """Lista títulos disponíveis sem carregar o conteúdo binário dos anexos."""
-    sql = ("SELECT id_conduta, titulo, texto, arquivo_nome, arquivo_mime, ativo, "
+    sql = ("SELECT id_conduta, titulo, texto, arquivo_nome, arquivo_mime, arquivo_modo, ativo, "
            "criado_em, atualizado_em FROM Mapa_Condutas_Modelos")
     if not incluir_inativos:
         sql += " WHERE ativo=1"
@@ -99,7 +109,7 @@ def obter_modelo(db_path, id_conduta):
 
 
 def salvar_modelo(db_path, titulo, texto="", *, id_conduta=None, arquivo_nome=None,
-                  arquivo_mime=None, arquivo_conteudo=None, agora=None):
+                  arquivo_mime=None, arquivo_conteudo=None, arquivo_modo="editavel", agora=None):
     """Cria ou edita um tipo de conduta; anexo é opcional e fica armazenado no banco."""
     titulo = " ".join(str(titulo or "").split())
     texto = str(texto or "").strip()
@@ -109,8 +119,8 @@ def salvar_modelo(db_path, titulo, texto="", *, id_conduta=None, arquivo_nome=No
         raise ErroCondutasPaciente("O título deve ter no máximo 120 caracteres.")
     if len(texto) > 100_000:
         raise ErroCondutasPaciente("O texto da conduta ultrapassa o limite de 100.000 caracteres.")
-    arquivo_nome, arquivo_mime, arquivo_conteudo = _validar_anexo(
-        arquivo_nome, arquivo_mime, arquivo_conteudo
+    arquivo_nome, arquivo_mime, arquivo_conteudo, arquivo_modo = _validar_anexo(
+        arquivo_nome, arquivo_mime, arquivo_conteudo, arquivo_modo
     )
     quando = _agora(agora)
     try:
@@ -118,17 +128,17 @@ def salvar_modelo(db_path, titulo, texto="", *, id_conduta=None, arquivo_nome=No
             if id_conduta is None:
                 cur = c.execute(
                     "INSERT INTO Mapa_Condutas_Modelos "
-                    "(titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, ativo, criado_em, atualizado_em) "
-                    "VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
-                    (titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, quando, quando),
+                    "(titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, arquivo_modo, ativo, criado_em, atualizado_em) "
+                    "VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)",
+                    (titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, arquivo_modo, quando, quando),
                 )
                 novo = int(cur.lastrowid)
             else:
                 novo = int(id_conduta)
                 cur = c.execute(
                     "UPDATE Mapa_Condutas_Modelos SET titulo=?, texto=?, arquivo_nome=?, arquivo_mime=?, "
-                    "arquivo_conteudo=?, atualizado_em=? WHERE id_conduta=? AND ativo=1",
-                    (titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, quando, novo),
+                    "arquivo_conteudo=?, arquivo_modo=?, atualizado_em=? WHERE id_conduta=? AND ativo=1",
+                    (titulo, texto, arquivo_nome, arquivo_mime, arquivo_conteudo, arquivo_modo, quando, novo),
                 )
                 if not cur.rowcount:
                     raise ErroCondutasPaciente("Esta conduta não existe ou já foi arquivada.")
@@ -173,11 +183,11 @@ def aplicar_conduta(db_path, id_registro, id_paciente, id_conduta, *, por=None, 
             cur = c.execute(
                 "INSERT INTO Mapa_Condutas_Aplicadas "
                 "(id_registro, id_paciente, id_conduta, titulo_snapshot, texto_snapshot, "
-                "arquivo_nome_snapshot, arquivo_mime_snapshot, arquivo_conteudo_snapshot, aplicado_em, aplicado_por) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "arquivo_nome_snapshot, arquivo_mime_snapshot, arquivo_conteudo_snapshot, arquivo_modo_snapshot, "
+                "aplicado_em, aplicado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (id_registro, id_paciente, id_conduta, modelo["titulo"], modelo["texto"],
                  modelo["arquivo_nome"], modelo["arquivo_mime"], modelo["arquivo_conteudo"],
-                 quando, str(por or "").strip() or None),
+                 modelo["arquivo_modo"] or "editavel", quando, str(por or "").strip() or None),
             )
             c.commit()
             return int(cur.lastrowid)
@@ -201,7 +211,7 @@ def listar_aplicadas(db_path, id_registro=None, *, id_paciente=None):
         parametros.append(int(id_paciente))
     sql = (
         "SELECT A.id_aplicacao, A.id_registro, A.id_paciente, A.id_conduta, A.titulo_snapshot, "
-        "A.texto_snapshot, A.arquivo_nome_snapshot, A.arquivo_mime_snapshot, A.aplicado_em, A.aplicado_por, "
+        "A.texto_snapshot, A.arquivo_nome_snapshot, A.arquivo_mime_snapshot, A.arquivo_modo_snapshot, A.aplicado_em, A.aplicado_por, "
         "R.data AS data_registro, L.codigo AS leito_codigo, S.nome AS setor_nome "
         "FROM Mapa_Condutas_Aplicadas A "
         "LEFT JOIN Mapa_Registros R ON R.id_registro=A.id_registro "
@@ -224,7 +234,7 @@ def obter_anexo_aplicado(db_path, id_aplicacao, *, id_paciente):
     try:
         with closing(_conectar(db_path)) as c:
             row = c.execute(
-                "SELECT arquivo_nome_snapshot, arquivo_mime_snapshot, arquivo_conteudo_snapshot "
+                "SELECT arquivo_nome_snapshot, arquivo_mime_snapshot, arquivo_conteudo_snapshot, arquivo_modo_snapshot "
                 "FROM Mapa_Condutas_Aplicadas WHERE id_aplicacao=? AND id_paciente=?",
                 (int(id_aplicacao), int(id_paciente)),
             ).fetchone()
@@ -235,6 +245,95 @@ def obter_anexo_aplicado(db_path, id_aplicacao, *, id_paciente):
     if not row or row["arquivo_conteudo_snapshot"] is None:
         raise ErroCondutasPaciente("O documento não está disponível nesta aplicação.")
     return dict(row)
+
+
+def listar_aplicadas_internacao_atual(db_path, id_registro):
+    """Lista documentos aplicados durante a internação que contém o registro informado.
+
+    Registros encerrados por transferência interna permanecem na mesma internação.
+    Uma alta hospitalar anterior (alta sem motivo de transferência interna) inicia
+    uma nova fronteira e impede que documentos de uma internação antiga sejam
+    incorporados ao DOCX da internação atual.
+    """
+    try:
+        id_registro = int(id_registro)
+    except (TypeError, ValueError):
+        raise ErroCondutasPaciente("Registro clínico inválido para montar o documento de alta.")
+    with closing(_conectar(db_path)) as c:
+        atual = c.execute(
+            "SELECT id_registro, id_paciente, data, criado_em FROM Mapa_Registros WHERE id_registro=?",
+            (id_registro,),
+        ).fetchone()
+        if not atual or atual["id_paciente"] is None:
+            raise ErroCondutasPaciente("O registro não está vinculado a um paciente cadastrado.")
+        linhas = [dict(r) for r in c.execute(
+            "SELECT id_registro, data, criado_em, alta_em, alta_motivo "
+            "FROM Mapa_Registros WHERE id_paciente=? ORDER BY data, criado_em, id_registro",
+            (atual["id_paciente"],),
+        )]
+    def transferencia_interna(motivo):
+        bruto = str(motivo or "").casefold()
+        normalizado = "".join(
+            ch for ch in unicodedata.normalize("NFKD", bruto)
+            if not unicodedata.combining(ch)
+        )
+        return "transfer" in normalizado and "intern" in normalizado
+
+    por_data = {}
+    for linha in linhas:
+        por_data.setdefault(str(linha.get("data") or ""), []).append(linha)
+
+    datas = sorted(data for data in por_data if data)
+    data_anterior = None
+    alta_hospitalar_anterior = False
+    registros_episodio = []
+    ids_episodio_atual = None
+
+    for data_linha in datas:
+        try:
+            data_obj = datetime.strptime(data_linha, "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        nova_internacao = not registros_episodio
+        if data_anterior is not None:
+            data_obj_anterior = datetime.strptime(data_anterior, "%Y-%m-%d").date()
+            intervalo = (data_obj - data_obj_anterior).days
+            nova_internacao = intervalo > 1 or (intervalo > 0 and alta_hospitalar_anterior)
+        if nova_internacao:
+            registros_episodio = []
+
+        registros_dia = sorted(
+            por_data[data_linha],
+            key=lambda r: (
+                str(r.get("criado_em") or ""),
+                int(r.get("id_registro") or 0),
+            ),
+        )
+        registros_episodio.extend(registros_dia)
+        if any(int(r["id_registro"]) == id_registro for r in registros_dia):
+            ids_episodio_atual = {int(r["id_registro"]) for r in registros_episodio}
+
+        altas_dia = [r for r in registros_dia if r.get("alta_em")]
+        alta_mais_recente = max(
+            altas_dia,
+            key=lambda r: (str(r.get("alta_em") or ""), int(r.get("id_registro") or 0)),
+            default=None,
+        )
+        alta_hospitalar_anterior = bool(
+            alta_mais_recente
+            and not transferencia_interna(alta_mais_recente.get("alta_motivo"))
+        )
+        data_anterior = data_linha
+
+    if ids_episodio_atual is None:
+        raise ErroCondutasPaciente("Não foi possível localizar a internação atual deste registro.")
+
+    aplicadas = listar_aplicadas(db_path, id_paciente=atual["id_paciente"])
+    selecionadas = [item for item in aplicadas if int(item["id_registro"]) in ids_episodio_atual]
+    return sorted(
+        selecionadas,
+        key=lambda item: (str(item.get("aplicado_em") or ""), int(item["id_aplicacao"])),
+    )
 
 
 def extensao_anexo(nome):
