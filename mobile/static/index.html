@@ -1718,6 +1718,7 @@ function visitaHtml(l){
   '<button type=button class="btn sec" onclick="calcularAvaliacaoMobile(this)">Calcular estimativas e peso corrigido</button>'+
   '<p class="mini v-avaliacao-result">Calcule para estimar peso/altura quando não houver medida aferida e corrigir o peso por edema, ascite e amputações.</p>'+
   '<input type=hidden class=v-avaliacao-json value="'+esc(d.avaliacao_json||'')+'">'+
+  '<input type=hidden class=v-caracteristicas-copa value="'+esc(d.caracteristicas_copa_json||'')+'">'+
   '<div class=filtros><label class=f>Data de reavaliação<input class=v-data-reavaliacao type=date value="'+esc(d.data_reavaliacao||'')+'"></label>'+
   '<label class=f>Tipo de dieta<select class=v-tipo-dieta>'+selectDieta(d.tipo_dieta)+'</select></label>'+
   '<label class=f>Condições relatadas<input class=v-condicoes type=text value="'+esc(d.condicoes||'')+'"></label></div>'+
@@ -2019,6 +2020,7 @@ function coletaVisita(card){
   diurese_24h_ml:num('.v-diurese-24h'),ingestao_hidrica_ml:num('.v-ingestao-hidrica'),
   meta_hidrica_ml:num('.v-meta-hidrica'),meta_hidrica_json:texto('.v-meta-hidrica-json'),
   avaliacao_json:texto('.v-avaliacao-json'),
+  caracteristicas_copa_json:texto('.v-caracteristicas-copa'),
   itu:!!visita?.querySelector('.v-itu')?.checked,
   nrs2002_json:JSON.stringify(nrs),nrs2002_classificacao:nrs.rotulo||'',
   escalas_visita_json:JSON.stringify(escalas)
