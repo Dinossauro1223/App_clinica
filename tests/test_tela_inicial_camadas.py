@@ -78,18 +78,21 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         self.assertIn("self.frame.after_cancel(self._timer_opcoes)", tela)
         self.assertNotIn("def _mostrar_areas_iniciais", main)
 
-    def test_janela_inicia_em_tela_cheia_real_com_fallback_e_atalhos(self):
+    def test_janela_inicia_em_modo_janela_com_tela_cheia_opcional(self):
         main = (RAIZ / "main.py").read_text(encoding="utf-8")
         inicio = main.index("class AppClinica")
         classe = main[inicio:]
         construtor = classe.split("    def __init__(self):", 1)[1].split(
             "    def ", 1
         )[0]
-        self.assertIn('self.after(250, self._ativar_tela_cheia)', construtor)
+        self.assertIn('self.state("normal")', construtor)
+        self.assertIn("self.resizable(True, True)", construtor)
+        self.assertIn('self.geometry("1280x800")', construtor)
+        self.assertNotIn('self.after(250, self._ativar_tela_cheia)', construtor)
         self.assertIn('self.bind("<F11>", self._alternar_tela_cheia', construtor)
         self.assertIn('self.bind("<Escape>", self._sair_tela_cheia', construtor)
         self.assertIn('self.attributes("-fullscreen", True)', classe)
-        self.assertIn('self.state("zoomed")', classe)  # fallback quando fullscreen não é suportado
+        self.assertIn('self.state("zoomed")', classe)  # fallback somente ao ativar F11
         self.assertIn("TelaBoasVindas", main)
 
     def test_spec_e_inicializador_incluem_as_camadas(self):
