@@ -47,6 +47,46 @@ class TestAlmoxUI(unittest.TestCase):
         self.assertIn("A tela anterior foi preservada.", bloco)
         self.assertIn("self.conteudo=anterior", bloco)
 
+    def test_combos_das_guias_nao_atualizam_widgets_ja_destruidos(self):
+        fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
+        bloco = fonte.split("    def _atualizar_combos(self):", 1)[1].split(
+            "    def _sincronizar_pedidos_http", 1
+        )[0]
+        self.assertIn("self._widget_disponivel(widget)", bloco)
+        for nome in ("cb_mov_item", "cb_prog_item", "cb_rep_item"):
+            self.assertIn(nome, bloco)
+        filtro = fonte.split("    def _filtrar_itens_movimento(self):", 1)[1].split(
+            "    def _registrar(self):", 1
+        )[0]
+        self.assertIn('if not self._widget_ativo("e_mov_busca")', filtro)
+        self.assertIn('or not self._widget_ativo("cb_mov_item")', filtro)
+
+    def test_carregadores_de_movimentos_e_reposicao_ignoram_tabelas_destruidas(self):
+        fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
+        reposicao = fonte.split("    def _carregar_reposicoes(self):", 1)[1].split(
+            "    def _receber_reposicao(self):", 1
+        )[0]
+        movimentos = fonte.split("    def _carregar_movimentos(self):", 1)[1].split(
+            "    def _sincronizar_movimentos_http(self):", 1
+        )[0]
+        self.assertIn('if not self._widget_ativo("t_rep")', reposicao)
+        self.assertIn('or not self._widget_ativo("t_prazos")', reposicao)
+        self.assertIn('if not self._widget_ativo("t_mov")', movimentos)
+
+    def test_troca_de_guia_invalida_callbacks_assincronos_da_guia_anterior(self):
+        fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
+        troca = fonte.split("    def ir(self,p):", 1)[1].split("    def _tree(", 1)[0]
+        self.assertIn("nova_geracao = self._geracao_pagina + 1", troca)
+        self.assertIn("self._geracao_pagina = nova_geracao", troca)
+        pedidos = fonte.split("    def _sincronizar_pedidos_http", 1)[1].split(
+            "    def _reposicao", 1
+        )[0]
+        movimentos = fonte.split("    def _sincronizar_movimentos_http", 1)[1].split(
+            "    def _exportar_retiradas_pdf", 1
+        )[0]
+        self.assertIn("geracao_origem != self._geracao_pagina", pedidos)
+        self.assertIn("geracao_origem != self._geracao_pagina", movimentos)
+
     def test_lista_de_itens_usa_atualizacao_incremental(self):
         fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
         bloco = fonte.split("    def _carregar_itens(self):", 1)[1].split("    def _selecionar_item(", 1)[0]
