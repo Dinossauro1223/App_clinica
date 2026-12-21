@@ -37,6 +37,7 @@ AppFalso, Frame = BASE.AppFalso, BASE.Frame
 import condutas_alta as ca  # noqa: E402
 import condutas_alta_export as ex  # noqa: E402
 import condutas_alta_ui as cui  # noqa: E402
+import exportacoes  # noqa: E402
 import mapa_db as mdb  # noqa: E402
 import mapa_ui  # noqa: E402
 from fake_fpdf import FakePDF  # noqa: E402
@@ -97,18 +98,23 @@ class Base(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.reg = registrar(self.db, nome="Paciente Sintético", via="Enteral", dm=1, drc=1, condicoes="tb")
         self.saida = tempfile.mkdtemp(prefix="nutrilab_ui_")
+        self.exportacoes_raiz = os.path.join(self.saida, "Exportações")
+        patcher = mock.patch.object(exportacoes.caminhos_app, "diretorio_exportacoes", return_value=self.exportacoes_raiz)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        abrir_patcher = mock.patch.object(exportacoes, "abrir_arquivo")
+        self.abrir_arquivo_mock = abrir_patcher.start()
+        self.addCleanup(abrir_patcher.stop)
         self.app = AppFalso()
         self.caixas = list({id(c): c for c in (mapa_ui.messagebox, cui.messagebox)}.values())
         for c in self.caixas:
             c.chamadas.clear()
             c.resposta = True
-        cui.filedialog.destino = ""
         self.addCleanup(self._limpar)
 
     def _limpar(self):
         for c in self.caixas:
             c.resposta = True
-        cui.filedialog.destino = ""
         os.remove(self.db)
         shutil.rmtree(self.pasta_cat, ignore_errors=True)
         shutil.rmtree(self.saida, ignore_errors=True)
@@ -365,12 +371,12 @@ class TestJanela(Base):
 class TestSaida(Base):
     def setUp(self):
         super().setUp()
-        self.destino = os.path.join(self.saida, "folha.pdf")
+        self.pasta_condutas = os.path.join(self.exportacoes_raiz, "Condutas de alta")
+        self.destino = os.path.join(self.pasta_condutas, "Orientacoes_de_alta_Paciente_Sintetico_2026-11-15.pdf")
 
     def test_pdf_do_paciente_leva_so_o_confirmado_e_avisa_do_que_ficou_de_fora(self):
         j = self.janela()
         clicar(cartao(j, "TST-01"), "Confirmar com este texto")
-        cui.filedialog.destino = self.destino
         j._exportar("paciente")
         self.assertGreater(os.path.getsize(self.destino), 0)
         aviso = [c for c in self.chamadas("askyesno") if c[1] == "Gerar a folha assim mesmo?"]
@@ -378,12 +384,11 @@ class TestSaida(Base):
         self.assertIn("TST-02", aviso[0][2])
         self.assertIn("TST-03", aviso[0][2])
         self.assertIn("PDF salvo (1 página)", j.lbl_msg.opts["text"])
-        os.startfile.assert_called_once_with(self.destino)
+        self.abrir_arquivo_mock.assert_called_once_with(self.destino)
 
     def test_aviso_cancelado_nao_gera_arquivo(self):
         j = self.janela()
         clicar(cartao(j, "TST-01"), "Confirmar com este texto")
-        cui.filedialog.destino = self.destino
         cui.messagebox.resposta = False
         j._exportar("paciente")
         self.assertFalse(os.path.exists(self.destino))
@@ -392,7 +397,6 @@ class TestSaida(Base):
         j = self.janela()
         self.decidir_tudo(j)
         digitar(j._textos["TST-01"], "- Mudança que ninguém confirmou.")
-        cui.filedialog.destino = self.destino
         j._exportar("paciente")
         aviso = [c for c in self.chamadas("askyesno") if c[1] == "Gerar a folha assim mesmo?"]
         self.assertEqual(len(aviso), 1)
@@ -401,28 +405,30 @@ class TestSaida(Base):
 
     def test_sem_conduta_confirmada_nao_gera_folha(self):
         j = self.janela()
-        cui.filedialog.destino = self.destino
         j._exportar("paciente")
         self.assertEqual(len(self.chamadas("showinfo")), 1)
         self.assertFalse(os.path.exists(self.destino))
 
     def test_pdf_completo_do_nutricionista_nao_exige_confirmacao(self):
         j = self.janela()
-        cui.filedialog.destino = self.destino
         j._exportar("profissional")
-        self.assertGreater(os.path.getsize(self.destino), 0)
+        arquivos = [n for n in os.listdir(self.pasta_condutas) if n.lower().endswith(".pdf")]
+        self.assertEqual(len(arquivos), 1)
+        self.assertGreater(os.path.getsize(os.path.join(self.pasta_condutas, arquivos[0])), 0)
 
     def test_escolha_de_arquivo_cancelada(self):
         j = self.janela()
         clicar(cartao(j, "TST-01"), "Confirmar com este texto")
-        cui.filedialog.destino = ""
+        cui.messagebox.resposta = False
         j._exportar("profissional")
-        self.assertEqual(os.listdir(self.saida), [])
+        arquivos = [n for n in os.listdir(self.pasta_condutas) if n.lower().endswith(".pdf")]
+        self.assertEqual(len(arquivos), 1)
+        self.assertGreater(os.path.getsize(os.path.join(self.pasta_condutas, arquivos[0])), 0)
+        self.abrir_arquivo_mock.assert_not_called()
 
     def test_biblioteca_pdf_ausente_avisa_como_instalar(self):
         j = self.janela()
         clicar(cartao(j, "TST-01"), "Confirmar com este texto")
-        cui.filedialog.destino = self.destino
         with mock.patch.object(ex, "_nova_pdf", side_effect=ImportError("No module named 'fpdf'")):
             j._exportar("paciente")
         self.assertTrue(any("pip install fpdf2" in c[2] for c in self.chamadas("showerror")))
@@ -436,7 +442,7 @@ class TestSaida(Base):
             j._imprimir()
         caminho = imp.call_args[0][0]
         self.assertTrue(os.path.exists(caminho))
-        self.assertEqual(os.path.dirname(caminho), os.path.join(self.saida, "paciente_1"))
+        self.assertEqual(os.path.dirname(caminho), self.pasta_condutas)
         self.assertEqual(os.path.basename(caminho), "Orientacoes_de_alta_Paciente_Sintetico_2026-11-15.pdf")
         self.assertIn("Enviado para a impressora", j.lbl_msg.opts["text"])
         self.assertEqual(j.lbl_msg.opts["text_color"], cui.VERDE_ESC)
@@ -448,7 +454,7 @@ class TestSaida(Base):
             j._imprimir()
         self.assertEqual(j.lbl_msg.opts["text_color"], cui.VERMELHO)
         self.assertIn("Cópia em PDF", j.lbl_msg.opts["text"])
-        self.assertTrue(any(n.endswith(".pdf") for n in os.listdir(self.saida)))
+        self.assertTrue(any(n.endswith(".pdf") for n in os.listdir(self.pasta_condutas)))
 
     def test_imprimir_sem_confirmada_nao_imprime(self):
         j = self.janela(pasta_saida=self.saida)
