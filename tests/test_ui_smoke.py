@@ -729,7 +729,7 @@ class TestInterface(unittest.TestCase):
                 self.assertTrue(pdfs)
                 self.assertGreater(pdfs[0].stat().st_size, 0)
                 abrir.assert_called_once()
-                self.assertEqual(Path(abrir.call_args.args[0]), pdfs[0])
+                self.assertEqual(Path(abrir.call_args.args[0]).resolve(), pdfs[0].resolve())
         finally:
             raiz.cleanup()
 
