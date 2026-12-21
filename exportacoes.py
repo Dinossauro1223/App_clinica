@@ -26,6 +26,9 @@ CATEGORIAS_PADRAO = {
     "Cardápios": "Cardápios",
     "Condutas de alta": "Condutas de alta",
     "Consultas e prontuários": "Consultas e prontuários",
+    "Fechamentos diários": "Fechamentos diários",
+    "Refeições e consumo": "Refeições e consumo",
+    "Backups": "Backups",
     "Outros": "Outros",
 }
 
