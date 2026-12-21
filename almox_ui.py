@@ -51,11 +51,27 @@ class AlmoxUI:
         self._tbca_nome_cache = {}
         self._itens_busca_after_id = None
         self._pedidos_http_em_andamento = False
+        self._geracao_pagina = 0
     def _garantir_tbca(self):
         """Inicializa o catálogo uma vez por instância; cliques em itens não repetem migrações."""
         if not self._tbca_inicializado:
             gadb.inicializar(self.db)
             self._tbca_inicializado = True
+
+    @staticmethod
+    def _widget_disponivel(widget):
+        """Verifica com segurança se um widget Tk ainda pertence a uma janela viva."""
+        if widget is None:
+            return False
+        try:
+            return bool(widget.winfo_exists())
+        except Exception:
+            # Referências de widgets destruídos continuam acessíveis em Python,
+            # mas qualquer chamada Tcl sobre elas pode lançar TclError.
+            return False
+
+    def _widget_ativo(self, atributo):
+        return self._widget_disponivel(getattr(self, atributo, None))
 
     @perf_monitor.medir_funcao()
     def mostrar(self):
@@ -95,6 +111,7 @@ class AlmoxUI:
             return False
 
         anterior=getattr(self,"conteudo",None)
+        nova_geracao = self._geracao_pagina + 1
         novo=ctk.CTkFrame(self._conteudo_host,fg_color="transparent")
         novo.place(relx=0,rely=0,relwidth=1,relheight=1)
         self.conteudo=novo
@@ -117,6 +134,9 @@ class AlmoxUI:
             return False
 
         self.pagina=p
+        # Callbacks assíncronos das guias anteriores não podem escrever em
+        # Treeviews/labels que serão destruídos nesta troca.
+        self._geracao_pagina = nova_geracao
         if hasattr(self,"seletor"):
             self.seletor.set(p)
         novo.place_forget()
@@ -1396,10 +1416,22 @@ class AlmoxUI:
         linhas=adb.historico_precos(self.db,self.item_atual)
         messagebox.showinfo("Histórico de preços","\n".join(f"{x['registrado_em']} — {_br(x['valor_unitario'])} ({x['origem']})" for x in linhas) or "Sem histórico.")
     def _atualizar_combos(self):
-        self.itens=adb.listar_itens(self.db,True)
-        if hasattr(self,"cb_mov_item"):self.cb_mov_item.configure(values=[f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in self.itens])
-        if hasattr(self,"cb_prog_item"):self.cb_prog_item.configure(values=[f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in self.itens])
-        if hasattr(self,"e_mov_busca") and hasattr(self,"cb_mov_item"):self._filtrar_itens_movimento()
+        """Atualiza apenas controles ainda vivos; atributos antigos podem apontar para widgets destruídos."""
+        self.itens = adb.listar_itens(self.db, True)
+        valores = [
+            f"{x['id_item']} — {x['nome']} ({x['unidade']})"
+            for x in self.itens
+        ]
+        for atributo in ("cb_mov_item", "cb_prog_item", "cb_rep_item"):
+            widget = getattr(self, atributo, None)
+            if self._widget_disponivel(widget):
+                try:
+                    widget.configure(values=valores)
+                except Exception:
+                    # A guia pode ter sido destruída entre a consulta e o configure.
+                    continue
+        if self._widget_ativo("e_mov_busca") and self._widget_ativo("cb_mov_item"):
+            self._filtrar_itens_movimento()
     def _sincronizar_pedidos_http(self, silencioso=False):
         """Envia pedidos e recebimentos locais sem bloquear a interface."""
         if self._pedidos_http_em_andamento:
@@ -1511,6 +1543,8 @@ class AlmoxUI:
         except Exception as e:messagebox.showwarning("Reposição",str(e))
 
     def _carregar_reposicoes(self):
+        if not self._widget_ativo("t_rep") or not self._widget_ativo("t_prazos"):
+            return
         pedidos=arep.listar(self.db)
         try:
             estados_http=status_pedidos_almox_http(self.db)
@@ -1628,12 +1662,21 @@ class AlmoxUI:
                       fg_color=VERDE).pack(side="left",padx=4)
         self._carregar_movimentos()
     def _filtrar_itens_movimento(self):
-        termo=self.e_mov_busca.get().strip()
-        itens=adb.listar_itens(self.db,True,termo=termo or None)
-        valores=[f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in itens]
-        self.cb_mov_item.configure(values=valores)
-        if self.cb_mov_item.get() not in valores:
-            self.cb_mov_item.set(valores[0] if valores else "")
+        if not self._widget_ativo("e_mov_busca") or not self._widget_ativo("cb_mov_item"):
+            return
+        try:
+            termo = self.e_mov_busca.get().strip()
+            itens = adb.listar_itens(self.db, True, termo=termo or None)
+            valores = [
+                f"{x['id_item']} — {x['nome']} ({x['unidade']})"
+                for x in itens
+            ]
+            self.cb_mov_item.configure(values=valores)
+            if self.cb_mov_item.get() not in valores:
+                self.cb_mov_item.set(valores[0] if valores else "")
+        except Exception:
+            # A troca rápida de guia pode destruir esses controles durante o filtro.
+            return
 
     def _registrar(self):
         try:
@@ -1650,8 +1693,26 @@ class AlmoxUI:
         except Exception as e:messagebox.showwarning("Movimento",str(e))
     @perf_monitor.medir_funcao()
     def _carregar_movimentos(self):
-        self.movs=adb.listar_movimentos(self.db);self.t_mov.delete(*self.t_mov.get_children())
-        for x in self.movs:self.t_mov.insert("","end",iid=str(x["id_movimento"]),values=(x["data"],x["item"],x["motivo"],_num(x["quantidade"]),_br(x["valor_unitario"]),_br(x["valor_total"]),adb.REFEICOES_LABEL.get(x["refeicao"],"—"),x.get("usuario") or "Não informado",x.get("observacao") or "—"))
+        if not self._widget_ativo("t_mov"):
+            return
+        self.movs = adb.listar_movimentos(self.db)
+        try:
+            self.t_mov.delete(*self.t_mov.get_children())
+            for x in self.movs:
+                self.t_mov.insert(
+                    "", "end", iid=str(x["id_movimento"]),
+                    values=(
+                        x["data"], x["item"], x["motivo"],
+                        _num(x["quantidade"]), _br(x["valor_unitario"]),
+                        _br(x["valor_total"]),
+                        adb.REFEICOES_LABEL.get(x["refeicao"], "—"),
+                        x.get("usuario") or "Não informado",
+                        x.get("observacao") or "—",
+                    ),
+                )
+        except Exception:
+            # Se a aba foi substituída, não tentar escrever na Treeview antiga.
+            return
     def _sincronizar_movimentos_http(self):
         """Replica o livro local ao servidor sem alterar movimentos já registrados."""
         api = self._sessao_api_mobile()
