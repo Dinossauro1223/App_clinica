@@ -1880,9 +1880,7 @@ function calcularMetaHidricaMobile(btn){
    ? (numeroMobile(resultado.ajustado)??numeroMobile(avj.peso_ajustado))
    : numeroMobile(visita.querySelector('.v-peso')?.value);
  let meta=null,metodo='',referencia='',mensagem='';
- if(antropometriaNaoRealizada){metodo='Antropometria não realizada';referencia='Meta hídrica pendente de avaliação antropométrica válida.';mensagem='Antropometria não realizada nesta visita. Não foi calculada meta hídrica automática.';}
- else if(resultado.amputacao_valida===false){metodo='Pendente';referencia='A correção antropométrica não foi validada.';mensagem='Revise a correção por amputações antes de calcular a meta hídrica.';}
- else if(drc){
+ if(drc){
   metodo='DRC — 500 mL + diurese de 24 h';
   referencia='National Kidney Foundation. Patient Education Handbook. Fluid management for hemodialysis: approximately 500 mL plus measured urine output.';
   if(diurese===null||diurese<0||diurese>19500){
@@ -1893,7 +1891,9 @@ function calcularMetaHidricaMobile(btn){
     ?'Referência: '+fmtMl(meta)+' mL/dia (500 mL + '+fmtMl(diurese)+' mL de diurese). Não é limite universal; confirmar com a nefrologia.'
     :'Referência calculada: '+fmtMl(meta)+' mL/dia (500 mL + '+fmtMl(diurese)+' mL de diurese). Esta referência é usada em hemodiálise; sem hemodiálise, não é restrição universal da DRC e deve ser individualizada com a nefrologia.';
   }
- }else if(idade<18){metodo='Pediatria — individualizar';referencia='A tabela HU-UFGD/EBSERH de adultos/idosos não deve ser aplicada automaticamente a menores de 18 anos.';mensagem='Não foi aplicada fórmula automática para menores de 18 anos. Individualize a meta hídrica.';}
+ }else if(antropometriaNaoRealizada){metodo='Antropometria não realizada';referencia='Meta hídrica pendente de avaliação antropométrica válida.';mensagem='Antropometria não realizada nesta visita. Não foi calculada meta hídrica automática.';}
+ else if(resultado.amputacao_valida===false){metodo='Pendente';referencia='A correção antropométrica não foi validada.';mensagem='Revise a correção por amputações antes de calcular a meta hídrica.';}
+ else if(idade<18){metodo='Pediatria — individualizar';referencia='A tabela HU-UFGD/EBSERH de adultos/idosos não deve ser aplicada automaticamente a menores de 18 anos.';mensagem='Não foi aplicada fórmula automática para menores de 18 anos. Individualize a meta hídrica.';}
  else if(peso===null||peso<=0){metodo='Pendente';referencia='Informe ou estime o peso e calcule a avaliação antropométrica antes da meta hídrica.';mensagem=referencia;}
  else{const fator=idade<=55?35:idade<=75?30:25;metodo=idade<=55?'35 mL/kg/dia — adulto':idade<=75?'30 mL/kg/dia — 55 a 75 anos':'25 mL/kg/dia — acima de 75 anos';meta=Math.round(peso*fator);referencia='HU-UFGD/EBSERH. PRT.EMTN.001 — Indicação e acompanhamento nutricional em paciente adulto/idoso em uso de terapia nutricional enteral. Versão 02, 15 ago. 2024, p. 6. Tabela adaptada de Waitzberg (2009).';mensagem='Referência estimada: '+fmtMl(meta)+' mL/dia ('+fator+' mL/kg/dia × '+fmtMl(peso)+' kg de peso corrigido). Individualizar conforme avaliação clínica.';}
  visita.querySelector('.v-meta-hidrica-result').textContent=mensagem;
