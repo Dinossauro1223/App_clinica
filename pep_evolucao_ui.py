@@ -672,19 +672,17 @@ class FormEvolucaoUI(ctk.CTkFrame):
         except (TypeError, ValueError):
             partes.append("Informe kcal/kg e g proteína/kg para calcular as metas energéticas e proteicas.")
 
-        meta_hidrica = self.reg.get("meta_hidrica_ml")
-        if meta_hidrica in (None, ""):
-            dados_evolucao = self.dados_existentes or {}
-            meta_hidrica = dados_evolucao.get("meta_hidrica_ml_dia")
-            if meta_hidrica in (None, ""):
-                metas_salvas = dados_evolucao.get("metas") or {}
-                meta_hidrica = metas_salvas.get("hidrica_ml_dia")
-        try:
-            meta_hidrica = float(str(meta_hidrica).replace(",", ".")) if meta_hidrica not in (None, "") else None
-        except (TypeError, ValueError):
-            meta_hidrica = None
-        if meta_hidrica is not None and meta_hidrica > 0:
-            partes.append(f"Meta hídrica: {meta_hidrica:.0f} mL/dia")
+        meta_hidrica = FormEvolucaoUI._dados_meta_hidrica_registro(self)
+        volume_hidrico = meta_hidrica.get("meta_ml_dia")
+        if volume_hidrico is not None and volume_hidrico > 0:
+            texto_hidrico = f"Meta hídrica: {volume_hidrico:.0f} mL/dia"
+            fator_hidrico = meta_hidrica.get("fator_ml_kg")
+            peso_hidrico = meta_hidrica.get("peso_considerado_kg")
+            if fator_hidrico is not None and peso_hidrico is not None:
+                texto_hidrico += f" ({fator_hidrico:g} mL/kg/dia × {peso_hidrico:.1f} kg; peso corrigido)"
+            elif meta_hidrica.get("metodo"):
+                texto_hidrico += f" ({meta_hidrica['metodo']})"
+            partes.append(texto_hidrico)
 
         self.lbl_metas.configure(text=" · ".join(partes))
 
@@ -702,6 +700,53 @@ class FormEvolucaoUI(ctk.CTkFrame):
         if peso in (None, ""):
             peso = self.reg.get("peso_kg")
         return float(peso) if peso not in (None, "") else None
+
+    def _dados_meta_hidrica_registro(self):
+        """Recupera fator selecionado, método e volume hídrico salvos no Mapa/mobile."""
+        avaliacao = self.reg.get("avaliacao_json") or {}
+        if isinstance(avaliacao, str):
+            try:
+                avaliacao = json.loads(avaliacao or "{}")
+            except (TypeError, ValueError):
+                avaliacao = {}
+        if not isinstance(avaliacao, dict):
+            avaliacao = {}
+        salvo = avaliacao.get("meta_hidrica") or {}
+        if not isinstance(salvo, dict):
+            salvo = {}
+        if not salvo:
+            salvo = (self.dados_existentes or {}).get("meta_hidrica") or {}
+        if not isinstance(salvo, dict):
+            salvo = {}
+        meta_ml = self.reg.get("meta_hidrica_ml")
+        if meta_ml in (None, ""):
+            meta_ml = salvo.get("meta_ml_dia")
+        if meta_ml in (None, ""):
+            dados_existentes = self.dados_existentes or {}
+            meta_ml = dados_existentes.get("meta_hidrica_ml_dia")
+            if meta_ml in (None, ""):
+                metas_salvas = dados_existentes.get("metas") or {}
+                meta_ml = metas_salvas.get("hidrica_ml_dia")
+        try:
+            meta_ml = float(str(meta_ml).replace(",", ".")) if meta_ml not in (None, "") else None
+        except (TypeError, ValueError):
+            meta_ml = None
+        try:
+            fator = float(str(salvo.get("fator_ml_kg")).replace(",", ".")) if salvo.get("fator_ml_kg") not in (None, "") else None
+        except (TypeError, ValueError):
+            fator = None
+        try:
+            peso_considerado = float(str(salvo.get("peso_considerado_kg")).replace(",", ".")) if salvo.get("peso_considerado_kg") not in (None, "") else self._peso_nutricional()
+        except (TypeError, ValueError):
+            peso_considerado = self._peso_nutricional()
+        return {
+            **salvo,
+            "meta_ml_dia": meta_ml,
+            "fator_ml_kg": fator,
+            "peso_considerado_kg": peso_considerado,
+            "metodo": salvo.get("metodo") or ("DRC — 500 mL + diurese de 24 h" if self.reg.get("drc") else None),
+            "drc": bool(salvo.get("drc") or self.reg.get("drc")),
+        }
 
     def _atualizar_progressao_antropometrica(self):
         """Exibe tendência do peso e faixas documentadas, sem fechar diagnóstico."""
@@ -799,25 +844,22 @@ class FormEvolucaoUI(ctk.CTkFrame):
                 metas = regras.calcular_metas(peso, txt_kcal, txt_ptn)
         elif para_fechamento:
             raise ValueError("Informe os parâmetros energéticos e proteicos antes do fechamento.")
-        meta_hidrica = self.reg.get("meta_hidrica_ml")
-        if meta_hidrica in (None, ""):
-            dados_evolucao = self.dados_existentes or {}
-            meta_hidrica = dados_evolucao.get("meta_hidrica_ml_dia")
-            if meta_hidrica in (None, ""):
-                metas_existentes = dados_evolucao.get("metas") or {}
-                meta_hidrica = metas_existentes.get("hidrica_ml_dia")
-        if metas is not None and meta_hidrica not in (None, ""):
-            metas["hidrica_ml_dia"] = float(str(meta_hidrica).replace(",", "."))
+        meta_hidrica = self._dados_meta_hidrica_registro()
+        volume_hidrico = meta_hidrica.get("meta_ml_dia")
+        if metas is not None and volume_hidrico is not None:
+            metas["hidrica_ml_dia"] = volume_hidrico
+            if meta_hidrica.get("fator_ml_kg") is not None:
+                metas["hidrica_ml_kg"] = meta_hidrica["fator_ml_kg"]
+            if meta_hidrica.get("metodo"):
+                metas["hidrica_metodo"] = meta_hidrica["metodo"]
         via = str(self.reg.get("via") or "").casefold()
         dados = {
             "data_evolucao": self.reg.get("data"),
             "diagnostico_internacao": self.t_diagnostico_internacao.get("1.0", "end-1c").strip(),
             "antropometria": antropometria,
             "metas": metas,
-            "meta_hidrica_ml_dia": (
-                float(str(meta_hidrica).replace(",", "."))
-                if meta_hidrica not in (None, "") else None
-            ),
+            "meta_hidrica": meta_hidrica,
+            "meta_hidrica_ml_dia": volume_hidrico,
             "via": self.reg.get("via"),
             "nrs2002_classificacao": self.reg.get("nrs2002_classificacao"),
             "avaliacao_json": self.reg.get("avaliacao_json"),

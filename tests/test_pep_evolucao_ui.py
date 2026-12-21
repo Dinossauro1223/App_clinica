@@ -67,7 +67,10 @@ class TestPepEvolucaoUIImport(unittest.TestCase):
         raiz = Path(__file__).resolve().parents[1]
         fonte = (raiz / "pep_evolucao_ui.py").read_text(encoding="utf-8")
         self.assertIn('"meta_hidrica_ml_dia":', fonte)
-        self.assertIn('metas["hidrica_ml_dia"] = float(str(meta_hidrica)', fonte)
+        self.assertIn('meta_hidrica = FormEvolucaoUI._dados_meta_hidrica_registro(self)', fonte)
+        self.assertIn('metas["hidrica_ml_dia"] = volume_hidrico', fonte)
+        self.assertIn('metas["hidrica_ml_kg"] = meta_hidrica["fator_ml_kg"]', fonte)
+        self.assertIn('"meta_hidrica": meta_hidrica,', fonte)
 
 
 if __name__ == "__main__":

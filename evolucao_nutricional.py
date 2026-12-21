@@ -726,6 +726,36 @@ def gerar_evolucao(dados):
             texto_metas += " " + str(metas["descricao_metodo"])
         linhas.append("**Metas nutricionais:** " + texto_metas)
 
+    meta_hidrica = dados.get("meta_hidrica") or {}
+    if isinstance(meta_hidrica, str):
+        try:
+            meta_hidrica = json.loads(meta_hidrica or "{}")
+        except (TypeError, ValueError):
+            meta_hidrica = {}
+    if not isinstance(meta_hidrica, dict):
+        meta_hidrica = {}
+    volume_hidrico = dados.get("meta_hidrica_ml_dia")
+    if volume_hidrico in (None, ""):
+        volume_hidrico = meta_hidrica.get("meta_ml_dia")
+    if volume_hidrico in (None, "") and isinstance(metas, dict):
+        volume_hidrico = metas.get("hidrica_ml_dia")
+    if volume_hidrico not in (None, ""):
+        volume_hidrico = _numero(volume_hidrico, "Meta hídrica", minimo=0.000001)
+        texto_hidrico = f"{formatar_numero_pt(volume_hidrico)} mL/dia"
+        fator_hidrico = meta_hidrica.get("fator_ml_kg")
+        peso_hidrico = meta_hidrica.get("peso_considerado_kg") or antropometria.get("peso_kg")
+        if fator_hidrico not in (None, "") and peso_hidrico not in (None, ""):
+            texto_hidrico += (
+                f" ({formatar_numero_pt(fator_hidrico, 1)} mL/kg/dia × "
+                f"{formatar_numero_pt(peso_hidrico, 1)} kg de peso nutricional corrigido)"
+            )
+        elif meta_hidrica.get("metodo"):
+            texto_hidrico += " (" + str(meta_hidrica["metodo"]) + ")"
+        linhas.append("**Meta hídrica:** " + texto_hidrico + ".")
+        referencia_hidrica = str(meta_hidrica.get("referencia") or "").strip()
+        if referencia_hidrica:
+            linhas.append("**Referência da meta hídrica:** " + referencia_hidrica)
+
     caracteristicas_nutricionais = dados.get("caracteristicas_nutricionais") or []
     renal = dados.get("avaliacao_renal") or {}
     if caracteristicas_nutricionais:

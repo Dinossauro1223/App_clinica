@@ -70,6 +70,20 @@ class _Base(unittest.TestCase):
 
 
 class TestMapeamento(unittest.TestCase):
+    def test_lista_vazia_de_caracteristicas_copa_equivale_a_ausencia(self):
+        self.assertEqual(im._cmp("caracteristicas_copa_json", None), ())
+        self.assertEqual(im._cmp("caracteristicas_copa_json", ""), ())
+        self.assertEqual(im._cmp("caracteristicas_copa_json", "[]"), ())
+        self.assertTrue(im._vazio("caracteristicas_copa_json", "[]"))
+        self.assertEqual(
+            im._cmp("caracteristicas_copa_json", '["Pastosa", "Sem sal"]'),
+            ("pastosa", "sem sal"),
+        )
+        self.assertNotEqual(
+            im._cmp("caracteristicas_copa_json", "[]"),
+            im._cmp("caracteristicas_copa_json", '["Pastosa"]'),
+        )
+
     def test_dieta_e_diagnostico(self):
         self.assertEqual(im.dieta_para_desktop("Geral"), {"consistencia": "Livre"})
         self.assertEqual(im.dieta_para_desktop("pastosa"), {"consistencia": "Pastosa"})
@@ -250,6 +264,125 @@ class TestMapeamento(unittest.TestCase):
             with self.assertRaises(im.ErroMobile) as erro:
                 im.ler_mobile(os.path.join(tempfile.gettempdir(), "qualquer.db"), DIA)
         self.assertIn("versão antiga", str(erro.exception))
+
+
+class TestCaracteristicasCopaMobile(_Base):
+    def test_linha_mobile_recebe_alergias_meta_hidrica_e_caracteristicas_personalizadas(self):
+        reg = {
+            "nome_paciente": "Paciente Copa",
+            "sexo": "M", "idade_anos": 44, "idade_meses": 0,
+            "acompanhante": 1, "alergias_intolerancias": "Alergia à proteína do leite",
+            "dm": 1, "has": 0, "drc": 0, "caracteristicas_json": "[]",
+            "meta_hidrica_ml": 1800,
+        }
+        linha = im._linha_mobile(reg, {}, db_path=self.db)
+        visita = linha["visita"]
+        self.assertEqual(visita["alergias_intolerancias"], "Alergia à proteína do leite")
+        self.assertEqual(visita["meta_hidrica_ml"], 1800)
+        nomes = json.loads(visita["caracteristicas_copa_json"])
+        self.assertIn("Diabetes mellitus", nomes)
+
+    def test_mapear_mobile_preserva_alergias_meta_hidrica_e_antropometria(self):
+        linha = {
+            "nome": "Paciente Copa", "idade_anos": 44, "idade_meses": 0, "sexo": "M",
+            "visita": {
+                "alergias_intolerancias": "Intolerância à lactose",
+                "meta_hidrica_ml": 1650,
+                "antropometria_nao_realizada": True,
+                "motivo_antropometria_nao_realizada": "Paciente recusou",
+            },
+        }
+        registro = im._mapear(linha)
+        self.assertEqual(registro["alergias_intolerancias"], "Intolerância à lactose")
+        self.assertEqual(registro["meta_hidrica_ml"], 1650)
+        self.assertTrue(registro["antropometria_nao_realizada"])
+        self.assertEqual(registro["motivo_antropometria_nao_realizada"], "Paciente recusou")
+
+
+    def test_meta_hidrica_nao_drc_preserva_fator_e_peso_corrigido_na_ida_e_volta(self):
+        meta_hidrica = {
+            "metodo": "30 mL/kg/dia — 55 a 75 anos",
+            "fator_ml_kg": 30,
+            "peso_considerado_kg": 64.2,
+            "meta_ml_dia": 1926,
+            "drc": False,
+            "referencia": "Referência HU-UFGD/EBSERH.",
+        }
+        linha = {
+            "nome": "Paciente Meta Hídrica",
+            "idade_anos": 68, "idade_meses": 0, "sexo": "H",
+            "visita": {
+                "meta_hidrica_ml": 1926,
+                "meta_hidrica_json": meta_hidrica,
+                "avaliacao_json": json.dumps({"dados": {"edema": "Ausente"}}),
+            },
+        }
+        registro = im._mapear(linha)
+        avaliacao = json.loads(registro["avaliacao_json"])
+        self.assertEqual(avaliacao["meta_hidrica"]["fator_ml_kg"], 30)
+        self.assertEqual(avaliacao["meta_hidrica"]["peso_considerado_kg"], 64.2)
+        self.assertEqual(avaliacao["meta_hidrica"]["meta_ml_dia"], 1926)
+        self.assertEqual(registro["meta_hidrica_ml"], 1926)
+
+        publicado = im._linha_mobile({
+            "nome_paciente": "Paciente Meta Hídrica",
+            "meta_hidrica_ml": registro["meta_hidrica_ml"],
+            "avaliacao_json": registro["avaliacao_json"],
+            "drc": 0,
+        }, {})
+        visita_publicada = publicado["visita"]
+        meta_publicada = json.loads(visita_publicada["meta_hidrica_json"])
+        self.assertEqual(meta_publicada["fator_ml_kg"], 30)
+        self.assertEqual(meta_publicada["peso_considerado_kg"], 64.2)
+        self.assertEqual(meta_publicada["meta_ml_dia"], 1926)
+        self.assertEqual(visita_publicada["meta_hidrica_ml"], 1926)
+
+
+    def test_avaliacao_antropometrica_e_meta_hidrica_fazem_ida_e_volta_no_json_canonico(self):
+        avaliacao = {
+            "dados": {
+                "sexo": "H", "cor": "B", "idade": 68, "aj": 52, "pb": 28,
+                "edema": "++ joelho (3,5 kg)", "ascite": "Moderada (6 kg)",
+                "amputacoes": {"Mão": 1, "Pé": 0},
+                "drc_estagio": "G5D", "hemodialise": True,
+                "diurese_24h_ml": 350, "ingestao_hidrica_ml": 900,
+            },
+            "peso_ajustado": 64.2,
+            "resultado": {
+                "peso": 68.0, "ajustado": 64.2, "ajustou": True,
+                "amput_pct": 0.7, "fluidos": 9.5, "amputacao_valida": True,
+            },
+            "meta_hidrica": {
+                "metodo": "Hemodiálise — 500 mL + diurese de 24 h",
+                "meta_ml_dia": 850, "diurese_24h_ml": 350,
+            },
+        }
+        linha = {
+            "nome": "Paciente Avaliação", "idade_anos": 68, "idade_meses": 0, "sexo": "H",
+            "visita": {
+                "avaliacao_json": json.dumps(avaliacao, ensure_ascii=False),
+                "meta_hidrica_ml": 850,
+            },
+        }
+        registro = im._mapear(linha)
+        salvo = json.loads(registro["avaliacao_json"])
+        self.assertEqual(salvo["dados"]["edema"], "++ joelho (3,5 kg)")
+        self.assertEqual(salvo["dados"]["amputacoes"], {"Mão": 1, "Pé": 0})
+        self.assertEqual(salvo["resultado"]["ajustado"], 64.2)
+        self.assertEqual(salvo["meta_hidrica"]["meta_ml_dia"], 850)
+        self.assertEqual(registro["meta_hidrica_ml"], 850)
+
+        publicado = im._linha_mobile({
+            "nome_paciente": "Paciente Avaliação", "avaliacao_json": registro["avaliacao_json"],
+            "meta_hidrica_ml": registro["meta_hidrica_ml"], "drc": 1,
+        }, {})
+        visita_publicada = publicado["visita"]
+        self.assertEqual(visita_publicada["edema"], "++ joelho (3,5 kg)")
+        self.assertEqual(visita_publicada["ascite"], "Moderada (6 kg)")
+        self.assertEqual(json.loads(visita_publicada["amputacoes_json"]), {"Mão": 1, "Pé": 0})
+        self.assertEqual(visita_publicada["diurese_24h_ml"], 350)
+        self.assertEqual(visita_publicada["meta_hidrica_ml"], 850)
+        self.assertEqual(json.loads(visita_publicada["meta_hidrica_json"])["meta_ml_dia"], 850)
 
 
 class TestTimestamps(unittest.TestCase):

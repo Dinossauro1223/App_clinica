@@ -768,7 +768,9 @@ def _normalizar_visita(raw):
         "altura_cm": (0, 250), "peso_kg": (0, 500),
         "meta_kcal": (0, 10000), "meta_proteina_g": (0, 1000),
         "meta_kcal_kg": (0, 100), "meta_proteina_g_kg": (0, 10),
-        "meta_fibras_g": (0, 500), "fi_freq": (0, 30), "fi_dias_ausente": (0, 365),
+        "meta_fibras_g": (0, 500), "meta_hidrica_ml": (0, 20000),
+        "diurese_24h_ml": (0, 19500), "ingestao_hidrica_ml": (0, 20000),
+        "fi_freq": (0, 30), "fi_dias_ausente": (0, 365),
     }
     textos = {
         "sexo": 1, "altura_origem": 1, "altura_metodo": 240,
@@ -776,9 +778,12 @@ def _normalizar_visita(raw):
         "aj_origem": 1, "pp_origem": 1, "pb_origem": 1,
         "data_reavaliacao": 10, "tipo_dieta": 120, "condicoes": 200,
         "fi_estado": 1, "nrs2002_classificacao": 300,
-        "avaliacao_classificacao": 300,
+        "avaliacao_classificacao": 300, "alergias_intolerancias": 500,
+        "motivo_antropometria_nao_realizada": 300, "edema": 40,
+        "ascite": 40, "drc_estagio": 8,
     }
-    json_campos = ("nrs2002_json", "avaliacao_json", "pediatria_oms_json", "escalas_visita_json")
+    json_campos = ("nrs2002_json", "avaliacao_json", "pediatria_oms_json", "escalas_visita_json",
+                   "amputacoes_json", "meta_hidrica_json", "caracteristicas_copa_json")
     saida = {}
     for campo, (minimo, maximo) in numericos.items():
         valor = raw.get(campo)
@@ -812,6 +817,19 @@ def _normalizar_visita(raw):
     if diar not in (None, "", True, False, 0, 1, "0", "1"):
         raise Erro("Marcação de fezes diarreicas inválida.")
     saida["fi_diarreica"] = diar is True or diar == 1 or diar == "1"
+    for campo in ("antropometria_nao_realizada", "hemodialise", "itu"):
+        valor = raw.get(campo, False)
+        if valor not in (None, "", True, False, 0, 1, "0", "1"):
+            raise Erro("Marcação inválida em %s." % campo)
+        saida[campo] = valor is True or valor == 1 or valor == "1"
+    if saida.get("drc_estagio") not in (None, "G1", "G2", "G3a", "G3b", "G4", "G5", "G5D"):
+        raise Erro("Estágio da DRC inválido.")
+    if saida.get("edema") not in (None, "Ausente", "+ tornozelo (1 kg)", "++ joelho (3,5 kg)", "+++ raiz da coxa (5,5 kg)", "++++ anasarca (11 kg)"):
+        raise Erro("Grau de edema inválido.")
+    if saida.get("ascite") not in (None, "Ausente", "Leve (2,2 kg)", "Moderada (6 kg)", "Grave (14 kg)"):
+        raise Erro("Grau de ascite inválido.")
+    if saida["antropometria_nao_realizada"] and not saida.get("motivo_antropometria_nao_realizada"):
+        raise Erro("Informe o motivo da antropometria não realizada.")
     for campo in json_campos:
         valor = raw.get(campo)
         if valor in (None, ""):
@@ -833,6 +851,37 @@ def _normalizar_visita(raw):
         if len(serializado) > 30000:
             raise Erro("Dados clínicos excedem o limite permitido.")
         saida[campo] = serializado
+    meta_hidrica_json = saida.get("meta_hidrica_json")
+    if meta_hidrica_json:
+        try:
+            meta_hidrica_dados = json.loads(meta_hidrica_json)
+        except (TypeError, ValueError):
+            raise Erro("A meta hídrica está em formato inválido.")
+        if not isinstance(meta_hidrica_dados, dict):
+            raise Erro("A meta hídrica precisa formar um objeto.")
+        fator_hidrico = meta_hidrica_dados.get("fator_ml_kg")
+        if fator_hidrico not in (None, 25, 25.0, 30, 30.0, 35, 35.0, 40, 40.0):
+            raise Erro("Fator hídrico em mL/kg/dia inválido.")
+        if meta_hidrica_dados.get("drc") is True and fator_hidrico is not None:
+            raise Erro("Pacientes com DRC não podem receber fator hídrico em mL/kg/dia.")
+    amplitudes = saida.get("amputacoes_json")
+    if amplitudes:
+        try:
+            amputacoes = json.loads(amplitudes)
+        except (TypeError, ValueError):
+            raise Erro("Os níveis de amputação estão em formato inválido.")
+        niveis_validos = {"Mão", "Antebraço + mão", "Braço inteiro", "Pé", "Perna abaixo do joelho", "Perna inteira"}
+        if not isinstance(amputacoes, dict) or set(amputacoes) - niveis_validos:
+            raise Erro("Os níveis de amputação são inválidos.")
+        if any(isinstance(v, bool) or v not in (0, 1, 2) for v in amputacoes.values()):
+            raise Erro("Cada nível de amputação deve ser 0, 1 ou 2.")
+        membros = {"sup": 0, "inf": 0}
+        grupos = {"Mão": "sup", "Antebraço + mão": "sup", "Braço inteiro": "sup",
+                  "Pé": "inf", "Perna abaixo do joelho": "inf", "Perna inteira": "inf"}
+        for nivel, valor in amputacoes.items():
+            membros[grupos[nivel]] += valor
+        if any(valor > 2 for valor in membros.values()):
+            raise Erro("Marque somente o nível mais proximal de cada membro amputado.")
     return saida
 
 
