@@ -16,10 +16,12 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
         cls.tree = ast.parse(cls.source)
 
     def test_tela_cria_sessao_http_no_objeto_principal_sem_persistir_token(self):
-        self.assertIn("SessaoDesktopAPI", self.source)
-        self.assertIn('getattr(app, "_sessao_api_mobile", None)', self.source)
-        self.assertIn('setattr(app, "_sessao_api_mobile", sessao)', self.source)
-        self.assertIn("self.sessao_http.conectar(url, login, senha)", self.source)
+        helper = (ROOT / "mobile" / "desktop_api_dialog.py").read_text(encoding="utf-8")
+        self.assertIn("obter_sessao_desktop_api(app, db_path)", self.source)
+        self.assertIn("SessaoDesktopAPI", helper)
+        self.assertIn('getattr(app, "_sessao_api_mobile", None)', helper)
+        self.assertIn('setattr(app, "_sessao_api_mobile", sessao)', helper)
+        self.assertIn("sessao.conectar(url, login, senha)", helper)
         self.assertIn("self.sessao_http.desconectar()", self.source)
         self.assertIn('show="*"', self.source)
 
@@ -34,9 +36,10 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
 
     def test_login_consulta_e_envio_sao_executados_fora_do_thread_grafico(self):
         self.assertGreaterEqual(
-            self.source.count("ui_workers.executar_em_segundo_plano("), 4
+            self.source.count("ui_workers.executar_em_segundo_plano("), 3
         )
-        self.assertIn('nome="nutrilab-desktop-login-http"', self.source)
+        helper = (ROOT / "mobile" / "desktop_api_dialog.py").read_text(encoding="utf-8")
+        self.assertIn('nome="nutrilab-desktop-login-http"', helper)
         self.assertIn('nome="nutrilab-desktop-consultar-propostas-http"', self.source)
         self.assertIn('nome="nutrilab-desktop-enviar-mapa-http"', self.source)
 
@@ -49,9 +52,12 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
         self.assertNotIn("im.sincronizar_catalogo_suplementos(", status)
         self.assertNotIn("servidor_mobile.conectar(", status)
 
-    def test_callback_de_login_verifica_janela_antes_de_atualizar_widgets(self):
-        self.assertIn("if not janela.winfo_exists():", self.source)
-        self.assertIn("A janela pode ter sido fechada durante a chamada HTTP.", self.source)
+    def test_login_compartilhado_trata_janela_fechada_e_erro_http(self):
+        helper = (ROOT / "mobile" / "desktop_api_dialog.py").read_text(encoding="utf-8")
+        self.assertIn("_existe(janela)", helper)
+        self.assertIn("messagebox.showwarning", helper)
+        self.assertIn("ent_senha.delete(0, \"end\")", helper)
+        self.assertIn("ao_conectar(api, usuario)", helper)
 
     def test_verificar_exige_api_http_e_nao_abre_banco_mobile_local(self):
         inicio = self.source.index("    def _verificar(self):")
