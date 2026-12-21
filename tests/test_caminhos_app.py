@@ -101,6 +101,34 @@ class TestCaminhosApp(unittest.TestCase):
         self.assertEqual(logs, temporario / "NutriLab" / "logs")
         self.assertTrue(logs.is_dir())
 
+    def test_exportacoes_ficam_ao_lado_da_instalacao_e_sao_criadas(self):
+        install = self.base / "Programas" / "NutriLab"
+        install.mkdir(parents=True)
+        with mock.patch.object(caminhos_app, "raiz_instalacao", return_value=install):
+            destino = caminhos_app.diretorio_exportacoes()
+        self.assertEqual(destino, install / "Exportações")
+        self.assertTrue(destino.is_dir())
+        self.assertFalse((destino / ".nutrilab_write_test").exists())
+
+    def test_exportacoes_usam_fallback_de_usuario_quando_instalacao_e_somente_leitura(self):
+        install = self.base / "Programas" / "NutriLab"
+        install.mkdir(parents=True)
+        local_app = self.base / "LocalAppData"
+        criar = Path.mkdir
+
+        def mkdir_controlado(caminho, *args, **kwargs):
+            if caminho == install / "Exportações":
+                raise PermissionError("pasta do executável sem permissão")
+            return criar(caminho, *args, **kwargs)
+
+        ambiente = {"LOCALAPPDATA": str(local_app)}
+        with mock.patch.object(caminhos_app, "raiz_instalacao", return_value=install), \
+             mock.patch.dict(caminhos_app.os.environ, ambiente, clear=True), \
+             mock.patch.object(Path, "mkdir", new=mkdir_controlado):
+            destino = caminhos_app.diretorio_exportacoes()
+        self.assertEqual(destino, local_app / "NutriLab" / "Exportações")
+        self.assertTrue(destino.is_dir())
+
     def test_catalogos_migrados_priorizam_caminho_canonico_e_preservam_fallback(self):
         nomes = {
             "condutas_internas": "data/catalogs/condutas_internas",
