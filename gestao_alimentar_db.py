@@ -1480,10 +1480,12 @@ def _chave_alimento_demo(valor):
 
 
 def criar_fichas_modelo_almoco(db_path):
-    """Cria fichas demonstrativas de almoço apenas quando TBCA e almoxarifado estão vinculados.
+    """Cria fichas demonstrativas usando somente a TBCA; o produto do Almox é opcional.
 
     As quantidades são exemplos editáveis por porção, para homologação da rotina. Não são
-    prescrição nem ficha oficial do hospital: a descrição deixa essa ressalva explícita.
+    prescrição nem ficha oficial do hospital. Quando houver um único produto real já
+    sincronizado com o mesmo código TBCA, a ficha também recebe esse vínculo; caso contrário,
+    a composição nutricional continua disponível pela TBCA e custo/estoque ficam pendentes.
     Cada versão de paciente omite sal; a versão de funcionário/acompanhante inclui sal.
     """
     aliases = {
@@ -1537,7 +1539,7 @@ def criar_fichas_modelo_almoco(db_path):
          "Higienizar, sanitizar conforme protocolo institucional, escorrer e cortar os vegetais."),
     ]
     existentes = {str(f["nome"]).casefold() for f in listar_fichas_resumo(db_path)}
-    criadas, pendencias, ignoradas = [], set(), []
+    criadas, pendencias_tbca, pendencias_almox, ignoradas = [], set(), set(), []
     variantes = (("Paciente — sem sal", "paciente_sem_sal"),
                  ("Funcionário/acompanhante — normal", "funcionario_normal"))
     for nome_base, categoria, itens_base, preparo in receitas:
@@ -1547,30 +1549,40 @@ def criar_fichas_modelo_almoco(db_path):
                 ignoradas.append(nome_ficha)
                 continue
             itens = [(k, qtd) for k, qtd in itens_base if not (k == "sal" and publico == "paciente_sem_sal")]
-            ingredientes, faltantes = [], []
+            ingredientes, faltantes_tbca = [], []
+            tem_produto_sem_vinculo = False
             for chave, qtd in itens:
                 alimento = por_alias.get(chave)
                 if not alimento:
-                    faltantes.append("TBCA: " + chave)
+                    faltantes_tbca.append("TBCA: " + chave)
                     continue
                 produto = produto_por_tbca.get(str(alimento["id_tbca"]))
                 if not produto:
-                    faltantes.append("Almoxarifado: " + str(alimento["alimento"]))
-                    continue
+                    # Não criar item ou saldo fictício no Almoxarifado: o vínculo de estoque
+                    # só existe quando um produto real já foi sincronizado.
+                    pendencias_almox.add(str(alimento["alimento"]))
+                    tem_produto_sem_vinculo = True
                 ingredientes.append({
                     "nome": alimento["alimento"], "tbca_id": alimento["id_tbca"],
-                    "id_produto_mobile": produto["id_mobile"], "unidade": "g",
+                    "id_produto_mobile": int(produto["id_mobile"]) if produto else None,
+                    "unidade": "g",
                     "qtd_per_capita": qtd, "fator_correcao": alimento.get("fc_referencia") or 1,
                     "npu": alimento.get("npu"),
                 })
-            if faltantes:
-                pendencias.update(faltantes)
+            if faltantes_tbca:
+                pendencias_tbca.update(faltantes_tbca)
                 continue
             descricao = (
                 "MODELO DEMONSTRATIVO PARA HOMOLOGAÇÃO. Quantidades per capita iniciais e modo de preparo "
                 "devem ser revisados pela Nutrição conforme padrão do hospital, rendimento, FC, porcionamento "
                 "e compras locais. Não utilizar como ficha oficial sem validação."
             )
+            if tem_produto_sem_vinculo:
+                descricao += (
+                    " A composição nutricional foi vinculada diretamente à TBCA. Não foi criado produto "
+                    "fictício no Almoxarifado; custo e disponibilidade de estoque permanecem pendentes "
+                    "até existir um produto real com o mesmo código TBCA."
+                )
             ficha_id = salvar_ficha(db_path, nome_ficha, categoria, 50, ingredientes,
                                     descricao=descricao, publico=publico)
             salvar_conteudo_visual_ficha(
@@ -1579,8 +1591,13 @@ def criar_fichas_modelo_almoco(db_path):
             )
             criadas.append(nome_ficha)
             existentes.add(nome_ficha.casefold())
-    return {"criados": len(criadas), "fichas": criadas,
-            "ignoradas_existentes": ignoradas, "pendencias_vinculo": sorted(pendencias)}
+    return {
+        "criados": len(criadas),
+        "fichas": criadas,
+        "ignoradas_existentes": ignoradas,
+        "pendencias_vinculo": sorted(pendencias_tbca),
+        "pendencias_almoxarifado": sorted(pendencias_almox),
+    }
 
 
 
