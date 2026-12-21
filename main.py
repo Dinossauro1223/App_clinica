@@ -264,6 +264,67 @@ def _criar_tabview_compat(master, fonte_abas=None, **kwargs):
 
 
 class AppClinica(ctk.CTk):
+    def _obter_area_util_monitor(self):
+        """Obtém a área útil do monitor da janela, descontando a barra de tarefas no Windows."""
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class _RECT(ctypes.Structure):
+                _fields_ = [
+                    ("left", wintypes.LONG),
+                    ("top", wintypes.LONG),
+                    ("right", wintypes.LONG),
+                    ("bottom", wintypes.LONG),
+                ]
+
+            class _MONITORINFO(ctypes.Structure):
+                _fields_ = [
+                    ("cbSize", wintypes.DWORD),
+                    ("rcMonitor", _RECT),
+                    ("rcWork", _RECT),
+                    ("dwFlags", wintypes.DWORD),
+                ]
+
+            user32 = ctypes.windll.user32
+            user32.MonitorFromWindow.argtypes = (wintypes.HWND, wintypes.DWORD)
+            user32.MonitorFromWindow.restype = wintypes.HANDLE
+            user32.GetMonitorInfoW.argtypes = (
+                wintypes.HANDLE, ctypes.POINTER(_MONITORINFO)
+            )
+            user32.GetMonitorInfoW.restype = wintypes.BOOL
+
+            monitor = user32.MonitorFromWindow(wintypes.HWND(self.winfo_id()), 2)
+            info = _MONITORINFO()
+            info.cbSize = ctypes.sizeof(_MONITORINFO)
+            if monitor and user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+                area = info.rcWork
+                largura = int(area.right - area.left)
+                altura = int(area.bottom - area.top)
+                if largura > 0 and altura > 0:
+                    return int(area.left), int(area.top), largura, altura
+        except Exception:
+            pass
+
+        # Fallback multiplataforma quando a API nativa do Windows não está disponível.
+        return (
+            0,
+            0,
+            max(1, int(self.winfo_screenwidth())),
+            max(1, int(self.winfo_screenheight())),
+        )
+
+    def _aplicar_geometria_janela_proporcional(self):
+        """Dimensiona e centraliza a janela a 94% da área útil, preservando a proporção da tela."""
+        origem_x, origem_y, area_largura, area_altura = self._obter_area_util_monitor()
+        escala = 0.94
+        largura = max(1, min(area_largura, int(round(area_largura * escala))))
+        altura = max(1, min(area_altura, int(round(area_altura * escala))))
+        x = origem_x + (area_largura - largura) // 2
+        y = origem_y + (area_altura - altura) // 2
+        self.geometry(f"{largura}x{altura}{x:+d}{y:+d}")
+        return largura, altura
+
     def _ativar_tela_cheia(self):
         """Ativa tela cheia sem barra de título; usa maximização apenas como fallback."""
         try:
@@ -294,12 +355,8 @@ class AppClinica(ctk.CTk):
         try:
             self.attributes("-fullscreen", False)
             self.state("normal")
-            largura, altura = 1280, 800
-            tela_largura = max(largura, int(self.winfo_screenwidth()))
-            tela_altura = max(altura, int(self.winfo_screenheight()))
-            x = max(0, (tela_largura - largura) // 2)
-            y = max(0, (tela_altura - altura) // 2)
-            self.geometry(f"{largura}x{altura}+{x}+{y}")
+            self.resizable(True, True)
+            self._aplicar_geometria_janela_proporcional()
         except tk.TclError:
             pass
         return "break"
@@ -345,11 +402,11 @@ class AppClinica(ctk.CTk):
             # Algumas plataformas/temas não aceitam ICO como ícone da janela.
             # O ícone incorporado ao executável continua disponível no Windows.
             pass
-        # O NutriLab abre em janela convencional, com barra de título e bordas.
-        # A janela pode ser redimensionada; F11 ativa tela cheia somente quando solicitado.
+        # Abre como janela convencional e redimensionável, dimensionada pela tela atual.
+        # A geometria usa 94% da área útil do monitor, mantendo a proporção da tela.
         self.state("normal")
         self.resizable(True, True)
-        self.geometry("1280x800")
+        self._aplicar_geometria_janela_proporcional()
         self.bind("<F11>", self._alternar_tela_cheia, add="+")
         self.bind("<Escape>", self._sair_tela_cheia, add="+")
         self.protocol("WM_DELETE_WINDOW", self._ao_fechar)
