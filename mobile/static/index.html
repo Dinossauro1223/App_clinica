@@ -1734,6 +1734,161 @@ function visitaHtml(l){
   '<div class="mini v-sup-totais">Os aportes serão calculados automaticamente a partir dos volumes ofertados e das metas da evolução clínica.</div>'+
   '</section>';
 }
+const ALTURA_CHUMLEA_MOBILE={
+ crianca:{H:{B:[40.54,2.22,0],N:[39.60,2.18,0]},M:{B:[43.21,2.15,0],N:[46.59,2.02,0]}},
+ adulto:{H:{B:[71.85,1.88,0],N:[73.42,1.79,0]},M:{B:[70.25,1.87,-0.06],N:[68.10,1.86,-0.06]}},
+ idoso:{H:[64.19,2.02,-0.04],M:[84.88,1.83,-0.24]}
+};
+const PESO_CHUMLEA_MOBILE={
+ crianca:{H:{B:[0.68,2.64,-50.08],N:[0.59,2.73,-48.32]},M:{B:[0.77,2.47,-50.16],N:[0.71,2.59,-50.43]}},
+ adulto:{H:{B:[1.19,3.21,-86.82],N:[1.09,3.14,-83.72]},M:{B:[1.01,2.81,-66.04],N:[1.24,2.97,-82.48]}},
+ idoso:{H:{B:[1.10,3.07,-75.81],N:[0.44,2.86,-39.21]},M:{B:[1.09,2.68,-65.51],N:[1.50,2.58,-84.22]}}
+};
+const AMPUTACOES_MOBILE={'Mão':['sup',0.7],'Antebraço + mão':['sup',2.3],'Braço inteiro':['sup',5.0],'Pé':['inf',1.5],'Perna abaixo do joelho':['inf',5.9],'Perna inteira':['inf',16.0]};
+const EDEMA_MOBILE={'Ausente':0,'+ tornozelo (1 kg)':1,'++ joelho (3,5 kg)':3.5,'+++ raiz da coxa (5,5 kg)':5.5,'++++ anasarca (11 kg)':11};
+const ASCITE_MOBILE={'Ausente':0,'Leve (2,2 kg)':2.2,'Moderada (6 kg)':6,'Grave (14 kg)':14};
+function numeroMobile(valor){
+ if(valor===null||valor===undefined||valor==='')return null;
+ const n=Number(String(valor).trim().replace(',','.'));
+ return Number.isFinite(n)?n:null;
+}
+function objetoJsonMobile(valor){
+ if(valor&&typeof valor==='object')return valor;
+ try{return JSON.parse(valor||'{}')||{};}catch(_e){return {};}
+}
+function arredondaMobile(valor){return Math.round((valor+Number.EPSILON)*10)/10;}
+function calcularAvaliacaoMobile(btn){
+ const card=btn.closest('details.leito'),visita=card?.querySelector('.visita-clinica');
+ if(!card||!visita)return;
+ const idade=numeroMobile(card.querySelector('.ia')?.value);
+ const sexo=card.querySelector('.sexo')?.value||'';
+ const cor=card.querySelector('.cor')?.value||'';
+ let aj=numeroMobile(visita.querySelector('.v-aj')?.value);
+ const pb=numeroMobile(visita.querySelector('.v-pb')?.value);
+ let peso=numeroMobile(visita.querySelector('.v-peso')?.value);
+ let altura=numeroMobile(visita.querySelector('.v-altura')?.value);
+ const origemPeso=visita.querySelector('.v-peso-origem');
+ const origemAltura=visita.querySelector('.v-altura-origem');
+ const pesoJaEstimado=origemPeso?.value==='E';
+ const alturaJaEstimada=origemAltura?.value==='E';
+ const avisos=[];
+ if(visita.querySelector('.v-antropometria-nao-realizada')?.checked){
+  const motivo=visita.querySelector('.v-motivo-antropometria')?.value||'não informado';
+  visita.querySelector('.v-avaliacao-result').textContent='Antropometria marcada como não realizada. Motivo: '+motivo+'. Não foram geradas estimativas.';
+  return;
+ }
+ const faixa=idade===null?null:idade<19?'crianca':idade<60?'adulto':'idoso';
+ let tipoPeso=peso!==null&&!pesoJaEstimado?'Aferido':null;
+ let tipoAltura=altura!==null&&!alturaJaEstimada?'Aferida':null;
+ const amps=objetoJsonMobile(visita.querySelector('.v-amputacoes-json')?.value);
+ const selecionadas=Object.fromEntries([...visita.querySelectorAll('.v-amputacao')].map(x=>[x.dataset.nivel,Number(x.value||0)]));
+ const grupos={sup:0,inf:0};
+ let amputacao=0,amputacaoValida=true;
+ for(const [nivel,quantidade] of Object.entries(selecionadas)){
+  const def=AMPUTACOES_MOBILE[nivel];
+  if(!def||![0,1,2].includes(quantidade)){amputacaoValida=false;continue;}
+  if(quantidade){grupos[def[0]]+=quantidade;amputacao+=def[1]*quantidade;}
+ }
+ if(grupos.sup>2||grupos.inf>2){
+  amputacaoValida=false;
+  avisos.push('Há mais de dois níveis marcados para membros superiores ou inferiores. Marque somente o nível mais proximal de cada membro.');
+ }
+ if((peso===null||pesoJaEstimado)&&aj===null&&altura!==null&&idade!==null&&idade>=60){
+  const coef=ALTURA_CHUMLEA_MOBILE.idoso[sexo];
+  if(coef){aj=(altura-coef[0]-coef[2]*idade)/coef[1];avisos.push('AJ estimada por inversão de Chumlea 1985 para compensar amputação.');}
+ }
+ if((peso===null||pesoJaEstimado)&&aj!==null&&pb!==null&&idade!==null&&sexo&&cor&&faixa&&idade>=6&&aj>=20&&aj<=90&&pb>=10&&pb<=60){
+  const coef=PESO_CHUMLEA_MOBILE[faixa]?.[sexo]?.[cor];
+  if(coef){
+   const estimado=coef[0]*aj+coef[1]*pb+coef[2];
+   if(estimado>0&&estimado<=300){
+    peso=arredondaMobile(estimado);tipoPeso='Estimado';
+    if(idade>80)avisos.push('Peso estimado acima da faixa etária validada (até 80 anos): interpretar com cautela.');
+    avisos.push('Peso estimado por Chumlea (AJ + PB); o erro típico é de vários quilogramas. Pesar sempre que possível.');
+   }
+  }
+ }else if(peso===null||pesoJaEstimado){
+  avisos.push(idade!==null&&idade<6?'Peso: não há equação Chumlea disponível para menores de 6 anos.':!aj?'Peso: informe AJ.':!pb?'Peso: informe PB.':!sexo?'Peso: informe sexo.':!cor?'Peso: informe cor (branca ou negra).':'Peso: confira AJ e PB.');
+ }
+ if((altura===null||alturaJaEstimada)&&aj!==null&&idade!==null&&sexo&&idade>=6&&aj>=20&&aj<=90){
+  let coef,nome;
+  if(faixa==='idoso'){
+   coef=ALTURA_CHUMLEA_MOBILE.idoso[sexo];nome='Chumlea et al. (1985), 60–90 anos';
+   if(idade>90)avisos.push('Altura acima da faixa validada (60–90 anos).');
+   if(sexo==='M'||idade>=70)avisos.push('Precisão reduzida em mulheres idosas e a partir dos 70 anos (Lima et al., 2018).');
+  }else{
+   coef=ALTURA_CHUMLEA_MOBILE[faixa]?.[sexo]?.[cor];
+   nome='Chumlea et al. (1994), '+(faixa==='crianca'?'6–18 anos':'19–59 anos');
+   if(faixa==='crianca')avisos.push('Equação derivada de crianças norte-americanas.');
+  }
+  if(coef){
+   altura=arredondaMobile(coef[0]+coef[1]*aj+coef[2]*(faixa==='idoso'||(sexo==='M'&&faixa==='adulto')?idade:0));
+   tipoAltura='Estimada';
+   avisos.push('Estatura estimada por '+nome+'.');
+  }
+ }else if(altura===null||alturaJaEstimada){
+  avisos.push(idade!==null&&idade<6?'Altura: não há equação de AJ validada para menores de 6 anos.':!aj?'Altura: informe AJ.':!sexo?'Altura: informe sexo.':faixa!=='idoso'&&!cor?'Altura: informe cor (branca ou negra).':'Altura: confira AJ.');
+ }
+ if(tipoPeso&&peso!==null){
+  visita.querySelector('.v-peso').value=String(peso).replace('.',',');
+  if(tipoPeso==='Estimado'){
+   origemPeso.value='E';
+   visita.querySelector('.v-peso-metodo').value='Chumlea (AJ + PB), '+(faixa==='crianca'?'6–18 anos':faixa==='adulto'?'19–59 anos':'60–80 anos');
+  }
+ }
+ if(tipoAltura&&altura!==null){
+  visita.querySelector('.v-altura').value=String(altura).replace('.',',');
+  if(tipoAltura==='Estimado'){
+   origemAltura.value='E';
+   visita.querySelector('.v-altura-metodo').value=faixa==='idoso'?'Chumlea et al. (1985), 60–90 anos':'Chumlea et al. (1994), '+(faixa==='crianca'?'6–18 anos':'19–59 anos');
+  }
+ }
+ const fluidos=(EDEMA_MOBILE[visita.querySelector('.v-edema')?.value]||0)+(ASCITE_MOBILE[visita.querySelector('.v-ascite')?.value]||0);
+ let ajustado=null,imc=null;
+ if(peso!==null&&amputacaoValida){
+  const base=peso-fluidos;
+  if(base<=0)avisos.push('Edema e ascite somam valor igual ou maior que o peso. Revise a avaliação.');
+  else if(amputacao>=100)avisos.push('Percentual de amputação igual ou superior a 100%. Revise os níveis.');
+  else ajustado=base/(1-amputacao/100);
+ }
+ if(ajustado!==null&&altura!==null&&altura>0)imc=ajustado/Math.pow(altura/100,2);
+ const saida=[];
+ if(peso!==null)saida.push('Peso: '+fmtMl(peso)+' kg ('+(tipoPeso||(origemPeso?.value==='E'?'Estimado':'Aferido'))+').');
+ if(altura!==null)saida.push('Altura: '+fmtMl(altura)+' cm ('+(tipoAltura||(origemAltura?.value==='E'?'Estimada':'Aferida'))+').');
+ if(ajustado!==null)saida.push('Peso nutricional corrigido: '+fmtMl(ajustado)+' kg. Líquidos descontados: '+fmtMl(fluidos)+' kg; correção por amputações: '+fmtMl(amputacao)+'%.');
+ if(imc!==null)saida.push('IMC com peso corrigido: '+fmtMl(imc)+' kg/m².');
+ const texto=[...saida,...avisos].join(' ');
+ visita.querySelector('.v-avaliacao-result').textContent=texto||'Preencha idade, sexo, cor e medidas necessárias para calcular.';
+ const anterior=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value);
+ const entrada={idade,sexo,cor,aj_cm:aj,pb_cm:pb,peso_kg:peso,altura_cm:altura,edema:visita.querySelector('.v-edema')?.value||'Ausente',ascite:visita.querySelector('.v-ascite')?.value||'Ausente',amputacoes:selecionadas};
+ const resultado={peso,peso_corrigido:ajustado,ajustado,altura_cm:altura,imc,fluidos,amput_pct:amputacao,amputacao_valida:amputacaoValida,tipo_peso:tipoPeso||'Aferido',tipo_alt:tipoAltura||'Aferida',avisos};
+ visita.querySelector('.v-avaliacao-json').value=JSON.stringify({...anterior,origem:'visita_mobile',entrada,resultado});
+ if(peso!==null)atualizaMetaKcal(visita.querySelector('.v-peso'));
+ return {peso,altura,ajustado,imc,amputacao,amputacaoValida,fluidos,avisos};
+}
+function calcularMetaHidricaMobile(btn){
+ const card=btn.closest('details.leito'),visita=card?.querySelector('.visita-clinica');if(!visita)return;
+ const idade=(numeroMobile(card.querySelector('.ia')?.value)||0)+(numeroMobile(card.querySelector('.im')?.value)||0)/12;
+ const drc=!!card.querySelector('.car-drc')?.checked,hemodialise=!!visita.querySelector('.v-hemodialise')?.checked;
+ const diurese=numeroMobile(visita.querySelector('.v-diurese-24h')?.value);
+ const avj=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value),resultado=avj.resultado||{};
+ const peso=numeroMobile(resultado.ajustado)??numeroMobile(visita.querySelector('.v-peso')?.value);
+ let meta=null,metodo='',referencia='',mensagem='';
+ if(drc){
+  if(!hemodialise){metodo='DRC — individualizar';referencia='A restrição hídrica depende da função renal, diurese residual, edema, perdas e balanço hídrico. Não aplicar automaticamente 500 mL + diurese fora da hemodiálise.';mensagem='DRC sem hemodiálise: não foi aplicada automaticamente a fórmula 500 mL + diurese. Individualize com a equipe de nefrologia.';}
+  else if(diurese===null||diurese<0||diurese>19500){metodo='Hemodiálise — 500 mL + diurese de 24 h';referencia='National Kidney Foundation. Patient Education Handbook. Fluid management for hemodialysis.';mensagem='Informe a diurese medida nas últimas 24 horas (inclusive zero quando anúrico) para calcular a referência.';}
+  else{meta=Math.round(500+diurese);metodo='Hemodiálise — 500 mL + diurese de 24 h';referencia='National Kidney Foundation. Patient Education Handbook. Fluid management for hemodialysis.';mensagem='Referência: '+fmtMl(meta)+' mL/dia (500 mL + '+fmtMl(diurese)+' mL de diurese). Não é limite universal; confirmar com a nefrologia.';}
+ }else if(idade<18){metodo='Pediatria — individualizar';referencia='A tabela HU-UFGD/EBSERH de adultos/idosos não deve ser aplicada automaticamente a menores de 18 anos.';mensagem='Não foi aplicada fórmula automática para menores de 18 anos. Individualize a meta hídrica.';}
+ else if(peso===null||peso<=0){metodo='Pendente';referencia='Informe ou estime o peso e calcule a avaliação antropométrica antes da meta hídrica.';mensagem=referencia;}
+ else{const fator=idade<=55?35:idade<=75?30:25;meta=Math.round(peso*fator);metodo=fator+' mL/kg/dia';referencia='HU-UFGD/EBSERH. PRT.EMTN.001, versão 02, 15 ago. 2024, p. 6; tabela adaptada de Waitzberg (2009).';mensagem='Referência estimada: '+fmtMl(meta)+' mL/dia ('+fator+' mL/kg/dia × '+fmtMl(peso)+' kg de peso corrigido). Individualizar conforme avaliação clínica.';}
+ visita.querySelector('.v-meta-hidrica-result').textContent=mensagem;
+ visita.querySelector('.v-meta-hidrica').value=meta===null?'':String(meta);
+ const anterior=objetoJsonMobile(visita.querySelector('.v-meta-hidrica-json')?.value);
+ visita.querySelector('.v-meta-hidrica-json').value=JSON.stringify({metodo,referencia,diurese_24h_ml:diurese,hemodialise,meta_ml_dia:meta});
+ const avj=objetoJsonMobile(visita.querySelector('.v-avaliacao-json')?.value);
+ visita.querySelector('.v-avaliacao-json').value=JSON.stringify({...avj,meta_hidrica:{metodo,referencia,diurese_24h_ml:diurese,hemodialise,meta_ml_dia:meta}});
+ return meta;
+}
 function atualizaCamposDrc(el){
  const card=el.closest('details.leito'),campos=card?.querySelector('[data-campos-drc]');
  if(campos)campos.style.display=el.checked?'':'none';
