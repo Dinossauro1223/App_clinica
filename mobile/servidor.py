@@ -4640,6 +4640,61 @@ class Manipulador(BaseHTTPRequestHandler):
                     tipo = mimetypes.guess_type(arquivo.name)[0] or "application/octet-stream"
                     return self._enviar(200, arquivo.read_bytes(), tipo)
                 raise Erro("Página não encontrada.", 404)
+            if m == "GET" and caminho_api == "/api/refeicoes/relatorio/exportar.csv":
+                auth = self.headers.get("Authorization", "")
+                relatorio = rotear(
+                    self.server.db, self.client_address[0], "GET",
+                    "/api/refeicoes/relatorio", q, {}, auth,
+                )
+                registros = relatorio.get("registros") or []
+                colunas = (
+                    "Data", "Setor", "Paciente", "ID do paciente", "Episódio",
+                    "Leito", "Refeição", "Situação registrada", "Oferta confirmada",
+                    "Consumo percentual informado", "Observação",
+                    "Usuário responsável", "Atualizado em",
+                )
+                rotulos_status = {
+                    "ofertada": "Ofertada", "consumida": "Consumida",
+                    "nao_realizada": "Não realizada", "nao_ofertada": "Não ofertada",
+                    "fora_periodo": "Fora do período",
+                }
+                inicio = str(q.get("inicio") or "")
+                fim = str(q.get("fim") or "")
+                setor = str(q.get("setor") or "todos")
+                nome = "Refeicoes_Consumo_Setor-%s_%s_%s.csv" % (
+                    re.sub(r"[^A-Za-z0-9_-]", "_", setor),
+                    re.sub(r"[^0-9-]", "", inicio),
+                    re.sub(r"[^0-9-]", "", fim),
+                )
+
+                def gerar_csv(caminho_csv):
+                    with open(caminho_csv, "w", newline="", encoding="utf-8-sig") as arquivo_csv:
+                        escritor = csv.writer(arquivo_csv, delimiter=";")
+                        escritor.writerow(colunas)
+                        for item in registros:
+                            oferta = item.get("oferta_confirmada")
+                            escritor.writerow((
+                                item.get("data_refeicao") or "",
+                                item.get("setor_snapshot") or "",
+                                item.get("nome_paciente_snapshot") or "",
+                                item.get("id_paciente") or "",
+                                item.get("id_episodio") or "",
+                                item.get("leito_snapshot") or "",
+                                item.get("refeicao") or "",
+                                rotulos_status.get(item.get("status"), item.get("status") or ""),
+                                "Sim" if oferta == 1 else "Não" if oferta == 0 else "Não informado",
+                                "" if item.get("consumo_percentual") is None else item.get("consumo_percentual"),
+                                item.get("observacao") or "",
+                                item.get("usuario_registro") or "",
+                                item.get("atualizado_em") or "",
+                            ))
+
+                caminho_csv = exportacoes.gerar_exportacao(
+                    "Refeições e consumo", nome, gerar_csv
+                )
+                return self._enviar(
+                    200, caminho_csv.read_bytes(), "text/csv; charset=utf-8"
+                )
             if m == "GET" and caminho_api in (
                 "/api/mapa/visualizacao/pdf", "/api/almox/retiradas/pdf"
             ):
