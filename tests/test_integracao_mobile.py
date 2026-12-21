@@ -285,6 +285,45 @@ class TestCaracteristicasCopaMobile(_Base):
         self.assertEqual(registro["motivo_antropometria_nao_realizada"], "Paciente recusou")
 
 
+    def test_meta_hidrica_nao_drc_preserva_fator_e_peso_corrigido_na_ida_e_volta(self):
+        meta_hidrica = {
+            "metodo": "30 mL/kg/dia — 55 a 75 anos",
+            "fator_ml_kg": 30,
+            "peso_considerado_kg": 64.2,
+            "meta_ml_dia": 1926,
+            "drc": False,
+            "referencia": "Referência HU-UFGD/EBSERH.",
+        }
+        linha = {
+            "nome": "Paciente Meta Hídrica",
+            "idade_anos": 68, "idade_meses": 0, "sexo": "H",
+            "visita": {
+                "meta_hidrica_ml": 1926,
+                "meta_hidrica_json": meta_hidrica,
+                "avaliacao_json": json.dumps({"dados": {"edema": "Ausente"}}),
+            },
+        }
+        registro = im._mapear(linha)
+        avaliacao = json.loads(registro["avaliacao_json"])
+        self.assertEqual(avaliacao["meta_hidrica"]["fator_ml_kg"], 30)
+        self.assertEqual(avaliacao["meta_hidrica"]["peso_considerado_kg"], 64.2)
+        self.assertEqual(avaliacao["meta_hidrica"]["meta_ml_dia"], 1926)
+        self.assertEqual(registro["meta_hidrica_ml"], 1926)
+
+        publicado = im._linha_mobile({
+            "nome_paciente": "Paciente Meta Hídrica",
+            "meta_hidrica_ml": registro["meta_hidrica_ml"],
+            "avaliacao_json": registro["avaliacao_json"],
+            "drc": 0,
+        }, {})
+        visita_publicada = publicado["visita"]
+        meta_publicada = json.loads(visita_publicada["meta_hidrica_json"])
+        self.assertEqual(meta_publicada["fator_ml_kg"], 30)
+        self.assertEqual(meta_publicada["peso_considerado_kg"], 64.2)
+        self.assertEqual(meta_publicada["meta_ml_dia"], 1926)
+        self.assertEqual(visita_publicada["meta_hidrica_ml"], 1926)
+
+
     def test_avaliacao_antropometrica_e_meta_hidrica_fazem_ida_e_volta_no_json_canonico(self):
         avaliacao = {
             "dados": {
