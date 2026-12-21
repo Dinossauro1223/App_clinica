@@ -199,6 +199,11 @@ class TestFluxoGuiadoLeitoUI(unittest.TestCase):
         self.assertIn("peso = getattr(self, \"_peso_ajustado_calculo\", None)", self.ui)
         self.assertIn("calcular_meta_hidrica_automatica(", self.ui)
         self.assertIn("self._meta_hidrica_ml = calculo.get(\"meta_ml_dia\")", self.ui)
+        self.assertIn("self.cb_meta_hidrica_ml_kg", self.ui)
+        self.assertIn("avaliacao.calcular_meta_hidrica(", self.ui)
+        self.assertIn("peso_considerado_kg", self.ui)
+        self.assertIn("self._linha_fator_hidrico_visivel", self.ui)
+        self.assertIn("metodo_hidrico_default", self.ui)
 
     def test_diurese_aparece_somente_quando_drc_esta_marcada(self):
         self.assertIn("self.linha_diurese.pack_forget()", self.ui)
@@ -212,8 +217,10 @@ class TestFluxoGuiadoLeitoUI(unittest.TestCase):
         self.assertIn('"meta_hidrica_ml": getattr(self, "_meta_hidrica_ml", None)', self.ui)
         self.assertIn('"meta_hidrica": self._dados_meta_hidrica()', self.ui)
         self.assertIn('"diurese_24h_ml": nc.parse_num(self.e_diurese_24h.get())', self.ui)
-        self.assertNotIn("self.cb_meta_hidrica", self.ui)
-        self.assertNotIn("self.e_fator_hidrico", self.ui)
+        self.assertIn('"fator_ml_kg": calculo.get("fator_ml_kg")', self.ui)
+        self.assertIn('"meta_ml_dia": calculo.get("meta_ml_dia")', self.ui)
+        self.assertIn('"peso_considerado_kg": calculo.get("peso_considerado_kg")', self.ui)
+        self.assertIn("self.cb_meta_hidrica_ml_kg", self.ui)
         self.assertIn('("meta_hidrica_ml", "REAL")', self.db)
         self.assertIn('"meta_hidrica_ml",', self.db)
 
