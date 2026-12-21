@@ -1778,8 +1778,8 @@ function calcularAvaliacaoMobile(btn){
   return;
  }
  const faixa=idade===null?null:idade<19?'crianca':idade<60?'adulto':'idoso';
- let tipoPeso=peso!==null&&!pesoJaEstimado?'Aferido':null;
- let tipoAltura=altura!==null&&!alturaJaEstimada?'Aferida':null;
+ let tipoPeso=peso!==null&&!pesoJaEstimado?(['I','F'].includes(origemPeso?.value)?'Referido':'Aferido'):null;
+ let tipoAltura=altura!==null&&!alturaJaEstimada?(['I','F'].includes(origemAltura?.value)?'Referida':'Aferida'):null;
  const selecionadas=Object.fromEntries([...visita.querySelectorAll('.v-amputacao')].map(x=>[x.dataset.nivel,Number(x.value||0)]));
  const grupos={sup:0,inf:0};
  let amputacao=0,amputacaoValida=true;
