@@ -335,25 +335,14 @@ class AppClinica(ctk.CTk):
             hwnd = wintypes.HWND(self.winfo_id())
 
             if os.name == "nt" and area_largura > 0 and area_altura > 0:
-                # Garante decoração normal mesmo ao retornar de uma sessão fullscreen.
-                get_style = user32.GetWindowLongPtrW
-                get_style.argtypes = (wintypes.HWND, ctypes.c_int)
-                get_style.restype = ctypes.c_ssize_t
-                set_style = user32.SetWindowLongPtrW
-                set_style.argtypes = (wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t)
-                set_style.restype = ctypes.c_ssize_t
-
-                estilo = int(get_style(hwnd, -16))
-                estilo = (estilo & ~0x80000000 & ~0x01000000) | 0x00CF0000
-                set_style(hwnd, -16, estilo)
-                user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-
+                # Não reescreve GWL_STYLE: preserva a única decoração nativa
+                # criada pelo Tk/Windows, sem sobrepor uma segunda barra de controles.
                 user32.SetWindowPos.argtypes = (
                     wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
                     ctypes.c_int, ctypes.c_int, wintypes.UINT
                 )
                 user32.SetWindowPos.restype = wintypes.BOOL
-                flags = 0x0004 | 0x0020 | 0x0040  # NOZORDER | FRAMECHANGED | SHOWWINDOW
+                flags = 0x0004 | 0x0040  # NOZORDER | SHOWWINDOW
                 if not user32.SetWindowPos(
                     hwnd, None, origem_x, origem_y, area_largura, area_altura, flags
                 ):
