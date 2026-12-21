@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import sqlite3
 import mimetypes
 import tkinter as tk
@@ -524,17 +525,33 @@ class DialogAplicarCondutas(ctk.CTkToplevel):
             messagebox.showerror("Documento da conduta", str(erro), parent=self)
             return
         nome = os.path.basename(anexo.get("arquivo_nome_snapshot") or "documento")
-        caminho = filedialog.asksaveasfilename(
-            parent=self, title="Salvar documento da conduta",
-            initialfile=nome, defaultextension=cp.extensao_anexo(nome),
-            filetypes=[("Arquivo anexado", "*" + cp.extensao_anexo(nome)), ("Todos os arquivos", "*.*")],
+        nome_central = "Paciente_%s_Aplicacao_%s_%s" % (
+            self.registro["id_paciente"], item["id_aplicacao"], nome
         )
-        if not caminho:
-            return
         try:
-            with open(caminho, "wb") as arquivo:
-                arquivo.write(bytes(anexo["arquivo_conteudo_snapshot"]))
-        except OSError as erro:
-            messagebox.showerror("Documento da conduta", f"Não foi possível salvar o anexo: {erro}", parent=self)
+            import exportacoes
+            caminho = exportacoes.gerar_exportacao(
+                "Consultas e prontuários/Anexos de condutas",
+                nome_central,
+                lambda temporario: Path(temporario).write_bytes(
+                    bytes(anexo["arquivo_conteudo_snapshot"])
+                ),
+            )
+        except (OSError, ValueError) as erro:
+            messagebox.showerror(
+                "Documento da conduta",
+                f"Não foi possível salvar o anexo em Exportações: {erro}",
+                parent=self,
+            )
             return
-        messagebox.showinfo("Documento salvo", "O documento foi salvo no local escolhido.", parent=self)
+        if messagebox.askyesno(
+            "Documento salvo",
+            f"O documento foi salvo em Exportações:\n{caminho}\n\nDeseja abri-lo agora?",
+            parent=self,
+        ):
+            try:
+                exportacoes.abrir_arquivo(caminho)
+            except Exception as erro:
+                messagebox.showerror(
+                    "Documento da conduta", str(erro), parent=self
+                )
