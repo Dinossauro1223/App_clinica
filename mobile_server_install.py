@@ -521,6 +521,38 @@ def _localizar_zip_embutido(base_recursos: str | Path) -> Path | None:
     return next((caminho for caminho in candidatos if caminho.is_file()), None)
 
 
+def versao_semantica_superior(nova: str, atual: str) -> bool:
+    """Compara versões semânticas do servidor sem confundi-las com APK/desktop."""
+    ordem_nova = _versao_numerica(nova)
+    ordem_atual = _versao_numerica(atual)
+    return ordem_nova is not None and ordem_atual is not None and ordem_nova > ordem_atual
+
+
+def obter_versao_pacote_embutido(base_recursos: str | Path) -> str | None:
+    """Lê somente a versão publicada no manifesto do ZIP embutido.
+
+    Não extrai arquivos nem encerra processos. A validação integral de hashes
+    continua sendo obrigatória em instalar_pacote_servidor antes da instalação.
+    """
+    caminho = _localizar_zip_embutido(base_recursos)
+    if caminho is None:
+        return None
+    try:
+        with zipfile.ZipFile(caminho, "r") as pacote:
+            nomes = pacote.namelist()
+            if nomes.count("manifest.json") != 1:
+                raise ErroPacoteServidor("O pacote embutido não contém um manifesto único.")
+            membro = pacote.getinfo("manifest.json")
+            if membro.file_size > MAX_MANIFESTO_BYTES:
+                raise ErroPacoteServidor("O manifesto do pacote embutido excede o limite permitido.")
+            manifesto = _validar_manifesto(
+                json.loads(pacote.read("manifest.json").decode("utf-8"))
+            )
+    except (OSError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ErroPacoteServidor("Não foi possível ler o manifesto do servidor embutido.") from exc
+    return manifesto["server_version"]
+
+
 def obter_servidor_para_iniciar(db_path: str | Path, base_recursos: str | Path) -> Path | None:
     """Reutiliza uma instalação existente; instala o bundle só quando ele publica servidor mais novo.
 
