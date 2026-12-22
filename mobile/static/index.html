@@ -3109,7 +3109,7 @@ function renderOrientacaoBloco(b){
   if(!src)return '';
   return '<figure class=orientacao-imagem><img class=img-diluicao src="'+src+'" alt="Imagem da orientação" loading=lazy>'+(b.legenda?'<figcaption>'+esc(b.legenda)+'</figcaption>':'')+'</figure>';
  }
- return '<div class=orientacao-texto>'+esc(b.texto||'').replace(/\\n/g,'<br>')+'</div>';
+ return '<div class=orientacao-texto>'+esc(b.texto||'').replace(/\n/g,'<br>')+'</div>';
 }
 async function vOrientacoes(){
  const j=await api('/api/orientacoes'),os=j.orientacoes||[];
