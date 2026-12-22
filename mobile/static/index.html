@@ -2314,7 +2314,9 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
   const refeicoes=[...(wrap?.querySelectorAll('.copa-sup-ref:checked')||[])].map(r=>r.value);
   const diluido=!!wrap?.querySelector('.copa-sup-diluido')?.checked;
   const agua=diluido?Number(wrap?.querySelector('.copa-sup-agua')?.value||0):null;
-  if(!item||volume<=0||!refeicoes.length)return null;
+  if(!item)throw new Error('O suplemento selecionado não está mais ativo no catálogo. Atualize o mapa e selecione novamente.');
+  if(volume<=0||!refeicoes.length)throw new Error('Para incluir o suplemento, informe um volume por oferta e marque pelo menos uma refeição.');
+  if(diluido&&(!Number.isFinite(agua)||agua<=0))throw new Error('Informe o volume de água para o suplemento diluído.');
   return {id_suplemento:id,nome:item.nome||'',modulo:item.modulo||'',ml_oferta:volume,volume_inicial_ml:volume,meta_ml_oferta:volume,
     incremento_diario_ml:30,data_inicio_evolucao:S.data,agua_ml:agua,agua_separada_ml:null,refeicoes,qtd_dia:volume*refeicoes.length,
     unidade:item.emb_un||'ml',kcal_100:item.kcal_100??null,ptn_100:item.ptn_100??null,
@@ -2719,7 +2721,7 @@ async function vRefCopa(){
   }
   const setoresHtml=resultados.map(({setor,dados,erro})=>{
     if(erro)return '<section class="cartao mapa-setor"><h2>'+esc(setor.nome)+'</h2><p class=mini>Não foi possível carregar os registros deste setor: '+esc(erro)+'</p></section>';
-    const pacientes=dados.pacientes||[];
+    const pacientes=(dados.pacientes||[]).filter(p=>String(p.via||'').trim().toLowerCase()==='oral');
     const registros=pacientes.map(p=>{
       const estados=p.refeicoes||[];
       const controles=Object.entries(REF).map(([ref,nome])=>{
@@ -2985,14 +2987,14 @@ function painelPedidosEstoqueMobile(){
 }
 function painelCadastroItensEstoqueMobile(){
  const categorias=['Gêneros alimentícios','Grãos e cereais','Hortifrúti','Carnes e proteínas','Laticínios','Temperos e condimentos','Dietas enterais','Suplementos','Materiais','Limpeza','Outros'];
- const podeVerPreco=['admin','nutricionista'].includes(S.u?.perfil);
+ const podeVerPreco=['admin','nutricionista','estoque_almox'].includes(S.u?.perfil);
  return '<section class=cartao><h3>Cadastro e manutenção de itens</h3><p class=mini>O catálogo é compartilhado entre os estoques. O cadastro e a classificação ficam nesta página; os saldos continuam separados por setor.</p>'+
   '<label class=f>Nome do produto<input id=in type=text placeholder="Ex.: Arroz"></label><label class=f>Unidade do estoque<input id=iu type=text placeholder="Ex.: pacote, frasco ou lata"></label>'+
   '<label class=f>Categoria<select id=icategoria>'+categorias.map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label><label class=f>Validade (opcional)<input id=ivalidade type=date></label>'+
   '<div class=filtros>'+(podeVerPreco?'<label class=f>Preço por unidade de estoque (R$)<input id=ip type=number min=0 step=0.01 placeholder="Opcional"></label>':'')+'<label class=f>Conteúdo por embalagem<input id=ie type=number min=0.000001 step=any></label></div>'+
   '<fieldset class=seg><legend>Unidade do conteúdo</legend><label><input type=radio name=ieu value="g" checked> Gramas (g)</label><label><input type=radio name=ieu value="ml"> Mililitros (mL)</label><label><input type=radio name=ieu value="un"> Unidade (un)</label></fieldset>'+
   '<button class=btn id=btnSalvarItem onclick="novoItem()">Adicionar item</button><h3>Itens cadastrados ('+S.itens.length+')</h3>'+
-  S.itens.map(i=>'<article class=admin-item><b>'+esc(i.nome)+'</b><span class=mini>'+esc(i.categoria||'Outros')+' · '+esc(i.unidade)+(i.validade?' · validade '+br(i.validade):'')+'</span><button class="btn sec peq" onclick="editarItem('+i.id+')">Editar item</button></article>').join('')+'</section>'+painelPedidosEstoqueMobile();
+  S.itens.map(i=>'<article class=admin-item><b>'+esc(i.nome)+'</b><span class=mini>'+esc(i.categoria||'Outros')+' · '+esc(i.unidade)+(i.validade?' · validade '+br(i.validade):'')+(podeVerPreco&&i.preco_unitario!=null?' · R$ '+Number(i.preco_unitario).toFixed(2):'')+'</span><button class="btn sec peq" onclick="editarItem('+i.id+')">Editar item</button></article>').join('')+'</section>'+painelPedidosEstoqueMobile();
 }
 const registrarSaidaEstoqueMobile=tenta(async()=>{
  const id_item=Number($('#si')?.value||0),qtd=$('#sq')?.value;
@@ -3405,7 +3407,7 @@ function editarItem(id){
 }
 const novoItem=tenta(async()=>{
  const unidadeConteudo=document.querySelector('input[name=ieu]:checked');
- const podeVerPreco=['admin','nutricionista'].includes(S.u?.perfil);
+ const podeVerPreco=['admin','nutricionista','estoque_almox'].includes(S.u?.perfil);
  const corpo={nome:$('#in').value,unidade:$('#iu').value,...(podeVerPreco?{preco_unitario:$('#ip')?.value}:{}),
   embalagem_qtd:$('#ie').value,embalagem_un:unidadeConteudo?unidadeConteudo.value:'g',categoria:$('#icategoria').value,validade:$('#ivalidade').value};
  if(S.itemEditando)await api('/api/estoque/itens/'+S.itemEditando,corpo);

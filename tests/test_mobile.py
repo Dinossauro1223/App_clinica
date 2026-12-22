@@ -2113,7 +2113,7 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
     def test_visita_nutricional_segue_fluxo_e_metas_ao_final(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         visita = html.split("function visitaHtml(l){", 1)[1].split("\nfunction acompanhamentoHtml(l){", 1)[0]
-        titulos = ("1. Triagem nutricional", "2. Suplementação", "3. Acompanhamento",
+        titulos = ("1. Triagem nutricional", "2. Suplementação", "acompanhamentoHtml(l)",
                    "4. Antropometria", "Curvas de crescimento da OMS", "Metas nutricionais")
         for titulo in titulos:
             self.assertIn(titulo, visita)
@@ -2167,6 +2167,7 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertNotIn("Pedidos e acompanhamento de insumos", cadastros)
         self.assertNotIn("Cadastrar itens do Almoxarifado", cadastros)
         self.assertIn("painelCadastroItensEstoqueMobile()", estoque)
+        self.assertIn("estoque_almox", html)
         self.assertIn("Registrar entrada/transferência", estoque)
         self.assertIn("Registrar saída e atualizar saldo", estoque)
         self.assertIn("function painelPedidosEstoqueMobile()", html)
@@ -2178,6 +2179,7 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         copa = html.split("async function vRefCopa(){", 1)[1].split("\nasync function vRef(){", 1)[0]
         self.assertIn("S.setores", copa)
         self.assertIn("api('/api/refeicoes/status?setor=", copa)
+        self.assertIn("filter(p=>String(p.via||'').trim().toLowerCase()==='oral')", copa)
         self.assertIn("via oral", copa)
         self.assertIn("data-setor", copa)
         self.assertIn("data-data", copa)
