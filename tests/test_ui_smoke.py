@@ -1001,23 +1001,22 @@ class TestInterface(unittest.TestCase):
         mapa_ui.mdb.salvar_config(self.db, gl.CHAVE_ESTILO, "qualquer coisa")
         self.assertEqual(self.ui.estilo_graficos, gl.ESTILO_ANIMADO)
 
-    def test_estilo_imagem_sem_matplotlib_mostra_o_animado_e_avisa(self):
+    def test_estilo_imagem_funciona_sem_matplotlib(self):
         from unittest import mock
         from test_mapa import popular_mes
+        import sys
         gl = mapa_ui.gl
         popular_mes(self.db, n_leitos=6)
-        self.ui.mostrar_graficos()
-        dc = mapa_ui.DialogConfig(self.ui)
-        dc.cb_estilo.set(gl.ROTULOS_ESTILO[gl.ESTILO_IMAGEM])
-        with mock.patch.object(self.ui._mgr, "renderizar_grupos", side_effect=ImportError("No module named matplotlib")):
+        MB.chamadas.clear()
+        with mock.patch.dict(sys.modules, {"matplotlib": None}):
+            self.ui.mostrar_graficos()
+            dc = mapa_ui.DialogConfig(self.ui)
+            dc.cb_estilo.set(gl.ROTULOS_ESTILO[gl.ESTILO_IMAGEM])
             dc._salvar()
-        avisos = [c for c in MB.chamadas if c[0] == "showwarning"]
-        self.assertEqual(len(avisos), 1)
-        self.assertIn("pip install matplotlib", avisos[0][2])
-        self.assertNotIn("\\n", avisos[0][2])          # quebra de linha de verdade, não a barra e o n escritos
-        self.assertIn("\n", avisos[0][2])
         nativas, imagens = self._cartas()
-        self.assertEqual((len(nativas), len(imagens)), (10, 0))     # a tela não fica em branco
+        self.assertEqual((len(nativas), len(imagens), len(self.ui._imagens)), (0, 10, 10))
+        self.assertFalse(any(c[0] in ("showerror", "showwarning") for c in MB.chamadas))
+        self.assertIsNone(sys.modules.get("matplotlib"))
 
     def test_desempenho_da_animacao_dos_graficos(self):
         from unittest import mock
@@ -1095,19 +1094,24 @@ class TestInterface(unittest.TestCase):
             dc._atualizar_texto_ritmo()
             self.assertEqual(dc.lb_ritmo.cget("text"), "Animação completa em qualquer computador.")
 
-    def test_exportar_imagens_sem_matplotlib_avisa_em_vez_de_quebrar(self):
+    def test_exportar_imagens_funciona_sem_matplotlib(self):
         from unittest import mock
         from test_mapa import popular_mes
+        import sys
+        import shutil
         popular_mes(self.db, n_leitos=6)
         self.ui.mostrar_graficos()
         FD.pasta = tempfile.mkdtemp()
-        with mock.patch.object(self.ui._mgr, "salvar_graficos", side_effect=ImportError("No module named matplotlib")):
-            self.ui._salvar_graficos()
-        erros = [c for c in MB.chamadas if c[0] == "showerror"]
-        self.assertEqual(len(erros), 1)
-        self.assertIn("pip install matplotlib", erros[0][2])
-        self.assertNotIn("\\n", erros[0][2])            # quebra de linha de verdade, não a barra e o n escritos
-        self.assertIn("\n", erros[0][2])
+        MB.chamadas.clear()
+        try:
+            with mock.patch.dict(sys.modules, {"matplotlib": None}):
+                self.ui._salvar_graficos()
+            imagens = [nome for nome in os.listdir(FD.pasta) if nome.lower().endswith(".png")]
+            self.assertEqual(len(imagens), 10)
+            self.assertFalse(any(c[0] == "showerror" for c in MB.chamadas))
+            self.assertIsNone(sys.modules.get("matplotlib"))
+        finally:
+            shutil.rmtree(FD.pasta, ignore_errors=True)
 
     def test_graficos_animados_tem_forma_desenhada_no_canvas(self):
         from test_mapa import popular_mes
