@@ -1502,10 +1502,19 @@ def _montar_documento_mapa_mobile(c, u, tipo, data_solicitada=None):
     if perfil == "nutricionista" and u.get("id_setor") is not None:
         setores = [x for x in setores if int(x["id"]) == int(u["id_setor"])]
     saida = []
+    ativos_catalogo = {
+        int(r["id_suplemento"])
+        for r in c.execute("SELECT id_suplemento FROM suplementos_catalogo WHERE ativo=1")
+    }
     for setor in setores:
         linhas = linhas_mapa(c, int(setor["id"]), data, rascunho=(perfil in STAFF))
         registros = []
         for linha in linhas:
+            # Mapas PDF/XLSX não devem ressuscitar suplementos de catálogos antigos.
+            linha["suplementos"] = [
+                sup for sup in (linha.get("suplementos") or [])
+                if isinstance(sup, dict) and int(sup.get("id_suplemento") or 0) in ativos_catalogo
+            ]
             visita = linha.get("visita") if isinstance(linha.get("visita"), dict) else {}
             if tipo == "copeiras":
                 registro = {
@@ -1952,12 +1961,30 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                     suplementos_atuais = json.loads(atual_l.get("suplementos_json") or "[]") if mesma_pessoa else []
                 except (TypeError, ValueError):
                     suplementos_atuais = []
-                mesclados = list(suplementos_atuais)
-                ids_existentes = {int(x.get("id_suplemento") or 0) for x in mesclados if isinstance(x, dict)}
                 for selecionado in suplementos_solicitados:
                     sid = int(selecionado.get("id_suplemento") or 0)
-                    if not sid or sid in ids_existentes:
+                    if not sid:
                         continue
+                    indice_existente = next(
+                        (i for i, item in enumerate(mesclados)
+                         if isinstance(item, dict) and int(item.get("id_suplemento") or 0) == sid),
+                        None,
+                    )
+                    if indice_existente is not None:
+                        existente = mesclados[indice_existente]
+                        try:
+                            volume_existente = float(existente.get("ml_oferta") or 0)
+                        except (TypeError, ValueError):
+                            volume_existente = 0
+                        configurado_existente = (
+                            volume_existente > 0
+                            and bool(existente.get("refeicoes") or existente.get("preparacoes"))
+                            and not bool(existente.get("pendente_configuracao"))
+                        )
+                        # A Copa pode completar registros pendentes de versões antigas,
+                        # mas não altera uma prescrição que já tenha sido configurada.
+                        if configurado_existente:
+                            continue
                     produto = c.execute(
                         "SELECT * FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
                         (sid,)).fetchone()
@@ -1976,8 +2003,18 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                         "volume_final_ref_ml": produto["volume_final_ref_ml"],
                     })
                     registro_sup.setdefault("diluido_em_agua", False)
-                    mesclados.append(registro_sup)
-                    ids_existentes.add(sid)
+                    try:
+                        volume_configurado = float(registro_sup.get("ml_oferta") or 0)
+                    except (TypeError, ValueError):
+                        volume_configurado = 0
+                    registro_sup["pendente_configuracao"] = not (
+                        volume_configurado > 0
+                        and bool(registro_sup.get("refeicoes") or registro_sup.get("preparacoes"))
+                    )
+                    if indice_existente is None:
+                        mesclados.append(registro_sup)
+                    else:
+                        mesclados[indice_existente] = registro_sup
                 n["suplementos_json"] = json.dumps(mesclados, ensure_ascii=False)
             elif mesma_pessoa:
                 n["suplementos_json"] = atual_l.get("suplementos_json") or "[]"
@@ -3814,6 +3851,15 @@ def _rotear(c, ip, m, p, q, b, auth):
             s = dict(s)
             d = hoje()
             lin = linhas_mapa(c, s["id"], d, staff) if mapa else linhas_refeicoes(c, s["id"], d)
+            if mapa and perfil == "copa":
+                campos_visita_copa = {"alergias_intolerancias", "itu", "caracteristicas_copa_json"}
+                for linha in lin:
+                    for campo in ("sexo", "cor", "diagnostico", "dieta"):
+                        linha[campo] = ""
+                    visita_copa = linha.get("visita") if isinstance(linha.get("visita"), dict) else {}
+                    linha["visita"] = {campo: valor for campo, valor in visita_copa.items()
+                                       if campo in campos_visita_copa}
+                    linha["visita_json"] = json.dumps(linha["visita"], ensure_ascii=False)
             return {"data": d, "setor": s, "linhas": lin,
                     "pendentes": pendentes(c, "mapa" if mapa else "refeicao", d),
                     "propostas": propostas_pendentes_mapa(c, s["id"], d) if mapa else []}

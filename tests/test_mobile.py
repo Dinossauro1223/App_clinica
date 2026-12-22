@@ -848,6 +848,60 @@ class MobileTest(unittest.TestCase):
         self.assertEqual((item["nome"], item["modulo"], item["emb_qtd"], item["emb_un"]),
                          ("Suplemento Teste", "Fórmula completa", 200.0, "ml"))
 
+    def test_copa_completa_suplemento_pendente_de_versao_antiga(self):
+        sid, lid = self._criar_leito_visita_teste("Suplemento legado pendente")
+        dia = sv.hoje()
+        with closing(sv.conectar(self.db)) as c:
+            c.execute(
+                "INSERT OR REPLACE INTO suplementos_catalogo(id_suplemento,nome,modulo,emb_qtd,emb_un,ativo) "
+                "VALUES(953,'Suplemento Legado Ativo','Fórmula completa',200,'ml',1)"
+            )
+            c.commit()
+        inicial = {
+            "id_leito": lid, "id_paciente": 9530, "id_ocupacao": "paciente:9530",
+            "nome": "Paciente com item pendente", "via": "Oral", "atualizado_em": sv.agora(),
+            "suplementos": [{
+                "id_suplemento": 953, "nome": "Suplemento Legado Ativo",
+                "ml_oferta": 0, "volume_inicial_ml": 0, "meta_ml_oferta": 0,
+                "refeicoes": [], "agua_ml": None, "batido_fruta": False,
+                "pendente_configuracao": True,
+            }],
+        }
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": sid, "data": dia, "completo": True, "linhas": [inicial],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        mapa = self.chamar(self.t["cop"], "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]
+        linha = next(x for x in mapa["linhas"] if x["id_leito"] == lid)
+        self.assertEqual(linha["sexo"], "")
+        self.assertNotIn("peso_kg", linha["visita"])
+        linha["atualizado_em"] = (sv.agora_dt() + timedelta(seconds=10)).isoformat()
+        existente_pendente = linha["suplementos"][0]
+        configurado = {
+            **existente_pendente,
+            "id_suplemento": 953, "ml_oferta": 125, "volume_inicial_ml": 125,
+            "meta_ml_oferta": 125, "agua_ml": 80, "agua_separada_ml": 15,
+            "refeicoes": ["desjejum", "lanche"], "batido_fruta": True,
+            "diluido_em_agua": True, "pendente_configuracao": False,
+            "preparacoes": [
+                {"refeicao": "desjejum", "dose": 125, "agua_adicionada_ml": 40, "agua_separada_ml": 7.5},
+                {"refeicao": "lanche", "dose": 125, "agua_adicionada_ml": 40, "agua_separada_ml": 7.5},
+            ],
+        }
+        linha["suplementos"] = [existente_pendente, configurado]
+        codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/mapa", {
+            "setor": sid, "data": dia, "completo": True, "linhas": [linha],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        final = next(x for x in self.chamar(self.adm, "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]["linhas"] if x["id_leito"] == lid)
+        self.assertEqual(len(final["suplementos"]), 1)
+        sup = final["suplementos"][0]
+        self.assertEqual((sup["ml_oferta"], sup["refeicoes"], sup["qtd_dia"]), (125.0, ["desjejum", "lanche"], 250.0))
+        self.assertEqual((sup["agua_ml"], sup["agua_separada_ml"]), (80.0, 15.0))
+        self.assertTrue(sup["batido_fruta"])
+        self.assertTrue(sup["diluido_em_agua"])
+        self.assertFalse(sup.get("pendente_configuracao", False))
+
     def test_copa_configura_suplemento_ativo_com_dose_refeicoes_fruta_e_agua(self):
         sid, lid = self._criar_leito_visita_teste("Suplementação Copa configurável")
         dia = sv.hoje()
@@ -1849,7 +1903,7 @@ class MobileTest(unittest.TestCase):
         codigo, _ = self.chamar(self.t["nut"], "GET", "/api/mapa/visualizacao?tipo=visitas")
         self.assertEqual(codigo, 200)
 
-    def test_pdf_de_mapas_e_retiradas_e_servico_sem_arquivo_persistente(self):
+    def test_pdf_e_xlsx_de_mapas_e_movimentacoes_mensais(self):
         from pathlib import Path
 
         raiz = Path(self.tmp.name) / "Exportações"
@@ -1858,33 +1912,53 @@ class MobileTest(unittest.TestCase):
             return_value=raiz,
         ):
             for token, tipo in ((self.t["cop"], "copeiras"), (self.adm, "visitas")):
+                for formato, mime, assinatura in (
+                    ("pdf", "application/pdf", b"%PDF-"),
+                    ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", b"PK"),
+                ):
+                    pedido = urllib.request.Request(
+                        self.base + "/api/mapa/visualizacao/" + formato + "?tipo=" + tipo,
+                        headers={"Authorization": "Bearer " + token},
+                    )
+                    with urllib.request.urlopen(pedido, timeout=10) as resposta:
+                        arquivo = resposta.read()
+                        self.assertEqual(resposta.status, 200)
+                        self.assertTrue(resposta.headers.get("Content-Type", "").startswith(mime))
+                        self.assertTrue(arquivo.startswith(assinatura))
+
+            self.assertEqual(self.chamar(self.t["alm"], "POST", "/api/estoque/reposicao", {
+                "estoque": "almox", "id_item": 1, "qtd": 2, "origem": "externo",
+                "observacao": "Entrada de teste para relatório",
+            })[0], 200)
+            self.assertEqual(self.chamar(self.t["alm"], "POST", "/api/estoque/saida", {
+                "estoque": "almox", "id_item": 1, "qtd": 1,
+                "observacao": "Saída de teste para relatório",
+            })[0], 200)
+            for formato, mime, assinatura in (
+                ("pdf", "application/pdf", b"%PDF-"),
+                ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", b"PK"),
+            ):
                 pedido = urllib.request.Request(
-                    self.base + "/api/mapa/visualizacao/pdf?tipo=" + tipo,
-                    headers={"Authorization": "Bearer " + token},
+                    self.base + "/api/almox/retiradas/" + formato + "?mes=2026-12",
+                    headers={"Authorization": "Bearer " + self.t["alm"]},
                 )
                 with urllib.request.urlopen(pedido, timeout=10) as resposta:
-                    pdf = resposta.read()
+                    arquivo = resposta.read()
                     self.assertEqual(resposta.status, 200)
-                    self.assertTrue(resposta.headers.get("Content-Type", "").startswith("application/pdf"))
-                    self.assertTrue(pdf.startswith(b"%PDF-"))
-
-            pedido = urllib.request.Request(
-                self.base + "/api/almox/retiradas/pdf?mes=2026-12",
-                headers={"Authorization": "Bearer " + self.t["alm"]},
-            )
-            with urllib.request.urlopen(pedido, timeout=10) as resposta:
-                pdf = resposta.read()
-                self.assertEqual(resposta.status, 200)
-                self.assertTrue(resposta.headers.get("Content-Type", "").startswith("application/pdf"))
-                self.assertTrue(pdf.startswith(b"%PDF-"))
+                    self.assertTrue(resposta.headers.get("Content-Type", "").startswith(mime))
+                    self.assertTrue(arquivo.startswith(assinatura))
 
         self.assertTrue((raiz / "Mapas" / "Copeiras" / ("Mapa_Copeiras_" + sv.hoje() + ".pdf")).is_file())
+        self.assertTrue((raiz / "Mapas" / "Copeiras" / ("Mapa_Copeiras_" + sv.hoje() + ".xlsx")).is_file())
         self.assertTrue((raiz / "Mapas" / "Visitas nutricionais" / ("Mapa_Visitas_Nutricionais_" + sv.hoje() + ".pdf")).is_file())
-        self.assertTrue((raiz / "Almoxarifado" / "Movimentações" / "Retiradas_Almoxarifado_Mobile_2026-12.pdf").is_file())
+        self.assertTrue((raiz / "Mapas" / "Visitas nutricionais" / ("Mapa_Visitas_Nutricionais_" + sv.hoje() + ".xlsx")).is_file())
+        self.assertTrue((raiz / "Almoxarifado" / "Movimentações" / "Movimentacoes_Almoxarifado_Mobile_2026-12.pdf").is_file())
+        self.assertTrue((raiz / "Almoxarifado" / "Movimentações" / "Movimentacoes_Almoxarifado_Mobile_2026-12.xlsx").is_file())
 
         codigo, dados = self.chamar(self.t["alm"], "GET", "/api/almox/retiradas?mes=2026-12")
         self.assertEqual(codigo, 200, dados)
         self.assertEqual(dados["mes"], "2026-12")
+        self.assertTrue({"Entrada", "Saída"}.issubset({x["tipo"] for x in dados["movimentos"]}))
         codigo, erro = self.chamar(self.t["cop"], "GET", "/api/almox/retiradas?mes=2026-12")
         self.assertEqual(codigo, 403, erro)
 

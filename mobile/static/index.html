@@ -1478,16 +1478,31 @@ function propostaMapaHtml(l,propostas=[]){
 }
 function suplementosCopaHtml(l,P=[]){
   if(P.includes(String(l.id_leito)))return '<p class=mini>Há uma alteração deste leito aguardando autorização no computador. Aguarde a atualização antes de adicionar outro suplemento.</p>';
-  const existentes=new Set(suplementosAtivosMobile(l).map(s=>Number(s.id_suplemento)).filter(Boolean));
-  const disponiveis=(S.suplementos||[]).filter(s=>!existentes.has(Number(s.id_suplemento)));
-  if(!disponiveis.length)return '<p class=mini>Todos os suplementos ativos do servidor já estão vinculados a este leito.</p>';
-  return '<div class="cartao sup-copa-adicionar" style="margin:8px 0"><b>Adicionar suplemento à oferta deste paciente</b><p class=mini>Informe o volume por oferta, marque as refeições, se será batido com frutas e se será diluído em água.</p>'+
-    disponiveis.map(s=>'<div class="sup-copa-opcao" data-sup-id="'+Number(s.id_suplemento)+'"><label class=tg><input type=checkbox class=copa-sup-add value="'+Number(s.id_suplemento)+'" onchange="alternarSupCopa(this)">'+esc(s.nome)+(s.modulo?' · '+esc(s.modulo):'')+'</label>'+
-    '<div class="sup-copa-config" style="display:none;margin-left:12px"><label class=f>Volume por oferta ('+(String(s.emb_un||'ml').toLowerCase()==='g'?'g':'mL')+')<input class=copa-sup-volume type=number min=0.1 step=0.1 value=""></label>'+
-    '<div class=f><b>Refeições de oferta</b><div class=filtros>'+REFS_SUP.map(r=>'<label class=tg><input type=checkbox class=copa-sup-ref value="'+r+'">'+esc(REF[r])+'</label>').join('')+'</div></div>'+
-    '<label class=tg><input type=checkbox class=copa-sup-fruta>Batido com frutas</label>'+
-    '<label class=tg><input type=checkbox class=copa-sup-diluido onchange="this.closest(\'.sup-copa-config\').querySelector(\'.copa-sup-agua-wrap\').style.display=this.checked?\'\':\'none\'">Diluído em água</label>'+
-    '<label class="f copa-sup-agua-wrap" style="display:none">Água adicionada por oferta (mL)<input class=copa-sup-agua type=number min=0 step=1 value=""></label></div></div>').join('')+'</div>';
+  const atuais=suplementosAtivosMobile(l);
+  const existentes=new Set(atuais.map(s=>Number(s.id_suplemento)).filter(Boolean));
+  const pendentes=new Set(atuais.filter(s=>{
+    const volume=Number(s.ml_oferta)||0;
+    const refs=(s.refeicoes||[]).length+(s.preparacoes||[]).length;
+    return !!s.pendente_configuracao || !(volume>0&&refs>0);
+  }).map(s=>Number(s.id_suplemento)));
+  const disponiveis=(S.suplementos||[]).filter(s=>{
+    const id=Number(s.id_suplemento);
+    return !existentes.has(id)||pendentes.has(id);
+  });
+  if(!disponiveis.length)return '<p class=mini>Todos os suplementos ativos já estão vinculados e configurados neste leito.</p>';
+  return '<div class="cartao sup-copa-adicionar" style="margin:8px 0"><b>Adicionar ou completar a configuração de um suplemento</b><p class=mini>Informe o volume por oferta, marque as refeições, se será batido com frutas e se será diluído em água. Prescrições já configuradas não podem ser alteradas pela Copa.</p>'+
+    disponiveis.map(s=>{
+      const atual=atuais.find(x=>Number(x.id_suplemento)===Number(s.id_suplemento))||{};
+      const refsAtuais=new Set([...(atual.refeicoes||[]),...(atual.preparacoes||[]).map(p=>p.refeicao)]);
+      const volumeAtual=atual.ml_oferta??atual.volume_inicial_ml??'';
+      const aguaAtual=atual.agua_ml??'';
+      return '<div class="sup-copa-opcao" data-sup-id="'+Number(s.id_suplemento)+'"><label class=tg><input type=checkbox class=copa-sup-add value="'+Number(s.id_suplemento)+'" onchange="alternarSupCopa(this)">'+esc(s.nome)+(s.modulo?' · '+esc(s.modulo):'')+(pendentes.has(Number(s.id_suplemento))&&existentes.has(Number(s.id_suplemento))?' · configuração pendente':'')+'</label>'+
+      '<div class="sup-copa-config" style="display:none;margin-left:12px"><label class=f>Volume por oferta ('+(String(s.emb_un||'ml').toLowerCase()==='g'?'g':'mL')+')<input class=copa-sup-volume type=number min=0.1 step=0.1 value="'+esc(volumeAtual)+'"></label>'+
+      '<div class=f><b>Refeições de oferta</b><div class=filtros>'+REFS_SUP.map(r=>'<label class=tg><input type=checkbox class=copa-sup-ref value="'+r+'" '+(refsAtuais.has(r)?'checked':'')+'>'+esc(REF[r])+'</label>').join('')+'</div></div>'+
+      '<label class=tg><input type=checkbox class=copa-sup-fruta '+(atual.batido_fruta?'checked':'')+'>Batido com frutas</label>'+
+      '<label class=tg><input type=checkbox class=copa-sup-diluido '+(atual.diluido_em_agua?'checked':'')+' onchange="this.closest(\'.sup-copa-config\').querySelector(\'.copa-sup-agua-wrap\').style.display=this.checked?\'\':\'none\'">Diluído em água</label>'+
+      '<label class="f copa-sup-agua-wrap" style="display:'+(atual.diluido_em_agua?'':'none')+'">Água adicionada por oferta (mL)<input class=copa-sup-agua type=number min=0 step=1 value="'+esc(aguaAtual)+'"></label></div></div>';
+    }).join('')+'</div>';
 }
 function textoDoseSuplemento(s,p,produto){
   const unidade=String(s.unidade||produto?.emb_un||'mL').toLowerCase(),dose=Number((s.progressao_autorizada&&String(s.unidade||produto?.emb_un||'mL').toLowerCase()==='ml'&&s.volume_atual_ml!=null)?s.volume_atual_ml:p.dose)||0;
