@@ -1191,7 +1191,7 @@ class MobileTest(unittest.TestCase):
         linha = next(x for x in leitura["linhas"] if x["id_leito"] == lid)
         self.assertEqual(
             (linha["idade_anos"], linha["sexo"], linha["cor"], linha["dieta"], linha["diagnostico"], linha["via"]),
-            (67, "H", "B", "Geral", "Diagnóstico original", "Enteral"),
+            (25, "H", "B", "Geral", "Diagnóstico original", "Enteral"),
         )
 
 
@@ -2025,6 +2025,14 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertIn("S.u?.perfil==='copa'?leitoCopaHtml(l,P)", html)
         self.assertIn("Acompanhante", bloco)
         self.assertIn("Possui acompanhante", bloco)
+        self.assertIn("Idade (anos)", bloco)
+        self.assertLess(bloco.index("Idade (anos)"), bloco.index("Possui acompanhante"))
+        self.assertNotIn("Tipo da dieta", bloco)
+        self.assertNotIn("hidden('di'", bloco)
+        self.assertNotIn("hidden('dg'", bloco)
+        coleta = html.split("const coleta=(raiz=document)=>", 1)[1].split("\\nasync function vMenuDia()", 1)[0]
+        self.assertIn("dieta:S.u?.perfil==='copa'?undefined", coleta)
+        self.assertIn("diagnostico:S.u?.perfil==='copa'?undefined", coleta)
         self.assertIn("Via de alimentação", bloco)
         self.assertIn("Consistência", bloco)
         self.assertIn("Preferências", bloco)

@@ -1932,8 +1932,13 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             if u["perfil"] == "copa":
                 # A Copa consulta idade, sexo/cor e diagnóstico já registrados,
                 # mas não pode alterá-los por chamadas diretas à API.
-                for campo in ("sexo", "cor", "dieta", "diagnostico", "idade_anos", "idade_meses"):
+                for campo in ("sexo", "cor", "diagnostico"):
                     n[campo] = atual_l.get(campo)
+                for campo in ("idade_anos", "idade_meses"):
+                    if campo not in l:
+                        n[campo] = atual_l.get(campo)
+                if completo or "dieta" not in l:
+                    n["dieta"] = atual_l.get("dieta")
             if u["perfil"] == "copa" and visita_recebida:
                 visita_normalizada = _normalizar_visita(visita_recebida)
                 visita_nova = dict(visita_anterior)
@@ -4437,7 +4442,7 @@ def _rotear(c, ip, m, p, q, b, auth):
                 raise Erro("Pedido não encontrado.", 404)
             if pedido["status"] != "pendente":
                 raise Erro("Este pedido já foi finalizado.")
-            saldo = post_reposicao(c,u,"almox",{
+            resultado_reposicao = post_reposicao(c,u,"almox",{
                 "id_item": pedido["id_item"], "qtd": pedido["qtd"], "origem": "externo"
             })
             id_movimento = c.execute("SELECT last_insert_rowid()").fetchone()[0]
@@ -4445,7 +4450,7 @@ def _rotear(c, ip, m, p, q, b, auth):
                 """UPDATE pedidos_estoque SET status='recebido',recebido_em=?,
                    recebido_por=?,recebido_nome=?,id_movimento=? WHERE id=?""",
                 (agora(),u["id"],u["nome"],id_movimento,pid))
-            return {"ok": True, "saldo": saldo, "id_movimento": id_movimento}
+            return {"ok": True, "saldo": resultado_reposicao["saldo"], "id_movimento": id_movimento}
         if (m, p) == ("POST", "/api/admin/setores"):
             return criar_setor(c, b)
         if (m == "POST" and p == "/api/admin/itens") or (
