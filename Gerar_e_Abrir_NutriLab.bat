@@ -14,8 +14,13 @@ set "COMPARTILHAR=%SAIDA%\_internal\compartilhamento"
 set "LOGDIR=%~dp0logs"
 set "LOG=%LOGDIR%\compilacao_local.log"
 set "PY_CMD="
-rem Versão do serviço HTTP é independente da versão do APK e do desktop.
-if not defined NUTRILAB_SERVER_VERSION set "NUTRILAB_SERVER_VERSION=1.0.0"
+rem Versão do servidor HTTP é independente da versão do APK e do desktop.
+rem A versão funcional do serviço é mantida em um único arquivo canônico.
+if not defined NUTRILAB_SERVER_VERSION (
+    if not exist "mobile\server_version.properties" goto ERRO_VERSAO_SERVIDOR
+    for /f "tokens=1,* delims==" %%A in ('findstr /b "version=" "mobile\server_version.properties"') do if /I "%%A"=="version" set "NUTRILAB_SERVER_VERSION=%%B"
+)
+if not defined NUTRILAB_SERVER_VERSION goto ERRO_VERSAO_SERVIDOR
 if not defined NUTRILAB_SERVER_BUILD (
     for /f "delims=" %%S in ('git -C "%~dp0" rev-parse HEAD 2^>nul') do set "NUTRILAB_SERVER_BUILD=%%S"
 )
@@ -265,6 +270,12 @@ echo.
 echo Iniciando NutriLab...
 start "" "%EXE%"
 exit /b 0
+
+:ERRO_VERSAO_SERVIDOR
+echo ERRO: mobile\server_version.properties ausente ou sem a chave version.
+echo A compilacao foi interrompida para nao reutilizar uma versao antiga do servidor.
+pause
+exit /b 1
 
 :ERRO_FONTE
 echo ERRO: arquivos de compilacao ausentes. Use o pacote completo do repositorio.
