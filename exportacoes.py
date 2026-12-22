@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import Callable
 
@@ -70,6 +71,33 @@ def _nome_seguro(nome_arquivo) -> str:
     return original
 
 
+def _validar_xlsx(caminho) -> None:
+    """Confirma que um arquivo .xlsx contém uma pasta de trabalho OOXML íntegra.
+
+    A extensão, sozinha, não transforma um arquivo XLS antigo em XLSX. A
+    validação evita gravar ou distribuir bytes de um formato incompatível com
+    o nome .xlsx.
+    """
+    try:
+        with zipfile.ZipFile(caminho, "r") as pacote:
+            nomes = set(pacote.namelist())
+            obrigatorios = {"[Content_Types].xml", "xl/workbook.xml"}
+            ausentes = obrigatorios - nomes
+            if ausentes:
+                raise ValueError(
+                    "Estrutura OOXML incompleta: " + ", ".join(sorted(ausentes))
+                )
+            corrompido = pacote.testzip()
+            if corrompido:
+                raise ValueError("Parte corrompida dentro da pasta de trabalho: " + corrompido)
+    except (OSError, ValueError, zipfile.BadZipFile, RuntimeError) as exc:
+        raise OSError(
+            "O arquivo solicitado como .xlsx não é uma planilha XLSX válida. "
+            "A exportação foi cancelada para impedir que um XLS antigo ou outro "
+            "formato seja salvo com a extensão XLSX."
+        ) from exc
+
+
 def destino_exportacao(categoria, nome_arquivo, raiz=None) -> Path:
     """Resolve o destino canônico de uma exportação."""
     base = raiz_exportacoes(raiz)
@@ -97,6 +125,8 @@ def gerar_exportacao(categoria, nome_arquivo, gerador: Callable[[str], object], 
         gerador(str(temporario))
         if not temporario.is_file() or temporario.stat().st_size <= 0:
             raise OSError("O gerador não produziu um arquivo válido.")
+        if destino.suffix.lower() == ".xlsx":
+            _validar_xlsx(temporario)
         os.replace(temporario, destino)
         return destino
     finally:
@@ -123,6 +153,8 @@ def registrar_exportacao(categoria, nome_arquivo, arquivo_origem, raiz=None) -> 
     temporario = Path(nome_temp)
     try:
         shutil.copy2(origem, temporario)
+        if destino.suffix.lower() == ".xlsx":
+            _validar_xlsx(temporario)
         os.replace(temporario, destino)
         return destino
     finally:
