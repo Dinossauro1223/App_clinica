@@ -26,6 +26,18 @@ class TestAlmoxHttpUI(unittest.TestCase):
         self.assertIn("return sessao.cliente", self.source)
         self.assertIn("from mobile.desktop_http_almox import", self.source)
 
+    def test_operacoes_de_sincronizacao_abrem_login_no_desktop(self):
+        self.assertIn("from mobile.desktop_api_dialog import abrir_dialogo_conexao_http", self.source)
+        helper = self.trecho(
+            "    def _solicitar_login_http(self, ao_conectar=None, titulo=\"Conectar servidor HTTP\"):",
+            "    def _sessao_api_mobile(self):",
+        )
+        self.assertIn("abrir_dialogo_conexao_http(", helper)
+        self.assertNotIn("tela_mobile", helper)
+        for metodo in ("_sincronizar_catalogo_mobile", "_importar_classificacao_mobile",
+                       "_sincronizar_pedidos_http", "_sincronizar_movimentos_http"):
+            self.assertIn(metodo, self.source)
+
     def test_saldos_consultam_api_para_os_tres_estoques_em_worker(self):
         metodo = self.trecho(
             "    def _estoques_mobile(self):",

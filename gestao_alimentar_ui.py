@@ -13,7 +13,9 @@ import customtkinter as ctk
 from ui_textbox import AutoGrowTextbox
 
 import gestao_alimentar_db as ga
+import refeicoes_db as rdb
 import integracao_mobile as im
+from mobile.desktop_api_dialog import abrir_dialogo_conexao_http
 from mobile.desktop_http_almox import sincronizar_catalogo_almox_http
 from mobile.desktop_http_transfers import importar_movimentos_cozinha_http
 from mobile.desktop_http_menu import publicar_menu_dia_http, importar_registros_producao_http
@@ -174,6 +176,7 @@ class GestaoAlimentarUI:
         self._abas_montadas = set()
         self._montadores_abas = {}
         ga.inicializar(self.db)
+        rdb.inicializar(self.db)
 
     @perf_monitor.medir_funcao()
     def mostrar(self):
@@ -808,21 +811,16 @@ class GestaoAlimentarUI:
         except Exception:
             return None
 
-    def _exigir_api_mobile(self, titulo):
+    def _exigir_api_mobile(self, titulo, ao_conectar=None):
+        """Exige HTTP apenas para sincronização, com login aberto no desktop."""
         api = self._sessao_api_mobile()
         if api:
             return api
-        messagebox.showinfo(
-            titulo,
-            "Conecte uma conta Administrador ao servidor HTTP pelo módulo Mobile para executar esta operação.",
-            parent=self.app,
+        abrir_dialogo_conexao_http(
+            self.app, self.db, ao_conectar=ao_conectar,
+            status_widget=getattr(self, "lbl_consumo_status", None),
+            titulo=titulo,
         )
-        abrir_mobile = getattr(self.app, "tela_mobile", None)
-        if callable(abrir_mobile):
-            try:
-                abrir_mobile()
-            except Exception:
-                pass
         return None
 
     def sincronizar(self, silencioso=False):
@@ -1427,27 +1425,55 @@ class GestaoAlimentarUI:
         frame.pack(fill="both",expand=True,padx=6,pady=6)
         ctk.CTkLabel(tab_med,text="A média diária divide a retirada líquida (retiradas menos devoluções) pelos dias do período. O intervalo médio considera datas com movimentação; nenhum desses indicadores equivale sozinho ao consumo efetivo.",
                      text_color=tema.SUAVE,font=ctk.CTkFont(size=10),wraplength=850,justify="left").pack(anchor="w",padx=9,pady=(0,8))
-        frame,self.tree_preparacoes_consumo = _tree(tab_prep,[
+        # Dois quadros com a mesma divisão vertical: cada Treeview recebe metade
+        # da área útil, sem deixar o quadro de custo/porção comprimido no rodapé.
+        tab_prep.grid_columnconfigure(0, weight=1)
+        tab_prep.grid_rowconfigure(0, weight=1, uniform="consumo_preparacoes")
+        tab_prep.grid_rowconfigure(1, weight=1, uniform="consumo_preparacoes")
+
+        painel_previsto = ctk.CTkFrame(tab_prep, fg_color=tema.BRANCO, corner_radius=8)
+        painel_previsto.grid(row=0, column=0, sticky="nsew", padx=6, pady=(6, 3))
+        ctk.CTkLabel(
+            painel_previsto, text="Consumo por preparação e ingrediente",
+            font=ctk.CTkFont(size=11, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=9, pady=(7, 2))
+        frame,self.tree_preparacoes_consumo = _tree(painel_previsto,[
             ("refeicao","Refeição",90,"center"),("preparacao","Preparação",180,"w"),
             ("item","Ingrediente",175,"w"),("media","Média/execução",110,"e"),
             ("porcao","Quantidade/porção prevista",145,"e"),("execucoes","Execuções",75,"center"),
-            ("custo","Custo observado",110,"e")],altura=8)
-        frame.pack(fill="both",expand=True,padx=6,pady=(6,2))
-        ctk.CTkLabel(tab_prep,text="Custo por execução: soma das retiradas vinculadas aos ingredientes da ficha dividida pelas porções efetivamente produzidas. O relatório separa preços históricos registrados no movimento de estimativas pelo preço atual do estoque.",
-                     text_color=tema.SUAVE,font=ctk.CTkFont(size=10),wraplength=850,justify="left").pack(anchor="w",padx=9,pady=(2,4))
-        frame,self.tree_custo_real = _tree(tab_prep,[
+            ("custo","Custo observado",110,"e")],altura=6)
+        frame.pack(fill="both",expand=True,padx=6,pady=(2,4))
+        ctk.CTkLabel(
+            painel_previsto,
+            text="Custo/execução: retiradas associadas aos ingredientes da ficha divididas pelas porções produzidas. Preços históricos são separados de estimativas pelo preço atual do estoque.",
+            text_color=tema.SUAVE,font=ctk.CTkFont(size=9),wraplength=1050,justify="left"
+        ).pack(anchor="w",padx=9,pady=(0,6))
+
+        painel_real = ctk.CTkFrame(tab_prep, fg_color=tema.BRANCO, corner_radius=8)
+        painel_real.grid(row=1, column=0, sticky="nsew", padx=6, pady=(3, 6))
+        ctk.CTkLabel(
+            painel_real, text="Produção real e custo por porção",
+            font=ctk.CTkFont(size=11, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=9, pady=(7, 2))
+        frame,self.tree_custo_real = _tree(painel_real,[
             ("data","Data",90,"center"),("refeicao","Refeição",90,"center"),
             ("preparacao","Preparação",190,"w"),("produzidas","Porções produzidas",115,"e"),
             ("custo","Custo alocado",105,"e"),("porcao","Custo/porção",120,"e"),
-            ("origem","Origem do preço",100,"center"),("ingredientes","Ingredientes",220,"w")],altura=7)
-        frame.pack(fill="both",expand=True,padx=6,pady=(2,6))
-        ctk.CTkLabel(tab_prep,text="As quantidades associadas são observacionais. Porção média prevista aparece apenas quando as porções foram informadas em todas as execuções contabilizadas.",
-                     text_color=tema.SUAVE,font=ctk.CTkFont(size=10),wraplength=850,justify="left").pack(anchor="w",padx=9,pady=(0,8))
+            ("origem","Origem do preço",100,"center"),("ingredientes","Ingredientes",220,"w")],altura=6)
+        frame.pack(fill="both",expand=True,padx=6,pady=(2,4))
+        ctk.CTkLabel(
+            painel_real,
+            text="Dados observacionais da produção real. A origem do preço identifica snapshots históricos ou estimativas; ingredientes sem destinação aparecem como pendência.",
+            text_color=tema.SUAVE,font=ctk.CTkFont(size=9),wraplength=1050,justify="left"
+        ).pack(anchor="w",padx=9,pady=(0,6))
 
 
     def gerar_rascunhos_por_horario(self):
         """Importa transferências por HTTP e sugere fichas pela janela de refeição."""
-        api = self._exigir_api_mobile("Geração automática por horário")
+        api = self._exigir_api_mobile(
+            "Geração automática por horário",
+            ao_conectar=lambda *_: self.gerar_rascunhos_por_horario(),
+        )
         if not api:
             return
         if self._importando_retiradas:
@@ -1547,7 +1573,10 @@ class GestaoAlimentarUI:
     def importar_retiradas(self):
         if self._importando_retiradas:
             return None
-        api = self._exigir_api_mobile("Importação de retiradas")
+        api = self._exigir_api_mobile(
+            "Importação de retiradas",
+            ao_conectar=lambda *_: self.importar_retiradas(),
+        )
         if not api:
             return None
         try:
@@ -1657,7 +1686,10 @@ class GestaoAlimentarUI:
             messagebox.showerror("Preparações esperadas",str(exc),parent=self.tab_consumo)
 
     def publicar_menu_mobile(self):
-        api = self._exigir_api_mobile("Publicar Menu do Dia")
+        api = self._exigir_api_mobile(
+            "Publicar Menu do Dia",
+            ao_conectar=lambda *_: self.publicar_menu_mobile(),
+        )
         if not api:
             return
         try:
@@ -1932,6 +1964,8 @@ class GestaoAlimentarUI:
         self.e_ref_fim.insert(0, __import__("datetime").date.today().isoformat())
         _btn(filtros, "Atualizar relatório", self._carregar_refeicoes_servidas, 155,
              cor=CINZA, hover=tema.SUAVE).pack(side="left", padx=6)
+        _btn(filtros, "Consultar Mobile (opcional)", self._consultar_refeicoes_mobile, 205,
+             cor=tema.AZUL).pack(side="left", padx=6)
         self.lbl_ref_custos = ctk.CTkLabel(self.tab_refeicoes, text="",
             font=ctk.CTkFont(size=12, weight="bold"), anchor="w", justify="left")
         self.lbl_ref_custos.pack(fill="x", padx=12, pady=(4, 8))
@@ -1962,36 +1996,64 @@ class GestaoAlimentarUI:
              190, cor=LARANJA, hover=tema.LARANJA).pack(side="left", padx=4)
 
     def _carregar_refeicoes_servidas(self):
+        """Exibe primeiro os registros do banco do computador, sem exigir o servidor."""
         try:
-            inicio = self.e_ref_inicio.get().strip()
-            fim = self.e_ref_fim.get().strip()
             from datetime import date as data_cls
-            inicio = data_cls.fromisoformat(inicio).isoformat()
-            fim = data_cls.fromisoformat(fim).isoformat()
+            inicio = data_cls.fromisoformat(self.e_ref_inicio.get().strip()).isoformat()
+            fim = data_cls.fromisoformat(self.e_ref_fim.get().strip()).isoformat()
             if fim < inicio:
                 raise ValueError("A data final deve ser igual ou posterior à inicial.")
+            rdb.inicializar(self.db)
+            resultado = {
+                "inicio": inicio,
+                "fim": fim,
+                "servicos": rdb.listar_refeicoes_servidas(self.db, inicio, fim),
+                "custos": rdb.resumo_custos(self.db, inicio, fim),
+                "autorizacoes": rdb.listar_autorizacoes_acompanhante(
+                    self.db, situacao="ativa"
+                ),
+            }
+            fonte = "Banco local do computador"
+            usar_cache = False
+            # Se ainda não há serviços locais para o período, reaproveita a última
+            # consulta voluntária ao Mobile. A origem e o possível atraso ficam
+            # explícitos na identificação do relatório.
+            if not resultado["servicos"]:
+                cache = ga.obter_cache_relatorio_refeicoes(self.db, inicio, fim)
+                if cache and cache.get("servicos"):
+                    resultado = cache
+                    fonte = "Cache local do Mobile"
+                    usar_cache = True
         except Exception as exc:
             messagebox.showerror("Relatório de refeições", str(exc), parent=self.app)
             return None
+        self._refeicoes_fonte = "mobile" if usar_cache else "computador"
+        self._exibir_relatorio_refeicoes(
+            resultado, inicio, fim, cache=usar_cache, fonte=fonte
+        )
+        return resultado
 
+    def _consultar_refeicoes_mobile(self):
+        """Atualização opcional pelo servidor; não bloqueia a consulta local."""
+        try:
+            from datetime import date as data_cls
+            inicio = data_cls.fromisoformat(self.e_ref_inicio.get().strip()).isoformat()
+            fim = data_cls.fromisoformat(self.e_ref_fim.get().strip()).isoformat()
+            if fim < inicio:
+                raise ValueError("A data final deve ser igual ou posterior à inicial.")
+        except Exception as exc:
+            messagebox.showerror("Consultar Mobile", str(exc), parent=self.app)
+            return None
         if self._carregando_refeicoes:
             return None
         api = self._sessao_api_mobile()
         if not api:
-            cache = ga.obter_cache_relatorio_refeicoes(self.db, inicio, fim)
-            if cache:
-                self._exibir_relatorio_refeicoes(cache, inicio, fim, cache=True)
-                return cache
-            self._exigir_api_mobile("Relatório de refeições")
-            self.lbl_ref_custos.configure(
-                text="Sem sessão HTTP e sem cache local para este intervalo. Conecte o servidor para atualizar."
+            return self._exigir_api_mobile(
+                "Consultar refeições do Mobile",
+                ao_conectar=lambda *_: self._consultar_refeicoes_mobile(),
             )
-            return None
-
         self._carregando_refeicoes = True
-        self.lbl_ref_custos.configure(
-            text="Consultando serviços, custos e autorizações no servidor HTTP…"
-        )
+        self.lbl_ref_custos.configure(text="Consultando serviços e autorizações do Mobile…")
 
         def trabalho():
             resultado = carregar_relatorio_refeicoes_http(api, inicio, fim)
@@ -2001,7 +2063,10 @@ class GestaoAlimentarUI:
         def sucesso(resultado):
             self._carregando_refeicoes = False
             if self._widgets_disponiveis():
-                self._exibir_relatorio_refeicoes(resultado, inicio, fim, cache=False)
+                self._refeicoes_fonte = "mobile"
+                self._exibir_relatorio_refeicoes(
+                    resultado, inicio, fim, cache=False, fonte="Servidor Mobile HTTP"
+                )
 
         def erro(exc):
             self._carregando_refeicoes = False
@@ -2009,29 +2074,32 @@ class GestaoAlimentarUI:
                 return
             cache = ga.obter_cache_relatorio_refeicoes(self.db, inicio, fim)
             if cache:
-                self._exibir_relatorio_refeicoes(cache, inicio, fim, cache=True)
+                self._refeicoes_fonte = "mobile"
+                self._exibir_relatorio_refeicoes(
+                    cache, inicio, fim, cache=True, fonte="Cache local do Mobile"
+                )
                 messagebox.showwarning(
-                    "Relatório de refeições",
-                    "Não foi possível atualizar os dados do servidor. "
-                    "O relatório abaixo é o último cache local do mesmo período e pode estar desatualizado.\n\n%s"
-                    % exc,
+                    "Consultar Mobile",
+                    "Não foi possível atualizar os dados do servidor. Exibindo a última cópia recebida, que pode estar desatualizada.\n\n%s" % exc,
                     parent=self.app,
                 )
             else:
-                self.lbl_ref_custos.configure(
-                    text="Falha ao consultar o servidor HTTP; não há cache local para este período."
+                self._carregar_refeicoes_servidas()
+                messagebox.showwarning(
+                    "Consultar Mobile",
+                    "A consulta ao servidor falhou. O relatório local do computador continua disponível.\n\n%s" % exc,
+                    parent=self.app,
                 )
-                messagebox.showerror("Relatório de refeições", str(exc), parent=self.app)
 
         def finalizar():
             self._carregando_refeicoes = False
 
         return ui_workers.executar_em_segundo_plano(
             self.app, trabalho, ao_sucesso=sucesso, ao_erro=erro,
-            ao_finalizar=finalizar, nome="nutrilab-relatorio-refeicoes-http",
+            ao_finalizar=finalizar, nome="nutrilab-relatorio-refeicoes-mobile-opcional",
         )
 
-    def _exibir_relatorio_refeicoes(self, resultado, inicio, fim, cache=False):
+    def _exibir_relatorio_refeicoes(self, resultado, inicio, fim, cache=False, fonte=None):
         if not self._widgets_disponiveis():
             return
         custos = resultado.get("custos") or {}
@@ -2047,7 +2115,7 @@ class GestaoAlimentarUI:
             f"({custos.get(chave, {}).get('servicos', 0)} serviço(s))"
             for chave in nomes
         )
-        situacao = "Cache local" if cache else "Servidor HTTP"
+        situacao = fonte or ("Cache local" if cache else "Servidor HTTP")
         atualizado = resultado.get("cache_atualizado_em")
         if cache and atualizado:
             situacao += " de %s" % str(atualizado)[:16].replace("T", " ")
@@ -2117,16 +2185,40 @@ class GestaoAlimentarUI:
             parent=self.app,
         ):
             return
-        api = self._exigir_api_mobile("Autorizações de acompanhantes")
-        if not api or self._alterando_autorizacao_refeicao:
-            return
-        self._alterando_autorizacao_refeicao = True
         id_autorizacao = int(selecao[0])
+        if self._alterando_autorizacao_refeicao:
+            return
+
+        # O computador é a fonte principal. Alterações em autorizações locais
+        # são gravadas no banco da clínica sem depender de login ou conexão.
+        if getattr(self, "_refeicoes_fonte", "computador") != "mobile":
+            try:
+                alterada = rdb.encerrar_autorizacao_acompanhante(
+                    self.db, id_autorizacao, situacao
+                )
+                if not alterada:
+                    raise ValueError("A autorização não está mais ativa ou já foi alterada.")
+                messagebox.showinfo(
+                    "Autorizações",
+                    "Autorização %s no banco do computador. Os serviços já registrados foram preservados."
+                    % ("cancelada" if situacao == "cancelada" else "encerrada"),
+                    parent=self.app,
+                )
+                self._carregar_refeicoes_servidas()
+            except Exception as exc:
+                messagebox.showerror("Autorizações", str(exc), parent=self.app)
+            return
+
+        api = self._sessao_api_mobile()
+        if not api:
+            return self._exigir_api_mobile(
+                "Autorizações de acompanhantes",
+                ao_conectar=lambda *_: self._alterar_autorizacao_refeicao(situacao),
+            )
+        self._alterando_autorizacao_refeicao = True
 
         def trabalho():
-            return alterar_autorizacao_refeicao_http(
-                api, id_autorizacao, situacao
-            )
+            return alterar_autorizacao_refeicao_http(api, id_autorizacao, situacao)
 
         def sucesso(_resultado):
             self._alterando_autorizacao_refeicao = False
@@ -2134,11 +2226,11 @@ class GestaoAlimentarUI:
                 return
             messagebox.showinfo(
                 "Autorizações",
-                "Autorização %s com sucesso. Os serviços já registrados foram preservados."
+                "Autorização %s no servidor Mobile. Os serviços já registrados foram preservados."
                 % ("cancelada" if situacao == "cancelada" else "encerrada"),
                 parent=self.app,
             )
-            self._carregar_refeicoes_servidas()
+            self._consultar_refeicoes_mobile()
 
         def erro(exc):
             self._alterando_autorizacao_refeicao = False
@@ -2800,7 +2892,7 @@ class PreparacoesDiaDialog:
 
     def __init__(self, app, db_path, data, ao_salvar):
         self.app,self.db,self.data,self.ao_salvar=app,db_path,data,ao_salvar
-        self.janela=_PainelJanela(app, "Preparações esperadas — " + str(data))
+        self.janela=_PainelJanela(app, "Preparações esperadas — " + str(data), largura=760)
         self.janela.title("Preparações esperadas — "+data)
         self.janela.geometry("820x570")
         self.janela.transient(app);self.janela.grab_set()
@@ -2863,32 +2955,36 @@ class PreparacoesDiaDialog:
                          anchor="w", padx=4, pady=(5, 2))
         bloco = ctk.CTkFrame(tela, fg_color=tema.FUNDO, corner_radius=7)
         bloco.pack(fill="x", padx=4, pady=4)
-        self.e_nome = ctk.CTkEntry(bloco, width=185, placeholder_text="Nome da preparação")
-        self.e_nome.pack(side="left", padx=5, pady=8)
-        self.e_porcoes = ctk.CTkEntry(bloco, width=78, placeholder_text="Porções")
-        self.e_porcoes.pack(side="left", padx=4, pady=8)
+        bloco.grid_columnconfigure(0, weight=3, uniform="preparacao_menu")
+        bloco.grid_columnconfigure(1, weight=2, uniform="preparacao_menu")
+        self.e_nome = ctk.CTkEntry(bloco, width=220, placeholder_text="Nome da preparação")
+        self.e_nome.grid(row=0, column=0, sticky="ew", padx=(8, 4), pady=(8, 4))
+        self.e_porcoes = ctk.CTkEntry(bloco, width=110, placeholder_text="Porções previstas")
+        self.e_porcoes.grid(row=0, column=1, sticky="ew", padx=(4, 8), pady=(8, 4))
         op = ["— sem ficha —"] + [
             f"{x['id_ficha']} | {'[PACIENTE — SEM SAL]' if x.get('publico') == 'paciente_sem_sal' else '[FUNCIONÁRIO/ACOMPANHANTE — NORMAL]' if x.get('publico') == 'funcionario_normal' else '[REVISAR PÚBLICO]'} {x['nome']}"
             for x in self.fichas
         ]
-        self.cb_ficha = ctk.CTkComboBox(bloco, width=255, values=op)
+        self.cb_ficha = ctk.CTkComboBox(bloco, width=300, values=op)
         self.cb_ficha.set(op[0])
-        self.cb_ficha.pack(side="left", padx=4, pady=8)
-        self.cb_categoria = ctk.CTkComboBox(bloco, width=135, values=[])
-        self.cb_categoria.pack(side="left", padx=4, pady=8)
-        _btn(bloco, "Adicionar", self._adicionar, 95).pack(side="left", padx=4)
+        self.cb_ficha.grid(row=1, column=0, sticky="ew", padx=(8, 4), pady=4)
+        self.cb_categoria = ctk.CTkComboBox(bloco, width=190, values=[])
+        self.cb_categoria.grid(row=1, column=1, sticky="ew", padx=(4, 8), pady=4)
+        _btn(bloco, "Adicionar preparação à lista", self._adicionar, 210).grid(
+            row=2, column=0, columnspan=2, sticky="e", padx=8, pady=(4, 8)
+        )
         self._atualizar_categorias()
         ctk.CTkLabel(
             tela,
-            text=("Use uma linha para cada preparação. Escolha a ficha técnica correspondente e informe as porções previstas. "
-                  "Para pacientes, use a versão sem sal; para funcionários e acompanhantes, use a versão normal. "
-                  "Mantenha as duas versões separadas."),
-            text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=1000,
+            text=("Preencha o nome e as porções. Depois escolha a ficha técnica e o grupo da preparação. "
+                  "Clique em “Adicionar preparação à lista” para visualizar a linha abaixo. "
+                  "Para pacientes, use a versão sem sal; para funcionários e acompanhantes, use a versão normal."),
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=700,
             justify="left", anchor="w").pack(fill="x", padx=5, pady=(1, 3))
         frame, self.tree = _tree(tela, [
             ("categoria","Grupo",125,"w"), ("nome","Preparação",235,"w"),
             ("porcoes","Porções previstas",115,"e"), ("ficha","Ficha vinculada",220,"w")
-        ], altura=10)
+        ], altura=6)
         self.tree.configure(show="tree headings")
         self.tree.heading("#0", text="")
         self.tree.column("#0", width=22, minwidth=22, stretch=False)

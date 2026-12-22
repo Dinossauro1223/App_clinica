@@ -6,6 +6,7 @@ from datetime import date, timedelta
 import customtkinter as ctk
 from tkinter import ttk, messagebox, filedialog
 import almox_db as adb
+from mobile.desktop_api_dialog import abrir_dialogo_conexao_http
 import almox_export as aexp
 import almox_reposicao as arep
 import almox_analise as analise_almox
@@ -156,6 +157,12 @@ class AlmoxUI:
         sy=ttk.Scrollbar(box,orient="vertical",command=t.yview);t.configure(yscrollcommand=sy.set)
         t.pack(side="left",fill="both",expand=True,padx=4,pady=4);sy.pack(side="right",fill="y")
         return t
+    def _solicitar_login_http(self, ao_conectar=None, titulo="Conectar servidor HTTP"):
+        """Abre o login administrativo no desktop e retoma a sincronização solicitada."""
+        return abrir_dialogo_conexao_http(
+            self.app, self.db, ao_conectar=ao_conectar, titulo=titulo
+        )
+
     def _sessao_api_mobile(self):
         """Retorna o cliente HTTP apenas quando existe sessão Administrador ativa."""
         sessao = getattr(self.app, "_sessao_api_mobile", None)
@@ -669,10 +676,9 @@ class AlmoxUI:
             )
 
         if not api:
-            messagebox.showinfo(
-                "Fichas técnicas demonstrativas",
-                "Conecte uma sessão Administrador HTTP antes de criar os produtos compartilhados e as fichas demonstrativas.",
-                parent=self.app,
+            self._solicitar_login_http(
+                ao_conectar=lambda *_: self._tbca_criar_fichas_demo(),
+                titulo="Criar fichas demonstrativas",
             )
             return
         ui_workers.executar_em_segundo_plano(
@@ -690,10 +696,9 @@ class AlmoxUI:
 
     def _tbca_criar_cardapio_demo(self):
         if not self._sessao_api_mobile():
-            messagebox.showinfo(
-                "Cardápio oral demonstrativo",
-                "Conecte uma sessão Administrador HTTP antes de criar os produtos compartilhados do cenário demonstrativo.",
-                parent=self.app,
+            self._solicitar_login_http(
+                ao_conectar=lambda *_: self._tbca_criar_cardapio_demo(),
+                titulo="Criar cardápio oral demonstrativo",
             )
             return
         try:
@@ -1356,10 +1361,9 @@ class AlmoxUI:
     def _sincronizar_catalogo_mobile(self):
         api = self._sessao_api_mobile()
         if not api:
-            messagebox.showinfo(
-                "Sincronização do catálogo",
-                "Conecte uma sessão Administrador HTTP antes de sincronizar o catálogo compartilhado.",
-                parent=self.app,
+            self._solicitar_login_http(
+                ao_conectar=lambda *_: self._sincronizar_catalogo_mobile(),
+                titulo="Sincronizar catálogo mobile",
             )
             return
 
@@ -1405,10 +1409,9 @@ class AlmoxUI:
     def _importar_classificacao_mobile(self):
         api = self._sessao_api_mobile()
         if not api:
-            messagebox.showinfo(
-                "Classificação do mobile",
-                "Conecte uma sessão Administrador HTTP antes de importar as classificações do servidor.",
-                parent=self.app,
+            self._solicitar_login_http(
+                ao_conectar=lambda *_: self._importar_classificacao_mobile(),
+                titulo="Importar classificação do Mobile",
             )
             return
 
@@ -1472,10 +1475,9 @@ class AlmoxUI:
         api=self._sessao_api_mobile()
         if not api:
             if not silencioso:
-                messagebox.showinfo(
-                    "Sincronização de pedidos",
-                    "Conecte uma conta Administrador na tela Mobile antes de sincronizar pedidos e recebimentos.",
-                    parent=self.app,
+                self._solicitar_login_http(
+                    ao_conectar=lambda *_: self._sincronizar_pedidos_http(silencioso=silencioso),
+                    titulo="Sincronizar pedidos e recebimentos",
                 )
             return
         self._pedidos_http_em_andamento=True
@@ -1761,10 +1763,9 @@ class AlmoxUI:
         """Replica o livro local ao servidor sem alterar movimentos já registrados."""
         api = self._sessao_api_mobile()
         if not api:
-            messagebox.showwarning(
-                "Sincronização de movimentos",
-                "Conecte uma sessão Administrador HTTP antes de sincronizar o livro de movimentos.",
-                parent=self.app,
+            self._solicitar_login_http(
+                ao_conectar=lambda *_: self._sincronizar_movimentos_http(),
+                titulo="Sincronizar movimentos do Almoxarifado",
             )
             return
 

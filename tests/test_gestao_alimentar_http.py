@@ -105,28 +105,43 @@ class TestGestaoAlimentarHTTP(unittest.TestCase):
         self.assertIn("importar_registros_producao_http(self.db, api, inicio, fim)", historico)
         self.assertNotIn("im.importar_registros_producao_mobile(", historico)
         self.assertNotIn("self.mobile_db", historico)
-    def test_relatorio_e_autorizacoes_de_refeicoes_usam_api_http_e_cache_desktop(self):
+    def test_relatorio_de_refeicoes_usa_banco_local_por_padrao(self):
         carregar = self.trecho(
             "    def _carregar_refeicoes_servidas(self):",
-            "    def _exibir_relatorio_refeicoes(self, resultado, inicio, fim, cache=False):",
+            "    def _consultar_refeicoes_mobile(self):",
         )
-        exibir = self.trecho(
-            "    def _exibir_relatorio_refeicoes(self, resultado, inicio, fim, cache=False):",
-            "    def _alterar_autorizacao_refeicao(self, situacao):",
+        mobile = self.trecho(
+            "    def _consultar_refeicoes_mobile(self):",
+            "    def _exibir_relatorio_refeicoes(self, resultado, inicio, fim, cache=False, fonte=None):",
         )
+        self.assertIn("rdb.listar_refeicoes_servidas(self.db, inicio, fim)", carregar)
+        self.assertIn("rdb.resumo_custos(self.db, inicio, fim)", carregar)
+        self.assertIn("rdb.listar_autorizacoes_acompanhante(", carregar)
+        self.assertNotIn("_exigir_api_mobile", carregar)
+        self.assertIn("carregar_relatorio_refeicoes_http(api, inicio, fim)", mobile)
+        self.assertIn("ao_conectar=lambda *_: self._consultar_refeicoes_mobile()", mobile)
+        self.assertIn('fonte = "Banco local do computador"', carregar)
+        self.assertIn("if not resultado[\"servicos\"]:", carregar)
+        self.assertIn("ga.obter_cache_relatorio_refeicoes(self.db, inicio, fim)", carregar)
+        self.assertIn('fonte = "Cache local do Mobile"', carregar)
+
+    def test_autorizacao_local_nao_exige_servidor_http(self):
         alterar = self.trecho(
             "    def _alterar_autorizacao_refeicao(self, situacao):",
             "    def _cancelar_autorizacao_refeicao(self):",
         )
-        self.assertIn("carregar_relatorio_refeicoes_http(api, inicio, fim)", carregar)
-        self.assertIn("ga.salvar_cache_relatorio_refeicoes(", carregar)
-        self.assertIn("ga.obter_cache_relatorio_refeicoes(", carregar)
-        self.assertIn("_exibir_relatorio_refeicoes(cache, inicio, fim, cache=True)", carregar)
-        self.assertIn('resultado.get("servicos")', exibir)
-        self.assertIn('resultado.get("autorizacoes")', exibir)
-        self.assertIn("alterar_autorizacao_refeicao_http(", alterar)
-        self.assertNotIn("rdb.", self.source)
-        self.assertNotIn("self.mobile_db", self.source)
+        self.assertIn('getattr(self, "_refeicoes_fonte", "computador") != "mobile"', alterar)
+        self.assertIn("rdb.encerrar_autorizacao_acompanhante(", alterar)
+        self.assertIn("abrir_dialogo_conexao_http", self.source)
+        self.assertNotIn("tela_mobile", self.source)
+
+    def test_login_administrativo_da_gestao_abre_janela_no_desktop(self):
+        exigir = self.trecho(
+            "    def _exigir_api_mobile(self, titulo, ao_conectar=None):",
+            "    def sincronizar(self, silencioso=False):",
+        )
+        self.assertIn("abrir_dialogo_conexao_http(", exigir)
+        self.assertNotIn("tela_mobile", exigir)
 
 
 if __name__ == "__main__":
