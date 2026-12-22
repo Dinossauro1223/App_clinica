@@ -2234,13 +2234,25 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertIn("XLSX de entradas e saídas", html)
         self.assertIn("if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(mes))", html)
         self.assertIn("baixarXlsxRetiradasMobile", html)
-        self.assertIn("S.est!=='almox'", html)
-        self.assertIn("['admin','estoque_almox']", html)
+        painel = html.split("function painelRetiradasMesHtml(){", 1)[1].split("\nasync function baixarPdfRetiradasMobile", 1)[0]
+        self.assertIn("!['admin','estoque_almox'].includes(S.u?.perfil)", painel)
+        self.assertNotIn("S.est!=='almox'", painel)
+        self.assertIn("Relatório mensal do Almoxarifado", painel)
         self.assertIn('"/api/almox/retiradas/pdf"', servidor)
         self.assertIn("def exportar_pdf_retiradas_mobile(", exportador)
         self.assertIn("def exportar_xlsx_retiradas_mobile(", exportador)
 
 
+
+    def test_documentos_mobile_exibem_acoes_apos_carregar_e_preservam_nome_xlsx(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        abrir = html.split("async function abrirDocumentoMapa(tipo){", 1)[1].split("\nfunction fecharDocumentoMapa", 1)[0]
+        exportar = html.split("async function exportarDocumentoMapa(formato='pdf'){", 1)[1].split("\ndocument.addEventListener('keydown'", 1)[0]
+        self.assertIn("acoes.hidden=false", abrir)
+        self.assertIn("acoes.hidden=true", abrir)
+        self.assertNotIn("mapaDocumentoConteudo')?.addEventListener('click'", html)
+        self.assertIn("Mapa_Visitas_Nutricionais_", exportar)
+        self.assertIn("'.xlsx'", exportar)
 
     def test_acompanhamento_separado_mantem_funcao_intestinal_itu_e_coleta(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
