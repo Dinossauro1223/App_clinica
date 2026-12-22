@@ -1,16 +1,11 @@
 # -*- coding: utf-8 -*-
 """Agregação mensal e gráficos do Mapa Nutricional.
 
-Fluxo: os registros do mês viram um resumo (`agregar_mes`); o resumo vira a ESPECIFICAÇÃO de cada gráfico
-(`especificar_todos`: um dict simples com tipo, título, números e cores, sem nenhuma biblioteca de desenho); e a
-especificação é desenhada por quem precisar:
+Os registros do mês viram um resumo; o resumo vira a especificação de cada gráfico, independente de desenho.
+A tela desenha as cenas no Canvas com animação, enquanto Pillow pinta a mesma geometria para exportar PNG.
+Como as duas apresentações usam a mesma especificação e os mesmos construtores, os dados não divergem.
 
-* a tela desenha direto no Canvas, com animação (graficos_nativos.py e graficos_ui.py), sem matplotlib;
-* "Salvar imagens" e a imagem de reserva usam matplotlib (backend Agg, sem janela) e devolvem bytes PNG
-  (`renderizar_png`). O matplotlib só é carregado nessa hora, o que deixa a tela de gráficos bem mais rápida.
-
-Como tela e imagem saem da MESMA especificação, os números nunca divergem. Cada registro do mapa (um leito num dia)
-conta como um atendimento.
+Cada registro do mapa (um leito num dia) conta como um atendimento.
 """
 import calendar
 import os
@@ -288,7 +283,7 @@ def ordem_de_exibicao():
 
 
 def especificar_todos(agg):
-    """Lista [(chave, título, especificação)] na ordem de exibição. Rápido: não carrega matplotlib."""
+    """Lista [(chave, título, especificação)] na ordem de exibição, sem rasterizar os gráficos."""
     return [
         (c, GRAFICOS[c][0], {
             **GRAFICOS[c][1](agg),
