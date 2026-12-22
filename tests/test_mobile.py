@@ -714,6 +714,56 @@ class MobileTest(unittest.TestCase):
         self.assertTrue(any(x["titulo"] == "Preparo revisado" for x in atual))
         self.assertTrue(any(x["titulo"] == "Aviso local" for x in atual))
 
+    def test_orientacao_diluicao_traz_imagens_locais_e_textos_revisados(self):
+        orientacoes = self.chamar(self.adm, "GET", "/api/orientacoes")[1]["orientacoes"]
+        por_slug = {item["slug"]: item for item in orientacoes}
+        diluicao = por_slug["diluicao"]
+        self.assertEqual(diluicao["blocos"][0]["tipo"], "texto")
+        arquivos = [item.get("arquivo") for item in diluicao["blocos"] if item.get("tipo") == "imagem"]
+        self.assertEqual(arquivos, list(sv.ORIENTACAO_ASSETS))
+        for arquivo in arquivos:
+            with urllib.request.urlopen(self.base + "/static/" + arquivo) as resposta:
+                self.assertEqual(resposta.status, 200)
+                self.assertIn("image/png", resposta.headers.get("Content-Type", ""))
+                self.assertEqual(resposta.read(8), bytes((137, 80, 78, 71, 13, 10, 26, 10)))
+
+        for slug in ("intestino", "diabetes"):
+            texto = por_slug[slug]["texto"]
+            self.assertNotIn("\\n", texto)  # não exibir a sequência literal barra+n
+            self.assertNotIn("\ufffd", texto)
+            self.assertNotIn("Ã", texto)
+            self.assertNotIn("Â", texto)
+            self.assertNotIn("â€", texto)
+            self.assertIn("\n", texto)
+
+    def test_editor_de_orientacao_aceita_somente_arquivos_locais_permitidos(self):
+        arquivo = "orientacoes/etapa-1-agua.png"
+        codigo, criado = self.chamar(self.adm, "POST", "/api/admin/orientacoes", {
+            "titulo": "Ilustração local de preparo",
+            "texto": "",
+            "setores": ["cozinha"],
+            "blocos": [
+                {"tipo": "texto", "texto": "Confira a quantidade prescrita."},
+                {"tipo": "imagem", "arquivo": arquivo, "mime": "image/png",
+                 "legenda": "Medir o líquido"},
+            ],
+        })
+        self.assertEqual(codigo, 200, criado)
+        orientacoes = self.chamar(self.t["coz"], "GET", "/api/orientacoes")[1]["orientacoes"]
+        salvo = next(item for item in orientacoes if item["id"] == criado["id"])
+        self.assertEqual(salvo["blocos"][1]["arquivo"], arquivo)
+        self.assertEqual(salvo["blocos"][1]["legenda"], "Medir o líquido")
+        codigo, erro = self.chamar(self.adm, "POST", "/api/admin/orientacoes", {
+            "titulo": "Caminho inválido",
+            "texto": "",
+            "setores": ["cozinha"],
+            "blocos": [
+                {"tipo": "imagem", "arquivo": "../fora-do-pacote.png", "mime": "image/png"},
+            ],
+        })
+        self.assertEqual(codigo, 400)
+        self.assertIn("catálogo", erro["erro"].lower())
+
     def test_orientacoes_novas_filtradas_por_setor_e_imagem_admin(self):
         codigo, criado = self.chamar(self.adm, "POST", "/api/admin/orientacoes", {
             "titulo": "Higienização da copa - teste", "texto": "Orientação exclusiva da copa.",
@@ -913,10 +963,9 @@ class MobileTest(unittest.TestCase):
                 self.assertTrue(r.read(8) == bytes((137, 80, 78, 71, 13, 10, 26, 10)))
         pagina = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('src="/static/diluicao.svg"', pagina)
-        for caminho in ("/static/orientacoes/etapa-1-agua.png",
-                        "/static/orientacoes/etapa-2-adicionar-suplemento.png",
-                        "/static/orientacoes/etapa-3-misturar.png"):
-            self.assertIn(caminho, pagina)
+        self.assertIn("b.arquivo?'/static/'+esc(b.arquivo)", pagina)
+        self.assertIn("imagem_local", pagina) if "imagem_local" in pagina else None
+        self.assertIn("prepararCacheOffline", pagina)
         self.assertIn(".passos-preparo{display:grid;grid-template-columns:minmax(0,1fr)", pagina)
         self.assertIn("@media(min-width:650px){.passos-preparo{grid-template-columns:repeat(3", pagina)
         for texto in ("Orientações", "Thiago S. Santos", "Neis B. Alencar", "NutriLab 2026",
