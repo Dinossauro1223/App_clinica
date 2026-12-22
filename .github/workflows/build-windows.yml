@@ -111,6 +111,21 @@ jobs:
               throw "Fonte do CustomTkinter está vazia ou incompleta: $fonte"
             }
           }
+          $internal = "dist/NutriLab/_internal"
+          foreach ($biblioteca in @("matplotlib", "numpy", "numpy.libs")) {
+            if (Test-Path (Join-Path $internal $biblioteca)) {
+              throw "Biblioteca removida ainda foi empacotada: $biblioteca"
+            }
+          }
+          $avifPlugin = Join-Path $internal "PIL/AvifImagePlugin.py"
+          $avifBinario = Get-ChildItem (Join-Path $internal "PIL") -Filter "_avif*.pyd" -Recurse | Select-Object -First 1
+          if ((Test-Path $avifPlugin) -or $avifBinario) {
+            throw "O decoder AVIF não deveria fazer parte dos formatos distribuídos."
+          }
+          $webpBinario = Get-ChildItem (Join-Path $internal "PIL") -Filter "_webp*.pyd" -Recurse | Select-Object -First 1
+          if (!$webpBinario) {
+            throw "O suporte WEBP obrigatório não foi empacotado."
+          }
           $dll = "dist/NutriLab/_internal/python312.dll"
           $hashlib = Get-ChildItem "dist/NutriLab/_internal" -Filter "_hashlib*.pyd" -Recurse | Select-Object -First 1
           if (!$hashlib) {
