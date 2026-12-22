@@ -559,20 +559,39 @@ def migrar(c):
     # passam a integrar a orientação persistente de diluição. Não altera materiais
     # já personalizados nem imagens que o administrador tenha enviado.
     diluicao = c.execute(
-        "SELECT id, texto, imagem_data, blocos_json, atualizado_por FROM orientacoes WHERE slug='diluicao'"
+        "SELECT id, texto, blocos_json, atualizado_por FROM orientacoes WHERE slug='diluicao'"
     ).fetchone()
-    if diluicao and diluicao["atualizado_por"] is None and not diluicao["imagem_data"]:
+    if diluicao and diluicao["atualizado_por"] is None:
         try:
             blocos_existentes = json.loads(diluicao["blocos_json"] or "[]")
         except (TypeError, ValueError):
             blocos_existentes = []
-        if not blocos_existentes:
-            blocos_padrao = _blocos_padrao_orientacao_diluicao(diluicao["texto"])
-            if len(blocos_padrao) > 1:
-                c.execute(
-                    "UPDATE orientacoes SET blocos_json=? WHERE id=?",
-                    (json.dumps(blocos_padrao, ensure_ascii=False), diluicao["id"]),
-                )
+        if not isinstance(blocos_existentes, list):
+            blocos_existentes = []
+        blocos_padrao = _blocos_padrao_orientacao_diluicao(diluicao["texto"])
+        arquivos_existentes = {
+            str(item.get("arquivo") or "")
+            for item in blocos_existentes
+            if isinstance(item, dict) and item.get("tipo") == "imagem"
+        }
+        imagens_faltantes = [
+            item for item in blocos_padrao[1:]
+            if item.get("arquivo") and item["arquivo"] not in arquivos_existentes
+        ]
+        alterou = False
+        if not blocos_existentes and len(blocos_padrao) > 1:
+            blocos_existentes = blocos_padrao
+            alterou = True
+        elif imagens_faltantes:
+            if not any(isinstance(item, dict) and item.get("tipo") == "texto" for item in blocos_existentes):
+                blocos_existentes.insert(0, {"tipo": "texto", "texto": diluicao["texto"]})
+            blocos_existentes.extend(imagens_faltantes)
+            alterou = True
+        if alterou:
+            c.execute(
+                "UPDATE orientacoes SET blocos_json=? WHERE id=?",
+                (json.dumps(blocos_existentes, ensure_ascii=False), diluicao["id"]),
+            )
     # Os materiais originais eram instruções operacionais da Copa. Se uma versão
     # anterior os deixou marcados para todos os setores, corrige o escopo uma vez;
     # escolhas setoriais personalizadas (subconjuntos) são preservadas.
@@ -4137,8 +4156,18 @@ def _rotear(c, ip, m, p, q, b, auth):
             setores_json = json.dumps(setores, ensure_ascii=False)
             if b.get("id") not in (None, ""):
                 oid = int(b["id"])
-                cur = c.execute("UPDATE orientacoes SET titulo=?,texto=?,setores_json=?,blocos_json=?,atualizado_por=?,atualizado_em=? WHERE id=?",
-                                (titulo, texto, setores_json, blocos_json, u["id"], agora(), oid))
+                if blocos_recebidos is None:
+                    cur = c.execute(
+                        "UPDATE orientacoes SET titulo=?,texto=?,setores_json=?,blocos_json=?,atualizado_por=?,atualizado_em=? WHERE id=?",
+                        (titulo, texto, setores_json, blocos_json, u["id"], agora(), oid),
+                    )
+                else:
+                    # O editor recebe imagens legadas como blocos via GET. Ao salvar,
+                    # esses blocos passam a ser a fonte única para evitar duplicação.
+                    cur = c.execute(
+                        "UPDATE orientacoes SET titulo=?,texto=?,setores_json=?,blocos_json=?,imagem_data=NULL,imagem_tipo=NULL,atualizado_por=?,atualizado_em=? WHERE id=?",
+                        (titulo, texto, setores_json, blocos_json, u["id"], agora(), oid),
+                    )
                 if not cur.rowcount:
                     raise Erro("Tópico não encontrado.", 404)
             else:
