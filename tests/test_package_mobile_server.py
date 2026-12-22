@@ -70,6 +70,9 @@ class TestPacoteServidorMobile(unittest.TestCase):
         self.assertIn("serverManifest.files.PSObject.Properties", workflow)
         self.assertIn("tools/mobile_server_smoke_test.py", workflow)
         self.assertIn("serverZipDesktop", workflow)
+        self.assertIn("mobile/server_version.properties", workflow)
+        self.assertIn("serverManifest.server_version", workflow)
+        self.assertIn("$serverVersionExpected", workflow)
 
     def test_cli_do_empacotador_importa_mobile_quando_executado_pelo_caminho(self):
         script = ROOT / "tools" / "package_mobile_server.py"
