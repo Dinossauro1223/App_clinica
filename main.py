@@ -832,19 +832,27 @@ class AppClinica(ctk.CTk):
                         self._mobile_resultados.put((tipo_resultado, detalhe, None))
                         return
                 else:
-                    self._mobile_resultados.put((
-                        "ok",
-                        "Servidor mobile versionado já estava ativo. "
-                        + (atualizacao_servidor.detalhe or ""),
-                        None,
-                    ))
+                    if atualizacao_servidor.versao_embutida is None:
+                        self._mobile_resultados.put((
+                            "aviso",
+                            atualizacao_servidor.detalhe
+                            or "A versão do pacote de servidor desta distribuição não pôde ser confirmada.",
+                            None,
+                        ))
+                    else:
+                        self._mobile_resultados.put((
+                            "ok",
+                            "Servidor mobile versionado já estava ativo. "
+                            + (atualizacao_servidor.detalhe or ""),
+                            None,
+                        ))
                     return
             elif status_servidor.estado == "legacy":
                 detalhe = (
                     "Servidor mobile legado já estava ativo; não foi encerrado "
                     "automaticamente porque não possui versão/controle autenticado suficiente."
                 )
-                self._mobile_resultados.put(("ok", detalhe, None))
+                self._mobile_resultados.put(("aviso", detalhe, None))
                 return
             if status_servidor.estado != "stopped":
                 # Timeout/indisponibilidade no health-check não significa,
