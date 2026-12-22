@@ -1388,6 +1388,8 @@ async function abrir(u,hoje){
   aplicaTemaMobile(lerTemaMobile(),false);
   aplicaEscalaTextoMobile(lerEscalaTextoMobile(),false);
   S.setores=(await api('/api/setores')).setores;
+  // Inicia o cache offline ainda durante a abertura da sessão; não bloqueia a montagem da tela.
+  prepararCacheOffline(u,hoje,(S.setores||[]).map(x=>({...x}))).catch(()=>{});
   S.setor=(S.setores[0]||{}).id||'';
   S.itens=(await api('/api/itens')).itens;
   S.suplementos=(await api('/api/suplementos')).suplementos||[];
