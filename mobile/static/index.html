@@ -2481,6 +2481,7 @@ async function abrirDocumentoMapa(tipo){
   document.getElementById('mapaDocumentoData').textContent='Data: '+br(DOCUMENTO_MAPA_ATUAL.data)+' · '+(dados.setores||[]).length+' setor(es)';
   conteudo.innerHTML=(dados.setores||[]).map(setor=>conteudoTabelaDocumentoMapa(setor,tipo)).join('')||'<div class=cartao>Nenhum setor disponível para este documento.</div>';
   conteudo.scrollTop=0;conteudo.scrollLeft=0;
+  acoes.hidden=false;
  }catch(e){
   conteudo.innerHTML='<div class="cartao alerta"><b>Não foi possível carregar o mapa.</b><p>'+esc(e?.message||e)+'</p><button class="btn sec" data-tipo="'+esc(tipo)+'" onclick="abrirDocumentoMapa(this.dataset.tipo)">Tentar novamente</button></div>';
  }
@@ -2531,7 +2532,7 @@ async function baixarPdfServidor(url,nome){
 async function exportarDocumentoMapa(formato='pdf'){
  const documento=DOCUMENTO_MAPA_ATUAL;if(!documento)return;
  const xlsx=formato==='xlsx',ext=xlsx?'.xlsx':'.pdf';
- const nome=(documento.tipo==='copeiras'?'Mapa_Copeiras_':'Mapa_Visitas_')+documento.data+ext;
+ const nome=(documento.tipo==='copeiras'?'Mapa_Copeiras_':'Mapa_Visitas_Nutricionais_')+documento.data+ext;
  const rota='/api/mapa/visualizacao/'+(xlsx?'xlsx':'pdf')+'?tipo='+encodeURIComponent(documento.tipo)+'&data='+encodeURIComponent(documento.data);
  try{
   if(xlsx)await baixarArquivoServidor(rota,nome,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -2539,10 +2540,6 @@ async function exportarDocumentoMapa(formato='pdf'){
   aviso((xlsx?'Planilha XLSX':'PDF')+' exportado para os downloads e para a pasta Exportações do servidor.',0);
  }catch(e){aviso(e?.message||String(e),1)}
 }
-document.getElementById('mapaDocumentoConteudo')?.addEventListener('click',()=>{
- const acoes=document.getElementById('mapaDocumentoAcoes');
- if(acoes)acoes.hidden=!acoes.hidden;
-});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('mapaDocumento')?.hidden)fecharDocumentoMapa()});
 
 async function vMapa(){
@@ -2948,9 +2945,9 @@ const salvaJanelas=tenta(async()=>{
 /* ---------- Estoque ---------- */
 let EST=null;
 function painelRetiradasMesHtml(){
- if(S.est!=='almox'||!['admin','estoque_almox'].includes(S.u?.perfil))return '';
+ if(!['admin','estoque_almox'].includes(S.u?.perfil))return '';
  const mes=String(S.data||S.hoje||'').slice(0,7);
- return '<section class="cartao mapa-documento-opcoes"><label class=f style="flex:1 1 150px">Competência do relatório<input id=relatorioRetiradasMes type=month value="'+esc(mes)+'"></label><button class=btn onclick="baixarPdfRetiradasMobile()">PDF de entradas e saídas</button><button class="btn sec" onclick="baixarXlsxRetiradasMobile()">XLSX de entradas e saídas</button></section>';
+ return '<section class="cartao mapa-documento-opcoes"><b>Relatório mensal do Almoxarifado</b><label class=f style="flex:1 1 150px">Competência<input id=relatorioRetiradasMes type=month value="'+esc(mes)+'"></label><button class=btn onclick="baixarPdfRetiradasMobile()">PDF de entradas e saídas</button><button class="btn sec" onclick="baixarXlsxRetiradasMobile()">XLSX de entradas e saídas</button></section>';
 }
 async function baixarPdfRetiradasMobile(){
  const mes=document.getElementById('relatorioRetiradasMes')?.value||String(S.data||S.hoje||'').slice(0,7);
