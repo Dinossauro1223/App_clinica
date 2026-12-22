@@ -40,7 +40,7 @@ A análise considera o ZIP `App_clinica-main` enviado para esta conversa. O esta
 | Mapa por leito | `mapa_ui.py`, `mapa_db.py` | Cadastro inicial de 8 setores e 46 leitos; grupos Internos/Externos; inclusão simplificada; reordenação manual das linhas por arrastar e soltar dentro do mesmo setor. Migração aditiva preserva setores e histórico anteriores |
 | Histórico/cópia diária | `mapa_db.py`, `mapa_ui.py` | Há histórico por paciente, navegação de datas e cópia do mapa anterior |
 | PDF/Excel do mapa | `mapa_export.py` | Exportação implementada; precisa de conferência com o modelo institucional real |
-| Gráficos do mapa | `mapa_graficos.py`, `graficos_nativos.py`, `graficos_pintor.py`, `graficos_ui.py`, `graficos_layout.py`, [`GRAFICOS_AGRUPADOS.md`](docs/desenvolvimento/GRAFICOS_AGRUPADOS.md), [ADR-0009](docs/decisoes/ADR-0009-graficos-desenhados-na-tela.md) | 9 gráficos agrupados por assunto (atendimentos, dieta, suplementos, doenças crônicas). Cada grupo é uma faixa que se arrasta para o lado, com setas e pontos; em Configurações do Mapa dá para trocar para a visualização de cima para baixo, também agrupada. Os gráficos são desenhados direto na tela, com animação de entrada e balão com o valor ao passar o mouse; em Configurações também dá para voltar às imagens simples (matplotlib), sem animação. Testado com widgets simulados e, no CI, com Tk real (`tools/verificar_interface_tk.py`) |
+| Gráficos do mapa | `mapa_graficos.py`, `graficos_nativos.py`, `graficos_pintor.py`, `graficos_ui.py`, `graficos_layout.py`, [`GRAFICOS_AGRUPADOS.md`](docs/desenvolvimento/GRAFICOS_AGRUPADOS.md), [ADR-0009](docs/decisoes/ADR-0009-graficos-desenhados-na-tela.md) | 9 gráficos agrupados por assunto (atendimentos, dieta, suplementos, doenças crônicas). Cada grupo é uma faixa que se arrasta para o lado, com setas e pontos; em Configurações do Mapa dá para trocar para a visualização de cima para baixo, também agrupada. Os gráficos são desenhados direto na tela, com animação de entrada e balão com o valor ao passar o mouse; em Configurações também dá para voltar às imagens simples (Pillow), sem animação. Testado com widgets simulados e, no CI, com Tk real (`tools/verificar_interface_tk.py`) |
 | Atalhos de edição | `atalhos_edicao.py`, [`ATALHOS_DE_TECLADO.md`](docs/desenvolvimento/ATALHOS_DE_TECLADO.md) | Ctrl+C/X/V, Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z, F4, Ctrl+A, colar de planilha e Ctrl+C nas tabelas, em todas as telas (F1 mostra a lista); testado com widgets simulados |
 | Características nutricionais configuráveis | `mapa_db.py`, `caracteristicas_nutricionais_ui.py`, `pep_evolucao_ui.py` | Cadastro de siglas, legendas, referências ABNT e recomendações por idade; DRC condiciona a seção KDIGO no PEP; ITU incluída sem metas universais não sustentadas por diretriz |
 | Catálogo inicial de suplementos | `mapa_db.py`, `mapa_ui.py` | Cadastro e manutenção do catálogo implementados; composição técnica inicial está incompleta |
@@ -357,7 +357,7 @@ A interface desktop existente pode continuar como cliente de NutriLab, mas o uso
 | PDF | FPDF (a dependência instalada deve ser `fpdf2`, que fornece o módulo `fpdf`; não instalar `fpdf` e `fpdf2` em conjunto) |
 | Imagens | Pillow |
 | Excel | openpyxl |
-| Gráficos | matplotlib (backend Agg no módulo de gráficos) |
+| Gráficos | Pillow (PNG) e Tk Canvas (gráficos animados e curvas OMS) |
 | Empacotamento | PyInstaller (`packaging/desktop/app_clinica.spec`; wrapper legado na raiz) |
 | Testes | `unittest` |
 
