@@ -719,8 +719,10 @@ class MobileTest(unittest.TestCase):
         por_slug = {item["slug"]: item for item in orientacoes}
         diluicao = por_slug["diluicao"]
         self.assertEqual(diluicao["blocos"][0]["tipo"], "texto")
-        arquivos = [item.get("arquivo") for item in diluicao["blocos"] if item.get("tipo") == "imagem"]
+        imagens = [item for item in diluicao["blocos"] if item.get("tipo") == "imagem"]
+        arquivos = [item["arquivo"] for item in imagens if item.get("arquivo")]
         self.assertEqual(arquivos, list(sv.ORIENTACAO_ASSETS))
+        self.assertTrue(all(item.get("arquivo") or item.get("data") for item in imagens))
         for arquivo in arquivos:
             with urllib.request.urlopen(self.base + "/static/" + arquivo) as resposta:
                 self.assertEqual(resposta.status, 200)
@@ -2016,7 +2018,8 @@ class MobileTest(unittest.TestCase):
             self.assertIn(nome, build)
             self.assertIn(nome, bat)
         self.assertIn("shouldInterceptRequest", java)
-        self.assertIn("if (offlineMode && caminho != null)", java)
+        self.assertIn("if (caminho != null)", java)
+        self.assertNotIn("if (offlineMode && caminho != null)", java)
         self.assertIn("assets/static/{nome}", build)
 
 
