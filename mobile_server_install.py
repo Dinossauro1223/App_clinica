@@ -529,27 +529,21 @@ def versao_semantica_superior(nova: str, atual: str) -> bool:
 
 
 def obter_versao_pacote_embutido(base_recursos: str | Path) -> str | None:
-    """Lê somente a versão publicada no manifesto do ZIP embutido.
+    """Valida integralmente o ZIP publicado e retorna a versão do servidor.
 
-    Não extrai arquivos nem encerra processos. A validação integral de hashes
-    continua sendo obrigatória em instalar_pacote_servidor antes da instalação.
+    A checagem é somente leitura. Todos os caminhos, manifesto e hashes SHA-256
+    são conferidos antes de permitir que o desktop solicite a parada da instância
+    atualmente ativa.
     """
     caminho = _localizar_zip_embutido(base_recursos)
     if caminho is None:
         return None
     try:
-        with zipfile.ZipFile(caminho, "r") as pacote:
-            nomes = pacote.namelist()
-            if nomes.count("manifest.json") != 1:
-                raise ErroPacoteServidor("O pacote embutido não contém um manifesto único.")
-            membro = pacote.getinfo("manifest.json")
-            if membro.file_size > MAX_MANIFESTO_BYTES:
-                raise ErroPacoteServidor("O manifesto do pacote embutido excede o limite permitido.")
-            manifesto = _validar_manifesto(
-                json.loads(pacote.read("manifest.json").decode("utf-8"))
-            )
-    except (OSError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ErroPacoteServidor("Não foi possível ler o manifesto do servidor embutido.") from exc
+        manifesto = _validar_zip(caminho)
+    except (OSError, zipfile.BadZipFile) as exc:
+        raise ErroPacoteServidor(
+            "Não foi possível validar integralmente o pacote do servidor embutido."
+        ) from exc
     return manifesto["server_version"]
 
 
