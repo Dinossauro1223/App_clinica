@@ -2631,17 +2631,18 @@ const STATUS_REFEICAO_DIA={
 };
 async function salvarStatusRefeicaoPaciente(btn){
   const card=btn.closest('[data-paciente]');
+  const setor=card?.dataset.setor||S.setor,data=card?.dataset.data||S.data;
   const idPaciente=card?.dataset.pacienteStableId,episodio=card?.dataset.pacienteEpisodeId;
   if(!idPaciente||!episodio){aviso('Este paciente não possui vínculo estável para registrar as refeições. Vincule o cadastro no computador.',true);return}
   let alteradas=0,pendentes=false;
   try{
     for(const linha of card.querySelectorAll('[data-refeicao-status]')){
-      const status=linha.querySelector('.rd-status').value;
-      const consumo=linha.querySelector('.rd-consumo').value.trim();
-      const observacao=linha.querySelector('.rd-obs').value.trim();
+      const status=linha.querySelector('.rd-status')?.value||'pendente';
+      const consumo=linha.querySelector('.rd-consumo')?.value.trim()||'';
+      const observacao=linha.querySelector('.rd-obs')?.value.trim()||'';
       if(status===linha.dataset.originalStatus&&consumo===linha.dataset.originalConsumo&&observacao===linha.dataset.originalObs)continue;
       const r=await api('/api/refeicoes/status',{
-        setor:S.setor,data:S.data,id_paciente:idPaciente,id_episodio:episodio,
+        setor,data,id_paciente:idPaciente,id_episodio:episodio,
         refeicao:linha.dataset.refeicao,status,consumo_percentual:consumo||null,observacao
       });
       pendentes=pendentes||!!r.queued;
@@ -2669,7 +2670,36 @@ async function salvarPermanenciaRefeicao(btn){
     aviso(r.queued?'Permanência salva neste aparelho e aguardando sincronização.':'Permanência atualizada no servidor.',false);
   }catch(e){aviso(e.message,true)}
 }
+
+async function vRefCopa(){
+  const setores=[...(S.setores||[])];
+  if(!setores.length){$('#vista').innerHTML='<section class=cartao><h2>Registro das refeições dos pacientes</h2><p class=mini>Nenhum setor cadastrado.</p></section>';return;}
+  const resultados=[];
+  for(let i=0;i<setores.length;i+=5){
+    const lote=await Promise.all(setores.slice(i,i+5).map(async setor=>{
+      try{return {setor,dados:await api('/api/refeicoes/status?setor='+encodeURIComponent(setor.id)+'&data='+encodeURIComponent(S.data))};}
+      catch(e){return {setor,erro:e.message||String(e)};}
+    }));
+    resultados.push(...lote);
+  }
+  const setoresHtml=resultados.map(({setor,dados,erro})=>{
+    if(erro)return '<section class="cartao mapa-setor"><h2>'+esc(setor.nome)+'</h2><p class=mini>Não foi possível carregar os registros deste setor: '+esc(erro)+'</p></section>';
+    const pacientes=dados.pacientes||[];
+    const registros=pacientes.map(p=>{
+      const estados=p.refeicoes||[];
+      const controles=Object.entries(REF).map(([ref,nome])=>{
+        const atual=estados.find(x=>x.refeicao===ref)||{};
+        const estado=atual.status||'pendente';
+        return '<div class="cartao" data-refeicao-status="'+ref+'" data-refeicao="'+ref+'" data-original-status="'+esc(estado)+'" data-original-consumo="" data-original-obs=""><b>'+esc(nome)+'</b><label class=f>Situação<select class=rd-status>'+Object.entries(STATUS_REFEICAO_DIA).map(([k,v])=>'<option value="'+k+'" '+(k===estado?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label></div>';
+      }).join('');
+      return '<article class=cartao data-paciente="'+esc(p.leito||'')+'" data-paciente-stable-id="'+esc(p.id_paciente)+'" data-paciente-episode-id="'+esc(p.id_episodio)+'" data-setor="'+esc(setor.id)+'" data-data="'+esc(dados.data||S.data)+'"><b>Leito '+esc(p.leito)+' · '+esc(p.nome)+'</b><p class=mini>Paciente com via oral. Registre apenas a situação de cada refeição; consumo percentual e observações são atribuições da Nutrição.</p>'+controles+'<button class=btn style="width:100%" onclick="salvarStatusRefeicaoPaciente(this)">Salvar refeições deste paciente</button></article>';
+    }).join('');
+    return '<section class="cartao mapa-setor"><div class=mapa-setor-cabecalho><h2>'+esc(setor.nome)+'</h2><span class=mini>'+pacientes.length+' paciente(s) com via oral</span></div>'+(registros||'<p class=mini>Nenhum paciente ativo com via oral neste setor.</p>')+'</section>';
+  }).join('');
+  $('#vista').innerHTML='<h2>Registro das refeições dos pacientes</h2><p class=mini>Todos os setores são exibidos em sequência. Apenas leitos ocupados por pacientes com via oral aparecem. A Copa não registra produção geral, refeições de funcionários, custos, consumo percentual ou observações clínicas.</p>'+setoresHtml;
+}
 async function vRef(){
+  if(S.u?.perfil==='copa')return vRefCopa();
   if(!S.setor){$('#vista').innerHTML=filtros('setor')+semSetor;return}
   const j=await api(`/api/refeicoes?setor=${S.setor}&data=${S.data}`),st=ehStaff();
   const serv=await api(`/api/refeicoes/servicos?setor=${S.setor}&data=${S.data}`);
