@@ -180,7 +180,13 @@ public class MainActivity extends Activity {
                 if (caminho != null) {
                     String nome = null;
                     String tipo = null;
-                    if ("/static/escala_aceitacao_alimentar.jpeg".equals(caminho)) {
+                    if ("/static/diluicao.svg".equals(caminho)) {
+                        nome = "static/diluicao.svg";
+                        tipo = "image/svg+xml";
+                    } else if ("/static/frutas.svg".equals(caminho)) {
+                        nome = "static/frutas.svg";
+                        tipo = "image/svg+xml";
+                    } else if ("/static/escala_aceitacao_alimentar.jpeg".equals(caminho)) {
                         nome = "static/escala_aceitacao_alimentar.jpeg";
                         tipo = "image/jpeg";
                     } else if ("/static/escala_bristol.jpeg".equals(caminho)) {
