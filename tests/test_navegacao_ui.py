@@ -514,7 +514,7 @@ app.destroy()
         # A classe OMS é um overlay na área esquerda; o método de abertura apenas a instancia.
         curvas = fonte[fonte.index("class DialogCurvasOMS(ctk.CTkFrame)"):]
         self.assertIn('self.place(relx=0, rely=0, relwidth=1, relheight=1)', curvas)
-        self.assertIn("self._canvas = canvas", curvas)
+        self.assertIn("self._canvas = tk.Canvas(", curvas)
         abrir_curvas = fonte[fonte.index("    def _abrir_curvas_oms(self):"):fonte.index("    def _atualizar_meta_energetica", fonte.index("    def _abrir_curvas_oms(self):"))]
         self.assertIn('area_esquerda = getattr(app, "_pagina_host", None)', abrir_curvas)
         self.assertIn("DialogCurvasOMS(", abrir_curvas)
