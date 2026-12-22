@@ -791,11 +791,53 @@ class AppClinica(ctk.CTk):
             status_servidor = mobile_server_manager.consultar_status_servidor(
                 url_health, expected_db=caminho_db, timeout=0.6
             )
-            if status_servidor.estado in ("ready", "legacy"):
+            if status_servidor.estado == "ready":
+                # O servidor HTTP permanece ativo mesmo depois que o desktop fecha.
+                # Ao publicar uma nova versão funcional, verifica o pacote embutido
+                # antes de reutilizar a instância: só a troca de versão semântica
+                # permite atualização automática, e somente com parada autenticada.
+                atualizacao_servidor = mobile_server_manager.atualizar_servidor_ativo_se_necessario(
+                    status_servidor,
+                    url_health,
+                    caminho_db,
+                    get_base_path(),
+                    timeout=15.0,
+                )
+                self._registrar_progresso_servidor_mobile(
+                    atualizacao_servidor.detalhe or "verificação de versão do servidor concluída"
+                )
+                if atualizacao_servidor.atualizacao_requerida:
+                    if not atualizacao_servidor.servidor_parado:
+                        self._mobile_resultados.put((
+                            "ok",
+                            atualizacao_servidor.detalhe,
+                            None,
+                        ))
+                        return
+                    status_servidor = mobile_server_manager.consultar_status_servidor(
+                        url_health, expected_db=caminho_db, timeout=0.8
+                    )
+                    if status_servidor.estado != "stopped":
+                        detalhe = (
+                            "A atualização do servidor foi solicitada, mas a porta 8765 "
+                            "não confirmou parada. Nenhuma segunda instância foi iniciada "
+                            "e o serviço anterior foi preservado."
+                        )
+                        self._registrar_progresso_servidor_mobile(detalhe)
+                        self._mobile_resultados.put(("erro", detalhe, None))
+                        return
+                else:
+                    self._mobile_resultados.put((
+                        "ok",
+                        "Servidor mobile versionado já estava ativo. "
+                        + (atualizacao_servidor.detalhe or ""),
+                        None,
+                    ))
+                    return
+            elif status_servidor.estado == "legacy":
                 detalhe = (
-                    "Servidor mobile versionado já estava ativo."
-                    if status_servidor.estado == "ready"
-                    else "Servidor mobile legado já estava ativo; atualização independente pendente."
+                    "Servidor mobile legado já estava ativo; não foi encerrado "
+                    "automaticamente porque não possui versão/controle autenticado suficiente."
                 )
                 self._mobile_resultados.put(("ok", detalhe, None))
                 return
