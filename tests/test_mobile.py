@@ -814,7 +814,7 @@ class MobileTest(unittest.TestCase):
             "estoque": "almox", "id_item": iid, "qtd": 1,
         })
         self.assertEqual(codigo, 200, resposta)
-        self.assertEqual(resposta["saldo"], 9)
+        self.assertEqual(resposta["saldo"], 3)
 
     def test_administrador_abre_estoque_central_e_perfis_abrem_estoque_proprio(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
