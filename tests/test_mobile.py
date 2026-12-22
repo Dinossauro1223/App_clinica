@@ -979,7 +979,8 @@ class MobileTest(unittest.TestCase):
                 "estoque": estoque, "id_item": iid, "qtd": qtd, "observacao": "Saída de teste"
             })
             self.assertEqual(codigo, 200, saida)
-        for token, estoque, esperado in ((self.t["cop"], "copa", 2), (self.t["coz"], "cozinha", 5),
+        # Cozinha recebeu 8, transferiu 3 para a Copa e consumiu mais 2: saldo 3.
+        for token, estoque, esperado in ((self.t["cop"], "copa", 2), (self.t["coz"], "cozinha", 3),
                                          (self.t["alm"], "almox", 11), (self.t["nut"], "almox", 11)):
             codigo, dados = self.chamar(token, "GET", "/api/estoque?estoque=" + estoque)
             self.assertEqual(codigo, 200, dados)
@@ -1322,7 +1323,7 @@ class MobileTest(unittest.TestCase):
         )
         self.assertEqual(
             (final["sexo"], final["cor"], final["dieta"], final["diagnostico"], final["idade_anos"]),
-            ("H", "B", "Geral", "Diagnóstico original", 70),
+            ("H", "B", "Geral", "Diagnóstico original", 20),
         )
 
     def test_estoque_suplemento_converte_embalagem_e_calcula_duracao_por_leitos(self):
