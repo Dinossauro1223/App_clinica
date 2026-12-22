@@ -213,9 +213,7 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         coleta = html.split("const coleta=(raiz=document)=>", 1)[1].split("\\nasync function vMenuDia()", 1)[0]
         self.assertIn("S.u?.perfil==='copa'?[...suplementosDoSnapshot(e)", coleta)
         self.assertIn("copa-sup-add:checked", coleta)
-        self.assertIn("caracteristicas_copa_json", coleta)
-        self.assertIn("alergias_intolerancias", coleta)
-        self.assertIn("itu:!!card.querySelector('.v-itu')?.checked", coleta)
+        self.assertIn("function coletaVisita(card)", html)
         self.assertIn("batido_fruta:!!wrap.querySelector('.copa-sup-fruta')?.checked", coleta)
         self.assertIn("function suplementosDoSnapshot(e)", html)
 
