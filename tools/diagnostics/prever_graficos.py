@@ -28,10 +28,10 @@ ANCORAS = {"nw": "la", "w": "lm", "e": "rm", "n": "ma", "s": "ms", "center": "mm
 
 def _fonte(tam, negrito):
     from PIL import ImageFont
-    import matplotlib
-    pasta = os.path.join(os.path.dirname(matplotlib.__file__), "mpl-data", "fonts", "ttf")
-    return ImageFont.truetype(os.path.join(pasta, "DejaVuSans-Bold.ttf" if negrito else "DejaVuSans.ttf"),
-                              max(1, int(round(tam))))
+    import customtkinter
+    pasta = os.path.join(os.path.dirname(customtkinter.__file__), "assets", "fonts", "Roboto")
+    nome = "Roboto-Medium.ttf" if negrito else "Roboto-Regular.ttf"
+    return ImageFont.truetype(os.path.join(pasta, nome), max(1, int(round(tam))))
 
 
 def medidor():
