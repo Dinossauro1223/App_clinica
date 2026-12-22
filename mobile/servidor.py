@@ -3868,7 +3868,7 @@ def _rotear(c, ip, m, p, q, b, auth):
             if mapa and perfil == "copa":
                 campos_visita_copa = {"alergias_intolerancias", "itu", "caracteristicas_copa_json"}
                 for linha in lin:
-                    for campo in ("sexo", "cor", "diagnostico", "dieta"):
+                    for campo in ("sexo", "cor", "diagnostico"):
                         linha[campo] = ""
                     visita_copa = linha.get("visita") if isinstance(linha.get("visita"), dict) else {}
                     linha["visita"] = {campo: valor for campo, valor in visita_copa.items()
@@ -3885,7 +3885,7 @@ def _rotear(c, ip, m, p, q, b, auth):
                 # distribuição. Dados clínicos completos permanecem restritos à Nutrição.
                 campos_visita_copa = {"alergias_intolerancias", "itu", "caracteristicas_copa_json"}
                 for linha in lin:
-                    for campo in ("sexo", "cor", "diagnostico", "dieta"):
+                    for campo in ("sexo", "cor", "diagnostico"):
                         linha[campo] = ""
                     visita_copa = linha.get("visita") if isinstance(linha.get("visita"), dict) else {}
                     linha["visita"] = {
