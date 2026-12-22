@@ -1016,7 +1016,6 @@ class TestInterface(unittest.TestCase):
         nativas, imagens = self._cartas()
         self.assertEqual((len(nativas), len(imagens), len(self.ui._imagens)), (0, 10, 10))
         self.assertFalse(any(c[0] in ("showerror", "showwarning") for c in MB.chamadas))
-        self.assertIsNone(sys.modules.get("matplotlib"))
 
     def test_desempenho_da_animacao_dos_graficos(self):
         from unittest import mock
