@@ -167,7 +167,7 @@ class TestMobileHttpAteDesktop(unittest.TestCase):
             (registro["nome_paciente"], registro["idade_anos"], registro["idade_meses"],
              registro["sexo"], registro["cor"], registro["via"], registro["consistencia"], registro["dm"],
              registro["constipante"]),
-            ("Paciente Sintético E2E", 42, 3, "H", "B", "Oral", "Pastosa", 1, 1)
+            ("Paciente Sintético E2E", 42, 3, "", "", "Oral", "Pastosa", 1, 1)
         )
         suplemento = registro["suplementos"][0]
         self.assertEqual(

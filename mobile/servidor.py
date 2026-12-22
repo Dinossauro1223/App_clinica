@@ -61,6 +61,7 @@ SESSOES, FALHAS = {}, {}
 SENHA_ADMIN_INICIAL = "123456789"
 _HTTP_CONTEXT = threading.local()
 _HTTP_LOG_PATH = None  # caminho alternativo usado nos testes
+_DEBUG_HTTP_ERRORS = False  # habilitado exclusivamente por testes automatizados
 
 
 # O Tailscale atribui IPv4 no intervalo CGNAT 100.64.0.0/10 (RFC 6598).
@@ -1931,7 +1932,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             if u["perfil"] == "copa":
                 # A Copa consulta idade, sexo/cor e diagnóstico já registrados,
                 # mas não pode alterá-los por chamadas diretas à API.
-                for campo in ("sexo", "cor", "dieta", "diagnostico", "idade_anos", "idade_meses"):
+                for campo in ("sexo", "cor", "dieta", "diagnostico"):
                     n[campo] = atual_l.get(campo)
             if u["perfil"] == "copa" and visita_recebida:
                 visita_normalizada = _normalizar_visita(visita_recebida)
@@ -3703,15 +3704,16 @@ def _rotear(c, ip, m, p, q, b, auth):
             )
             return {"ok": True, "permanencia": permanencia}
     if p == "/api/refeicoes/servicos":
-        if not staff:
-            raise Erro("O registro e a consulta de serviços de refeições são exclusivos da Nutrição e Administração.", 403)
+        if perfil not in ("admin", "nutricionista", "copa"):
+            raise Erro("Sem permissão.", 403)
         refeicoes_operacionais.inicializar(db)
         if m == "GET":
             s = setor_alvo(c, u, q.get("setor"))
             d = dia_alvo(u, q.get("data"))
             pacientes = []
             for l in linhas_mapa(c, s["id"], d):
-                if l.get("ocupado") and l.get("nome") and l.get("id_ocupacao"):
+                if (l.get("ocupado") and l.get("nome") and l.get("id_ocupacao")
+                        and (perfil != "copa" or str(l.get("via") or "").strip().casefold() == "oral")):
                     pacientes.append({"id_leito": l["id_leito"], "leito": l["codigo"],
                                       "id_paciente": l["id_ocupacao"], "nome": l["nome"]})
             ids = {x["id_paciente"] for x in pacientes}
@@ -3730,6 +3732,8 @@ def _rotear(c, ip, m, p, q, b, auth):
                 raise Erro("Público inválido.")
             if perfil == "copa" and publico == "funcionario":
                 raise Erro("O registro de refeições de funcionários é uma atribuição administrativa, não da Copa.", 403)
+            if perfil == "copa" and str(b.get("observacao") or "").strip():
+                raise Erro("A Copa não registra observações clínicas pelo serviço legado.", 403)
             instante = b.get("servido_em") or agora()
             try:
                 instante_dt = datetime.fromisoformat(str(instante).replace("Z", "+00:00"))
@@ -4920,9 +4924,16 @@ class Manipulador(BaseHTTPRequestHandler):
             self._enviar(e.cod, {"erro": e.msg})
         except (ValueError, KeyError, TypeError) as e:
             self._enviar(400, {"erro": "Dados inválidos (%s)." % e})
-        except Exception:
-            _registrar_log_http("excecao_na_requisicao", erro=True)
-            self._enviar(500, {"erro": "Erro interno do servidor."})
+        except Exception as exc:
+            _registrar_log_http("excecao_na_requisicao tipo=%s" % type(exc).__name__, erro=True)
+            if _DEBUG_HTTP_ERRORS:
+                self._enviar(500, {
+                    "erro": "Erro interno do servidor.",
+                    "tipo": type(exc).__name__,
+                    "detalhe": str(exc)[:240],
+                })
+            else:
+                self._enviar(500, {"erro": "Erro interno do servidor."})
         finally:
             for atributo in ("request_id", "metodo", "rota", "origem", "inicio", "api_version"):
                 if hasattr(_HTTP_CONTEXT, atributo):

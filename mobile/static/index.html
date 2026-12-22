@@ -2216,7 +2216,7 @@ function leitoCopaHtml(l,P=[]){
  const caracteristicasVisuais=opcoes+'<label class=tg><input type=checkbox class=v-itu '+(d.itu?'checked':'')+'> Infecção no trato urinário (ITU)</label>';
  const conteudoPaciente=ocupado?
   '<div class=cartao><b>Paciente:</b> '+esc(l.nome)+'<br><b>Idade:</b> '+(esc(idade(l))||'—')+'<br><b>Dieta base:</b> '+esc((via||'')+(cons?' · '+cons:''))+'</div>'+
-  '<div class=cartao><label class=tg><input type=checkbox class=ac '+(l.acompanhante?'checked':'')+'> Possui acompanhante</label></div>'+
+  '<div class=cartao><b>Acompanhante</b><label class=tg><input type=checkbox class=ac '+(l.acompanhante?'checked':'')+'> Possui acompanhante</label></div>'+
   '<div class=cartao><b>Via de alimentação e consistência</b><div class=filtros><label class=f>Via de alimentação<select class=via>'+selectOpts(['','Oral','Enteral','Zero'],l.via||'')+'</select></label><label class=f>Consistência<select class=cons>'+selectOpts(['','Livre','Branda','Pastosa','Líq/Past','Líquida'],l.consistencia||'')+'</select></label></div></div>'+
   '<div class=cartao><b>Características da dieta</b><div class=filtros>'+caracteristicasVisuais+'</div></div>'+
   '<label class=f>Preferências<textarea class=ps rows=2 maxlength=500>'+esc(l.pref_sim||'')+'</textarea></label>'+
