@@ -216,6 +216,89 @@ class TestDesktopMapHttpSync(unittest.TestCase):
         )
         self.assertEqual(item["nome"], "Suplemento HTTP Sintético")
 
+    def test_copa_preenche_leito_vazio_e_admin_recebe_proposta_para_visita(self):
+        # Primeiro publica o mapa do desktop para que o leito vazio tenha a
+        # referência e a assinatura esperadas pelo fluxo de conferência.
+        enviado = http_sync.enviar_mapa_http(
+            self.desktop_db, self.api, self.data, self.id_setor_local
+        )
+        self.assertTrue(enviado["setores"])
+
+        with closing(sv.conectar(self.mobile_db)) as conexao:
+            setor_remoto = conexao.execute(
+                "SELECT id FROM setores WHERE nome=?",
+                ("Clínica HTTP Sintética",),
+            ).fetchone()
+            self.assertIsNotNone(setor_remoto)
+            leito_remoto = conexao.execute(
+                "SELECT id FROM leitos WHERE id_setor=? AND codigo='HX02'",
+                (setor_remoto["id"],),
+            ).fetchone()
+            self.assertIsNotNone(leito_remoto)
+
+        self.api.post(
+            "admin/usuarios",
+            {
+                "login": "copa_leito_novo_http",
+                "nome": "Copa teste leito novo",
+                "perfil": "copa",
+                "id_setor": setor_remoto["id"],
+                "senha": "senha123",
+            },
+        )
+        copa = ClienteAPI(
+            self.base, timeout=5, cliente="mobile", versao_cliente="1.0.0"
+        )
+        copa.login("copa_leito_novo_http", "senha123")
+        copa.post(
+            "mapa",
+            {
+                "setor": setor_remoto["id"],
+                "data": self.data,
+                "linhas": [{
+                    "id_leito": leito_remoto["id"],
+                    "nome": "Paciente novo da Copa",
+                    "idade_anos": 52,
+                    "idade_meses": 1,
+                    "acompanhante": True,
+                    "via": "Oral",
+                    "consistencia": "Pastosa",
+                    "pref_sim": "Aceita frutas",
+                    "pref_nao": "Evitar leite",
+                    "visita": {
+                        "alergias_intolerancias": "Alergia relatada a leite",
+                        "itu": True,
+                    },
+                }],
+            },
+        )
+
+        exportacao = self.api.get(
+            "admin/exportar", parametros={"data": self.data}
+        )
+        propostas = im.propostas_mapa(self.desktop_db, exportacao)
+        proposta = next(
+            (
+                item for item in propostas
+                if item["setor"] == "Clínica HTTP Sintética"
+                and item["leito"] == "HX02"
+            ),
+            None,
+        )
+        self.assertIsNotNone(
+            proposta,
+            "O registro feito pela Copa deve aparecer para conferência no desktop.",
+        )
+        self.assertEqual(proposta["tipo"], "novo")
+        self.assertTrue(proposta["padrao"])
+        self.assertEqual(proposta["mobile"]["nome_paciente"], "Paciente novo da Copa")
+        self.assertEqual(proposta["mobile"]["idade_anos"], 52)
+        self.assertEqual(proposta["mobile"]["idade_meses"], 1)
+        self.assertEqual(proposta["mobile"]["via"], "Oral")
+        self.assertEqual(proposta["mobile"]["consistencia"], "Pastosa")
+        self.assertEqual(proposta["mobile"]["obs_sim"], "Aceita frutas")
+        self.assertEqual(proposta["mobile"]["obs_nao"], "Evitar leite")
+
     def test_snapshot_identico_nao_repete_post_nem_cria_nova_operacao(self):
         primeira = http_sync.enviar_mapa_http(
             self.desktop_db, self.api, self.data, self.id_setor_local
