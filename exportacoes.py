@@ -241,19 +241,24 @@ def _obter_caminho_curto_windows(caminho: str) -> str | None:
 
 def _caminho_curto_windows(caminho, *, resolver=None) -> str:
     """Usa o alias 8.3 para contornar limites de caminho/URI de leitores no Windows."""
-    original = os.fspath(caminho)
+    original = os.path.abspath(os.fspath(caminho))
+    pasta, nome_arquivo = os.path.split(original)
+    if not nome_arquivo:
+        return original
     if resolver is None:
         if os.name != "nt":
             return original
         resolver = _obter_caminho_curto_windows
     try:
-        curto = resolver(original)
+        # Encurta somente os diretórios. O GetShortPathNameW aplicado ao caminho
+        # completo também converte a extensão .xlsx em .xls (formato 8.3), fazendo
+        # o Windows abrir a planilha como um arquivo Excel antigo.
+        pasta_curta = resolver(pasta)
     except (OSError, TypeError, ValueError):
-        curto = None
-    # O API pode devolver o mesmo nome quando 8.3 está desativado. Nesse caso,
-    # preserva o caminho Unicode original em vez de produzir um caminho inválido.
-    if curto and len(curto) < len(original):
-        return curto
+        pasta_curta = None
+    if pasta_curta and len(pasta_curta) < len(pasta):
+        # Preserva o nome e a extensão reais do arquivo (.xlsx, .pdf etc.).
+        return os.path.join(pasta_curta, nome_arquivo)
     return original
 
 
