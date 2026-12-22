@@ -1225,6 +1225,10 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(tentativa[0], 403)
         leitura = self.chamar(self.t["cop"], "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]["linhas"]
         linha = next(x for x in leitura if x["id_leito"] == lid)
+        self.assertEqual((linha["sexo"], linha["cor"], linha["dieta"], linha["diagnostico"]), ("", "", "", ""))
+        self.assertNotIn("peso_kg", linha["visita"])
+        self.assertNotIn("meta_kcal", linha["visita"])
+        self.assertTrue(set(linha["visita"]).issubset({"alergias_intolerancias", "itu", "caracteristicas_copa_json"}))
         linha["visita"] = {"alergias_intolerancias": "Leite e derivados", "itu": True}
         linha["sexo"], linha["cor"], linha["dieta"], linha["diagnostico"], linha["idade_anos"] = "M", "N", "Pastosa", "Editado", 20
         linha["atualizado_em"] = (sv.agora_dt()+timedelta(seconds=10)).isoformat()
@@ -2058,7 +2062,7 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         servidor = (raiz / "mobile" / "servidor.py").read_text(encoding="utf-8")
         for termo in (
             "function abrirDocumentoMapa(tipo)", "function fecharDocumentoMapa()",
-            "function exportarDocumentoMapa()", "pinch-zoom", "touch-action:pan-x pan-y pinch-zoom",
+            "function exportarDocumentoMapa(formato='pdf')", "pinch-zoom", "touch-action:pan-x pan-y pinch-zoom",
             "mapaDocumentoAcoes", "data-tipo=copeiras", "data-tipo=visitas",
             "Documentos remotos são efêmeros", "/api/mapa/visualizacao/pdf",
         ):
@@ -2081,6 +2085,32 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertIn('"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"', java)
         self.assertIn("/api/refeicoes/relatorio/exportar.csv", html)
         self.assertIn("/api/refeicoes/relatorio/exportar.csv", servidor)
+
+    def test_cadastros_nao_concentra_rotinas_de_estoque_e_vEstoque_reune_fluxos(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        cadastros = html.split("async function vCad(){", 1)[1].split("\nfunction atualizarPerfilCadastro", 1)[0]
+        estoque = html.split("async function vEstoque(){", 1)[1].split("\nfunction filtrarEstoque()", 1)[0]
+        self.assertNotIn("Pedidos e acompanhamento de insumos", cadastros)
+        self.assertNotIn("Cadastrar itens do Almoxarifado", cadastros)
+        self.assertIn("painelCadastroItensEstoqueMobile()", estoque)
+        self.assertIn("Registrar entrada/transferência", estoque)
+        self.assertIn("Registrar saída e atualizar saldo", estoque)
+        self.assertIn("function painelPedidosEstoqueMobile()", html)
+        self.assertIn("const novoItem=tenta", html)
+        self.assertIn("const registrarSaidaEstoqueMobile=tenta", html)
+
+    def test_copa_refeicoes_tem_fluxo_somente_de_status_por_setor(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        copa = html.split("async function vRefCopa(){", 1)[1].split("\nasync function vRef(){", 1)[0]
+        self.assertIn("S.setores", copa)
+        self.assertIn("api('/api/refeicoes/status?setor=", copa)
+        self.assertIn("via oral", copa)
+        self.assertIn("data-setor", copa)
+        self.assertIn("data-data", copa)
+        self.assertIn("Salvar refeições deste paciente", copa)
+        for campo_restrito in ("Consumo (%)", "Observação", "Preço por porção", "Refeições de funcionários", "Contagem geral"):
+            self.assertNotIn(campo_restrito, copa)
+        self.assertIn("if(S.u?.perfil==='copa')return vRefCopa()", html)
 
     def test_relatorio_mensal_almoxarifado_substitui_atalho_de_mapa_no_perfil(self):
         raiz = Path(__file__).resolve().parents[1]

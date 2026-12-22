@@ -3820,6 +3820,19 @@ def _rotear(c, ip, m, p, q, b, auth):
         s, d = setor_alvo(c, u, q.get("setor") or b.get("setor")), dia_alvo(u, q.get("data") or b.get("data"))
         if m == "GET":
             lin = linhas_mapa(c, s["id"], d, staff) if mapa else linhas_refeicoes(c, s["id"], d)
+            if mapa and perfil == "copa":
+                # O mapa da Copa recebe apenas o necessário para a oferta e a
+                # distribuição. Dados clínicos completos permanecem restritos à Nutrição.
+                campos_visita_copa = {"alergias_intolerancias", "itu", "caracteristicas_copa_json"}
+                for linha in lin:
+                    for campo in ("sexo", "cor", "diagnostico", "dieta"):
+                        linha[campo] = ""
+                    visita_copa = linha.get("visita") if isinstance(linha.get("visita"), dict) else {}
+                    linha["visita"] = {
+                        campo: valor for campo, valor in visita_copa.items()
+                        if campo in campos_visita_copa
+                    }
+                    linha["visita_json"] = json.dumps(linha["visita"], ensure_ascii=False)
             return {"data": d, "setor": s, "linhas": lin,
                     "pendentes": pendentes(c, "mapa" if mapa else "refeicao", d),
                     "propostas": propostas_pendentes_mapa(c, s["id"], d) if mapa else []}
