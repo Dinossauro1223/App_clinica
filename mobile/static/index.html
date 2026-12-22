@@ -2130,7 +2130,7 @@ function atualizaFuncaoIntestinal(el){
 function coletaVisita(card){
  if(!ehStaff()){
   if(S.u?.perfil!=='copa')return {};
-  return {alergias_intolerancias:card.querySelector('.v-alergias')?.value||'',itu:!!card.querySelector('.v-itu')?.checked};
+  return {alergias_intolerancias:card.querySelector('.v-alergias')?.value||'',itu:!!card.querySelector('.v-itu')?.checked,caracteristicas_copa_json:card.querySelector('.v-caracteristicas-copa')?.value||''};
  }
  const num=(sel)=>{const x=card.querySelector(sel)?.value;return x===''||x==null?null:Number(String(x).replace(',','.'));};
  const texto=(sel)=>card.querySelector(sel)?.value||'';

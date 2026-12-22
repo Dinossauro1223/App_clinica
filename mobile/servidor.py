@@ -1917,7 +1917,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
         n["_origem_desktop"] = bool(origem_desktop)
         if not staff:
             visita_recebida = l.get("visita") if isinstance(l.get("visita"), dict) else {}
-            campos_permitidos_copa = {"alergias_intolerancias", "itu"}
+            campos_permitidos_copa = {"alergias_intolerancias", "itu", "caracteristicas_copa_json"}
             if u["perfil"] == "copa":
                 proibidos = set(visita_recebida) - campos_permitidos_copa
                 if proibidos:
@@ -1940,6 +1940,8 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                     visita_nova["alergias_intolerancias"] = visita_normalizada.get("alergias_intolerancias") or None
                 if "itu" in visita_recebida:
                     visita_nova["itu"] = bool(visita_normalizada.get("itu"))
+                if "caracteristicas_copa_json" in visita_recebida:
+                    visita_nova["caracteristicas_copa_json"] = visita_normalizada.get("caracteristicas_copa_json") or "{}"
                 n["visita"] = visita_nova
                 n["visita_json"] = json.dumps(visita_nova, ensure_ascii=False)
             # A Copa pode acrescentar suplementos ativos sem sobrescrever os existentes.
