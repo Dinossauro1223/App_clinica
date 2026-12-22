@@ -276,72 +276,11 @@ jobs:
           }
           $serverManifest = Get-Content -Raw -LiteralPath $serverManifestPath | ConvertFrom-Json
           $serverVersionLine = Get-Content -LiteralPath "mobile/server_version.properties" | Where-Object { $_ -match '^\s*version=' } | Select-Object -First 1
-          if (!$serverVersionLine -or $serverVersionLine -notmatch '^\s*version=(\d+\.\d+\.\d+)\s*            throw "Manifesto do servidor standalone inválido."
-          }
-          if ($serverManifest.executable -ne "NutriLabServidor.exe" -or [string]::IsNullOrWhiteSpace([string]$serverManifest.server_version)) {
-            throw "Metadados de versão ou executável ausentes no servidor standalone."
-          }
-          if ($serverManifest.health_schema_version -lt 2 -or $serverManifest.api_versions -notcontains "v1") {
-            throw "O executável standalone não anuncia o contrato de saúde/API esperado."
-          }
-          if (!$serverManifest.files -or $serverManifest.files.PSObject.Properties.Count -lt 1) {
-            throw "Manifesto do servidor não lista os arquivos do executável."
-          }
-          foreach ($arquivoManifesto in $serverManifest.files.PSObject.Properties) {
-            $relativoServidor = ([string]$arquivoManifesto.Name).Replace('/', [System.IO.Path]::DirectorySeparatorChar)
-            $arquivoServidor = Join-Path $serverTemp $relativoServidor
-            if (!(Test-Path -LiteralPath $arquivoServidor -PathType Leaf)) {
-              throw "Arquivo listado no manifesto não foi empacotado: $($arquivoManifesto.Name)"
-            }
-            $hashArquivo = (Get-FileHash -LiteralPath $arquivoServidor -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($hashArquivo -ne ([string]$arquivoManifesto.Value).ToLowerInvariant()) {
-              throw "Hash divergente no servidor standalone: $($arquivoManifesto.Name)"
-            }
-          }
-          $shaOrigem = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash
-          $shaPacote = (Get-FileHash -LiteralPath $apkZip -Algorithm SHA256).Hash
-          if ($shaOrigem -ne $shaPacote) {
-            throw "O APK dentro do ZIP não corresponde ao APK compilado."
-          }
-          Write-Host "EXE, APK, ZIP desktop e ZIP standalone validados. SHA-256 APK: $shaOrigem; servidor: $shaServerZip"
-          python tools/mobile_server_smoke_test.py --executavel $serverExe --manifesto $serverManifestPath
-          if ($LASTEXITCODE -ne 0) { throw "O smoke test do executável standalone falhou." }
-          $versoesTexto = Get-Content -Raw -LiteralPath "mobile/android/version.properties"
-          $versoes = ConvertFrom-StringData -StringData $versoesTexto
-          $aapt = Join-Path $env:ANDROID_HOME "build-tools\34.0.0\aapt.exe"
-          $badging = & $aapt dump badging $apk
-          $linhaPacote = $badging | Where-Object { $_ -like "package:*" } | Select-Object -First 1
-          Write-Host "Metadados AAPT: $linhaPacote"
-          $matchVersao = ($linhaPacote | Select-String "^package:.*?versionCode='(\d+)'.*? versionName='([^']+)'").Matches
-          if ($matchVersao.Count -ne 1) { throw "Não foi possível ler a versão do APK compilado." }
-          $codigoEsperado = [int]([string]$versoes.versionCode).Trim()
-          $nomeEsperado = ([string]$versoes.versionName).Trim()
-          $codigoObtido = [int]$matchVersao[0].Groups[1].Value
-          $nomeObtido = ([string]$matchVersao[0].Groups[2].Value).Trim()
-          if ($codigoObtido -ne $codigoEsperado) {
-            throw "versionCode do APK ($codigoObtido) não corresponde ao arquivo ($codigoEsperado)."
-          }
-          if ($nomeObtido -ne $nomeEsperado) {
-            throw "versionName do APK ('$nomeObtido') não corresponde ao arquivo ('$nomeEsperado')."
-          }
-          Write-Host "Versão Android validada: $nomeObtido (code $codigoObtido)"
-
-      - name: Publicar pacote integrado para inspeção
-        if: github.event_name != 'pull_request' && steps.keystore.outputs.ready == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: nutrilab-distribuicao-integrada
-          path: |
-            Executavel do programa/_internal/compartilhamento/*
-            Distribuicao/*
-          if-no-files-found: error
-          retention-days: 7
-
-# Validacao integrada tambem executada apos sincronizar esta PR com a main.
-) {
+          $serverVersionMatch = [regex]::Match([string]$serverVersionLine, '^\s*version=(\d+\.\d+\.\d+)\s*$')
+          if (!$serverVersionMatch.Success) {
             throw "mobile/server_version.properties não contém uma versão semântica válida."
           }
-          $serverVersionExpected = $Matches[1]
+          $serverVersionExpected = $serverVersionMatch.Groups[1].Value
           if ([string]$serverManifest.server_version -ne $serverVersionExpected) {
             throw "A versão do manifesto do servidor ($($serverManifest.server_version)) não corresponde à versão publicada ($serverVersionExpected)."
           }
