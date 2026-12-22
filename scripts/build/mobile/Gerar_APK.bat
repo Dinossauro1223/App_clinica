@@ -157,6 +157,14 @@ copy /y "%RAIZ%\mobile\static\escala_bristol.jpeg" "%APP%\assets\static\escala_b
 if errorlevel 1 goto :falha_build
 copy /y "%RAIZ%\mobile\static\escala_urina_armstrong.png" "%APP%\assets\static\escala_urina_armstrong.png" >nul
 if errorlevel 1 goto :falha_build
+set "PASSO=embutir ilustracoes das orientacoes para uso sem rede"
+if not exist "%APP%\assets\static\orientacoes" mkdir "%APP%\assets\static\orientacoes"
+copy /y "%RAIZ%\mobile\static\orientacoes\etapa-1-agua.png" "%APP%\assets\static\orientacoes\etapa-1-agua.png" >nul
+if errorlevel 1 goto :falha_build
+copy /y "%RAIZ%\mobile\static\orientacoes\etapa-2-adicionar-suplemento.png" "%APP%\assets\static\orientacoes\etapa-2-adicionar-suplemento.png" >nul
+if errorlevel 1 goto :falha_build
+copy /y "%RAIZ%\mobile\static\orientacoes\etapa-3-misturar.png" "%APP%\assets\static\orientacoes\etapa-3-misturar.png" >nul
+if errorlevel 1 goto :falha_build
 set "PASSO=descobrir o endereco deste computador na rede"
 set "IPLAN="
 where py >nul 2>nul
