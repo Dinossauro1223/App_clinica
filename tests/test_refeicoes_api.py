@@ -109,7 +109,7 @@ class TestRefeicoesAPI(unittest.TestCase):
             "publico": "paciente", "refeicao": "almoco", "valor_unitario": 7.25})
         self.api("POST", "/api/mapa", {
             "setor": sid, "data": dia, "completo": True,
-            "linhas": [{"id_leito": lid, "nome": "Paciente Offline",
+            "linhas": [{"id_leito": lid, "nome": "Paciente Offline", "via": "Oral",
                         "id_ocupacao": "offline:teste-paciente",
                         "atualizado_em": datetime.fromisoformat(servida_em).replace(hour=8).isoformat()}]})
 
@@ -125,6 +125,9 @@ class TestRefeicoesAPI(unittest.TestCase):
         token_copa = sessao["token"]
         dados = self.api("GET", "/api/refeicoes/servicos",
                          query={"setor": str(sid)}, token=token_copa)
+        self.assertEqual(dados["precos"], [])
+        self.assertEqual(dados["janelas"], [])
+        self.assertEqual(dados["autorizacoes"], [])
         paciente = next(x for x in dados["pacientes"] if x["id_leito"] == lid)
 
         # Simula sincronização no dia seguinte: a data/hora original não pode ser substituída por hoje.
@@ -136,7 +139,7 @@ class TestRefeicoesAPI(unittest.TestCase):
         self.assertTrue(resultado["ok"])
         relatorio = self.api("GET", "/api/refeicoes/relatorio",
                              query={"inicio": dia, "fim": dia})
-        self.assertAlmostEqual(relatorio["custos"]["pacientes"]["custo"], 7.25)
+        self.assertIsNone(relatorio["custos"]["pacientes"]["custo"])
         self.assertEqual(relatorio["servicos"][0]["data_refeicao"], dia)
 
 

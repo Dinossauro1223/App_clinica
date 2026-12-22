@@ -61,6 +61,7 @@ SESSOES, FALHAS = {}, {}
 SENHA_ADMIN_INICIAL = "123456789"
 _HTTP_CONTEXT = threading.local()
 _HTTP_LOG_PATH = None  # caminho alternativo usado nos testes
+_DEBUG_HTTP_ERRORS = False  # habilitado exclusivamente por testes automatizados
 
 
 # O Tailscale atribui IPv4 no intervalo CGNAT 100.64.0.0/10 (RFC 6598).
@@ -748,7 +749,13 @@ def setor_alvo(c, u, pedido):
 
 
 def estoque_alvo(u, pedido):
-    est = pedido if u["perfil"] == "admin" else EST_PERFIL.get(u["perfil"])
+    perfil = u["perfil"]
+    if perfil == "admin":
+        est = pedido
+    elif perfil == "nutricionista":
+        est = "almox"
+    else:
+        est = EST_PERFIL.get(perfil)
     if est not in ESTOQUES:
         raise Erro("Sem permissão para este estoque.", 403)
     return est
@@ -1076,7 +1083,8 @@ def norm(l, permitir_selecao=False, data_referencia=None, suplementos_atuais=Non
                 "batido_fruta": (
                     bool(s.get("batido_fruta")) if "batido_fruta" in s
                     else bool(suplementos_atuais_por_id.get(str(sid), {}).get("batido_fruta", False))
-                ), "unidade": unidade_sup, "progressao_autorizada": False,
+                ), "diluido_em_agua": bool(s.get("diluido_em_agua")),
+                "unidade": unidade_sup, "progressao_autorizada": False,
                 "gramas_por_medida": gramas_por_medida, "rotulo_medida": rotulo_medida,
                 **composicao, **referencia, "pendente_configuracao": True
             })
@@ -1135,6 +1143,7 @@ def norm(l, permitir_selecao=False, data_referencia=None, suplementos_atuais=Non
             ), "unidade": unidade_sup,
             **composicao, **referencia, "gramas_por_medida": gramas_por_medida, "rotulo_medida": rotulo_medida,
             "progressao_autorizada": progressao_autorizada,
+            "diluido_em_agua": bool(s.get("diluido_em_agua")),
             "volume_anterior_ml": volume_anterior, "motivo_regressao": motivo_regressao,
             "motivo_substituicao": motivo_substituicao, "suplemento_anterior": suplemento_anterior
         })
@@ -1494,10 +1503,19 @@ def _montar_documento_mapa_mobile(c, u, tipo, data_solicitada=None):
     if perfil == "nutricionista" and u.get("id_setor") is not None:
         setores = [x for x in setores if int(x["id"]) == int(u["id_setor"])]
     saida = []
+    ativos_catalogo = {
+        int(r["id_suplemento"])
+        for r in c.execute("SELECT id_suplemento FROM suplementos_catalogo WHERE ativo=1")
+    }
     for setor in setores:
         linhas = linhas_mapa(c, int(setor["id"]), data, rascunho=(perfil in STAFF))
         registros = []
         for linha in linhas:
+            # Mapas PDF/XLSX não devem ressuscitar suplementos de catálogos antigos.
+            linha["suplementos"] = [
+                sup for sup in (linha.get("suplementos") or [])
+                if isinstance(sup, dict) and int(sup.get("id_suplemento") or 0) in ativos_catalogo
+            ]
             visita = linha.get("visita") if isinstance(linha.get("visita"), dict) else {}
             if tipo == "copeiras":
                 registro = {
@@ -1611,7 +1629,7 @@ def _montar_documento_mapa_mobile(c, u, tipo, data_solicitada=None):
 
 
 def _movimentos_retiradas_mes(c, mes):
-    """Combina retiradas operacionais e saídas confirmadas do desktop sem duplicar livros."""
+    """Combina entradas e saídas do Almoxarifado registradas no mobile e desktop."""
     mes = str(mes or "").strip()
     if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", mes):
         raise Erro("Informe o mês no formato AAAA-MM.")
@@ -1619,44 +1637,35 @@ def _movimentos_retiradas_mes(c, mes):
     if ano < 2000 or not 1 <= numero <= 12:
         raise Erro("Competência inválida.")
     inicio = "%04d-%02d-01" % (ano, numero)
-    if numero == 12:
-        proximo = date(ano + 1, 1, 1)
-    else:
-        proximo = date(ano, numero + 1, 1)
+    proximo = date(ano + 1, 1, 1) if numero == 12 else date(ano, numero + 1, 1)
     fim = (proximo - timedelta(days=1)).isoformat()
-    colunas_mov = {r[1] for r in c.execute("PRAGMA table_info(movimentos)")}
-    campo_destino = "m.destino" if "destino" in colunas_mov else "NULL"
-    campo_preco = "m.preco_unitario_snapshot" if "preco_unitario_snapshot" in colunas_mov else "NULL"
-    campo_custo = "m.custo_snapshot" if "custo_snapshot" in colunas_mov else "NULL"
-    campo_observacao = "m.observacao" if "observacao" in colunas_mov else "NULL"
-    campo_usuario = "m.por_usuario" if "por_usuario" in colunas_mov else "NULL"
-    legado = [dict(r) for r in c.execute(
+    mobile = [dict(r) for r in c.execute(
         """SELECT m.data,m.hora,i.nome AS item,i.unidade,
-                  'Transferência para ' || COALESCE(%s,'outro estoque') AS tipo,
-                  m.qtd AS quantidade,%s AS valor_unitario,
-                  %s AS valor_total,u.nome AS responsavel,
-                  %s AS observacao
+                  CASE WHEN m.destino='almox' THEN 'Entrada' ELSE 'Saída' END AS tipo,
+                  CASE WHEN m.destino='almox' THEN 'Recebimento de ' || COALESCE(m.origem,'origem externa')
+                       WHEN m.destino='consumo' THEN 'Consumo/uso interno'
+                       ELSE 'Transferência para ' || COALESCE(m.destino,'outro estoque') END AS motivo,
+                  m.qtd AS quantidade,m.preco_unitario_snapshot AS valor_unitario,
+                  m.custo_snapshot AS valor_total,u.nome AS responsavel,m.observacao
            FROM movimentos m
            LEFT JOIN itens i ON i.id=m.id_item
-           LEFT JOIN usuarios u ON u.id=%s
-           WHERE m.data BETWEEN ? AND ? AND m.origem='almox'
-           ORDER BY m.data,m.hora,m.id""" % (
-               campo_destino, campo_preco, campo_custo, campo_observacao, campo_usuario
-           ), (inicio, fim)
-    )]
-    desktop = [dict(r) for r in c.execute(
-        """SELECT m.data,m.hora,i.nome AS item,i.unidade,m.motivo AS tipo,
-                  m.quantidade,m.valor_unitario,m.valor_total,m.responsavel,
-                  m.observacao,m.refeicao
-           FROM almox_movimentos_desktop m
-           LEFT JOIN itens i ON i.id=m.id_item
-           WHERE m.data BETWEEN ? AND ? AND m.operacao='saida'
+           LEFT JOIN usuarios u ON u.id=m.por_usuario
+           WHERE m.data BETWEEN ? AND ? AND (m.origem='almox' OR m.destino='almox')
            ORDER BY m.data,m.hora,m.id""", (inicio, fim)
     )]
-    movimentos = legado + desktop
+    desktop = [dict(r) for r in c.execute(
+        """SELECT m.data,m.hora,i.nome AS item,i.unidade,
+                  CASE WHEN m.operacao='entrada' THEN 'Entrada' ELSE 'Saída' END AS tipo,
+                  m.motivo,m.quantidade,m.valor_unitario,m.valor_total,
+                  m.responsavel,m.observacao,m.refeicao
+           FROM almox_movimentos_desktop m
+           LEFT JOIN itens i ON i.id=m.id_item
+           WHERE m.data BETWEEN ? AND ?
+           ORDER BY m.data,m.hora,m.id""", (inicio, fim)
+    )]
+    movimentos = mobile + desktop
     movimentos.sort(key=lambda x: (str(x.get("data") or ""), str(x.get("hora") or ""), str(x.get("item") or "")))
     return {"mes": mes, "inicio": inicio, "fim": fim, "movimentos": movimentos}
-
 
 
 def resumo_estoque_suplementos(c, data_referencia=None):
@@ -1804,6 +1813,7 @@ def linhas_estoque(c, est, d):
     sql = ("SELECT i.id id_item,i.nome,i.unidade,i.categoria,i.validade,COALESCE(h.qtd,0) qtd,h.data data_base,h.por_perfil,h.atualizado_em FROM itens i "
            "LEFT JOIN estoque_dia h ON h.id_item=i.id AND h.estoque=? AND "
            "h.data=(SELECT MAX(data) FROM estoque_dia WHERE id_item=i.id AND estoque=? AND data<=?) "
+           "WHERE i.ativo=1 "
            "ORDER BY CASE WHEN i.validade IS NULL OR i.validade='' THEN 1 ELSE 0 END,i.validade,i.categoria COLLATE NOCASE,i.nome COLLATE NOCASE")
     return [{**dict(r), "herdado": r["data_base"] not in (None, d)} for r in c.execute(sql, (est, est, d))]
 
@@ -1896,7 +1906,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
         suplementos_solicitados = n.pop("suplementos", [])
         # Regras intestinais são aplicadas também no servidor, para que não
         # dependam apenas dos eventos da interface ou da conexão móvel.
-        if u["perfil"] == "admin":
+        if staff:
             visita = n.get("visita") or {}
             frequencia = visita.get("fi_freq")
             dias_ausente = visita.get("fi_dias_ausente")
@@ -1906,15 +1916,41 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             if visita.get("fi_estado") == "A" and dias_ausente is not None and dias_ausente >= 4:
                 n["laxativa"] = 1
         n["_origem_desktop"] = bool(origem_desktop)
-        if u["perfil"] != "admin":
-            if l.get("visita"):
-                raise Erro("Antropometria, metas, NRS-2002 e escalas clínicas só podem ser alterados pelo administrador.", 403)
-            # Perfis operacionais não apagam nem sobrescrevem dados clínicos já registrados pelo administrador.
+        if not staff:
+            visita_recebida = l.get("visita") if isinstance(l.get("visita"), dict) else {}
+            campos_permitidos_copa = {"alergias_intolerancias", "itu", "caracteristicas_copa_json"}
+            if u["perfil"] == "copa":
+                proibidos = set(visita_recebida) - campos_permitidos_copa
+                if proibidos:
+                    raise Erro("A Copa pode atualizar apenas alergias/intolerâncias e ITU; os demais dados clínicos são exclusivos da Nutrição.", 403)
+            elif visita_recebida:
+                raise Erro("Antropometria, metas, NRS-2002 e escalas clínicas são exclusivas da Nutrição e Administração.", 403)
+            # Preserva dados clínicos e mescla apenas os campos operacionais autorizados.
+            visita_anterior = atual_l.get("visita") or {}
             n["visita_json"] = atual_l.get("visita_json") or "{}"
-            n["visita"] = atual_l.get("visita") or {}
-            # A Copa não altera doses nem remove prescrições: pode somente acrescentar
-            # suplementos do catálogo à lista do paciente. Os detalhes já configurados
-            # pelo administrador permanecem intactos.
+            n["visita"] = visita_anterior
+            if u["perfil"] == "copa":
+                # A Copa consulta idade, sexo/cor e diagnóstico já registrados,
+                # mas não pode alterá-los por chamadas diretas à API.
+                for campo in ("sexo", "cor", "diagnostico"):
+                    n[campo] = atual_l.get(campo)
+                for campo in ("idade_anos", "idade_meses"):
+                    if campo not in l:
+                        n[campo] = atual_l.get(campo)
+                if completo or "dieta" not in l:
+                    n["dieta"] = atual_l.get("dieta")
+            if u["perfil"] == "copa" and visita_recebida:
+                visita_normalizada = _normalizar_visita(visita_recebida)
+                visita_nova = dict(visita_anterior)
+                if "alergias_intolerancias" in visita_recebida:
+                    visita_nova["alergias_intolerancias"] = visita_normalizada.get("alergias_intolerancias") or None
+                if "itu" in visita_recebida:
+                    visita_nova["itu"] = bool(visita_normalizada.get("itu"))
+                if "caracteristicas_copa_json" in visita_recebida:
+                    visita_nova["caracteristicas_copa_json"] = visita_normalizada.get("caracteristicas_copa_json") or "{}"
+                n["visita"] = visita_nova
+                n["visita_json"] = json.dumps(visita_nova, ensure_ascii=False)
+            # A Copa pode acrescentar suplementos ativos sem sobrescrever os existentes.
             mesma_ocupacao = bool(
                 atual_l.get("ocupado") and n.get("ocupado")
                 and atual_l.get("id_ocupacao") and n.get("id_ocupacao")
@@ -1934,32 +1970,60 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                 except (TypeError, ValueError):
                     suplementos_atuais = []
                 mesclados = list(suplementos_atuais)
-                ids_existentes = {int(x.get("id_suplemento") or 0) for x in mesclados if isinstance(x, dict)}
                 for selecionado in suplementos_solicitados:
                     sid = int(selecionado.get("id_suplemento") or 0)
-                    if not sid or sid in ids_existentes:
+                    if not sid:
                         continue
+                    indice_existente = next(
+                        (i for i, item in enumerate(mesclados)
+                         if isinstance(item, dict) and int(item.get("id_suplemento") or 0) == sid),
+                        None,
+                    )
+                    if indice_existente is not None:
+                        existente = mesclados[indice_existente]
+                        try:
+                            volume_existente = float(existente.get("ml_oferta") or 0)
+                        except (TypeError, ValueError):
+                            volume_existente = 0
+                        configurado_existente = (
+                            volume_existente > 0
+                            and bool(existente.get("refeicoes") or existente.get("preparacoes"))
+                            and not bool(existente.get("pendente_configuracao"))
+                        )
+                        # A Copa pode completar registros pendentes de versões antigas,
+                        # mas não altera uma prescrição que já tenha sido configurada.
+                        if configurado_existente:
+                            continue
                     produto = c.execute(
                         "SELECT * FROM suplementos_catalogo WHERE id_suplemento=? AND ativo=1",
                         (sid,)).fetchone()
                     if not produto:
                         raise Erro("O suplemento selecionado não está mais ativo no catálogo do computador.")
-                    mesclados.append({
-                        "id_suplemento": sid, "nome": produto["nome"], "modulo": produto["modulo"] or "",
-                        "ml_oferta": 0.0, "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0,
-                        "meta_ml_oferta": 0.0, "incremento_diario_ml": None, "data_inicio_evolucao": d,
-                        "agua_ml": None, "agua_separada_ml": None,
-                        "refeicoes": [], "ofertas_dia": 0, "qtd_dia": 0.0,
-                        "batido_fruta": False, "unidade": str(produto["emb_un"] or "ml"),
+                    registro_sup = dict(selecionado)
+                    registro_sup.update({
+                        "id_suplemento": sid, "nome": produto["nome"],
+                        "modulo": produto["modulo"] or "",
+                        "unidade": str(produto["emb_un"] or "ml"),
                         "kcal_100": produto["kcal_100"], "ptn_100": produto["ptn_100"],
                         "lip_100": produto["lip_100"], "carb_100": produto["carb_100"],
                         "sod_100": produto["sod_100"], "gramas_por_medida": produto["gramas_por_medida"],
                         "rotulo_medida": produto["rotulo_medida"], "dose_ref": produto["dose_ref"],
                         "unidade_dose_ref": produto["unidade_dose_ref"],
                         "volume_final_ref_ml": produto["volume_final_ref_ml"],
-                        "progressao_autorizada": False, "pendente_configuracao": True
                     })
-                    ids_existentes.add(sid)
+                    registro_sup.setdefault("diluido_em_agua", False)
+                    try:
+                        volume_configurado = float(registro_sup.get("ml_oferta") or 0)
+                    except (TypeError, ValueError):
+                        volume_configurado = 0
+                    registro_sup["pendente_configuracao"] = not (
+                        volume_configurado > 0
+                        and bool(registro_sup.get("refeicoes") or registro_sup.get("preparacoes"))
+                    )
+                    if indice_existente is None:
+                        mesclados.append(registro_sup)
+                    else:
+                        mesclados[indice_existente] = registro_sup
                 n["suplementos_json"] = json.dumps(mesclados, ensure_ascii=False)
             elif mesma_pessoa:
                 n["suplementos_json"] = atual_l.get("suplementos_json") or "[]"
@@ -3398,8 +3462,12 @@ def _rotear(c, ip, m, p, q, b, auth):
                   "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor", (instante,))
         return {"ok": True, "ip_lan": endereco, "registrado_em": instante}
     if (m, p) == ("GET", "/api/itens"):
-        return {"itens": [dict(r) for r in c.execute(
-            "SELECT id,nome,unidade,preco_unitario,embalagem_qtd,embalagem_un,categoria,validade FROM itens ORDER BY CASE WHEN validade IS NULL OR validade='' THEN 1 ELSE 0 END,validade,categoria COLLATE NOCASE,nome COLLATE NOCASE")]}
+        itens = [dict(r) for r in c.execute(
+            "SELECT id,nome,unidade,preco_unitario,embalagem_qtd,embalagem_un,categoria,validade FROM itens WHERE ativo=1 ORDER BY CASE WHEN validade IS NULL OR validade='' THEN 1 ELSE 0 END,validade,categoria COLLATE NOCASE,nome COLLATE NOCASE")]
+        if perfil in ("copa", "estoque_cozinha"):
+            for item in itens:
+                item.pop("preco_unitario", None)
+        return {"itens": itens}
     if (m, p) == ("GET", "/api/orientacoes"):
         linhas = [dict(r) for r in c.execute(
             "SELECT id,slug,titulo,texto,ordem,atualizado_em,imagem_data,imagem_tipo,setores_json,blocos_json "
@@ -3439,8 +3507,8 @@ def _rotear(c, ip, m, p, q, b, auth):
             raise Erro("Somente o administrador pode consultar a projeção de estoque dos suplementos.", 403)
         return resumo_estoque_suplementos(c, q.get("data") or hoje())
     if (m, p) == ("GET", "/api/oms/curvas"):
-        if not adm:
-            raise Erro("Somente o administrador pode consultar as curvas OMS por esta tela.", 403)
+        if not staff:
+            raise Erro("Somente a Nutrição e a Administração podem consultar as curvas OMS.", 403)
         return curvas_oms_mobile(str(q.get("sexo") or "").upper(), str(q.get("indicador") or ""))
     if (m, p) == ("GET", "/api/setores"):
         # Contas Copa são globais: o id_setor cadastrado não restringe a visualização nem a operação do mapa.
@@ -3470,6 +3538,8 @@ def _rotear(c, ip, m, p, q, b, auth):
             return {"ok": True}
     if p == "/api/refeicoes/precos":
         if m == "GET":
+            if not staff:
+                raise Erro("Os custos por porção são informação administrativa, restrita à Nutrição e à Administração.", 403)
             refeicoes_operacionais.inicializar(db)
             return {"precos": refeicoes_operacionais.listar_precos_refeicoes(db)}
         if m == "POST":
@@ -3482,8 +3552,8 @@ def _rotear(c, ip, m, p, q, b, auth):
             _regra_refeicao(refeicoes_operacionais.salvar_preco_refeicao, db, publico, ref, b.get("valor_unitario"))
             return {"ok": True}
     if p == "/api/refeicoes/relatorio":
-        if perfil not in ("admin", "nutricionista", "copa"):
-            raise Erro("Sem permissão.", 403)
+        if not staff:
+            raise Erro("Os relatórios de produção e custos são restritos à Nutrição e à Administração.", 403)
         if m != "GET":
             raise Erro("Método não permitido.", 405)
         refeicoes_operacionais.inicializar(db)
@@ -3540,18 +3610,33 @@ def _rotear(c, ip, m, p, q, b, auth):
                     permanencia_na_data["id_episodio"] if permanencia_na_data else
                     f"patient:{id_paciente}:{d}"
                 )
+                refeicoes_paciente = refeicoes_operacionais.listar_status_refeicoes_paciente(
+                    db, id_paciente, d, id_episodio
+                )
+                if perfil == "copa":
+                    # O setor da Copa consulta apenas a situação da oferta/consumo.
+                    # Campos clínicos de percentual e observação não fazem parte
+                    # das atribuições desse perfil e não devem sair pela API.
+                    refeicoes_paciente = [
+                        {k: v for k, v in registro.items()
+                         if k not in ("consumo_percentual", "observacao")}
+                        for registro in refeicoes_paciente
+                    ]
                 pacientes.append({
                     "id_paciente": id_paciente, "id_episodio": id_episodio,
                     "nome": linha.get("nome"), "leito": linha.get("codigo"), "via": linha.get("via"),
-                    "refeicoes": refeicoes_operacionais.listar_status_refeicoes_paciente(
-                        db, id_paciente, d, id_episodio
-                    ),
+                    "refeicoes": refeicoes_paciente,
                     "permanencia": refeicoes_operacionais.obter_permanencia_paciente(
                         db, id_paciente, id_episodio
                     ),
                 })
             return {"data": d, "setor": s, "pacientes": pacientes}
         if m == "POST":
+            if perfil == "copa" and (
+                b.get("consumo_percentual") not in (None, "") or
+                str(b.get("observacao") or "").strip()
+            ):
+                raise Erro("A Copa registra somente a situação da refeição. Percentual de consumo e observações são exclusivos da Nutrição e Administração.", 403)
             id_paciente = str(b.get("id_paciente") or "").strip()
             id_episodio = str(b.get("id_episodio") or "").strip()
             linha = next((x for x in linhas_mapa(c, s["id"], d)
@@ -3632,15 +3717,17 @@ def _rotear(c, ip, m, p, q, b, auth):
             d = dia_alvo(u, q.get("data"))
             pacientes = []
             for l in linhas_mapa(c, s["id"], d):
-                if l.get("ocupado") and l.get("nome") and l.get("id_ocupacao"):
+                if (l.get("ocupado") and l.get("nome") and l.get("id_ocupacao")
+                        and (perfil != "copa" or str(l.get("via") or "").strip().casefold() == "oral")):
                     pacientes.append({"id_leito": l["id_leito"], "leito": l["codigo"],
                                       "id_paciente": l["id_ocupacao"], "nome": l["nome"]})
             ids = {x["id_paciente"] for x in pacientes}
             autorizacoes = [a for a in refeicoes_operacionais.listar_autorizacoes_acompanhante(db, situacao="ativa")
                             if a["id_paciente"] in ids]
             return {"data": d, "setor": s, "pacientes": pacientes,
-                    "autorizacoes": autorizacoes, "janelas": refeicoes_operacionais.listar_janelas(db),
-                    "precos": refeicoes_operacionais.listar_precos_refeicoes(db)}
+                    "autorizacoes": autorizacoes if staff else [],
+                    "janelas": refeicoes_operacionais.listar_janelas(db) if staff else [],
+                    "precos": refeicoes_operacionais.listar_precos_refeicoes(db) if staff else []}
         if m == "POST":
             s = setor_alvo(c, u, b.get("setor"))
             d = dia_alvo(u, b.get("data"))
@@ -3648,6 +3735,10 @@ def _rotear(c, ip, m, p, q, b, auth):
             ref = b.get("refeicao")
             if publico not in ("paciente", "funcionario", "acompanhante"):
                 raise Erro("Público inválido.")
+            if perfil == "copa" and publico == "funcionario":
+                raise Erro("O registro de refeições de funcionários é uma atribuição administrativa, não da Copa.", 403)
+            if perfil == "copa" and str(b.get("observacao") or "").strip():
+                raise Erro("A Copa não registra observações clínicas pelo serviço legado.", 403)
             instante = b.get("servido_em") or agora()
             try:
                 instante_dt = datetime.fromisoformat(str(instante).replace("Z", "+00:00"))
@@ -3657,8 +3748,8 @@ def _rotear(c, ip, m, p, q, b, auth):
             if not staff and instante_dt.date() > agora_dt().date():
                 raise Erro("A Copa não pode registrar refeições com data futura.", 403)
             d = instante_dt.date().isoformat()
-            preco = b.get("valor_unitario")
-            if preco in (None, ""):
+            preco = None if perfil == "copa" else b.get("valor_unitario")
+            if preco in (None, "") and perfil != "copa":
                 cadastrado = next((x for x in refeicoes_operacionais.listar_precos_refeicoes(db, publico)
                                    if x["refeicao"] == ref), None)
                 if not cadastrado:
@@ -3765,6 +3856,8 @@ def _rotear(c, ip, m, p, q, b, auth):
         if perfil not in ("admin", "nutricionista", "copa"):
             raise Erro("Sem permissão.", 403)
         mapa = p == "/api/mapa"
+        if not mapa and perfil == "copa":
+            raise Erro("A contagem agregada de refeições é exclusiva da Nutrição e Administração. A Copa registra apenas a situação diária por paciente.", 403)
         if m == "GET" and perfil == "copa" and q.get("setor"):
             s = c.execute("SELECT * FROM setores WHERE id=?", (int(q.get("setor")),)).fetchone()
             if not s:
@@ -3772,12 +3865,34 @@ def _rotear(c, ip, m, p, q, b, auth):
             s = dict(s)
             d = hoje()
             lin = linhas_mapa(c, s["id"], d, staff) if mapa else linhas_refeicoes(c, s["id"], d)
+            if mapa and perfil == "copa":
+                campos_visita_copa = {"alergias_intolerancias", "itu", "caracteristicas_copa_json"}
+                for linha in lin:
+                    for campo in ("sexo", "cor", "diagnostico"):
+                        linha[campo] = ""
+                    visita_copa = linha.get("visita") if isinstance(linha.get("visita"), dict) else {}
+                    linha["visita"] = {campo: valor for campo, valor in visita_copa.items()
+                                       if campo in campos_visita_copa}
+                    linha["visita_json"] = json.dumps(linha["visita"], ensure_ascii=False)
             return {"data": d, "setor": s, "linhas": lin,
                     "pendentes": pendentes(c, "mapa" if mapa else "refeicao", d),
                     "propostas": propostas_pendentes_mapa(c, s["id"], d) if mapa else []}
         s, d = setor_alvo(c, u, q.get("setor") or b.get("setor")), dia_alvo(u, q.get("data") or b.get("data"))
         if m == "GET":
             lin = linhas_mapa(c, s["id"], d, staff) if mapa else linhas_refeicoes(c, s["id"], d)
+            if mapa and perfil == "copa":
+                # O mapa da Copa recebe apenas o necessário para a oferta e a
+                # distribuição. Dados clínicos completos permanecem restritos à Nutrição.
+                campos_visita_copa = {"alergias_intolerancias", "itu", "caracteristicas_copa_json"}
+                for linha in lin:
+                    for campo in ("sexo", "cor", "diagnostico"):
+                        linha[campo] = ""
+                    visita_copa = linha.get("visita") if isinstance(linha.get("visita"), dict) else {}
+                    linha["visita"] = {
+                        campo: valor for campo, valor in visita_copa.items()
+                        if campo in campos_visita_copa
+                    }
+                    linha["visita_json"] = json.dumps(linha["visita"], ensure_ascii=False)
             return {"data": d, "setor": s, "linhas": lin,
                     "pendentes": pendentes(c, "mapa" if mapa else "refeicao", d),
                     "propostas": propostas_pendentes_mapa(c, s["id"], d) if mapa else []}
@@ -3797,6 +3912,33 @@ def _rotear(c, ip, m, p, q, b, auth):
             validade = dia_valido(validade)
         c.execute("UPDATE itens SET categoria=?,validade=? WHERE id=?", (categoria, validade, iid))
         return {"ok": True}
+    if (m, p) == ("POST", "/api/estoque/saida"):
+        est = estoque_alvo(u, b.get("estoque"))
+        iid = int(b.get("id_item") or 0)
+        quantidade = num(b.get("qtd"), "quantidade")
+        if quantidade <= 0:
+            raise Erro("A quantidade de saída precisa ser maior que zero.")
+        item = c.execute("SELECT * FROM itens WHERE id=? AND ativo=1", (iid,)).fetchone()
+        if not item:
+            raise Erro("Item não encontrado ou inativo.", 404)
+        d = dia_alvo(u, b.get("data") or hoje())
+        disponivel = saldo(c, est, iid, d)
+        if quantidade > disponivel:
+            raise Erro("A saída solicitada (%g) é maior que o saldo disponível (%g)." % (quantidade, disponivel), 409)
+        novo_saldo = max(0.0, disponivel - quantidade)
+        mover(c, u, est, iid, novo_saldo, d)
+        preco = item["preco_unitario"]
+        custo = quantidade * float(preco) if preco is not None else None
+        observacao = str(b.get("observacao") or "").strip()[:1000] or "Saída para consumo/uso interno"
+        c.execute(
+            """INSERT INTO movimentos
+               (data,hora,origem,destino,id_item,qtd,por_usuario,divergente,
+                preco_unitario_snapshot,custo_snapshot,observacao)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            (d, agora(), est, "consumo", iid, quantidade, u["id"], 0,
+             preco, custo, observacao),
+        )
+        return {"ok": True, "saldo": novo_saldo}
     if p == "/api/estoque":
         est, d = estoque_alvo(u, q.get("estoque") or b.get("estoque")), dia_alvo(u, q.get("data") or b.get("data"))
         if m == "GET":
@@ -3806,6 +3948,10 @@ def _rotear(c, ip, m, p, q, b, auth):
         return post_estoque(c, u, est, d, b.get("linhas", []))
     if (m, p) == ("POST", "/api/estoque/reposicao"):
         return post_reposicao(c, u, estoque_alvo(u, b.get("estoque")), b)
+    if p == "/api/estoque/itens" or p.startswith("/api/estoque/itens/"):
+        if perfil not in ("admin", "nutricionista", "estoque_almox"):
+            raise Erro("O cadastro de itens é restrito à Administração, Nutrição e Almoxarifado.", 403)
+        p = p.replace("/api/estoque/itens", "/api/admin/itens", 1)
     if p.startswith("/api/nutri/"):  # nutricionista e administrador
         if not staff:
             raise Erro("Somente a nutrição e o administrador.", 403)
@@ -3822,8 +3968,8 @@ def _rotear(c, ip, m, p, q, b, auth):
         if (m, p) == ("POST", "/api/nutri/janelas"):
             return definir_janela(c, setor_alvo(c, u, b.get("setor")), b)
     if p.startswith("/api/admin/"):
-        if not adm:
-            raise Erro("Somente o administrador.", 403)
+        if not adm and not (p.startswith("/api/admin/itens") and perfil in ("nutricionista", "estoque_almox")):
+            raise Erro("Somente o administrador ou um perfil autorizado de estoque.", 403)
         if m == "POST" and p == "/api/admin/desktop/suplementos/sincronizar":
             return sincronizar_catalogo_suplementos_desktop(c, u, b)
         if m == "POST" and p == "/api/admin/desktop/mapa/sincronizar":
@@ -4296,7 +4442,7 @@ def _rotear(c, ip, m, p, q, b, auth):
                 raise Erro("Pedido não encontrado.", 404)
             if pedido["status"] != "pendente":
                 raise Erro("Este pedido já foi finalizado.")
-            saldo = post_reposicao(c,u,"almox",{
+            resultado_reposicao = post_reposicao(c,u,"almox",{
                 "id_item": pedido["id_item"], "qtd": pedido["qtd"], "origem": "externo"
             })
             id_movimento = c.execute("SELECT last_insert_rowid()").fetchone()[0]
@@ -4304,7 +4450,7 @@ def _rotear(c, ip, m, p, q, b, auth):
                 """UPDATE pedidos_estoque SET status='recebido',recebido_em=?,
                    recebido_por=?,recebido_nome=?,id_movimento=? WHERE id=?""",
                 (agora(),u["id"],u["nome"],id_movimento,pid))
-            return {"ok": True, "saldo": saldo, "id_movimento": id_movimento}
+            return {"ok": True, "saldo": resultado_reposicao["saldo"], "id_movimento": id_movimento}
         if (m, p) == ("POST", "/api/admin/setores"):
             return criar_setor(c, b)
         if (m == "POST" and p == "/api/admin/itens") or (
@@ -4703,58 +4849,74 @@ class Manipulador(BaseHTTPRequestHandler):
                     200, caminho_csv.read_bytes(), "text/csv; charset=utf-8"
                 )
             if m == "GET" and caminho_api in (
-                "/api/mapa/visualizacao/pdf", "/api/almox/retiradas/pdf"
+                "/api/mapa/visualizacao/pdf", "/api/mapa/visualizacao/xlsx",
+                "/api/almox/retiradas/pdf", "/api/almox/retiradas/xlsx"
             ):
                 auth = self.headers.get("Authorization", "")
-                if caminho_api == "/api/mapa/visualizacao/pdf":
+                mapa = caminho_api.startswith("/api/mapa/")
+                xlsx = caminho_api.endswith("/xlsx")
+                if mapa:
                     documento = rotear(
                         self.server.db, self.client_address[0], "GET",
                         "/api/mapa/visualizacao", q, {}, auth,
                     )
-                    exportar = mapa_export.exportar_pdf_mapa_mobile
+                    exportar = (
+                        mapa_export.exportar_excel_mapa_mobile if xlsx
+                        else mapa_export.exportar_pdf_mapa_mobile
+                    )
                     prefixo = "NutriLab-Mapa"
                 else:
                     documento = rotear(
                         self.server.db, self.client_address[0], "GET",
                         "/api/almox/retiradas", q, {}, auth,
                     )
-                    exportar = mapa_export.exportar_pdf_retiradas_mobile
-                    prefixo = "NutriLab-Retiradas"
+                    exportar = (
+                        mapa_export.exportar_xlsx_retiradas_mobile if xlsx
+                        else mapa_export.exportar_pdf_retiradas_mobile
+                    )
+                    prefixo = "NutriLab-Movimentacoes"
+                extensao = ".xlsx" if xlsx else ".pdf"
                 temporario = None
                 try:
                     with tempfile.NamedTemporaryFile(
-                        prefix=prefixo + "-", suffix=".pdf", delete=False
+                        prefix=prefixo + "-", suffix=extensao, delete=False
                     ) as arquivo:
                         temporario = Path(arquivo.name)
-                    if caminho_api == "/api/mapa/visualizacao/pdf":
+                    if mapa:
                         exportar(str(temporario), documento)
                         data_documento = str(documento.get("data") or hoje())
                         tipo_documento = str(documento.get("tipo") or "")
                         if tipo_documento == "copeiras":
                             categoria_exportacao = "Mapas/Copeiras"
-                            nome_exportacao = "Mapa_Copeiras_%s.pdf" % data_documento
+                            nome_exportacao = "Mapa_Copeiras_%s%s" % (data_documento, extensao)
                         else:
                             categoria_exportacao = "Mapas/Visitas nutricionais"
-                            nome_exportacao = "Mapa_Visitas_Nutricionais_%s.pdf" % data_documento
+                            nome_exportacao = "Mapa_Visitas_Nutricionais_%s%s" % (data_documento, extensao)
                     else:
                         mes = documento["mes"]
-                        ano, numero = (int(x) for x in mes.split("-"))
-                        exportar(str(temporario), documento["movimentos"], ano, numero)
+                        if xlsx:
+                            exportar(str(temporario), documento["movimentos"])
+                        else:
+                            ano, numero = (int(x) for x in mes.split("-"))
+                            exportar(str(temporario), documento["movimentos"], ano, numero)
                         categoria_exportacao = "Almoxarifado/Movimentações"
-                        nome_exportacao = "Retiradas_Almoxarifado_Mobile_%s.pdf" % mes
-                    # O servidor guarda a mesma cópia no diretório Exportações do PC.
-                    # Uma nova geração com o mesmo nome substitui a anterior.
+                        nome_exportacao = "Movimentacoes_Almoxarifado_Mobile_%s%s" % (mes, extensao)
+                    # Mantém uma cópia no diretório Exportações do computador servidor.
                     exportacoes.registrar_exportacao(
                         categoria_exportacao, nome_exportacao, temporario
                     )
-                    conteudo_pdf = temporario.read_bytes()
+                    conteudo = temporario.read_bytes()
                 finally:
                     if temporario is not None:
                         try:
                             temporario.unlink(missing_ok=True)
                         except OSError:
                             pass
-                return self._enviar(200, conteudo_pdf, "application/pdf")
+                tipo_conteudo = (
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    if xlsx else "application/pdf"
+                )
+                return self._enviar(200, conteudo, tipo_conteudo)
             b = {}
             if m == "POST":
                 n = int(self.headers.get("Content-Length") or 0)
@@ -4767,9 +4929,16 @@ class Manipulador(BaseHTTPRequestHandler):
             self._enviar(e.cod, {"erro": e.msg})
         except (ValueError, KeyError, TypeError) as e:
             self._enviar(400, {"erro": "Dados inválidos (%s)." % e})
-        except Exception:
-            _registrar_log_http("excecao_na_requisicao", erro=True)
-            self._enviar(500, {"erro": "Erro interno do servidor."})
+        except Exception as exc:
+            _registrar_log_http("excecao_na_requisicao tipo=%s" % type(exc).__name__, erro=True)
+            if _DEBUG_HTTP_ERRORS:
+                self._enviar(500, {
+                    "erro": "Erro interno do servidor.",
+                    "tipo": type(exc).__name__,
+                    "detalhe": str(exc)[:240],
+                })
+            else:
+                self._enviar(500, {"erro": "Erro interno do servidor."})
         finally:
             for atributo in ("request_id", "metodo", "rota", "origem", "inicio", "api_version"):
                 if hasattr(_HTTP_CONTEXT, atributo):

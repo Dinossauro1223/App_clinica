@@ -330,7 +330,8 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
  <div class="mapa-documento-topo"><div><b id="mapaDocumentoTitulo">Mapa</b><br><small id="mapaDocumentoData"></small></div><span>Documento do servidor</span></div>
  <div id="mapaDocumentoConteudo" class="mapa-documento-conteudo" tabindex="0"></div>
  <div id="mapaDocumentoAcoes" class="mapa-documento-acoes" hidden>
-  <button type="button" id="mapaDocumentoDrive" class="mapa-documento-exportar" onclick="exportarDocumentoMapa()">Exportar para o Drive</button>
+  <button type="button" id="mapaDocumentoPdf" class="mapa-documento-exportar" onclick="exportarDocumentoMapa('pdf')">Exportar PDF</button>
+  <button type="button" id="mapaDocumentoXlsx" class="mapa-documento-exportar" onclick="exportarDocumentoMapa('xlsx')">Exportar XLSX</button>
   <button type="button" class="mapa-documento-fechar" aria-label="Fechar documento" onclick="fecharDocumentoMapa()">×</button>
  </div>
 </div>
@@ -1050,12 +1051,12 @@ const REF={desjejum:'Desjejum',colacao:'Colação',almoco:'Almoço',lanche:'Lanc
 const ORI={externo:'Entrada de fornecedor/compra',almox:'Almoxarifado',cozinha:'Cozinha'};
 const LB={nome:'paciente',idade_anos:'idade (anos)',idade_meses:'meses',dieta:'dieta',diagnostico:'diagnóstico',pref_sim:'preferências',pref_nao:'aversões',acompanhante:'acompanhante'};
 const ABAS={admin:[['painel','Painel'],['menu','Menu do Dia'],['mapa','Mapa'],['refeicoes','Refeições'],['estoque','Estoques'],['avisos','Avisos'],['cadastros','Cadastros'],['orientacoes','Orientações']],
- nutricionista:[['painel','Painel'],['menu','Menu do Dia'],['mapa','Mapa'],['refeicoes','Refeições'],['avisos','Avisos'],['orientacoes','Orientações']],
+ nutricionista:[['painel','Painel'],['menu','Menu do Dia'],['mapa','Mapa'],['refeicoes','Refeições'],['estoque','Estoque do Almoxarifado'],['avisos','Avisos'],['orientacoes','Orientações']],
  copa:[['menu','Menu do Dia'],['mapa','Mapa'],['refeicoes','Refeições'],['estoque','Estoque'],['orientacoes','Orientações']],
  estoque_cozinha:[['menu','Menu do Dia'],['estoque','Estoque'],['orientacoes','Orientações']],estoque_almox:[['estoque','Estoque'],['orientacoes','Orientações']]};
 const GUIA_PERFIL={
  admin:{titulo:'Administração',descricao:'Acompanhe a operação, organize cadastros e publique orientações para os setores.',tarefas:['painel','menu','estoque','cadastros','orientacoes']},
- nutricionista:{titulo:'Rotina da nutrição',descricao:'Revise o mapa nutricional, acompanhe os registros de refeições e consulte os avisos do setor.',tarefas:['painel','mapa','refeicoes','avisos']},
+ nutricionista:{titulo:'Rotina da nutrição',descricao:'Revise o mapa nutricional, acompanhe as refeições e consulte o estoque do Almoxarifado.',tarefas:['painel','mapa','refeicoes','estoque','avisos']},
  copa:{titulo:'Rotina da copa',descricao:'Consulte o menu publicado, confira o mapa do setor e registre as refeições servidas.',tarefas:['menu','mapa','refeicoes','estoque']},
  estoque_cozinha:{titulo:'Rotina da cozinha',descricao:'Consulte o menu e as orientações e confira a disponibilidade de itens no estoque da cozinha.',tarefas:['menu','estoque','orientacoes']},
  estoque_almox:{titulo:'Rotina do almoxarifado',descricao:'Pesquise itens, registre entradas e saídas e acompanhe as orientações do setor.',tarefas:['estoque','orientacoes']}
@@ -1385,7 +1386,8 @@ async function abrir(u,hoje){
   S.setor=(S.setores[0]||{}).id||'';
   S.itens=(await api('/api/itens')).itens;
   S.suplementos=(await api('/api/suplementos')).suplementos||[];
-  S.est=u.estoque||(u.perfil==='admin'?'almox':S.est);
+  const estoquePadraoPerfil={copa:'copa',estoque_cozinha:'cozinha',estoque_almox:'almox'};
+  S.est=estoquePadraoPerfil[u.perfil]||u.estoque||((u.perfil==='admin'||u.perfil==='nutricionista')?'almox':S.est);
   const sub=!escolheSetor()&&S.setores[0]?' · '+S.setores[0].nome:'';
   let abasAtivas=[...(ABAS[u.perfil]||[])];
   // O Menu do Dia só aparece quando há preparações publicadas para a data atual.
@@ -1431,6 +1433,7 @@ function filtros(tipo){
   let h=ehStaff()?`<div class="cartao filtros"><label class=f>Dia<input type=date value="${S.data}" onchange="S.data=this.value||S.hoje;ir(S.aba)"></label>`:'<div class="cartao filtros">';
   if(tipo==='setor'&&escolheSetor())h+=`<label class=f>Setor<select onchange="S.setor=this.value;ir(S.aba)">${S.setores.map(s=>`<option value=${s.id} ${s.id==S.setor?'selected':''}>${esc(s.nome)}</option>`).join('')}</select></label>`;
   if(tipo==='estoque'&&S.u.perfil==='admin')h+=`<label class=f>Estoque<select onchange="S.est=this.value;ir(S.aba)">${['almox','cozinha','copa'].map(e=>`<option value=${e} ${e==S.est?'selected':''}>${NOME[e==='almox'?'estoque_almox':e==='cozinha'?'estoque_cozinha':'copa']}</option>`).join('')}</select></label>`;
+  if(tipo==='estoque'&&S.u.perfil==='nutricionista')h+='<span class=mini>Estoque do Almoxarifado</span>';
   return h+'</div>';
 }
 const chips=(l,k,P)=>(l.rascunho?'<span class="chip pen">rascunho: não publicado</span>':'')+(l.herdado?`<span class=chip>base de ${br(l.data_base)}</span>`:'')+
@@ -1475,11 +1478,31 @@ function propostaMapaHtml(l,propostas=[]){
 }
 function suplementosCopaHtml(l,P=[]){
   if(P.includes(String(l.id_leito)))return '<p class=mini>Há uma alteração deste leito aguardando autorização no computador. Aguarde a atualização antes de adicionar outro suplemento.</p>';
-  const existentes=new Set((l.suplementos||[]).map(s=>Number(s.id_suplemento)).filter(Boolean));
-  const disponiveis=(S.suplementos||[]).filter(s=>!existentes.has(Number(s.id_suplemento)));
-  if(!disponiveis.length)return '<p class=mini>Todos os suplementos ativos do computador já estão vinculados a este leito.</p>';
-  return '<div class="cartao sup-copa-adicionar" style="margin:8px 0"><b>Adicionar suplemento do cadastro do computador</b><p class=mini>Marque os suplementos que devem constar na oferta deste paciente. A dose, o volume e as refeições continuam sob configuração do administrador.</p>'+
-    disponiveis.map(s=>'<label class=tg><input type=checkbox class=copa-sup-add value="'+Number(s.id_suplemento)+'">'+esc(s.nome)+(s.modulo?' · '+esc(s.modulo):'')+'</label>').join('')+'</div>';
+  const atuais=suplementosAtivosMobile(l);
+  const existentes=new Set(atuais.map(s=>Number(s.id_suplemento)).filter(Boolean));
+  const pendentes=new Set(atuais.filter(s=>{
+    const volume=Number(s.ml_oferta)||0;
+    const refs=(s.refeicoes||[]).length+(s.preparacoes||[]).length;
+    return !!s.pendente_configuracao || !(volume>0&&refs>0);
+  }).map(s=>Number(s.id_suplemento)));
+  const disponiveis=(S.suplementos||[]).filter(s=>{
+    const id=Number(s.id_suplemento);
+    return !existentes.has(id)||pendentes.has(id);
+  });
+  if(!disponiveis.length)return '<p class=mini>Todos os suplementos ativos já estão vinculados e configurados neste leito.</p>';
+  return '<div class="cartao sup-copa-adicionar" style="margin:8px 0"><b>Adicionar ou completar a configuração de um suplemento</b><p class=mini>Informe o volume por oferta, marque as refeições, se será batido com frutas e se será diluído em água. Prescrições já configuradas não podem ser alteradas pela Copa.</p>'+
+    disponiveis.map(s=>{
+      const atual=atuais.find(x=>Number(x.id_suplemento)===Number(s.id_suplemento))||{};
+      const refsAtuais=new Set([...(atual.refeicoes||[]),...(atual.preparacoes||[]).map(p=>p.refeicao)]);
+      const volumeAtual=atual.ml_oferta??atual.volume_inicial_ml??'';
+      const aguaAtual=atual.agua_ml??'';
+      return '<div class="sup-copa-opcao" data-sup-id="'+Number(s.id_suplemento)+'"><label class=tg><input type=checkbox class=copa-sup-add value="'+Number(s.id_suplemento)+'" onchange="alternarSupCopa(this)">'+esc(s.nome)+(s.modulo?' · '+esc(s.modulo):'')+(pendentes.has(Number(s.id_suplemento))&&existentes.has(Number(s.id_suplemento))?' · configuração pendente':'')+'</label>'+
+      '<div class="sup-copa-config" style="display:none;margin-left:12px"><label class=f>Volume por oferta ('+(String(s.emb_un||'ml').toLowerCase()==='g'?'g':'mL')+')<input class=copa-sup-volume type=number min=0.1 step=0.1 value="'+esc(volumeAtual)+'"></label>'+
+      '<div class=f><b>Refeições de oferta</b><div class=filtros>'+REFS_SUP.map(r=>'<label class=tg><input type=checkbox class=copa-sup-ref value="'+r+'" '+(refsAtuais.has(r)?'checked':'')+'>'+esc(REF[r])+'</label>').join('')+'</div></div>'+
+      '<label class=tg><input type=checkbox class=copa-sup-fruta '+(atual.batido_fruta?'checked':'')+'>Batido com frutas</label>'+
+      '<label class=tg><input type=checkbox class=copa-sup-diluido '+(atual.diluido_em_agua?'checked':'')+' onchange="this.closest(\'.sup-copa-config\').querySelector(\'.copa-sup-agua-wrap\').style.display=this.checked?\'\':\'none\'">Diluído em água</label>'+
+      '<label class="f copa-sup-agua-wrap" style="display:'+(atual.diluido_em_agua?'':'none')+'">Água adicionada por oferta (mL)<input class=copa-sup-agua type=number min=0 step=1 value="'+esc(aguaAtual)+'"></label></div></div>';
+    }).join('')+'</div>';
 }
 function textoDoseSuplemento(s,p,produto){
   const unidade=String(s.unidade||produto?.emb_un||'mL').toLowerCase(),dose=Number((s.progressao_autorizada&&String(s.unidade||produto?.emb_un||'mL').toLowerCase()==='ml'&&s.volume_atual_ml!=null)?s.volume_atual_ml:p.dose)||0;
@@ -1509,7 +1532,7 @@ function suplementoHtml(s={},idx=0,enteral=false){
   const unidadeSup=String(s.unidade||produto?.emb_un||'ml').toLowerCase();
   const unidadeExibicao=unidadeSup==='g'?'g':'mL';
   const podeProgressao=enteral&&unidadeSup==='ml';
-  if(!ehAdminMobile()){
+  if(!ehStaff()){
     const nome=s.nome||produto?.nome||'Suplemento';
     const volumeAtual=Number(s.volume_atual_ml??s.ml_oferta??atual??0);
     const volumeDiario=Number(s.progressao_autorizada?(volumeAtual*refs.length):(s.qtd_dia??(volumeAtual*refs.length)))||0;
@@ -1545,7 +1568,7 @@ function suplementoHtml(s={},idx=0,enteral=false){
     <p class=mini>Dose atual calculada por oferta: <b class=sp-atual>${fmtMl(atual)} ${unidadeExibicao}</b>.</p>
     ${podeProgressao?'<label class=tg><input class=sp-progressao type=checkbox '+(s.progressao_autorizada?'checked':'')+' onchange="atualizaSup(this)">Autorizar progressão enteral automática de 30 ou 40 mL por oferta/dia</label>':''}
     <p class="mini sp-projecao">${podeProgressao?(s.progressao_autorizada?'Previsão de progressão será calculada.':'Progressão automática não autorizada; sem previsão futura.'):'A previsão de progressão aplica-se somente à dieta enteral em mL, com autorização.'}</p>
-    <div class=filtros><label class=f>Água adicionada (mL)<input class=sp-agua type=number min=0 step=0.1 inputmode=decimal value="${v(s.agua_ml)}" ${bloqueioDose}></label></div>
+    <div class=filtros><label class=f>Água adicionada (mL)<input class=sp-agua type=number min=0 step=0.1 inputmode=decimal value="${v(s.agua_ml)}" ${bloqueioDose}></label></div><label class=tg><input class=sp-diluido type=checkbox ${s.diluido_em_agua?'checked':''} ${bloqueioDose}>Diluído em água</label>
     <div class=f><b>Refeições em que será oferecido</b><div class=filtros>${REFS_SUP.map(r=>`<label class=tg><input class=sp-ref type=checkbox value="${r}" ${refs.includes(r)?'checked':''} ${bloqueioDose} onchange="atualizaSup(this)">${REF[r]}</label>`).join('')}</div></div>
     <label class=tg><input class=sp-fruta type=checkbox ${s.batido_fruta?'checked':''} ${ehAdminMobile()?'':'disabled'}>Batido com fruta?</label>
     <div class="sp-bloco-regressao" style="display:none"><label class=f>Motivo da regressão da dieta enteral<textarea class="sp-motivo-regressao-input auto-grow" rows=1 onfocus="autoGrowTextarea(this)" oninput="autoGrowTextarea(this)">${esc(s.motivo_regressao||'')}</textarea></label></div>
@@ -1614,7 +1637,7 @@ function atualizarEstoquesRelacionados(ids){
   });
 }
 function atualizaResumoSuplementacao(card){
-  if(!ehAdminMobile())return;
+  if(!ehStaff())return;
   const visita=card.querySelector('.visita-clinica'),alvo=visita?.querySelector('.v-sup-totais');
   if(!alvo)return;
   let kcalTotal=0,ptnTotal=0,semComposicao=false;
@@ -1637,7 +1660,7 @@ function atualizaResumoSuplementacao(card){
   alvo.textContent=partes.join(' · ')+'.';
 }
 function atualizaSup(el){
-  if(!ehAdminMobile())return;
+  if(!ehStaff())return;
   const c=el.closest('[data-sup]'),id=Number(c.querySelector('.sp-id').value),produto=S.suplementos.find(x=>Number(x.id_suplemento)===id);
   const ml=calcularVolumeSup(c),n=c.querySelectorAll('.sp-ref:checked').length,diario=ml*n;
   const unidadeExibicao=String(produto?.emb_un||'ml').toLowerCase()==='g'?'g':'mL';
@@ -1674,7 +1697,7 @@ function atualizaSup(el){
   atualizaResumoSuplementacao(card);
 }
 function removeSup(el){
-  if(!ehAdminMobile())return;
+  if(!ehStaff())return;
   const c=el.closest('[data-sup]'),card=c.closest('details.leito'),originalId=Number(c.dataset.originalId||0);
   if(originalId>0){
     window._suplementosRemovidos=window._suplementosRemovidos||[];
@@ -1685,15 +1708,17 @@ function removeSup(el){
   atualizarEstoquesRelacionados([originalId,atual]);
   atualizaResumoSuplementacao(card);
 }
-function adicionaSup(el){if(!ehAdminMobile())return;const c=el.closest('details'),box=c.querySelector('.lista-sup'),n=box.querySelectorAll('[data-sup]').length,enteral=c.querySelector('.via')?.value==='Enteral';box.insertAdjacentHTML('beforeend',suplementoHtml({},n,enteral));const novo=box.lastElementChild;if(novo)atualizaSup(novo.querySelector('.sp-id'))}
+function adicionaSup(el){if(!ehStaff())return;const c=el.closest('details'),box=c.querySelector('.lista-sup'),n=box.querySelectorAll('[data-sup]').length,enteral=c.querySelector('.via')?.value==='Enteral';box.insertAdjacentHTML('beforeend',suplementoHtml({},n,enteral));const novo=box.lastElementChild;if(novo)atualizaSup(novo.querySelector('.sp-id'))}
 function ehAdminMobile(){return !!(S.u&&S.u.perfil==='admin');}
+function suplementosAtivosMobile(l){const ids=new Set((S.suplementos||[]).map(x=>Number(x.id_suplemento)).filter(Boolean));return (l?.suplementos||[]).filter(s=>ids.has(Number(s.id_suplemento)));}
+function alternarSupCopa(el){const config=el.closest('.sup-copa-opcao')?.querySelector('.sup-copa-config');if(config)config.style.display=el.checked?'':'none';}
 function jsonMobile(valor){try{return typeof valor==='string'?JSON.parse(valor||'{}'):(valor||{});}catch(_e){return {};}}
 function opcoesRadio(nome,opcoes,atual){
  const grupo='v-'+nome+'-'+Math.random().toString(36).slice(2,7);
  return `<div class="filtros">${opcoes.map(([valor,rotulo])=>`<label class=tg><input type=radio class="v-${nome}" name="${grupo}" value="${esc(valor)}" ${String(atual??'')===String(valor)?'checked':''} onchange="recalcularNrsMobile(this)">${esc(rotulo)}</label>`).join('')}</div>`;
 }
 function visitaHtml(l){
- if(!ehAdminMobile())return '';
+ if(!ehStaff())return '';
  const d=l.visita||{},nrs=jsonMobile(d.nrs2002_json),metaHidricaSalva=jsonMobile(d.meta_hidrica_json);
  const respostas=nrs.respostas||{},pesoBase=Number(d.peso_kg)||0;
  const idadeMetaHidrica=(Number(l.idade_anos)||0)+(Number(l.idade_meses)||0)/12;
@@ -1712,10 +1737,18 @@ function visitaHtml(l){
  const niveisAmputacao=['Mão','Antebraço + mão','Braço inteiro','Pé','Perna abaixo do joelho','Perna inteira'];
  const amputacaoHtml=niveisAmputacao.map(n=>'<label class=f>'+esc(n)+'<select class=v-amputacao data-nivel="'+esc(n)+'">'+selectOpts(['0','1','2'],String(amputacoes[n]??0))+'</select></label>').join('');
  return '<section class="cartao visita-clinica" data-meta-kcal="'+v(d.meta_kcal)+'" data-meta-ptn="'+v(d.meta_proteina_g)+'" data-meta-kcal-kg="'+(fatorKcal||'')+'" data-meta-ptn-kg="'+(fatorPtn||'')+'" data-peso-base="'+v(d.peso_kg)+'" style="margin-top:12px">'+
-  '<h3>Visita administrativa — Administrador</h3>'+
+  '<h3>Visita nutricional</h3>'+
   '<p class=mini>Os dados já registrados foram carregados. Revise apenas o que mudou; não é necessário repetir a coleta nas visitas seguintes.</p>'+
-  '<h4>1. Antropometria</h4>'+
-  '<label class=f>Alergias e intolerâncias<textarea class=v-alergias rows=2 maxlength=500>'+esc(d.alergias_intolerancias||'')+'</textarea></label>'+
+  '<h4>1. Triagem nutricional — NRS-2002</h4>'+
+  '<p class=mini>Responda às quatro perguntas. Se alguma resposta for “Sim”, complete estado nutricional e gravidade da doença.</p>'+
+  pergunta('imc','IMC abaixo de 20,5 kg/m²?')+pergunta('perda','Perdeu peso nos últimos 3 meses?')+pergunta('ingestao','Ingestão alimentar reduzida na última semana?')+pergunta('grave','Paciente gravemente doente?')+
+  '<div class=filtros><label class=f>Estado nutricional<select class=nrs-estado><option value="">—</option>'+estado+'</select></label>'+
+  '<label class=f>Gravidade da doença<select class=nrs-gravidade><option value="">—</option>'+gravidade+'</select></label></div>'+
+  '<p class="mini nrs-status">Classificação NRS-2002: '+esc(nrs.rotulo||'preenchimento pendente')+'</p>'+
+  '<h4>2. Suplementação / dieta enteral</h4><div class=lista-sup>'+(suplementosAtivosMobile(l)).map((s,i)=>suplementoHtml(s,i,l.via==='Enteral')).join('')+'</div>' +
+  (ehStaff()?'<button type=button class="btn sec peq" onclick="adicionaSup(this)">Adicionar outro suplemento</button><p class=mini>O volume diário é calculado pelo volume por oferta multiplicado pelas refeições selecionadas.</p>':'') +
+  acompanhamentoHtml(l)+
+  '<h4>4. Antropometria</h4>'+
   '<label class=tg><input type=checkbox class=v-antropometria-nao-realizada '+(d.antropometria_nao_realizada?'checked':'')+'> Antropometria não realizada</label>'+
   '<label class=f>Motivo da não realização<input class=v-motivo-antropometria type=text maxlength=300 value="'+esc(d.motivo_antropometria_nao_realizada||'')+'"></label>'+
   '<div class=filtros><label class=f>AJ — altura do joelho (cm)<input class=v-aj type=number min=0 step=0.1 value="'+v(d.aj_cm)+'"></label>'+
@@ -1739,22 +1772,16 @@ function visitaHtml(l){
   '<p class="mini v-avaliacao-result">Calcule para estimar peso/altura quando não houver medida aferida e corrigir o peso por edema, ascite e amputações.</p>'+
   '<input type=hidden class=v-avaliacao-json value="'+esc(d.avaliacao_json||'')+'">'+
   '<input type=hidden class=v-caracteristicas-copa value="'+esc(d.caracteristicas_copa_json||'')+'">'+
-  '<div class="mini v-metas-estimadas">Metas importadas da evolução nutricional: '+(d.meta_kcal?fmtMl(d.meta_kcal)+' kcal/dia':'energia não disponível')+' · '+(d.meta_proteina_g?fmtMl(d.meta_proteina_g)+' g de proteínas/dia':'proteína não disponível')+'.</div>'+
-  '<h4>2. Triagem nutricional — NRS-2002</h4>'+
-  '<p class=mini>Responda às quatro perguntas. Se alguma resposta for “Sim”, complete estado nutricional e gravidade da doença.</p>'+
-  pergunta('imc','IMC abaixo de 20,5 kg/m²?')+pergunta('perda','Perdeu peso nos últimos 3 meses?')+pergunta('ingestao','Ingestão alimentar reduzida na última semana?')+pergunta('grave','Paciente gravemente doente?')+
-  '<div class=filtros><label class=f>Estado nutricional<select class=nrs-estado><option value="">—</option>'+estado+'</select></label>'+
-  '<label class=f>Gravidade da doença<select class=nrs-gravidade><option value="">—</option>'+gravidade+'</select></label></div>'+
-  '<p class="mini nrs-status">Classificação NRS-2002: '+esc(nrs.rotulo||'preenchimento pendente')+'</p>'+
++
   '<h4>Curvas de crescimento da OMS</h4>'+
   '<div class=filtros><label class=f>Indicador<select class=v-oms-indicador><option value="imc_idade">IMC por idade</option><option value="peso_idade">Peso por idade</option><option value="estatura_idade">Estatura por idade</option></select></label>'+
   '<button type=button class="btn sec" onclick="abrirCurvasOms(this)">Ver curvas OMS</button></div>'+
   '<div class=oms-curva></div>'+
-  '<h4>3. Dieta e metas</h4>'+
+  '<div class="mini v-metas-estimadas">Metas importadas da evolução nutricional: '+(d.meta_kcal?fmtMl(d.meta_kcal)+' kcal/dia':'energia não disponível')+' · '+(d.meta_proteina_g?fmtMl(d.meta_proteina_g)+' g de proteínas/dia':'proteína não disponível')+'.</div>' +
+  '<h4>Metas nutricionais</h4>'+
   '<div class=filtros><label class=f>Data de reavaliação<input class=v-data-reavaliacao type=date value="'+esc(d.data_reavaliacao||'')+'"></label>'+
-  '<label class=f>Tipo de dieta<select class=v-tipo-dieta>'+selectDieta(d.tipo_dieta)+'</select></label>'+
-  '<label class=f>Condições relatadas<input class=v-condicoes type=text value="'+esc(d.condicoes||'')+'"></label></div>'+
-  '<label class=f>Meta de fibras (g/dia)<input class=v-meta-fibras type=number min=0 max=500 step=0.1 value="'+v(d.meta_fibras_g)+'"></label>'+
+  '<label class=f>Condições relatadas<input class=v-condicoes type=text value="'+esc(d.condicoes||'')+'"></label><p class=mini>Registre sintomas, relatos do paciente ou acompanhante e outras informações relevantes referidas durante a visita. Não substitui o diagnóstico médico.</p></div>'+
+  '<div class=filtros><label class=f>Meta calórica (kcal/dia)<input class=v-meta-kcal type=number min=0 max=10000 step=1 value="'+v(d.meta_kcal)+'" oninput="atualizaMetaDiariaMobile(this,\'kcal\')"></label><label class=f>Meta proteica (g/dia)<input class=v-meta-ptn type=number min=0 max=1000 step=0.1 value="'+v(d.meta_proteina_g)+'" oninput="atualizaMetaDiariaMobile(this,\'proteina\')"></label></div>'+
   '<div data-campos-drc style="display:'+(l.drc?'':'none')+'"><h4>Condição renal</h4>'+
   '<label class=f>Estágio da DRC<select class=v-drc-estagio>'+selectOpts(['','G1','G2','G3a','G3b','G4','G5','G5D'],d.drc_estagio||'')+'</select></label>'+
   '<label class=tg><input type=checkbox class=v-hemodialise '+(d.hemodialise?'checked':'')+' onchange="calcularMetaHidricaMobile(this)"> Em hemodiálise</label>'+
@@ -1769,19 +1796,19 @@ function visitaHtml(l){
   '<p class="mini v-meta-hidrica-result">Selecione o fator em mL/kg/dia para calcular o volume hídrico total diário.</p>'+
   '<input type=hidden class=v-meta-hidrica value="'+v(d.meta_hidrica_ml)+'">'+
   '<input type=hidden class=v-meta-hidrica-json value="'+esc(d.meta_hidrica_json||'')+'">'+
+  '<label class=f>Meta de fibras (g/dia)<input class=v-meta-fibras type=number min=0 max=500 step=0.1 value="'+v(d.meta_fibras_g)+'"></label>'+
   '<div class="mini v-sup-totais">Os aportes serão calculados automaticamente a partir dos volumes ofertados e das metas da evolução clínica.</div>'+
   '</section>';
 }
 function acompanhamentoHtml(l){
- if(!ehAdminMobile())return '';
+ if(!ehStaff())return '';
  const d=l.visita||{},escala=jsonMobile(d.escalas_visita_json);
  const bristol=['1 — Muito dura','2 — Dura e encostada','3 — Como salsicha','4 — Suave e macia (ideal)','5 — Pequenas bolas com bordas','6 — Paposa','7 — Totalmente líquida'];
  const urina=['1 — Muito clara','2 — Clara','3 — Amarelo claro','4 — Amarelo','5 — Amarelo escuro','6 — Âmbar','7 — Âmbar escuro','8 — Marrom'];
  return '<section class="cartao visita-acompanhamento" style="margin-top:12px">'+
-  '<h3>5. Acompanhamento e escalas</h3>'+
-  '<label class=tg><input type=checkbox class=v-itu '+(d.itu?'checked':'')+'> Infecção do trato urinário (ITU)</label>'+
+  '<h3>3. Acompanhamento e escalas</h3>'+
   '<h4>Função intestinal</h4>'+
-  '<label class=f>Evacuação nas últimas 24 horas<select class=v-fi-estado onchange="atualizaFuncaoIntestinal(this)"><option value="">— selecione —</option><option value="P" '+(d.fi_estado==='P'?'selected':'')+'>Presente</option><option value="A" '+(d.fi_estado==='A'?'selected':'')+'>Ausente</option></select></label>'+
+  '<div class=f><b>Evacuação nas últimas 24 horas</b><div class=filtros><label class=tg><input type=radio class=v-fi-estado name="fi-estado-'+l.id_leito+'" value="P" '+(d.fi_estado==='P'?'checked':'')+' onchange="atualizaFuncaoIntestinal(this)"> Presente</label><label class=tg><input type=radio class=v-fi-estado name="fi-estado-'+l.id_leito+'" value="A" '+(d.fi_estado==='A'?'checked':'')+' onchange="atualizaFuncaoIntestinal(this)"> Ausente</label></div></div>'+
   '<div class=filtros data-fi-presente style="display:'+(d.fi_estado==='P'?'':'none')+'"><label class=f>Frequência (vezes por dia)<input class=v-fi-freq type=number min=0 step=0.1 value="'+v(d.fi_freq)+'" oninput="atualizaFuncaoIntestinal(this)"></label></div>'+
   '<div class=filtros data-fi-ausente style="display:'+(d.fi_estado==='A'?'':'none')+'"><label class=f>Dias sem evacuar<input class=v-fi-dias type=number min=0 step=1 value="'+v(d.fi_dias_ausente)+'" oninput="atualizaFuncaoIntestinal(this)"></label></div>'+
   '<label class=tg data-fi-diarreicas style="display:'+(d.fi_estado==='P'?'':'none')+'"><input type=checkbox class=v-fi-diarreica '+(d.fi_diarreica?'checked':'')+' onchange="atualizaFuncaoIntestinal(this)"> Fezes diarreicas</label>'+
@@ -1824,8 +1851,8 @@ function calcularAvaliacaoMobile(btn){
  const card=btn.closest('details.leito'),visita=card?.querySelector('.visita-clinica');
  if(!card||!visita)return;
  const idade=numeroMobile(card.querySelector('.ia')?.value);
- const sexo=card.querySelector('.sexo')?.value||'';
- const cor=card.querySelector('.cor')?.value||'';
+ const sexo=card.querySelector('.sexo:checked')?.value||card.querySelector('.sexo')?.value||'';
+ const cor=card.querySelector('.cor:checked')?.value||card.querySelector('.cor')?.value||'';
  let aj=numeroMobile(visita.querySelector('.v-aj')?.value);
  const pb=numeroMobile(visita.querySelector('.v-pb')?.value);
  let peso=numeroMobile(visita.querySelector('.v-peso')?.value);
@@ -2028,6 +2055,21 @@ function recalcularNrsMobile(el){
  return {respostas,estado:card.querySelector('.nrs-estado').value===''?null:Number(card.querySelector('.nrs-estado').value),
   gravidade:card.querySelector('.nrs-gravidade').value===''?null:Number(card.querySelector('.nrs-gravidade').value),idade:Number(card.querySelector('.ia')?.value)||null,...resultado};
 }
+function atualizaMetaDiariaMobile(el,tipo){
+ const visita=el.closest('details.leito')?.querySelector('.visita-clinica');
+ if(!visita)return;
+ const valor=el.value===''?'':String(Number(String(el.value).replace(',','.')));
+ if(tipo==='kcal'){
+  visita.dataset.metaKcal=valor;
+  visita.dataset.metaKcalKg='';
+ }else{
+  visita.dataset.metaPtn=valor;
+  visita.dataset.metaPtnKg='';
+ }
+ const resumo=visita.querySelector('.v-metas-estimadas');
+ if(resumo)resumo.textContent='Metas nutricionais: '+(Number(visita.dataset.metaKcal)>0?fmtMl(visita.dataset.metaKcal)+' kcal/dia':'energia não informada')+' · '+(Number(visita.dataset.metaPtn)>0?fmtMl(visita.dataset.metaPtn)+' g de proteínas/dia':'proteína não informada')+'.';
+ atualizaAporteSuplementos(el);
+}
 function atualizaMetaKcal(el){
  const card=el.closest('details.leito'),visita=card?.querySelector('.visita-clinica');
  const peso=Number(card?.querySelector('.v-peso')?.value)||0;
@@ -2067,7 +2109,7 @@ function atualizaFuncaoIntestinal(el){
  const card=el.closest('details.leito');if(!card)return;
  // As escalas e a função intestinal ficam na etapa de acompanhamento,
  // separada do painel de antropometria, mas continuam ligadas ao mesmo leito.
- const estado=card.querySelector('.v-fi-estado')?.value||'';
+ const estado=card.querySelector('.v-fi-estado:checked')?.value||'';
  const presente=card.querySelector('[data-fi-presente]'),ausente=card.querySelector('[data-fi-ausente]'),diarreicas=card.querySelector('[data-fi-diarreicas]');
  if(presente)presente.style.display=estado==='P'?'':'none';
  if(ausente)ausente.style.display=estado==='A'?'':'none';
@@ -2086,7 +2128,10 @@ function atualizaFuncaoIntestinal(el){
  atualizaAporteSuplementos(el);
 }
 function coletaVisita(card){
- if(!ehAdminMobile())return {};
+ if(!ehStaff()){
+  if(S.u?.perfil!=='copa')return {};
+  return {alergias_intolerancias:card.querySelector('.v-alergias')?.value||'',itu:!!card.querySelector('.v-itu')?.checked,caracteristicas_copa_json:card.querySelector('.v-caracteristicas-copa')?.value||''};
+ }
  const num=(sel)=>{const x=card.querySelector(sel)?.value;return x===''||x==null?null:Number(String(x).replace(',','.'));};
  const texto=(sel)=>card.querySelector(sel)?.value||'';
  const marcado=(nome)=>card.querySelector('.v-'+nome+':checked')?.value||'';
@@ -2100,8 +2145,8 @@ function coletaVisita(card){
   peso_kg:num('.v-peso'),peso_origem:texto('.v-peso-origem'),peso_metodo:texto('.v-peso-metodo'),peso_medido_em:texto('.v-peso-medido-em'),
   meta_kcal:meta('metaKcal'),meta_proteina_g:meta('metaPtn'),meta_fibras_g:num('.v-meta-fibras'),
   meta_kcal_kg:meta('metaKcalKg'),meta_proteina_g_kg:meta('metaPtnKg'),
-  data_reavaliacao:texto('.v-data-reavaliacao'),tipo_dieta:texto('.v-tipo-dieta'),condicoes:texto('.v-condicoes'),
-  fi_estado:texto('.v-fi-estado'),fi_freq:num('.v-fi-freq'),fi_dias_ausente:num('.v-fi-dias'),
+  data_reavaliacao:texto('.v-data-reavaliacao'),condicoes:texto('.v-condicoes'),
+  fi_estado:marcado('fi-estado'),fi_freq:num('.v-fi-freq'),fi_dias_ausente:num('.v-fi-dias'),
   fi_diarreica:!!card.querySelector('.v-fi-diarreica')?.checked,
   alergias_intolerancias:texto('.v-alergias'),
   antropometria_nao_realizada:!!visita?.querySelector('.v-antropometria-nao-realizada')?.checked,
@@ -2119,7 +2164,7 @@ function coletaVisita(card){
  };
 }
 async function abrirCurvasOms(btn){
- const card=btn.closest('details.leito'),sexo=card.querySelector('.sexo').value;
+ const card=btn.closest('details.leito'),sexo=card.querySelector('.sexo:checked')?.value||card.querySelector('.sexo')?.value||'';
  const indicador=card.querySelector('.v-oms-indicador').value,alvo=card.querySelector('.oms-curva');
  if(!sexo){alvo.textContent='Informe o sexo na antropometria para selecionar a referência OMS.';return;}
  alvo.textContent='Carregando curvas OMS oficiais…';
@@ -2138,68 +2183,77 @@ async function abrirCurvasOms(btn){
   alvo.innerHTML='<div class=cartao><b>'+esc(indicador.replace('_',' / '))+' — OMS</b><svg viewBox="0 0 '+W+' '+H+'" role=img aria-label="Curvas de crescimento OMS">'+paths+marca+'<path d="M'+L+' '+(H-B)+'H'+(W-R)+' M'+L+' '+T+'V'+(H-B)+'" stroke="currentColor" fill=none stroke-width=1/><text x="'+L+'" y="'+(H-7)+'" font-size=9>Idade (meses)</text></svg><div class=mini>'+legenda+'</div><p class=mini>Curvas LMS oficiais. O ponto vermelho representa o paciente quando idade e medida estão preenchidas. A classificação é apresentada na avaliação antropométrica.</p></div>';
  }catch(e){alvo.textContent=e.message||'Não foi possível carregar as curvas OMS.';}
 }
-function leitoCopaHtml(l){
- const d=l.visita||{},via=String(l.via||'').toLowerCase(),cons=String(l.consistencia||'').trim();
- const base=via==='zero'?'Zero':via==='enteral'?'Enteral':via==='mista'?'Mista (oral + enteral)':(cons||String(l.dieta||'Livre').split(' · ')[0]);
- const dinamicas=jsonMobile(d.caracteristicas_copa_json);
- const caracteristicas=Array.isArray(dinamicas)&&dinamicas.length?[...dinamicas]:
-  [['dm','Diabética'],['has','Hipertensão'],['laxativa','Laxativa'],['constipante','Constipante'],['drc','Renal']]
-   .filter(([k])=>!!l[k]).map(([,t])=>t).concat(d.itu?['ITU']:[]);
- const tipoDieta=String(d.tipo_dieta||'').trim(),tipoKey=tipoDieta.toLowerCase();
- const consistenciaKey=cons.toLowerCase(),tiposBase=['geral','geral / livre','livre','branda','pastosa','líq/past','líquida'];
- const tipoJaRepresentado=tiposBase.includes(tipoKey)&&['','geral','livre'].includes(consistenciaKey);
- if(tipoDieta&&!['outra','geral','livre'].includes(tipoKey)&&!['zero','jejum','enteral','mista'].includes(via)&&!tipoJaRepresentado&&!caracteristicas.includes(tipoDieta))caracteristicas.push(tipoDieta);
- const suplementoRef=x=>REF[x]||({colacao:'Lanche da manhã',lanche:'Lanche da tarde'}[x]||x);
- const suplementos=(l.suplementos||[]).map(s=>{
+function leitoCopaHtml(l,P=[]){
+ const d=l.visita||{},via=String(l.via||'').trim(),cons=String(l.consistencia||'').trim(),tipoDieta=String(l.dieta||'').trim();
+ const tipoKey=tipoDieta.toLowerCase(),consKey=cons.toLowerCase(),viaKey=via.toLowerCase();
+ const bases={'geral':'Livre','geral / livre':'Livre','livre':'Livre','branda':'Branda','pastosa':'Pastosa','líq/past':'Líquida pastosa','líquida pastosa':'Líquida pastosa','liq/past':'Líquida pastosa','liquida pastosa':'Líquida pastosa','líquida':'Líquida','liquida':'Líquida'};
+ let dietaBase='Livre',dietaCaracteristica='';
+ if(['zero','jejum'].includes(viaKey)||['jejum','zero','jejum / zero'].includes(tipoKey))dietaBase='Zero';
+ else if(viaKey==='enteral'||tipoKey==='enteral')dietaBase='Enteral';
+ else if(viaKey==='mista'||tipoKey.startsWith('mista'))dietaBase='Mista (oral + enteral)';
+ else{
+  dietaBase=bases[consKey]||'Livre';
+  if(Object.prototype.hasOwnProperty.call(bases,tipoKey)&&['','geral','livre'].includes(consKey))dietaBase=bases[tipoKey];
+  else if(tipoDieta&&!['outra','geral','livre'].includes(tipoKey))dietaCaracteristica=tipoDieta;
+ }
+ const suplementos=suplementosAtivosMobile(l).map(s=>{
   const nome=esc(s.nome||s.modulo||'Suplemento'),un=String(s.unidade||s.emb_un||'');
   const detalhes=(s.preparacoes||[]).map(p=>{
-   const partes=[suplementoRef(p.refeicao)||''];
+   const partes=[REF[p.refeicao]||p.refeicao||''];
    if(p.dose!=null)partes.push([fmtMl(p.dose),un].filter(Boolean).join(' '));
    if(p.horario)partes.push(p.horario);
-   partes.push(p.agua_adicionada_ml==null?'água misturada não informada':'água misturada '+fmtMl(p.agua_adicionada_ml)+' mL');
-   partes.push(p.agua_separada_ml==null?'água separada não informada':'água separada '+fmtMl(p.agua_separada_ml)+' mL');
+   if(p.agua_adicionada_ml!=null)partes.push('água misturada '+fmtMl(p.agua_adicionada_ml)+' mL');else partes.push('água misturada não informada');
+   if(p.agua_separada_ml!=null)partes.push('água separada '+fmtMl(p.agua_separada_ml)+' mL');else partes.push('água separada não informada');
    return partes.filter(Boolean).join(' · ');
   }).filter(Boolean);
   if(!detalhes.length){
-   const quantidade=s.ml_oferta??s.qtd_dia;
-   if(quantidade!=null)detalhes.push([fmtMl(quantidade),un].filter(Boolean).join(' ')+(s.qtd_dia!=null&&Number(quantidade)===Number(s.qtd_dia)?'/dia':''));
-   const refs=(s.refeicoes||[]).map(suplementoRef).filter(Boolean);
-   if(refs.length)detalhes.push(refs.join(', '));
+   if(s.ml_oferta!=null)detalhes.push([fmtMl(s.ml_oferta),un,'por oferta'].filter(Boolean).join(' '));
+   const refs=(s.refeicoes||[]).map(r=>REF[r]||r);if(refs.length)detalhes.push(refs.join(', '));
   }
-  if(s.agua_ml!=null)detalhes.push('água/dia '+fmtMl(s.agua_ml)+' mL');
-  else if(detalhes.length)detalhes.push('água/dia não informada');
-  if(s.agua_separada_ml!=null)detalhes.push('água separada/dia '+fmtMl(s.agua_separada_ml)+' mL');
+  if(s.batido_fruta)detalhes.push('Batido com frutas');
+  if(s.diluido_em_agua)detalhes.push('Diluído em água');
+  if(s.agua_ml!=null)detalhes.push('Água/dia '+fmtMl(s.agua_ml)+' mL');
   return '<li><b>'+nome+'</b>'+(detalhes.length?'<div class=mini>'+detalhes.map(esc).join('<br>')+'</div>':'')+'</li>';
  }).join('');
  const hidden=(cls,value)=>'<input type=hidden class="'+cls+'" value="'+esc(value??'')+'">';
  const check=(cls,on)=>'<input type=checkbox class="'+cls+'" '+(on?'checked':'')+' hidden>';
  const ocupado=!!String(l.nome||'').trim();
+ const caracteristicas=[
+  ['dm','Diabética',!!l.dm],['has','Hipertensão',!!l.has],
+  ['laxativa','Laxativa',!!l.laxativa],['constipante','Constipante',!!l.constipante],
+  ['drc','Renal',!!l.drc]
+ ];
+ const opcoes=caracteristicas.map(([k,nome,marcado])=>'<label class=tg><input type=checkbox class="car-'+k+'" '+(marcado?'checked':'')+'>'+nome+'</label>').join('');
+ const dietaJaMarcada=caracteristicas.some(([,nome,marcado])=>marcado&&nome.toLowerCase()===dietaCaracteristica.toLowerCase());
+ const extraDieta=dietaCaracteristica&&!dietaJaMarcada?'<span class=tg>'+esc(dietaCaracteristica)+'</span>':'';
+ const caracteristicasVisuais=opcoes+extraDieta+'<label class=tg><input type=checkbox class=v-itu '+(d.itu?'checked':'')+'> Infecção no trato urinário (ITU)</label>';
  const conteudoPaciente=ocupado?
-  '<div class=cartao><b>Paciente:</b> '+esc(l.nome)+'<br><b>Idade:</b> '+(esc(idade(l))||'—')+'<br><b>Dieta base:</b> '+esc(base)+'</div>'+
-  '<div class=cartao><b>Características da dieta</b><p>'+esc(caracteristicas.join(', ')||'Não informadas')+'</p></div>'+
-  '<div class=cartao><b>Alergias e intolerâncias</b><p>'+esc(d.alergias_intolerancias||'Não informado')+'</p></div>'+
-  '<div class=cartao><b>Aversões</b><p>'+esc(l.pref_nao||'Não informadas')+'</p></div>'+
-  '<div class=cartao><b>Preferências</b><p>'+esc(l.pref_sim||'Não informadas')+'</p></div>'+
-  '<div class=cartao><b>Suplementos</b>'+(suplementos?'<ul>'+suplementos+'</ul>':'<p>Não há suplemento registrado.</p>')+'</div>'+
-  '<div class=cartao><b>Acompanhante:</b> '+(l.acompanhante?'Sim':'Não')+'</div>'
+  '<div class=cartao><b>Paciente:</b> '+esc(l.nome)+'<br><b>Dieta base:</b> '+esc(dietaBase)+'</div>'+
+  '<div class=cartao><b>Idade</b><div class=filtros><label class=f>Idade (anos)<input type=number min=0 max=130 class=ia value="'+esc(l.idade_anos??'')+'"></label><label class=f>Meses<input type=number min=0 max=11 class=im value="'+esc(l.idade_meses??'')+'"></label></div></div>'+
+  '<div class=cartao><b>Acompanhante</b><label class=tg><input type=checkbox class=ac '+(l.acompanhante?'checked':'')+'> Possui acompanhante</label></div>'+
+  '<div class=cartao><b>Via de alimentação e consistência</b><div class=filtros><label class=f>Via de alimentação<select class=via>'+selectOpts(['','Oral','Enteral','Zero'],l.via||'')+'</select></label><label class=f>Consistência<select class=cons>'+selectOpts(['','Livre','Branda','Pastosa','Líq/Past','Líquida'],l.consistencia||'')+'</select></label></div></div>'+
+  '<div class=cartao><b>Características da dieta</b><div class=filtros>'+caracteristicasVisuais+'</div></div>'+
+  '<label class=f>Preferências<textarea class=ps rows=2 maxlength=500>'+esc(l.pref_sim||'')+'</textarea></label>'+
+  '<label class=f>Aversões — não oferecer<textarea class=pn rows=2 maxlength=500>'+esc(l.pref_nao||'')+'</textarea></label>'+
+  '<label class=f>Alergias e intolerâncias<textarea class=v-alergias rows=2 maxlength=500>'+esc(d.alergias_intolerancias||'')+'</textarea></label>'+
+  '<div class=cartao><b>Suplementos atualmente vinculados</b>'+(suplementos?'<ul>'+suplementos+'</ul>':'<p>Não há suplemento registrado.</p>')+'</div>'+'<input type=hidden class=v-caracteristicas-copa value="'+esc(d.caracteristicas_copa_json||'')+'">'
   :'<div class=cartao>Leito livre</div>';
- return '<details class="cartao leito" data-id="'+l.id_leito+'" data-paciente-id="'+(l.id_paciente??'')+'" data-ocupacao-id="'+esc(l.id_ocupacao||'')+'" data-sup-json="'+esc(JSON.stringify(l.suplementos||[]))+'">'+
-  '<summary><b class=cod>'+esc(l.codigo)+'</b> '+(ocupado?esc(l.nome):'<i class=mini>leito livre</i>')+'</summary>'+conteudoPaciente+
-  '<div hidden>'+hidden('nm',l.nome)+hidden('ia',l.idade_anos)+hidden('im',l.idade_meses)+hidden('sexo',l.sexo)+hidden('cor',l.cor)+
-  hidden('di',l.dieta)+hidden('cons',l.consistencia)+hidden('via',l.via)+
-  check('car-dm',l.dm)+check('car-has',l.has)+check('car-laxativa',l.laxativa)+check('car-constipante',l.constipante)+check('car-drc',l.drc)+
-  hidden('dg',l.diagnostico)+hidden('ps',l.pref_sim)+hidden('pn',l.pref_nao)+check('ac',l.acompanhante)+'</div>'+
+ return '<details class="cartao leito" data-id="'+l.id_leito+'" data-paciente-id="'+(l.id_paciente??'')+'" data-ocupacao-id="'+esc(l.id_ocupacao||'')+'" data-sup-json="'+esc(JSON.stringify(suplementosAtivosMobile(l)))+'">'+
+  '<summary><b class=cod>'+esc(l.codigo)+'</b> '+(ocupado?esc(l.nome):'<i class=mini>leito livre</i>')+'</summary>'+conteudoPaciente+(ocupado?suplementosCopaHtml(l,P):'')+
+  '<div hidden>'+hidden('nm',l.nome)+
+  check('car-dm',l.dm)+check('car-has',l.has)+check('car-laxativa',l.laxativa)+check('car-constipante',l.constipante)+check('car-drc',l.drc)+'</div>'+
   '</details>';
 }
-const leito=(l,P,propostas=[])=>S.u?.perfil==='copa'?leitoCopaHtml(l):`<details class="cartao leito" data-id=${l.id_leito} data-paciente-id="${l.id_paciente??''}" data-ocupacao-id="${esc(l.id_ocupacao||'')}" data-sup-json="${esc(JSON.stringify(l.suplementos||[]))}"><summary><b class=cod>${esc(l.codigo)}</b>${l.nome?esc(l.nome)+(idade(l)?', '+idade(l):''):'<i class=mini>livre</i>'} <span class=mini>${esc(l.dieta)}</span><br>${chips(l,l.id_leito,P)}<br><span class=mini>${l.atualizado_em?'Atualizado por '+esc(l.por_nome||'usuário')+' · '+esc(l.por_perfil||'')+' · '+esc(l.atualizado_em.replace('T',' ').slice(0,16)):'Sem atualização registrada'}</span></summary>
+const leito=(l,P,propostas=[])=>S.u?.perfil==='copa'?leitoCopaHtml(l,P):`<details class="cartao leito" data-id=${l.id_leito} data-paciente-id="${l.id_paciente??''}" data-ocupacao-id="${esc(l.id_ocupacao||'')}" data-sup-json="${esc(JSON.stringify(suplementosAtivosMobile(l)))}"><summary><b class=cod>${esc(l.codigo)}</b>${l.nome?esc(l.nome)+(idade(l)?', '+idade(l):''):'<i class=mini>livre</i>'} <span class=mini>${esc(l.dieta)}</span><br>${chips(l,l.id_leito,P)}<br><span class=mini>${l.atualizado_em?'Atualizado por '+esc(l.por_nome||'usuário')+' · '+esc(l.por_perfil||'')+' · '+esc(l.atualizado_em.replace('T',' ').slice(0,16)):'Sem atualização registrada'}</span></summary>
  ${propostaMapaHtml(l,propostas)}
  <label class=f>Paciente (nome)<input type=text class=nm value="${esc(l.nome)}"></label>
- <div class=filtros><label class=f>Idade (anos)<input type=number inputmode=numeric min=0 max=130 class=ia value="${v(l.idade_anos)}" ${ehAdminMobile()?'oninput="recalcularNrsMobile(this)"':''}></label><label class=f>Meses<input type=number inputmode=numeric min=0 max=11 class=im value="${v(l.idade_meses)}" ${ehAdminMobile()?'oninput="recalcularNrsMobile(this)"':''}></label></div>
- <label class=f>Sexo<select class=sexo><option value="">— selecione —</option><option value="H" ${(l.sexo)==='H'?'selected':''}>Masculino</option><option value="M" ${(l.sexo)==='M'?'selected':''}>Feminino</option></select></label>
- <label class=f>Cor<select class=cor>${[['','— selecione —'],['B','Branco'],['N','Negro']].map(([val,label])=>`<option value="${val}" ${String(l.cor||'')===val?'selected':''}>${label}</option>`).join('')}</select></label>
- <label class=f>Tipo de dieta (opcional)<select class=di>${selectDieta(l.dieta)}</select></label>
- <div class=filtros><label class=f>Consistência<select class=cons>${selectOpts(['','Livre','Branda','Pastosa','Líq/Past','Líquida'],l.consistencia||'')}</select></label>
- <label class=f>Via de alimentação<select class=via>${selectOpts(['','Oral','Enteral','Zero'],l.via||'')}</select></label></div>
+ <div class=filtros><label class=f>Idade (anos)<input type=number inputmode=numeric min=0 max=130 class=ia value="${v(l.idade_anos)}" ${ehStaff()?'oninput="recalcularNrsMobile(this)"':''}></label><label class=f>Meses<input type=number inputmode=numeric min=0 max=11 class=im value="${v(l.idade_meses)}" ${ehStaff()?'oninput="recalcularNrsMobile(this)"':''}></label></div>
+ <div class=f><b>Sexo</b><div class=filtros><label class=tg><input type=radio class=sexo name="sexo-${l.id_leito}" value="H" ${l.sexo==='H'?'checked':''}> Masculino</label><label class=tg><input type=radio class=sexo name="sexo-${l.id_leito}" value="M" ${l.sexo==='M'?'checked':''}> Feminino</label></div></div>
+ <div class=f><b>Cor</b><div class=filtros><label class=tg><input type=radio class=cor name="cor-${l.id_leito}" value="B" ${l.cor==='B'?'checked':''}> Branco</label><label class=tg><input type=radio class=cor name="cor-${l.id_leito}" value="N" ${l.cor==='N'?'checked':''}> Negro</label></div></div>
+ <label class=tg><input type=checkbox class=ac ${l.acompanhante?'checked':''}> Acompanhante</label>
+ <input type=hidden class=di value="${esc(l.dieta||'')}">
+ <div class=filtros><label class=f>Via de alimentação<select class=via>${selectOpts(['','Oral','Enteral','Zero'],l.via||'')}</select></label>
+ <label class=f>Consistência<select class=cons>${selectOpts(['','Livre','Branda','Pastosa','Líq/Past','Líquida'],l.consistencia||'')}</select></label></div>
  <div class=f><b>Características da dieta</b><div class=filtros>
  ${[['dm','Diabética'],['has','Hipertensão'],['laxativa','Laxativa'],['constipante','Constipante'],['drc','Renal']].map(([k,t])=>{
    const visita=l.visita||{};
@@ -2212,15 +2266,12 @@ const leito=(l,P,propostas=[])=>S.u?.perfil==='copa'?leitoCopaHtml(l):`<details 
      ?'data-auto="'+(marcadoAutomaticamente?'1':'0')+'" data-manual="'+(marcadoManualmente?'1':'0')+'" onchange="marcaCaracteristicaManual(this)"'
      :k==='drc'?'onchange="atualizaCamposDrc(this)"':'';
    return `<label class=tg><input type=checkbox class="car-${k}" ${l[k]?'checked':''} ${atributos}>${t}</label>`;
-  }).join('')}</div></div>
+  }).join('')}<label class=tg><input type=checkbox class=v-itu ${(l.visita||{}).itu?'checked':''}> Infecção no trato urinário (ITU)</label></div></div>
  <label class=f>Diagnóstico (opcional)<input type=text class=dg value="${esc(l.diagnostico)}"></label>
  <label class=f>Preferências (opcional)<textarea rows=1 class="ps auto-grow" onfocus="autoGrowTextarea(this)" oninput="autoGrowTextarea(this)">${esc(l.pref_sim)}</textarea></label>
  <label class=f>Aversões (opcional)<textarea rows=1 class="pn auto-grow" onfocus="autoGrowTextarea(this)" oninput="autoGrowTextarea(this)">${esc(l.pref_nao)}</textarea></label>
- <label class=tg><input type=checkbox class=ac ${l.acompanhante?'checked':''}>Acompanhante</label>
+ <label class=f>Alergias e intolerâncias<textarea class=v-alergias rows=2 maxlength=500>${esc((l.visita||{}).alergias_intolerancias||'')}</textarea></label>
  ${visitaHtml(l)}
- <h3>4. Suplementação / dieta enteral</h3><div class=lista-sup>${(l.suplementos||[]).map((s,i)=>suplementoHtml(s,i,l.via==='Enteral')).join('')}</div>
- ${ehAdminMobile()?'<button type=button class="btn sec peq" onclick="adicionaSup(this)">Adicionar outro suplemento</button><p class=mini>O volume diário é calculado pelo volume por oferta multiplicado pelas refeições selecionadas.</p>':(S.u?.perfil==='copa'?suplementosCopaHtml(l,P):'<p class=mini>Informações publicadas pelo administrador.</p>')}
- ${acompanhamentoHtml(l)}
  <button class="btn sec peq" onclick="libera(this)">Liberar leito</button></details>`;
 function libera(b){
  const c=b.closest('details'),visita=c.querySelector('.visita-clinica');
@@ -2244,7 +2295,7 @@ function suplementosDoSnapshot(e){
  try{const dados=JSON.parse(e.dataset.supJson||'[]');return Array.isArray(dados)?dados:[];}catch(_e){return [];}
 }
 const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]')].map(e=>{
- const suplementos=ehAdminMobile()?[...e.querySelectorAll('[data-sup]')].map(c=>{
+ const suplementos=ehStaff()?[...e.querySelectorAll('[data-sup]')].map(c=>{
   const id=Number(c.querySelector('.sp-id').value),item=S.suplementos.find(x=>x.id_suplemento===id);
   const refeicoes=[...c.querySelectorAll('.sp-ref:checked')].map(x=>x.value);
   if(!id)return null;
@@ -2266,27 +2317,36 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
    motivo_regressao:c.querySelector('.sp-motivo-regressao-input')?.value||'',
    motivo_substituicao:c.querySelector('.sp-motivo-substituicao-input')?.value||'',
    suplemento_anterior:(Number(c.dataset.originalId||0)>0&&id!==Number(c.dataset.originalId||0))?c.dataset.originalName:'',
-   agua_ml:c.querySelector('.sp-agua').value,refeicoes,preparacoes:baseSup.preparacoes||[],
+   agua_ml:c.querySelector('.sp-agua').value,diluido_em_agua:!!c.querySelector('.sp-diluido')?.checked,refeicoes,preparacoes:baseSup.preparacoes||[],
    agua_separada_ml:baseSup.agua_separada_ml??null,batido_fruta:c.querySelector('.sp-fruta').checked,
    pendente_configuracao:!Number(c.querySelector('.sp-ml').value)&&!refeicoes.length};
  }).filter(Boolean):(S.u?.perfil==='copa'?[...suplementosDoSnapshot(e),...([...e.querySelectorAll('.copa-sup-add:checked')].map(x=>{
   const id=Number(x.value),item=S.suplementos.find(s=>Number(s.id_suplemento)===id);
-  return item?{id_suplemento:id,nome:item.nome||'',modulo:item.modulo||'',ml_oferta:0,volume_inicial_ml:0,meta_ml_oferta:0,
-    incremento_diario_ml:30,data_inicio_evolucao:S.data,agua_ml:null,agua_separada_ml:null,refeicoes:[],qtd_dia:0,
+  const wrap=x.closest('.sup-copa-opcao');
+  const volume=Number(wrap?.querySelector('.copa-sup-volume')?.value||0);
+  const refeicoes=[...(wrap?.querySelectorAll('.copa-sup-ref:checked')||[])].map(r=>r.value);
+  const diluido=!!wrap?.querySelector('.copa-sup-diluido')?.checked;
+  const agua=diluido?Number(wrap?.querySelector('.copa-sup-agua')?.value||0):null;
+  if(!item)throw new Error('O suplemento selecionado não está mais ativo no catálogo. Atualize o mapa e selecione novamente.');
+  if(volume<=0||!refeicoes.length)throw new Error('Para incluir o suplemento, informe um volume por oferta e marque pelo menos uma refeição.');
+  if(diluido&&(!Number.isFinite(agua)||agua<=0))throw new Error('Informe o volume de água para o suplemento diluído.');
+  return {id_suplemento:id,nome:item.nome||'',modulo:item.modulo||'',ml_oferta:volume,volume_inicial_ml:volume,meta_ml_oferta:volume,
+    incremento_diario_ml:30,data_inicio_evolucao:S.data,agua_ml:agua,agua_separada_ml:null,refeicoes,qtd_dia:volume*refeicoes.length,
     unidade:item.emb_un||'ml',kcal_100:item.kcal_100??null,ptn_100:item.ptn_100??null,
     lip_100:item.lip_100??null,carb_100:item.carb_100??null,sod_100:item.sod_100??null,
     gramas_por_medida:item.gramas_por_medida??null,rotulo_medida:item.rotulo_medida||'',
     dose_ref:item.dose_ref??null,unidade_dose_ref:item.unidade_dose_ref||'',
-    volume_final_ref_ml:item.volume_final_ref_ml??null,
-    progressao_autorizada:false,batido_fruta:false}:null;
+    volume_final_ref_ml:item.volume_final_ref_ml??null,progressao_autorizada:false,
+    batido_fruta:!!wrap.querySelector('.copa-sup-fruta')?.checked,diluido_em_agua:diluido,
+    preparacoes:refeicoes.map(refeicao=>({refeicao,dose:volume,agua_adicionada_ml:agua,agua_separada_ml:null}))};
 }).filter(Boolean))]:suplementosDoSnapshot(e));
  return {id_leito:+e.dataset.id,id_paciente:e.dataset.pacienteId?Number(e.dataset.pacienteId):null,
   id_ocupacao:e.dataset.ocupacaoId||null,nome:e.querySelector('.nm').value,idade_anos:e.querySelector('.ia').value,
-  idade_meses:e.querySelector('.im').value,sexo:e.querySelector('.sexo').value,cor:e.querySelector('.cor').value,dieta:e.querySelector('.di').value,
+  idade_meses:e.querySelector('.im').value,sexo:(e.querySelector('.sexo:checked')||e.querySelector('.sexo'))?.value||'',cor:(e.querySelector('.cor:checked')||e.querySelector('.cor'))?.value||'',dieta:S.u?.perfil==='copa'?undefined:e.querySelector('.di')?.value||'',
   consistencia:e.querySelector('.cons').value,via:e.querySelector('.via').value,
   dm:e.querySelector('.car-dm').checked,has:e.querySelector('.car-has').checked,
   laxativa:e.querySelector('.car-laxativa').checked,constipante:e.querySelector('.car-constipante').checked,
-  drc:e.querySelector('.car-drc').checked,diagnostico:e.querySelector('.dg').value,
+  drc:e.querySelector('.car-drc').checked,diagnostico:S.u?.perfil==='copa'?undefined:e.querySelector('.dg')?.value||'',
   pref_sim:e.querySelector('.ps').value,pref_nao:e.querySelector('.pn').value,
   acompanhante:e.querySelector('.ac').checked,suplementos,visita:coletaVisita(e)};
 });
@@ -2468,13 +2528,15 @@ async function baixarArquivoServidor(url,nome,mime){
 async function baixarPdfServidor(url,nome){
  return baixarArquivoServidor(url,nome,'application/pdf');
 }
-async function exportarDocumentoMapa(){
- const documento=DOCUMENTO_MAPA_ATUAL;
- if(!documento)return;
- const nome=(documento.tipo==='copeiras'?'Mapa_Copeiras_':'Mapa_Visitas_')+documento.data+'.pdf';
+async function exportarDocumentoMapa(formato='pdf'){
+ const documento=DOCUMENTO_MAPA_ATUAL;if(!documento)return;
+ const xlsx=formato==='xlsx',ext=xlsx?'.xlsx':'.pdf';
+ const nome=(documento.tipo==='copeiras'?'Mapa_Copeiras_':'Mapa_Visitas_')+documento.data+ext;
+ const rota='/api/mapa/visualizacao/'+(xlsx?'xlsx':'pdf')+'?tipo='+encodeURIComponent(documento.tipo)+'&data='+encodeURIComponent(documento.data);
  try{
-  await baixarPdfServidor('/api/mapa/visualizacao/pdf?tipo='+encodeURIComponent(documento.tipo)+'&data='+encodeURIComponent(documento.data),nome);
-  aviso(window.Android&&typeof Android.salvarPdf==='function'?'PDF gerado pelo servidor. Escolha o Google Drive no destino de salvamento.':'PDF exportado para os downloads.',0);
+  if(xlsx)await baixarArquivoServidor(rota,nome,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  else await baixarPdfServidor(rota,nome);
+  aviso((xlsx?'Planilha XLSX':'PDF')+' exportado para os downloads e para a pasta Exportações do servidor.',0);
  }catch(e){aviso(e?.message||String(e),1)}
 }
 document.getElementById('mapaDocumentoConteudo')?.addEventListener('click',()=>{
@@ -2619,17 +2681,18 @@ const STATUS_REFEICAO_DIA={
 };
 async function salvarStatusRefeicaoPaciente(btn){
   const card=btn.closest('[data-paciente]');
+  const setor=card?.dataset.setor||S.setor,data=card?.dataset.data||S.data;
   const idPaciente=card?.dataset.pacienteStableId,episodio=card?.dataset.pacienteEpisodeId;
   if(!idPaciente||!episodio){aviso('Este paciente não possui vínculo estável para registrar as refeições. Vincule o cadastro no computador.',true);return}
   let alteradas=0,pendentes=false;
   try{
     for(const linha of card.querySelectorAll('[data-refeicao-status]')){
-      const status=linha.querySelector('.rd-status').value;
-      const consumo=linha.querySelector('.rd-consumo').value.trim();
-      const observacao=linha.querySelector('.rd-obs').value.trim();
+      const status=linha.querySelector('.rd-status')?.value||'pendente';
+      const consumo=linha.querySelector('.rd-consumo')?.value.trim()||'';
+      const observacao=linha.querySelector('.rd-obs')?.value.trim()||'';
       if(status===linha.dataset.originalStatus&&consumo===linha.dataset.originalConsumo&&observacao===linha.dataset.originalObs)continue;
       const r=await api('/api/refeicoes/status',{
-        setor:S.setor,data:S.data,id_paciente:idPaciente,id_episodio:episodio,
+        setor,data,id_paciente:idPaciente,id_episodio:episodio,
         refeicao:linha.dataset.refeicao,status,consumo_percentual:consumo||null,observacao
       });
       pendentes=pendentes||!!r.queued;
@@ -2657,7 +2720,36 @@ async function salvarPermanenciaRefeicao(btn){
     aviso(r.queued?'Permanência salva neste aparelho e aguardando sincronização.':'Permanência atualizada no servidor.',false);
   }catch(e){aviso(e.message,true)}
 }
+
+async function vRefCopa(){
+  const setores=[...(S.setores||[])];
+  if(!setores.length){$('#vista').innerHTML='<section class=cartao><h2>Registro das refeições dos pacientes</h2><p class=mini>Nenhum setor cadastrado.</p></section>';return;}
+  const resultados=[];
+  for(let i=0;i<setores.length;i+=5){
+    const lote=await Promise.all(setores.slice(i,i+5).map(async setor=>{
+      try{return {setor,dados:await api('/api/refeicoes/status?setor='+encodeURIComponent(setor.id)+'&data='+encodeURIComponent(S.data))};}
+      catch(e){return {setor,erro:e.message||String(e)};}
+    }));
+    resultados.push(...lote);
+  }
+  const setoresHtml=resultados.map(({setor,dados,erro})=>{
+    if(erro)return '<section class="cartao mapa-setor"><h2>'+esc(setor.nome)+'</h2><p class=mini>Não foi possível carregar os registros deste setor: '+esc(erro)+'</p></section>';
+    const pacientes=(dados.pacientes||[]).filter(p=>String(p.via||'').trim().toLowerCase()==='oral');
+    const registros=pacientes.map(p=>{
+      const estados=p.refeicoes||[];
+      const controles=Object.entries(REF).map(([ref,nome])=>{
+        const atual=estados.find(x=>x.refeicao===ref)||{};
+        const estado=atual.status||'pendente';
+        return '<div class="cartao" data-refeicao-status="'+ref+'" data-refeicao="'+ref+'" data-original-status="'+esc(estado)+'" data-original-consumo="" data-original-obs=""><b>'+esc(nome)+'</b><label class=f>Situação<select class=rd-status>'+Object.entries(STATUS_REFEICAO_DIA).map(([k,v])=>'<option value="'+k+'" '+(k===estado?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label></div>';
+      }).join('');
+      return '<article class=cartao data-paciente="'+esc(p.leito||'')+'" data-paciente-stable-id="'+esc(p.id_paciente)+'" data-paciente-episode-id="'+esc(p.id_episodio)+'" data-setor="'+esc(setor.id)+'" data-data="'+esc(dados.data||S.data)+'"><b>Leito '+esc(p.leito)+' · '+esc(p.nome)+'</b><p class=mini>Paciente com via oral. Registre apenas a situação de cada refeição; consumo percentual e observações são atribuições da Nutrição.</p>'+controles+'<button class=btn style="width:100%" onclick="salvarStatusRefeicaoPaciente(this)">Salvar refeições deste paciente</button></article>';
+    }).join('');
+    return '<section class="cartao mapa-setor"><div class=mapa-setor-cabecalho><h2>'+esc(setor.nome)+'</h2><span class=mini>'+pacientes.length+' paciente(s) com via oral</span></div>'+(registros||'<p class=mini>Nenhum paciente ativo com via oral neste setor.</p>')+'</section>';
+  }).join('');
+  $('#vista').innerHTML='<h2>Registro das refeições dos pacientes</h2><p class=mini>Todos os setores são exibidos em sequência. Apenas leitos ocupados por pacientes com via oral aparecem. A Copa não registra produção geral, refeições de funcionários, custos, consumo percentual ou observações clínicas.</p>'+setoresHtml;
+}
 async function vRef(){
+  if(S.u?.perfil==='copa')return vRefCopa();
   if(!S.setor){$('#vista').innerHTML=filtros('setor')+semSetor;return}
   const j=await api(`/api/refeicoes?setor=${S.setor}&data=${S.data}`),st=ehStaff();
   const serv=await api(`/api/refeicoes/servicos?setor=${S.setor}&data=${S.data}`);
@@ -2858,34 +2950,72 @@ let EST=null;
 function painelRetiradasMesHtml(){
  if(S.est!=='almox'||!['admin','estoque_almox'].includes(S.u?.perfil))return '';
  const mes=String(S.data||S.hoje||'').slice(0,7);
- return '<section class="cartao mapa-documento-opcoes"><label class=f style="flex:1 1 150px">Competência do relatório<input id=relatorioRetiradasMes type=month value="'+esc(mes)+'"></label><button class=btn onclick="baixarPdfRetiradasMobile()">Baixar PDF das retiradas do mês</button></section>';
+ return '<section class="cartao mapa-documento-opcoes"><label class=f style="flex:1 1 150px">Competência do relatório<input id=relatorioRetiradasMes type=month value="'+esc(mes)+'"></label><button class=btn onclick="baixarPdfRetiradasMobile()">PDF de entradas e saídas</button><button class="btn sec" onclick="baixarXlsxRetiradasMobile()">XLSX de entradas e saídas</button></section>';
 }
 async function baixarPdfRetiradasMobile(){
  const mes=document.getElementById('relatorioRetiradasMes')?.value||String(S.data||S.hoje||'').slice(0,7);
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)){aviso('Selecione um mês válido para gerar o relatório.',1);return;}
- try{
-  await baixarPdfServidor('/api/almox/retiradas/pdf?mes='+encodeURIComponent(mes),'Retiradas_Almoxarifado_Mobile_'+mes+'.pdf');
-  aviso(window.Android&&typeof Android.salvarPdf==='function'?'PDF gerado no servidor. Escolha o Google Drive como destino.':'PDF exportado para os downloads.',0);
- }catch(e){aviso(e?.message||String(e),1);}
+ try{await baixarPdfServidor('/api/almox/retiradas/pdf?mes='+encodeURIComponent(mes),'Movimentacoes_Almoxarifado_'+mes+'.pdf');aviso('PDF mensal de entradas e saídas exportado.',0);}
+ catch(e){aviso(e?.message||String(e),1);}
+}
+async function baixarXlsxRetiradasMobile(){
+ const mes=document.getElementById('relatorioRetiradasMes')?.value||String(S.data||S.hoje||'').slice(0,7);
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)){aviso('Selecione um mês válido para gerar o relatório.',1);return;}
+ try{await baixarArquivoServidor('/api/almox/retiradas/xlsx?mes='+encodeURIComponent(mes),'Movimentacoes_Almoxarifado_'+mes+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');aviso('Planilha mensal de entradas e saídas exportada.',0);}
+ catch(e){aviso(e?.message||String(e),1);}
 }
 async function vEstoque(){
   const j=EST=await api(`/api/estoque?estoque=${S.est}&data=${S.data}`);
   const painelRetiradas=painelRetiradasMesHtml();
-  if(!j.linhas.length){$('#vista').innerHTML=filtros('estoque')+painelRetiradas+'<div class=cartao>Nenhum item cadastrado. Peça ao administrador.</div>';return}
   const dia=!ehStaff()||S.data===S.hoje;
   const estoqueNome=S.est==='cozinha'?'Estoque da cozinha':S.est==='copa'?'Estoque da copa':'Estoque do almoxarifado';
   const estoqueOrientacao=S.est==='cozinha'?'Confira o saldo próprio da cozinha. Receba do almoxarifado e registre aqui a contagem e as saídas do preparo.':S.est==='copa'?'Confira o saldo próprio da copa. Receba primeiro da cozinha e registre separadamente as retiradas para distribuição.':'Confira o saldo próprio do almoxarifado. As transferências para copa e cozinha reduzem somente o saldo deste estoque.';
   const cats=[...new Set(j.linhas.map(l=>l.categoria||'Outros'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   $('#vista').innerHTML=filtros('estoque')+painelRetiradas+`<h2>${estoqueNome}</h2><p class=mini><b>Estoque selecionado: ${esc(j.estoque)}.</b> ${esc(estoqueOrientacao)} O catálogo de produtos é compartilhado, mas o saldo, as contagens e as transferências são independentes em cada estoque. Os produtos com validade mais próxima aparecem primeiro.</p>`+
   `<h3>1. Conferir e atualizar saldo</h3><div class="cartao filtros"><label class=f>Buscar produto<input id=buscaEstoque type=search placeholder="Digite o nome do produto" oninput="filtrarEstoque()"></label><label class=f>Categoria<select id=categoriaEstoque onchange="filtrarEstoque()"><option value="">Todas as categorias</option>${cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>`+
+  (j.linhas.length?'':'<div class=cartao>Nenhum item cadastrado neste estoque. O catálogo pode ser iniciado por um perfil autorizado.</div>')+
   j.linhas.map(l=>`<div class=cartao data-i=${l.id_item} data-nome="${esc(l.nome.toLocaleLowerCase('pt-BR'))}" data-cat="${esc(l.categoria||'Outros')}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(l.nome)}</b><span class=mini>${esc(l.unidade)}</span></div><div class=mini>${esc(l.categoria||'Outros')} · Validade: ${l.validade?br(l.validade):'não informada'}</div>
-   ${(S.u.perfil==='estoque_almox'||S.u.perfil==='admin')?`<details style="margin-top:6px"><summary>Editar categoria e validade</summary><label class=f>Categoria<select id="cat-${l.id_item}">${cats.map(c=>`<option value="${esc(c)}" ${c===(l.categoria||'Gêneros alimentícios')?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label class=f>Validade<input type=date id="val-${l.id_item}" value="${l.validade||''}"></label><button class="btn sec peq" onclick="salvarClassificacao(${l.id_item})">Salvar categoria/validade</button></details>`:''}
+   ${(['estoque_almox','admin','nutricionista'].includes(S.u.perfil))?`<details style="margin-top:6px"><summary>Editar categoria e validade</summary><label class=f>Categoria<select id="cat-${l.id_item}">${cats.map(c=>`<option value="${esc(c)}" ${c===(l.categoria||'Gêneros alimentícios')?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label class=f>Validade<input type=date id="val-${l.id_item}" value="${l.validade||''}"></label><button class="btn sec peq" onclick="salvarClassificacao(${l.id_item})">Salvar categoria/validade</button></details>`:''}
    <input type=number inputmode=decimal min=0 step=any value="${l.qtd}" style="margin:6px 0">${chips(l,j.estoque+'|'+l.id_item,j.pendentes)}</div>`).join('')+
-  (dia?`<h3>2. Registrar movimentação</h3><h2>Registrar recebimento, retirada ou devolução</h2><div class=cartao><label class=f>Item<select id=ri onchange="origens()">${j.linhas.map(l=>`<option value=${l.id_item}>${esc(l.nome)} (${esc(l.unidade)})</option>`).join('')}</select></label>
-   <p class=mini>Destino: <b>${esc(estoqueNome)}</b>. Selecione a origem do item; o programa atualizará os dois saldos separadamente.</p><label class=f>Quantidade movimentada<input type=number inputmode=decimal min=0 step=any id=rq></label><label class=f>Observação (opcional)<textarea id=robs rows=2 placeholder="Ex.: devolução de 20 g não utilizados"></textarea></label><div class=seg id=ro></div>
-   <button class="btn sec" style="width:100%;margin-top:6px" onclick="repor()">Registrar movimentação</button></div>`:'')+barra('salvaEst','Salvar contagem de '+br(j.data));
+  (dia?`<h3>2. Registrar entrada ou transferência</h3><h2>Registrar entrada/transferência</h2><div class=cartao><label class=f>Item<select id=ri onchange="origens()">${j.linhas.map(l=>`<option value=${l.id_item}>${esc(l.nome)} (${esc(l.unidade)})</option>`).join('')}</select></label>
+   <p class=mini>Destino: <b>${esc(estoqueNome)}</b>. Selecione a origem do item; o aplicativo atualizará os dois saldos.</p><label class=f>Quantidade recebida<input type=number inputmode=decimal min=0 step=any id=rq></label><label class=f>Observação (opcional)<textarea id=robs rows=2 placeholder="Ex.: recebido do almoxarifado"></textarea></label><div class=seg id=ro></div>
+   <button class="btn sec" style="width:100%;margin-top:6px" onclick="repor()">Registrar entrada/transferência</button></div>
+   <h3>3. Registrar saída para consumo ou uso interno</h3><div class=cartao><label class=f>Item<select id=si>${j.linhas.map(l=>`<option value=${l.id_item}>${esc(l.nome)} (${esc(l.unidade)}) — saldo ${fmtMl(l.qtd)}</option>`).join('')}</select></label><label class=f>Quantidade de saída<input id=sq type=number inputmode=decimal min=0.001 step=any></label><label class=f>Motivo/observação<textarea id=sobs rows=2 placeholder="Ex.: utilizado no preparo ou distribuição"></textarea></label><button class=btn style="width:100%" onclick="registrarSaidaEstoqueMobile()">Registrar saída e atualizar saldo</button></div>`:'')+
+  (['admin','nutricionista','estoque_almox'].includes(S.u?.perfil)?painelCadastroItensEstoqueMobile():'')+
+  barra('salvaEst','Salvar contagem de '+br(j.data));
   if(dia)origens();
+  if(S.u?.perfil==='admin'){
+    const pedidoItem=$('#pedidoItem');
+    if(pedidoItem)pedidoItem.innerHTML=S.itens.map(i=>'<option value="'+i.id+'">'+esc(i.nome)+'</option>').join('');
+    await Promise.all([carregaAtividade(),carregaPrazos()]);
+  }
 }
+function painelPedidosEstoqueMobile(){
+ if(S.u?.perfil!=='admin')return '';
+ return '<section class="cartao"><h3>Pedidos e acompanhamento de insumos</h3><p class=mini>Registre o pedido ao fornecedor e confirme o recebimento quando o material chegar. A confirmação atualiza o saldo do Almoxarifado.</p>'+
+  '<div class=admin-form-grid><label class=f>Insumo<select id=pedidoItem></select></label><label class=f>Quantidade de embalagens<input type=number id=pedidoQtd min=0.001 step=any></label><label class=f>Fornecedor (opcional)<input type=text id=pedidoFornecedor placeholder="Nome do fornecedor"></label></div>'+
+  '<button class=btn onclick="novoPedidoMobile()">Registrar pedido</button><div id=pedidosPendentes class=admin-pedidos-pendentes><p class=mini>Carregando pedidos pendentes…</p></div>'+
+  '<div class=admin-indicadores><div><h3>Prazo médio de reposição dos insumos</h3><p class=mini>Tempo entre o pedido e a confirmação do recebimento.</p><button class="btn sec peq" onclick="carregaPrazos()">Atualizar prazos</button><div id=graficoPrazos class=mini>Carregando…</div></div>'+
+  '<div><h3>Atividade de atualização dos mapas</h3><p class=mini>Alterações efetivamente aplicadas no mapa por copeira.</p><label class=f>Período<select id=periodoAtividade><option value=mes>Mês atual</option><option value=ano>Ano atual</option></select></label><button class="btn sec peq" onclick="carregaAtividade()">Atualizar atividade</button><div id=graficoAtividade class=mini>Carregando…</div></div></div></section>';
+}
+function painelCadastroItensEstoqueMobile(){
+ const categorias=['Gêneros alimentícios','Grãos e cereais','Hortifrúti','Carnes e proteínas','Laticínios','Temperos e condimentos','Dietas enterais','Suplementos','Materiais','Limpeza','Outros'];
+ const podeVerPreco=['admin','nutricionista','estoque_almox'].includes(S.u?.perfil);
+ return '<section class=cartao><h3>Cadastro e manutenção de itens</h3><p class=mini>O catálogo é compartilhado entre os estoques. O cadastro e a classificação ficam nesta página; os saldos continuam separados por setor.</p>'+
+  '<label class=f>Nome do produto<input id=in type=text placeholder="Ex.: Arroz"></label><label class=f>Unidade do estoque<input id=iu type=text placeholder="Ex.: pacote, frasco ou lata"></label>'+
+  '<label class=f>Categoria<select id=icategoria>'+categorias.map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label><label class=f>Validade (opcional)<input id=ivalidade type=date></label>'+
+  '<div class=filtros>'+(podeVerPreco?'<label class=f>Preço por unidade de estoque (R$)<input id=ip type=number min=0 step=0.01 placeholder="Opcional"></label>':'')+'<label class=f>Conteúdo por embalagem<input id=ie type=number min=0.000001 step=any></label></div>'+
+  '<fieldset class=seg><legend>Unidade do conteúdo</legend><label><input type=radio name=ieu value="g" checked> Gramas (g)</label><label><input type=radio name=ieu value="ml"> Mililitros (mL)</label><label><input type=radio name=ieu value="un"> Unidade (un)</label></fieldset>'+
+  '<button class=btn id=btnSalvarItem onclick="novoItem()">Adicionar item</button><h3>Itens cadastrados ('+S.itens.length+')</h3>'+
+  S.itens.map(i=>'<article class=admin-item><b>'+esc(i.nome)+'</b><span class=mini>'+esc(i.categoria||'Outros')+' · '+esc(i.unidade)+(i.validade?' · validade '+br(i.validade):'')+(podeVerPreco&&i.preco_unitario!=null?' · R$ '+Number(i.preco_unitario).toFixed(2):'')+'</span><button class="btn sec peq" onclick="editarItem('+i.id+')">Editar item</button></article>').join('')+'</section>'+painelPedidosEstoqueMobile();
+}
+const registrarSaidaEstoqueMobile=tenta(async()=>{
+ const id_item=Number($('#si')?.value||0),qtd=$('#sq')?.value;
+ if(!id_item||!qtd||Number(qtd)<=0)throw new Error('Informe o item e uma quantidade de saída maior que zero.');
+ const r=await api('/api/estoque/saida',{estoque:S.est,data:S.data,id_item,qtd,observacao:$('#sobs')?.value||''});
+ await vEstoque();
+ aviso('Saída registrada. Novo saldo: '+fmtMl(r.saldo)+'.',0);
+});
 function filtrarEstoque(){
  const termo=($('#buscaEstoque')?.value||'').trim().toLocaleLowerCase('pt-BR');
  const cat=$('#categoriaEstoque')?.value||'';
@@ -2893,7 +3023,7 @@ function filtrarEstoque(){
  const sel=$('#ri');if(sel&&EST){const atual=sel.value;const opcoes=EST.linhas.filter(l=>(!termo||l.nome.toLocaleLowerCase('pt-BR').includes(termo))&&(!cat||(l.categoria||'Outros')===cat));sel.innerHTML=opcoes.map(l=>`<option value=${l.id_item}>${esc(l.nome)} (${esc(l.unidade)})</option>`).join('');if(opcoes.some(l=>String(l.id_item)===atual))sel.value=atual;if(opcoes.length)origens();}
 }
 async function salvarClassificacao(id){
-  await api('/api/almox/itens/'+id,{categoria:$('#cat-'+id).value,validade:$('#val-'+id).value});
+  await api('/api/estoque/itens/'+id,{categoria:$('#cat-'+id).value,validade:$('#val-'+id).value});
   await vEstoque();
   aviso('Categoria e validade atualizadas.',0);
 }
@@ -3199,35 +3329,7 @@ async function vCad(){
       '<label class=f>Fecha<input type=time class=cc value="'+esc(v(x.fecha))+'"></label></div></div>').join('')+
     '<button class=btn onclick="salvaCfg()">Salvar horários das refeições</button></section>';
 
-  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 6</div><h2>Pedidos e acompanhamento de insumos</h2>'+
-    '<p>Registre o pedido ao fornecedor e confirme o recebimento quando o material chegar. A confirmação atualiza o estoque do Almoxarifado.</p>'+
-    '<div class=admin-form-grid><label class=f>Insumo<select id=pedidoItem></select></label>'+
-      '<label class=f>Quantidade de embalagens<input type=number id=pedidoQtd min=0.001 step=any></label>'+
-      '<label class=f>Fornecedor (opcional)<input type=text id=pedidoFornecedor placeholder="Nome do fornecedor"></label></div>'+
-    '<button class=btn onclick="novoPedidoMobile()">Registrar pedido</button>'+
-    '<div id=pedidosPendentes class=admin-pedidos-pendentes><p class=mini>Carregando pedidos pendentes…</p></div>'+
-    '<div class=admin-indicadores>'+
-      '<div><h3>Prazo médio de reposição dos insumos</h3><p class=mini>Tempo entre o pedido e a confirmação do recebimento.</p><button class="btn sec peq" onclick="carregaPrazos()">Atualizar prazos</button><div id=graficoPrazos class=mini>Carregando…</div></div>'+
-      '<div><h3>Atividade de atualização dos mapas</h3><p class=mini>Alterações efetivamente aplicadas no mapa por copeira.</p><label class=f>Período<select id=periodoAtividade><option value=mes>Mês atual</option><option value=ano>Ano atual</option></select></label><button class="btn sec peq" onclick="carregaAtividade()">Atualizar atividade</button><div id=graficoAtividade class=mini>Carregando…</div></div>'+
-    '</div></section>';
-
-  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 7</div><h2>Cadastrar itens do Almoxarifado</h2>'+
-    '<p>Cadastre o produto e sua unidade de controle. O conteúdo da embalagem (g, mL ou unidade) é diferente da quantidade de embalagens armazenadas.</p>'+
-    '<label class=f>Nome do produto<input type=text id=in placeholder="Ex.: Arroz"></label>'+
-    '<label class=f>Unidade do estoque<input type=text id=iu placeholder="Ex.: pacote, frasco ou lata"></label>'+
-    '<label class=f>Categoria<select id=icategoria><option>Gêneros alimentícios</option><option>Grãos e cereais</option><option>Hortifrúti</option><option>Carnes e proteínas</option><option>Laticínios</option><option>Temperos e condimentos</option><option>Dietas enterais</option><option>Suplementos</option><option>Materiais</option><option>Limpeza</option><option>Outros</option></select></label>'+
-    '<label class=f>Validade (opcional)<input type=date id=ivalidade></label>'+
-    '<div class=filtros><label class=f>Preço por unidade de estoque (R$)<input type=number id=ip min=0 step=0.01 placeholder="Ex.: 8,50"></label>'+
-      '<label class=f>Conteúdo por embalagem<input type=number id=ie min=0.000001 step=any placeholder="Ex.: 500"></label></div>'+
-    '<fieldset class=seg id=unidadeConteudo><legend>Unidade do conteúdo</legend>'+
-      '<label><input type=radio name=ieu value="g" checked> Gramas (g)</label>'+
-      '<label><input type=radio name=ieu value="ml"> Mililitros (mL)</label>'+
-      '<label><input type=radio name=ieu value="un"> Unidade (un)</label></fieldset>'+
-    '<p class=mini>Informe a quantidade de conteúdo em cada pacote ou frasco. A quantidade de embalagens disponíveis é registrada na tela Estoque.</p>'+
-    '<button class=btn id=btnSalvarItem onclick="novoItem()">Adicionar item</button>'+
-    '<h3>Itens cadastrados ('+S.itens.length+')</h3>'+
-    S.itens.map(i=>'<article class=admin-item><b>'+esc(i.nome)+'</b><span class=mini>'+esc(i.categoria||'Outros')+' · Validade: '+(i.validade?br(i.validade):'não informada')+' · '+esc(i.unidade)+' · '+(i.preco_unitario==null?'preço pendente':'R$ '+Number(i.preco_unitario).toFixed(2))+' · '+(i.embalagem_qtd==null?'conteúdo pendente':esc(i.embalagem_qtd+' '+i.embalagem_un))+'</span><button class="btn sec peq" onclick="editarItem('+i.id+')">Editar preço/embalagem</button></article>').join('')+
-    '</section></div>';
+  conteudo+='</div>';
 
   $('#vista').innerHTML=conteudo;
   $('#pedidoItem').innerHTML=S.itens.map(i=>'<option value="'+i.id+'">'+esc(i.nome)+'</option>').join('');
@@ -3311,18 +3413,19 @@ function editarItem(id){
  const item=S.itens.find(x=>String(x.id)===String(id));if(!item)return;
  S.itemEditando=id;
  $('#in').value=item.nome;$('#iu').value=item.unidade;
- $('#ip').value=item.preco_unitario??'';$('#ie').value=item.embalagem_qtd??'';$('#icategoria').value=item.categoria||'Gêneros alimentícios';$('#ivalidade').value=item.validade||'';
+ if($('#ip'))$('#ip').value=item.preco_unitario??'';$('#ie').value=item.embalagem_qtd??'';$('#icategoria').value=item.categoria||'Gêneros alimentícios';$('#ivalidade').value=item.validade||'';
  document.querySelectorAll('input[name=ieu]').forEach(r=>{r.checked=r.value===(item.embalagem_un||'g')});
  $('#btnSalvarItem').textContent='Salvar alterações do item';
  $('#in').scrollIntoView({behavior:'smooth',block:'center'});
 }
 const novoItem=tenta(async()=>{
  const unidadeConteudo=document.querySelector('input[name=ieu]:checked');
- const corpo={nome:$('#in').value,unidade:$('#iu').value,preco_unitario:$('#ip').value,
+ const podeVerPreco=['admin','nutricionista','estoque_almox'].includes(S.u?.perfil);
+ const corpo={nome:$('#in').value,unidade:$('#iu').value,...(podeVerPreco?{preco_unitario:$('#ip')?.value}:{}),
   embalagem_qtd:$('#ie').value,embalagem_un:unidadeConteudo?unidadeConteudo.value:'g',categoria:$('#icategoria').value,validade:$('#ivalidade').value};
- if(S.itemEditando)await api('/api/admin/itens/'+S.itemEditando,corpo);
- else await api('/api/admin/itens',corpo);
- S.itemEditando=null;await recarregaBase();await vCad();aviso('Item salvo.',0);
+ if(S.itemEditando)await api('/api/estoque/itens/'+S.itemEditando,corpo);
+ else await api('/api/estoque/itens',corpo);
+ S.itemEditando=null;await recarregaBase();await vEstoque();aviso('Item salvo no estoque.',0);
 });
 (async()=>{
   // Sem token salvo, a tela de login é o estado inicial normal: não consultar /api/eu.

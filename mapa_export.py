@@ -1279,7 +1279,7 @@ def exportar_pdf_mapa_mobile(caminho, documento, pdf_factory=None):
 
 
 def exportar_pdf_retiradas_mobile(caminho, movimentos, ano, mes, pdf_factory=None):
-    """Relatório mensal simplificado do livro remoto de retiradas do Almoxarifado."""
+    """Relatório mensal do livro remoto de entradas e saídas do Almoxarifado."""
     ano, mes = int(ano), int(mes)
     if ano < 2000 or mes < 1 or mes > 12:
         raise ValueError("Competência inválida.")
@@ -1297,7 +1297,7 @@ def exportar_pdf_retiradas_mobile(caminho, movimentos, ano, mes, pdf_factory=Non
         pdf.add_page()
         pdf.set_text_color(*VERDE_PDF)
         pdf.set_font("Helvetica", "B", 14)
-        pdf.text(10, 14, _l1("RELATORIO MENSAL DE RETIRADAS - ALMOXARIFADO"))
+        pdf.text(10, 14, _l1("RELATORIO MENSAL DE ENTRADAS E SAIDAS - ALMOXARIFADO"))
         pdf.set_font("Helvetica", "", 8)
         pdf.text(10, 20, _l1("%s / %s  |  Gerado em %s" % (meses[mes], ano, datetime.now().strftime("%d/%m/%Y"))))
         pdf.set_font("Helvetica", "B", 8)
@@ -1550,3 +1550,181 @@ def exportar_pdf(caminho, linhas_mapa, data_iso, setor_nome, incluir_vagos=True,
     return caminho
 
 
+
+
+def exportar_excel_mapa_mobile(caminho, documento):
+    """Gera XLSX do mesmo snapshot de mapa utilizado na visualização mobile."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill, Border, Side
+    from openpyxl.utils import get_column_letter
+
+    documento = documento if isinstance(documento, dict) else {}
+    tipo = str(documento.get("tipo") or "").strip().lower()
+    if tipo not in ("copeiras", "visitas"):
+        raise ValueError("Tipo de mapa mobile inválido.")
+    if tipo == "copeiras":
+        titulo = "MAPA DE DIETAS E SUPLEMENTAÇÃO — COPA"
+        colunas = [
+            ("leito", "Leito", 12), ("paciente", "Paciente", 30),
+            ("idade", "Idade", 12), ("dieta", "Dieta base", 24),
+            ("caracteristicas", "Características da dieta", 34),
+            ("alergias", "Alergias / intolerâncias", 34),
+            ("aversoes", "Aversões — não oferecer", 28),
+            ("preferencias", "Preferências", 28),
+            ("suplemento", "Suplementação", 38),
+            ("horario", "Horários / quantidade", 34),
+            ("acompanhante", "Acompanhante", 14),
+        ]
+    else:
+        titulo = "MAPA DE VISITAS NUTRICIONAIS"
+        colunas = [
+            ("leito", "Leito", 12), ("paciente", "Paciente", 30),
+            ("idade", "Idade", 12), ("sexo_cor", "Sexo / cor", 18),
+            ("dieta", "Dieta / via", 25), ("antropometria", "Antropometria", 34),
+            ("metas", "Metas diárias", 30), ("caracteristicas", "Características", 32),
+            ("diagnostico", "Diagnóstico / condições", 38),
+            ("alergias", "Alergias / intolerâncias", 34),
+            ("preferencias", "Preferências / aversões", 34),
+            ("suplemento", "Suplementação / enteral", 40),
+        ]
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Mapa Copa" if tipo == "copeiras" else "Visitas"
+    verde = "174F3A"
+    verde_claro = "DDEFE4"
+    branco = "FFFFFF"
+    cinza = "E8EEE9"
+    laranja_claro = "FFF0D9"
+    vermelho_claro = "FCE7E5"
+    linha = Side(style="thin", color="BAC8BE")
+    ultima_coluna = len(colunas)
+
+    ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=ultima_coluna)
+    ws.cell(1, 1, titulo)
+    ws.cell(1, 1).font = Font(bold=True, size=15, color=verde)
+    ws.cell(1, 1).alignment = Alignment(vertical="center")
+    ws.row_dimensions[1].height = 26
+    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=ultima_coluna)
+    ws.cell(2, 1, "Data: %s" % _fmt_data(documento.get("data")))
+    ws.cell(2, 1).font = Font(size=10, color="40564A")
+    ws.freeze_panes = "A5"
+    ws.sheet_view.showGridLines = False
+
+    for idx, (_, rotulo, largura) in enumerate(colunas, 1):
+        celula = ws.cell(4, idx, rotulo)
+        celula.fill = PatternFill("solid", fgColor=verde)
+        celula.font = Font(bold=True, color=branco)
+        celula.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        celula.border = Border(left=linha, right=linha, top=linha, bottom=linha)
+        ws.column_dimensions[get_column_letter(idx)].width = largura
+    ws.row_dimensions[4].height = 30
+
+    atual = 5
+    setores = documento.get("setores") or []
+    for setor in setores:
+        ws.merge_cells(start_row=atual, start_column=1, end_row=atual, end_column=ultima_coluna)
+        cab = ws.cell(atual, 1, str(setor.get("nome") or "Setor"))
+        cab.fill = PatternFill("solid", fgColor=verde_claro)
+        cab.font = Font(bold=True, color=verde)
+        cab.alignment = Alignment(vertical="center")
+        atual += 1
+        registros = setor.get("linhas") or []
+        for registro in registros:
+            for idx, (chave, _, _) in enumerate(colunas, 1):
+                valor = registro.get(chave)
+                celula = ws.cell(atual, idx, "" if valor is None else str(valor))
+                celula.alignment = Alignment(vertical="top", wrap_text=True)
+                celula.border = Border(left=linha, right=linha, top=linha, bottom=linha)
+                if (atual % 2) == 0:
+                    celula.fill = PatternFill("solid", fgColor="F7FAF7")
+                if tipo == "copeiras" and chave == "alergias" and str(valor or "").strip():
+                    celula.fill = PatternFill("solid", fgColor=vermelho_claro)
+                    celula.font = Font(color="9C2F24", bold=True)
+                elif tipo == "copeiras" and chave == "suplemento" and str(valor or "").strip():
+                    celula.fill = PatternFill("solid", fgColor=laranja_claro)
+            ws.row_dimensions[atual].height = 42
+            atual += 1
+        if not registros:
+            ws.cell(atual, 1, "Nenhum paciente/leito registrado.")
+            atual += 1
+    if atual == 5:
+        ws.cell(5, 1, "Nenhum setor ou registro disponível.")
+    ws.auto_filter.ref = "A4:%s%d" % (get_column_letter(ultima_coluna), max(4, atual - 1))
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_view.zoomScale = 80
+    wb.save(caminho)
+    return caminho
+
+
+def exportar_xlsx_retiradas_mobile(caminho, movimentos):
+    """Gera planilha auditável das entradas e saídas mensais do Almoxarifado."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill, Border, Side
+    from openpyxl.utils import get_column_letter
+
+    registros = list(movimentos or [])
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Movimentações"
+    titulo = "MOVIMENTAÇÕES MENSAIS — ENTRADAS E SAÍDAS"
+    ws.merge_cells("A1:K1")
+    ws["A1"] = titulo
+    ws["A1"].font = Font(bold=True, size=14, color="174F3A")
+    ws.row_dimensions[1].height = 24
+    cabecalhos = [
+        "Data", "Hora", "Item", "Unidade", "Operação", "Motivo",
+        "Quantidade", "Valor unitário (R$)", "Valor total (R$)",
+        "Responsável", "Observação",
+    ]
+    larguras = [13, 11, 32, 12, 14, 28, 15, 19, 19, 24, 42]
+    verde = "174F3A"
+    borda = Side(style="thin", color="BAC8BE")
+    for idx, (rotulo, largura) in enumerate(zip(cabecalhos, larguras), 1):
+        c = ws.cell(3, idx, rotulo)
+        c.fill = PatternFill("solid", fgColor=verde)
+        c.font = Font(bold=True, color="FFFFFF")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = Border(left=borda, right=borda, top=borda, bottom=borda)
+        ws.column_dimensions[get_column_letter(idx)].width = largura
+    for num_linha, mov in enumerate(registros, 4):
+        valores = [
+            mov.get("data"), mov.get("hora"), mov.get("item"), mov.get("unidade"),
+            mov.get("tipo") or mov.get("operacao"), mov.get("motivo") or "",
+            mov.get("quantidade") or mov.get("qtd") or 0,
+            mov.get("valor_unitario") if mov.get("valor_unitario") is not None else mov.get("preco_unitario"),
+            mov.get("valor_total") if mov.get("valor_total") is not None else mov.get("custo"),
+            mov.get("responsavel") or mov.get("usuario") or "", mov.get("observacao") or "",
+        ]
+        for idx, valor in enumerate(valores, 1):
+            c = ws.cell(num_linha, idx, valor)
+            c.alignment = Alignment(vertical="top", wrap_text=True)
+            c.border = Border(left=borda, right=borda, top=borda, bottom=borda)
+            if num_linha % 2 == 0:
+                c.fill = PatternFill("solid", fgColor="F7FAF7")
+            if idx in (8, 9) and isinstance(valor, (int, float)):
+                c.number_format = '"R$" #,##0.00'
+            if idx == 7 and isinstance(valor, (int, float)):
+                c.number_format = '#,##0.###'
+        ws.row_dimensions[num_linha].height = 28
+    linha_total = max(4, len(registros) + 4)
+    ws.cell(linha_total, 6, "Total documentado")
+    ws.cell(linha_total, 6).font = Font(bold=True, color=verde)
+    ws.cell(linha_total, 7, "=SUM(G4:G%d)" % max(3, linha_total - 1))
+    ws.cell(linha_total, 9, "=SUM(I4:I%d)" % max(3, linha_total - 1))
+    ws.cell(linha_total, 7).number_format = '#,##0.###'
+    ws.cell(linha_total, 9).number_format = '"R$" #,##0.00'
+    for celula in ws[linha_total]:
+        celula.font = Font(bold=True, color=verde)
+    ws.freeze_panes = "A4"
+    ws.auto_filter.ref = "A3:K%d" % max(3, linha_total - 1)
+    ws.sheet_view.showGridLines = False
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    wb.save(caminho)
+    return caminho

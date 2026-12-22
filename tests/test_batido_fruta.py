@@ -21,7 +21,7 @@ class TestBatidoComFruta(unittest.TestCase):
         self.assertIn("class=sp-fruta type=checkbox", html)
         self.assertIn("ehAdminMobile()?'':'disabled'", html)
         self.assertIn("batido_fruta:c.querySelector('.sp-fruta').checked", html)
-        self.assertIn("batido_fruta:false", html)
+        self.assertIn("batido_fruta:!!wrap.querySelector('.copa-sup-fruta')?.checked", html)
 
     def test_resumo_compartilhado_com_pdf_exibe_preparo_com_fruta(self):
         import mapa_apresentacao as apresentacao

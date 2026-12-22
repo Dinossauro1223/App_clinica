@@ -180,10 +180,10 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("S.setores.map(s=>", self.html)
 
 
-    def test_copa_apenas_visualiza_suplementos_e_opcoes_admin_ficam_ocultas(self):
+    def test_copa_exibe_campos_operacionais_e_oculta_edicao_clinica(self):
         html = self.html
+        servidor = (ROOT / "mobile" / "servidor.py").read_text(encoding="utf-8")
         self.assertIn("const DIETAS_MAPA=[", html)
-        self.assertIn("<select class=di>", html)
         self.assertNotIn("<datalist id=dietas>", html)
         self.assertIn("if(S.u?.perfil==='copa'||S.u?.perfil==='admin'){", html)
         self.assertIn("Atualização do mapa — todos os setores", html)
@@ -192,27 +192,30 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertIn("function propostaMapaHtml(l,propostas=[])", html)
         self.assertIn("O mapa oficial deste leito permanece preservado.", html)
         self.assertIn("mapa.propostas", html)
-        self.assertIn("class=copa-sup-add", html)
-        self.assertIn("S.u?.perfil==='copa'?[...suplementosDoSnapshot(e)", html)
-        self.assertIn("água misturada:", html)
+        for campo in ("class=copa-sup-add", "class=copa-sup-volume", "class=copa-sup-ref",
+                      "class=copa-sup-fruta", "class=copa-sup-diluido", "class=copa-sup-agua"):
+            self.assertIn(campo, html)
         self.assertIn("Doses e diluições por administração:", html)
-        self.assertIn("if(!ehAdminMobile())return;", html)
-        self.assertIn("${ehAdminMobile()?'<button type=button class=", html)
         self.assertIn("data-sup-json=", html)
-        self.assertIn("ehAdminMobile()?[...e.querySelectorAll('[data-sup]')]", html)
-        self.assertIn("<select class=v-tipo-dieta>", html)
-        self.assertIn("suplementosDoSnapshot(e)", html)
-        self.assertIn("<label class=f>Sexo<select class=sexo>", html)
-        self.assertIn("sexo:e.querySelector('.sexo').value", html)
-        self.assertIn("sexo=card.querySelector('.sexo').value", html)
-        self.assertNotIn("class=v-sexo", html)
-        self.assertNotIn("l.visita?.sexo", html)
-        somente_leitura = html.split("if(!ehAdminMobile()){", 1)[1].split("const catalogo=", 1)[0]
-        for campo in ("sp-id", "sp-meta", "sp-incremento", "sp-inicio", "sp-agua", "sp-ref", "sp-fruta"):
-            self.assertNotIn(campo, somente_leitura)
-        self.assertNotIn("<button", somente_leitura)
-        self.assertNotIn("<input", somente_leitura)
-        self.assertNotIn("<select", somente_leitura)
+        copa = html.split("function leitoCopaHtml(l,P=[]){", 1)[1].split("const leito=", 1)[0]
+        for campo in ("Alergias e intolerâncias", "Infecção no trato urinário (ITU)",
+                      "Preferências", "Aversões — não oferecer", "Acompanhante",
+                      "Via de alimentação", "Consistência"):
+            self.assertIn(campo, copa)
+        self.assertNotIn("<select class=di>", copa)
+        self.assertNotIn("class=v-tipo-dieta", copa)
+        self.assertNotIn("class=sexo", copa)
+        self.assertNotIn("class=diagnostico", copa)
+        self.assertNotIn("Diagnóstico", copa)
+        self.assertNotIn("Cor</b>", copa)
+        self.assertNotIn("Sexo</b>", copa)
+        self.assertIn('campos_permitidos_copa = {"alergias_intolerancias", "itu", "caracteristicas_copa_json"}', servidor)
+        coleta = html.split("const coleta=(raiz=document)=>", 1)[1].split("\\nasync function vMenuDia()", 1)[0]
+        self.assertIn("S.u?.perfil==='copa'?[...suplementosDoSnapshot(e)", coleta)
+        self.assertIn("copa-sup-add:checked", coleta)
+        self.assertIn("function coletaVisita(card)", html)
+        self.assertIn("batido_fruta:!!wrap.querySelector('.copa-sup-fruta')?.checked", coleta)
+        self.assertIn("function suplementosDoSnapshot(e)", html)
 
     def test_menu_do_dia_nao_depende_do_cache_de_producao_para_abrir_offline(self):
         self.assertIn("resposta.queued", self.html)
