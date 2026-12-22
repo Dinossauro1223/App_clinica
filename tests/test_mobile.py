@@ -2226,6 +2226,7 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertIn("function painelRetiradasMesHtml()", html)
         self.assertIn("PDF de entradas e saídas", html)
         self.assertIn("XLSX de entradas e saídas", html)
+        self.assertIn("if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(mes))", html)
         self.assertIn("baixarXlsxRetiradasMobile", html)
         self.assertIn("S.est!=='almox'", html)
         self.assertIn("['admin','estoque_almox']", html)
