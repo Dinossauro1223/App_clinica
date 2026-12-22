@@ -15,6 +15,7 @@ on:
       - .github/workflows/build-integrated-distribution.yml
       - Gerar_e_Abrir_NutriLab.bat
       - mobile/version.properties # compatibilidade
+      - mobile/server_version.properties
       - mobile/android/**
       - scripts/build/mobile/Gerar_APK.bat
       - mobile/apk/Gerar_APK.bat # wrapper legado
