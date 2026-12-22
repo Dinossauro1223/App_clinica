@@ -1352,7 +1352,10 @@ async function prepararCacheOffline(usuario, data, setores){
     tarefas.push(()=>api('/api/estoque?estoque=almox&data='+encodeURIComponent(data||'')).catch(()=>null));
   }
   // Pré-carrega as orientações visíveis e suas imagens no cache cifrado local do APK.
-  if(usuario)tarefas.push(()=>api('/api/orientacoes').catch(()=>null));
+  if(usuario){
+    const chaveCache=encodeURIComponent(String(usuario.id||'local'));
+    tarefas.push(()=>api('/api/orientacoes?cache_usuario='+chaveCache).catch(()=>null));
+  }
   // Só administradores podem consultar os pedidos de compra e os prazos médios.
   if(usuario&&usuario.perfil==='admin'&&!estoquePendente){
     tarefas.push(()=>api('/api/admin/almox/pedidos').catch(()=>null));
@@ -3112,7 +3115,8 @@ function renderOrientacaoBloco(b){
  return '<div class=orientacao-texto>'+esc(b.texto||'').replace(/\n/g,'<br>')+'</div>';
 }
 async function vOrientacoes(){
- const j=await api('/api/orientacoes'),os=j.orientacoes||[];
+ const chaveCache=encodeURIComponent(String(S.u?.id||'local'));
+ const j=await api('/api/orientacoes?cache_usuario='+chaveCache),os=j.orientacoes||[];
  window._orientacoesCache=os;
  const admin=S.u.perfil==='admin';
  const setor=S.u.perfil==='copa'?'copa':S.u.perfil==='estoque_almox'?'almox':S.u.perfil==='estoque_cozinha'?'cozinha':'todos';
