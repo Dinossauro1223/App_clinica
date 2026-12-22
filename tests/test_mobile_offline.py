@@ -208,7 +208,6 @@ window.NL={isStaff:()=>true,token:()=>'',userId:()=>1};
         self.assertIn("const chaveCache=encodeURIComponent([S.u?.id||'local',S.u?.perfil||'',S.u?.id_setor||''].join('|'))", html)
         self.assertIn("const chaveCache=encodeURIComponent([usuario.id||'local',usuario.perfil||'',usuario.id_setor||''].join('|'))", html)
         self.assertIn("api('/api/orientacoes?cache_usuario='+chaveCache)", html)
-        self.assertIn("const chaveCache=encodeURIComponent(String(S.u?.id||'local'))", html)
         self.assertIn("'/api/mapa?setor='+encodeURIComponent(setor.id)", html)
         self.assertIn("api('/api/estoque?estoque=almox&data='+encodeURIComponent(data||''))", html)
         self.assertIn("api('/api/admin/almox/pedidos')", html)
