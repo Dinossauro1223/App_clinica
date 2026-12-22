@@ -1932,7 +1932,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             if u["perfil"] == "copa":
                 # A Copa consulta idade, sexo/cor e diagnóstico já registrados,
                 # mas não pode alterá-los por chamadas diretas à API.
-                for campo in ("sexo", "cor", "dieta", "diagnostico"):
+                for campo in ("sexo", "cor", "dieta", "diagnostico", "idade_anos", "idade_meses"):
                     n[campo] = atual_l.get(campo)
             if u["perfil"] == "copa" and visita_recebida:
                 visita_normalizada = _normalizar_visita(visita_recebida)

@@ -35,6 +35,7 @@ class MobileTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        sv._DEBUG_HTTP_ERRORS = True
         cls.tmp = tempfile.TemporaryDirectory()
         db = str(Path(cls.tmp.name) / "teste.db")
         senha = sv.preparar_banco(db)
@@ -58,6 +59,7 @@ class MobileTest(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
         cls.tmp.cleanup()
+        sv._DEBUG_HTTP_ERRORS = False
 
     # -------------------------------------------------------------- auxiliares
     def leito(self, tok, lid, dia=None):
@@ -1025,7 +1027,7 @@ class MobileTest(unittest.TestCase):
         })
         self.assertEqual(codigo, 403, servico_funcionario)
         codigo, anotacao_clinica = self.chamar(self.t["cop"], "POST", "/api/refeicoes/servicos", {
-            **base, "observacao": "Anotação clínica",
+            **base, "publico": "paciente", "observacao": "Anotação clínica",
         })
         self.assertEqual(codigo, 403, anotacao_clinica)
 
@@ -1189,7 +1191,7 @@ class MobileTest(unittest.TestCase):
         linha = next(x for x in leitura["linhas"] if x["id_leito"] == lid)
         self.assertEqual(
             (linha["idade_anos"], linha["sexo"], linha["cor"], linha["dieta"], linha["diagnostico"], linha["via"]),
-            (25, "H", "B", "Geral", "Diagnóstico original", "Enteral"),
+            (67, "H", "B", "Geral", "Diagnóstico original", "Enteral"),
         )
 
 
@@ -1445,13 +1447,15 @@ class MobileTest(unittest.TestCase):
         self.publicar([{"id_leito": 3, "nome": "Paciente Teste 3", "dieta": "Geral"}])
         cod, r = self.chamar(t["cop"], "POST", "/api/mapa", {"linhas": [{"id_leito": 3, "nome": "Paciente Teste 3", "dieta": "Pastosa"}]})
         self.assertEqual(r["pendente"], 1)
-        self.assertEqual(self.leito(t["cop"], 3)["dieta"], "Geral")  # nada foi sobrescrito
+        self.assertEqual(self.leito(t["nut"], 3)["dieta"], "Geral")  # valor protegido continua no mapa clínico
+        self.assertEqual(self.leito(t["cop"], 3)["dieta"], "")  # campo geral não é exibido para Copa
         k = next(x for x in self.chamar(t["nut"], "GET", "/api/nutri/correcoes")[1]["correcoes"] if "A03" in x["rotulo"])
         self.assertEqual(k["valor_atual"]["dieta"], "Geral")
         self.assertFalse([x for x in self.chamar(t["nut2"], "GET", "/api/nutri/correcoes")[1]["correcoes"] if "A03" in x["rotulo"]])
         self.assertEqual(self.chamar(t["nut2"], "POST", "/api/nutri/correcoes/%d" % k["id"], {"acao": "aprovar"})[0], 403)
         self.assertEqual(self.chamar(t["nut"], "POST", "/api/nutri/correcoes/%d" % k["id"], {"acao": "aprovar"})[0], 200)
-        self.assertEqual(self.leito(t["cop"], 3)["dieta"], "Pastosa")
+        self.assertEqual(self.leito(t["nut"], 3)["dieta"], "Pastosa")
+        self.assertEqual(self.leito(t["cop"], 3)["dieta"], "")
     def test_operacao_offline_reenviada_com_mesmo_id_nao_duplica_e_rejeita_reuso(self):
         corpo = {
             "nome": "Setor Idempotência Offline",
@@ -2027,10 +2031,9 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertIn("Aversões — não oferecer", bloco)
         self.assertIn("Alergias e intolerâncias", bloco)
         self.assertIn("Infecção no trato urinário (ITU)", bloco)
-        self.assertIn("copa-sup-volume", bloco)
-        self.assertIn("copa-sup-fruta", bloco)
-        self.assertIn("copa-sup-diluido", bloco)
-        self.assertIn("copa-sup-ref", bloco)
+        suplemento_copa = html.split("function suplementosCopaHtml(l,P=[]){", 1)[1].split("\\nfunction textoDoseSuplemento", 1)[0]
+        for campo in ("copa-sup-volume", "copa-sup-fruta", "copa-sup-diluido", "copa-sup-ref", "copa-sup-agua"):
+            self.assertIn(campo, suplemento_copa)
 
     def test_visita_administrador_disponibiliza_estimativas_aj_pb_e_correcao_antropometrica(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")

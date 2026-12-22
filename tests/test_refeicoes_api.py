@@ -139,7 +139,7 @@ class TestRefeicoesAPI(unittest.TestCase):
         self.assertTrue(resultado["ok"])
         relatorio = self.api("GET", "/api/refeicoes/relatorio",
                              query={"inicio": dia, "fim": dia})
-        self.assertEqual(relatorio["custos"]["pacientes"]["custo"], 0)
+        self.assertIsNone(relatorio["custos"]["pacientes"]["custo"])
         self.assertEqual(relatorio["servicos"][0]["data_refeicao"], dia)
 
 

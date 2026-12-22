@@ -39,7 +39,8 @@ class TestDocumentoMobile(unittest.TestCase):
         self.assertIn("agua_ml:s.agua_ml??null", conteudo)
         self.assertIn("agua_separada_ml:s.agua_separada_ml??null", conteudo)
         self.assertIn("agua_separada_ml:baseSup.agua_separada_ml??null", conteudo)
-        self.assertIn("agua_ml:agua,diluido_em_agua:diluido", conteudo)
+        self.assertIn("agua_ml:agua,agua_separada_ml:null", conteudo)
+        self.assertIn("diluido_em_agua:diluido", conteudo)
         self.assertIn("agua_separada_ml:null", conteudo)
         self.assertIn("agua_adicionada_ml:agua", conteudo)
 
