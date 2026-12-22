@@ -809,7 +809,7 @@ class AppClinica(ctk.CTk):
                 if atualizacao_servidor.atualizacao_requerida:
                     if not atualizacao_servidor.servidor_parado:
                         self._mobile_resultados.put((
-                            "ok",
+                            "aviso",
                             atualizacao_servidor.detalhe,
                             None,
                         ))
@@ -824,7 +824,12 @@ class AppClinica(ctk.CTk):
                             "e o serviço anterior foi preservado."
                         )
                         self._registrar_progresso_servidor_mobile(detalhe)
-                        self._mobile_resultados.put(("erro", detalhe, None))
+                        tipo_resultado = (
+                            "aviso"
+                            if status_servidor.estado in ("ready", "legacy")
+                            else "erro"
+                        )
+                        self._mobile_resultados.put((tipo_resultado, detalhe, None))
                         return
                 else:
                     self._mobile_resultados.put((
@@ -1144,6 +1149,16 @@ class AppClinica(ctk.CTk):
                     f"Usuário: admin\\nSenha inicial: {senha_inicial}\\n\\n"
                     "Altere a senha após o primeiro acesso e guarde-a em local seguro."
                 )
+        elif tipo == "aviso":
+            # O serviço anterior continua atendendo os celulares; não declarar
+            # indisponibilidade quando a atualização não pôde ser autorizada.
+            self._mobile_status = "pronto"
+            print("NutriLab Mobile — atualização pendente:", detalhe)
+            messagebox.showwarning(
+                "Atualização do servidor mobile pendente",
+                detalhe + "\\n\\nO servidor atual foi preservado para manter o acesso dos celulares. "
+                "A interface nova só ficará disponível depois de uma atualização segura do serviço."
+            )
         else:
             self._mobile_status = "indisponivel"
             messagebox.showwarning(
