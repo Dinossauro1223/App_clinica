@@ -226,6 +226,9 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
         )
         self.assertIn("if atualizacao_servidor.atualizacao_requerida:", texto)
         self.assertIn("if not atualizacao_servidor.servidor_parado:", texto)
+        self.assertIn('self._mobile_resultados.put((\n                            "aviso",', texto)
+        self.assertIn('elif tipo == "aviso":', texto)
+        self.assertIn('Atualização do servidor mobile pendente', texto)
         self.assertIn(
             'mobile_server_health.porta_local_disponivel("0.0.0.0", 8765)',
             texto,
