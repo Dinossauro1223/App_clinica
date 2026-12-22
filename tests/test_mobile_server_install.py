@@ -44,6 +44,17 @@ def criar_zip_servidor(destino, versao="1.0.0", conteudo_exe=b"servidor-exe-v1",
 
 
 class TestInstalacaoServidorMobile(unittest.TestCase):
+    def test_versao_padrao_do_servidor_corresponde_ao_arquivo_canonico(self):
+        propriedades = (
+            Path(__file__).resolve().parents[1] / "mobile" / "server_version.properties"
+        ).read_text(encoding="utf-8")
+        valores = dict(
+            linha.split("=", 1)
+            for linha in propriedades.splitlines()
+            if linha.strip() and not linha.lstrip().startswith("#") and "=" in linha
+        )
+        self.assertEqual(SERVER_VERSION, valores.get("version"))
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="nutrilab-server-install-")
         self.raiz = Path(self.tmp.name)
