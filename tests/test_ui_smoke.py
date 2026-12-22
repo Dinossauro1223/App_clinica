@@ -481,7 +481,7 @@ class TestInterface(unittest.TestCase):
         self.assertIs(self.ui._cabecalho_fixo_mapa.master, self.app.area_principal)
         self.assertIs(self.ui._titulo_area_mapa.master, self.ui._linha_superior_cabecalho_mapa)
         self.assertIs(self.ui._acoes_cabecalho_mapa.master, self.ui._linha_superior_cabecalho_mapa)
-        self.assertIs(self.ui._filtros_mapa.master, self.ui._cabecalho_fixo_mapa)
+        self.assertIs(self.ui._filtros_mapa.master, self.ui._linha_superior_cabecalho_mapa)
         self.assertIs(self.ui.lbl_status_sync.master, self.ui._filtros_mapa)
         self.assertEqual(len(self.ui._linhas_acoes_mapa), 3)
         self.assertEqual(
