@@ -233,7 +233,7 @@ class Graficos:
         assert not visiveis[3], "o grupo com um gráfico só não deveria ter setas"
 
     def desenho_inicial_imagem(self):
-        """Estilo "imagens simples": os PNG do matplotlib, como antes."""
+        """Estilo "imagens simples": PNGs renderizados pelo Pillow a partir da cena nativa."""
         p = self.montar(self.gl.DISPOSICAO_LADO_A_LADO, "imagem")
         assert len(p.faixas) == 4, f"{len(p.faixas)} faixas, esperadas 4 (um por grupo)"
         assert len(p.imagens) == 10, f"{len(p.imagens)} imagens, esperadas 10"
