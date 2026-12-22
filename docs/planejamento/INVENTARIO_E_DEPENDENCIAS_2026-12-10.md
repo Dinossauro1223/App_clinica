@@ -107,6 +107,22 @@ A sequência permanece a aprovada no plano estrutural:
 5. Mover módulos Python por domínio em pequenos lotes, corrigindo imports sem alterar regras clínicas.
 6. Remover compatibilidade antiga somente após busca por referências e testes de distribuição.
 
+## 7. Atualização de empacotamento — 22/12/2026
+
+Esta seção registra a alteração posterior à auditoria original de 10/12/2026. A versão histórica acima descreve o estado
+na data do inventário; desde a otimização de 22/12/2026:
+
+- `matplotlib` foi removido das dependências de execução. Os gráficos em imagem usam Pillow sobre a mesma cena do
+  `graficos_nativos.py`, e as curvas OMS são desenhadas em Tk Canvas.
+- `numpy` e os pacotes transitivos exclusivos do Matplotlib foram retirados do lock de execução.
+- O decoder AVIF do Pillow é excluído do executável. Os formatos PNG/JPG/JPEG/WEBP continuam aceitos e o build verifica
+  explicitamente a presença do suporte WEBP.
+- Não foram removidos os dados Babel, PDFium, PDFMiner, cryptography, lxml, Tcl/Tk ou catálogos clínicos: ainda há
+  dependências e recursos do fluxo de documentos, da interface e da operação mobile que precisam deles.
+
+A redução efetiva só será declarada depois de o workflow gerar, validar e medir o novo ZIP Windows. Nenhuma otimização
+será mesclada caso a abertura do executável, os gráficos, as curvas OMS, os documentos ou os testes de plataforma falhem.
+
 ## 6. Limites desta entrega
 
 Esta primeira etapa não muda telas, regras nutricionais, banco, permissões ou protocolo de sincronização. Não apaga duplicatas necessárias, catálogos ou arquivos que apenas parecem antigos. A limpeza de dependências restringiu-se à declaração duplicada de Pillow no conjunto de build.
