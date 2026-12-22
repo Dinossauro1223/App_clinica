@@ -39,26 +39,32 @@ class TestDesktopSemSQLiteOperacionalMobile(unittest.TestCase):
         self.assertNotIn("sqlite3.connect(", metodo)
         self.assertNotIn("mobile.servidor", metodo)
 
-    def test_configuracao_de_janelas_usa_api_http(self):
+    def test_configuracao_de_janelas_e_local_com_publicacao_mobile_opcional(self):
         metodo = method_source(
             ROOT / "configuracoes_ui.py", "ConfiguracoesUI", "_refeicoes"
         )
-        self.assertIn("listar_janelas_refeicoes_http", metodo)
+        self.assertIn("db_path = self._banco_refeicoes_local()", metodo)
+        self.assertIn("rdb.listar_janelas(db_path)", metodo)
+        self.assertIn("rdb.salvar_janela(db_path", metodo)
+        self.assertIn("rdb.remover_janela(db_path", metodo)
+        self.assertIn("Publicar no Mobile (opcional)", metodo)
         self.assertIn("salvar_janela_refeicao_http", metodo)
-        self.assertIn("ui_workers.executar_em_segundo_plano", metodo)
-        self.assertNotIn("rdb.", metodo)
+        self.assertIn("abrir_dialogo_conexao_http", metodo)
         self.assertNotIn("_mobile_db_path(", metodo)
         self.assertNotIn("sqlite3.connect(", metodo)
         self.assertNotIn("servidor_mobile.conectar(", metodo)
 
-    def test_configuracao_de_custos_usa_api_http(self):
+    def test_configuracao_de_custos_e_local_com_publicacao_mobile_opcional(self):
         metodo = method_source(
             ROOT / "configuracoes_ui.py", "ConfiguracoesUI", "_precos_refeicoes"
         )
-        self.assertIn("listar_precos_refeicoes_http", metodo)
+        self.assertIn("db_path = self._banco_refeicoes_local()", metodo)
+        self.assertIn("rdb.listar_precos_refeicoes(db_path)", metodo)
+        self.assertIn("rdb.salvar_preco_refeicao(db_path", metodo)
+        self.assertIn("rdb.remover_preco_refeicao(db_path", metodo)
+        self.assertIn("Publicar no Mobile (opcional)", metodo)
         self.assertIn("salvar_preco_refeicao_http", metodo)
-        self.assertIn("ui_workers.executar_em_segundo_plano", metodo)
-        self.assertNotIn("rdb.", metodo)
+        self.assertIn("abrir_dialogo_conexao_http", metodo)
         self.assertNotIn("_mobile_db_path(", metodo)
         self.assertNotIn("sqlite3.connect(", metodo)
         self.assertNotIn("servidor_mobile.conectar(", metodo)
