@@ -155,20 +155,26 @@ class TestExportacoes(unittest.TestCase):
         self.assertEqual(caminhos_verificados, [alias])
         abrir.assert_called_once_with(alias)
 
-    def test_caminho_unicode_longo_usa_alias_83_quando_disponivel(self):
+    def test_caminho_unicode_longo_encurta_pasta_e_preserva_extensao_xlsx(self):
         caminho = (
             self.raiz / "Mapas" / "Visitas nutricionais"
-            / "Mapa_Nutricional_DEMONSTRAÇÃO_—_NÃO_UTILIZAR_EM_ATENDIMENTO_2026-12-21.pdf"
+            / "Mapa_Copeiras_Todos_os_setores_2026-12-22.xlsx"
         )
         caminho.parent.mkdir(parents=True, exist_ok=True)
-        caminho.write_bytes(b"%PDF-teste")
-        alias = r"C:\Users\THIAGO~1\DOCUME~1\PROGRA~1\MAPA_N~1.PDF"
+        caminho.write_bytes(b"PK-teste-xlsx")
+        pasta_curta = os.path.join(str(self.raiz.resolve()), "MAPAS", "VISITA~1")
+        chamadas = []
 
-        resolvido = exportacoes._caminho_curto_windows(
-            str(caminho.resolve()),
-            resolver=lambda _original: alias,
-        )
-        self.assertEqual(resolvido, alias)
+        def resolver(pasta):
+            chamadas.append(pasta)
+            return pasta_curta
+
+        resolvido = exportacoes._caminho_curto_windows(str(caminho.resolve()), resolver=resolver)
+        self.assertEqual(chamadas, [str(caminho.parent.resolve())])
+        self.assertEqual(resolvido, os.path.join(pasta_curta, caminho.name))
+        self.assertEqual(Path(resolvido).name, caminho.name)
+        self.assertEqual(Path(resolvido).suffix, ".xlsx")
+        self.assertFalse(resolvido.lower().endswith(".xls"))
         self.assertLess(len(resolvido), len(str(caminho.resolve())))
 
     def test_caminho_original_e_preservado_quando_alias_83_nao_existe(self):
