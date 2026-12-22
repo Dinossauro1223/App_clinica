@@ -14,8 +14,26 @@ class TestUtilitarioApk(unittest.TestCase):
             linha.split("=", 1) for linha in canonica.splitlines()
             if linha.strip() and "=" in linha
         )
-        self.assertEqual(propriedades["versionName"], "1.0.4")
-        self.assertEqual(int(propriedades["versionCode"]), 30000003)
+        self.assertEqual(propriedades["versionName"], "1.0.5")
+        self.assertEqual(int(propriedades["versionCode"]), 30000004)
+
+    def test_escalas_e_imagens_de_orientacao_sao_embutidas_no_apk(self):
+        java = (RAIZ / "mobile" / "android" / "app" / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java").read_text(encoding="utf-8")
+        bat = (RAIZ / "scripts" / "build" / "mobile" / "Gerar_APK.bat").read_text(encoding="utf-8")
+        builder = (RAIZ / "tools" / "mobile" / "build_apk_ci.py").read_text(encoding="utf-8")
+        arquivos = (
+            "etapa-1-agua.png",
+            "etapa-2-adicionar-suplemento.png",
+            "etapa-3-misturar.png",
+        )
+        for nome in arquivos:
+            self.assertIn(nome, java)
+            self.assertIn(nome, bat)
+            self.assertIn(nome, builder)
+        self.assertIn("if (caminho != null)", java)
+        self.assertNotIn("if (offlineMode && caminho != null)", java)
+        self.assertIn("ORIENTACOES =", builder)
+        self.assertIn("validar_apk", builder)
 
     def test_implementacao_fica_em_tools_mobile(self):
         implementacao = RAIZ / "tools" / "mobile" / "servir_apk.py"
