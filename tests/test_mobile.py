@@ -1303,7 +1303,7 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(tentativa[0], 403)
         leitura = self.chamar(self.t["cop"], "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]["linhas"]
         linha = next(x for x in leitura if x["id_leito"] == lid)
-        self.assertEqual((linha["sexo"], linha["cor"], linha["dieta"], linha["diagnostico"]), ("", "", "", ""))
+        self.assertEqual((linha["sexo"], linha["cor"], linha["dieta"], linha["diagnostico"]), ("", "", "Geral", ""))
         self.assertNotIn("peso_kg", linha["visita"])
         self.assertNotIn("meta_kcal", linha["visita"])
         self.assertTrue(set(linha["visita"]).issubset({"alergias_intolerancias", "itu", "caracteristicas_copa_json"}))
@@ -1449,14 +1449,14 @@ class MobileTest(unittest.TestCase):
         cod, r = self.chamar(t["cop"], "POST", "/api/mapa", {"linhas": [{"id_leito": 3, "nome": "Paciente Teste 3", "dieta": "Pastosa"}]})
         self.assertEqual(r["pendente"], 1)
         self.assertEqual(self.leito(t["nut"], 3)["dieta"], "Geral")  # valor protegido continua no mapa clínico
-        self.assertEqual(self.leito(t["cop"], 3)["dieta"], "")  # campo geral não é exibido para Copa
+        self.assertEqual(self.leito(t["cop"], 3)["dieta"], "Geral")  # somente leitura; exibido como dado operacional
         k = next(x for x in self.chamar(t["nut"], "GET", "/api/nutri/correcoes")[1]["correcoes"] if "A03" in x["rotulo"])
         self.assertEqual(k["valor_atual"]["dieta"], "Geral")
         self.assertFalse([x for x in self.chamar(t["nut2"], "GET", "/api/nutri/correcoes")[1]["correcoes"] if "A03" in x["rotulo"]])
         self.assertEqual(self.chamar(t["nut2"], "POST", "/api/nutri/correcoes/%d" % k["id"], {"acao": "aprovar"})[0], 403)
         self.assertEqual(self.chamar(t["nut"], "POST", "/api/nutri/correcoes/%d" % k["id"], {"acao": "aprovar"})[0], 200)
         self.assertEqual(self.leito(t["nut"], 3)["dieta"], "Pastosa")
-        self.assertEqual(self.leito(t["cop"], 3)["dieta"], "")
+        self.assertEqual(self.leito(t["cop"], 3)["dieta"], "Pastosa")
     def test_operacao_offline_reenviada_com_mesmo_id_nao_duplica_e_rejeita_reuso(self):
         corpo = {
             "nome": "Setor Idempotência Offline",
@@ -2017,6 +2017,8 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         for campo in ("Dieta base", "Características da dieta", "Alergias e intolerâncias",
                       "Aversões", "Preferências", "Suplementos", "Acompanhante"):
             self.assertIn(campo, bloco)
+        self.assertIn("l.dieta", bloco)
+        self.assertIn("dietaCaracteristica", bloco)
         for proibido in ("Diagnóstico", "Sexo", "Cor", "Visita clínica", "NRS-2002",
                           "Curvas de crescimento", "Alterações clínicas devem ser realizadas"):
             self.assertNotIn(proibido, bloco)
