@@ -107,7 +107,7 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
         fim = self.source.index("\n    def _mostrar_comparacao(", inicio)
         metodo = self.source[inicio:fim]
         self.assertIn("if not self.sessao_http.conectada:", metodo)
-        self.assertIn("self._abrir_conexao_http()", metodo)
+        self.assertIn("self._abrir_conexao_http(", metodo)
         self.assertIn('api.get(\n                "admin/exportar"', metodo)
         self.assertIn('item.get("id_setor")', metodo)
         self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
@@ -121,7 +121,7 @@ class TestMobileUIDesktopHttp(unittest.TestCase):
         fim = self.source.index("\n    def _abrir_contas_http(", inicio)
         metodo = self.source[inicio:fim]
         self.assertIn("if not self.sessao_http.conectada:", metodo)
-        self.assertIn("self._abrir_conexao_http()", metodo)
+        self.assertIn("self._abrir_conexao_http(", metodo)
         self.assertIn('api.get(\n                    "admin/mapa/atividade"', metodo)
         self.assertIn("ui_workers.executar_em_segundo_plano(", metodo)
         self.assertNotIn("servidor_mobile.", metodo)
