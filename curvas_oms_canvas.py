@@ -12,15 +12,16 @@ INDICADORES = {
     "estatura_idade": ("Estatura/idade", "Comprimento/estatura (cm)", 228),
 }
 _REFERENCIAS = (
-    ("oms_2006", "OMS 2006", "#1565c0"),
-    ("oms_2007", "OMS 2007", "#ef6c00"),
+    ("oms_2006", "OMS 2006"),
+    ("oms_2007", "OMS 2007"),
 )
+# Paleta categórica estável para manter as cinco curvas z visualmente distinguíveis.
 _SERIES_Z = (
-    ("z_menos3", "−3 DP", (7, 4)),
-    ("z_menos2", "−2 DP", (2, 3)),
-    ("z_zero", "Mediana", None),
-    ("z_mais2", "+2 DP", (2, 3)),
-    ("z_mais3", "+3 DP", (7, 4)),
+    ("z_menos3", "−3 DP", (7, 4), "#1f77b4"),
+    ("z_menos2", "−2 DP", (2, 3), "#ff7f0e"),
+    ("z_zero", "Mediana", None, "#2ca02c"),
+    ("z_mais2", "+2 DP", (2, 3), "#d62728"),
+    ("z_mais3", "+3 DP", (7, 4), "#9467bd"),
 )
 
 
@@ -31,9 +32,9 @@ def preparar_grafico(tabela, sexo, indicador):
     titulo, rotulo_y, limite_meses = INDICADORES[indicador]
     referencias = []
 
-    for codigo, nome, cor in _REFERENCIAS:
+    for codigo, nome in _REFERENCIAS:
         pontos = tabela.curva(indicador, sexo, codigo) or []
-        por_z = {chave: [] for chave, _, _ in _SERIES_Z}
+        por_z = {chave: [] for chave, _, _, _ in _SERIES_Z}
         for ponto in pontos:
             idade = float(ponto["idade"])
             meses = idade / 30.4375 if codigo == "oms_2006" else idade
@@ -42,21 +43,21 @@ def preparar_grafico(tabela, sexo, indicador):
                 continue
             if codigo == "oms_2007" and not (60 <= meses <= limite_meses):
                 continue
-            for chave, _, _ in _SERIES_Z:
+            for chave, _, _, _ in _SERIES_Z:
                 por_z[chave].append((meses / 12.0, float(ponto[chave])))
 
         referencias.append({
             "codigo": codigo,
             "nome": nome,
-            "cor": cor,
             "series": [
                 {
                     "chave": chave,
                     "rotulo": rotulo,
                     "tracejado": tracejado,
+                    "cor": cor,
                     "pontos": por_z[chave],
                 }
-                for chave, rotulo, tracejado in _SERIES_Z
+                for chave, rotulo, tracejado, cor in _SERIES_Z
                 if por_z[chave]
             ],
         })
@@ -112,17 +113,19 @@ def desenhar(canvas, graficos, medidas, idade_meses):
 
     canvas.create_text(
         largura / 2, 10,
-        text="OMS 2006 (azul)  ·  OMS 2007 (laranja)  ·  Medida do paciente (vermelho)",
+        text="Curvas LMS oficiais  ·  Medida do paciente (vermelho)",
         fill=suave, font=("Roboto", 9), anchor="n",
     )
     top_legenda = 30
     x_legenda = max(12, (largura - 520) / 2)
-    for indice, (_chave, rotulo, tracejado) in enumerate(_SERIES_Z):
+    for indice, (_chave, rotulo, tracejado, cor) in enumerate(_SERIES_Z):
         x = x_legenda + indice * 104
+        linha_kwargs = {"fill": cor, "width": 2}
+        if tracejado:
+            linha_kwargs["dash"] = tracejado
         canvas.create_line(
             x, top_legenda + 5, x + 24, top_legenda + 5,
-            fill=texto, width=2,
-            dash=tracejado if tracejado else (),
+            **linha_kwargs,
         )
         canvas.create_text(
             x + 29, top_legenda + 5, text=rotulo,
@@ -210,7 +213,7 @@ def desenhar(canvas, graficos, medidas, idade_meses):
                 for x_anos, y_valor in pontos:
                     coords.extend((px(x_anos), py(y_valor)))
                 kwargs = {
-                    "fill": referencia["cor"],
+                    "fill": serie["cor"],
                     "width": 2 if serie["chave"] == "z_zero" else 1,
                 }
                 if serie["tracejado"]:
