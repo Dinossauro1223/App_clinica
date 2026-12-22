@@ -120,7 +120,10 @@ class TestGestaoAlimentarHTTP(unittest.TestCase):
         self.assertNotIn("_exigir_api_mobile", carregar)
         self.assertIn("carregar_relatorio_refeicoes_http(api, inicio, fim)", mobile)
         self.assertIn("ao_conectar=lambda *_: self._consultar_refeicoes_mobile()", mobile)
-        self.assertIn('fonte="Banco local do computador"', carregar)
+        self.assertIn('fonte = "Banco local do computador"', carregar)
+        self.assertIn("if not resultado[\"servicos\"]:", carregar)
+        self.assertIn("ga.obter_cache_relatorio_refeicoes(self.db, inicio, fim)", carregar)
+        self.assertIn('fonte = "Cache local do Mobile"', carregar)
 
     def test_autorizacao_local_nao_exige_servidor_http(self):
         alterar = self.trecho(
