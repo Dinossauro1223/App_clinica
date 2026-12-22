@@ -27,6 +27,8 @@ STATIC = ROOT / "mobile" / "static" / "index.html"
 JSQR = ROOT / "mobile" / "static" / "jsQR.js"
 ESCALAS = ("escala_aceitacao_alimentar.jpeg", "escala_bristol.jpeg", "escala_urina_armstrong.png")
 ORIENTACOES = (
+    "diluicao.svg",
+    "frutas.svg",
     "orientacoes/etapa-1-agua.png",
     "orientacoes/etapa-2-adicionar-suplemento.png",
     "orientacoes/etapa-3-misturar.png",
