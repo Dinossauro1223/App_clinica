@@ -2176,7 +2176,8 @@ function leitoCopaHtml(l,P=[]){
    const partes=[REF[p.refeicao]||p.refeicao||''];
    if(p.dose!=null)partes.push([fmtMl(p.dose),un].filter(Boolean).join(' '));
    if(p.horario)partes.push(p.horario);
-   if(p.agua_adicionada_ml!=null)partes.push('água adicionada '+fmtMl(p.agua_adicionada_ml)+' mL');
+   if(p.agua_adicionada_ml!=null)partes.push('água misturada '+fmtMl(p.agua_adicionada_ml)+' mL');else partes.push('água misturada não informada');
+   if(p.agua_separada_ml!=null)partes.push('água separada '+fmtMl(p.agua_separada_ml)+' mL');else partes.push('água separada não informada');
    return partes.filter(Boolean).join(' · ');
   }).filter(Boolean);
   if(!detalhes.length){
@@ -2199,14 +2200,14 @@ function leitoCopaHtml(l,P=[]){
  const opcoes=caracteristicas.map(([k,nome,marcado])=>'<label class=tg><input type=checkbox class="car-'+k+'" '+(marcado?'checked':'')+'>'+nome+'</label>').join('');
  const caracteristicasVisuais=opcoes+'<label class=tg><input type=checkbox class=v-itu '+(d.itu?'checked':'')+'> Infecção no trato urinário (ITU)</label>';
  const conteudoPaciente=ocupado?
-  '<div class=cartao><b>Paciente:</b> '+esc(l.nome)+'<br><b>Idade:</b> '+(esc(idade(l))||'—')+'</div>'+
+  '<div class=cartao><b>Paciente:</b> '+esc(l.nome)+'<br><b>Idade:</b> '+(esc(idade(l))||'—')+'<br><b>Dieta base:</b> '+esc((via||'')+(cons?' · '+cons:''))+'</div>'+
   '<div class=cartao><label class=tg><input type=checkbox class=ac '+(l.acompanhante?'checked':'')+'> Possui acompanhante</label></div>'+
   '<div class=cartao><b>Via de alimentação e consistência</b><div class=filtros><label class=f>Via de alimentação<select class=via>'+selectOpts(['','Oral','Enteral','Zero'],l.via||'')+'</select></label><label class=f>Consistência<select class=cons>'+selectOpts(['','Livre','Branda','Pastosa','Líq/Past','Líquida'],l.consistencia||'')+'</select></label></div></div>'+
   '<div class=cartao><b>Características da dieta</b><div class=filtros>'+caracteristicasVisuais+'</div></div>'+
   '<label class=f>Preferências<textarea class=ps rows=2 maxlength=500>'+esc(l.pref_sim||'')+'</textarea></label>'+
   '<label class=f>Aversões — não oferecer<textarea class=pn rows=2 maxlength=500>'+esc(l.pref_nao||'')+'</textarea></label>'+
   '<label class=f>Alergias e intolerâncias<textarea class=v-alergias rows=2 maxlength=500>'+esc(d.alergias_intolerancias||'')+'</textarea></label>'+
-  '<div class=cartao><b>Suplementos atualmente vinculados</b>'+(suplementos?'<ul>'+suplementos+'</ul>':'<p>Não há suplemento registrado.</p>')+'</div>'
+  '<div class=cartao><b>Suplementos atualmente vinculados</b>'+(suplementos?'<ul>'+suplementos+'</ul>':'<p>Não há suplemento registrado.</p>')+'</div>'+'<input type=hidden class=v-caracteristicas-copa value="'+esc(d.caracteristicas_copa_json||'')+'">'
   :'<div class=cartao>Leito livre</div>';
  return '<details class="cartao leito" data-id="'+l.id_leito+'" data-paciente-id="'+(l.id_paciente??'')+'" data-ocupacao-id="'+esc(l.id_ocupacao||'')+'" data-sup-json="'+esc(JSON.stringify(suplementosAtivosMobile(l)))+'">'+
   '<summary><b class=cod>'+esc(l.codigo)+'</b> '+(ocupado?esc(l.nome):'<i class=mini>leito livre</i>')+'</summary>'+conteudoPaciente+(ocupado?suplementosCopaHtml(l,P):'')+
@@ -2953,6 +2954,19 @@ async function vEstoque(){
   (['admin','nutricionista','estoque_almox'].includes(S.u?.perfil)?painelCadastroItensEstoqueMobile():'')+
   barra('salvaEst','Salvar contagem de '+br(j.data));
   if(dia)origens();
+  if(S.u?.perfil==='admin'){
+    const pedidoItem=$('#pedidoItem');
+    if(pedidoItem)pedidoItem.innerHTML=S.itens.map(i=>'<option value="'+i.id+'">'+esc(i.nome)+'</option>').join('');
+    await Promise.all([carregaAtividade(),carregaPrazos()]);
+  }
+}
+function painelPedidosEstoqueMobile(){
+ if(S.u?.perfil!=='admin')return '';
+ return '<section class="cartao"><h3>Pedidos e acompanhamento de insumos</h3><p class=mini>Registre o pedido ao fornecedor e confirme o recebimento quando o material chegar. A confirmação atualiza o saldo do Almoxarifado.</p>'+
+  '<div class=admin-form-grid><label class=f>Insumo<select id=pedidoItem></select></label><label class=f>Quantidade de embalagens<input type=number id=pedidoQtd min=0.001 step=any></label><label class=f>Fornecedor (opcional)<input type=text id=pedidoFornecedor placeholder="Nome do fornecedor"></label></div>'+
+  '<button class=btn onclick="novoPedidoMobile()">Registrar pedido</button><div id=pedidosPendentes class=admin-pedidos-pendentes><p class=mini>Carregando pedidos pendentes…</p></div>'+
+  '<div class=admin-indicadores><div><h3>Prazo médio de reposição dos insumos</h3><p class=mini>Tempo entre o pedido e a confirmação do recebimento.</p><button class="btn sec peq" onclick="carregaPrazos()">Atualizar prazos</button><div id=graficoPrazos class=mini>Carregando…</div></div>'+
+  '<div><h3>Atividade de atualização dos mapas</h3><p class=mini>Alterações efetivamente aplicadas no mapa por copeira.</p><label class=f>Período<select id=periodoAtividade><option value=mes>Mês atual</option><option value=ano>Ano atual</option></select></label><button class="btn sec peq" onclick="carregaAtividade()">Atualizar atividade</button><div id=graficoAtividade class=mini>Carregando…</div></div></div></section>';
 }
 function painelCadastroItensEstoqueMobile(){
  const categorias=['Gêneros alimentícios','Grãos e cereais','Hortifrúti','Carnes e proteínas','Laticínios','Temperos e condimentos','Dietas enterais','Suplementos','Materiais','Limpeza','Outros'];
@@ -2963,7 +2977,7 @@ function painelCadastroItensEstoqueMobile(){
   '<div class=filtros>'+(podeVerPreco?'<label class=f>Preço por unidade de estoque (R$)<input id=ip type=number min=0 step=0.01 placeholder="Opcional"></label>':'')+'<label class=f>Conteúdo por embalagem<input id=ie type=number min=0.000001 step=any></label></div>'+
   '<fieldset class=seg><legend>Unidade do conteúdo</legend><label><input type=radio name=ieu value="g" checked> Gramas (g)</label><label><input type=radio name=ieu value="ml"> Mililitros (mL)</label><label><input type=radio name=ieu value="un"> Unidade (un)</label></fieldset>'+
   '<button class=btn id=btnSalvarItem onclick="novoItem()">Adicionar item</button><h3>Itens cadastrados ('+S.itens.length+')</h3>'+
-  S.itens.map(i=>'<article class=admin-item><b>'+esc(i.nome)+'</b><span class=mini>'+esc(i.categoria||'Outros')+' · '+esc(i.unidade)+(i.validade?' · validade '+br(i.validade):'')+'</span><button class="btn sec peq" onclick="editarItem('+i.id+')">Editar item</button></article>').join('')+'</section>';
+  S.itens.map(i=>'<article class=admin-item><b>'+esc(i.nome)+'</b><span class=mini>'+esc(i.categoria||'Outros')+' · '+esc(i.unidade)+(i.validade?' · validade '+br(i.validade):'')+'</span><button class="btn sec peq" onclick="editarItem('+i.id+')">Editar item</button></article>').join('')+'</section>'+painelPedidosEstoqueMobile();
 }
 const registrarSaidaEstoqueMobile=tenta(async()=>{
  const id_item=Number($('#si')?.value||0),qtd=$('#sq')?.value;
@@ -3285,35 +3299,7 @@ async function vCad(){
       '<label class=f>Fecha<input type=time class=cc value="'+esc(v(x.fecha))+'"></label></div></div>').join('')+
     '<button class=btn onclick="salvaCfg()">Salvar horários das refeições</button></section>';
 
-  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 6</div><h2>Pedidos e acompanhamento de insumos</h2>'+
-    '<p>Registre o pedido ao fornecedor e confirme o recebimento quando o material chegar. A confirmação atualiza o estoque do Almoxarifado.</p>'+
-    '<div class=admin-form-grid><label class=f>Insumo<select id=pedidoItem></select></label>'+
-      '<label class=f>Quantidade de embalagens<input type=number id=pedidoQtd min=0.001 step=any></label>'+
-      '<label class=f>Fornecedor (opcional)<input type=text id=pedidoFornecedor placeholder="Nome do fornecedor"></label></div>'+
-    '<button class=btn onclick="novoPedidoMobile()">Registrar pedido</button>'+
-    '<div id=pedidosPendentes class=admin-pedidos-pendentes><p class=mini>Carregando pedidos pendentes…</p></div>'+
-    '<div class=admin-indicadores>'+
-      '<div><h3>Prazo médio de reposição dos insumos</h3><p class=mini>Tempo entre o pedido e a confirmação do recebimento.</p><button class="btn sec peq" onclick="carregaPrazos()">Atualizar prazos</button><div id=graficoPrazos class=mini>Carregando…</div></div>'+
-      '<div><h3>Atividade de atualização dos mapas</h3><p class=mini>Alterações efetivamente aplicadas no mapa por copeira.</p><label class=f>Período<select id=periodoAtividade><option value=mes>Mês atual</option><option value=ano>Ano atual</option></select></label><button class="btn sec peq" onclick="carregaAtividade()">Atualizar atividade</button><div id=graficoAtividade class=mini>Carregando…</div></div>'+
-    '</div></section>';
-
-  conteudo+='<section class="cartao admin-passo"><div class=admin-etapa>ETAPA 7</div><h2>Cadastrar itens do Almoxarifado</h2>'+
-    '<p>Cadastre o produto e sua unidade de controle. O conteúdo da embalagem (g, mL ou unidade) é diferente da quantidade de embalagens armazenadas.</p>'+
-    '<label class=f>Nome do produto<input type=text id=in placeholder="Ex.: Arroz"></label>'+
-    '<label class=f>Unidade do estoque<input type=text id=iu placeholder="Ex.: pacote, frasco ou lata"></label>'+
-    '<label class=f>Categoria<select id=icategoria><option>Gêneros alimentícios</option><option>Grãos e cereais</option><option>Hortifrúti</option><option>Carnes e proteínas</option><option>Laticínios</option><option>Temperos e condimentos</option><option>Dietas enterais</option><option>Suplementos</option><option>Materiais</option><option>Limpeza</option><option>Outros</option></select></label>'+
-    '<label class=f>Validade (opcional)<input type=date id=ivalidade></label>'+
-    '<div class=filtros><label class=f>Preço por unidade de estoque (R$)<input type=number id=ip min=0 step=0.01 placeholder="Ex.: 8,50"></label>'+
-      '<label class=f>Conteúdo por embalagem<input type=number id=ie min=0.000001 step=any placeholder="Ex.: 500"></label></div>'+
-    '<fieldset class=seg id=unidadeConteudo><legend>Unidade do conteúdo</legend>'+
-      '<label><input type=radio name=ieu value="g" checked> Gramas (g)</label>'+
-      '<label><input type=radio name=ieu value="ml"> Mililitros (mL)</label>'+
-      '<label><input type=radio name=ieu value="un"> Unidade (un)</label></fieldset>'+
-    '<p class=mini>Informe a quantidade de conteúdo em cada pacote ou frasco. A quantidade de embalagens disponíveis é registrada na tela Estoque.</p>'+
-    '<button class=btn id=btnSalvarItem onclick="novoItem()">Adicionar item</button>'+
-    '<h3>Itens cadastrados ('+S.itens.length+')</h3>'+
-    S.itens.map(i=>'<article class=admin-item><b>'+esc(i.nome)+'</b><span class=mini>'+esc(i.categoria||'Outros')+' · Validade: '+(i.validade?br(i.validade):'não informada')+' · '+esc(i.unidade)+' · '+(i.preco_unitario==null?'preço pendente':'R$ '+Number(i.preco_unitario).toFixed(2))+' · '+(i.embalagem_qtd==null?'conteúdo pendente':esc(i.embalagem_qtd+' '+i.embalagem_un))+'</span><button class="btn sec peq" onclick="editarItem('+i.id+')">Editar preço/embalagem</button></article>').join('')+
-    '</section></div>';
+  conteudo+='</div>';
 
   $('#vista').innerHTML=conteudo;
   $('#pedidoItem').innerHTML=S.itens.map(i=>'<option value="'+i.id+'">'+esc(i.nome)+'</option>').join('');
@@ -3397,7 +3383,7 @@ function editarItem(id){
  const item=S.itens.find(x=>String(x.id)===String(id));if(!item)return;
  S.itemEditando=id;
  $('#in').value=item.nome;$('#iu').value=item.unidade;
- $('#ip').value=item.preco_unitario??'';$('#ie').value=item.embalagem_qtd??'';$('#icategoria').value=item.categoria||'Gêneros alimentícios';$('#ivalidade').value=item.validade||'';
+ if($('#ip'))$('#ip').value=item.preco_unitario??'';$('#ie').value=item.embalagem_qtd??'';$('#icategoria').value=item.categoria||'Gêneros alimentícios';$('#ivalidade').value=item.validade||'';
  document.querySelectorAll('input[name=ieu]').forEach(r=>{r.checked=r.value===(item.embalagem_un||'g')});
  $('#btnSalvarItem').textContent='Salvar alterações do item';
  $('#in').scrollIntoView({behavior:'smooth',block:'center'});

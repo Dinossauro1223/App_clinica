@@ -1919,6 +1919,11 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             visita_anterior = atual_l.get("visita") or {}
             n["visita_json"] = atual_l.get("visita_json") or "{}"
             n["visita"] = visita_anterior
+            if u["perfil"] == "copa":
+                # A Copa consulta idade, sexo/cor e diagnóstico já registrados,
+                # mas não pode alterá-los por chamadas diretas à API.
+                for campo in ("sexo", "cor", "dieta", "diagnostico", "idade_anos", "idade_meses"):
+                    n[campo] = atual_l.get(campo)
             if u["perfil"] == "copa" and visita_recebida:
                 visita_normalizada = _normalizar_visita(visita_recebida)
                 visita_nova = dict(visita_anterior)
@@ -3559,12 +3564,22 @@ def _rotear(c, ip, m, p, q, b, auth):
                     permanencia_na_data["id_episodio"] if permanencia_na_data else
                     f"patient:{id_paciente}:{d}"
                 )
+                refeicoes_paciente = refeicoes_operacionais.listar_status_refeicoes_paciente(
+                    db, id_paciente, d, id_episodio
+                )
+                if perfil == "copa":
+                    # O setor da Copa consulta apenas a situação da oferta/consumo.
+                    # Campos clínicos de percentual e observação não fazem parte
+                    # das atribuições desse perfil e não devem sair pela API.
+                    refeicoes_paciente = [
+                        {k: v for k, v in registro.items()
+                         if k not in ("consumo_percentual", "observacao")}
+                        for registro in refeicoes_paciente
+                    ]
                 pacientes.append({
                     "id_paciente": id_paciente, "id_episodio": id_episodio,
                     "nome": linha.get("nome"), "leito": linha.get("codigo"), "via": linha.get("via"),
-                    "refeicoes": refeicoes_operacionais.listar_status_refeicoes_paciente(
-                        db, id_paciente, d, id_episodio
-                    ),
+                    "refeicoes": refeicoes_paciente,
                     "permanencia": refeicoes_operacionais.obter_permanencia_paciente(
                         db, id_paciente, id_episodio
                     ),
