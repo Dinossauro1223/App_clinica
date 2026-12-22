@@ -4884,7 +4884,13 @@ class Manipulador(BaseHTTPRequestHandler):
                     arquivo = (raiz / nome).resolve()
                     if raiz not in arquivo.parents or not arquivo.is_file():
                         raise Erro("Arquivo estático não encontrado.", 404)
-                    tipo = mimetypes.guess_type(arquivo.name)[0] or "application/octet-stream"
+                    tipos_estaticos = {
+                        ".svg": "image/svg+xml",
+                        ".png": "image/png",
+                        ".jpg": "image/jpeg",
+                        ".jpeg": "image/jpeg",
+                    }
+                    tipo = tipos_estaticos.get(arquivo.suffix.lower()) or mimetypes.guess_type(arquivo.name)[0] or "application/octet-stream"
                     return self._enviar(200, arquivo.read_bytes(), tipo)
                 raise Erro("Página não encontrada.", 404)
             if m == "GET" and caminho_api == "/api/refeicoes/relatorio/exportar.csv":
