@@ -2227,8 +2227,10 @@ function leitoCopaHtml(l,P=[]){
  const dietaJaMarcada=caracteristicas.some(([,nome,marcado])=>marcado&&nome.toLowerCase()===dietaCaracteristica.toLowerCase());
  const extraDieta=dietaCaracteristica&&!dietaJaMarcada?'<span class=tg>'+esc(dietaCaracteristica)+'</span>':'';
  const caracteristicasVisuais=opcoes+extraDieta+'<label class=tg><input type=checkbox class=v-itu '+(d.itu?'checked':'')+'> Infecção no trato urinário (ITU)</label>';
- const conteudoPaciente=ocupado?
-  '<div class=cartao><b>Paciente:</b> '+esc(l.nome)+'<br><b>Dieta base:</b> '+esc(dietaBase)+'</div>'+
+ const campoNome=ocupado
+  ?'<div class=cartao><b>Paciente:</b> '+esc(l.nome)+'<br><b>Dieta base:</b> '+esc(dietaBase)+'</div>'
+  :'<div class=cartao><b>Novo paciente neste leito</b><label class=f>Paciente (nome)<input type=text class=nm maxlength=120 placeholder="Nome completo" autocomplete=off></label><p class=mini>Informe o nome e preencha somente as informações que já estiverem disponíveis. A Administração receberá o registro para conferência e planejamento da visita.</p></div>';
+ const conteudoPaciente=campoNome+
   '<div class=cartao><b>Idade</b><div class=filtros><label class=f>Idade (anos)<input type=number min=0 max=130 class=ia value="'+esc(l.idade_anos??'')+'"></label><label class=f>Meses<input type=number min=0 max=11 class=im value="'+esc(l.idade_meses??'')+'"></label></div></div>'+
   '<div class=cartao><b>Acompanhante</b><label class=tg><input type=checkbox class=ac '+(l.acompanhante?'checked':'')+'> Possui acompanhante</label></div>'+
   '<div class=cartao><b>Via de alimentação e consistência</b><div class=filtros><label class=f>Via de alimentação<select class=via>'+selectOpts(['','Oral','Enteral','Zero'],l.via||'')+'</select></label><label class=f>Consistência<select class=cons>'+selectOpts(['','Livre','Branda','Pastosa','Líq/Past','Líquida'],l.consistencia||'')+'</select></label></div></div>'+
@@ -2236,11 +2238,10 @@ function leitoCopaHtml(l,P=[]){
   '<label class=f>Preferências<textarea class=ps rows=2 maxlength=500>'+esc(l.pref_sim||'')+'</textarea></label>'+
   '<label class=f>Aversões — não oferecer<textarea class=pn rows=2 maxlength=500>'+esc(l.pref_nao||'')+'</textarea></label>'+
   '<label class=f>Alergias e intolerâncias<textarea class=v-alergias rows=2 maxlength=500>'+esc(d.alergias_intolerancias||'')+'</textarea></label>'+
-  '<div class=cartao><b>Suplementos atualmente vinculados</b>'+(suplementos?'<ul>'+suplementos+'</ul>':'<p>Não há suplemento registrado.</p>')+'</div>'+'<input type=hidden class=v-caracteristicas-copa value="'+esc(d.caracteristicas_copa_json||'')+'">'
-  :'<div class=cartao>Leito livre</div>';
+  '<div class=cartao><b>Suplementos atualmente vinculados</b>'+(suplementos?'<ul>'+suplementos+'</ul>':'<p>Não há suplemento registrado.</p>')+'</div>'+'<input type=hidden class=v-caracteristicas-copa value="'+esc(d.caracteristicas_copa_json||'')+'">';
  return '<details class="cartao leito" data-id="'+l.id_leito+'" data-paciente-id="'+(l.id_paciente??'')+'" data-ocupacao-id="'+esc(l.id_ocupacao||'')+'" data-sup-json="'+esc(JSON.stringify(suplementosAtivosMobile(l)))+'">'+
-  '<summary><b class=cod>'+esc(l.codigo)+'</b> '+(ocupado?esc(l.nome):'<i class=mini>leito livre</i>')+'</summary>'+conteudoPaciente+(ocupado?suplementosCopaHtml(l,P):'')+
-  '<div hidden>'+hidden('nm',l.nome)+
+  '<summary><b class=cod>'+esc(l.codigo)+'</b> '+(ocupado?esc(l.nome):'<i class=mini>leito livre · cadastro disponível</i>')+'</summary>'+conteudoPaciente+suplementosCopaHtml(l,P)+
+  '<div hidden>'+(ocupado?hidden('nm',l.nome):'')+
   check('car-dm',l.dm)+check('car-has',l.has)+check('car-laxativa',l.laxativa)+check('car-constipante',l.constipante)+check('car-drc',l.drc)+'</div>'+
   '</details>';
 }
@@ -2295,6 +2296,18 @@ function suplementosDoSnapshot(e){
  try{const dados=JSON.parse(e.dataset.supJson||'[]');return Array.isArray(dados)?dados:[];}catch(_e){return [];}
 }
 const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]')].map(e=>{
+ const nome=(e.querySelector('.nm')?.value||'').trim();
+ const campoNome=e.querySelector('.nm');
+ const temDadosParciais=[
+  e.querySelector('.ia')?.value,e.querySelector('.im')?.value,
+  e.querySelector('.via')?.value,e.querySelector('.cons')?.value,
+  e.querySelector('.ps')?.value,e.querySelector('.pn')?.value,
+  e.querySelector('.v-alergias')?.value
+ ].some(valor=>String(valor??'').trim())||
+ !!e.querySelector('.ac')?.checked||
+ [...e.querySelectorAll('.car-dm,.car-has,.car-laxativa,.car-constipante,.car-drc,.v-itu')].some(c=>c.checked);
+ if(S.u?.perfil==='copa'&&campoNome?.type!=='hidden'&&!nome&&temDadosParciais)
+  throw new Error('Informe o nome do paciente antes de salvar as demais informações do leito novo.');
  const suplementos=ehStaff()?[...e.querySelectorAll('[data-sup]')].map(c=>{
   const id=Number(c.querySelector('.sp-id').value),item=S.suplementos.find(x=>x.id_suplemento===id);
   const refeicoes=[...c.querySelectorAll('.sp-ref:checked')].map(x=>x.value);
@@ -2341,7 +2354,7 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
     preparacoes:refeicoes.map(refeicao=>({refeicao,dose:volume,agua_adicionada_ml:agua,agua_separada_ml:null}))};
 }).filter(Boolean))]:suplementosDoSnapshot(e));
  return {id_leito:+e.dataset.id,id_paciente:e.dataset.pacienteId?Number(e.dataset.pacienteId):null,
-  id_ocupacao:e.dataset.ocupacaoId||null,nome:e.querySelector('.nm').value,idade_anos:e.querySelector('.ia').value,
+  id_ocupacao:e.dataset.ocupacaoId||null,nome,idade_anos:e.querySelector('.ia').value,
   idade_meses:e.querySelector('.im').value,sexo:(e.querySelector('.sexo:checked')||e.querySelector('.sexo'))?.value||'',cor:(e.querySelector('.cor:checked')||e.querySelector('.cor'))?.value||'',dieta:S.u?.perfil==='copa'?undefined:e.querySelector('.di')?.value||'',
   consistencia:e.querySelector('.cons').value,via:e.querySelector('.via').value,
   dm:e.querySelector('.car-dm').checked,has:e.querySelector('.car-has').checked,
