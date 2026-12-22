@@ -126,6 +126,31 @@ class TestExportacaoXLSXCopeiras(unittest.TestCase):
         self.assertIn("água misturada 0", jantar)
         self.assertIn("água separada não informada", jantar)
 
+    def test_caracteristicas_acima_de_tres_linhas_expandem_o_bloco_do_leito(self):
+        from unittest import mock
+        caracteristicas = [f"Característica extra {i}" for i in range(1, 7)]
+        dados = {
+            "leito": "20", "vago": False, "paciente": "Paciente com várias restrições",
+            "idade": "72 anos", "dieta": "Pastosa",
+            "caracteristicas": caracteristicas, "alergias": "", "aversoes": "",
+            "preferencias": "", "suplementos": [], "acompanhante": "Não",
+        }
+        with mock.patch.object(mex, "_dados_linha_copeiras", return_value=dados):
+            mex.exportar_excel_copeiras(
+                self.path, [{"leito": leito("20"), "registro": registro()}],
+                "2026-12-22", "Clínica Médica", db_path=None,
+            )
+        from openpyxl import load_workbook
+        ws = load_workbook(self.path)["Mapa das Copeiras"]
+        linha_inicio = next(
+            row for row in range(6, ws.max_row + 1)
+            if ws.cell(row, 2).value == "Paciente com várias restrições"
+        )
+        valores = [ws.cell(row, 5).value for row in range(linha_inicio, linha_inicio + 6)]
+        self.assertEqual(valores, caracteristicas)
+        self.assertIn(f"A{linha_inicio}:A{linha_inicio + 5}",
+                      {str(intervalo) for intervalo in ws.merged_cells.ranges})
+
     def test_preparacoes_acima_de_tres_linhas_nao_sao_perdidas(self):
         reg = registro(
             suplementos=[{
