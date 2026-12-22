@@ -26,6 +26,8 @@ O gerenciamento administrativo já oferece consulta de estado/versão e reiníci
 
 O endpoint `GET /health` agora informa também o identificador do serviço (`nutrilab.operational`), a versão semântica do servidor, o identificador de build, as versões de API publicadas e a versão do próprio contrato de saúde. Esses dados não incluem caminho local, credenciais, tokens nem informações clínicas.
 
+A versão semântica do servidor é mantida em `mobile/server_version.properties` e, nesta entrega, passa para `1.1.0` porque a interface web e as rotas operacionais mobile foram atualizadas. Ela não é a versão Android: o APK continua com seu próprio `versionName/versionCode` (1.0.4 nesta entrega). Alterar apenas o número do APK não atualiza o HTML que um servidor antigo já instalado continua servindo.
+
 O módulo `mobile_server_manager.consultar_status_servidor` faz uma leitura somente de health-check e classifica o serviço: pronto, parado, indisponível, legado, serviço externo, banco divergente, API incompatível, versão inválida ou versão abaixo de um mínimo informado pelo chamador. O worker de inicialização do desktop já usa essa classificação: reutiliza servidores novos ou legados compatíveis e não tenta iniciar outro processo quando a porta está ocupada por serviço desconhecido, banco divergente ou serviço ainda indisponível. A comparação com versão mínima é opcional e não presume que o servidor deva ter a mesma versão do desktop ou do APK.
 
 A consulta do gerenciador continua somente de leitura. O worker desktop usa o instalador standalone quando o serviço está parado. A parada autenticada, o reinício controlado, a inicialização com rollback e a retenção de versões antigas já possuem fluxos administrativos próprios.
