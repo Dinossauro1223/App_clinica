@@ -748,7 +748,13 @@ def setor_alvo(c, u, pedido):
 
 
 def estoque_alvo(u, pedido):
-    est = pedido if u["perfil"] == "admin" else EST_PERFIL.get(u["perfil"])
+    perfil = u["perfil"]
+    if perfil == "admin":
+        est = pedido
+    elif perfil == "nutricionista":
+        est = "almox"
+    else:
+        est = EST_PERFIL.get(perfil)
     if est not in ESTOQUES:
         raise Erro("Sem permissão para este estoque.", 403)
     return est
@@ -1611,52 +1617,43 @@ def _montar_documento_mapa_mobile(c, u, tipo, data_solicitada=None):
 
 
 def _movimentos_retiradas_mes(c, mes):
-    """Combina retiradas operacionais e saídas confirmadas do desktop sem duplicar livros."""
+    """Combina entradas e saídas do Almoxarifado registradas no mobile e desktop."""
     mes = str(mes or "").strip()
-    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", mes):
+    if not re.fullmatch(r"\\d{4}-(0[1-9]|1[0-2])", mes):
         raise Erro("Informe o mês no formato AAAA-MM.")
     ano, numero = (int(x) for x in mes.split("-"))
     if ano < 2000 or not 1 <= numero <= 12:
         raise Erro("Competência inválida.")
     inicio = "%04d-%02d-01" % (ano, numero)
-    if numero == 12:
-        proximo = date(ano + 1, 1, 1)
-    else:
-        proximo = date(ano, numero + 1, 1)
+    proximo = date(ano + 1, 1, 1) if numero == 12 else date(ano, numero + 1, 1)
     fim = (proximo - timedelta(days=1)).isoformat()
-    colunas_mov = {r[1] for r in c.execute("PRAGMA table_info(movimentos)")}
-    campo_destino = "m.destino" if "destino" in colunas_mov else "NULL"
-    campo_preco = "m.preco_unitario_snapshot" if "preco_unitario_snapshot" in colunas_mov else "NULL"
-    campo_custo = "m.custo_snapshot" if "custo_snapshot" in colunas_mov else "NULL"
-    campo_observacao = "m.observacao" if "observacao" in colunas_mov else "NULL"
-    campo_usuario = "m.por_usuario" if "por_usuario" in colunas_mov else "NULL"
-    legado = [dict(r) for r in c.execute(
+    mobile = [dict(r) for r in c.execute(
         """SELECT m.data,m.hora,i.nome AS item,i.unidade,
-                  'Transferência para ' || COALESCE(%s,'outro estoque') AS tipo,
-                  m.qtd AS quantidade,%s AS valor_unitario,
-                  %s AS valor_total,u.nome AS responsavel,
-                  %s AS observacao
+                  CASE WHEN m.destino='almox' THEN 'Entrada' ELSE 'Saída' END AS tipo,
+                  CASE WHEN m.destino='almox' THEN 'Recebimento de ' || COALESCE(m.origem,'origem externa')
+                       WHEN m.destino='consumo' THEN 'Consumo/uso interno'
+                       ELSE 'Transferência para ' || COALESCE(m.destino,'outro estoque') END AS motivo,
+                  m.qtd AS quantidade,m.preco_unitario_snapshot AS valor_unitario,
+                  m.custo_snapshot AS valor_total,u.nome AS responsavel,m.observacao
            FROM movimentos m
            LEFT JOIN itens i ON i.id=m.id_item
-           LEFT JOIN usuarios u ON u.id=%s
-           WHERE m.data BETWEEN ? AND ? AND m.origem='almox'
-           ORDER BY m.data,m.hora,m.id""" % (
-               campo_destino, campo_preco, campo_custo, campo_observacao, campo_usuario
-           ), (inicio, fim)
-    )]
-    desktop = [dict(r) for r in c.execute(
-        """SELECT m.data,m.hora,i.nome AS item,i.unidade,m.motivo AS tipo,
-                  m.quantidade,m.valor_unitario,m.valor_total,m.responsavel,
-                  m.observacao,m.refeicao
-           FROM almox_movimentos_desktop m
-           LEFT JOIN itens i ON i.id=m.id_item
-           WHERE m.data BETWEEN ? AND ? AND m.operacao='saida'
+           LEFT JOIN usuarios u ON u.id=m.por_usuario
+           WHERE m.data BETWEEN ? AND ? AND (m.origem='almox' OR m.destino='almox')
            ORDER BY m.data,m.hora,m.id""", (inicio, fim)
     )]
-    movimentos = legado + desktop
+    desktop = [dict(r) for r in c.execute(
+        """SELECT m.data,m.hora,i.nome AS item,i.unidade,
+                  CASE WHEN m.operacao='entrada' THEN 'Entrada' ELSE 'Saída' END AS tipo,
+                  m.motivo,m.quantidade,m.valor_unitario,m.valor_total,
+                  m.responsavel,m.observacao,m.refeicao
+           FROM almox_movimentos_desktop m
+           LEFT JOIN itens i ON i.id=m.id_item
+           WHERE m.data BETWEEN ? AND ?
+           ORDER BY m.data,m.hora,m.id""", (inicio, fim)
+    )]
+    movimentos = mobile + desktop
     movimentos.sort(key=lambda x: (str(x.get("data") or ""), str(x.get("hora") or ""), str(x.get("item") or "")))
     return {"mes": mes, "inicio": inicio, "fim": fim, "movimentos": movimentos}
-
 
 
 def resumo_estoque_suplementos(c, data_referencia=None):
@@ -3398,8 +3395,12 @@ def _rotear(c, ip, m, p, q, b, auth):
                   "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor", (instante,))
         return {"ok": True, "ip_lan": endereco, "registrado_em": instante}
     if (m, p) == ("GET", "/api/itens"):
-        return {"itens": [dict(r) for r in c.execute(
-            "SELECT id,nome,unidade,preco_unitario,embalagem_qtd,embalagem_un,categoria,validade FROM itens ORDER BY CASE WHEN validade IS NULL OR validade='' THEN 1 ELSE 0 END,validade,categoria COLLATE NOCASE,nome COLLATE NOCASE")]}
+        itens = [dict(r) for r in c.execute(
+            "SELECT id,nome,unidade,preco_unitario,embalagem_qtd,embalagem_un,categoria,validade FROM itens WHERE ativo=1 ORDER BY CASE WHEN validade IS NULL OR validade='' THEN 1 ELSE 0 END,validade,categoria COLLATE NOCASE,nome COLLATE NOCASE")]
+        if perfil in ("copa", "estoque_cozinha"):
+            for item in itens:
+                item.pop("preco_unitario", None)
+        return {"itens": itens}
     if (m, p) == ("GET", "/api/orientacoes"):
         linhas = [dict(r) for r in c.execute(
             "SELECT id,slug,titulo,texto,ordem,atualizado_em,imagem_data,imagem_tipo,setores_json,blocos_json "
@@ -3439,8 +3440,8 @@ def _rotear(c, ip, m, p, q, b, auth):
             raise Erro("Somente o administrador pode consultar a projeção de estoque dos suplementos.", 403)
         return resumo_estoque_suplementos(c, q.get("data") or hoje())
     if (m, p) == ("GET", "/api/oms/curvas"):
-        if not adm:
-            raise Erro("Somente o administrador pode consultar as curvas OMS por esta tela.", 403)
+        if not staff:
+            raise Erro("Somente a Nutrição e a Administração podem consultar as curvas OMS.", 403)
         return curvas_oms_mobile(str(q.get("sexo") or "").upper(), str(q.get("indicador") or ""))
     if (m, p) == ("GET", "/api/setores"):
         # Contas Copa são globais: o id_setor cadastrado não restringe a visualização nem a operação do mapa.
@@ -3470,6 +3471,8 @@ def _rotear(c, ip, m, p, q, b, auth):
             return {"ok": True}
     if p == "/api/refeicoes/precos":
         if m == "GET":
+            if not staff:
+                raise Erro("Os custos por porção são informação administrativa, restrita à Nutrição e à Administração.", 403)
             refeicoes_operacionais.inicializar(db)
             return {"precos": refeicoes_operacionais.listar_precos_refeicoes(db)}
         if m == "POST":
@@ -3482,8 +3485,8 @@ def _rotear(c, ip, m, p, q, b, auth):
             _regra_refeicao(refeicoes_operacionais.salvar_preco_refeicao, db, publico, ref, b.get("valor_unitario"))
             return {"ok": True}
     if p == "/api/refeicoes/relatorio":
-        if perfil not in ("admin", "nutricionista", "copa"):
-            raise Erro("Sem permissão.", 403)
+        if not staff:
+            raise Erro("Os relatórios de produção e custos são restritos à Nutrição e à Administração.", 403)
         if m != "GET":
             raise Erro("Método não permitido.", 405)
         refeicoes_operacionais.inicializar(db)
@@ -3552,6 +3555,11 @@ def _rotear(c, ip, m, p, q, b, auth):
                 })
             return {"data": d, "setor": s, "pacientes": pacientes}
         if m == "POST":
+            if perfil == "copa" and (
+                b.get("consumo_percentual") not in (None, "") or
+                str(b.get("observacao") or "").strip()
+            ):
+                raise Erro("A Copa registra somente a situação da refeição. Percentual de consumo e observações são exclusivos da Nutrição e Administração.", 403)
             id_paciente = str(b.get("id_paciente") or "").strip()
             id_episodio = str(b.get("id_episodio") or "").strip()
             linha = next((x for x in linhas_mapa(c, s["id"], d)
@@ -3639,8 +3647,9 @@ def _rotear(c, ip, m, p, q, b, auth):
             autorizacoes = [a for a in refeicoes_operacionais.listar_autorizacoes_acompanhante(db, situacao="ativa")
                             if a["id_paciente"] in ids]
             return {"data": d, "setor": s, "pacientes": pacientes,
-                    "autorizacoes": autorizacoes, "janelas": refeicoes_operacionais.listar_janelas(db),
-                    "precos": refeicoes_operacionais.listar_precos_refeicoes(db)}
+                    "autorizacoes": autorizacoes if staff else [],
+                    "janelas": refeicoes_operacionais.listar_janelas(db) if staff else [],
+                    "precos": refeicoes_operacionais.listar_precos_refeicoes(db) if staff else []}
         if m == "POST":
             s = setor_alvo(c, u, b.get("setor"))
             d = dia_alvo(u, b.get("data"))
@@ -3648,6 +3657,8 @@ def _rotear(c, ip, m, p, q, b, auth):
             ref = b.get("refeicao")
             if publico not in ("paciente", "funcionario", "acompanhante"):
                 raise Erro("Público inválido.")
+            if perfil == "copa" and publico == "funcionario":
+                raise Erro("O registro de refeições de funcionários é uma atribuição administrativa, não da Copa.", 403)
             instante = b.get("servido_em") or agora()
             try:
                 instante_dt = datetime.fromisoformat(str(instante).replace("Z", "+00:00"))
@@ -3657,8 +3668,8 @@ def _rotear(c, ip, m, p, q, b, auth):
             if not staff and instante_dt.date() > agora_dt().date():
                 raise Erro("A Copa não pode registrar refeições com data futura.", 403)
             d = instante_dt.date().isoformat()
-            preco = b.get("valor_unitario")
-            if preco in (None, ""):
+            preco = None if perfil == "copa" else b.get("valor_unitario")
+            if preco in (None, "") and perfil != "copa":
                 cadastrado = next((x for x in refeicoes_operacionais.listar_precos_refeicoes(db, publico)
                                    if x["refeicao"] == ref), None)
                 if not cadastrado:
@@ -3797,6 +3808,33 @@ def _rotear(c, ip, m, p, q, b, auth):
             validade = dia_valido(validade)
         c.execute("UPDATE itens SET categoria=?,validade=? WHERE id=?", (categoria, validade, iid))
         return {"ok": True}
+    if (m, p) == ("POST", "/api/estoque/saida"):
+        est = estoque_alvo(u, b.get("estoque"))
+        iid = int(b.get("id_item") or 0)
+        quantidade = num(b.get("qtd"), "quantidade")
+        if quantidade <= 0:
+            raise Erro("A quantidade de saída precisa ser maior que zero.")
+        item = c.execute("SELECT * FROM itens WHERE id=? AND ativo=1", (iid,)).fetchone()
+        if not item:
+            raise Erro("Item não encontrado ou inativo.", 404)
+        d = dia_alvo(u, b.get("data") or hoje())
+        disponivel = saldo(c, est, iid, d)
+        if quantidade > disponivel:
+            raise Erro("A saída solicitada (%g) é maior que o saldo disponível (%g)." % (quantidade, disponivel), 409)
+        novo_saldo = max(0.0, disponivel - quantidade)
+        mover(c, u, est, iid, novo_saldo, d)
+        preco = item["preco_unitario"]
+        custo = quantidade * float(preco) if preco is not None else None
+        observacao = str(b.get("observacao") or "").strip()[:1000] or "Saída para consumo/uso interno"
+        c.execute(
+            """INSERT INTO movimentos
+               (data,hora,origem,destino,id_item,qtd,por_usuario,divergente,
+                preco_unitario_snapshot,custo_snapshot,observacao)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            (d, agora(), est, "consumo", iid, quantidade, u["id"], 0,
+             preco, custo, observacao),
+        )
+        return {"ok": True, "saldo": novo_saldo}
     if p == "/api/estoque":
         est, d = estoque_alvo(u, q.get("estoque") or b.get("estoque")), dia_alvo(u, q.get("data") or b.get("data"))
         if m == "GET":
@@ -3806,6 +3844,10 @@ def _rotear(c, ip, m, p, q, b, auth):
         return post_estoque(c, u, est, d, b.get("linhas", []))
     if (m, p) == ("POST", "/api/estoque/reposicao"):
         return post_reposicao(c, u, estoque_alvo(u, b.get("estoque")), b)
+    if p == "/api/estoque/itens" or p.startswith("/api/estoque/itens/"):
+        if perfil not in ("admin", "nutricionista", "estoque_almox"):
+            raise Erro("O cadastro de itens é restrito à Administração, Nutrição e Almoxarifado.", 403)
+        p = p.replace("/api/estoque/itens", "/api/admin/itens", 1)
     if p.startswith("/api/nutri/"):  # nutricionista e administrador
         if not staff:
             raise Erro("Somente a nutrição e o administrador.", 403)
@@ -3822,8 +3864,8 @@ def _rotear(c, ip, m, p, q, b, auth):
         if (m, p) == ("POST", "/api/nutri/janelas"):
             return definir_janela(c, setor_alvo(c, u, b.get("setor")), b)
     if p.startswith("/api/admin/"):
-        if not adm:
-            raise Erro("Somente o administrador.", 403)
+        if not adm and not (p.startswith("/api/admin/itens") and perfil in ("nutricionista", "estoque_almox")):
+            raise Erro("Somente o administrador ou um perfil autorizado de estoque.", 403)
         if m == "POST" and p == "/api/admin/desktop/suplementos/sincronizar":
             return sincronizar_catalogo_suplementos_desktop(c, u, b)
         if m == "POST" and p == "/api/admin/desktop/mapa/sincronizar":
