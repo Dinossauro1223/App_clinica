@@ -3,7 +3,7 @@
 Tela **Mapa > Gráficos**. Os gráficos do mês ficam agrupados por assunto. Cada grupo mostra seus gráficos lado a lado,
 numa faixa que se arrasta para o lado, ou de cima para baixo, como a tela era antes (a escolha fica em Configurações).
 Os gráficos são desenhados direto na tela, com uma animação de entrada, e mostram o valor ao passar o mouse. Quem
-preferir pode voltar às imagens simples, sem animação.
+preferir pode voltar às imagens PNG simples, sem animação.
 
 ## Grupos
 
@@ -51,21 +51,22 @@ um começa um pouco depois da anterior.
 | Estilo | O que é | Quando usar |
 |---|---|---|
 | **Animados** (padrão) | Desenhados no `tk.Canvas` com formas simples (retângulos, linhas, arcos, textos). Animação de entrada, balão com o valor, mesma letra do resto do programa. Não usam matplotlib para aparecer na tela. | Uso normal |
-| **Imagens simples** | PNG feito pelo matplotlib, como na versão anterior, redimensionado para a faixa. Sem animação e sem balão. | Se o estilo animado ficar estranho ou pesado no seu computador. Precisa do matplotlib instalado |
+| **Imagens simples** | PNG pintado pelo Pillow a partir da mesma cena usada pelo Canvas, redimensionado para a faixa. Sem animação e sem balão. | Se o estilo animado ficar estranho ou pesado no seu computador. Não exige biblioteca de gráficos externa |
 
-"Salvar imagens" (exportar PNG) continua usando o matplotlib nos dois estilos, e o resultado dos arquivos não mudou. Sem
-o matplotlib, a tela animada abre normalmente e o programa avisa só quando se pede imagem simples ou "Salvar imagens".
+"Salvar imagens" exporta PNG com Pillow nos dois estilos. A geometria, os dados e os textos são produzidos pela mesma especificação dos gráficos animados; não há dependência de Matplotlib ou NumPy.
 
 ## Como o código está dividido
 
 | Arquivo | O que tem |
 |---|---|
 | `mapa_graficos.py` | `GRUPOS` (assunto, cor, descrição e quais gráficos), `GRAFICOS`, `especificar_por_grupo(agg)` (só dados, sem desenho), `renderizar_grupos(grupos)` (PNG), `gerar_por_grupo(agg)`, `organizar_por_grupo(...)` |
+| `graficos_png.py` | Converte a cena nativa em PNG com Pillow e as fontes Roboto já distribuídas pelo CustomTkinter, sem Matplotlib/NumPy |
 | `graficos_nativos.py` | Python puro, sem Tk: `construir(spec, largura, progresso, medir, escala, altura_minima)` devolve a lista de formas do gráfico e a altura. Barras, linhas, rosca, barras horizontais e "sem dados" |
 | `graficos_pintor.py` | `Fontes` (fonte do Tk que mede e desenha, com as medidas guardadas) e `PintorCanvas` (cria cada forma uma vez e, a cada quadro, só atualiza o que mudou) |
 | `graficos_layout.py` | Contas da faixa, em Python puro: largura de cada gráfico, posições de encaixe, efeito de desaceleração, constantes da animação e dos estilos |
 | `graficos_ui.py` | Widgets: `CardNativo` e `CardImagem` (os dois tipos de gráfico), `FaixaHorizontal` (tk.Canvas que se arrasta, anima a entrada e mostra o balão), `PainelGraficos` (seções, setas, pontos, modo vertical) |
-| `mapa_ui.py` | Liga tudo: botão Configurações da tela, opções no diálogo, `_montar_painel`, `aplicar_config_graficos` |
+| `curvas_oms_canvas.py` | Transforma pontos LMS oficiais em séries e desenha as curvas OMS no Canvas, sem interpolação, extrapolação ou biblioteca de plotting |
+| `mapa_ui.py` | Liga tudo: botão Configurações da tela, opções no diálogo, `_montar_painel`, `aplicar_config_graficos`, e a janela de curvas OMS |
 | `tools/diagnostics/prever_graficos.py` | Desenha a cena com o Pillow (sem Tk) para conferir layout e textos com dados sintéticos |
 | `tools/quality/verificar_interface_tk.py` | Verifica a interface com Tk e CustomTkinter de verdade (atalhos e gráficos) |
 | `tools/diagnostics/capturar_graficos_tk.py` | Tira fotos da tela dos gráficos com Tk de verdade, só com dados sintéticos (informativo, nunca falha o CI) |
