@@ -395,7 +395,11 @@ class MapaUI:
         cabecalho.pack(fill="x", padx=18, pady=(3, 2))
         self._cabecalho_fixo_mapa = cabecalho
 
-        titulo_area = ctk.CTkFrame(cabecalho, fg_color="transparent")
+        linha_superior = ctk.CTkFrame(cabecalho, fg_color="transparent")
+        linha_superior.pack(fill="x")
+        self._linha_superior_cabecalho_mapa = linha_superior
+
+        titulo_area = ctk.CTkFrame(linha_superior, fg_color="transparent")
         titulo_area.pack(side="left", fill="y", anchor="w")
         self._titulo_area_mapa = titulo_area
         ctk.CTkLabel(
@@ -410,7 +414,7 @@ class MapaUI:
 
         # Preserva a coluna de cinco botões administrativos à direita, sem mudar
         # seus rótulos, dimensões ou ordem.
-        acoes_cabecalho = ctk.CTkFrame(cabecalho, fg_color="transparent")
+        acoes_cabecalho = ctk.CTkFrame(linha_superior, fg_color="transparent")
         acoes_cabecalho.pack(side="right", anchor="e", padx=(8, 0))
         self._acoes_cabecalho_mapa = acoes_cabecalho
         botoes_cabecalho = [
@@ -425,12 +429,13 @@ class MapaUI:
             largura_minima=110, max_colunas=5, expandir=False,
         )
 
-        # O cartão de controles ocupa o espaço livre entre o título e as ações.
+        # O cartão de filtros ocupa uma linha própria e toda a largura disponível.
+        # Assim, a barra de ações não fica comprimida entre o título e a coluna administrativa.
         filtros = ctk.CTkFrame(
             cabecalho, fg_color=tema.BRANCO, corner_radius=10,
             border_width=1, border_color=tema.BORDA
         )
-        filtros.pack(side="left", fill="x", expand=True, padx=(12, 8))
+        filtros.pack(fill="x", padx=0, pady=(8, 0))
         self._filtros_mapa = filtros
         linha_filtros = ctk.CTkFrame(filtros, fg_color="transparent")
         linha_filtros.pack(fill="x", padx=8, pady=(4, 1))
@@ -462,25 +467,44 @@ class MapaUI:
 
         acoes = ctk.CTkFrame(filtros, fg_color="transparent")
         acoes.pack(fill="x", padx=4, pady=(0, 2))
-        botoes_acoes = [
-            _btn(acoes, "+ Preencher leito", self._editar, 136, VERDE, VERDE_HOVER, 30),
-            _btn(acoes, "Histórico", self._historico, 84, CINZA_BTN, CINZA_HOVER, 30),
-            _btn(acoes, "Sugestões de alta", self._condutas_alta, 120, LARANJA, tema.LARANJA, 30),
-            _btn(acoes, "Aplicar condutas", self._aplicar_condutas_paciente, 118, tema.VERDE, tema.VERDE_HOVER, 30),
-            _btn(acoes, "Modelos de conduta", self._gerenciar_modelos_conduta, 126, CINZA_BTN, CINZA_HOVER, 30),
-            _btn(acoes, "Copiar último mapa", self._copiar_ultimo, 126, CINZA_BTN, CINZA_HOVER, 30),
-            _btn(acoes, "Remover", self._remover, 76, VERMELHO, VERMELHO_HOVER, 30),
-            _btn(acoes, "Imprimir", self._abrir_impressao, 86, tema.AZUL, tema.AZUL_HOVER, 30),
-            _btn(acoes, "PDF", self._exportar_pdf, 56, tema.AZUL, tema.AZUL_HOVER, 30),
-            _btn(acoes, "Excel · Copeiras", self._exportar_excel_copeiras, 120, tema.VERDE, tema.VERDE_HOVER, 30),
-            _btn(acoes, "Excel · Visita", self._exportar_excel, 102, tema.AZUL, tema.AZUL_HOVER, 30),
-            _btn(acoes, "Importar XLSX", self._importar_excel, 104, tema.VERDE_ESC, tema.VERDE_HOVER, 30),
-            _btn(acoes, "Importar dados de teste", self._importar_exemplo_visitas, 166, CINZA_BTN, CINZA_HOVER, 30),
-        ]
-        _organizar_botoes_responsivos(
-            acoes, botoes_acoes,
-            largura_minima=82, max_colunas=13, expandir=False,
+        grupos_acoes = (
+            (
+                ("+ Preencher leito", self._editar, 136, VERDE, VERDE_HOVER),
+                ("Histórico", self._historico, 84, CINZA_BTN, CINZA_HOVER),
+                ("Sugestões de alta", self._condutas_alta, 120, LARANJA, tema.LARANJA),
+                ("Aplicar condutas", self._aplicar_condutas_paciente, 118, tema.VERDE, tema.VERDE_HOVER),
+                ("Modelos de conduta", self._gerenciar_modelos_conduta, 126, CINZA_BTN, CINZA_HOVER),
+            ),
+            (
+                ("Copiar último mapa", self._copiar_ultimo, 126, CINZA_BTN, CINZA_HOVER),
+                ("Remover", self._remover, 76, VERMELHO, VERMELHO_HOVER),
+                ("Imprimir", self._abrir_impressao, 86, tema.AZUL, tema.AZUL_HOVER),
+                ("PDF", self._exportar_pdf, 56, tema.AZUL, tema.AZUL_HOVER),
+            ),
+            (
+                ("Excel · Copeiras", self._exportar_excel_copeiras, 120, tema.VERDE, tema.VERDE_HOVER),
+                ("Excel · Visita", self._exportar_excel, 102, tema.AZUL, tema.AZUL_HOVER),
+                ("Importar XLSX", self._importar_excel, 104, tema.VERDE_ESC, tema.VERDE_HOVER),
+                ("Importar dados de teste", self._importar_exemplo_visitas, 166, CINZA_BTN, CINZA_HOVER),
+            ),
         )
+        linhas_acoes = []
+        botoes_acoes = []
+        for indice_linha, grupo in enumerate(grupos_acoes):
+            linha = ctk.CTkFrame(acoes, fg_color="transparent")
+            linha.pack(fill="x", pady=(0, 1 if indice_linha < 2 else 0))
+            botoes_linha = [
+                _btn(linha, texto, comando, largura, cor, hover, 30)
+                for texto, comando, largura, cor, hover in grupo
+            ]
+            _organizar_botoes_responsivos(
+                linha, botoes_linha,
+                largura_minima=82, max_colunas=len(botoes_linha), expandir=False,
+            )
+            linhas_acoes.append(linha)
+            botoes_acoes.extend(botoes_linha)
+        self._linhas_acoes_mapa = tuple(linhas_acoes)
+        self._botoes_acoes_mapa = tuple(botoes_acoes)
 
         # A legenda acompanha os controles, sem intervalo vazio até a lista.
         self.lbl_status_sync = ctk.CTkLabel(
@@ -498,7 +522,8 @@ class MapaUI:
         self._area_scroll_mapa = area
 
         avisos = ctk.CTkFrame(area, fg_color="transparent")
-        avisos.pack(fill="x", padx=20, pady=(0, 1))
+        self._avisos_mapa = avisos
+        self._avisos_mapa_visivel = False
         self.lbl_aviso = ctk.CTkLabel(
             avisos, text="", text_color=LARANJA,
             font=ctk.CTkFont(size=10, weight="bold"), anchor="w"
@@ -510,26 +535,11 @@ class MapaUI:
         )
         self.lbl_condutas.pack(fill="x", anchor="w")
 
-        self.lbl_inicio = ctk.CTkLabel(
-            area,
-            text="Selecione um leito e clique em 'Preencher leito' ou dê duplo clique na linha para editar.",
-            text_color=tema.SUAVE, anchor="w", justify="left", wraplength=940,
-            font=ctk.CTkFont(size=10)
-        )
-        self.lbl_inicio.pack(fill="x", padx=22, pady=(1, 0), anchor="w")
-        area.bind(
-            "<Configure>",
-            lambda evento: self.lbl_inicio.configure(
-                wraplength=max(320, int(evento.width) - 44)
-            ) if self.lbl_inicio.winfo_exists() else None,
-            add="+",
-        )
-
         quadro = ctk.CTkFrame(
             area, fg_color=tema.BRANCO, corner_radius=10,
             border_width=1, border_color=tema.BORDA
         )
-        quadro.pack(fill="x", padx=18, pady=(3, 5))
+        quadro.pack(fill="x", padx=18, pady=(0, 5))
         cab_tabela = ctk.CTkFrame(quadro, fg_color="transparent")
         cab_tabela.pack(fill="x", padx=10, pady=(5, 1))
         linha_titulo_tabela = ctk.CTkFrame(cab_tabela, fg_color="transparent")
@@ -917,14 +927,6 @@ class MapaUI:
             self.tree.selection_remove(*selecao_anterior)
         self._atualizar_detalhes()
         total = len(self.linhas)
-        if ocupados == 0 and total:
-            self.lbl_inicio.configure(text="Primeiro preenchimento: selecione um leito vazio e clique em 'Preencher leito'. "
-                                           "Você também pode dar duplo clique na linha.")
-        elif total:
-            self.lbl_inicio.configure(text="Para atualizar um paciente, selecione o leito e clique em 'Preencher leito' "
-                                           "ou dê duplo clique na linha.")
-        else:
-            self.lbl_inicio.configure(text="Adicione os leitos do setor para começar.")
         if not total:
             self.lbl_resumo.configure(text="Nenhum leito cadastrado neste setor. Use '+ Adicionar leitos' para começar.")
         else:
@@ -1118,6 +1120,23 @@ class MapaUI:
                      "aguardando revisão. A alta hospitalar é independente; a revisão é opcional.", text_color=LARANJA)
         else:
             self.lbl_condutas.configure(text="")
+        self._atualizar_visibilidade_avisos_mapa()
+
+    def _atualizar_visibilidade_avisos_mapa(self):
+        """Remove a faixa de avisos do layout quando não há mensagem para exibir."""
+        try:
+            tem_aviso = any(
+                str(widget.cget("text") or "").strip()
+                for widget in (self.lbl_aviso, self.lbl_condutas)
+            )
+            if tem_aviso and not self._avisos_mapa_visivel:
+                self._avisos_mapa.pack(fill="x", padx=20, pady=(0, 1))
+                self._avisos_mapa_visivel = True
+            elif not tem_aviso and self._avisos_mapa_visivel:
+                self._avisos_mapa.pack_forget()
+                self._avisos_mapa_visivel = False
+        except (AttributeError, tk.TclError):
+            return
 
     def _pendencias_condutas(self, r):
         """Quantas condutas de alta sugeridas ainda esperam decisão para este registro (0 se o módulo falhar)."""
