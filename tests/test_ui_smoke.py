@@ -11,6 +11,7 @@ import sys
 import tempfile
 import types
 import unittest
+import zipfile
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -24,6 +25,7 @@ class W:
         self.opts = dict(kw)
         self.children, self.bindings, self.destroyed = [], {}, False
         self.packed = False
+        self.pack_opts = {}
         if isinstance(self.master, W):
             self.master.children.append(self)
         self._text, self._val = "", ""
@@ -38,6 +40,7 @@ class W:
 
     def pack(self, *a, **kw):
         self.packed = True
+        self.pack_opts = dict(kw)
 
     def pack_forget(self):
         self.packed = False
@@ -756,6 +759,20 @@ class TestInterface(unittest.TestCase):
         self.assertEqual(ro.e_nome.opts.get("state"), "disabled")
         self.assertEqual(ro.seg_sexo.opts.get("state"), "disabled")
 
+    def test_cartao_de_filtros_fica_entre_titulo_e_acoes_direita(self):
+        self.ui.mostrar_mapa()
+        self.assertIs(
+            self.ui._filtros_mapa.master,
+            self.ui._linha_superior_cabecalho_mapa,
+        )
+        self.assertEqual(self.ui._filtros_mapa.pack_opts.get("side"), "left")
+        self.assertTrue(self.ui._filtros_mapa.pack_opts.get("expand"))
+        self.assertIs(
+            self.ui._acoes_cabecalho_mapa.master,
+            self.ui._linha_superior_cabecalho_mapa,
+        )
+        self.assertEqual(self.ui._acoes_cabecalho_mapa.pack_opts.get("side"), "right")
+
     def test_exportar_pelas_telas(self):
         from pathlib import Path
         self.ui.mostrar_mapa()
@@ -778,6 +795,13 @@ class TestInterface(unittest.TestCase):
                 self.ui._exportar_excel_copeiras()
                 copa = Path(raiz.name) / "Mapas" / "Copeiras"
                 self.assertTrue(any(x.suffix == ".xlsx" and x.stat().st_size for x in copa.iterdir()))
+                for pasta in (visita, copa):
+                    for planilha in pasta.glob("*.xlsx"):
+                        with zipfile.ZipFile(planilha, "r") as pacote:
+                            nomes = set(pacote.namelist())
+                            self.assertIn("[Content_Types].xml", nomes)
+                            self.assertIn("xl/workbook.xml", nomes)
+                            self.assertIsNone(pacote.testzip())
                 abrir.assert_called_once()
                 abrir.reset_mock()
 
