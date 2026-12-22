@@ -182,6 +182,13 @@ def desenhar(canvas, graficos, medidas, idade_meses):
                 fill=suave, font=("Roboto", 8), anchor="n",
             )
 
+        if grafico["indicador"] == "peso_idade":
+            x_limite_peso = px(10)
+            canvas.create_line(
+                x_limite_peso, topo_plot, x_limite_peso, baixo_plot,
+                fill=suave, width=1, dash=(4, 3),
+            )
+
         canvas.create_line(esquerda, topo_plot, esquerda, baixo_plot, fill=suave, width=1)
         canvas.create_line(esquerda, baixo_plot, direita, baixo_plot, fill=suave, width=1)
         canvas.create_text(
