@@ -469,18 +469,25 @@ class TestInterface(unittest.TestCase):
         self.ui.mostrar_mapa()
         self.assertEqual(len(self.ui.tree.items), 4)
         self.assertTrue(all(v[4] == "— vago —" for v in self.ui.tree.items.values()))
-        self.assertIn("Primeiro preenchimento", self.ui.lbl_inicio.opts["text"])
+        self.assertFalse(hasattr(self.ui, "lbl_inicio"))
         self.assertIn("0 de 4 leitos", self.ui.lbl_resumo.opts["text"])
 
     def test_mapa_mantem_cabecalho_controles_e_legenda_fixos(self):
         self.ui.mostrar_mapa()
         self.assertIs(self.ui._area_scroll_mapa.master, self.app.area_principal)
         self.assertIs(self.ui._cabecalho_fixo_mapa.master, self.app.area_principal)
-        self.assertIs(self.ui._titulo_area_mapa.master, self.ui._cabecalho_fixo_mapa)
-        self.assertIs(self.ui._acoes_cabecalho_mapa.master, self.ui._cabecalho_fixo_mapa)
+        self.assertIs(self.ui._titulo_area_mapa.master, self.ui._linha_superior_cabecalho_mapa)
+        self.assertIs(self.ui._acoes_cabecalho_mapa.master, self.ui._linha_superior_cabecalho_mapa)
         self.assertIs(self.ui._filtros_mapa.master, self.ui._cabecalho_fixo_mapa)
         self.assertIs(self.ui.lbl_status_sync.master, self.ui._filtros_mapa)
+        self.assertEqual(len(self.ui._linhas_acoes_mapa), 3)
+        self.assertEqual(
+            [len(linha.winfo_children()) for linha in self.ui._linhas_acoes_mapa],
+            [5, 4, 4],
+        )
         self.assertEqual(self.ui.tree.opts.get("height"), 5)
+        self.assertFalse(self.ui._avisos_mapa_visivel)
+        self.assertFalse(hasattr(self.ui, "lbl_inicio"))
 
         def textos_descendentes(widget):
             encontrados = []
@@ -496,6 +503,11 @@ class TestInterface(unittest.TestCase):
         textos_lista = textos_descendentes(self.ui._area_scroll_mapa)
         textos_fixos = textos_descendentes(self.ui._cabecalho_fixo_mapa)
         self.assertIn("PACIENTES E LEITOS", textos_lista)
+        self.assertNotIn(
+            "Para atualizar um paciente, selecione o leito e clique em 'Preencher leito' "
+            "ou dê duplo clique na linha.",
+            textos_lista,
+        )
         self.assertNotIn("Importar dados de teste", textos_lista)
         self.assertIn("Importar dados de teste", textos_fixos)
         self.assertIn("Sincronização mobile", textos_fixos)
