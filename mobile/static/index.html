@@ -2913,21 +2913,42 @@ async function baixarPdfRetiradasMobile(){
 async function vEstoque(){
   const j=EST=await api(`/api/estoque?estoque=${S.est}&data=${S.data}`);
   const painelRetiradas=painelRetiradasMesHtml();
-  if(!j.linhas.length){$('#vista').innerHTML=filtros('estoque')+painelRetiradas+'<div class=cartao>Nenhum item cadastrado. Peça ao administrador.</div>';return}
   const dia=!ehStaff()||S.data===S.hoje;
   const estoqueNome=S.est==='cozinha'?'Estoque da cozinha':S.est==='copa'?'Estoque da copa':'Estoque do almoxarifado';
   const estoqueOrientacao=S.est==='cozinha'?'Confira o saldo próprio da cozinha. Receba do almoxarifado e registre aqui a contagem e as saídas do preparo.':S.est==='copa'?'Confira o saldo próprio da copa. Receba primeiro da cozinha e registre separadamente as retiradas para distribuição.':'Confira o saldo próprio do almoxarifado. As transferências para copa e cozinha reduzem somente o saldo deste estoque.';
   const cats=[...new Set(j.linhas.map(l=>l.categoria||'Outros'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   $('#vista').innerHTML=filtros('estoque')+painelRetiradas+`<h2>${estoqueNome}</h2><p class=mini><b>Estoque selecionado: ${esc(j.estoque)}.</b> ${esc(estoqueOrientacao)} O catálogo de produtos é compartilhado, mas o saldo, as contagens e as transferências são independentes em cada estoque. Os produtos com validade mais próxima aparecem primeiro.</p>`+
   `<h3>1. Conferir e atualizar saldo</h3><div class="cartao filtros"><label class=f>Buscar produto<input id=buscaEstoque type=search placeholder="Digite o nome do produto" oninput="filtrarEstoque()"></label><label class=f>Categoria<select id=categoriaEstoque onchange="filtrarEstoque()"><option value="">Todas as categorias</option>${cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>`+
+  (j.linhas.length?'':'<div class=cartao>Nenhum item cadastrado neste estoque. O catálogo pode ser iniciado por um perfil autorizado.</div>')+
   j.linhas.map(l=>`<div class=cartao data-i=${l.id_item} data-nome="${esc(l.nome.toLocaleLowerCase('pt-BR'))}" data-cat="${esc(l.categoria||'Outros')}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(l.nome)}</b><span class=mini>${esc(l.unidade)}</span></div><div class=mini>${esc(l.categoria||'Outros')} · Validade: ${l.validade?br(l.validade):'não informada'}</div>
-   ${(S.u.perfil==='estoque_almox'||S.u.perfil==='admin')?`<details style="margin-top:6px"><summary>Editar categoria e validade</summary><label class=f>Categoria<select id="cat-${l.id_item}">${cats.map(c=>`<option value="${esc(c)}" ${c===(l.categoria||'Gêneros alimentícios')?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label class=f>Validade<input type=date id="val-${l.id_item}" value="${l.validade||''}"></label><button class="btn sec peq" onclick="salvarClassificacao(${l.id_item})">Salvar categoria/validade</button></details>`:''}
+   ${(['estoque_almox','admin','nutricionista'].includes(S.u.perfil))?`<details style="margin-top:6px"><summary>Editar categoria e validade</summary><label class=f>Categoria<select id="cat-${l.id_item}">${cats.map(c=>`<option value="${esc(c)}" ${c===(l.categoria||'Gêneros alimentícios')?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label class=f>Validade<input type=date id="val-${l.id_item}" value="${l.validade||''}"></label><button class="btn sec peq" onclick="salvarClassificacao(${l.id_item})">Salvar categoria/validade</button></details>`:''}
    <input type=number inputmode=decimal min=0 step=any value="${l.qtd}" style="margin:6px 0">${chips(l,j.estoque+'|'+l.id_item,j.pendentes)}</div>`).join('')+
-  (dia?`<h3>2. Registrar movimentação</h3><h2>Registrar recebimento, retirada ou devolução</h2><div class=cartao><label class=f>Item<select id=ri onchange="origens()">${j.linhas.map(l=>`<option value=${l.id_item}>${esc(l.nome)} (${esc(l.unidade)})</option>`).join('')}</select></label>
-   <p class=mini>Destino: <b>${esc(estoqueNome)}</b>. Selecione a origem do item; o programa atualizará os dois saldos separadamente.</p><label class=f>Quantidade movimentada<input type=number inputmode=decimal min=0 step=any id=rq></label><label class=f>Observação (opcional)<textarea id=robs rows=2 placeholder="Ex.: devolução de 20 g não utilizados"></textarea></label><div class=seg id=ro></div>
-   <button class="btn sec" style="width:100%;margin-top:6px" onclick="repor()">Registrar movimentação</button></div>`:'')+barra('salvaEst','Salvar contagem de '+br(j.data));
+  (dia?`<h3>2. Registrar entrada ou transferência</h3><h2>Registrar entrada/transferência</h2><div class=cartao><label class=f>Item<select id=ri onchange="origens()">${j.linhas.map(l=>`<option value=${l.id_item}>${esc(l.nome)} (${esc(l.unidade)})</option>`).join('')}</select></label>
+   <p class=mini>Destino: <b>${esc(estoqueNome)}</b>. Selecione a origem do item; o aplicativo atualizará os dois saldos.</p><label class=f>Quantidade recebida<input type=number inputmode=decimal min=0 step=any id=rq></label><label class=f>Observação (opcional)<textarea id=robs rows=2 placeholder="Ex.: recebido do almoxarifado"></textarea></label><div class=seg id=ro></div>
+   <button class="btn sec" style="width:100%;margin-top:6px" onclick="repor()">Registrar entrada/transferência</button></div>
+   <h3>3. Registrar saída para consumo ou uso interno</h3><div class=cartao><label class=f>Item<select id=si>${j.linhas.map(l=>`<option value=${l.id_item}>${esc(l.nome)} (${esc(l.unidade)}) — saldo ${fmtMl(l.qtd)}</option>`).join('')}</select></label><label class=f>Quantidade de saída<input id=sq type=number inputmode=decimal min=0.001 step=any></label><label class=f>Motivo/observação<textarea id=sobs rows=2 placeholder="Ex.: utilizado no preparo ou distribuição"></textarea></label><button class=btn style="width:100%" onclick="registrarSaidaEstoqueMobile()">Registrar saída e atualizar saldo</button></div>`:'')+
+  (['admin','nutricionista','estoque_almox'].includes(S.u?.perfil)?painelCadastroItensEstoqueMobile():'')+
+  barra('salvaEst','Salvar contagem de '+br(j.data));
   if(dia)origens();
 }
+function painelCadastroItensEstoqueMobile(){
+ const categorias=['Gêneros alimentícios','Grãos e cereais','Hortifrúti','Carnes e proteínas','Laticínios','Temperos e condimentos','Dietas enterais','Suplementos','Materiais','Limpeza','Outros'];
+ const podeVerPreco=['admin','nutricionista'].includes(S.u?.perfil);
+ return '<section class=cartao><h3>Cadastro e manutenção de itens</h3><p class=mini>O catálogo é compartilhado entre os estoques. O cadastro e a classificação ficam nesta página; os saldos continuam separados por setor.</p>'+
+  '<label class=f>Nome do produto<input id=in type=text placeholder="Ex.: Arroz"></label><label class=f>Unidade do estoque<input id=iu type=text placeholder="Ex.: pacote, frasco ou lata"></label>'+
+  '<label class=f>Categoria<select id=icategoria>'+categorias.map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label><label class=f>Validade (opcional)<input id=ivalidade type=date></label>'+
+  '<div class=filtros>'+(podeVerPreco?'<label class=f>Preço por unidade de estoque (R$)<input id=ip type=number min=0 step=0.01 placeholder="Opcional"></label>':'')+'<label class=f>Conteúdo por embalagem<input id=ie type=number min=0.000001 step=any></label></div>'+
+  '<fieldset class=seg><legend>Unidade do conteúdo</legend><label><input type=radio name=ieu value="g" checked> Gramas (g)</label><label><input type=radio name=ieu value="ml"> Mililitros (mL)</label><label><input type=radio name=ieu value="un"> Unidade (un)</label></fieldset>'+
+  '<button class=btn id=btnSalvarItem onclick="novoItem()">Adicionar item</button><h3>Itens cadastrados ('+S.itens.length+')</h3>'+
+  S.itens.map(i=>'<article class=admin-item><b>'+esc(i.nome)+'</b><span class=mini>'+esc(i.categoria||'Outros')+' · '+esc(i.unidade)+(i.validade?' · validade '+br(i.validade):'')+'</span><button class="btn sec peq" onclick="editarItem('+i.id+')">Editar item</button></article>').join('')+'</section>';
+}
+const registrarSaidaEstoqueMobile=tenta(async()=>{
+ const id_item=Number($('#si')?.value||0),qtd=$('#sq')?.value;
+ if(!id_item||!qtd||Number(qtd)<=0)throw new Error('Informe o item e uma quantidade de saída maior que zero.');
+ const r=await api('/api/estoque/saida',{estoque:S.est,data:S.data,id_item,qtd,observacao:$('#sobs')?.value||''});
+ await vEstoque();
+ aviso('Saída registrada. Novo saldo: '+fmtMl(r.saldo)+'.',0);
+});
 function filtrarEstoque(){
  const termo=($('#buscaEstoque')?.value||'').trim().toLocaleLowerCase('pt-BR');
  const cat=$('#categoriaEstoque')?.value||'';
@@ -2935,7 +2956,7 @@ function filtrarEstoque(){
  const sel=$('#ri');if(sel&&EST){const atual=sel.value;const opcoes=EST.linhas.filter(l=>(!termo||l.nome.toLocaleLowerCase('pt-BR').includes(termo))&&(!cat||(l.categoria||'Outros')===cat));sel.innerHTML=opcoes.map(l=>`<option value=${l.id_item}>${esc(l.nome)} (${esc(l.unidade)})</option>`).join('');if(opcoes.some(l=>String(l.id_item)===atual))sel.value=atual;if(opcoes.length)origens();}
 }
 async function salvarClassificacao(id){
-  await api('/api/almox/itens/'+id,{categoria:$('#cat-'+id).value,validade:$('#val-'+id).value});
+  await api('/api/estoque/itens/'+id,{categoria:$('#cat-'+id).value,validade:$('#val-'+id).value});
   await vEstoque();
   aviso('Categoria e validade atualizadas.',0);
 }
@@ -3360,11 +3381,12 @@ function editarItem(id){
 }
 const novoItem=tenta(async()=>{
  const unidadeConteudo=document.querySelector('input[name=ieu]:checked');
- const corpo={nome:$('#in').value,unidade:$('#iu').value,preco_unitario:$('#ip').value,
+ const podeVerPreco=['admin','nutricionista'].includes(S.u?.perfil);
+ const corpo={nome:$('#in').value,unidade:$('#iu').value,...(podeVerPreco?{preco_unitario:$('#ip')?.value}:{}),
   embalagem_qtd:$('#ie').value,embalagem_un:unidadeConteudo?unidadeConteudo.value:'g',categoria:$('#icategoria').value,validade:$('#ivalidade').value};
- if(S.itemEditando)await api('/api/admin/itens/'+S.itemEditando,corpo);
- else await api('/api/admin/itens',corpo);
- S.itemEditando=null;await recarregaBase();await vCad();aviso('Item salvo.',0);
+ if(S.itemEditando)await api('/api/estoque/itens/'+S.itemEditando,corpo);
+ else await api('/api/estoque/itens',corpo);
+ S.itemEditando=null;await recarregaBase();await vEstoque();aviso('Item salvo no estoque.',0);
 });
 (async()=>{
   // Sem token salvo, a tela de login é o estado inicial normal: não consultar /api/eu.
