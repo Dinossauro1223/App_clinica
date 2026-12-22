@@ -88,6 +88,7 @@ class TestInstalarPacoteDesktop(unittest.TestCase):
 
         self.assertEqual((self.destino / "NutriLab.exe").read_bytes(), b"executavel-antigo")
         self.assertFalse(self.destino.with_name(self.destino.name + ".__anterior").exists())
+        self.assertFalse(temporaria.exists())
 
     def test_recupera_backup_de_execucao_interrompida_antes_da_atualizacao(self):
         backup = self.destino.with_name(self.destino.name + ".__anterior")
