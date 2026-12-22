@@ -103,7 +103,7 @@ def _desenhar_formas(formas, largura, altura):
                 y0 = min(coords[1::2])
                 x1 = max(coords[0::2])
                 y1 = max(coords[1::2])
-                raio = max(0, (coords[0] - x0) * s)
+                raio = max(0, int(round((coords[0] - x0) * s)))
                 desenho.rounded_rectangle(
                     [x0 * s, y0 * s, x1 * s, y1 * s],
                     radius=raio,
