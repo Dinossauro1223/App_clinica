@@ -34,7 +34,16 @@ class TestLauncherBootstrap(unittest.TestCase):
 
     def test_saida_e_exatamente_a_pasta_solicitada(self):
         self.assertIn('set "SAIDA=%~dp0Executavel do programa"', self.launcher)
-        self.assertIn('move /Y "dist\\NutriLab" "%SAIDA%"', self.launcher)
+        chamada_instalador = 'call %PY_CMD% tools\\instalar_pacote_desktop.py --origem "dist\\NutriLab" --destino "%SAIDA%"'
+        self.assertIn(chamada_instalador, self.launcher)
+        self.assertNotIn('move /Y "dist\\NutriLab" "%SAIDA%"', self.launcher)
+        self.assertIn('if not exist "%SAIDA%\\_internal\\python312.dll" goto ERRO_DLL_AUSENTE', self.launcher)
+
+    def test_launcher_executa_testes_da_instalacao_segura(self):
+        self.assertIn('if not exist "tools\\instalar_pacote_desktop.py" goto ERRO_FONTE', self.launcher)
+        chamada_teste = 'call %PY_CMD% -m unittest discover -s tests -p "test_instalar_pacote_desktop.py" -v'
+        self.assertIn(chamada_teste, self.launcher)
+        self.assertIn('if errorlevel 1 goto ERRO_TESTES', self.launcher)
 
 
     def test_identidade_visual_e_gerada_antes_dos_testes_e_do_pyinstaller(self):
