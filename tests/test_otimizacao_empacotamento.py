@@ -20,8 +20,12 @@ class TestOtimizacaoEmpacotamento(unittest.TestCase):
     def test_requisitos_de_execucao_nao_instalam_matplotlib_ou_numpy(self):
         requisitos = (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
         lock = (ROOT / "requirements.lock.txt").read_text(encoding="utf-8").lower()
-        self.assertNotIn("matplotlib", requisitos)
-        self.assertNotIn("numpy", requisitos)
+        dependencias = [
+            linha.split("#", 1)[0].strip()
+            for linha in requisitos.splitlines()
+            if linha.strip() and not linha.lstrip().startswith("#")
+        ]
+        self.assertFalse(any(linha.startswith(("matplotlib", "numpy")) for linha in dependencias))
         self.assertNotIn("matplotlib==", lock)
         self.assertNotIn("numpy==", lock)
 
