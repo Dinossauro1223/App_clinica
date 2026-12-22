@@ -1082,7 +1082,8 @@ def norm(l, permitir_selecao=False, data_referencia=None, suplementos_atuais=Non
                 "batido_fruta": (
                     bool(s.get("batido_fruta")) if "batido_fruta" in s
                     else bool(suplementos_atuais_por_id.get(str(sid), {}).get("batido_fruta", False))
-                ), "unidade": unidade_sup, "progressao_autorizada": False,
+                ), "diluido_em_agua": bool(s.get("diluido_em_agua")),
+                "unidade": unidade_sup, "progressao_autorizada": False,
                 "gramas_por_medida": gramas_por_medida, "rotulo_medida": rotulo_medida,
                 **composicao, **referencia, "pendente_configuracao": True
             })
@@ -1141,6 +1142,7 @@ def norm(l, permitir_selecao=False, data_referencia=None, suplementos_atuais=Non
             ), "unidade": unidade_sup,
             **composicao, **referencia, "gramas_por_medida": gramas_por_medida, "rotulo_medida": rotulo_medida,
             "progressao_autorizada": progressao_autorizada,
+            "diluido_em_agua": bool(s.get("diluido_em_agua")),
             "volume_anterior_ml": volume_anterior, "motivo_regressao": motivo_regressao,
             "motivo_substituicao": motivo_substituicao, "suplemento_anterior": suplemento_anterior
         })
@@ -1619,7 +1621,7 @@ def _montar_documento_mapa_mobile(c, u, tipo, data_solicitada=None):
 def _movimentos_retiradas_mes(c, mes):
     """Combina entradas e saídas do Almoxarifado registradas no mobile e desktop."""
     mes = str(mes or "").strip()
-    if not re.fullmatch(r"\\d{4}-(0[1-9]|1[0-2])", mes):
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", mes):
         raise Erro("Informe o mês no formato AAAA-MM.")
     ano, numero = (int(x) for x in mes.split("-"))
     if ano < 2000 or not 1 <= numero <= 12:
@@ -1801,6 +1803,7 @@ def linhas_estoque(c, est, d):
     sql = ("SELECT i.id id_item,i.nome,i.unidade,i.categoria,i.validade,COALESCE(h.qtd,0) qtd,h.data data_base,h.por_perfil,h.atualizado_em FROM itens i "
            "LEFT JOIN estoque_dia h ON h.id_item=i.id AND h.estoque=? AND "
            "h.data=(SELECT MAX(data) FROM estoque_dia WHERE id_item=i.id AND estoque=? AND data<=?) "
+           "WHERE i.ativo=1 "
            "ORDER BY CASE WHEN i.validade IS NULL OR i.validade='' THEN 1 ELSE 0 END,i.validade,i.categoria COLLATE NOCASE,i.nome COLLATE NOCASE")
     return [{**dict(r), "herdado": r["data_base"] not in (None, d)} for r in c.execute(sql, (est, est, d))]
 
@@ -1893,7 +1896,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
         suplementos_solicitados = n.pop("suplementos", [])
         # Regras intestinais são aplicadas também no servidor, para que não
         # dependam apenas dos eventos da interface ou da conexão móvel.
-        if u["perfil"] == "admin":
+        if staff:
             visita = n.get("visita") or {}
             frequencia = visita.get("fi_freq")
             dias_ausente = visita.get("fi_dias_ausente")
@@ -1903,15 +1906,29 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
             if visita.get("fi_estado") == "A" and dias_ausente is not None and dias_ausente >= 4:
                 n["laxativa"] = 1
         n["_origem_desktop"] = bool(origem_desktop)
-        if u["perfil"] != "admin":
-            if l.get("visita"):
-                raise Erro("Antropometria, metas, NRS-2002 e escalas clínicas só podem ser alterados pelo administrador.", 403)
-            # Perfis operacionais não apagam nem sobrescrevem dados clínicos já registrados pelo administrador.
+        if not staff:
+            visita_recebida = l.get("visita") if isinstance(l.get("visita"), dict) else {}
+            campos_permitidos_copa = {"alergias_intolerancias", "itu"}
+            if u["perfil"] == "copa":
+                proibidos = set(visita_recebida) - campos_permitidos_copa
+                if proibidos:
+                    raise Erro("A Copa pode atualizar apenas alergias/intolerâncias e ITU; os demais dados clínicos são exclusivos da Nutrição.", 403)
+            elif visita_recebida:
+                raise Erro("Antropometria, metas, NRS-2002 e escalas clínicas são exclusivas da Nutrição e Administração.", 403)
+            # Preserva dados clínicos e mescla apenas os campos operacionais autorizados.
+            visita_anterior = atual_l.get("visita") or {}
             n["visita_json"] = atual_l.get("visita_json") or "{}"
-            n["visita"] = atual_l.get("visita") or {}
-            # A Copa não altera doses nem remove prescrições: pode somente acrescentar
-            # suplementos do catálogo à lista do paciente. Os detalhes já configurados
-            # pelo administrador permanecem intactos.
+            n["visita"] = visita_anterior
+            if u["perfil"] == "copa" and visita_recebida:
+                visita_normalizada = _normalizar_visita(visita_recebida)
+                visita_nova = dict(visita_anterior)
+                if "alergias_intolerancias" in visita_recebida:
+                    visita_nova["alergias_intolerancias"] = visita_normalizada.get("alergias_intolerancias") or None
+                if "itu" in visita_recebida:
+                    visita_nova["itu"] = bool(visita_normalizada.get("itu"))
+                n["visita"] = visita_nova
+                n["visita_json"] = json.dumps(visita_nova, ensure_ascii=False)
+            # A Copa pode acrescentar suplementos ativos sem sobrescrever os existentes.
             mesma_ocupacao = bool(
                 atual_l.get("ocupado") and n.get("ocupado")
                 and atual_l.get("id_ocupacao") and n.get("id_ocupacao")
@@ -1941,21 +1958,20 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                         (sid,)).fetchone()
                     if not produto:
                         raise Erro("O suplemento selecionado não está mais ativo no catálogo do computador.")
-                    mesclados.append({
-                        "id_suplemento": sid, "nome": produto["nome"], "modulo": produto["modulo"] or "",
-                        "ml_oferta": 0.0, "volume_inicial_ml": 0.0, "volume_atual_ml": 0.0,
-                        "meta_ml_oferta": 0.0, "incremento_diario_ml": None, "data_inicio_evolucao": d,
-                        "agua_ml": None, "agua_separada_ml": None,
-                        "refeicoes": [], "ofertas_dia": 0, "qtd_dia": 0.0,
-                        "batido_fruta": False, "unidade": str(produto["emb_un"] or "ml"),
+                    registro_sup = dict(selecionado)
+                    registro_sup.update({
+                        "id_suplemento": sid, "nome": produto["nome"],
+                        "modulo": produto["modulo"] or "",
+                        "unidade": str(produto["emb_un"] or "ml"),
                         "kcal_100": produto["kcal_100"], "ptn_100": produto["ptn_100"],
                         "lip_100": produto["lip_100"], "carb_100": produto["carb_100"],
                         "sod_100": produto["sod_100"], "gramas_por_medida": produto["gramas_por_medida"],
                         "rotulo_medida": produto["rotulo_medida"], "dose_ref": produto["dose_ref"],
                         "unidade_dose_ref": produto["unidade_dose_ref"],
                         "volume_final_ref_ml": produto["volume_final_ref_ml"],
-                        "progressao_autorizada": False, "pendente_configuracao": True
                     })
+                    registro_sup.setdefault("diluido_em_agua", False)
+                    mesclados.append(registro_sup)
                     ids_existentes.add(sid)
                 n["suplementos_json"] = json.dumps(mesclados, ensure_ascii=False)
             elif mesma_pessoa:
