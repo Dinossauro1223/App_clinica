@@ -794,15 +794,15 @@ class MobileTest(unittest.TestCase):
             self.assertEqual(codigo, 200, resposta)
 
         # O catálogo pode ser mantido por Nutrição e Almoxarifado; setores operacionais não o alteram.
-        for token in (self.t["nut"], self.t["alm"]):
+        for rotulo, token in (("Nutrição", self.t["nut"]), ("Almoxarifado", self.t["alm"])):
             codigo, resposta = self.chamar(token, "POST", "/api/estoque/itens", {
-                "nome": "Item cadastrado por perfil autorizado " + str(token[-4:]),
+                "nome": "Item cadastrado por " + rotulo,
                 "unidade": "un",
             })
             self.assertEqual(codigo, 200, resposta)
-        for token in (self.t["cop"], self.t["coz"]):
+        for rotulo, token in (("Copa", self.t["cop"]), ("Cozinha", self.t["coz"])):
             codigo, _ = self.chamar(token, "POST", "/api/estoque/itens", {
-                "nome": "Item não autorizado " + str(token[-4:]), "unidade": "un",
+                "nome": "Item não autorizado " + rotulo, "unidade": "un",
             })
             self.assertEqual(codigo, 403)
 
@@ -2093,7 +2093,7 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         sequencia = (
             "<b>Sexo</b>", "<b>Cor</b>", "class=ac", "Via de alimentação",
             "Consistência", "<b>Características da dieta</b>", "class=\"ps auto-grow\"",
-            "class=\"pn auto-grow\"", "Alergias e intolerâncias", "function visitaHtml",
+            "class=\"pn auto-grow\"", "Alergias e intolerâncias", "${visitaHtml(l)}",
         )
         posicoes = [formulario.index(texto) for texto in sequencia]
         self.assertEqual(posicoes, sorted(posicoes))
