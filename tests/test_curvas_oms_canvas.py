@@ -86,7 +86,7 @@ class TestCurvasOmsCanvas(unittest.TestCase):
         tipos = [x[0] for x in canvas.chamadas]
         self.assertEqual(tipos[0], "delete")
         self.assertGreater(tipos.count("line"), 30)
-        self.assertEqual(tipos.count("oval"), 3)
+        self.assertEqual(tipos.count("oval"), 2)  # peso/idade não marca paciente aos 15 anos
         titulos = [x[2].get("text") for x in canvas.chamadas if x[0] == "text"]
         for titulo in ("IMC/idade", "Peso/idade", "Estatura/idade"):
             self.assertIn(titulo, titulos)
