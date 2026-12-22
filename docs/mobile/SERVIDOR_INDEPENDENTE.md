@@ -26,6 +26,8 @@ O gerenciamento administrativo já oferece consulta de estado/versão e reiníci
 
 O endpoint `GET /health` agora informa também o identificador do serviço (`nutrilab.operational`), a versão semântica do servidor, o identificador de build, as versões de API publicadas e a versão do próprio contrato de saúde. Esses dados não incluem caminho local, credenciais, tokens nem informações clínicas.
 
+A versão semântica do servidor é mantida em `mobile/server_version.properties` e, nesta entrega, passa para `1.1.0` porque a interface web e as rotas operacionais mobile foram atualizadas. Ela não é a versão Android: o APK continua com seu próprio `versionName/versionCode` (1.0.4 nesta entrega). Alterar apenas o número do APK não atualiza o HTML que um servidor antigo já instalado continua servindo.
+
 O módulo `mobile_server_manager.consultar_status_servidor` faz uma leitura somente de health-check e classifica o serviço: pronto, parado, indisponível, legado, serviço externo, banco divergente, API incompatível, versão inválida ou versão abaixo de um mínimo informado pelo chamador. O worker de inicialização do desktop já usa essa classificação: reutiliza servidores novos ou legados compatíveis e não tenta iniciar outro processo quando a porta está ocupada por serviço desconhecido, banco divergente ou serviço ainda indisponível. A comparação com versão mínima é opcional e não presume que o servidor deva ter a mesma versão do desktop ou do APK.
 
 A consulta do gerenciador continua somente de leitura. O worker desktop usa o instalador standalone quando o serviço está parado. A parada autenticada, o reinício controlado, a inicialização com rollback e a retenção de versões antigas já possuem fluxos administrativos próprios.
@@ -47,7 +49,8 @@ O manifesto é validado por hashes SHA-256 para detectar corrupção ou divergê
 
 ### Compatibilidade durante a transição
 
-- Se já existe um servidor respondendo ao health-check com o banco correto, o desktop o reutiliza e não troca arquivos nem encerra o processo ativo.
+- Se já existe um servidor respondendo ao health-check com o banco correto e o pacote embutido não publica versão superior, o desktop o reutiliza sem trocar arquivos.
+- Se o pacote embutido publica versão semântica superior, o desktop solicita parada autenticada e só inicia a nova versão depois de confirmar que a porta foi liberada; sem comprovação de controle, preserva o processo ativo.
 - Se o serviço estiver parado e houver uma instalação standalone íntegra, o desktop usa essa instalação, mesmo que o ZIP do novo desktop traga outro build da mesma versão semântica.
 - Se o pacote embutido anunciar uma versão semântica do servidor superior à instalação atual, ele é instalado ao lado da anterior; somente o servidor muda, o banco mobile não é recriado nem movido.
 - Se não houver instalação persistente, o pacote standalone é instalado na primeira execução. Se não houver pacote standalone, permanece o inicializador legado do servidor embutido no desktop.
@@ -63,7 +66,7 @@ O endpoint interno `POST /_nutrilab/service/stop` não faz parte da API pública
 
 A parada nunca usa `taskkill`, `kill(pid)` ou encerra processos por aproximação. Se faltar o arquivo de controle, se o token não conferir, se o health-check apontar para outro banco ou se o servidor não oferecer o endpoint, a operação falha sem tentar forçar o encerramento. O arquivo só é removido quando PID e token ainda correspondem à instância que o criou.
 
-A ativação automática de uma versão nova ainda não está habilitada. O próximo passo é ligar a parada controlada a uma ação administrativa explícita de atualização/reinício, manter a versão anterior para rollback e só então fazer limpeza de versões antigas.
+Na inicialização do desktop, o worker também compara a versão semântica da instância ativa com a versão do pacote standalone embutido. Quando o pacote publica uma versão superior, o desktop solicita a parada local autenticada (token privado, porta e identidade do banco); somente após confirmar que o listener foi fechado instala e inicia a nova versão. Se o processo não provar que pertence ao serviço NutriLab, se não houver credencial de controle ou se o banco/porta não corresponderem, a instância atual permanece ativa e nenhuma segunda instância é iniciada. As versões anteriores ficam preservadas para rollback.
 
 
 

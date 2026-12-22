@@ -10,6 +10,12 @@ class TestUtilitarioApk(unittest.TestCase):
         canonica = (RAIZ / "mobile" / "android" / "version.properties").read_text(encoding="utf-8")
         legada = (RAIZ / "mobile" / "version.properties").read_text(encoding="utf-8")
         self.assertEqual(canonica, legada)
+        propriedades = dict(
+            linha.split("=", 1) for linha in canonica.splitlines()
+            if linha.strip() and "=" in linha
+        )
+        self.assertEqual(propriedades["versionName"], "1.0.4")
+        self.assertEqual(int(propriedades["versionCode"]), 30000003)
 
     def test_implementacao_fica_em_tools_mobile(self):
         implementacao = RAIZ / "tools" / "mobile" / "servir_apk.py"

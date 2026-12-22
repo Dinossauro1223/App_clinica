@@ -264,6 +264,18 @@ def _criar_tabview_compat(master, fonte_abas=None, **kwargs):
 
 
 class AppClinica(ctk.CTk):
+    def _agendar_geometria_janela_apos_mapear(self, _evento=None):
+        """Reaplica a área útil após o WM mapear a janela e estabilizar as métricas DPI."""
+        if self._geometria_janela_apos_mapear_agendada:
+            return
+        self._geometria_janela_apos_mapear_agendada = True
+        try:
+            # Um callback temporizado evita reentrância quando Map ocorre dentro de
+            # update_idletasks() usado pelo cálculo inicial da geometria.
+            self.after(120, self._aplicar_geometria_janela_proporcional)
+        except tk.TclError:
+            self._geometria_janela_apos_mapear_agendada = False
+
     def _obter_area_util_monitor(self):
         """Obtém a área útil do monitor da janela, descontando a barra de tarefas no Windows."""
         try:
@@ -445,7 +457,10 @@ class AppClinica(ctk.CTk):
             # O ícone incorporado ao executável continua disponível no Windows.
             pass
         # Abre como janela convencional e redimensionável, dimensionada pela tela atual.
-        # A geometria ocupa integralmente a área de trabalho, preservando moldura e barra de título.
+        # O primeiro cálculo posiciona a janela cedo; o evento Map agenda uma segunda
+        # aplicação depois que o gerenciador de janelas concluir a criação da janela nativa.
+        self._geometria_janela_apos_mapear_agendada = False
+        self.bind("<Map>", self._agendar_geometria_janela_apos_mapear, add="+")
         self.state("normal")
         self.resizable(True, True)
         self._aplicar_geometria_janela_proporcional()
@@ -776,13 +791,68 @@ class AppClinica(ctk.CTk):
             status_servidor = mobile_server_manager.consultar_status_servidor(
                 url_health, expected_db=caminho_db, timeout=0.6
             )
-            if status_servidor.estado in ("ready", "legacy"):
-                detalhe = (
-                    "Servidor mobile versionado já estava ativo."
-                    if status_servidor.estado == "ready"
-                    else "Servidor mobile legado já estava ativo; atualização independente pendente."
+            if status_servidor.estado == "ready":
+                # O servidor HTTP permanece ativo mesmo depois que o desktop fecha.
+                # Ao publicar uma nova versão funcional, verifica o pacote embutido
+                # antes de reutilizar a instância: só a troca de versão semântica
+                # permite atualização automática, e somente com parada autenticada.
+                atualizacao_servidor = mobile_server_manager.atualizar_servidor_ativo_se_necessario(
+                    status_servidor,
+                    url_health,
+                    caminho_db,
+                    get_base_path(),
+                    timeout=15.0,
                 )
-                self._mobile_resultados.put(("ok", detalhe, None))
+                self._registrar_progresso_servidor_mobile(
+                    atualizacao_servidor.detalhe or "verificação de versão do servidor concluída"
+                )
+                if atualizacao_servidor.atualizacao_requerida:
+                    if not atualizacao_servidor.servidor_parado:
+                        self._mobile_resultados.put((
+                            "aviso",
+                            atualizacao_servidor.detalhe,
+                            None,
+                        ))
+                        return
+                    status_servidor = mobile_server_manager.consultar_status_servidor(
+                        url_health, expected_db=caminho_db, timeout=0.8
+                    )
+                    if status_servidor.estado != "stopped":
+                        detalhe = (
+                            "A atualização do servidor foi solicitada, mas a porta 8765 "
+                            "não confirmou parada. Nenhuma segunda instância foi iniciada "
+                            "e o serviço anterior foi preservado."
+                        )
+                        self._registrar_progresso_servidor_mobile(detalhe)
+                        tipo_resultado = (
+                            "aviso"
+                            if status_servidor.estado in ("ready", "legacy")
+                            else "erro"
+                        )
+                        self._mobile_resultados.put((tipo_resultado, detalhe, None))
+                        return
+                else:
+                    if atualizacao_servidor.versao_embutida is None:
+                        self._mobile_resultados.put((
+                            "aviso",
+                            atualizacao_servidor.detalhe
+                            or "A versão do pacote de servidor desta distribuição não pôde ser confirmada.",
+                            None,
+                        ))
+                    else:
+                        self._mobile_resultados.put((
+                            "ok",
+                            "Servidor mobile versionado já estava ativo. "
+                            + (atualizacao_servidor.detalhe or ""),
+                            None,
+                        ))
+                    return
+            elif status_servidor.estado == "legacy":
+                detalhe = (
+                    "Servidor mobile legado já estava ativo; não foi encerrado "
+                    "automaticamente porque não possui versão/controle autenticado suficiente."
+                )
+                self._mobile_resultados.put(("aviso", detalhe, None))
                 return
             if status_servidor.estado != "stopped":
                 # Timeout/indisponibilidade no health-check não significa,
@@ -1087,6 +1157,16 @@ class AppClinica(ctk.CTk):
                     f"Usuário: admin\\nSenha inicial: {senha_inicial}\\n\\n"
                     "Altere a senha após o primeiro acesso e guarde-a em local seguro."
                 )
+        elif tipo == "aviso":
+            # O serviço anterior continua atendendo os celulares; não declarar
+            # indisponibilidade quando a atualização não pôde ser autorizada.
+            self._mobile_status = "pronto"
+            print("NutriLab Mobile — atualização pendente:", detalhe)
+            messagebox.showwarning(
+                "Atualização do servidor mobile pendente",
+                detalhe + "\\n\\nO servidor atual foi preservado para manter o acesso dos celulares. "
+                "A interface nova só ficará disponível depois de uma atualização segura do serviço."
+            )
         else:
             self._mobile_status = "indisponivel"
             messagebox.showwarning(

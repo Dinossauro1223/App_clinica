@@ -1719,7 +1719,8 @@ class MapaUI:
     def _nome_setor(self):
         return next((mdb.rotulo_setor(s) for s in self.setores if s["id_setor"] == self.id_setor), "Todos_os_setores")
 
-    def _exportar(self, extensao, rotulo, funcao, nome_arquivo=None, linhas=None, categoria=None):
+    def _exportar(self, extensao, rotulo, funcao, nome_arquivo=None, linhas=None, categoria=None,
+                  abrir_automaticamente=False):
         import exportacoes
         linhas_exportacao = self.linhas if linhas is None else linhas
         if not linhas_exportacao:
@@ -1749,7 +1750,7 @@ class MapaUI:
         except Exception as e:
             messagebox.showerror("Exportar", f"Erro ao gerar o arquivo:\n{type(e).__name__}: {e}")
             return
-        if messagebox.askyesno(
+        if abrir_automaticamente or messagebox.askyesno(
             "Exportar",
             f"Arquivo salvo em Exportações:\n{caminho}\n\nDeseja abri-lo agora?",
             parent=self.app,
@@ -1849,6 +1850,7 @@ class MapaUI:
             nome_arquivo=nome,
             linhas=linhas_copeiras,
             categoria="Mapas/Copeiras",
+            abrir_automaticamente=True,
         )
 
     def _abrir_impressao(self):

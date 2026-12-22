@@ -15,6 +15,7 @@ on:
       - .github/workflows/build-integrated-distribution.yml
       - Gerar_e_Abrir_NutriLab.bat
       - mobile/version.properties # compatibilidade
+      - mobile/server_version.properties
       - mobile/android/**
       - scripts/build/mobile/Gerar_APK.bat
       - mobile/apk/Gerar_APK.bat # wrapper legado
@@ -274,6 +275,15 @@ jobs:
             throw "O ZIP standalone precisa conter NutriLabServidor.exe e manifest.json."
           }
           $serverManifest = Get-Content -Raw -LiteralPath $serverManifestPath | ConvertFrom-Json
+          $serverVersionLine = Get-Content -LiteralPath "mobile/server_version.properties" | Where-Object { $_ -match '^\s*version=' } | Select-Object -First 1
+          $serverVersionMatch = [regex]::Match([string]$serverVersionLine, '^\s*version=(\d+\.\d+\.\d+)\s*$')
+          if (!$serverVersionMatch.Success) {
+            throw "mobile/server_version.properties não contém uma versão semântica válida."
+          }
+          $serverVersionExpected = $serverVersionMatch.Groups[1].Value
+          if ([string]$serverManifest.server_version -ne $serverVersionExpected) {
+            throw "A versão do manifesto do servidor ($($serverManifest.server_version)) não corresponde à versão publicada ($serverVersionExpected)."
+          }
           if ($serverManifest.schema -ne "nutrilab.mobile-server-package" -or $serverManifest.schema_version -ne 1 -or $serverManifest.service -ne "nutrilab.operational") {
             throw "Manifesto do servidor standalone inválido."
           }

@@ -26,6 +26,20 @@ def _porta_livre() -> int:
         return int(sock.getsockname()[1])
 
 
+def validar_interface_web_mobile(pagina: bytes, arquivo_html: str | Path | None = None) -> None:
+    """Exige que o servidor empacotado entregue o HTML canônico desta compilação."""
+    origem = Path(arquivo_html) if arquivo_html is not None else ROOT / "mobile" / "static" / "index.html"
+    try:
+        esperado = origem.read_bytes()
+    except OSError as exc:
+        raise RuntimeError("Não foi possível ler a interface mobile canônica: %s" % origem) from exc
+    if pagina != esperado:
+        raise RuntimeError(
+            "O servidor mobile standalone está servindo uma interface diferente da fonte "
+            "mobile/static/index.html desta compilação. O pacote não pode ser distribuído."
+        )
+
+
 def executar(executavel: str | Path, manifesto_path: str | Path, timeout: float = 20.0) -> None:
     exe = Path(executavel).resolve()
     manifesto_arquivo = Path(manifesto_path).resolve()
@@ -100,6 +114,7 @@ def executar(executavel: str | Path, manifesto_path: str | Path, timeout: float 
                 pagina = resposta.read()
                 if resposta.status != 200 or b"html" not in pagina[:500].lower():
                     raise RuntimeError("A página web mobile não foi servida pelo pacote standalone.")
+                validar_interface_web_mobile(pagina)
 
             with opener.open(url + "/download/NutriLab-Mobile.apk", timeout=5) as resposta:
                 apk = resposta.read()

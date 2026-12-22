@@ -44,6 +44,17 @@ def criar_zip_servidor(destino, versao="1.0.0", conteudo_exe=b"servidor-exe-v1",
 
 
 class TestInstalacaoServidorMobile(unittest.TestCase):
+    def test_versao_padrao_do_servidor_corresponde_ao_arquivo_canonico(self):
+        propriedades = (
+            Path(__file__).resolve().parents[1] / "mobile" / "server_version.properties"
+        ).read_text(encoding="utf-8")
+        valores = dict(
+            linha.split("=", 1)
+            for linha in propriedades.splitlines()
+            if linha.strip() and not linha.lstrip().startswith("#") and "=" in linha
+        )
+        self.assertEqual(SERVER_VERSION, valores.get("version"))
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="nutrilab-server-install-")
         self.raiz = Path(self.tmp.name)
@@ -215,6 +226,37 @@ class TestInstalacaoServidorMobile(unittest.TestCase):
             [item["versao"] for item in mobile_server_install.listar_servidores_instalados(self.db)],
             ["1.0.0", "1.1.0"],
         )
+
+    def test_le_versao_semantica_do_pacote_embutido_sem_instalar_ou_extrair(self):
+        base = self.raiz / "recursos"
+        compartilhamento = base / "compartilhamento"
+        compartilhamento.mkdir(parents=True)
+        pacote = compartilhamento / mobile_server_install.NOME_PACOTE
+        criar_zip_servidor(pacote, versao="1.1.0", conteudo_exe=b"server-1.1.0")
+
+        self.assertEqual(
+            mobile_server_install.obter_versao_pacote_embutido(base),
+            "1.1.0",
+        )
+        self.assertTrue(mobile_server_install.versao_semantica_superior("1.1.0", "1.0.0"))
+        self.assertFalse(mobile_server_install.versao_semantica_superior("1.1.0", "1.1.0"))
+        self.assertFalse(mobile_server_install.versao_semantica_superior("1.0.9", "1.1.0"))
+        self.assertEqual(
+            mobile_server_install.listar_servidores_instalados(self.db),
+            [],
+            "a leitura da versão publicada não pode instalar nem extrair o pacote",
+        )
+
+    def test_pacote_embutido_sem_manifesto_unico_nao_publica_versao(self):
+        base = self.raiz / "recursos"
+        compartilhamento = base / "compartilhamento"
+        compartilhamento.mkdir(parents=True)
+        pacote = compartilhamento / mobile_server_install.NOME_PACOTE
+        with zipfile.ZipFile(pacote, "w", zipfile.ZIP_DEFLATED) as arquivo:
+            arquivo.writestr("NutriLabServidor.exe", b"exe")
+        with self.assertRaises(mobile_server_install.ErroPacoteServidor):
+            mobile_server_install.obter_versao_pacote_embutido(base)
+        self.assertEqual(mobile_server_install.listar_servidores_instalados(self.db), [])
 
     def test_localiza_versao_anterior_integra_para_rollback(self):
         versoes = [

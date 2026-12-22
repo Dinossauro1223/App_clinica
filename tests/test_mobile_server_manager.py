@@ -166,6 +166,112 @@ class TestGerenciadorEstadoServidorMobile(unittest.TestCase):
         self.assertEqual(desatualizado.estado, "outdated")
         self.assertEqual(desatualizado.versao, SERVER_VERSION)
 
+    def test_atualiza_servidor_ativo_quando_pacote_publica_versao_superior(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        status = SimpleNamespace(estado="ready", versao="1.0.0")
+        parada = mobile_server_manager.ResultadoParadaServidor(
+            "stopped", True, versao="1.0.0", build="build-antigo",
+            detalhe="parada local autenticada",
+        )
+        with (
+            mock.patch(
+                "mobile_server_install.obter_versao_pacote_embutido",
+                return_value="1.1.0",
+            ),
+            mock.patch(
+                "mobile_server_manager.parar_servidor_controlado",
+                return_value=parada,
+            ) as parar,
+        ):
+            resultado = mobile_server_manager.atualizar_servidor_ativo_se_necessario(
+                status,
+                "http://127.0.0.1:8765/health",
+                self.db,
+                self.temp.name,
+            )
+        self.assertTrue(resultado.atualizacao_requerida)
+        self.assertTrue(resultado.servidor_parado)
+        self.assertEqual(resultado.versao_embutida, "1.1.0")
+        parar.assert_called_once()
+
+    def test_nao_interrompe_servidor_quando_versao_publicada_nao_e_superior(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        for versao_pacote in ("1.0.0", "0.9.9"):
+            with (
+                mock.patch(
+                    "mobile_server_install.obter_versao_pacote_embutido",
+                    return_value=versao_pacote,
+                ),
+                mock.patch(
+                    "mobile_server_manager.parar_servidor_controlado",
+                    side_effect=AssertionError("não deve parar servidor sem atualização"),
+                ),
+            ):
+                resultado = mobile_server_manager.atualizar_servidor_ativo_se_necessario(
+                    SimpleNamespace(estado="ready", versao="1.0.0"),
+                    "http://127.0.0.1:8765/health",
+                    self.db,
+                    self.temp.name,
+                )
+            self.assertFalse(resultado.atualizacao_requerida)
+            self.assertFalse(resultado.servidor_parado)
+
+    def test_preserva_servidor_ativo_quando_parada_nao_e_autorizada(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        parada = mobile_server_manager.ResultadoParadaServidor(
+            "control_unsupported", False, versao="1.0.0",
+            detalhe="sem token de controle",
+        )
+        with (
+            mock.patch(
+                "mobile_server_install.obter_versao_pacote_embutido",
+                return_value="1.1.0",
+            ),
+            mock.patch(
+                "mobile_server_manager.parar_servidor_controlado",
+                return_value=parada,
+            ) as parar,
+        ):
+            resultado = mobile_server_manager.atualizar_servidor_ativo_se_necessario(
+                SimpleNamespace(estado="ready", versao="1.0.0"),
+                "http://127.0.0.1:8765/health",
+                self.db,
+                self.temp.name,
+            )
+        self.assertTrue(resultado.atualizacao_requerida)
+        self.assertFalse(resultado.servidor_parado)
+        self.assertIn("mantida em execução", resultado.detalhe)
+        parar.assert_called_once()
+
+    def test_nao_tenta_atualizar_servidor_legado_sem_versao_comprovada(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        with (
+            mock.patch(
+                "mobile_server_install.obter_versao_pacote_embutido",
+                side_effect=AssertionError("não deve comparar versão sem metadados"),
+            ),
+            mock.patch(
+                "mobile_server_manager.parar_servidor_controlado",
+                side_effect=AssertionError("não deve encerrar servidor legado"),
+            ),
+        ):
+            resultado = mobile_server_manager.atualizar_servidor_ativo_se_necessario(
+                SimpleNamespace(estado="legacy", versao=None),
+                "http://127.0.0.1:8765/health",
+                self.db,
+                self.temp.name,
+            )
+        self.assertFalse(resultado.atualizacao_requerida)
+        self.assertFalse(resultado.servidor_parado)
+
     def test_retorno_http_de_erro_nao_e_considerado_pronto(self):
         status = mobile_server_manager.consultar_status_servidor(
             self._servir(status_code=503), expected_db=self.db

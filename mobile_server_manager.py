@@ -349,3 +349,83 @@ def parar_servidor_controlado(
         "timeout", False, status.versao, status.build,
         "O serviço confirmou o comando, mas continuou respondendo após o prazo."
     )
+
+@dataclass(frozen=True)
+class ResultadoAtualizacaoServidor:
+    """Resultado da tentativa segura de trocar um servidor mobile ativo."""
+
+    versao_embutida: str | None = None
+    atualizacao_requerida: bool = False
+    servidor_parado: bool = False
+    detalhe: str = ""
+
+
+def atualizar_servidor_ativo_se_necessario(
+    status_atual,
+    url_health,
+    expected_db,
+    base_recursos,
+    timeout=15.0,
+):
+    """Para o servidor ativo somente quando o pacote local publica versão superior.
+
+    A parada continua condicionada ao arquivo de controle local, ao banco esperado
+    e ao token privado do processo. Servidores desconhecidos, legados sem versão ou
+    sem credencial de controle permanecem ativos; nunca iniciamos outra instância
+    sobre uma porta que não foi comprovadamente liberada.
+    """
+    if getattr(status_atual, "estado", None) != "ready":
+        return ResultadoAtualizacaoServidor(
+            detalhe="A instância ativa não possui contrato versionado compatível; foi preservada."
+        )
+    versao_atual = getattr(status_atual, "versao", None)
+    if not isinstance(versao_atual, str) or not versao_atual:
+        return ResultadoAtualizacaoServidor(
+            detalhe="A versão do servidor ativo não pôde ser confirmada; foi preservado."
+        )
+
+    try:
+        import mobile_server_install
+
+        versao_embutida = mobile_server_install.obter_versao_pacote_embutido(base_recursos)
+    except Exception as exc:
+        return ResultadoAtualizacaoServidor(
+            detalhe="Não foi possível validar a versão do pacote local; servidor ativo preservado: %s" % exc
+        )
+
+    if not versao_embutida or not mobile_server_install.versao_semantica_superior(
+        versao_embutida, versao_atual
+    ):
+        return ResultadoAtualizacaoServidor(
+            versao_embutida=versao_embutida,
+            detalhe="O servidor ativo já está na versão publicada ou em versão superior."
+        )
+
+    parada = parar_servidor_controlado(
+        url_health,
+        expected_db=expected_db,
+        timeout=timeout,
+    )
+    if not parada.encerrado:
+        return ResultadoAtualizacaoServidor(
+            versao_embutida=versao_embutida,
+            atualizacao_requerida=True,
+            servidor_parado=False,
+            detalhe=(
+                "Há uma atualização do servidor (%s), mas a instância ativa (%s) "
+                "não comprovou uma parada controlada. Ela foi mantida em execução: %s"
+                % (versao_embutida, versao_atual, parada.detalhe)
+            ),
+        )
+
+    return ResultadoAtualizacaoServidor(
+        versao_embutida=versao_embutida,
+        atualizacao_requerida=True,
+        servidor_parado=True,
+        detalhe=(
+            "Servidor %s encerrado por parada local autenticada; "
+            "a versão %s será instalada e iniciada."
+            % (versao_atual, versao_embutida)
+        ),
+    )
+

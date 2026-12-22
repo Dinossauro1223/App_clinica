@@ -521,6 +521,32 @@ def _localizar_zip_embutido(base_recursos: str | Path) -> Path | None:
     return next((caminho for caminho in candidatos if caminho.is_file()), None)
 
 
+def versao_semantica_superior(nova: str, atual: str) -> bool:
+    """Compara versões semânticas do servidor sem confundi-las com APK/desktop."""
+    ordem_nova = _versao_numerica(nova)
+    ordem_atual = _versao_numerica(atual)
+    return ordem_nova is not None and ordem_atual is not None and ordem_nova > ordem_atual
+
+
+def obter_versao_pacote_embutido(base_recursos: str | Path) -> str | None:
+    """Valida integralmente o ZIP publicado e retorna a versão do servidor.
+
+    A checagem é somente leitura. Todos os caminhos, manifesto e hashes SHA-256
+    são conferidos antes de permitir que o desktop solicite a parada da instância
+    atualmente ativa.
+    """
+    caminho = _localizar_zip_embutido(base_recursos)
+    if caminho is None:
+        return None
+    try:
+        manifesto = _validar_zip(caminho)
+    except (OSError, zipfile.BadZipFile) as exc:
+        raise ErroPacoteServidor(
+            "Não foi possível validar integralmente o pacote do servidor embutido."
+        ) from exc
+    return manifesto["server_version"]
+
+
 def obter_servidor_para_iniciar(db_path: str | Path, base_recursos: str | Path) -> Path | None:
     """Reutiliza uma instalação existente; instala o bundle só quando ele publica servidor mais novo.
 
