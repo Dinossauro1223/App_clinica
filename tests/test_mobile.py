@@ -2237,6 +2237,7 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertNotIn("hidden('dg'", bloco)
         coleta = html.split("const coleta=(raiz=document)=>", 1)[1].split("\\nasync function vMenuDia()", 1)[0]
         self.assertIn("temDadosParciais", coleta)
+        self.assertIn(".copa-sup-add:checked", coleta)
         self.assertIn("Informe o nome do paciente antes de salvar", coleta)
         self.assertIn("dieta:S.u?.perfil==='copa'?undefined", coleta)
         self.assertIn("diagnostico:S.u?.perfil==='copa'?undefined", coleta)
