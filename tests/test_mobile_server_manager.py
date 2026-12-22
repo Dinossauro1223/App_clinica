@@ -246,7 +246,7 @@ class TestGerenciadorEstadoServidorMobile(unittest.TestCase):
             )
         self.assertTrue(resultado.atualizacao_requerida)
         self.assertFalse(resultado.servidor_parado)
-        self.assertIn("preservada", resultado.detalhe)
+        self.assertIn("mantida em execução", resultado.detalhe)
         parar.assert_called_once()
 
     def test_nao_tenta_atualizar_servidor_legado_sem_versao_comprovada(self):
