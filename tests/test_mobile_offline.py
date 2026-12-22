@@ -295,6 +295,13 @@ window.NL={isStaff:()=>true,token:()=>'',userId:()=>1};
         self.assertIn("unhandledrejection", self.html)
         self.assertIn("Carregando a interface", self.html)
         self.assertIn("AES/GCM/NoPadding", java)
+        for nome in ("diluicao.svg", "frutas.svg", "escala_aceitacao_alimentar.jpeg",
+                     "escala_bristol.jpeg", "escala_urina_armstrong.png",
+                     "etapa-1-agua.png", "etapa-2-adicionar-suplemento.png", "etapa-3-misturar.png"):
+            self.assertIn(nome, java)
+            self.assertIn(nome, bat)
+        self.assertIn("if (caminho != null)", java)
+        self.assertNotIn("if (offlineMode && caminho != null)", java)
         self.assertIn("AndroidKeyStore", java)
         self.assertIn('getAssets().open("jsQR.js")', java)
         self.assertIn(r"%RAIZ%\mobile\static\jsQR.js", bat)
@@ -316,6 +323,10 @@ window.NL={isStaff:()=>true,token:()=>'',userId:()=>1};
         self.assertIn("QRScannerActivity.java", release)
         self.assertIn("zxing-core-3.4.1.jar", release)
         self.assertIn('cp mobile/static/jsQR.js "$WORK/app/assets/jsQR.js"', release)
+        for nome in ("diluicao.svg", "frutas.svg", "escala_aceitacao_alimentar.jpeg",
+                     "escala_bristol.jpeg", "escala_urina_armstrong.png",
+                     "etapa-1-agua.png", "etapa-2-adicionar-suplemento.png", "etapa-3-misturar.png"):
+            self.assertIn(nome, release)
         self.assertIn("--release 8 -classpath", release)
         self.assertNotIn("-bootclasspath", release)
         self.assertIn('tags: ["v*"]', release)
