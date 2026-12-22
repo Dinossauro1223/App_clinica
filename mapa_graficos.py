@@ -13,7 +13,6 @@ Como tela e imagem saem da MESMA especificação, os números nunca divergem. Ca
 conta como um atendimento.
 """
 import calendar
-import io
 import os
 from collections import Counter
 
@@ -323,125 +322,11 @@ def especificar_por_grupo(agg):
     return organizar_por_grupo(especificar_todos(agg))
 
 
-# ------------------------------------------------------------------------ imagens (matplotlib, só quando precisa)
-def _plt():
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    return plt
-
-
-def _png(fig):
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=100, bbox_inches="tight", facecolor="white")
-    _plt().close(fig)
-    return buf.getvalue()
-
-
-def _titulo(spec):
-    return f"{spec['titulo']} - {spec['periodo']}"
-
-
-def _descricao_png(fig, spec):
-    descricao = spec.get("descricao")
-    if not descricao:
-        return
-    import textwrap
-    texto = textwrap.fill(str(descricao), width=110)
-    fig.text(0.5, 0.96, texto, ha="center", va="top", fontsize=8, color=CINZA)
-    fig.subplots_adjust(top=0.80)
-
-
-def _png_vazio(spec):
-    fig, ax = _plt().subplots(figsize=(9, 2.8))
-    ax.axis("off")
-    ax.text(0.5, 0.67, _titulo(spec), ha="center", fontsize=12, fontweight="bold", color=VERDE_ESC)
-    ax.text(0.5, 0.25, spec["mensagem"], ha="center", fontsize=10, color=CINZA, wrap=True)
-    _descricao_png(fig, spec)
-    return _png(fig)
-
-
-def _png_barras_v(spec):
-    from matplotlib.ticker import MaxNLocator
-    dias, vals = spec["x"], spec["y"]
-    fig, ax = _plt().subplots(figsize=(9, 3.4))
-    barras = ax.bar(dias, vals, color=spec["cor"], width=0.72)
-    for b, v in zip(barras, vals):
-        if v:
-            ax.text(b.get_x() + b.get_width() / 2, v + 0.05 * max(vals), str(v), ha="center", va="bottom", fontsize=8)
-    ax.set_title(_titulo(spec), fontsize=12, fontweight="bold", color=VERDE_ESC)
-    ax.set_xlabel(spec["rotulo_x"])
-    ax.set_ylabel(spec["rotulo_y"])
-    ax.set_xticks(dias)
-    ax.tick_params(axis="x", labelsize=7)
-    ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set_ylim(0, max(vals) * 1.18)
-    ax.spines[["top", "right"]].set_visible(False)
-    _descricao_png(fig, spec)
-    return _png(fig)
-
-
-def _png_linhas(spec):
-    from matplotlib.ticker import MaxNLocator
-    dias = spec["x"]
-    fig, ax = _plt().subplots(figsize=(9, 3.4))
-    for serie in spec["series"]:
-        ax.plot(dias, serie["valores"], "--" if serie["tracejado"] else "-", color=serie["cor"], marker="o", ms=3.5,
-                lw=1.8, label=serie["nome"])
-    ax.set_title(_titulo(spec), fontsize=12, fontweight="bold", color=VERDE_ESC)
-    ax.set_xlabel(spec["rotulo_x"])
-    ax.set_ylabel(spec["rotulo_y"])
-    ax.set_xticks(dias)
-    ax.tick_params(axis="x", labelsize=7)
-    ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set_ylim(bottom=0)
-    ax.legend(fontsize=8, ncol=4, loc="upper center", bbox_to_anchor=(0.5, -0.22), frameon=False)
-    ax.spines[["top", "right"]].set_visible(False)
-    _descricao_png(fig, spec)
-    return _png(fig)
-
-
-def _png_barras_h(spec):
-    from matplotlib.ticker import MaxNLocator
-    itens = spec["itens"]
-    total = spec["total"]
-    nomes = [i["nome"] for i in itens][::-1]
-    vals = [i["valor"] for i in itens][::-1]
-    fig, ax = _plt().subplots(figsize=(9, max(2.2, 0.42 * len(itens) + 1.3)))
-    cores = [i.get("cor", spec["cor"]) for i in itens][::-1]
-    barras = ax.barh(nomes, vals, color=cores, height=0.62)
-    for b, v in zip(barras, vals):
-        ax.text(v + 0.01 * max(vals), b.get_y() + b.get_height() / 2, f"{v}  ({100.0 * v / total:.0f}%)",
-                va="center", fontsize=8)
-    ax.set_title(_titulo(spec), fontsize=12, fontweight="bold", color=VERDE_ESC)
-    ax.set_xlabel(spec["rotulo_x"])
-    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set_xlim(0, max(vals) * 1.22)
-    ax.spines[["top", "right"]].set_visible(False)
-    _descricao_png(fig, spec)
-    return _png(fig)
-
-
-def _png_roscas(spec):
-    fig, eixos = _plt().subplots(1, 3, figsize=(9, 3.0))
-    for ax, bloco in zip(eixos, spec["blocos"]):
-        itens = bloco["itens"]
-        ax.pie([i["valor"] for i in itens], labels=[f"{i['rotulo']}\n{i['valor']}" for i in itens],
-               colors=[i["cor"] for i in itens], startangle=90, counterclock=False,
-               wedgeprops={"width": 0.45, "edgecolor": "white"}, textprops={"fontsize": 8})
-        ax.set_title(bloco["nome"], fontsize=10, color=VERDE_ESC)
-    fig.suptitle(_titulo(spec), fontsize=12, fontweight="bold", color=VERDE_ESC)
-    _descricao_png(fig, spec)
-    return _png(fig)
-
-
-_DESENHISTAS_PNG = {"vazio": _png_vazio, "barras_v": _png_barras_v, "linhas": _png_linhas,
-                    "barras_h": _png_barras_h, "roscas": _png_roscas}
-
-
+# ------------------------------------------------------------------------ imagens PNG (Pillow, sob demanda)
 def renderizar_png(spec):
-    """Desenha uma especificação com matplotlib e devolve os bytes do PNG."""
-    return _DESENHISTAS_PNG[spec["tipo"]](spec)
+    """Desenha a especificação compartilhada pela tela e devolve bytes PNG."""
+    from graficos_png import renderizar_png as _renderizar
+    return _renderizar(spec)
 
 
 # Funções de um gráfico só, mantidas por compatibilidade: agregação -> PNG.
