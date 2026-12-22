@@ -330,7 +330,8 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
  <div class="mapa-documento-topo"><div><b id="mapaDocumentoTitulo">Mapa</b><br><small id="mapaDocumentoData"></small></div><span>Documento do servidor</span></div>
  <div id="mapaDocumentoConteudo" class="mapa-documento-conteudo" tabindex="0"></div>
  <div id="mapaDocumentoAcoes" class="mapa-documento-acoes" hidden>
-  <button type="button" id="mapaDocumentoDrive" class="mapa-documento-exportar" onclick="exportarDocumentoMapa()">Exportar para o Drive</button>
+  <button type="button" id="mapaDocumentoPdf" class="mapa-documento-exportar" onclick="exportarDocumentoMapa('pdf')">Exportar PDF</button>
+  <button type="button" id="mapaDocumentoXlsx" class="mapa-documento-exportar" onclick="exportarDocumentoMapa('xlsx')">Exportar XLSX</button>
   <button type="button" class="mapa-documento-fechar" aria-label="Fechar documento" onclick="fecharDocumentoMapa()">×</button>
  </div>
 </div>
@@ -2480,13 +2481,15 @@ async function baixarArquivoServidor(url,nome,mime){
 async function baixarPdfServidor(url,nome){
  return baixarArquivoServidor(url,nome,'application/pdf');
 }
-async function exportarDocumentoMapa(){
- const documento=DOCUMENTO_MAPA_ATUAL;
- if(!documento)return;
- const nome=(documento.tipo==='copeiras'?'Mapa_Copeiras_':'Mapa_Visitas_')+documento.data+'.pdf';
+async function exportarDocumentoMapa(formato='pdf'){
+ const documento=DOCUMENTO_MAPA_ATUAL;if(!documento)return;
+ const xlsx=formato==='xlsx',ext=xlsx?'.xlsx':'.pdf';
+ const nome=(documento.tipo==='copeiras'?'Mapa_Copeiras_':'Mapa_Visitas_')+documento.data+ext;
+ const rota='/api/mapa/visualizacao/'+(xlsx?'xlsx':'pdf')+'?tipo='+encodeURIComponent(documento.tipo)+'&data='+encodeURIComponent(documento.data);
  try{
-  await baixarPdfServidor('/api/mapa/visualizacao/pdf?tipo='+encodeURIComponent(documento.tipo)+'&data='+encodeURIComponent(documento.data),nome);
-  aviso(window.Android&&typeof Android.salvarPdf==='function'?'PDF gerado pelo servidor. Escolha o Google Drive no destino de salvamento.':'PDF exportado para os downloads.',0);
+  if(xlsx)await baixarArquivoServidor(rota,nome,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  else await baixarPdfServidor(rota,nome);
+  aviso((xlsx?'Planilha XLSX':'PDF')+' exportado para os downloads e para a pasta Exportações do servidor.',0);
  }catch(e){aviso(e?.message||String(e),1)}
 }
 document.getElementById('mapaDocumentoConteudo')?.addEventListener('click',()=>{
@@ -2900,15 +2903,19 @@ let EST=null;
 function painelRetiradasMesHtml(){
  if(S.est!=='almox'||!['admin','estoque_almox'].includes(S.u?.perfil))return '';
  const mes=String(S.data||S.hoje||'').slice(0,7);
- return '<section class="cartao mapa-documento-opcoes"><label class=f style="flex:1 1 150px">Competência do relatório<input id=relatorioRetiradasMes type=month value="'+esc(mes)+'"></label><button class=btn onclick="baixarPdfRetiradasMobile()">Baixar PDF das retiradas do mês</button></section>';
+ return '<section class="cartao mapa-documento-opcoes"><label class=f style="flex:1 1 150px">Competência do relatório<input id=relatorioRetiradasMes type=month value="'+esc(mes)+'"></label><button class=btn onclick="baixarPdfRetiradasMobile()">PDF de entradas e saídas</button><button class="btn sec" onclick="baixarXlsxRetiradasMobile()">XLSX de entradas e saídas</button></section>';
 }
 async function baixarPdfRetiradasMobile(){
  const mes=document.getElementById('relatorioRetiradasMes')?.value||String(S.data||S.hoje||'').slice(0,7);
- if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)){aviso('Selecione um mês válido para gerar o relatório.',1);return;}
- try{
-  await baixarPdfServidor('/api/almox/retiradas/pdf?mes='+encodeURIComponent(mes),'Retiradas_Almoxarifado_Mobile_'+mes+'.pdf');
-  aviso(window.Android&&typeof Android.salvarPdf==='function'?'PDF gerado no servidor. Escolha o Google Drive como destino.':'PDF exportado para os downloads.',0);
- }catch(e){aviso(e?.message||String(e),1);}
+ if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(mes)){aviso('Selecione um mês válido para gerar o relatório.',1);return;}
+ try{await baixarPdfServidor('/api/almox/retiradas/pdf?mes='+encodeURIComponent(mes),'Movimentacoes_Almoxarifado_'+mes+'.pdf');aviso('PDF mensal de entradas e saídas exportado.',0);}
+ catch(e){aviso(e?.message||String(e),1);}
+}
+async function baixarXlsxRetiradasMobile(){
+ const mes=document.getElementById('relatorioRetiradasMes')?.value||String(S.data||S.hoje||'').slice(0,7);
+ if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(mes)){aviso('Selecione um mês válido para gerar o relatório.',1);return;}
+ try{await baixarArquivoServidor('/api/almox/retiradas/xlsx?mes='+encodeURIComponent(mes),'Movimentacoes_Almoxarifado_'+mes+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');aviso('Planilha mensal de entradas e saídas exportada.',0);}
+ catch(e){aviso(e?.message||String(e),1);}
 }
 async function vEstoque(){
   const j=EST=await api(`/api/estoque?estoque=${S.est}&data=${S.data}`);

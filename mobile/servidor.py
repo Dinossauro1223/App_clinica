@@ -4745,58 +4745,74 @@ class Manipulador(BaseHTTPRequestHandler):
                     200, caminho_csv.read_bytes(), "text/csv; charset=utf-8"
                 )
             if m == "GET" and caminho_api in (
-                "/api/mapa/visualizacao/pdf", "/api/almox/retiradas/pdf"
+                "/api/mapa/visualizacao/pdf", "/api/mapa/visualizacao/xlsx",
+                "/api/almox/retiradas/pdf", "/api/almox/retiradas/xlsx"
             ):
                 auth = self.headers.get("Authorization", "")
-                if caminho_api == "/api/mapa/visualizacao/pdf":
+                mapa = caminho_api.startswith("/api/mapa/")
+                xlsx = caminho_api.endswith("/xlsx")
+                if mapa:
                     documento = rotear(
                         self.server.db, self.client_address[0], "GET",
                         "/api/mapa/visualizacao", q, {}, auth,
                     )
-                    exportar = mapa_export.exportar_pdf_mapa_mobile
+                    exportar = (
+                        mapa_export.exportar_excel_mapa_mobile if xlsx
+                        else mapa_export.exportar_pdf_mapa_mobile
+                    )
                     prefixo = "NutriLab-Mapa"
                 else:
                     documento = rotear(
                         self.server.db, self.client_address[0], "GET",
                         "/api/almox/retiradas", q, {}, auth,
                     )
-                    exportar = mapa_export.exportar_pdf_retiradas_mobile
-                    prefixo = "NutriLab-Retiradas"
+                    exportar = (
+                        mapa_export.exportar_xlsx_retiradas_mobile if xlsx
+                        else mapa_export.exportar_pdf_retiradas_mobile
+                    )
+                    prefixo = "NutriLab-Movimentacoes"
+                extensao = ".xlsx" if xlsx else ".pdf"
                 temporario = None
                 try:
                     with tempfile.NamedTemporaryFile(
-                        prefix=prefixo + "-", suffix=".pdf", delete=False
+                        prefix=prefixo + "-", suffix=extensao, delete=False
                     ) as arquivo:
                         temporario = Path(arquivo.name)
-                    if caminho_api == "/api/mapa/visualizacao/pdf":
+                    if mapa:
                         exportar(str(temporario), documento)
                         data_documento = str(documento.get("data") or hoje())
                         tipo_documento = str(documento.get("tipo") or "")
                         if tipo_documento == "copeiras":
                             categoria_exportacao = "Mapas/Copeiras"
-                            nome_exportacao = "Mapa_Copeiras_%s.pdf" % data_documento
+                            nome_exportacao = "Mapa_Copeiras_%s%s" % (data_documento, extensao)
                         else:
                             categoria_exportacao = "Mapas/Visitas nutricionais"
-                            nome_exportacao = "Mapa_Visitas_Nutricionais_%s.pdf" % data_documento
+                            nome_exportacao = "Mapa_Visitas_Nutricionais_%s%s" % (data_documento, extensao)
                     else:
                         mes = documento["mes"]
-                        ano, numero = (int(x) for x in mes.split("-"))
-                        exportar(str(temporario), documento["movimentos"], ano, numero)
+                        if xlsx:
+                            exportar(str(temporario), documento["movimentos"])
+                        else:
+                            ano, numero = (int(x) for x in mes.split("-"))
+                            exportar(str(temporario), documento["movimentos"], ano, numero)
                         categoria_exportacao = "Almoxarifado/Movimentações"
-                        nome_exportacao = "Retiradas_Almoxarifado_Mobile_%s.pdf" % mes
-                    # O servidor guarda a mesma cópia no diretório Exportações do PC.
-                    # Uma nova geração com o mesmo nome substitui a anterior.
+                        nome_exportacao = "Movimentacoes_Almoxarifado_Mobile_%s%s" % (mes, extensao)
+                    # Mantém uma cópia no diretório Exportações do computador servidor.
                     exportacoes.registrar_exportacao(
                         categoria_exportacao, nome_exportacao, temporario
                     )
-                    conteudo_pdf = temporario.read_bytes()
+                    conteudo = temporario.read_bytes()
                 finally:
                     if temporario is not None:
                         try:
                             temporario.unlink(missing_ok=True)
                         except OSError:
                             pass
-                return self._enviar(200, conteudo_pdf, "application/pdf")
+                tipo_conteudo = (
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    if xlsx else "application/pdf"
+                )
+                return self._enviar(200, conteudo, tipo_conteudo)
             b = {}
             if m == "POST":
                 n = int(self.headers.get("Content-Length") or 0)
