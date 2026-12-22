@@ -4,7 +4,7 @@ leitos, suplementos (ficha técnica) e gráficos mensais.
 
 A lógica (cálculos, banco, exportação, gráficos) fica nos módulos nutri_calculos, mapa_db,
 mapa_export e mapa_graficos; aqui só há interface. mapa_export e mapa_graficos são
-importados na hora de usar (openpyxl, fpdf e matplotlib não atrasam a abertura do programa).
+importados na hora de usar, sem atrasar a abertura do programa.
 """
 import os
 import json
@@ -2090,11 +2090,7 @@ class MapaUI:
 
     # ======================================================================= GRÁFICOS
     def mostrar_graficos(self):
-        try:
-            import mapa_graficos as mgr
-        except ImportError as e:
-            messagebox.showerror("Biblioteca ausente", f"{e}\n\nInstale com:  pip install matplotlib")
-            return
+        import mapa_graficos as mgr
         area = self._preparar_area()
         self.setores = mdb.listar_setores(self.db)
         meses = mdb.meses_com_dados(self.db)
@@ -2167,12 +2163,7 @@ class MapaUI:
         if self.estilo_graficos == gl.ESTILO_ANIMADO:
             return self._grupos or []
         if self._grupos_png is None:
-            try:
-                self._grupos_png = self._mgr.renderizar_grupos(self._grupos or [])
-            except ImportError as e:
-                messagebox.showwarning("Imagens simples", f"{e}\n\nEste estilo precisa de:  pip install matplotlib\n"
-                                                          "Mostrando os gráficos animados.")
-                return self._grupos or []
+            self._grupos_png = self._mgr.renderizar_grupos(self._grupos or [])
         return self._grupos_png
 
     def _montar_painel(self):
@@ -2206,10 +2197,7 @@ class MapaUI:
             return
         try:
             caminhos = self._mgr.salvar_graficos(self._agg, pasta)
-        except ImportError as e:
-            messagebox.showerror("Biblioteca ausente", f"{e}\n\nInstale com:  pip install matplotlib")
-            return
-        except OSError as e:
+        except (OSError, RuntimeError, ValueError) as e:
             messagebox.showerror("Salvar imagens", f"Não foi possível gravar:\n{e}")
             return
         messagebox.showinfo("Salvar imagens", f"{len(caminhos)} imagens salvas em:\n{pasta}")
@@ -7714,7 +7702,7 @@ class FormRegistro(_Janela):
                 pass
 
 class DialogCurvasOMS(ctk.CTkFrame):
-    """Curvas OMS exibidas sobre a área esquerda, sem abrir uma nova janela."""
+    """Curvas OMS oficiais desenhadas em Canvas, sem biblioteca de plotting."""
 
     def __init__(self, parent, tabela, sexo, idade_meses, peso, altura, imc):
         super().__init__(
@@ -7723,8 +7711,21 @@ class DialogCurvasOMS(ctk.CTkFrame):
         )
         self.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.lift()
+        import curvas_oms_canvas as plot_curvas
+
+        self._plot_curvas = plot_curvas
+        indicadores = ("imc_idade", "peso_idade", "estatura_idade")
+        self._graficos_oms = [
+            plot_curvas.preparar_grafico(tabela, sexo, indicador)
+            for indicador in indicadores
+        ]
+        self._medidas_oms = {
+            "imc_idade": imc,
+            "peso_idade": peso,
+            "estatura_idade": altura,
+        }
+        self._idade_oms = idade_meses
         self._canvas = None
-        self._figura = None
 
         cabecalho = ctk.CTkFrame(self, fg_color="transparent")
         cabecalho.pack(fill="x", padx=12, pady=(8, 2))
@@ -7748,121 +7749,38 @@ class DialogCurvasOMS(ctk.CTkFrame):
             text_color=tema.SUAVE, wraplength=900, justify="left"
         ).pack(fill="x", padx=12, pady=(0, 4))
 
-        try:
-            from matplotlib.figure import Figure
-            from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-        except ImportError as exc:
-            ctk.CTkLabel(
-                self, text=f"Biblioteca de gráficos indisponível: {exc}",
-                text_color=tema.ERRO
-            ).pack(padx=16, pady=20)
+        self._canvas = tk.Canvas(
+            self,
+            background=tema.BRANCO,
+            highlightthickness=0,
+            borderwidth=0,
+        )
+        self._canvas.pack(fill="both", expand=True, padx=8, pady=(2, 8))
+        self._canvas.bind("<Configure>", self._redesenhar_curvas)
+        self.after_idle(self._redesenhar_curvas)
+
+    def _redesenhar_curvas(self, _evento=None):
+        canvas = self._canvas
+        if canvas is None:
             return
-
-        figura = Figure(figsize=(8, 7), dpi=100)
-        self._figura = figura
-        eixos = figura.subplots(3, 1)
-        configuracoes = (
-            ("imc_idade", "IMC/idade", "IMC (kg/m²)", imc),
-            ("peso_idade", "Peso/idade", "Peso (kg)", peso),
-            ("estatura_idade", "Estatura/idade", "Comprimento/estatura (cm)", altura),
-        )
-        curvas_z = (
-            ("z_menos3", "−3 DP", "--"),
-            ("z_menos2", "−2 DP", ":"),
-            ("z_zero", "Mediana", "-"),
-            ("z_mais2", "+2 DP", ":"),
-            ("z_mais3", "+3 DP", "--"),
-        )
-        for ax, (indicador, titulo, eixo_y, medida_paciente) in zip(eixos, configuracoes):
-            ax.set_title(titulo, loc="left", fontsize=10, fontweight="bold")
-            ax.set_xlabel("Idade (anos)")
-            ax.set_ylabel(eixo_y)
-            ax.grid(True, alpha=0.22)
-            for referencia in ("oms_2006", "oms_2007"):
-                pontos = tabela.curva(indicador, sexo, referencia)
-                if not pontos:
-                    continue
-                xs = []
-                for ponto in pontos:
-                    x_meses = (
-                        ponto["idade"] / 30.4375
-                        if referencia == "oms_2006"
-                        else ponto["idade"]
-                    )
-                    if referencia == "oms_2006" and x_meses >= 60:
-                        continue
-                    if referencia == "oms_2007" and x_meses < 60:
-                        continue
-                    limite_meses = 120 if indicador == "peso_idade" else 228
-                    if referencia == "oms_2007" and x_meses > limite_meses:
-                        continue
-                    xs.append(x_meses / 12.0)
-                for chave, rotulo, estilo in curvas_z:
-                    ys = []
-                    for ponto in pontos:
-                        x_meses = (
-                            ponto["idade"] / 30.4375
-                            if referencia == "oms_2006"
-                            else ponto["idade"]
-                        )
-                        if referencia == "oms_2006" and x_meses >= 60:
-                            continue
-                        if referencia == "oms_2007" and x_meses < 60:
-                            continue
-                        limite_meses = 120 if indicador == "peso_idade" else 228
-                        if referencia == "oms_2007" and x_meses > limite_meses:
-                            continue
-                        ys.append(ponto[chave])
-                    ax.plot(
-                        xs, ys, linestyle=estilo,
-                        linewidth=1.0 if chave != "z_zero" else 1.8,
-                        label=rotulo if referencia == "oms_2006" else None
-                    )
-            limite_medida = 120 if indicador == "peso_idade" else 228
-            if (
-                medida_paciente is not None
-                and idade_meses is not None
-                and 0 <= idade_meses <= limite_medida
-            ):
-                ax.scatter(
-                    [idade_meses / 12.0], [medida_paciente],
-                    marker="o", s=42, edgecolors="black",
-                    linewidths=0.6, zorder=5, label="Paciente"
+        try:
+            if canvas.winfo_exists():
+                self._plot_curvas.desenhar(
+                    canvas,
+                    self._graficos_oms,
+                    self._medidas_oms,
+                    self._idade_oms,
                 )
-            elif (
-                indicador == "peso_idade"
-                and idade_meses is not None
-                and idade_meses > 120
-            ):
-                ax.text(
-                    0.02, 0.95, "Peso/idade não aplicável após 10 anos",
-                    transform=ax.transAxes, va="top", fontsize=8
-                )
-            ax.set_xlim(0, 19)
-            if indicador == "peso_idade":
-                ax.axvline(10, linestyle="--", linewidth=0.8, alpha=0.5)
-
-        eixos[0].legend(loc="best", ncol=6, fontsize=8)
-        figura.tight_layout(pad=1.2)
-        canvas = FigureCanvasTkAgg(figura, master=self)
-        canvas.draw()
-        self._canvas = canvas
-        canvas.get_tk_widget().pack(fill="both", expand=True, padx=8, pady=(2, 8))
+        except tk.TclError:
+            return
 
     def destroy(self):
         canvas = getattr(self, "_canvas", None)
-        try:
-            if canvas is not None:
-                canvas.get_tk_widget().destroy()
-        except (tk.TclError, AttributeError):
-            pass
-        figura = getattr(self, "_figura", None)
-        if figura is not None:
+        if canvas is not None:
             try:
-                import matplotlib.pyplot as plt
-                plt.close(figura)
-            except (ImportError, RuntimeError, AttributeError):
+                canvas.unbind("<Configure>")
+                canvas.destroy()
+            except tk.TclError:
                 pass
         self._canvas = None
-        self._figura = None
         return super().destroy()
