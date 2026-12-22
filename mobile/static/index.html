@@ -2184,7 +2184,18 @@ async function abrirCurvasOms(btn){
  }catch(e){alvo.textContent=e.message||'Não foi possível carregar as curvas OMS.';}
 }
 function leitoCopaHtml(l,P=[]){
- const d=l.visita||{},via=String(l.via||'').trim(),cons=String(l.consistencia||'').trim();
+ const d=l.visita||{},via=String(l.via||'').trim(),cons=String(l.consistencia||'').trim(),tipoDieta=String(l.dieta||'').trim();
+ const tipoKey=tipoDieta.toLowerCase(),consKey=cons.toLowerCase(),viaKey=via.toLowerCase();
+ const bases={'geral':'Livre','geral / livre':'Livre','livre':'Livre','branda':'Branda','pastosa':'Pastosa','líq/past':'Líquida pastosa','líquida pastosa':'Líquida pastosa','liq/past':'Líquida pastosa','liquida pastosa':'Líquida pastosa','líquida':'Líquida','liquida':'Líquida'};
+ let dietaBase='Livre',dietaCaracteristica='';
+ if(['zero','jejum'].includes(viaKey)||['jejum','zero','jejum / zero'].includes(tipoKey))dietaBase='Zero';
+ else if(viaKey==='enteral'||tipoKey==='enteral')dietaBase='Enteral';
+ else if(viaKey==='mista'||tipoKey.startsWith('mista'))dietaBase='Mista (oral + enteral)';
+ else{
+  dietaBase=bases[consKey]||'Livre';
+  if(Object.prototype.hasOwnProperty.call(bases,tipoKey)&&['','geral','livre'].includes(consKey))dietaBase=bases[tipoKey];
+  else if(tipoDieta&&!['outra','geral','livre'].includes(tipoKey))dietaCaracteristica=tipoDieta;
+ }
  const suplementos=suplementosAtivosMobile(l).map(s=>{
   const nome=esc(s.nome||s.modulo||'Suplemento'),un=String(s.unidade||s.emb_un||'');
   const detalhes=(s.preparacoes||[]).map(p=>{
@@ -2213,9 +2224,11 @@ function leitoCopaHtml(l,P=[]){
   ['drc','Renal',!!l.drc]
  ];
  const opcoes=caracteristicas.map(([k,nome,marcado])=>'<label class=tg><input type=checkbox class="car-'+k+'" '+(marcado?'checked':'')+'>'+nome+'</label>').join('');
- const caracteristicasVisuais=opcoes+'<label class=tg><input type=checkbox class=v-itu '+(d.itu?'checked':'')+'> Infecção no trato urinário (ITU)</label>';
+ const dietaJaMarcada=caracteristicas.some(([,nome,marcado])=>marcado&&nome.toLowerCase()===dietaCaracteristica.toLowerCase());
+ const extraDieta=dietaCaracteristica&&!dietaJaMarcada?'<span class=tg>'+esc(dietaCaracteristica)+'</span>':'';
+ const caracteristicasVisuais=opcoes+extraDieta+'<label class=tg><input type=checkbox class=v-itu '+(d.itu?'checked':'')+'> Infecção no trato urinário (ITU)</label>';
  const conteudoPaciente=ocupado?
-  '<div class=cartao><b>Paciente:</b> '+esc(l.nome)+'<br><b>Dieta base:</b> '+esc((via||'')+(cons?' · '+cons:''))+'</div>'+
+  '<div class=cartao><b>Paciente:</b> '+esc(l.nome)+'<br><b>Dieta base:</b> '+esc(dietaBase)+'</div>'+
   '<div class=cartao><b>Idade</b><div class=filtros><label class=f>Idade (anos)<input type=number min=0 max=130 class=ia value="'+esc(l.idade_anos??'')+'"></label><label class=f>Meses<input type=number min=0 max=11 class=im value="'+esc(l.idade_meses??'')+'"></label></div></div>'+
   '<div class=cartao><b>Acompanhante</b><label class=tg><input type=checkbox class=ac '+(l.acompanhante?'checked':'')+'> Possui acompanhante</label></div>'+
   '<div class=cartao><b>Via de alimentação e consistência</b><div class=filtros><label class=f>Via de alimentação<select class=via>'+selectOpts(['','Oral','Enteral','Zero'],l.via||'')+'</select></label><label class=f>Consistência<select class=cons>'+selectOpts(['','Livre','Branda','Pastosa','Líq/Past','Líquida'],l.consistencia||'')+'</select></label></div></div>'+
