@@ -2168,6 +2168,7 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertNotIn("Cadastrar itens do Almoxarifado", cadastros)
         self.assertIn("painelCadastroItensEstoqueMobile()", estoque)
         self.assertIn("estoque_almox", html)
+        self.assertIn("const estoquePadraoPerfil={copa:'copa',estoque_cozinha:'cozinha',estoque_almox:'almox'}", html)
         self.assertIn("Registrar entrada/transferência", estoque)
         self.assertIn("Registrar saída e atualizar saldo", estoque)
         self.assertIn("function painelPedidosEstoqueMobile()", html)

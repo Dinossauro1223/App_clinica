@@ -1378,7 +1378,6 @@ function guiaPerfilHtml(perfil,abasAtivas){
 async function abrir(u,hoje){
   document.documentElement.style.setProperty('--cor',COR[u.perfil]);
   S.u=u;S.hoje=hoje;S.data=hoje;S.servidorOnline=false;
-  if(u?.perfil==='nutricionista')S.est='almox';
   try{if(window.NLOffline)NLOffline.set('user',JSON.stringify({usuario:u,hoje}))}catch(e){}
   document.body.className=ehStaff()?'adm':'';
   aplicaTemaMobile(lerTemaMobile(),false);
@@ -1387,7 +1386,8 @@ async function abrir(u,hoje){
   S.setor=(S.setores[0]||{}).id||'';
   S.itens=(await api('/api/itens')).itens;
   S.suplementos=(await api('/api/suplementos')).suplementos||[];
-  S.est=u.estoque||(u.perfil==='admin'||u.perfil==='nutricionista'?'almox':S.est);
+  const estoquePadraoPerfil={copa:'copa',estoque_cozinha:'cozinha',estoque_almox:'almox'};
+  S.est=estoquePadraoPerfil[u.perfil]||u.estoque||((u.perfil==='admin'||u.perfil==='nutricionista')?'almox':S.est);
   const sub=!escolheSetor()&&S.setores[0]?' · '+S.setores[0].nome:'';
   let abasAtivas=[...(ABAS[u.perfil]||[])];
   // O Menu do Dia só aparece quando há preparações publicadas para a data atual.
