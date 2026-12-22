@@ -1963,6 +1963,7 @@ def post_mapa(c, u, s, d, linhas, completo=False, origem_desktop=False):
                     suplementos_atuais = json.loads(atual_l.get("suplementos_json") or "[]") if mesma_pessoa else []
                 except (TypeError, ValueError):
                     suplementos_atuais = []
+                mesclados = list(suplementos_atuais)
                 for selecionado in suplementos_solicitados:
                     sid = int(selecionado.get("id_suplemento") or 0)
                     if not sid:
