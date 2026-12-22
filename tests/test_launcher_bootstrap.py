@@ -86,6 +86,7 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertRegex(valores.get("version", ""), r"^\d+\.\d+\.\d+$")
         self.assertEqual(valores["version"], "1.1.0")
         self.assertIn("mobile\\server_version.properties", self.launcher)
+        self.assertIn('set "NUTRILAB_SERVER_VERSION="', self.launcher)
         self.assertIn("NUTRILAB_SERVER_VERSION", self.launcher)
         self.assertIn("ERRO_VERSAO_SERVIDOR", self.launcher)
         self.assertIn("NUTRILAB_SERVER_BUILD", self.launcher)
