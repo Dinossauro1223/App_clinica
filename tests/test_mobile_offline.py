@@ -153,9 +153,55 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
         self.assertEqual(resultado.returncode, 0, resultado.stderr)
         self.assertIn("OK", resultado.stdout)
 
+    def test_orientacoes_com_imagens_dinamicas_continuam_disponiveis_offline(self):
+        node = self.node()
+        prelude = r"""
+const assert=require('assert');
+global.window=global;global.addEventListener=()=>{};
+global.location={href:'http://127.0.0.1:8765/'};
+const store=new Map();
+global.localStorage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+global.document={addEventListener(){},documentElement:{dataset:{},style:{setProperty(){}}},body:{appendChild(){},style:{}},querySelectorAll(){return []},createElement(){return {style:{},className:'',innerHTML:'',querySelector(){return {onclick:null,textContent:''}},remove(){}}}};
+let online=true;
+const orientacoes={orientacoes:[{id:7,titulo:'Orientação com figura',blocos:[
+ {tipo:'texto',texto:'Confira o preparo.'},
+ {tipo:'imagem',mime:'image/png',data:'BASE64-IMAGEM-DE-TESTE',legenda:'Imagem local'}
+]}]};
+global.fetch=async (input,init={})=>{
+ if(!online)throw new TypeError('offline');
+ const u=new URL(typeof input==='string'?input:input.url,location.href);
+ if(u.pathname==='/api/orientacoes')
+  return new Response(JSON.stringify(orientacoes),{status:200,headers:{'Content-Type':'application/json'}});
+ return new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json'}});
+};
+window.NL={isStaff:()=>true,token:()=>'',userId:()=>1};
+"""
+        verificacao = r"""
+(async()=>{
+ let r=await fetch('/api/orientacoes');
+ let onlineData=await r.json();
+ assert.equal(onlineData.orientacoes[0].blocos[1].data,'BASE64-IMAGEM-DE-TESTE');
+ online=false;
+ r=await fetch('/api/orientacoes');
+ const offlineData=await r.json();
+ assert.equal(offlineData.__offline,true);
+ assert.equal(offlineData.orientacoes[0].blocos[1].mime,'image/png');
+ assert.equal(offlineData.orientacoes[0].blocos[1].data,'BASE64-IMAGEM-DE-TESTE');
+ assert.equal(offlineData.orientacoes[0].blocos[1].legenda,'Imagem local');
+ console.log('OK');
+})().catch(e=>{console.error(e);process.exit(1)});
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            js = Path(tmp) / "orientacoes_offline.js"
+            js.write_text(prelude + self.offline_js + verificacao, encoding="utf-8")
+            resultado = subprocess.run([node, str(js)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(resultado.returncode, 0, resultado.stderr)
+        self.assertIn("OK", resultado.stdout)
+
     def test_precarrega_mapas_dos_setores_acessiveis_e_saldo_almox(self):
         html = self.html
         self.assertIn("async function prepararCacheOffline(usuario, data, setores)", html)
+        self.assertIn("api('/api/orientacoes')", html)
         self.assertIn("'/api/mapa?setor='+encodeURIComponent(setor.id)", html)
         self.assertIn("api('/api/estoque?estoque=almox&data='+encodeURIComponent(data||''))", html)
         self.assertIn("api('/api/admin/almox/pedidos')", html)
