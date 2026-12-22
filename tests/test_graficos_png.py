@@ -18,6 +18,7 @@ class TestGraficosPng(unittest.TestCase):
             {
                 **comum, "tipo": "barras_v",
                 "x": [1, 2, 3, 4], "y": [0, 3, 7, 2],
+                "dicas": ["Dia 1", "Dia 2", "Dia 3", "Dia 4"],
                 "cor": "#4caf50", "rotulo_x": "Dia", "rotulo_y": "Pacientes",
             },
             {
