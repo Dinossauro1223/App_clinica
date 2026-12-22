@@ -1104,6 +1104,30 @@ public class MainActivity extends Activity {
             salvarArquivo(nome, "application/pdf", base64);
         }
 
+        private boolean conteudoEhXlsx(byte[] conteudo) {
+            if (conteudo == null || conteudo.length < 4
+                    || conteudo[0] != 'P' || conteudo[1] != 'K') return false;
+            boolean tipos = false;
+            boolean pastaTrabalho = false;
+            try (java.util.zip.ZipInputStream pacote = new java.util.zip.ZipInputStream(
+                    new java.io.ByteArrayInputStream(conteudo))) {
+                java.util.zip.ZipEntry entrada;
+                byte[] buffer = new byte[4096];
+                while ((entrada = pacote.getNextEntry()) != null) {
+                    String nome = entrada.getName();
+                    if ("[Content_Types].xml".equals(nome)) tipos = true;
+                    if ("xl/workbook.xml".equals(nome)) pastaTrabalho = true;
+                    while (pacote.read(buffer) != -1) {
+                        // Consome todas as entradas para verificar a integridade do pacote ZIP.
+                    }
+                }
+            } catch (Exception e) {
+                android.util.Log.w("NutriLabExport", "Arquivo XLSX inválido", e);
+                return false;
+            }
+            return tipos && pastaTrabalho;
+        }
+
         @JavascriptInterface
         public void salvarArquivo(String nome, String mime, String base64) {
             if (base64 == null || base64.isEmpty() || base64.length() > 28_000_000) {
@@ -1111,25 +1135,39 @@ public class MainActivity extends Activity {
                 return;
             }
             String tipo = mime == null ? "" : mime.trim().toLowerCase(Locale.ROOT);
-            java.util.Map<String, String> extensoes = new java.util.HashMap<>();
-            extensoes.put("application/pdf", ".pdf");
-            extensoes.put("text/csv", ".csv");
-            extensoes.put("text/csv;charset=utf-8", ".csv");
-            extensoes.put("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx");
-            extensoes.put("application/vnd.ms-excel", ".xls");
-            extensoes.put("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx");
-            extensoes.put("application/msword", ".doc");
-            extensoes.put("application/json", ".json");
-            extensoes.put("application/zip", ".zip");
-            String extensao = extensoes.get(tipo);
-            if (extensao == null) {
-                avisar("Este tipo de arquivo não está habilitado para exportação pelo NutriLab.");
-                return;
-            }
             try {
                 byte[] conteudo = Base64.decode(base64, Base64.DEFAULT);
                 if (conteudo.length == 0) {
                     avisar("O arquivo recebido está vazio.");
+                    return;
+                }
+                String mimeXlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+                if ("application/vnd.ms-excel".equals(tipo)) {
+                    if (!conteudoEhXlsx(conteudo)) {
+                        avisar("O arquivo recebido está no formato XLS antigo (Excel 97–2003). "
+                                + "O NutriLab exporta planilhas no formato XLSX; gere o arquivo novamente.");
+                        return;
+                    }
+                    // Alguns clientes antigos identificavam incorretamente um XLSX como XLS.
+                    tipo = mimeXlsx;
+                }
+                if (mimeXlsx.equals(tipo) && !conteudoEhXlsx(conteudo)) {
+                    avisar("O conteúdo recebido não é uma planilha XLSX válida. "
+                            + "A exportação foi interrompida para evitar um arquivo incompatível.");
+                    return;
+                }
+                java.util.Map<String, String> extensoes = new java.util.HashMap<>();
+                extensoes.put("application/pdf", ".pdf");
+                extensoes.put("text/csv", ".csv");
+                extensoes.put("text/csv;charset=utf-8", ".csv");
+                extensoes.put(mimeXlsx, ".xlsx");
+                extensoes.put("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx");
+                extensoes.put("application/msword", ".doc");
+                extensoes.put("application/json", ".json");
+                extensoes.put("application/zip", ".zip");
+                String extensao = extensoes.get(tipo);
+                if (extensao == null) {
+                    avisar("Este tipo de arquivo não está habilitado para exportação pelo NutriLab.");
                     return;
                 }
                 if ("application/pdf".equals(tipo)

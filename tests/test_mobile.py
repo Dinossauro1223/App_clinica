@@ -2187,7 +2187,11 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertIn("public void salvarArquivo(String nome, String mime, String base64)", java)
         self.assertIn('"text/csv"', java)
         self.assertIn('"application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"', java)
-        self.assertIn('"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"', java)
+        self.assertIn('String mimeXlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";', java)
+        self.assertIn('extensoes.put(mimeXlsx, ".xlsx");', java)
+        self.assertIn("private boolean conteudoEhXlsx(byte[] conteudo)", java)
+        self.assertIn("O NutriLab exporta planilhas no formato XLSX", java)
+        self.assertNotIn('extensoes.put("application/vnd.ms-excel", ".xls")', java)
         self.assertIn("/api/refeicoes/relatorio/exportar.csv", html)
         self.assertIn("/api/refeicoes/relatorio/exportar.csv", servidor)
 
