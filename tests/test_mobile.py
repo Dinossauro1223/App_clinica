@@ -2103,7 +2103,7 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertNotIn("v-tipo-dieta", formulario)
         visita = html.split("function visitaHtml(l){", 1)[1].split("\nfunction acompanhamentoHtml(l){", 1)[0]
         titulos = (
-            "1. Triagem nutricional", "2. Suplementação", "3. Acompanhamento e escalas",
+            "1. Triagem nutricional", "2. Suplementação", "acompanhamentoHtml(l)",
             "4. Antropometria", "Curvas de crescimento da OMS", "Metas nutricionais",
         )
         posicoes = [visita.index(texto) for texto in titulos]
