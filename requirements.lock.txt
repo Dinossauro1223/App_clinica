@@ -1,8 +1,9 @@
-# NutriLab — LOCK completo (dependências diretas + transitivas) gerado por `pip freeze`.
-# Gerado em 09/11/2026 (America/Recife) em Linux x86_64, Python 3.12.3, a partir de requirements.txt
-# num venv limpo. Serve de referência exata do ambiente de testes; NÃO foi validado no Windows nesta sessão.
-# Para reinstalar exatamente:  python -m pip install -r requirements.lock.txt
-# Para regenerar:  python -m pip freeze --exclude pip > requirements.lock.txt   (depois reaplicar este cabeçalho)
+# NutriLab — referência de dependências diretas + transitivas para Python 3.12.
+# Atualizado em 22/12/2026 após a remoção de Matplotlib/NumPy do runtime e o alinhamento do Pillow com requirements.txt.
+# Os transitivos exclusivos do Matplotlib foram removidos; fonttools foi mantido porque continua sendo coletado
+# pelo executável a partir de outra dependência de documentos. A lista deriva do freeze Linux anterior e não substitui
+# a validação do ambiente limpo com: python tools/quality/verificar_ambiente.py e pip check.
+# Não é um lock multiplataforma recém-gerado; para reinstalar o conjunto fixado: python -m pip install -r requirements.lock.txt
 colorama==0.4.6
 customtkinter==5.2.2
 darkdetect==0.8.0
