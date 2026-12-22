@@ -96,7 +96,10 @@ def instalar_pacote(origem: str | Path, destino: str | Path) -> Path:
         try:
             os.replace(saida, backup)
         except OSError as exc:
-            _remover(temporaria)
+            try:
+                _remover(temporaria)
+            except OSError:
+                pass
             raise ErroInstalacao(
                 "O Windows não permitiu substituir a pasta atual do NutriLab. "
                 "Feche todas as janelas do programa, verifique se o antivírus "
@@ -117,6 +120,11 @@ def instalar_pacote(origem: str | Path, destino: str | Path) -> Path:
                     f"A versão anterior foi preservada em '{backup}'. "
                     f"Falha na publicação: {exc}. Falha na restauração: {erro_retorno}"
                 ) from erro_retorno
+        try:
+            if _existe(temporaria):
+                _remover(temporaria)
+        except OSError:
+            pass
         raise ErroInstalacao(
             "Não foi possível publicar o novo pacote na pasta final. "
             "A versão anterior foi restaurada, quando existia. "
