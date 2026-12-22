@@ -178,18 +178,18 @@ window.NL={isStaff:()=>true,token:()=>'',userId:()=>1};
 """
         verificacao = r"""
 (async()=>{
- let r=await fetch('/api/orientacoes?cache_usuario=1');
+ let r=await fetch('/api/orientacoes?cache_usuario=1%7Cadmin%7C');
  let onlineData=await r.json();
  assert.equal(onlineData.orientacoes[0].blocos[1].data,'BASE64-IMAGEM-DE-TESTE');
  online=false;
- r=await fetch('/api/orientacoes?cache_usuario=1');
+ r=await fetch('/api/orientacoes?cache_usuario=1%7Cadmin%7C');
  const offlineData=await r.json();
  assert.equal(offlineData.__offline,true);
  assert.equal(offlineData.orientacoes[0].blocos[1].mime,'image/png');
  assert.equal(offlineData.orientacoes[0].blocos[1].data,'BASE64-IMAGEM-DE-TESTE');
  assert.equal(offlineData.orientacoes[0].blocos[1].legenda,'Imagem local');
  let contaDiferenteRecebeuCache=false;
- try{await fetch('/api/orientacoes?cache_usuario=2');}catch(e){contaDiferenteRecebeuCache=true;}
+ try{await fetch('/api/orientacoes?cache_usuario=1%7Ccopa%7C');}catch(e){contaDiferenteRecebeuCache=true;}
  assert.equal(contaDiferenteRecebeuCache,true,'O cache de orientações não pode atravessar contas diferentes.');
  console.log('OK');
 })().catch(e=>{console.error(e);process.exit(1)});
@@ -205,7 +205,8 @@ window.NL={isStaff:()=>true,token:()=>'',userId:()=>1};
         html = self.html
         self.assertIn("async function prepararCacheOffline(usuario, data, setores)", html)
         self.assertIn("prepararCacheOffline(u,hoje,(S.setores||[]).map(x=>({...x}))).catch(()=>{})", html)
-        self.assertIn("const chaveCache=encodeURIComponent(String(S.u?.id||'local'))", html)
+        self.assertIn("const chaveCache=encodeURIComponent([S.u?.id||'local',S.u?.perfil||'',S.u?.id_setor||''].join('|'))", html)
+        self.assertIn("const chaveCache=encodeURIComponent([usuario.id||'local',usuario.perfil||'',usuario.id_setor||''].join('|'))", html)
         self.assertIn("api('/api/orientacoes?cache_usuario='+chaveCache)", html)
         self.assertIn("const chaveCache=encodeURIComponent(String(S.u?.id||'local'))", html)
         self.assertIn("'/api/mapa?setor='+encodeURIComponent(setor.id)", html)
