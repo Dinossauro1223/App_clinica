@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import math
 from functools import lru_cache
+from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -32,7 +33,19 @@ _ANCHOR = {
 @lru_cache(maxsize=2)
 def _caminho_fonte(negrito: bool) -> str:
     """Usa as fontes Roboto já distribuídas com o CustomTkinter."""
-    pasta = Path(customtkinter.__file__).resolve().parent / "assets" / "fonts" / "Roboto"
+    caminho_modulo = getattr(customtkinter, "__file__", None)
+    if caminho_modulo:
+        raiz_pacote = Path(caminho_modulo).resolve().parent
+    else:
+        # Alguns testes substituem o módulo por um stub sem __file__; consulta a
+        # distribuição instalada sem depender do objeto simulado.
+        try:
+            raiz_pacote = Path(distribution("customtkinter").locate_file("customtkinter")).resolve()
+        except PackageNotFoundError as exc:
+            raise FileNotFoundError(
+                "Não foi possível localizar as fontes Roboto distribuídas pelo CustomTkinter."
+            ) from exc
+    pasta = raiz_pacote / "assets" / "fonts" / "Roboto"
     nome = "Roboto-Medium.ttf" if negrito else "Roboto-Regular.ttf"
     caminho = pasta / nome
     if not caminho.is_file():
