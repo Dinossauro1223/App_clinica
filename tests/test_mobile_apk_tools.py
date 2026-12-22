@@ -22,6 +22,8 @@ class TestUtilitarioApk(unittest.TestCase):
         bat = (RAIZ / "scripts" / "build" / "mobile" / "Gerar_APK.bat").read_text(encoding="utf-8")
         builder = (RAIZ / "tools" / "mobile" / "build_apk_ci.py").read_text(encoding="utf-8")
         arquivos = (
+            "diluicao.svg",
+            "frutas.svg",
             "etapa-1-agua.png",
             "etapa-2-adicionar-suplemento.png",
             "etapa-3-misturar.png",
