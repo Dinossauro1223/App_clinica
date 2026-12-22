@@ -68,7 +68,7 @@ def consulta(caminho, sql):
         conn.close()
 
 
-DEPENDENCIAS_DO_APP = ("fpdf", "PIL", "openpyxl", "matplotlib")
+DEPENDENCIAS_DO_APP = ("fpdf", "PIL", "openpyxl")
 FALTANDO = [m for m in DEPENDENCIAS_DO_APP if importlib.util.find_spec(m) is None]
 
 
