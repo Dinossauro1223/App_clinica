@@ -415,7 +415,7 @@ class MapaUI:
         # Mantém os cinco botões administrativos em uma coluna à direita,
         # preservando rótulos, dimensões e ordem.
         acoes_cabecalho = ctk.CTkFrame(linha_superior, fg_color="transparent")
-        acoes_cabecalho.pack(side="right", anchor="e", fill="y", padx=(8, 0))
+        acoes_cabecalho.pack(side="right", anchor="e", padx=(8, 0))
         self._acoes_cabecalho_mapa = acoes_cabecalho
         botoes_cabecalho = [
             _btn(acoes_cabecalho, "+ Adicionar leitos", self._abrir_adicionar_leitos, 140, tema.VERDE_ESC, tema.VERDE_HOVER, 30),
@@ -426,7 +426,7 @@ class MapaUI:
         ]
         _organizar_botoes_responsivos(
             acoes_cabecalho, botoes_cabecalho,
-            largura_minima=110, max_colunas=1, expandir=False,
+            largura_minima=110, max_colunas=5, expandir=False,
         )
 
         # O cartão permanece na mesma linha do título e da coluna administrativa.
