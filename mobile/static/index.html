@@ -2312,7 +2312,7 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
   e.querySelector('.v-alergias')?.value
  ].some(valor=>String(valor??'').trim())||
  !!e.querySelector('.ac')?.checked||
- [...e.querySelectorAll('.car-dm,.car-has,.car-laxativa,.car-constipante,.car-drc,.v-itu')].some(c=>c.checked);
+ [...e.querySelectorAll('.car-dm,.car-has,.car-laxativa,.car-constipante,.car-drc,.v-itu,.copa-sup-add:checked')].some(c=>c.checked);
  if(S.u?.perfil==='copa'&&campoNome?.type!=='hidden'&&!nome&&temDadosParciais)
   throw new Error('Informe o nome do paciente antes de salvar as demais informações do leito novo.');
  const suplementos=ehStaff()?[...e.querySelectorAll('[data-sup]')].map(c=>{
