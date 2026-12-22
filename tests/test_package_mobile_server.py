@@ -49,6 +49,17 @@ class TestPacoteServidorMobile(unittest.TestCase):
         self.assertIn('"/health"', texto)
         self.assertIn('"/download/NutriLab-Mobile.apk"', texto)
         self.assertIn("consultar_status_servidor", texto)
+        self.assertIn("validar_interface_web_mobile(pagina)", texto)
+
+    def test_smoke_rejeita_html_mobile_embutido_desatualizado(self):
+        from tools.mobile_server_smoke_test import validar_interface_web_mobile
+
+        origem = ROOT / "mobile" / "static" / "index.html"
+        html_atual = origem.read_bytes()
+        validar_interface_web_mobile(html_atual, origem)
+
+        with self.assertRaisesRegex(RuntimeError, "interface diferente"):
+            validar_interface_web_mobile(html_atual + b"<!-- stale -->", origem)
 
     def test_workflow_integrado_valida_zip_e_executa_smoke_test_do_servidor(self):
         workflow = (
