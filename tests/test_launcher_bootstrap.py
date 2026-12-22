@@ -50,7 +50,7 @@ class TestLauncherBootstrap(unittest.TestCase):
         sincronizador = 'call %PY_CMD% tools/sync_mobile_assets.py --write'
         self.assertIn(sincronizador, normalizado)
         self.assertLess(normalizado.index(sincronizador), normalizado.index(gerador))
-        self.assertLess(normalizado.index(gerador), normalizado.index("PyInstaller"))
+        self.assertLess(normalizado.index(gerador), normalizado.index("call %PY_CMD% -m PyInstaller"))
         self.assertLess(normalizado.index(gerador), normalizado.index("test_svg_pipeline.py"))
         self.assertLess(normalizado.index("pip install -r requirements-build.txt"), normalizado.index(gerador))
 
@@ -59,7 +59,7 @@ class TestLauncherBootstrap(unittest.TestCase):
         normalizado = texto.replace(chr(92), "/")
         chamada_apk = 'call "%RAIZ%scripts/build/mobile/Gerar_APK.bat" /integrado'
         self.assertIn(chamada_apk, normalizado)
-        self.assertLess(normalizado.index(chamada_apk), normalizado.index("PyInstaller"))
+        self.assertLess(normalizado.index(chamada_apk), normalizado.index("call %PY_CMD% -m PyInstaller"))
         self.assertIn('if errorlevel 1 goto ERRO_APK', texto)
         self.assertIn('"%SAIDA%/_internal/mobile/apk/saida/NutriLab-Mobile.apk"', normalizado)
         self.assertIn("Compress-Archive", texto)
@@ -80,9 +80,9 @@ class TestLauncherBootstrap(unittest.TestCase):
     def test_compilacao_integrada_gera_servidor_standalone_antes_do_desktop(self):
         texto = self.launcher.replace(chr(92), "/")
         chamada_apk = 'call "%RAIZ%scripts/build/mobile/Gerar_APK.bat" /integrado'
-        chamada_server = "call %PY_CMD% -m PyInstaller --clean --noconfirm packaging/mobile_server/servidor_mobile.spec"
+        chamada_server = "call %PY_CMD% -m PyInstaller --noconfirm packaging/mobile_server/servidor_mobile.spec"
         chamada_zip = "call %PY_CMD% tools/package_mobile_server.py --origem"
-        chamada_desktop = "call %PY_CMD% -m PyInstaller --clean --noconfirm packaging/desktop/app_clinica.spec"
+        chamada_desktop = "call %PY_CMD% -m PyInstaller --noconfirm packaging/desktop/app_clinica.spec"
         self.assertIn(chamada_server, texto)
         self.assertIn(chamada_zip, texto)
         self.assertIn('set "SERVER_ZIP=%DISTDIR%/NutriLab-Servidor.zip"', texto)
@@ -102,6 +102,25 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertIn('if /I "%~1"=="/integrado"', apk)
         self.assertIn("if defined MODO_INTEGRADO goto :fim_integrado", apk)
         self.assertIn("if defined MODO_INTEGRADO exit /b 1", apk)
+
+    def test_launcher_tem_modo_desktop_rapido_e_reutiliza_pacotes_mobile(self):
+        texto = self.launcher
+        self.assertIn('if /I "%~1"=="/somente-desktop" set "MODO_SOMENTE_DESKTOP=1"', texto)
+        self.assertIn("if defined MODO_SOMENTE_DESKTOP goto COMPILAR", texto)
+        self.assertIn("goto REUTILIZAR_PACOTES_MOBILE", texto)
+        self.assertIn('if not exist "%APK%" goto ERRO_REUSO_MOBILE', texto)
+        self.assertIn('if not exist "%SERVER_ZIP%" goto ERRO_REUSO_MOBILE', texto)
+        self.assertIn("if defined MODO_SOMENTE_DESKTOP goto SERVIDOR_MOBILE_PRONTO", texto)
+        self.assertIn("Fontes mobile nao foram recompiladas", texto)
+
+    def test_launcher_preserva_cache_e_limpa_saida_temporaria(self):
+        texto = self.launcher
+        self.assertNotIn("PyInstaller --clean", texto)
+        self.assertNotIn('if exist "dist" rmdir /s /q "dist"', texto)
+        apagar_zip_anterior = r'if exist "%COMPARTILHAR%\NutriLab-Desktop.zip" del /q "%COMPARTILHAR%\NutriLab-Desktop.zip"'
+        self.assertIn(apagar_zip_anterior, texto)
+        self.assertLess(texto.index(apagar_zip_anterior), texto.index("Compress-Archive"))
+        self.assertIn(r'if exist "dist\NutriLabServidor" rmdir /s /q "dist\NutriLabServidor"', texto)
 
 if __name__ == "__main__":
     unittest.main()

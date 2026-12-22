@@ -44,6 +44,18 @@ Os dados criados durante o uso ficam no banco local do usuário, ao lado do exec
 4. Para forçar uma nova compilação mesmo que já exista um executável, execute:
    `Gerar_e_Abrir_NutriLab.bat /recompilar`.
 
+5. Para executar testes de interface desktop sem reconstruir o APK e o servidor mobile, execute:
+   `Gerar_e_Abrir_NutriLab.bat /somente-desktop`.
+
+O modo `/somente-desktop` reutiliza os pacotes mobile já existentes e falha explicitamente
+quando algum deles não está disponível. Ele não sincroniza recursos mobile; use o modo
+padrão quando alterar o aplicativo Android, os recursos web mobile ou o servidor.
+
+O launcher preserva o cache de trabalho do PyInstaller entre compilações. O modo padrão
+continua atualizando APK, servidor e desktop; o modo rápido encurta apenas os ciclos de
+teste desktop. A cópia descompactada temporária do servidor é removida após a criação do ZIP,
+e a compactação desktop exclui eventual cópia antiga do próprio ZIP.
+
 O BAT instala as dependências fixadas em `requirements-build.txt`, gera o banco-modelo
 limpo e chama o PyInstaller com `packaging/desktop/app_clinica.spec` (o caminho antigo permanece como wrapper de compatibilidade). O pacote esperado é
 `dist/NutriLab/NutriLab.exe` com a pasta `_internal`.

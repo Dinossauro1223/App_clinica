@@ -385,22 +385,19 @@ class MapaUI:
     @perf_monitor.medir_funcao()
     def mostrar_mapa(self):
         area_base = self._preparar_area()
-        # A página inteira rola como uma unidade: título, ações, "Pacientes e leitos"
-        # e a lista acompanham a rolagem, sem cabeçalho permanentemente fixo.
-        area = ctk.CTkScrollableFrame(
-            area_base, fg_color="transparent", corner_radius=0
-        )
-        area.pack(fill="both", expand=True)
-        self._area_scroll_mapa = area
-
         self.setores = mdb.listar_setores(self.db)
         if self.id_setor not in [s["id_setor"] for s in self.setores]:
             self.id_setor = None
 
-        cabecalho = ctk.CTkFrame(area, fg_color="transparent")
-        cabecalho.pack(fill="x", padx=18, pady=(3, 3))
+        # Cabeçalho permanente: título à esquerda, filtros/ações no centro e
+        # a coluna administrativa existente à direita. A lista rola separadamente.
+        cabecalho = ctk.CTkFrame(area_base, fg_color="transparent")
+        cabecalho.pack(fill="x", padx=18, pady=(3, 2))
+        self._cabecalho_fixo_mapa = cabecalho
+
         titulo_area = ctk.CTkFrame(cabecalho, fg_color="transparent")
-        titulo_area.pack(side="left", fill="x", expand=True)
+        titulo_area.pack(side="left", fill="y", anchor="w")
+        self._titulo_area_mapa = titulo_area
         ctk.CTkLabel(
             titulo_area, text="NUTRILAB  /  ASSISTÊNCIA NUTRICIONAL",
             font=ctk.CTkFont(size=9, weight="bold"), text_color=tema.VERDE,
@@ -411,9 +408,11 @@ class MapaUI:
             font=ctk.CTkFont(size=11), text_color=tema.SUAVE,
         ).pack(anchor="w", pady=(0, 0))
 
-        # Ações administrativas ficam alinhadas à direita do título, em uma única faixa.
+        # Preserva a coluna de cinco botões administrativos à direita, sem mudar
+        # seus rótulos, dimensões ou ordem.
         acoes_cabecalho = ctk.CTkFrame(cabecalho, fg_color="transparent")
         acoes_cabecalho.pack(side="right", anchor="e", padx=(8, 0))
+        self._acoes_cabecalho_mapa = acoes_cabecalho
         botoes_cabecalho = [
             _btn(acoes_cabecalho, "+ Adicionar leitos", self._abrir_adicionar_leitos, 140, tema.VERDE_ESC, tema.VERDE_HOVER, 30),
             _btn(acoes_cabecalho, "Gerenciar setores", self._abrir_leitos, 130, tema.VERDE_ESC, tema.VERDE_HOVER, 30),
@@ -426,12 +425,13 @@ class MapaUI:
             largura_minima=110, max_colunas=5, expandir=False,
         )
 
-        # Filtros e ações operacionais pertencem ao mesmo cartão compacto.
+        # O cartão de controles ocupa o espaço livre entre o título e as ações.
         filtros = ctk.CTkFrame(
-            area, fg_color=tema.BRANCO, corner_radius=10,
+            cabecalho, fg_color=tema.BRANCO, corner_radius=10,
             border_width=1, border_color=tema.BORDA
         )
-        filtros.pack(fill="x", padx=18, pady=(0, 4))
+        filtros.pack(side="left", fill="x", expand=True, padx=(12, 8))
+        self._filtros_mapa = filtros
         linha_filtros = ctk.CTkFrame(filtros, fg_color="transparent")
         linha_filtros.pack(fill="x", padx=8, pady=(4, 1))
         ctk.CTkLabel(
@@ -461,7 +461,7 @@ class MapaUI:
         ))
 
         acoes = ctk.CTkFrame(filtros, fg_color="transparent")
-        acoes.pack(fill="x", padx=4, pady=(0, 4))
+        acoes.pack(fill="x", padx=4, pady=(0, 2))
         botoes_acoes = [
             _btn(acoes, "+ Preencher leito", self._editar, 136, VERDE, VERDE_HOVER, 30),
             _btn(acoes, "Histórico", self._historico, 84, CINZA_BTN, CINZA_HOVER, 30),
@@ -482,6 +482,21 @@ class MapaUI:
             largura_minima=82, max_colunas=13, expandir=False,
         )
 
+        # A legenda acompanha os controles, sem intervalo vazio até a lista.
+        self.lbl_status_sync = ctk.CTkLabel(
+            filtros,
+            text="Legenda dos leitos: amarelo = atualização mobile/web pendente · verde = avaliação completa · laranja = precisa de visita.",
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=9), anchor="w", justify="left"
+        )
+        self.lbl_status_sync.pack(fill="x", padx=12, pady=(0, 4))
+
+        # Apenas avisos, tabela e detalhes clínicos rolam; os controles permanecem fixos.
+        area = ctk.CTkScrollableFrame(
+            area_base, fg_color="transparent", corner_radius=0
+        )
+        area.pack(fill="both", expand=True)
+        self._area_scroll_mapa = area
+
         avisos = ctk.CTkFrame(area, fg_color="transparent")
         avisos.pack(fill="x", padx=20, pady=(0, 1))
         self.lbl_aviso = ctk.CTkLabel(
@@ -494,12 +509,7 @@ class MapaUI:
             font=ctk.CTkFont(size=10, weight="bold"), anchor="w", justify="left"
         )
         self.lbl_condutas.pack(fill="x", anchor="w")
-        self.lbl_status_sync = ctk.CTkLabel(
-            avisos,
-            text="Legenda dos leitos: amarelo = atualização mobile/web pendente · verde = avaliação completa · laranja = precisa de visita.",
-            text_color=tema.SUAVE, font=ctk.CTkFont(size=9), anchor="w", justify="left"
-        )
-        self.lbl_status_sync.pack(fill="x", anchor="w")
+
         self.lbl_inicio = ctk.CTkLabel(
             area,
             text="Selecione um leito e clique em 'Preencher leito' ou dê duplo clique na linha para editar.",

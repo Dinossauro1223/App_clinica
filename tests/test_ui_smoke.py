@@ -472,24 +472,35 @@ class TestInterface(unittest.TestCase):
         self.assertIn("Primeiro preenchimento", self.ui.lbl_inicio.opts["text"])
         self.assertIn("0 de 4 leitos", self.ui.lbl_resumo.opts["text"])
 
-    def test_mapa_usa_rolagem_integrada_e_toolbar_unificada(self):
+    def test_mapa_mantem_cabecalho_controles_e_legenda_fixos(self):
         self.ui.mostrar_mapa()
         self.assertIs(self.ui._area_scroll_mapa.master, self.app.area_principal)
-        # Quatro leitos vazios e um cabeçalho de setor participam do mesmo fluxo de rolagem.
+        self.assertIs(self.ui._cabecalho_fixo_mapa.master, self.app.area_principal)
+        self.assertIs(self.ui._titulo_area_mapa.master, self.ui._cabecalho_fixo_mapa)
+        self.assertIs(self.ui._acoes_cabecalho_mapa.master, self.ui._cabecalho_fixo_mapa)
+        self.assertIs(self.ui._filtros_mapa.master, self.ui._cabecalho_fixo_mapa)
+        self.assertIs(self.ui.lbl_status_sync.master, self.ui._filtros_mapa)
         self.assertEqual(self.ui.tree.opts.get("height"), 5)
 
-        textos_widgets = []
-        def percorrer(widget):
-            for filho in widget.winfo_children():
-                texto = filho.opts.get("text")
-                if texto:
-                    textos_widgets.append(texto)
-                percorrer(filho)
+        def textos_descendentes(widget):
+            encontrados = []
+            def percorrer(atual):
+                for filho in atual.winfo_children():
+                    texto = filho.opts.get("text")
+                    if texto:
+                        encontrados.append(texto)
+                    percorrer(filho)
+            percorrer(widget)
+            return encontrados
 
-        percorrer(self.ui._area_scroll_mapa)
-        self.assertIn("PACIENTES E LEITOS", textos_widgets)
-        self.assertIn("Importar dados de teste", textos_widgets)
-        self.assertNotIn("Colunas", textos_widgets)
+        textos_lista = textos_descendentes(self.ui._area_scroll_mapa)
+        textos_fixos = textos_descendentes(self.ui._cabecalho_fixo_mapa)
+        self.assertIn("PACIENTES E LEITOS", textos_lista)
+        self.assertNotIn("Importar dados de teste", textos_lista)
+        self.assertIn("Importar dados de teste", textos_fixos)
+        self.assertIn("Sincronização mobile", textos_fixos)
+        self.assertTrue(any("Legenda dos leitos:" in texto for texto in textos_fixos))
+        self.assertNotIn("Colunas", textos_lista + textos_fixos)
 
     def test_botoes_de_acao_preservam_largura_proporcional_ao_texto(self):
         class Grade(Frame):

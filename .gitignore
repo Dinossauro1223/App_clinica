@@ -45,6 +45,13 @@ Thumbs.db
 # fotos da tela geradas por tools/capturar_graficos_tk.py (só servem para conferir, não vão para o Git)
 capturas/
 
+# Artefatos locais do build integrado (executável, pacotes e APK compilado)
+/Executavel do programa/
+/Distribuicao/
+/mobile/apk/saida/
+/mobile/apk/gerar_apk_log.txt
+/.nutrilab-version
+
 # Arquivos hospitalares e chaves locais: nunca versionar
 /CONTROLE DE FICHAS*.xlsx
 /CONTROLE DE REFEIÇÕES*.xlsx
