@@ -12,7 +12,7 @@ Cada gráfico é uma "carta" da faixa. Há dois tipos (graficos_layout.ESTILO_*)
 
 * CardNativo: desenhado direto no canvas (graficos_nativos + graficos_pintor), com animação de entrada e um balão
   com o valor ao passar o mouse. É o padrão.
-* CardImagem: imagem PNG do matplotlib, como era antes, sem animação.
+* CardImagem: imagem PNG gerada por Pillow a partir da mesma cena, sem animação.
 
 As contas (larguras, encaixe, suavização, ritmo da animação) estão em graficos_layout.py e a geometria dos
 gráficos em graficos_nativos.py; ambas são testadas sem janela. Aqui só há widgets.
