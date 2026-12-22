@@ -964,7 +964,6 @@ class MobileTest(unittest.TestCase):
         pagina = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('src="/static/diluicao.svg"', pagina)
         self.assertIn("b.arquivo?'/static/'+esc(b.arquivo)", pagina)
-        self.assertIn("imagem_local", pagina) if "imagem_local" in pagina else None
         self.assertIn("prepararCacheOffline", pagina)
         self.assertIn(".passos-preparo{display:grid;grid-template-columns:minmax(0,1fr)", pagina)
         self.assertIn("@media(min-width:650px){.passos-preparo{grid-template-columns:repeat(3", pagina)
