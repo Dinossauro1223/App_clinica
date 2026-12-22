@@ -218,7 +218,14 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
             "status_servidor = mobile_server_manager.consultar_status_servidor(",
             texto,
         )
-        self.assertIn('if status_servidor.estado in ("ready", "legacy"):', texto)
+        self.assertIn('if status_servidor.estado == "ready":', texto)
+        self.assertIn('elif status_servidor.estado == "legacy":', texto)
+        self.assertIn(
+            "mobile_server_manager.atualizar_servidor_ativo_se_necessario(",
+            texto,
+        )
+        self.assertIn("if atualizacao_servidor.atualizacao_requerida:", texto)
+        self.assertIn("if not atualizacao_servidor.servidor_parado:", texto)
         self.assertIn(
             'mobile_server_health.porta_local_disponivel("0.0.0.0", 8765)',
             texto,
