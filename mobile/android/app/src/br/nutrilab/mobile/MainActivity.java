@@ -172,12 +172,12 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebViewClient(new WebViewClient() {
-            /** Escalas clínicas são empacotadas no APK e servidas localmente durante visitas sem rede. */
+            /** Imagens clínicas e de orientação são servidas do APK, mesmo se o Wi-Fi cair durante a tela. */
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest pedido) {
                 Uri uri = pedido.getUrl();
                 String caminho = uri != null ? uri.getPath() : null;
-                if (offlineMode && caminho != null) {
+                if (caminho != null) {
                     String nome = null;
                     String tipo = null;
                     if ("/static/escala_aceitacao_alimentar.jpeg".equals(caminho)) {
@@ -189,12 +189,21 @@ public class MainActivity extends Activity {
                     } else if ("/static/escala_urina_armstrong.png".equals(caminho)) {
                         nome = "static/escala_urina_armstrong.png";
                         tipo = "image/png";
+                    } else if ("/static/orientacoes/etapa-1-agua.png".equals(caminho)) {
+                        nome = "static/orientacoes/etapa-1-agua.png";
+                        tipo = "image/png";
+                    } else if ("/static/orientacoes/etapa-2-adicionar-suplemento.png".equals(caminho)) {
+                        nome = "static/orientacoes/etapa-2-adicionar-suplemento.png";
+                        tipo = "image/png";
+                    } else if ("/static/orientacoes/etapa-3-misturar.png".equals(caminho)) {
+                        nome = "static/orientacoes/etapa-3-misturar.png";
+                        tipo = "image/png";
                     }
                     if (nome != null) {
                         try {
                             return new WebResourceResponse(tipo, null, getAssets().open(nome));
                         } catch (Exception e) {
-                            android.util.Log.e("NutriLabWebView", "Escala offline ausente: " + nome, e);
+                            android.util.Log.e("NutriLabWebView", "Imagem local ausente: " + nome, e);
                             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
                                     null, new java.io.ByteArrayInputStream(new byte[0]));
                         }
