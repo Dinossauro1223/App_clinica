@@ -159,6 +159,10 @@ copy /y "%RAIZ%\mobile\static\escala_urina_armstrong.png" "%APP%\assets\static\e
 if errorlevel 1 goto :falha_build
 set "PASSO=embutir ilustracoes das orientacoes para uso sem rede"
 if not exist "%APP%\assets\static\orientacoes" mkdir "%APP%\assets\static\orientacoes"
+copy /y "%RAIZ%\mobile\static\diluicao.svg" "%APP%\assets\static\diluicao.svg" >nul
+if errorlevel 1 goto :falha_build
+copy /y "%RAIZ%\mobile\static\frutas.svg" "%APP%\assets\static\frutas.svg" >nul
+if errorlevel 1 goto :falha_build
 copy /y "%RAIZ%\mobile\static\orientacoes\etapa-1-agua.png" "%APP%\assets\static\orientacoes\etapa-1-agua.png" >nul
 if errorlevel 1 goto :falha_build
 copy /y "%RAIZ%\mobile\static\orientacoes\etapa-2-adicionar-suplemento.png" "%APP%\assets\static\orientacoes\etapa-2-adicionar-suplemento.png" >nul
