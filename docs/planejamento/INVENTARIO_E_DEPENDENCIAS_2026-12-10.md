@@ -107,6 +107,12 @@ A sequência permanece a aprovada no plano estrutural:
 5. Mover módulos Python por domínio em pequenos lotes, corrigindo imports sem alterar regras clínicas.
 6. Remover compatibilidade antiga somente após busca por referências e testes de distribuição.
 
+## 6. Limites desta entrega
+
+Esta primeira etapa não muda telas, regras nutricionais, banco, permissões ou protocolo de sincronização. Não apaga duplicatas necessárias, catálogos ou arquivos que apenas parecem antigos. A limpeza de dependências restringiu-se à declaração duplicada de Pillow no conjunto de build.
+
+A etapa seguinte deve transformar este mapa em verificações automatizadas de imports e caminhos e iniciar o resolvedor de caminhos. A movimentação física dos módulos deverá começar somente depois que esses contratos estiverem testados em Windows e Linux.
+
 ## 7. Atualização de empacotamento — 22/12/2026
 
 Esta seção registra a alteração posterior à auditoria original de 10/12/2026. A versão histórica acima descreve o estado
@@ -120,11 +126,6 @@ na data do inventário; desde a otimização de 22/12/2026:
 - Não foram removidos os dados Babel, PDFium, PDFMiner, cryptography, lxml, Tcl/Tk ou catálogos clínicos: ainda há
   dependências e recursos do fluxo de documentos, da interface e da operação mobile que precisam deles.
 
-A redução efetiva só será declarada depois de o workflow gerar, validar e medir o novo ZIP Windows. Nenhuma otimização
-será mesclada caso a abertura do executável, os gráficos, as curvas OMS, os documentos ou os testes de plataforma falhem.
-
-## 6. Limites desta entrega
-
-Esta primeira etapa não muda telas, regras nutricionais, banco, permissões ou protocolo de sincronização. Não apaga duplicatas necessárias, catálogos ou arquivos que apenas parecem antigos. A limpeza de dependências restringiu-se à declaração duplicada de Pillow no conjunto de build.
-
-A etapa seguinte deve transformar este mapa em verificações automatizadas de imports e caminhos e iniciar o resolvedor de caminhos. A movimentação física dos módulos deverá começar somente depois que esses contratos estiverem testados em Windows e Linux.
+A medição do artefato Windows de CI caiu de 87.243.321 para 63.114.922 bytes (redução de 24.128.399 bytes, ou 27,65%).
+A versão final ainda depende da aprovação dos testes da PR e da repetição do build no commit mais recente; não mesclar
+caso a abertura do executável, gráficos, curvas OMS, documentos ou testes de plataforma falhem.
