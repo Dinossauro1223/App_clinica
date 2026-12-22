@@ -2013,12 +2013,23 @@ class GestaoAlimentarUI:
                     self.db, situacao="ativa"
                 ),
             }
+            fonte = "Banco local do computador"
+            usar_cache = False
+            # Se ainda não há serviços locais para o período, reaproveita a última
+            # consulta voluntária ao Mobile. A origem e o possível atraso ficam
+            # explícitos na identificação do relatório.
+            if not resultado["servicos"]:
+                cache = ga.obter_cache_relatorio_refeicoes(self.db, inicio, fim)
+                if cache and cache.get("servicos"):
+                    resultado = cache
+                    fonte = "Cache local do Mobile"
+                    usar_cache = True
         except Exception as exc:
             messagebox.showerror("Relatório de refeições", str(exc), parent=self.app)
             return None
-        self._refeicoes_fonte = "computador"
+        self._refeicoes_fonte = "mobile" if usar_cache else "computador"
         self._exibir_relatorio_refeicoes(
-            resultado, inicio, fim, cache=False, fonte="Banco local do computador"
+            resultado, inicio, fim, cache=usar_cache, fonte=fonte
         )
         return resultado
 
