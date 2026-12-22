@@ -389,8 +389,8 @@ class MapaUI:
         if self.id_setor not in [s["id_setor"] for s in self.setores]:
             self.id_setor = None
 
-        # Cabeçalho permanente: título à esquerda, filtros/ações no centro e
-        # a coluna administrativa existente à direita. A lista rola separadamente.
+        # Cabeçalho permanente em três áreas: título à esquerda, controles no
+        # centro e ações administrativas à direita. A lista rola separadamente.
         cabecalho = ctk.CTkFrame(area_base, fg_color="transparent")
         cabecalho.pack(fill="x", padx=18, pady=(3, 2))
         self._cabecalho_fixo_mapa = cabecalho
@@ -412,10 +412,10 @@ class MapaUI:
             font=ctk.CTkFont(size=11), text_color=tema.SUAVE,
         ).pack(anchor="w", pady=(0, 0))
 
-        # Preserva a coluna de cinco botões administrativos à direita, sem mudar
-        # seus rótulos, dimensões ou ordem.
+        # Mantém os cinco botões administrativos em uma coluna à direita,
+        # preservando rótulos, dimensões e ordem.
         acoes_cabecalho = ctk.CTkFrame(linha_superior, fg_color="transparent")
-        acoes_cabecalho.pack(side="right", anchor="e", padx=(8, 0))
+        acoes_cabecalho.pack(side="right", anchor="e", fill="y", padx=(8, 0))
         self._acoes_cabecalho_mapa = acoes_cabecalho
         botoes_cabecalho = [
             _btn(acoes_cabecalho, "+ Adicionar leitos", self._abrir_adicionar_leitos, 140, tema.VERDE_ESC, tema.VERDE_HOVER, 30),
@@ -426,16 +426,16 @@ class MapaUI:
         ]
         _organizar_botoes_responsivos(
             acoes_cabecalho, botoes_cabecalho,
-            largura_minima=110, max_colunas=5, expandir=False,
+            largura_minima=110, max_colunas=1, expandir=False,
         )
 
-        # O cartão de filtros ocupa uma linha própria e toda a largura disponível.
-        # Assim, a barra de ações não fica comprimida entre o título e a coluna administrativa.
+        # O cartão permanece na mesma linha do título e da coluna administrativa.
+        # A área central se expande, enquanto os cinco botões ocupam a lateral direita.
         filtros = ctk.CTkFrame(
-            cabecalho, fg_color=tema.BRANCO, corner_radius=10,
+            linha_superior, fg_color=tema.BRANCO, corner_radius=10,
             border_width=1, border_color=tema.BORDA
         )
-        filtros.pack(fill="x", padx=0, pady=(8, 0))
+        filtros.pack(side="left", fill="both", expand=True, padx=(8, 8), pady=0)
         self._filtros_mapa = filtros
         linha_filtros = ctk.CTkFrame(filtros, fg_color="transparent")
         linha_filtros.pack(fill="x", padx=8, pady=(4, 1))
