@@ -178,16 +178,19 @@ window.NL={isStaff:()=>true,token:()=>'',userId:()=>1};
 """
         verificacao = r"""
 (async()=>{
- let r=await fetch('/api/orientacoes');
+ let r=await fetch('/api/orientacoes?cache_usuario=1');
  let onlineData=await r.json();
  assert.equal(onlineData.orientacoes[0].blocos[1].data,'BASE64-IMAGEM-DE-TESTE');
  online=false;
- r=await fetch('/api/orientacoes');
+ r=await fetch('/api/orientacoes?cache_usuario=1');
  const offlineData=await r.json();
  assert.equal(offlineData.__offline,true);
  assert.equal(offlineData.orientacoes[0].blocos[1].mime,'image/png');
  assert.equal(offlineData.orientacoes[0].blocos[1].data,'BASE64-IMAGEM-DE-TESTE');
  assert.equal(offlineData.orientacoes[0].blocos[1].legenda,'Imagem local');
+ let contaDiferenteRecebeuCache=false;
+ try{await fetch('/api/orientacoes?cache_usuario=2');}catch(e){contaDiferenteRecebeuCache=true;}
+ assert.equal(contaDiferenteRecebeuCache,true,'O cache de orientações não pode atravessar contas diferentes.');
  console.log('OK');
 })().catch(e=>{console.error(e);process.exit(1)});
 """
@@ -201,7 +204,8 @@ window.NL={isStaff:()=>true,token:()=>'',userId:()=>1};
     def test_precarrega_mapas_dos_setores_acessiveis_e_saldo_almox(self):
         html = self.html
         self.assertIn("async function prepararCacheOffline(usuario, data, setores)", html)
-        self.assertIn("api('/api/orientacoes')", html)
+        self.assertIn("api('/api/orientacoes?cache_usuario='+chaveCache)", html)
+        self.assertIn("const chaveCache=encodeURIComponent(String(S.u?.id||'local'))", html)
         self.assertIn("'/api/mapa?setor='+encodeURIComponent(setor.id)", html)
         self.assertIn("api('/api/estoque?estoque=almox&data='+encodeURIComponent(data||''))", html)
         self.assertIn("api('/api/admin/almox/pedidos')", html)
