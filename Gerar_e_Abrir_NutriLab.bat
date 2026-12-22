@@ -48,6 +48,7 @@ if not exist "packaging\desktop\app_clinica.spec" goto ERRO_FONTE
 if not exist "requirements-build.txt" goto ERRO_FONTE
 if not exist "tools\gerar_banco_modelo.py" goto ERRO_FONTE
 if not exist "tools\gerar_identidade_visual.py" goto ERRO_FONTE
+if not exist "tools\instalar_pacote_desktop.py" goto ERRO_FONTE
 if not exist "tools\sync_mobile_assets.py" goto ERRO_FONTE
 
 call :LOCALIZAR_PYTHON
@@ -87,6 +88,8 @@ echo [4/10] Executando testes prioritarios e contrato de distribuicao...
 call %PY_CMD% -m unittest discover -s tests -p "test_svg_pipeline.py" -v >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_TESTES
 call %PY_CMD% -m unittest discover -s tests -p "test_launcher_bootstrap.py" -v >> "%LOG%" 2>&1
+if errorlevel 1 goto ERRO_TESTES
+call %PY_CMD% -m unittest discover -s tests -p "test_instalar_pacote_desktop.py" -v >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_TESTES
 
 echo.
@@ -137,12 +140,11 @@ if not exist "dist\NutriLab\_internal\python312.dll" goto ERRO_DLL_AUSENTE
 if not exist "dist\NutriLab\_internal\compartilhamento\NutriLab-Servidor.zip" goto ERRO_PACOTE
 
 echo.
-echo [9/11] Instalando o pacote em "Executavel do programa"...
-if exist "%SAIDA%" rmdir /s /q "%SAIDA%"
-move /Y "dist\NutriLab" "%SAIDA%" >> "%LOG%" 2>&1
+echo [9/11] Instalando e validando o pacote em "Executavel do programa"...
+call %PY_CMD% tools\instalar_pacote_desktop.py --origem "dist\NutriLab" --destino "%SAIDA%" >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_SAIDA
 if not exist "%EXE%" goto ERRO_SAIDA
-if not exist "%EXE%\..\_internal\python312.dll" goto ERRO_DLL_AUSENTE
+if not exist "%SAIDA%\_internal\python312.dll" goto ERRO_DLL_AUSENTE
 
 echo.
 echo [10/11] Incorporando o APK ao pacote desktop...
@@ -331,7 +333,10 @@ echo ERRO: pacote incompleto; python312.dll nao foi encontrado.
 pause
 exit /b 1
 :ERRO_SAIDA
-echo ERRO: nao foi possivel gerar a pasta "Executavel do programa".
+echo ERRO: nao foi possivel instalar o pacote em "Executavel do programa".
+echo A instalacao anterior e preservada quando a substituicao falha.
+echo Consulte o diagnostico detalhado em "%LOG%".
+type "%LOG%"
 pause
 exit /b 1
 :ERRO_APK_FONTE
