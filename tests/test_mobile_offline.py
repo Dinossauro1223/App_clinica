@@ -204,6 +204,8 @@ window.NL={isStaff:()=>true,token:()=>'',userId:()=>1};
     def test_precarrega_mapas_dos_setores_acessiveis_e_saldo_almox(self):
         html = self.html
         self.assertIn("async function prepararCacheOffline(usuario, data, setores)", html)
+        self.assertIn("prepararCacheOffline(u,hoje,(S.setores||[]).map(x=>({...x}))).catch(()=>{})", html)
+        self.assertIn("const chaveCache=encodeURIComponent(String(S.u?.id||'local'))", html)
         self.assertIn("api('/api/orientacoes?cache_usuario='+chaveCache)", html)
         self.assertIn("const chaveCache=encodeURIComponent(String(S.u?.id||'local'))", html)
         self.assertIn("'/api/mapa?setor='+encodeURIComponent(setor.id)", html)
