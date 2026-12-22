@@ -1007,6 +1007,19 @@ class MobileTest(unittest.TestCase):
         })
         self.assertEqual(codigo, 403, proibido)
         self.assertEqual(self.chamar(self.t["cop"], "GET", "/api/refeicoes/precos")[0], 403)
+        self.assertEqual(
+            self.chamar(self.t["cop"], "GET", "/api/refeicoes?setor=%s&data=%s" % (sid, dia))[0],
+            403,
+        )
+        self.assertEqual(
+            self.chamar(self.t["cop"], "GET", "/api/refeicoes/servicos?setor=%s&data=%s" % (sid, dia))[0],
+            403,
+        )
+        codigo, servico_funcionario = self.chamar(self.t["cop"], "POST", "/api/refeicoes/servicos", {
+            "setor": sid, "data": dia, "publico": "funcionario",
+            "refeicao": "almoco", "destinatario_nome": "Funcionário",
+        })
+        self.assertEqual(codigo, 403, servico_funcionario)
 
     def test_atualizacao_legada_preserva_batido_com_fruta_e_false_explicito(self):
         dia = sv.hoje()

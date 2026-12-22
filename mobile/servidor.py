@@ -3702,8 +3702,8 @@ def _rotear(c, ip, m, p, q, b, auth):
             )
             return {"ok": True, "permanencia": permanencia}
     if p == "/api/refeicoes/servicos":
-        if perfil not in ("admin", "nutricionista", "copa"):
-            raise Erro("Sem permissão.", 403)
+        if not staff:
+            raise Erro("O registro e a consulta de serviços de refeições são exclusivos da Nutrição e Administração.", 403)
         refeicoes_operacionais.inicializar(db)
         if m == "GET":
             s = setor_alvo(c, u, q.get("setor"))
@@ -3846,6 +3846,8 @@ def _rotear(c, ip, m, p, q, b, auth):
         if perfil not in ("admin", "nutricionista", "copa"):
             raise Erro("Sem permissão.", 403)
         mapa = p == "/api/mapa"
+        if not mapa and perfil == "copa":
+            raise Erro("A contagem agregada de refeições é exclusiva da Nutrição e Administração. A Copa registra apenas a situação diária por paciente.", 403)
         if m == "GET" and perfil == "copa" and q.get("setor"):
             s = c.execute("SELECT * FROM setores WHERE id=?", (int(q.get("setor")),)).fetchone()
             if not s:
