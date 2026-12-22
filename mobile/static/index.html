@@ -2941,13 +2941,13 @@ function painelRetiradasMesHtml(){
 }
 async function baixarPdfRetiradasMobile(){
  const mes=document.getElementById('relatorioRetiradasMes')?.value||String(S.data||S.hoje||'').slice(0,7);
- if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(mes)){aviso('Selecione um mês válido para gerar o relatório.',1);return;}
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)){aviso('Selecione um mês válido para gerar o relatório.',1);return;}
  try{await baixarPdfServidor('/api/almox/retiradas/pdf?mes='+encodeURIComponent(mes),'Movimentacoes_Almoxarifado_'+mes+'.pdf');aviso('PDF mensal de entradas e saídas exportado.',0);}
  catch(e){aviso(e?.message||String(e),1);}
 }
 async function baixarXlsxRetiradasMobile(){
  const mes=document.getElementById('relatorioRetiradasMes')?.value||String(S.data||S.hoje||'').slice(0,7);
- if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(mes)){aviso('Selecione um mês válido para gerar o relatório.',1);return;}
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)){aviso('Selecione um mês válido para gerar o relatório.',1);return;}
  try{await baixarArquivoServidor('/api/almox/retiradas/xlsx?mes='+encodeURIComponent(mes),'Movimentacoes_Almoxarifado_'+mes+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');aviso('Planilha mensal de entradas e saídas exportada.',0);}
  catch(e){aviso(e?.message||String(e),1);}
 }
