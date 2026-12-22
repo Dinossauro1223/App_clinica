@@ -848,6 +848,112 @@ class MobileTest(unittest.TestCase):
         self.assertEqual((item["nome"], item["modulo"], item["emb_qtd"], item["emb_un"]),
                          ("Suplemento Teste", "Fórmula completa", 200.0, "ml"))
 
+    def test_copa_configura_suplemento_ativo_com_dose_refeicoes_fruta_e_agua(self):
+        sid, lid = self._criar_leito_visita_teste("Suplementação Copa configurável")
+        dia = sv.hoje()
+        with closing(sv.conectar(self.db)) as c:
+            c.execute(
+                "INSERT OR REPLACE INTO suplementos_catalogo(id_suplemento,nome,modulo,emb_qtd,emb_un,ativo) "
+                "VALUES(952,'Suplemento Copa Teste','Fórmula completa',200,'ml',1)"
+            )
+            c.commit()
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": sid, "data": dia, "completo": True,
+            "linhas": [{"id_leito": lid, "id_paciente": 9520, "id_ocupacao": "paciente:9520",
+                        "nome": "Paciente Copa", "via": "Oral", "atualizado_em": sv.agora()}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        mapa = self.chamar(self.t["cop"], "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]
+        linha = next(x for x in mapa["linhas"] if x["id_leito"] == lid)
+        linha["atualizado_em"] = (sv.agora_dt() + timedelta(seconds=10)).isoformat()
+        linha["suplementos"] = [{
+            "id_suplemento": 952, "ml_oferta": 120, "volume_inicial_ml": 120,
+            "meta_ml_oferta": 120, "agua_ml": 150, "agua_separada_ml": 20,
+            "refeicoes": ["desjejum", "colacao"], "batido_fruta": True,
+            "diluido_em_agua": True, "progressao_autorizada": False,
+            "preparacoes": [
+                {"refeicao": "desjejum", "dose": 120, "agua_adicionada_ml": 75, "agua_separada_ml": 10},
+                {"refeicao": "colacao", "dose": 120, "agua_adicionada_ml": 75, "agua_separada_ml": 10},
+            ],
+        }]
+        codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/mapa", {
+            "setor": sid, "data": dia, "completo": True, "linhas": [linha],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        final = next(x for x in self.chamar(self.adm, "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]["linhas"] if x["id_leito"] == lid)
+        sup = next(x for x in final["suplementos"] if x["id_suplemento"] == 952)
+        self.assertEqual((sup["ml_oferta"], sup["qtd_dia"], sup["refeicoes"]), (120.0, 240.0, ["desjejum", "colacao"]))
+        self.assertEqual((sup["agua_ml"], sup["agua_separada_ml"]), (150.0, 20.0))
+        self.assertTrue(sup["batido_fruta"])
+        self.assertTrue(sup["diluido_em_agua"])
+
+    def test_nutricionista_e_almoxarifado_cadastram_itens_e_setores_registram_saidas_sem_expor_preco(self):
+        codigo, item = self.chamar(self.t["nut"], "POST", "/api/estoque/itens", {
+            "nome": "Item Nutrição para Saídas", "unidade": "un", "preco_unitario": 22.5
+        })
+        self.assertEqual(codigo, 200, item)
+        iid = item["id"]
+        codigo, almox_item = self.chamar(self.t["alm"], "POST", "/api/estoque/itens", {
+            "nome": "Item Cadastro Almox", "unidade": "un"
+        })
+        self.assertEqual(codigo, 200, almox_item)
+        catalogo_admin = self.chamar(self.adm, "GET", "/api/itens")[1]["itens"]
+        self.assertEqual(next(x for x in catalogo_admin if x["id"] == iid)["preco_unitario"], 22.5)
+        for token in (self.t["cop"], self.t["coz"]):
+            codigo, dados = self.chamar(token, "GET", "/api/itens")
+            self.assertEqual(codigo, 200, dados)
+            item_visivel = next(x for x in dados["itens"] if x["id"] == iid)
+            self.assertNotIn("preco_unitario", item_visivel)
+
+        self.assertEqual(self.chamar(self.t["alm"], "POST", "/api/estoque/reposicao", {
+            "estoque": "almox", "id_item": iid, "qtd": 20, "origem": "externo"
+        })[0], 200)
+        self.assertEqual(self.chamar(self.t["coz"], "POST", "/api/estoque/reposicao", {
+            "estoque": "cozinha", "id_item": iid, "qtd": 8, "origem": "almox"
+        })[0], 200)
+        self.assertEqual(self.chamar(self.t["cop"], "POST", "/api/estoque/reposicao", {
+            "estoque": "copa", "id_item": iid, "qtd": 3, "origem": "cozinha"
+        })[0], 200)
+        for token, estoque, qtd in ((self.t["cop"], "copa", 1), (self.t["coz"], "cozinha", 2),
+                                    (self.t["alm"], "almox", 1)):
+            codigo, saida = self.chamar(token, "POST", "/api/estoque/saida", {
+                "estoque": estoque, "id_item": iid, "qtd": qtd, "observacao": "Saída de teste"
+            })
+            self.assertEqual(codigo, 200, saida)
+        for token, estoque, esperado in ((self.t["cop"], "copa", 2), (self.t["coz"], "cozinha", 5),
+                                         (self.t["alm"], "almox", 11), (self.t["nut"], "almox", 11)):
+            codigo, dados = self.chamar(token, "GET", "/api/estoque?estoque=" + estoque)
+            self.assertEqual(codigo, 200, dados)
+            self.assertEqual(next(x["qtd"] for x in dados["linhas"] if x["id_item"] == iid), esperado)
+
+    def test_copa_registra_status_oral_sem_preco_sem_percentual_ou_observacoes(self):
+        sid, lid = self._criar_leito_visita_teste("Refeição Copa")
+        dia = sv.hoje()
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": sid, "data": dia, "completo": True,
+            "linhas": [{"id_leito": lid, "id_paciente": 9630, "id_ocupacao": "paciente:9630",
+                        "nome": "Paciente Refeição", "via": "Oral", "atualizado_em": sv.agora()}],
+        })
+        self.assertEqual(codigo, 200, resposta)
+        codigo, dados = self.chamar(self.t["cop"], "GET", "/api/refeicoes/status?setor=%s&data=%s" % (sid, dia))
+        self.assertEqual(codigo, 200, dados)
+        paciente = next(x for x in dados["pacientes"] if x["leito"] == "V01")
+        episodio = paciente["id_episodio"]
+        base = {"setor": sid, "data": dia, "id_paciente": str(paciente["id_paciente"]),
+                "id_episodio": episodio, "refeicao": "almoco", "status": "consumida"}
+        codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/refeicoes/status", base)
+        self.assertEqual(codigo, 200, resposta)
+        codigo, retorno_copa = self.chamar(self.t["cop"], "GET", "/api/refeicoes/status?setor=%s&data=%s" % (sid, dia))
+        self.assertEqual(codigo, 200, retorno_copa)
+        registro_copa = next(x for x in next(x for x in retorno_copa["pacientes"] if x["leito"] == "V01")["refeicoes"] if x["refeicao"] == "almoco")
+        self.assertNotIn("consumo_percentual", registro_copa)
+        self.assertNotIn("observacao", registro_copa)
+        codigo, proibido = self.chamar(self.t["cop"], "POST", "/api/refeicoes/status", {
+            **base, "consumo_percentual": 80, "observacao": "Anotação clínica"
+        })
+        self.assertEqual(codigo, 403, proibido)
+        self.assertEqual(self.chamar(self.t["cop"], "GET", "/api/refeicoes/precos")[0], 403)
+
     def test_atualizacao_legada_preserva_batido_com_fruta_e_false_explicito(self):
         dia = sv.hoje()
         suplemento = {
@@ -981,37 +1087,36 @@ class MobileTest(unittest.TestCase):
              (902, 50.0, 50.0, 5.0, ["almoco"], False, 80.0, None, dia)]
         )
 
-    def test_copa_pode_informar_sexo_do_paciente_no_mapa(self):
-        sid, lid = self._criar_leito_visita_teste("Sexo cadastral da Copa")
-        corpo = {
-            "setor": sid,
-            "linhas": [{"id_leito": lid, "nome": "Paciente com sexo informado", "sexo": "H"}]
+    def test_copa_nao_altera_sexo_cor_dieta_diagnostico_ou_idade(self):
+        sid, lid = self._criar_leito_visita_teste("Campos protegidos da Copa")
+        dia = sv.hoje()
+        inicial = {
+            "id_leito": lid, "id_paciente": 8801, "id_ocupacao": "paciente:8801",
+            "nome": "Paciente da Copa", "idade_anos": 67, "sexo": "H", "cor": "B",
+            "dieta": "Geral", "diagnostico": "Diagnóstico original", "via": "Oral",
+            "consistencia": "Livre", "atualizado_em": sv.agora(),
         }
-        codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/mapa", corpo)
+        codigo, resposta = self.chamar(self.adm, "POST", "/api/mapa", {
+            "setor": sid, "data": dia, "completo": True, "linhas": [inicial]
+        })
         self.assertEqual(codigo, 200, resposta)
 
-        leitura = self.chamar(self.t["cop"], "GET", "/api/mapa?setor=%s" % sid)[1]
-        linha = next(x for x in leitura["linhas"] if x["id_leito"] == lid)
-        self.assertEqual(linha["sexo"], "H")
-        self.assertEqual(linha["visita"], {})
-
-        corpo["linhas"][0]["sexo"] = "M"
-        codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/mapa", corpo)
+        adulterada = dict(inicial)
+        adulterada.update({
+            "idade_anos": 25, "sexo": "M", "cor": "N", "dieta": "Pastosa",
+            "diagnostico": "Tentativa de alteração", "via": "Enteral",
+            "atualizado_em": (sv.agora_dt() + timedelta(seconds=10)).isoformat(),
+        })
+        codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/mapa", {
+            "setor": sid, "data": dia, "completo": True, "linhas": [adulterada]
+        })
         self.assertEqual(codigo, 200, resposta)
-        leitura = self.chamar(self.t["cop"], "GET", "/api/mapa?setor=%s" % sid)[1]
+        leitura = self.chamar(self.adm, "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]
         linha = next(x for x in leitura["linhas"] if x["id_leito"] == lid)
-        self.assertEqual(linha["sexo"], "M")
-
-        corpo["linhas"][0]["sexo"] = ""
-        codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/mapa", corpo)
-        self.assertEqual(codigo, 200, resposta)
-        leitura = self.chamar(self.t["cop"], "GET", "/api/mapa?setor=%s" % sid)[1]
-        linha = next(x for x in leitura["linhas"] if x["id_leito"] == lid)
-        self.assertEqual(linha["sexo"], "")
-
-        corpo["linhas"][0]["sexo"] = "F"  # códigos internos aceitos: H e M
-        codigo, resposta = self.chamar(self.t["cop"], "POST", "/api/mapa", corpo)
-        self.assertEqual(codigo, 400, resposta)
+        self.assertEqual(
+            (linha["idade_anos"], linha["sexo"], linha["cor"], linha["dieta"], linha["diagnostico"], linha["via"]),
+            (67, "H", "B", "Geral", "Diagnóstico original", "Oral"),
+        )
 
     def _criar_leito_visita_teste(self, nome):
         with closing(sv.conectar(self.db)) as c:
@@ -1099,28 +1204,45 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(por_id[lid1]["constipante"], 0)
         self.assertEqual(por_id[lid2]["laxativa"], 0)
 
-    def test_copa_nao_consegue_alterar_visita_clinica_de_admin(self):
+    def test_copa_atualiza_alergias_e_itu_mas_preserva_demais_dados_clinicos(self):
         sid, lid = self._criar_leito_visita_teste("Visita protegida")
         dia = sv.hoje()
         base = {"setor": sid, "data": dia, "completo": True, "linhas": [
-            {"id_leito": lid, "nome": "Paciente Protegido", "atualizado_em": sv.agora(),
-             "visita": {"peso_kg": 70, "peso_origem": "R", "meta_kcal": 2100}}
+            {"id_leito": lid, "id_paciente": 8844, "id_ocupacao": "paciente:8844",
+             "nome": "Paciente Protegido", "sexo": "H", "cor": "B", "dieta": "Geral",
+             "diagnostico": "Diagnóstico original", "idade_anos": 70, "via": "Oral",
+             "atualizado_em": sv.agora(),
+             "visita": {"peso_kg": 70, "peso_origem": "R", "meta_kcal": 2100,
+                        "alergias_intolerancias": "Alergia anterior", "itu": False}}
         ]}
         self.assertEqual(self.chamar(self.adm, "POST", "/api/mapa", base)[0], 200)
         tentativa = self.chamar(self.t["cop"], "POST", "/api/mapa", {
-            "setor": sid, "data": dia,
-            "linhas": [{"id_leito": lid, "nome": "Paciente Protegido",
+            "setor": sid, "data": dia, "completo": True,
+            "linhas": [{"id_leito": lid, "id_paciente": 8844, "id_ocupacao": "paciente:8844",
+                        "nome": "Paciente Protegido", "atualizado_em": (sv.agora_dt()+timedelta(seconds=5)).isoformat(),
                         "visita": {"peso_kg": 1, "peso_origem": "R"}}]
         })
         self.assertEqual(tentativa[0], 403)
-        # Mesmo uma gravação operacional normal não apaga os campos do administrador.
+        leitura = self.chamar(self.t["cop"], "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]["linhas"]
+        linha = next(x for x in leitura if x["id_leito"] == lid)
+        linha["visita"] = {"alergias_intolerancias": "Leite e derivados", "itu": True}
+        linha["sexo"], linha["cor"], linha["dieta"], linha["diagnostico"], linha["idade_anos"] = "M", "N", "Pastosa", "Editado", 20
+        linha["atualizado_em"] = (sv.agora_dt()+timedelta(seconds=10)).isoformat()
         operacional = self.chamar(self.t["cop"], "POST", "/api/mapa", {
-            "setor": sid, "data": dia,
-            "linhas": [{"id_leito": lid, "nome": "Paciente Protegido", "idade_anos": 42}]
+            "setor": sid, "data": dia, "completo": True, "linhas": [linha]
         })
         self.assertEqual(operacional[0], 200, operacional[1])
-        leitura = self.chamar(self.adm, "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]["linhas"][0]
-        self.assertEqual((leitura["visita"]["peso_kg"], leitura["visita"]["meta_kcal"]), (70.0, 2100.0))
+        leitura = self.chamar(self.adm, "GET", "/api/mapa?setor=%s&data=%s" % (sid, dia))[1]["linhas"]
+        final = next(x for x in leitura if x["id_leito"] == lid)
+        self.assertEqual(
+            (final["visita"]["peso_kg"], final["visita"]["meta_kcal"],
+             final["visita"]["alergias_intolerancias"], final["visita"]["itu"]),
+            (70.0, 2100.0, "Leite e derivados", True),
+        )
+        self.assertEqual(
+            (final["sexo"], final["cor"], final["dieta"], final["diagnostico"], final["idade_anos"]),
+            ("H", "B", "Geral", "Diagnóstico original", 70),
+        )
 
     def test_estoque_suplemento_converte_embalagem_e_calcula_duracao_por_leitos(self):
         sid, lid = self._criar_leito_visita_teste("Consumo suplemento")
@@ -1183,18 +1305,20 @@ class MobileTest(unittest.TestCase):
         item["incremento_diario_ml"] = None
         self.assertEqual(sv._volume_suplemento_atual(item, "2026-11-28"), 72.5)
 
-    def test_curvas_oms_oficiais_disponiveis_para_admin(self):
-        codigo, dados = self.chamar(
-            self.adm, "GET", "/api/oms/curvas?sexo=H&indicador=imc_idade"
-        )
-        self.assertEqual(codigo, 200, dados)
-        self.assertEqual((dados["sexo"], dados["indicador"]), ("H", "imc_idade"))
-        self.assertTrue({"-3", "-2", "-1", "0", "1", "2", "3"}.issubset(dados["curvas"]))
-        self.assertGreater(len(dados["curvas"]["0"]), 10)
-        self.assertEqual(
-            self.chamar(self.t["cop"], "GET", "/api/oms/curvas?sexo=H&indicador=imc_idade")[0],
-            403,
-        )
+    def test_curvas_oms_disponiveis_para_administrador_e_nutricionista(self):
+        for token in (self.adm, self.t["nut"]):
+            codigo, dados = self.chamar(
+                token, "GET", "/api/oms/curvas?sexo=H&indicador=imc_idade"
+            )
+            self.assertEqual(codigo, 200, dados)
+            self.assertEqual((dados["sexo"], dados["indicador"]), ("H", "imc_idade"))
+            self.assertTrue({"-3", "-2", "-1", "0", "1", "2", "3"}.issubset(dados["curvas"]))
+            self.assertGreater(len(dados["curvas"]["0"]), 10)
+        for token in (self.t["cop"], self.t["coz"], self.t["alm"]):
+            self.assertEqual(
+                self.chamar(token, "GET", "/api/oms/curvas?sexo=H&indicador=imc_idade")[0],
+                403,
+            )
 
     def test_suplemento_exige_ao_menos_uma_refeicao(self):
         linha = {"id_leito": 5, "nome": "Paciente Teste", "suplementos": [
@@ -1791,8 +1915,8 @@ class MobileTest(unittest.TestCase):
 class MobileVisitaCopaContratoTest(unittest.TestCase):
     def test_copa_exibe_somente_campos_operacionais_do_xlsx(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("function leitoCopaHtml(l)", html)
-        bloco = html.split("function leitoCopaHtml(l){", 1)[1].split("const leito=", 1)[0]
+        self.assertIn("function leitoCopaHtml(l,P=[])", html)
+        bloco = html.split("function leitoCopaHtml(l,P=[]){", 1)[1].split("const leito=", 1)[0]
         for campo in ("Dieta base", "Características da dieta", "Alergias e intolerâncias",
                       "Aversões", "Preferências", "Suplementos", "Acompanhante"):
             self.assertIn(campo, bloco)
@@ -1802,7 +1926,18 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertIn("caracteristicas_copa_json", bloco)
         self.assertIn("água misturada não informada", bloco)
         self.assertIn("água separada não informada", bloco)
-        self.assertIn("S.u?.perfil==='copa'?leitoCopaHtml(l)", html)
+        self.assertIn("S.u?.perfil==='copa'?leitoCopaHtml(l,P)", html)
+        self.assertIn("Possui acompanhante", bloco)
+        self.assertIn("Via de alimentação", bloco)
+        self.assertIn("Consistência", bloco)
+        self.assertIn("Preferências", bloco)
+        self.assertIn("Aversões — não oferecer", bloco)
+        self.assertIn("Alergias e intolerâncias", bloco)
+        self.assertIn("Infecção no trato urinário (ITU)", bloco)
+        self.assertIn("copa-sup-volume", bloco)
+        self.assertIn("copa-sup-fruta", bloco)
+        self.assertIn("copa-sup-diluido", bloco)
+        self.assertIn("copa-sup-ref", bloco)
 
     def test_visita_administrador_disponibiliza_estimativas_aj_pb_e_correcao_antropometrica(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
@@ -1897,18 +2032,21 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertIsNotNone(visita_drc["meta_hidrica_json"])
 
 
-    def test_visita_administrativa_segue_a_ordem_do_pc_e_preserva_dados_carregados(self):
+    def test_visita_nutricional_segue_fluxo_e_metas_ao_final(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         visita = html.split("function visitaHtml(l){", 1)[1].split("\nfunction acompanhamentoHtml(l){", 1)[0]
-        for titulo in ("1. Antropometria", "2. Triagem nutricional", "3. Dieta e metas"):
+        titulos = ("1. Triagem nutricional", "2. Suplementação", "3. Acompanhamento",
+                   "4. Antropometria", "Curvas de crescimento da OMS", "Metas nutricionais")
+        for titulo in titulos:
             self.assertIn(titulo, visita)
-        self.assertLess(visita.index("1. Antropometria"), visita.index("2. Triagem nutricional"))
-        self.assertLess(visita.index("2. Triagem nutricional"), visita.index("3. Dieta e metas"))
-        render_leito = html.split("const leito=(l,P,propostas=[])=>", 1)[1].split("\nconst salvar", 1)[0]
-        self.assertLess(render_leito.index("$" + "{visitaHtml(l)}"), render_leito.index("4. Suplementação / dieta enteral"))
-        self.assertLess(render_leito.index("4. Suplementação / dieta enteral"), render_leito.index("$" + "{acompanhamentoHtml(l)}"))
+        self.assertEqual([visita.index(t) for t in titulos], sorted(visita.index(t) for t in titulos))
+        self.assertNotIn("v-tipo-dieta", visita)
+        self.assertIn("Não substitui o diagnóstico médico", visita)
+        self.assertIn("class=v-meta-kcal", visita)
+        self.assertIn("class=v-meta-ptn", visita)
+        self.assertLess(visita.index("class=v-meta-hidrica"), visita.index("class=v-meta-fibras"))
         acompanhamento = html.split("function acompanhamentoHtml(l){", 1)[1].split("\nconst ALTURA_CHUMLEA_MOBILE", 1)[0]
-        self.assertIn("5. Acompanhamento e escalas", acompanhamento)
+        self.assertIn("3. Acompanhamento e escalas", acompanhamento)
         self.assertIn("Os dados já registrados foram carregados", visita)
         self.assertIn(".visita-clinica{background:#edf5ef", html)
         self.assertIn(".visita-acompanhamento{background:#f1f6f1", html)
@@ -1950,11 +2088,14 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         servidor = (raiz / "mobile" / "servidor.py").read_text(encoding="utf-8")
         exportador = (raiz / "mapa_export.py").read_text(encoding="utf-8")
         self.assertIn("function painelRetiradasMesHtml()", html)
-        self.assertIn("Baixar PDF das retiradas do mês", html)
+        self.assertIn("PDF de entradas e saídas", html)
+        self.assertIn("XLSX de entradas e saídas", html)
+        self.assertIn("baixarXlsxRetiradasMobile", html)
         self.assertIn("S.est!=='almox'", html)
         self.assertIn("['admin','estoque_almox']", html)
         self.assertIn('"/api/almox/retiradas/pdf"', servidor)
         self.assertIn("def exportar_pdf_retiradas_mobile(", exportador)
+        self.assertIn("def exportar_xlsx_retiradas_mobile(", exportador)
 
 
 
@@ -1962,10 +2103,10 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         funcao = html.split("function atualizaFuncaoIntestinal(el){", 1)[1].split("\nfunction coletaVisita(card){", 1)[0]
         coleta = html.split("function coletaVisita(card){", 1)[1].split("\nasync function abrirCurvasOms", 1)[0]
-        self.assertIn("card.querySelector('.v-fi-estado')", funcao)
+        self.assertIn("card.querySelector('.v-fi-estado:checked')", funcao)
         self.assertIn("card.querySelector('.v-fi-freq')", funcao)
         self.assertIn("card.querySelector('.v-fi-dias')", funcao)
-        self.assertIn("fi_estado:texto('.v-fi-estado')", coleta)
+        self.assertIn("fi_estado:marcado('fi-estado')", coleta)
         self.assertIn("fi_diarreica:!!card.querySelector('.v-fi-diarreica')?.checked", coleta)
         self.assertIn("itu:!!card.querySelector('.v-itu')?.checked", coleta)
         self.assertIn("marcaCaracteristicaAutomatica(card,'constipante'", funcao)
