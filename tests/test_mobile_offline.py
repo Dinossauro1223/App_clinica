@@ -202,6 +202,9 @@ window.NL={isStaff:()=>false,token:()=>'',userId:()=>4};
                       "Preferências", "Aversões — não oferecer", "Acompanhante",
                       "Via de alimentação", "Consistência"):
             self.assertIn(campo, copa)
+        self.assertIn("Paciente (nome)", copa)
+        self.assertIn("input type=text class=nm maxlength=120", copa)
+        self.assertIn("const conteudoPaciente=campoNome+", copa)
         self.assertNotIn("<select class=di>", copa)
         self.assertNotIn("class=v-tipo-dieta", copa)
         self.assertNotIn("class=sexo", copa)
