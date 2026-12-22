@@ -1118,12 +1118,12 @@ public class MainActivity extends Activity {
                     if ("[Content_Types].xml".equals(nome)) tipos = true;
                     if ("xl/workbook.xml".equals(nome)) pastaTrabalho = true;
                     while (pacote.read(buffer) != -1) {
-                        // Consome a entrada para que a próxima seja validada pelo fluxo ZIP.
+                        // Consome todas as entradas para verificar a integridade do pacote ZIP.
                     }
-                    if (tipos && pastaTrabalho) return true;
                 }
             } catch (Exception e) {
                 android.util.Log.w("NutriLabExport", "Arquivo XLSX inválido", e);
+                return false;
             }
             return tipos && pastaTrabalho;
         }
