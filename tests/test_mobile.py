@@ -626,6 +626,52 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(linha["por_nome"], "cop")
 
 
+    def test_copa_cadastra_paciente_novo_em_leito_vazio_com_dados_operacionais(self):
+        sid, lid = self._criar_leito_visita_teste("Cadastro inicial da Copa")
+        dia = sv.hoje()
+        payload = {
+            "setor": sid,
+            "data": dia,
+            "linhas": [{
+                "id_leito": lid,
+                "nome": "Paciente novo informado pela Copa",
+                "idade_anos": 48,
+                "idade_meses": 2,
+                "acompanhante": True,
+                "via": "Oral",
+                "consistencia": "Pastosa",
+                "dm": 1,
+                "pref_sim": "Aceita mamão",
+                "pref_nao": "Não oferecer leite",
+                "visita": {
+                    "alergias_intolerancias": "Alergia relatada a leite",
+                    "itu": True,
+                },
+            }],
+        }
+        codigo, resposta = self.chamar(
+            self.t["cop"], "POST", "/api/mapa", payload
+        )
+        self.assertEqual(codigo, 200, resposta)
+
+        leitura = self.chamar(
+            self.adm, "GET",
+            "/api/mapa?setor=%s&data=%s" % (sid, dia),
+        )[1]
+        linha = next(item for item in leitura["linhas"] if item["id_leito"] == lid)
+        self.assertEqual(linha["nome"], "Paciente novo informado pela Copa")
+        self.assertEqual((linha["idade_anos"], linha["idade_meses"]), (48, 2))
+        self.assertEqual(linha["acompanhante"], 1)
+        self.assertEqual((linha["via"], linha["consistencia"]), ("Oral", "Pastosa"))
+        self.assertEqual(linha["dm"], 1)
+        self.assertEqual(linha["pref_sim"], "Aceita mamão")
+        self.assertEqual(linha["pref_nao"], "Não oferecer leite")
+        self.assertEqual(linha["visita"]["alergias_intolerancias"], "Alergia relatada a leite")
+        self.assertTrue(linha["visita"]["itu"])
+        self.assertEqual(linha["sexo"], "")
+        self.assertEqual(linha["cor"], "")
+        self.assertEqual(linha["diagnostico"], "")
+
     def test_download_apk_disponibiliza_arquivo_do_bundle_com_nome_correto(self):
         with tempfile.TemporaryDirectory() as pasta:
             raiz = Path(pasta)
@@ -2120,6 +2166,11 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         for campo in ("Dieta base", "Características da dieta", "Alergias e intolerâncias",
                       "Aversões", "Preferências", "Suplementos", "Acompanhante"):
             self.assertIn(campo, bloco)
+        self.assertIn("const campoNome=ocupado", bloco)
+        self.assertIn("Paciente (nome)", bloco)
+        self.assertIn("input type=text class=nm maxlength=120", bloco)
+        self.assertIn("const conteudoPaciente=campoNome+", bloco)
+        self.assertIn("suplementosCopaHtml(l,P)", bloco)
         self.assertIn("l.dieta", bloco)
         self.assertIn("dietaCaracteristica", bloco)
         for proibido in ("Diagnóstico", "Sexo", "Cor", "Visita clínica", "NRS-2002",
@@ -2137,6 +2188,8 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         self.assertNotIn("hidden('di'", bloco)
         self.assertNotIn("hidden('dg'", bloco)
         coleta = html.split("const coleta=(raiz=document)=>", 1)[1].split("\\nasync function vMenuDia()", 1)[0]
+        self.assertIn("temDadosParciais", coleta)
+        self.assertIn("Informe o nome do paciente antes de salvar", coleta)
         self.assertIn("dieta:S.u?.perfil==='copa'?undefined", coleta)
         self.assertIn("diagnostico:S.u?.perfil==='copa'?undefined", coleta)
         self.assertIn("Via de alimentação", bloco)
