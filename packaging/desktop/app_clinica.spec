@@ -95,14 +95,19 @@ a = Analysis(
         'mapa_export', 'mapa_graficos', 'graficos_ui', 'graficos_layout', 'graficos_nativos', 'graficos_pintor',
         'configuracoes_ui', 'caracteristicas_nutricionais_ui', 'mobile_ui', 'almox_ui', 'gestao_alimentar_ui', 'inicio_ui', 'fechamento_ui',
         'nrs_ui', 'avaliacao_ui', 'pediatria_oms',
-        'openpyxl', 'matplotlib.backends.backend_agg', 'matplotlib.backends.backend_tkagg',
+        'openpyxl', 'graficos_png', 'curvas_oms_canvas',
         'condutas_documentos_docx', 'docx', 'docxcompose', 'pdf2word_pro',
         'pdfplumber', 'pypdf', 'pypdfium2',
     ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[os.path.join(RAIZ, 'runtime_update_check.py')],
-    excludes=[],
+    excludes=[
+        # Os gráficos e as curvas OMS usam Pillow/Canvas; Matplotlib/NumPy não são necessários.
+        'matplotlib', 'numpy',
+        # Formatos aceitos pelo app: PNG/JPG/JPEG/WEBP. AVIF não faz parte do contrato.
+        'PIL.AvifImagePlugin', 'PIL._avif',
+    ],
     noarchive=False,
     optimize=0,
 )
