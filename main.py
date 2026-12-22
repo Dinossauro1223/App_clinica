@@ -264,6 +264,18 @@ def _criar_tabview_compat(master, fonte_abas=None, **kwargs):
 
 
 class AppClinica(ctk.CTk):
+    def _agendar_geometria_janela_apos_mapear(self, _evento=None):
+        """Reaplica a área útil após o WM mapear a janela e estabilizar as métricas DPI."""
+        if self._geometria_janela_apos_mapear_agendada:
+            return
+        self._geometria_janela_apos_mapear_agendada = True
+        try:
+            # Um callback temporizado evita reentrância quando Map ocorre dentro de
+            # update_idletasks() usado pelo cálculo inicial da geometria.
+            self.after(120, self._aplicar_geometria_janela_proporcional)
+        except tk.TclError:
+            self._geometria_janela_apos_mapear_agendada = False
+
     def _obter_area_util_monitor(self):
         """Obtém a área útil do monitor da janela, descontando a barra de tarefas no Windows."""
         try:
@@ -445,7 +457,10 @@ class AppClinica(ctk.CTk):
             # O ícone incorporado ao executável continua disponível no Windows.
             pass
         # Abre como janela convencional e redimensionável, dimensionada pela tela atual.
-        # A geometria ocupa integralmente a área de trabalho, preservando moldura e barra de título.
+        # O primeiro cálculo posiciona a janela cedo; o evento Map agenda uma segunda
+        # aplicação depois que o gerenciador de janelas concluir a criação da janela nativa.
+        self._geometria_janela_apos_mapear_agendada = False
+        self.bind("<Map>", self._agendar_geometria_janela_apos_mapear, add="+")
         self.state("normal")
         self.resizable(True, True)
         self._aplicar_geometria_janela_proporcional()
