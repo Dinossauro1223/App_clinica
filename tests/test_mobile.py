@@ -739,6 +739,83 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(saldos, {"almox": 80, "cozinha": 15, "copa": 5})
         self.assertEqual(self.chamar(self.t["alm"], "GET", "/api/estoque?estoque=cozinha&data=" + dia)[1]["estoque"], "almox")
 
+    def test_copa_cozinha_nutricao_e_almox_operam_o_estoque_proprio_sem_vazar_custos(self):
+        codigo, item = self.chamar(self.adm, "POST", "/api/admin/itens", {
+            "nome": "Item Privacidade por Perfil", "unidade": "un", "preco_unitario": 12.75
+        })
+        self.assertEqual(codigo, 200, item)
+        iid = item["id"]
+
+        # Abastecimento em cadeia: Almoxarifado -> Cozinha -> Copa.
+        movimentos_entrada = (
+            (self.t["alm"], "almox", 30, "externo"),
+            (self.t["coz"], "cozinha", 10, "almox"),
+            (self.t["cop"], "copa", 5, "cozinha"),
+        )
+        for token, estoque, quantidade, origem in movimentos_entrada:
+            codigo, resposta = self.chamar(token, "POST", "/api/estoque/reposicao", {
+                "estoque": estoque, "id_item": iid, "qtd": quantidade, "origem": origem,
+            })
+            self.assertEqual(codigo, 200, resposta)
+
+        perfis = (
+            (self.t["nut"], "almox"),
+            (self.t["alm"], "almox"),
+            (self.t["coz"], "cozinha"),
+            (self.t["cop"], "copa"),
+        )
+        for token, estoque_esperado in perfis:
+            codigo, saldo = self.chamar(token, "GET", "/api/estoque")
+            self.assertEqual(codigo, 200, saldo)
+            self.assertEqual(saldo["estoque"], estoque_esperado)
+            linha = next(x for x in saldo["linhas"] if x["id_item"] == iid)
+            self.assertGreaterEqual(linha["qtd"], 0)
+            self.assertNotIn("preco_unitario", linha)
+
+            codigo, catalogo = self.chamar(token, "GET", "/api/itens")
+            self.assertEqual(codigo, 200, catalogo)
+            item_catalogo = next(x for x in catalogo["itens"] if x["id"] == iid)
+            if estoque_esperado in ("copa", "cozinha"):
+                self.assertNotIn("preco_unitario", item_catalogo)
+            else:
+                self.assertEqual(item_catalogo["preco_unitario"], 12.75)
+
+        # Cada perfil pode dar saída somente no estoque que estoque_alvo() associa à conta.
+        for token, estoque, quantidade in (
+            (self.t["cop"], "copa", 1),
+            (self.t["coz"], "cozinha", 1),
+            (self.t["alm"], "almox", 1),
+            (self.t["nut"], "almox", 1),
+        ):
+            codigo, resposta = self.chamar(token, "POST", "/api/estoque/saida", {
+                "estoque": estoque, "id_item": iid, "qtd": quantidade,
+                "observacao": "Teste de saída por perfil",
+            })
+            self.assertEqual(codigo, 200, resposta)
+
+        # O catálogo pode ser mantido por Nutrição e Almoxarifado; setores operacionais não o alteram.
+        for token in (self.t["nut"], self.t["alm"]):
+            codigo, resposta = self.chamar(token, "POST", "/api/estoque/itens", {
+                "nome": "Item cadastrado por perfil autorizado " + str(token[-4:]),
+                "unidade": "un",
+            })
+            self.assertEqual(codigo, 200, resposta)
+        for token in (self.t["cop"], self.t["coz"]):
+            codigo, _ = self.chamar(token, "POST", "/api/estoque/itens", {
+                "nome": "Item não autorizado " + str(token[-4:]), "unidade": "un",
+            })
+            self.assertEqual(codigo, 403)
+
+        # Informar outro estoque não permite que uma conta operacional o consulte ou altere.
+        codigo, resposta = self.chamar(self.t["cop"], "GET", "/api/estoque?estoque=almox")
+        self.assertEqual(codigo, 200, resposta)
+        self.assertEqual(resposta["estoque"], "copa")
+        codigo, resposta = self.chamar(self.t["coz"], "POST", "/api/estoque/saida", {
+            "estoque": "almox", "id_item": iid, "qtd": 1,
+        })
+        self.assertEqual(codigo, 200, resposta)
+        self.assertEqual(resposta["saldo"], 9)
+
     def test_administrador_abre_estoque_central_e_perfis_abrem_estoque_proprio(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn("const estoquePadraoPerfil={copa:'copa',estoque_cozinha:'cozinha',estoque_almox:'almox'}", html)
@@ -2010,6 +2087,32 @@ class MobileTest(unittest.TestCase):
 
 
 class MobileVisitaCopaContratoTest(unittest.TestCase):
+    def test_formulario_admin_mantem_ordem_clinica_e_opcoes_de_selecao_rapida(self):
+        html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
+        formulario = html.split("const leito=(l,P,propostas=[])=>", 1)[1].split("\nfunction libera(b){", 1)[0]
+        sequencia = (
+            "<b>Sexo</b>", "<b>Cor</b>", "class=ac", "Via de alimentação",
+            "Consistência", "<b>Características da dieta</b>", "class=\"ps auto-grow\"",
+            "class=\"pn auto-grow\"", "Alergias e intolerâncias", "function visitaHtml",
+        )
+        posicoes = [formulario.index(texto) for texto in sequencia]
+        self.assertEqual(posicoes, sorted(posicoes))
+        self.assertIn("type=radio class=sexo", formulario)
+        self.assertIn("type=radio class=cor", formulario)
+        self.assertNotIn("Tipo de dieta", formulario)
+        self.assertNotIn("v-tipo-dieta", formulario)
+        visita = html.split("function visitaHtml(l){", 1)[1].split("\nfunction acompanhamentoHtml(l){", 1)[0]
+        titulos = (
+            "1. Triagem nutricional", "2. Suplementação", "3. Acompanhamento e escalas",
+            "4. Antropometria", "Curvas de crescimento da OMS", "Metas nutricionais",
+        )
+        posicoes = [visita.index(texto) for texto in titulos]
+        self.assertEqual(posicoes, sorted(posicoes))
+        acompanhamento = html.split("function acompanhamentoHtml(l){", 1)[1].split("\nconst ALTURA_CHUMLEA_MOBILE", 1)[0]
+        self.assertIn('type=radio class=v-fi-estado', acompanhamento)
+        self.assertIn("> Presente</label>", acompanhamento)
+        self.assertIn("> Ausente</label>", acompanhamento)
+
     def test_copa_exibe_somente_campos_operacionais_do_xlsx(self):
         html = (Path(__file__).resolve().parents[1] / "mobile" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn("function leitoCopaHtml(l,P=[])", html)
