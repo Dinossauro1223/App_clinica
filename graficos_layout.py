@@ -23,7 +23,7 @@ ROTULOS_DISPOSICAO = {
     DISPOSICAO_VERTICAL: "Agrupados, de cima para baixo",
 }
 
-# Como cada gráfico é mostrado: desenhado na tela, com animação, ou como imagem simples (matplotlib), igual a antes.
+# Como cada gráfico é mostrado: desenhado na tela, com animação, ou como PNG simples gerado por Pillow.
 ESTILO_ANIMADO = "animado"
 ESTILO_IMAGEM = "imagem"
 CHAVE_ESTILO = "graficos_estilo"
