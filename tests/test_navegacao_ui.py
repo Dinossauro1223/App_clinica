@@ -92,9 +92,11 @@ assert barra.winfo_y() + barra.winfo_height() <= root.winfo_height()
 barra.definir_fixa(True)
 pump_animacao()
 assert int(barra.cget("width")) == 250
+assert int(root.grid_columnconfigure(0)["minsize"]) == 250
 barra.definir_fixa(False)
 pump_animacao()
 assert int(barra.cget("width")) == 58
+assert int(root.grid_columnconfigure(0)["minsize"]) == 58
 assert not barra.rolagem._scrollbar.grid_info(), "scrollbar deveria liberar a largura no modo recolhido"
 barra._abrir(True)
 pump_animacao()
@@ -459,7 +461,7 @@ app.destroy()
             _salvar_preferencias=salvar, _abrir=Mock(),
         )
         BarraLateral.definir_fixa(barra, True)
-        app.grid_columnconfigure.assert_called_once_with(0, minsize=250)
+        app.grid_columnconfigure.assert_not_called()
         self.assertTrue(salvar.call_args.args[0]["barra_fixa"])
         barra._abrir.assert_called_once_with(True)
 
