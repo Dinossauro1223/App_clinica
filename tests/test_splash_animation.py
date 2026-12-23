@@ -22,6 +22,14 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertIn("self._avancar_quadro", source)
         self.assertIn("self._cancelar_frame_timer()", source)
 
+    def test_repository_brand_gif_is_a_real_multiframe_animation(self):
+        caminho = ROOT / "NUTRILAB_broto_logo_loop_HD_2segundos.gif"
+        self.assertTrue(caminho.is_file(), "O GIF oficial deve acompanhar o projeto.")
+        with Image.open(caminho) as animacao:
+            self.assertEqual(animacao.format, "GIF")
+            self.assertGreater(animacao.n_frames, 1)
+            self.assertEqual(animacao.size, (1280, 720))
+
     def test_loader_reads_all_frames_and_frame_durations(self):
         with tempfile.TemporaryDirectory() as pasta:
             caminho = Path(pasta) / "animacao.gif"
@@ -52,10 +60,9 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertIn("THIAGO DA SILVA SANTOS", source)
         self.assertIn("NEIS BILA DE ALENCAR", source)
         self.assertIn(
-            "Este programa é uma criação original; seus direitos autorais ",
+            "© Direitos autorais reservados aos desenvolvedores.",
             source
         )
-        self.assertIn("pertencem aos seus desenvolvedores.", source)
         self.assertIn("UFRN - FACISA", source)
         self.assertIn('"2026"', source)
         self.assertNotIn("facisa_ufrn.png", source)
@@ -64,9 +71,12 @@ class TestSplashAnimationContract(unittest.TestCase):
 
     def test_credits_use_a_minimal_professional_hierarchy_and_spacing(self):
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
-        self.assertIn('text="CRIAÇÃO E DESENVOLVIMENTO"', source)
+        self.assertIn('text="IDEALIZAÇÃO E DESENVOLVIMENTO"', source)
         self.assertIn('self._altura * 0.390', source)
-        self.assertIn('self._altura * 0.470', source)
+        self.assertIn('self._altura * 0.480', source)
+        self.assertIn("tamanho_nome_principal", source)
+        self.assertIn("tamanho_nome_secundario", source)
+        self.assertIn("tamanho_nome_principal * 0.76", source)
         self.assertIn('self._altura * 0.625', source)
         self.assertIn('self._altura * 0.745', source)
         self.assertIn('self._altura * 0.815', source)
