@@ -3,6 +3,7 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 from PIL import Image
 
@@ -57,6 +58,22 @@ class TestSplashAnimationContract(unittest.TestCase):
                 self.assertEqual(animacao.tell(), 0)
             finally:
                 animacao.close()
+
+    def test_last_gif_frame_finishes_before_credits_are_shown(self):
+        tela = object.__new__(TelaAbertura)
+        tela._frame_timer = "frame-pendente"
+        tela._ativo = True
+        tela._fase = "imagem"
+        tela._gif = Mock()
+        tela._quantidade_quadros = 12
+        tela._indice_quadro = 11
+        tela._mostrar_creditos = Mock()
+
+        tela._avancar_quadro()
+
+        tela._mostrar_creditos.assert_called_once_with()
+        self.assertIsNone(tela._frame_timer)
+        tela._gif.seek.assert_not_called()
 
     def test_single_frame_or_non_gif_is_not_mistaken_for_animation(self):
         with tempfile.TemporaryDirectory() as pasta:

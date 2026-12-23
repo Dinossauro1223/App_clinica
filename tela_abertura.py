@@ -1,4 +1,4 @@
-"""Abertura direta do NutriLab: 2 s de GIF, 2 s de créditos e Visão geral."""
+"""Abertura do NutriLab: GIF completo, 2 s de créditos e Visão geral."""
 
 from __future__ import annotations
 
