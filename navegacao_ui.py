@@ -234,6 +234,9 @@ class BarraLateral(ctk.CTkFrame):
     def _abrir(self, aberta):
         aberta = bool(aberta)
         largura_alvo = self.EXPANDIDA if aberta else self.RECOLHIDA
+        ajustar_coluna = bool(
+            self.fixa or getattr(self, "_coluna_em_animacao", False)
+        )
         try:
             largura_atual = max(1, int(float(self.cget("width"))))
         except (tk.TclError, TypeError, ValueError):
@@ -246,9 +249,11 @@ class BarraLateral(ctk.CTkFrame):
         )
 
         def atualizar_largura(largura):
-            if self.fixa:
+            if ajustar_coluna:
                 try:
                     self.app.grid_columnconfigure(0, minsize=largura)
+                    if largura == largura_alvo:
+                        self._coluna_em_animacao = False
                 except tk.TclError:
                     pass
             rotulos_abertos = bool(getattr(self, "_rotulos_abertos", False))
@@ -259,8 +264,9 @@ class BarraLateral(ctk.CTkFrame):
 
         if largura_atual == largura_alvo:
             self.configure(width=largura_alvo)
-            if self.fixa:
+            if ajustar_coluna:
                 self.app.grid_columnconfigure(0, minsize=largura_alvo)
+                self._coluna_em_animacao = False
             self._rotular(aberta)
             return
         ui_motion.animar_largura(
@@ -300,8 +306,9 @@ class BarraLateral(ctk.CTkFrame):
             self._salvar_preferencias(preferencias)
         except Exception:
             pass
-        # A largura da coluna também acompanha cada quadro da animação; alterar
-        # minsize para o destino aqui faria o conteúdo saltar antes da sidebar.
+        # A largura da coluna acompanha cada quadro ao fixar e ao desafixar;
+        # alterar minsize para o destino aqui faria o conteúdo dar um salto.
+        self._coluna_em_animacao = True
         self._abrir(self.fixa)
 
     def alternar(self, _evento=None):
