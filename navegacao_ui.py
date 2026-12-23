@@ -208,6 +208,7 @@ class BarraLateral(ctk.CTkFrame):
             )
 
         self.topo.coords(itens["fundo"], 0, 0, largura, 52)
+        self.topo.itemconfigure(itens["fundo"], fill=self.cor_fundo)
         self.topo.coords(
             itens["botao_fundo"],
             *self._coordenadas_arredondado(7, 7, 47, 45, 10)
