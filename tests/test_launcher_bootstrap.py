@@ -84,7 +84,7 @@ class TestLauncherBootstrap(unittest.TestCase):
             if linha.strip() and not linha.lstrip().startswith("#") and "=" in linha
         )
         self.assertRegex(valores.get("version", ""), r"^\d+\.\d+\.\d+$")
-        self.assertEqual(valores["version"], "1.2.0")
+        self.assertEqual(valores["version"], "1.3.0")
         self.assertIn("mobile\\server_version.properties", self.launcher)
         self.assertIn('set "NUTRILAB_SERVER_VERSION="', self.launcher)
         self.assertIn("NUTRILAB_SERVER_VERSION", self.launcher)
