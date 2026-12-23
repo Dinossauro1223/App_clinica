@@ -430,8 +430,8 @@ app.destroy()
         self.assertEqual(BarraLateral.EXPANDIDA, 250)
 
     def test_animacao_de_largura_e_curta_e_tem_curva_de_saida(self):
-        self.assertEqual(BarraLateral.DURACAO_ABERTURA_MS, 150)
-        self.assertEqual(BarraLateral.PASSOS_ABERTURA, 8)
+        self.assertEqual(BarraLateral.DURACAO_ABERTURA_MS, 160)
+        self.assertEqual(BarraLateral.PASSOS_ABERTURA, 10)
         self.assertEqual(BarraLateral._calcular_largura(58, 250, 0), 58)
         self.assertEqual(BarraLateral._calcular_largura(58, 250, 1), 250)
         meio = BarraLateral._calcular_largura(58, 250, 0.5)
@@ -460,6 +460,24 @@ app.destroy()
         self.assertIn('self._texto_item(', fonte)
         self.assertIn('item["icone"], texto, self._rotulos_abertos', fonte)
 
+    def test_redesenho_reutiliza_itens_persistentes_sem_limpar_canvas(self):
+        from pathlib import Path
+        fonte = (Path(__file__).resolve().parents[1] / "navegacao_ui.py").read_text(encoding="utf-8")
+        for nome, proximo in (
+            ("_desenhar_topo", "_desenhar_menu"),
+            ("_desenhar_menu", "_desenhar_rodape"),
+            ("_desenhar_rodape", "_alternar_scrollbar"),
+        ):
+            metodo = fonte.split("    def " + nome + "(", 1)[1].split(
+                "    def " + proximo + "(", 1
+            )[0]
+            self.assertNotIn('delete("all")', metodo)
+            self.assertIn(".coords(", metodo)
+            self.assertIn(".itemconfigure(", metodo)
+        self.assertIn("self._topo_itens_canvas = {}", fonte)
+        self.assertIn("self._menu_itens_canvas = []", fonte)
+        self.assertIn("self._rodape_itens_canvas = {}", fonte)
+
     def test_scrollbar_oculta_recolhida_e_reaparece_expandida(self):
         from pathlib import Path
         fonte = (Path(__file__).resolve().parents[1] / "navegacao_ui.py").read_text(encoding="utf-8")
@@ -472,13 +490,14 @@ app.destroy()
         salvar = Mock()
         barra = SimpleNamespace(
             fixa=False, app=app, EXPANDIDA=250, RECOLHIDA=58,
-            _largura_coluna_atual=58,
+            _largura_coluna_atual=58, _coluna_em_animacao=False,
             _ler_preferencias=lambda: {"aparencia": "system"},
             _salvar_preferencias=salvar, _abrir=Mock(),
         )
         BarraLateral.definir_fixa(barra, True)
-        app.grid_columnconfigure.assert_called_once_with(0, minsize=250)
-        self.assertEqual(barra._largura_coluna_atual, 250)
+        app.grid_columnconfigure.assert_not_called()
+        self.assertTrue(barra._coluna_em_animacao)
+        self.assertEqual(barra._largura_coluna_atual, 58)
         self.assertTrue(salvar.call_args.args[0]["barra_fixa"])
         barra._abrir.assert_called_once_with(True)
 
