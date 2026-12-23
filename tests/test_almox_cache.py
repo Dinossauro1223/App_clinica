@@ -47,6 +47,8 @@ class SeletorFalso:
 class AlmoxFalso:
     ir = almox_ui.AlmoxUI.ir
     _reativar_pagina_cacheada = almox_ui.AlmoxUI._reativar_pagina_cacheada
+    pausar_pagina = almox_ui.AlmoxUI.pausar_pagina
+    reativar_pagina_cacheada = almox_ui.AlmoxUI.reativar_pagina_cacheada
     _widget_disponivel = staticmethod(almox_ui.AlmoxUI._widget_disponivel)
 
     def __init__(self):
@@ -179,6 +181,20 @@ class TestCachePaginasAlmox(TestCase):
         self.assertTrue(primeira.destruido)
         self.assertEqual(list(self.app._paginas_cache), ["Itens", "TBCA"])
         self.assertFalse(self.app.conteudo.destruido)
+
+    def test_ocultar_modulo_invalida_workers_e_retorno_atualiza_guia(self):
+        self.app.ir("Itens")
+        geracao_anterior = self.app._geracao_pagina
+        atualizacoes_anteriores = self.app.atualizacoes["itens"]
+        self.app._itens_busca_after_id = "after#busca"
+
+        self.app.pausar_pagina()
+        self.assertEqual(self.app._geracao_pagina, geracao_anterior + 1)
+        self.assertIsNone(self.app._itens_busca_after_id)
+
+        self.app.reativar_pagina_cacheada()
+        self.assertEqual(self.app.montagens["Itens"], 1)
+        self.assertEqual(self.app.atualizacoes["itens"], atualizacoes_anteriores + 1)
 
     def test_falha_ao_atualizar_guia_preservada_nao_a_destroi(self):
         self.app.ir("Itens")
