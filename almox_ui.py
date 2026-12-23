@@ -55,7 +55,7 @@ class AlmoxUI:
         self._pedidos_http_em_andamento = False
         self._geracao_pagina = 0
         self._paginas_cache = OrderedDict()
-        self._limite_paginas_cache = 6
+        self._limite_paginas_cache = 4
     def _garantir_tbca(self):
         """Inicializa o catálogo uma vez por instância; cliques em itens não repetem migrações."""
         if not self._tbca_inicializado:
