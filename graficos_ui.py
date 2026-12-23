@@ -189,6 +189,8 @@ class FaixaHorizontal:
         self._anim = self._arraste = None
         self._ultima_rolagem = 0.0
         self._morto = False
+        self._pausada = False
+        self._pausada_em = None
         c = self.canvas = tk.Canvas(pai, height=10, bg=cor_fundo, highlightthickness=0, bd=0, takefocus=1)
         c.bind("<Configure>", self._ao_configurar)
         c.bind("<ButtonPress-1>", self._pressionar)
@@ -224,6 +226,8 @@ class FaixaHorizontal:
         if largura < 50:
             return
         self._largura_pendente = largura
+        if self._pausada:
+            return
         if self.carrossel is None:
             # Primeira vez. O Tk costuma avisar antes uma largura provisória (a padrão do canvas, uns 380 px) e só
             # depois a final; desenhar já nessa largura faria os gráficos "pularem" ao esticar. Espera-se um instante
@@ -318,7 +322,7 @@ class FaixaHorizontal:
 
     @_tolerante
     def _passo_animacao(self):
-        if not self._anim:
+        if not self._anim or self._pausada:
             return
         t0 = _agora()
         inicio, de, para = self._anim
@@ -362,7 +366,7 @@ class FaixaHorizontal:
         self._agendar_entrada()
 
     def _agendar_entrada(self, continuacao=False):
-        if self._job_entrada or self._morto or not self.ritmo.anima:
+        if self._pausada or self._job_entrada or self._morto or not self.ritmo.anima:
             return
         if any(cd.animado and cd.inicio is not None and not cd.pronto for cd in self.cards):
             if not continuacao:                      # sequência nova: o 1º quadro não tem "quadro anterior"
@@ -372,6 +376,8 @@ class FaixaHorizontal:
     @_tolerante
     def _passo_entrada(self):
         self._job_entrada = None
+        if self._pausada:
+            return
         t0 = _agora()
         duracao = self.ritmo.duracao(gl.DURACAO_ENTRADA)
         completa = not self.ritmo.anima or duracao <= 0    # o ritmo desceu para "sem animação" no meio da entrada
@@ -523,6 +529,47 @@ class FaixaHorizontal:
             self._cancelar(self._job_animacao)
         self._anim = self._job_animacao = self._quadros_em["encaixe"] = None
 
+    def pausar(self):
+        """Interrompe agendamentos sem perder a posição nem o progresso da animação."""
+        if self._morto or self._pausada:
+            return
+        self._pausada = True
+        self._pausada_em = _agora()
+        for atributo in ("_job_animacao", "_job_entrada", "_job_ajuste"):
+            identificador = getattr(self, atributo, None)
+            if identificador:
+                self._cancelar(identificador)
+            setattr(self, atributo, None)
+        self._quadros_em["encaixe"] = None
+        self._quadros_em["entrada"] = None
+        self._esconder_dica()
+
+    def retomar(self):
+        """Retoma animações do mesmo progresso e aplica a última largura recebida."""
+        if self._morto or not self._pausada:
+            return
+        agora = _agora()
+        intervalo_oculto = max(0.0, agora - (self._pausada_em or agora))
+        if self._anim:
+            inicio, de, para = self._anim
+            self._anim = (inicio + intervalo_oculto, de, para)
+        for cartao in self.cards:
+            if cartao.animado and cartao.inicio is not None and not cartao.pronto:
+                cartao.inicio += intervalo_oculto
+        self._pausada = False
+        self._pausada_em = None
+        if self._anim:
+            self._passo_animacao()
+        self._agendar_entrada()
+        if (
+            self._largura_montada
+            and abs(self._largura_pendente - self._largura_montada) >= 12
+            and self._job_ajuste is None
+        ):
+            self._job_ajuste = self.canvas.after(
+                ESPERA_AJUSTE_MS, self._ajuste_agendado
+            )
+
     def _ao_destruir(self, _ev=None):
         self._morto = True
         self._cancelar_animacao()
@@ -618,6 +665,16 @@ class PainelGraficos:
         """Desenha todas as faixas para essa largura (usado nos testes; no programa o Tk avisa o tamanho)."""
         for faixa in self.faixas + self.faixas_empilhadas:
             faixa.ajustar(largura_px)
+
+    def pausar(self):
+        """Pausa animações e ajustes de todas as faixas deste painel."""
+        for faixa in self.faixas + self.faixas_empilhadas:
+            faixa.pausar()
+
+    def retomar(self):
+        """Retoma as faixas preservadas sem remontar os elementos gráficos."""
+        for faixa in self.faixas + self.faixas_empilhadas:
+            faixa.retomar()
 
 
 class _Controles:
