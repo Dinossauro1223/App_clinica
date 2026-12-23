@@ -456,8 +456,9 @@ app.destroy()
         import inspect
         fonte = inspect.getsource(BarraLateral._desenhar_menu)
         self.assertIn("y + 17", fonte)
-        self.assertIn('anchor="center"', fonte)
-        self.assertIn('anchor="w"', fonte)
+        self.assertIn('anchor="center" if not self._rotulos_abertos else "w"', fonte)
+        self.assertIn('self._texto_item(', fonte)
+        self.assertIn('item["icone"], texto, self._rotulos_abertos', fonte)
 
     def test_scrollbar_oculta_recolhida_e_reaparece_expandida(self):
         from pathlib import Path
