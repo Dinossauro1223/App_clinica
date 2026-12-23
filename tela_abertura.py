@@ -12,11 +12,6 @@ import caminhos_app
 import tema
 
 
-BRANCO = tema.cor_atual(tema.BRANCO)
-VERDE = tema.cor_atual(tema.VERDE_ESC)
-CINZA = tema.cor_atual(tema.SUAVE)
-
-
 class TelaAbertura:
     """Apresentação curta e não interativa antes da abertura da Visão geral.
 
@@ -32,9 +27,13 @@ class TelaAbertura:
     TEMPO_CREDITOS_MS = 2300
 
     def __init__(self, master, ao_concluir):
-        self.frame = ctk.CTkFrame(master, fg_color=BRANCO, corner_radius=0)
+        # Resolve a paleta após o aplicativo configurar o modo claro/escuro.
+        self.cor_branco = tema.cor_atual(tema.BRANCO)
+        self.cor_verde = tema.cor_atual(tema.VERDE_ESC)
+        self.cor_cinza = tema.cor_atual(tema.SUAVE)
+        self.frame = ctk.CTkFrame(master, fg_color=self.cor_branco, corner_radius=0)
         self.canvas = tk.Canvas(
-            self.frame, bg=BRANCO, highlightthickness=0, bd=0
+            self.frame, bg=self.cor_branco, highlightthickness=0, bd=0
         )
         self.canvas.pack(fill="both", expand=True)
 
@@ -56,6 +55,7 @@ class TelaAbertura:
                 Path(__file__).resolve().parent / "assets" / "images" / "tela_inicial" / "nutrilab_splash.jpg",
             ),
             (1280, 720),
+            self.cor_branco,
         )
         self._logo_base = self._carregar_imagem(
             (
@@ -68,12 +68,13 @@ class TelaAbertura:
                 Path(__file__).resolve().parent / "assets" / "branding" / "identidade" / "renderizados" / "facisa_ufrn.png",
             ),
             (650, 130),
+            self.cor_branco,
         ).convert("RGBA")
         self.canvas.bind("<Configure>", self._redimensionar, add="+")
         self.frame.after(60, self._iniciar)
 
     @staticmethod
-    def _carregar_imagem(candidatos, tamanho):
+    def _carregar_imagem(candidatos, tamanho, fundo):
         for candidato in candidatos:
             try:
                 caminho = Path(candidato)
@@ -82,7 +83,7 @@ class TelaAbertura:
                         return imagem.convert("RGB").copy()
             except (OSError, TypeError, ValueError):
                 continue
-        return Image.new("RGB", tamanho, BRANCO)
+        return Image.new("RGB", tamanho, fundo)
 
     @staticmethod
     def _suavizar(valor):
@@ -193,7 +194,7 @@ class TelaAbertura:
                 (self._largura, self._altura),
                 method=Image.Resampling.LANCZOS,
             )
-            fundo = Image.new("RGB", imagem.size, BRANCO)
+            fundo = Image.new("RGB", imagem.size, self.cor_branco)
             quadro = Image.blend(fundo, imagem, self._alpha)
             self._imagem_tk = ImageTk.PhotoImage(quadro)
             self.canvas.create_image(0, 0, image=self._imagem_tk, anchor="nw")
@@ -204,7 +205,7 @@ class TelaAbertura:
             self._largura / 2,
             self._altura * 0.355,
             text="Thiago",
-            fill=self._misturar_cor(BRANCO, VERDE, alpha),
+            fill=self._misturar_cor(self.cor_branco, self.cor_verde, alpha),
             font=("Segoe UI", max(22, round(self._altura * 0.044)), "bold"),
             anchor="center",
         )
@@ -212,7 +213,7 @@ class TelaAbertura:
             self._largura / 2,
             self._altura * 0.435,
             text="neis",
-            fill=self._misturar_cor(BRANCO, VERDE, alpha),
+            fill=self._misturar_cor(self.cor_branco, self.cor_verde, alpha),
             font=("Segoe UI", max(21, round(self._altura * 0.041)), "bold"),
             anchor="center",
         )
@@ -220,7 +221,7 @@ class TelaAbertura:
             self._largura / 2,
             self._altura * 0.525,
             text="Todos os direitos reservados.",
-            fill=self._misturar_cor(BRANCO, CINZA, alpha),
+            fill=self._misturar_cor(self.cor_branco, self.cor_cinza, alpha),
             font=("Segoe UI", max(13, round(self._altura * 0.021))),
             anchor="center",
         )
@@ -229,12 +230,15 @@ class TelaAbertura:
         altura_logo = max(36, round(largura_logo * self._logo_base.height / self._logo_base.width))
         logo = self._logo_base.copy()
         logo.thumbnail((largura_logo, altura_logo), Image.Resampling.LANCZOS)
-        fundo_logo = Image.new("RGBA", logo.size, (255, 255, 255, 255))
+        cor_fundo_rgb = tuple(
+            int(self.cor_branco[i:i + 2], 16) for i in (1, 3, 5)
+        )
+        fundo_logo = Image.new("RGBA", logo.size, (*cor_fundo_rgb, 255))
         logo = Image.alpha_composite(fundo_logo, logo)
-        logo_rgb = Image.new("RGB", logo.size, BRANCO)
+        logo_rgb = Image.new("RGB", logo.size, self.cor_branco)
         logo_rgb.paste(logo.convert("RGB"))
         logo_final = Image.blend(
-            Image.new("RGB", logo_rgb.size, BRANCO), logo_rgb, alpha
+            Image.new("RGB", logo_rgb.size, self.cor_branco), logo_rgb, alpha
         )
         self._logo_tk = ImageTk.PhotoImage(logo_final)
         self.canvas.create_image(
