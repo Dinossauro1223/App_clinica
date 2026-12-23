@@ -10,6 +10,7 @@ class WidgetFake:
     def __init__(self):
         self.destroyed = False
         self.packed = False
+        self.grid_removed = False
         self.configs = []
 
     def destroy(self):
@@ -31,10 +32,11 @@ class WidgetFake:
         pass
 
     def grid_info(self):
-        return {"row": 0, "column": 1, "sticky": "ns"}
+        return {} if self.grid_removed else {"row": 0, "column": 1, "sticky": "ns"}
 
     def grid(self, **kwargs):
         self.grid_args = kwargs
+        self.grid_removed = False
 
     def grid_remove(self):
         self.grid_removed = True
@@ -468,7 +470,9 @@ app.destroy()
         BarraLateral._rotular(barra, False)
         self.assertTrue(scrollbar.grid_removed)
         BarraLateral._rotular(barra, True)
-        self.assertEqual(scrollbar.grid_args, {"row": 0, "column": 1, "sticky": "ns"})
+        self.assertEqual(scrollbar.grid_args, {})
+        self.assertFalse(scrollbar.grid_removed)
+        self.assertTrue(scrollbar.grid_info())
 
     def test_rotulos_aparecem_alinhados_no_modo_expandido(self):
         botao = WidgetFake()
