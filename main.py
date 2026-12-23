@@ -2043,15 +2043,41 @@ class AppClinica(ctk.CTk):
             self.abrir_painel_lateral("Nova consulta", self.tela_consultas)
 
     def carregar_tabela_pacientes(self):
-        for item in self.tree.get_children():
-            self.tree.delete(item)
+        """Atualiza a Treeview por diferenças, preservando seleção e rolagem."""
         conexao = sqlite3.connect(caminho_do_banco())
-        cursor = conexao.cursor()
-        cursor.execute("SELECT id_paciente, nome, data_nascimento, sexo FROM Pacientes")
-        linhas = cursor.fetchall()
-        conexao.close()
+        try:
+            linhas = conexao.execute(
+                "SELECT id_paciente, nome, data_nascimento, sexo FROM Pacientes"
+            ).fetchall()
+        finally:
+            conexao.close()
+
+        try:
+            posicao_scroll = self.tree.yview()[0]
+        except (tk.TclError, IndexError, AttributeError):
+            posicao_scroll = 0.0
+        selecao_anterior = tuple(self.tree.selection())
+        ids_anteriores = set(self.tree.get_children())
+        ids_desejados = []
         for linha in linhas:
-            self.tree.insert("", "end", values=linha)
+            iid = str(linha[0])
+            ids_desejados.append(iid)
+            if iid in ids_anteriores:
+                self.tree.item(iid, values=linha)
+            else:
+                self.tree.insert("", "end", iid=iid, values=linha)
+
+        removidos = ids_anteriores.difference(ids_desejados)
+        if removidos:
+            self.tree.delete(*tuple(removidos))
+        if list(self.tree.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.tree.move(iid, "", indice)
+
+        selecao_valida = tuple(iid for iid in selecao_anterior if iid in ids_desejados)
+        if selecao_valida:
+            self.tree.selection_set(*selecao_valida)
+        self.tree.yview_moveto(posicao_scroll)
 
     def eliminar_paciente(self):
         """Elimina definitivamente el paciente seleccionado en la tabla."""
@@ -4235,15 +4261,55 @@ class AppClinica(ctk.CTk):
         self.lbl_msg_regra.pack()
 
     def carregar_tabela_exames(self):
-        for item in self.tree_exames.get_children():
-            self.tree_exames.delete(item)
+        """Atualiza a lista sem apagar linhas que continuam válidas."""
         conexao = sqlite3.connect(caminho_do_banco())
-        cursor = conexao.cursor()
-        cursor.execute("SELECT id_exame, nome_amigavel FROM Exames_Catalogo ORDER BY nome_amigavel")
-        linhas = cursor.fetchall()
-        conexao.close()
+        try:
+            linhas = conexao.execute(
+                "SELECT id_exame, nome_amigavel FROM Exames_Catalogo ORDER BY nome_amigavel"
+            ).fetchall()
+            exames_regras = conexao.execute(
+                "SELECT id_exame, nome_amigavel FROM Exames_Catalogo ORDER BY nome_amigavel"
+            ).fetchall()
+        finally:
+            conexao.close()
+
+        try:
+            posicao_scroll = self.tree_exames.yview()[0]
+        except (tk.TclError, IndexError, AttributeError):
+            posicao_scroll = 0.0
+        selecao_anterior = tuple(self.tree_exames.selection())
+        ids_anteriores = set(self.tree_exames.get_children())
+        ids_desejados = []
         for linha in linhas:
-            self.tree_exames.insert("", "end", values=linha)
+            iid = str(linha[0])
+            ids_desejados.append(iid)
+            if iid in ids_anteriores:
+                self.tree_exames.item(iid, values=linha)
+            else:
+                self.tree_exames.insert("", "end", iid=iid, values=linha)
+
+        removidos = ids_anteriores.difference(ids_desejados)
+        if removidos:
+            self.tree_exames.delete(*tuple(removidos))
+        if list(self.tree_exames.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.tree_exames.move(iid, "", indice)
+
+        selecao_valida = tuple(iid for iid in selecao_anterior if iid in ids_desejados)
+        if selecao_valida:
+            self.tree_exames.selection_set(*selecao_valida)
+        self.tree_exames.yview_moveto(posicao_scroll)
+
+        opcoes = [
+            f"{nome} ({identificador})" for identificador, nome in exames_regras
+        ] or ["Nenhum exame cadastrado"]
+        self.lista_exames_regras = opcoes
+        for atributo in ("combo_gatilho", "combo_sugerido"):
+            combo = getattr(self, atributo, None)
+            if combo is not None:
+                atual = combo.get()
+                combo.configure(values=opcoes)
+                combo.set(atual if atual in opcoes else opcoes[0])
 
     def salvar_novo_exame(self):
         id_exame = self.entry_id_exame.get().strip().upper()
