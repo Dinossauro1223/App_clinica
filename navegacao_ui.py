@@ -131,35 +131,42 @@ class BarraLateral(ctk.CTkFrame):
             widgets.append(self.btn_referencias)
         return widgets
 
-    def _configurar_rotulos(self, aberta, cor_texto):
+    def _configurar_rotulos(self, aberta, cor_texto=None):
         for texto, (_marca, botao, icone) in self.itens.items():
             selecionado = texto == getattr(self, "ativo", None)
-            botao.configure(
-                text=f"  {icone}    {texto}" if aberta else icone,
-                anchor="w" if aberta else "center",
-                fg_color=tema.VERDE_HOVER if selecionado else "transparent",
-                text_color=cor_texto,
-                font=tema.fonte(12 if aberta else 16, "bold" if selecionado else "normal")
-            )
+            opcoes = {
+                "text": f"  {icone}    {texto}" if aberta else icone,
+                "anchor": "w" if aberta else "center",
+                "fg_color": tema.VERDE_HOVER if selecionado else "transparent",
+                "font": tema.fonte(12 if aberta else 16, "bold" if selecionado else "normal"),
+            }
+            if cor_texto is not None:
+                opcoes["text_color"] = cor_texto
+            botao.configure(**opcoes)
         for lbl, nome in self.titulos:
-            lbl.configure(
-                text=nome if aberta else "•",
-                anchor="w" if aberta else "center",
-                text_color=cor_texto,
-            )
-        self.lbl_titulo.configure(
-            text="NutriLab" if aberta else "", text_color=cor_texto
-        )
-        self.lbl_rodape.configure(
-            text=self.rodape if aberta else "©", text_color=cor_texto
-        )
+            opcoes = {
+                "text": nome if aberta else "•",
+                "anchor": "w" if aberta else "center",
+            }
+            if cor_texto is not None:
+                opcoes["text_color"] = cor_texto
+            lbl.configure(**opcoes)
+        opcoes_titulo = {"text": "NutriLab" if aberta else ""}
+        opcoes_rodape = {"text": self.rodape if aberta else "©"}
+        if cor_texto is not None:
+            opcoes_titulo["text_color"] = cor_texto
+            opcoes_rodape["text_color"] = cor_texto
+        self.lbl_titulo.configure(**opcoes_titulo)
+        self.lbl_rodape.configure(**opcoes_rodape)
         if hasattr(self, "btn_referencias"):
-            self.btn_referencias.configure(
-                text="📚 Referências" if aberta else "📚",
-                width=108 if aberta else 34,
-                anchor="center",
-                text_color=cor_texto,
-            )
+            opcoes_referencias = {
+                "text": "📚 Referências" if aberta else "📚",
+                "width": 108 if aberta else 34,
+                "anchor": "center",
+            }
+            if cor_texto is not None:
+                opcoes_referencias["text_color"] = cor_texto
+            self.btn_referencias.configure(**opcoes_referencias)
             self.lbl_rodape.configure(wraplength=105 if aberta else 16)
 
     def _animar_cor_rotulos(self, cor_final, ao_final=None):
@@ -204,7 +211,14 @@ class BarraLateral(ctk.CTkFrame):
                 pass
 
         if aberta:
-            self._configurar_rotulos(True, cor_fundo if animar else cor_texto)
+            existe_fade_em_andamento = any(
+                getattr(widget, "_nutrilab_animacao_cor_texto", None)
+                for widget in self._widgets_rotulos()
+            )
+            self._configurar_rotulos(
+                True, None if animar and existe_fade_em_andamento
+                else cor_fundo if animar else cor_texto
+            )
             if animar:
                 self._animar_cor_rotulos(cor_texto)
         elif animar:
