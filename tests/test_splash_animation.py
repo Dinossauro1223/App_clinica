@@ -96,16 +96,10 @@ class TestSplashAnimationContract(unittest.TestCase):
                 tuple(paleta[fundo_indice * 3:fundo_indice * 3 + 3])
                 if fundo_indice is not None and paleta else None
             )
-            duracoes = []
-            for indice in range(animacao.n_frames):
-                animacao.seek(indice)
-                duracoes.append(int(animacao.info.get("duration") or 0))
             print(
                 "NUTRILAB_GIF_EYEDROPPER",
                 {"samples": amostras, "background_palette": cor_paleta,
-                 "frame_count": animacao.n_frames,
-                 "frame_durations_ms": duracoes,
-                 "total_duration_ms": sum(duracoes)},
+                 "frame_count": animacao.n_frames},
                 flush=True,
             )
         self.assertEqual(TelaAbertura.COR_FUNDO_ABERTURA, "#FFFFFF")
