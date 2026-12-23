@@ -25,10 +25,12 @@ class TelaAbertura:
         # O GIF oficial possui fundo branco; a margem externa deve ser idêntica,
         # inclusive quando o restante do programa estiver no tema escuro.
         self.cor_branco = self.COR_FUNDO_ABERTURA
-        self.cor_cinza = tema.cor_atual(tema.SUAVE)
-        self.cor_texto = tema.cor_atual(tema.TEXTO)
-        self.cor_institucional = tema.cor_atual(tema.VERDE)
-        self.cor_divisor = tema.cor_atual(tema.BORDA)
+        # A abertura usa fundo branco fixo, portanto os textos e divisores
+        # também devem manter a paleta clara, inclusive no modo escuro do app.
+        self.cor_cinza = tema.cor_atual(tema.SUAVE, modo="Light")
+        self.cor_texto = tema.cor_atual(tema.TEXTO, modo="Light")
+        self.cor_institucional = tema.cor_atual(tema.VERDE, modo="Light")
+        self.cor_divisor = tema.cor_atual(tema.BORDA, modo="Light")
         self.cor_marca_inicio = tema.cor_atual(tema.VERDE_MARCA_INICIO)
         self.cor_marca_fim = tema.cor_atual(tema.VERDE_MARCA_FIM)
 
