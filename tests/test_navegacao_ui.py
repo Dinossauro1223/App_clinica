@@ -10,6 +10,7 @@ class WidgetFake:
     def __init__(self):
         self.destroyed = False
         self.packed = False
+        self.grid_removed = False
         self.configs = []
 
     def destroy(self):
@@ -31,13 +32,24 @@ class WidgetFake:
         pass
 
     def grid_info(self):
-        return {"row": 0, "column": 1, "sticky": "ns"}
+        return {} if self.grid_removed else {"row": 0, "column": 1, "sticky": "ns"}
 
     def grid(self, **kwargs):
         self.grid_args = kwargs
+        self.grid_removed = False
 
     def grid_remove(self):
         self.grid_removed = True
+
+
+def preparar_barra_simulada(barra):
+    """Conecta os métodos auxiliares reais às fixtures SimpleNamespace."""
+    barra._widgets_rotulos = lambda: BarraLateral._widgets_rotulos(barra)
+    barra._configurar_rotulos = (
+        lambda aberta, cor_texto=None:
+        BarraLateral._configurar_rotulos(barra, aberta, cor_texto)
+    )
+    return barra
 
 
 class TestNavegacaoV4(unittest.TestCase):
@@ -48,11 +60,23 @@ class TestNavegacaoV4(unittest.TestCase):
         from pathlib import Path
 
         codigo = r"""
+import tkinter as tk
 import customtkinter as ctk
+# Mantém as métricas geométricas determinísticas entre runners com DPI distintos.
+# O aplicativo real continua respeitando a escala configurada pelo sistema.
+ctk.set_widget_scaling(1.0)
+ctk.set_window_scaling(1.0)
 from navegacao_ui import BarraLateral, PilhaAbasLaterais
 
 root = ctk.CTk()
 root.geometry("900x600")
+
+def pump_animacao(ms=900):
+    # Aguarda por um evento Tk sem loop Python nem chamada repetida a mainloop().
+    concluido = tk.BooleanVar(master=root, value=False)
+    root.after(ms, lambda: concluido.set(True))
+    root.wait_variable(concluido)
+    root.update_idletasks()
 root.grid_rowconfigure(0, weight=0)
 root.grid_rowconfigure(1, weight=1)
 root.grid_columnconfigure(1, weight=1)
@@ -69,12 +93,16 @@ root.update()
 assert pilha.quantidade == 1
 assert pilha.fechar_ultima() is base
 barra = BarraLateral(
-    root, [("CLÍNICA", [("👥", "Pacientes", lambda: None)])],
+    root, [("CLÍNICA", [(f"•", f"Opção {i}", lambda: None) for i in range(24)])],
     ("⚙️", "Configurações", lambda: None), persistir=False
 )
 # A navegação deve começar abaixo da faixa e terminar antes do limite inferior.
 # Exercita o mesmo método usado na inicialização real do NutriLab.
 import main
+import sys
+# O main instala um hook que escreve em arquivo; restaure o hook padrão
+# para que falhas do subprocesso apareçam no stderr do teste pai.
+sys.excepthook = sys.__excepthook__
 from types import SimpleNamespace
 app_teste = SimpleNamespace(menu_lateral=barra)
 main.AppClinica._posicionar_menu_lateral_abaixo_status(app_teste)
@@ -85,18 +113,28 @@ assert status_bar.winfo_width() == root.winfo_width()
 assert barra.winfo_y() >= status_bar.winfo_height()
 assert barra.winfo_y() + barra.winfo_height() <= root.winfo_height()
 barra.definir_fixa(True)
-root.update()
-assert int(barra.cget("width")) == 250
+pump_animacao()
+assert int(barra.cget("width")) == 250, (
+    barra.cget("width"), barra.winfo_width(),
+    root.grid_columnconfigure(0)["minsize"]
+)
+assert getattr(barra, "_nutrilab_animacao_largura_erro", None) is None, repr(
+    getattr(barra, "_nutrilab_animacao_largura_erro", None)
+)
+assert int(root.grid_columnconfigure(0)["minsize"]) == 250
 barra.definir_fixa(False)
-root.update()
+pump_animacao()
 assert int(barra.cget("width")) == 58
+assert int(root.grid_columnconfigure(0)["minsize"]) == 58
 assert not barra.rolagem._scrollbar.grid_info(), "scrollbar deveria liberar a largura no modo recolhido"
-barra._abrir(True)
-root.update()
+# Mantém a barra fixada durante a asserção. Sem isso, o monitor de
+# passagem do mouse a recolhe porque o ponteiro do teste permanece fora dela.
+barra.definir_fixa(True)
+pump_animacao()
 assert barra.winfo_y() >= status_bar.winfo_height(), "menu expandido não pode cobrir a faixa superior"
 assert barra.rolagem._scrollbar.grid_info(), "scrollbar deveria reaparecer no modo expandido"
-barra._abrir(False)
-root.update()
+barra.definir_fixa(False)
+pump_animacao()
 # Os formulários de mapa e fichas devem criar e fechar guias, não Toplevels.
 from types import SimpleNamespace
 from gestao_alimentar_ui import _PainelJanela
@@ -149,7 +187,7 @@ root.destroy()
         resultado = subprocess.run(
             [sys.executable, "-c", codigo], cwd=raiz,
             env={**os.environ, "PYTHONPATH": str(raiz)},
-            capture_output=True, text=True, timeout=30,
+            capture_output=True, text=True, timeout=40,
         )
         self.assertEqual(resultado.returncode, 0, resultado.stdout + resultado.stderr)
 
@@ -389,6 +427,27 @@ app.destroy()
         self.assertEqual(BarraLateral.RECOLHIDA, 58)
         self.assertEqual(BarraLateral.EXPANDIDA, 250)
 
+    def test_barra_tem_menos_espacamento_e_expande_com_animacao_suave(self):
+        from pathlib import Path
+        raiz = Path(__file__).resolve().parents[1]
+        fonte = (raiz / "navegacao_ui.py").read_text(encoding="utf-8")
+        self.assertIn('height=36', fonte)
+        self.assertIn('pady=1', fonte)
+        self.assertIn('pady=(9, 3)', fonte)
+        self.assertIn('import ui_motion', fonte)
+        self.assertIn('duracao_ms=320', fonte)
+        self.assertIn('passos=20', fonte)
+        self.assertIn('curva="ease_in_out_cubic"', fonte)
+        self.assertIn("ui_motion.animar_cor_texto(", fonte)
+        self.assertIn("ui_motion.animar_coluna_grade(", fonte)
+        self.assertIn("animar=True", fonte)
+        self.assertIn("ao_final=finalizar_recolhimento", fonte)
+        metodo = fonte.split("    def _abrir(self, aberta):", 1)[1].split(
+            "    def _vigiar(self):", 1
+        )[0]
+        self.assertIn("ui_motion.animar_largura(", metodo)
+        self.assertIn("atualizar_largura", metodo)
+
     def test_icones_ficam_centralizados_no_modo_recolhido(self):
         botao = WidgetFake()
         titulo = WidgetFake()
@@ -398,6 +457,7 @@ app.destroy()
             titulos=[(titulo, "CLÍNICA")], lbl_titulo=WidgetFake(),
             lbl_rodape=rodape, rodape="© NutriLab",
         )
+        preparar_barra_simulada(barra)
         BarraLateral._rotular(barra, False)
         self.assertEqual(botao.configs[-1]["text"], "👥")
         self.assertEqual(botao.configs[-1]["anchor"], "center")
@@ -412,10 +472,13 @@ app.destroy()
             rolagem=SimpleNamespace(_scrollbar=scrollbar),
             _scrollbar_grid={"row": 0, "column": 1, "sticky": "ns"},
         )
+        preparar_barra_simulada(barra)
         BarraLateral._rotular(barra, False)
         self.assertTrue(scrollbar.grid_removed)
         BarraLateral._rotular(barra, True)
-        self.assertEqual(scrollbar.grid_args, {"row": 0, "column": 1, "sticky": "ns"})
+        self.assertEqual(scrollbar.grid_args, {})
+        self.assertFalse(scrollbar.grid_removed)
+        self.assertTrue(scrollbar.grid_info())
 
     def test_rotulos_aparecem_alinhados_no_modo_expandido(self):
         botao = WidgetFake()
@@ -424,6 +487,7 @@ app.destroy()
             titulos=[], lbl_titulo=WidgetFake(), lbl_rodape=WidgetFake(),
             rodape="© NutriLab",
         )
+        preparar_barra_simulada(barra)
         BarraLateral._rotular(barra, True)
         self.assertEqual(botao.configs[-1]["text"], "  👥    Pacientes")
         self.assertEqual(botao.configs[-1]["anchor"], "w")
@@ -433,11 +497,12 @@ app.destroy()
         salvar = Mock()
         barra = SimpleNamespace(
             fixa=False, app=app, EXPANDIDA=250, RECOLHIDA=58,
+            _largura_coluna_atual=58,
             _ler_preferencias=lambda: {"aparencia": "system"},
             _salvar_preferencias=salvar, _abrir=Mock(),
         )
         BarraLateral.definir_fixa(barra, True)
-        app.grid_columnconfigure.assert_called_once_with(0, minsize=250)
+        app.grid_columnconfigure.assert_called_once_with(0, minsize=58)
         self.assertTrue(salvar.call_args.args[0]["barra_fixa"])
         barra._abrir.assert_called_once_with(True)
 

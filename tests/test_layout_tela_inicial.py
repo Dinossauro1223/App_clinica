@@ -18,16 +18,16 @@ import sys
 sys.excepthook = sys.__excepthook__
 from navegacao_ui import BarraLateral, PilhaAbasLaterais
 
-class TelaBoasVindasTeste:
-    def __init__(self, master, ao_entrar):
+class TelaAberturaTeste:
+    def __init__(self, master, ao_concluir):
         self.frame = ctk.CTkFrame(master, fg_color="transparent")
         self.canvas = tk.Canvas(self.frame, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
     def parar(self):
         pass
 
-tela_original = main.TelaBoasVindas
-main.TelaBoasVindas = TelaBoasVindasTeste
+tela_original = main.TelaAbertura
+main.TelaAbertura = TelaAberturaTeste
 
 class AppTeste(ctk.CTk):
     tela_inicial = main.AppClinica.tela_inicial
@@ -63,6 +63,7 @@ class AppTeste(ctk.CTk):
         self._descartar_paineis_edicao = lambda: None
         self.limpar_area_principal = lambda: None
         self.abrir_pagina_principal = lambda titulo, comando: None
+        self.tela_inicio_painel = lambda: None
         self.tela_pacientes = lambda: None
         self.tela_mapa = lambda: None
         self.tela_almoxarifado = lambda: None
@@ -83,7 +84,7 @@ try:
     assert app._barra_status_conexao.winfo_width() == app.winfo_width()
     assert app.area_principal_host.winfo_y() >= 24
     assert app.area_principal_host.winfo_height() >= app.winfo_height() - 60
-    assert app._tela_boas_vindas.canvas.winfo_height() >= app.winfo_height() - 60
+    assert app._tela_abertura.canvas.winfo_height() >= app.winfo_height() - 60
 
     # Maximizar/restaurar ou alterar tamanho não pode reintroduzir a sobreposição.
     app.geometry("1180x860")
@@ -91,10 +92,10 @@ try:
     app.update()
     assert app._barra_status_conexao.winfo_y() == 0
     assert app.area_principal_host.winfo_y() >= 24
-    assert app._tela_boas_vindas.canvas.winfo_height() >= app.winfo_height() - 60
+    assert app._tela_abertura.canvas.winfo_height() >= app.winfo_height() - 60
 
     # Ao entrar em um módulo, a navegação também começa abaixo da faixa.
-    app._entrar_na_area_inicial("clinica")
+    app._entrar_na_area_inicial("inicio")
     app.update_idletasks()
     app.update()
     info = app.area_principal_host.grid_info()
@@ -107,7 +108,7 @@ try:
     assert app.menu_lateral.winfo_y() + app.menu_lateral.winfo_height() <= app.winfo_height()
 finally:
     app.destroy()
-    main.TelaBoasVindas = tela_original
+    main.TelaAbertura = tela_original
 """
         raiz = Path(__file__).resolve().parents[1]
         resultado = subprocess.run(

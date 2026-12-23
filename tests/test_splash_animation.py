@@ -1,4 +1,4 @@
-"""Regressions tests for the welcome-screen leaf animation contract."""
+"""Tests for the automatic NutriLab opening and its smooth transitions."""
 from pathlib import Path
 import unittest
 
@@ -7,34 +7,42 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestSplashAnimationContract(unittest.TestCase):
-    def test_large_leaves_are_anchored_and_only_sway(self):
-        source = (ROOT / "tela_boas_vindas.py").read_text(encoding="utf-8")
-        self.assertIn('"base_x": 870 + px_svg * .86', source)
-        self.assertIn('"base_y": 88 + py_svg * .86', source)
-        self.assertIn('center=folha["pivo"]', source)
-        self.assertIn('math.sin(folha["fase"]) * folha["amplitude"]', source)
-        self.assertNotIn('folha["x"] +=', source)
-        self.assertNotIn('folha["x"] = -', source)
-        self.assertIn("def _reposicionar_cena", source)
-        redim = source.split("def _redimensionar", 1)[1].split("def _reposicionar_cena", 1)[0]
-        self.assertIn("if not self._cena_criada:", redim)
-        self.assertIn("self._desenhar_cena()", redim)
-        self.assertIn("else:", redim)
-        self.assertIn("self._reposicionar_cena()", redim)
-
-    def test_small_leaflets_have_random_motion_and_fade_before_apple(self):
-        source = (ROOT / "tela_boas_vindas.py").read_text(encoding="utf-8")
-        for token in ("random.uniform(-1.15, 1.15)", "random.randint(35, 75)",
-                      
-                      "progresso - .35", 'p["x"] >= 850', "folha_marca", "(650 + 8 * .72)", "(76 + 112 * .72)"):
+    def test_opening_fades_image_and_credits_without_blocking_tk(self):
+        source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
+        for token in (
+            "DURACAO_FADE_IMAGEM = 820",
+            "DURACAO_FADE_CREDITOS = 620",
+            "TEMPO_IMAGEM_MS",
+            "TEMPO_CREDITOS_MS",
+            "def _animar_alpha",
+            "def _agendar",
+            "self.frame.after",
+            "self.frame.after_cancel",
+            "self._suavizar",
+            "Image.blend",
+            "ImageOps.fit",
+        ):
             self.assertIn(token, source)
-        self.assertNotIn("flores_maca", source)
-        self.assertNotIn("_animar_flores", source)
-        repos = source.split("def _reposicionar_cena", 1)[1].split("def _reposicionar_textos", 1)[0]
-        self.assertIn("not isinstance(dados, dict)", repos)
-        stem = (ROOT / "assets" / "branding" / "identidade" / "componentes" / "haste_folhas.svg").read_text(encoding="utf-8")
-        for attachment in ("M200 225", "M200 238", "M200 285"):
-            self.assertIn(attachment, stem)
+
+    def test_credits_keep_the_requested_line_order_and_small_institutional_mark(self):
+        source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
+        thiago = source.index('text="Thiago"')
+        neis = source.index('text="neis"')
+        rights = source.index('text="Todos os direitos reservados."')
+        logo = source.index("largura_logo =", rights)
+        self.assertLess(thiago, neis)
+        self.assertLess(neis, rights)
+        self.assertLess(rights, logo)
+        self.assertIn("largura_logo = min(270", source)
+        self.assertIn("anchor=\"center\"", source)
+
+    def test_closing_or_transition_cancels_pending_callbacks(self):
+        source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
+        self.assertIn("def parar(self):", source)
+        self.assertIn("self._ativo = False", source)
+        self.assertIn("self._cancelar_timer()", source)
+        self.assertIn("if not self._ativo or self._concluido:", source)
+        self.assertIn("self._concluido = True", source)
 
 
 if __name__ == "__main__":
