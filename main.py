@@ -932,6 +932,12 @@ class AppClinica(ctk.CTk):
                 )
                 ambiente_servidor["NUTRILAB_SERVER_VERSION"] = identidade_servidor["server_version"]
                 ambiente_servidor["NUTRILAB_SERVER_BUILD"] = identidade_servidor["server_build"]
+            else:
+                # Mesmo no fallback embutido, valide que o health-check pertence
+                # exatamente à versão deste desktop, não a uma instância antiga
+                # que eventualmente já estivesse usando a porta.
+                from mobile.server_metadata import metadados_health
+                identidade_servidor = metadados_health()
             opcoes_processo = {
                 "cwd": os.path.dirname(os.path.abspath(caminho_db)),
                 "stdin": subprocess.DEVNULL,
@@ -961,7 +967,12 @@ class AppClinica(ctk.CTk):
                 "processo servidor mobile independente iniciado; pid=%s" % processo.pid
             )
             if not mobile_server_health.wait_for_server_health(
-                url_health, timeout=20.0, interval=0.2, expected_db=caminho_db
+                url_health,
+                timeout=20.0,
+                interval=0.2,
+                expected_db=caminho_db,
+                expected_version=identidade_servidor["server_version"],
+                expected_build=identidade_servidor["server_build"],
             ):
                 codigo_saida = processo.poll()
                 motivo_falha = (
