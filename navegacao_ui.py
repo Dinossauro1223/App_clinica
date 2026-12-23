@@ -524,7 +524,7 @@ class PilhaAbasLaterais(ctk.CTkFrame):
         if ativa is not self._base and not getattr(
             ativa, "_nutrilab_cacheada", False
         ):
-            self._destruir_pagina(ativa)
+            self._destruir_pagina(ativa, notificar_ocultacao=True)
 
         for filho in self._base.winfo_children():
             try:
