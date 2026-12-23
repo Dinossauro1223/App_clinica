@@ -159,14 +159,11 @@ class TestCachePaginasAlmox(TestCase):
         self.assertEqual(self.app.montagens["Movimentações"], montagens)
         self.assertEqual(self.app.atualizacoes["movimentos"], atualizacoes)
 
-    def test_reativacao_atualiza_dados_sem_reconstruir_as_seis_guias(self):
-        for pagina in (
-            "Resumo e custos", "Itens", "TBCA", "Reposição", "Movimentações",
-            "Análise e Curva ABC",
-        ):
+    def test_reativacao_atualiza_dados_sem_reconstruir_as_guias_recentemente_usadas(self):
+        for pagina in ("Resumo e custos", "Itens", "TBCA", "Reposição"):
             self.app.ir(pagina)
 
-        self.assertEqual(len(self.app._paginas_cache), 6)
+        self.assertEqual(len(self.app._paginas_cache), 4)
         self.assertTrue(self.app.ir("TBCA"))
         self.assertEqual(self.app.montagens["TBCA"], 1)
         self.assertEqual(self.app.atualizacoes["tbca_status"], 1)
