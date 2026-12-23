@@ -530,7 +530,7 @@ class AppClinica(ctk.CTk):
 
         secoes_menu = [
             ("INÍCIO", [
-                ("⌂", "Visão geral", lambda: self.abrir_pagina_principal("Visão geral", self.tela_inicio_painel)),
+                ("⌂", "Visão geral", lambda: self.abrir_pagina_principal("Visão geral", self.tela_inicio_painel, cache=False)),
             ]),
             ("CLÍNICA", [
                 ("👥", "Pacientes", lambda: self.abrir_pagina_principal("Pacientes", self.tela_pacientes)),
@@ -543,8 +543,8 @@ class AppClinica(ctk.CTk):
                 ("📦", "Almoxarifado", lambda: self.abrir_pagina_principal("Almoxarifado", self.tela_almoxarifado)),
             ]),
             ("GESTÃO", [
-                ("🍲", "Fichas e consumo da cozinha", lambda: self.abrir_pagina_principal("Fichas e consumo", self.tela_gestao_alimentar_fichas)),
-                ("🗂", "Fechamento diário", lambda: self.abrir_pagina_principal("Fechamento diário", self.tela_fechamento_diario)),
+                ("🍲", "Fichas e consumo da cozinha", lambda: self.abrir_pagina_principal("Fichas e consumo", self.tela_gestao_alimentar_fichas, cache=False)),
+                ("🗂", "Fechamento diário", lambda: self.abrir_pagina_principal("Fechamento diário", self.tela_fechamento_diario, cache=False)),
             ]),
         ]
         if self._modo_testes:
@@ -555,7 +555,7 @@ class AppClinica(ctk.CTk):
             ]
         self.menu_lateral = BarraLateral(
             self, secoes=secoes_menu,
-            config=("⚙️", "Configurações", lambda: self.abrir_pagina_principal("Configurações", self.tela_configuracoes)),
+            config=("⚙️", "Configurações", lambda: self.abrir_pagina_principal("Configurações", self.tela_configuracoes, cache=False)),
             rodape="© Thiago da Silva Santos & Neis Bila de Alencar, 2026. Todos os direitos reservados.",
             referencias_comando=lambda: JanelaReferencias(self)
         )
