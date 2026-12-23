@@ -67,8 +67,11 @@ class TestHealthCheckMobile(unittest.TestCase):
         ))
 
     def test_health_check_valida_versao_e_build_para_nao_aceitar_instancia_antiga(self):
-        versao = self.payload_base["server_version"]
-        build = self.payload_base["server_build"]
+        from mobile.server_metadata import metadados_health
+
+        metadados = metadados_health()
+        versao = metadados["server_version"]
+        build = metadados["server_build"]
 
         self.assertTrue(mobile_server_health.check_server_health(
             self.url,
