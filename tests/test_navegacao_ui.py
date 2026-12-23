@@ -42,16 +42,6 @@ class WidgetFake:
         self.grid_removed = True
 
 
-def preparar_barra_simulada(barra):
-    """Conecta os métodos auxiliares reais às fixtures SimpleNamespace."""
-    barra._widgets_rotulos = lambda: BarraLateral._widgets_rotulos(barra)
-    barra._configurar_rotulos = (
-        lambda aberta, cor_texto=None:
-        BarraLateral._configurar_rotulos(barra, aberta, cor_texto)
-    )
-    return barra
-
-
 class TestNavegacaoV4(unittest.TestCase):
     def test_widgets_reais_customtkinter_em_processo_isolado(self):
         import os
@@ -423,86 +413,91 @@ app.destroy()
             else:
                 self.assertNotIn("CTkToplevel", fonte, f"{nome} ainda abre janela secundária")
 
+    def test_barra_e_renderizada_em_canvas_sem_widgets_recriados_por_item(self):
+        from pathlib import Path
+        fonte = (Path(__file__).resolve().parents[1] / "navegacao_ui.py").read_text(encoding="utf-8")
+        self.assertIn("class BarraLateral(ctk.CTkFrame):", fonte)
+        self.assertIn("self.canvas = tk.Canvas(", fonte)
+        self.assertIn("self.rodape_canvas = tk.Canvas(", fonte)
+        self.assertIn("canvas.create_polygon(", fonte)
+        self.assertIn("canvas.create_text(", fonte)
+        self.assertNotIn("ui_motion.animar_cor_texto", fonte)
+        self.assertNotIn("ui_motion.animar_largura", fonte)
+        self.assertNotIn("ctk.CTkButton(", fonte)
+
     def test_dimensoes_padronizadas_da_barra(self):
         self.assertEqual(BarraLateral.RECOLHIDA, 58)
         self.assertEqual(BarraLateral.EXPANDIDA, 250)
 
-    def test_barra_tem_menos_espacamento_e_expande_com_animacao_suave(self):
+    def test_animacao_de_largura_e_curta_e_tem_curva_de_saida(self):
+        self.assertEqual(BarraLateral.DURACAO_ABERTURA_MS, 160)
+        self.assertEqual(BarraLateral.PASSOS_ABERTURA, 10)
+        self.assertEqual(BarraLateral._calcular_largura(58, 250, 0), 58)
+        self.assertEqual(BarraLateral._calcular_largura(58, 250, 1), 250)
+        meio = BarraLateral._calcular_largura(58, 250, 0.5)
+        self.assertGreater(meio, 58)
+        self.assertLess(meio, 250)
+
+    def test_inverter_abertura_cancela_animacao_anterior(self):
         from pathlib import Path
-        raiz = Path(__file__).resolve().parents[1]
-        fonte = (raiz / "navegacao_ui.py").read_text(encoding="utf-8")
-        self.assertIn('height=36', fonte)
-        self.assertIn('pady=1', fonte)
-        self.assertIn('pady=(9, 3)', fonte)
-        self.assertIn('import ui_motion', fonte)
-        self.assertIn('duracao_ms=320', fonte)
-        self.assertIn('passos=20', fonte)
-        self.assertIn('curva="ease_in_out_cubic"', fonte)
-        self.assertIn("ui_motion.animar_cor_texto(", fonte)
-        self.assertIn("ui_motion.animar_coluna_grade(", fonte)
-        self.assertIn("animar=True", fonte)
-        self.assertIn("ao_final=finalizar_recolhimento", fonte)
+        fonte = (Path(__file__).resolve().parents[1] / "navegacao_ui.py").read_text(encoding="utf-8")
         metodo = fonte.split("    def _abrir(self, aberta):", 1)[1].split(
-            "    def _vigiar(self):", 1
+            "    def _item_do_evento", 1
         )[0]
-        self.assertIn("ui_motion.animar_largura(", metodo)
-        self.assertIn("atualizar_largura", metodo)
+        self.assertIn("self.after_cancel(self._animacao_largura_id)", metodo)
+        self.assertIn("self._animacao_alvo != aberta", metodo)
 
-    def test_icones_ficam_centralizados_no_modo_recolhido(self):
-        botao = WidgetFake()
-        titulo = WidgetFake()
-        rodape = WidgetFake()
-        barra = SimpleNamespace(
-            aberta=False, itens={"Pacientes": (WidgetFake(), botao, "👥")},
-            titulos=[(titulo, "CLÍNICA")], lbl_titulo=WidgetFake(),
-            lbl_rodape=rodape, rodape="© NutriLab",
+    def test_icones_e_rotulos_preservam_o_layout_compacto_e_expandido(self):
+        self.assertEqual(BarraLateral._texto_item("👥", "Pacientes", False), "👥")
+        self.assertEqual(
+            BarraLateral._texto_item("👥", "Pacientes", True),
+            "👥    Pacientes"
         )
-        preparar_barra_simulada(barra)
-        BarraLateral._rotular(barra, False)
-        self.assertEqual(botao.configs[-1]["text"], "👥")
-        self.assertEqual(botao.configs[-1]["anchor"], "center")
-        self.assertEqual(titulo.configs[-1]["text"], "•")
+        import inspect
+        fonte = inspect.getsource(BarraLateral._desenhar_menu)
+        self.assertIn("y + 17", fonte)
+        self.assertIn('anchor="center" if not self._rotulos_abertos else "w"', fonte)
+        self.assertIn('self._texto_item(', fonte)
+        self.assertIn('item["icone"], texto, self._rotulos_abertos', fonte)
 
+    def test_redesenho_reutiliza_itens_persistentes_sem_limpar_canvas(self):
+        from pathlib import Path
+        fonte = (Path(__file__).resolve().parents[1] / "navegacao_ui.py").read_text(encoding="utf-8")
+        for nome, proximo in (
+            ("_desenhar_topo", "_desenhar_menu"),
+            ("_desenhar_menu", "_desenhar_rodape"),
+            ("_desenhar_rodape", "_alternar_scrollbar"),
+        ):
+            metodo = fonte.split("    def " + nome + "(", 1)[1].split(
+                "    def " + proximo + "(", 1
+            )[0]
+            self.assertNotIn('delete("all")', metodo)
+            self.assertIn(".coords(", metodo)
+            self.assertIn(".itemconfigure(", metodo)
+        self.assertIn("self._topo_itens_canvas = {}", fonte)
+        self.assertIn("self._menu_itens_canvas = []", fonte)
+        self.assertIn("self._rodape_itens_canvas = {}", fonte)
 
-    def test_scrollbar_nao_desloca_icones_recolhidos_e_reaparece_expandido(self):
-        scrollbar = WidgetFake()
-        barra = SimpleNamespace(
-            aberta=False, itens={}, titulos=[], lbl_titulo=WidgetFake(),
-            lbl_rodape=WidgetFake(), rodape="© NutriLab",
-            rolagem=SimpleNamespace(_scrollbar=scrollbar),
-            _scrollbar_grid={"row": 0, "column": 1, "sticky": "ns"},
-        )
-        preparar_barra_simulada(barra)
-        BarraLateral._rotular(barra, False)
-        self.assertTrue(scrollbar.grid_removed)
-        BarraLateral._rotular(barra, True)
-        self.assertEqual(scrollbar.grid_args, {})
-        self.assertFalse(scrollbar.grid_removed)
-        self.assertTrue(scrollbar.grid_info())
-
-    def test_rotulos_aparecem_alinhados_no_modo_expandido(self):
-        botao = WidgetFake()
-        barra = SimpleNamespace(
-            aberta=False, itens={"Pacientes": (WidgetFake(), botao, "👥")},
-            titulos=[], lbl_titulo=WidgetFake(), lbl_rodape=WidgetFake(),
-            rodape="© NutriLab",
-        )
-        preparar_barra_simulada(barra)
-        BarraLateral._rotular(barra, True)
-        self.assertEqual(botao.configs[-1]["text"], "  👥    Pacientes")
-        self.assertEqual(botao.configs[-1]["anchor"], "w")
+    def test_scrollbar_oculta_recolhida_e_reaparece_expandida(self):
+        from pathlib import Path
+        fonte = (Path(__file__).resolve().parents[1] / "navegacao_ui.py").read_text(encoding="utf-8")
+        self.assertIn("self.scrollbar.grid()", fonte)
+        self.assertIn("self.scrollbar.grid_remove()", fonte)
+        self.assertIn("self.canvas.yview_scroll", fonte)
 
     def test_fixacao_define_largura_da_coluna_e_persiste_preferencia(self):
         app = Mock()
         salvar = Mock()
         barra = SimpleNamespace(
             fixa=False, app=app, EXPANDIDA=250, RECOLHIDA=58,
-            _largura_coluna_atual=58,
+            _largura_coluna_atual=58, _coluna_em_animacao=False,
             _ler_preferencias=lambda: {"aparencia": "system"},
             _salvar_preferencias=salvar, _abrir=Mock(),
         )
         BarraLateral.definir_fixa(barra, True)
-        app.grid_columnconfigure.assert_called_once_with(0, minsize=58)
+        app.grid_columnconfigure.assert_not_called()
+        self.assertTrue(barra._coluna_em_animacao)
+        self.assertEqual(barra._largura_coluna_atual, 58)
         self.assertTrue(salvar.call_args.args[0]["barra_fixa"])
         barra._abrir.assert_called_once_with(True)
 
