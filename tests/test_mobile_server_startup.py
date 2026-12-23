@@ -264,6 +264,17 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
         self.assertIn("parada autenticada confirmada", trecho_atualizacao)
         self.assertNotIn("consultar_status_servidor(", trecho_atualizacao)
 
+    def test_worker_exige_versao_e_build_esperadas_no_healthcheck_novo(self):
+        fonte = Path(__file__).resolve().parents[1] / "main.py"
+        texto = fonte.read_text(encoding="utf-8")
+        inicio = texto.index("if not mobile_server_health.wait_for_server_health(")
+        fim = texto.index("\n            ):", inicio)
+        trecho_healthcheck = texto[inicio:fim]
+
+        self.assertIn('expected_version=identidade_servidor["server_version"]', trecho_healthcheck)
+        self.assertIn('expected_build=identidade_servidor["server_build"]', trecho_healthcheck)
+        self.assertIn("identidade_servidor = metadados_health()", texto)
+
     def test_preparo_e_migracao_mobile_compartilham_lock(self):
         import ast
 
