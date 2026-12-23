@@ -5,7 +5,7 @@ import re
 
 SERVICE_ID = "nutrilab.operational"
 def _texto_versao():
-    valor = str(os.environ.get("NUTRILAB_SERVER_VERSION") or "1.2.0").strip()
+    valor = str(os.environ.get("NUTRILAB_SERVER_VERSION") or "1.3.0").strip()
     if not re.fullmatch(r"\d+\.\d+\.\d+", valor):
         return "0.0.0"
     return valor
