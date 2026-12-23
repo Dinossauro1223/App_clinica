@@ -69,6 +69,8 @@ class TestBrandIcons(unittest.TestCase):
         self.assertIn("nutrilab_splash.jpg", spec)
         self.assertIn('"nutrilab_splash.gif"', spec)
         self.assertIn('"NUTRILAB_logo.gif"', spec)
+        self.assertIn('"NUTRILAB_broto_logo_loop_HD_2segundos.gif"', spec)
+        self.assertIn("ARQUIVO_GIF_ABERTURA_OFICIAL", spec)
         self.assertIn("ARQUIVOS_DATA.append", spec)
         self.assertIn("PASTA_CAMADAS", spec)
         self.assertIn("def _carregar_quadros", tela)
