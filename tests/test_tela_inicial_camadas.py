@@ -58,7 +58,9 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         self.assertIn("THIAGO DA SILVA SANTOS", tela)
         self.assertIn("NEIS BILA DE ALENCAR", tela)
         self.assertIn("TEXTO_DIREITOS", tela)
-        self.assertIn("UFRN - FACISA", tela)
+        self.assertIn("UFRN • FACISA", tela)
+        self.assertIn("UNIVERSIDADE FEDERAL DO RIO GRANDE DO NORTE", tela)
+        self.assertIn("FACULDADE DE CIÊNCIAS DA SAÚDE DO TRAIRI • FACISA", tela)
         self.assertIn('"2026"', tela)
         self.assertNotIn("facisa_ufrn.png", tela)
         self.assertIn("def _mostrar_creditos", tela)
@@ -72,9 +74,10 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         self.assertNotIn("TelaBoasVindas", main)
         self.assertIn('lambda: self._entrar_na_area_inicial("inicio")', main)
         self.assertIn('"inicio": ("Visão geral", self.tela_inicio_painel)', main)
-        self.assertEqual(TelaAbertura.DURACAO_GIF_MS, 2000)
+        self.assertEqual(TelaAbertura.DURACAO_IMAGEM_FALLBACK_MS, 2000)
         self.assertEqual(TelaAbertura.TEMPO_CREDITOS_MS, 2000)
-        self.assertIn("self.frame.after", tela)
+        self.assertIn("self._timer_owner.after", tela)
+        self.assertIn("proximo >= self._quantidade_quadros", tela)
         self.assertIn("self._mostrar_creditos", tela)
 
     def test_janela_inicia_em_modo_janela_com_tela_cheia_opcional(self):

@@ -75,7 +75,39 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertEqual(quadro.getpixel((1599, 899)), (255, 0, 0))
         self.assertEqual(quadro.getpixel((1910, 1070)), (255, 255, 255))
 
-    def test_gif_background_is_pure_white_independent_of_theme(self):
+    def test_gif_background_is_sampled_from_the_official_asset(self):
+        caminho = ROOT / "NUTRILAB_broto_logo_loop_HD_2segundos.gif"
+        with Image.open(caminho) as animacao:
+            animacao.seek(0)
+            quadro = animacao.convert("RGB")
+            amostras = {
+                "top_left": quadro.getpixel((0, 0)),
+                "top_center": quadro.getpixel((quadro.width // 2, 0)),
+                "top_right": quadro.getpixel((quadro.width - 1, 0)),
+                "middle_left": quadro.getpixel((0, quadro.height // 2)),
+                "middle_right": quadro.getpixel((quadro.width - 1, quadro.height // 2)),
+                "bottom_left": quadro.getpixel((0, quadro.height - 1)),
+                "bottom_center": quadro.getpixel((quadro.width // 2, quadro.height - 1)),
+                "bottom_right": quadro.getpixel((quadro.width - 1, quadro.height - 1)),
+            }
+            fundo_indice = animacao.info.get("background")
+            paleta = animacao.getpalette()
+            cor_paleta = (
+                tuple(paleta[fundo_indice * 3:fundo_indice * 3 + 3])
+                if fundo_indice is not None and paleta else None
+            )
+            duracoes = []
+            for indice in range(animacao.n_frames):
+                animacao.seek(indice)
+                duracoes.append(int(animacao.info.get("duration") or 0))
+            print(
+                "NUTRILAB_GIF_EYEDROPPER",
+                {"samples": amostras, "background_palette": cor_paleta,
+                 "frame_count": animacao.n_frames,
+                 "frame_durations_ms": duracoes,
+                 "total_duration_ms": sum(duracoes)},
+                flush=True,
+            )
         self.assertEqual(TelaAbertura.COR_FUNDO_ABERTURA, "#FFFFFF")
         imagem = Image.new("RGB", (1280, 720), "red")
         quadro = TelaAbertura._compor_imagem_sem_ampliar(
@@ -85,12 +117,15 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertEqual(quadro.getpixel((320, 180)), (255, 0, 0))
         self.assertEqual(quadro.getpixel((1910, 1070)), (255, 255, 255))
 
-    def test_opening_timeline_is_exactly_two_seconds_plus_two_seconds(self):
-        self.assertEqual(TelaAbertura.DURACAO_GIF_MS, 2000)
+    def test_opening_waits_for_the_last_gif_frame_then_shows_two_second_credits(self):
+        self.assertEqual(TelaAbertura.DURACAO_IMAGEM_FALLBACK_MS, 2000)
         self.assertEqual(TelaAbertura.TEMPO_CREDITOS_MS, 2000)
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
         self.assertIn("self._timer_owner.after_idle(self._iniciar)", source)
-        self.assertIn("self.DURACAO_GIF_MS, self._mostrar_creditos", source)
+        self.assertIn("proximo = self._indice_quadro + 1", source)
+        self.assertIn("if proximo >= self._quantidade_quadros:", source)
+        self.assertIn("self._mostrar_creditos()", source)
+        self.assertNotIn("self.DURACAO_GIF_MS, self._mostrar_creditos", source)
         self.assertIn("self.TEMPO_CREDITOS_MS, self._concluir", source)
         self.assertNotIn("DURACAO_FADE", source)
         self.assertNotIn("_animar_alpha", source)

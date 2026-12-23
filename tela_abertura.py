@@ -15,7 +15,8 @@ import tema
 class TelaAbertura:
     """Exibe o GIF sem transições e avança automaticamente para os créditos."""
 
-    DURACAO_GIF_MS = 2000
+    # Duração usada somente quando o recurso disponível for uma imagem estática.
+    DURACAO_IMAGEM_FALLBACK_MS = 2000
     TEMPO_CREDITOS_MS = 2000
     COR_FUNDO_ABERTURA = tema.FUNDO_ABERTURA
 
@@ -190,9 +191,15 @@ class TelaAbertura:
         if not self._ativo or self._fase != "imagem":
             return
         self._renderizar()
-        self._timer = self._timer_owner.after(
-            self.DURACAO_GIF_MS, self._mostrar_creditos
-        )
+
+        if self._gif is None or self._quantidade_quadros <= 1:
+            # Só o fallback estático usa tempo fixo. O GIF animado é controlado
+            # quadro a quadro e só libera os créditos depois do último quadro.
+            self._timer = self._timer_owner.after(
+                self.DURACAO_IMAGEM_FALLBACK_MS, self._mostrar_creditos
+            )
+            return
+
         self._agendar_proximo_quadro()
 
     def _agendar_proximo_quadro(self):
@@ -218,7 +225,13 @@ class TelaAbertura:
         ):
             return
 
-        proximo = (self._indice_quadro + 1) % self._quantidade_quadros
+        proximo = self._indice_quadro + 1
+        if proximo >= self._quantidade_quadros:
+            # Não reinicia o GIF: aguarda a duração integral do último quadro
+            # e somente então avança para os créditos.
+            self._mostrar_creditos()
+            return
+
         try:
             self._gif.seek(proximo)
             self._imagem_atual = self._gif.convert("RGBA").copy()
@@ -228,9 +241,8 @@ class TelaAbertura:
             )
             self._renderizar()
         except (OSError, EOFError, ValueError):
-            # Se um quadro estiver corrompido, conserva o último quadro válido
-            # e mantém a transição automática para os créditos.
-            self._fechar_gif()
+            # Um quadro ilegível não pode deixar o processo preso na abertura.
+            self._mostrar_creditos()
             return
 
         self._agendar_proximo_quadro()
