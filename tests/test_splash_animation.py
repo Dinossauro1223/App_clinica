@@ -102,7 +102,12 @@ class TestSplashAnimationContract(unittest.TestCase):
                  "frame_count": animacao.n_frames},
                 flush=True,
             )
-        self.assertEqual(TelaAbertura.COR_FUNDO_ABERTURA, "#FFFFFF")
+        self.assertEqual(TelaAbertura.COR_FUNDO_ABERTURA, "#EFEFF7")
+        caminho = ROOT / "NUTRILAB_broto_logo_loop_HD_2segundos.gif"
+        with Image.open(caminho) as animacao:
+            animacao.seek(0)
+            amostra = animacao.convert("RGB").getpixel((0, 0))
+        self.assertEqual(amostra, (239, 239, 247))
         imagem = Image.new("RGB", (1280, 720), "red")
         quadro = TelaAbertura._compor_imagem_sem_ampliar(
             imagem, 1920, 1080, TelaAbertura.COR_FUNDO_ABERTURA
