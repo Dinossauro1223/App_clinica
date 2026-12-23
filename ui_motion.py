@@ -48,6 +48,55 @@ def animar_largura(
     quadro(0)
 
 
+
+def animar_cor_texto(widget, inicio, fim, duracao_ms=180, passos=12, ao_final=None):
+    """Faz fade de rótulos sem bloquear Tk e cancela a transição anterior do widget."""
+    passos = max(1, int(passos))
+    duracao_ms = max(1, int(duracao_ms))
+    anterior = getattr(widget, "_nutrilab_animacao_cor_texto", None)
+    if anterior:
+        try:
+            widget.after_cancel(anterior.get("after_id"))
+        except Exception:
+            pass
+
+    def canais(cor):
+        valor = str(cor).lstrip("#")
+        if len(valor) == 3:
+            valor = "".join(par + par for par in valor)
+        if len(valor) != 6:
+            raise ValueError(f"Cor hexadecimal inválida: {cor!r}")
+        return tuple(int(valor[i:i + 2], 16) for i in (0, 2, 4))
+
+    rgb_inicio, rgb_fim = canais(inicio), canais(fim)
+    estado = {"after_id": None}
+    setattr(widget, "_nutrilab_animacao_cor_texto", estado)
+    intervalo = max(1, duracao_ms // passos)
+
+    def quadro(indice):
+        t = min(1.0, indice / passos)
+        progresso = t * t * (3.0 - 2.0 * t)
+        rgb = tuple(
+            round(a + (b - a) * progresso)
+            for a, b in zip(rgb_inicio, rgb_fim)
+        )
+        cor = "#{:02X}{:02X}{:02X}".format(*rgb)
+        try:
+            widget.configure(text_color=cor)
+        except Exception:
+            setattr(widget, "_nutrilab_animacao_cor_texto", None)
+            return
+        if indice < passos:
+            estado["after_id"] = widget.after(intervalo, lambda: quadro(indice + 1))
+        else:
+            estado["after_id"] = None
+            setattr(widget, "_nutrilab_animacao_cor_texto", None)
+            if callable(ao_final):
+                ao_final()
+
+    quadro(0)
+
+
 def animar_deslocamento_horizontal(widget, inicio=14, fim=0, duracao_ms=150, passos=6):
     """Desliza um conteúdo poucos pixels, sem redimensionar o painel nem seus controles."""
     passos = max(1, int(passos))
