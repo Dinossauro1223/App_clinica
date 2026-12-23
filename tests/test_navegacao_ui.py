@@ -589,12 +589,29 @@ app.destroy()
         with patch.object(navegacao_ui.ctk, "CTkFrame", side_effect=lambda *_a, **_k: WidgetFake()):
             primeira = PilhaAbasLaterais.abrir(pilha, "Primeira")
             segunda = PilhaAbasLaterais.abrir(pilha, "Segunda")
+            ocultar = Mock()
+            segunda._nutrilab_ao_ocultar = ocultar
             resultado = PilhaAbasLaterais.limpar(pilha)
         self.assertIs(resultado, base)
+        ocultar.assert_called_once_with()
         self.assertTrue(primeira.destroyed)
         self.assertTrue(segunda.destroyed)
         self.assertEqual(pilha._paginas, {})
         self.assertTrue(base.packed)
+
+    def test_fechar_pagina_notifica_ocultacao_antes_de_destruir(self):
+        base = WidgetFake()
+        pilha = SimpleNamespace(
+            _ativa=base, _base=base, _conteudo=WidgetFake(), _titulo="",
+            _paginas=OrderedDict(), _ultima_pagina_criada=False,
+        )
+        with patch.object(navegacao_ui.ctk, "CTkFrame", side_effect=lambda *_a, **_k: WidgetFake()):
+            pagina = PilhaAbasLaterais.abrir(pilha, "Paciente contextual", cache=False)
+        ocultar = Mock()
+        pagina._nutrilab_ao_ocultar = ocultar
+        PilhaAbasLaterais.fechar(pilha, pagina)
+        ocultar.assert_called_once_with()
+        self.assertTrue(pagina.destroyed)
 
     def test_pilha_fecha_somente_a_pagina_principal_atual(self):
         base, pagina = WidgetFake(), WidgetFake()
