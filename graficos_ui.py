@@ -549,7 +549,10 @@ class FaixaHorizontal:
         if self._morto or not self._pausada:
             return
         agora = _agora()
-        intervalo_oculto = max(0.0, agora - (self._pausada_em or agora))
+        inicio_pausa = self._pausada_em
+        intervalo_oculto = max(
+            0.0, agora - (agora if inicio_pausa is None else inicio_pausa)
+        )
         if self._anim:
             inicio, de, para = self._anim
             self._anim = (inicio + intervalo_oculto, de, para)
