@@ -89,7 +89,7 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertEqual(TelaAbertura.DURACAO_GIF_MS, 2000)
         self.assertEqual(TelaAbertura.TEMPO_CREDITOS_MS, 2000)
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
-        self.assertIn("self.frame.after_idle(self._iniciar)", source)
+        self.assertIn("self._timer_owner.after_idle(self._iniciar)", source)
         self.assertIn("self.DURACAO_GIF_MS, self._mostrar_creditos", source)
         self.assertIn("self.TEMPO_CREDITOS_MS, self._concluir", source)
         self.assertNotIn("DURACAO_FADE", source)
@@ -157,8 +157,8 @@ class TestSplashAnimationContract(unittest.TestCase):
     def test_callbacks_are_cancelled_when_the_splash_is_destroyed(self):
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
         for token in (
-            "self.frame.after",
-            "self.frame.after_cancel",
+            "self._timer_owner.after",
+            "self._timer_owner.after_cancel",
             "def parar(self):",
             "self._cancelar_timer()",
             "self._cancelar_frame_timer()",
