@@ -247,6 +247,23 @@ class TestThreadInicializacaoMobile(unittest.TestCase):
             texto,
         )
 
+    def test_worker_nao_repete_healthcheck_apos_confirmacao_local_de_parada(self):
+        fonte = Path(__file__).resolve().parents[1] / "main.py"
+        texto = fonte.read_text(encoding="utf-8")
+        inicio = texto.index("if atualizacao_servidor.atualizacao_requerida:")
+        fim = texto.index(
+            "executavel_servidor = mobile_server_install.obter_servidor_para_iniciar(",
+            inicio,
+        )
+        trecho_atualizacao = texto[inicio:fim]
+
+        # A parada autenticada é confirmada pelo próprio servidor depois que
+        # serve_forever fecha o listener. Uma segunda consulta HTTP imediata
+        # pode ter falso negativo no Windows durante o teardown do TCP.
+        self.assertIn("if not atualizacao_servidor.servidor_parado:", trecho_atualizacao)
+        self.assertIn("parada autenticada confirmada", trecho_atualizacao)
+        self.assertNotIn("consultar_status_servidor(", trecho_atualizacao)
+
     def test_preparo_e_migracao_mobile_compartilham_lock(self):
         import ast
 
