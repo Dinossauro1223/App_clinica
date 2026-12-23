@@ -65,8 +65,12 @@ root = ctk.CTk()
 root.geometry("900x600")
 
 def pump_animacao(ms=380):
-    root.after(ms, root.quit)
-    root.mainloop()
+    # Processa os callbacks after sem reentrar no mainloop do CustomTkinter.
+    import time
+    limite = time.monotonic() + ms / 1000
+    while time.monotonic() < limite:
+        root.update()
+        time.sleep(0.01)
     root.update_idletasks()
 root.grid_rowconfigure(0, weight=0)
 root.grid_rowconfigure(1, weight=1)
