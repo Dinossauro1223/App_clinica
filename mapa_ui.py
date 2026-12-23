@@ -2161,6 +2161,17 @@ class MapaUI:
             if callable(pausar):
                 pausar()
 
+    def descartar_graficos(self):
+        """Libera painel, imagens e dados agregados quando a página mensal é removida."""
+        self.pausar_graficos()
+        self._painel = None
+        self._imagens = []
+        self._agg = None
+        self._grupos = None
+        self._grupos_png = None
+        for atributo in ("quadro_graf", "quadro_kpi", "cb_mes", "cb_ano", "cb_setor_g"):
+            setattr(self, atributo, None)
+
     def reativar_graficos(self):
         """Retoma a cena gráfica mantida em memória, sem gerar novamente os dados."""
         painel = getattr(self, "_painel", None)
