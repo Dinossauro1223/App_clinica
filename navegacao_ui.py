@@ -318,6 +318,38 @@ class BarraLateral(tk.Frame):
         except tk.TclError:
             pass
 
+    def _atualizar_paleta(self):
+        """Sincroniza o Canvas quando o usuário alterna entre os temas claro e escuro."""
+        nova = (
+            tema.cor_atual(tema.VERDE_ESC),
+            tema.cor_atual(tema.TEXTO_INVERTIDO),
+            tema.cor_atual(tema.VERDE_HOVER),
+            tema.cor_atual(tema.LARANJA),
+        )
+        atual = (
+            self.cor_fundo, self.cor_texto, self.cor_hover, self.cor_ativo
+        )
+        if nova == atual:
+            return
+        self.cor_fundo, self.cor_texto, self.cor_hover, self.cor_ativo = nova
+        for widget in (
+            self, self.topo, self.rolagem, self.canvas, self.rodape_canvas
+        ):
+            try:
+                widget.configure(bg=self.cor_fundo)
+            except tk.TclError:
+                pass
+        try:
+            self.scrollbar.configure(
+                bg=self.cor_fundo, troughcolor=self.cor_fundo,
+                activebackground=self.cor_hover
+            )
+        except tk.TclError:
+            pass
+        self._desenhar_topo()
+        self._desenhar_menu()
+        self._desenhar_rodape()
+
     def _rotular(self, aberta, animar=False):
         """Troca apenas os rótulos do desenho; não cria nem destrói widgets."""
         del animar  # Compatibilidade; o fade independente por widget foi removido.
@@ -467,13 +499,14 @@ class BarraLateral(tk.Frame):
             unidades = 3
         else:
             delta = int(getattr(evento, "delta", 0))
-            unidades = -1 * int(delta / 120) if delta else 0
+            unidades = -1 if delta > 0 else 1 if delta < 0 else 0
         if unidades:
             self.canvas.yview_scroll(unidades, "units")
         return "break"
 
     def _vigiar(self):
         try:
+            self._atualizar_paleta()
             if not self.fixa:
                 px, py = self.winfo_pointerxy()
                 x0, y0 = self.winfo_rootx(), self.winfo_rooty()
