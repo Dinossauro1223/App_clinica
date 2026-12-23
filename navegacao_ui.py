@@ -4,6 +4,7 @@ from tkinter import ttk
 
 import customtkinter as ctk
 import tema
+import ui_motion
 
 
 class BarraLateral(ctk.CTkFrame):
@@ -40,17 +41,17 @@ class BarraLateral(ctk.CTkFrame):
         self.pack_propagate(False)
         self.place(x=0, y=0, relheight=1.0)
 
-        topo = ctk.CTkFrame(self, fg_color="transparent", height=60)
+        topo = ctk.CTkFrame(self, fg_color="transparent", height=52)
         topo.pack(fill="x")
         topo.pack_propagate(False)
         self.btn_toggle = ctk.CTkButton(
-            topo, text="☰", width=40, height=38, corner_radius=10,
+            topo, text="☰", width=38, height=35, corner_radius=10,
             fg_color="transparent", hover_color=tema.VERDE_HOVER,
             text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(18, "bold"), command=self.alternar
         )
-        self.btn_toggle.pack(side="left", padx=9, pady=8)
+        self.btn_toggle.pack(side="left", padx=8, pady=6)
         self.lbl_titulo = ctk.CTkLabel(
-            topo, text="", font=tema.fonte(16, "bold"), text_color=tema.TEXTO_INVERTIDO
+            topo, text="", font=tema.fonte(15, "bold"), text_color=tema.TEXTO_INVERTIDO
         )
         self.lbl_titulo.pack(side="left", padx=4)
 
@@ -58,7 +59,7 @@ class BarraLateral(ctk.CTkFrame):
         rod.pack(side="bottom", fill="x")
         # Créditos e acesso às referências permanecem lado a lado no rodapé.
         self.rodape_linha = ctk.CTkFrame(rod, fg_color="transparent")
-        self.rodape_linha.pack(side="bottom", fill="x", padx=4, pady=(2, 8))
+        self.rodape_linha.pack(side="bottom", fill="x", padx=4, pady=(1, 6))
         self.lbl_rodape = ctk.CTkLabel(
             self.rodape_linha, text="", font=tema.fonte(9),
             text_color=tema.TEXTO_INVERTIDO, justify="left", anchor="w", wraplength=105
@@ -91,10 +92,10 @@ class BarraLateral(ctk.CTkFrame):
                 self._scrollbar_grid = {}
         for nome, itens in secoes:
             lbl = ctk.CTkLabel(
-                self.rolagem, text=nome, font=tema.fonte(10, "bold"),
+                self.rolagem, text=nome, font=tema.fonte(9, "bold"),
                 text_color=tema.TEXTO_INVERTIDO, anchor="w"
             )
-            lbl.pack(fill="x", padx=16, pady=(16, 5))
+            lbl.pack(fill="x", padx=13, pady=(9, 3))
             self.titulos.append((lbl, nome))
             for item in itens:
                 self._adicionar_item(self.rolagem, *item)
@@ -106,15 +107,15 @@ class BarraLateral(ctk.CTkFrame):
         self.after(150, self._vigiar)
 
     def _adicionar_item(self, pai, icone, texto, comando, rodape=False):
-        linha = ctk.CTkFrame(pai, fg_color="transparent", height=42)
-        linha.pack(fill="x", padx=6, pady=2)
+        linha = ctk.CTkFrame(pai, fg_color="transparent", height=36)
+        linha.pack(fill="x", padx=5, pady=1)
         linha.pack_propagate(False)
-        marca = ctk.CTkFrame(linha, width=4, height=38, corner_radius=3, fg_color="transparent")
+        marca = ctk.CTkFrame(linha, width=4, height=33, corner_radius=3, fg_color="transparent")
         marca.place(x=0, y=0, relheight=1.0)
         botao = ctk.CTkButton(
-            linha, text=icone, anchor="center", height=38, corner_radius=9,
+            linha, text=icone, anchor="center", height=34, corner_radius=8,
             fg_color="transparent", hover_color=tema.VERDE_HOVER,
-            text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(16),
+            text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(15),
             command=lambda: (self.marcar(texto), comando())
         )
         botao.pack(side="left", fill="x", expand=True)
@@ -124,6 +125,7 @@ class BarraLateral(ctk.CTkFrame):
 
     def _rotular(self, aberta):
         self.aberta = aberta
+        self._rotulos_abertos = bool(aberta)
         barra_rolagem = getattr(getattr(self, "rolagem", None), "_scrollbar", None)
         if barra_rolagem is not None:
             try:
@@ -140,7 +142,7 @@ class BarraLateral(ctk.CTkFrame):
                 anchor="w" if aberta else "center",
                 fg_color=tema.VERDE_HOVER if selecionado else "transparent",
                 text_color=tema.TEXTO_INVERTIDO,
-                font=tema.fonte(13 if aberta else 17, "bold" if selecionado else "normal")
+                font=tema.fonte(12 if aberta else 16, "bold" if selecionado else "normal")
             )
         for lbl, nome in self.titulos:
             lbl.configure(text=nome if aberta else "•", anchor="w" if aberta else "center")
@@ -149,14 +151,45 @@ class BarraLateral(ctk.CTkFrame):
         if hasattr(self, "btn_referencias"):
             self.btn_referencias.configure(
                 text="📚 Referências" if aberta else "📚",
-                width=112 if aberta else 34,
+                width=108 if aberta else 34,
                 anchor="center",
             )
             self.lbl_rodape.configure(wraplength=105 if aberta else 16)
 
     def _abrir(self, aberta):
-        self.configure(width=self.EXPANDIDA if aberta else self.RECOLHIDA)
-        self._rotular(aberta)
+        aberta = bool(aberta)
+        largura_alvo = self.EXPANDIDA if aberta else self.RECOLHIDA
+        try:
+            largura_atual = max(1, int(float(self.cget("width"))))
+        except (tk.TclError, TypeError, ValueError):
+            largura_atual = self.RECOLHIDA
+
+        self.aberta = aberta
+        self.lift()
+        limite_rotulos = round(
+            self.RECOLHIDA + (self.EXPANDIDA - self.RECOLHIDA) * 0.52
+        )
+
+        def atualizar_largura(largura):
+            rotulos_abertos = bool(getattr(self, "_rotulos_abertos", False))
+            if aberta and largura >= limite_rotulos and not rotulos_abertos:
+                self._rotular(True)
+            elif not aberta and largura <= limite_rotulos and rotulos_abertos:
+                self._rotular(False)
+
+        if largura_atual == largura_alvo:
+            self.configure(width=largura_alvo)
+            self._rotular(aberta)
+            return
+        ui_motion.animar_largura(
+            self,
+            largura_atual,
+            largura_alvo,
+            duracao_ms=320,
+            passos=20,
+            ao_atualizar=atualizar_largura,
+            curva="ease_in_out_cubic",
+        )
         self.lift()
 
     def _vigiar(self):
