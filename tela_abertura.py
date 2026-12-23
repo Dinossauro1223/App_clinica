@@ -9,11 +9,12 @@ import customtkinter as ctk
 from PIL import Image, ImageOps, ImageTk
 
 import caminhos_app
+import tema
 
 
-BRANCO = "#FFFFFF"
-VERDE = "#27643D"
-CINZA = "#58645B"
+BRANCO = tema.cor_atual(tema.BRANCO)
+VERDE = tema.cor_atual(tema.VERDE_ESC)
+CINZA = tema.cor_atual(tema.SUAVE)
 
 
 class TelaAbertura:
