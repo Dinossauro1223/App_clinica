@@ -204,6 +204,15 @@ class AlmoxUI:
                 pass
         return True
 
+    def pausar_pagina(self):
+        """Invalida callbacks pendentes e pausa pesquisas ao ocultar o módulo."""
+        self._geracao_pagina += 1
+        self._cancelar_busca_itens_pendente()
+
+    def reativar_pagina_cacheada(self):
+        """Atualiza a guia ativa sem recriar seus controles ou filtros."""
+        self._reativar_pagina_cacheada(self.pagina)
+
     def _reativar_pagina_cacheada(self, pagina):
         """Atualiza somente os dados variáveis sem recriar controles nem formulários."""
         if pagina == "Resumo e custos":
