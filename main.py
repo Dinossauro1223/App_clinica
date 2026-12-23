@@ -1647,13 +1647,21 @@ class AppClinica(ctk.CTk):
                     "Gráficos do Mês": getattr(self.mapa, "pausar_graficos", None),
                     "Almoxarifado": getattr(getattr(self, "_almox_ui", None), "pausar_pagina", None),
                 }
+                descartadores = {
+                    "Gráficos do Mês": getattr(self.mapa, "descartar_graficos", None),
+                    "Almoxarifado": getattr(getattr(self, "_almox_ui", None), "descartar_cache", None),
+                }
                 atualizador = atualizadores.get(str(titulo))
                 ocultador = ocultadores.get(str(titulo))
-                if (callable(atualizador) or callable(ocultador)) and cache:
+                descartador = descartadores.get(str(titulo))
+                if (
+                    callable(atualizador) or callable(ocultador) or callable(descartador)
+                ) and cache:
                     self._pilha_abas_laterais.registrar_ciclo_vida(
                         titulo,
                         ao_reativar=atualizador,
                         ao_ocultar=ocultador,
+                        ao_descartar=descartador,
                     )
             else:
                 # Atualiza dados conhecidos sem destruir widgets, campos ou rolagem.
