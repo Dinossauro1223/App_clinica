@@ -209,6 +209,15 @@ class AlmoxUI:
         self._geracao_pagina += 1
         self._cancelar_busca_itens_pendente()
 
+    def descartar_cache(self):
+        """Libera páginas, buscas e referências quando o módulo sai definitivamente da cache."""
+        self.pausar_pagina()
+        self._paginas_cache.clear()
+        self.itens = []
+        self._tbca_nome_cache.clear()
+        if getattr(self.app, "_almox_ui", None) is self:
+            self.app._almox_ui = None
+
     def reativar_pagina_cacheada(self):
         """Atualiza a guia ativa sem recriar seus controles ou filtros."""
         self._reativar_pagina_cacheada(self.pagina)
