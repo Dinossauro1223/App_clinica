@@ -62,6 +62,10 @@ class TestNavegacaoV4(unittest.TestCase):
         codigo = r"""
 import tkinter as tk
 import customtkinter as ctk
+# Mantém as métricas geométricas determinísticas entre runners com DPI distintos.
+# O aplicativo real continua respeitando a escala configurada pelo sistema.
+ctk.set_widget_scaling(1.0)
+ctk.set_window_scaling(1.0)
 from navegacao_ui import BarraLateral, PilhaAbasLaterais
 
 root = ctk.CTk()
