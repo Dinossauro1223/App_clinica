@@ -67,6 +67,15 @@ jobs:
           cp -R mobile/android/app/. "$WORK/app/"
           cp mobile/static/index.html "$WORK/app/assets/index.html"
           cp mobile/static/jsQR.js "$WORK/app/assets/jsQR.js"
+          mkdir -p "$WORK/app/assets/static/orientacoes"
+          cp mobile/static/diluicao.svg "$WORK/app/assets/static/diluicao.svg"
+          cp mobile/static/frutas.svg "$WORK/app/assets/static/frutas.svg"
+          cp mobile/static/escala_aceitacao_alimentar.jpeg "$WORK/app/assets/static/escala_aceitacao_alimentar.jpeg"
+          cp mobile/static/escala_bristol.jpeg "$WORK/app/assets/static/escala_bristol.jpeg"
+          cp mobile/static/escala_urina_armstrong.png "$WORK/app/assets/static/escala_urina_armstrong.png"
+          cp mobile/static/orientacoes/etapa-1-agua.png "$WORK/app/assets/static/orientacoes/etapa-1-agua.png"
+          cp mobile/static/orientacoes/etapa-2-adicionar-suplemento.png "$WORK/app/assets/static/orientacoes/etapa-2-adicionar-suplemento.png"
+          cp mobile/static/orientacoes/etapa-3-misturar.png "$WORK/app/assets/static/orientacoes/etapa-3-misturar.png"
           "$BT/aapt2" compile --dir "$WORK/app/res" -o "$WORK/obj/res.zip"
           "$BT/aapt2" link -o "$WORK/obj/base.apk" -I "$SDK/platforms/android-34/android.jar" \
             --manifest "$WORK/app/AndroidManifest.xml" -A "$WORK/app/assets" \

@@ -20,6 +20,42 @@ from mobile import servidor, service_control
 from mobile_server_manager import consultar_status_servidor, parar_servidor_controlado
 
 
+IMAGENS_ESTATICAS_MOBILE = (
+    ("/static/diluicao.svg", "image/svg+xml", b"<svg"),
+    ("/static/frutas.svg", "image/svg+xml", b"<svg"),
+    ("/static/escala_aceitacao_alimentar.jpeg", "image/jpeg", bytes.fromhex("FFD8FF")),
+    ("/static/escala_bristol.jpeg", "image/jpeg", bytes.fromhex("FFD8FF")),
+    ("/static/escala_urina_armstrong.png", "image/png", bytes.fromhex("89504E470D0A1A0A")),
+    ("/static/orientacoes/etapa-1-agua.png", "image/png", bytes.fromhex("89504E470D0A1A0A")),
+    ("/static/orientacoes/etapa-2-adicionar-suplemento.png", "image/png", bytes.fromhex("89504E470D0A1A0A")),
+    ("/static/orientacoes/etapa-3-misturar.png", "image/png", bytes.fromhex("89504E470D0A1A0A")),
+)
+
+
+def validar_imagens_estaticas_mobile(opener, base_url: str) -> None:
+    """Confirma que o servidor standalone entrega as imagens fixas do mobile."""
+    for caminho, mime, assinatura in IMAGENS_ESTATICAS_MOBILE:
+        try:
+            with opener.open(base_url + caminho, timeout=5) as resposta:
+                dados = resposta.read()
+                tipo_recebido = resposta.headers.get("Content-Type", "")
+                valido = (
+                    resposta.status == 200
+                    and mime in tipo_recebido
+                    and (assinatura in dados[:512] if mime == "image/svg+xml"
+                         else dados.startswith(assinatura))
+                )
+        except Exception as exc:
+            raise RuntimeError(
+                "O servidor standalone não conseguiu servir a imagem %s." % caminho
+            ) from exc
+        if not valido:
+            raise RuntimeError(
+                "A imagem %s está ausente, inválida ou com MIME incorreto no servidor standalone."
+                % caminho
+            )
+
+
 def _porta_livre() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
@@ -115,6 +151,8 @@ def executar(executavel: str | Path, manifesto_path: str | Path, timeout: float 
                 if resposta.status != 200 or b"html" not in pagina[:500].lower():
                     raise RuntimeError("A página web mobile não foi servida pelo pacote standalone.")
                 validar_interface_web_mobile(pagina)
+
+            validar_imagens_estaticas_mobile(opener, url)
 
             with opener.open(url + "/download/NutriLab-Mobile.apk", timeout=5) as resposta:
                 apk = resposta.read()

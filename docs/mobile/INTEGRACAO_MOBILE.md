@@ -167,3 +167,13 @@ As médias apresentadas incluem:
 O sistema não chama uma quantidade de consumo efetivo sem inventário físico/conciliação. Estoque inicial, entradas, transferências para copa, perdas/devoluções e estoque final deverão ser conciliados em etapa subsequente.
 
 A tela **Histórico da produção** no desktop importa automaticamente, antes da consulta, os registros mobile do período selecionado. A importação preserva o nome/categoria do snapshot, substitui cubas somente quando o registro mobile é mais recente e não cria movimentações de estoque. Se a preparação de origem não existir mais no banco desktop, o registro é mantido no mobile e contabilizado como ignorado na importação.
+
+
+## Imagens e orientações disponíveis sem rede
+
+- As três imagens das escalas clínicas, os dois SVGs ilustrativos (`diluicao.svg` e `frutas.svg`) e as três ilustrações de preparo são incluídos nos assets do APK. O aplicativo os serve diretamente do armazenamento local, inclusive quando a conexão cai durante a visita.
+- Os builds local e de CI verificam se as seis imagens incluídas no APK correspondem aos arquivos de `mobile/static`. A versão do APK é 1.0.5; a versão funcional independente do servidor HTTP é 1.2.0.
+- As imagens que o administrador envia pelo editor continuam persistidas nos blocos da orientação no servidor. No login e na reconexão, `GET /api/orientacoes` é pré-carregado no cache local cifrado do Android, incluindo imagens e legendas. Materiais já recebidos podem continuar sendo exibidos sem Wi-Fi.
+- As três ilustrações fixas de preparo agora integram os blocos da orientação permanente de diluição. A migração só acrescenta esses blocos quando a orientação padrão não foi personalizada; não substitui imagens ou textos editados pelo administrador.
+- O editor mantém os caminhos de imagens locais ao reabrir e salvar uma orientação. Quando uma imagem é substituída por um novo upload, o novo arquivo passa a ser armazenado como bloco da orientação.
+- As quebras de linha literais encontradas nos textos iniciais sobre fibras e diabetes foram corrigidas para parágrafos normais, sem alterar a orientação técnica.

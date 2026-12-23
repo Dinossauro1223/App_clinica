@@ -50,6 +50,11 @@ class TestPacoteServidorMobile(unittest.TestCase):
         self.assertIn('"/download/NutriLab-Mobile.apk"', texto)
         self.assertIn("consultar_status_servidor", texto)
         self.assertIn("validar_interface_web_mobile(pagina)", texto)
+        self.assertIn("validar_imagens_estaticas_mobile(opener, url)", texto)
+        for nome in ("diluicao.svg", "frutas.svg", "escala_aceitacao_alimentar.jpeg",
+                     "escala_bristol.jpeg", "escala_urina_armstrong.png",
+                     "etapa-1-agua.png", "etapa-2-adicionar-suplemento.png", "etapa-3-misturar.png"):
+            self.assertIn(nome, texto)
 
     def test_smoke_rejeita_html_mobile_embutido_desatualizado(self):
         from tools.mobile_server_smoke_test import validar_interface_web_mobile

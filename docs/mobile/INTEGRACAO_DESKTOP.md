@@ -14,6 +14,7 @@ O banco antigo configurado no `clinica.db` ou em `%LOCALAPPDATA%` é copiado par
 - **Verificar o que chegou do mobile:** compara o mapa do dia com o do desktop e lista o que o nutricionista precisa conferir; ao mesmo tempo guarda as contagens de refeição e de estoque.
 - **Aplicar marcados / Ignorar marcados:** só entra no mapa o que for aprovado. Itens que só preenchem campos vazios já vêm marcados; os que sobrescrevem dado ou trocam o paciente, não.
 - **Enviar mapa para a copa:** grava o mapa do dia no mobile como administrador e **publica**: as copeiras recebem o popup com os leitos alterados. Antes de enviar, avisa se há alterações da copa ainda não conferidas.
+- **Cadastrar paciente em leito vazio:** a Copa pode abrir um leito livre e registrar o nome e os dados operacionais que já conhece (idade, acompanhante, via/consistência, características da dieta, preferências/aversões, alergias/ITU e informações de suplementação). O registro chega à Administração como proposta nova no fluxo **Verificar o que chegou do mobile**; não cria uma avaliação nutricional nem libera campos exclusivos da Nutrição/Administração. Se houver dados parciais preenchidos, o nome do paciente é exigido para evitar que o servidor descarte silenciosamente as informações.
 - Painel web (`http://localhost:8765`) continua existindo para usuários, setores, itens e horários. A tela abre também sozinha: `python mobile_ui.py` (útil se o botão do `main.py` não for aplicado).
 
 ## 3. Regras do que vem do mobile

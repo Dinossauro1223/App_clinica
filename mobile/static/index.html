@@ -1351,6 +1351,11 @@ async function prepararCacheOffline(usuario, data, setores){
   if(usuario&&['admin','estoque_almox'].includes(usuario.perfil)&&!estoquePendente){
     tarefas.push(()=>api('/api/estoque?estoque=almox&data='+encodeURIComponent(data||'')).catch(()=>null));
   }
+  // Pré-carrega as orientações visíveis e suas imagens no cache cifrado local do APK.
+  if(usuario){
+    const chaveCache=encodeURIComponent([usuario.id||'local',usuario.perfil||'',usuario.id_setor||''].join('|'));
+    tarefas.push(()=>api('/api/orientacoes?cache_usuario='+chaveCache).catch(()=>null));
+  }
   // Só administradores podem consultar os pedidos de compra e os prazos médios.
   if(usuario&&usuario.perfil==='admin'&&!estoquePendente){
     tarefas.push(()=>api('/api/admin/almox/pedidos').catch(()=>null));
@@ -1383,6 +1388,8 @@ async function abrir(u,hoje){
   aplicaTemaMobile(lerTemaMobile(),false);
   aplicaEscalaTextoMobile(lerEscalaTextoMobile(),false);
   S.setores=(await api('/api/setores')).setores;
+  // Inicia o cache offline ainda durante a abertura da sessão; não bloqueia a montagem da tela.
+  prepararCacheOffline(u,hoje,(S.setores||[]).map(x=>({...x}))).catch(()=>{});
   S.setor=(S.setores[0]||{}).id||'';
   S.itens=(await api('/api/itens')).itens;
   S.suplementos=(await api('/api/suplementos')).suplementos||[];
@@ -2227,8 +2234,10 @@ function leitoCopaHtml(l,P=[]){
  const dietaJaMarcada=caracteristicas.some(([,nome,marcado])=>marcado&&nome.toLowerCase()===dietaCaracteristica.toLowerCase());
  const extraDieta=dietaCaracteristica&&!dietaJaMarcada?'<span class=tg>'+esc(dietaCaracteristica)+'</span>':'';
  const caracteristicasVisuais=opcoes+extraDieta+'<label class=tg><input type=checkbox class=v-itu '+(d.itu?'checked':'')+'> Infecção no trato urinário (ITU)</label>';
- const conteudoPaciente=ocupado?
-  '<div class=cartao><b>Paciente:</b> '+esc(l.nome)+'<br><b>Dieta base:</b> '+esc(dietaBase)+'</div>'+
+ const campoNome=ocupado
+  ?'<div class=cartao><b>Paciente:</b> '+esc(l.nome)+'<br><b>Dieta base:</b> '+esc(dietaBase)+'</div>'
+  :'<div class=cartao><b>Novo paciente neste leito</b><label class=f>Paciente (nome)<input type=text class=nm maxlength=120 placeholder="Nome completo" autocomplete=off></label><p class=mini>Informe o nome e preencha somente as informações que já estiverem disponíveis. A Administração receberá o registro para conferência e planejamento da visita.</p></div>';
+ const conteudoPaciente=campoNome+
   '<div class=cartao><b>Idade</b><div class=filtros><label class=f>Idade (anos)<input type=number min=0 max=130 class=ia value="'+esc(l.idade_anos??'')+'"></label><label class=f>Meses<input type=number min=0 max=11 class=im value="'+esc(l.idade_meses??'')+'"></label></div></div>'+
   '<div class=cartao><b>Acompanhante</b><label class=tg><input type=checkbox class=ac '+(l.acompanhante?'checked':'')+'> Possui acompanhante</label></div>'+
   '<div class=cartao><b>Via de alimentação e consistência</b><div class=filtros><label class=f>Via de alimentação<select class=via>'+selectOpts(['','Oral','Enteral','Zero'],l.via||'')+'</select></label><label class=f>Consistência<select class=cons>'+selectOpts(['','Livre','Branda','Pastosa','Líq/Past','Líquida'],l.consistencia||'')+'</select></label></div></div>'+
@@ -2236,11 +2245,10 @@ function leitoCopaHtml(l,P=[]){
   '<label class=f>Preferências<textarea class=ps rows=2 maxlength=500>'+esc(l.pref_sim||'')+'</textarea></label>'+
   '<label class=f>Aversões — não oferecer<textarea class=pn rows=2 maxlength=500>'+esc(l.pref_nao||'')+'</textarea></label>'+
   '<label class=f>Alergias e intolerâncias<textarea class=v-alergias rows=2 maxlength=500>'+esc(d.alergias_intolerancias||'')+'</textarea></label>'+
-  '<div class=cartao><b>Suplementos atualmente vinculados</b>'+(suplementos?'<ul>'+suplementos+'</ul>':'<p>Não há suplemento registrado.</p>')+'</div>'+'<input type=hidden class=v-caracteristicas-copa value="'+esc(d.caracteristicas_copa_json||'')+'">'
-  :'<div class=cartao>Leito livre</div>';
+  '<div class=cartao><b>Suplementos atualmente vinculados</b>'+(suplementos?'<ul>'+suplementos+'</ul>':'<p>Não há suplemento registrado.</p>')+'</div>'+'<input type=hidden class=v-caracteristicas-copa value="'+esc(d.caracteristicas_copa_json||'')+'">';
  return '<details class="cartao leito" data-id="'+l.id_leito+'" data-paciente-id="'+(l.id_paciente??'')+'" data-ocupacao-id="'+esc(l.id_ocupacao||'')+'" data-sup-json="'+esc(JSON.stringify(suplementosAtivosMobile(l)))+'">'+
-  '<summary><b class=cod>'+esc(l.codigo)+'</b> '+(ocupado?esc(l.nome):'<i class=mini>leito livre</i>')+'</summary>'+conteudoPaciente+(ocupado?suplementosCopaHtml(l,P):'')+
-  '<div hidden>'+hidden('nm',l.nome)+
+  '<summary><b class=cod>'+esc(l.codigo)+'</b> '+(ocupado?esc(l.nome):'<i class=mini>leito livre · cadastro disponível</i>')+'</summary>'+conteudoPaciente+suplementosCopaHtml(l,P)+
+  '<div hidden>'+(ocupado?hidden('nm',l.nome):'')+
   check('car-dm',l.dm)+check('car-has',l.has)+check('car-laxativa',l.laxativa)+check('car-constipante',l.constipante)+check('car-drc',l.drc)+'</div>'+
   '</details>';
 }
@@ -2295,6 +2303,18 @@ function suplementosDoSnapshot(e){
  try{const dados=JSON.parse(e.dataset.supJson||'[]');return Array.isArray(dados)?dados:[];}catch(_e){return [];}
 }
 const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]')].map(e=>{
+ const nome=(e.querySelector('.nm')?.value||'').trim();
+ const campoNome=e.querySelector('.nm');
+ const temDadosParciais=[
+  e.querySelector('.ia')?.value,e.querySelector('.im')?.value,
+  e.querySelector('.via')?.value,e.querySelector('.cons')?.value,
+  e.querySelector('.ps')?.value,e.querySelector('.pn')?.value,
+  e.querySelector('.v-alergias')?.value
+ ].some(valor=>String(valor??'').trim())||
+ !!e.querySelector('.ac')?.checked||
+ [...e.querySelectorAll('.car-dm,.car-has,.car-laxativa,.car-constipante,.car-drc,.v-itu,.copa-sup-add:checked')].some(c=>c.checked);
+ if(S.u?.perfil==='copa'&&campoNome?.type!=='hidden'&&!nome&&temDadosParciais)
+  throw new Error('Informe o nome do paciente antes de salvar as demais informações do leito novo.');
  const suplementos=ehStaff()?[...e.querySelectorAll('[data-sup]')].map(c=>{
   const id=Number(c.querySelector('.sp-id').value),item=S.suplementos.find(x=>x.id_suplemento===id);
   const refeicoes=[...c.querySelectorAll('.sp-ref:checked')].map(x=>x.value);
@@ -2341,7 +2361,7 @@ const coleta=(raiz=document)=>[...raiz.querySelectorAll('details.leito[data-id]'
     preparacoes:refeicoes.map(refeicao=>({refeicao,dose:volume,agua_adicionada_ml:agua,agua_separada_ml:null}))};
 }).filter(Boolean))]:suplementosDoSnapshot(e));
  return {id_leito:+e.dataset.id,id_paciente:e.dataset.pacienteId?Number(e.dataset.pacienteId):null,
-  id_ocupacao:e.dataset.ocupacaoId||null,nome:e.querySelector('.nm').value,idade_anos:e.querySelector('.ia').value,
+  id_ocupacao:e.dataset.ocupacaoId||null,nome,idade_anos:e.querySelector('.ia').value,
   idade_meses:e.querySelector('.im').value,sexo:(e.querySelector('.sexo:checked')||e.querySelector('.sexo'))?.value||'',cor:(e.querySelector('.cor:checked')||e.querySelector('.cor'))?.value||'',dieta:S.u?.perfil==='copa'?undefined:e.querySelector('.di')?.value||'',
   consistencia:e.querySelector('.cons').value,via:e.querySelector('.via').value,
   dm:e.querySelector('.car-dm').checked,has:e.querySelector('.car-has').checked,
@@ -3089,13 +3109,16 @@ const FRUTAS=[
 ];
 function frutaFig(f){ return '<span class="fruta-fig f-' + f.id + '" role=img aria-label="Ilustração de ' + esc(f.nome) + '"></span>'; }
 function renderOrientacaoBloco(b){
- if(b.tipo==='imagem'&&b.data){
-  return '<figure class=orientacao-imagem><img class=img-diluicao src="data:'+esc(b.mime||'image/jpeg')+';base64,'+b.data+'" alt="Imagem da orientação">'+(b.legenda?'<figcaption>'+esc(b.legenda)+'</figcaption>':'')+'</figure>';
+ if(b.tipo==='imagem'){
+  const src=b.arquivo?'/static/'+esc(b.arquivo):(b.data?'data:'+esc(b.mime||'image/jpeg')+';base64,'+b.data:'');
+  if(!src)return '';
+  return '<figure class=orientacao-imagem><img class=img-diluicao src="'+src+'" alt="Imagem da orientação" loading=lazy>'+(b.legenda?'<figcaption>'+esc(b.legenda)+'</figcaption>':'')+'</figure>';
  }
  return '<div class=orientacao-texto>'+esc(b.texto||'').replace(/\n/g,'<br>')+'</div>';
 }
 async function vOrientacoes(){
- const j=await api('/api/orientacoes'),os=j.orientacoes||[];
+ const chaveCache=encodeURIComponent([S.u?.id||'local',S.u?.perfil||'',S.u?.id_setor||''].join('|'));
+ const j=await api('/api/orientacoes?cache_usuario='+chaveCache),os=j.orientacoes||[];
  window._orientacoesCache=os;
  const admin=S.u.perfil==='admin';
  const setor=S.u.perfil==='copa'?'copa':S.u.perfil==='estoque_almox'?'almox':S.u.perfil==='estoque_cozinha'?'cozinha':'todos';
@@ -3107,7 +3130,7 @@ async function vOrientacoes(){
   const editar=admin?'<button class="btn sec peq" onclick="abrirEditorOrientacao('+o.id+')">Editar orientação</button>':'';
   return '<article class=cartao><div class=orientacao-cabecalho><h2>'+esc(o.titulo)+'</h2>'+editar+'</div><div class=mini>'+setores+'</div>'+blocos+'</article>';
  }).join('');
- const guiaCopa=setor==='copa'?'<div class=cartao><h2 style="margin-top:0">Preparo de bebidas e suplementos</h2><p class=mini>Execute as etapas na ordem e confira a prescrição ou ficha técnica antes de iniciar.</p><div class=passos-preparo><article class=passo-preparo><img class=img-etapa-preparo src="/static/orientacoes/etapa-1-agua.png" alt="Medir o volume de água prescrito"><b>1. Meça o líquido</b>Use copo graduado e confira os mililitros.</article><article class=passo-preparo><img class=img-etapa-preparo src="/static/orientacoes/etapa-2-adicionar-suplemento.png" alt="Adicionar a quantidade prescrita de pó"><b>2. Pese e adicione</b>Confira os gramas na prescrição ou ficha técnica.</article><article class=passo-preparo><img class=img-etapa-preparo src="/static/orientacoes/etapa-3-misturar.png" alt="Misturar até dissolver"><b>3. Misture</b>O volume final aumenta após acrescentar o pó.</article></div><div class=orientacao-nota><b>Atenção:</b> ajuste o volume final somente depois de misturar, quando a prescrição solicitar volume final. Não estime a quantidade de pó.</div><h3>Reconheça as frutas</h3><div class=frutas-grade>'+FRUTAS.map(f=>'<article class=fruta-card><div class=fruta-topo>'+frutaFig(f)+'<b>'+esc(f.nome)+'</b></div></article>').join('')+'</div><h3>Potássio nas frutas — por 100 g</h3><div class=potassio-grafico>'+FRUTAS.slice().sort((a,b)=>a.potassio-b.potassio).map(f=>'<div class=potassio-linha><span>'+esc(f.nome)+'</span><div class=potassio-barra><span style="width:'+Math.max(2,(f.potassio/360)*100)+'%"></span></div><span class=potassio-valor>'+f.potassio.toFixed(1).replace('.',',')+'</span></div>').join('')+'</div><p class=potassio-legenda>O gráfico é apoio visual e não libera nem proíbe alimentos. Respeite a prescrição individual e confirme dúvidas com a Nutrição. Fonte dos dados de composição: <a href="https://www.tbca.net.br/base-dados/" rel="noopener">Tabela Brasileira de Composição de Alimentos (TBCA)</a>.</p></div>':'';
+ const guiaCopa=setor==='copa'?'<div class=cartao><h2 style="margin-top:0">Frutas e potássio</h2><h3>Reconheça as frutas</h3><div class=frutas-grade>'+FRUTAS.map(f=>'<article class=fruta-card><div class=fruta-topo>'+frutaFig(f)+'<b>'+esc(f.nome)+'</b></div></article>').join('')+'</div><h3>Potássio nas frutas — por 100 g</h3><div class=potassio-grafico>'+FRUTAS.slice().sort((a,b)=>a.potassio-b.potassio).map(f=>'<div class=potassio-linha><span>'+esc(f.nome)+'</span><div class=potassio-barra><span style="width:'+Math.max(2,(f.potassio/360)*100)+'%"></span></div><span class=potassio-valor>'+f.potassio.toFixed(1).replace('.',',')+'</span></div>').join('')+'</div><p class=potassio-legenda>O gráfico é apoio visual e não libera nem proíbe alimentos. Respeite a prescrição individual e confirme dúvidas com a Nutrição. Fonte dos dados de composição: <a href="https://www.tbca.net.br/base-dados/" rel="noopener">Tabela Brasileira de Composição de Alimentos (TBCA)</a>.</p></div>':'';
  $('#vista').innerHTML='<h2>Orientações — '+esc(nomeSetor)+'</h2><p class=mini>Materiais específicos do setor. Confira a versão mais recente sempre que iniciar uma atividade.</p>'+
   (admin?'<button class=btn onclick="abrirEditorOrientacao(null)">＋ Nova orientação</button>':'')+
   (cards||'<div class=cartao>Não há orientações cadastradas para este setor. Solicite ao administrador a criação de um material específico.</div>')+
@@ -3132,8 +3155,9 @@ function renderEditorOrientacao(){
  const setores=[['copa','Copa'],['almox','Almoxarifado'],['cozinha','Cozinha']];
  const opcoes=setores.map(x=>'<label class=tg><input type=checkbox class=editor-setor value="'+x[0]+'" '+(e.setores.includes(x[0])?'checked':'')+'> '+x[1]+'</label>').join(' ');
  const blocos=e.blocos.map((b,i)=>{
+  const srcImagem=b.arquivo?'/static/'+esc(b.arquivo):(b.data?'data:'+esc(b.mime||'image/jpeg')+';base64,'+b.data:'');
   const conteudo=b.tipo==='texto'?'<label class=f>Texto<textarea rows=5 maxlength=8000 oninput="atualizarTextoBloco('+i+',this.value)">'+esc(b.texto||'')+'</textarea></label>':
-   '<label class=f>Imagem de apoio<input type=file accept="image/jpeg,image/png,image/webp" onchange="carregarImagemBloco('+i+',this)"></label>'+(b.data?'<img class=img-diluicao src="data:'+esc(b.mime||'image/jpeg')+';base64,'+b.data+'" alt="Prévia da imagem"><label class=f>Legenda (opcional)<input maxlength=240 value="'+esc(b.legenda||'')+'" oninput="atualizarLegendaBloco('+i+',this.value)"></label>':'<p class=mini>Selecione uma imagem JPEG, PNG ou WebP. O arquivo será otimizado para o celular.</p>');
+   '<label class=f>Imagem de apoio<input type=file accept="image/jpeg,image/png,image/webp" onchange="carregarImagemBloco('+i+',this)"></label>'+(srcImagem?'<img class=img-diluicao src="'+srcImagem+'" alt="Prévia da imagem"><label class=f>Legenda (opcional)<input maxlength=240 value="'+esc(b.legenda||'')+'" oninput="atualizarLegendaBloco('+i+',this.value)"></label>':'<p class=mini>Selecione uma imagem JPEG, PNG ou WebP. O arquivo será otimizado para o celular.</p>');
   return '<div class=editor-orientacao><div class=orientacao-cabecalho><b>Bloco '+(i+1)+' — '+(b.tipo==='texto'?'Texto':'Imagem')+'</b><div><button class="btn sec peq" '+(i===0?'disabled':'')+' onclick="moverBlocoOrientacao('+i+',-1)">↑</button> <button class="btn sec peq" '+(i===e.blocos.length-1?'disabled':'')+' onclick="moverBlocoOrientacao('+i+',1)">↓</button> <button class="btn no peq" onclick="removerBlocoOrientacao('+i+')">Remover</button></div></div>'+conteudo+'</div>';
  }).join('');
  const modal=document.getElementById('modalEditorOrientacao');
@@ -3162,7 +3186,9 @@ function carregarImagemBloco(i,input){
    if(url.length>650000)url=canvas.toDataURL('image/jpeg',0.68);
    if(url.length>650000){aviso('A imagem continua muito grande. Reduza a resolução e tente novamente.',1);return;}
    const partes=url.split(',');
-   window._editorOrientacao.blocos[i]={...window._editorOrientacao.blocos[i],tipo:'imagem',mime:partes[0].slice(5).split(';')[0],data:partes[1]};
+   const bloco={...window._editorOrientacao.blocos[i],tipo:'imagem',mime:partes[0].slice(5).split(';')[0],data:partes[1]};
+   delete bloco.arquivo;
+   window._editorOrientacao.blocos[i]=bloco;
    renderEditorOrientacao();aviso('Imagem adicionada ao bloco.',0);
   };
   img.onerror=()=>aviso('Não foi possível abrir a imagem selecionada.',1);
@@ -3180,7 +3206,7 @@ const salvarEditorOrientacao=tenta(async()=>{
  const blocos=e.blocos;
  if(!blocos.length)throw new Error('Adicione pelo menos um bloco de texto ou imagem.');
  if(blocos.some(b=>b.tipo==='texto'&&!String(b.texto||'').trim()))throw new Error('Preencha ou remova os blocos de texto vazios.');
- if(blocos.some(b=>b.tipo==='imagem'&&!b.data))throw new Error('Selecione uma imagem em cada bloco de imagem.');
+ if(blocos.some(b=>b.tipo==='imagem'&&!b.data&&!b.arquivo))throw new Error('Selecione uma imagem em cada bloco de imagem.');
  const texto=blocos.filter(b=>b.tipo==='texto').map(b=>b.texto).join('\n\n');
  await api('/api/admin/orientacoes',{id:e.id,titulo,texto,setores,blocos});
  fecharEditorOrientacao();await vOrientacoes();aviso('Orientação salva e publicada nos setores selecionados.',0);

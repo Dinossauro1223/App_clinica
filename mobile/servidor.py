@@ -254,14 +254,51 @@ ORIENTACOES_INICIAIS = [
     ("diluicao", "Como preparar uma bebida com pó",
      "Siga sempre a quantidade escrita na prescrição, na ficha técnica ou no rótulo do produto. Não use uma medida padrão para todos os pós: cada produto pode precisar de uma quantidade diferente.\n\n1. Separe o produto correto e confira a quantidade indicada.\n2. Meça a água ou outro líquido autorizado em um copo dosador graduado. Leia a marca dos mililitros (mL) na altura dos olhos.\n3. Coloque o pó em uma balança limpa e confira o peso em gramas (g), ou use somente a medida que acompanha o produto quando a orientação permitir. Não use colher de cozinha como estimativa.\n4. Coloque o pó no líquido e mexa até dissolver e ficar uniforme. O volume pode mudar depois que o pó é acrescentado.\n5. Se a orientação pedir VOLUME FINAL, complete somente até a marca final indicada, depois de misturar. Se pedir quantidade de líquido inicial, não complete por conta própria.\n\nUse somente o líquido autorizado para aquele produto e paciente. Não acrescente açúcar. Higienize mãos e utensílios, identifique o preparo e respeite o prazo, a temperatura e o descarte definidos pelo fabricante e pelo serviço. Em caso de dúvida, pare e pergunte à Nutrição.", 10),
     ("intestino", "Frutas, fibras e funcionamento intestinal",
-     "Para auxiliar o trânsito intestinal, prefira a fruta inteira, respeitando a consistência prescrita; mantenha a casca comestível quando estiver higienizada e for permitida. Fibras precisam de líquido adequado, conforme a prescrição e as restrições de cada pessoa.\\n\\nA quantidade de fibras varia conforme a fruta, a variedade, a porção e o preparo. A composição nutricional deve ser conferida na ficha específica do alimento, considerando a parte comestível e a forma de preparo. A quantidade de fibras, isoladamente, não mede o efeito laxativo de uma porção nem substitui avaliação clínica.\\n\\nNão existe uma lista universal de frutas constipantes. A maturação, a presença de casca, o preparo, a porção e a tolerância individual podem alterar a resposta. Suco coado costuma fornecer menos fibra que a fruta inteira.\\n\\nAjuste a escolha à dieta prescrita, à aceitação, à mastigação/deglutição e à tolerância. Não transforme uma orientação laxativa ou constipante em mudança de cardápio sem confirmação da Nutrição. Para consultar valores de composição, use a ficha do alimento na TBCA/USP.",
+     "Para auxiliar o trânsito intestinal, prefira a fruta inteira, respeitando a consistência prescrita. Mantenha a casca comestível quando estiver higienizada e for permitida. As fibras precisam de oferta de líquidos adequada à prescrição e às restrições de cada pessoa.\n\nA quantidade de fibras varia conforme a fruta, a variedade, a porção e o preparo. Confira a composição nutricional na ficha específica do alimento, considerando a parte comestível e a forma de preparo. A quantidade de fibras, isoladamente, não mede o efeito laxativo de uma porção nem substitui a avaliação clínica.\n\nNão existe uma lista universal de frutas constipantes. A maturação, a presença de casca, o preparo, a porção e a tolerância individual podem alterar a resposta. O suco coado costuma fornecer menos fibras do que a fruta inteira.\n\nAjuste a escolha à dieta prescrita, à aceitação, à mastigação, à deglutição e à tolerância. Não transforme uma orientação laxativa ou constipante em mudança de cardápio sem confirmação da Nutrição. Para consultar valores de composição, use a ficha do alimento na TBCA/USP.",
      20),
     ("potassio", "Potássio das frutas: como comparar",
      "O gráfico mostra a quantidade de potássio em 100 g da parte comestível de cada fruta, usando alimentos in natura identificados na TBCA/USP. A quantidade na porção servida será diferente: depende do peso da porção, da variedade e do preparo.\n\nValores menores no gráfico indicam menos potássio por 100 g em comparação com as outras frutas mostradas. Isso não significa que uma fruta esteja automaticamente liberada ou proibida. Pessoas com doença renal podem ter necessidades diferentes conforme exames, função dos rins, medicamentos, porção e orientação individual.\n\nUse o gráfico como apoio para conversar com a Nutrição. Não exclua nem ofereça frutas por conta própria. Confira sempre a ficha TBCA correspondente ao alimento realmente comprado e servido.", 30),
     ("diabetes", "Montagem da dieta para diabetes",
-     "Dieta para diabetes não significa retirar todas as frutas ou preparar refeições sem carboidratos. Arroz, feijão, leite, frutas, pães e outros alimentos fornecem carboidratos e precisam entrar na quantidade e na distribuição definidas na prescrição.\\n\\nPrefira fruta inteira, sem açúcar adicionado. Não troque fruta por suco por conta própria: o suco pode concentrar carboidratos em menor volume e geralmente contém menos fibra que a fruta inteira. Não ofereça refresco adoçado, açúcar, mel ou xaropes como rotina.\\n\\nA composição de carboidratos varia conforme a fruta, a variedade, a porção e o preparo. Consulte a ficha específica na TBCA/USP; a consulta não classifica uma fruta como proibida ou liberada. Respeite porção, horário e consistência prescritos. Para pessoas com esquema fixo de insulina, a regularidade da quantidade e do horário de carboidratos é especialmente importante.\\n\\nA equipe da cozinha e da copa deve seguir o cardápio e a identificação da dieta. Dúvidas, substituições, hipoglicemia ou mudança de consistência devem ser encaminhadas à Nutrição/Enfermagem; não ajuste a dieta por iniciativa própria.",
+     "Dieta para diabetes não significa retirar todas as frutas nem preparar refeições sem carboidratos. Arroz, feijão, leite, frutas, pães e outros alimentos fornecem carboidratos e devem fazer parte da quantidade e da distribuição definidas na prescrição.\n\nPrefira fruta inteira, sem açúcar adicionado. Não troque fruta por suco por conta própria: o suco pode concentrar carboidratos em menor volume e geralmente contém menos fibras do que a fruta inteira. Não ofereça refresco adoçado, açúcar, mel ou xaropes como rotina.\n\nA composição de carboidratos varia conforme a fruta, a variedade, a porção e o preparo. Consulte a ficha específica na TBCA/USP. Essa consulta não classifica uma fruta como proibida ou liberada. Respeite a porção, o horário e a consistência prescritos. Para pessoas com esquema fixo de insulina, a regularidade da quantidade e do horário dos carboidratos é especialmente importante.\n\nA equipe da cozinha e da copa deve seguir o cardápio e a identificação da dieta. Dúvidas, substituições, hipoglicemia ou mudanças de consistência devem ser encaminhadas à Nutrição ou à Enfermagem. Não ajuste a dieta por iniciativa própria.",
      40),
 ]
+
+# Arquivos ilustrativos fixos de orientação; nomes e caminhos são uma lista permitida,
+# também usada pelo cliente Android para servir as mesmas imagens sem rede.
+ORIENTACAO_ASSETS = {
+    "orientacoes/etapa-1-agua.png": {
+        "nome": "etapa-1-agua.png", "legenda": "1. Meça o líquido",
+    },
+    "orientacoes/etapa-2-adicionar-suplemento.png": {
+        "nome": "etapa-2-adicionar-suplemento.png", "legenda": "2. Pese e adicione o suplemento",
+    },
+    "orientacoes/etapa-3-misturar.png": {
+        "nome": "etapa-3-misturar.png", "legenda": "3. Misture até ficar uniforme",
+    },
+}
+
+
+def _blocos_padrao_orientacao_diluicao(texto):
+    """Monta a orientação inicial com ilustrações estáticas empacotadas no servidor/APK."""
+    blocos = [{"tipo": "texto", "texto": texto}]
+    pasta = (AQUI / "static" / "orientacoes").resolve()
+    for relativo, metadados in ORIENTACAO_ASSETS.items():
+        arquivo = (AQUI / "static" / relativo).resolve()
+        if pasta not in arquivo.parents or not arquivo.is_file():
+            continue
+        try:
+            dados = arquivo.read_bytes()
+        except OSError:
+            continue
+        if not dados.startswith(b"\x89PNG\r\n\x1a\n"):
+            continue
+        blocos.append({
+            "tipo": "imagem",
+            "arquivo": relativo,
+            "mime": "image/png",
+            "legenda": metadados["legenda"],
+        })
+    return blocos
 
 
 class Erro(Exception):
@@ -518,6 +555,43 @@ def migrar(c):
         c.execute("UPDATE orientacoes SET titulo=?, texto=?, setores_json='[\"copa\"]', atualizado_em=? "
                   "WHERE slug=? AND atualizado_por IS NULL",
                   (titulo, texto, agora(), slug))
+    # As ilustrações de preparo que antes apareciam apenas em um cartão separado
+    # passam a integrar a orientação persistente de diluição. Não altera materiais
+    # já personalizados nem imagens que o administrador tenha enviado.
+    diluicao = c.execute(
+        "SELECT id, texto, blocos_json, atualizado_por FROM orientacoes WHERE slug='diluicao'"
+    ).fetchone()
+    if diluicao and diluicao["atualizado_por"] is None:
+        try:
+            blocos_existentes = json.loads(diluicao["blocos_json"] or "[]")
+        except (TypeError, ValueError):
+            blocos_existentes = []
+        if not isinstance(blocos_existentes, list):
+            blocos_existentes = []
+        blocos_padrao = _blocos_padrao_orientacao_diluicao(diluicao["texto"])
+        arquivos_existentes = {
+            str(item.get("arquivo") or "")
+            for item in blocos_existentes
+            if isinstance(item, dict) and item.get("tipo") == "imagem"
+        }
+        imagens_faltantes = [
+            item for item in blocos_padrao[1:]
+            if item.get("arquivo") and item["arquivo"] not in arquivos_existentes
+        ]
+        alterou = False
+        if not blocos_existentes and len(blocos_padrao) > 1:
+            blocos_existentes = blocos_padrao
+            alterou = True
+        elif imagens_faltantes:
+            if not any(isinstance(item, dict) and item.get("tipo") == "texto" for item in blocos_existentes):
+                blocos_existentes.insert(0, {"tipo": "texto", "texto": diluicao["texto"]})
+            blocos_existentes.extend(imagens_faltantes)
+            alterou = True
+        if alterou:
+            c.execute(
+                "UPDATE orientacoes SET blocos_json=? WHERE id=?",
+                (json.dumps(blocos_existentes, ensure_ascii=False), diluicao["id"]),
+            )
     # Os materiais originais eram instruções operacionais da Copa. Se uma versão
     # anterior os deixou marcados para todos os setores, corrige o escopo uma vez;
     # escolhas setoriais personalizadas (subconjuntos) são preservadas.
@@ -4029,6 +4103,17 @@ def _rotear(c, ip, m, p, q, b, auth):
                         blocos.append({"tipo": "texto", "texto": conteudo})
                     elif tipo_bloco == "imagem":
                         mime = str(bloco.get("mime") or "").lower().strip()
+                        legenda = str(bloco.get("legenda") or "").strip()[:240]
+                        arquivo_padrao = str(bloco.get("arquivo") or "").strip()
+                        if arquivo_padrao:
+                            metadados = ORIENTACAO_ASSETS.get(arquivo_padrao)
+                            if not metadados or mime not in ("", "image/png"):
+                                raise Erro("A imagem local não pertence ao catálogo de ilustrações do NutriLab.")
+                            blocos.append({
+                                "tipo": "imagem", "arquivo": arquivo_padrao,
+                                "mime": "image/png", "legenda": legenda,
+                            })
+                            continue
                         dados = str(bloco.get("data") or "").strip()
                         if mime not in ("image/jpeg", "image/png", "image/webp") or not dados or len(dados) > 650000:
                             raise Erro("Bloco de imagem inválido ou acima do limite permitido.")
@@ -4046,7 +4131,6 @@ def _rotear(c, ip, m, p, q, b, auth):
                         bytes_imagens += len(bruto)
                         if bytes_imagens > 1500000:
                             raise Erro("As imagens da orientação excedem 1,5 MB no total.")
-                        legenda = str(bloco.get("legenda") or "").strip()[:240]
                         blocos.append({"tipo": "imagem", "mime": mime, "data": dados, "legenda": legenda})
                     else:
                         raise Erro("Tipo de bloco inválido. Use texto ou imagem.")
@@ -4072,8 +4156,18 @@ def _rotear(c, ip, m, p, q, b, auth):
             setores_json = json.dumps(setores, ensure_ascii=False)
             if b.get("id") not in (None, ""):
                 oid = int(b["id"])
-                cur = c.execute("UPDATE orientacoes SET titulo=?,texto=?,setores_json=?,blocos_json=?,atualizado_por=?,atualizado_em=? WHERE id=?",
-                                (titulo, texto, setores_json, blocos_json, u["id"], agora(), oid))
+                if blocos_recebidos is None:
+                    cur = c.execute(
+                        "UPDATE orientacoes SET titulo=?,texto=?,setores_json=?,blocos_json=?,atualizado_por=?,atualizado_em=? WHERE id=?",
+                        (titulo, texto, setores_json, blocos_json, u["id"], agora(), oid),
+                    )
+                else:
+                    # O editor recebe imagens legadas como blocos via GET. Ao salvar,
+                    # esses blocos passam a ser a fonte única para evitar duplicação.
+                    cur = c.execute(
+                        "UPDATE orientacoes SET titulo=?,texto=?,setores_json=?,blocos_json=?,imagem_data=NULL,imagem_tipo=NULL,atualizado_por=?,atualizado_em=? WHERE id=?",
+                        (titulo, texto, setores_json, blocos_json, u["id"], agora(), oid),
+                    )
                 if not cur.rowcount:
                     raise Erro("Tópico não encontrado.", 404)
             else:
@@ -4790,7 +4884,13 @@ class Manipulador(BaseHTTPRequestHandler):
                     arquivo = (raiz / nome).resolve()
                     if raiz not in arquivo.parents or not arquivo.is_file():
                         raise Erro("Arquivo estático não encontrado.", 404)
-                    tipo = mimetypes.guess_type(arquivo.name)[0] or "application/octet-stream"
+                    tipos_estaticos = {
+                        ".svg": "image/svg+xml",
+                        ".png": "image/png",
+                        ".jpg": "image/jpeg",
+                        ".jpeg": "image/jpeg",
+                    }
+                    tipo = tipos_estaticos.get(arquivo.suffix.lower()) or mimetypes.guess_type(arquivo.name)[0] or "application/octet-stream"
                     return self._enviar(200, arquivo.read_bytes(), tipo)
                 raise Erro("Página não encontrada.", 404)
             if m == "GET" and caminho_api == "/api/refeicoes/relatorio/exportar.csv":
