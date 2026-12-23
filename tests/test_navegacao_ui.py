@@ -1,8 +1,10 @@
 """Testes unitários sem display para a barra v4 e a pilha de guias."""
 import unittest
+from collections import OrderedDict
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+import navegacao_ui
 from navegacao_ui import BarraLateral, PilhaAbasLaterais
 
 
@@ -40,6 +42,9 @@ class WidgetFake:
 
     def grid_remove(self):
         self.grid_removed = True
+
+    def winfo_exists(self):
+        return not self.destroyed
 
 
 def preparar_barra_simulada(barra):
@@ -505,6 +510,86 @@ app.destroy()
         app.grid_columnconfigure.assert_called_once_with(0, minsize=58)
         self.assertTrue(salvar.call_args.args[0]["barra_fixa"])
         barra._abrir.assert_called_once_with(True)
+
+    def test_pilha_reutiliza_a_mesma_pagina_e_atualiza_sem_remontar(self):
+        base = WidgetFake()
+        conteudo = WidgetFake()
+        pilha = SimpleNamespace(
+            _ativa=base, _base=base, _conteudo=conteudo, _titulo="",
+            _paginas=OrderedDict(), _ultima_pagina_criada=False,
+        )
+        with patch.object(navegacao_ui.ctk, "CTkFrame", side_effect=lambda *_a, **_k: WidgetFake()):
+            pacientes = PilhaAbasLaterais.abrir(pilha, "Pacientes")
+            self.assertTrue(PilhaAbasLaterais.ultima_pagina_criada.fget(pilha))
+            atualizador = Mock()
+            self.assertTrue(PilhaAbasLaterais.registrar_ciclo_vida(
+                pilha, "Pacientes", ao_reativar=atualizador
+            ))
+
+            mapa = PilhaAbasLaterais.abrir(pilha, "Mapa Nutricional")
+            self.assertFalse(pacientes.packed)
+            self.assertFalse(pacientes.destroyed)
+            self.assertTrue(mapa.packed)
+
+            pacientes_reutilizados = PilhaAbasLaterais.abrir(pilha, "Pacientes")
+            self.assertIs(pacientes_reutilizados, pacientes)
+            self.assertFalse(PilhaAbasLaterais.ultima_pagina_criada.fget(pilha))
+            self.assertTrue(pacientes.packed)
+            self.assertFalse(pacientes.destroyed)
+            self.assertTrue(PilhaAbasLaterais.reativar_pagina_atual(pilha))
+            atualizador.assert_called_once_with()
+
+    def test_pagina_contextual_e_descartada_sem_perder_pagina_pai(self):
+        base = WidgetFake()
+        pilha = SimpleNamespace(
+            _ativa=base, _base=base, _conteudo=WidgetFake(), _titulo="",
+            _paginas=OrderedDict(), _ultima_pagina_criada=False,
+        )
+        with patch.object(navegacao_ui.ctk, "CTkFrame", side_effect=lambda *_a, **_k: WidgetFake()):
+            pacientes = PilhaAbasLaterais.abrir(pilha, "Pacientes")
+            perfil = PilhaAbasLaterais.abrir(pilha, "Perfil do paciente", cache=False)
+            self.assertFalse(pacientes.packed)
+            self.assertFalse(pacientes.destroyed)
+            self.assertFalse(perfil._nutrilab_cacheada)
+
+            voltar = PilhaAbasLaterais.abrir(pilha, "Pacientes")
+            self.assertIs(voltar, pacientes)
+            self.assertTrue(perfil.destroyed)
+            self.assertTrue(pacientes.packed)
+
+    def test_cache_de_paginas_tem_limite_e_remove_a_mais_antiga(self):
+        base = WidgetFake()
+        pilha = SimpleNamespace(
+            _ativa=base, _base=base, _conteudo=WidgetFake(), _titulo="",
+            _paginas=OrderedDict(), _ultima_pagina_criada=False,
+        )
+        limite_original = PilhaAbasLaterais.MAX_PAGINAS_CACHE
+        try:
+            PilhaAbasLaterais.MAX_PAGINAS_CACHE = 2
+            with patch.object(navegacao_ui.ctk, "CTkFrame", side_effect=lambda *_a, **_k: WidgetFake()):
+                primeira = PilhaAbasLaterais.abrir(pilha, "Primeira")
+                PilhaAbasLaterais.abrir(pilha, "Segunda")
+                PilhaAbasLaterais.abrir(pilha, "Terceira")
+                self.assertTrue(primeira.destroyed)
+                self.assertEqual(list(pilha._paginas), ["Segunda", "Terceira"])
+        finally:
+            PilhaAbasLaterais.MAX_PAGINAS_CACHE = limite_original
+
+    def test_limpar_descarta_todas_as_paginas_preservadas(self):
+        base = WidgetFake()
+        pilha = SimpleNamespace(
+            _ativa=base, _base=base, _conteudo=WidgetFake(), _titulo="",
+            _paginas=OrderedDict(), _ultima_pagina_criada=False,
+        )
+        with patch.object(navegacao_ui.ctk, "CTkFrame", side_effect=lambda *_a, **_k: WidgetFake()):
+            primeira = PilhaAbasLaterais.abrir(pilha, "Primeira")
+            segunda = PilhaAbasLaterais.abrir(pilha, "Segunda")
+            resultado = PilhaAbasLaterais.limpar(pilha)
+        self.assertIs(resultado, base)
+        self.assertTrue(primeira.destroyed)
+        self.assertTrue(segunda.destroyed)
+        self.assertEqual(pilha._paginas, {})
+        self.assertTrue(base.packed)
 
     def test_pilha_fecha_somente_a_pagina_principal_atual(self):
         base, pagina = WidgetFake(), WidgetFake()
