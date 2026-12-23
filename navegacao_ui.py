@@ -388,8 +388,39 @@ class PilhaAbasLaterais(ctk.CTkFrame):
             try:
                 callback()
             except Exception:
-                # Um hook de ciclo de vida não pode impedir a navegação ou o fechamento.
                 pass
+
+    @staticmethod
+    def _notificar_descarte(pagina):
+        callback = getattr(pagina, "_nutrilab_ao_descartar", None)
+        if callable(callback):
+            try:
+                callback()
+            except Exception:
+                pass
+        for atributo in (
+            "_nutrilab_ao_reativar", "_nutrilab_ao_ocultar",
+            "_nutrilab_ao_descartar",
+        ):
+            try:
+                setattr(pagina, atributo, None)
+            except Exception:
+                pass
+
+    def _destruir_pagina(self, pagina, *, notificar_ocultacao=False):
+        if not self._widget_existe(pagina):
+            return
+        if notificar_ocultacao:
+            self._notificar_ocultacao(pagina)
+        self._notificar_descarte(pagina)
+        try:
+            pagina._fechando_painel = True
+        except Exception:
+            pass
+        try:
+            pagina.destroy()
+        except tk.TclError:
+            pass
 
     def _ocultar_pagina_ativa(self):
         anterior = self._ativa
@@ -401,11 +432,7 @@ class PilhaAbasLaterais(ctk.CTkFrame):
         except tk.TclError:
             pass
         if not getattr(anterior, "_nutrilab_cacheada", False):
-            try:
-                anterior._fechando_painel = True
-                anterior.destroy()
-            except (AttributeError, tk.TclError):
-                pass
+            self._destruir_pagina(anterior)
 
     def _limitar_cache(self):
         while len(self._paginas) > self.MAX_PAGINAS_CACHE:
@@ -413,11 +440,7 @@ class PilhaAbasLaterais(ctk.CTkFrame):
             if antiga is self._ativa:
                 self._paginas[chave] = antiga
                 continue
-            try:
-                antiga._fechando_painel = True
-                antiga.destroy()
-            except (AttributeError, tk.TclError):
-                pass
+            self._destruir_pagina(antiga)
 
     def abrir(self, titulo, *, cache=True):
         """Abre página existente quando possível; telas contextuais podem ser descartáveis."""
@@ -432,6 +455,7 @@ class PilhaAbasLaterais(ctk.CTkFrame):
             frame._nutrilab_chave_cache = chave if cache else None
             frame._nutrilab_ao_reativar = None
             frame._nutrilab_ao_ocultar = None
+            frame._nutrilab_ao_descartar = None
             if cache:
                 self._paginas[chave] = frame
         else:
@@ -445,13 +469,16 @@ class PilhaAbasLaterais(ctk.CTkFrame):
             self._limitar_cache()
         return frame
 
-    def registrar_ciclo_vida(self, titulo, *, ao_reativar=None, ao_ocultar=None):
-        """Registra atualização leve e pausa específica sem remontar os widgets."""
+    def registrar_ciclo_vida(
+        self, titulo, *, ao_reativar=None, ao_ocultar=None, ao_descartar=None
+    ):
+        """Registra atualização, pausa e descarte sem remontar os widgets."""
         frame = self._paginas.get(str(titulo))
         if not self._widget_existe(frame):
             return False
         frame._nutrilab_ao_reativar = ao_reativar
         frame._nutrilab_ao_ocultar = ao_ocultar
+        frame._nutrilab_ao_descartar = ao_descartar
         return True
 
     def reativar_pagina_atual(self):
@@ -473,12 +500,7 @@ class PilhaAbasLaterais(ctk.CTkFrame):
         chave = getattr(frame, "_nutrilab_chave_cache", None)
         if chave is not None and self._paginas.get(chave) is frame:
             self._paginas.pop(chave, None)
-        self._notificar_ocultacao(frame)
-        try:
-            frame._fechando_painel = True
-        except Exception:
-            pass
-        frame.destroy()
+        self._destruir_pagina(frame, notificar_ocultacao=True)
         self._ativa = self._base
         self._base.pack(fill="both", expand=True)
         self._titulo = ""
@@ -490,28 +512,32 @@ class PilhaAbasLaterais(ctk.CTkFrame):
         return self.fechar(self._ativa)
 
     def limpar(self):
-        """Descarta explicitamente todas as páginas e volta ao contêiner base."""
-        if self._ativa is not self._base:
-            self._notificar_ocultacao(self._ativa)
+        """Descarta todas as páginas e limpa seus recursos vinculados."""
+        ativa = self._ativa
+        if ativa is not self._base:
+            self._notificar_ocultacao(ativa)
             try:
-                self._ativa.pack_forget()
+                ativa.pack_forget()
             except tk.TclError:
                 pass
-        for pagina in tuple(self._paginas.values()):
-            try:
-                pagina._fechando_painel = True
-                pagina.destroy()
-            except (AttributeError, tk.TclError):
-                pass
+
+        paginas = tuple(self._paginas.values())
         self._paginas.clear()
-        if self._ativa is not self._base and not getattr(self._ativa, "_nutrilab_cacheada", False):
-            try:
-                self._ativa._fechando_painel = True
-                self._ativa.destroy()
-            except (AttributeError, tk.TclError):
-                pass
+        for pagina in paginas:
+            self._destruir_pagina(
+                pagina, notificar_ocultacao=(pagina is ativa)
+            )
+
+        if ativa is not self._base and not getattr(
+            ativa, "_nutrilab_cacheada", False
+        ):
+            self._destruir_pagina(ativa)
+
         for filho in self._base.winfo_children():
-            filho.destroy()
+            try:
+                filho.destroy()
+            except tk.TclError:
+                pass
         self._ativa = self._base
         self._base.pack(fill="both", expand=True)
         self._titulo = ""
