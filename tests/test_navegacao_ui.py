@@ -40,6 +40,16 @@ class WidgetFake:
         self.grid_removed = True
 
 
+def preparar_barra_simulada(barra):
+    """Conecta os métodos auxiliares reais às fixtures SimpleNamespace."""
+    barra._widgets_rotulos = lambda: BarraLateral._widgets_rotulos(barra)
+    barra._configurar_rotulos = (
+        lambda aberta, cor_texto=None:
+        BarraLateral._configurar_rotulos(barra, aberta, cor_texto)
+    )
+    return barra
+
+
 class TestNavegacaoV4(unittest.TestCase):
     def test_widgets_reais_customtkinter_em_processo_isolado(self):
         import os
@@ -426,6 +436,7 @@ app.destroy()
             titulos=[(titulo, "CLÍNICA")], lbl_titulo=WidgetFake(),
             lbl_rodape=rodape, rodape="© NutriLab",
         )
+        preparar_barra_simulada(barra)
         BarraLateral._rotular(barra, False)
         self.assertEqual(botao.configs[-1]["text"], "👥")
         self.assertEqual(botao.configs[-1]["anchor"], "center")
@@ -440,6 +451,7 @@ app.destroy()
             rolagem=SimpleNamespace(_scrollbar=scrollbar),
             _scrollbar_grid={"row": 0, "column": 1, "sticky": "ns"},
         )
+        preparar_barra_simulada(barra)
         BarraLateral._rotular(barra, False)
         self.assertTrue(scrollbar.grid_removed)
         BarraLateral._rotular(barra, True)
@@ -452,6 +464,7 @@ app.destroy()
             titulos=[], lbl_titulo=WidgetFake(), lbl_rodape=WidgetFake(),
             rodape="© NutriLab",
         )
+        preparar_barra_simulada(barra)
         BarraLateral._rotular(barra, True)
         self.assertEqual(botao.configs[-1]["text"], "  👥    Pacientes")
         self.assertEqual(botao.configs[-1]["anchor"], "w")
