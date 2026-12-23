@@ -407,6 +407,9 @@ app.destroy()
         self.assertIn('duracao_ms=320', fonte)
         self.assertIn('passos=20', fonte)
         self.assertIn('curva="ease_in_out_cubic"', fonte)
+        self.assertIn("ui_motion.animar_cor_texto(", fonte)
+        self.assertIn("animar=True", fonte)
+        self.assertIn("ao_final=finalizar_recolhimento", fonte)
         metodo = fonte.split("    def _abrir(self, aberta):", 1)[1].split(
             "    def _vigiar(self):", 1
         )[0]
