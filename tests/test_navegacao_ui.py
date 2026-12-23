@@ -525,14 +525,16 @@ app.destroy()
             pacientes = PilhaAbasLaterais.abrir(pilha, "Pacientes")
             self.assertTrue(PilhaAbasLaterais.ultima_pagina_criada.fget(pilha))
             atualizador = Mock()
+            pausar = Mock()
             self.assertTrue(PilhaAbasLaterais.registrar_ciclo_vida(
-                pilha, "Pacientes", ao_reativar=atualizador
+                pilha, "Pacientes", ao_reativar=atualizador, ao_ocultar=pausar
             ))
 
             mapa = PilhaAbasLaterais.abrir(pilha, "Mapa Nutricional")
             self.assertFalse(pacientes.packed)
             self.assertFalse(pacientes.destroyed)
             self.assertTrue(mapa.packed)
+            pausar.assert_called_once_with()
 
             pacientes_reutilizados = PilhaAbasLaterais.abrir(pilha, "Pacientes")
             self.assertIs(pacientes_reutilizados, pacientes)
