@@ -74,7 +74,8 @@ class TestTemaGlobal(unittest.TestCase):
 
     def test_barra_lateral_usa_texto_adaptativo_sobre_superficie_verde(self):
         fonte = (Path(__file__).resolve().parents[1] / "navegacao_ui.py").read_text(encoding="utf-8")
-        self.assertIn("text_color=tema.TEXTO_INVERTIDO", fonte)
+        self.assertIn("tema.cor_atual(tema.TEXTO_INVERTIDO)", fonte)
+        self.assertIn("fill=self.cor_texto", fonte)
         self.assertNotIn("text_color=tema.LARANJA_TEXTO, anchor=\"w\"", fonte)
         self.assertNotIn('text_color=tema.SUAVE, justify="left", anchor="w"', fonte)
 
