@@ -18,6 +18,7 @@ def animar_largura(
 
     estado = {"after_id": None}
     setattr(widget, "_nutrilab_animacao_largura", estado)
+    setattr(widget, "_nutrilab_animacao_largura_erro", None)
     intervalo = max(1, duracao_ms // passos)
     largura_inicial, largura_final = float(inicio), float(fim)
 
@@ -34,16 +35,25 @@ def animar_largura(
         largura = round(largura_inicial + (largura_final - largura_inicial) * progresso)
         try:
             widget.configure(width=largura)
-            if ao_atualizar:
-                ao_atualizar(largura)
         except Exception:
             setattr(widget, "_nutrilab_animacao_largura", None)
             return
+
+        # Agenda o próximo quadro antes de atualizar elementos auxiliares. Um
+        # erro no fade dos rótulos não pode interromper o movimento da sidebar.
         if indice < passos:
             estado["after_id"] = widget.after(intervalo, lambda: quadro(indice + 1))
         else:
             estado["after_id"] = None
             setattr(widget, "_nutrilab_animacao_largura", None)
+
+        if ao_atualizar:
+            try:
+                ao_atualizar(largura)
+            except Exception as erro:
+                setattr(widget, "_nutrilab_animacao_largura_erro", erro)
+                import traceback
+                traceback.print_exc()
 
     quadro(0)
 
