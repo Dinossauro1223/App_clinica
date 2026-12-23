@@ -348,7 +348,7 @@ class BarraLateral(ctk.CTkFrame):
 class PilhaAbasLaterais(ctk.CTkFrame):
     """Mantém uma pequena cache LRU de páginas para evitar reconstruções repetidas."""
 
-    MAX_PAGINAS_CACHE = 6
+    MAX_PAGINAS_CACHE = 4
 
     def __init__(self, master):
         super().__init__(master, fg_color="transparent", corner_radius=0)
