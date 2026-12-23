@@ -398,6 +398,30 @@ class TestFaixa(BaseDosTestes):
         self.assertEqual(faixa.deslocamento, faixa.carrossel.x_da_posicao(1))
 
 
+    def test_pausar_e_retomar_preserva_progresso_da_animacao(self):
+        faixa = self.nova_faixa(3, largura=1100)
+        faixa.proximo()
+        self.assertIsNotNone(faixa._anim)
+        inicio, de, para = faixa._anim
+        job = faixa._job_animacao
+
+        faixa.pausar()
+        self.assertTrue(faixa._pausada)
+        self.assertEqual(faixa._anim[1:], (de, para))
+        self.assertIsNone(faixa._job_animacao)
+        self.assertNotIn(job, faixa.canvas.agendados)
+
+        self.relogio.avancar(2.5)
+        faixa.retomar()
+
+        self.assertFalse(faixa._pausada)
+        self.assertAlmostEqual(faixa._anim[0], inicio + 2.5)
+        self.assertIsNotNone(faixa._job_animacao)
+        job_retomado = faixa._job_animacao
+        faixa.retomar()
+        self.assertEqual(faixa._job_animacao, job_retomado)
+
+
 class TestArraste(BaseDosTestes):
     def arrastar(self, faixa, de, para, dt_por_passo=0.05, passos=4, soltar_depois=0.2):
         c = faixa.canvas
