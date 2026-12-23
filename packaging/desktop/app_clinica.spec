@@ -60,6 +60,17 @@ ARQUIVOS_DATA = [
     (ARQUIVO_LMS_OMS, 'data/references/oms'),
     (ARQUIVO_CLASSIFICACOES_OMS, 'data/references/oms'),
 ]
+
+# GIF animado da abertura: incluído somente quando o arquivo multiquadro
+# verdadeiro estiver presente no projeto. O JPG continua como fallback.
+for NOME_GIF_ABERTURA in ("nutrilab_splash.gif", "NUTRILAB_logo.gif"):
+    CAMINHO_GIF_ABERTURA = os.path.join(
+        RAIZ, "assets", "images", "tela_inicial", NOME_GIF_ABERTURA
+    )
+    if os.path.isfile(CAMINHO_GIF_ABERTURA):
+        ARQUIVOS_DATA.append((
+            CAMINHO_GIF_ABERTURA, "assets/images/tela_inicial"
+        ))
 # O pacote standalone do servidor é embutido como instalador, mas instalado
 # em pasta versionada fora do executável desktop no primeiro uso.
 ARQUIVO_PACOTE_SERVIDOR = os.path.join(
