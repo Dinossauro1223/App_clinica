@@ -1,4 +1,4 @@
-"""Navegação v4: barra lateral compacta/expansível e pilha de páginas laterais."""
+"""Navegação lateral em Canvas e pilha de páginas laterais."""
 import tkinter as tk
 from tkinter import ttk
 
@@ -7,296 +7,491 @@ import tema
 import ui_motion
 
 
-class BarraLateral(ctk.CTkFrame):
-    """Barra de 58 px que expande sobre o conteúdo até 250 px, com rolagem própria."""
+class BarraLateral(tk.Frame):
+    """Barra compacta de 58 px que expande até 250 px sem recriar widgets."""
 
     RECOLHIDA = 58
     EXPANDIDA = 250
+    DURACAO_ABERTURA_MS = 150
+    PASSOS_ABERTURA = 8
 
-    def __init__(self, app, secoes, config, rodape="", persistir=True, referencias_comando=None):
-        super().__init__(app, width=self.RECOLHIDA, corner_radius=0, fg_color=tema.VERDE_ESC,
-                         border_width=0)
+    def __init__(
+        self, app, secoes, config, rodape="", persistir=True,
+        referencias_comando=None
+    ):
+        self.cor_fundo = tema.cor_atual(tema.VERDE_ESC)
+        self.cor_texto = tema.cor_atual(tema.TEXTO_INVERTIDO)
+        self.cor_hover = tema.cor_atual(tema.VERDE_HOVER)
+        self.cor_ativo = tema.cor_atual(tema.LARANJA)
+        super().__init__(
+            app, width=self.RECOLHIDA, bg=self.cor_fundo,
+            borderwidth=0, highlightthickness=0
+        )
+
         self.app = app
         self.rodape = rodape
         self.referencias_comando = referencias_comando
+        self.aberta = False
+        self.ativo = None
+        self.fixa = False
+        self.itens = {}
+        self.titulos = []
+        self._fora = 0
+        self._hover_item = None
+        self._animacao_largura_id = None
+        self._animacao_alvo = None
+        self._vigia_id = None
+        self._largura_coluna_atual = self.RECOLHIDA
+        self._rotulos_abertos = False
+        self._itens_secoes = []
+        self._item_config = None
+
         try:
             if persistir:
-                from configuracoes_ui import _ler as _ler_preferencias, _salvar as _salvar_preferencias
+                from configuracoes_ui import (
+                    _ler as _ler_preferencias,
+                    _salvar as _salvar_preferencias,
+                )
                 self._ler_preferencias = _ler_preferencias
                 self._salvar_preferencias = _salvar_preferencias
                 self.fixa = bool(_ler_preferencias().get("barra_fixa", False))
             else:
                 self._ler_preferencias = lambda: {}
                 self._salvar_preferencias = lambda _dados: False
-                self.fixa = False
         except Exception:
             self._ler_preferencias = lambda: {}
             self._salvar_preferencias = lambda _dados: False
-            self.fixa = False
-        self.aberta = False
-        self.ativo = None
-        self.itens = {}
-        self.titulos = []
-        self._fora = 0
+
         self.pack_propagate(False)
         self.place(x=0, y=0, relheight=1.0)
 
-        topo = ctk.CTkFrame(self, fg_color="transparent", height=52)
-        topo.pack(fill="x")
-        topo.pack_propagate(False)
-        self.btn_toggle = ctk.CTkButton(
-            topo, text="☰", width=38, height=35, corner_radius=10,
-            fg_color="transparent", hover_color=tema.VERDE_HOVER,
-            text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(18, "bold"), command=self.alternar
+        self.topo = tk.Canvas(
+            self, height=52, bg=self.cor_fundo, bd=0,
+            highlightthickness=0
         )
-        self.btn_toggle.pack(side="left", padx=8, pady=6)
-        self.lbl_titulo = ctk.CTkLabel(
-            topo, text="", font=tema.fonte(15, "bold"), text_color=tema.TEXTO_INVERTIDO
-        )
-        self.lbl_titulo.pack(side="left", padx=4)
+        self.topo.pack(side="top", fill="x")
 
-        rod = ctk.CTkFrame(self, fg_color="transparent")
-        rod.pack(side="bottom", fill="x")
-        # Créditos e acesso às referências permanecem lado a lado no rodapé.
-        self.rodape_linha = ctk.CTkFrame(rod, fg_color="transparent")
-        self.rodape_linha.pack(side="bottom", fill="x", padx=4, pady=(1, 6))
-        self.lbl_rodape = ctk.CTkLabel(
-            self.rodape_linha, text="", font=tema.fonte(9),
-            text_color=tema.TEXTO_INVERTIDO, justify="left", anchor="w", wraplength=105
-        )
-        self.lbl_rodape.pack(side="left", fill="x", expand=True, padx=(4, 2))
-        if callable(self.referencias_comando):
-            self.btn_referencias = ctk.CTkButton(
-                self.rodape_linha, text="📚 Referências", width=112, anchor="center", height=32,
-                corner_radius=9, fg_color="transparent", hover_color=tema.VERDE_HOVER,
-                text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(10, "bold"),
-                command=self.referencias_comando,
-            )
-            self.btn_referencias.pack(side="right", padx=(2, 4))
-        self._adicionar_item(rod, *config, rodape=True)
+        area_menu = tk.Frame(self, bg=self.cor_fundo, bd=0, highlightthickness=0)
+        area_menu.pack(side="top", fill="both", expand=True)
+        area_menu.grid_rowconfigure(0, weight=1)
+        area_menu.grid_columnconfigure(0, weight=1)
 
-        self.rolagem = ctk.CTkScrollableFrame(
-            self, fg_color="transparent", scrollbar_button_color=tema.VERDE_HOVER,
-            scrollbar_button_hover_color=tema.VERDE
+        self.canvas = tk.Canvas(
+            area_menu, bg=self.cor_fundo, bd=0, highlightthickness=0,
+            yscrollincrement=36
         )
-        self.rolagem.pack(fill="both", expand=True)
-        # O scrollbar ocupa 16 px mesmo quando a barra tem apenas 58 px.
-        # Recolhido, ele desloca visualmente os ícones para a esquerda; ocultá-lo
-        # devolve toda a largura ao conteúdo. A rolagem pelo mouse continua ativa.
-        self._scrollbar_grid = {}
-        barra_rolagem = getattr(self.rolagem, "_scrollbar", None)
-        if barra_rolagem is not None:
-            try:
-                self._scrollbar_grid = barra_rolagem.grid_info()
-            except tk.TclError:
-                self._scrollbar_grid = {}
-        for nome, itens in secoes:
-            lbl = ctk.CTkLabel(
-                self.rolagem, text=nome, font=tema.fonte(9, "bold"),
-                text_color=tema.TEXTO_INVERTIDO, anchor="w"
-            )
-            lbl.pack(fill="x", padx=13, pady=(9, 3))
-            self.titulos.append((lbl, nome))
-            for item in itens:
-                self._adicionar_item(self.rolagem, *item)
-        self._largura_coluna_atual = self.EXPANDIDA if self.fixa else self.RECOLHIDA
-        app.grid_columnconfigure(0, minsize=self._largura_coluna_atual)
-        self.configure(width=self.EXPANDIDA if self.fixa else self.RECOLHIDA)
-        app.bind("<Control-b>", self.alternar, add="+")
-        app.bind("<apostrophe>", self._atalho_apostrofo, add="+")
+        self.scrollbar = tk.Scrollbar(
+            area_menu, orient="vertical", command=self.canvas.yview,
+            bg=self.cor_fundo, troughcolor=self.cor_fundo,
+            activebackground=self.cor_hover, highlightthickness=0,
+            relief="flat", bd=0, width=12
+        )
+        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.scrollbar.grid(row=0, column=1, sticky="ns")
+        # Compatibilidade com integrações que consultam a barra de rolagem.
+        area_menu._scrollbar = self.scrollbar
+        self.rolagem = area_menu
+
+        self.rodape_canvas = tk.Canvas(
+            self, height=88, bg=self.cor_fundo, bd=0,
+            highlightthickness=0
+        )
+        self.rodape_canvas.pack(side="bottom", fill="x")
+
+        for titulo, itens in secoes:
+            self.titulos.append((None, titulo))
+            grupo = []
+            for icone, texto, comando in itens:
+                item = {"icone": icone, "texto": texto, "comando": comando}
+                grupo.append(item)
+                self.itens[texto] = (None, None, icone)
+            self._itens_secoes.append((titulo, grupo))
+
+        icone_config, texto_config, comando_config = config
+        self._item_config = {
+            "icone": icone_config,
+            "texto": texto_config,
+            "comando": comando_config,
+        }
+        self.itens[texto_config] = (None, None, icone_config)
+
+        self.topo.bind("<Button-1>", self._clique_topo)
+        self.topo.bind("<Motion>", self._mover_topo)
+        self.canvas.bind("<Button-1>", self._clique_menu)
+        self.canvas.bind("<Motion>", self._mover_menu)
+        self.canvas.bind("<Leave>", self._sair_menu)
+        self.canvas.bind("<MouseWheel>", self._rolar)
+        self.canvas.bind("<Button-4>", self._rolar)
+        self.canvas.bind("<Button-5>", self._rolar)
+        self.rodape_canvas.bind("<Button-1>", self._clique_rodape)
+        self.rodape_canvas.bind("<Motion>", self._mover_rodape)
+        self.rodape_canvas.bind("<Leave>", self._sair_rodape)
+        self.topo.bind("<Configure>", lambda _evento: self._desenhar_topo())
+        self.canvas.bind("<Configure>", lambda _evento: self._desenhar_menu())
+        self.rodape_canvas.bind(
+            "<Configure>", lambda _evento: self._desenhar_rodape()
+        )
+
+        largura_inicial = self.EXPANDIDA if self.fixa else self.RECOLHIDA
+        self.aberta = bool(self.fixa)
+        self.configure(width=largura_inicial)
+        self.app.grid_columnconfigure(0, minsize=largura_inicial)
+        self._largura_coluna_atual = largura_inicial
         self._rotular(self.fixa)
-        self.after(150, self._vigiar)
+        self.app.bind("<Control-b>", self.alternar, add="+")
+        self.app.bind("<apostrophe>", self._atalho_apostrofo, add="+")
+        self._vigia_id = self.after(150, self._vigiar)
 
-    def _adicionar_item(self, pai, icone, texto, comando, rodape=False):
-        linha = ctk.CTkFrame(pai, fg_color="transparent", height=36)
-        linha.pack(fill="x", padx=5, pady=1)
-        linha.pack_propagate(False)
-        marca = ctk.CTkFrame(linha, width=4, height=33, corner_radius=3, fg_color="transparent")
-        marca.place(x=0, y=0, relheight=1.0)
-        botao = ctk.CTkButton(
-            linha, text=icone, anchor="center", height=34, corner_radius=8,
-            fg_color="transparent", hover_color=tema.VERDE_HOVER,
-            text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(15),
-            command=lambda: (self.marcar(texto), comando())
+    @staticmethod
+    def _texto_item(icone, texto, aberta):
+        return f"{icone}    {texto}" if aberta else str(icone)
+
+    @staticmethod
+    def _calcular_largura(inicio, fim, progresso):
+        """Curva ease-out de baixa latência, contínua no início e na chegada."""
+        t = max(0.0, min(1.0, float(progresso)))
+        suave = 1.0 - (1.0 - t) ** 3
+        return round(float(inicio) + (float(fim) - float(inicio)) * suave)
+
+    @staticmethod
+    def _arredondado(canvas, x1, y1, x2, y2, raio, **opcoes):
+        raio = max(1, min(int(raio), int((x2 - x1) / 2), int((y2 - y1) / 2)))
+        pontos = [
+            x1 + raio, y1, x2 - raio, y1,
+            x2, y1, x2, y1 + raio,
+            x2, y2 - raio, x2, y2,
+            x2 - raio, y2, x1 + raio, y2,
+            x1, y2, x1, y2 - raio,
+            x1, y1 + raio, x1, y1,
+        ]
+        return canvas.create_polygon(
+            pontos, smooth=True, splinesteps=16, **opcoes
         )
-        botao.pack(side="left", fill="x", expand=True)
-        self.itens[texto] = (marca, botao, icone)
-        if rodape:
-            self._item_config = texto
 
-    def _widgets_rotulos(self):
-        widgets = [botao for _texto, (_marca, botao, _icone) in self.itens.items()]
-        widgets.extend(lbl for lbl, _nome in self.titulos)
-        widgets.extend((self.lbl_titulo, self.lbl_rodape))
-        if hasattr(self, "btn_referencias"):
-            widgets.append(self.btn_referencias)
-        return widgets
+    def _cor_item(self, texto):
+        if texto == self.ativo or texto == self._hover_item:
+            return self.cor_hover
+        return self.cor_fundo
 
-    def _configurar_rotulos(self, aberta, cor_texto=None):
-        for texto, (_marca, botao, icone) in self.itens.items():
-            selecionado = texto == getattr(self, "ativo", None)
-            opcoes = {
-                "text": f"  {icone}    {texto}" if aberta else icone,
-                "anchor": "w" if aberta else "center",
-                "fg_color": tema.VERDE_HOVER if selecionado else "transparent",
-                "font": tema.fonte(12 if aberta else 16, "bold" if selecionado else "normal"),
-            }
-            if cor_texto is not None:
-                opcoes["text_color"] = cor_texto
-            botao.configure(**opcoes)
-        for lbl, nome in self.titulos:
-            opcoes = {
-                "text": nome if aberta else "•",
-                "anchor": "w" if aberta else "center",
-            }
-            if cor_texto is not None:
-                opcoes["text_color"] = cor_texto
-            lbl.configure(**opcoes)
-        opcoes_titulo = {"text": "NutriLab" if aberta else ""}
-        opcoes_rodape = {"text": self.rodape if aberta else "©"}
-        if cor_texto is not None:
-            opcoes_titulo["text_color"] = cor_texto
-            opcoes_rodape["text_color"] = cor_texto
-        self.lbl_titulo.configure(**opcoes_titulo)
-        self.lbl_rodape.configure(**opcoes_rodape)
-        if hasattr(self, "btn_referencias"):
-            opcoes_referencias = {
-                "text": "📚 Referências" if aberta else "📚",
-                "width": 108 if aberta else 34,
-                "anchor": "center",
-            }
-            if cor_texto is not None:
-                opcoes_referencias["text_color"] = cor_texto
-            self.btn_referencias.configure(**opcoes_referencias)
-            self.lbl_rodape.configure(wraplength=105 if aberta else 16)
-
-    def _animar_cor_rotulos(self, cor_final, ao_final=None):
-        widgets = self._widgets_rotulos()
-        if not widgets:
-            if callable(ao_final):
-                ao_final()
+    def _desenhar_topo(self):
+        if not self.winfo_exists():
             return
-        cor_fundo = tema.cor_atual(tema.VERDE_ESC)
-
-        def animar(widget, callback=None):
-            try:
-                cor_inicio = widget.cget("text_color")
-                if isinstance(cor_inicio, (tuple, list)):
-                    cor_inicio = tema.cor_atual(cor_inicio)
-            except (tk.TclError, AttributeError):
-                cor_inicio = cor_fundo if cor_final != cor_fundo else tema.cor_atual(tema.TEXTO_INVERTIDO)
-            ui_motion.animar_cor_texto(
-                widget, cor_inicio, cor_final,
-                duracao_ms=170, passos=11, ao_final=callback
+        largura = max(1, self.topo.winfo_width())
+        self.topo.delete("all")
+        self.topo.create_rectangle(
+            0, 0, largura, 52, fill=self.cor_fundo, outline=""
+        )
+        self._arredondado(
+            self.topo, 7, 7, 47, 45, 10,
+            fill=self.cor_hover if self._hover_item == "__toggle__"
+            else self.cor_fundo,
+            outline=""
+        )
+        self.topo.create_text(
+            27, 26, text="☰", fill=self.cor_texto,
+            font=("Segoe UI", 18, "bold"), tags=("toggle",)
+        )
+        if self._rotulos_abertos:
+            self.topo.create_text(
+                62, 26, text="NutriLab", anchor="w",
+                fill=self.cor_texto, font=("Segoe UI", 15, "bold")
             )
 
-        for indice, widget in enumerate(widgets):
-            finaliza = ao_final if indice == len(widgets) - 1 else None
-            animar(widget, finaliza)
+    def _desenhar_menu(self):
+        if not self.winfo_exists():
+            return
+        largura = max(1, self.canvas.winfo_width())
+        try:
+            posicao_scroll = self.canvas.yview()[0]
+        except (tk.TclError, IndexError):
+            posicao_scroll = 0.0
 
-    def _rotular(self, aberta, animar=False):
-        aberta = bool(aberta)
-        self.aberta = aberta
-        self._rotulos_abertos = aberta
-        cor_texto = tema.cor_atual(tema.TEXTO_INVERTIDO)
-        cor_fundo = tema.cor_atual(tema.VERDE_ESC)
+        self.canvas.delete("all")
+        y = 8
+        for titulo, itens in self._itens_secoes:
+            self.canvas.create_text(
+                largura / 2 if not self._rotulos_abertos else 13,
+                y + 7,
+                text=titulo if self._rotulos_abertos else "•",
+                anchor="center" if not self._rotulos_abertos else "w",
+                fill=self.cor_texto,
+                font=("Segoe UI", 9, "bold"),
+            )
+            y += 20
+            for item in itens:
+                texto = item["texto"]
+                tags = ("item", f"item:{texto}")
+                self._arredondado(
+                    self.canvas, 5, y, largura - 5, y + 35, 8,
+                    fill=self._cor_item(texto), outline="", tags=tags
+                )
+                if texto == self.ativo:
+                    self.canvas.create_rectangle(
+                        4, y + 2, 8, y + 33,
+                        fill=self.cor_ativo, outline="", tags=tags
+                    )
+                self.canvas.create_text(
+                    largura / 2 if not self._rotulos_abertos else 16,
+                    y + 17,
+                    text=self._texto_item(
+                        item["icone"], texto, self._rotulos_abertos
+                    ),
+                    anchor="center" if not self._rotulos_abertos else "w",
+                    fill=self.cor_texto,
+                    font=(
+                        "Segoe UI Emoji",
+                        16 if not self._rotulos_abertos else 12,
+                        "bold" if texto == self.ativo else "normal",
+                    ),
+                    tags=tags,
+                )
+                y += 38
+            y += 5
 
-        barra_rolagem = getattr(getattr(self, "rolagem", None), "_scrollbar", None)
-        if barra_rolagem is not None:
-            try:
-                if aberta:
-                    # grid_remove() preserva a configuração original do Tk.
-                    # Rechamar grid() sem parâmetros restaura essa configuração
-                    # de forma portável; reaplicar o dicionário retornado por
-                    # grid_info() pode falhar entre plataformas por incluir
-                    # opções internas como "in".
-                    if self._scrollbar_grid:
-                        barra_rolagem.grid()
-                else:
-                    barra_rolagem.grid_remove()
-            except tk.TclError:
-                # Fallback explícito para versões de CustomTkinter nas quais
-                # a configuração removida não seja restaurada automaticamente.
-                if aberta and self._scrollbar_grid:
-                    try:
-                        barra_rolagem.grid(row=0, column=1, sticky="ns")
-                    except tk.TclError:
-                        pass
+        self.canvas.configure(scrollregion=(0, 0, largura, max(y + 4, 1)))
+        if posicao_scroll > 0:
+            self.canvas.yview_moveto(posicao_scroll)
+
+    def _desenhar_rodape(self):
+        if not self.winfo_exists():
+            return
+        largura = max(1, self.rodape_canvas.winfo_width())
+        aberta = self._rotulos_abertos
+        self.rodape_canvas.delete("all")
+        config = self._item_config
+        config_texto = self._texto_item(
+            config["icone"], config["texto"], aberta
+        )
+        config_tags = ("item", f"item:{config['texto']}")
+        self._arredondado(
+            self.rodape_canvas, 5, 2, largura - 5, 38, 8,
+            fill=self._cor_item(config["texto"]), outline="", tags=config_tags
+        )
+        self.rodape_canvas.create_text(
+            largura / 2 if not aberta else 16, 20,
+            text=config_texto,
+            anchor="center" if not aberta else "w",
+            fill=self.cor_texto,
+            font=("Segoe UI Emoji", 16 if not aberta else 12, "normal"),
+            tags=config_tags
+        )
 
         if aberta:
-            existe_fade_em_andamento = any(
-                getattr(widget, "_nutrilab_animacao_cor_texto", None)
-                for widget in self._widgets_rotulos()
+            texto = self.rodape or "©"
+            largura_livro = 112 if callable(self.referencias_comando) else 0
+            self.rodape_canvas.create_text(
+                8, 48, text=texto, anchor="nw",
+                width=max(18, largura - largura_livro - 18),
+                fill=self.cor_texto, font=("Segoe UI", 9), justify="left"
             )
-            self._configurar_rotulos(
-                True, None if animar and existe_fade_em_andamento
-                else cor_fundo if animar else cor_texto
-            )
-            if animar:
-                self._animar_cor_rotulos(cor_texto)
-        elif animar:
-            # Mantém os nomes enquanto desaparecem gradualmente; só depois
-            # substitui os textos pelos ícones do modo recolhido.
-            def finalizar_recolhimento():
-                self._configurar_rotulos(False, cor_texto)
-
-            self._animar_cor_rotulos(cor_fundo, ao_final=finalizar_recolhimento)
         else:
-            self._configurar_rotulos(False, cor_texto)
+            self.rodape_canvas.create_text(
+                8, 58, text="©", anchor="nw",
+                fill=self.cor_texto, font=("Segoe UI", 9)
+            )
+
+        if callable(self.referencias_comando):
+            livro_largura = 108 if aberta else 34
+            x1 = largura - livro_largura - 5
+            self._arredondado(
+                self.rodape_canvas, x1, 49, largura - 5, 81, 8,
+                fill=self.cor_hover if self._hover_item == "__referencias__"
+                else self.cor_fundo,
+                outline="", tags=("referencias",)
+            )
+            self.rodape_canvas.create_text(
+                x1 + livro_largura / 2, 65,
+                text="📚 Referências" if aberta else "📚",
+                fill=self.cor_texto,
+                font=("Segoe UI Emoji", 10 if aberta else 14, "bold"),
+                tags=("referencias",)
+            )
+
+    def _alternar_scrollbar(self, aberta):
+        try:
+            if aberta:
+                if not self.scrollbar.winfo_manager():
+                    self.scrollbar.grid()
+            elif self.scrollbar.winfo_manager():
+                self.scrollbar.grid_remove()
+        except tk.TclError:
+            pass
+
+    def _rotular(self, aberta, animar=False):
+        """Troca apenas os rótulos do desenho; não cria nem destrói widgets."""
+        del animar  # Compatibilidade; o fade independente por widget foi removido.
+        self._rotulos_abertos = bool(aberta)
+        self._alternar_scrollbar(self._rotulos_abertos)
+        self._desenhar_topo()
+        self._desenhar_menu()
+        self._desenhar_rodape()
 
     def _abrir(self, aberta):
         aberta = bool(aberta)
         largura_alvo = self.EXPANDIDA if aberta else self.RECOLHIDA
-        try:
-            largura_atual = max(1, int(float(self.cget("width"))))
-        except (tk.TclError, TypeError, ValueError):
-            largura_atual = self.RECOLHIDA
-
         self.aberta = aberta
+        self._animacao_alvo = aberta
         self.lift()
+
+        if self._animacao_largura_id is not None:
+            try:
+                self.after_cancel(self._animacao_largura_id)
+            except tk.TclError:
+                pass
+            self._animacao_largura_id = None
+
+        try:
+            largura_inicial = max(1, int(float(self.cget("width"))))
+        except (tk.TclError, TypeError, ValueError):
+            largura_inicial = self.RECOLHIDA
+
         limite_rotulos = round(
             self.RECOLHIDA + (self.EXPANDIDA - self.RECOLHIDA) * 0.52
         )
-
-        def atualizar_largura(largura):
-            rotulos_abertos = bool(getattr(self, "_rotulos_abertos", False))
-            if aberta and largura >= limite_rotulos and not rotulos_abertos:
-                self._rotular(True, animar=True)
-            elif not aberta and largura <= limite_rotulos and rotulos_abertos:
-                self._rotular(False, animar=True)
-
-        if largura_atual == largura_alvo:
+        if largura_inicial == largura_alvo:
             self.configure(width=largura_alvo)
             self._rotular(aberta)
             return
-        ui_motion.animar_largura(
-            self,
-            largura_atual,
-            largura_alvo,
-            duracao_ms=320,
-            passos=20,
-            ao_atualizar=atualizar_largura,
-            curva="ease_in_out_cubic",
-        )
+
+        passos = self.PASSOS_ABERTURA
+        intervalo = max(1, self.DURACAO_ABERTURA_MS // passos)
+
+        def quadro(indice):
+            if not self.winfo_exists() or self._animacao_alvo != aberta:
+                return
+            largura = self._calcular_largura(
+                largura_inicial, largura_alvo, indice / passos
+            )
+            self.configure(width=largura)
+            rotulos_abertos = largura >= limite_rotulos
+            if rotulos_abertos != self._rotulos_abertos:
+                self._rotular(rotulos_abertos)
+            if indice < passos:
+                self._animacao_largura_id = self.after(
+                    intervalo, lambda: quadro(indice + 1)
+                )
+            else:
+                self._animacao_largura_id = None
+                self.configure(width=largura_alvo)
+                self._rotular(aberta)
+
+        quadro(0)
         self.lift()
+
+    def _item_do_evento(self, canvas):
+        try:
+            tags = canvas.gettags("current")
+        except tk.TclError:
+            return None
+        for tag in tags:
+            if tag.startswith("item:"):
+                return tag.split(":", 1)[1]
+        return None
+
+    def _clique_topo(self, evento):
+        if evento.x <= 52:
+            self.alternar()
+            return "break"
+        return None
+
+    def _mover_topo(self, evento):
+        novo = "__toggle__" if evento.x <= 52 else None
+        if novo != self._hover_item:
+            self._hover_item = novo
+            self._desenhar_topo()
+
+    def _clique_menu(self, _evento):
+        texto = self._item_do_evento(self.canvas)
+        if texto in self.itens:
+            self.marcar(texto)
+            comando = next(
+                (
+                    item["comando"]
+                    for _titulo, itens in self._itens_secoes
+                    for item in itens if item["texto"] == texto
+                ),
+                None,
+            )
+            if callable(comando):
+                comando()
+        return "break"
+
+    def _clique_rodape(self, _evento):
+        texto = self._item_do_evento(self.rodape_canvas)
+        if texto == self._item_config["texto"]:
+            self.marcar(texto)
+            comando = self._item_config["comando"]
+            if callable(comando):
+                comando()
+            return "break"
+        try:
+            if "referencias" in self.rodape_canvas.gettags("current"):
+                if callable(self.referencias_comando):
+                    self.referencias_comando()
+                return "break"
+        except tk.TclError:
+            pass
+        return None
+
+    def _mover_menu(self, _evento):
+        novo = self._item_do_evento(self.canvas)
+        if novo != self._hover_item:
+            self._hover_item = novo
+            self._desenhar_menu()
+
+    def _sair_menu(self, _evento):
+        if self._hover_item is not None:
+            self._hover_item = None
+            self._desenhar_menu()
+
+    def _mover_rodape(self, _evento):
+        try:
+            tags = self.rodape_canvas.gettags("current")
+        except tk.TclError:
+            tags = ()
+        novo = "__referencias__" if "referencias" in tags else None
+        if novo != self._hover_item:
+            self._hover_item = novo
+            self._desenhar_rodape()
+
+    def _sair_rodape(self, _evento):
+        if self._hover_item == "__referencias__":
+            self._hover_item = None
+            self._desenhar_rodape()
+
+    def _rolar(self, evento):
+        if getattr(evento, "num", None) == 4:
+            unidades = -3
+        elif getattr(evento, "num", None) == 5:
+            unidades = 3
+        else:
+            delta = int(getattr(evento, "delta", 0))
+            unidades = -1 * int(delta / 120) if delta else 0
+        if unidades:
+            self.canvas.yview_scroll(unidades, "units")
+        return "break"
 
     def _vigiar(self):
         try:
             if not self.fixa:
                 px, py = self.winfo_pointerxy()
                 x0, y0 = self.winfo_rootx(), self.winfo_rooty()
-                dentro = x0 <= px <= x0 + self.winfo_width() and y0 <= py <= y0 + self.winfo_height()
+                dentro = (
+                    x0 <= px <= x0 + self.winfo_width()
+                    and y0 <= py <= y0 + self.winfo_height()
+                )
                 if dentro:
                     self._fora = 0
-                    if not self.aberta:
+                    if not self.aberta and self._animacao_alvo is not True:
                         self._abrir(True)
                 elif self.aberta:
                     self._fora += 1
-                    if self._fora >= 2:
+                    if self._fora >= 2 and self._animacao_alvo is not False:
                         self._abrir(False)
-            self.after(120, self._vigiar)
+            self._vigia_id = self.after(150, self._vigiar)
         except tk.TclError:
-            pass
+            self._vigia_id = None
 
     def definir_fixa(self, fixa):
         self.fixa = bool(fixa)
@@ -306,18 +501,12 @@ class BarraLateral(ctk.CTkFrame):
             self._salvar_preferencias(preferencias)
         except Exception:
             pass
-        # A coluna anima em paralelo, separada da largura visual da barra. Assim,
-        # ao desafixar, a barra ainda pode acompanhar o mouse sem bloquear o conteúdo.
+
+        # A coluna muda uma única vez. Animá-la em paralelo à geometria da barra
+        # provocava uma segunda sequência de redesenhos da área principal.
         largura_alvo = self.EXPANDIDA if self.fixa else self.RECOLHIDA
-        ui_motion.animar_coluna_grade(
-            self.app,
-            0,
-            getattr(self, "_largura_coluna_atual", self.RECOLHIDA),
-            largura_alvo,
-            duracao_ms=320,
-            passos=20,
-            ao_atualizar=lambda largura: setattr(self, "_largura_coluna_atual", largura),
-        )
+        self.app.grid_columnconfigure(0, minsize=largura_alvo)
+        self._largura_coluna_atual = largura_alvo
         self._abrir(self.fixa)
 
     def alternar(self, _evento=None):
@@ -327,7 +516,9 @@ class BarraLateral(ctk.CTkFrame):
     def _atalho_apostrofo(self, _evento=None):
         try:
             foco = self.app.focus_get()
-            if foco is not None and foco.winfo_class() in {"Entry", "Text", "TEntry", "TCombobox"}:
+            if foco is not None and foco.winfo_class() in {
+                "Entry", "Text", "TEntry", "TCombobox"
+            }:
                 return None
         except tk.TclError:
             return None
@@ -335,14 +526,19 @@ class BarraLateral(ctk.CTkFrame):
 
     def marcar(self, texto):
         self.ativo = texto
-        for nome, (marca, botao, _icone) in self.itens.items():
-            ativo = nome == texto
-            marca.configure(fg_color=tema.LARANJA if ativo else "transparent")
-            botao.configure(
-                fg_color=tema.VERDE_HOVER if ativo else "transparent",
-                text_color=tema.TEXTO_INVERTIDO
-            )
+        self._desenhar_menu()
+        self._desenhar_rodape()
 
+    def destroy(self):
+        for atributo in ("_animacao_largura_id", "_vigia_id"):
+            identificador = getattr(self, atributo, None)
+            if identificador is not None:
+                try:
+                    self.after_cancel(identificador)
+                except tk.TclError:
+                    pass
+                setattr(self, atributo, None)
+        super().destroy()
 
 class PilhaAbasLaterais(ctk.CTkFrame):
     """Hospeda somente a página principal ativa; não mantém histórico de telas."""
