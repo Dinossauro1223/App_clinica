@@ -1636,13 +1636,19 @@ class AppClinica(ctk.CTk):
                 atualizadores = {
                     "Pacientes": getattr(self, "carregar_tabela_pacientes", None),
                     "Catálogo de Exames": getattr(self, "carregar_tabela_exames", None),
-                    "Mapa Nutricional": getattr(self.mapa, "_recarregar", None),
+                    "Mapa Nutricional": getattr(self.mapa, "reativar_cache", None),
                     "Suplementos": getattr(self.mapa, "_recarregar_suplementos", None),
                 }
+                ocultadores = {
+                    "Mapa Nutricional": getattr(self.mapa, "pausar_atualizacoes", None),
+                }
                 atualizador = atualizadores.get(str(titulo))
-                if callable(atualizador) and cache:
+                ocultador = ocultadores.get(str(titulo))
+                if (callable(atualizador) or callable(ocultador)) and cache:
                     self._pilha_abas_laterais.registrar_ciclo_vida(
-                        titulo, ao_reativar=atualizador
+                        titulo,
+                        ao_reativar=atualizador,
+                        ao_ocultar=ocultador,
                     )
             else:
                 # Atualiza dados conhecidos sem destruir widgets, campos ou rolagem.
