@@ -3,6 +3,8 @@ from pathlib import Path
 import unittest
 import xml.etree.ElementTree as ET
 
+from tela_abertura import TelaAbertura
+
 RAIZ = Path(__file__).resolve().parent.parent
 IDENTIDADE = RAIZ / "assets" / "branding" / "identidade"
 COMPONENTES = IDENTIDADE / "componentes"
