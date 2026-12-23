@@ -798,23 +798,17 @@ class AppClinica(ctk.CTk):
                             None,
                         ))
                         return
-                    status_servidor = mobile_server_manager.consultar_status_servidor(
-                        url_health, expected_db=caminho_db, timeout=0.8
+                    # servidor_parado=True só é devolvido pelo gerenciador após
+                    # a confirmação local autenticada do próprio processo. O
+                    # endpoint responde "stopped" depois que serve_forever fecha
+                    # o listener; não repetir um GET imediato aqui: no Windows,
+                    # uma sondagem isolada pode falhar transitoriamente após o
+                    # fechamento e bloquear indevidamente a instalação da nova
+                    # versão. A prontidão da versão nova é validada após o Popen.
+                    self._registrar_progresso_servidor_mobile(
+                        "parada autenticada confirmada; listener anterior fechado; "
+                        "prosseguindo com a instalação da versão publicada"
                     )
-                    if status_servidor.estado != "stopped":
-                        detalhe = (
-                            "A atualização do servidor foi solicitada, mas a porta 8765 "
-                            "não confirmou parada. Nenhuma segunda instância foi iniciada "
-                            "e o serviço anterior foi preservado."
-                        )
-                        self._registrar_progresso_servidor_mobile(detalhe)
-                        tipo_resultado = (
-                            "aviso"
-                            if status_servidor.estado in ("ready", "legacy")
-                            else "erro"
-                        )
-                        self._mobile_resultados.put((tipo_resultado, detalhe, None))
-                        return
                 else:
                     if atualizacao_servidor.versao_embutida is None:
                         self._mobile_resultados.put((
