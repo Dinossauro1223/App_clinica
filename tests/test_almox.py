@@ -315,7 +315,8 @@ class TestMenuAlmox(unittest.TestCase):
         self.assertIn('("Almoxarifado", self.tela_almoxarifado)', source)
         self.assertIn("def tela_almoxarifado(self):", source)
         self.assertIn("from almox_ui import AlmoxUI", source)
-        self.assertIn("AlmoxUI(self, caminho_do_banco(), get_base_path()).mostrar()", source)
+        self.assertIn("self._almox_ui = AlmoxUI(self, caminho_do_banco(), get_base_path())", source)
+        self.assertIn("self._almox_ui.mostrar()", source)
 
 
 if __name__ == "__main__":
