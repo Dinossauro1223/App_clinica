@@ -58,6 +58,7 @@ class TestNavegacaoV4(unittest.TestCase):
         from pathlib import Path
 
         codigo = r"""
+import tkinter as tk
 import customtkinter as ctk
 from navegacao_ui import BarraLateral, PilhaAbasLaterais
 
@@ -65,12 +66,10 @@ root = ctk.CTk()
 root.geometry("900x600")
 
 def pump_animacao(ms=380):
-    # Processa os callbacks after sem reentrar no mainloop do CustomTkinter.
-    import time
-    limite = time.monotonic() + ms / 1000
-    while time.monotonic() < limite:
-        root.update()
-        time.sleep(0.01)
+    # Aguarda por um evento Tk sem loop Python nem chamada repetida a mainloop().
+    concluido = tk.BooleanVar(master=root, value=False)
+    root.after(ms, lambda: concluido.set(True))
+    root.wait_variable(concluido)
     root.update_idletasks()
 root.grid_rowconfigure(0, weight=0)
 root.grid_rowconfigure(1, weight=1)
