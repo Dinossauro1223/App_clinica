@@ -94,6 +94,10 @@ barra = BarraLateral(
 # A navegação deve começar abaixo da faixa e terminar antes do limite inferior.
 # Exercita o mesmo método usado na inicialização real do NutriLab.
 import main
+import sys
+# O main instala um hook que escreve em arquivo; restaure o hook padrão
+# para que falhas do subprocesso apareçam no stderr do teste pai.
+sys.excepthook = sys.__excepthook__
 from types import SimpleNamespace
 app_teste = SimpleNamespace(menu_lateral=barra)
 main.AppClinica._posicionar_menu_lateral_abaixo_status(app_teste)
