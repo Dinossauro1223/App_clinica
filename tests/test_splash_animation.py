@@ -51,13 +51,28 @@ class TestSplashAnimationContract(unittest.TestCase):
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
         self.assertIn("THIAGO DA SILVA SANTOS", source)
         self.assertIn("NEIS BILA DE ALENCAR", source)
-        self.assertIn("A AUTORIA E OS DIREITOS DESTE PROJETO PERTENCEM AOS SEUS DESENVOLVEDORES.", source)
+        self.assertIn(
+            "Este programa é uma criação original; seus direitos autorais ",
+            source
+        )
+        self.assertIn("pertencem aos seus desenvolvedores.", source)
         self.assertIn("UFRN - FACISA", source)
         self.assertIn('"2026"', source)
         self.assertNotIn("facisa_ufrn.png", source)
         self.assertNotIn('text="Thiago"', source)
         self.assertNotIn('text="neis"', source)
 
+    def test_credits_use_a_minimal_professional_hierarchy_and_spacing(self):
+        source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
+        self.assertIn('text="CRIAÇÃO E DESENVOLVIMENTO"', source)
+        self.assertIn('self._altura * 0.390', source)
+        self.assertIn('self._altura * 0.470', source)
+        self.assertIn('self._altura * 0.625', source)
+        self.assertIn('self._altura * 0.745', source)
+        self.assertIn('self._altura * 0.815', source)
+        self.assertIn("def _desenhar_linha_creditos", source)
+        self.assertIn('font=("Segoe UI Semibold"', source)
+        self.assertIn("spacing1=3", source)
     def test_names_reuse_the_previous_nutrilab_green_gradient(self):
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
         theme = (ROOT / "tema.py").read_text(encoding="utf-8")

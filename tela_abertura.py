@@ -21,12 +21,16 @@ class TelaAbertura:
     TEMPO_CREDITOS_MS = 2600
 
     TEXTO_DIREITOS = (
-        "A AUTORIA E OS DIREITOS DESTE PROJETO PERTENCEM AOS SEUS DESENVOLVEDORES."
+        "Este programa é uma criação original; seus direitos autorais "
+        "pertencem aos seus desenvolvedores."
     )
 
     def __init__(self, master, ao_concluir):
         self.cor_branco = tema.cor_atual(tema.BRANCO)
         self.cor_cinza = tema.cor_atual(tema.SUAVE)
+        self.cor_texto = tema.cor_atual(tema.TEXTO)
+        self.cor_institucional = tema.cor_atual(tema.VERDE)
+        self.cor_divisor = tema.cor_atual(tema.BORDA)
         self.cor_marca_inicio = tema.cor_atual(tema.VERDE_MARCA_INICIO)
         self.cor_marca_fim = tema.cor_atual(tema.VERDE_MARCA_FIM)
         self.frame = ctk.CTkFrame(master, fg_color=self.cor_branco, corner_radius=0)
@@ -306,6 +310,19 @@ class TelaAbertura:
                 self._largura, self._altura = largura, altura
                 self._renderizar()
 
+    def _desenhar_linha_creditos(self, centro_x, centro_y, largura, alpha):
+        """Desenha um separador fino e discreto, respeitando o fade da tela."""
+        cor = self._misturar_cor(self.cor_branco, self.cor_divisor, alpha)
+        self.canvas.create_line(
+            centro_x - largura / 2,
+            centro_y,
+            centro_x + largura / 2,
+            centro_y,
+            fill=cor,
+            width=1,
+            capstyle=tk.ROUND,
+        )
+
     def _renderizar(self):
         if not self._ativo or self._largura <= 1 or self._altura <= 1:
             return
@@ -328,53 +345,77 @@ class TelaAbertura:
             self.canvas.create_image(0, 0, image=self._imagem_tk, anchor="nw")
             return
 
-        alpha = self._alpha
-        largura_maxima = max(180, round(self._largura * 0.90))
-        linhas = (
-            ("THIAGO DA SILVA SANTOS", 0.315, 0.050),
-            ("NEIS BILA DE ALENCAR", 0.415, 0.050),
+        alpha = max(0.0, min(1.0, self._alpha))
+        centro_x = self._largura / 2
+        largura_bloco = min(round(self._largura * 0.84), 900)
+        largura_texto = max(180, largura_bloco)
+        escala = min(self._altura, self._largura * 0.78)
+
+        # Identificação discreta da seção, com espaço amplo ao redor.
+        self._desenhar_linha_creditos(
+            centro_x, self._altura * 0.245, min(54, self._largura * 0.12), alpha
         )
+        self.canvas.create_text(
+            centro_x,
+            self._altura * 0.292,
+            text="CRIAÇÃO E DESENVOLVIMENTO",
+            fill=self._misturar_cor(self.cor_branco, self.cor_cinza, alpha),
+            font=("Segoe UI", max(9, round(escala * 0.014)), "bold"),
+            anchor="center",
+        )
+
+        # Os nomes são o elemento principal da tela, preservando o degradê da marca.
         self._creditos_tk = []
-        for texto, posicao_y, proporcao in linhas:
+        nomes = (
+            ("THIAGO DA SILVA SANTOS", 0.390),
+            ("NEIS BILA DE ALENCAR", 0.470),
+        )
+        tamanho_nome = max(20, min(38, round(escala * 0.046)))
+        for nome, posicao_y in nomes:
             imagem_texto = self._criar_texto_gradiente(
-                texto,
-                max(18, round(self._altura * proporcao)),
-                largura_maxima,
+                nome, tamanho_nome, largura_texto
             )
             self._creditos_tk.append(imagem_texto)
             self.canvas.create_image(
-                self._largura / 2,
+                centro_x,
                 self._altura * posicao_y,
                 image=imagem_texto,
                 anchor="center",
             )
 
-        self.canvas.create_text(
-            self._largura / 2,
-            self._altura * 0.535,
-            text=self.TEXTO_DIREITOS,
-            fill=self._misturar_cor(self.cor_branco, self.cor_cinza, alpha),
-            font=("Segoe UI", max(10, round(self._altura * 0.019)), "normal"),
-            anchor="center",
-            width=largura_maxima,
-            justify="center",
+        self._desenhar_linha_creditos(
+            centro_x, self._altura * 0.555, min(76, self._largura * 0.16), alpha
         )
         self.canvas.create_text(
-            self._largura / 2,
-            self._altura * 0.665,
+            centro_x,
+            self._altura * 0.625,
+            text=self.TEXTO_DIREITOS,
+            fill=self._misturar_cor(self.cor_branco, self.cor_texto, alpha),
+            font=("Segoe UI", max(11, round(escala * 0.018)), "normal"),
+            anchor="center",
+            width=largura_texto,
+            justify="center",
+            spacing1=3,
+            spacing3=3,
+        )
+
+        # Assinatura acadêmica em texto, sem arquivos de logotipo.
+        self.canvas.create_text(
+            centro_x,
+            self._altura * 0.745,
             text="UFRN - FACISA",
             fill=self._misturar_cor(
-                self.cor_branco, self.cor_marca_inicio, alpha
+                self.cor_branco, self.cor_institucional, alpha
             ),
-            font=("Segoe UI", max(18, round(self._altura * 0.034)), "bold"),
+            font=("Segoe UI Semibold", max(16, round(escala * 0.029)), "bold"),
             anchor="center",
         )
         self.canvas.create_text(
-            self._largura / 2,
-            self._altura * 0.755,
+            centro_x,
+            self._altura * 0.815,
             text="2026",
             fill=self._misturar_cor(self.cor_branco, self.cor_cinza, alpha),
-            font=("Segoe UI", max(12, round(self._altura * 0.022)), "normal"),
+            font=("Segoe UI", max(11, round(escala * 0.017)), "normal"),
             anchor="center",
         )
 
