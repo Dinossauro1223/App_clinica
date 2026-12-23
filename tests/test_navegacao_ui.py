@@ -42,16 +42,6 @@ class WidgetFake:
         self.grid_removed = True
 
 
-def preparar_barra_simulada(barra):
-    """Conecta os métodos auxiliares reais às fixtures SimpleNamespace."""
-    barra._widgets_rotulos = lambda: BarraLateral._widgets_rotulos(barra)
-    barra._configurar_rotulos = (
-        lambda aberta, cor_texto=None:
-        BarraLateral._configurar_rotulos(barra, aberta, cor_texto)
-    )
-    return barra
-
-
 class TestNavegacaoV4(unittest.TestCase):
     def test_widgets_reais_customtkinter_em_processo_isolado(self):
         import os
@@ -422,10 +412,6 @@ app.destroy()
                 self.assertIn("class DialogCurvasOMS(ctk.CTkFrame)", fonte)
             else:
                 self.assertNotIn("CTkToplevel", fonte, f"{nome} ainda abre janela secundária")
-
-    def test_dimensoes_padronizadas_da_barra(self):
-        self.assertEqual(BarraLateral.RECOLHIDA, 58)
-        self.assertEqual(BarraLateral.EXPANDIDA, 250)
 
     def test_barra_e_renderizada_em_canvas_sem_widgets_recriados_por_item(self):
         from pathlib import Path

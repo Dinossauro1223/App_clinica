@@ -432,6 +432,8 @@ class BarraLateral(tk.Frame):
         if novo != self._hover_item:
             self._hover_item = novo
             self._desenhar_topo()
+            self._desenhar_menu()
+            self._desenhar_rodape()
 
     def _clique_menu(self, _evento):
         texto = self._item_do_evento(self.canvas)
@@ -471,26 +473,34 @@ class BarraLateral(tk.Frame):
         if novo != self._hover_item:
             self._hover_item = novo
             self._desenhar_menu()
+            self._desenhar_rodape()
 
     def _sair_menu(self, _evento):
         if self._hover_item is not None:
             self._hover_item = None
             self._desenhar_menu()
+            self._desenhar_rodape()
 
     def _mover_rodape(self, _evento):
         try:
             tags = self.rodape_canvas.gettags("current")
         except tk.TclError:
             tags = ()
-        novo = "__referencias__" if "referencias" in tags else None
+        if "referencias" in tags:
+            novo = "__referencias__"
+        else:
+            item = self._item_do_evento(self.rodape_canvas)
+            novo = item if item == self._item_config["texto"] else None
         if novo != self._hover_item:
             self._hover_item = novo
             self._desenhar_rodape()
+            self._desenhar_menu()
 
     def _sair_rodape(self, _evento):
-        if self._hover_item == "__referencias__":
+        if self._hover_item in ("__referencias__", self._item_config["texto"]):
             self._hover_item = None
             self._desenhar_rodape()
+            self._desenhar_menu()
 
     def _rolar(self, evento):
         if getattr(evento, "num", None) == 4:
