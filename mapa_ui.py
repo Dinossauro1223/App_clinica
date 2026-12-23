@@ -2153,6 +2153,22 @@ class MapaUI:
         self._agg = self._grupos = self._grupos_png = self._painel = None
         self._gerar_graficos()
 
+    def pausar_graficos(self):
+        """Suspende animações de gráficos enquanto a página mensal está oculta."""
+        painel = getattr(self, "_painel", None)
+        if painel is not None:
+            pausar = getattr(painel, "pausar", None)
+            if callable(pausar):
+                pausar()
+
+    def reativar_graficos(self):
+        """Retoma a cena gráfica mantida em memória, sem gerar novamente os dados."""
+        painel = getattr(self, "_painel", None)
+        if painel is not None:
+            retomar = getattr(painel, "retomar", None)
+            if callable(retomar):
+                retomar()
+
     def _parametros_graficos(self):
         mes = [m.capitalize() for m in self._mgr.MESES].index(self.cb_mes.get()) + 1
         ano = int(self.cb_ano.get())
