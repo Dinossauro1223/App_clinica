@@ -93,6 +93,9 @@ class CardImagem:
     def __init__(self, imagem):
         self.imagem = imagem      # PIL.Image no tamanho original
         self.x = self.largura = self.altura = 0
+        self._item_canvas = None
+        self._foto = None
+        self._tamanho_foto = None
 
     def desenhar(self):
         """Imagem não muda quadro a quadro."""
@@ -104,11 +107,21 @@ class CardImagem:
         return self._tamanho(faixa, largura)[1]
 
     def montar(self, faixa, x, largura, altura):
+        """Atualiza a imagem no item existente; só cria o item na primeira montagem."""
         self.x, self.largura, self.altura = x, largura, altura
         w, h = self._tamanho(faixa, largura)
-        foto = foto_tk(_redimensionar(self.imagem, w, h))
-        faixa.fotos.append(foto)      # o Tk apaga a imagem que ninguém referencia
-        faixa.canvas.create_image(x, 0, image=foto, anchor="nw")
+        tamanho = (w, h)
+        if self._foto is None or self._tamanho_foto != tamanho:
+            self._foto = foto_tk(_redimensionar(self.imagem, w, h))
+            self._tamanho_foto = tamanho
+        faixa.fotos.append(self._foto)  # mantém a referência exigida pelo Tk
+        if self._item_canvas is None:
+            self._item_canvas = faixa.canvas.create_image(
+                x, 0, image=self._foto, anchor="nw"
+            )
+        else:
+            faixa.canvas.coords(self._item_canvas, x, 0)
+            faixa.canvas.itemconfigure(self._item_canvas, image=self._foto)
 
 
 class CardNativo:
@@ -131,9 +144,13 @@ class CardNativo:
 
     def montar(self, faixa, x, largura, altura):
         self.faixa, self.x, self.largura, self.altura = faixa, x, largura, altura
-        if not faixa.ritmo.anima:      # sem animação: a primeira pintura já é a final (nada de pintar duas vezes)
+        if not faixa.ritmo.anima:
             self.p = 1.0
-        self.pintor = PintorCanvas(faixa.canvas, faixa.fontes, faixa.dicas)
+        if self.pintor is None:
+            self.pintor = PintorCanvas(faixa.canvas, faixa.fontes, faixa.dicas)
+        else:
+            # O cartão e seu pintor permanecem ligados ao mesmo Canvas entre redimensionamentos.
+            self.pintor.dicas = faixa.dicas
         self.desenhar()
 
     def desenhar(self):
@@ -238,8 +255,11 @@ class FaixaHorizontal:
         self.carrossel = gl.Carrossel(n, card, largura_px, round(gl.ESPACO_ENTRE_CARDS * self.escala))
         self._largura_montada = largura_px
         c = self.canvas
-        c.delete("all")
-        self.fotos, self.dicas, self._dica = [], {}, None
+        primeira_montagem = self._dica is None and not self.fotos and not self.dicas
+        if not primeira_montagem:
+            # Mantém os IDs do Canvas e oculta o balão sem destruí-lo.
+            self._esconder_dica()
+        self.fotos = []
         # todos os gráficos da faixa ficam com a altura do mais alto
         altura = max([1] + [cd.altura_para(self, card) for cd in self.cards])
         margem = round((largura_px - card) / 2) if self.centralizar and n == 1 else 0
