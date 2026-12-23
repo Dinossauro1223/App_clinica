@@ -59,21 +59,29 @@ class TestBrandIcons(unittest.TestCase):
         self.assertIn("caminhos_app.caminho_recurso(", main)
         self.assertIn('"branding", "identidade", "nutrilab.ico"', main)
 
-    def test_abertura_usa_ativo_enviado_e_assinatura_institucional(self):
+    def test_abertura_usa_creditos_autoria_e_assinatura_institucional_tipografica(self):
         main = (ROOT / "main.py").read_text(encoding="utf-8")
         tela = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
         spec = (ROOT / "packaging" / "desktop" / "app_clinica.spec").read_text(encoding="utf-8")
         imagem = ROOT / "assets" / "images" / "tela_inicial" / "nutrilab_splash.jpg"
-        self.assertTrue(imagem.is_file())
+        self.assertTrue(imagem.is_file(), "A imagem estática continua como fallback.")
         self.assertIn("TelaAbertura", main)
         self.assertIn("nutrilab_splash.jpg", spec)
+        self.assertIn('"nutrilab_splash.gif"', spec)
+        self.assertIn('"NUTRILAB_logo.gif"', spec)
+        self.assertIn('"NUTRILAB_broto_logo_loop_HD_2segundos.gif"', spec)
+        self.assertIn("ARQUIVO_GIF_ABERTURA_OFICIAL", spec)
+        self.assertIn("ARQUIVOS_DATA.append", spec)
         self.assertIn("PASTA_CAMADAS", spec)
-        self.assertIn('"facisa_ufrn.png"', tela)
-        institucional = ET.parse(IDENTIDADE / "componentes" / "facisa_ufrn.svg").getroot()
-        textos = [el.text for el in institucional.iter() if el.tag.endswith("text")]
-        self.assertEqual(textos, ["FACISA", "UFRN"])
-        self.assertIn('"Thiago"', tela)
-        self.assertIn('"neis"', tela)
+        self.assertIn("def _carregar_quadros", tela)
+        self.assertIn("animacao.seek(indice)", tela)
+        self.assertIn("THIAGO DA SILVA SANTOS", tela)
+        self.assertIn("NEIS BILA DE ALENCAR", tela)
+        self.assertIn("UFRN - FACISA", tela)
+        self.assertIn("TEXTO_DIREITOS", tela)
+        self.assertNotIn("facisa_ufrn.png", tela)
+        self.assertNotIn('"Thiago"', tela)
+        self.assertNotIn('"neis"', tela)
 
 
 if __name__ == "__main__":
