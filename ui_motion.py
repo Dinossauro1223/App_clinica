@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 
-def animar_largura(widget, inicio, fim, duracao_ms=180, passos=9, ao_atualizar=None):
-    """Anima a largura com easing cúbico e cancela a animação anterior do mesmo widget."""
+def animar_largura(
+    widget, inicio, fim, duracao_ms=180, passos=9, ao_atualizar=None,
+    curva="ease_in_out_cubic",
+):
+    """Anima a largura sem bloquear Tk; oferece easing suave nos dois sentidos."""
     passos = max(1, int(passos))
     duracao_ms = max(1, int(duracao_ms))
     estado_anterior = getattr(widget, "_nutrilab_animacao_largura", None)
@@ -20,7 +23,14 @@ def animar_largura(widget, inicio, fim, duracao_ms=180, passos=9, ao_atualizar=N
 
     def quadro(indice):
         t = min(1.0, indice / passos)
-        progresso = 1.0 - (1.0 - t) ** 3
+        if curva == "ease_out_cubic":
+            progresso = 1.0 - (1.0 - t) ** 3
+        elif curva == "linear":
+            progresso = t
+        else:
+            # Smoothstep cúbico: acelera e desacelera gradualmente, sem tranco
+            # no início nem na chegada da barra.
+            progresso = t * t * (3.0 - 2.0 * t)
         largura = round(largura_inicial + (largura_final - largura_inicial) * progresso)
         try:
             widget.configure(width=largura)
