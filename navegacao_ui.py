@@ -514,13 +514,6 @@ class PilhaAbasLaterais(ctk.CTkFrame):
     def limpar(self):
         """Descarta todas as páginas e limpa seus recursos vinculados."""
         ativa = self._ativa
-        if ativa is not self._base:
-            self._notificar_ocultacao(ativa)
-            try:
-                ativa.pack_forget()
-            except tk.TclError:
-                pass
-
         paginas = tuple(self._paginas.values())
         self._paginas.clear()
         for pagina in paginas:
