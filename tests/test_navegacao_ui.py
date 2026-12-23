@@ -109,7 +109,10 @@ assert barra.winfo_y() >= status_bar.winfo_height()
 assert barra.winfo_y() + barra.winfo_height() <= root.winfo_height()
 barra.definir_fixa(True)
 pump_animacao()
-assert int(barra.cget("width")) == 250
+assert int(barra.cget("width")) == 250, (
+    barra.cget("width"), barra.winfo_width(),
+    root.grid_columnconfigure(0)["minsize"]
+)
 assert int(root.grid_columnconfigure(0)["minsize"]) == 250
 barra.definir_fixa(False)
 pump_animacao()
