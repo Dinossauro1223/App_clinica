@@ -115,8 +115,10 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertIn('("NEIS BILA DE ALENCAR", 0.480, tamanho_nome_secundario)', source)
         self.assertIn("tamanho_nome_principal * 0.76", source)
         self.assertIn("self._altura * 0.625", source)
-        self.assertIn("self._altura * 0.745", source)
-        self.assertIn("self._altura * 0.815", source)
+        self.assertIn("self._altura * 0.715", source)
+        self.assertIn("self._altura * 0.765", source)
+        self.assertIn("self._altura * 0.805", source)
+        self.assertIn("self._altura * 0.87", source)
         self.assertIn("def _desenhar_linha_creditos", source)
         self.assertIn('font=("Segoe UI Semibold"', source)
 
