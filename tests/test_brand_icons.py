@@ -59,12 +59,21 @@ class TestBrandIcons(unittest.TestCase):
         self.assertIn("caminhos_app.caminho_recurso(", main)
         self.assertIn('"branding", "identidade", "nutrilab.ico"', main)
 
-    def test_ilustracao_da_tela_inicial_permanece_separada(self):
-        gerador = GERADOR.read_text(encoding="utf-8")
-        tela = (ROOT / "tela_boas_vindas.py").read_text(encoding="utf-8")
-        for nome in ('"maca"', '"haste_folhas"', '"arco"', '"frasco"'):
-            self.assertIn(nome, gerador)
-            self.assertIn(nome, tela)
+    def test_abertura_usa_ativo_enviado_e_assinatura_institucional(self):
+        main = (ROOT / "main.py").read_text(encoding="utf-8")
+        tela = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
+        spec = (ROOT / "packaging" / "desktop" / "app_clinica.spec").read_text(encoding="utf-8")
+        imagem = ROOT / "assets" / "images" / "tela_inicial" / "nutrilab_splash.jpg"
+        self.assertTrue(imagem.is_file())
+        self.assertIn("TelaAbertura", main)
+        self.assertIn("nutrilab_splash.jpg", spec)
+        self.assertIn("PASTA_CAMADAS", spec)
+        self.assertIn('"facisa_ufrn.png"', tela)
+        institucional = ET.parse(IDENTIDADE / "componentes" / "facisa_ufrn.svg").getroot()
+        textos = [el.text for el in institucional.iter() if el.tag.endswith("text")]
+        self.assertEqual(textos, ["FACISA", "UFRN"])
+        self.assertIn('"Thiago"', tela)
+        self.assertIn('"neis"', tela)
 
 
 if __name__ == "__main__":
