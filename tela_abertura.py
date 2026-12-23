@@ -1,4 +1,4 @@
-"""Abertura automática do NutriLab: marca, créditos e entrada na Visão geral."""
+"""Abertura animada do NutriLab, créditos autorais e entrada na Visão geral."""
 
 from __future__ import annotations
 
@@ -6,30 +6,28 @@ from pathlib import Path
 import tkinter as tk
 
 import customtkinter as ctk
-from PIL import Image, ImageOps, ImageTk
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageTk
 
 import caminhos_app
 import tema
 
 
 class TelaAbertura:
-    """Apresentação curta e não interativa antes da abertura da Visão geral.
-
-    O primeiro quadro usa o arquivo visual fornecido para o projeto. Em seguida,
-    os créditos entram em fade, com a assinatura institucional em escala reduzida.
-    Ao terminar, a tela chama automaticamente o callback recebido.
-    """
+    """Reproduz o GIF quadro a quadro antes de exibir os créditos."""
 
     INTERVALO_MS = 16
     DURACAO_FADE_IMAGEM = 820
     DURACAO_FADE_CREDITOS = 620
-    TEMPO_IMAGEM_MS = 1700
-    TEMPO_CREDITOS_MS = 2300
+    TEMPO_CREDITOS_MS = 2600
+
+    VERDE_MARCA_INICIO = "#064D3C"
+    VERDE_MARCA_FIM = "#35A765"
+    TEXTO_DIREITOS = (
+        "A AUTORIA E OS DIREITOS DESTE PROJETO PERTENCEM AOS SEUS DESENVOLVEDORES."
+    )
 
     def __init__(self, master, ao_concluir):
-        # Resolve a paleta após o aplicativo configurar o modo claro/escuro.
         self.cor_branco = tema.cor_atual(tema.BRANCO)
-        self.cor_verde = tema.cor_atual(tema.VERDE_ESC)
         self.cor_cinza = tema.cor_atual(tema.SUAVE)
         self.frame = ctk.CTkFrame(master, fg_color=self.cor_branco, corner_radius=0)
         self.canvas = tk.Canvas(
@@ -41,37 +39,68 @@ class TelaAbertura:
         self._ativo = True
         self._concluido = False
         self._timer = None
+        self._frame_timer = None
         self._fase = "imagem"
         self._alpha = 0.0
         self._largura = 1
         self._altura = 1
         self._imagem_tk = None
-        self._logo_tk = None
-        self._imagem_base = self._carregar_imagem(
-            (
-                caminhos_app.caminho_recurso(
-                    "assets", "images", "tela_inicial", "nutrilab_splash.jpg"
-                ),
-                Path(__file__).resolve().parent / "assets" / "images" / "tela_inicial" / "nutrilab_splash.jpg",
+        self._creditos_tk = []
+
+        gif_candidatos = (
+            caminhos_app.caminho_recurso(
+                "assets", "images", "tela_inicial", "nutrilab_splash.gif"
             ),
-            (1280, 720),
-            self.cor_branco,
+            caminhos_app.caminho_recurso(
+                "assets", "images", "tela_inicial", "NUTRILAB_logo.gif"
+            ),
+            Path(__file__).resolve().parent
+            / "assets" / "images" / "tela_inicial" / "nutrilab_splash.gif",
+            Path(__file__).resolve().parent
+            / "assets" / "images" / "tela_inicial" / "NUTRILAB_logo.gif",
         )
-        self._logo_base = self._carregar_imagem(
-            (
-                caminhos_app.caminho_recurso(
-                    "identidade_camadas", "facisa_ufrn.png"
+        self._quadros = self._carregar_quadros(gif_candidatos)
+        if not self._quadros:
+            imagem_estatica = self._carregar_imagem(
+                (
+                    caminhos_app.caminho_recurso(
+                        "assets", "images", "tela_inicial", "nutrilab_splash.jpg"
+                    ),
+                    Path(__file__).resolve().parent
+                    / "assets" / "images" / "tela_inicial" / "nutrilab_splash.jpg",
                 ),
-                caminhos_app.caminho_recurso(
-                    "assets", "branding", "identidade", "renderizados", "facisa_ufrn.png"
-                ),
-                Path(__file__).resolve().parent / "assets" / "branding" / "identidade" / "renderizados" / "facisa_ufrn.png",
-            ),
-            (650, 130),
-            self.cor_branco,
-        ).convert("RGBA")
+                (1280, 720),
+                self.cor_branco,
+            )
+            self._quadros = [(imagem_estatica.convert("RGBA"), 1000)]
+
+        self._indice_quadro = 0
         self.canvas.bind("<Configure>", self._redimensionar, add="+")
         self.frame.after(60, self._iniciar)
+
+    @staticmethod
+    def _carregar_quadros(candidatos):
+        """Abre GIFs com transparência, duração e todos os quadros originais."""
+        for candidato in candidatos:
+            try:
+                caminho = Path(candidato)
+                if not caminho.is_file():
+                    continue
+                quadros = []
+                with Image.open(caminho) as animacao:
+                    if getattr(animacao, "format", "").upper() != "GIF":
+                        continue
+                    quantidade = int(getattr(animacao, "n_frames", 1))
+                    for indice in range(quantidade):
+                        animacao.seek(indice)
+                        quadro = animacao.convert("RGBA").copy()
+                        duracao = max(20, int(animacao.info.get("duration") or 100))
+                        quadros.append((quadro, duracao))
+                if len(quadros) > 1:
+                    return quadros
+            except (OSError, TypeError, ValueError):
+                continue
+        return []
 
     @staticmethod
     def _carregar_imagem(candidatos, tamanho, fundo):
@@ -102,7 +131,40 @@ class TelaAbertura:
         if not self._ativo:
             return
         self._fase = "imagem"
-        self._animar_alpha(0.0, 1.0, self.DURACAO_FADE_IMAGEM, self._manter_imagem)
+        self._iniciar_reproducao_gif()
+        self._animar_alpha(
+            0.0, 1.0, self.DURACAO_FADE_IMAGEM, self._manter_imagem
+        )
+
+    def _iniciar_reproducao_gif(self):
+        self._cancelar_frame_timer()
+        if self._fase != "imagem" or len(self._quadros) <= 1:
+            return
+        self._agendar_proximo_quadro()
+
+    def _agendar_proximo_quadro(self):
+        if not self._ativo or self._fase != "imagem" or len(self._quadros) <= 1:
+            return
+        duracao = self._quadros[self._indice_quadro][1]
+        self._frame_timer = self.frame.after(
+            max(20, int(duracao)), self._avancar_quadro
+        )
+
+    def _avancar_quadro(self):
+        self._frame_timer = None
+        if not self._ativo or self._fase != "imagem" or len(self._quadros) <= 1:
+            return
+        self._indice_quadro = (self._indice_quadro + 1) % len(self._quadros)
+        self._renderizar()
+        self._agendar_proximo_quadro()
+
+    def _cancelar_frame_timer(self):
+        if self._frame_timer is not None:
+            try:
+                self.frame.after_cancel(self._frame_timer)
+            except (tk.TclError, AttributeError):
+                pass
+            self._frame_timer = None
 
     def _agendar(self, atraso, callback):
         if not self._ativo:
@@ -144,7 +206,7 @@ class TelaAbertura:
 
     def _manter_imagem(self):
         self._agendar(
-            self.TEMPO_IMAGEM_MS,
+            self.TEMPO_CREDITOS_MS,
             lambda: self._animar_alpha(
                 1.0, 0.0, self.DURACAO_FADE_IMAGEM, self._mostrar_creditos
             ),
@@ -153,6 +215,7 @@ class TelaAbertura:
     def _mostrar_creditos(self):
         if not self._ativo:
             return
+        self._cancelar_frame_timer()
         self._fase = "creditos"
         self._animar_alpha(
             0.0, 1.0, self.DURACAO_FADE_CREDITOS, self._manter_creditos
@@ -171,10 +234,69 @@ class TelaAbertura:
             return
         self._concluido = True
         self._cancelar_timer()
+        self._cancelar_frame_timer()
         callback = self._ao_concluir
         self._ao_concluir = None
         if callable(callback):
             callback()
+
+    @staticmethod
+    def _fonte_gradiente(tamanho):
+        candidatos = (
+            "C:/Windows/Fonts/segoeuib.ttf",
+            "C:/Windows/Fonts/arialbd.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
+            "DejaVuSans-Bold.ttf",
+        )
+        for caminho in candidatos:
+            try:
+                return ImageFont.truetype(caminho, tamanho)
+            except OSError:
+                continue
+        return ImageFont.load_default()
+
+    def _criar_texto_gradiente(self, texto, tamanho, largura_maxima):
+        fonte = self._fonte_gradiente(tamanho)
+        caixa = fonte.getbbox(texto)
+        largura = max(1, caixa[2] - caixa[0])
+        altura = max(1, caixa[3] - caixa[1])
+        while largura > largura_maxima and tamanho > 12:
+            tamanho -= 1
+            fonte = self._fonte_gradiente(tamanho)
+            caixa = fonte.getbbox(texto)
+            largura = max(1, caixa[2] - caixa[0])
+            altura = max(1, caixa[3] - caixa[1])
+
+        margem = max(3, round(tamanho * 0.14))
+        mascara = Image.new("L", (largura + margem * 2, altura + margem * 2), 0)
+        desenho = ImageDraw.Draw(mascara)
+        desenho.text(
+            (margem - caixa[0], margem - caixa[1]),
+            texto,
+            font=fonte,
+            fill=255,
+        )
+        gradiente = Image.new("RGBA", mascara.size, (0, 0, 0, 0))
+        desenho_gradiente = ImageDraw.Draw(gradiente)
+        inicio = tuple(
+            int(self.VERDE_MARCA_INICIO[i:i + 2], 16) for i in (1, 3, 5)
+        )
+        fim = tuple(
+            int(self.VERDE_MARCA_FIM[i:i + 2], 16) for i in (1, 3, 5)
+        )
+        largura_gradiente = max(1, mascara.width - 1)
+        for x in range(mascara.width):
+            progresso = x / largura_gradiente
+            cor = tuple(
+                round(a + (b - a) * progresso)
+                for a, b in zip(inicio, fim)
+            )
+            desenho_gradiente.line(
+                (x, 0, x, mascara.height), fill=(*cor, 255)
+            )
+        gradiente.putalpha(mascara.point(lambda valor: round(valor * self._alpha)))
+        return ImageTk.PhotoImage(gradiente)
 
     def _redimensionar(self, evento=None):
         if evento is not None:
@@ -189,67 +311,76 @@ class TelaAbertura:
             return
         self.canvas.delete("all")
         if self._fase == "imagem":
+            imagem, _duracao = self._quadros[self._indice_quadro]
             imagem = ImageOps.fit(
-                self._imagem_base,
+                imagem,
                 (self._largura, self._altura),
                 method=Image.Resampling.LANCZOS,
+            ).convert("RGBA")
+            fundo = Image.new("RGBA", imagem.size, self.cor_branco)
+            quadro = Image.alpha_composite(fundo, imagem).convert("RGB")
+            quadro = Image.blend(
+                Image.new("RGB", quadro.size, self.cor_branco),
+                quadro,
+                max(0.0, min(1.0, self._alpha)),
             )
-            fundo = Image.new("RGB", imagem.size, self.cor_branco)
-            quadro = Image.blend(fundo, imagem, self._alpha)
             self._imagem_tk = ImageTk.PhotoImage(quadro)
             self.canvas.create_image(0, 0, image=self._imagem_tk, anchor="nw")
             return
 
         alpha = self._alpha
-        self.canvas.create_text(
-            self._largura / 2,
-            self._altura * 0.355,
-            text="Thiago",
-            fill=self._misturar_cor(self.cor_branco, self.cor_verde, alpha),
-            font=("Segoe UI", max(22, round(self._altura * 0.044)), "bold"),
-            anchor="center",
+        largura_maxima = max(180, round(self._largura * 0.90))
+        linhas = (
+            ("THIAGO DA SILVA SANTOS", 0.315, 0.050),
+            ("NEIS BILA DE ALENCAR", 0.415, 0.050),
         )
-        self.canvas.create_text(
-            self._largura / 2,
-            self._altura * 0.435,
-            text="neis",
-            fill=self._misturar_cor(self.cor_branco, self.cor_verde, alpha),
-            font=("Segoe UI", max(21, round(self._altura * 0.041)), "bold"),
-            anchor="center",
-        )
-        self.canvas.create_text(
-            self._largura / 2,
-            self._altura * 0.525,
-            text="Todos os direitos reservados.",
-            fill=self._misturar_cor(self.cor_branco, self.cor_cinza, alpha),
-            font=("Segoe UI", max(13, round(self._altura * 0.021))),
-            anchor="center",
-        )
+        self._creditos_tk = []
+        for texto, posicao_y, proporcao in linhas:
+            imagem_texto = self._criar_texto_gradiente(
+                texto,
+                max(18, round(self._altura * proporcao)),
+                largura_maxima,
+            )
+            self._creditos_tk.append(imagem_texto)
+            self.canvas.create_image(
+                self._largura / 2,
+                self._altura * posicao_y,
+                image=imagem_texto,
+                anchor="center",
+            )
 
-        largura_logo = min(270, max(180, round(self._largura * 0.23)))
-        altura_logo = max(36, round(largura_logo * self._logo_base.height / self._logo_base.width))
-        logo = self._logo_base.copy()
-        logo.thumbnail((largura_logo, altura_logo), Image.Resampling.LANCZOS)
-        cor_fundo_rgb = tuple(
-            int(self.cor_branco[i:i + 2], 16) for i in (1, 3, 5)
+        self.canvas.create_text(
+            self._largura / 2,
+            self._altura * 0.535,
+            text=self.TEXTO_DIREITOS,
+            fill=self._misturar_cor(self.cor_branco, self.cor_cinza, alpha),
+            font=("Segoe UI", max(10, round(self._altura * 0.019)), "normal"),
+            anchor="center",
+            width=largura_maxima,
+            justify="center",
         )
-        fundo_logo = Image.new("RGBA", logo.size, (*cor_fundo_rgb, 255))
-        logo = Image.alpha_composite(fundo_logo, logo)
-        logo_rgb = Image.new("RGB", logo.size, self.cor_branco)
-        logo_rgb.paste(logo.convert("RGB"))
-        logo_final = Image.blend(
-            Image.new("RGB", logo_rgb.size, self.cor_branco), logo_rgb, alpha
-        )
-        self._logo_tk = ImageTk.PhotoImage(logo_final)
-        self.canvas.create_image(
+        self.canvas.create_text(
             self._largura / 2,
             self._altura * 0.665,
-            image=self._logo_tk,
+            text="UFRN - FACISA",
+            fill=self._misturar_cor(
+                self.cor_branco, self.VERDE_MARCA_INICIO, alpha
+            ),
+            font=("Segoe UI", max(18, round(self._altura * 0.034)), "bold"),
+            anchor="center",
+        )
+        self.canvas.create_text(
+            self._largura / 2,
+            self._altura * 0.755,
+            text="2026",
+            fill=self._misturar_cor(self.cor_branco, self.cor_cinza, alpha),
+            font=("Segoe UI", max(12, round(self._altura * 0.022)), "normal"),
             anchor="center",
         )
 
     def parar(self):
-        """Cancela qualquer callback pendente antes de remover a tela."""
+        """Cancela callbacks pendentes antes de remover a tela."""
         self._ativo = False
         self._cancelar_timer()
+        self._cancelar_frame_timer()
         self._ao_concluir = None
