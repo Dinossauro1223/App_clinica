@@ -303,10 +303,10 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
 .mapa-documento-topo{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px;padding:6px 12px;background:#173d30;color:#fff}
 .mapa-documento-topo b{font-size:.92rem}
 .mapa-documento-topo small{font-size:.75rem;opacity:.88}
-.mapa-documento-conteudo{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding:8px}
+.mapa-documento-conteudo{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding:8px 8px 112px}
 .mapa-documento-zoom-canvas{display:block;width:max-content;min-width:100%;zoom:1}
 .mapa-documento-zoom-controles{display:flex;align-items:center;gap:5px;padding:3px;border-radius:24px;background:#dce9e0;box-shadow:0 3px 12px #0003}
-.mapa-documento-zoom-botao{display:grid;place-items:center;min-width:38px;height:38px;padding:0 8px;border:0;border-radius:20px;background:#fff;color:#174333;font-size:20px;font-weight:850;touch-action:manipulation}
+.mapa-documento-zoom-botao{display:grid;place-items:center;min-width:44px;height:44px;padding:0 8px;border:0;border-radius:22px;background:#fff;color:#174333;font-size:20px;font-weight:850;touch-action:manipulation}
 .mapa-documento-zoom-valor{min-width:48px;text-align:center;color:#173d30;font-size:12px;font-weight:850;font-variant-numeric:tabular-nums}
 .mapa-documento-zoom-ajustar{font-size:11px;min-width:48px}
 .mapa-documento-setor{margin:0 0 12px;padding:7px 10px;background:#dcece0;color:#1c5037;border:1px solid #bfd4c4;border-radius:7px;font-weight:800}
@@ -315,7 +315,7 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
 .mapa-documento-tabela td{max-width:280px;min-width:64px;padding:7px;border:1px solid #cbd8ce;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
 .mapa-documento-tabela tbody tr:nth-child(even){background:#f0f6f1}
 .mapa-documento-tabela .mapa-doc-alergia{background:#fff0ee;color:#8e2924;font-weight:750}
-.mapa-documento-acoes{position:fixed;z-index:2;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:9px}
+.mapa-documento-acoes{position:fixed;z-index:2;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
 .mapa-documento-acoes[hidden]{display:none!important}
 .mapa-documento-fechar{display:grid;place-items:center;width:48px;height:48px;border:0;border-radius:50%;background:#b3261e;color:#fff;font-size:30px;font-weight:800;box-shadow:0 3px 12px #0004}
 .mapa-documento-exportar{min-height:46px;padding:0 15px;border:0;border-radius:24px;background:#0f4c5c;color:#fff;font-weight:800;box-shadow:0 3px 12px #0004}
