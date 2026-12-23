@@ -1637,10 +1637,12 @@ class AppClinica(ctk.CTk):
                     "Pacientes": getattr(self, "carregar_tabela_pacientes", None),
                     "Catálogo de Exames": getattr(self, "carregar_tabela_exames", None),
                     "Mapa Nutricional": getattr(self.mapa, "reativar_cache", None),
+                    "Gráficos do Mês": getattr(self.mapa, "reativar_graficos", None),
                     "Suplementos": getattr(self.mapa, "_recarregar_suplementos", None),
                 }
                 ocultadores = {
                     "Mapa Nutricional": getattr(self.mapa, "pausar_atualizacoes", None),
+                    "Gráficos do Mês": getattr(self.mapa, "pausar_graficos", None),
                 }
                 atualizador = atualizadores.get(str(titulo))
                 ocultador = ocultadores.get(str(titulo))
