@@ -129,6 +129,27 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertIn("tema.cor_atual(tema.VERDE_MARCA_FIM)", source)
         self.assertIn("def _criar_texto_gradiente", source)
 
+    def test_canvas_credit_render_uses_supported_text_options(self):
+        source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
+        self.assertNotIn("spacing1=", source)
+        self.assertNotIn("spacing3=", source)
+        self.assertIn("TEXTO_DIREITOS = \"© Todos os direitos reservados aos desenvolvedores.\"", source)
+        self.assertIn("TEXTO_INSTITUICAO", source)
+        self.assertIn("TEXTO_UNIDADE", source)
+
+    def test_credit_timer_is_scheduled_before_rendering_and_survives_frame_destruction(self):
+        source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
+        self.assertIn("self._timer_owner = master.winfo_toplevel()", source)
+        self.assertIn("self._timer_owner.after_idle(self._iniciar)", source)
+        trecho = source.split("def _mostrar_creditos(self):", 1)[1].split(
+            "def _renderizar_creditos_fallback", 1
+        )[0]
+        self.assertLess(
+            trecho.index("self._timer_owner.after("),
+            trecho.index("self._renderizar()"),
+        )
+        self.assertIn("self._timer_owner.after_cancel(self._timer)", source)
+
     def test_callbacks_are_cancelled_when_the_splash_is_destroyed(self):
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
         for token in (
