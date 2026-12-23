@@ -342,6 +342,7 @@ class MapaUI:
         self._status_sync_pendentes = set()
         self._sync_status_em_andamento = False
         self._sync_timer = None
+        self._pagina_visivel = True
         self._arraste_leito = None
 
     # ------------------------------------------------------------------ configurações
@@ -973,11 +974,28 @@ class MapaUI:
             except (tk.TclError, AttributeError, TypeError):
                 continue
 
+    def pausar_atualizacoes(self):
+        """Pausa o polling do mapa enquanto a página está oculta."""
+        self._pagina_visivel = False
+        identificador = self._sync_timer
+        self._sync_timer = None
+        if identificador is not None:
+            try:
+                self.app.after_cancel(identificador)
+            except (AttributeError, tk.TclError, ValueError):
+                pass
+
+    def reativar_cache(self):
+        """Retoma a página preservada e sincroniza somente os dados da lista."""
+        self._pagina_visivel = True
+        if hasattr(self, "tree") and self.tree.winfo_exists():
+            self._recarregar()
+
     def _agendar_verificacao_sync(self):
         try:
             if self._sync_timer is not None:
                 self.app.after_cancel(self._sync_timer)
-            if hasattr(self, "tree") and self.tree.winfo_exists():
+            if self._pagina_visivel and hasattr(self, "tree") and self.tree.winfo_exists():
                 self._sync_timer = self.app.after(30000, self._atualizar_status_sync)
             else:
                 self._sync_timer = None
@@ -986,8 +1004,8 @@ class MapaUI:
 
     def _atualizar_status_sync(self):
         """Consulta automaticamente propostas do servidor mobile sem bloquear a tela do mapa."""
-        if (self._sync_status_em_andamento or not hasattr(self, "tree")
-                or not self.tree.winfo_exists()
+        if (not self._pagina_visivel or self._sync_status_em_andamento
+                or not hasattr(self, "tree") or not self.tree.winfo_exists()
                 or not callable(getattr(self.app, "after", None))):
             return
         self._sync_status_em_andamento = True
@@ -1002,7 +1020,7 @@ class MapaUI:
             return {self._chave_status_sync(p.get("setor"), p.get("leito")) for p in propostas}
 
         def sucesso(pendentes):
-            if data_iso != self.data.isoformat():
+            if not self._pagina_visivel or data_iso != self.data.isoformat():
                 return
             chaves_leitos_ocupados = {
                 self._chave_status_sync(
@@ -1024,13 +1042,16 @@ class MapaUI:
             self.lbl_status_sync.configure(text=texto, text_color=tema.cor_atual(tema.LARANJA_TEXTO))
 
         def erro(exc):
-            if hasattr(self, "lbl_status_sync") and self.lbl_status_sync.winfo_exists():
+            if (self._pagina_visivel and hasattr(self, "lbl_status_sync")
+                    and self.lbl_status_sync.winfo_exists()):
                 self.lbl_status_sync.configure(
                     text="Não foi possível consultar a sincronização mobile: " + str(exc),
                     text_color=tema.ERRO)
 
         def finalizar():
             self._sync_status_em_andamento = False
+            if not self._pagina_visivel:
+                return
             if data_iso != self.data.isoformat():
                 self._atualizar_status_sync()
             else:
