@@ -53,6 +53,11 @@ from navegacao_ui import BarraLateral, PilhaAbasLaterais
 
 root = ctk.CTk()
 root.geometry("900x600")
+
+def pump_animacao(ms=380):
+    root.after(ms, root.quit)
+    root.mainloop()
+    root.update_idletasks()
 root.grid_rowconfigure(0, weight=0)
 root.grid_rowconfigure(1, weight=1)
 root.grid_columnconfigure(1, weight=1)
@@ -85,18 +90,18 @@ assert status_bar.winfo_width() == root.winfo_width()
 assert barra.winfo_y() >= status_bar.winfo_height()
 assert barra.winfo_y() + barra.winfo_height() <= root.winfo_height()
 barra.definir_fixa(True)
-root.update()
+pump_animacao()
 assert int(barra.cget("width")) == 250
 barra.definir_fixa(False)
-root.update()
+pump_animacao()
 assert int(barra.cget("width")) == 58
 assert not barra.rolagem._scrollbar.grid_info(), "scrollbar deveria liberar a largura no modo recolhido"
 barra._abrir(True)
-root.update()
+pump_animacao()
 assert barra.winfo_y() >= status_bar.winfo_height(), "menu expandido não pode cobrir a faixa superior"
 assert barra.rolagem._scrollbar.grid_info(), "scrollbar deveria reaparecer no modo expandido"
 barra._abrir(False)
-root.update()
+pump_animacao()
 # Os formulários de mapa e fichas devem criar e fechar guias, não Toplevels.
 from types import SimpleNamespace
 from gestao_alimentar_ui import _PainelJanela
@@ -149,7 +154,7 @@ root.destroy()
         resultado = subprocess.run(
             [sys.executable, "-c", codigo], cwd=raiz,
             env={**os.environ, "PYTHONPATH": str(raiz)},
-            capture_output=True, text=True, timeout=30,
+            capture_output=True, text=True, timeout=40,
         )
         self.assertEqual(resultado.returncode, 0, resultado.stdout + resultado.stderr)
 
@@ -388,6 +393,23 @@ app.destroy()
     def test_dimensoes_padronizadas_da_barra(self):
         self.assertEqual(BarraLateral.RECOLHIDA, 58)
         self.assertEqual(BarraLateral.EXPANDIDA, 250)
+
+    def test_barra_tem_menos_espacamento_e_expande_com_animacao_suave(self):
+        from pathlib import Path
+        raiz = Path(__file__).resolve().parents[1]
+        fonte = (raiz / "navegacao_ui.py").read_text(encoding="utf-8")
+        self.assertIn('height=36', fonte)
+        self.assertIn('pady=1', fonte)
+        self.assertIn('pady=(9, 3)', fonte)
+        self.assertIn('import ui_motion', fonte)
+        self.assertIn('duracao_ms=320', fonte)
+        self.assertIn('passos=20', fonte)
+        self.assertIn('curva="ease_in_out_cubic"', fonte)
+        metodo = fonte.split("    def _abrir(self, aberta):", 1)[1].split(
+            "    def _vigiar(self):", 1
+        )[0]
+        self.assertIn("ui_motion.animar_largura(", metodo)
+        self.assertIn("atualizar_largura", metodo)
 
     def test_icones_ficam_centralizados_no_modo_recolhido(self):
         botao = WidgetFake()
