@@ -2377,6 +2377,7 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
             "function abrirDocumentoMapa(tipo)", "function fecharDocumentoMapa()",
             "function exportarDocumentoMapa(formato='pdf')", "touch-action:pan-x pan-y",
             "mapa-documento-zoom-canvas", "mapa-documento-zoom-controles",
+            "flex-wrap:wrap;align-items:center;justify-content:flex-end", "padding:8px 8px 112px",
             "function configurarGestosPinchaDocumentoMapa()", "touchstart", "touchmove",
             "evento.preventDefault()", "function ajustarZoomDocumentoMapa(delta)",
             "mapaDocumentoAcoes", "data-tipo=copeiras", "data-tipo=visitas",
