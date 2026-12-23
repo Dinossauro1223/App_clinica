@@ -7,6 +7,22 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestJanelaInicial(unittest.TestCase):
+    def test_janela_inicia_maximizada_com_controles_nativos_sem_botoes_duplicados(self):
+        codigo = (ROOT / "main.py").read_text(encoding="utf-8")
+        inicio = codigo.index("class AppClinica")
+        fim = codigo.index('if __name__ == "__main__":', inicio)
+        classe = codigo[inicio:fim]
+        metodo = classe.split(
+            "    def _aplicar_geometria_janela_proporcional(self):", 1
+        )[1].split("    def _ativar_tela_cheia(self):", 1)[0]
+
+        self.assertIn('self.state("zoomed")', metodo)
+        self.assertIn("self.resizable(True, True)", metodo)
+        self.assertNotIn("overrideredirect", metodo.lower())
+        self.assertNotIn("CTkButton(", metodo)
+        self.assertNotIn('self.attributes("-fullscreen", True)', metodo)
+        self.assertNotIn("SetWindowPos", metodo)
+
     def test_janela_inicia_em_modo_janela_e_mantem_tela_cheia_opcional(self):
         codigo = (ROOT / "main.py").read_text(encoding="utf-8")
         inicio = codigo.index("class AppClinica")
