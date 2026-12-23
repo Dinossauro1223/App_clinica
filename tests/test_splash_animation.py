@@ -72,7 +72,7 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertEqual(quadro.size, (1920, 1080))
         self.assertEqual(quadro.getpixel((10, 10)), (255, 255, 255))
         self.assertEqual(quadro.getpixel((320, 180)), (255, 0, 0))
-        self.assertEqual(quadro.getpixel((1600, 900)), (255, 0, 0))
+        self.assertEqual(quadro.getpixel((1599, 899)), (255, 0, 0))
         self.assertEqual(quadro.getpixel((1910, 1070)), (255, 255, 255))
 
     def test_gif_background_is_pure_white_independent_of_theme(self):

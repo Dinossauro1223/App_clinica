@@ -17,7 +17,7 @@ class TelaAbertura:
 
     DURACAO_GIF_MS = 2000
     TEMPO_CREDITOS_MS = 2000
-    COR_FUNDO_ABERTURA = "#FFFFFF"
+    COR_FUNDO_ABERTURA = tema.FUNDO_ABERTURA
 
     TEXTO_DIREITOS = "© Direitos autorais reservados aos desenvolvedores."
 
@@ -450,11 +450,7 @@ class TelaAbertura:
             self._altura * 0.745,
             text="UFRN - FACISA",
             fill=self.cor_institucional,
-            font=(
-                "Segoe UI Semibold",
-                max(16, round(escala * 0.029)),
-                "bold",
-            ),
+            font=("Segoe UI Semibold", max(16, round(escala * 0.029)), "bold"),
             anchor="center",
         )
         self.canvas.create_text(
