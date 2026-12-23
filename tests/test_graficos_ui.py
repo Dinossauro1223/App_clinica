@@ -360,7 +360,7 @@ class TestFaixa(BaseDosTestes):
         fotos_antes = tuple(faixa.fotos)
         criacoes_antes = len([c for c in canvas.chamadas if c[0] == "criar"])
 
-        faixa.ajustar(900)
+        faixa.ajustar(700)
 
         ids_depois = tuple(card._item_canvas for card in faixa.cards)
         criacoes_depois = len([c for c in canvas.chamadas if c[0] == "criar"])
