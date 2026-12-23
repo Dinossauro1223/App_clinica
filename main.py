@@ -4278,9 +4278,7 @@ class AppClinica(ctk.CTk):
             linhas = conexao.execute(
                 "SELECT id_exame, nome_amigavel FROM Exames_Catalogo ORDER BY nome_amigavel"
             ).fetchall()
-            exames_regras = conexao.execute(
-                "SELECT id_exame, nome_amigavel FROM Exames_Catalogo ORDER BY nome_amigavel"
-            ).fetchall()
+            exames_regras = linhas
         finally:
             conexao.close()
 
