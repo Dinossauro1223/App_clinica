@@ -104,7 +104,9 @@ class TestSplashAnimationContract(unittest.TestCase):
             "© Todos os direitos reservados aos desenvolvedores.",
             source
         )
-        self.assertIn("UFRN - FACISA", source)
+        self.assertIn("UFRN • FACISA", source)
+        self.assertIn("UNIVERSIDADE FEDERAL DO RIO GRANDE DO NORTE", source)
+        self.assertIn("FACULDADE DE CIÊNCIAS DA SAÚDE DO TRAIRI • FACISA", source)
         self.assertIn('"2026"', source)
         self.assertNotIn("facisa_ufrn.png", source)
 
