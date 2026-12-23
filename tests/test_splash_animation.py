@@ -17,7 +17,7 @@ class TestSplashAnimationContract(unittest.TestCase):
     def test_opening_uses_lazy_multiframe_gif_loading(self):
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
         self.assertIn("Image.open(caminho)", source)
-        self.assertIn('getattr(animacao, "n_frames", 1)', source)
+        self.assertIn("animacao.seek(1)", source)
         self.assertIn("animacao.seek(0)", source)
         self.assertIn("self._agendar_proximo_quadro()", source)
         self.assertIn("self._avancar_quadro", source)
@@ -49,9 +49,9 @@ class TestSplashAnimationContract(unittest.TestCase):
             )
             carregado = TelaAbertura._abrir_gif([caminho])
             self.assertIsNotNone(carregado)
-            animacao, primeiro, duracao, quantidade = carregado
+            animacao, primeiro, duracao = carregado
             try:
-                self.assertEqual(quantidade, 3)
+                self.assertEqual(animacao.n_frames, 3)
                 self.assertEqual(duracao, 70)
                 self.assertEqual(primeiro.size, (8, 8))
                 self.assertEqual(primeiro.getpixel((0, 0))[:3], (255, 0, 0))
@@ -65,7 +65,7 @@ class TestSplashAnimationContract(unittest.TestCase):
         tela._ativo = True
         tela._fase = "imagem"
         tela._gif = Mock()
-        tela._quantidade_quadros = 12
+        tela._gif.seek.side_effect = EOFError
         tela._indice_quadro = 11
         tela._mostrar_creditos = Mock()
 
@@ -73,7 +73,7 @@ class TestSplashAnimationContract(unittest.TestCase):
 
         tela._mostrar_creditos.assert_called_once_with()
         self.assertIsNone(tela._frame_timer)
-        tela._gif.seek.assert_not_called()
+        tela._gif.seek.assert_called_once_with(12)
 
     def test_single_frame_or_non_gif_is_not_mistaken_for_animation(self):
         with tempfile.TemporaryDirectory() as pasta:

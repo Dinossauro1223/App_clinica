@@ -69,7 +69,6 @@ class TelaAbertura:
         self._canvas_imagem_id = None
         self._gif = None
         self._indice_quadro = 0
-        self._quantidade_quadros = 0
         self._duracao_quadro = 100
 
         gif_candidatos = (
@@ -97,7 +96,6 @@ class TelaAbertura:
                 self._gif,
                 self._imagem_atual,
                 self._duracao_quadro,
-                self._quantidade_quadros,
             ) = animacao
         else:
             self._imagem_atual = self._carregar_imagem(
@@ -132,15 +130,19 @@ class TelaAbertura:
                     animacao.close()
                     continue
 
-                quantidade = int(getattr(animacao, "n_frames", 1))
-                if quantidade <= 1:
-                    animacao.close()
-                    continue
-
                 animacao.seek(0)
                 primeiro_quadro = animacao.convert("RGBA").copy()
                 duracao = max(20, int(animacao.info.get("duration") or 100))
-                return animacao, primeiro_quadro, duracao, quantidade
+
+                # Confere somente o próximo quadro: consultar n_frames força o
+                # Pillow a percorrer todo o GIF e atrasa desnecessariamente a abertura.
+                try:
+                    animacao.seek(1)
+                except EOFError:
+                    animacao.close()
+                    continue
+                animacao.seek(0)
+                return animacao, primeiro_quadro, duracao
             except (OSError, TypeError, ValueError):
                 if animacao is not None:
                     try:
@@ -192,7 +194,7 @@ class TelaAbertura:
             return
         self._renderizar()
 
-        if self._gif is None or self._quantidade_quadros <= 1:
+        if self._gif is None:
             # Só o fallback estático usa tempo fixo. O GIF animado é controlado
             # quadro a quadro e só libera os créditos depois do último quadro.
             self._timer = self._timer_owner.after(
@@ -207,7 +209,6 @@ class TelaAbertura:
             not self._ativo
             or self._fase != "imagem"
             or self._gif is None
-            or self._quantidade_quadros <= 1
         ):
             return
         self._frame_timer = self._timer_owner.after(
@@ -221,18 +222,14 @@ class TelaAbertura:
             not self._ativo
             or self._fase != "imagem"
             or self._gif is None
-            or self._quantidade_quadros <= 1
         ):
             return
 
         proximo = self._indice_quadro + 1
-        if proximo >= self._quantidade_quadros:
-            # Não reinicia o GIF: aguarda a duração integral do último quadro
-            # e somente então avança para os créditos.
-            self._mostrar_creditos()
-            return
-
         try:
+            # O leitor encerra com EOFError no fim real do GIF. Como cada quadro
+            # só é buscado após cumprir sua duração, o último também é exibido
+            # integralmente antes de mostrar os créditos.
             self._gif.seek(proximo)
             self._imagem_atual = self._gif.convert("RGBA").copy()
             self._indice_quadro = proximo
@@ -241,7 +238,8 @@ class TelaAbertura:
             )
             self._renderizar()
         except (OSError, EOFError, ValueError):
-            # Um quadro ilegível não pode deixar o processo preso na abertura.
+            # EOF normal inicia os créditos; falha de leitura também não pode
+            # deixar a abertura presa indefinidamente.
             self._mostrar_creditos()
             return
 

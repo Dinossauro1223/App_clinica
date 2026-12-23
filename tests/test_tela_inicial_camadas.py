@@ -77,7 +77,8 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         self.assertEqual(TelaAbertura.DURACAO_IMAGEM_FALLBACK_MS, 2000)
         self.assertEqual(TelaAbertura.TEMPO_CREDITOS_MS, 2000)
         self.assertIn("self._timer_owner.after", tela)
-        self.assertIn("proximo >= self._quantidade_quadros", tela)
+        self.assertIn("self._gif.seek(proximo)", tela)
+        self.assertIn("except (OSError, EOFError, ValueError)", tela)
         self.assertIn("self._mostrar_creditos", tela)
 
     def test_janela_inicia_em_modo_janela_com_tela_cheia_opcional(self):
