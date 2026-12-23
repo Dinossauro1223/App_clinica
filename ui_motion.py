@@ -97,6 +97,47 @@ def animar_cor_texto(widget, inicio, fim, duracao_ms=180, passos=12, ao_final=No
     quadro(0)
 
 
+
+def animar_coluna_grade(
+    widget, coluna, inicio, fim, duracao_ms=320, passos=20, ao_atualizar=None
+):
+    """Anima minsize de uma coluna Tk de forma independente da largura de widgets."""
+    passos = max(1, int(passos))
+    duracao_ms = max(1, int(duracao_ms))
+    atributo = f"_nutrilab_animacao_coluna_{int(coluna)}"
+    anterior = getattr(widget, atributo, None)
+    if anterior:
+        try:
+            widget.after_cancel(anterior.get("after_id"))
+        except Exception:
+            pass
+
+    estado = {"after_id": None}
+    setattr(widget, atributo, estado)
+    intervalo = max(1, duracao_ms // passos)
+    valor_inicial, valor_final = float(inicio), float(fim)
+
+    def quadro(indice):
+        t = min(1.0, indice / passos)
+        progresso = t * t * (3.0 - 2.0 * t)
+        valor = round(valor_inicial + (valor_final - valor_inicial) * progresso)
+        try:
+            widget.grid_columnconfigure(int(coluna), minsize=valor)
+            if ao_atualizar:
+                ao_atualizar(valor)
+        except Exception:
+            setattr(widget, atributo, None)
+            return
+        if indice < passos:
+            estado["after_id"] = widget.after(intervalo, lambda: quadro(indice + 1))
+        else:
+            estado["after_id"] = None
+            setattr(widget, atributo, None)
+
+    quadro(0)
+
+
+
 def animar_deslocamento_horizontal(widget, inicio=14, fim=0, duracao_ms=150, passos=6):
     """Desliza um conteúdo poucos pixels, sem redimensionar o painel nem seus controles."""
     passos = max(1, int(passos))
