@@ -381,17 +381,21 @@ class PilhaAbasLaterais(ctk.CTkFrame):
         except (AttributeError, tk.TclError):
             return False
 
-    def _ocultar_pagina_ativa(self):
-        anterior = self._ativa
-        if anterior is self._base:
-            return
-        callback = getattr(anterior, "_nutrilab_ao_ocultar", None)
+    @staticmethod
+    def _notificar_ocultacao(pagina):
+        callback = getattr(pagina, "_nutrilab_ao_ocultar", None)
         if callable(callback):
             try:
                 callback()
             except Exception:
-                # Um hook de ciclo de vida não pode impedir a navegação.
+                # Um hook de ciclo de vida não pode impedir a navegação ou o fechamento.
                 pass
+
+    def _ocultar_pagina_ativa(self):
+        anterior = self._ativa
+        if anterior is self._base:
+            return
+        self._notificar_ocultacao(anterior)
         try:
             anterior.pack_forget()
         except tk.TclError:
@@ -469,6 +473,7 @@ class PilhaAbasLaterais(ctk.CTkFrame):
         chave = getattr(frame, "_nutrilab_chave_cache", None)
         if chave is not None and self._paginas.get(chave) is frame:
             self._paginas.pop(chave, None)
+        self._notificar_ocultacao(frame)
         try:
             frame._fechando_painel = True
         except Exception:
@@ -487,6 +492,7 @@ class PilhaAbasLaterais(ctk.CTkFrame):
     def limpar(self):
         """Descarta explicitamente todas as páginas e volta ao contêiner base."""
         if self._ativa is not self._base:
+            self._notificar_ocultacao(self._ativa)
             try:
                 self._ativa.pack_forget()
             except tk.TclError:
