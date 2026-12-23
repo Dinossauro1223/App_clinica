@@ -204,12 +204,24 @@ class BarraLateral(ctk.CTkFrame):
         barra_rolagem = getattr(getattr(self, "rolagem", None), "_scrollbar", None)
         if barra_rolagem is not None:
             try:
-                if aberta and self._scrollbar_grid:
-                    barra_rolagem.grid(**self._scrollbar_grid)
+                if aberta:
+                    # grid_remove() preserva a configuração original do Tk.
+                    # Rechamar grid() sem parâmetros restaura essa configuração
+                    # de forma portável; reaplicar o dicionário retornado por
+                    # grid_info() pode falhar entre plataformas por incluir
+                    # opções internas como "in".
+                    if self._scrollbar_grid:
+                        barra_rolagem.grid()
                 else:
                     barra_rolagem.grid_remove()
             except tk.TclError:
-                pass
+                # Fallback explícito para versões de CustomTkinter nas quais
+                # a configuração removida não seja restaurada automaticamente.
+                if aberta and self._scrollbar_grid:
+                    try:
+                        barra_rolagem.grid(row=0, column=1, sticky="ns")
+                    except tk.TclError:
+                        pass
 
         if aberta:
             existe_fade_em_andamento = any(
