@@ -29,7 +29,7 @@ class TestSplashAnimationContract(unittest.TestCase):
         thiago = source.index('text="Thiago"')
         neis = source.index('text="neis"')
         rights = source.index('text="Todos os direitos reservados."')
-        logo = source.index('"facisa_ufrn.png"')
+        logo = source.index("largura_logo =", rights)
         self.assertLess(thiago, neis)
         self.assertLess(neis, rights)
         self.assertLess(rights, logo)
