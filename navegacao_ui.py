@@ -123,9 +123,76 @@ class BarraLateral(ctk.CTkFrame):
         if rodape:
             self._item_config = texto
 
-    def _rotular(self, aberta):
+    def _widgets_rotulos(self):
+        widgets = [botao for _texto, (_marca, botao, _icone) in self.itens.items()]
+        widgets.extend(lbl for lbl, _nome in self.titulos)
+        widgets.extend((self.lbl_titulo, self.lbl_rodape))
+        if hasattr(self, "btn_referencias"):
+            widgets.append(self.btn_referencias)
+        return widgets
+
+    def _configurar_rotulos(self, aberta, cor_texto):
+        for texto, (_marca, botao, icone) in self.itens.items():
+            selecionado = texto == getattr(self, "ativo", None)
+            botao.configure(
+                text=f"  {icone}    {texto}" if aberta else icone,
+                anchor="w" if aberta else "center",
+                fg_color=tema.VERDE_HOVER if selecionado else "transparent",
+                text_color=cor_texto,
+                font=tema.fonte(12 if aberta else 16, "bold" if selecionado else "normal")
+            )
+        for lbl, nome in self.titulos:
+            lbl.configure(
+                text=nome if aberta else "•",
+                anchor="w" if aberta else "center",
+                text_color=cor_texto,
+            )
+        self.lbl_titulo.configure(
+            text="NutriLab" if aberta else "", text_color=cor_texto
+        )
+        self.lbl_rodape.configure(
+            text=self.rodape if aberta else "©", text_color=cor_texto
+        )
+        if hasattr(self, "btn_referencias"):
+            self.btn_referencias.configure(
+                text="📚 Referências" if aberta else "📚",
+                width=108 if aberta else 34,
+                anchor="center",
+                text_color=cor_texto,
+            )
+            self.lbl_rodape.configure(wraplength=105 if aberta else 16)
+
+    def _animar_cor_rotulos(self, cor_final, ao_final=None):
+        widgets = self._widgets_rotulos()
+        if not widgets:
+            if callable(ao_final):
+                ao_final()
+            return
+        cor_fundo = tema.cor_atual(tema.VERDE_ESC)
+
+        def animar(widget, callback=None):
+            try:
+                cor_inicio = widget.cget("text_color")
+                if isinstance(cor_inicio, (tuple, list)):
+                    cor_inicio = tema.cor_atual(cor_inicio)
+            except (tk.TclError, AttributeError):
+                cor_inicio = cor_fundo if cor_final != cor_fundo else tema.cor_atual(tema.TEXTO_INVERTIDO)
+            ui_motion.animar_cor_texto(
+                widget, cor_inicio, cor_final,
+                duracao_ms=170, passos=11, ao_final=callback
+            )
+
+        for indice, widget in enumerate(widgets):
+            finaliza = ao_final if indice == len(widgets) - 1 else None
+            animar(widget, finaliza)
+
+    def _rotular(self, aberta, animar=False):
+        aberta = bool(aberta)
         self.aberta = aberta
-        self._rotulos_abertos = bool(aberta)
+        self._rotulos_abertos = aberta
+        cor_texto = tema.cor_atual(tema.TEXTO_INVERTIDO)
+        cor_fundo = tema.cor_atual(tema.VERDE_ESC)
+
         barra_rolagem = getattr(getattr(self, "rolagem", None), "_scrollbar", None)
         if barra_rolagem is not None:
             try:
@@ -135,26 +202,20 @@ class BarraLateral(ctk.CTkFrame):
                     barra_rolagem.grid_remove()
             except tk.TclError:
                 pass
-        for texto, (_marca, botao, icone) in self.itens.items():
-            selecionado = texto == getattr(self, "ativo", None)
-            botao.configure(
-                text=f"  {icone}    {texto}" if aberta else icone,
-                anchor="w" if aberta else "center",
-                fg_color=tema.VERDE_HOVER if selecionado else "transparent",
-                text_color=tema.TEXTO_INVERTIDO,
-                font=tema.fonte(12 if aberta else 16, "bold" if selecionado else "normal")
-            )
-        for lbl, nome in self.titulos:
-            lbl.configure(text=nome if aberta else "•", anchor="w" if aberta else "center")
-        self.lbl_titulo.configure(text="NutriLab" if aberta else "")
-        self.lbl_rodape.configure(text=self.rodape if aberta else "©")
-        if hasattr(self, "btn_referencias"):
-            self.btn_referencias.configure(
-                text="📚 Referências" if aberta else "📚",
-                width=108 if aberta else 34,
-                anchor="center",
-            )
-            self.lbl_rodape.configure(wraplength=105 if aberta else 16)
+
+        if aberta:
+            self._configurar_rotulos(True, cor_fundo if animar else cor_texto)
+            if animar:
+                self._animar_cor_rotulos(cor_texto)
+        elif animar:
+            # Mantém os nomes enquanto desaparecem gradualmente; só depois
+            # substitui os textos pelos ícones do modo recolhido.
+            def finalizar_recolhimento():
+                self._configurar_rotulos(False, cor_texto)
+
+            self._animar_cor_rotulos(cor_fundo, ao_final=finalizar_recolhimento)
+        else:
+            self._configurar_rotulos(False, cor_texto)
 
     def _abrir(self, aberta):
         aberta = bool(aberta)
@@ -178,9 +239,9 @@ class BarraLateral(ctk.CTkFrame):
                     pass
             rotulos_abertos = bool(getattr(self, "_rotulos_abertos", False))
             if aberta and largura >= limite_rotulos and not rotulos_abertos:
-                self._rotular(True)
+                self._rotular(True, animar=True)
             elif not aberta and largura <= limite_rotulos and rotulos_abertos:
-                self._rotular(False)
+                self._rotular(False, animar=True)
 
         if largura_atual == largura_alvo:
             self.configure(width=largura_alvo)
