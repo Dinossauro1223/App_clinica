@@ -2375,7 +2375,10 @@ class MobileVisitaCopaContratoTest(unittest.TestCase):
         servidor = (raiz / "mobile" / "servidor.py").read_text(encoding="utf-8")
         for termo in (
             "function abrirDocumentoMapa(tipo)", "function fecharDocumentoMapa()",
-            "function exportarDocumentoMapa(formato='pdf')", "pinch-zoom", "touch-action:pan-x pan-y pinch-zoom",
+            "function exportarDocumentoMapa(formato='pdf')", "touch-action:pan-x pan-y",
+            "mapa-documento-zoom-canvas", "mapa-documento-zoom-controles",
+            "function configurarGestosPinchaDocumentoMapa()", "touchstart", "touchmove",
+            "evento.preventDefault()", "function ajustarZoomDocumentoMapa(delta)",
             "mapaDocumentoAcoes", "data-tipo=copeiras", "data-tipo=visitas",
             "Documentos remotos são efêmeros", "const rota='/api/mapa/visualizacao/'+(xlsx?'xlsx':'pdf')+'?tipo='",
         ):
