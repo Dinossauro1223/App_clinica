@@ -25,7 +25,8 @@ class TestVisaoGeralExportacoes(unittest.TestCase):
             '"<Double-1>"',
             "self._abrir_exportacao_selecionada",
             "exportacoes.abrir_arquivo(caminho)",
-            "exportacoes.abrir_pasta(self._categoria_exportacao_atual())",
+            "exportacoes.abrir_pasta()",
+            '"Abrir pasta de exportações"',
             "Modificado em",
             "Tamanho",
         ):
@@ -41,6 +42,14 @@ class TestVisaoGeralExportacoes(unittest.TestCase):
         self.assertIn('self._exportacoes_por_iid[iid] = arquivo["caminho"]', metodo)
         self.assertIn('arquivo["modificado_em"]', metodo)
         self.assertIn('arquivo["tamanho"]', metodo)
+
+
+    def test_botao_abre_a_pasta_raiz_independentemente_da_categoria_selecionada(self):
+        metodo = self.source.split(
+            "    def _abrir_pasta_exportacoes(self):", 1
+        )[1].split("    def mostrar(self):", 1)[0]
+        self.assertIn("exportacoes.abrir_pasta()", metodo)
+        self.assertNotIn("_categoria_exportacao_atual()", metodo)
 
     def test_pdf_da_impressao_do_mapa_e_docx_da_alta_usam_pasta_central(self):
         mapa = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")

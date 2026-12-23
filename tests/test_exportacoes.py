@@ -187,6 +187,32 @@ class TestExportacoes(unittest.TestCase):
             original,
         )
 
+
+    def test_abrir_pasta_sem_categoria_abre_a_raiz_de_exportacoes(self):
+        (self.raiz / "Mapas" / "Copeiras").mkdir(parents=True, exist_ok=True)
+        (self.raiz / "Cardápios").mkdir(parents=True, exist_ok=True)
+        raiz_esperada = str(self.raiz.resolve())
+
+        if os.name == "nt":
+            with mock.patch("exportacoes.os.startfile") as abrir:
+                resultado = exportacoes.abrir_pasta(raiz=self.raiz)
+            self.assertTrue(resultado)
+            abrir.assert_called_once()
+            # O Windows pode devolver o mesmo diretório por seu alias 8.3
+            # (por exemplo, RUNNER~1 em vez de runneradmin).
+            self.assertTrue(
+                os.path.samefile(abrir.call_args.args[0], raiz_esperada),
+                (abrir.call_args.args[0], raiz_esperada),
+            )
+        else:
+            with mock.patch("exportacoes.subprocess.Popen") as abrir:
+                resultado = exportacoes.abrir_pasta(raiz=self.raiz)
+            self.assertTrue(resultado)
+            abrir.assert_called_once_with(["xdg-open", raiz_esperada])
+
+        self.assertTrue((self.raiz / "Mapas" / "Copeiras").is_dir())
+        self.assertTrue((self.raiz / "Cardápios").is_dir())
+
     def test_raiz_e_pasta_da_categoria_sao_criadas(self):
         if os.name == "nt":
             with mock.patch("exportacoes.os.startfile") as abrir:

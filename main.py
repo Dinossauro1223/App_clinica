@@ -327,57 +327,41 @@ class AppClinica(ctk.CTk):
         )
 
     def _aplicar_geometria_janela_proporcional(self):
-        """Ocupa toda a área útil do monitor em modo janela, com DPI correto e bordas redimensionáveis."""
-        contexto_dpi_anterior = None
+        """Abre a janela maximizada pelo gerenciador nativo, sem entrar em tela cheia.
+
+        O estado "zoomed" é a maximização convencional do sistema: preserva título,
+        bordas, controles de janela e respeita a área de trabalho do monitor (inclusive
+        a barra de tarefas). Também evita alterar um HWND interno retornado pelo Tk.
+        """
         try:
-            import ctypes
-            from ctypes import wintypes
-
-            user32 = ctypes.windll.user32
-            try:
-                definir_contexto_dpi = user32.SetThreadDpiAwarenessContext
-                definir_contexto_dpi.argtypes = (ctypes.c_void_p,)
-                definir_contexto_dpi.restype = ctypes.c_void_p
-                contexto_dpi_anterior = definir_contexto_dpi(ctypes.c_void_p(-4))
-            except (AttributeError, OSError):
-                contexto_dpi_anterior = None
-
+            self.resizable(True, True)
+            self.state("zoomed")
             self.update_idletasks()
-            origem_x, origem_y, area_largura, area_altura = self._obter_area_util_monitor()
-            hwnd = wintypes.HWND(self.winfo_id())
-
-            if os.name == "nt" and area_largura > 0 and area_altura > 0:
-                # Não reescreve GWL_STYLE: preserva a única decoração nativa
-                # criada pelo Tk/Windows, sem sobrepor uma segunda barra de controles.
-                user32.SetWindowPos.argtypes = (
-                    wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
-                    ctypes.c_int, ctypes.c_int, wintypes.UINT
+            if str(self.state()).lower() == "zoomed":
+                return (
+                    max(1, int(self.winfo_width())),
+                    max(1, int(self.winfo_height())),
                 )
-                user32.SetWindowPos.restype = wintypes.BOOL
-                flags = 0x0004 | 0x0040  # NOZORDER | SHOWWINDOW
-                if not user32.SetWindowPos(
-                    hwnd, None, origem_x, origem_y, area_largura, area_altura, flags
-                ):
-                    raise ctypes.WinError()
-                return area_largura, area_altura
+        except (tk.TclError, AttributeError, ValueError):
+            pass
 
-            # Fallback para sistemas não Windows: usa as unidades nativas do Tk.
-            self.geometry(f"{area_largura}x{area_altura}{origem_x:+d}{origem_y:+d}")
+        # Fallback para gerenciadores que não implementam o estado "zoomed".
+        try:
+            origem_x, origem_y, area_largura, area_altura = self._obter_area_util_monitor()
+            area_largura = max(1, int(area_largura))
+            area_altura = max(1, int(area_altura))
+            self.geometry(
+                f"{area_largura}x{area_altura}{int(origem_x):+d}{int(origem_y):+d}"
+            )
+            self.resizable(True, True)
+            self.update_idletasks()
             return area_largura, area_altura
         except (AttributeError, OSError, tk.TclError, ValueError):
-            # Fallback seguro se a API nativa não estiver disponível.
             largura = max(1, int(self.winfo_screenwidth()))
             altura = max(1, int(self.winfo_screenheight()))
             self.geometry(f"{largura}x{altura}+0+0")
+            self.resizable(True, True)
             return largura, altura
-        finally:
-            if contexto_dpi_anterior:
-                try:
-                    ctypes.windll.user32.SetThreadDpiAwarenessContext(
-                        ctypes.c_void_p(contexto_dpi_anterior)
-                    )
-                except (AttributeError, OSError):
-                    pass
 
     def _ativar_tela_cheia(self):
         """Ativa tela cheia sem barra de título; usa maximização apenas como fallback."""
