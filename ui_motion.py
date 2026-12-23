@@ -4,7 +4,7 @@ from __future__ import annotations
 
 def animar_largura(
     widget, inicio, fim, duracao_ms=180, passos=9, ao_atualizar=None,
-    curva="ease_in_out_cubic",
+    curva="ease_out_cubic",
 ):
     """Anima a largura sem bloquear Tk; oferece easing suave nos dois sentidos."""
     passos = max(1, int(passos))
