@@ -181,7 +181,7 @@ class InicioUI:
 
     def _abrir_pasta_exportacoes(self):
         try:
-            exportacoes.abrir_pasta(self._categoria_exportacao_atual())
+            exportacoes.abrir_pasta()
         except Exception as exc:
             from tkinter import messagebox
             messagebox.showerror(
@@ -295,7 +295,7 @@ class InicioUI:
             command=self._atualizar_arquivos_exportados,
         ).pack(side="left", padx=4)
         ctk.CTkButton(
-            barra_arquivos, text="Abrir pasta", width=100,
+            barra_arquivos, text="Abrir pasta de exportações", width=190,
             command=self._abrir_pasta_exportacoes,
             fg_color=tema.AZUL, hover_color=tema.AZUL_HOVER,
         ).pack(side="left", padx=4)
