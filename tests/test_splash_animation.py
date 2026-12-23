@@ -129,9 +129,9 @@ class TestSplashAnimationContract(unittest.TestCase):
         quadro = TelaAbertura._compor_imagem_sem_ampliar(
             imagem, 1920, 1080, TelaAbertura.COR_FUNDO_ABERTURA
         )
-        self.assertEqual(quadro.getpixel((10, 10)), (255, 255, 255))
+        self.assertEqual(quadro.getpixel((10, 10)), (249, 252, 248))
         self.assertEqual(quadro.getpixel((320, 180)), (255, 0, 0))
-        self.assertEqual(quadro.getpixel((1910, 1070)), (255, 255, 255))
+        self.assertEqual(quadro.getpixel((1910, 1070)), (249, 252, 248))
 
     def test_opening_waits_for_the_last_gif_frame_then_shows_two_second_credits(self):
         self.assertEqual(TelaAbertura.DURACAO_IMAGEM_FALLBACK_MS, 2000)
