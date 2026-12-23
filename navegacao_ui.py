@@ -387,7 +387,11 @@ class PilhaAbasLaterais(ctk.CTkFrame):
             return
         callback = getattr(anterior, "_nutrilab_ao_ocultar", None)
         if callable(callback):
-            callback()
+            try:
+                callback()
+            except Exception:
+                # Um hook de ciclo de vida não pode impedir a navegação.
+                pass
         try:
             anterior.pack_forget()
         except tk.TclError:
