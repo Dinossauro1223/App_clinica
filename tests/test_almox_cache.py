@@ -1,6 +1,7 @@
 """Testes da cache das subpáginas do Almoxarifado."""
 from collections import OrderedDict
 from unittest import TestCase, mock
+from types import SimpleNamespace
 
 import almox_ui
 
@@ -49,10 +50,11 @@ class AlmoxFalso:
     _reativar_pagina_cacheada = almox_ui.AlmoxUI._reativar_pagina_cacheada
     pausar_pagina = almox_ui.AlmoxUI.pausar_pagina
     reativar_pagina_cacheada = almox_ui.AlmoxUI.reativar_pagina_cacheada
+    descartar_cache = almox_ui.AlmoxUI.descartar_cache
     _widget_disponivel = staticmethod(almox_ui.AlmoxUI._widget_disponivel)
 
     def __init__(self):
-        self.app = object()
+        self.app = SimpleNamespace(_almox_ui=self)
         self._conteudo_host = WidgetFalso()
         self.conteudo = WidgetFalso()
         self.pagina = "Inicial"
@@ -195,6 +197,21 @@ class TestCachePaginasAlmox(TestCase):
         self.app.reativar_pagina_cacheada()
         self.assertEqual(self.app.montagens["Itens"], 1)
         self.assertEqual(self.app.atualizacoes["itens"], atualizacoes_anteriores + 1)
+
+    def test_descartar_cache_libera_paginas_e_referencia_do_app(self):
+        self.app.ir("Resumo e custos")
+        self.app.ir("Itens")
+        paginas = tuple(self.app._paginas_cache.values())
+        self.app._itens_busca_after_id = "after#busca"
+        geracao = self.app._geracao_pagina
+
+        self.app.descartar_cache()
+
+        self.assertEqual(self.app._geracao_pagina, geracao + 1)
+        self.assertIsNone(self.app._itens_busca_after_id)
+        self.assertEqual(self.app._paginas_cache, {})
+        self.assertIsNone(self.app.app._almox_ui)
+        self.assertTrue(all(pagina.destruido for pagina in paginas))
 
     def test_falha_ao_atualizar_guia_preservada_nao_a_destroi(self):
         self.app.ir("Itens")
