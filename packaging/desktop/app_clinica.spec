@@ -41,7 +41,7 @@ CUSTOMTKINTER_PATH = os.path.dirname(customtkinter.__file__)
 # tanto no CI quanto pelo inicializador local.
 ARQUIVOS_DATA = [
     (CUSTOMTKINTER_PATH, 'customtkinter'),
-    (os.path.join(RAIZ, 'assets', 'images', 'tela_inicial', 'welcome_nutrilab.png'), '.'),
+    (os.path.join(RAIZ, 'assets', 'images', 'tela_inicial', 'nutrilab_splash.jpg'), 'assets/images/tela_inicial'),
     (os.path.join(RAIZ, 'assets', 'branding', 'identidade', 'nutrilab_identidade.png'), 'assets/branding/identidade'),
     (os.path.join(RAIZ, 'assets', 'branding', 'identidade', 'nutrilab.ico'), 'assets/branding/identidade'),
     (os.path.join(RAIZ, 'assets', 'images', 'escalas_visita'), 'assets/images/escalas_visita'),

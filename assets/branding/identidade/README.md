@@ -1,6 +1,6 @@
 # Identidade visual NutriLab
 
-A identidade é mantida em SVGs editáveis e componentes independentes. A tela inicial não deve usar a composição achatada como cenário: ela é montada no Canvas a partir de PNGs RGBA renderizados individualmente, preservando a transparência e a ordem de profundidade.
+A identidade é mantida em SVGs editáveis e componentes independentes. A abertura atual do aplicativo usa a imagem de apresentação em `assets/images/tela_inicial/nutrilab_splash.jpg`; em seguida, exibe os créditos e a assinatura institucional UFRN/FACISA, com transições graduais antes de entrar na Visão geral.
 
 ## Fontes vetoriais
 
@@ -21,6 +21,4 @@ O fluxo de compilação Linux do GitHub gera os vetores rasterizados e transfere
 
 O Android usa um ícone adaptativo com o mesmo monograma **N** em primeiro plano e fundo claro, sem o símbolo antigo. O Windows usa `nutrilab.ico`, gerado a partir do SVG do monograma; o ICO também é empacotado para o ícone da janela. A imagem `renderizados/wordmark.png` contém somente o nome e pode ser usada em documentos, como o cabeçalho do PDF do cardápio.
 
-A tela inicial usa um Canvas: cenário e ilustrações ficam atrás; wordmark e assinaturas ficam em primeiro plano; opções e créditos não usam painéis sólidos. A janela abre maximizada, sem fullscreen exclusivo.
-
-A composição é uma reconstrução aproximada da referência visual. Textos dependem de Arial/Helvetica ou Segoe UI; a assinatura institucional é aproximada e deve ser substituída por ativo oficial quando disponível. O PNG original `assets/images/tela_inicial/welcome_nutrilab.png` permanece preservado para compatibilidade, mas não é usado como cenário da nova tela.
+A tela de abertura é não interativa: a imagem fornecida aparece primeiro, seguida pelas três linhas de crédito e pela marca combinada oficial `FACISA/UFRN`, em tamanho reduzido. Os rótulos de nome e direitos autorais são desenhados no Canvas e entram/saem em fade. Ao final, a interface abre automaticamente a Visão geral. O módulo anterior `tela_boas_vindas.py` foi removido; os SVGs e PNGs de camadas continuam no repositório para preservar a fonte vetorial e o pipeline de identidade.

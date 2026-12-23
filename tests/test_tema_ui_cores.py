@@ -10,7 +10,7 @@ class TestTemaGlobal(unittest.TestCase):
     def test_telas_nao_contem_cores_hex_fixas(self):
         raiz = Path(__file__).resolve().parents[1]
         modulos = (
-            "main.py", "tela_boas_vindas.py", "ambulatorial_ui.py",
+            "main.py", "tela_abertura.py", "ambulatorial_ui.py",
             "gestao_alimentar_ui.py", "mapa_ui.py", "condutas_alta_ui.py",
             "almox_ui.py", "mobile_ui.py", "configuracoes_ui.py", "inicio_ui.py",
         )

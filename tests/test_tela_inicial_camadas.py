@@ -40,43 +40,33 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         self.assertIn("parents[2]", implementacao)
         self.assertIn("def main():", implementacao)
 
-    def test_tela_inicial_usa_canvas_e_png_rgba_individuais(self):
-        tela = (RAIZ / "tela_boas_vindas.py").read_text(encoding="utf-8")
+    def test_abertura_usa_imagem_estatica_e_creditos_em_tres_linhas(self):
+        tela = (RAIZ / "tela_abertura.py").read_text(encoding="utf-8")
+        imagem = RAIZ / "assets" / "images" / "tela_inicial" / "nutrilab_splash.jpg"
+        self.assertTrue(imagem.is_file())
+        self.assertIn("ImageOps.fit", tela)
         self.assertIn("ImageTk.PhotoImage", tela)
-        self.assertIn('create_image(', tela)
-        self.assertIn('tags=("folha-animada",)', tela)
-        self.assertIn("def _desenhar_opcoes", tela)
-        self.assertIn("tag_bind(", tela)
-        self.assertNotIn("CTkButton(", tela)
-        self.assertNotIn("CTkFrame(self.frame", tela)
-        self.assertIn("identidade_camadas", tela)
+        self.assertIn("Image.blend", tela)
+        self.assertIn('"nutrilab_splash.jpg"', tela)
+        self.assertIn('"Thiago"', tela)
+        self.assertIn('"neis"', tela)
+        self.assertIn('"Todos os direitos reservados."', tela)
+        self.assertIn('"facisa_ufrn.png"', tela)
+        self.assertIn("def _mostrar_creditos", tela)
+        self.assertIn("def _concluir", tela)
+        self.assertIn("def parar", tela)
 
-    def test_layout_responsivo_e_creditos_com_autores_em_ordem(self):
-        tela = (RAIZ / "tela_boas_vindas.py").read_text(encoding="utf-8")
-        self.assertIn("LARGURA_BASE = 1600", tela)
-        self.assertIn("ALTURA_BASE = 900", tela)
-        self.assertIn("© Thiago da Silva Santos & Neis Bila de Alencar, 2026.", tela)
-        self.assertNotIn("© 2026 Neis Bila de Alencar. Todos os direitos reservados.", tela)
+    def test_entrada_na_visao_geral_acontece_automaticamente_apos_os_creditos(self):
         main = (RAIZ / "main.py").read_text(encoding="utf-8")
-        self.assertIn("rodape=\"© Thiago da Silva Santos & Neis Bila de Alencar, 2026. Todos os direitos reservados.\"", main)
-        self.assertIn("def _realcar_opcao", tela)
-        self.assertIn("Acessar área", tela)
-        self.assertNotIn("flores_maca", tela)
-        self.assertNotIn('"dna",', tela)
-        self.assertIn("def _reposicionar_cena", tela)
-        redim = tela.split("def _redimensionar", 1)[1].split("def _reposicionar_cena", 1)[0]
-        self.assertIn("if not self._cena_criada:", redim)
-        self.assertIn("self._desenhar_cena()", redim)
-        self.assertIn("else:", redim)
-        self.assertIn("self._reposicionar_cena()", redim)
-
-    def test_areas_aparecem_apos_tres_segundos_ou_ao_clicar(self):
-        tela = (RAIZ / "tela_boas_vindas.py").read_text(encoding="utf-8")
-        main = (RAIZ / "main.py").read_text(encoding="utf-8")
-        self.assertIn("after(3000, self.mostrar_opcoes)", tela)
-        self.assertIn("self._timer_opcoes", tela)
-        self.assertIn("self.frame.after_cancel(self._timer_opcoes)", tela)
-        self.assertNotIn("def _mostrar_areas_iniciais", main)
+        tela = (RAIZ / "tela_abertura.py").read_text(encoding="utf-8")
+        self.assertIn("from tela_abertura import TelaAbertura", main)
+        self.assertNotIn("TelaBoasVindas", main)
+        self.assertIn('lambda: self._entrar_na_area_inicial("inicio")', main)
+        self.assertIn('"inicio": ("Visão geral", self.tela_inicio_painel)', main)
+        self.assertIn("DURACAO_FADE_IMAGEM", tela)
+        self.assertIn("DURACAO_FADE_CREDITOS", tela)
+        self.assertIn("self.frame.after", tela)
+        self.assertIn("self._animar_alpha(", tela)
 
     def test_janela_inicia_em_modo_janela_com_tela_cheia_opcional(self):
         main = (RAIZ / "main.py").read_text(encoding="utf-8")
@@ -99,12 +89,14 @@ class TestTelaInicialEmCamadas(unittest.TestCase):
         self.assertIn('self.bind("<Escape>", self._sair_tela_cheia', construtor)
         self.assertIn('self.attributes("-fullscreen", True)', classe)
         self.assertIn('self.state("zoomed")', classe)  # fallback somente ao ativar F11
-        self.assertIn("TelaBoasVindas", main)
+        self.assertIn("TelaAbertura", main)
 
     def test_spec_e_inicializador_incluem_as_camadas(self):
         spec = (RAIZ / "packaging" / "desktop" / "app_clinica.spec").read_text(encoding="utf-8")
         launcher = (RAIZ / "Gerar_e_Abrir_NutriLab.bat").read_text(encoding="utf-8")
         self.assertIn("assets', 'branding', 'identidade', 'renderizados", spec)
+        self.assertIn("nutrilab_splash.jpg", spec)
+        self.assertNotIn("welcome_nutrilab.png", spec)
         self.assertIn('test_svg_pipeline.py', launcher)
         self.assertLess(
             launcher.index('test_svg_pipeline.py'),
