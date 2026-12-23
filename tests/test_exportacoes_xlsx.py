@@ -55,7 +55,8 @@ class ExportacoesXlsxTest(unittest.TestCase):
 
     def test_registro_mesmo_caminho_nao_ignora_validacao_xlsx(self):
         with tempfile.TemporaryDirectory() as raiz:
-            arquivo = Path(raiz) / "planilha.xlsx"
+            arquivo = Path(raiz) / "Mapas" / "Copeiras" / "planilha.xlsx"
+            arquivo.parent.mkdir(parents=True, exist_ok=True)
             arquivo.write_bytes(b"nao e um pacote OOXML")
             with self.assertRaisesRegex(OSError, "não é uma planilha XLSX válida"):
                 exportacoes.registrar_exportacao(
