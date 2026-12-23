@@ -72,8 +72,8 @@ class TestSplashAnimationContract(unittest.TestCase):
     def test_credits_use_a_minimal_professional_hierarchy_and_spacing(self):
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
         self.assertIn('text="IDEALIZAÇÃO E DESENVOLVIMENTO"', source)
-        self.assertIn('self._altura * 0.390', source)
-        self.assertIn('self._altura * 0.480', source)
+        self.assertIn('(\"THIAGO DA SILVA SANTOS\", 0.390, tamanho_nome_principal)', source)
+        self.assertIn('(\"NEIS BILA DE ALENCAR\", 0.480, tamanho_nome_secundario)', source)
         self.assertIn("tamanho_nome_principal", source)
         self.assertIn("tamanho_nome_secundario", source)
         self.assertIn("tamanho_nome_principal * 0.76", source)
