@@ -104,7 +104,7 @@ from db_esquema_legado import garantir_esquema_legado
 import atalhos_edicao
 import tema
 from mapa_ui import MapaUI, DialogCurvasOMS
-from tela_boas_vindas import TelaBoasVindas
+from tela_abertura import TelaAbertura
 from navegacao_ui import BarraLateral, PilhaAbasLaterais
 from referencias_ui import JanelaReferencias
 from condutas_alta_ui import PainelCondutasAlta, lembrar_condutas_pendentes
@@ -1819,7 +1819,7 @@ class AppClinica(ctk.CTk):
             widget.destroy()
 
     def tela_inicial(self):
-        """Apresentação inicial em camadas; a navegação é exibida após a escolha da área."""
+        """Exibe a imagem de abertura, os créditos e entra automaticamente na Visão geral."""
         self._descartar_paineis_edicao()
         self._pilha_abas_laterais.limpar()
         self.area_principal = self._pilha_abas_laterais.pagina_atual
@@ -1827,35 +1827,36 @@ class AppClinica(ctk.CTk):
         self.limpar_area_principal()
         self._tela_inicial_ativa = True
         self.menu_lateral.place_forget()
-        # A faixa de status permanece isolada na linha 0. A tela inicial ocupa
-        # a linha 1 e as duas colunas, sem dividir ou deslocar a faixa.
+        # A faixa de status permanece na linha 0. A apresentação ocupa a área
+        # restante inteira, sem a antiga tela de boas-vindas ou escolhas de módulo.
         self.area_principal_host.grid_configure(
             row=1, column=0, columnspan=2, padx=0, pady=0, sticky="nsew"
         )
         self.area_principal_host.configure(corner_radius=0)
         self.grid_columnconfigure(0, weight=1, minsize=0)
         self.grid_columnconfigure(1, weight=0, minsize=0)
-        self._tela_boas_vindas = TelaBoasVindas(
-            self.area_principal_host, self._entrar_na_area_inicial
+        self._tela_abertura = TelaAbertura(
+            self.area_principal_host,
+            lambda: self._entrar_na_area_inicial("inicio"),
         )
-        self._tela_boas_vindas.frame.pack(fill="both", expand=True)
+        self._tela_abertura.frame.pack(fill="both", expand=True)
         self._binding_esc_inicial = self.bind(
             "<Escape>", self._confirmar_saida_inicial, add="+"
         )
 
-    def _entrar_na_area_inicial(self, destino):
+    def _entrar_na_area_inicial(self, destino="inicio"):
         if not getattr(self, "_tela_inicial_ativa", False):
             return
         self._tela_inicial_ativa = False
         if getattr(self, "_binding_esc_inicial", None):
             self.unbind("<Escape>", self._binding_esc_inicial)
             self._binding_esc_inicial = None
-        if getattr(self, "_tela_boas_vindas", None):
-            self._tela_boas_vindas.parar()
-            self._tela_boas_vindas.frame.destroy()
-            self._tela_boas_vindas = None
+        if getattr(self, "_tela_abertura", None):
+            self._tela_abertura.parar()
+            self._tela_abertura.frame.destroy()
+            self._tela_abertura = None
 
-        # Reativa a navegação abaixo da faixa de status, sem voltar a cobri-la.
+        # Reativa a navegação abaixo da faixa de status e revela a Visão geral.
         self._posicionar_menu_lateral_abaixo_status()
         self.area_principal_host.grid_configure(
             row=1, column=1, columnspan=1, padx=20, pady=20, sticky="nsew"
@@ -1869,11 +1870,12 @@ class AppClinica(ctk.CTk):
         self._layout_principal.pack(fill="both", expand=True)
 
         destinos = {
+            "inicio": ("Visão geral", self.tela_inicio_painel),
             "clinica": ("Pacientes", self.tela_pacientes),
             "nutricao": ("Mapa Nutricional", self.tela_mapa),
             "alimentar": ("Almoxarifado", self.tela_almoxarifado),
         }
-        titulo, comando = destinos.get(destino, destinos["clinica"])
+        titulo, comando = destinos.get(destino, destinos["inicio"])
         self.abrir_pagina_principal(titulo, comando)
 
     def _confirmar_saida_inicial(self, event=None):
