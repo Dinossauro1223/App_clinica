@@ -102,28 +102,47 @@ def obter_health_servidor(url, timeout=0.5):
             conexao.close()
 
 
-def check_server_health(url, timeout=0.5, expected_db=None):
-    """Valida prontidão e, opcionalmente, a identidade do banco esperado."""
+def check_server_health(
+    url,
+    timeout=0.5,
+    expected_db=None,
+    expected_version=None,
+    expected_build=None,
+):
+    """Valida prontidão, banco e, quando informados, versão/build do processo."""
     try:
         data = obter_health_servidor(url, timeout=timeout)
         return (
             data.get("status") == "ok"
             and data.get("database") == "ready"
             and (expected_db is None or data.get("database_id") == database_identity(expected_db))
+            and (expected_version is None or data.get("server_version") == expected_version)
+            and (expected_build is None or data.get("server_build") == expected_build)
         )
     except ErroHealthServidor:
         return False
 
 
-def wait_for_server_health(url, timeout=3.0, interval=0.15, expected_db=None):
-    """Aguarda a API ficar saudável, sem exceder o prazo total aproximado."""
+def wait_for_server_health(
+    url,
+    timeout=3.0,
+    interval=0.15,
+    expected_db=None,
+    expected_version=None,
+    expected_build=None,
+):
+    """Aguarda API, banco e identidade esperada do servidor dentro do prazo."""
     deadline = time.monotonic() + max(0.0, timeout)
     while True:
         remaining = deadline - time.monotonic()
         if remaining < 0:
             return False
         if check_server_health(
-            url, timeout=min(0.5, max(0.05, remaining)), expected_db=expected_db
+            url,
+            timeout=min(0.5, max(0.05, remaining)),
+            expected_db=expected_db,
+            expected_version=expected_version,
+            expected_build=expected_build,
         ):
             return True
         remaining = deadline - time.monotonic()
