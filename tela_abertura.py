@@ -20,10 +20,7 @@ class TelaAbertura:
     DURACAO_FADE_CREDITOS = 620
     TEMPO_CREDITOS_MS = 2600
 
-    TEXTO_DIREITOS = (
-        "Este programa é uma criação original; seus direitos autorais "
-        "pertencem aos seus desenvolvedores."
-    )
+    TEXTO_DIREITOS = "© Direitos autorais reservados aos desenvolvedores."
 
     def __init__(self, master, ao_concluir):
         self.cor_branco = tema.cor_atual(tema.BRANCO)
@@ -53,11 +50,17 @@ class TelaAbertura:
 
         gif_candidatos = (
             caminhos_app.caminho_recurso(
+                "assets", "images", "tela_inicial",
+                "NUTRILAB_broto_logo_loop_HD_2segundos.gif"
+            ),
+            caminhos_app.caminho_recurso(
                 "assets", "images", "tela_inicial", "nutrilab_splash.gif"
             ),
             caminhos_app.caminho_recurso(
                 "assets", "images", "tela_inicial", "NUTRILAB_logo.gif"
             ),
+            Path(__file__).resolve().parent
+            / "NUTRILAB_broto_logo_loop_HD_2segundos.gif",
             Path(__file__).resolve().parent
             / "assets" / "images" / "tela_inicial" / "nutrilab_splash.gif",
             Path(__file__).resolve().parent
@@ -358,7 +361,7 @@ class TelaAbertura:
         self.canvas.create_text(
             centro_x,
             self._altura * 0.292,
-            text="CRIAÇÃO E DESENVOLVIMENTO",
+            text="IDEALIZAÇÃO E DESENVOLVIMENTO",
             fill=self._misturar_cor(self.cor_branco, self.cor_cinza, alpha),
             font=("Segoe UI", max(9, round(escala * 0.014)), "bold"),
             anchor="center",
@@ -366,12 +369,15 @@ class TelaAbertura:
 
         # Os nomes são o elemento principal da tela, preservando o degradê da marca.
         self._creditos_tk = []
-        nomes = (
-            ("THIAGO DA SILVA SANTOS", 0.390),
-            ("NEIS BILA DE ALENCAR", 0.470),
+        tamanho_nome_principal = max(20, min(44, round(escala * 0.048)))
+        tamanho_nome_secundario = max(
+            16, round(tamanho_nome_principal * 0.76)
         )
-        tamanho_nome = max(20, min(38, round(escala * 0.046)))
-        for nome, posicao_y in nomes:
+        nomes = (
+            ("THIAGO DA SILVA SANTOS", 0.390, tamanho_nome_principal),
+            ("NEIS BILA DE ALENCAR", 0.480, tamanho_nome_secundario),
+        )
+        for nome, posicao_y, tamanho_nome in nomes:
             imagem_texto = self._criar_texto_gradiente(
                 nome, tamanho_nome, largura_texto
             )
