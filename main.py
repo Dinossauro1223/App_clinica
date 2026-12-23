@@ -1326,7 +1326,8 @@ class AppClinica(ctk.CTk):
     def tela_almoxarifado(self):
         """Abre o controle de itens, estoque, movimentações e programação de custos."""
         from almox_ui import AlmoxUI
-        AlmoxUI(self, caminho_do_banco(), get_base_path()).mostrar()
+        self._almox_ui = AlmoxUI(self, caminho_do_banco(), get_base_path())
+        self._almox_ui.mostrar()
 
     def tela_gestao_alimentar_fichas(self):
         """Abre fichas técnicas e a análise observacional de retiradas da cozinha."""
@@ -1638,11 +1639,13 @@ class AppClinica(ctk.CTk):
                     "Catálogo de Exames": getattr(self, "carregar_tabela_exames", None),
                     "Mapa Nutricional": getattr(self.mapa, "reativar_cache", None),
                     "Gráficos do Mês": getattr(self.mapa, "reativar_graficos", None),
+                    "Almoxarifado": getattr(getattr(self, "_almox_ui", None), "reativar_pagina_cacheada", None),
                     "Suplementos": getattr(self.mapa, "_recarregar_suplementos", None),
                 }
                 ocultadores = {
                     "Mapa Nutricional": getattr(self.mapa, "pausar_atualizacoes", None),
                     "Gráficos do Mês": getattr(self.mapa, "pausar_graficos", None),
+                    "Almoxarifado": getattr(getattr(self, "_almox_ui", None), "pausar_pagina", None),
                 }
                 atualizador = atualizadores.get(str(titulo))
                 ocultador = ocultadores.get(str(titulo))
