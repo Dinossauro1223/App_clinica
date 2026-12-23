@@ -101,7 +101,7 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertIn("THIAGO DA SILVA SANTOS", source)
         self.assertIn("NEIS BILA DE ALENCAR", source)
         self.assertIn(
-            "© Direitos autorais reservados aos desenvolvedores.",
+            "© Todos os direitos reservados aos desenvolvedores.",
             source
         )
         self.assertIn("UFRN - FACISA", source)
