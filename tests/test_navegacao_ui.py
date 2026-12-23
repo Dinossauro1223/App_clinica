@@ -65,7 +65,7 @@ from navegacao_ui import BarraLateral, PilhaAbasLaterais
 root = ctk.CTk()
 root.geometry("900x600")
 
-def pump_animacao(ms=380):
+def pump_animacao(ms=900):
     # Aguarda por um evento Tk sem loop Python nem chamada repetida a mainloop().
     concluido = tk.BooleanVar(master=root, value=False)
     root.after(ms, lambda: concluido.set(True))
@@ -87,7 +87,7 @@ root.update()
 assert pilha.quantidade == 1
 assert pilha.fechar_ultima() is base
 barra = BarraLateral(
-    root, [("CLÍNICA", [("👥", "Pacientes", lambda: None)])],
+    root, [("CLÍNICA", [(f"•", f"Opção {i}", lambda: None) for i in range(24)])],
     ("⚙️", "Configurações", lambda: None), persistir=False
 )
 # A navegação deve começar abaixo da faixa e terminar antes do limite inferior.
