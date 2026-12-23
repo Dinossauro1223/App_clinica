@@ -3,6 +3,15 @@
 import unittest
 from pathlib import Path
 
+def _bloco_metodo(fonte, nome, proximo):
+    """Extrai método pelo nome, sem depender de espaços nos argumentos."""
+    inicio = fonte.find(f"    def {nome}(")
+    if inicio < 0:
+        raise AssertionError(f"Método {nome!r} não encontrado em almox_ui.py")
+    fim = fonte.find(f"    def {proximo}(", inicio + 1)
+    return fonte[inicio:fim] if fim >= 0 else fonte[inicio:]
+
+
 class TestAlmoxUI(unittest.TestCase):
     def test_navegacao_preserva_cadastro_analise_e_fluxo_reorganizado(self):
         fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
@@ -31,12 +40,12 @@ class TestAlmoxUI(unittest.TestCase):
         self.assertIn("self.app.after_cancel(identificador)", fonte)
         self.assertIn("180, self._executar_carregamento_itens_agendado", fonte)
         self.assertIn("if not self.t_itens.winfo_exists():", fonte)
-        bloco_ir = fonte.split("    def ir(self,p):", 1)[1].split("    def _tree(", 1)[0]
+        bloco_ir = _bloco_metodo(fonte, "ir", "_tree")
         self.assertIn("self._cancelar_busca_itens_pendente()", bloco_ir)
 
     def test_troca_de_guia_e_transacional_e_preserva_a_tela_anterior_em_falha(self):
         fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
-        mostrar = fonte.split("    def mostrar(self):", 1)[1].split("    def ir(self,p):", 1)[0]
+        mostrar = _bloco_metodo(fonte, "mostrar", "ir")
         bloco = fonte.split("    def ir(self,p):", 1)[1].split("    def _tree(", 1)[0]
         self.assertIn("self._conteudo_host", mostrar)
         self.assertIn("self.ir(self.pagina)", mostrar)

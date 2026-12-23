@@ -92,8 +92,11 @@ class TelaFalsa(Base):
         self.largura_tela, self.altura_tela = 1100, 400
 
     def create_image(self, x, y, **kw):
-        self.itens.append({"x": x, "y": y, **kw})
-        return len(self.itens)
+        self._nf += 1
+        self.formas[self._nf] = {"t": "imagem", "c": (x, y), **kw}
+        self.itens.append({"id": self._nf, "x": x, "y": y, **kw})
+        self.chamadas.append(("criar", self._nf))
+        return self._nf
 
     def _nova(self, tipo, coords, kw):
         self._nf += 1
@@ -122,10 +125,20 @@ class TelaFalsa(Base):
     def coords(self, item, *c):
         self.chamadas.append(("coords", item))
         self.formas[item]["c"] = tuple(c)
+        if self.formas[item]["t"] == "imagem":
+            for imagem in self.itens:
+                if imagem["id"] == item:
+                    imagem["x"], imagem["y"] = c[:2]
+                    break
 
     def itemconfigure(self, item, **kw):
         self.chamadas.append(("config", item, tuple(sorted(kw))))
         self.formas[item].update(kw)
+        if self.formas[item]["t"] == "imagem":
+            for imagem in self.itens:
+                if imagem["id"] == item:
+                    imagem.update(kw)
+                    break
 
     def itemcget(self, item, chave):
         return self.formas[item].get(chave, "normal" if chave == "state" else "")
@@ -159,9 +172,11 @@ class TelaFalsa(Base):
         return self.altura_tela
 
     def delete(self, *a):
+        self.chamadas.append(("delete", tuple(a)))
         if a and a[0] != "all":
             for item in a:
                 self.formas.pop(item, None)
+                self.itens = [imagem for imagem in self.itens if imagem.get("id") != item]
             return
         self.itens, self.formas = [], {}
 
@@ -338,6 +353,26 @@ class TestFaixa(BaseDosTestes):
         self.assertEqual(faixa.canvas.itens, [])
         self.assertEqual(faixa.n_posicoes, 1)
 
+    def test_redimensionar_reutiliza_itens_de_imagem_e_nao_limpa_canvas(self):
+        faixa = self.nova_faixa(3, largura=1100)
+        canvas = faixa.canvas
+        ids_imagem = tuple(card._item_canvas for card in faixa.cards)
+        fotos_antes = tuple(faixa.fotos)
+        criacoes_antes = len([c for c in canvas.chamadas if c[0] == "criar"])
+
+        faixa.ajustar(700)
+
+        ids_depois = tuple(card._item_canvas for card in faixa.cards)
+        criacoes_depois = len([c for c in canvas.chamadas if c[0] == "criar"])
+        self.assertEqual(ids_depois, ids_imagem)
+        self.assertEqual(criacoes_depois, criacoes_antes)
+        self.assertEqual(len(canvas.itens), 3)
+        self.assertNotEqual(tuple(faixa.fotos), fotos_antes)
+        self.assertFalse(any(
+            chamada[0] == "delete" and chamada[1] == ("all",)
+            for chamada in canvas.chamadas
+        ))
+
     def test_mudanca_pequena_de_largura_nao_redesenha_mas_a_grande_sim(self):
         faixa = self.nova_faixa(3, largura=1100)
         c = faixa.canvas
@@ -361,6 +396,30 @@ class TestFaixa(BaseDosTestes):
         faixa.ajustar(900)
         self.assertEqual(faixa.ativo, 1)
         self.assertEqual(faixa.deslocamento, faixa.carrossel.x_da_posicao(1))
+
+
+    def test_pausar_e_retomar_preserva_progresso_da_animacao(self):
+        faixa = self.nova_faixa(3, largura=1100)
+        faixa.proximo()
+        self.assertIsNotNone(faixa._anim)
+        inicio, de, para = faixa._anim
+        job = faixa._job_animacao
+
+        faixa.pausar()
+        self.assertTrue(faixa._pausada)
+        self.assertEqual(faixa._anim[1:], (de, para))
+        self.assertIsNone(faixa._job_animacao)
+        self.assertNotIn(job, faixa.canvas.agendados)
+
+        self.relogio.avancar(2.5)
+        faixa.retomar()
+
+        self.assertFalse(faixa._pausada)
+        self.assertAlmostEqual(faixa._anim[0], inicio + 2.5)
+        self.assertIsNotNone(faixa._job_animacao)
+        job_retomado = faixa._job_animacao
+        faixa.retomar()
+        self.assertEqual(faixa._job_animacao, job_retomado)
 
 
 class TestArraste(BaseDosTestes):
@@ -1145,14 +1204,18 @@ class TestBalao(BaseDosTestes):
         faixa.canvas.bindings["<Motion>"](Evento(x=10, y=10))
         self.assertIsNone(faixa._dica)
 
-    def test_redesenhar_a_faixa_zera_os_baloes_antigos(self):
+    def test_redimensionar_preserva_balao_e_ids_dos_elementos(self):
         faixa = self.faixa_pronta()
         _, x, y = self.barra_do_dia(faixa, "Dia 9: 9")
         faixa.canvas.bindings["<Motion>"](Evento(x=x, y=y))
+        balao_anterior = faixa._dica
+        ids_dica = tuple(balao_anterior)
+        ids_grafico = tuple(faixa.dicas)
         faixa.ajustar(900)
-        self.assertIsNone(faixa._dica)
-        self.assertTrue(faixa.dicas)                                               # os novos já estão registrados
-        self.assertTrue(all(i in faixa.canvas.formas for i in faixa.dicas))        # e nenhum aponta para item apagado
+        self.assertEqual(faixa._dica, balao_anterior)
+        self.assertTrue(all(i in faixa.canvas.formas for i in ids_dica))
+        self.assertTrue(all(i in faixa.canvas.formas for i in ids_grafico))
+        self.assertTrue(all(i in faixa.canvas.formas for i in faixa.dicas))
 
 
 def grupos_nativos():

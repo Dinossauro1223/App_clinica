@@ -435,6 +435,9 @@ import tema  # noqa: E402
 # tema pode ter sido importado por outro teste antes da instalação dos widgets falsos.
 # Reaponta o helper visual para os mesmos widgets simulados usados por este módulo.
 tema.ctk = sys.modules["customtkinter"]
+import graficos_ui  # noqa: E402
+graficos_ui.ctk = sys.modules["customtkinter"]
+graficos_ui.tk = sys.modules["tkinter"]
 import mapa_export as mex  # noqa: E402
 from fake_fpdf import FakePDF  # noqa: E402
 

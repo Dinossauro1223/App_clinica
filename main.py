@@ -530,7 +530,7 @@ class AppClinica(ctk.CTk):
 
         secoes_menu = [
             ("INÍCIO", [
-                ("⌂", "Visão geral", lambda: self.abrir_pagina_principal("Visão geral", self.tela_inicio_painel)),
+                ("⌂", "Visão geral", lambda: self.abrir_pagina_principal("Visão geral", self.tela_inicio_painel, cache=False)),
             ]),
             ("CLÍNICA", [
                 ("👥", "Pacientes", lambda: self.abrir_pagina_principal("Pacientes", self.tela_pacientes)),
@@ -543,8 +543,8 @@ class AppClinica(ctk.CTk):
                 ("📦", "Almoxarifado", lambda: self.abrir_pagina_principal("Almoxarifado", self.tela_almoxarifado)),
             ]),
             ("GESTÃO", [
-                ("🍲", "Fichas e consumo da cozinha", lambda: self.abrir_pagina_principal("Fichas e consumo", self.tela_gestao_alimentar_fichas)),
-                ("🗂", "Fechamento diário", lambda: self.abrir_pagina_principal("Fechamento diário", self.tela_fechamento_diario)),
+                ("🍲", "Fichas e consumo da cozinha", lambda: self.abrir_pagina_principal("Fichas e consumo", self.tela_gestao_alimentar_fichas, cache=False)),
+                ("🗂", "Fechamento diário", lambda: self.abrir_pagina_principal("Fechamento diário", self.tela_fechamento_diario, cache=False)),
             ]),
         ]
         if self._modo_testes:
@@ -555,7 +555,7 @@ class AppClinica(ctk.CTk):
             ]
         self.menu_lateral = BarraLateral(
             self, secoes=secoes_menu,
-            config=("⚙️", "Configurações", lambda: self.abrir_pagina_principal("Configurações", self.tela_configuracoes)),
+            config=("⚙️", "Configurações", lambda: self.abrir_pagina_principal("Configurações", self.tela_configuracoes, cache=False)),
             rodape="© Thiago da Silva Santos & Neis Bila de Alencar, 2026. Todos os direitos reservados.",
             referencias_comando=lambda: JanelaReferencias(self)
         )
@@ -1326,7 +1326,8 @@ class AppClinica(ctk.CTk):
     def tela_almoxarifado(self):
         """Abre o controle de itens, estoque, movimentações e programação de custos."""
         from almox_ui import AlmoxUI
-        AlmoxUI(self, caminho_do_banco(), get_base_path()).mostrar()
+        self._almox_ui = AlmoxUI(self, caminho_do_banco(), get_base_path())
+        self._almox_ui.mostrar()
 
     def tela_gestao_alimentar_fichas(self):
         """Abre fichas técnicas e a análise observacional de retiradas da cozinha."""
@@ -1624,15 +1625,56 @@ class AppClinica(ctk.CTk):
             "O erro técnico foi registrado em logs/erros_interface.log, quando possível."
         )
 
-    def abrir_pagina_principal(self, titulo, comando):
-        """Troca a tela central sem criar histórico lateral."""
+    def abrir_pagina_principal(self, titulo, comando, *, cache=True):
+        """Abre uma página preservada ou monta somente quando ela ainda não existe."""
         self._descartar_paineis_edicao()
-        frame = self._pilha_abas_laterais.abrir(titulo)
+        frame = self._pilha_abas_laterais.abrir(titulo, cache=cache)
         self.area_principal = frame
+        criada = self._pilha_abas_laterais.ultima_pagina_criada
         try:
-            comando()
+            if criada:
+                comando()
+                atualizadores = {
+                    "Pacientes": getattr(self, "carregar_tabela_pacientes", None),
+                    "Catálogo de Exames": getattr(self, "carregar_tabela_exames", None),
+                    "Mapa Nutricional": getattr(self.mapa, "reativar_cache", None),
+                    "Gráficos do Mês": getattr(self.mapa, "reativar_graficos", None),
+                    "Almoxarifado": getattr(getattr(self, "_almox_ui", None), "reativar_pagina_cacheada", None),
+                    "Suplementos": getattr(self.mapa, "_recarregar_suplementos", None),
+                }
+                ocultadores = {
+                    "Mapa Nutricional": getattr(self.mapa, "pausar_atualizacoes", None),
+                    "Gráficos do Mês": getattr(self.mapa, "pausar_graficos", None),
+                    "Almoxarifado": getattr(getattr(self, "_almox_ui", None), "pausar_pagina", None),
+                }
+                descartadores = {
+                    "Gráficos do Mês": getattr(self.mapa, "descartar_graficos", None),
+                    "Almoxarifado": getattr(getattr(self, "_almox_ui", None), "descartar_cache", None),
+                }
+                atualizador = atualizadores.get(str(titulo))
+                ocultador = ocultadores.get(str(titulo))
+                descartador = descartadores.get(str(titulo))
+                if (
+                    callable(atualizador) or callable(ocultador) or callable(descartador)
+                ) and cache:
+                    self._pilha_abas_laterais.registrar_ciclo_vida(
+                        titulo,
+                        ao_reativar=atualizador,
+                        ao_ocultar=ocultador,
+                        ao_descartar=descartador,
+                    )
+            else:
+                # Atualiza dados conhecidos sem destruir widgets, campos ou rolagem.
+                self._pilha_abas_laterais.reativar_pagina_atual()
         except Exception as erro:
-            self.area_principal = self._pilha_abas_laterais.fechar(frame)
+            if criada:
+                self.area_principal = self._pilha_abas_laterais.fechar(frame)
+            else:
+                # Uma falha na atualização não deve destruir a página preservada.
+                _registrar_erro_global(
+                    type(erro), erro, erro.__traceback__,
+                    "reativacao_pagina:%s" % str(titulo),
+                )
             self._mostrar_falha_tela(titulo, erro)
             return None
         return frame
@@ -2020,15 +2062,41 @@ class AppClinica(ctk.CTk):
             self.abrir_painel_lateral("Nova consulta", self.tela_consultas)
 
     def carregar_tabela_pacientes(self):
-        for item in self.tree.get_children():
-            self.tree.delete(item)
+        """Atualiza a Treeview por diferenças, preservando seleção e rolagem."""
         conexao = sqlite3.connect(caminho_do_banco())
-        cursor = conexao.cursor()
-        cursor.execute("SELECT id_paciente, nome, data_nascimento, sexo FROM Pacientes")
-        linhas = cursor.fetchall()
-        conexao.close()
+        try:
+            linhas = conexao.execute(
+                "SELECT id_paciente, nome, data_nascimento, sexo FROM Pacientes"
+            ).fetchall()
+        finally:
+            conexao.close()
+
+        try:
+            posicao_scroll = self.tree.yview()[0]
+        except (tk.TclError, IndexError, AttributeError):
+            posicao_scroll = 0.0
+        selecao_anterior = tuple(self.tree.selection())
+        ids_anteriores = set(self.tree.get_children())
+        ids_desejados = []
         for linha in linhas:
-            self.tree.insert("", "end", values=linha)
+            iid = str(linha[0])
+            ids_desejados.append(iid)
+            if iid in ids_anteriores:
+                self.tree.item(iid, values=linha)
+            else:
+                self.tree.insert("", "end", iid=iid, values=linha)
+
+        removidos = ids_anteriores.difference(ids_desejados)
+        if removidos:
+            self.tree.delete(*tuple(removidos))
+        if list(self.tree.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.tree.move(iid, "", indice)
+
+        selecao_valida = tuple(iid for iid in selecao_anterior if iid in ids_desejados)
+        if selecao_valida:
+            self.tree.selection_set(*selecao_valida)
+        self.tree.yview_moveto(posicao_scroll)
 
     def eliminar_paciente(self):
         """Elimina definitivamente el paciente seleccionado en la tabla."""
@@ -2087,7 +2155,8 @@ class AppClinica(ctk.CTk):
             valores = self.tree.item(selecao[0])['values']
             self.abrir_pagina_principal(
                 "Perfil do paciente",
-                lambda: self.abrir_perfil_paciente(event, _painel_aberto=True, _valores=valores)
+                lambda: self.abrir_perfil_paciente(event, _painel_aberto=True, _valores=valores),
+                cache=False,
             )
             return
         valores = _valores
@@ -4211,15 +4280,53 @@ class AppClinica(ctk.CTk):
         self.lbl_msg_regra.pack()
 
     def carregar_tabela_exames(self):
-        for item in self.tree_exames.get_children():
-            self.tree_exames.delete(item)
+        """Atualiza a lista sem apagar linhas que continuam válidas."""
         conexao = sqlite3.connect(caminho_do_banco())
-        cursor = conexao.cursor()
-        cursor.execute("SELECT id_exame, nome_amigavel FROM Exames_Catalogo ORDER BY nome_amigavel")
-        linhas = cursor.fetchall()
-        conexao.close()
+        try:
+            linhas = conexao.execute(
+                "SELECT id_exame, nome_amigavel FROM Exames_Catalogo ORDER BY nome_amigavel"
+            ).fetchall()
+            exames_regras = linhas
+        finally:
+            conexao.close()
+
+        try:
+            posicao_scroll = self.tree_exames.yview()[0]
+        except (tk.TclError, IndexError, AttributeError):
+            posicao_scroll = 0.0
+        selecao_anterior = tuple(self.tree_exames.selection())
+        ids_anteriores = set(self.tree_exames.get_children())
+        ids_desejados = []
         for linha in linhas:
-            self.tree_exames.insert("", "end", values=linha)
+            iid = str(linha[0])
+            ids_desejados.append(iid)
+            if iid in ids_anteriores:
+                self.tree_exames.item(iid, values=linha)
+            else:
+                self.tree_exames.insert("", "end", iid=iid, values=linha)
+
+        removidos = ids_anteriores.difference(ids_desejados)
+        if removidos:
+            self.tree_exames.delete(*tuple(removidos))
+        if list(self.tree_exames.get_children()) != ids_desejados:
+            for indice, iid in enumerate(ids_desejados):
+                self.tree_exames.move(iid, "", indice)
+
+        selecao_valida = tuple(iid for iid in selecao_anterior if iid in ids_desejados)
+        if selecao_valida:
+            self.tree_exames.selection_set(*selecao_valida)
+        self.tree_exames.yview_moveto(posicao_scroll)
+
+        opcoes = [
+            f"{nome} ({identificador})" for identificador, nome in exames_regras
+        ] or ["Nenhum exame cadastrado"]
+        self.lista_exames_regras = opcoes
+        for atributo in ("combo_gatilho", "combo_sugerido"):
+            combo = getattr(self, atributo, None)
+            if combo is not None:
+                atual = combo.get()
+                combo.configure(values=opcoes)
+                combo.set(atual if atual in opcoes else opcoes[0])
 
     def salvar_novo_exame(self):
         id_exame = self.entry_id_exame.get().strip().upper()

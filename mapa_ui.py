@@ -342,6 +342,7 @@ class MapaUI:
         self._status_sync_pendentes = set()
         self._sync_status_em_andamento = False
         self._sync_timer = None
+        self._pagina_visivel = True
         self._arraste_leito = None
 
     # ------------------------------------------------------------------ configurações
@@ -973,11 +974,28 @@ class MapaUI:
             except (tk.TclError, AttributeError, TypeError):
                 continue
 
+    def pausar_atualizacoes(self):
+        """Pausa o polling do mapa enquanto a página está oculta."""
+        self._pagina_visivel = False
+        identificador = self._sync_timer
+        self._sync_timer = None
+        if identificador is not None:
+            try:
+                self.app.after_cancel(identificador)
+            except (AttributeError, tk.TclError, ValueError):
+                pass
+
+    def reativar_cache(self):
+        """Retoma a página preservada e sincroniza somente os dados da lista."""
+        self._pagina_visivel = True
+        if hasattr(self, "tree") and self.tree.winfo_exists():
+            self._recarregar()
+
     def _agendar_verificacao_sync(self):
         try:
             if self._sync_timer is not None:
                 self.app.after_cancel(self._sync_timer)
-            if hasattr(self, "tree") and self.tree.winfo_exists():
+            if self._pagina_visivel and hasattr(self, "tree") and self.tree.winfo_exists():
                 self._sync_timer = self.app.after(30000, self._atualizar_status_sync)
             else:
                 self._sync_timer = None
@@ -986,8 +1004,8 @@ class MapaUI:
 
     def _atualizar_status_sync(self):
         """Consulta automaticamente propostas do servidor mobile sem bloquear a tela do mapa."""
-        if (self._sync_status_em_andamento or not hasattr(self, "tree")
-                or not self.tree.winfo_exists()
+        if (not self._pagina_visivel or self._sync_status_em_andamento
+                or not hasattr(self, "tree") or not self.tree.winfo_exists()
                 or not callable(getattr(self.app, "after", None))):
             return
         self._sync_status_em_andamento = True
@@ -1002,7 +1020,7 @@ class MapaUI:
             return {self._chave_status_sync(p.get("setor"), p.get("leito")) for p in propostas}
 
         def sucesso(pendentes):
-            if data_iso != self.data.isoformat():
+            if not self._pagina_visivel or data_iso != self.data.isoformat():
                 return
             chaves_leitos_ocupados = {
                 self._chave_status_sync(
@@ -1024,13 +1042,16 @@ class MapaUI:
             self.lbl_status_sync.configure(text=texto, text_color=tema.cor_atual(tema.LARANJA_TEXTO))
 
         def erro(exc):
-            if hasattr(self, "lbl_status_sync") and self.lbl_status_sync.winfo_exists():
+            if (self._pagina_visivel and hasattr(self, "lbl_status_sync")
+                    and self.lbl_status_sync.winfo_exists()):
                 self.lbl_status_sync.configure(
                     text="Não foi possível consultar a sincronização mobile: " + str(exc),
                     text_color=tema.ERRO)
 
         def finalizar():
             self._sync_status_em_andamento = False
+            if not self._pagina_visivel:
+                return
             if data_iso != self.data.isoformat():
                 self._atualizar_status_sync()
             else:
@@ -2131,6 +2152,33 @@ class MapaUI:
         self.quadro_graf.pack(fill="both", expand=True, padx=20, pady=(4, 12))
         self._agg = self._grupos = self._grupos_png = self._painel = None
         self._gerar_graficos()
+
+    def pausar_graficos(self):
+        """Suspende animações de gráficos enquanto a página mensal está oculta."""
+        painel = getattr(self, "_painel", None)
+        if painel is not None:
+            pausar = getattr(painel, "pausar", None)
+            if callable(pausar):
+                pausar()
+
+    def descartar_graficos(self):
+        """Libera painel, imagens e dados agregados quando a página mensal é removida."""
+        self.pausar_graficos()
+        self._painel = None
+        self._imagens = []
+        self._agg = None
+        self._grupos = None
+        self._grupos_png = None
+        for atributo in ("quadro_graf", "quadro_kpi", "cb_mes", "cb_ano", "cb_setor_g"):
+            setattr(self, atributo, None)
+
+    def reativar_graficos(self):
+        """Retoma a cena gráfica mantida em memória, sem gerar novamente os dados."""
+        painel = getattr(self, "_painel", None)
+        if painel is not None:
+            retomar = getattr(painel, "retomar", None)
+            if callable(retomar):
+                retomar()
 
     def _parametros_graficos(self):
         mes = [m.capitalize() for m in self._mgr.MESES].index(self.cb_mes.get()) + 1
