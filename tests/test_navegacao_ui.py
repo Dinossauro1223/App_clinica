@@ -112,6 +112,9 @@ assert int(barra.cget("width")) == 250, (
     barra.cget("width"), barra.winfo_width(),
     root.grid_columnconfigure(0)["minsize"]
 )
+assert getattr(barra, "_nutrilab_animacao_largura_erro", None) is None, repr(
+    getattr(barra, "_nutrilab_animacao_largura_erro", None)
+)
 assert int(root.grid_columnconfigure(0)["minsize"]) == 250
 barra.definir_fixa(False)
 pump_animacao()
