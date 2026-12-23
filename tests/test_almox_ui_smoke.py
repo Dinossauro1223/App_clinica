@@ -46,7 +46,7 @@ class TestAlmoxUI(unittest.TestCase):
     def test_troca_de_guia_e_transacional_e_preserva_a_tela_anterior_em_falha(self):
         fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
         mostrar = _bloco_metodo(fonte, "mostrar", "ir")
-        bloco = fonte.split("    def ir(self,p):", 1)[1].split("    def _tree(", 1)[0]
+        bloco = _bloco_metodo(fonte, "ir", "_tree")
         self.assertIn("self._conteudo_host", mostrar)
         self.assertIn("self.ir(self.pagina)", mostrar)
         self.assertIn("novo.place(relx=0,rely=0,relwidth=1,relheight=1)", bloco)
@@ -84,7 +84,7 @@ class TestAlmoxUI(unittest.TestCase):
 
     def test_troca_de_guia_invalida_callbacks_assincronos_da_guia_anterior(self):
         fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")
-        troca = fonte.split("    def ir(self,p):", 1)[1].split("    def _tree(", 1)[0]
+        troca = _bloco_metodo(fonte, "ir", "_tree")
         self.assertIn("nova_geracao = self._geracao_pagina + 1", troca)
         self.assertIn("self._geracao_pagina = nova_geracao", troca)
         pedidos = fonte.split("    def _sincronizar_pedidos_http", 1)[1].split(

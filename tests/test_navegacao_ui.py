@@ -59,7 +59,10 @@ def preparar_pilha_simulada(pilha):
         pilha, pagina, **kwargs
     )
     pilha._ocultar_pagina_ativa = lambda: PilhaAbasLaterais._ocultar_pagina_ativa(pilha)
-    pilha._limitar_cache = lambda: PilhaAbasLaterais._limitar_cache(pilha)
+    def limitar_cache():
+        pilha.MAX_PAGINAS_CACHE = PilhaAbasLaterais.MAX_PAGINAS_CACHE
+        return PilhaAbasLaterais._limitar_cache(pilha)
+    pilha._limitar_cache = limitar_cache
     return pilha
 
 
