@@ -1,13 +1,11 @@
 """Navegação lateral em Canvas e pilha de páginas laterais."""
 import tkinter as tk
-from tkinter import ttk
 
 import customtkinter as ctk
 import tema
-import ui_motion
 
 
-class BarraLateral(tk.Frame):
+class BarraLateral(ctk.CTkFrame):
     """Barra compacta de 58 px que expande até 250 px sem recriar widgets."""
 
     RECOLHIDA = 58
@@ -24,8 +22,8 @@ class BarraLateral(tk.Frame):
         self.cor_hover = tema.cor_atual(tema.VERDE_HOVER)
         self.cor_ativo = tema.cor_atual(tema.LARANJA)
         super().__init__(
-            app, width=self.RECOLHIDA, bg=self.cor_fundo,
-            borderwidth=0, highlightthickness=0
+            app, width=self.RECOLHIDA, fg_color=self.cor_fundo,
+            corner_radius=0, border_width=0
         )
 
         self.app = app
@@ -71,7 +69,9 @@ class BarraLateral(tk.Frame):
         )
         self.topo.pack(side="top", fill="x")
 
-        area_menu = tk.Frame(self, bg=self.cor_fundo, bd=0, highlightthickness=0)
+        area_menu = ctk.CTkFrame(
+            self, fg_color=self.cor_fundo, corner_radius=0, border_width=0
+        )
         area_menu.pack(side="top", fill="both", expand=True)
         area_menu.grid_rowconfigure(0, weight=1)
         area_menu.grid_columnconfigure(0, weight=1)
@@ -332,9 +332,12 @@ class BarraLateral(tk.Frame):
         if nova == atual:
             return
         self.cor_fundo, self.cor_texto, self.cor_hover, self.cor_ativo = nova
-        for widget in (
-            self, self.topo, self.rolagem, self.canvas, self.rodape_canvas
-        ):
+        try:
+            self.configure(fg_color=self.cor_fundo)
+            self.rolagem.configure(fg_color=self.cor_fundo)
+        except (tk.TclError, AttributeError):
+            pass
+        for widget in (self.topo, self.canvas, self.rodape_canvas):
             try:
                 widget.configure(bg=self.cor_fundo)
             except tk.TclError:

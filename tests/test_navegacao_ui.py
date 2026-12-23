@@ -416,7 +416,7 @@ app.destroy()
     def test_barra_e_renderizada_em_canvas_sem_widgets_recriados_por_item(self):
         from pathlib import Path
         fonte = (Path(__file__).resolve().parents[1] / "navegacao_ui.py").read_text(encoding="utf-8")
-        self.assertIn("class BarraLateral(tk.Frame):", fonte)
+        self.assertIn("class BarraLateral(ctk.CTkFrame):", fonte)
         self.assertIn("self.canvas = tk.Canvas(", fonte)
         self.assertIn("self.rodape_canvas = tk.Canvas(", fonte)
         self.assertIn("canvas.create_polygon(", fonte)
