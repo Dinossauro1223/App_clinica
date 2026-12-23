@@ -10,8 +10,8 @@ class BarraLateral(ctk.CTkFrame):
 
     RECOLHIDA = 58
     EXPANDIDA = 250
-    DURACAO_ABERTURA_MS = 150
-    PASSOS_ABERTURA = 8
+    DURACAO_ABERTURA_MS = 160
+    PASSOS_ABERTURA = 10
 
     def __init__(
         self, app, secoes, config, rodape="", persistir=True,
@@ -43,6 +43,12 @@ class BarraLateral(ctk.CTkFrame):
         self._rotulos_abertos = False
         self._itens_secoes = []
         self._item_config = None
+        # Identificadores persistentes: os Canvas são montados uma vez e depois
+        # apenas recebem novos posicionamentos e propriedades.
+        self._topo_itens_canvas = {}
+        self._menu_itens_canvas = []
+        self._rodape_itens_canvas = {}
+        self._coluna_em_animacao = False
 
         try:
             if persistir:
@@ -155,9 +161,9 @@ class BarraLateral(ctk.CTkFrame):
         return round(float(inicio) + (float(fim) - float(inicio)) * suave)
 
     @staticmethod
-    def _arredondado(canvas, x1, y1, x2, y2, raio, **opcoes):
+    def _coordenadas_arredondado(x1, y1, x2, y2, raio):
         raio = max(1, min(int(raio), int((x2 - x1) / 2), int((y2 - y1) / 2)))
-        pontos = [
+        return [
             x1 + raio, y1, x2 - raio, y1,
             x2, y1, x2, y1 + raio,
             x2, y2 - raio, x2, y2,
@@ -165,8 +171,12 @@ class BarraLateral(ctk.CTkFrame):
             x1, y2, x1, y2 - raio,
             x1, y1 + raio, x1, y1,
         ]
+
+    @staticmethod
+    def _arredondado(canvas, x1, y1, x2, y2, raio, **opcoes):
         return canvas.create_polygon(
-            pontos, smooth=True, splinesteps=16, **opcoes
+            BarraLateral._coordenadas_arredondado(x1, y1, x2, y2, raio),
+            smooth=True, splinesteps=16, **opcoes
         )
 
     def _cor_item(self, texto):
@@ -175,30 +185,50 @@ class BarraLateral(ctk.CTkFrame):
         return self.cor_fundo
 
     def _desenhar_topo(self):
+        """Atualiza os mesmos itens do cabeçalho; nunca limpa e recria o Canvas."""
         if not self.winfo_exists():
             return
         largura = max(1, self.topo.winfo_width())
-        self.topo.delete("all")
-        self.topo.create_rectangle(
-            0, 0, largura, 52, fill=self.cor_fundo, outline=""
-        )
-        self._arredondado(
-            self.topo, 7, 7, 47, 45, 10,
-            fill=self.cor_hover if self._hover_item == "__toggle__"
-            else self.cor_fundo,
-            outline=""
-        )
-        self.topo.create_text(
-            27, 26, text="☰", fill=self.cor_texto,
-            font=("Segoe UI", 18, "bold"), tags=("toggle",)
-        )
-        if self._rotulos_abertos:
-            self.topo.create_text(
-                62, 26, text="NutriLab", anchor="w",
+        itens = self._topo_itens_canvas
+        if not itens:
+            itens["fundo"] = self.topo.create_rectangle(
+                0, 0, largura, 52, fill=self.cor_fundo, outline=""
+            )
+            itens["botao_fundo"] = self._arredondado(
+                self.topo, 7, 7, 47, 45, 10,
+                fill=self.cor_fundo, outline=""
+            )
+            itens["botao"] = self.topo.create_text(
+                27, 26, text="☰", fill=self.cor_texto,
+                font=("Segoe UI", 18, "bold"), tags=("toggle",)
+            )
+            itens["titulo"] = self.topo.create_text(
+                62, 26, text="", anchor="w",
                 fill=self.cor_texto, font=("Segoe UI", 15, "bold")
             )
 
+        self.topo.coords(itens["fundo"], 0, 0, largura, 52)
+        self.topo.coords(
+            itens["botao_fundo"],
+            *self._coordenadas_arredondado(7, 7, 47, 45, 10)
+        )
+        self.topo.itemconfigure(
+            itens["botao_fundo"],
+            fill=self.cor_hover if self._hover_item == "__toggle__"
+            else self.cor_fundo,
+        )
+        self.topo.coords(itens["botao"], 27, 26)
+        self.topo.itemconfigure(itens["botao"], fill=self.cor_texto)
+        self.topo.coords(itens["titulo"], 62, 26)
+        self.topo.itemconfigure(
+            itens["titulo"],
+            text="NutriLab" if self._rotulos_abertos else "",
+            state="normal" if self._rotulos_abertos else "hidden",
+            fill=self.cor_texto,
+        )
+
     def _desenhar_menu(self):
+        """Reposiciona itens gráficos persistentes em vez de apagar toda a cena."""
         if not self.winfo_exists():
             return
         largura = max(1, self.canvas.winfo_width())
@@ -207,33 +237,75 @@ class BarraLateral(ctk.CTkFrame):
         except (tk.TclError, IndexError):
             posicao_scroll = 0.0
 
-        self.canvas.delete("all")
+        if not self._menu_itens_canvas:
+            for indice_secao, (titulo, itens_secao) in enumerate(self._itens_secoes):
+                secao = {
+                    "titulo": self.canvas.create_text(
+                        0, 0, text="", anchor="w",
+                        fill=self.cor_texto, font=("Segoe UI", 9, "bold")
+                    ),
+                    "itens": [],
+                }
+                for item in itens_secao:
+                    texto = item["texto"]
+                    tags = ("item", f"item:{texto}")
+                    secao["itens"].append({
+                        "fundo": self._arredondado(
+                            self.canvas, 5, 0, max(6, largura - 5), 35, 8,
+                            fill=self.cor_fundo, outline="", tags=tags
+                        ),
+                        "ativo": self.canvas.create_rectangle(
+                            4, 2, 8, 33, fill=self.cor_ativo,
+                            outline="", state="hidden", tags=tags
+                        ),
+                        "texto": self.canvas.create_text(
+                            0, 0, text="", anchor="center",
+                            fill=self.cor_texto,
+                            font=("Segoe UI Emoji", 16),
+                            tags=tags,
+                        ),
+                    })
+                self._menu_itens_canvas.append(secao)
+
         y = 8
-        for titulo, itens in self._itens_secoes:
-            self.canvas.create_text(
-                largura / 2 if not self._rotulos_abertos else 13,
-                y + 7,
+        for (titulo, itens_secao), secao_canvas in zip(
+            self._itens_secoes, self._menu_itens_canvas
+        ):
+            titulo_id = secao_canvas["titulo"]
+            self.canvas.coords(
+                titulo_id, largura / 2 if not self._rotulos_abertos else 13,
+                y + 7
+            )
+            self.canvas.itemconfigure(
+                titulo_id,
                 text=titulo if self._rotulos_abertos else "•",
                 anchor="center" if not self._rotulos_abertos else "w",
                 fill=self.cor_texto,
-                font=("Segoe UI", 9, "bold"),
+                state="normal",
             )
             y += 20
-            for item in itens:
+            for item, itens_canvas in zip(itens_secao, secao_canvas["itens"]):
                 texto = item["texto"]
-                tags = ("item", f"item:{texto}")
-                self._arredondado(
-                    self.canvas, 5, y, largura - 5, y + 35, 8,
-                    fill=self._cor_item(texto), outline="", tags=tags
+                self.canvas.coords(
+                    itens_canvas["fundo"],
+                    *self._coordenadas_arredondado(5, y, max(6, largura - 5), y + 35, 8)
                 )
-                if texto == self.ativo:
-                    self.canvas.create_rectangle(
-                        4, y + 2, 8, y + 33,
-                        fill=self.cor_ativo, outline="", tags=tags
-                    )
-                self.canvas.create_text(
+                self.canvas.itemconfigure(
+                    itens_canvas["fundo"], fill=self._cor_item(texto)
+                )
+                self.canvas.coords(itens_canvas["ativo"], 4, y + 2, 8, y + 33)
+                self.canvas.itemconfigure(
+                    itens_canvas["ativo"],
+                    state="normal" if texto == self.ativo else "hidden",
+                    fill=self.cor_ativo,
+                )
+                self.canvas.coords(
+                    itens_canvas["texto"],
                     largura / 2 if not self._rotulos_abertos else 16,
                     y + 17,
+                )
+                self.canvas.itemconfigure(
+                    itens_canvas["texto"],
                     text=self._texto_item(
                         item["icone"], texto, self._rotulos_abertos
                     ),
@@ -244,7 +316,6 @@ class BarraLateral(ctk.CTkFrame):
                         16 if not self._rotulos_abertos else 12,
                         "bold" if texto == self.ativo else "normal",
                     ),
-                    tags=tags,
                 )
                 y += 38
             y += 5
@@ -254,58 +325,92 @@ class BarraLateral(ctk.CTkFrame):
             self.canvas.yview_moveto(posicao_scroll)
 
     def _desenhar_rodape(self):
+        """Atualiza os elementos do rodapé mantendo seus identificadores."""
         if not self.winfo_exists():
             return
         largura = max(1, self.rodape_canvas.winfo_width())
         aberta = self._rotulos_abertos
-        self.rodape_canvas.delete("all")
+        itens = self._rodape_itens_canvas
         config = self._item_config
-        config_texto = self._texto_item(
-            config["icone"], config["texto"], aberta
-        )
         config_tags = ("item", f"item:{config['texto']}")
-        self._arredondado(
-            self.rodape_canvas, 5, 2, largura - 5, 38, 8,
-            fill=self._cor_item(config["texto"]), outline="", tags=config_tags
+        if not itens:
+            itens["config_fundo"] = self._arredondado(
+                self.rodape_canvas, 5, 2, max(6, largura - 5), 38, 8,
+                fill=self.cor_fundo, outline="", tags=config_tags
+            )
+            itens["config_texto"] = self.rodape_canvas.create_text(
+                0, 20, text="", anchor="center",
+                fill=self.cor_texto, font=("Segoe UI Emoji", 16, "normal"),
+                tags=config_tags
+            )
+            itens["descricao"] = self.rodape_canvas.create_text(
+                8, 48, text="", anchor="nw",
+                fill=self.cor_texto, font=("Segoe UI", 9), justify="left"
+            )
+            if callable(self.referencias_comando):
+                itens["referencias_fundo"] = self._arredondado(
+                    self.rodape_canvas, 0, 49, max(6, largura - 5), 81, 8,
+                    fill=self.cor_fundo, outline="", tags=("referencias",)
+                )
+                itens["referencias_texto"] = self.rodape_canvas.create_text(
+                    0, 65, text="", fill=self.cor_texto,
+                    font=("Segoe UI Emoji", 10, "bold"),
+                    tags=("referencias",)
+                )
+
+        self.rodape_canvas.coords(
+            itens["config_fundo"],
+            *self._coordenadas_arredondado(5, 2, max(6, largura - 5), 38, 8)
         )
-        self.rodape_canvas.create_text(
-            largura / 2 if not aberta else 16, 20,
-            text=config_texto,
+        self.rodape_canvas.itemconfigure(
+            itens["config_fundo"], fill=self._cor_item(config["texto"])
+        )
+        self.rodape_canvas.coords(
+            itens["config_texto"], largura / 2 if not aberta else 16, 20
+        )
+        self.rodape_canvas.itemconfigure(
+            itens["config_texto"],
+            text=self._texto_item(config["icone"], config["texto"], aberta),
             anchor="center" if not aberta else "w",
             fill=self.cor_texto,
             font=("Segoe UI Emoji", 16 if not aberta else 12, "normal"),
-            tags=config_tags
         )
 
-        if aberta:
-            texto = self.rodape or "©"
-            largura_livro = 112 if callable(self.referencias_comando) else 0
-            self.rodape_canvas.create_text(
-                8, 48, text=texto, anchor="nw",
-                width=max(18, largura - largura_livro - 18),
-                fill=self.cor_texto, font=("Segoe UI", 9), justify="left"
-            )
-        else:
-            self.rodape_canvas.create_text(
-                8, 58, text="©", anchor="nw",
-                fill=self.cor_texto, font=("Segoe UI", 9)
-            )
+        largura_livro = 112 if callable(self.referencias_comando) and aberta else (
+            34 if callable(self.referencias_comando) else 0
+        )
+        descricao = (self.rodape or "©") if aberta else "©"
+        self.rodape_canvas.coords(
+            itens["descricao"], 8, 48 if aberta else 58
+        )
+        self.rodape_canvas.itemconfigure(
+            itens["descricao"],
+            text=descricao,
+            width=max(18, largura - largura_livro - 18) if aberta else 0,
+            fill=self.cor_texto,
+            state="normal",
+        )
 
         if callable(self.referencias_comando):
             livro_largura = 108 if aberta else 34
             x1 = largura - livro_largura - 5
-            self._arredondado(
-                self.rodape_canvas, x1, 49, largura - 5, 81, 8,
+            self.rodape_canvas.coords(
+                itens["referencias_fundo"],
+                *self._coordenadas_arredondado(x1, 49, max(x1 + 2, largura - 5), 81, 8)
+            )
+            self.rodape_canvas.itemconfigure(
+                itens["referencias_fundo"],
                 fill=self.cor_hover if self._hover_item == "__referencias__"
                 else self.cor_fundo,
-                outline="", tags=("referencias",)
             )
-            self.rodape_canvas.create_text(
-                x1 + livro_largura / 2, 65,
+            self.rodape_canvas.coords(
+                itens["referencias_texto"], x1 + livro_largura / 2, 65
+            )
+            self.rodape_canvas.itemconfigure(
+                itens["referencias_texto"],
                 text="📚 Referências" if aberta else "📚",
                 fill=self.cor_texto,
                 font=("Segoe UI Emoji", 10 if aberta else 14, "bold"),
-                tags=("referencias",)
             )
 
     def _alternar_scrollbar(self, aberta):
@@ -381,27 +486,52 @@ class BarraLateral(ctk.CTkFrame):
         except (tk.TclError, TypeError, ValueError):
             largura_inicial = self.RECOLHIDA
 
-        limite_rotulos = round(
-            self.RECOLHIDA + (self.EXPANDIDA - self.RECOLHIDA) * 0.52
+        largura_coluna_inicial = int(self._largura_coluna_atual)
+        largura_coluna_alvo = (
+            largura_alvo if self._coluna_em_animacao
+            else largura_coluna_inicial
         )
-        if largura_inicial == largura_alvo:
+        animar_largura = largura_inicial != largura_alvo
+        animar_coluna = (
+            self._coluna_em_animacao
+            and largura_coluna_inicial != largura_coluna_alvo
+        )
+
+        if not animar_largura and not animar_coluna:
             self.configure(width=largura_alvo)
+            if self._coluna_em_animacao:
+                self.app.grid_columnconfigure(0, minsize=largura_coluna_alvo)
+                self._largura_coluna_atual = largura_coluna_alvo
+            self._coluna_em_animacao = False
             self._rotular(aberta)
             return
 
+        limite_rotulos = round(
+            self.RECOLHIDA + (self.EXPANDIDA - self.RECOLHIDA) * 0.52
+        )
         passos = self.PASSOS_ABERTURA
         intervalo = max(1, self.DURACAO_ABERTURA_MS // passos)
 
         def quadro(indice):
             if not self.winfo_exists() or self._animacao_alvo != aberta:
                 return
-            largura = self._calcular_largura(
-                largura_inicial, largura_alvo, indice / passos
-            )
-            self.configure(width=largura)
-            rotulos_abertos = largura >= limite_rotulos
-            if rotulos_abertos != self._rotulos_abertos:
-                self._rotular(rotulos_abertos)
+            progresso = indice / passos
+            if animar_largura:
+                largura = self._calcular_largura(
+                    largura_inicial, largura_alvo, progresso
+                )
+                self.configure(width=largura)
+                rotulos_abertos = largura >= limite_rotulos
+                if rotulos_abertos != self._rotulos_abertos:
+                    self._rotular(rotulos_abertos)
+
+            if animar_coluna:
+                largura_coluna = self._calcular_largura(
+                    largura_coluna_inicial, largura_coluna_alvo, progresso
+                )
+                self.app.grid_columnconfigure(0, minsize=largura_coluna)
+                self._largura_coluna_atual = largura_coluna
+
             if indice < passos:
                 self._animacao_largura_id = self.after(
                     intervalo, lambda: quadro(indice + 1)
@@ -409,6 +539,12 @@ class BarraLateral(ctk.CTkFrame):
             else:
                 self._animacao_largura_id = None
                 self.configure(width=largura_alvo)
+                if animar_coluna:
+                    self.app.grid_columnconfigure(
+                        0, minsize=largura_coluna_alvo
+                    )
+                    self._largura_coluna_atual = largura_coluna_alvo
+                self._coluna_em_animacao = False
                 self._rotular(aberta)
 
         quadro(0)
@@ -548,11 +684,9 @@ class BarraLateral(ctk.CTkFrame):
         except Exception:
             pass
 
-        # A coluna muda uma única vez. Animá-la em paralelo à geometria da barra
-        # provocava uma segunda sequência de redesenhos da área principal.
-        largura_alvo = self.EXPANDIDA if self.fixa else self.RECOLHIDA
-        self.app.grid_columnconfigure(0, minsize=largura_alvo)
-        self._largura_coluna_atual = largura_alvo
+        # A coluna e a barra acompanham a mesma curva e duração, evitando
+        # que o conteúdo principal salte antes da conclusão da animação.
+        self._coluna_em_animacao = True
         self._abrir(self.fixa)
 
     def alternar(self, _evento=None):
