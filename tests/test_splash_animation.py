@@ -119,12 +119,12 @@ class TestSplashAnimationContract(unittest.TestCase):
                  "frame_count": animacao.n_frames},
                 flush=True,
             )
-        self.assertEqual(TelaAbertura.COR_FUNDO_ABERTURA, "#EFEFF7")
+        self.assertEqual(TelaAbertura.COR_FUNDO_ABERTURA, "#F9FCF8")
         caminho = ROOT / "NUTRILAB_broto_logo_loop_HD_2segundos.gif"
         with Image.open(caminho) as animacao:
             animacao.seek(0)
             amostra = animacao.convert("RGB").getpixel((0, 0))
-        self.assertEqual(amostra, (239, 239, 247))
+        self.assertEqual(amostra, (249, 252, 248))
         imagem = Image.new("RGB", (1280, 720), "red")
         quadro = TelaAbertura._compor_imagem_sem_ampliar(
             imagem, 1920, 1080, TelaAbertura.COR_FUNDO_ABERTURA
@@ -139,7 +139,9 @@ class TestSplashAnimationContract(unittest.TestCase):
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
         self.assertIn("self._timer_owner.after_idle(self._iniciar)", source)
         self.assertIn("proximo = self._indice_quadro + 1", source)
-        self.assertIn("if proximo >= self._quantidade_quadros:", source)
+        self.assertIn("self._gif.seek(proximo)", source)
+        self.assertIn("except (OSError, EOFError, ValueError)", source)
+        self.assertNotIn("_quantidade_quadros", source)
         self.assertIn("self._mostrar_creditos()", source)
         self.assertNotIn("self.DURACAO_GIF_MS, self._mostrar_creditos", source)
         self.assertIn("self.TEMPO_CREDITOS_MS, self._concluir", source)
