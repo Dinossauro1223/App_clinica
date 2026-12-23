@@ -408,6 +408,7 @@ app.destroy()
         self.assertIn('passos=20', fonte)
         self.assertIn('curva="ease_in_out_cubic"', fonte)
         self.assertIn("ui_motion.animar_cor_texto(", fonte)
+        self.assertIn("ui_motion.animar_coluna_grade(", fonte)
         self.assertIn("animar=True", fonte)
         self.assertIn("ao_final=finalizar_recolhimento", fonte)
         metodo = fonte.split("    def _abrir(self, aberta):", 1)[1].split(
@@ -460,11 +461,12 @@ app.destroy()
         salvar = Mock()
         barra = SimpleNamespace(
             fixa=False, app=app, EXPANDIDA=250, RECOLHIDA=58,
+            _largura_coluna_atual=58,
             _ler_preferencias=lambda: {"aparencia": "system"},
             _salvar_preferencias=salvar, _abrir=Mock(),
         )
         BarraLateral.definir_fixa(barra, True)
-        app.grid_columnconfigure.assert_not_called()
+        app.grid_columnconfigure.assert_called_once_with(0, minsize=58)
         self.assertTrue(salvar.call_args.args[0]["barra_fixa"])
         barra._abrir.assert_called_once_with(True)
 
