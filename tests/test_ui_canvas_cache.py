@@ -1,5 +1,6 @@
 """Testes do cache de itens gráficos persistentes."""
 import unittest
+from pathlib import Path
 
 from ui_canvas_cache import CanvasItensPersistentes
 
@@ -116,6 +117,16 @@ class TestCanvasItensPersistentes(unittest.TestCase):
         self.assertEqual(self.cena.quantidade, 0)
         self.assertEqual(set(self.canvas.removidos), {primeiro, segundo})
         self.assertEqual(self.canvas.itens, {})
+
+    def test_graficos_clinicos_usam_itens_persistentes_sem_limpar_canvas(self):
+        raiz = Path(__file__).resolve().parents[1]
+        for nome in ("monitoramento_glicemico.py", "monitoramento_pressao.py"):
+            fonte = (raiz / nome).read_text(encoding="utf-8")
+            self.assertIn("CanvasItensPersistentes", fonte)
+            self.assertIn("self._cena_grafico.iniciar()", fonte)
+            self.assertIn("self._cena_grafico.finalizar()", fonte)
+            self.assertNotIn('c.delete("all")', fonte)
+            self.assertNotIn('c.delete("all")', fonte.replace("c = self.canvas", ""))
 
     def test_exige_inicio_e_validacao_da_cena(self):
         with self.assertRaises(RuntimeError):
