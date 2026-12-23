@@ -66,6 +66,31 @@ class TestHealthCheckMobile(unittest.TestCase):
             self.url, expected_db=str(Path(self.tmp.name) / "other.db")
         ))
 
+    def test_health_check_valida_versao_e_build_para_nao_aceitar_instancia_antiga(self):
+        versao = self.payload_base["server_version"]
+        build = self.payload_base["server_build"]
+
+        self.assertTrue(mobile_server_health.check_server_health(
+            self.url,
+            expected_db=self.db,
+            expected_version=versao,
+            expected_build=build,
+        ))
+        self.assertFalse(mobile_server_health.check_server_health(
+            self.url,
+            expected_db=self.db,
+            expected_version="0.0.0",
+            expected_build=build,
+        ))
+        self.assertFalse(mobile_server_health.wait_for_server_health(
+            self.url,
+            timeout=0.1,
+            interval=0.02,
+            expected_db=self.db,
+            expected_version=versao,
+            expected_build="build-diferente",
+        ))
+
     def test_health_endpoint_suporta_requisicoes_consecutivas_sem_reabrir_sqlite(self):
         from unittest import mock
 
