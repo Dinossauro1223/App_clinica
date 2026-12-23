@@ -7,12 +7,17 @@ class WidgetFalso:
     def __init__(self, width=100):
         self.width = width
         self.x = 0
+        self.text_color = "#000000"
+        self.colors = []
         self.callbacks = {}
         self.proximo = 0
         self.cancelados = set()
 
     def configure(self, **kwargs):
         self.width = kwargs.get("width", self.width)
+        self.text_color = kwargs.get("text_color", self.text_color)
+        if "text_color" in kwargs:
+            self.colors.append(self.text_color)
 
     def place_configure(self, **kwargs):
         self.x = kwargs.get("x", self.x)
@@ -52,6 +57,24 @@ class TesteAnimacoesUI(unittest.TestCase):
         self.assertIn(primeiro, widget.cancelados)
         widget.executar_todos()
         self.assertEqual(widget.width, 200)
+
+    def test_fade_de_rotulo_termina_na_cor_alvo(self):
+        widget = WidgetFalso()
+        ui_motion.animar_cor_texto(
+            widget, "#0F3D2E", "#FFFFFF", duracao_ms=170, passos=11
+        )
+        widget.executar_todos()
+        self.assertEqual(widget.text_color, "#FFFFFF")
+        self.assertGreater(len(widget.colors), 2)
+
+    def test_novo_fade_cancela_o_anterior(self):
+        widget = WidgetFalso()
+        ui_motion.animar_cor_texto(widget, "#FFFFFF", "#0F3D2E", passos=12)
+        primeiro = next(iter(widget.callbacks))
+        ui_motion.animar_cor_texto(widget, "#FFFFFF", "#FFFFFF", passos=4)
+        self.assertIn(primeiro, widget.cancelados)
+        widget.executar_todos()
+        self.assertEqual(widget.text_color, "#FFFFFF")
 
     def test_deslizamento_termina_sem_alterar_largura(self):
         widget = WidgetFalso(640)
