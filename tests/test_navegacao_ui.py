@@ -123,11 +123,13 @@ pump_animacao()
 assert int(barra.cget("width")) == 58
 assert int(root.grid_columnconfigure(0)["minsize"]) == 58
 assert not barra.rolagem._scrollbar.grid_info(), "scrollbar deveria liberar a largura no modo recolhido"
-barra._abrir(True)
+# Mantém a barra fixada durante a asserção. Sem isso, o monitor de
+# passagem do mouse a recolhe porque o ponteiro do teste permanece fora dela.
+barra.definir_fixa(True)
 pump_animacao()
 assert barra.winfo_y() >= status_bar.winfo_height(), "menu expandido não pode cobrir a faixa superior"
 assert barra.rolagem._scrollbar.grid_info(), "scrollbar deveria reaparecer no modo expandido"
-barra._abrir(False)
+barra.definir_fixa(False)
 pump_animacao()
 # Os formulários de mapa e fichas devem criar e fechar guias, não Toplevels.
 from types import SimpleNamespace
