@@ -75,6 +75,16 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertEqual(quadro.getpixel((1600, 900)), (255, 0, 0))
         self.assertEqual(quadro.getpixel((1910, 1070)), (255, 255, 255))
 
+    def test_gif_background_is_pure_white_independent_of_theme(self):
+        self.assertEqual(TelaAbertura.COR_FUNDO_ABERTURA, "#FFFFFF")
+        imagem = Image.new("RGB", (1280, 720), "red")
+        quadro = TelaAbertura._compor_imagem_sem_ampliar(
+            imagem, 1920, 1080, TelaAbertura.COR_FUNDO_ABERTURA
+        )
+        self.assertEqual(quadro.getpixel((10, 10)), (255, 255, 255))
+        self.assertEqual(quadro.getpixel((320, 180)), (255, 0, 0))
+        self.assertEqual(quadro.getpixel((1910, 1070)), (255, 255, 255))
+
     def test_opening_timeline_is_exactly_two_seconds_plus_two_seconds(self):
         self.assertEqual(TelaAbertura.DURACAO_GIF_MS, 2000)
         self.assertEqual(TelaAbertura.TEMPO_CREDITOS_MS, 2000)

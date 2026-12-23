@@ -17,11 +17,14 @@ class TelaAbertura:
 
     DURACAO_GIF_MS = 2000
     TEMPO_CREDITOS_MS = 2000
+    COR_FUNDO_ABERTURA = "#FFFFFF"
 
     TEXTO_DIREITOS = "© Direitos autorais reservados aos desenvolvedores."
 
     def __init__(self, master, ao_concluir):
-        self.cor_branco = tema.cor_atual(tema.BRANCO)
+        # O GIF oficial possui fundo branco; a margem externa deve ser idêntica,
+        # inclusive quando o restante do programa estiver no tema escuro.
+        self.cor_branco = self.COR_FUNDO_ABERTURA
         self.cor_cinza = tema.cor_atual(tema.SUAVE)
         self.cor_texto = tema.cor_atual(tema.TEXTO)
         self.cor_institucional = tema.cor_atual(tema.VERDE)
