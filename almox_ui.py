@@ -182,6 +182,15 @@ class AlmoxUI:
             self.seletor.set(p)
         novo.place_forget()
         novo.pack(fill="both", expand=True)
+        if anterior is not None and all(
+            anterior is not pagina_cacheada
+            for pagina_cacheada in self._paginas_cache.values()
+        ):
+            # Na primeira abertura, descarta apenas o contêiner provisório vazio.
+            try:
+                anterior.destroy()
+            except Exception:
+                pass
 
         # As seis guias atuais cabem no limite; a limpeza protege futuras expansões do módulo.
         while len(self._paginas_cache) > self._limite_paginas_cache:
