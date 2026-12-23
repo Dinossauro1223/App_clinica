@@ -99,7 +99,8 @@ class BarraLateral(ctk.CTkFrame):
             self.titulos.append((lbl, nome))
             for item in itens:
                 self._adicionar_item(self.rolagem, *item)
-        app.grid_columnconfigure(0, minsize=self.EXPANDIDA if self.fixa else self.RECOLHIDA)
+        self._largura_coluna_atual = self.EXPANDIDA if self.fixa else self.RECOLHIDA
+        app.grid_columnconfigure(0, minsize=self._largura_coluna_atual)
         self.configure(width=self.EXPANDIDA if self.fixa else self.RECOLHIDA)
         app.bind("<Control-b>", self.alternar, add="+")
         app.bind("<apostrophe>", self._atalho_apostrofo, add="+")
@@ -234,9 +235,6 @@ class BarraLateral(ctk.CTkFrame):
     def _abrir(self, aberta):
         aberta = bool(aberta)
         largura_alvo = self.EXPANDIDA if aberta else self.RECOLHIDA
-        ajustar_coluna = bool(
-            self.fixa or getattr(self, "_coluna_em_animacao", False)
-        )
         try:
             largura_atual = max(1, int(float(self.cget("width"))))
         except (tk.TclError, TypeError, ValueError):
@@ -249,13 +247,6 @@ class BarraLateral(ctk.CTkFrame):
         )
 
         def atualizar_largura(largura):
-            if ajustar_coluna:
-                try:
-                    self.app.grid_columnconfigure(0, minsize=largura)
-                    if largura == largura_alvo:
-                        self._coluna_em_animacao = False
-                except tk.TclError:
-                    pass
             rotulos_abertos = bool(getattr(self, "_rotulos_abertos", False))
             if aberta and largura >= limite_rotulos and not rotulos_abertos:
                 self._rotular(True, animar=True)
@@ -264,9 +255,6 @@ class BarraLateral(ctk.CTkFrame):
 
         if largura_atual == largura_alvo:
             self.configure(width=largura_alvo)
-            if ajustar_coluna:
-                self.app.grid_columnconfigure(0, minsize=largura_alvo)
-                self._coluna_em_animacao = False
             self._rotular(aberta)
             return
         ui_motion.animar_largura(
@@ -306,9 +294,18 @@ class BarraLateral(ctk.CTkFrame):
             self._salvar_preferencias(preferencias)
         except Exception:
             pass
-        # A largura da coluna acompanha cada quadro ao fixar e ao desafixar;
-        # alterar minsize para o destino aqui faria o conteúdo dar um salto.
-        self._coluna_em_animacao = True
+        # A coluna anima em paralelo, separada da largura visual da barra. Assim,
+        # ao desafixar, a barra ainda pode acompanhar o mouse sem bloquear o conteúdo.
+        largura_alvo = self.EXPANDIDA if self.fixa else self.RECOLHIDA
+        ui_motion.animar_coluna_grade(
+            self.app,
+            0,
+            getattr(self, "_largura_coluna_atual", self.RECOLHIDA),
+            largura_alvo,
+            duracao_ms=320,
+            passos=20,
+            ao_atualizar=lambda largura: setattr(self, "_largura_coluna_atual", largura),
+        )
         self._abrir(self.fixa)
 
     def alternar(self, _evento=None):
