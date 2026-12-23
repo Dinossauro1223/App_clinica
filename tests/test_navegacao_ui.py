@@ -46,6 +46,9 @@ class WidgetFake:
     def winfo_exists(self):
         return not self.destroyed
 
+    def winfo_children(self):
+        return []
+
 
 def preparar_barra_simulada(barra):
     """Conecta os métodos auxiliares reais às fixtures SimpleNamespace."""
