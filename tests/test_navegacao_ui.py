@@ -573,9 +573,13 @@ app.destroy()
             PilhaAbasLaterais.MAX_PAGINAS_CACHE = 2
             with patch.object(navegacao_ui.ctk, "CTkFrame", side_effect=lambda *_a, **_k: WidgetFake()):
                 primeira = PilhaAbasLaterais.abrir(pilha, "Primeira")
+                descarte = Mock()
+                primeira._nutrilab_ao_descartar = descarte
                 PilhaAbasLaterais.abrir(pilha, "Segunda")
                 PilhaAbasLaterais.abrir(pilha, "Terceira")
                 self.assertTrue(primeira.destroyed)
+                descarte.assert_called_once_with()
+                self.assertIsNone(primeira._nutrilab_ao_descartar)
                 self.assertEqual(list(pilha._paginas), ["Segunda", "Terceira"])
         finally:
             PilhaAbasLaterais.MAX_PAGINAS_CACHE = limite_original
@@ -608,9 +612,12 @@ app.destroy()
         with patch.object(navegacao_ui.ctk, "CTkFrame", side_effect=lambda *_a, **_k: WidgetFake()):
             pagina = PilhaAbasLaterais.abrir(pilha, "Paciente contextual", cache=False)
         ocultar = Mock()
+        descarte = Mock()
         pagina._nutrilab_ao_ocultar = ocultar
+        pagina._nutrilab_ao_descartar = descarte
         PilhaAbasLaterais.fechar(pilha, pagina)
         ocultar.assert_called_once_with()
+        descarte.assert_called_once_with()
         self.assertTrue(pagina.destroyed)
 
     def test_pilha_fecha_somente_a_pagina_principal_atual(self):
