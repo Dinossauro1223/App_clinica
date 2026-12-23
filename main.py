@@ -1624,15 +1624,38 @@ class AppClinica(ctk.CTk):
             "O erro técnico foi registrado em logs/erros_interface.log, quando possível."
         )
 
-    def abrir_pagina_principal(self, titulo, comando):
-        """Troca a tela central sem criar histórico lateral."""
+    def abrir_pagina_principal(self, titulo, comando, *, cache=True):
+        """Abre uma página preservada ou monta somente quando ela ainda não existe."""
         self._descartar_paineis_edicao()
-        frame = self._pilha_abas_laterais.abrir(titulo)
+        frame = self._pilha_abas_laterais.abrir(titulo, cache=cache)
         self.area_principal = frame
+        criada = self._pilha_abas_laterais.ultima_pagina_criada
         try:
-            comando()
+            if criada:
+                comando()
+                atualizadores = {
+                    "Pacientes": getattr(self, "carregar_tabela_pacientes", None),
+                    "Catálogo de Exames": getattr(self, "carregar_tabela_exames", None),
+                    "Mapa Nutricional": getattr(self.mapa, "_recarregar", None),
+                    "Suplementos": getattr(self.mapa, "_recarregar_suplementos", None),
+                }
+                atualizador = atualizadores.get(str(titulo))
+                if callable(atualizador) and cache:
+                    self._pilha_abas_laterais.registrar_ciclo_vida(
+                        titulo, ao_reativar=atualizador
+                    )
+            else:
+                # Atualiza dados conhecidos sem destruir widgets, campos ou rolagem.
+                self._pilha_abas_laterais.reativar_pagina_atual()
         except Exception as erro:
-            self.area_principal = self._pilha_abas_laterais.fechar(frame)
+            if criada:
+                self.area_principal = self._pilha_abas_laterais.fechar(frame)
+            else:
+                # Uma falha na atualização não deve destruir a página preservada.
+                _registrar_erro_global(
+                    type(erro), erro, erro.__traceback__,
+                    "reativacao_pagina:%s" % str(titulo),
+                )
             self._mostrar_falha_tela(titulo, erro)
             return None
         return frame
@@ -2087,7 +2110,8 @@ class AppClinica(ctk.CTk):
             valores = self.tree.item(selecao[0])['values']
             self.abrir_pagina_principal(
                 "Perfil do paciente",
-                lambda: self.abrir_perfil_paciente(event, _painel_aberto=True, _valores=valores)
+                lambda: self.abrir_perfil_paciente(event, _painel_aberto=True, _valores=valores),
+                cache=False,
             )
             return
         valores = _valores
