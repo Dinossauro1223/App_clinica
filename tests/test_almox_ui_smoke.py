@@ -49,12 +49,12 @@ class TestAlmoxUI(unittest.TestCase):
         bloco = _bloco_metodo(fonte, "ir", "_tree")
         self.assertIn("self._conteudo_host", mostrar)
         self.assertIn("self.ir(self.pagina)", mostrar)
-        self.assertIn("novo.place(relx=0,rely=0,relwidth=1,relheight=1)", bloco)
+        self.assertIn("novo.place(relx=0, rely=0, relwidth=1, relheight=1)", bloco)
         self.assertIn("construtor()", bloco)
         self.assertIn("novo.place_forget()", bloco)
         self.assertIn("anterior.destroy()", bloco)
         self.assertIn("A tela anterior foi preservada.", bloco)
-        self.assertIn("self.conteudo=anterior", bloco)
+        self.assertIn("self.conteudo = anterior", bloco)
 
     def test_combos_das_guias_nao_atualizam_widgets_ja_destruidos(self):
         fonte = (Path(__file__).resolve().parents[1] / "almox_ui.py").read_text(encoding="utf-8")

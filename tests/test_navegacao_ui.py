@@ -585,7 +585,7 @@ app.destroy()
         try:
             PilhaAbasLaterais.MAX_PAGINAS_CACHE = 2
             preparar_pilha_simulada(pilha)
-        with patch.object(navegacao_ui.ctk, "CTkFrame", side_effect=lambda *_a, **_k: WidgetFake()):
+            with patch.object(navegacao_ui.ctk, "CTkFrame", side_effect=lambda *_a, **_k: WidgetFake()):
                 primeira = PilhaAbasLaterais.abrir(pilha, "Primeira")
                 descarte = Mock()
                 primeira._nutrilab_ao_descartar = descarte

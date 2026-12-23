@@ -212,7 +212,15 @@ class AlmoxUI:
     def descartar_cache(self):
         """Libera páginas, buscas e referências quando o módulo sai definitivamente da cache."""
         self.pausar_pagina()
+        paginas = tuple(getattr(self, "_paginas_cache", {}).values())
         self._paginas_cache.clear()
+        for pagina in paginas:
+            try:
+                if self._widget_disponivel(pagina):
+                    pagina.destroy()
+            except Exception:
+                # Uma tela pode já ter sido fechada pela própria navegação.
+                pass
         self.itens = []
         cache_nomes_tbca = getattr(self, "_tbca_nome_cache", None)
         if hasattr(cache_nomes_tbca, "clear"):
