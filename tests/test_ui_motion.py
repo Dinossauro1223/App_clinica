@@ -9,6 +9,7 @@ class WidgetFalso:
         self.x = 0
         self.text_color = "#000000"
         self.colors = []
+        self.columns = []
         self.callbacks = {}
         self.proximo = 0
         self.cancelados = set()
@@ -18,6 +19,9 @@ class WidgetFalso:
         self.text_color = kwargs.get("text_color", self.text_color)
         if "text_color" in kwargs:
             self.colors.append(self.text_color)
+
+    def grid_columnconfigure(self, coluna, **kwargs):
+        self.columns.append((coluna, kwargs.get("minsize")))
 
     def place_configure(self, **kwargs):
         self.x = kwargs.get("x", self.x)
@@ -75,6 +79,15 @@ class TesteAnimacoesUI(unittest.TestCase):
         self.assertIn(primeiro, widget.cancelados)
         widget.executar_todos()
         self.assertEqual(widget.text_color, "#FFFFFF")
+
+    def test_coluna_de_grade_anima_ate_o_valor_final(self):
+        widget = WidgetFalso()
+        ui_motion.animar_coluna_grade(
+            widget, 0, 58, 250, duracao_ms=320, passos=20
+        )
+        widget.executar_todos()
+        self.assertEqual(widget.columns[-1], (0, 250))
+        self.assertGreater(len(widget.columns), 10)
 
     def test_deslizamento_termina_sem_alterar_largura(self):
         widget = WidgetFalso(640)
