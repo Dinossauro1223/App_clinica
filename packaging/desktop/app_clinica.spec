@@ -71,6 +71,16 @@ for NOME_GIF_ABERTURA in ("nutrilab_splash.gif", "NUTRILAB_logo.gif"):
         ARQUIVOS_DATA.append((
             CAMINHO_GIF_ABERTURA, "assets/images/tela_inicial"
         ))
+
+# A animação de marca oficial está na raiz do projeto e é instalada junto
+# dos demais recursos da tela inicial para ser localizada em builds PyInstaller.
+ARQUIVO_GIF_ABERTURA_OFICIAL = os.path.join(
+    RAIZ, "NUTRILAB_broto_logo_loop_HD_2segundos.gif"
+)
+if os.path.isfile(ARQUIVO_GIF_ABERTURA_OFICIAL):
+    ARQUIVOS_DATA.append((
+        ARQUIVO_GIF_ABERTURA_OFICIAL, "assets/images/tela_inicial"
+    ))
 # O pacote standalone do servidor é embutido como instalador, mas instalado
 # em pasta versionada fora do executável desktop no primeiro uso.
 ARQUIVO_PACOTE_SERVIDOR = os.path.join(
