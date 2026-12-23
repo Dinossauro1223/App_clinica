@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Interface desktop do Almoxarifado: custos, itens, movimentos e programação."""
 import calendar
+from collections import OrderedDict
 from contextlib import closing
 from datetime import date, timedelta
 import customtkinter as ctk
@@ -53,6 +54,8 @@ class AlmoxUI:
         self._itens_busca_after_id = None
         self._pedidos_http_em_andamento = False
         self._geracao_pagina = 0
+        self._paginas_cache = OrderedDict()
+        self._limite_paginas_cache = 6
     def _garantir_tbca(self):
         """Inicializa o catálogo uma vez por instância; cliques em itens não repetem migrações."""
         if not self._tbca_inicializado:
@@ -96,58 +99,119 @@ class AlmoxUI:
         self.seletor.set(self.pagina)
         self.ir(self.pagina)
     @perf_monitor.medir_funcao()
-    def ir(self,p):
-        """Troca a página de forma transacional: a anterior continua visível até a nova montar."""
+    def ir(self, p):
+        """Alterna entre páginas mantidas em cache e monta apenas a primeira abertura."""
         self._cancelar_busca_itens_pendente()
-        paginas={
-            "Resumo e custos":self._resumo,
-            "Itens":self._itens_ui,
-            "TBCA":self._tbca_ui,
-            "Reposição":self._reposicao,
-            "Movimentações":self._movimentos,
-            "Análise e Curva ABC":self._analise,
+        paginas = {
+            "Resumo e custos": self._resumo,
+            "Itens": self._itens_ui,
+            "TBCA": self._tbca_ui,
+            "Reposição": self._reposicao,
+            "Movimentações": self._movimentos,
+            "Análise e Curva ABC": self._analise,
         }
-        construtor=paginas.get(p)
+        construtor = paginas.get(p)
         if construtor is None:
             return False
 
-        anterior=getattr(self,"conteudo",None)
-        nova_geracao = self._geracao_pagina + 1
-        novo=ctk.CTkFrame(self._conteudo_host,fg_color="transparent")
-        novo.place(relx=0,rely=0,relwidth=1,relheight=1)
-        self.conteudo=novo
-        try:
-            construtor()
-        except Exception as exc:
-            try:
-                novo.destroy()
-            except Exception:
-                pass
-            self.conteudo=anterior
-            if hasattr(self,"seletor"):
-                self.seletor.set(self.pagina)
-            messagebox.showerror(
-                "Almoxarifado",
-                "Não foi possível abrir a guia %s. A tela anterior foi preservada.\n\n%s"
-                % (p,str(exc)),
-                parent=self.app,
-            )
-            return False
+        anterior = getattr(self, "conteudo", None)
+        if p == getattr(self, "pagina", None) and anterior is not None:
+            if hasattr(self, "seletor"):
+                self.seletor.set(p)
+            return True
 
-        self.pagina=p
-        # Callbacks assíncronos das guias anteriores não podem escrever em
-        # Treeviews/labels que serão destruídos nesta troca.
-        self._geracao_pagina = nova_geracao
-        if hasattr(self,"seletor"):
-            self.seletor.set(p)
-        novo.place_forget()
-        novo.pack(fill="both",expand=True)
         if anterior is not None:
             try:
-                anterior.destroy()
+                anterior.pack_forget()
+            except Exception:
+                pass
+
+        nova_geracao = self._geracao_pagina + 1
+        novo = self._paginas_cache.get(p)
+        criada = not self._widget_disponivel(novo)
+        if criada:
+            novo = ctk.CTkFrame(self._conteudo_host, fg_color="transparent")
+            self._paginas_cache[p] = novo
+        else:
+            self._paginas_cache.move_to_end(p)
+
+        self.conteudo = novo
+        if criada:
+            try:
+                novo.place(relx=0, rely=0, relwidth=1, relheight=1)
+                construtor()
+            except Exception as exc:
+                self._paginas_cache.pop(p, None)
+                try:
+                    novo.destroy()
+                except Exception:
+                    pass
+                self.conteudo = anterior
+                if anterior is not None:
+                    anterior.pack(fill="both", expand=True)
+                if hasattr(self, "seletor"):
+                    self.seletor.set(self.pagina)
+                messagebox.showerror(
+                    "Almoxarifado",
+                    "Não foi possível abrir a guia %s. A tela anterior foi preservada.\n\n%s"
+                    % (p, str(exc)),
+                    parent=self.app,
+                )
+                return False
+        else:
+            try:
+                self._reativar_pagina_cacheada(p)
+            except Exception as exc:
+                self.conteudo = anterior
+                if anterior is not None:
+                    anterior.pack(fill="both", expand=True)
+                if hasattr(self, "seletor"):
+                    self.seletor.set(self.pagina)
+                messagebox.showerror(
+                    "Almoxarifado",
+                    "Não foi possível atualizar os dados da guia %s. A tela preservada foi mantida.\n\n%s"
+                    % (p, str(exc)),
+                    parent=self.app,
+                )
+                return False
+
+        self.pagina = p
+        # Workers antigos continuam protegidos pelo número de geração e pela página ativa.
+        self._geracao_pagina = nova_geracao
+        if hasattr(self, "seletor"):
+            self.seletor.set(p)
+        novo.place_forget()
+        novo.pack(fill="both", expand=True)
+
+        # As seis guias atuais cabem no limite; a limpeza protege futuras expansões do módulo.
+        while len(self._paginas_cache) > self._limite_paginas_cache:
+            chave_antiga, pagina_antiga = self._paginas_cache.popitem(last=False)
+            if pagina_antiga is novo:
+                self._paginas_cache[chave_antiga] = pagina_antiga
+                continue
+            try:
+                pagina_antiga.destroy()
             except Exception:
                 pass
         return True
+
+    def _reativar_pagina_cacheada(self, pagina):
+        """Atualiza somente os dados variáveis sem recriar controles nem formulários."""
+        if pagina == "Resumo e custos":
+            self._atualizar_resumo()
+        elif pagina == "Itens":
+            self._carregar_itens()
+        elif pagina == "TBCA":
+            self._tbca_atualizar_status()
+            self._tbca_atualizar_produtos()
+        elif pagina == "Reposição":
+            self._carregar_reposicoes()
+        elif pagina == "Movimentações":
+            self._atualizar_combos()
+            self._carregar_movimentos()
+        # A análise mensal permanece como um snapshot até o usuário solicitar
+        # "Atualizar análise"; remontá-la automaticamente recriaria todos os gráficos.
+
     def _tree(self,parent,cols,widths=None,height=9):
         box=tema.cartao(parent);box.pack(fill="both",expand=True,pady=8,padx=2)
         t=ttk.Treeview(box,columns=cols,show="headings",height=height)
