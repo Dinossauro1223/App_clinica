@@ -197,7 +197,13 @@ class TestExportacoes(unittest.TestCase):
             with mock.patch("exportacoes.os.startfile") as abrir:
                 resultado = exportacoes.abrir_pasta(raiz=self.raiz)
             self.assertTrue(resultado)
-            abrir.assert_called_once_with(raiz_esperada)
+            abrir.assert_called_once()
+            # O Windows pode devolver o mesmo diretório por seu alias 8.3
+            # (por exemplo, RUNNER~1 em vez de runneradmin).
+            self.assertTrue(
+                os.path.samefile(abrir.call_args.args[0], raiz_esperada),
+                (abrir.call_args.args[0], raiz_esperada),
+            )
         else:
             with mock.patch("exportacoes.subprocess.Popen") as abrir:
                 resultado = exportacoes.abrir_pasta(raiz=self.raiz)
