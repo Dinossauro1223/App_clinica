@@ -345,6 +345,14 @@ def _titulo_mapa(setor_nome):
 # ------------------------------------------------------------------------- Excel
 
 
+def _salvar_xlsx_validado(workbook, caminho):
+    """Grava e valida uma planilha OOXML, inclusive quando chamada fora da UI."""
+    workbook.save(caminho)
+    import exportacoes
+    exportacoes.validar_xlsx(caminho)
+    return caminho
+
+
 def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
                     incluir_vagos=True, db_path=None):
     """Gera XLSX em uma aba, com texto integral, linhas dinâmicas e impressão em duas larguras."""
@@ -509,7 +517,7 @@ def exportar_excel(caminho, linhas_mapa, data_iso, setor_nome, abreviar=False,
     pep_payload = coletar_documentos_pep(db_path, ids_pacientes, data_iso)
     anexar_documentos_pep(wb, pep_payload)
 
-    wb.save(caminho)
+    _salvar_xlsx_validado(wb, caminho)
     return caminho
 
 
@@ -1006,7 +1014,7 @@ def exportar_excel_copeiras(caminho, linhas_mapa, data_iso, setor_nome,
     ws.oddFooter.left.text = "NutriLab · Mapa das Copeiras"
     ws.print_area = f"A1:Q{linha_atual}"
 
-    wb.save(caminho)
+    _salvar_xlsx_validado(wb, caminho)
 
 # --------------------------------------------------------------------------- PDF
 
@@ -1656,7 +1664,7 @@ def exportar_excel_mapa_mobile(caminho, documento):
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
     ws.sheet_view.zoomScale = 80
-    wb.save(caminho)
+    _salvar_xlsx_validado(wb, caminho)
     return caminho
 
 
@@ -1726,5 +1734,5 @@ def exportar_xlsx_retiradas_mobile(caminho, movimentos):
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
-    wb.save(caminho)
+    _salvar_xlsx_validado(wb, caminho)
     return caminho

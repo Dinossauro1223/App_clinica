@@ -98,6 +98,15 @@ def _validar_xlsx(caminho) -> None:
         ) from exc
 
 
+def validar_xlsx(caminho) -> Path:
+    """Valida publicamente um arquivo XLSX antes de registrá-lo ou abri-lo."""
+    arquivo = Path(caminho)
+    if arquivo.suffix.lower() != ".xlsx":
+        raise ValueError("A validação XLSX exige a extensão .xlsx.")
+    _validar_xlsx(arquivo)
+    return arquivo
+
+
 def destino_exportacao(categoria, nome_arquivo, raiz=None) -> Path:
     """Resolve o destino canônico de uma exportação."""
     base = raiz_exportacoes(raiz)
@@ -143,6 +152,8 @@ def registrar_exportacao(categoria, nome_arquivo, arquivo_origem, raiz=None) -> 
         raise OSError("O arquivo de origem da exportação não existe ou está vazio.")
     destino = destino_exportacao(categoria, nome_arquivo, raiz=raiz)
     if origem.resolve() == destino.resolve():
+        if destino.suffix.lower() == ".xlsx":
+            _validar_xlsx(destino)
         return destino
     descritor, nome_temp = tempfile.mkstemp(
         prefix="." + destino.stem + ".",
@@ -262,8 +273,85 @@ def _caminho_curto_windows(caminho, *, resolver=None) -> str:
     return original
 
 
+def _progid_associacao_windows(extensao: str) -> str | None:
+    """Lê a associação atual do Windows sem modificar o Registro."""
+    try:
+        import winreg
+    except ImportError:
+        return None
+
+    candidatos = (
+        (
+            winreg.HKEY_CURRENT_USER,
+            rf"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{extensao}\UserChoice",
+            "ProgId",
+        ),
+        (winreg.HKEY_CLASSES_ROOT, extensao, None),
+    )
+    for raiz, subchave, nome_valor in candidatos:
+        try:
+            with winreg.OpenKey(raiz, subchave) as chave:
+                valor, _tipo = winreg.QueryValueEx(chave, nome_valor)
+            if isinstance(valor, str) and valor.strip():
+                return valor.strip()
+        except OSError:
+            continue
+    return None
+
+
+def _executavel_excel_xlsx_windows() -> str | None:
+    """Localiza o manipulador XLSX nativo do Excel, quando instalado."""
+    try:
+        import re
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CLASSES_ROOT,
+            r"Excel.Sheet.12\shell\Open\command",
+        ) as chave:
+            comando, _tipo = winreg.QueryValueEx(chave, None)
+    except (ImportError, OSError, TypeError, ValueError):
+        return None
+
+    texto = os.path.expandvars(str(comando or "").strip())
+    correspondencia = re.match(
+        r'^\s*"([^"]+?\.exe)"|^\s*([^\s"]+?\.exe)',
+        texto,
+        flags=re.IGNORECASE,
+    )
+    if not correspondencia:
+        return None
+    executavel = correspondencia.group(1) or correspondencia.group(2)
+    return executavel if os.path.isfile(executavel) else None
+
+
+def _abrir_xlsx_com_excel_compatibilidade_windows(caminho: str) -> bool:
+    """Evita enviar XLSX ao ProgID legado Excel.Sheet.8 quando há handler XLSX instalado.
+
+    O Windows guarda a associação .xlsx por usuário. Se ela estiver apontando
+    para o tipo Excel 97–2003, usa-se o manipulador Excel.Sheet.12 já instalado,
+    sem alterar o Registro nem a associação escolhida pelo usuário.
+    """
+    progid = _progid_associacao_windows(".xlsx")
+    if str(progid or "").strip().casefold() != "excel.sheet.8":
+        return False
+
+    executavel = _executavel_excel_xlsx_windows()
+    if not executavel:
+        raise OSError(
+            "O arquivo foi validado como XLSX, mas o Windows está associando "
+            ".xlsx ao manipulador legado Excel.Sheet.8 (XLS 97–2003). "
+            "Não foi encontrado um manipulador XLSX moderno do Excel. "
+            "Altere o aplicativo padrão para arquivos .xlsx nas Configurações "
+            "do Windows ou instale um leitor compatível com XLSX."
+        )
+    subprocess.Popen([executavel, caminho])
+    return True
+
+
 def abrir_arquivo(caminho) -> bool:
-    """Abre o documento pela associação padrão, preservando nomes Unicode longos."""
+    """Abre documentos e valida XLSX antes de encaminhá-los ao aplicativo do sistema."""
+    extensao = Path(os.fspath(caminho)).suffix.lower()
     if os.name == "nt":
         # Resolve o alias curto antes do teste de existência: caminhos com mais de
         # MAX_PATH podem falhar no is_file() quando o executável não é longPathAware.
@@ -271,12 +359,24 @@ def abrir_arquivo(caminho) -> bool:
         caminho_sistema = _caminho_curto_windows(caminho_absoluto)
         if not os.path.isfile(caminho_sistema):
             raise FileNotFoundError("O arquivo exportado não foi encontrado.")
+        if extensao == ".xlsx":
+            # Nunca abrir um XLS binário com nome .xlsx nem um alias 8.3 terminado em .xls.
+            if Path(caminho_sistema).suffix.lower() != ".xlsx":
+                raise OSError(
+                    "O caminho de abertura alterou a extensão .xlsx. "
+                    "A planilha não foi encaminhada ao Windows."
+                )
+            _validar_xlsx(caminho_sistema)
+            if _abrir_xlsx_com_excel_compatibilidade_windows(caminho_sistema):
+                return True
         # ShellExecute recebe o caminho local, nunca uma URL file:// montada manualmente.
         os.startfile(caminho_sistema)
     else:
         arquivo = Path(caminho).resolve()
         if not arquivo.is_file():
             raise FileNotFoundError("O arquivo exportado não foi encontrado.")
+        if extensao == ".xlsx":
+            _validar_xlsx(arquivo)
         if sys.platform == "darwin":
             subprocess.Popen(["open", str(arquivo)])
         else:

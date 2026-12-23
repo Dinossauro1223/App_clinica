@@ -303,14 +303,20 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
 .mapa-documento-topo{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px;padding:6px 12px;background:#173d30;color:#fff}
 .mapa-documento-topo b{font-size:.92rem}
 .mapa-documento-topo small{font-size:.75rem;opacity:.88}
-.mapa-documento-conteudo{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom;padding:8px}
+.mapa-documento-conteudo{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding:8px 8px 112px}
+.mapa-documento-zoom-canvas{position:relative;display:block;width:max-content;min-width:100%}
+.mapa-documento-zoom-conteudo{display:block;width:max-content;transform-origin:top left}
+.mapa-documento-zoom-controles{display:flex;align-items:center;gap:5px;padding:3px;border-radius:24px;background:#dce9e0;box-shadow:0 3px 12px #0003}
+.mapa-documento-zoom-botao{display:grid;place-items:center;min-width:44px;height:44px;padding:0 8px;border:0;border-radius:22px;background:#fff;color:#174333;font-size:20px;font-weight:850;touch-action:manipulation}
+.mapa-documento-zoom-valor{min-width:48px;text-align:center;color:#173d30;font-size:12px;font-weight:850;font-variant-numeric:tabular-nums}
+.mapa-documento-zoom-ajustar{font-size:11px;min-width:48px}
 .mapa-documento-setor{margin:0 0 12px;padding:7px 10px;background:#dcece0;color:#1c5037;border:1px solid #bfd4c4;border-radius:7px;font-weight:800}
 .mapa-documento-tabela{width:max-content;min-width:100%;border-collapse:collapse;background:#fff;font-size:12px;line-height:1.35}
 .mapa-documento-tabela th{position:sticky;top:0;z-index:1;background:#0f3d2e;color:#fff;padding:8px 7px;text-align:left;white-space:normal}
 .mapa-documento-tabela td{max-width:280px;min-width:64px;padding:7px;border:1px solid #cbd8ce;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
 .mapa-documento-tabela tbody tr:nth-child(even){background:#f0f6f1}
 .mapa-documento-tabela .mapa-doc-alergia{background:#fff0ee;color:#8e2924;font-weight:750}
-.mapa-documento-acoes{position:fixed;z-index:2;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:9px}
+.mapa-documento-acoes{position:fixed;z-index:2;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
 .mapa-documento-acoes[hidden]{display:none!important}
 .mapa-documento-fechar{display:grid;place-items:center;width:48px;height:48px;border:0;border-radius:50%;background:#b3261e;color:#fff;font-size:30px;font-weight:800;box-shadow:0 3px 12px #0004}
 .mapa-documento-exportar{min-height:46px;padding:0 15px;border:0;border-radius:24px;background:#0f4c5c;color:#fff;font-weight:800;box-shadow:0 3px 12px #0004}
@@ -330,6 +336,14 @@ header .sub{font-size:calc(.88rem * var(--escala-auxiliar))}
  <div class="mapa-documento-topo"><div><b id="mapaDocumentoTitulo">Mapa</b><br><small id="mapaDocumentoData"></small></div><span>Documento do servidor</span></div>
  <div id="mapaDocumentoConteudo" class="mapa-documento-conteudo" tabindex="0"></div>
  <div id="mapaDocumentoAcoes" class="mapa-documento-acoes" hidden>
+
+  <div class="mapa-documento-zoom-controles" role="group" aria-label="Controles de zoom do mapa">
+   <button type="button" class="mapa-documento-zoom-botao" aria-label="Diminuir zoom" onclick="ajustarZoomDocumentoMapa(-0.2)">−</button>
+   <output id="mapaDocumentoZoomValor" class="mapa-documento-zoom-valor" aria-live="polite">100%</output>
+   <button type="button" class="mapa-documento-zoom-botao" aria-label="Aumentar zoom" onclick="ajustarZoomDocumentoMapa(0.2)">+</button>
+   <button type="button" class="mapa-documento-zoom-botao mapa-documento-zoom-ajustar" onclick="redefinirZoomDocumentoMapa()">Ajustar</button>
+  </div>
+
   <button type="button" id="mapaDocumentoPdf" class="mapa-documento-exportar" onclick="exportarDocumentoMapa('pdf')">Exportar PDF</button>
   <button type="button" id="mapaDocumentoXlsx" class="mapa-documento-exportar" onclick="exportarDocumentoMapa('xlsx')">Exportar XLSX</button>
   <button type="button" class="mapa-documento-fechar" aria-label="Fechar documento" onclick="fecharDocumentoMapa()">×</button>
@@ -2477,6 +2491,85 @@ function conteudoTabelaDocumentoMapa(setor,tipo){
   }).join('')+'</tr>').join(''):'<tr><td colspan="'+colunas.length+'">Nenhum leito cadastrado.</td></tr>')+
   '</tbody></table>';
 }
+let MAPA_DOCUMENTO_ZOOM=1;
+let GESTO_PINCA_DOCUMENTO=null;
+const MAPA_ZOOM_MIN=0.6,MAPA_ZOOM_MAX=3;
+function canvasZoomDocumentoMapa(){
+ return document.querySelector('#mapaDocumentoConteudo .mapa-documento-zoom-canvas');
+}
+function conteudoZoomDocumentoMapa(){
+ return canvasZoomDocumentoMapa()?.firstElementChild||null;
+}
+function aplicarZoomDocumentoMapa(novoZoom,centroX,centroY){
+ const area=document.getElementById('mapaDocumentoConteudo');
+ const canvas=canvasZoomDocumentoMapa();
+ const conteudo=conteudoZoomDocumentoMapa();
+ if(!area||!canvas||!conteudo)return;
+ const ret=area.getBoundingClientRect();
+ const x=Number.isFinite(centroX)?centroX-ret.left:ret.width/2;
+ const y=Number.isFinite(centroY)?centroY-ret.top:ret.height/2;
+ const ancoraX=(area.scrollLeft+x)/MAPA_DOCUMENTO_ZOOM;
+ const ancoraY=(area.scrollTop+y)/MAPA_DOCUMENTO_ZOOM;
+ const zoom=Math.min(MAPA_ZOOM_MAX,Math.max(MAPA_ZOOM_MIN,novoZoom));
+ const larguraNatural=Math.max(1,conteudo.offsetWidth);
+ const alturaNatural=Math.max(1,conteudo.offsetHeight);
+ MAPA_DOCUMENTO_ZOOM=zoom;
+ conteudo.style.transform='scale('+zoom+')';
+ canvas.style.width=Math.max(area.clientWidth,Math.ceil(larguraNatural*zoom))+'px';
+ canvas.style.height=Math.ceil(alturaNatural*zoom)+'px';
+ const rotulo=document.getElementById('mapaDocumentoZoomValor');
+ if(rotulo)rotulo.textContent=Math.round(zoom*100)+'%';
+ requestAnimationFrame(()=>{
+  if(Math.abs(MAPA_DOCUMENTO_ZOOM-zoom)>0.0001)return;
+  area.scrollLeft=Math.max(0,ancoraX*zoom-x);
+  area.scrollTop=Math.max(0,ancoraY*zoom-y);
+ });
+}
+function ajustarZoomDocumentoMapa(delta){
+ const area=document.getElementById('mapaDocumentoConteudo');
+ if(!area)return;
+ const ret=area.getBoundingClientRect();
+ aplicarZoomDocumentoMapa(MAPA_DOCUMENTO_ZOOM+delta,ret.left+ret.width/2,ret.top+ret.height/2);
+}
+function redefinirZoomDocumentoMapa(){
+ const area=document.getElementById('mapaDocumentoConteudo');
+ if(!area)return;
+ const ret=area.getBoundingClientRect();
+ aplicarZoomDocumentoMapa(1,ret.left+ret.width/2,ret.top+ret.height/2);
+}
+function distanciaPinchDocumentoMapa(a,b){
+ const dx=a.clientX-b.clientX,dy=a.clientY-b.clientY;
+ return Math.max(1,Math.hypot(dx,dy));
+}
+function configurarGestosPinchaDocumentoMapa(){
+ const area=document.getElementById('mapaDocumentoConteudo');
+ if(!area||area.dataset.pinchConfigurado==='1')return;
+ area.dataset.pinchConfigurado='1';
+ area.addEventListener('touchstart',evento=>{
+  if(evento.touches.length!==2)return;
+  const a=evento.touches[0],b=evento.touches[1];
+  GESTO_PINCA_DOCUMENTO={
+   distancia:distanciaPinchDocumentoMapa(a,b),
+   zoom:MAPA_DOCUMENTO_ZOOM
+  };
+ },{passive:true});
+ area.addEventListener('touchmove',evento=>{
+  if(!GESTO_PINCA_DOCUMENTO||evento.touches.length!==2)return;
+  evento.preventDefault();
+  const a=evento.touches[0],b=evento.touches[1];
+  const centroX=(a.clientX+b.clientX)/2;
+  const centroY=(a.clientY+b.clientY)/2;
+  const fator=distanciaPinchDocumentoMapa(a,b)/GESTO_PINCA_DOCUMENTO.distancia;
+  aplicarZoomDocumentoMapa(GESTO_PINCA_DOCUMENTO.zoom*fator,centroX,centroY);
+ },{passive:false});
+ const encerrar=evento=>{
+  if(!evento.touches||evento.touches.length<2)GESTO_PINCA_DOCUMENTO=null;
+ };
+ area.addEventListener('touchend',encerrar,{passive:true});
+ area.addEventListener('touchcancel',()=>{GESTO_PINCA_DOCUMENTO=null;},{passive:true});
+}
+configurarGestosPinchaDocumentoMapa();
+
 async function abrirDocumentoMapa(tipo){
  if(!['copeiras','visitas'].includes(tipo))return;
  const modal=document.getElementById('mapaDocumento');
@@ -2484,6 +2577,7 @@ async function abrirDocumentoMapa(tipo){
  const acoes=document.getElementById('mapaDocumentoAcoes');
  if(!modal||!conteudo||!acoes)return;
  const titulo=tipo==='copeiras'?'Mapa das copeiras':'Mapa de visitas nutricionais';
+ MAPA_DOCUMENTO_ZOOM=1;GESTO_PINCA_DOCUMENTO=null;
  conteudo.innerHTML='<div class=cartao>Solicitando o documento ao servidor…</div>';
  document.getElementById('mapaDocumentoTitulo').textContent=titulo;
  document.getElementById('mapaDocumentoData').textContent='Data: '+br(S.data||S.hoje);
@@ -2499,7 +2593,11 @@ async function abrirDocumentoMapa(tipo){
   if(modal.hidden)return;
   DOCUMENTO_MAPA_ATUAL={tipo,data:dados.data||S.data||S.hoje};
   document.getElementById('mapaDocumentoData').textContent='Data: '+br(DOCUMENTO_MAPA_ATUAL.data)+' · '+(dados.setores||[]).length+' setor(es)';
-  conteudo.innerHTML=(dados.setores||[]).map(setor=>conteudoTabelaDocumentoMapa(setor,tipo)).join('')||'<div class=cartao>Nenhum setor disponível para este documento.</div>';
+  const documentoHtml=(dados.setores||[]).map(setor=>conteudoTabelaDocumentoMapa(setor,tipo)).join('')||'<div class=cartao>Nenhum setor disponível para este documento.</div>';
+  conteudo.innerHTML='<div class="mapa-documento-zoom-canvas"><div class="mapa-documento-zoom-conteudo">'+documentoHtml+'</div></div>';
+  MAPA_DOCUMENTO_ZOOM=1;GESTO_PINCA_DOCUMENTO=null;
+  const valorZoom=document.getElementById('mapaDocumentoZoomValor');if(valorZoom)valorZoom.textContent='100%';
+  aplicarZoomDocumentoMapa(1);
   conteudo.scrollTop=0;conteudo.scrollLeft=0;
   acoes.hidden=false;
  }catch(e){
@@ -2510,6 +2608,7 @@ function fecharDocumentoMapa(){
  const modal=document.getElementById('mapaDocumento');
  if(modal)modal.hidden=true;
  const acoes=document.getElementById('mapaDocumentoAcoes');if(acoes)acoes.hidden=true;
+ GESTO_PINCA_DOCUMENTO=null;MAPA_DOCUMENTO_ZOOM=1;
  DOCUMENTO_MAPA_ATUAL=null;
  try{
   if(window.Android&&typeof Android.setOrientacaoMapa==='function')Android.setOrientacaoMapa(false);

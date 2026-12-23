@@ -128,6 +128,8 @@ def _gerar_xlsx(snapshot, destino):
             largura = min(48, max(12, max((len(str(c.value or "")) for c in coluna[:200]), default=12) + 2))
             ws.column_dimensions[letra].width = largura
     wb.save(destino)
+    import exportacoes
+    exportacoes.validar_xlsx(destino)
 
 
 def _multi_cell_segura(pdf, altura, texto):

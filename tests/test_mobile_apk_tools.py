@@ -14,8 +14,8 @@ class TestUtilitarioApk(unittest.TestCase):
             linha.split("=", 1) for linha in canonica.splitlines()
             if linha.strip() and "=" in linha
         )
-        self.assertEqual(propriedades["versionName"], "1.0.5")
-        self.assertEqual(int(propriedades["versionCode"]), 30000004)
+        self.assertEqual(propriedades["versionName"], "1.0.6")
+        self.assertEqual(int(propriedades["versionCode"]), 30000005)
 
     def test_escalas_e_imagens_de_orientacao_sao_embutidas_no_apk(self):
         java = (RAIZ / "mobile" / "android" / "app" / "src" / "br" / "nutrilab" / "mobile" / "MainActivity.java").read_text(encoding="utf-8")
