@@ -20,8 +20,6 @@ class TelaAbertura:
     DURACAO_FADE_CREDITOS = 620
     TEMPO_CREDITOS_MS = 2600
 
-    VERDE_MARCA_INICIO = "#064D3C"
-    VERDE_MARCA_FIM = "#35A765"
     TEXTO_DIREITOS = (
         "A AUTORIA E OS DIREITOS DESTE PROJETO PERTENCEM AOS SEUS DESENVOLVEDORES."
     )
@@ -29,6 +27,8 @@ class TelaAbertura:
     def __init__(self, master, ao_concluir):
         self.cor_branco = tema.cor_atual(tema.BRANCO)
         self.cor_cinza = tema.cor_atual(tema.SUAVE)
+        self.cor_marca_inicio = tema.cor_atual(tema.VERDE_MARCA_INICIO)
+        self.cor_marca_fim = tema.cor_atual(tema.VERDE_MARCA_FIM)
         self.frame = ctk.CTkFrame(master, fg_color=self.cor_branco, corner_radius=0)
         self.canvas = tk.Canvas(
             self.frame, bg=self.cor_branco, highlightthickness=0, bd=0
@@ -280,10 +280,10 @@ class TelaAbertura:
         gradiente = Image.new("RGBA", mascara.size, (0, 0, 0, 0))
         desenho_gradiente = ImageDraw.Draw(gradiente)
         inicio = tuple(
-            int(self.VERDE_MARCA_INICIO[i:i + 2], 16) for i in (1, 3, 5)
+            int(self.cor_marca_inicio[i:i + 2], 16) for i in (1, 3, 5)
         )
         fim = tuple(
-            int(self.VERDE_MARCA_FIM[i:i + 2], 16) for i in (1, 3, 5)
+            int(self.cor_marca_fim[i:i + 2], 16) for i in (1, 3, 5)
         )
         largura_gradiente = max(1, mascara.width - 1)
         for x in range(mascara.width):
@@ -364,7 +364,7 @@ class TelaAbertura:
             self._altura * 0.665,
             text="UFRN - FACISA",
             fill=self._misturar_cor(
-                self.cor_branco, self.VERDE_MARCA_INICIO, alpha
+                self.cor_branco, self.cor_marca_inicio, alpha
             ),
             font=("Segoe UI", max(18, round(self._altura * 0.034)), "bold"),
             anchor="center",

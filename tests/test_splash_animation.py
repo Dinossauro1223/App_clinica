@@ -60,8 +60,11 @@ class TestSplashAnimationContract(unittest.TestCase):
 
     def test_names_reuse_the_previous_nutrilab_green_gradient(self):
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
-        self.assertIn('VERDE_MARCA_INICIO = "#064D3C"', source)
-        self.assertIn('VERDE_MARCA_FIM = "#35A765"', source)
+        theme = (ROOT / "tema.py").read_text(encoding="utf-8")
+        self.assertIn('VERDE_MARCA_INICIO = ("#064D3C", "#064D3C")', theme)
+        self.assertIn('VERDE_MARCA_FIM = ("#35A765", "#35A765")', theme)
+        self.assertIn("tema.cor_atual(tema.VERDE_MARCA_INICIO)", source)
+        self.assertIn("tema.cor_atual(tema.VERDE_MARCA_FIM)", source)
         self.assertIn("def _criar_texto_gradiente", source)
 
     def test_transitions_remain_nonblocking_and_cancel_callbacks(self):
