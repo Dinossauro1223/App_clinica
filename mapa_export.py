@@ -253,7 +253,7 @@ def textos_linha(leito, reg, abreviar=True, db_path=None):
     if reav:
         diagnosticos = "\n".join(x for x in (diagnosticos, "Reavaliação: " + reav) if x)
 
-    dieta = [x for x in (reg.get("via"), reg.get("tipo_dieta"), reg.get("consistencia")) if x]
+    dieta = [x for x in (reg.get("via"), reg.get("consistencia")) if x]
     t.update(
         acomp="X" if reg.get("acompanhante") else "",
         paciente=paciente,
@@ -686,7 +686,7 @@ def _dados_linha_copeiras(item, data_iso, db_path=None):
             "vago": True,
         }
 
-    tipo = str(registro.get("tipo_dieta") or "").strip()
+    tipo_legado = str(registro.get("tipo_dieta") or "").strip()
     consistencia = str(registro.get("consistencia") or "").strip()
     via = str(registro.get("via") or "").strip().casefold()
     bases = {
@@ -699,24 +699,25 @@ def _dados_linha_copeiras(item, data_iso, db_path=None):
     via_zero = via in ("zero", "jejum")
     via_enteral = via == "enteral"
     via_mista = via == "mista"
-    tipo_key = tipo.casefold()
+    tipo_legado_key = tipo_legado.casefold()
     consistencia_key = consistencia.casefold()
     caracteristicas = []
 
-    # A coluna "Dieta base" informa somente via e consistência. Restrições
-    # terapêuticas (hipossódica, diabética, renal etc.) ficam em Características.
-    if via_zero or tipo_key in ("jejum", "zero", "jejum / zero"):
+    # A fonte atual é via + consistência. Campo antigo é apenas fallback para registros legados.
+    if via_zero:
         dieta_base = "Zero"
-    elif via_enteral or tipo_key == "enteral":
+    elif via_enteral:
         dieta_base = "Enteral"
-    elif via_mista or tipo_key.startswith("mista"):
+    elif via_mista:
         dieta_base = "Mista (oral + enteral)"
     else:
-        dieta_base = bases.get(consistencia_key, "Livre")
-        if tipo_key in bases and consistencia_key in ("", "geral", "livre"):
-            dieta_base = bases[tipo_key]
-        elif tipo and tipo_key not in ("outra", "geral", "livre"):
-            caracteristicas.append(tipo)
+        dieta_base = bases.get(consistencia_key)
+        if not dieta_base and not consistencia_key and tipo_legado_key in bases:
+            dieta_base = bases[tipo_legado_key]
+        elif not dieta_base and not consistencia_key and tipo_legado_key not in ("", "outra", "geral", "livre"):
+            caracteristicas.append(tipo_legado)
+        if not dieta_base:
+            dieta_base = "Não informada"
 
     if db_path:
         try:

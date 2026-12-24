@@ -1093,7 +1093,19 @@ class MapaUI:
         if r.get("data_reavaliacao"):
             identificacao += f" · Reavaliação: {mdb.iso_para_br(r.get('data_reavaliacao'))}"
         antropometria = ["ANTROPOMETRIA E METAS"] + resumo["antropometria"] + resumo["metas"]
-        dieta = [f"TERAPIA NUTRICIONAL · {r.get('tipo_dieta') or r.get('via') or 'não informada'}"]
+        dieta = [
+            f"Via: {r.get('via') or 'não informada'}",
+            f"Consistência: {r.get('consistencia') or 'não informada'}",
+        ]
+        try:
+            caracteristicas = mdb.caracteristicas_selecionadas(self.db, r)
+            if caracteristicas:
+                dieta.append("Características: " + ", ".join(
+                    str(item.get("sigla") or item.get("nome") or "")
+                    for item in caracteristicas if item.get("sigla") or item.get("nome")
+                ))
+        except (sqlite3.Error, ValueError, TypeError):
+            pass
         if r.get("consistencia"):
             dieta.append("Consistência: " + str(r["consistencia"]))
         dieta += resumo["suplementos"] or (["Sem suplementação cadastrada"] if r.get("via") == "Oral" else [])
@@ -2386,17 +2398,22 @@ class MapaUI:
 class _Janela(ctk.CTkFrame):
     """Conteúdo de uma guia lateral; não cria janela Toplevel nem captura o foco."""
 
-    def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False):
+    def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False,
+                 painel_modal=False):
         self.ui = ui
         self.app = getattr(ui, "app", None)
         if self.app is None and hasattr(ui, "ui"):
             self.app = getattr(ui.ui, "app", None)
         if painel_ja_aberto and self.app is not None:
-            # O host já criou o painel e está executando este construtor dentro
-            # do callback protegido. Não abra um segundo painel aninhado.
             self._painel_frame = getattr(self.app, "_painel_edicao_frame", None)
             self._painel_externo = self._painel_frame is not None
             pai = self._painel_frame or self.app
+        elif painel_modal and self.app is not None and hasattr(self.app, "abrir_painel_modal"):
+            self._painel_externo = True
+            self._painel_frame = self.app.abrir_painel_modal(
+                titulo, lambda: None, largura=largura
+            )
+            pai = self._painel_frame
         else:
             self._painel_externo = bool(self.app and hasattr(self.app, "abrir_painel_lateral"))
             if self._painel_externo:
@@ -3218,7 +3235,8 @@ class DialogRefeicoesPacienteDia(_Janela):
         self.data = formulario.data_iso
         self.nome = formulario.e_nome.get().strip()
         super().__init__(
-            formulario.ui, f"Refeições orais — {self.nome}", "820x690", largura=820
+            formulario, f"Refeições orais — {self.nome}", "820x690",
+            largura=820, painel_modal=True
         )
         refeicoes_status_db.inicializar(self.db)
 
@@ -4703,6 +4721,9 @@ class FormRegistro(_Janela):
         largura_linha = max(360, self._largura_conteudo_fixa - 46)
         for linha in self._linhas_layout_fixo:
             try:
+                if not getattr(linha, "_nutrilab_visivel", True):
+                    linha.pack_forget()
+                    continue
                 filhos = linha.winfo_children()
                 if not filhos:
                     continue
@@ -4972,10 +4993,8 @@ class FormRegistro(_Janela):
         l = self._linha(q)
         self.seg_via = self._seg(l, "Via", mdb.VIAS, cmd=self._via_mudou)
         l = self._linha(q)
-        ctk.CTkLabel(l, text="Tipo de dieta").pack(side="left", padx=(0, 6))
-        self.e_tipo_dieta = self._reg(ctk.CTkComboBox(l, values=["Geral", "Branda", "Pastosa", "Líquida", "Líquida completa", "Líquida restrita", "Hipossódica", "Diabética", "Hipogordurosa", "Hipercalórica", "Hiperproteica", "Enteral", "Outra"], width=260))
-        self.e_tipo_dieta.set("")
-        l = self._linha(q)
+        self.seg_dva = self._seg(l, "DVA", ["Sim", "Não", "—"])
+        self.seg_dva.set("—")
         ctk.CTkLabel(q, text="Características nutricionais:", font=ctk.CTkFont(size=12, weight="bold")).pack(
             anchor="w", padx=12, pady=(6, 2)
         )
@@ -5254,8 +5273,8 @@ class FormRegistro(_Janela):
             ("meta_ptn", "% meta PTN", 82, "center"),
         ):
             self.tree_sup.heading(c, text=t)
-            self.tree_sup.column(c, width=w, minwidth=55, anchor=anchor, stretch=False)
-        self.tree_sup.pack(fill="x", padx=8, pady=(2, 2))
+            self.tree_sup.column(c, width=w, minwidth=62, anchor=anchor, stretch=True)
+        self.tree_sup.pack(fill="x", expand=True, padx=8, pady=(2, 2))
         linha_acoes_sup = ctk.CTkFrame(q, fg_color="transparent")
         linha_acoes_sup.pack(anchor="w", padx=10, pady=(0, 4))
         self._reg(_btn(linha_acoes_sup, "Editar preparações", self._editar_preparacoes_sup,
@@ -5291,16 +5310,20 @@ class FormRegistro(_Janela):
             font=ctk.CTkFont(size=12, weight="bold"), width=220, anchor="w"
         ).pack(side="left", padx=(0, 6))
         self.seg_fi = self._seg(l, "Estado da função intestinal:", ["Presente", "Ausente"], cmd=self._fi_mudou)
-        l = self._linha(q)
-        ctk.CTkLabel(l, text="Frequência de evacuações:", width=220, anchor="w").pack(side="left")
-        self.e_fi_freq = self._reg(ctk.CTkEntry(l, width=70))
+        self.linha_fi_freq = self._linha(q)
+        ctk.CTkLabel(self.linha_fi_freq, text="Frequência de evacuações:", width=220, anchor="w").pack(side="left")
+        self.e_fi_freq = self._reg(ctk.CTkEntry(self.linha_fi_freq, width=70))
         self.e_fi_freq.pack(side="left", padx=(0, 6))
-        ctk.CTkLabel(l, text="vezes por dia (quando presente)").pack(side="left")
-        l = self._linha(q)
-        ctk.CTkLabel(l, text="Dias consecutivos sem evacuar:", width=220, anchor="w").pack(side="left")
-        self.e_fi_dias = self._reg(ctk.CTkEntry(l, width=70))
+        ctk.CTkLabel(self.linha_fi_freq, text="vezes por dia").pack(side="left")
+        self.linha_fi_freq._nutrilab_visivel = False
+        self.linha_fi_freq.pack_forget()
+        self.linha_fi_dias = self._linha(q)
+        ctk.CTkLabel(self.linha_fi_dias, text="Dias consecutivos sem evacuar:", width=220, anchor="w").pack(side="left")
+        self.e_fi_dias = self._reg(ctk.CTkEntry(self.linha_fi_dias, width=70))
         self.e_fi_dias.pack(side="left", padx=(0, 6))
-        ctk.CTkLabel(l, text="dias (quando ausente)").pack(side="left")
+        ctk.CTkLabel(self.linha_fi_dias, text="dias").pack(side="left")
+        self.linha_fi_dias._nutrilab_visivel = False
+        self.linha_fi_dias.pack_forget()
 
         # Triagem NRS-2002 integra a terceira etapa, após a antropometria.
         self._etapa_montagem = 2
@@ -5529,7 +5552,8 @@ class FormRegistro(_Janela):
         self._data_reav_auto = None
         if r.get("via"):
             self.seg_via.set(r["via"])
-        self.e_tipo_dieta.set(r.get("tipo_dieta") or "")
+        dva_salva = r.get("dva")
+        self.seg_dva.set("Sim" if dva_salva == 1 else "Não" if dva_salva == 0 else "—")
         _set_entry(self.e_meta_kcal, _fmt(r.get("meta_kcal")).replace(",0", "") if r.get("meta_kcal") is not None else "")
         metodo_salvo = {
             "manual": "Manual", "bolso": "Fórmula de bolso", "dri2023": "DRI 2023 (EER)"
@@ -5590,8 +5614,9 @@ class FormRegistro(_Janela):
         self.t_alergias.insert("1.0", r.get("alergias_intolerancias") or "")
         if r.get("fi_estado"):
             self.seg_fi.set({"P": "Presente", "A": "Ausente"}[r["fi_estado"]])
-        _set_entry(self.e_fi_freq, _fmt(r.get("fi_freq")).replace(",0", "") if r.get("fi_freq") else "")
+        _set_entry(self.e_fi_freq, _fmt(r.get("fi_freq")).replace(",0", "") if r.get("fi_freq") is not None else "")
         _set_entry(self.e_fi_dias, r.get("fi_dias_ausente"))
+        self._atualizar_visibilidade_funcao_intestinal()
         self._atualizar_sup()
         self._atualizar_visibilidade_oms()
         salvo_av = {}
@@ -5845,9 +5870,30 @@ class FormRegistro(_Janela):
         except Exception as erro:
             messagebox.showerror("Erro ao abrir escala", str(erro), parent=self)
 
+    def _atualizar_visibilidade_funcao_intestinal(self):
+        """Exibe somente o campo correspondente ao estado intestinal selecionado."""
+        estado = self.seg_fi.get()
+        if estado == "Presente":
+            _set_entry(self.e_fi_dias, "")
+        elif estado == "Ausente":
+            _set_entry(self.e_fi_freq, "")
+        else:
+            _set_entry(self.e_fi_freq, "")
+            _set_entry(self.e_fi_dias, "")
+        for linha, visivel in (
+            (self.linha_fi_freq, estado == "Presente"),
+            (self.linha_fi_dias, estado == "Ausente"),
+        ):
+            linha._nutrilab_visivel = bool(visivel)
+            if visivel:
+                linha.pack(fill="x", padx=10, pady=4)
+            else:
+                linha.pack_forget()
+
     def _fi_mudou(self, valor):
         if valor == "Presente" and not self.e_fi_freq.get().strip():
             _set_entry(self.e_fi_freq, "1")
+        self._atualizar_visibilidade_funcao_intestinal()
 
     def _coletar(self):
         self._processar_recalculo_pendente()
@@ -5926,7 +5972,8 @@ class FormRegistro(_Janela):
             "peso_metodo": self._peso_metodo if origem_p == "E" else None,
             "peso_medido_em": peso_medido_em,
             "data_reavaliacao": reav, "via": self.seg_via.get() or None,
-            "tipo_dieta": self.e_tipo_dieta.get().strip() or None,
+            "dva": {"Sim": 1, "Não": 0}.get(self.seg_dva.get()),
+            "tipo_dieta": None,
             "meta_kcal": n(self.e_meta_kcal),
             "meta_kcal_metodo": self._meta_kcal_metodo_codigo,
             "dri_pal": {
@@ -6278,7 +6325,7 @@ class FormRegistro(_Janela):
                 "Não se aplica": "nao_se_aplica",
                 "Gestante": "gestante", "Lactante": "lactante",
             }.get(self.cb_dri_condicao.get())
-            if sexo == "M":
+            if sexo == "H":
                 condicao = "nao_se_aplica"
             elif condicao is None:
                 raise amb.ErroAmbulatorial(
@@ -6732,20 +6779,16 @@ class FormRegistro(_Janela):
         DialogRefeicoesPacienteDia(self)
 
     def _atualizar_campos_dieta_oral(self):
-        """Tipo e consistência orais só existem enquanto a via atual inclui oferta oral."""
+        """A consistência só fica disponível quando a via inclui alimentação oral."""
         via_atual = str(self.seg_via.get() or "").casefold()
         via_oral = "oral" in via_atual
         if via_oral and not self.somente_leitura:
-            self.e_tipo_dieta.configure(state="normal")
             self.seg_cons.configure(state="normal")
         else:
-            self.e_tipo_dieta.configure(state="disabled")
             self.seg_cons.configure(state="disabled")
         if not via_oral:
-            tinha_dado = bool(self.e_tipo_dieta.get()) or bool(self.seg_cons.get())
-            self.e_tipo_dieta.set("")
+            tinha_dado = bool(self.seg_cons.get())
             self.seg_cons.set("")
-            self.reg["tipo_dieta"] = None
             self.reg["consistencia"] = None
             if tinha_dado:
                 self._agendar_salvamento_automatico()
@@ -7096,11 +7139,6 @@ class FormRegistro(_Janela):
                 getattr(self, atributo).set(opcoes.get(valor, valor))
                 self.reg[chave] = valor
 
-        for chave, atributo in (("tipo_dieta", "e_tipo_dieta"),):
-            if chave in campos and hasattr(self, atributo):
-                getattr(self, atributo).set(historico.get(chave) or "")
-                self.reg[chave] = historico.get(chave)
-
         for chave, atributo in (
             ("obs_sim", "t_sim"), ("obs_nao", "t_nao"),
             ("alergias_intolerancias", "t_alergias"),
@@ -7253,7 +7291,7 @@ class FormRegistro(_Janela):
                 "aj_cm", "pp_cm", "pb_cm", "altura_cm", "peso_kg",
                 "altura_origem", "peso_origem", "antropometria_nao_realizada",
                 "motivo_antropometria_nao_realizada",
-                "via", "tipo_dieta", "meta_kcal", "meta_kcal_metodo", "dri_pal",
+                "via", "dva", "meta_kcal", "meta_kcal_metodo", "dri_pal",
                 "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional",
                 "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g",
                 "meta_fibras_g", "consistencia", "dm", "has", "laxativa",

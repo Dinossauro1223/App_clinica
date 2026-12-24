@@ -187,7 +187,7 @@ CREATE TABLE IF NOT EXISTS Mapa_Registros (
     antropometria_nao_realizada INTEGER NOT NULL DEFAULT 0,
     motivo_antropometria_nao_realizada TEXT,
     peso_kg REAL, peso_origem TEXT, peso_metodo TEXT, peso_medido_em TEXT,
-    imc REAL, imc_class TEXT, data_reavaliacao TEXT, via TEXT, tipo_dieta TEXT, meta_kcal REAL, meta_kcal_metodo TEXT, dri_pal TEXT, dri_condicao_reprodutiva TEXT, dri_semanas_gestacao REAL, dri_imc_pre_gestacional TEXT, dri_meses_posparto INTEGER, dri_tipo_amamentacao TEXT, meta_proteina_g REAL, meta_fibras_g REAL, meta_hidrica_ml REAL,
+    imc REAL, imc_class TEXT, data_reavaliacao TEXT, via TEXT, dva INTEGER, tipo_dieta TEXT, meta_kcal REAL, meta_kcal_metodo TEXT, dri_pal TEXT, dri_condicao_reprodutiva TEXT, dri_semanas_gestacao REAL, dri_imc_pre_gestacional TEXT, dri_meses_posparto INTEGER, dri_tipo_amamentacao TEXT, meta_proteina_g REAL, meta_fibras_g REAL, meta_hidrica_ml REAL,
     dm INTEGER DEFAULT 0, has INTEGER DEFAULT 0, laxativa INTEGER DEFAULT 0,
     constipante INTEGER DEFAULT 0, drc INTEGER DEFAULT 0, condicoes TEXT, consistencia TEXT,
     obs_sim TEXT, obs_nao TEXT, alergias_intolerancias TEXT, fi_estado TEXT, fi_freq REAL, fi_dias_ausente INTEGER,
@@ -257,7 +257,7 @@ _CAMPOS_REG = [
     "aj_cm", "pp_cm", "pb_cm", "aj_origem", "pp_origem", "pb_origem",
     "altura_cm", "altura_origem", "altura_metodo",
     "antropometria_nao_realizada", "motivo_antropometria_nao_realizada",
-    "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "imc", "imc_class", "data_reavaliacao", "via", "tipo_dieta", "meta_kcal", "meta_kcal_metodo", "dri_pal", "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional", "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g", "meta_fibras_g", "meta_hidrica_ml",
+    "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "imc", "imc_class", "data_reavaliacao", "via", "dva", "tipo_dieta", "meta_kcal", "meta_kcal_metodo", "dri_pal", "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional", "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g", "meta_fibras_g", "meta_hidrica_ml",
     "dm", "has", "laxativa", "constipante", "drc", "itu", "caracteristicas_json",
     "condicoes", "consistencia", "obs_sim", "obs_nao", "alergias_intolerancias",
     "fi_estado", "fi_freq", "fi_dias_ausente",
@@ -858,7 +858,7 @@ def inicializar(db_path):
                            ("dri_imc_pre_gestacional", "TEXT"), ("dri_meses_posparto", "INTEGER"),
                            ("dri_tipo_amamentacao", "TEXT"), ("meta_proteina_g", "REAL"),
                            ("meta_fibras_g", "REAL"), ("meta_hidrica_ml", "REAL"),
-                           ("tipo_dieta", "TEXT"), ("peso_medido_em", "TEXT")):
+                           ("dva", "INTEGER"), ("tipo_dieta", "TEXT"), ("peso_medido_em", "TEXT")):
             if nome not in colunas:
                 c.execute(f"ALTER TABLE Mapa_Registros ADD COLUMN {nome} {tipo}")
         for nome, tipo in (("alta_em", "TEXT"), ("alta_por", "TEXT"), ("alta_motivo", "TEXT")):

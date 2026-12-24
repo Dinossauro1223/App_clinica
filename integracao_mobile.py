@@ -583,7 +583,7 @@ def _mapear(row):
         "altura_cm", "altura_origem", "altura_metodo",
         "antropometria_nao_realizada", "motivo_antropometria_nao_realizada",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
-        "meta_proteina_g", "meta_fibras_g", "tipo_dieta", "condicoes", "fi_estado",
+        "meta_proteina_g", "meta_fibras_g", "dva", "tipo_dieta", "condicoes", "fi_estado",
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
         "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao",
         "pediatria_oms_json", "escalas_visita_json", "alergias_intolerancias",
@@ -1169,7 +1169,7 @@ def _linha_mobile(reg, vivo, db_path=None):
         "altura_cm", "altura_origem", "altura_metodo",
         "antropometria_nao_realizada", "motivo_antropometria_nao_realizada",
         "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "meta_kcal",
-        "meta_proteina_g", "meta_fibras_g", "meta_hidrica_ml", "tipo_dieta", "condicoes", "fi_estado",
+        "meta_proteina_g", "meta_fibras_g", "meta_hidrica_ml", "dva", "tipo_dieta", "condicoes", "fi_estado",
         "fi_freq", "fi_dias_ausente", "data_reavaliacao", "nrs2002_json",
         "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao",
         "pediatria_oms_json", "escalas_visita_json", "alergias_intolerancias", "itu")}
