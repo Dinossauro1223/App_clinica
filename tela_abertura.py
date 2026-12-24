@@ -1,4 +1,4 @@
-"""Abertura direta do NutriLab: 2 s de GIF, 2 s de créditos e Visão geral."""
+"""Abertura do NutriLab: GIF completo, 2 s de créditos e Visão geral."""
 
 from __future__ import annotations
 
@@ -15,13 +15,23 @@ import tema
 class TelaAbertura:
     """Exibe o GIF sem transições e avança automaticamente para os créditos."""
 
-    DURACAO_GIF_MS = 2000
+    # Duração usada somente quando o recurso disponível for uma imagem estática.
+    DURACAO_IMAGEM_FALLBACK_MS = 2000
     TEMPO_CREDITOS_MS = 2000
     COR_FUNDO_ABERTURA = tema.FUNDO_ABERTURA
 
-    TEXTO_DIREITOS = "© Direitos autorais reservados aos desenvolvedores."
+    TEXTO_DIREITOS = "© Todos os direitos reservados aos desenvolvedores."
+    TEXTO_INSTITUICAO = "UNIVERSIDADE FEDERAL DO RIO GRANDE DO NORTE"
+    TEXTO_UNIDADE = "FACULDADE DE CIÊNCIAS DA SAÚDE DO TRAIRI • FACISA"
 
     def __init__(self, master, ao_concluir):
+        # Os temporizadores pertencem à janela principal. Assim, continuam ativos
+        # mesmo quando o frame de abertura é removido durante a transição.
+        try:
+            self._timer_owner = master.winfo_toplevel()
+        except (AttributeError, tk.TclError):
+            self._timer_owner = master
+
         # O GIF oficial possui fundo branco; a margem externa deve ser idêntica,
         # inclusive quando o restante do programa estiver no tema escuro.
         self.cor_branco = self.COR_FUNDO_ABERTURA
@@ -59,7 +69,6 @@ class TelaAbertura:
         self._canvas_imagem_id = None
         self._gif = None
         self._indice_quadro = 0
-        self._quantidade_quadros = 0
         self._duracao_quadro = 100
 
         gif_candidatos = (
@@ -87,7 +96,6 @@ class TelaAbertura:
                 self._gif,
                 self._imagem_atual,
                 self._duracao_quadro,
-                self._quantidade_quadros,
             ) = animacao
         else:
             self._imagem_atual = self._carregar_imagem(
@@ -105,7 +113,7 @@ class TelaAbertura:
         self.canvas.bind("<Configure>", self._redimensionar, add="+")
         # O primeiro quadro começa no primeiro ciclo da interface, sem espera
         # temporizada e sem decodificar previamente todos os quadros do GIF.
-        self.frame.after_idle(self._iniciar)
+        self._timer_owner.after_idle(self._iniciar)
 
     @staticmethod
     def _abrir_gif(candidatos):
@@ -122,15 +130,19 @@ class TelaAbertura:
                     animacao.close()
                     continue
 
-                quantidade = int(getattr(animacao, "n_frames", 1))
-                if quantidade <= 1:
-                    animacao.close()
-                    continue
-
                 animacao.seek(0)
                 primeiro_quadro = animacao.convert("RGBA").copy()
                 duracao = max(20, int(animacao.info.get("duration") or 100))
-                return animacao, primeiro_quadro, duracao, quantidade
+
+                # Confere somente o próximo quadro: consultar n_frames força o
+                # Pillow a percorrer todo o GIF e atrasa desnecessariamente a abertura.
+                try:
+                    animacao.seek(1)
+                except EOFError:
+                    animacao.close()
+                    continue
+                animacao.seek(0)
+                return animacao, primeiro_quadro, duracao
             except (OSError, TypeError, ValueError):
                 if animacao is not None:
                     try:
@@ -181,9 +193,15 @@ class TelaAbertura:
         if not self._ativo or self._fase != "imagem":
             return
         self._renderizar()
-        self._timer = self.frame.after(
-            self.DURACAO_GIF_MS, self._mostrar_creditos
-        )
+
+        if self._gif is None:
+            # Só o fallback estático usa tempo fixo. O GIF animado é controlado
+            # quadro a quadro e só libera os créditos depois do último quadro.
+            self._timer = self._timer_owner.after(
+                self.DURACAO_IMAGEM_FALLBACK_MS, self._mostrar_creditos
+            )
+            return
+
         self._agendar_proximo_quadro()
 
     def _agendar_proximo_quadro(self):
@@ -191,10 +209,9 @@ class TelaAbertura:
             not self._ativo
             or self._fase != "imagem"
             or self._gif is None
-            or self._quantidade_quadros <= 1
         ):
             return
-        self._frame_timer = self.frame.after(
+        self._frame_timer = self._timer_owner.after(
             max(20, int(self._duracao_quadro)),
             self._avancar_quadro,
         )
@@ -205,12 +222,14 @@ class TelaAbertura:
             not self._ativo
             or self._fase != "imagem"
             or self._gif is None
-            or self._quantidade_quadros <= 1
         ):
             return
 
-        proximo = (self._indice_quadro + 1) % self._quantidade_quadros
+        proximo = self._indice_quadro + 1
         try:
+            # O leitor encerra com EOFError no fim real do GIF. Como cada quadro
+            # só é buscado após cumprir sua duração, o último também é exibido
+            # integralmente antes de mostrar os créditos.
             self._gif.seek(proximo)
             self._imagem_atual = self._gif.convert("RGBA").copy()
             self._indice_quadro = proximo
@@ -219,9 +238,9 @@ class TelaAbertura:
             )
             self._renderizar()
         except (OSError, EOFError, ValueError):
-            # Se um quadro estiver corrompido, conserva o último quadro válido
-            # e mantém a transição automática para os créditos.
-            self._fechar_gif()
+            # EOF normal inicia os créditos; falha de leitura também não pode
+            # deixar a abertura presa indefinidamente.
+            self._mostrar_creditos()
             return
 
         self._agendar_proximo_quadro()
@@ -229,7 +248,7 @@ class TelaAbertura:
     def _cancelar_frame_timer(self):
         if self._frame_timer is not None:
             try:
-                self.frame.after_cancel(self._frame_timer)
+                self._timer_owner.after_cancel(self._frame_timer)
             except (tk.TclError, AttributeError):
                 pass
             self._frame_timer = None
@@ -237,7 +256,7 @@ class TelaAbertura:
     def _cancelar_timer(self):
         if self._timer is not None:
             try:
-                self.frame.after_cancel(self._timer)
+                self._timer_owner.after_cancel(self._timer)
             except (tk.TclError, AttributeError):
                 pass
             self._timer = None
@@ -258,10 +277,51 @@ class TelaAbertura:
         self._cancelar_frame_timer()
         self._fechar_gif()
         self._fase = "creditos"
-        self._renderizar()
-        self._timer = self.frame.after(
+
+        # Agenda a entrada na Visão geral antes de desenhar os créditos.
+        # Um problema visual nunca poderá deixar o programa preso nesta tela.
+        self._timer = self._timer_owner.after(
             self.TEMPO_CREDITOS_MS, self._concluir
         )
+        try:
+            self._renderizar()
+        except (tk.TclError, OSError, TypeError, ValueError):
+            # Mantém todos os créditos legíveis mesmo se uma operação de desenho
+            # avançada falhar em uma versão/plataforma específica do Tk.
+            self._renderizar_creditos_fallback()
+
+    def _renderizar_creditos_fallback(self):
+        """Desenha os créditos com opções básicas e portáveis do Canvas."""
+        if not self._ativo or self._largura <= 1 or self._altura <= 1:
+            return
+        self.canvas.delete("all")
+        self._canvas_imagem_id = None
+        self._creditos_tk = []
+        centro_x = self._largura / 2
+        largura = min(round(self._largura * 0.84), 1000)
+        escala = min(self._altura, self._largura * 0.78)
+
+        linhas = (
+            ("IDEALIZAÇÃO E DESENVOLVIMENTO", 0.22, max(10, round(escala * 0.018)), self.cor_cinza),
+            ("THIAGO DA SILVA SANTOS", 0.36, max(20, min(44, round(escala * 0.048))), self.cor_marca_inicio),
+            ("NEIS BILA DE ALENCAR", 0.45, max(16, min(34, round(escala * 0.036))), self.cor_marca_fim),
+            (self.TEXTO_DIREITOS, 0.59, max(11, round(escala * 0.018)), self.cor_texto),
+            ("UFRN • FACISA", 0.70, max(16, round(escala * 0.029)), self.cor_institucional),
+            (self.TEXTO_INSTITUICAO, 0.765, max(10, round(escala * 0.014)), self.cor_institucional),
+            (self.TEXTO_UNIDADE, 0.805, max(9, round(escala * 0.012)), self.cor_institucional),
+            ("2026", 0.87, max(11, round(escala * 0.017)), self.cor_cinza),
+        )
+        for texto, posicao_y, tamanho, cor in linhas:
+            self.canvas.create_text(
+                centro_x,
+                self._altura * posicao_y,
+                text=texto,
+                fill=cor,
+                font=("Segoe UI", tamanho, "bold" if texto.startswith(("IDEALIZAÇÃO", "THIAGO", "UFRN")) else "normal"),
+                anchor="center",
+                width=largura,
+                justify="center",
+            )
 
     def _concluir(self):
         if not self._ativo or self._concluido:
@@ -442,20 +502,38 @@ class TelaAbertura:
             anchor="center",
             width=largura_texto,
             justify="center",
-            spacing1=3,
-            spacing3=3,
         )
         self.canvas.create_text(
             centro_x,
-            self._altura * 0.745,
-            text="UFRN - FACISA",
+            self._altura * 0.715,
+            text="UFRN • FACISA",
             fill=self.cor_institucional,
             font=("Segoe UI Semibold", max(16, round(escala * 0.029)), "bold"),
             anchor="center",
         )
         self.canvas.create_text(
             centro_x,
-            self._altura * 0.815,
+            self._altura * 0.765,
+            text=self.TEXTO_INSTITUICAO,
+            fill=self.cor_institucional,
+            font=("Segoe UI", max(10, round(escala * 0.014)), "normal"),
+            anchor="center",
+            width=largura_texto,
+            justify="center",
+        )
+        self.canvas.create_text(
+            centro_x,
+            self._altura * 0.805,
+            text=self.TEXTO_UNIDADE,
+            fill=self.cor_institucional,
+            font=("Segoe UI", max(9, round(escala * 0.012)), "normal"),
+            anchor="center",
+            width=largura_texto,
+            justify="center",
+        )
+        self.canvas.create_text(
+            centro_x,
+            self._altura * 0.87,
             text="2026",
             fill=self.cor_cinza,
             font=("Segoe UI", max(11, round(escala * 0.017)), "normal"),

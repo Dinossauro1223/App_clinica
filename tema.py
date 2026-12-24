@@ -16,8 +16,8 @@ import customtkinter as ctk
 
 # Pares (claro, escuro): o CustomTkinter seleciona a cor conforme o modo ativo.
 BRANCO = ("#FFFFFF", "#202C27")
-# Superfície fixa da abertura: corresponde ao fundo branco da arte oficial.
-FUNDO_ABERTURA = "#FFFFFF"
+# Cor amostrada no fundo do GIF oficial NUTRILAB_broto_logo_loop_HD_2segundos.gif (RGB 249, 252, 248).
+FUNDO_ABERTURA = "#F9FCF8"
 TEXTO_INVERTIDO = ("#FFFFFF", "#10251A")
 FUNDO = ("#F4F8F5", "#151E1A")
 BORDA = ("#DFE9E2", "#34473D")

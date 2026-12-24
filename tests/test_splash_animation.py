@@ -3,6 +3,7 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 from PIL import Image
 
@@ -16,7 +17,7 @@ class TestSplashAnimationContract(unittest.TestCase):
     def test_opening_uses_lazy_multiframe_gif_loading(self):
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
         self.assertIn("Image.open(caminho)", source)
-        self.assertIn('getattr(animacao, "n_frames", 1)', source)
+        self.assertIn("animacao.seek(1)", source)
         self.assertIn("animacao.seek(0)", source)
         self.assertIn("self._agendar_proximo_quadro()", source)
         self.assertIn("self._avancar_quadro", source)
@@ -48,15 +49,31 @@ class TestSplashAnimationContract(unittest.TestCase):
             )
             carregado = TelaAbertura._abrir_gif([caminho])
             self.assertIsNotNone(carregado)
-            animacao, primeiro, duracao, quantidade = carregado
+            animacao, primeiro, duracao = carregado
             try:
-                self.assertEqual(quantidade, 3)
+                self.assertEqual(animacao.n_frames, 3)
                 self.assertEqual(duracao, 70)
                 self.assertEqual(primeiro.size, (8, 8))
                 self.assertEqual(primeiro.getpixel((0, 0))[:3], (255, 0, 0))
                 self.assertEqual(animacao.tell(), 0)
             finally:
                 animacao.close()
+
+    def test_last_gif_frame_finishes_before_credits_are_shown(self):
+        tela = object.__new__(TelaAbertura)
+        tela._frame_timer = "frame-pendente"
+        tela._ativo = True
+        tela._fase = "imagem"
+        tela._gif = Mock()
+        tela._gif.seek.side_effect = EOFError
+        tela._indice_quadro = 11
+        tela._mostrar_creditos = Mock()
+
+        tela._avancar_quadro()
+
+        tela._mostrar_creditos.assert_called_once_with()
+        self.assertIsNone(tela._frame_timer)
+        tela._gif.seek.assert_called_once_with(12)
 
     def test_single_frame_or_non_gif_is_not_mistaken_for_animation(self):
         with tempfile.TemporaryDirectory() as pasta:
@@ -75,22 +92,58 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertEqual(quadro.getpixel((1599, 899)), (255, 0, 0))
         self.assertEqual(quadro.getpixel((1910, 1070)), (255, 255, 255))
 
-    def test_gif_background_is_pure_white_independent_of_theme(self):
-        self.assertEqual(TelaAbertura.COR_FUNDO_ABERTURA, "#FFFFFF")
+    def test_gif_background_is_sampled_from_the_official_asset(self):
+        caminho = ROOT / "NUTRILAB_broto_logo_loop_HD_2segundos.gif"
+        with Image.open(caminho) as animacao:
+            animacao.seek(0)
+            quadro = animacao.convert("RGB")
+            amostras = {
+                "top_left": quadro.getpixel((0, 0)),
+                "top_center": quadro.getpixel((quadro.width // 2, 0)),
+                "top_right": quadro.getpixel((quadro.width - 1, 0)),
+                "middle_left": quadro.getpixel((0, quadro.height // 2)),
+                "middle_right": quadro.getpixel((quadro.width - 1, quadro.height // 2)),
+                "bottom_left": quadro.getpixel((0, quadro.height - 1)),
+                "bottom_center": quadro.getpixel((quadro.width // 2, quadro.height - 1)),
+                "bottom_right": quadro.getpixel((quadro.width - 1, quadro.height - 1)),
+            }
+            fundo_indice = animacao.info.get("background")
+            paleta = animacao.getpalette()
+            cor_paleta = (
+                tuple(paleta[fundo_indice * 3:fundo_indice * 3 + 3])
+                if fundo_indice is not None and paleta else None
+            )
+            print(
+                "NUTRILAB_GIF_EYEDROPPER",
+                {"samples": amostras, "background_palette": cor_paleta,
+                 "frame_count": animacao.n_frames},
+                flush=True,
+            )
+        self.assertEqual(TelaAbertura.COR_FUNDO_ABERTURA, "#F9FCF8")
+        caminho = ROOT / "NUTRILAB_broto_logo_loop_HD_2segundos.gif"
+        with Image.open(caminho) as animacao:
+            animacao.seek(0)
+            amostra = animacao.convert("RGB").getpixel((0, 0))
+        self.assertEqual(amostra, (249, 252, 248))
         imagem = Image.new("RGB", (1280, 720), "red")
         quadro = TelaAbertura._compor_imagem_sem_ampliar(
             imagem, 1920, 1080, TelaAbertura.COR_FUNDO_ABERTURA
         )
-        self.assertEqual(quadro.getpixel((10, 10)), (255, 255, 255))
+        self.assertEqual(quadro.getpixel((10, 10)), (249, 252, 248))
         self.assertEqual(quadro.getpixel((320, 180)), (255, 0, 0))
-        self.assertEqual(quadro.getpixel((1910, 1070)), (255, 255, 255))
+        self.assertEqual(quadro.getpixel((1910, 1070)), (249, 252, 248))
 
-    def test_opening_timeline_is_exactly_two_seconds_plus_two_seconds(self):
-        self.assertEqual(TelaAbertura.DURACAO_GIF_MS, 2000)
+    def test_opening_waits_for_the_last_gif_frame_then_shows_two_second_credits(self):
+        self.assertEqual(TelaAbertura.DURACAO_IMAGEM_FALLBACK_MS, 2000)
         self.assertEqual(TelaAbertura.TEMPO_CREDITOS_MS, 2000)
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
-        self.assertIn("self.frame.after_idle(self._iniciar)", source)
-        self.assertIn("self.DURACAO_GIF_MS, self._mostrar_creditos", source)
+        self.assertIn("self._timer_owner.after_idle(self._iniciar)", source)
+        self.assertIn("proximo = self._indice_quadro + 1", source)
+        self.assertIn("self._gif.seek(proximo)", source)
+        self.assertIn("except (OSError, EOFError, ValueError)", source)
+        self.assertNotIn("_quantidade_quadros", source)
+        self.assertIn("self._mostrar_creditos()", source)
+        self.assertNotIn("self.DURACAO_GIF_MS, self._mostrar_creditos", source)
         self.assertIn("self.TEMPO_CREDITOS_MS, self._concluir", source)
         self.assertNotIn("DURACAO_FADE", source)
         self.assertNotIn("_animar_alpha", source)
@@ -101,10 +154,12 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertIn("THIAGO DA SILVA SANTOS", source)
         self.assertIn("NEIS BILA DE ALENCAR", source)
         self.assertIn(
-            "© Direitos autorais reservados aos desenvolvedores.",
+            "© Todos os direitos reservados aos desenvolvedores.",
             source
         )
-        self.assertIn("UFRN - FACISA", source)
+        self.assertIn("UFRN • FACISA", source)
+        self.assertIn("UNIVERSIDADE FEDERAL DO RIO GRANDE DO NORTE", source)
+        self.assertIn("FACULDADE DE CIÊNCIAS DA SAÚDE DO TRAIRI • FACISA", source)
         self.assertIn('"2026"', source)
         self.assertNotIn("facisa_ufrn.png", source)
 
@@ -115,8 +170,10 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertIn('("NEIS BILA DE ALENCAR", 0.480, tamanho_nome_secundario)', source)
         self.assertIn("tamanho_nome_principal * 0.76", source)
         self.assertIn("self._altura * 0.625", source)
-        self.assertIn("self._altura * 0.745", source)
-        self.assertIn("self._altura * 0.815", source)
+        self.assertIn("self._altura * 0.715", source)
+        self.assertIn("self._altura * 0.765", source)
+        self.assertIn("self._altura * 0.805", source)
+        self.assertIn("self._altura * 0.87", source)
         self.assertIn("def _desenhar_linha_creditos", source)
         self.assertIn('font=("Segoe UI Semibold"', source)
 
@@ -129,11 +186,32 @@ class TestSplashAnimationContract(unittest.TestCase):
         self.assertIn("tema.cor_atual(tema.VERDE_MARCA_FIM)", source)
         self.assertIn("def _criar_texto_gradiente", source)
 
+    def test_canvas_credit_render_uses_supported_text_options(self):
+        source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
+        self.assertNotIn("spacing1=", source)
+        self.assertNotIn("spacing3=", source)
+        self.assertIn("TEXTO_DIREITOS = \"© Todos os direitos reservados aos desenvolvedores.\"", source)
+        self.assertIn("TEXTO_INSTITUICAO", source)
+        self.assertIn("TEXTO_UNIDADE", source)
+
+    def test_credit_timer_is_scheduled_before_rendering_and_survives_frame_destruction(self):
+        source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
+        self.assertIn("self._timer_owner = master.winfo_toplevel()", source)
+        self.assertIn("self._timer_owner.after_idle(self._iniciar)", source)
+        trecho = source.split("def _mostrar_creditos(self):", 1)[1].split(
+            "def _renderizar_creditos_fallback", 1
+        )[0]
+        self.assertLess(
+            trecho.index("self._timer_owner.after("),
+            trecho.index("self._renderizar()"),
+        )
+        self.assertIn("self._timer_owner.after_cancel(self._timer)", source)
+
     def test_callbacks_are_cancelled_when_the_splash_is_destroyed(self):
         source = (ROOT / "tela_abertura.py").read_text(encoding="utf-8")
         for token in (
-            "self.frame.after",
-            "self.frame.after_cancel",
+            "self._timer_owner.after",
+            "self._timer_owner.after_cancel",
             "def parar(self):",
             "self._cancelar_timer()",
             "self._cancelar_frame_timer()",
