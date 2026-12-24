@@ -802,6 +802,13 @@ class PilhaAbasLaterais(ctk.CTkFrame):
     def _ocultar_pagina_ativa(self):
         anterior = self._ativa
         if anterior is self._base:
+            # A página-base é apenas um placeholder. Mantê-la empacotada junto
+            # com a primeira página real faz o pack dividir a altura disponível
+            # entre os dois frames, deixando metade da tela vazia.
+            try:
+                anterior.pack_forget()
+            except tk.TclError:
+                pass
             return
         self._notificar_ocultacao(anterior)
         try:

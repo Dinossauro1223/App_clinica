@@ -102,10 +102,17 @@ host.grid(row=1, column=1, sticky="nsew")
 pilha = PilhaAbasLaterais(host)
 pilha.pack(fill="both", expand=True)
 base = pilha.pagina_atual
-pilha.abrir("Pacientes")
+pagina_pacientes = pilha.abrir("Pacientes")
 root.update()
 assert pilha.quantidade == 1
+assert not base.winfo_ismapped(), "o placeholder vazio não pode dividir o espaço com a página ativa"
+assert pagina_pacientes.winfo_y() == 0
+assert pagina_pacientes.winfo_height() >= pilha._conteudo.winfo_height() - 2, (
+    pagina_pacientes.winfo_height(), pilha._conteudo.winfo_height()
+)
 assert pilha.fechar_ultima() is base
+root.update()
+assert base.winfo_ismapped(), "a página-base deve reaparecer quando não houver página ativa"
 barra = BarraLateral(
     root, [("CLÍNICA", [(f"•", f"Opção {i}", lambda: None) for i in range(24)])],
     ("⚙️", "Configurações", lambda: None), persistir=False
@@ -524,6 +531,26 @@ app.destroy()
         self.assertEqual(barra._largura_coluna_atual, 58)
         self.assertTrue(salvar.call_args.args[0]["barra_fixa"])
         barra._abrir.assert_called_once_with(True)
+
+    def test_pagina_base_e_desempacotada_antes_da_primeira_pagina_real(self):
+        base = WidgetFake()
+        base.packed = True  # estado inicial real da pilha: placeholder visível
+        pilha = SimpleNamespace(
+            _ativa=base, _base=base, _conteudo=WidgetFake(), _titulo="",
+            _paginas=OrderedDict(), _ultima_pagina_criada=False,
+        )
+        preparar_pilha_simulada(pilha)
+        with patch.object(
+            navegacao_ui.ctk, "CTkFrame",
+            side_effect=lambda *_a, **_k: WidgetFake()
+        ):
+            pagina = PilhaAbasLaterais.abrir(pilha, "Visão geral")
+            self.assertFalse(base.packed)
+            self.assertTrue(pagina.packed)
+            self.assertIs(pilha.pagina_atual, pagina)
+
+            PilhaAbasLaterais.fechar(pilha, pagina)
+            self.assertTrue(base.packed)
 
     def test_pilha_reutiliza_a_mesma_pagina_e_atualiza_sem_remontar(self):
         base = WidgetFake()
