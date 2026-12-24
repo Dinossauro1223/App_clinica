@@ -577,7 +577,20 @@ class FormEvolucaoUI(ctk.CTkFrame):
             if salvo:
                 _set(qtd, salvo.get("quantidade"))
                 _set(etapas, salvo.get("etapas", 1))
-        if not metas and self._peso_nutricional():
+        if self.embutido:
+            peso_mapa = self._peso_nutricional()
+            for chave, campo in (
+                ("meta_kcal", self.e_kcal_kg),
+                ("meta_proteina_g", self.e_ptn_kg),
+            ):
+                total = self.reg.get(chave)
+                valor = (
+                    round(float(total) / peso_mapa, 2)
+                    if total not in (None, "") and peso_mapa and peso_mapa > 0
+                    else ""
+                )
+                _set(campo, valor)
+        elif not metas and self._peso_nutricional():
             peso = self._peso_nutricional()
             if self.reg.get("meta_kcal"):
                 _set(self.e_kcal_kg, round(float(self.reg["meta_kcal"]) / peso, 2))

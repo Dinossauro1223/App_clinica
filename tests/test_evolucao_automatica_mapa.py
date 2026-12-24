@@ -123,6 +123,30 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         )
         self.assertNotIn("Fundamentação bibliográfica pendente", texto)
 
+    def test_referencias_das_caracteristicas_entram_na_bibliografia(self):
+        registro = self._registro()
+        texto = ev.gerar_evolucao_mapa(
+            registro,
+            data_iso="2026-12-02",
+            caracteristicas_recomendacoes=[{
+                "sigla": "DM",
+                "nome": "Diabetes mellitus",
+                "faixa_etaria": "19–64 anos",
+                "valores": {"Fibras": "14 g/1000 kcal"},
+                "mensagem": "Individualizar conforme o plano alimentar.",
+                "citacao": "SBD, Diretriz Oficial 2024.",
+                "referencia_abnt": (
+                    "SOCIEDADE BRASILEIRA DE DIABETES. Diretriz Oficial da Sociedade Brasileira "
+                    "de Diabetes 2024. São Paulo: SBD, 2024."
+                ),
+            }],
+        )
+        self.assertRegex(texto, r"Fonte: SBD, Diretriz Oficial 2024\. \[\d+\]")
+        self.assertIn(
+            "SOCIEDADE BRASILEIRA DE DIABETES. Diretriz Oficial da Sociedade Brasileira de Diabetes 2024.",
+            texto,
+        )
+
     def test_meta_parcial_nao_inventa_meta_proteica_igual_a_zero(self):
         registro = self._registro()
         registro["meta_proteina_g"] = None

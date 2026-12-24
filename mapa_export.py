@@ -249,6 +249,18 @@ def textos_linha(leito, reg, abreviar=True, db_path=None):
             pass
     if reg.get("diagnosticos"):
         diagnosticos = ", ".join(x for x in (diagnosticos, str(reg["diagnosticos"])) if x)
+    tipo_legado = str(reg.get("tipo_dieta") or "").strip()
+    tipo_legado_key = tipo_legado.casefold()
+    tipos_base_legados = {
+        "", "outra", "geral", "livre", "branda", "pastosa",
+        "líquida", "liquida", "líquida completa", "líquida restrita",
+        "liq/past", "líq/past", "enteral",
+    }
+    if tipo_legado and tipo_legado_key not in tipos_base_legados:
+        diagnosticos = "\n".join(
+            parte for parte in (diagnosticos, "Restrição dietética legada: " + tipo_legado)
+            if parte
+        )
     reav = _reavaliacao(reg)
     if reav:
         diagnosticos = "\n".join(x for x in (diagnosticos, "Reavaliação: " + reav) if x)

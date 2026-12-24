@@ -674,6 +674,9 @@ def gerar_evolucao(dados):
     fontes_usadas = dados.get("_fontes_usadas")
     if not isinstance(fontes_usadas, list):
         fontes_usadas = []
+    referencias_adicionais = dados.get("_referencias_adicionais")
+    if not isinstance(referencias_adicionais, dict):
+        referencias_adicionais = {}
     incluir_referencias = dados.get("_incluir_referencias", True)
     antropometria = dict(dados["antropometria"])
     nrs = dados.get("nrs2002_json") or {}
@@ -768,14 +771,16 @@ def gerar_evolucao(dados):
         elif meta_hidrica.get("metodo"):
             texto_hidrico += " (" + str(meta_hidrica["metodo"]) + ")"
         referencia_hidrica = str(meta_hidrica.get("referencia") or "").strip()
+        metodo_hidrico = str(meta_hidrica.get("metodo") or "")
         eh_referencia_ebserh = (
             "HU-UFGD/EBSERH" in referencia_hidrica
             and "PRT.EMTN.001" in referencia_hidrica
+            and "mL/kg/dia" in metodo_hidrico
         )
         if eh_referencia_ebserh:
             texto_hidrico += _citar_referencia_adicional(
                 fontes_usadas, referencia_hidrica,
-                dados.get("_referencias_adicionais"),
+                referencias_adicionais,
             )
         linhas.append("**Meta hídrica:** " + texto_hidrico + ".")
         if referencia_hidrica and not eh_referencia_ebserh:
@@ -1052,7 +1057,7 @@ def gerar_evolucao(dados):
     texto_final = "\n\n".join(linhas)
     if incluir_referencias and fontes_usadas:
         texto_final += _formatar_referencias(
-            fontes_usadas, dados.get("_referencias_adicionais")
+            fontes_usadas, referencias_adicionais
         )
     return texto_final
 
