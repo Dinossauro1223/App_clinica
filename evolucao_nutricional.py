@@ -1405,15 +1405,6 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     identificacao.append("Data: " + data_formatada)
     if caracteristicas and caracteristicas_recomendacoes is None:
         achados.append("Características/restrições: " + ", ".join(dict.fromkeys(caracteristicas)))
-    if caracteristicas_recomendacoes:
-        for item in caracteristicas_recomendacoes:
-            sigla = str(item.get("sigla") or "").strip()
-            nome = str(item.get("nome") or "").strip()
-            rotulo = f"{sigla} — {nome}".strip(" —")
-            faixa = item.get("faixa_etaria")
-            if faixa:
-                rotulo += f" ({faixa})"
-            # Recomendações e fontes são formatadas em bloco próprio, fora das observações.
     if r.get("condicoes") and not condicoes_nomes:
         achados.append("Outras condições: " + str(r["condicoes"]))
     if dados_av.get("edema"):

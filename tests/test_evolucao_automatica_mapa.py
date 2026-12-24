@@ -150,6 +150,15 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
             }],
         )
         self.assertRegex(texto, r"Fonte: SBD, Diretriz Oficial 2024\. \[\d+\]")
+        self.assertLess(
+            texto.index("Recomendações nutricionais por condição clínica:"),
+            texto.index("Observações:"),
+        )
+        trecho_recomendacoes = texto.split(
+            "Recomendações nutricionais por condição clínica:", 1
+        )[1].split("\n\n", 1)[0]
+        self.assertIn("Fonte: SBD, Diretriz Oficial 2024.", trecho_recomendacoes)
+        self.assertNotIn("Fonte: SBD", texto.split("Observações:", 1)[1].split("\n\n", 1)[0])
         self.assertIn(
             "SOCIEDADE BRASILEIRA DE DIABETES. Diretriz Oficial da Sociedade Brasileira de Diabetes 2024.",
             texto,
