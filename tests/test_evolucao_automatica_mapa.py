@@ -87,7 +87,7 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertIn("ALT: 1,65 m (Aferida)", texto)
         self.assertIn("Metas nutricionais", texto)
         self.assertIn("DRI 2023 (EER)", texto)
-        self.assertIn("sexo masculino; PAL Inativo", texto)
+        self.assertIn("PAL Inativo", texto)
         self.assertNotIn("Entradas:", texto)
         self.assertNotIn("origem registrada:", texto)
         self.assertNotIn("conforme sexo e nível de atividade física", texto)
@@ -214,6 +214,11 @@ class TestContratoUIEvolucaoMapa(unittest.TestCase):
         self.assertIn("def _copiar_conduta(self):", fonte_editor)
         self.assertIn('self.t_conduta.get("1.0", "end-1c").strip()', fonte_editor)
         self.assertIn("evolucao.gerar_evolucao_mapa(", fonte)
+        self.assertIn("sexo_considerado = {", fonte)
+        self.assertIn(
+            'Parâmetros específicos da equação: sexo {sexo_considerado}; PAL {self.cb_dri_pal.get()}.',
+            fonte,
+        )
         self.assertIn("container_dieta=self.frame_detalhes_via", fonte)
         self.assertIn("if indice in (3, 6)", fonte)
         self.assertIn("self.q_oral = self._secao(raiz_dieta", fonte_editor)
