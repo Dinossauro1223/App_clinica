@@ -714,7 +714,11 @@ def _dados_linha_copeiras(item, data_iso, db_path=None):
         dieta_base = bases.get(consistencia_key)
         if not dieta_base and not consistencia_key and tipo_legado_key in bases:
             dieta_base = bases[tipo_legado_key]
-        elif not dieta_base and not consistencia_key and tipo_legado_key not in ("", "outra", "geral", "livre"):
+        if tipo_legado and tipo_legado_key not in (
+            "", "outra", "geral", "livre", "branda", "pastosa",
+            "líquida", "liquida", "líquida completa", "líquida restrita",
+            "liq/past", "líq/past", "enteral",
+        ) and tipo_legado not in caracteristicas:
             caracteristicas.append(tipo_legado)
         if not dieta_base:
             dieta_base = "Não informada"

@@ -74,9 +74,11 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self._atualizar_progressao_antropometrica()
         self._atualizar_previa_evolucao()
 
-    def _secao(self, pai, titulo):
+    def _secao(self, pai, titulo, *, ocultar_embutido=False):
         card = tema.cartao(pai, corner_radius=14)
         card.pack(fill="x", padx=12, pady=(0, 8))
+        if ocultar_embutido and self.embutido:
+            card.pack_forget()
         ctk.CTkLabel(card, text=titulo, font=tema.fonte(14, "bold"),
                      text_color=tema.VERDE).pack(anchor="w", padx=12, pady=(10, 6))
         return card
@@ -107,7 +109,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
                      text=f"{self.reg.get('nome_paciente', 'Paciente')} · {mdb.iso_para_br(self.reg.get('data', ''))}",
                      font=tema.fonte(12), text_color=tema.SUAVE).pack(anchor="w", padx=18, pady=(0, 12))
 
-        q = self._secao(raiz, "Dados clínicos e metas")
+        q = self._secao(raiz, "Dados clínicos e metas", ocultar_embutido=True)
         self.lbl_antropometria = ctk.CTkLabel(q, text="", justify="left", anchor="w",
                                                font=tema.fonte(12), text_color=tema.TEXTO)
         self.lbl_antropometria.pack(fill="x", padx=12, pady=(0, 4))
@@ -140,7 +142,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         )
         self.t_diagnostico_internacao.pack(fill="x", padx=12, pady=(0, 10))
 
-        q = self._secao(raiz, "DVA e via de alimentação")
+        q = self._secao(raiz, "DVA e via de alimentação", ocultar_embutido=True)
         linha = ctk.CTkFrame(q, fg_color="transparent")
         linha.pack(fill="x", padx=12, pady=(0, 8))
         ctk.CTkLabel(linha, text="DVA:", width=55, anchor="w").pack(side="left")
@@ -236,7 +238,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
                      font=tema.fonte(10), text_color=tema.SUAVE, wraplength=760,
                      justify="left").pack(anchor="w", padx=12, pady=(0, 8))
 
-        q = self._secao(raiz, "Suplementação por etapa")
+        q = self._secao(raiz, "Suplementação por etapa", ocultar_embutido=True)
         self.sup_fields = []
         for s in self.reg.get("suplementos", []):
             linha = ctk.CTkFrame(q, fg_color="transparent")
@@ -252,45 +254,59 @@ class FormEvolucaoUI(ctk.CTkFrame):
             self.sup_fields.append((s, qtd, etapas))
 
 
-        q_caracteristicas = self._secao(raiz, "Características nutricionais e recomendações por idade")
+        q_caracteristicas = self._secao(raiz, "Características nutricionais e recomendações por idade", ocultar_embutido=True)
         recomendacoes_caracteristicas = mdb.recomendacoes_caracteristicas(self.db, self.reg)
         recomendacoes_visiveis = [
             item for item in recomendacoes_caracteristicas
             if not (item.get("sigla") == "DRC" and self.reg.get("drc"))
         ]
+        self._labels_recomendacoes = []
+
+        def _adicionar_rotulo_recomendacao(texto, *, fonte=False, destaque=False, pady=(0, 2)):
+            label = ctk.CTkLabel(
+                q_caracteristicas, text=texto, anchor="w", justify="left",
+                font=tema.fonte(10 if fonte else 12, "bold" if destaque else "normal"),
+                text_color=tema.SUAVE if fonte else tema.VERDE_ESC if destaque else tema.TEXTO,
+                wraplength=520,
+            )
+            label.pack(fill="x", anchor="w", padx=12, pady=pady)
+            self._labels_recomendacoes.append(label)
+
         if not recomendacoes_visiveis:
-            ctk.CTkLabel(
-                q_caracteristicas,
-                text="Nenhuma característica nutricional marcada no Mapa.",
-                text_color=tema.SUAVE, wraplength=760, justify="left",
-            ).pack(anchor="w", padx=12, pady=(0, 8))
+            _adicionar_rotulo_recomendacao(
+                "Nenhuma característica nutricional marcada no Mapa.",
+                pady=(0, 8),
+            )
         for item in recomendacoes_visiveis:
             faixa = f' · {item["faixa_etaria"]}' if item.get("faixa_etaria") else ""
             titulo_carac = f'{item.get("sigla") or ""} — {item.get("nome") or ""}{faixa}'.strip(" —")
-            ctk.CTkLabel(
-                q_caracteristicas, text=titulo_carac,
-                font=tema.fonte(12, "bold"), text_color=tema.VERDE_ESC,
-                wraplength=760, justify="left",
-            ).pack(anchor="w", padx=12, pady=(0, 2))
+            _adicionar_rotulo_recomendacao(titulo_carac, destaque=True)
             valores = item.get("valores") or {}
             if valores:
-                ctk.CTkLabel(
-                    q_caracteristicas,
-                    text=" · ".join(f"{chave}: {valor}" for chave, valor in valores.items()),
-                    text_color=tema.TEXTO, wraplength=760, justify="left",
-                ).pack(anchor="w", padx=12, pady=(0, 2))
+                _adicionar_rotulo_recomendacao(
+                    " · ".join(f"{chave}: {valor}" for chave, valor in valores.items())
+                )
             texto_recomendacao = item.get("mensagem") or item.get("legenda") or ""
             if texto_recomendacao:
-                ctk.CTkLabel(
-                    q_caracteristicas, text=texto_recomendacao,
-                    text_color=tema.SUAVE, wraplength=760, justify="left",
-                ).pack(anchor="w", padx=12, pady=(0, 2))
+                _adicionar_rotulo_recomendacao(str(texto_recomendacao))
             if item.get("citacao"):
-                ctk.CTkLabel(
-                    q_caracteristicas, text="Fonte: " + str(item["citacao"]),
-                    text_color=tema.SUAVE, font=tema.fonte(10),
-                    wraplength=760, justify="left",
-                ).pack(anchor="w", padx=12, pady=(0, 8))
+                _adicionar_rotulo_recomendacao(
+                    "Fonte: " + str(item["citacao"]), fonte=True, pady=(0, 8)
+                )
+
+        def _ajustar_largura_recomendacoes(_evento=None):
+            try:
+                largura = max(280, int(q_caracteristicas.winfo_width()) - 48)
+            except (AttributeError, tk.TclError, TypeError, ValueError):
+                largura = 520
+            for label in self._labels_recomendacoes:
+                try:
+                    label.configure(wraplength=largura)
+                except tk.TclError:
+                    pass
+
+        q_caracteristicas.bind("<Configure>", _ajustar_largura_recomendacoes, add="+")
+        q_caracteristicas.after_idle(_ajustar_largura_recomendacoes)
 
         # O Mapa já registra DRC; esta seção existe somente para complementar a classificação renal.
         if self.reg.get("drc"):
@@ -552,7 +568,10 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.t_observacoes.insert("1.0", dados.get("observacoes") or "")
         self.t_conduta.insert("1.0", dados.get("conduta") or "")
         for s, qtd, etapas in self.sup_fields:
-            salvo = next((x for x in dados.get("suplementacao", []) if x.get("nome") == s.get("nome")), None)
+            salvo = (
+                None if self.embutido
+                else next((x for x in dados.get("suplementacao", []) if x.get("nome") == s.get("nome")), None)
+            )
             if salvo:
                 _set(qtd, salvo.get("quantidade"))
                 _set(etapas, salvo.get("etapas", 1))
@@ -883,7 +902,12 @@ class FormEvolucaoUI(ctk.CTkFrame):
             "via": self.reg.get("via"),
             "nrs2002_classificacao": self.reg.get("nrs2002_classificacao"),
             "avaliacao_json": self.reg.get("avaliacao_json"),
-            "dva": True if self.seg_dva.get() == "Sim" else False if self.seg_dva.get() == "Não" else None,
+            "dva": (
+                bool(int(self.reg["dva"])) if self.embutido and self.reg.get("dva") not in (None, "")
+                else True if self.seg_dva.get() == "Sim"
+                else False if self.seg_dva.get() == "Não"
+                else None
+            ),
             "tno": self.cb_tno.get() if via == "oral" and self.cb_tno.get() != "—" else None,
             "tne_motivos": [m for m, v in self.tne_vars.items() if v.get()] if via == "enteral" else [],
             "dieta_oral": {
@@ -936,7 +960,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
                     )
                 suplementacao.append({"nome": s["nome"], "quantidade": quantidade,
                                       "unidade": s.get("unidade") or "mL", "etapas": n_etapas})
-        dados["suplementacao"] = suplementacao
+        dados["suplementacao"] = [] if self.embutido else suplementacao
         if via == "enteral":
             nome = self.cb_formula.get()
             ficha = self.formula_por_nome.get(nome)

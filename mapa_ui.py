@@ -5023,6 +5023,24 @@ class FormRegistro(_Janela):
                 command=lambda codigo=codigo_carac: self._caracteristica_mudou(codigo)
             )).pack(side="left", padx=(0, 16))
             colunas_carac += 1
+
+        self.frame_recomendacoes_caracteristicas = ctk.CTkFrame(
+            q, fg_color="transparent"
+        )
+        self.frame_recomendacoes_caracteristicas.pack(
+            fill="x", padx=12, pady=(0, 6)
+        )
+        self._labels_recomendacoes_caracteristicas = []
+        self.e_idade.bind(
+            "<KeyRelease>",
+            lambda _evento: self._atualizar_recomendacoes_caracteristicas(),
+            add="+",
+        )
+        self.e_meses.bind(
+            "<KeyRelease>",
+            lambda _evento: self._atualizar_recomendacoes_caracteristicas(),
+            add="+",
+        )
         l = self._linha(q)
         ctk.CTkLabel(l, text="Outras doenças relatadas:").pack(side="left", padx=(0, 6))
         self.var_cond = {}
@@ -5607,6 +5625,7 @@ class FormRegistro(_Janela):
             var.set(1 if codigo in ativas else 0)
         if r.get("consistencia"):
             self.seg_cons.set(r["consistencia"])
+        self._atualizar_recomendacoes_caracteristicas()
         # Revalida após carregar campos legados; mantém a evolução histórica intacta.
         self._atualizar_campos_dieta_oral()
         self.t_sim.insert("1.0", r.get("obs_sim") or "")
@@ -6030,10 +6049,73 @@ class FormRegistro(_Janela):
             "alta_motivo": self.reg.get("alta_motivo"),
         }
 
+    def _registro_caracteristicas_para_recomendacoes(self):
+        """Monta apenas os dados necessários à consulta de recomendações por idade."""
+        registro = {
+            "idade_anos": nc.parse_num(self.e_idade.get()),
+            "idade_meses": nc.parse_num(self.e_meses.get()),
+            "caracteristicas_json": json.dumps([
+                item["codigo"] for item in self._caracteristicas_catalogo
+                if not item.get("campo_legado")
+                and self.var_carac[item["codigo"]].get()
+            ], ensure_ascii=False),
+        }
+        for item in self._caracteristicas_catalogo:
+            campo_legado = item.get("campo_legado")
+            if campo_legado:
+                registro[campo_legado] = int(bool(self.var_carac[item["codigo"]].get()))
+        return registro
+
+    def _atualizar_recomendacoes_caracteristicas(self):
+        """Mostra valores, orientações e fontes na própria etapa Dieta e metas."""
+        quadro = getattr(self, "frame_recomendacoes_caracteristicas", None)
+        if quadro is None:
+            return
+        try:
+            recomendacoes = mdb.recomendacoes_caracteristicas(
+                self.ui.db, self._registro_caracteristicas_para_recomendacoes()
+            )
+        except (sqlite3.Error, ValueError, TypeError, KeyError):
+            recomendacoes = []
+        for widget in self._labels_recomendacoes_caracteristicas:
+            try:
+                widget.destroy()
+            except tk.TclError:
+                pass
+        self._labels_recomendacoes_caracteristicas.clear()
+
+        def adicionar(texto, *, destaque=False, fonte=False):
+            label = ctk.CTkLabel(
+                quadro, text=texto, anchor="w", justify="left",
+                font=ctk.CTkFont(size=10 if fonte else 11,
+                                 weight="bold" if destaque else "normal"),
+                text_color=tema.SUAVE if fonte else tema.VERDE_ESC if destaque else tema.TEXTO,
+                wraplength=max(280, self._wraplength_fixo - 12),
+            )
+            label.pack(fill="x", anchor="w", pady=(0, 2))
+            self._labels_recomendacoes_caracteristicas.append(label)
+
+        if not recomendacoes:
+            adicionar("As recomendações por faixa etária aparecerão conforme as características forem selecionadas.")
+            return
+        for item in recomendacoes:
+            faixa = f' · {item["faixa_etaria"]}' if item.get("faixa_etaria") else ""
+            titulo = f'{item.get("sigla") or ""} — {item.get("nome") or ""}{faixa}'.strip(" —")
+            adicionar(titulo, destaque=True)
+            valores = item.get("valores") or {}
+            if valores:
+                adicionar(" · ".join(f"{chave}: {valor}" for chave, valor in valores.items()))
+            orientacao = item.get("mensagem") or item.get("legenda") or ""
+            if orientacao:
+                adicionar(str(orientacao))
+            if item.get("citacao"):
+                adicionar("Fonte: " + str(item["citacao"]), fonte=True)
+
     def _caracteristica_mudou(self, codigo):
         """Atualiza efeitos específicos da marcação e agenda a persistência do registro."""
         if codigo == "drc":
             self._atualizar_meta_hidrica()
+        self._atualizar_recomendacoes_caracteristicas()
         self._agendar_salvamento_automatico()
         self._atualizar_evolucao_automatica()
 

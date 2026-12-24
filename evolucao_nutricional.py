@@ -80,13 +80,29 @@ def _citar_fonte(fontes_usadas, chave):
     return f" [{fontes_usadas.index(chave) + 1}]"
 
 
-def _formatar_referencias(fontes_usadas):
+def _citar_referencia_adicional(fontes_usadas, referencia, referencias_adicionais=None):
+    """Registra uma referência completa trazida por um cálculo ou catálogo."""
+    texto = str(referencia or "").strip()
+    if not texto:
+        return ""
+    chave = "adicional:" + texto
+    adicionais = referencias_adicionais if referencias_adicionais is not None else {}
+    adicionais[chave] = texto
+    if chave not in fontes_usadas:
+        fontes_usadas.append(chave)
+    return f" [{fontes_usadas.index(chave) + 1}]"
+
+
+def _formatar_referencias(fontes_usadas, referencias_adicionais=None):
     if not fontes_usadas:
         return ""
-    return "\n\nReferências utilizadas:\n" + "\n".join(
-        f"[{indice}] {REFERENCIAS_EVOLUCAO[chave]}"
-        for indice, chave in enumerate(fontes_usadas, 1)
-    )
+    adicionais = referencias_adicionais or {}
+    linhas = []
+    for indice, chave in enumerate(fontes_usadas, 1):
+        referencia = adicionais.get(chave) or REFERENCIAS_EVOLUCAO.get(chave)
+        if referencia:
+            linhas.append(f"[{indice}] {referencia}")
+    return "\n\nReferências utilizadas:\n" + "\n".join(linhas) if linhas else ""
 
 TNO_PERCENTUAIS = {"Ruim": 25, "Baixa": 50, "Regular": 75, "Boa": 100, "Ótima": 100}
 TNE_MOTIVOS = {"retrolimentação", "vômitos", "diarreia"}
@@ -751,9 +767,18 @@ def gerar_evolucao(dados):
             )
         elif meta_hidrica.get("metodo"):
             texto_hidrico += " (" + str(meta_hidrica["metodo"]) + ")"
-        linhas.append("**Meta hídrica:** " + texto_hidrico + ".")
         referencia_hidrica = str(meta_hidrica.get("referencia") or "").strip()
-        if referencia_hidrica:
+        eh_referencia_ebserh = (
+            "HU-UFGD/EBSERH" in referencia_hidrica
+            and "PRT.EMTN.001" in referencia_hidrica
+        )
+        if eh_referencia_ebserh:
+            texto_hidrico += _citar_referencia_adicional(
+                fontes_usadas, referencia_hidrica,
+                dados.get("_referencias_adicionais"),
+            )
+        linhas.append("**Meta hídrica:** " + texto_hidrico + ".")
+        if referencia_hidrica and not eh_referencia_ebserh:
             linhas.append("**Referência da meta hídrica:** " + referencia_hidrica)
 
     caracteristicas_nutricionais = dados.get("caracteristicas_nutricionais") or []
@@ -908,8 +933,8 @@ def gerar_evolucao(dados):
                 "ou atravessando a meia-noite."
             )
 
-    if "dva" in dados:
-        linhas.append(f"**DVA:** {'Sim' if dados.get('dva') else 'Não'}.")
+    if dados.get("dva") in (True, False):
+        linhas.append(f"**DVA:** {'Sim' if dados.get('dva') is True else 'Não'}.")
     linhas.append(f"**Via de alimentação:** {'Enteral' if enteral else 'Oral' if via == 'oral' else dados.get('via') or 'não informada'}.")
     if enteral:
         tne, selecionados = classificar_tne(dados.get("tne_motivos") or [])
@@ -1026,7 +1051,9 @@ def gerar_evolucao(dados):
         linhas.append("**Equipe de copa:** " + "; ".join(str(x) for x in nomes) + ".")
     texto_final = "\n\n".join(linhas)
     if incluir_referencias and fontes_usadas:
-        texto_final += _formatar_referencias(fontes_usadas)
+        texto_final += _formatar_referencias(
+            fontes_usadas, dados.get("_referencias_adicionais")
+        )
     return texto_final
 
 
@@ -1229,6 +1256,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     metas = None
     linhas_extra = []
     fontes_usadas = []
+    referencias_adicionais = {}
     classe_imc_atual = str(imc_class or r.get("imc_class") or "").strip()
     if classe_imc_atual and "glim" not in classe_imc_atual.casefold():
         try:
@@ -1351,6 +1379,9 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     escalas = carregar_json("escalas_visita_json")
     avaliacao = carregar_json("avaliacao_json")
     dados_av = avaliacao.get("dados") or {}
+    meta_hidrica = avaliacao.get("meta_hidrica") or {}
+    if not isinstance(meta_hidrica, dict):
+        meta_hidrica = {}
     achados = []
     identificacao = []
     if r.get("nome_paciente"):
@@ -1358,8 +1389,6 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     if leito_codigo not in (None, ""):
         identificacao.append("Leito: " + str(leito_codigo))
     identificacao.append("Data: " + data_formatada)
-    if r.get("tipo_dieta"):
-        achados.append("Tipo de dieta: " + str(r["tipo_dieta"]))
     if caracteristicas and caracteristicas_recomendacoes is None:
         achados.append("Características/restrições: " + ", ".join(dict.fromkeys(caracteristicas)))
     if caracteristicas_recomendacoes:
@@ -1379,7 +1408,22 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             if texto_recomendacao:
                 achados.append("  " + str(texto_recomendacao))
             if item.get("citacao"):
-                achados.append("  Fonte: " + str(item["citacao"]) + ".")
+                marcador = _citar_referencia_adicional(
+                    fontes_usadas,
+                    item.get("referencia_abnt"),
+                    referencias_adicionais,
+                )
+                achados.append(
+                    "  Fonte: " + str(item["citacao"]) + marcador + "."
+                )
+            elif item.get("referencia_abnt"):
+                marcador = _citar_referencia_adicional(
+                    fontes_usadas,
+                    item.get("referencia_abnt"),
+                    referencias_adicionais,
+                )
+                if marcador:
+                    achados.append("  Fonte" + marcador + ".")
     if r.get("condicoes") and not condicoes_nomes:
         achados.append("Outras condições: " + str(r["condicoes"]))
     if dados_av.get("edema"):
@@ -1660,19 +1704,23 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     texto = "\n".join(identificacao) + "\n\n" + gerar_evolucao({
         "antropometria": antropometria,
         "metas": metas,
+        "meta_hidrica": meta_hidrica,
+        "meta_hidrica_ml_dia": r.get("meta_hidrica_ml"),
         "via": via,
+        **({"dva": bool(int(r["dva"]))} if r.get("dva") not in (None, "") else {}),
         "dieta_oral": dieta_oral,
         "suplementacao": suplementos,
         "observacoes": " ".join(_pontuar_texto_evolucao(item) for item in achados) if achados else None,
         "conduta": None,
         "_fontes_usadas": fontes_usadas,
+        "_referencias_adicionais": referencias_adicionais,
         "_incluir_referencias": False,
     })
     if suplementos_textos:
         texto += "\n\n" + "\n".join(suplementos_textos)
     if linhas_extra:
         texto += "\n\n" + "\n".join(linhas_extra)
-    texto += _formatar_referencias(fontes_usadas)
+    texto += _formatar_referencias(fontes_usadas, referencias_adicionais)
     return texto.replace("**", "")
 
 def _data_iso(valor):

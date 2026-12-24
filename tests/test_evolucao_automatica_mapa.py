@@ -23,6 +23,8 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
             "via": "Oral",
             "tipo_dieta": "Geral",
             "consistencia": "Livre",
+            "dva": 1,
+            "meta_hidrica_ml": 2100,
             "obs_sim": "Aceita almoço parcialmente.",
             "obs_nao": "Recusou o jantar.",
             "fi_estado": "P",
@@ -32,6 +34,17 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
             }),
             "avaliacao_json": json.dumps({
                 "classe": "Eutrofia",
+                "meta_hidrica": {
+                    "metodo": "30 mL/kg/dia — 55 a 75 anos",
+                    "fator_ml_kg": 30,
+                    "meta_ml_dia": 2100,
+                    "peso_considerado_kg": 70,
+                    "referencia": (
+                        "HU-UFGD/EBSERH. PRT.EMTN.001 — Indicação e acompanhamento nutricional "
+                        "em paciente adulto/idoso em uso de terapia nutricional enteral. "
+                        "Versão 02, 15 ago. 2024, p. 6. Tabela adaptada de Waitzberg (2009)."
+                    ),
+                },
                 "dados": {
                     "edema": "Ausente",
                     "ascite": "Ausente",
@@ -82,7 +95,11 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertNotIn("Resumo gerado automaticamente", texto)
         self.assertNotIn("Revisar e confirmar os achados, metas e conduta", texto)
         self.assertNotIn("**", texto)
-        self.assertNotIn("DVA:", texto)
+        self.assertIn("DVA: Sim.", texto)
+        self.assertIn("Meta hídrica: 2.100 mL/dia", texto)
+        self.assertRegex(texto, r"Meta hídrica: .*\[\d+\]")
+        self.assertRegex(texto, r"\[\d+\] HU-UFGD/EBSERH\. PRT\.EMTN\.001")
+        self.assertNotIn("Tipo de dieta:", texto)
         self.assertNotIn("Estimativa automática", texto)
         self.assertNotIn("automaticamente", texto.casefold())
 
@@ -95,7 +112,7 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
             leito_codigo="EX-01",
             metodo_energetico="Método próprio do setor",
         )
-        self.assertIn("Tipo de dieta: Geral.", texto)
+        self.assertNotIn("Tipo de dieta:", texto)
         self.assertIn("Edema: Ausente. Ascite: Ausente.", texto)
         self.assertIn(
             "Função intestinal: presente, 3x/dia. "
