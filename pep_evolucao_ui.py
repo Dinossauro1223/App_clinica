@@ -27,11 +27,12 @@ import monitoramento_enteral
 class FormEvolucaoUI(ctk.CTkFrame):
     def __init__(
         self, ui, registro, form_registro, container=None,
-        exibir_previa_evolucao=True,
+        exibir_previa_evolucao=True, container_dieta=None,
     ):
         self.ui, self.reg, self.form_registro = ui, registro, form_registro
         self.app = ui.app
         self.embutido = container is not None
+        self.container_dieta = container_dieta
         self.exibir_previa_evolucao = bool(exibir_previa_evolucao)
         self.painel = None
         if container is None:
@@ -96,6 +97,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             if self.embutido else ctk.CTkScrollableFrame(self, fg_color="transparent")
         )
         raiz.pack(fill="both", expand=True)
+        raiz_dieta = self.container_dieta or raiz
         ctk.CTkLabel(
             raiz,
             text=(
@@ -164,7 +166,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             self.porcoes_orais = [70, 100, 130, 160, 200]
         if not self.porcoes_orais:
             self.porcoes_orais = [70, 100, 130, 160, 200]
-        self.q_oral = self._secao(raiz, "Via oral — TNO e porção autorizada")
+        self.q_oral = self._secao(raiz_dieta, "Via oral — TNO e porção autorizada")
         linha = ctk.CTkFrame(self.q_oral, fg_color="transparent")
         linha.pack(fill="x", padx=12, pady=(0, 8))
         ctk.CTkLabel(linha, text="TNO:", width=55, anchor="w").pack(side="left")
@@ -179,7 +181,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         ctk.CTkCheckBox(self.q_oral, text="Solicitar atualização da porção no mapa das copeiras",
                         variable=self.var_solicitar_porcao).pack(anchor="w", padx=12, pady=(0, 10))
 
-        self.q_enteral = self._secao(raiz, "Via enteral — TNE, fórmula e progressão")
+        self.q_enteral = self._secao(raiz_dieta, "Via enteral — TNE, fórmula e progressão")
         self.tne_vars = {}
         linha = ctk.CTkFrame(self.q_enteral, fg_color="transparent")
         linha.pack(fill="x", padx=12, pady=(0, 6))
@@ -941,7 +943,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         ]
         dados["avaliacao_renal"] = self._dados_renal() if self.reg.get("drc") else None
         suplementacao = []
-        for s, qtd, etapas in self.sup_fields:
+        for s, qtd, etapas in ([] if self.embutido else self.sup_fields):
             quantidade_txt = qtd.get().strip()
             etapas_txt = etapas.get().strip() or "1"
             quantidade = float(quantidade_txt.replace(",", ".")) if quantidade_txt else 0

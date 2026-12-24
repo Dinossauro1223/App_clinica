@@ -4501,7 +4501,7 @@ class FormRegistro(_Janela):
         self.btn_etapa_proxima.configure(
             state="disabled" if indice == len(self._etapas_containers) - 1 else "normal"
         )
-        if indice == 6 and not self.somente_leitura:
+        if indice in (3, 6) and not self.somente_leitura:
             self._garantir_editor_evolucao_embutida()
         elif indice == 7:
             self._atualizar_evolucao_automatica()
@@ -4999,7 +4999,7 @@ class FormRegistro(_Janela):
             anchor="w", padx=12, pady=(6, 2)
         )
         ctk.CTkLabel(
-            q, text="Selecione todas as condições e características aplicáveis. As legendas e faixas por idade aparecem na evolução para conferência do nutricionista.",
+            q, text="Selecione todas as condições e características aplicáveis. As orientações, faixas por idade e fontes aparecem logo abaixo para conferência.",
             text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left",
             font=ctk.CTkFont(size=10)
         ).pack(anchor="w", padx=12, pady=(0, 3))
@@ -5253,6 +5253,9 @@ class FormRegistro(_Janela):
             q, text="Referências: HUPAA/UFAL, POP.UMULTI.NUT.003 (2023); HU-UFGD/EBSERH, PRT.EMTN.001, v. 2 (2024), p. 6.",
             text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left", font=ctk.CTkFont(size=10)
         ).pack(anchor="w", padx=12, pady=(0, 5))
+
+        self.frame_detalhes_via = ctk.CTkFrame(q, fg_color="transparent")
+        self.frame_detalhes_via.pack(fill="x", padx=0, pady=(0, 4))
 
         self._etapa_montagem = 4
         self._etapa_container = self._etapas_containers[4]
@@ -7678,6 +7681,7 @@ class FormRegistro(_Janela):
                 self,
                 container=self.frame_editor_evolucao,
                 exibir_previa_evolucao=False,
+                container_dieta=self.frame_detalhes_via,
             )
         except Exception as erro:
             self.lbl_editor_evolucao_status.configure(
