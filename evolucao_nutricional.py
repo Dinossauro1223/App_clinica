@@ -1269,6 +1269,17 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
     }
     metas = None
     linhas_extra = []
+    tipo_dieta_legada = str(r.get("tipo_dieta") or "").strip()
+    tipos_base_legados = {
+        "", "outra", "geral", "geral / livre", "livre", "branda",
+        "pastosa", "líq/past", "liq/past", "líquida pastosa",
+        "liquida pastosa", "líquida", "liquida", "líquida completa",
+        "líquida restrita", "enteral", "mista", "zero", "jejum",
+    }
+    if tipo_dieta_legada and tipo_dieta_legada.casefold() not in tipos_base_legados:
+        linhas_extra.append(
+            "Restrição dietética registrada anteriormente: " + tipo_dieta_legada + "."
+        )
     fontes_usadas = []
     referencias_adicionais = {}
     classe_imc_atual = str(imc_class or r.get("imc_class") or "").strip()

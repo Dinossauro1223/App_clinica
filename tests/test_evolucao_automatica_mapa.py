@@ -164,6 +164,19 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
             texto,
         )
 
+    def test_restricao_dietetica_legada_nao_volta_para_observacoes(self):
+        registro = self._registro()
+        registro["tipo_dieta"] = "Hipossódica"
+        texto = ev.gerar_evolucao_mapa(
+            registro, data_iso="2026-12-02", metodo_energetico="Método próprio do setor"
+        )
+        self.assertIn(
+            "Restrição dietética registrada anteriormente: Hipossódica.", texto
+        )
+        self.assertNotIn("Tipo de dieta:", texto)
+        observacoes = texto.split("Observações:", 1)[-1].split("\n\n", 1)[0]
+        self.assertNotIn("Hipossódica", observacoes)
+
     def test_meta_parcial_nao_inventa_meta_proteica_igual_a_zero(self):
         registro = self._registro()
         registro["meta_proteina_g"] = None
