@@ -6445,16 +6445,21 @@ class FormRegistro(_Janela):
             sexo_considerado = {
                 "H": "masculino", "M": "feminino",
             }.get(entradas.get("sexo"), "não informado")
+,
             linhas_memoria = [
                 memoria["referencia"],
                 memoria["equacao"],
                 "Fórmula: " + memoria["formula"],
                 "Substituição: " + memoria["substituicao"],
-                memoria["complemento"],
+            ]
+            complemento = str(memoria.get("complemento") or "").strip()
+            if complemento and "conforme sexo e nível de atividade física" not in complemento.casefold():
+                linhas_memoria.append(complemento)
+            linhas_memoria.extend([
                 f"Parâmetros específicos da equação: sexo {sexo_considerado}; PAL {self.cb_dri_pal.get()}.",
                 f"Resultado: {total:.2f} kcal/dia; meta gravada: {round(total)} kcal/dia.",
                 "A equivalência em kcal/kg/dia, quando exibida, é derivada do resultado e não uma segunda equação.",
-            ]
+            ])
             self._descricao_metodo_energetico = "\n".join(linhas_memoria)
             if rotulo_dri is not None:
                 rotulo_dri.configure(

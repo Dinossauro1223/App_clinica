@@ -90,6 +90,7 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertIn("PAL Inativo", texto)
         self.assertNotIn("Entradas:", texto)
         self.assertNotIn("origem registrada:", texto)
+        self.assertNotIn("conforme sexo e nível de atividade física", texto)
         self.assertIn("Função intestinal: presente, 3x/dia", texto)
         self.assertIn("Aceitação alimentar observada: 75%", texto)
         self.assertIn("Escala de Bristol: 4", texto)
