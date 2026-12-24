@@ -547,7 +547,7 @@ app.destroy()
             pagina = PilhaAbasLaterais.abrir(pilha, "Visão geral")
             self.assertFalse(base.packed)
             self.assertTrue(pagina.packed)
-            self.assertIs(pilha.pagina_atual, pagina)
+            self.assertIs(pilha._ativa, pagina)
 
             PilhaAbasLaterais.fechar(pilha, pagina)
             self.assertTrue(base.packed)
