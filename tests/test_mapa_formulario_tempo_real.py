@@ -129,6 +129,8 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn('peso = getattr(self, "_peso_ajustado_calculo", None)', self.form)
         self.assertIn("amb.calcular_formula_bolso(peso, fator)", self.form)
         self.assertIn("Método energético:", self.form)
+        self.assertIn("NAF (Nível de Atividade Física):", self.form)
+        self.assertNotIn("atividade (PAL)", self.form)
 
     def test_nrs_preenche_imc_e_perda_com_dados_disponiveis(self):
         self.assertIn("def _preencher_nrs_automaticamente", self.form)

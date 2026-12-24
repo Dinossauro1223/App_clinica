@@ -71,7 +71,7 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
             peso_corrigido=62,
             imc_class="Eutrofia",
             metodo_energetico="DRI 2023 (EER)",
-            descricao_metodo="PAL Inativo; condição reprodutiva não se aplica.",
+            descricao_metodo="NAF (Nível de Atividade Física): Inativo; condição reprodutiva não se aplica.",
             condicoes_nomes=["Diabetes mellitus", "HAS"],
         )
         self.assertIn("Paciente: DEMONSTRAÇÃO — Paciente Exemplo", texto)
@@ -87,7 +87,8 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertIn("ALT: 1,65 m (Aferida)", texto)
         self.assertIn("Metas nutricionais", texto)
         self.assertIn("DRI 2023 (EER)", texto)
-        self.assertIn("PAL Inativo", texto)
+        self.assertIn("NAF (Nível de Atividade Física): Inativo", texto)
+        self.assertNotIn("PAL", texto)
         self.assertNotIn("Entradas:", texto)
         self.assertNotIn("origem registrada:", texto)
         self.assertNotIn("conforme sexo e nível de atividade física", texto)

@@ -5098,14 +5098,14 @@ class FormRegistro(_Janela):
 
         self.linha_dri_pal = self._linha(self.frame_meta_dinamica)
         l = self.linha_dri_pal
-        ctk.CTkLabel(l, text="DRI 2023 — atividade (PAL):").pack(side="left", padx=(0, 5))
+        ctk.CTkLabel(l, text="NAF (Nível de Atividade Física):").pack(side="left", padx=(0, 5))
         self.cb_dri_pal = self._reg(ctk.CTkComboBox(
             l, values=["Inativo", "Pouco ativo", "Ativo", "Muito ativo"],
             width=150, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
         ))
         self.cb_dri_pal.set("Inativo")
         self.cb_dri_pal.pack(side="left", padx=(0, 8))
-        ctk.CTkLabel(l, text="atividade física habitual").pack(side="left")
+
 
         self.linha_dri_condicao = self._linha(self.frame_meta_dinamica)
         l = self.linha_dri_condicao
@@ -5159,7 +5159,7 @@ class FormRegistro(_Janela):
         self.lbl_dri_orientacao = ctk.CTkLabel(
             self.frame_meta_dinamica,
             text=("DRI 2023 (EER): disponível para adultos a partir de 19 anos; exige idade, sexo, peso corrigido, "
-                  "altura e PAL. Para mulheres, selecione gestante, lactante ou não se aplica. "
+                  "altura e NAF (Nível de Atividade Física). Para mulheres, selecione gestante, lactante ou não se aplica. "
                   "Gestação e lactação exibem somente os campos complementares pertinentes."),
             text_color=tema.SUAVE, wraplength=self._wraplength_fixo, justify="left", font=ctk.CTkFont(size=10))
         self.lbl_dri_orientacao.pack(anchor="w", padx=12, pady=(0, 4))
@@ -6455,7 +6455,8 @@ class FormRegistro(_Janela):
             if complemento and "conforme sexo e nível de atividade física" not in complemento.casefold():
                 linhas_memoria.append(complemento)
             linhas_memoria.extend([
-                f"Parâmetros específicos da equação: sexo {sexo_considerado}; PAL {self.cb_dri_pal.get()}.",
+                f"Parâmetros específicos da equação: sexo {sexo_considerado}; "
+                f"NAF (Nível de Atividade Física): {self.cb_dri_pal.get()}.",
                 f"Resultado: {total:.2f} kcal/dia; meta gravada: {round(total)} kcal/dia.",
                 "A equivalência em kcal/kg/dia, quando exibida, é derivada do resultado e não uma segunda equação.",
             ])
