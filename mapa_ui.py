@@ -6445,7 +6445,6 @@ class FormRegistro(_Janela):
             sexo_considerado = {
                 "H": "masculino", "M": "feminino",
             }.get(entradas.get("sexo"), "não informado")
-,
             linhas_memoria = [
                 memoria["referencia"],
                 memoria["equacao"],

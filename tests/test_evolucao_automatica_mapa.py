@@ -87,7 +87,7 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertIn("ALT: 1,65 m (Aferida)", texto)
         self.assertIn("Metas nutricionais", texto)
         self.assertIn("DRI 2023 (EER)", texto)
-        self.assertIn("PAL Inativo", texto)
+        self.assertIn("sexo masculino; PAL Inativo", texto)
         self.assertNotIn("Entradas:", texto)
         self.assertNotIn("origem registrada:", texto)
         self.assertNotIn("conforme sexo e nível de atividade física", texto)
