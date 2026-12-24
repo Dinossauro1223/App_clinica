@@ -5995,7 +5995,7 @@ class FormRegistro(_Janela):
             "peso_medido_em": peso_medido_em,
             "data_reavaliacao": reav, "via": self.seg_via.get() or None,
             "dva": {"Sim": 1, "Não": 0}.get(self.seg_dva.get()),
-            "tipo_dieta": None,
+            "tipo_dieta": self.reg.get("tipo_dieta"),
             "meta_kcal": n(self.e_meta_kcal),
             "meta_kcal_metodo": self._meta_kcal_metodo_codigo,
             "dri_pal": {
