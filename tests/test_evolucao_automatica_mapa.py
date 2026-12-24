@@ -79,12 +79,17 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertIn("Data: 02/12/2026", texto)
         self.assertIn("Diabetes mellitus", texto)
         self.assertIn("Hipertensão arterial", texto)
+        self.assertIn("Recomendações nutricionais por condição clínica:", texto)
+        self.assertIn("HAS — Hipertensão arterial", texto)
+        self.assertNotIn("Referência HAS —", texto)
         self.assertIn("Antropometria 02/12/2026", texto)
         self.assertIn("PESO: 62 kg (Aferido; corrigido)", texto)
         self.assertIn("ALT: 1,65 m (Aferida)", texto)
         self.assertIn("Metas nutricionais", texto)
         self.assertIn("DRI 2023 (EER)", texto)
         self.assertIn("PAL Inativo", texto)
+        self.assertNotIn("Entradas:", texto)
+        self.assertNotIn("origem registrada:", texto)
         self.assertIn("Função intestinal: presente, 3x/dia", texto)
         self.assertIn("Aceitação alimentar observada: 75%", texto)
         self.assertIn("Escala de Bristol: 4", texto)
@@ -121,6 +126,9 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
             "Alergias e intolerâncias: Alergia à proteína do leite.",
             texto,
         )
+        trecho_observacoes = texto.split("Observações:", 1)[-1].split("\n\n", 1)[0]
+        self.assertNotIn("Recomendações nutricionais por condição clínica", trecho_observacoes)
+        self.assertNotIn("Fonte: SBD", trecho_observacoes)
         self.assertNotIn("Fundamentação bibliográfica pendente", texto)
 
     def test_referencias_das_caracteristicas_entram_na_bibliografia(self):

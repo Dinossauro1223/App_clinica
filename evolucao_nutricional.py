@@ -789,7 +789,7 @@ def gerar_evolucao(dados):
     caracteristicas_nutricionais = dados.get("caracteristicas_nutricionais") or []
     renal = dados.get("avaliacao_renal") or {}
     if caracteristicas_nutricionais:
-        linhas_caracteristicas = []
+        blocos_recomendacoes = []
         for item in caracteristicas_nutricionais:
             sigla = str(item.get("sigla") or "").strip()
             nome = str(item.get("nome") or "").strip()
@@ -802,22 +802,31 @@ def gerar_evolucao(dados):
             faixa_etaria = item.get("faixa_etaria")
             if faixa_etaria:
                 titulo += f" ({faixa_etaria})"
-            linhas_caracteristicas.append(titulo + ".")
+            partes_recomendacao = [titulo + ":"]
             valores = item.get("valores") or {}
             if valores:
-                linhas_caracteristicas.append(
-                    "Referências de macronutrientes: " + "; ".join(
+                partes_recomendacao.append(
+                    "Valores de referência: " + "; ".join(
                         f"{rotulo}: {valor}" for rotulo, valor in valores.items()
                     ) + "."
                 )
             mensagem = str(item.get("mensagem") or item.get("legenda") or "").strip()
             if mensagem:
-                linhas_caracteristicas.append(mensagem)
+                partes_recomendacao.append(mensagem)
             citacao = str(item.get("citacao") or "").strip()
+            marcador = _citar_referencia_adicional(
+                fontes_usadas, item.get("referencia_abnt"), referencias_adicionais
+            )
             if citacao:
-                linhas_caracteristicas.append(f"Fonte: {citacao}.")
-        if linhas_caracteristicas:
-            linhas.append("**Características nutricionais e referências por idade:** " + " ".join(linhas_caracteristicas))
+                partes_recomendacao.append(f"Fonte: {citacao}{marcador}.")
+            elif marcador:
+                partes_recomendacao.append(f"Fonte{marcador}.")
+            blocos_recomendacoes.append("\n".join(partes_recomendacao))
+        if blocos_recomendacoes:
+            linhas.append(
+                "**Recomendações nutricionais por condição clínica:**\n"
+                + "\n\n".join(blocos_recomendacoes)
+            )
 
     if renal:
             partes_renais = [str(renal.get("condicao_renal") or "Condição renal não definida")]
@@ -1404,31 +1413,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             faixa = item.get("faixa_etaria")
             if faixa:
                 rotulo += f" ({faixa})"
-            if rotulo:
-                achados.append("Referência " + rotulo + ":")
-            valores = item.get("valores") or {}
-            if valores:
-                achados.append("  " + "; ".join(f"{k}: {v}" for k, v in valores.items()) + ".")
-            texto_recomendacao = item.get("mensagem") or item.get("legenda")
-            if texto_recomendacao:
-                achados.append("  " + str(texto_recomendacao))
-            if item.get("citacao"):
-                marcador = _citar_referencia_adicional(
-                    fontes_usadas,
-                    item.get("referencia_abnt"),
-                    referencias_adicionais,
-                )
-                achados.append(
-                    "  Fonte: " + str(item["citacao"]) + marcador + "."
-                )
-            elif item.get("referencia_abnt"):
-                marcador = _citar_referencia_adicional(
-                    fontes_usadas,
-                    item.get("referencia_abnt"),
-                    referencias_adicionais,
-                )
-                if marcador:
-                    achados.append("  Fonte" + marcador + ".")
+            # Recomendações e fontes são formatadas em bloco próprio, fora das observações.
     if r.get("condicoes") and not condicoes_nomes:
         achados.append("Outras condições: " + str(r["condicoes"]))
     if dados_av.get("edema"):
@@ -1711,6 +1696,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "metas": metas,
         "meta_hidrica": meta_hidrica,
         "meta_hidrica_ml_dia": r.get("meta_hidrica_ml"),
+        "caracteristicas_nutricionais": caracteristicas_recomendacoes or [],
         "via": via,
         **({"dva": bool(int(r["dva"]))} if r.get("dva") not in (None, "") else {}),
         "dieta_oral": dieta_oral,

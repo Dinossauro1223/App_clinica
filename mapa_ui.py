@@ -6441,19 +6441,17 @@ class FormRegistro(_Janela):
                 meses_posparto=meses_posparto,
                 tipo_amamentacao=amamentacao,
             )
-            origem_peso = self.seg_peso.get() or "não informada"
-            origem_altura = self.seg_alt.get() or "não informada"
             entradas = memoria["entradas"]
+            sexo_considerado = {
+                "H": "masculino", "M": "feminino",
+            }.get(entradas.get("sexo"), "não informado")
             linhas_memoria = [
                 memoria["referencia"],
                 memoria["equacao"],
                 "Fórmula: " + memoria["formula"],
                 "Substituição: " + memoria["substituicao"],
                 memoria["complemento"],
-                (f"Entradas: {entradas['idade_anos']} anos; sexo {entradas['sexo']}; "
-                 f"peso corrigido considerado {peso:.1f} kg (origem registrada: {origem_peso}); "
-                 f"estatura {altura_cm:.1f} cm (origem registrada: {origem_altura}); "
-                 f"PAL {self.cb_dri_pal.get()}."),
+                f"Parâmetros específicos da equação: sexo {sexo_considerado}; PAL {self.cb_dri_pal.get()}.",
                 f"Resultado: {total:.2f} kcal/dia; meta gravada: {round(total)} kcal/dia.",
                 "A equivalência em kcal/kg/dia, quando exibida, é derivada do resultado e não uma segunda equação.",
             ]
