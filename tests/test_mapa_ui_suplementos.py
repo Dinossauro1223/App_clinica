@@ -13,8 +13,12 @@ class TestMapaNutricionalEditor(unittest.TestCase):
         cls.source = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
 
     def test_editor_uses_wide_panel_and_keeps_patient_identification_direct(self):
-        self.assertIn("def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False):", self.source)
-        self.assertIn("super().__init__(ui, titulo, \"860x780\", largura=760, painel_ja_aberto=painel_ja_aberto)", self.source)
+        janela_base = self.source.split("class _Janela(ctk.CTkFrame):", 1)[1].split("class DialogConfig", 1)[0]
+        self.assertIn("def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False,", janela_base)
+        self.assertIn("painel_modal=False):", janela_base)
+        self.assertIn('super().__init__(pai, fg_color="transparent")', janela_base)
+        formulario = self.source.split("class FormRegistro(_Janela):", 1)[1].split("# ==================================================================", 1)[0]
+        self.assertIn('super().__init__(ui, titulo, "860x780", largura=760, painel_ja_aberto=painel_ja_aberto)', formulario)
         self.assertIn('placeholder_text="Nome completo do paciente"', self.source)
         self.assertIn('_btn(l, "Buscar cadastrado"', self.source)
         self.assertNotIn("Confirmar nome", self.source)

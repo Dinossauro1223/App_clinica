@@ -79,9 +79,10 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertIn("Data: 02/12/2026", texto)
         self.assertIn("Diabetes mellitus", texto)
         self.assertIn("Hipertensão arterial", texto)
-        self.assertIn("Recomendações nutricionais por condição clínica:", texto)
-        self.assertIn("HAS — Hipertensão arterial", texto)
-        self.assertNotIn("Referência HAS —", texto)
+        self.assertNotIn("Recomendações nutricionais por condição clínica:", texto)
+        self.assertIn("Hipertensão arterial", texto)
+        observacoes = texto.split("Observações:", 1)[1].split("\\n\\n", 1)[0]
+        self.assertIn("Características/restrições:", observacoes)
         self.assertIn("Antropometria 02/12/2026", texto)
         self.assertIn("PESO: 62 kg (Aferido; corrigido)", texto)
         self.assertIn("ALT: 1,65 m (Aferida)", texto)

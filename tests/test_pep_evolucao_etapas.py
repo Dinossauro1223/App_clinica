@@ -79,7 +79,8 @@ class TestEtapasEvolucaoPEP(unittest.TestCase):
     def test_referencias_da_evolucao_sao_persistidas_no_texto_gerado(self):
         fonte = (ROOT / "evolucao_nutricional.py").read_text(encoding="utf-8")
         self.assertIn("REFERENCIAS_EVOLUCAO", fonte)
-        self.assertIn("_formatar_referencias(fontes_usadas)", fonte)
+        self.assertIn("def _formatar_referencias(fontes_usadas, referencias_adicionais=None):", fonte)
+        self.assertIn("_formatar_referencias(fontes_usadas, referencias_adicionais)", fonte)
         self.assertIn("NATIONAL ACADEMIES OF SCIENCES", fonte)
         self.assertIn("KONDRUP, Jens", fonte)
         self.assertIn("CEDERHOLM, Tommy", fonte)

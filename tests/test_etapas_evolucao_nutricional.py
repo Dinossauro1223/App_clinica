@@ -33,7 +33,7 @@ class TestEtapasObservacoesEvolucao(unittest.TestCase):
         self.assertIn("def _garantir_editor_evolucao_embutida(self):", codigo)
         self.assertIn("container=self.frame_editor_evolucao", codigo)
         self.assertIn("exibir_previa_evolucao=False", codigo)
-        self.assertIn("if indice == 6 and not self.somente_leitura:", codigo)
+        self.assertIn("if indice in (3, 6) and not self.somente_leitura:", codigo)
         self.assertIn("elif indice == 7:", codigo)
         self.assertIn("self._atualizar_evolucao_automatica()", codigo)
         self.assertIn("def _dados_adicionais_evolucao_pep(self):", codigo)
