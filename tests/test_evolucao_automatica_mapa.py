@@ -217,7 +217,11 @@ class TestContratoUIEvolucaoMapa(unittest.TestCase):
         self.assertIn("evolucao.gerar_evolucao_mapa(", fonte)
         self.assertIn("sexo_considerado = {", fonte)
         self.assertIn(
-            'Parâmetros específicos da equação: sexo {sexo_considerado}; PAL {self.cb_dri_pal.get()}.',
+            'Parâmetros específicos da equação: sexo {sexo_considerado}; ',
+            fonte,
+        )
+        self.assertIn('NAF (Nível de Atividade Física): {self.cb_dri_pal.get()}.', fonte,
+
             fonte,
         )
         self.assertIn("container_dieta=self.frame_detalhes_via", fonte)
