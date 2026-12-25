@@ -233,7 +233,9 @@ class TestEvolucaoNutricional(unittest.TestCase):
             ],
         }
         texto = ev.gerar_evolucao(dados)
-        self.assertIn("Características nutricionais e referências por idade", texto)
+        self.assertIn("Recomendações nutricionais por condição clínica", texto)
+        self.assertIn("HAS — Hipertensão arterial:", texto)
+        self.assertNotIn("Características nutricionais e referências por idade", texto)
         self.assertIn("**Dieta oral ofertada:** Pastosa", texto)
         self.assertNotIn("**Dieta oral ofertada:** Pastosa, p. DM", texto)
         self.assertNotIn("**Dieta oral ofertada:** Pastosa, p. DM, HAS", texto)

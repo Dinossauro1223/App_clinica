@@ -854,7 +854,7 @@ def _normalizar_visita(raw):
         "meta_kcal_kg": (0, 100), "meta_proteina_g_kg": (0, 10),
         "meta_fibras_g": (0, 500), "meta_hidrica_ml": (0, 20000),
         "diurese_24h_ml": (0, 19500), "ingestao_hidrica_ml": (0, 20000),
-        "fi_freq": (0, 30), "fi_dias_ausente": (0, 365),
+        "fi_freq": (0, 30), "fi_dias_ausente": (0, 365), "dva": (0, 1),
     }
     textos = {
         "sexo": 1, "altura_origem": 1, "altura_metodo": 240,

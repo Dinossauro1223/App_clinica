@@ -12,6 +12,10 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         cls.source = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
         cls.form = cls.source.split("class FormRegistro", 1)[1].split("class DialogCurvasOMS", 1)[0]
 
+    def test_campo_legado_tipo_dieta_e_preservado_sem_widget(self):
+        self.assertNotIn("Tipo de dieta", self.form)
+        self.assertIn('"tipo_dieta": self.reg.get("tipo_dieta")', self.form)
+
     def test_formulario_agenda_salvamento_automatico(self):
         self.assertIn("def _agendar_salvamento_automatico", self.form)
         self.assertIn('agendar = getattr(self, "after", None)', self.form)
@@ -125,6 +129,8 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn('peso = getattr(self, "_peso_ajustado_calculo", None)', self.form)
         self.assertIn("amb.calcular_formula_bolso(peso, fator)", self.form)
         self.assertIn("Método energético:", self.form)
+        self.assertIn("NAF (Nível de Atividade Física):", self.form)
+        self.assertNotIn("atividade (PAL)", self.form)
 
     def test_nrs_preenche_imc_e_perda_com_dados_disponiveis(self):
         self.assertIn("def _preencher_nrs_automaticamente", self.form)
