@@ -11,6 +11,8 @@ class TestInterfaceDesktopRefeicoesPaciente(unittest.TestCase):
         self.assertIn('if not self._salvar(manter_aberto=True):', codigo)
         self.assertIn('if not self._id_paciente:', codigo)
         self.assertIn('DialogRefeicoesPacienteDia(self)', codigo)
+        self.assertIn("painel_modal=True", codigo)
+        self.assertIn("self.app.abrir_painel_modal(", codigo)
 
     def test_dialogo_diferencia_oferta_consumo_e_fora_do_periodo(self):
         codigo = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")

@@ -300,6 +300,14 @@ echo As ferramentas serao baixadas de novo, uma vez so.
 exit /b 0
 
 :achar_jdk
+rem Reutiliza o JDK 17 fornecido pelo ambiente (ex.: JAVA_HOME do GitHub Actions).
+rem Só procura/baixa a cópia local quando JAVA_HOME não aponta para Java 17.
+if defined JAVA_HOME (
+    if exist "%JAVA_HOME%\bin\javac.exe" (
+        "%JAVA_HOME%\bin\javac.exe" -version 2>&1 | findstr /r /c:"^javac 17\." >nul
+        if not errorlevel 1 exit /b 0
+    )
+)
 set "JAVA_HOME="
 for /d %%D in ("%JDKDIR%\jdk-*") do if exist "%%~fD\bin\javac.exe" set "JAVA_HOME=%%~fD"
 exit /b 0

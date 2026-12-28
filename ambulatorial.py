@@ -101,7 +101,7 @@ def calcular_dri_2023_ciclo_vida(
 
     Gestação:
       - até 13 semanas: equação feminina adulta não gestante;
-      - 14–42 semanas: TEE específico por PAL + deposição energética conforme
+      - 14–42 semanas: TEE específico por NAF (Nível de Atividade Física) + deposição energética conforme
         categoria de IMC pré-gestacional.
 
     Lactação:

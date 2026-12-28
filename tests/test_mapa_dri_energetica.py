@@ -20,6 +20,7 @@ class TestMapaDRIEnergetica(unittest.TestCase):
             "imc_pre_gestacional=imc_pre",
             "meses_posparto=meses_posparto",
             "tipo_amamentacao=amamentacao",
+            'if sexo == "H":',
             "Para mulheres, selecione a condição reprodutiva",
             "self._peso_ajustado_calculo",
         ):

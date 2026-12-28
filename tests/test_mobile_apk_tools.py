@@ -36,6 +36,9 @@ class TestUtilitarioApk(unittest.TestCase):
         self.assertNotIn("if (offlineMode && caminho != null)", java)
         self.assertIn("ORIENTACOES =", builder)
         self.assertIn("validar_apk", builder)
+        self.assertIn('if defined JAVA_HOME (', bat)
+        self.assertIn('findstr /r /c:"^javac 17\\."', bat)
+        self.assertIn('if not errorlevel 1 exit /b 0', bat)
 
     def test_implementacao_fica_em_tools_mobile(self):
         implementacao = RAIZ / "tools" / "mobile" / "servir_apk.py"
