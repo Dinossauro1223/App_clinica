@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import shutil
 import sys
+import time
 
 
 class ErroInstalacao(RuntimeError):
@@ -40,6 +41,40 @@ def _validar_pacote(pasta: Path) -> None:
         )
 
 
+
+# O Windows Defender e outros indexadores podem manter arquivos do pacote
+# abertos por alguns instantes após a cópia. Nesses casos, MoveFileEx/os.replace
+# retorna WinError 5 (ou 32/33). Repetir a troca evita transformar um bloqueio
+# transitório em falha de atualização.
+_TENTATIVAS_RENOMEACAO = 6
+_INTERVALO_RENOMEACAO_INICIAL = 0.4
+_INTERVALO_RENOMEACAO_MAXIMO = 1.2
+
+
+def _substituir_com_retentativas(origem: Path, destino: Path) -> None:
+    """Renomeia atomicamente e repete erros de permissão/bloqueio transitórios."""
+    for tentativa in range(1, _TENTATIVAS_RENOMEACAO + 1):
+        try:
+            os.replace(origem, destino)
+            return
+        except OSError as exc:
+            winerror = getattr(exc, "winerror", None)
+            bloqueio_transitorio = isinstance(exc, PermissionError) or winerror in (5, 32, 33)
+            if not bloqueio_transitorio or tentativa >= _TENTATIVAS_RENOMEACAO:
+                raise
+            espera = min(
+                _INTERVALO_RENOMEACAO_INICIAL * (2 ** (tentativa - 1)),
+                _INTERVALO_RENOMEACAO_MAXIMO,
+            )
+            print(
+                "AVISO: o Windows ainda está usando arquivos da instalação; "
+                f"nova tentativa de publicação {tentativa + 1}/"
+                f"{_TENTATIVAS_RENOMEACAO} em {espera:.1f}s. "
+                f"Detalhe: {exc}"
+            )
+            time.sleep(espera)
+
+
 def instalar_pacote(origem: str | Path, destino: str | Path) -> Path:
     """Copia, valida e publica o pacote sem destruir a versão anterior em caso de falha."""
     fonte = Path(origem).expanduser().resolve()
@@ -59,7 +94,7 @@ def instalar_pacote(origem: str | Path, destino: str | Path) -> Path:
     if _existe(backup) and not _existe(saida):
         print(f"Recuperando pacote anterior de: {backup}")
         try:
-            os.replace(backup, saida)
+            _substituir_com_retentativas(backup, saida)
         except OSError as exc:
             raise ErroInstalacao(
                 f"Não foi possível recuperar a pasta anterior '{backup}': {exc}"
@@ -94,7 +129,7 @@ def instalar_pacote(origem: str | Path, destino: str | Path) -> Path:
     if destino_anterior_existe:
         print(f"Preservando a instalação atual temporariamente: {backup}")
         try:
-            os.replace(saida, backup)
+            _substituir_com_retentativas(saida, backup)
         except OSError as exc:
             try:
                 _remover(temporaria)
@@ -108,11 +143,11 @@ def instalar_pacote(origem: str | Path, destino: str | Path) -> Path:
             ) from exc
 
     try:
-        os.replace(temporaria, saida)
+        _substituir_com_retentativas(temporaria, saida)
     except OSError as exc:
         if destino_anterior_existe and _existe(backup):
             try:
-                os.replace(backup, saida)
+                _substituir_com_retentativas(backup, saida)
             except OSError as erro_retorno:
                 raise ErroInstalacao(
                     "A publicação do novo pacote falhou e o Windows também "
@@ -126,9 +161,11 @@ def instalar_pacote(origem: str | Path, destino: str | Path) -> Path:
         except OSError:
             pass
         raise ErroInstalacao(
-            "Não foi possível publicar o novo pacote na pasta final. "
-            "A versão anterior foi restaurada, quando existia. "
-            f"Detalhe do Windows: {exc}"
+            "Não foi possível publicar o novo pacote na pasta final mesmo após "
+            f"{_TENTATIVAS_RENOMEACAO} tentativas. A versão anterior foi restaurada, "
+            "quando existia. Feche o NutriLab e as janelas do Explorador abertas "
+            "nessa pasta; aguarde a verificação do antivírus terminar e execute "
+            f"o BAT novamente. Detalhe do Windows: {exc}"
         ) from exc
 
     _validar_pacote(saida)
