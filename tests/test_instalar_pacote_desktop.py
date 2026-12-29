@@ -63,11 +63,40 @@ class TestInstalarPacoteDesktop(unittest.TestCase):
             return replace_real(origem, destino)
 
         with mock.patch("tools.instalar_pacote_desktop.os.replace", side_effect=replace_com_bloqueio):
-            with self.assertRaisesRegex(ErroInstalacao, "Feche todas as janelas"):
-                instalar_pacote(self.origem, self.destino)
+            with mock.patch("tools.instalar_pacote_desktop.time.sleep"):
+                with self.assertRaisesRegex(ErroInstalacao, "Feche todas as janelas"):
+                    instalar_pacote(self.origem, self.destino)
 
         self.assertEqual((self.destino / "NutriLab.exe").read_bytes(), b"executavel-antigo")
         self.assertFalse(self.destino.with_name(self.destino.name + ".__novo").exists())
+
+    def test_publicacao_repete_bloqueio_transitorio_e_conclui(self):
+        self.criar_instalacao_anterior()
+        temporaria = self.destino.with_name(self.destino.name + ".__novo")
+        replace_real = os.replace
+        tentativas_publicacao = 0
+
+        def replace_com_bloqueio_transitorio(origem, destino):
+            nonlocal tentativas_publicacao
+            if Path(origem) == temporaria and Path(destino) == self.destino:
+                tentativas_publicacao += 1
+                if tentativas_publicacao < 3:
+                    raise PermissionError(5, "Acesso negado temporário")
+            return replace_real(origem, destino)
+
+        with mock.patch(
+            "tools.instalar_pacote_desktop.os.replace",
+            side_effect=replace_com_bloqueio_transitorio,
+        ):
+            with mock.patch("tools.instalar_pacote_desktop.time.sleep") as dormir:
+                resultado = instalar_pacote(self.origem, self.destino)
+
+        self.assertEqual(resultado, self.destino)
+        self.assertEqual(tentativas_publicacao, 3)
+        self.assertEqual(dormir.call_count, 2)
+        self.assertEqual((self.destino / "NutriLab.exe").read_bytes(), b"novo-executavel")
+        self.assertFalse(temporaria.exists())
+        self.assertFalse(self.destino.with_name(self.destino.name + ".__anterior").exists())
 
     def test_falha_ao_publicar_restaura_a_pasta_anterior(self):
         self.criar_instalacao_anterior()
@@ -83,8 +112,9 @@ class TestInstalarPacoteDesktop(unittest.TestCase):
             "tools.instalar_pacote_desktop.os.replace",
             side_effect=replace_com_falha_na_publicacao,
         ):
-            with self.assertRaisesRegex(ErroInstalacao, "versão anterior foi restaurada"):
-                instalar_pacote(self.origem, self.destino)
+            with mock.patch("tools.instalar_pacote_desktop.time.sleep"):
+                with self.assertRaisesRegex(ErroInstalacao, "versão anterior foi restaurada"):
+                    instalar_pacote(self.origem, self.destino)
 
         self.assertEqual((self.destino / "NutriLab.exe").read_bytes(), b"executavel-antigo")
         self.assertFalse(self.destino.with_name(self.destino.name + ".__anterior").exists())
