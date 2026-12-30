@@ -333,6 +333,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
                 linha,
                 values=["Não informado", "Tratamento conservador", "Hemodiálise", "Diálise peritoneal"],
                 width=205, state="readonly",
+                command=lambda _valor: self._avaliar_renal(),
             )
             self.cb_dialise.set("Não informado")
             self.cb_dialise.pack(side="left", padx=(0, 8), pady=(0, 8))
@@ -552,8 +553,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             _set(self.e_creatinina, (renal.get("exames_apoio") or {}).get("creatinina"))
             _set(self.e_ureia, (renal.get("exames_apoio") or {}).get("ureia"))
             _set(self.e_albumina_serica, (renal.get("exames_apoio") or {}).get("albumina_serica"))
-            if renal:
-                self._avaliar_renal()
+            self._avaliar_renal()
         _set(self.e_volume_etapa, dieta.get("volume_por_etapa_ml"))
         _set(self.e_etapas, dieta.get("etapas", 1))
         progressao = dados.get("progressao_enteral") or {}
