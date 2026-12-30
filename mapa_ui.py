@@ -4322,6 +4322,8 @@ class FormRegistro(_Janela):
         # antes da primeira atualização dos controles de meta energética.
         self._meta_kcal_metodo_codigo = "manual"
         self._descricao_metodo_energetico = ""
+        self._metodo_energetico_escolhido_usuario = False
+        self._metodo_energetico_existente = bool(self.reg.get("meta_kcal_metodo") or self.reg.get("meta_kcal") is not None)
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
         self._imagens_escala = []
         # A geometria da ficha é calculada uma única vez na abertura, com base
@@ -4347,6 +4349,7 @@ class FormRegistro(_Janela):
         self.bind("<Control-S>", self._atalho_salvar)
         self.bind("<Escape>", self._atalho_fechar)
         self._preencher()
+        self._atualizar_opcoes_metodos_energeticos()
         self._recalcular()
         self._autosave_ativo = not somente_leitura
         self.protocol("WM_DELETE_WINDOW", self._fechar_com_salvamento)
@@ -4993,8 +4996,11 @@ class FormRegistro(_Janela):
         l = self._linha(q)
         self.seg_via = self._seg(l, "Via", mdb.VIAS, cmd=self._via_mudou)
         l = self._linha(q)
-        self.seg_dva = self._seg(l, "DVA", ["Sim", "Não", "—"])
-        self.seg_dva.set("—")
+        self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS,
+                                  cmd=lambda _v: self._recalcular_oferta())
+        l = self._linha(q)
+        self.seg_dva = self._seg(l, "DVA (Drogas vasoativas)", ["Sim", "Não"])
+        self.seg_dva.set("Não")
         ctk.CTkLabel(q, text="Características nutricionais:", font=ctk.CTkFont(size=12, weight="bold")).pack(
             anchor="w", padx=12, pady=(6, 2)
         )
@@ -5024,6 +5030,31 @@ class FormRegistro(_Janela):
             )).pack(side="left", padx=(0, 16))
             colunas_carac += 1
 
+        self.frame_condicoes_especificas = ctk.CTkFrame(q, fg_color="transparent")
+        self.frame_condicoes_especificas.pack(fill="x", padx=12, pady=(0, 4))
+        self.linha_tipo_dm = ctk.CTkFrame(self.frame_condicoes_especificas, fg_color="transparent")
+        ctk.CTkLabel(self.linha_tipo_dm, text="Tipo de diabetes:", width=150, anchor="w").pack(side="left")
+        self.cb_tipo_dm = self._reg(ctk.CTkComboBox(
+            self.linha_tipo_dm, values=["Selecione", "Tipo 1", "Tipo 2"],
+            width=150, state="readonly",
+            command=lambda _v: self._caracteristica_mudou("dm"),
+        ))
+        self.cb_tipo_dm.set("Selecione")
+        self.cb_tipo_dm.pack(side="left")
+        self.linha_tipo_dm.pack(fill="x", pady=2)
+        self.linha_modalidade_drc = ctk.CTkFrame(self.frame_condicoes_especificas, fg_color="transparent")
+        ctk.CTkLabel(self.linha_modalidade_drc, text="Tratamento da DRC:", width=150, anchor="w").pack(side="left")
+        self.cb_modalidade_drc = self._reg(ctk.CTkComboBox(
+            self.linha_modalidade_drc,
+            values=["Não informado", "Tratamento conservador", "Hemodiálise", "Diálise peritoneal"],
+            width=220, state="readonly",
+            command=lambda _v: self._caracteristica_mudou("drc"),
+        ))
+        self.cb_modalidade_drc.set("Não informado")
+        self.cb_modalidade_drc.pack(side="left")
+        self.linha_modalidade_drc.pack(fill="x", pady=2)
+        self._atualizar_campos_condicoes_especificas()
+
         self.frame_recomendacoes_caracteristicas = ctk.CTkFrame(
             q, fg_color="transparent"
         )
@@ -5041,6 +5072,8 @@ class FormRegistro(_Janela):
             lambda _evento: self._atualizar_recomendacoes_caracteristicas(),
             add="+",
         )
+        self.e_idade.bind("<KeyRelease>", lambda _evento: self._atualizar_opcoes_metodos_energeticos(), add="+")
+        self.e_meses.bind("<KeyRelease>", lambda _evento: self._atualizar_opcoes_metodos_energeticos(), add="+")
         l = self._linha(q)
         ctk.CTkLabel(l, text="Outras doenças relatadas:").pack(side="left", padx=(0, 6))
         self.var_cond = {}
@@ -5049,9 +5082,6 @@ class FormRegistro(_Janela):
             self._reg(ctk.CTkCheckBox(l, text=nome, variable=self.var_cond[codigo], width=20)).pack(side="left", padx=6)
         ctk.CTkLabel(l, text="(com as marcações acima, escolhem as condutas de alta)", text_color=tema.SUAVE,
                      font=ctk.CTkFont(size=11)).pack(side="left", padx=8)
-        l = self._linha(q)
-        self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS,
-                                  cmd=lambda _v: self._recalcular_oferta())
         l = self._linha(q)
         self.btn_refeicoes_dia = self._reg(_btn(
             l, "Registrar refeições orais do dia", self._abrir_refeicoes_dia,
@@ -5074,8 +5104,8 @@ class FormRegistro(_Janela):
         self.lbl_meta_peso_ref.pack(anchor="w", padx=12, pady=(0, 4))
         ctk.CTkLabel(l, text="Método energético:").pack(side="left", padx=(0, 5))
         self.cb_meta_kcal_metodo = self._reg(ctk.CTkComboBox(
-            l, values=["Manual", "Fórmula de bolso", "DRI 2023 (EER)"],
-            width=190, state="readonly", command=lambda _v: self._atualizar_meta_energetica()
+            l, values=["Manual", "Fórmula de bolso", "Harris-Benedict (1919)", "Mifflin-St Jeor (1990)", "Cunningham (1980)", "DRI 2023 (EER)"],
+            width=250, state="readonly", command=self._metodo_energetico_mudou
         ))
         self.cb_meta_kcal_metodo.set("Manual")
         self.cb_meta_kcal_metodo.pack(side="left", padx=(0, 8))
@@ -5092,10 +5122,22 @@ class FormRegistro(_Janela):
             l, values=["25", "30", "35"], width=76, state="readonly",
             command=lambda _v: self._atualizar_meta_energetica()
         ))
-        self.cb_meta_kcal_kg.set("25")
+        self.cb_meta_kcal_kg.set("30")
         self.cb_meta_kcal_kg.pack(side="left", padx=(0, 5))
         ctk.CTkLabel(l, text="kcal/kg/dia").pack(side="left", padx=(0, 8))
 
+        self.linha_tmb_fator = self._linha(self.frame_meta_dinamica)
+        l = self.linha_tmb_fator
+        ctk.CTkLabel(l, text="Fator de atividade/estresse informado:").pack(side="left", padx=(0, 5))
+        self.e_fator_tmb = self._reg(ctk.CTkEntry(l, width=100, placeholder_text="ex.: 1,2"))
+        self.e_fator_tmb.pack(side="left", padx=(0, 6))
+        self.e_fator_tmb.bind("<KeyRelease>", lambda _e: self._atualizar_meta_energetica(), add="+")
+        self.linha_tmb_gordura = self._linha(self.frame_meta_dinamica)
+        l = self.linha_tmb_gordura
+        ctk.CTkLabel(l, text="% de gordura corporal (para Cunningham):").pack(side="left", padx=(0, 5))
+        self.e_gordura_tmb = self._reg(ctk.CTkEntry(l, width=100, placeholder_text="% gordura"))
+        self.e_gordura_tmb.pack(side="left", padx=(0, 6))
+        self.e_gordura_tmb.bind("<KeyRelease>", lambda _e: self._atualizar_meta_energetica(), add="+")
         self.linha_dri_pal = self._linha(self.frame_meta_dinamica)
         l = self.linha_dri_pal
         ctk.CTkLabel(l, text="NAF (Nível de Atividade Física):").pack(side="left", padx=(0, 5))
@@ -5166,6 +5208,7 @@ class FormRegistro(_Janela):
         self.lbl_dri_orientacao._meta_linha_visivel = True
         self.linhas_dri = [self.linha_dri_pal, self.linha_dri_condicao, self.linha_dri_semanas,
                            self.linha_dri_imc_pre, self.linha_dri_meses_posparto, self.linha_dri_amamentacao]
+        self.linhas_tmb = [self.linha_tmb_fator, self.linha_tmb_gordura]
 
         ctk.CTkLabel(q, text="2. Meta proteica", font=ctk.CTkFont(size=13, weight="bold"),
                      text_color=VERDE_ESC).pack(anchor="w", padx=12, pady=(8, 2))
@@ -5574,12 +5617,14 @@ class FormRegistro(_Janela):
         if r.get("via"):
             self.seg_via.set(r["via"])
         dva_salva = r.get("dva")
-        self.seg_dva.set("Sim" if dva_salva == 1 else "Não" if dva_salva == 0 else "—")
+        self.seg_dva.set("Sim" if dva_salva == 1 else "Não")
         _set_entry(self.e_meta_kcal, _fmt(r.get("meta_kcal")).replace(",0", "") if r.get("meta_kcal") is not None else "")
         metodo_salvo = {
-            "manual": "Manual", "bolso": "Fórmula de bolso", "dri2023": "DRI 2023 (EER)"
+            "manual": "Manual", "bolso": "Fórmula de bolso", "harris1919": "Harris-Benedict (1919)", "mifflin1990": "Mifflin-St Jeor (1990)", "cunningham1980": "Cunningham (1980)", "dri2023": "DRI 2023 (EER)"
         }.get(r.get("meta_kcal_metodo") or "", "Manual")
         self.cb_meta_kcal_metodo.set(metodo_salvo)
+        _set_entry(self.e_fator_tmb, r.get("meta_kcal_fator"))
+        _set_entry(self.e_gordura_tmb, r.get("meta_kcal_percentual_gordura"))
         pal_salvo = {
             "inativo": "Inativo", "pouco_ativo": "Pouco ativo",
             "ativo": "Ativo", "muito_ativo": "Muito ativo",
@@ -5623,6 +5668,12 @@ class FormRegistro(_Janela):
             campo_legado = item_carac.get("campo_legado")
             marcada = bool(r.get(campo_legado)) if campo_legado else item_carac["codigo"] in selecionadas_custom
             self.var_carac[item_carac["codigo"]].set(1 if marcada else 0)
+        self.cb_tipo_dm.set({"tipo1": "Tipo 1", "tipo2": "Tipo 2"}.get(str(r.get("tipo_dm") or "").casefold(), "Selecione"))
+        self.cb_modalidade_drc.set({
+            "conservador": "Tratamento conservador", "hemodialise": "Hemodiálise",
+            "peritoneal": "Diálise peritoneal",
+        }.get(str(r.get("modalidade_drc") or "").casefold(), "Não informado"))
+        self._atualizar_campos_condicoes_especificas()
         ativas = mdb.codigos_condicoes(r.get("condicoes"))
         for codigo, var in self.var_cond.items():
             var.set(1 if codigo in ativas else 0)
@@ -5919,6 +5970,8 @@ class FormRegistro(_Janela):
 
     def _coletar(self):
         self._processar_recalculo_pendente()
+        if self.var_carac.get("dm") and self.var_carac["dm"].get() and self.cb_tipo_dm.get() not in ("Tipo 1", "Tipo 2"):
+            raise ValueError("Selecione se o diabetes mellitus é tipo 1 ou tipo 2.")
         if self.cb_meta_kcal_metodo.get() != "Manual":
             total_energetico = self._atualizar_meta_energetica()
             if total_energetico is None or nc.parse_num(self.e_meta_kcal.get()) is None:
@@ -5995,9 +6048,13 @@ class FormRegistro(_Janela):
             "peso_medido_em": peso_medido_em,
             "data_reavaliacao": reav, "via": self.seg_via.get() or None,
             "dva": {"Sim": 1, "Não": 0}.get(self.seg_dva.get()),
+            "tipo_dm": {"Tipo 1": "tipo1", "Tipo 2": "tipo2"}.get(self.cb_tipo_dm.get()) if self.var_carac.get("dm") and self.var_carac["dm"].get() else None,
+            "modalidade_drc": {"Tratamento conservador": "conservador", "Hemodiálise": "hemodialise", "Diálise peritoneal": "peritoneal"}.get(self.cb_modalidade_drc.get()) if self.var_carac.get("drc") and self.var_carac["drc"].get() else None,
             "tipo_dieta": self.reg.get("tipo_dieta"),
             "meta_kcal": n(self.e_meta_kcal),
             "meta_kcal_metodo": self._meta_kcal_metodo_codigo,
+            "meta_kcal_fator": n(self.e_fator_tmb),
+            "meta_kcal_percentual_gordura": n(self.e_gordura_tmb),
             "dri_pal": {
                 "Inativo": "inativo", "Pouco ativo": "pouco_ativo",
                 "Ativo": "ativo", "Muito ativo": "muito_ativo",
@@ -6057,6 +6114,8 @@ class FormRegistro(_Janela):
         registro = {
             "idade_anos": nc.parse_num(self.e_idade.get()),
             "idade_meses": nc.parse_num(self.e_meses.get()),
+            "tipo_dm": {"Tipo 1": "tipo1", "Tipo 2": "tipo2"}.get(self.cb_tipo_dm.get()),
+            "modalidade_drc": {"Tratamento conservador": "conservador", "Hemodiálise": "hemodialise", "Diálise peritoneal": "peritoneal"}.get(self.cb_modalidade_drc.get()),
             "caracteristicas_json": json.dumps([
                 item["codigo"] for item in self._caracteristicas_catalogo
                 if not item.get("campo_legado")
@@ -6118,6 +6177,8 @@ class FormRegistro(_Janela):
         """Atualiza efeitos específicos da marcação e agenda a persistência do registro."""
         if codigo == "drc":
             self._atualizar_meta_hidrica()
+        if codigo in ("dm", "drc"):
+            self._atualizar_campos_condicoes_especificas()
         self._atualizar_recomendacoes_caracteristicas()
         self._agendar_salvamento_automatico()
         self._atualizar_evolucao_automatica()
@@ -7184,7 +7245,8 @@ class FormRegistro(_Janela):
             "idade_anos": "e_idade", "idade_meses": "e_meses",
             "aj_cm": "e_aj", "pp_cm": "e_pp", "pb_cm": "e_pb",
             "altura_cm": "e_altura", "peso_kg": "e_peso",
-            "meta_kcal": "e_meta_kcal", "meta_proteina_g": "e_meta_ptn",
+            "meta_kcal": "e_meta_kcal", "meta_kcal_fator": "e_fator_tmb",
+            "meta_kcal_percentual_gordura": "e_gordura_tmb", "meta_proteina_g": "e_meta_ptn",
             "meta_fibras_g": "e_meta_fibras", "dri_semanas_gestacao": "e_dri_semanas",
             "dri_meses_posparto": "e_dri_meses_posparto",
             "fi_freq": "e_fi_freq", "fi_dias_ausente": "e_fi_dias",
@@ -7211,7 +7273,9 @@ class FormRegistro(_Janela):
 
         combos = {
             "meta_kcal_metodo": ("cb_meta_kcal_metodo", {
-                "manual": "Manual", "bolso": "Fórmula de bolso", "dri2023": "DRI 2023 (EER)"}),
+                "manual": "Manual", "bolso": "Fórmula de bolso", "harris1919": "Harris-Benedict (1919)", "mifflin1990": "Mifflin-St Jeor (1990)", "cunningham1980": "Cunningham (1980)", "dri2023": "DRI 2023 (EER)"}),
+            "tipo_dm": ("cb_tipo_dm", {"tipo1": "Tipo 1", "tipo2": "Tipo 2"}),
+            "modalidade_drc": ("cb_modalidade_drc", {"conservador": "Tratamento conservador", "hemodialise": "Hemodiálise", "peritoneal": "Diálise peritoneal"}),
             "dri_pal": ("cb_dri_pal", {
                 "inativo": "Inativo", "pouco_ativo": "Pouco ativo", "ativo": "Ativo", "muito_ativo": "Muito ativo"}),
             "dri_condicao_reprodutiva": ("cb_dri_condicao", {
@@ -7375,7 +7439,7 @@ class FormRegistro(_Janela):
             anterior = None
         if anterior:
             chaves = (
-                "idade_anos", "idade_meses", "sexo", "cor",
+                "idade_anos", "idade_meses", "sexo", "cor", "tipo_dm", "modalidade_drc",
                 "aj_cm", "pp_cm", "pb_cm", "altura_cm", "peso_kg",
                 "altura_origem", "peso_origem", "antropometria_nao_realizada",
                 "motivo_antropometria_nao_realizada",
