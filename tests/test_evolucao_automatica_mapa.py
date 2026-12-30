@@ -18,6 +18,7 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
             "meta_kcal": 1800,
             "meta_kcal_metodo": "dri2023",
             "dm": 1,
+            "tipo_dm": "tipo2",
             "has": 1,
             "meta_proteina_g": 80,
             "via": "Oral",
@@ -103,13 +104,20 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertNotIn("Resumo gerado automaticamente", texto)
         self.assertNotIn("Revisar e confirmar os achados, metas e conduta", texto)
         self.assertNotIn("**", texto)
-        self.assertIn("DVA: Sim.", texto)
+        self.assertIn("DVA (Drogas vasoativas): Sim.", texto)
+        self.assertIn("Diabetes mellitus: Tipo 2.", texto)
         self.assertIn("Meta hídrica: 2.100 mL/dia", texto)
         self.assertRegex(texto, r"Meta hídrica: .*\[\d+\]")
         self.assertRegex(texto, r"\[\d+\] HU-UFGD/EBSERH\. PRT\.EMTN\.001")
         self.assertNotIn("Tipo de dieta:", texto)
         self.assertNotIn("Estimativa automática", texto)
         self.assertNotIn("automaticamente", texto.casefold())
+
+    def test_dva_negativa_nao_aparece_na_evolucao(self):
+        registro = self._registro()
+        registro["dva"] = 0
+        texto = ev.gerar_evolucao_mapa(registro, data_iso="2026-12-02", leito_codigo="EX-01")
+        self.assertNotIn("DVA", texto)
 
     def test_observacoes_sao_separadas_por_pontos_incluem_alergias_sem_aviso_bibliografico(self):
         registro = self._registro()
