@@ -6590,13 +6590,18 @@ class FormRegistro(_Janela):
                     raise amb.ErroAmbulatorial("O resultado da TMB não é válido.")
                 total = tmb * fator
                 _set_entry(self.e_meta_kcal, str(round(total)))
+                rotulo_base = (
+                    "gasto energético de repouso (GER)"
+                    if metodo == "Mifflin-St Jeor (1990)"
+                    else "taxa metabólica basal (TMB)"
+                )
                 self._descricao_metodo_energetico = (
-                    f"{metodo}: TMB estimada em {tmb:.0f} kcal/dia × fator {fator:g} "
+                    f"{metodo}: {rotulo_base} estimado em {tmb:.0f} kcal/dia × fator {fator:g} "
                     f"= {total:.0f} kcal/dia; peso considerado {peso_calculo:.1f} kg. Equação: {citacao}."
                 )
                 if rotulo_dri is not None:
                     rotulo_dri.configure(
-                        text=f"Meta estimada: {total:.0f} kcal/dia (TMB {tmb:.0f} kcal/dia × fator {fator:g}).",
+                        text=f"Meta estimada: {total:.0f} kcal/dia ({rotulo_base} {tmb:.0f} kcal/dia × fator {fator:g}).",
                         text_color=tema.TEXTO,
                     )
                 return total
