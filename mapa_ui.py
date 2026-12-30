@@ -7423,7 +7423,7 @@ class FormRegistro(_Janela):
             "meta_kcal_metodo": ("cb_meta_kcal_metodo", {
                 "manual": "Manual", "bolso": "Fórmula de bolso", "harris1919": "Harris-Benedict (1919)", "mifflin1990": "Mifflin-St Jeor (1990)", "cunningham1980": "Cunningham (1980)", "dri2023": "DRI 2023 (EER)"}),
             "tipo_dm": ("cb_tipo_dm", {"tipo1": "Tipo 1", "tipo2": "Tipo 2"}),
-            "modalidade_drc": ("cb_modalidade_drc", {"conservador": "Tratamento conservador", "hemodialise": "Hemodiálise", "peritoneal": "Diálise peritoneal"}),
+            "modalidade_drc": ("cb_modalidade_drc", {"nao_informada": "Não informado", "conservador": "Tratamento conservador", "hemodialise": "Hemodiálise", "peritoneal": "Diálise peritoneal"}),
             "dri_pal": ("cb_dri_pal", {
                 "inativo": "Inativo", "pouco_ativo": "Pouco ativo", "ativo": "Ativo", "muito_ativo": "Muito ativo"}),
             "dri_condicao_reprodutiva": ("cb_dri_condicao", {
