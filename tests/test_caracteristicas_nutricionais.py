@@ -325,6 +325,9 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
             "data": "2026-12-13", "id_leito": leito,
             "nome_paciente": "Paciente Fictício", "itu": 1,
             "caracteristicas_json": '["celiaca"]',
+            "dm": 1, "tipo_dm": "tipo2", "drc": 1,
+            "modalidade_drc": "hemodialise",
+            "meta_kcal_fator": 1.35, "meta_kcal_percentual_gordura": 22,
         })
         # Payload legado não traz os campos criados na versão atual.
         mdb.salvar_registro(self.db, {
@@ -334,6 +337,10 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         registro = mdb.obter_registro(self.db, "2026-12-13", leito)
         self.assertEqual(registro["itu"], 1)
         self.assertEqual(registro["caracteristicas_json"], '["celiaca"]')
+        self.assertEqual(registro["tipo_dm"], "tipo2")
+        self.assertEqual(registro["modalidade_drc"], "hemodialise")
+        self.assertEqual(registro["meta_kcal_fator"], 1.35)
+        self.assertEqual(registro["meta_kcal_percentual_gordura"], 22)
 
     def test_exportacao_reconhece_itu_como_caracteristica_marcada(self):
         marcada = mapa_export._caracteristicas_marcadas({"itu": 1})
