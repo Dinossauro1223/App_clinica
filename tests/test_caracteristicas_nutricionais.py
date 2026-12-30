@@ -377,6 +377,8 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertNotIn("cb_condicao_renal", codigo)
         self.assertIn("DRC: marcada no Mapa", codigo)
         self.assertIn('values=["Não", "Sim"]', codigo)
+        self.assertIn('values=["Não informado", "Tratamento conservador", "Hemodiálise", "Diálise peritoneal"]', codigo)
+        self.assertIn('"modalidade_tratamento": {', codigo)
         self.assertIn('"condicao_renal": "DRC + LRA" if self.cb_lra_associada.get() == "Sim" else "DRC"', codigo)
         self.assertIn('"drc_confirmada": True', codigo)
 
