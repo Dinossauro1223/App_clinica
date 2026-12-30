@@ -85,6 +85,15 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         )
         self.assertEqual((faixa["kcal_min"], faixa["kcal_max"]), (25, 28))
 
+    def test_dm_sem_subtipo_nao_aplica_recomendacao_especifica(self):
+        recomendacao = mdb.recomendacoes_caracteristicas(
+            self.db, {"idade_anos": 42, "dm": 1}
+        )[0]
+        self.assertIsNone(recomendacao["faixa_etaria"])
+        self.assertEqual(recomendacao["valores"], {})
+        self.assertIn("Selecione se o diabetes é tipo 1 ou tipo 2", recomendacao["mensagem"])
+        self.assertIsNone(recomendacao["citacao"])
+
     def test_dm_mostra_faixa_adulta_sbd_com_renal_preservada(self):
         recomendacao = mdb.recomendacoes_caracteristicas(
             self.db, {"idade_anos": 42, "dm": 1, "tipo_dm": "tipo2"}
@@ -98,14 +107,14 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertNotIn("Carboidratos", recomendacao["valores"])
 
     def test_faixa_etaria_usa_anos_completos_e_nao_avanca_por_meses(self):
-        adolescente = mdb.recomendacoes_caracteristicas(
-            self.db, {"idade_anos": 17, "idade_meses": 11, "dm": 1, "tipo_dm": "tipo1"}
+        adolescente_dm2 = mdb.recomendacoes_caracteristicas(
+            self.db, {"idade_anos": 17, "idade_meses": 11, "dm": 1, "tipo_dm": "tipo2"}
         )[0]
-        adulto = mdb.recomendacoes_caracteristicas(
+        adulto_dm2 = mdb.recomendacoes_caracteristicas(
             self.db, {"idade_anos": 59, "idade_meses": 11, "dm": 1, "tipo_dm": "tipo2"}
         )[0]
-        self.assertEqual(adolescente["faixa_etaria"], "0–17 anos")
-        self.assertEqual(adulto["faixa_etaria"], "18–59 anos")
+        self.assertIsNone(adolescente_dm2["faixa_etaria"])
+        self.assertEqual(adulto_dm2["faixa_etaria"], "18–59 anos")
 
     def test_dm2_pediatrico_nao_recebe_recomendacao_adulta_por_idade_em_meses(self):
         recomendacao = mdb.recomendacoes_caracteristicas(
