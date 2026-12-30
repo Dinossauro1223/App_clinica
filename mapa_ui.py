@@ -6339,9 +6339,12 @@ class FormRegistro(_Janela):
         fator = getattr(self, "linha_meta_kcal_fator", None)
         resultado = getattr(self, "lbl_dri_resultado", None)
         self._exibir_linha_meta(fator, bolso, resultado)
+        tmb = metodo in ("Harris-Benedict (1919)", "Mifflin-St Jeor (1990)", "Cunningham (1980)")
+        self._exibir_linha_meta(getattr(self, "linha_tmb_fator", None), tmb, resultado)
+        self._exibir_linha_meta(getattr(self, "linha_tmb_gordura", None), metodo == "Cunningham (1980)", resultado)
         for linha in getattr(self, "linhas_dri", []):
             self._exibir_linha_meta(linha, dri, resultado)
-        self._exibir_linha_meta(getattr(self, "lbl_dri_orientacao", None), dri)
+        self._exibir_linha_meta(getattr(self, "lbl_dri_orientacao", None), True)
 
     def _atualizar_campos_dri_reprodutivos(self):
         """Exibe apenas os campos reprodutivos pertinentes à mulher e à condição selecionada."""
@@ -6378,13 +6381,91 @@ class FormRegistro(_Janela):
         if valor == "Mulher" and self.cb_dri_condicao.get() == "Não se aplica":
             self.cb_dri_condicao.set("Selecione")
         self._atualizar_campos_dri_reprodutivos()
+        self._atualizar_opcoes_metodos_energeticos()
         self._atualizar_meta_energetica()
+
+    def _atualizar_campos_condicoes_especificas(self):
+        """Mostra DM1/DM2 e modalidade da DRC somente quando a condição está marcada."""
+        dm = bool(self.var_carac.get("dm") and self.var_carac["dm"].get())
+        drc = bool(self.var_carac.get("drc") and self.var_carac["drc"].get())
+        for linha, visivel in ((self.linha_tipo_dm, dm), (self.linha_modalidade_drc, drc)):
+            if visivel and not linha.winfo_manager():
+                linha.pack(fill="x", pady=2)
+            elif not visivel and linha.winfo_manager():
+                linha.pack_forget()
+
+    def _idade_anos_metodos_energeticos(self):
+        idade_meses, _dias, _decimais, _erro = self._idade_para_oms()
+        return idade_meses / 12 if idade_meses is not None else None
+
+    def _atualizar_opcoes_metodos_energeticos(self):
+        """Esconde equações adultas/DRI em menores e escolhe o padrão por idade."""
+        seletor = getattr(self, "cb_meta_kcal_metodo", None)
+        if seletor is None:
+            return
+        idade = self._idade_anos_metodos_energeticos()
+        adulto = idade is not None and idade >= 19
+        opcoes = ["Manual", "Fórmula de bolso"]
+        if adulto:
+            opcoes.extend([
+                "Harris-Benedict (1919)", "Mifflin-St Jeor (1990)",
+                "Cunningham (1980)", "DRI 2023 (EER)",
+            ])
+        atual = seletor.get()
+        if atual not in opcoes:
+            atual = "DRI 2023 (EER)" if adulto else "Fórmula de bolso"
+            seletor.set(atual)
+        elif not self._metodo_energetico_escolhido_usuario and not self._metodo_energetico_existente:
+            atual = "DRI 2023 (EER)" if adulto else "Fórmula de bolso"
+            seletor.set(atual)
+        seletor.configure(values=opcoes)
+        if atual == "Fórmula de bolso" and not self._metodo_energetico_existente:
+            self.cb_meta_kcal_kg.set("30")
+        self._atualizar_visibilidade_meta_energetica(atual)
+        self._atualizar_info_metodo_energetico(atual)
+
+    def _metodo_energetico_mudou(self, valor=None):
+        self._metodo_energetico_escolhido_usuario = True
+        self._atualizar_meta_energetica()
+
+    def _atualizar_info_metodo_energetico(self, metodo=None):
+        metodo = metodo or self.cb_meta_kcal_metodo.get()
+        textos = {
+            "Manual": "Finalidade: registrar uma meta definida pelo nutricionista, sem cálculo automático.",
+            "Fórmula de bolso": (
+                "Finalidade: estimativa prática por peso. 30 kcal/kg/dia vem pré-selecionado; 25 e 35 também estão disponíveis. "
+                "A ESPEN descreve 25 kcal/kg como mínimo para dieta padrão e 30 kcal/kg para dieta hospitalar; ajuste conforme condição clínica. "
+                "Não é uma equação preditiva individual."
+            ),
+            "Harris-Benedict (1919)": (
+                "Finalidade: estimar a taxa metabólica basal em adultos. O VET é obtido multiplicando a TMB pelo fator de atividade/estresse "
+                "informado pelo nutricionista. Referência: Harris e Benedict, 1919."
+            ),
+            "Mifflin-St Jeor (1990)": (
+                "Finalidade: estimar o gasto energético de repouso em adultos. O VET é obtido multiplicando a estimativa pelo fator de "
+                "atividade/estresse informado pelo nutricionista. Referência: Mifflin et al., 1990."
+            ),
+            "Cunningham (1980)": (
+                "Finalidade: estimar a TMB com base na massa livre de gordura (500 + 22 × MLG). Exige percentual de gordura corporal. "
+                "O VET é obtido pelo fator de atividade/estresse informado. Referência: Cunningham, 1980."
+            ),
+            "DRI 2023 (EER)": (
+                "Finalidade: estimar a necessidade energética (EER) para adultos a partir de 19 anos da população geral, com idade, sexo, "
+                "peso, estatura e NAF. É a opção padrão para adultos elegíveis; em menores de 19 anos, use método apropriado à idade."
+            ),
+        }
+        label = getattr(self, "lbl_dri_orientacao", None)
+        if label is not None:
+            label.configure(text=textos.get(metodo, "Selecione um método energético."))
 
     @staticmethod
     def _metodo_energetico_codigo(rotulo):
         return {
             "Manual": "manual",
             "Fórmula de bolso": "bolso",
+            "Harris-Benedict (1919)": "harris1919",
+            "Mifflin-St Jeor (1990)": "mifflin1990",
+            "Cunningham (1980)": "cunningham1980",
             "DRI 2023 (EER)": "dri2023",
         }.get(str(rotulo or ""), "manual")
 
@@ -6414,6 +6495,7 @@ class FormRegistro(_Janela):
         if callable(atualizar_campos):
             atualizar_campos()
         self._descricao_metodo_energetico = ""
+        self._atualizar_info_metodo_energetico(metodo)
         rotulo_dri = getattr(self, "lbl_dri_resultado", None)
         if metodo == "Manual":
             if rotulo_dri is not None:
@@ -6451,6 +6533,66 @@ class FormRegistro(_Janela):
                     text_color=tema.TEXTO,
                 )
             return total
+
+        if metodo in ("Harris-Benedict (1919)", "Mifflin-St Jeor (1990)", "Cunningham (1980)"):
+            try:
+                idade_meses, _, _, erro_idade = self._idade_para_oms()
+                if idade_meses is None:
+                    raise amb.ErroAmbulatorial(erro_idade or "Informe a idade.")
+                idade = idade_meses / 12.0
+                if idade < 19:
+                    raise amb.ErroAmbulatorial("As equações adultas selecionadas só ficam disponíveis a partir de 19 anos.")
+                altura = nc.parse_num(self.e_altura.get())
+                peso_calculo = getattr(self, "_peso_ajustado_calculo", None)
+                if altura is None or altura <= 0 or peso_calculo is None or peso_calculo <= 0:
+                    raise amb.ErroAmbulatorial("Informe peso e estatura válidos.")
+                sexo = {"Homem": "H", "Mulher": "M"}.get(self.seg_sexo.get())
+                if sexo is None:
+                    raise amb.ErroAmbulatorial("Informe o sexo do paciente.")
+                fator = nc.parse_num(self.e_fator_tmb.get())
+                if fator is None or fator <= 0 or fator > 3:
+                    raise amb.ErroAmbulatorial("Informe um fator de atividade/estresse maior que 0 e até 3.")
+                if metodo == "Harris-Benedict (1919)":
+                    tmb = (
+                        655.0955 + 9.5634 * peso_calculo + 1.8496 * altura - 4.6756 * idade
+                        if sexo == "M" else
+                        66.4730 + 13.7516 * peso_calculo + 5.0033 * altura - 6.7550 * idade
+                    )
+                    citacao = "Harris; Benedict (1919)"
+                elif metodo == "Mifflin-St Jeor (1990)":
+                    tmb = (
+                        10.0 * peso_calculo + 6.25 * altura - 5.0 * idade - 161.0
+                        if sexo == "M" else
+                        10.0 * peso_calculo + 6.25 * altura - 5.0 * idade + 5.0
+                    )
+                    citacao = "Mifflin; St Jeor (1990)"
+                else:
+                    percentual = nc.parse_num(self.e_gordura_tmb.get())
+                    if percentual is None or percentual < 0 or percentual >= 100:
+                        raise amb.ErroAmbulatorial("Informe percentual de gordura corporal entre 0 e menos de 100%.")
+                    massa_livre_gordura = peso_calculo * (1.0 - percentual / 100.0)
+                    tmb = 500.0 + 22.0 * massa_livre_gordura
+                    citacao = "Cunningham (1980)"
+                if not tmb > 0:
+                    raise amb.ErroAmbulatorial("O resultado da TMB não é válido.")
+                total = tmb * fator
+                _set_entry(self.e_meta_kcal, str(round(total)))
+                self._descricao_metodo_energetico = (
+                    f"{metodo}: TMB estimada em {tmb:.0f} kcal/dia × fator {fator:g} "
+                    f"= {total:.0f} kcal/dia; peso considerado {peso_calculo:.1f} kg. Equação: {citacao}."
+                )
+                if rotulo_dri is not None:
+                    rotulo_dri.configure(
+                        text=f"Meta estimada: {total:.0f} kcal/dia (TMB {tmb:.0f} kcal/dia × fator {fator:g}).",
+                        text_color=tema.TEXTO,
+                    )
+                return total
+            except (ValueError, TypeError, AttributeError) as exc:
+                _set_entry(self.e_meta_kcal, "")
+                if rotulo_dri is not None:
+                    rotulo_dri.configure(text=str(exc), text_color=tema.LARANJA_TEXTO)
+                self._descricao_metodo_energetico = ""
+                return None
 
         try:
             idade_meses, _, _, erro_idade = self._idade_para_oms()
