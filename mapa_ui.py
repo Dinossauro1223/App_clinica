@@ -6492,7 +6492,13 @@ class FormRegistro(_Janela):
         tradutor = getattr(self, "_metodo_energetico_codigo", None)
         codigo = (
             tradutor(metodo) if callable(tradutor) else
-            {"Manual": "manual", "Fórmula de bolso": "bolso", "DRI 2023 (EER)": "dri2023"}.get(metodo, "manual")
+            {
+                "Manual": "manual", "Fórmula de bolso": "bolso",
+                "Harris-Benedict (1919)": "harris1919",
+                "Mifflin-St Jeor (1990)": "mifflin1990",
+                "Cunningham (1980)": "cunningham1980",
+                "DRI 2023 (EER)": "dri2023",
+            }.get(metodo, "manual")
         )
         self._meta_kcal_metodo_codigo = codigo
         atualizar_visibilidade = getattr(self, "_atualizar_visibilidade_meta_energetica", None)
