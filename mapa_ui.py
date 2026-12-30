@@ -344,6 +344,9 @@ class MapaUI:
         self._sync_timer = None
         self._pagina_visivel = True
         self._arraste_leito = None
+        self._formulario_edicao_ativo = None
+        self._painel_resumo_edicao = None
+        self._resumo_edicao_labels = {}
 
     # ------------------------------------------------------------------ configurações
     @property
@@ -386,6 +389,8 @@ class MapaUI:
     @perf_monitor.medir_funcao()
     def mostrar_mapa(self):
         area_base = self._preparar_area()
+        self._area_base_mapa = area_base
+        self._formulario_edicao_ativo = None
         self.setores = mdb.listar_setores(self.db)
         if self.id_setor not in [s["id_setor"] for s in self.setores]:
             self.id_setor = None
@@ -662,6 +667,7 @@ class MapaUI:
         )
         self.lbl_resumo.pack(fill="x", padx=22, pady=(0, 5), anchor="w")
         self._recarregar()
+        self._montar_painel_resumo_edicao(area_base)
 
     def _carregar_colunas_visiveis(self):
         """Preferência persistida; Grupo fica oculto inicialmente porque Leito + Setor identificam o local."""
@@ -1123,6 +1129,288 @@ class MapaUI:
         self.lbl_detalhe_terapia.configure(text="\n".join(dieta))
         self.lbl_detalhe_intestinal.configure(text="\n".join(intestinal))
         self.lbl_detalhe_preferencias.configure(text="\n".join(preferencias))
+
+    def _montar_painel_resumo_edicao(self, area_base):
+        """Cria o painel lateral persistente que substitui o cabeçalho do mapa durante a edição."""
+        if self._painel_resumo_edicao is not None:
+            try:
+                if self._painel_resumo_edicao.winfo_exists():
+                    self._painel_resumo_edicao.destroy()
+            except (AttributeError, tk.TclError):
+                pass
+
+        painel = ctk.CTkFrame(area_base, fg_color="transparent")
+        self._painel_resumo_edicao = painel
+        cabecalho = ctk.CTkFrame(
+            painel, fg_color=tema.BRANCO, border_width=1,
+            border_color=tema.BORDA, corner_radius=12,
+        )
+        cabecalho.pack(fill="x", padx=14, pady=(12, 8))
+        ctk.CTkLabel(
+            cabecalho, text="RESUMO DO LEITO EM PREENCHIMENTO",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color=tema.VERDE_ESC, anchor="w",
+        ).pack(fill="x", padx=14, pady=(10, 2))
+        self.lbl_cabecalho_resumo_edicao = ctk.CTkLabel(
+            cabecalho, text="Aguardando identificação do paciente.",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            text_color=tema.TEXTO, anchor="w", justify="left",
+            wraplength=700,
+        )
+        self.lbl_cabecalho_resumo_edicao.pack(fill="x", padx=14, pady=(0, 10))
+
+        conteudo = ctk.CTkScrollableFrame(
+            painel, fg_color="transparent", corner_radius=0,
+        )
+        conteudo.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        self._conteudo_resumo_edicao = conteudo
+        self._resumo_edicao_labels = {}
+        secoes = (
+            ("identificacao", "1 · IDENTIFICAÇÃO"),
+            ("antropometria", "2 · ANTROPOMETRIA E METAS"),
+            ("triagem", "3 · TRIAGEM NUTRICIONAL — NRS-2002"),
+            ("dieta", "4 · DIETA, CONDIÇÕES CLÍNICAS E METAS"),
+            ("suplementacao", "5 · SUPLEMENTAÇÃO / DIETA ENTERAL"),
+            ("acompanhamento", "6 · ACOMPANHAMENTO E ESCALAS"),
+            ("observacoes", "7 · OBSERVAÇÕES DA NUTRIÇÃO"),
+            ("evolucao", "8 · EVOLUÇÃO NUTRICIONAL"),
+        )
+        for chave, titulo in secoes:
+            cartao = ctk.CTkFrame(
+                conteudo, fg_color=tema.BRANCO, border_width=1,
+                border_color=tema.BORDA, corner_radius=10,
+            )
+            cartao.pack(fill="x", padx=4, pady=4)
+            ctk.CTkLabel(
+                cartao, text=titulo, font=ctk.CTkFont(size=10, weight="bold"),
+                text_color=tema.VERDE_ESC, anchor="w",
+            ).pack(fill="x", padx=10, pady=(7, 2))
+            rotulo = ctk.CTkLabel(
+                cartao, text="Ainda não informado.",
+                font=ctk.CTkFont(size=10), text_color=tema.TEXTO,
+                anchor="nw", justify="left", wraplength=700,
+            )
+            rotulo.pack(fill="x", padx=10, pady=(0, 8))
+            self._resumo_edicao_labels[chave] = rotulo
+        self._ajustar_wrap_resumo_edicao()
+
+    def _ajustar_wrap_resumo_edicao(self, _evento=None):
+        """Ajusta a quebra de linha ao espaço real da metade esquerda da tela."""
+        try:
+            largura = int(self._painel_resumo_edicao.winfo_width())
+            if largura <= 1:
+                return
+            wrap = max(260, largura - 68)
+            self.lbl_cabecalho_resumo_edicao.configure(wraplength=wrap)
+            for rotulo in self._resumo_edicao_labels.values():
+                rotulo.configure(wraplength=wrap)
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
+
+    def ativar_resumo_edicao(self, formulario):
+        """Troca o cabeçalho e os controles do mapa pelo resumo sempre visível do leito ativo."""
+        if self._painel_resumo_edicao is None:
+            return
+        self._formulario_edicao_ativo = formulario
+        try:
+            self._cabecalho_fixo_mapa.pack_forget()
+            self._area_scroll_mapa.pack_forget()
+            self._painel_resumo_edicao.pack(fill="both", expand=True)
+            self._ajustar_wrap_resumo_edicao()
+        except (AttributeError, tk.TclError):
+            return
+        self.atualizar_resumo_edicao(formulario)
+
+    def desativar_resumo_edicao(self, formulario):
+        """Restaura o mapa normal quando o formulário de preenchimento é fechado."""
+        if self._formulario_edicao_ativo is not formulario:
+            return
+        self._formulario_edicao_ativo = None
+        try:
+            self._painel_resumo_edicao.pack_forget()
+            self._cabecalho_fixo_mapa.pack(fill="x", padx=18, pady=(3, 2))
+            self._area_scroll_mapa.pack(fill="both", expand=True)
+            self._atualizar_detalhes()
+        except (AttributeError, tk.TclError):
+            return
+
+    def atualizar_resumo_edicao(self, formulario):
+        """Atualiza as oito etapas com o que está digitado, mesmo antes do salvamento."""
+        if (
+            self._formulario_edicao_ativo is not formulario
+            or self._painel_resumo_edicao is None
+            or not self._resumo_edicao_labels
+        ):
+            return
+        try:
+            import json
+            import mapa_apresentacao as mpa
+
+            registro = formulario._coletar(validar=False, processar_recalculo=False)
+            registro = dict(registro)
+            registro["data_exibicao"] = formulario.data_iso
+            peso_calculo = getattr(formulario, "_peso_ajustado_calculo", None)
+            altura = nc.parse_num(formulario.e_altura.get())
+            imc = nc.calcular_imc(peso_calculo, altura)
+            registro["imc"] = imc
+            classificacao = str(formulario.lbl_class.cget("text") or "").strip().strip("()")
+            registro["imc_class"] = classificacao
+            apresentacao = mpa.montar_apresentacao(registro, self.db)
+
+            idade = (
+                f"{registro.get('idade_anos')} ano(s)"
+                if registro.get("idade_anos") is not None else "idade não informada"
+            )
+            if registro.get("idade_meses"):
+                idade += f" e {registro['idade_meses']} mês(es)"
+            sexo = {"H": "Homem", "M": "Mulher"}.get(registro.get("sexo"), "não informado")
+            cor = {"B": "Branca", "N": "Negra"}.get(registro.get("cor"), "não informada")
+            acompanhante = "Sim" if registro.get("acompanhante") else "Não"
+            setor = formulario.leito.get("setor") or "Setor não informado"
+            nome = registro.get("nome_paciente") or "Paciente sem nome"
+            data = mdb.iso_para_br(formulario.data_iso)
+            self.lbl_cabecalho_resumo_edicao.configure(
+                text=f"Leito {formulario.leito.get('codigo')} · {nome}\n{setor} · {data}"
+            )
+            identificacao = [
+                f"Paciente: {nome}",
+                f"Idade: {idade}",
+                f"Sexo: {sexo} · Cor: {cor}",
+                f"Acompanhante: {acompanhante}",
+                f"Via de alimentação: {registro.get('via') or 'não informada'}",
+                f"Reavaliação: {mdb.iso_para_br(registro.get('data_reavaliacao')) if registro.get('data_reavaliacao') else 'não definida'}",
+            ]
+
+            antropometria = list(apresentacao["antropometria"]) + list(apresentacao["metas"])
+            if imc is not None:
+                antropometria.append(
+                    f"IMC calculado: {nc.fmt_num(imc, 1)} kg/m²"
+                    + (f" ({classificacao})" if classificacao else "")
+                )
+            if peso_calculo is not None:
+                antropometria.append(
+                    f"Peso considerado nos cálculos: {nc.fmt_num(peso_calculo, 1)} kg"
+                )
+            if registro.get("meta_fibras_g") is not None:
+                antropometria.append(
+                    f"Meta de fibras: {nc.fmt_num(registro['meta_fibras_g'], 1)} g/dia"
+                )
+            hidrica = formulario._dados_meta_hidrica()
+            if hidrica.get("meta_ml_dia") is not None:
+                antropometria.append(
+                    f"Meta hídrica: {nc.fmt_num(hidrica['meta_ml_dia'], 0)} mL/dia"
+                )
+            if registro.get("antropometria_nao_realizada"):
+                antropometria.append(
+                    "Antropometria não realizada: "
+                    + (registro.get("motivo_antropometria_nao_realizada") or "motivo ainda não informado")
+                )
+            if not antropometria:
+                antropometria.append("Dados antropométricos ainda não informados.")
+
+            nrs = getattr(formulario, "_resultado_nrs", {}) or {}
+            triagem = []
+            rotulo_nrs = nrs.get("rotulo") or nrs.get("classificacao")
+            estado_nrs = nrs.get("estado") or nrs.get("status")
+            if rotulo_nrs:
+                triagem.append(f"Classificação: {rotulo_nrs}")
+            if nrs.get("pontuacao") is not None:
+                triagem.append(f"Pontuação: {nrs['pontuacao']}")
+            elif nrs.get("score") is not None:
+                triagem.append(f"Pontuação: {nrs['score']}")
+            if estado_nrs:
+                triagem.append(f"Estado: {estado_nrs}")
+            if not triagem:
+                triagem.append("Triagem em preenchimento ou aguardando dados antropométricos.")
+
+            condicoes = mdb.nomes_condicoes(registro.get("condicoes")) if registro.get("condicoes") else []
+            tipo_dm = {"tipo1": "Tipo 1", "tipo2": "Tipo 2"}.get(registro.get("tipo_dm"))
+            modalidade_drc = {
+                "nao_informada": "Não informada",
+                "conservador": "Tratamento conservador",
+                "hemodialise": "Hemodiálise",
+                "peritoneal": "Diálise peritoneal",
+            }.get(registro.get("modalidade_drc"))
+            dieta = [
+                f"Via: {registro.get('via') or 'não informada'}",
+                f"Consistência: {registro.get('consistencia') or 'não informada'}",
+                f"Drogas vasoativas: {'Sim' if registro.get('dva') else 'Não'}",
+                "Condições: " + (", ".join(condicoes) if condicoes else "nenhuma selecionada"),
+                "Diabetes mellitus: " + (tipo_dm or "subtipo não selecionado") if registro.get("dm") else "Diabetes mellitus: não selecionado",
+                "DRC: " + (modalidade_drc or "modalidade não selecionada") if registro.get("drc") else "DRC: não selecionada",
+                "Meta energética: " + (f"{nc.fmt_num(registro.get('meta_kcal'), 0)} kcal/dia" if registro.get("meta_kcal") is not None else "pendente"),
+                "Meta proteica: " + (f"{nc.fmt_num(registro.get('meta_proteina_g'), 1)} g/dia" if registro.get("meta_proteina_g") is not None else "pendente"),
+            ]
+            try:
+                caracteristicas = mdb.caracteristicas_selecionadas(self.db, registro)
+                siglas = [
+                    str(item.get("sigla") or item.get("nome") or "")
+                    for item in caracteristicas if item.get("sigla") or item.get("nome")
+                ]
+                if siglas:
+                    dieta.append("Características: " + ", ".join(siglas))
+            except (sqlite3.Error, ValueError, TypeError):
+                pass
+
+            suplementacao = list(apresentacao["suplementos"])
+            suplementacao += list(apresentacao["adequacao"].get("linhas") or [])
+            if apresentacao["adequacao"].get("mensagem"):
+                suplementacao.append("Nota: " + apresentacao["adequacao"]["mensagem"])
+            if not suplementacao:
+                suplementacao.append("Nenhum suplemento ou fórmula enteral cadastrado.")
+
+            try:
+                escalas = json.loads(registro.get("escalas_visita_json") or "{}")
+            except (TypeError, ValueError):
+                escalas = {}
+            acompanhamento = [
+                "Função intestinal: " + apresentacao["funcao_intestinal"],
+                "Escala de Bristol: " + (escalas.get("bristol") or "não preenchida"),
+                "Coloração da urina: " + (escalas.get("urina") or "não preenchida"),
+                "Aceitação alimentar: " + (escalas.get("aceitacao") or "não preenchida"),
+            ]
+
+            observacoes = list(apresentacao["preferencias"])
+            if registro.get("alergias_intolerancias"):
+                observacoes.append("Alergias/intolerâncias: " + str(registro["alergias_intolerancias"]))
+            if not observacoes:
+                observacoes.append("Preferências, aversões e alergias ainda não informadas.")
+            try:
+                extras = formulario._dados_adicionais_evolucao_pep()
+                for chave, rotulo in (("observacoes", "Observações"), ("conduta", "Conduta")):
+                    texto = str(extras.get(chave) or "").strip()
+                    if texto:
+                        observacoes.append(f"{rotulo}: {texto}")
+            except (AttributeError, TypeError, ValueError, tk.TclError):
+                pass
+
+            evolucao = ""
+            campo_evolucao = getattr(formulario, "txt_evolucao_auto", None)
+            if campo_evolucao is not None:
+                try:
+                    evolucao = campo_evolucao.get("1.0", "end-1c").strip()
+                except (AttributeError, TypeError, tk.TclError):
+                    evolucao = ""
+            if not evolucao:
+                evolucao = "A evolução será consolidada automaticamente com os dados clínicos preenchidos."
+            textos = {
+                "identificacao": "\n".join(identificacao),
+                "antropometria": "\n".join(antropometria),
+                "triagem": "\n".join(triagem),
+                "dieta": "\n".join(dieta),
+                "suplementacao": "\n".join(suplementacao),
+                "acompanhamento": "\n".join(acompanhamento),
+                "observacoes": "\n".join(observacoes),
+                "evolucao": evolucao,
+            }
+            for chave, texto in textos.items():
+                rotulo = self._resumo_edicao_labels.get(chave)
+                if rotulo is not None:
+                    rotulo.configure(text=texto)
+            self._ajustar_wrap_resumo_edicao()
+        except (AttributeError, KeyError, TypeError, ValueError, sqlite3.Error, tk.TclError) as exc:
+            for rotulo in self._resumo_edicao_labels.values():
+                rotulo.configure(text=f"Resumo sendo atualizado: {exc}")
 
     # ------------------------------------------------------------------ condutas de alta
     def _catalogo_condutas(self):
