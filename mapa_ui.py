@@ -7439,6 +7439,15 @@ class FormRegistro(_Janela):
                 getattr(self, atributo).set(opcoes.get(valor, valor))
                 self.reg[chave] = valor
 
+        if historico.get("meta_kcal_metodo"):
+            self._metodo_energetico_existente = True
+        elif "meta_kcal" in campos and historico.get("meta_kcal") is not None:
+            # Meta legada sem método identificado deve continuar manual; não recalcular
+            # silenciosamente com DRI ou fórmula de bolso ao recuperar o histórico.
+            self._metodo_energetico_existente = True
+            self.cb_meta_kcal_metodo.set("Manual")
+            self._meta_kcal_metodo_codigo = "manual"
+
         for chave, atributo in (
             ("obs_sim", "t_sim"), ("obs_nao", "t_nao"),
             ("alergias_intolerancias", "t_alergias"),
@@ -7541,6 +7550,9 @@ class FormRegistro(_Janela):
             self._suplementos = [dict(x) for x in historico.get("suplementos") or []]
             self.reg["suplementos"] = [dict(x) for x in self._suplementos]
             self._atualizar_sup()
+        self._atualizar_campos_condicoes_especificas()
+        self._atualizar_recomendacoes_caracteristicas()
+        self._atualizar_opcoes_metodos_energeticos()
         self._recalcular()
         self._agendar_salvamento_automatico()
 
