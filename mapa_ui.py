@@ -6055,7 +6055,7 @@ class FormRegistro(_Janela):
             "data_reavaliacao": reav, "via": self.seg_via.get() or None,
             "dva": {"Sim": 1, "Não": 0}.get(self.seg_dva.get()),
             "tipo_dm": {"Tipo 1": "tipo1", "Tipo 2": "tipo2"}.get(self.cb_tipo_dm.get()) if self.var_carac.get("dm") and self.var_carac["dm"].get() else None,
-            "modalidade_drc": {"Tratamento conservador": "conservador", "Hemodiálise": "hemodialise", "Diálise peritoneal": "peritoneal"}.get(self.cb_modalidade_drc.get()) if self.var_carac.get("drc") and self.var_carac["drc"].get() else None,
+            "modalidade_drc": {"Não informado": "nao_informada", "Tratamento conservador": "conservador", "Hemodiálise": "hemodialise", "Diálise peritoneal": "peritoneal"}.get(self.cb_modalidade_drc.get()) if self.var_carac.get("drc") and self.var_carac["drc"].get() else None,
             "tipo_dieta": self.reg.get("tipo_dieta"),
             "meta_kcal": n(self.e_meta_kcal),
             "meta_kcal_metodo": self._meta_kcal_metodo_codigo,
@@ -6121,7 +6121,7 @@ class FormRegistro(_Janela):
             "idade_anos": nc.parse_num(self.e_idade.get()),
             "idade_meses": nc.parse_num(self.e_meses.get()),
             "tipo_dm": {"Tipo 1": "tipo1", "Tipo 2": "tipo2"}.get(self.cb_tipo_dm.get()),
-            "modalidade_drc": {"Tratamento conservador": "conservador", "Hemodiálise": "hemodialise", "Diálise peritoneal": "peritoneal"}.get(self.cb_modalidade_drc.get()),
+            "modalidade_drc": {"Não informado": "nao_informada", "Tratamento conservador": "conservador", "Hemodiálise": "hemodialise", "Diálise peritoneal": "peritoneal"}.get(self.cb_modalidade_drc.get()),
             "caracteristicas_json": json.dumps([
                 item["codigo"] for item in self._caracteristicas_catalogo
                 if not item.get("campo_legado")
