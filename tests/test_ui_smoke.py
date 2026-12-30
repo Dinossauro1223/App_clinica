@@ -553,6 +553,18 @@ class TestInterface(unittest.TestCase):
         form.e_pp.insert(0, "31")
         form.e_pb.insert(0, "26,5")
 
+    def test_edicao_direta_da_meta_energetica_seleciona_manual(self):
+        self.ui.mostrar_mapa()
+        form = mapa_ui.FormRegistro(self.ui, self._primeiro_leito())
+        self._preencher_form(form)
+        form._atualizar_opcoes_metodos_energeticos()
+        self.assertEqual(form.cb_meta_kcal_metodo.get(), "DRI 2023 (EER)")
+        form.e_meta_kcal.insert(0, "1800")
+        form.e_meta_kcal.bindings["<KeyRelease>"](None)
+        self.assertEqual(form.cb_meta_kcal_metodo.get(), "Manual")
+        self.assertEqual(form._meta_kcal_metodo_codigo, "manual")
+        self.assertEqual(form.e_meta_kcal.get(), "1800")
+
     def test_registro_estimar_calcular_salvar(self):
         self.ui.mostrar_mapa()
         form = mapa_ui.FormRegistro(self.ui, self._primeiro_leito())
@@ -573,6 +585,7 @@ class TestInterface(unittest.TestCase):
         form.seg_via.set("Oral")
         form.seg_cons.set("Pastosa")
         form.var_carac["dm"].set(1)
+        form.cb_tipo_dm.set("Tipo 2")
         form.var_carac["constipante"].set(1)
         form.e_reav.insert(0, "30/10/2026")
         form.t_sim.insert("1.0", "mamão")
@@ -646,6 +659,8 @@ class TestInterface(unittest.TestCase):
         dialog.linhas[0][1].set(1)
         dialog.linhas[0][2].insert(0, "250")
         dialog._salvar()
+        # Ao digitar um total diretamente, o método deve ser manual, não o DRI padrão.
+        form._metodo_energetico_mudou("Manual")
         form.e_meta_kcal.insert(0, "1800")
         form.e_meta_ptn.insert(0, "90")
         form._salvar()
