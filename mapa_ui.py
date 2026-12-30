@@ -5620,9 +5620,15 @@ class FormRegistro(_Janela):
         self.seg_dva.set("Sim" if dva_salva == 1 else "Não")
         _set_entry(self.e_meta_kcal, _fmt(r.get("meta_kcal")).replace(",0", "") if r.get("meta_kcal") is not None else "")
         metodo_salvo = {
-            "manual": "Manual", "bolso": "Fórmula de bolso", "harris1919": "Harris-Benedict (1919)", "mifflin1990": "Mifflin-St Jeor (1990)", "cunningham1980": "Cunningham (1980)", "dri2023": "DRI 2023 (EER)"
-        }.get(r.get("meta_kcal_metodo") or "", "Manual")
-        self.cb_meta_kcal_metodo.set(metodo_salvo)
+            "manual": "Manual", "bolso": "Fórmula de bolso",
+            "harris1919": "Harris-Benedict (1919)", "mifflin1990": "Mifflin-St Jeor (1990)",
+            "cunningham1980": "Cunningham (1980)", "dri2023": "DRI 2023 (EER)",
+        }.get(r.get("meta_kcal_metodo") or "")
+        if metodo_salvo:
+            self.cb_meta_kcal_metodo.set(metodo_salvo)
+        elif r.get("meta_kcal") is not None:
+            # Registros legados sem método mantêm a meta manual até revisão do nutricionista.
+            self.cb_meta_kcal_metodo.set("Manual")
         _set_entry(self.e_fator_tmb, r.get("meta_kcal_fator"))
         _set_entry(self.e_gordura_tmb, r.get("meta_kcal_percentual_gordura"))
         pal_salvo = {
@@ -6434,8 +6440,8 @@ class FormRegistro(_Janela):
             "Manual": "Finalidade: registrar uma meta definida pelo nutricionista, sem cálculo automático.",
             "Fórmula de bolso": (
                 "Finalidade: estimativa prática por peso. 30 kcal/kg/dia vem pré-selecionado; 25 e 35 também estão disponíveis. "
-                "A ESPEN descreve 25 kcal/kg como mínimo para dieta padrão e 30 kcal/kg para dieta hospitalar; ajuste conforme condição clínica. "
-                "Não é uma equação preditiva individual."
+                "A ESPEN diferencia 25 kcal/kg/dia para dieta padrão e 30 kcal/kg/dia para dieta hospitalar; a escolha depende do contexto clínico. "
+                "Não é uma equação preditiva individual. Referência: Thibault et al., 2021."
             ),
             "Harris-Benedict (1919)": (
                 "Finalidade: estimar a taxa metabólica basal em adultos. O VET é obtido multiplicando a TMB pelo fator de atividade/estresse "
@@ -6451,7 +6457,7 @@ class FormRegistro(_Janela):
             ),
             "DRI 2023 (EER)": (
                 "Finalidade: estimar a necessidade energética (EER) para adultos a partir de 19 anos da população geral, com idade, sexo, "
-                "peso, estatura e NAF. É a opção padrão para adultos elegíveis; em menores de 19 anos, use método apropriado à idade."
+                "peso, estatura e NAF. É a opção padrão para adultos elegíveis. Referência: National Academies, 2023."
             ),
         }
         label = getattr(self, "lbl_dri_orientacao", None)
