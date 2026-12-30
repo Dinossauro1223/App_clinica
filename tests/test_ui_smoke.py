@@ -553,6 +553,57 @@ class TestInterface(unittest.TestCase):
         form.e_pp.insert(0, "31")
         form.e_pb.insert(0, "26,5")
 
+    def test_campos_pep_atualizam_resumo_lateral_e_evolucao(self):
+        self.ui.mostrar_mapa()
+        form = mapa_ui.FormRegistro(self.ui, self._primeiro_leito())
+        observacoes = types.SimpleNamespace(_textbox=W())
+        conduta = types.SimpleNamespace(_textbox=W())
+        editor = types.SimpleNamespace(t_observacoes=observacoes, t_conduta=conduta)
+
+        form._conectar_editor_pep_ao_resumo(editor)
+        self.assertIn("<KeyRelease>", observacoes._textbox.bindings)
+        self.assertIn("<<Paste>>", observacoes._textbox.bindings)
+        self.assertIn("<KeyRelease>", conduta._textbox.bindings)
+
+        observacoes._textbox.bindings["<KeyRelease>"](None)
+        self.assertTrue(form._evolucao_pep_resumo_pendente)
+        self.assertEqual(form._resumo_after_id, "id")
+        form.destroy()
+
+    def test_resumo_lateral_persiste_durante_as_oito_etapas_e_mostra_dados_nao_salvos(self):
+        self.ui.mostrar_mapa()
+        form = mapa_ui.FormRegistro(self.ui, self._primeiro_leito())
+        self._preencher_form(form, nome="Paciente em edição")
+        form.var_carac["dm"].set(1)
+        form.cb_tipo_dm.set("Tipo 2")
+        self.ui.atualizar_resumo_edicao(form)
+
+        self.assertFalse(self.ui._cabecalho_fixo_mapa.packed)
+        self.assertFalse(self.ui._area_scroll_mapa.packed)
+        self.assertTrue(self.ui._painel_resumo_edicao.packed)
+        self.assertEqual(
+            set(self.ui._resumo_edicao_labels),
+            {"identificacao", "antropometria", "triagem", "dieta",
+             "suplementacao", "acompanhamento", "observacoes", "evolucao"},
+        )
+        self.assertIn(
+            "Paciente em edição",
+            self.ui._resumo_edicao_labels["identificacao"].cget("text"),
+        )
+        self.assertIn(
+            "Tipo 2",
+            self.ui._resumo_edicao_labels["dieta"].cget("text"),
+        )
+
+        # O resumo continua presente ao ir direto para a última etapa.
+        form._mostrar_etapa(7)
+        self.assertIs(self.ui._formulario_edicao_ativo, form)
+        self.assertTrue(self.ui._painel_resumo_edicao.packed)
+        form.destroy()
+        self.assertTrue(self.ui._cabecalho_fixo_mapa.packed)
+        self.assertTrue(self.ui._area_scroll_mapa.packed)
+        self.assertFalse(self.ui._painel_resumo_edicao.packed)
+
     def test_edicao_direta_da_meta_energetica_seleciona_manual(self):
         self.ui.mostrar_mapa()
         form = mapa_ui.FormRegistro(self.ui, self._primeiro_leito())
