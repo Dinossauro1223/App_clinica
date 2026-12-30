@@ -553,6 +553,23 @@ class TestInterface(unittest.TestCase):
         form.e_pp.insert(0, "31")
         form.e_pb.insert(0, "26,5")
 
+    def test_campos_pep_atualizam_resumo_lateral_e_evolucao(self):
+        self.ui.mostrar_mapa()
+        form = mapa_ui.FormRegistro(self.ui, self._primeiro_leito())
+        observacoes = types.SimpleNamespace(_textbox=W())
+        conduta = types.SimpleNamespace(_textbox=W())
+        editor = types.SimpleNamespace(t_observacoes=observacoes, t_conduta=conduta)
+
+        form._conectar_editor_pep_ao_resumo(editor)
+        self.assertIn("<KeyRelease>", observacoes._textbox.bindings)
+        self.assertIn("<<Paste>>", observacoes._textbox.bindings)
+        self.assertIn("<KeyRelease>", conduta._textbox.bindings)
+
+        observacoes._textbox.bindings["<KeyRelease>"](None)
+        self.assertTrue(form._evolucao_pep_resumo_pendente)
+        self.assertEqual(form._resumo_after_id, "id")
+        form.destroy()
+
     def test_resumo_lateral_persiste_durante_as_oito_etapas_e_mostra_dados_nao_salvos(self):
         self.ui.mostrar_mapa()
         form = mapa_ui.FormRegistro(self.ui, self._primeiro_leito())
