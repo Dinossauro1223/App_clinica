@@ -1892,7 +1892,8 @@ def salvar_registro(db_path, reg, criterio_idoso="lipschitz", lms=None):
         raise ValueError("\n".join(erros))
     with closing(conectar(db_path)) as c:
         existente = c.execute(
-            "SELECT id_registro,id_paciente,nome_paciente,itu,caracteristicas_json,alergias_intolerancias "
+            "SELECT id_registro,id_paciente,nome_paciente,itu,caracteristicas_json,alergias_intolerancias,"
+            "tipo_dm,modalidade_drc,meta_kcal_fator,meta_kcal_percentual_gordura "
             "FROM Mapa_Registros WHERE data=? AND id_leito=?",
             (reg["data"], reg["id_leito"]),
         ).fetchone()
@@ -1905,6 +1906,11 @@ def salvar_registro(db_path, reg, criterio_idoso="lipschitz", lms=None):
                 reg["caracteristicas_json"] = existente["caracteristicas_json"] or "[]"
             if "alergias_intolerancias" not in campos_informados:
                 reg["alergias_intolerancias"] = existente["alergias_intolerancias"]
+            # Clientes móveis antigos não conhecem os seletores adicionados depois
+            # e, portanto, não devem apagar as escolhas feitas no desktop.
+            for campo in ("tipo_dm", "modalidade_drc", "meta_kcal_fator", "meta_kcal_percentual_gordura"):
+                if campo not in campos_informados:
+                    reg[campo] = existente[campo]
         # Normaliza flags legadas e a nova ITU para inteiros previsíveis no SQLite.
         for campo in ("dm", "has", "laxativa", "constipante", "drc", "itu"):
             reg[campo] = int(bool(reg.get(campo)))
