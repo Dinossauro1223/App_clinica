@@ -766,25 +766,27 @@ def recomendacoes_caracteristicas(db_path, registro):
                     "legenda": item.get("legenda") or "", "valores": {},
                 })
                 continue
-            if tipo_dm == "tipo1" and (idade is None or idade >= 18):
+            if tipo_dm == "tipo1":
                 abnt_dm1 = (
                     "CAMPOS, Tarcila Ferraz de et al. Terapia nutricional no diabetes tipo 1. "
-                    "Diretriz Oficial da Sociedade Brasileira de Diabetes. 2024. "
-                    "DOI: 10.29327/5412848.2024-4."
+                    "Diretriz Oficial da Sociedade Brasileira de Diabetes: edição 2026. "
+                    "Última revisão em 28 maio 2024. DOI: 10.29327/5412848.2024-4."
                 )
                 recomendacoes.append({
                     "sigla": "DM1", "nome": "Diabetes mellitus tipo 1",
                     "idade_paciente_anos": idade, "faixa_etaria": None,
                     "mensagem": (
-                        "Individualizar a quantidade de carboidratos e considerar contagem de carboidratos "
-                        "integrada à insulinoterapia, preferências e rotina do paciente. A SBD recomenda "
-                        "contagem de carboidratos para melhorar o controle glicêmico e ingestão mínima de "
-                        "14 g de fibras/1.000 kcal/dia. Não definir energia ou proteína apenas pelo tipo de diabetes."
+                        "A SBD orienta individualizar a quantidade de carboidratos, sem impor uma proporção calórica "
+                        "ideal única. Planejar a alimentação em conjunto com a insulinoterapia, considerando controle "
+                        "glicêmico, risco de hipoglicemia, crescimento quando aplicável, preferências e contexto clínico. "
+                        "Priorizar fontes de carboidratos ricas em fibras e minimamente processadas. Não definir energia "
+                        "ou proteína apenas pelo tipo de diabetes."
                     ),
-                    "citacao": "(SBD, 2024)", "referencia_abnt": abnt_dm1,
+                    "citacao": "(SBD, ed. 2026; revisão 2024)",
+                    "referencia_abnt": abnt_dm1,
                     "referencia_url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-diabetes-tipo-1/",
-                    "legenda": "Recomendação específica para DM1; individualizar conforme insulinoterapia e avaliação nutricional.",
-                    "valores": {"Fibras": "≥ 14 g/1.000 kcal/dia"},
+                    "legenda": "Recomendação específica para DM1; carboidratos devem ser individualizados e integrados à insulinoterapia.",
+                    "valores": {},
                 })
                 continue
             if tipo_dm == "tipo2" and idade is not None and idade < 18:
