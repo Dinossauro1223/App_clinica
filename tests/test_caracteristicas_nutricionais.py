@@ -87,7 +87,7 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
 
     def test_dm_mostra_faixa_adulta_sbd_com_renal_preservada(self):
         recomendacao = mdb.recomendacoes_caracteristicas(
-            self.db, {"idade_anos": 42, "dm": 1}
+            self.db, {"idade_anos": 42, "dm": 1, "tipo_dm": "tipo2"}
         )[0]
         self.assertEqual(recomendacao["sigla"], "DM")
         self.assertEqual(recomendacao["valores"]["Proteína"], "1–1.5 g/kg/dia")
@@ -99,32 +99,35 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
 
     def test_faixa_etaria_usa_anos_completos_e_nao_avanca_por_meses(self):
         adolescente = mdb.recomendacoes_caracteristicas(
-            self.db, {"idade_anos": 17, "idade_meses": 11, "dm": 1}
+            self.db, {"idade_anos": 17, "idade_meses": 11, "dm": 1, "tipo_dm": "tipo1"}
         )[0]
         adulto = mdb.recomendacoes_caracteristicas(
-            self.db, {"idade_anos": 59, "idade_meses": 11, "dm": 1}
+            self.db, {"idade_anos": 59, "idade_meses": 11, "dm": 1, "tipo_dm": "tipo2"}
         )[0]
         self.assertEqual(adolescente["faixa_etaria"], "0–17 anos")
         self.assertEqual(adulto["faixa_etaria"], "18–59 anos")
 
-    def test_faixa_pediatrica_usa_idade_em_meses_quando_anos_nao_informados(self):
-        dm = next(x for x in mdb.listar_caracteristicas_nutricionais(self.db) if x["sigla"] == "DM")
-        faixa = mdb.recomendacoes_caracteristicas(
-            self.db, {"idade_meses": 30, "dm": 1}
-        )[0]
-        self.assertEqual(faixa["faixa_etaria"], "0–17 anos")
-
-    def test_dm1_mostra_fibra_em_14g_por_1000kcal_sem_extrapolar_proteina(self):
+    def test_dm2_pediatrico_nao_recebe_recomendacao_adulta_por_idade_em_meses(self):
         recomendacao = mdb.recomendacoes_caracteristicas(
-            self.db, {"idade_anos": 12, "dm": 1}
+            self.db, {"idade_meses": 30, "dm": 1, "tipo_dm": "tipo2"}
         )[0]
-        self.assertEqual(recomendacao["valores"]["Fibras"], "≥ 14 g/1000 kcal")
-        self.assertNotIn("Proteína", recomendacao["valores"])
+        self.assertIsNone(recomendacao["faixa_etaria"])
+        self.assertIn("não foi extrapolada para paciente pediátrico", recomendacao["mensagem"])
+        self.assertEqual(recomendacao["valores"], {})
+
+    def test_dm1_usa_recomendacao_especifica_sem_meta_fixa_nao_sustentada(self):
+        recomendacao = mdb.recomendacoes_caracteristicas(
+            self.db, {"idade_anos": 12, "dm": 1, "tipo_dm": "tipo1"}
+        )[0]
+        self.assertEqual(recomendacao["sigla"], "DM1")
+        self.assertEqual(recomendacao["valores"], {})
+        self.assertIn("individualizar a quantidade de carboidratos", recomendacao["mensagem"])
+        self.assertIn("insulinoterapia", recomendacao["mensagem"])
         self.assertIn("tipo 1", recomendacao["referencia_abnt"].lower())
 
     def test_dm_e_drc_juntas_nao_exibem_faixa_proteica_geral_de_dm(self):
         recomendacoes = mdb.recomendacoes_caracteristicas(
-            self.db, {"idade_anos": 42, "dm": 1, "drc": 1}
+            self.db, {"idade_anos": 42, "dm": 1, "tipo_dm": "tipo2", "drc": 1}
         )
         por_sigla = {item["sigla"]: item for item in recomendacoes}
         self.assertNotIn("Proteína", por_sigla["DM"]["valores"])
@@ -144,7 +147,7 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
 
     def test_dm_entre_60_e_64_nao_recebe_macro_geriatrico_extrapolado(self):
         recomendacao = mdb.recomendacoes_caracteristicas(
-            self.db, {"idade_anos": 62, "dm": 1}
+            self.db, {"idade_anos": 62, "dm": 1, "tipo_dm": "tipo2"}
         )[0]
         self.assertEqual(recomendacao["faixa_etaria"], "60–64 anos")
         self.assertNotIn("Energia", recomendacao["valores"])
@@ -153,7 +156,7 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
 
     def test_dm_a_partir_de_65_mostra_guia_espen_geriatria_com_ressalvas(self):
         recomendacao = mdb.recomendacoes_caracteristicas(
-            self.db, {"idade_anos": 72, "dm": 1}
+            self.db, {"idade_anos": 72, "dm": 1, "tipo_dm": "tipo2"}
         )[0]
         self.assertEqual(recomendacao["faixa_etaria"], "65–120 anos")
         self.assertEqual(recomendacao["valores"]["Energia"], "30 kcal/kg/dia")
@@ -163,7 +166,7 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
 
     def test_dm_geriatrico_com_drc_oculta_proteina_geral_e_mantem_energia_guia(self):
         recomendacoes = mdb.recomendacoes_caracteristicas(
-            self.db, {"idade_anos": 72, "dm": 1, "drc": 1}
+            self.db, {"idade_anos": 72, "dm": 1, "tipo_dm": "tipo2", "drc": 1}
         )
         dm = next(item for item in recomendacoes if item["sigla"] == "DM")
         self.assertEqual(dm["valores"]["Energia"], "30 kcal/kg/dia")
