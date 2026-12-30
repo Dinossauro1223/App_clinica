@@ -819,6 +819,12 @@ def recomendacoes_caracteristicas(db_path, registro):
                     str(item.get("legenda") or "").rstrip()
                     + f" Modalidade registrada: {rotulos_modalidade[modalidade]}."
                 )
+            elif modalidade == "nao_informada":
+                item["legenda"] = (
+                    str(item.get("legenda") or "").rstrip()
+                    + " Modalidade de tratamento não informada: confirmar se está em tratamento conservador, "
+                    "hemodiálise ou diálise peritoneal antes de aplicar condutas específicas."
+                )
         if not faixa:
             recomendacoes.append({
                 "sigla": item["sigla"], "nome": item["nome"],
