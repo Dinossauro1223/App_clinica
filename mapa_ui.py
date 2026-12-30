@@ -4736,6 +4736,25 @@ class FormRegistro(_Janela):
                 self._resumo_after_id = None
         self._executar_atualizacao_resumo()
 
+    def _agendar_atualizacao_resumo_pep(self, _evento=None):
+        """Marca os textos livres do PEP como alterados e atualiza resumo/evolução."""
+        self._evolucao_pep_resumo_pendente = True
+        self._agendar_atualizacao_resumo()
+
+    def _conectar_editor_pep_ao_resumo(self, editor):
+        """Vincula os textos livres do PEP ao resumo persistente sem substituir bindings existentes."""
+        for atributo in ("t_observacoes", "t_conduta"):
+            campo = getattr(editor, atributo, None)
+            texto = getattr(campo, "_textbox", None)
+            bind = getattr(texto, "bind", None)
+            if not callable(bind):
+                continue
+            for sequencia in ("<KeyRelease>", "<<Paste>>", "<<Cut>>"):
+                try:
+                    bind(sequencia, self._agendar_atualizacao_resumo_pep, add="+")
+                except (tk.TclError, AttributeError, NotImplementedError):
+                    continue
+
     def _executar_atualizacao_resumo(self):
         self._resumo_after_id = None
         if self.somente_leitura:
@@ -4745,6 +4764,9 @@ class FormRegistro(_Janela):
                 return
         except (tk.TclError, AttributeError):
             return
+        if getattr(self, "_evolucao_pep_resumo_pendente", False):
+            self._evolucao_pep_resumo_pendente = False
+            self._atualizar_evolucao_automatica()
         atualizar = getattr(self.ui, "atualizar_resumo_edicao", None)
         if callable(atualizar):
             atualizar(self)
@@ -8339,6 +8361,7 @@ class FormRegistro(_Janela):
                 exibir_previa_evolucao=False,
                 container_dieta=self.frame_detalhes_via,
             )
+            self._conectar_editor_pep_ao_resumo(self._editor_evolucao_embutido)
         except Exception as erro:
             self.lbl_editor_evolucao_status.configure(
                 text=f"Não foi possível abrir observações e conduta: {erro}",
