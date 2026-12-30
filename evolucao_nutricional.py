@@ -880,6 +880,9 @@ def gerar_evolucao(dados):
                 if modalidade_renal == "conservador":
                     partes_renais.append("tratamento conservador, sem diálise")
                 elif modalidade_renal in (None, "", "nao_informada"):
+                    # A ausência de diálise pode ser registrada sem presumir
+                    # tratamento conservador ou qualquer outra modalidade.
+                    partes_renais.append("sem terapia dialítica registrada")
                     partes_renais.append("modalidade de tratamento não informada")
             elif renal.get("dialise") in ("hemodialise", "peritoneal"):
                 modalidade = "hemodiálise" if renal["dialise"] == "hemodialise" else "diálise peritoneal"
