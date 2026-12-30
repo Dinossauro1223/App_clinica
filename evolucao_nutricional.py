@@ -224,6 +224,15 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False,
                    if dados.get("albuminuria_mg_g") not in (None, "") else None)
     categoria_albuminuria = classificar_albuminuria_mg_g(albuminuria) if albuminuria is not None else None
     dialise = str(dados.get("dialise") or "nao").strip().lower()
+    modalidade_tratamento = str(dados.get("modalidade_tratamento") or "").strip().casefold()
+    if modalidade_tratamento not in ("", "nao_informada", "conservador", "hemodialise", "peritoneal"):
+        raise ValueError("Modalidade de tratamento renal inválida.")
+    if modalidade_tratamento in ("hemodialise", "peritoneal"):
+        if dialise not in ("nao", modalidade_tratamento):
+            raise ValueError("Modalidade de tratamento renal e tipo de diálise estão inconsistentes.")
+        dialise = modalidade_tratamento
+    elif modalidade_tratamento in ("conservador", "nao_informada") and dialise != "nao":
+        raise ValueError("A modalidade selecionada não corresponde à diálise informada.")
     frequencia_dialise = (_numero(dados["frequencia_dialise_semana"], "Frequência de diálise", minimo=0.000001)
                           if dados.get("frequencia_dialise_semana") not in (None, "") else None)
     duracao_dialise = (_numero(dados["duracao_dialise_horas"], "Duração da diálise", minimo=0.000001)
@@ -274,6 +283,11 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False,
         recomendacao["texto"] = "Instabilidade metabólica ou catabolismo: não aplicar metas restritivas automáticas; individualizar com a equipe."
     elif risco_desnutricao is True or sarcopenia is True:
         recomendacao["texto"] = "Risco nutricional, fragilidade ou sarcopenia: evitar restrição automática e individualizar a meta proteica."
+    elif modalidade_tratamento == "nao_informada":
+        recomendacao["texto"] = (
+            "Modalidade de tratamento da DRC não informada. Não aplicar automaticamente uma meta proteica "
+            "de tratamento conservador ou de diálise; confirmar a modalidade com a equipe e individualizar."
+        )
     elif dialise in ("hemodialise", "peritoneal"):
         if not confirmada:
             recomendacao["texto"] = "Informe/valide DRC confirmada antes de aplicar referências proteicas de diálise da KDOQI."
