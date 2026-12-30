@@ -661,6 +661,7 @@ class TestInterface(unittest.TestCase):
         dialog._salvar()
         # Ao digitar um total diretamente, o método deve ser manual, não o DRI padrão.
         form._metodo_energetico_mudou("Manual")
+        form.e_meta_kcal.delete(0)
         form.e_meta_kcal.insert(0, "1800")
         form.e_meta_ptn.insert(0, "90")
         form._salvar()
