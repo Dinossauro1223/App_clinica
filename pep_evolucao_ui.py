@@ -133,23 +133,12 @@ class FormEvolucaoUI(ctk.CTkFrame):
         self.e_kcal_kg.bind("<KeyRelease>", lambda _e: self._atualizar_metas())
         self.e_ptn_kg.bind("<KeyRelease>", lambda _e: self._atualizar_metas())
 
-        q = self._secao(raiz, "Diagnóstico da internação")
-        ctk.CTkLabel(
-            q,
-            text="Diagnóstico médico que motivou esta internação (transcrever conforme o prontuário ou registro médico). Não confundir com diagnóstico nutricional ou doenças associadas.",
-            font=tema.fonte(11), text_color=tema.SUAVE, wraplength=760, justify="left",
-        ).pack(anchor="w", padx=12, pady=(0, 6))
-        self.t_diagnostico_internacao = AutoGrowTextbox(
-            q, height=65, border_width=1, border_color=tema.BORDA,
-        )
-        self.t_diagnostico_internacao.pack(fill="x", padx=12, pady=(0, 10))
-
         q = self._secao(raiz, "DVA e via de alimentação", ocultar_embutido=True)
         linha = ctk.CTkFrame(q, fg_color="transparent")
         linha.pack(fill="x", padx=12, pady=(0, 8))
-        ctk.CTkLabel(linha, text="DVA:", width=55, anchor="w").pack(side="left")
-        self.seg_dva = tema.segmentado(linha, values=["Sim", "Não", "—"], width=160)
-        self.seg_dva.set("—")
+        ctk.CTkLabel(linha, text="DVA (Drogas vasoativas):", width=170, anchor="w").pack(side="left")
+        self.seg_dva = tema.segmentado(linha, values=["Sim", "Não"], width=130)
+        self.seg_dva.set("Não")
         self.seg_dva.pack(side="left")
         ctk.CTkLabel(linha, text=f"Via: {self.reg.get('via') or 'não informada'}",
                      font=tema.fonte(12, "bold"), text_color=tema.TEXTO).pack(side="left", padx=18)
@@ -340,9 +329,13 @@ class FormEvolucaoUI(ctk.CTkFrame):
             self.e_tfge = self._entry(linha, "TFGe (mL/min/1,73 m²)", "", 170)
             self.e_tfge.bind("<KeyRelease>", lambda _e: self._atualizar_estagio_tfge())
             self.e_albuminuria = self._entry(linha, "Albuminúria (mg/g)", "", 145)
-            self.cb_dialise = ctk.CTkComboBox(linha, values=["Não", "Hemodiálise", "Diálise peritoneal"],
-                                              width=175, state="readonly")
-            self.cb_dialise.set("Não")
+            self.cb_dialise = ctk.CTkComboBox(
+                linha,
+                values=["Não informado", "Tratamento conservador", "Hemodiálise", "Diálise peritoneal"],
+                width=205, state="readonly",
+                command=lambda _valor: self._avaliar_renal(),
+            )
+            self.cb_dialise.set("Não informado")
             self.cb_dialise.pack(side="left", padx=(0, 8), pady=(0, 8))
             linha = ctk.CTkFrame(q_renal, fg_color="transparent")
             linha.pack(fill="x", padx=12, pady=(0, 5))
@@ -508,7 +501,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
 
     def _preencher(self):
         dados = self.dados_existentes if isinstance(self.dados_existentes, dict) else {}
-        self.seg_dva.set("Sim" if dados.get("dva") is True else "Não" if dados.get("dva") is False else "—")
+        self.seg_dva.set("Sim" if dados.get("dva") is True else "Não")
         if dados.get("tno") in regras.TNO_PERCENTUAIS:
             self.cb_tno.set(dados["tno"])
         if dados.get("porcao_oral_ml") is not None:
@@ -533,8 +526,19 @@ class FormEvolucaoUI(ctk.CTkFrame):
             if tfge_salva not in (None, ""):
                 self._atualizar_estagio_tfge()
             _set(self.e_albuminuria, renal.get("albuminuria_mg_g"))
-            self.cb_dialise.set({"nao": "Não", "hemodialise": "Hemodiálise",
-                                 "peritoneal": "Diálise peritoneal"}.get(renal.get("dialise"), "Não"))
+            modalidade_salva = renal.get("modalidade_tratamento") or self.reg.get("modalidade_drc")
+            if renal.get("dialise") == "hemodialise":
+                modalidade_exibida = "Hemodiálise"
+            elif renal.get("dialise") == "peritoneal":
+                modalidade_exibida = "Diálise peritoneal"
+            else:
+                modalidade_exibida = {
+                    "conservador": "Tratamento conservador",
+                    "nao_informada": "Não informado",
+                    "hemodialise": "Hemodiálise",
+                    "peritoneal": "Diálise peritoneal",
+                }.get(str(modalidade_salva or "").casefold(), "Não informado")
+            self.cb_dialise.set(modalidade_exibida)
             _set(self.e_frequencia_dialise, renal.get("frequencia_dialise_semana"))
             _set(self.e_duracao_dialise, renal.get("duracao_dialise_horas"))
             _set(self.e_inicio_dialise, renal.get("inicio_dialise"))
@@ -549,8 +553,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             _set(self.e_creatinina, (renal.get("exames_apoio") or {}).get("creatinina"))
             _set(self.e_ureia, (renal.get("exames_apoio") or {}).get("ureia"))
             _set(self.e_albumina_serica, (renal.get("exames_apoio") or {}).get("albumina_serica"))
-            if renal:
-                self._avaliar_renal()
+            self._avaliar_renal()
         _set(self.e_volume_etapa, dieta.get("volume_por_etapa_ml"))
         _set(self.e_etapas, dieta.get("etapas", 1))
         progressao = dados.get("progressao_enteral") or {}
@@ -566,7 +569,6 @@ class FormEvolucaoUI(ctk.CTkFrame):
         metas = dados.get("metas") or {}
         _set(self.e_kcal_kg, metas.get("kcal_kg"))
         _set(self.e_ptn_kg, metas.get("proteina_g_kg"))
-        self.t_diagnostico_internacao.insert("1.0", dados.get("diagnostico_internacao") or "")
         self.t_observacoes.insert("1.0", dados.get("observacoes") or "")
         self.t_conduta.insert("1.0", dados.get("conduta") or "")
         for s, qtd, etapas in self.sup_fields:
@@ -639,15 +641,24 @@ class FormEvolucaoUI(ctk.CTkFrame):
         texto_dialise = self.cb_dialise.get()
         estabilidade = {"Estável": "estavel", "Instável": "instavel",
                         "Não informada": "nao_informada"}.get(self.cb_estabilidade_renal.get(), "nao_informada")
+        modalidade_exibida = self.cb_dialise.get()
         dados = {
             "referencia": self.cb_renal_ref.get(),
             "condicao_renal": "DRC + LRA" if self.cb_lra_associada.get() == "Sim" else "DRC",
             "drc_confirmada": True,
+            "modalidade_tratamento": {
+                "Não informado": "nao_informada",
+                "Tratamento conservador": "conservador",
+                "Hemodiálise": "hemodialise",
+                "Diálise peritoneal": "peritoneal",
+            }.get(modalidade_exibida, "nao_informada"),
             "estagio": None if self.cb_estagio_renal.get() == "—" else self.cb_estagio_renal.get(),
             "tfge": self.e_tfge.get().strip() or None,
             "albuminuria_mg_g": self.e_albuminuria.get().strip() or None,
-            "dialise": {"Não": "nao", "Hemodiálise": "hemodialise",
-                        "Diálise peritoneal": "peritoneal"}.get(texto_dialise, "nao"),
+            "dialise": {
+                "Não informado": "nao", "Tratamento conservador": "nao",
+                "Hemodiálise": "hemodialise", "Diálise peritoneal": "peritoneal",
+            }.get(texto_dialise, "nao"),
             "frequencia_dialise_semana": self.e_frequencia_dialise.get().strip() or None,
             "duracao_dialise_horas": self.e_duracao_dialise.get().strip() or None,
             "inicio_dialise": self.e_inicio_dialise.get().strip() or None,
@@ -666,9 +677,11 @@ class FormEvolucaoUI(ctk.CTkFrame):
                       any(dados[k] for k in ("creatinina", "ureia", "albumina_serica")))
         if not preenchido:
             return None
-        return regras.avaliar_contexto_renal(
+        resultado = regras.avaliar_contexto_renal(
             dados, peso_kg=self._peso_nutricional(), idade_anos=self.reg.get("idade_anos"),
             diabetes=bool(self.reg.get("dm")), idade_meses=self.reg.get("idade_meses"))
+        resultado["modalidade_tratamento"] = dados["modalidade_tratamento"]
+        return resultado
 
     def _atualizar_estagio_tfge(self):
         valor_tfge = self.e_tfge.get().strip()
@@ -909,12 +922,12 @@ class FormEvolucaoUI(ctk.CTkFrame):
         via = str(self.reg.get("via") or "").casefold()
         dados = {
             "data_evolucao": self.reg.get("data"),
-            "diagnostico_internacao": self.t_diagnostico_internacao.get("1.0", "end-1c").strip(),
             "antropometria": antropometria,
             "metas": metas,
             "meta_hidrica": meta_hidrica,
             "meta_hidrica_ml_dia": volume_hidrico,
             "via": self.reg.get("via"),
+            "tipo_diabetes": self.reg.get("tipo_dm"),
             "nrs2002_classificacao": self.reg.get("nrs2002_classificacao"),
             "avaliacao_json": self.reg.get("avaliacao_json"),
             "dva": (

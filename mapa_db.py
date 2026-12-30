@@ -187,9 +187,9 @@ CREATE TABLE IF NOT EXISTS Mapa_Registros (
     antropometria_nao_realizada INTEGER NOT NULL DEFAULT 0,
     motivo_antropometria_nao_realizada TEXT,
     peso_kg REAL, peso_origem TEXT, peso_metodo TEXT, peso_medido_em TEXT,
-    imc REAL, imc_class TEXT, data_reavaliacao TEXT, via TEXT, dva INTEGER, tipo_dieta TEXT, meta_kcal REAL, meta_kcal_metodo TEXT, dri_pal TEXT, dri_condicao_reprodutiva TEXT, dri_semanas_gestacao REAL, dri_imc_pre_gestacional TEXT, dri_meses_posparto INTEGER, dri_tipo_amamentacao TEXT, meta_proteina_g REAL, meta_fibras_g REAL, meta_hidrica_ml REAL,
-    dm INTEGER DEFAULT 0, has INTEGER DEFAULT 0, laxativa INTEGER DEFAULT 0,
-    constipante INTEGER DEFAULT 0, drc INTEGER DEFAULT 0, condicoes TEXT, consistencia TEXT,
+    imc REAL, imc_class TEXT, data_reavaliacao TEXT, via TEXT, dva INTEGER, tipo_dieta TEXT, meta_kcal REAL, meta_kcal_metodo TEXT, meta_kcal_fator REAL, meta_kcal_percentual_gordura REAL, dri_pal TEXT, dri_condicao_reprodutiva TEXT, dri_semanas_gestacao REAL, dri_imc_pre_gestacional TEXT, dri_meses_posparto INTEGER, dri_tipo_amamentacao TEXT, meta_proteina_g REAL, meta_fibras_g REAL, meta_hidrica_ml REAL,
+    dm INTEGER DEFAULT 0, tipo_dm TEXT, has INTEGER DEFAULT 0, laxativa INTEGER DEFAULT 0,
+    constipante INTEGER DEFAULT 0, drc INTEGER DEFAULT 0, modalidade_drc TEXT, condicoes TEXT, consistencia TEXT,
     obs_sim TEXT, obs_nao TEXT, alergias_intolerancias TEXT, fi_estado TEXT, fi_freq REAL, fi_dias_ausente INTEGER,
     nrs2002_json TEXT, nrs2002_classificacao TEXT,
     avaliacao_json TEXT, avaliacao_classificacao TEXT, pediatria_oms_json TEXT, escalas_visita_json TEXT,
@@ -257,8 +257,8 @@ _CAMPOS_REG = [
     "aj_cm", "pp_cm", "pb_cm", "aj_origem", "pp_origem", "pb_origem",
     "altura_cm", "altura_origem", "altura_metodo",
     "antropometria_nao_realizada", "motivo_antropometria_nao_realizada",
-    "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "imc", "imc_class", "data_reavaliacao", "via", "dva", "tipo_dieta", "meta_kcal", "meta_kcal_metodo", "dri_pal", "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional", "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g", "meta_fibras_g", "meta_hidrica_ml",
-    "dm", "has", "laxativa", "constipante", "drc", "itu", "caracteristicas_json",
+    "peso_kg", "peso_origem", "peso_metodo", "peso_medido_em", "imc", "imc_class", "data_reavaliacao", "via", "dva", "tipo_dieta", "meta_kcal", "meta_kcal_metodo", "meta_kcal_fator", "meta_kcal_percentual_gordura", "dri_pal", "dri_condicao_reprodutiva", "dri_semanas_gestacao", "dri_imc_pre_gestacional", "dri_meses_posparto", "dri_tipo_amamentacao", "meta_proteina_g", "meta_fibras_g", "meta_hidrica_ml",
+    "dm", "tipo_dm", "has", "laxativa", "constipante", "drc", "modalidade_drc", "itu", "caracteristicas_json",
     "condicoes", "consistencia", "obs_sim", "obs_nao", "alergias_intolerancias",
     "fi_estado", "fi_freq", "fi_dias_ausente",
     "nrs2002_json", "nrs2002_classificacao", "avaliacao_json", "avaliacao_classificacao", "pediatria_oms_json",
@@ -747,12 +747,84 @@ def caracteristicas_selecionadas(db_path, registro):
 
 
 def recomendacoes_caracteristicas(db_path, registro):
-    """Retorna recomendações de faixa etária para exibição; nunca escreve metas no registro."""
+    """Retorna recomendações por idade e subtipo clínico, sem gravar metas."""
+    registro = dict(registro or {})
     resolvidas = caracteristicas_selecionadas(db_path, registro)
     drc_marcada = any(item.get("codigo") == "drc" for item in resolvidas)
+    tipo_dm = str(registro.get("tipo_dm") or "").strip().casefold().replace(" ", "")
     recomendacoes = []
     for item in resolvidas:
         faixa = item.get("faixa")
+        idade = item.get("idade_paciente_anos")
+        if item.get("codigo") == "dm":
+            if tipo_dm not in ("tipo1", "tipo2"):
+                recomendacoes.append({
+                    "sigla": item["sigla"], "nome": item["nome"],
+                    "idade_paciente_anos": idade, "faixa_etaria": None,
+                    "mensagem": "Selecione se o diabetes é tipo 1 ou tipo 2. As referências e a abordagem nutricional não são intercambiáveis; nenhuma meta específica foi aplicada.",
+                    "citacao": None, "referencia_abnt": None, "referencia_url": None,
+                    "legenda": item.get("legenda") or "", "valores": {},
+                })
+                continue
+            if tipo_dm == "tipo1":
+                abnt_dm1 = (
+                    "CAMPOS, Tarcila Ferraz de et al. Terapia nutricional no diabetes tipo 1. "
+                    "Diretriz Oficial da Sociedade Brasileira de Diabetes: edição 2026. "
+                    "Última revisão em 28 maio 2024. DOI: 10.29327/5412848.2024-4."
+                )
+                recomendacoes.append({
+                    "sigla": "DM1", "nome": "Diabetes mellitus tipo 1",
+                    "idade_paciente_anos": idade, "faixa_etaria": None,
+                    "mensagem": (
+                        "A SBD orienta individualizar a quantidade de carboidratos, sem impor uma proporção calórica "
+                        "ideal única. Planejar a alimentação em conjunto com a insulinoterapia, considerando controle "
+                        "glicêmico, risco de hipoglicemia, crescimento quando aplicável, preferências e contexto clínico. "
+                        "Priorizar fontes de carboidratos ricas em fibras e minimamente processadas. Não definir energia "
+                        "ou proteína apenas pelo tipo de diabetes."
+                    ),
+                    "citacao": "(SBD, ed. 2026; revisão 2024)",
+                    "referencia_abnt": abnt_dm1,
+                    "referencia_url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-diabetes-tipo-1/",
+                    "legenda": "Recomendação específica para DM1; carboidratos devem ser individualizados e integrados à insulinoterapia.",
+                    "valores": {},
+                })
+                continue
+            if tipo_dm == "tipo2" and idade is not None and idade < 18:
+                abnt_dm2 = (
+                    "SOCIEDADE BRASILEIRA DE DIABETES. Terapia nutricional no pré-diabetes e no diabetes mellitus tipo 2. "
+                    "Diretriz Oficial da Sociedade Brasileira de Diabetes. DOI: 10.29327/5238993.2023-8."
+                )
+                recomendacoes.append({
+                    "sigla": "DM2", "nome": "Diabetes mellitus tipo 2",
+                    "idade_paciente_anos": idade, "faixa_etaria": None,
+                    "mensagem": (
+                        "A referência de terapia nutricional para adultos com DM2 não foi extrapolada para paciente pediátrico. "
+                        "Individualizar com a equipe de diabetes pediátrico; não aplicar automaticamente valores de adulto."
+                    ),
+                    "citacao": None, "referencia_abnt": abnt_dm2,
+                    "referencia_url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-pre-diabetes-e-no-diabetes-mellitus-tipo-2/",
+                    "legenda": "Sem faixa numérica pediátrica automática para DM2 neste catálogo.",
+                    "valores": {},
+                })
+                continue
+        if item.get("codigo") == "drc":
+            modalidade = str(registro.get("modalidade_drc") or "").strip().casefold()
+            rotulos_modalidade = {
+                "conservador": "tratamento conservador, sem diálise",
+                "hemodialise": "hemodiálise",
+                "peritoneal": "diálise peritoneal",
+            }
+            if modalidade in rotulos_modalidade:
+                item["legenda"] = (
+                    str(item.get("legenda") or "").rstrip()
+                    + f" Modalidade registrada: {rotulos_modalidade[modalidade]}."
+                )
+            elif modalidade == "nao_informada":
+                item["legenda"] = (
+                    str(item.get("legenda") or "").rstrip()
+                    + " Modalidade de tratamento não informada: confirmar se está em tratamento conservador, "
+                    "hemodiálise ou diálise peritoneal antes de aplicar condutas específicas."
+                )
         if not faixa:
             recomendacoes.append({
                 "sigla": item["sigla"], "nome": item["nome"],
@@ -853,12 +925,14 @@ def inicializar(db_path):
         ):
             if nome not in colunas:
                 c.execute(f"ALTER TABLE Mapa_Registros ADD COLUMN {nome} {tipo}")
-        for nome, tipo in (("meta_kcal", "REAL"), ("meta_kcal_metodo", "TEXT"), ("dri_pal", "TEXT"),
+        for nome, tipo in (("meta_kcal", "REAL"), ("meta_kcal_metodo", "TEXT"), ("meta_kcal_fator", "REAL"),
+                           ("meta_kcal_percentual_gordura", "REAL"), ("dri_pal", "TEXT"),
                            ("dri_condicao_reprodutiva", "TEXT"), ("dri_semanas_gestacao", "REAL"),
                            ("dri_imc_pre_gestacional", "TEXT"), ("dri_meses_posparto", "INTEGER"),
                            ("dri_tipo_amamentacao", "TEXT"), ("meta_proteina_g", "REAL"),
                            ("meta_fibras_g", "REAL"), ("meta_hidrica_ml", "REAL"),
-                           ("dva", "INTEGER"), ("tipo_dieta", "TEXT"), ("peso_medido_em", "TEXT")):
+                           ("dva", "INTEGER"), ("tipo_dieta", "TEXT"), ("peso_medido_em", "TEXT"),
+                           ("tipo_dm", "TEXT"), ("modalidade_drc", "TEXT")):
             if nome not in colunas:
                 c.execute(f"ALTER TABLE Mapa_Registros ADD COLUMN {nome} {tipo}")
         for nome, tipo in (("alta_em", "TEXT"), ("alta_por", "TEXT"), ("alta_motivo", "TEXT")):
@@ -1824,7 +1898,8 @@ def salvar_registro(db_path, reg, criterio_idoso="lipschitz", lms=None):
         raise ValueError("\n".join(erros))
     with closing(conectar(db_path)) as c:
         existente = c.execute(
-            "SELECT id_registro,id_paciente,nome_paciente,itu,caracteristicas_json,alergias_intolerancias "
+            "SELECT id_registro,id_paciente,nome_paciente,itu,caracteristicas_json,alergias_intolerancias,"
+            "tipo_dm,modalidade_drc,meta_kcal_fator,meta_kcal_percentual_gordura "
             "FROM Mapa_Registros WHERE data=? AND id_leito=?",
             (reg["data"], reg["id_leito"]),
         ).fetchone()
@@ -1837,6 +1912,11 @@ def salvar_registro(db_path, reg, criterio_idoso="lipschitz", lms=None):
                 reg["caracteristicas_json"] = existente["caracteristicas_json"] or "[]"
             if "alergias_intolerancias" not in campos_informados:
                 reg["alergias_intolerancias"] = existente["alergias_intolerancias"]
+            # Clientes móveis antigos não conhecem os seletores adicionados depois
+            # e, portanto, não devem apagar as escolhas feitas no desktop.
+            for campo in ("tipo_dm", "modalidade_drc", "meta_kcal_fator", "meta_kcal_percentual_gordura"):
+                if campo not in campos_informados:
+                    reg[campo] = existente[campo]
         # Normaliza flags legadas e a nova ITU para inteiros previsíveis no SQLite.
         for campo in ("dm", "has", "laxativa", "constipante", "drc", "itu"):
             reg[campo] = int(bool(reg.get(campo)))

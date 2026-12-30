@@ -32,10 +32,23 @@ REFERENCIAS_EVOLUCAO = {
         "JPEN Journal of Parenteral and Enteral Nutrition, v. 49, n. 4, p. 414-427, 2025. "
         "DOI: 10.1002/jpen.2756."
     ),
+    "harris1919": (
+        "HARRIS, J. Arthur; BENEDICT, Francis G. A biometric study of basal metabolism in man. "
+        "Washington, DC: Carnegie Institution of Washington, 1919. (Publication, n. 279)."
+    ),
     "mifflin1990": (
         "MIFFLIN, Mark D. et al. A new predictive equation for resting energy expenditure in healthy "
         "individuals. The American Journal of Clinical Nutrition, v. 51, n. 2, p. 241-247, 1990. "
         "DOI: 10.1093/ajcn/51.2.241."
+    ),
+    "cunningham1980": (
+        "CUNNINGHAM, J. J. A reanalysis of the factors influencing basal metabolic rate in normal adults. "
+        "The American Journal of Clinical Nutrition, v. 33, n. 11, p. 2372-2374, 1980. "
+        "DOI: 10.1093/ajcn/33.11.2372."
+    ),
+    "espen_hospital2021": (
+        "THIBAULT, R. et al. ESPEN guideline on hospital nutrition. Clinical Nutrition, v. 40, n. 12, "
+        "p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.039."
     ),
     "kdigo2024": (
         "KIDNEY DISEASE: IMPROVING GLOBAL OUTCOMES (KDIGO). KDIGO 2024 clinical practice guideline "
@@ -211,6 +224,15 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False,
                    if dados.get("albuminuria_mg_g") not in (None, "") else None)
     categoria_albuminuria = classificar_albuminuria_mg_g(albuminuria) if albuminuria is not None else None
     dialise = str(dados.get("dialise") or "nao").strip().lower()
+    modalidade_tratamento = str(dados.get("modalidade_tratamento") or "").strip().casefold()
+    if modalidade_tratamento not in ("", "nao_informada", "conservador", "hemodialise", "peritoneal"):
+        raise ValueError("Modalidade de tratamento renal inválida.")
+    if modalidade_tratamento in ("hemodialise", "peritoneal"):
+        if dialise not in ("nao", modalidade_tratamento):
+            raise ValueError("Modalidade de tratamento renal e tipo de diálise estão inconsistentes.")
+        dialise = modalidade_tratamento
+    elif modalidade_tratamento in ("conservador", "nao_informada") and dialise != "nao":
+        raise ValueError("A modalidade selecionada não corresponde à diálise informada.")
     frequencia_dialise = (_numero(dados["frequencia_dialise_semana"], "Frequência de diálise", minimo=0.000001)
                           if dados.get("frequencia_dialise_semana") not in (None, "") else None)
     duracao_dialise = (_numero(dados["duracao_dialise_horas"], "Duração da diálise", minimo=0.000001)
@@ -261,6 +283,11 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False,
         recomendacao["texto"] = "Instabilidade metabólica ou catabolismo: não aplicar metas restritivas automáticas; individualizar com a equipe."
     elif risco_desnutricao is True or sarcopenia is True:
         recomendacao["texto"] = "Risco nutricional, fragilidade ou sarcopenia: evitar restrição automática e individualizar a meta proteica."
+    elif modalidade_tratamento == "nao_informada":
+        recomendacao["texto"] = (
+            "Modalidade de tratamento da DRC não informada. Não aplicar automaticamente uma meta proteica "
+            "de tratamento conservador ou de diálise; confirmar a modalidade com a equipe e individualizar."
+        )
     elif dialise in ("hemodialise", "peritoneal"):
         if not confirmada:
             recomendacao["texto"] = "Informe/valide DRC confirmada antes de aplicar referências proteicas de diálise da KDOQI."
@@ -705,9 +732,6 @@ def gerar_evolucao(dados):
             antropometria["imc_class"] = classe_imc
     citacao_nrs = _citar_fonte(fontes_usadas, "nrs2002") if nrs_valido else ""
     linhas = [formatar_antropometria(antropometria)]
-    diagnostico_internacao = str(dados.get("diagnostico_internacao") or "").strip()
-    if diagnostico_internacao:
-        linhas.insert(0, "**Diagnóstico da internação:** " + diagnostico_internacao)
     if nrs_valido:
         linhas.append("**Triagem NRS-2002:** " + str(nrs_classificacao) + citacao_nrs)
     avaliacao = dados.get("avaliacao_json") or {}
@@ -720,6 +744,9 @@ def gerar_evolucao(dados):
     if "glim" in classe_avaliacao.casefold():
         citacao_glim = _citar_fonte(fontes_usadas, "glim2019") + _citar_fonte(fontes_usadas, "glim2025")
         linhas.append("**Avaliação nutricional:** " + classe_avaliacao + citacao_glim)
+    tipo_diabetes = str(dados.get("tipo_diabetes") or "").strip().casefold().replace(" ", "")
+    if tipo_diabetes in ("tipo1", "tipo2"):
+        linhas.append("**Diabetes mellitus:** " + ("Tipo 1" if tipo_diabetes == "tipo1" else "Tipo 2") + ".")
     metas = dados.get("metas")
     if metas:
         texto_metas = (
@@ -849,7 +876,14 @@ def gerar_evolucao(dados):
             elif renal.get("categoria_albuminuria"):
                 partes_renais.append(f"albuminúria: {renal['categoria_albuminuria']}")
             if renal.get("dialise") == "nao":
-                partes_renais.append("sem terapia dialítica registrada")
+                modalidade_renal = renal.get("modalidade_tratamento")
+                if modalidade_renal == "conservador":
+                    partes_renais.append("tratamento conservador, sem diálise")
+                elif modalidade_renal in (None, "", "nao_informada"):
+                    # A ausência de diálise pode ser registrada sem presumir
+                    # tratamento conservador ou qualquer outra modalidade.
+                    partes_renais.append("sem terapia dialítica registrada")
+                    partes_renais.append("modalidade de tratamento não informada")
             elif renal.get("dialise") in ("hemodialise", "peritoneal"):
                 modalidade = "hemodiálise" if renal["dialise"] == "hemodialise" else "diálise peritoneal"
                 detalhe_dialise = modalidade
@@ -947,8 +981,8 @@ def gerar_evolucao(dados):
                 "ou atravessando a meia-noite."
             )
 
-    if dados.get("dva") in (True, False):
-        linhas.append(f"**DVA:** {'Sim' if dados.get('dva') is True else 'Não'}.")
+    if dados.get("dva") is True:
+        linhas.append("**DVA (Drogas vasoativas):** Sim.")
     linhas.append(f"**Via de alimentação:** {'Enteral' if enteral else 'Oral' if via == 'oral' else dados.get('via') or 'não informada'}.")
     if enteral:
         tne, selecionados = classificar_tne(dados.get("tne_motivos") or [])
@@ -1351,6 +1385,29 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         elif not metas:
             linhas_extra = [linha + citacao if "mifflin" in linha.casefold() and citacao.strip() not in linha else linha
                             for linha in linhas_extra]
+    elif "harris" in metodo_casefold:
+        citacao = _citar_fonte(fontes_usadas, "harris1919")
+        if metas and metas.get("metodo") and citacao.strip() not in str(metas["metodo"]):
+            metas["metodo"] = str(metas["metodo"]) + citacao
+        else:
+            linhas_extra = [linha + citacao if "harris" in linha.casefold() and citacao.strip() not in linha else linha
+                            for linha in linhas_extra]
+    elif "cunningham" in metodo_casefold:
+        citacao = _citar_fonte(fontes_usadas, "cunningham1980")
+        if metas and metas.get("metodo") and citacao.strip() not in str(metas["metodo"]):
+            metas["metodo"] = str(metas["metodo"]) + citacao
+        else:
+            linhas_extra = [linha + citacao if "cunningham" in linha.casefold() and citacao.strip() not in linha else linha
+                            for linha in linhas_extra]
+    elif "bolso" in metodo_casefold or "kcal/kg" in metodo_casefold:
+        citacao = _citar_fonte(fontes_usadas, "espen_hospital2021")
+        if metas and metas.get("metodo") and citacao.strip() not in str(metas["metodo"]):
+            metas["metodo"] = str(metas["metodo"]) + citacao
+        linhas_extra = [
+            linha + citacao if ("fórmula de bolso" in linha.casefold() or "calorias por kg" in linha.casefold())
+            and citacao.strip() not in linha else linha
+            for linha in linhas_extra
+        ]
     via = str(r.get("via") or "")
     registro_anterior = registro_anterior or historico_anterior
     comparacao_dieta_oral = _comparar_dieta_oral_com_dia_anterior(
@@ -1700,6 +1757,8 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "meta_hidrica_ml_dia": r.get("meta_hidrica_ml"),
         "caracteristicas_nutricionais": caracteristicas_recomendacoes or [],
         "via": via,
+        "tipo_diabetes": r.get("tipo_dm"),
+        "modalidade_drc": r.get("modalidade_drc"),
         **({"dva": bool(int(r["dva"]))} if r.get("dva") not in (None, "") else {}),
         "dieta_oral": dieta_oral,
         "suplementacao": suplementos,

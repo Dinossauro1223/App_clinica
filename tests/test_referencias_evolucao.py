@@ -76,14 +76,31 @@ class TestReferenciasEvolucao(unittest.TestCase):
         self.assertIn("WHO Technical Report Series 894", texto)
         self.assertNotIn("10.2471/BLT.07.043497", texto)
 
-    def test_formula_de_bolso_sem_fonte_cadastrada_nao_exibe_aviso_na_evolucao(self):
+    def test_formula_de_bolso_cita_espen_hospitalar(self):
         texto = gerar_evolucao_mapa(
             self.base(meta_kcal=1800, meta_proteina_g=75),
             data_iso="2026-12-09", metodo_energetico="Fórmula de bolso",
         )
-        self.assertIn("Método energético: Fórmula de bolso", texto)
-        self.assertNotIn("Fundamentação bibliográfica pendente", texto)
-        self.assertNotIn("Referências utilizadas:", texto)
+        self.assertIn("Fórmula de bolso [1]", texto)
+        self.assertIn("Referências utilizadas:", texto)
+        self.assertIn("10.1016/j.clnu.2021.09.039", texto)
+
+    def test_equacoes_adultas_citam_a_referencia_correspondente(self):
+        casos = (
+            ("Harris-Benedict (1919)", "A biometric study of basal metabolism in man"),
+            ("Mifflin-St Jeor (1990)", "10.1093/ajcn/51.2.241"),
+            ("Cunningham (1980)", "10.1093/ajcn/33.11.2372"),
+        )
+        for metodo, referencia in casos:
+            with self.subTest(metodo=metodo):
+                texto = gerar_evolucao_mapa(
+                    self.base(meta_kcal=1800, meta_proteina_g=75),
+                    data_iso="2026-12-09", metodo_energetico=metodo,
+                    descricao_metodo=f"{metodo}: equação aplicada.",
+                )
+                self.assertIn(metodo + " [1]", texto)
+                self.assertIn(referencia, texto)
+                self.assertIn("Referências utilizadas:", texto)
 
     def test_fontes_nao_utilizadas_nao_aparecem(self):
         texto = gerar_evolucao_mapa(self.base(idade_anos=40), data_iso="2026-12-09")

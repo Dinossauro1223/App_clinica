@@ -473,6 +473,38 @@ class TestEvolucaoNutricional(unittest.TestCase):
         self.assertFalse(resultado["drc_confirmada"])
         self.assertIsNone(resultado["recomendacao_proteica"]["g_kg_dia"])
 
+    def test_drc_sem_modalidade_informada_nao_presume_tratamento_conservador(self):
+        resultado = ev.avaliar_contexto_renal({
+            "referencia": "KDIGO 2024", "drc_confirmada": True,
+            "condicao_renal": "DRC", "estagio": "G4", "tfge": 25,
+            "dialise": "nao", "modalidade_tratamento": "nao_informada",
+            "estabilidade_metabolica": "estavel",
+        }, peso_kg=60)
+        recomendacao = resultado["recomendacao_proteica"]
+        self.assertIsNone(recomendacao["g_kg_dia"])
+        self.assertIn("Modalidade de tratamento da DRC não informada", recomendacao["texto"])
+
+    def test_drc_conservadora_e_hemodialise_usam_a_modalidade_selecionada(self):
+        base = {
+            "condicao_renal": "DRC", "drc_confirmada": True,
+            "estagio": "G4", "tfge": 25, "estabilidade_metabolica": "estavel",
+        }
+        conservador = ev.avaliar_contexto_renal({
+            **base, "referencia": "KDIGO 2024", "dialise": "nao",
+            "modalidade_tratamento": "conservador",
+        }, peso_kg=60)
+        hemodialise = ev.avaliar_contexto_renal({
+            **base, "referencia": "KDOQI 2020", "dialise": "hemodialise",
+            "modalidade_tratamento": "hemodialise",
+        }, peso_kg=60)
+        peritoneal = ev.avaliar_contexto_renal({
+            **base, "referencia": "KDOQI 2020", "dialise": "peritoneal",
+            "modalidade_tratamento": "peritoneal",
+        }, peso_kg=60)
+        self.assertEqual(conservador["recomendacao_proteica"]["g_kg_dia"], 0.8)
+        self.assertEqual(hemodialise["recomendacao_proteica"]["g_kg_dia"], "1,0–1,2")
+        self.assertEqual(peritoneal["recomendacao_proteica"]["g_kg_dia"], "1,0–1,2")
+
     def test_tfge_nao_aceita_infinito(self):
         with self.assertRaises(ValueError):
             ev.classificar_categoria_tfge(float("inf"))

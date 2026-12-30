@@ -238,7 +238,7 @@ class TestMapaCondicoes(Base):
         os.close(fd)
         try:
             with closing(sqlite3.connect(antigo)) as c:   # esquema do Mapa SEM a coluna nova
-                c.executescript(mdb._SCHEMA.replace("drc INTEGER DEFAULT 0, condicoes TEXT,", "drc INTEGER DEFAULT 0,"))
+                c.executescript(mdb._SCHEMA.replace("condicoes TEXT,", ""))
                 self.assertNotIn("condicoes", [r[1] for r in c.execute("PRAGMA table_info(Mapa_Registros)")])
             mdb.inicializar(antigo)
             mdb.inicializar(antigo)               # idempotente
