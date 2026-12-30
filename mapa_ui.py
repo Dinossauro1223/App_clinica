@@ -5112,6 +5112,9 @@ class FormRegistro(_Janela):
         linha_meta_kcal_total = self._linha(q)
         ctk.CTkLabel(linha_meta_kcal_total, text="Meta energética calculada / prescrita:").pack(side="left", padx=(0, 6))
         self.e_meta_kcal = self._entrada(linha_meta_kcal_total, "Total (kcal/dia)", 150)
+        self.e_meta_kcal.bind(
+            "<KeyRelease>", self._meta_kcal_editada_manualmente, add="+"
+        )
 
         self.frame_meta_dinamica = ctk.CTkFrame(q, fg_color="transparent")
         self.frame_meta_dinamica.pack(fill="x")
@@ -5980,7 +5983,14 @@ class FormRegistro(_Janela):
             raise ValueError("Selecione se o diabetes mellitus é tipo 1 ou tipo 2.")
         if self.cb_meta_kcal_metodo.get() != "Manual":
             total_energetico = self._atualizar_meta_energetica()
-            if total_energetico is None or nc.parse_num(self.e_meta_kcal.get()) is None:
+            if (
+                (total_energetico is None or nc.parse_num(self.e_meta_kcal.get()) is None)
+                and self._metodo_energetico_escolhido_usuario
+            ):
+                # Só bloquear o salvamento quando o profissional escolheu
+                # explicitamente um cálculo e deixou os parâmetros obrigatórios
+                # incompletos. O método adulto padrão pode permanecer pendente
+                # enquanto o restante do registro clínico é salvo.
                 raise ValueError(
                     self.lbl_dri_resultado.cget("text")
                     or "Não foi possível calcular a meta energética pelo método selecionado."
@@ -6445,6 +6455,26 @@ class FormRegistro(_Janela):
         self._atualizar_visibilidade_meta_energetica(atual)
         self._atualizar_info_metodo_energetico(atual)
 
+    def _meta_kcal_editada_manualmente(self, _evento=None):
+        """Uma edição direta do total converte o método atual para entrada manual."""
+        seletor = getattr(self, "cb_meta_kcal_metodo", None)
+        if seletor is None or seletor.get() == "Manual" or self.somente_leitura:
+            return
+        seletor.set("Manual")
+        self._metodo_energetico_escolhido_usuario = True
+        self._meta_kcal_metodo_codigo = "manual"
+        self._descricao_metodo_energetico = (
+            "Meta energética informada manualmente pelo nutricionista."
+        )
+        self._atualizar_visibilidade_meta_energetica("Manual")
+        self._atualizar_info_metodo_energetico("Manual")
+        rotulo = getattr(self, "lbl_dri_resultado", None)
+        if rotulo is not None:
+            rotulo.configure(
+                text="Meta energética manual: o valor digitado pelo nutricionista será preservado.",
+                text_color=tema.SUAVE,
+            )
+
     def _metodo_energetico_mudou(self, valor=None):
         self._metodo_energetico_escolhido_usuario = True
         self._atualizar_meta_energetica()
@@ -6538,7 +6568,7 @@ class FormRegistro(_Janela):
         peso = getattr(self, "_peso_ajustado_calculo", None)
         if peso is None or peso <= 0:
             _set_entry(self.e_meta_kcal, "")
-            mensagem = "Informe peso e antropometria válida; o cálculo usa o peso corrigido por edema, ascite e amputação."
+            mensagem = "Informe Peso e antropometria válida; o cálculo usa o peso corrigido por edema, ascite e amputação."
             self.lbl_dri_resultado.configure(text=mensagem, text_color=tema.LARANJA_TEXTO)
             return None
 
