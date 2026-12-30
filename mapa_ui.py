@@ -4631,6 +4631,8 @@ class FormRegistro(_Janela):
         self._data_reav_auto = None
         self._autosave_timer = None
         self._recalculo_after_id = None
+        self._resumo_after_id = None
+        self._finalizando_form = False
         self._autosave_ativo = False
         self._montar()
         self.bind("<Control-s>", self._atalho_salvar)
@@ -4643,6 +4645,10 @@ class FormRegistro(_Janela):
         self.protocol("WM_DELETE_WINDOW", self._fechar_com_salvamento)
         if somente_leitura:
             self._travar()
+        else:
+            ativar_resumo = getattr(self.ui, "ativar_resumo_edicao", None)
+            if callable(ativar_resumo):
+                ativar_resumo(self)
         # A guia lateral não usa janela modal nem captura o foco.
 
     def _calcular_largura_conteudo_fixa(self):
@@ -4663,9 +4669,16 @@ class FormRegistro(_Janela):
         # Alguns widgets do CustomTkinter (ex.: CTkSegmentedButton)
         # sobrescrevem bind() e lançam NotImplementedError. O salvamento
         # desses controles já é acionado pelo próprio command do widget.
-        for sequencia in ("<FocusOut>", "<ButtonRelease-1>"):
+        for sequencia in ("<FocusOut>", "<ButtonRelease-1>", "<KeyRelease>"):
             try:
-                w.bind(sequencia, lambda _e: self._agendar_salvamento_automatico(), add="+")
+                w.bind(
+                    sequencia,
+                    lambda _e: (
+                        self._agendar_salvamento_automatico(),
+                        self._agendar_atualizacao_resumo(),
+                    ),
+                    add="+",
+                )
             except (tk.TclError, AttributeError, NotImplementedError):
                 continue
         return w
@@ -4704,8 +4717,41 @@ class FormRegistro(_Janela):
         self._cancelar_recalculo_agendado()
         self._recalcular()
 
+    def _agendar_atualizacao_resumo(self, _evento=None):
+        """Atualiza o resumo lateral com debounce, sem aguardar o salvamento automático."""
+        if self.somente_leitura:
+            return
+        if self._resumo_after_id is not None:
+            try:
+                self.after_cancel(self._resumo_after_id)
+            except (tk.TclError, AttributeError, ValueError):
+                pass
+            self._resumo_after_id = None
+        agendar = getattr(self, "after", None)
+        if callable(agendar):
+            try:
+                self._resumo_after_id = agendar(180, self._executar_atualizacao_resumo)
+                return
+            except (tk.TclError, AttributeError):
+                self._resumo_after_id = None
+        self._executar_atualizacao_resumo()
+
+    def _executar_atualizacao_resumo(self):
+        self._resumo_after_id = None
+        if self.somente_leitura:
+            return
+        try:
+            if not self.winfo_exists():
+                return
+        except (tk.TclError, AttributeError):
+            return
+        atualizar = getattr(self.ui, "atualizar_resumo_edicao", None)
+        if callable(atualizar):
+            atualizar(self)
+
     def _agendar_salvamento_automatico(self, _evento=None):
-        """Agenda um salvamento silencioso após a edição ficar estável."""
+        """Agenda a atualização do resumo lateral e o salvamento silencioso após a edição."""
+        self._agendar_atualizacao_resumo()
         if not self._autosave_ativo or self.somente_leitura:
             return
         if self._autosave_timer is not None:
@@ -4797,6 +4843,7 @@ class FormRegistro(_Janela):
         elif indice == 7:
             self._atualizar_evolucao_automatica()
         self._agendar_rolagem_formulario()
+        self._agendar_atualizacao_resumo()
 
     def _etapa_anterior(self):
         if self._etapa_atual > 0:
@@ -6265,11 +6312,12 @@ class FormRegistro(_Janela):
             _set_entry(self.e_fi_freq, "1")
         self._atualizar_visibilidade_funcao_intestinal()
 
-    def _coletar(self):
-        self._processar_recalculo_pendente()
-        if self.var_carac.get("dm") and self.var_carac["dm"].get() and self.cb_tipo_dm.get() not in ("Tipo 1", "Tipo 2"):
+    def _coletar(self, validar=True, processar_recalculo=True):
+        if processar_recalculo:
+            self._processar_recalculo_pendente()
+        if validar and self.var_carac.get("dm") and self.var_carac["dm"].get() and self.cb_tipo_dm.get() not in ("Tipo 1", "Tipo 2"):
             raise ValueError("Selecione se o diabetes mellitus é tipo 1 ou tipo 2.")
-        if self.cb_meta_kcal_metodo.get() != "Manual":
+        if validar and self.cb_meta_kcal_metodo.get() != "Manual":
             total_energetico = self._atualizar_meta_energetica()
             if (
                 (total_energetico is None or nc.parse_num(self.e_meta_kcal.get()) is None)
@@ -6277,8 +6325,8 @@ class FormRegistro(_Janela):
             ):
                 # Só bloquear o salvamento quando o profissional escolheu
                 # explicitamente um cálculo e deixou os parâmetros obrigatórios
-                # incompletos. O método adulto padrão pode permanecer pendente
-                # enquanto o restante do registro clínico é salvo.
+                # incompletos. O resumo lateral pode exibir metas pendentes sem
+                # bloquear a navegação entre etapas.
                 raise ValueError(
                     self.lbl_dri_resultado.cget("text")
                     or "Não foi possível calcular a meta energética pelo método selecionado."
@@ -6289,8 +6337,10 @@ class FormRegistro(_Janela):
         if self._data_nascimento:
             idade_meses_oms, _, _, erro_idade = self._idade_para_oms()
             if idade_meses_oms is None:
-                raise ValueError(erro_idade or "Não foi possível calcular a idade pela data de nascimento.")
-            idade, meses = divmod(idade_meses_oms, 12)
+                if validar:
+                    raise ValueError(erro_idade or "Não foi possível calcular a idade pela data de nascimento.")
+            else:
+                idade, meses = divmod(idade_meses_oms, 12)
         elif idade is None and meses is not None and meses > 0:
             idade, meses = divmod(int(meses), 12)
         reav = None
@@ -6298,22 +6348,24 @@ class FormRegistro(_Janela):
             try:
                 reav = mdb.data_br_para_iso(g(self.e_reav))
             except ValueError:
-                raise ValueError("Data de reavaliação inválida. Use DD/MM/AAAA.")
+                if validar:
+                    raise ValueError("Data de reavaliação inválida. Use DD/MM/AAAA.")
+                reav = None
         for campo, rot in ((self.e_aj, "AJ"), (self.e_pp, "PP"), (self.e_pb, "PB"), (self.e_altura, "Altura"),
                            (self.e_peso, "Peso"), (self.e_idade, "Idade"), (self.e_fi_freq, "Frequência"),
                            (self.e_fi_dias, "Dias"), (self.e_meta_kcal, "Meta energética"),
                            (self.e_meta_ptn, "Meta proteica"), (self.e_meta_fibras, "Meta de fibras"),
                            (self.e_diurese_24h, "Diurese de 24 horas")):
-            if g(campo) and nc.parse_num(g(campo)) is None:
+            if validar and g(campo) and nc.parse_num(g(campo)) is None:
                 raise ValueError(f"Valor inválido em {rot}.")
-        if self.var_carac.get("drc") and self.var_carac["drc"].get():
+        if validar and self.var_carac.get("drc") and self.var_carac["drc"].get():
             diurese_24h = n(self.e_diurese_24h)
             if diurese_24h is not None and not 0 <= diurese_24h <= 19500:
                 raise ValueError("A diurese de 24 horas deve estar entre 0 e 19.500 mL.")
 
         antropometria_nao_realizada = bool(self.var_antropometria_nao_realizada.get())
         motivo_antropometria = self.t_motivo_antropometria.get("1.0", "end-1c").strip()
-        if antropometria_nao_realizada and not motivo_antropometria:
+        if validar and antropometria_nao_realizada and not motivo_antropometria:
             raise ValueError("Informe o motivo de não ter sido possível realizar a antropometria.")
         origem_a = {"Estimada": "E", "Aferida": "A", "Referida": "I", "Real (legado)": "R"}.get(self.seg_alt.get())
         origem_p = {"Estimado": "E", "Aferido": "A", "Referido": "I", "Real (legado)": "R"}.get(self.seg_peso.get())
@@ -6325,15 +6377,18 @@ class FormRegistro(_Janela):
         hora_peso = g(self.e_hora_peso)
         peso_medido_em = None
         if hora_peso:
-            if origem_p not in ("A", "R"):
-                raise ValueError("O horário só pode ser informado para peso aferido.")
-            if n(self.e_peso) is None:
+            horario_valido = origem_p in ("A", "R") and n(self.e_peso) is not None
+            if validar and not horario_valido:
+                if origem_p not in ("A", "R"):
+                    raise ValueError("O horário só pode ser informado para peso aferido.")
                 raise ValueError("Informe o peso aferido antes de registrar o horário da pesagem.")
             try:
                 datetime.strptime(f"{self.data_iso} {hora_peso}", "%Y-%m-%d %H:%M")
+                if horario_valido:
+                    peso_medido_em = f"{self.data_iso} {hora_peso}"
             except ValueError:
-                raise ValueError("Horário da pesagem inválido. Use HH:MM, de 00:00 a 23:59.")
-            peso_medido_em = f"{self.data_iso} {hora_peso}"
+                if validar:
+                    raise ValueError("Horário da pesagem inválido. Use HH:MM, de 00:00 a 23:59.")
         dias = n(self.e_fi_dias)
         return {
             "data": self.data_iso, "id_leito": self.leito["id_leito"], "id_paciente": self._id_paciente,
@@ -7125,6 +7180,7 @@ class FormRegistro(_Janela):
         self._atualizar_visibilidade_oms()
         self._recalcular_nrs()
         self._atualizar_evolucao_automatica()
+        self._agendar_atualizacao_resumo()
 
     @perf_monitor.medir_funcao()
     def _recalcular_nrs(self):
@@ -8003,6 +8059,21 @@ class FormRegistro(_Janela):
             self._salvar_automaticamente()
         self._cancelar_recalculo_agendado()
         self.destroy()
+
+    def destroy(self):
+        """Fecha o resumo lateral junto com o formulário, qualquer que seja a origem do fechamento."""
+        if not getattr(self, "_finalizando_form", False):
+            self._finalizando_form = True
+            if getattr(self, "_resumo_after_id", None) is not None:
+                try:
+                    self.after_cancel(self._resumo_after_id)
+                except (tk.TclError, AttributeError, ValueError):
+                    pass
+                self._resumo_after_id = None
+            desativar = getattr(self.ui, "desativar_resumo_edicao", None)
+            if callable(desativar):
+                desativar(self)
+        return super().destroy()
 
     def _rolar_texto_evolucao(self, evento):
         """Rola o texto da evolução nos dois sentidos sem deslocar o formulário."""
