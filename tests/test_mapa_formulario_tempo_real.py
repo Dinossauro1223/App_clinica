@@ -124,7 +124,15 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
 
     def test_meta_energetica_depende_de_faixa_kcal_por_kg(self):
         self.assertIn('values=["25", "30", "35"]', self.form)
-        self.assertIn('values=["Manual", "Fórmula de bolso", "DRI 2023 (EER)"]', self.form)
+        for metodo in ("Manual", "Fórmula de bolso", "Harris-Benedict (1919)",
+                       "Mifflin-St Jeor (1990)", "Cunningham (1980)", "DRI 2023 (EER)"):
+            self.assertIn(metodo, self.form)
+        self.assertIn('self.cb_meta_kcal_kg.set("30")', self.form)
+        self.assertIn("adulto = idade is not None and idade >= 19", self.form)
+        self.assertIn('opcoes = ["Manual", "Fórmula de bolso"]', self.form)
+        self.assertIn("massa_livre_gordura = peso_calculo * (1.0 - percentual / 100.0)", self.form)
+        self.assertIn("self.e_fator_tmb", self.form)
+        self.assertIn("self.e_gordura_tmb", self.form)
         self.assertIn("def _atualizar_meta_energetica", self.form)
         self.assertIn('peso = getattr(self, "_peso_ajustado_calculo", None)', self.form)
         self.assertIn("amb.calcular_formula_bolso(peso, fator)", self.form)
