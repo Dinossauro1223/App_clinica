@@ -6477,6 +6477,17 @@ class FormRegistro(_Janela):
 
     def _metodo_energetico_mudou(self, valor=None):
         self._metodo_energetico_escolhido_usuario = True
+        # O CTkComboBox normalmente já atualiza o próprio valor antes do
+        # callback; aplicar também o argumento mantém o mesmo contrato em
+        # integrações e testes com widgets simulados.
+        seletor = getattr(self, "cb_meta_kcal_metodo", None)
+        if seletor is not None and valor:
+            opcoes = (
+                "Manual", "Fórmula de bolso", "Harris-Benedict (1919)",
+                "Mifflin-St Jeor (1990)", "Cunningham (1980)", "DRI 2023 (EER)",
+            )
+            if valor in opcoes:
+                seletor.set(valor)
         self._atualizar_meta_energetica()
 
     def _atualizar_info_metodo_energetico(self, metodo=None):
