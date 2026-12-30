@@ -6395,10 +6395,25 @@ class FormRegistro(_Janela):
         dm = bool(self.var_carac.get("dm") and self.var_carac["dm"].get())
         drc = bool(self.var_carac.get("drc") and self.var_carac["drc"].get())
         for linha, visivel in ((self.linha_tipo_dm, dm), (self.linha_modalidade_drc, drc)):
-            if visivel and not linha.winfo_manager():
+            gerenciador = getattr(linha, "winfo_manager", None)
+            if callable(gerenciador):
+                esta_visivel = bool(gerenciador())
+            else:
+                # Alguns componentes simulados nos testes não expõem winfo_manager.
+                # As duas linhas são inicialmente empacotadas em _montar().
+                esta_visivel = bool(getattr(linha, "_nutrilab_condicao_visivel", True))
+            if visivel and not esta_visivel:
                 linha.pack(fill="x", pady=2)
-            elif not visivel and linha.winfo_manager():
+                try:
+                    linha._nutrilab_condicao_visivel = True
+                except Exception:
+                    pass
+            elif not visivel and esta_visivel:
                 linha.pack_forget()
+                try:
+                    linha._nutrilab_condicao_visivel = False
+                except Exception:
+                    pass
 
     def _idade_anos_metodos_energeticos(self):
         idade_meses, _dias, _decimais, _erro = self._idade_para_oms()
@@ -6508,7 +6523,9 @@ class FormRegistro(_Janela):
         if callable(atualizar_campos):
             atualizar_campos()
         self._descricao_metodo_energetico = ""
-        self._atualizar_info_metodo_energetico(metodo)
+        atualizar_info = getattr(self, "_atualizar_info_metodo_energetico", None)
+        if callable(atualizar_info):
+            atualizar_info(metodo)
         rotulo_dri = getattr(self, "lbl_dri_resultado", None)
         if metodo == "Manual":
             if rotulo_dri is not None:
