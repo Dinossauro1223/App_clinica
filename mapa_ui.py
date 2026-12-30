@@ -6441,7 +6441,8 @@ class FormRegistro(_Janela):
             "Fórmula de bolso": (
                 "Finalidade: estimativa prática por peso. 30 kcal/kg/dia vem pré-selecionado; 25 e 35 também estão disponíveis. "
                 "A ESPEN diferencia 25 kcal/kg/dia para dieta padrão e 30 kcal/kg/dia para dieta hospitalar; a escolha depende do contexto clínico. "
-                "Não é uma equação preditiva individual. Referência: Thibault et al., 2021."
+                "Não é uma equação preditiva individual. Em menores de 19 anos, 30 kcal/kg/dia não deve ser tratado como referência pediátrica universal: "
+                "individualize por idade, crescimento e condição clínica com protocolo pediátrico. Referência: Thibault et al., 2021."
             ),
             "Harris-Benedict (1919)": (
                 "Finalidade: estimar a taxa metabólica basal em adultos. O VET é obtido multiplicando a TMB pelo fator de atividade/estresse "
