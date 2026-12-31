@@ -485,3 +485,326 @@ class PainelMonitoramentoGlicemico(ctk.CTkFrame):
         if messagebox.askyesno("Inativar HGT", "O registro será ocultado da lista, mas preservado no banco. Continuar?"):
             inativar_hgt(self.caminho_banco, self.id_paciente, rid)
             self.atualizar()
+
+
+class PainelMonitoramentoClinico(ctk.CTkFrame):
+    """Registro conjunto de HGT e pressão na própria etapa da consulta, sem janelas auxiliares."""
+
+    def __init__(self, master, caminho_banco, id_paciente, **kwargs):
+        super().__init__(master, fg_color=tema.FUNDO, **kwargs)
+        import monitoramento_pressao as mp
+
+        self.caminho_banco = caminho_banco
+        self.id_paciente = int(id_paciente)
+        self._pressao = mp
+        agora = datetime.now()
+        self.id_hgt_edicao = None
+        self.id_pa_edicao = None
+
+        self._construir_hgt(agora)
+        self._construir_pressao(agora)
+        self.lbl_status = ctk.CTkLabel(
+            self, text="", text_color=tema.SUAVE,
+            font=ctk.CTkFont(size=12), anchor="w"
+        )
+        self.lbl_status.pack(fill="x", padx=12, pady=(0, 10))
+        self.atualizar()
+
+    def _campo(self, master, rotulo, largura=120, valor=""):
+        bloco = ctk.CTkFrame(master, fg_color="transparent")
+        ctk.CTkLabel(
+            bloco, text=rotulo, text_color=tema.VERDE_ESC,
+            font=tema.fonte(10, "bold"), anchor="w"
+        ).pack(anchor="w", pady=(0, 3))
+        entrada = ctk.CTkEntry(
+            bloco, width=largura, fg_color=tema.BRANCO,
+            border_color=tema.BORDA, text_color=tema.TEXTO
+        )
+        entrada.pack(fill="x")
+        if valor:
+            entrada.insert(0, valor)
+        return bloco, entrada
+
+    def _construir_hgt(self, agora):
+        sec = ctk.CTkFrame(
+            self, fg_color=tema.BRANCO, corner_radius=10,
+            border_width=1, border_color=tema.BORDA
+        )
+        sec.pack(fill="x", padx=8, pady=6)
+        topo = ctk.CTkFrame(sec, fg_color="transparent")
+        topo.pack(fill="x", padx=10, pady=(8, 2))
+        ctk.CTkLabel(
+            topo, text="Monitoramento glicêmico — HGT",
+            text_color=tema.VERDE_ESC, font=tema.fonte(14, "bold")
+        ).pack(side="left")
+
+        formulario = ctk.CTkFrame(sec, fg_color="transparent")
+        formulario.pack(fill="x", padx=8, pady=5)
+        self.hgt_data = tk.StringVar(value=agora.strftime("%Y-%m-%d"))
+        self.hgt_hora = tk.StringVar(value=agora.strftime("%H:%M"))
+        self.hgt_contexto = tk.StringVar(value="Aleatória")
+        bloco, self.hgt_valor = self._campo(formulario, "HGT (mg/dL)", 115)
+        bloco.grid(row=0, column=0, padx=4, pady=3, sticky="ew")
+        bloco, self.hgt_data_entry = self._campo(formulario, "Data (AAAA-MM-DD)", 145, self.hgt_data.get())
+        bloco.grid(row=0, column=1, padx=4, pady=3, sticky="ew")
+        bloco, self.hgt_hora_entry = self._campo(formulario, "Horário (HH:MM)", 105, self.hgt_hora.get())
+        bloco.grid(row=0, column=2, padx=4, pady=3, sticky="ew")
+        self.hgt_data_entry.bind("<KeyRelease>", lambda _e: self.hgt_data.set(self.hgt_data_entry.get()))
+        self.hgt_hora_entry.bind("<KeyRelease>", lambda _e: self.hgt_hora.set(self.hgt_hora_entry.get()))
+        bloco = ctk.CTkFrame(formulario, fg_color="transparent")
+        ctk.CTkLabel(bloco, text="Contexto", text_color=tema.VERDE_ESC,
+                     font=tema.fonte(10, "bold")).pack(anchor="w", pady=(0, 3))
+        ctk.CTkComboBox(
+            bloco, variable=self.hgt_contexto, values=list(CONTEXTOS),
+            width=145, fg_color=tema.BRANCO, border_color=tema.BORDA
+        ).pack(fill="x")
+        bloco.grid(row=0, column=3, padx=4, pady=3, sticky="ew")
+        bloco, self.hgt_obs = self._campo(formulario, "Observações", 230)
+        bloco.grid(row=0, column=4, padx=4, pady=3, sticky="ew")
+        for coluna in range(5):
+            formulario.grid_columnconfigure(coluna, weight=1)
+
+        botoes = ctk.CTkFrame(sec, fg_color="transparent")
+        botoes.pack(fill="x", padx=10, pady=(0, 5))
+        ctk.CTkButton(
+            botoes, text="Registrar HGT", command=self._salvar_hgt,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=130
+        ).pack(side="left", padx=(0, 5))
+        ctk.CTkButton(
+            botoes, text="Novo / limpar", command=self._limpar_hgt,
+            fg_color=tema.SUAVE, hover_color=tema.SUAVE, width=110
+        ).pack(side="left", padx=5)
+        ctk.CTkButton(
+            botoes, text="Inativar selecionado", command=self._inativar_hgt,
+            fg_color=tema.ERRO, hover_color=tema.ERRO_HOVER, width=150
+        ).pack(side="left", padx=5)
+
+        self.tabela_hgt = ttk.Treeview(
+            sec, columns=("data", "valor", "contexto", "obs"),
+            show="headings", height=4
+        )
+        for coluna, rotulo, largura in (
+            ("data", "Data e hora", 155), ("valor", "HGT (mg/dL)", 120),
+            ("contexto", "Contexto", 145), ("obs", "Observações", 420)
+        ):
+            self.tabela_hgt.heading(coluna, text=rotulo)
+            self.tabela_hgt.column(coluna, width=largura, anchor="w")
+        self.tabela_hgt.pack(fill="x", padx=10, pady=(0, 10))
+        self.tabela_hgt.bind("<<TreeviewSelect>>", self._selecionar_hgt)
+
+    def _construir_pressao(self, agora):
+        sec = ctk.CTkFrame(
+            self, fg_color=tema.BRANCO, corner_radius=10,
+            border_width=1, border_color=tema.BORDA
+        )
+        sec.pack(fill="x", padx=8, pady=6)
+        topo = ctk.CTkFrame(sec, fg_color="transparent")
+        topo.pack(fill="x", padx=10, pady=(8, 2))
+        ctk.CTkLabel(
+            topo, text="Monitoramento da pressão arterial",
+            text_color=tema.VERDE_ESC, font=tema.fonte(14, "bold")
+        ).pack(side="left")
+
+        formulario = ctk.CTkFrame(sec, fg_color="transparent")
+        formulario.pack(fill="x", padx=8, pady=5)
+        specs = (
+            ("pa_sistolica", "Sistólica (mmHg)", 110),
+            ("pa_diastolica", "Diastólica (mmHg)", 110),
+            ("pa_data", "Data (AAAA-MM-DD)", 145),
+            ("pa_hora", "Horário (HH:MM)", 105),
+            ("pa_posicao", "Posição", 110),
+            ("pa_braco", "Braço", 100),
+            ("pa_contexto", "Contexto", 155),
+            ("pa_obs", "Observações", 190),
+        )
+        self.pa_vars = {
+            "data": tk.StringVar(value=agora.strftime("%Y-%m-%d")),
+            "hora": tk.StringVar(value=agora.strftime("%H:%M")),
+        }
+        self.pa_entries = {}
+        for idx, (chave, rotulo, largura) in enumerate(specs):
+            bloco, entrada = self._campo(
+                formulario, rotulo, largura,
+                self.pa_vars["data"].get() if chave == "pa_data"
+                else self.pa_vars["hora"].get() if chave == "pa_hora" else ""
+            )
+            bloco.grid(row=0, column=idx, padx=3, pady=3, sticky="ew")
+            self.pa_entries[chave] = entrada
+            if chave == "pa_data":
+                entrada.bind("<KeyRelease>", lambda _e: self.pa_vars["data"].set(entrada.get()))
+            elif chave == "pa_hora":
+                entrada.bind("<KeyRelease>", lambda _e: self.pa_vars["hora"].set(entrada.get()))
+        for coluna in range(len(specs)):
+            formulario.grid_columnconfigure(coluna, weight=1)
+
+        botoes = ctk.CTkFrame(sec, fg_color="transparent")
+        botoes.pack(fill="x", padx=10, pady=(0, 5))
+        ctk.CTkButton(
+            botoes, text="Registrar pressão", command=self._salvar_pressao,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=145
+        ).pack(side="left", padx=(0, 5))
+        ctk.CTkButton(
+            botoes, text="Novo / limpar", command=self._limpar_pressao,
+            fg_color=tema.SUAVE, hover_color=tema.SUAVE, width=110
+        ).pack(side="left", padx=5)
+        ctk.CTkButton(
+            botoes, text="Inativar selecionada", command=self._inativar_pressao,
+            fg_color=tema.ERRO, hover_color=tema.ERRO_HOVER, width=150
+        ).pack(side="left", padx=5)
+
+        self.tabela_pa = ttk.Treeview(
+            sec, columns=("data", "pa", "posicao", "braco", "contexto", "obs"),
+            show="headings", height=4
+        )
+        for coluna, rotulo, largura in (
+            ("data", "Data e hora", 155), ("pa", "PA (mmHg)", 110),
+            ("posicao", "Posição", 95), ("braco", "Braço", 85),
+            ("contexto", "Contexto", 140), ("obs", "Observações", 300)
+        ):
+            self.tabela_pa.heading(coluna, text=rotulo)
+            self.tabela_pa.column(coluna, width=largura, anchor="w")
+        self.tabela_pa.pack(fill="x", padx=10, pady=(0, 10))
+        self.tabela_pa.bind("<<TreeviewSelect>>", self._selecionar_pressao)
+
+    def _set_entry(self, entry, value):
+        entry.delete(0, "end")
+        if value not in (None, ""):
+            entry.insert(0, str(value))
+
+    def _limpar_hgt(self):
+        self.id_hgt_edicao = None
+        self._set_entry(self.hgt_valor, "")
+        self._set_entry(self.hgt_data_entry, datetime.now().strftime("%Y-%m-%d"))
+        self._set_entry(self.hgt_hora_entry, datetime.now().strftime("%H:%M"))
+        self.hgt_contexto.set("Aleatória")
+        self._set_entry(self.hgt_obs, "")
+
+    def _selecionar_hgt(self, _evento=None):
+        selecao = self.tabela_hgt.selection()
+        if not selecao:
+            return
+        registro = next((x for x in self.registros_hgt if str(x[0]) == selecao[0]), None)
+        if registro is None:
+            return
+        self.id_hgt_edicao = int(registro[0])
+        self._set_entry(self.hgt_valor, registro[1])
+        dt = datetime.fromisoformat(registro[2])
+        self._set_entry(self.hgt_data_entry, dt.strftime("%Y-%m-%d"))
+        self._set_entry(self.hgt_hora_entry, dt.strftime("%H:%M"))
+        self.hgt_contexto.set(registro[3] or "Aleatória")
+        self._set_entry(self.hgt_obs, registro[4] or "")
+
+    def _salvar_hgt(self):
+        try:
+            data_hora = f"{self.hgt_data_entry.get().strip()} {self.hgt_hora_entry.get().strip()}"
+            mg_salvar_hgt = salvar_hgt
+            mg_salvar_hgt(
+                self.caminho_banco, self.id_paciente,
+                self.hgt_valor.get().replace(",", "."), data_hora,
+                self.hgt_contexto.get(), self.hgt_obs.get(),
+                self.id_hgt_edicao
+            )
+            self.atualizar()
+            self._limpar_hgt()
+            self.lbl_status.configure(text="Registro de HGT salvo.", text_color=tema.VERDE)
+        except Exception as exc:
+            self.lbl_status.configure(text=f"Não foi possível salvar o HGT: {exc}", text_color=tema.ERRO)
+
+    def _inativar_hgt(self):
+        selecao = self.tabela_hgt.selection()
+        if not selecao:
+            self.lbl_status.configure(text="Selecione um registro de HGT para inativar.", text_color=tema.LARANJA)
+            return
+        if not messagebox.askyesno(
+            "Inativar HGT",
+            "O registro será ocultado da lista, mas preservado no histórico do banco. Continuar?",
+            parent=self.winfo_toplevel()
+        ):
+            return
+        inativar_hgt(self.caminho_banco, self.id_paciente, int(selecao[0]))
+        self.atualizar()
+        self._limpar_hgt()
+
+    def _limpar_pressao(self):
+        agora = datetime.now()
+        self.id_pa_edicao = None
+        for chave in ("pa_sistolica", "pa_diastolica", "pa_posicao", "pa_braco", "pa_contexto", "pa_obs"):
+            self._set_entry(self.pa_entries[chave], "")
+        self._set_entry(self.pa_entries["pa_data"], agora.strftime("%Y-%m-%d"))
+        self._set_entry(self.pa_entries["pa_hora"], agora.strftime("%H:%M"))
+
+    def _selecionar_pressao(self, _evento=None):
+        selecao = self.tabela_pa.selection()
+        if not selecao:
+            return
+        registro = next((x for x in self.registros_pa if str(x[0]) == selecao[0]), None)
+        if registro is None:
+            return
+        self.id_pa_edicao = int(registro[0])
+        dt = datetime.fromisoformat(registro[3])
+        valores = {
+            "pa_sistolica": registro[1], "pa_diastolica": registro[2],
+            "pa_data": dt.strftime("%Y-%m-%d"), "pa_hora": dt.strftime("%H:%M"),
+            "pa_posicao": registro[4] or "", "pa_braco": registro[5] or "",
+            "pa_contexto": registro[6] or "", "pa_obs": registro[7] or "",
+        }
+        for chave, valor in valores.items():
+            self._set_entry(self.pa_entries[chave], valor)
+
+    def _salvar_pressao(self):
+        try:
+            data_hora = (
+                f"{self.pa_entries['pa_data'].get().strip()} "
+                f"{self.pa_entries['pa_hora'].get().strip()}"
+            )
+            self._pressao.salvar_pressao(
+                self.caminho_banco, self.id_paciente,
+                self.pa_entries["pa_sistolica"].get(),
+                self.pa_entries["pa_diastolica"].get(), data_hora,
+                self.pa_entries["pa_posicao"].get().strip() or None,
+                self.pa_entries["pa_braco"].get().strip() or None,
+                self.pa_entries["pa_contexto"].get().strip() or None,
+                self.pa_entries["pa_obs"].get().strip(),
+                id_pa=self.id_pa_edicao
+            )
+            self.atualizar()
+            self._limpar_pressao()
+            self.lbl_status.configure(text="Aferição de pressão salva.", text_color=tema.VERDE)
+        except Exception as exc:
+            self.lbl_status.configure(text=f"Não foi possível salvar a pressão: {exc}", text_color=tema.ERRO)
+
+    def _inativar_pressao(self):
+        selecao = self.tabela_pa.selection()
+        if not selecao:
+            self.lbl_status.configure(text="Selecione uma aferição de pressão para inativar.", text_color=tema.LARANJA)
+            return
+        if not messagebox.askyesno(
+            "Inativar pressão arterial",
+            "A aferição será ocultada da lista, mas preservada no histórico do banco. Continuar?",
+            parent=self.winfo_toplevel()
+        ):
+            return
+        self._pressao.inativar_pressao(self.caminho_banco, self.id_paciente, int(selecao[0]))
+        self.atualizar()
+        self._limpar_pressao()
+
+    def atualizar(self):
+        self.registros_hgt = listar_hgt(self.caminho_banco, self.id_paciente)
+        self.registros_pa = self._pressao.listar_pressao(self.caminho_banco, self.id_paciente)
+        for tabela in (self.tabela_hgt, self.tabela_pa):
+            for item in tabela.get_children():
+                tabela.delete(item)
+        for registro in self.registros_hgt:
+            data = datetime.fromisoformat(registro[2]).strftime("%d/%m/%Y %H:%M")
+            self.tabela_hgt.insert(
+                "", "end", iid=str(registro[0]),
+                values=(data, f"{float(registro[1]):g}", registro[3], registro[4] or "—")
+            )
+        for registro in self.registros_pa:
+            data = datetime.fromisoformat(registro[3]).strftime("%d/%m/%Y %H:%M")
+            self.tabela_pa.insert(
+                "", "end", iid=str(registro[0]),
+                values=(data, f"{registro[1]}/{registro[2]}",
+                        registro[4] or "—", registro[5] or "—",
+                        registro[6] or "—", registro[7] or "—")
+            )
