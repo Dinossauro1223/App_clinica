@@ -411,14 +411,19 @@ class FichaDietaClinicaUI:
         self.paginas = {}
         self._ficha_comparacao_base = None
         if self.id_paciente:
-            anteriores = [
-                item for item in fd.listar_fichas_dieta(self.db, self.id_paciente)
-                if int(item["id_ficha_dieta"]) != int(self.id_ficha_dieta or -1)
-            ]
-            if anteriores:
-                self._ficha_comparacao_base = fd.obter_ficha_dieta(
-                    self.db, anteriores[-1]["id_ficha_dieta"]
-                )
+            historico_completo = fd.listar_fichas_dieta(self.db, self.id_paciente)
+            if historico_completo:
+                # A lista vem em ordem decrescente; o último item é a primeira
+                # consulta cronológica e deve permanecer como referência longitudinal.
+                primeira_consulta = historico_completo[-1]
+                primeira_id = int(primeira_consulta["id_ficha_dieta"])
+                ficha_atual_id = int(self.id_ficha_dieta or -1)
+                # Ao abrir a própria primeira consulta, não existe atendimento anterior.
+                # Em novas consultas ou fichas posteriores, comparar sempre com a primeira.
+                if ficha_atual_id != primeira_id:
+                    self._ficha_comparacao_base = fd.obter_ficha_dieta(
+                        self.db, primeira_id
+                    )
         if self._ficha_comparacao_base:
             paginas = paginas + (("9 · Comparativo da primeira conduta", self._montar_comparativo),)
         self.exam_rows = []

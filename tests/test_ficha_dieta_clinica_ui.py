@@ -199,6 +199,16 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         self.assertIn("command=self.exportar_docx", FONTE)
         self.assertIn("command=self.exportar_pdf", FONTE)
 
+    def test_comparativo_usa_primeira_ficha_e_nao_uma_ficha_intermediaria(self):
+        bloco = FONTE.split("self._ficha_comparacao_base = None", 1)[1].split(
+            "self.exam_rows = []", 1
+        )[0]
+        self.assertIn("historico_completo = fd.listar_fichas_dieta", bloco)
+        self.assertIn('primeira_consulta = historico_completo[-1]', bloco)
+        self.assertIn('primeira_id = int(primeira_consulta["id_ficha_dieta"])', bloco)
+        self.assertIn("if ficha_atual_id != primeira_id:", bloco)
+        self.assertIn("fd.obter_ficha_dieta(self.db, primeira_id)", bloco)
+
     def test_implicacoes_laboratoriais_podem_ser_sugeridas_por_referencia(self):
         self.assertIn("fd.sugestao_implicacao_exame", FONTE)
         self.assertIn("def _sugerir_implicacao_linha_exame", FONTE)
