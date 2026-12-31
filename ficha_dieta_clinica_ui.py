@@ -2866,5 +2866,5 @@ class FichaDietaClinicaUI:
             )
         except (AttributeError, tk.TclError):
             self._preparacao_escape_bind_id = None
-        overlay.after(80, busca.focus_set)
+        overlay.after(80, linhas_ingredientes[0]["busca"].focus_set)
 
