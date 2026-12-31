@@ -453,7 +453,8 @@ class PainelMonitoramentoGlicemico(ctk.CTkFrame):
         obs = ctk.StringVar(value=registro[4] or "" if registro else "")
         def campo(rotulo, var):
             ctk.CTkLabel(win, text=rotulo).pack(anchor="w", padx=22, pady=(9, 2))
-            ctk.CTkEntry(win, textvariable=var, width=370).pack(padx=22)
+            classe = tema.CampoData if rotulo == "Data (DD/MM/AAAA)" else ctk.CTkEntry
+            classe(win, textvariable=var, width=370).pack(padx=22)
         ctk.CTkLabel(win, text="Valor de HGT (mg/dL)").pack(anchor="w", padx=22, pady=(18,2))
         ctk.CTkEntry(win, textvariable=valor, width=370).pack(padx=22)
         campo("Data (DD/MM/AAAA)", data)
@@ -555,7 +556,9 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
         self.hgt_contexto = tk.StringVar(value="Aleatória")
         bloco, self.hgt_valor = self._campo(formulario, "HGT (mg/dL)", 115)
         bloco.grid(row=0, column=0, padx=4, pady=3, sticky="ew")
-        bloco, self.hgt_data_entry = self._campo(formulario, "Data (DD/MM/AAAA)", 145, self.hgt_data.get())
+        bloco = ctk.CTkFrame(formulario, fg_color="transparent")
+        self.hgt_data_entry = tema.CampoData(bloco, width=145, textvariable=self.hgt_data)
+        self.hgt_data_entry.pack()
         bloco.grid(row=0, column=1, padx=4, pady=3, sticky="ew")
         bloco, self.hgt_hora_entry = self._campo(formulario, "Horário (HH:MM)", 105, self.hgt_hora.get())
         bloco.grid(row=0, column=2, padx=4, pady=3, sticky="ew")
