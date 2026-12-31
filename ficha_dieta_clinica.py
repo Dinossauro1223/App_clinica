@@ -10,6 +10,7 @@ import sqlite3
 import tempfile
 import unicodedata
 from datetime import date, datetime
+from threading import RLock
 from pathlib import Path
 
 import gestao_alimentar_db as ga
@@ -17,6 +18,9 @@ import gestao_alimentar_db as ga
 TABELA_DIETAS = "Clinica_Fichas_Dieta"
 TABELA_PREPARACOES = "Clinica_Preparacoes_Dieta"
 MACROS = ("kcal", "proteina", "carboidrato", "lipidio")
+_DB_INICIALIZADOS = set()
+_INIT_LOCK = RLock()
+
 _SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS {TABELA_DIETAS} (
     id_ficha_dieta INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -204,13 +208,18 @@ def _data_iso(valor):
 
 def inicializar(db_path):
     """Cria as tabelas clínicas sem modificar estoque, fichas da cozinha ou cadastros existentes."""
-    ga.inicializar(db_path)
-    conn = ga.conectar(db_path)
-    try:
-        conn.executescript(_SCHEMA)
-        conn.commit()
-    finally:
-        conn.close()
+    chave = os.path.normcase(os.path.abspath(os.fspath(db_path)))
+    with _INIT_LOCK:
+        if chave in _DB_INICIALIZADOS and os.path.isfile(db_path):
+            return
+        ga.inicializar(db_path)
+        conn = ga.conectar(db_path)
+        try:
+            conn.executescript(_SCHEMA)
+            conn.commit()
+        finally:
+            conn.close()
+        _DB_INICIALIZADOS.add(chave)
 
 
 def listar_pacientes(db_path, termo=""):
