@@ -1897,7 +1897,7 @@ class FichaDietaClinicaUI:
         grade_controles.pack(fill="x", padx=4, pady=2)
         blocos_controles = []
         bloco, self.cb_metodo_energia = self._campo(
-            controles, "Método energético", "Selecione o método", 250
+            grade_controles, "Método energético", "Selecione o método", 250
         )
         self.cb_metodo_energia.destroy()
         self.cb_metodo_energia = ctk.CTkComboBox(
@@ -1908,7 +1908,7 @@ class FichaDietaClinicaUI:
         self.cb_metodo_energia.set("DRI 2023 (adulto)")
         self.cb_metodo_energia.pack(fill="x")
         blocos_controles.append(bloco)
-        bloco, self.cb_naf_meta = self._campo(controles, "NAF", "", 180)
+        bloco, self.cb_naf_meta = self._campo(grade_controles, "NAF", "", 180)
         self.cb_naf_meta.destroy()
         self.cb_naf_meta = ctk.CTkComboBox(
             bloco, values=["Inativo", "Pouco ativo", "Ativo", "Muito ativo"],
@@ -1918,7 +1918,7 @@ class FichaDietaClinicaUI:
         self.cb_naf_meta.set("Inativo")
         self.cb_naf_meta.pack(fill="x")
         blocos_controles.append(bloco)
-        bloco, self.cb_fator_kcal_kg = self._campo(controles, "Fator de bolso (kcal/kg)", "", 180)
+        bloco, self.cb_fator_kcal_kg = self._campo(grade_controles, "Fator de bolso (kcal/kg)", "", 180)
         self.cb_fator_kcal_kg.destroy()
         self.cb_fator_kcal_kg = ctk.CTkComboBox(
             bloco, values=["25", "30", "35"], width=180,
@@ -1927,7 +1927,7 @@ class FichaDietaClinicaUI:
         self.cb_fator_kcal_kg.set("25")
         self.cb_fator_kcal_kg.pack(fill="x")
         blocos_controles.append(bloco)
-        bloco, self.cb_fator_proteina = self._campo(controles, "Proteína (g/kg)", "", 180)
+        bloco, self.cb_fator_proteina = self._campo(grade_controles, "Proteína (g/kg)", "", 180)
         self.cb_fator_proteina.destroy()
         self.cb_fator_proteina = ctk.CTkComboBox(
             bloco, values=["0,8", "1,0", "1,2", "1,5", "2,0"],
@@ -1944,12 +1944,12 @@ class FichaDietaClinicaUI:
             text="Os cálculos só são executados quando a respectiva caixa está marcada.",
             text_color=tema.SUAVE, font=tema.fonte(9), anchor="w", justify="left",
         )
-        self.lbl_metas_calculo.grid(row=2, column=0, columnspan=4, sticky="ew", padx=8, pady=(0, 6))
+        self.lbl_metas_calculo.pack(fill="x", padx=8, pady=(0, 6))
         ctk.CTkLabel(
             controles,
             text="DRI 2023 (adulto) aplica-se a adultos não gestantes e não lactantes; revise os parâmetros antes de usar.",
             text_color=tema.SUAVE, font=tema.fonte(9), anchor="w", justify="left",
-        ).grid(row=3, column=0, columnspan=4, sticky="ew", padx=8, pady=(0, 6))
+        ).pack(fill="x", padx=8, pady=(0, 6))
 
         grade = ctk.CTkFrame(sec, fg_color="transparent")
         grade.pack(fill="x")
