@@ -394,7 +394,8 @@ class FichaDietaClinicaUI:
         ).pack(fill="x", padx=20, pady=(2, 5))
 
         self.tabs = ctk.CTkTabview(
-            area, segmented_button_selected_color=tema.VERDE_CLARO,
+            area, fg_color=tema.FUNDO,
+            segmented_button_selected_color=tema.VERDE_CLARO,
             segmented_button_selected_hover_color=tema.SELECAO_HOVER,
             segmented_button_unselected_color=tema.BRANCO,
             segmented_button_unselected_hover_color=tema.VERDE_CLARO,
@@ -434,7 +435,11 @@ class FichaDietaClinicaUI:
         self.meals = []
         for titulo, montar in paginas:
             aba = self.tabs.add(titulo)
-            scroll = ctk.CTkScrollableFrame(aba, fg_color="transparent")
+            # Fundo opaco no canvas de cada etapa evita resíduos visuais ao rolar
+            # sobre cartões e campos de diferentes cores.
+            scroll = ctk.CTkScrollableFrame(
+                aba, fg_color=tema.FUNDO, corner_radius=0,
+            )
             scroll.pack(fill="both", expand=True, padx=6, pady=6)
             self.paginas[titulo] = scroll
             montar(scroll)
@@ -728,7 +733,7 @@ class FichaDietaClinicaUI:
             self.cb_genero.set("Feminino")
         elif sexo in {"m", "masculino", "homem"}:
             self.cb_genero.set("Masculino")
-        nascimento = str(item.get("data_nascimento") or "").strip()
+        nascimento = tema.data_para_br(item.get("data_nascimento"))
         if hasattr(self, "e_nascimento"):
             self.e_nascimento.delete(0, "end")
             self.e_nascimento.insert(0, nascimento)
@@ -1044,7 +1049,7 @@ class FichaDietaClinicaUI:
         entry.delete(0, "end")
         if valor not in (None, ""):
             entry.insert(0, str(valor))
-        entry.configure(state=estado if estado == "disabled" else "readonly")
+        entry.configure(state="disabled")
 
     def _atualizar_antropometria_automatica(self, _evento=None):
         if not hasattr(self, "antropometria") or not hasattr(self, "lbl_imc_classificacao"):
