@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+from contextlib import closing
 import os
 import sqlite3
 import tkinter as tk
@@ -190,12 +191,13 @@ class FichaDietaClinicaUI:
                 )
                 return
         try:
-            with sqlite3.connect(self.db) as conn:
-                cur = conn.execute(
-                    "INSERT INTO Pacientes (nome,data_nascimento,sexo) VALUES (?,?,?)",
-                    (nome, nascimento, sexo)
-                )
-                id_paciente = int(cur.lastrowid)
+            with closing(sqlite3.connect(self.db)) as conn:
+                with conn:
+                    cur = conn.execute(
+                        "INSERT INTO Pacientes (nome,data_nascimento,sexo) VALUES (?,?,?)",
+                        (nome, nascimento, sexo)
+                    )
+                    id_paciente = int(cur.lastrowid)
         except sqlite3.Error as exc:
             messagebox.showerror("Novo paciente", f"Não foi possível salvar o cadastro: {exc}", parent=self.app)
             return
