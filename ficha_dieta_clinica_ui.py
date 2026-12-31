@@ -540,11 +540,29 @@ class FichaDietaClinicaUI:
                 unidade = (ex_b or ex_a or {}).get("unidade") or ""
                 linhas.append((f"Exame — {nome}", ex_a.get("valor") if ex_a else None,
                                ex_b.get("valor") if ex_b else None, unidade))
+
+            # Soma apenas as preparações principais de cada refeição. Substituições
+            # permanecem alternativas e não entram simultaneamente no total diário.
+            dieta_base = fd._resumo_dieta(base)
+            dieta_atual = fd._resumo_dieta(atual)
+            macros_base = dieta_base.get("macros_dia") or {}
+            macros_atual = dieta_atual.get("macros_dia") or {}
             for titulo, chave, unidade in (
-                ("Energia planejada", "energia_kcal_dia", "kcal/dia"),
-                ("Proteínas", "proteina_g_dia", "g/dia"),
-                ("Carboidratos", "carboidrato_g_dia", "g/dia"),
-                ("Lipídios", "lipidios_g_dia", "g/dia"),
+                ("Energia fornecida pela dieta", "kcal_dia", "kcal/dia"),
+                ("Proteínas fornecidas pela dieta", "proteina", "g/dia"),
+                ("Carboidratos fornecidos pela dieta", "carboidrato", "g/dia"),
+                ("Lipídios fornecidos pela dieta", "lipidio", "g/dia"),
+            ):
+                a = dieta_base.get(chave) if chave == "kcal_dia" else macros_base.get(chave)
+                b = dieta_atual.get(chave) if chave == "kcal_dia" else macros_atual.get(chave)
+                linhas.append((titulo, a, b, unidade))
+
+            # As metas são mostradas separadamente da composição calculada da dieta.
+            for titulo, chave, unidade in (
+                ("Meta energética", "energia_kcal_dia", "kcal/dia"),
+                ("Meta proteica", "proteina_g_dia", "g/dia"),
+                ("Meta de carboidratos", "carboidrato_g_dia", "g/dia"),
+                ("Meta de lipídios", "lipidios_g_dia", "g/dia"),
             ):
                 linhas.append((titulo, metas_base.get(chave), metas_atual.get(chave), unidade))
             for indice, (titulo, a, b, unidade) in enumerate(linhas, 1):
