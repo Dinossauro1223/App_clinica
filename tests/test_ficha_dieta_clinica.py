@@ -38,6 +38,12 @@ class TestFichaDietaClinica(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_pesquisa_tbca_encontra_termo_no_meio_do_nome(self):
+        itens = fd.pesquisar_tbca(self.db, "sintético", 100)
+        self.assertTrue(any(
+            "Alimento sintético para teste" == item["alimento"] for item in itens
+        ))
+
     def test_pesquisa_pacientes_retorna_registros_apos_os_primeiros_300(self):
         conn = ga.conectar(self.db)
         try:
