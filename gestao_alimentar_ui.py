@@ -1499,8 +1499,8 @@ class GestaoAlimentarUI:
                 for x in config if x.get("ativa")
             }
             from datetime import date as data_cls, timedelta
-            primeiro = data_cls.fromisoformat(inicio)
-            ultimo = data_cls.fromisoformat(fim)
+            primeiro = data_cls.fromisoformat(tema.data_para_iso(inicio))
+            ultimo = data_cls.fromisoformat(tema.data_para_iso(fim))
             totais = {
                 "alocadas": 0, "rascunhos": 0, "sem_horario": 0,
                 "horario_ambiguo": 0, "sem_preparacao": 0,
@@ -1643,7 +1643,7 @@ class GestaoAlimentarUI:
                 if float(m.get("devolucao_sobre_alocada") or 0) > 1e-8:
                     observacao += " · Devolução excede retiradas anteriores"
                 self.tree_movimentos.insert("", "end", iid=f"{m['data']}|{m['id_mobile']}",
-                    values=(m["data"],m["hora"],m["item"],
+                    values=(tema.data_para_br(m["data"]),m["hora"],m["item"],
                             _fmt_num(m["qtd"]),_fmt_num(float(m.get("qtd_devolvida") or 0)+float(m.get("qtd_devolvida_alocada") or 0)),
                             _fmt_num(m["qtd_alocada"]),_fmt_num(m["qtd_disponivel_para_alocar"]),
                             _fmt_brl(m.get("preco_unitario_snapshot")),
@@ -1663,7 +1663,7 @@ class GestaoAlimentarUI:
                             _fmt_num(p["media_por_porcao_prevista"]),p["execucoes"],_fmt_brl(p.get("custo_total"))),
                     tags=("linha_par" if indice % 2 == 0 else "linha_impar",))
             for indice, p in enumerate(resumo.get("custo_real_por_preparacao", [])):
-                self.tree_custo_real.insert("", "end", values=(p["data"], p["refeicao"], p["preparacao"],
+                self.tree_custo_real.insert("", "end", values=(tema.data_para_br(p["data"]), p["refeicao"], p["preparacao"],
                     _fmt_num(p.get("porcoes_produzidas")), _fmt_brl(p.get("custo_total")),
                     (_fmt_brl(p.get("custo_por_porcao_real")) if p.get("custo_por_porcao_real") is not None
                      else ("≈ " + _fmt_brl(p.get("custo_por_porcao_estimado")) if p.get("custo_por_porcao_estimado") is not None else "—")),
@@ -1955,13 +1955,13 @@ class GestaoAlimentarUI:
         filtros = ctk.CTkFrame(self.tab_refeicoes, fg_color="transparent")
         filtros.pack(fill="x", padx=8, pady=4)
         ctk.CTkLabel(filtros, text="De").pack(side="left")
-        self.e_ref_inicio = ctk.CTkEntry(filtros, width=112)
+        self.e_ref_inicio = tema.CampoData(filtros, width=112, placeholder_text="DD/MM/AAAA")
         self.e_ref_inicio.pack(side="left", padx=4)
-        self.e_ref_inicio.insert(0, __import__("datetime").date.today().isoformat())
+        self.e_ref_inicio.insert(0, __import__("datetime").date.today().strftime("%d/%m/%Y"))
         ctk.CTkLabel(filtros, text="Até").pack(side="left", padx=(8, 0))
-        self.e_ref_fim = ctk.CTkEntry(filtros, width=112)
+        self.e_ref_fim = tema.CampoData(filtros, width=112, placeholder_text="DD/MM/AAAA")
         self.e_ref_fim.pack(side="left", padx=4)
-        self.e_ref_fim.insert(0, __import__("datetime").date.today().isoformat())
+        self.e_ref_fim.insert(0, __import__("datetime").date.today().strftime("%d/%m/%Y"))
         _btn(filtros, "Atualizar relatório", self._carregar_refeicoes_servidas, 155,
              cor=CINZA, hover=tema.SUAVE).pack(side="left", padx=6)
         _btn(filtros, "Consultar Mobile (opcional)", self._consultar_refeicoes_mobile, 205,
@@ -1999,8 +1999,8 @@ class GestaoAlimentarUI:
         """Exibe primeiro os registros do banco do computador, sem exigir o servidor."""
         try:
             from datetime import date as data_cls
-            inicio = data_cls.fromisoformat(self.e_ref_inicio.get().strip()).isoformat()
-            fim = data_cls.fromisoformat(self.e_ref_fim.get().strip()).isoformat()
+            inicio = tema.data_para_iso(self.e_ref_inicio.get().strip())
+            fim = tema.data_para_iso(self.e_ref_fim.get().strip())
             if fim < inicio:
                 raise ValueError("A data final deve ser igual ou posterior à inicial.")
             rdb.inicializar(self.db)
@@ -2118,10 +2118,10 @@ class GestaoAlimentarUI:
         situacao = fonte or ("Cache local" if cache else "Servidor HTTP")
         atualizado = resultado.get("cache_atualizado_em")
         if cache and atualizado:
-            situacao += " de %s" % str(atualizado)[:16].replace("T", " ")
+            situacao += " de %s" % tema.data_hora_para_br(atualizado)
         aviso = " · pode estar desatualizado" if cache else " · atualizado"
         self.lbl_ref_custos.configure(
-            text=f"Período {inicio} a {fim}   |   {resumo}   |   {situacao}{aviso}"
+            text=f"Período {tema.data_para_br(inicio)} a {tema.data_para_br(fim)}   |   {resumo}   |   {situacao}{aviso}"
         )
 
         for iid in self.tree_refeicoes.get_children():
@@ -2138,7 +2138,7 @@ class GestaoAlimentarUI:
             self.tree_refeicoes.insert(
                 "", "end", iid=str(row.get("id_servico", indice)),
                 values=(
-                    row.get("data_refeicao"),
+                    tema.data_para_br(row.get("data_refeicao")),
                     str(row.get("servido_em", "")).replace("T", " ")[11:16],
                     refs.get(row.get("refeicao"), row.get("refeicao")),
                     publicos.get(row.get("publico"), row.get("publico")),
