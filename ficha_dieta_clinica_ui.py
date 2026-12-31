@@ -352,6 +352,10 @@ class FichaDietaClinicaUI:
 
     def _nova_ficha_para_paciente(self):
         self.id_ficha_dieta = None
+        self.preparacoes = {
+            label: meta for label, meta in self.preparacoes.items()
+            if not meta.get("snapshot")
+        }
         self._mostrar_formulario(None)
 
     def _exportar_ficha_historica(self, formato):
