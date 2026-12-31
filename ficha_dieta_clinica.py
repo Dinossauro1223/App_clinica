@@ -545,6 +545,16 @@ def _texto(valor, padrao="Não informado"):
     return texto if texto else padrao
 
 
+def _formatar_valor_anamnese(valor):
+    if valor is None or valor == "":
+        return None
+    if isinstance(valor, bool):
+        return "Sim" if valor else "Não"
+    if isinstance(valor, (list, tuple)):
+        return ", ".join(str(item) for item in valor) if valor else "Nenhum registrado"
+    return str(valor)
+
+
 def _preparacao_principal(refeicao):
     return next((p for p in (refeicao.get("preparacoes") or [])
                  if (p or {}).get("papel") == "principal"), None)
@@ -786,8 +796,11 @@ def exportar_docx(db_path, id_ficha_dieta, destino):
         for titulo, campos in secoes:
             documento.add_heading(titulo, level=2)
             for chave, valor in campos.items():
-                if valor not in (None, "", [], False):
-                    documento.add_paragraph(f"{str(chave).replace('_', ' ').capitalize()}: {valor}")
+                valor_formatado = _formatar_valor_anamnese(valor)
+                if valor_formatado is not None:
+                    documento.add_paragraph(
+                        f"{str(chave).replace('_', ' ').capitalize()}: {valor_formatado}"
+                    )
         if exames:
             documento.add_heading("Exames laboratoriais", level=2)
             tab = documento.add_table(rows=1, cols=5)
@@ -965,8 +978,13 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
             pdf.cell(0, 6, _pdf_seguro(titulo), ln=1)
             pdf.set_font("Helvetica", "", 8)
             for chave, valor in campos.items():
-                if valor not in (None, "", [], False):
-                    pdf.multi_cell(0, 4, _pdf_seguro(f"{str(chave).replace('_', ' ').capitalize()}: {valor}"))
+                valor_formatado = _formatar_valor_anamnese(valor)
+                if valor_formatado is not None:
+                    pdf.multi_cell(
+                        0, 4, _pdf_seguro(
+                            f"{str(chave).replace('_', ' ').capitalize()}: {valor_formatado}"
+                        )
+                    )
         exames = anamnese.get("exames") or []
         if exames:
             pdf.ln(2)

@@ -197,7 +197,7 @@ class TestFichaDietaClinica(unittest.TestCase):
             "data_atendimento": "2026-12-30",
             "anamnese": {
                 "identificacao": {"idade": "40", "peso_kg": "70"},
-                "social": {"escolaridade": "Ensino médio"},
+                "social": {"escolaridade": "Ensino médio", "possui_geladeira": False},
                 "metas": {"energia_kcal_dia": "1800"},
             },
             "refeicoes": [{
@@ -222,6 +222,7 @@ class TestFichaDietaClinica(unittest.TestCase):
         texto = "\n".join(p.text for p in documento.paragraphs)
         self.assertIn("DIETA PROPOSTA", texto)
         self.assertIn("Nutricionista responsável:", texto)
+        self.assertIn("Possui geladeira: Não", texto)
         titulos = [p.text for p in documento.paragraphs]
         self.assertLess(titulos.index("FICHAS DAS PREPARAÇÕES"),
                         titulos.index("ANAMNESE E AVALIAÇÃO NUTRICIONAL"))
