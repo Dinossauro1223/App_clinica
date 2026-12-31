@@ -2108,6 +2108,11 @@ class AppClinica(ctk.CTk):
         if selecao_valida:
             self.tree.selection_set(*selecao_valida)
         self.tree.yview_moveto(posicao_scroll)
+        try:
+            if getattr(self, "btn_excluir_paciente", None) is not None:
+                self._atualizar_acao_consulta_paciente()
+        except tk.TclError:
+            pass
 
     def eliminar_paciente(self):
         """Elimina definitivamente el paciente seleccionado en la tabla."""
