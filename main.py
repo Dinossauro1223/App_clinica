@@ -2091,10 +2091,13 @@ class AppClinica(ctk.CTk):
         for linha in linhas:
             iid = str(linha[0])
             ids_desejados.append(iid)
+            valores_exibicao = (
+                linha[0], linha[1], tema.data_para_br(linha[2]) or "—", linha[3]
+            )
             if iid in ids_anteriores:
-                self.tree.item(iid, values=linha)
+                self.tree.item(iid, values=valores_exibicao)
             else:
-                self.tree.insert("", "end", iid=iid, values=linha)
+                self.tree.insert("", "end", iid=iid, values=valores_exibicao)
 
         removidos = ids_anteriores.difference(ids_desejados)
         if removidos:
