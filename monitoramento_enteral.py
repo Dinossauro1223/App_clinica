@@ -39,10 +39,17 @@ def criar_tabela(conn):
 
 
 def _dt(valor, campo):
+    texto = str(valor or "").strip()
+    for formato in ("%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S",
+                    "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(texto, formato)
+        except (TypeError, ValueError):
+            continue
     try:
-        return datetime.fromisoformat(str(valor))
+        return datetime.fromisoformat(texto.replace("Z", "+00:00"))
     except (TypeError, ValueError):
-        raise ValueError(f"Informe {campo} em data e hora válidas (AAAA-MM-DD HH:MM).") from None
+        raise ValueError(f"Informe {campo} em data e hora válidas (DD/MM/AAAA HH:MM).") from None
 
 
 def _num(valor, campo, minimo=0):
