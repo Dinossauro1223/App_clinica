@@ -334,7 +334,7 @@ class TestFichaDietaClinica(unittest.TestCase):
         self.assertIn("Nutricionista responsável:", texto)
         self.assertIn("Possui geladeira: Não", texto)
         self.assertIn("hora atendimento: 10:35", texto.lower())
-        self.assertIn("Escala clínica", texto)
+        self.assertIn("Escalas clínicas", texto)
         self.assertIn("Medicamento teste", "\n".join(
             cell.text for table in documento.tables for row in table.rows for cell in row.cells
         ))
