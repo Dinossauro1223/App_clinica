@@ -297,7 +297,7 @@ class CampoData(ctk.CTkEntry):
         kwargs.setdefault("border_color", BORDA)
         super().__init__(master, placeholder_text=placeholder_text, **kwargs)
         self._command = command
-        self.bind("<KeyRelease>", self._formatar)
+        self.bind("<KeyRelease>", self._formatar, add="+")
 
     @staticmethod
     def formatar(texto: str) -> str:
@@ -331,7 +331,7 @@ class CampoDataHora(ctk.CTkEntry):
     def __init__(self, master, placeholder_text="DD/MM/AAAA HH:MM", **kwargs):
         kwargs.setdefault("border_color", BORDA)
         super().__init__(master, placeholder_text=placeholder_text, **kwargs)
-        self.bind("<KeyRelease>", self._formatar)
+        self.bind("<KeyRelease>", self._formatar, add="+")
 
     @staticmethod
     def formatar(texto: str) -> str:
