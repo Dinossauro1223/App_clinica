@@ -60,7 +60,16 @@ def salvar_pressao(caminho, id_paciente, sistolica, diastolica, medido_em,
     sistolica, diastolica = int(sistolica), int(diastolica)
     if not 30 <= sistolica <= 300 or not 20 <= diastolica <= 200 or sistolica <= diastolica:
         raise ValueError("Informe valores válidos: sistólica maior que diastólica.")
-    dt = datetime.strptime(medido_em, "%Y-%m-%d %H:%M")
+    texto_data_hora = str(medido_em or "").strip()
+    dt = None
+    for formato in ("%d/%m/%Y %H:%M", "%Y-%m-%d %H:%M"):
+        try:
+            dt = datetime.strptime(texto_data_hora, formato)
+            break
+        except (TypeError, ValueError):
+            continue
+    if dt is None:
+        raise ValueError("Informe data e horário no formato DD/MM/AAAA HH:MM.")
     carimbo = (agora or datetime.now()).isoformat(timespec="seconds")
     with closing(sqlite3.connect(caminho)) as conn, conn:
         criar_tabelas(conn)
