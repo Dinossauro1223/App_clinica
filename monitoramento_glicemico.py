@@ -447,7 +447,7 @@ class PainelMonitoramentoGlicemico(ctk.CTkFrame):
         win.transient(self.winfo_toplevel())
         win.grab_set()
         valor = ctk.StringVar(value=str(registro[1]) if registro else "")
-        data = ctk.StringVar(value=datetime.fromisoformat(registro[2]).strftime("%Y-%m-%d") if registro else datetime.now().strftime("%Y-%m-%d"))
+        data = ctk.StringVar(value=datetime.fromisoformat(registro[2]).strftime("%d/%m/%Y") if registro else datetime.now().strftime("%d/%m/%Y"))
         hora = ctk.StringVar(value=datetime.fromisoformat(registro[2]).strftime("%H:%M") if registro else datetime.now().strftime("%H:%M"))
         contexto = ctk.StringVar(value=registro[3] if registro else "Aleatória")
         obs = ctk.StringVar(value=registro[4] or "" if registro else "")
@@ -456,7 +456,7 @@ class PainelMonitoramentoGlicemico(ctk.CTkFrame):
             ctk.CTkEntry(win, textvariable=var, width=370).pack(padx=22)
         ctk.CTkLabel(win, text="Valor de HGT (mg/dL)").pack(anchor="w", padx=22, pady=(18,2))
         ctk.CTkEntry(win, textvariable=valor, width=370).pack(padx=22)
-        campo("Data (AAAA-MM-DD)", data)
+        campo("Data (DD/MM/AAAA)", data)
         campo("Horário (HH:MM)", hora)
         ctk.CTkLabel(win, text="Contexto").pack(anchor="w", padx=22, pady=(9,2))
         ctk.CTkOptionMenu(win, variable=contexto, values=list(CONTEXTOS), width=370).pack(padx=22)
@@ -550,12 +550,12 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
 
         formulario = ctk.CTkFrame(sec, fg_color="transparent")
         formulario.pack(fill="x", padx=8, pady=5)
-        self.hgt_data = tk.StringVar(value=agora.strftime("%Y-%m-%d"))
+        self.hgt_data = tk.StringVar(value=agora.strftime("%d/%m/%Y"))
         self.hgt_hora = tk.StringVar(value=agora.strftime("%H:%M"))
         self.hgt_contexto = tk.StringVar(value="Aleatória")
         bloco, self.hgt_valor = self._campo(formulario, "HGT (mg/dL)", 115)
         bloco.grid(row=0, column=0, padx=4, pady=3, sticky="ew")
-        bloco, self.hgt_data_entry = self._campo(formulario, "Data (AAAA-MM-DD)", 145, self.hgt_data.get())
+        bloco, self.hgt_data_entry = self._campo(formulario, "Data (DD/MM/AAAA)", 145, self.hgt_data.get())
         bloco.grid(row=0, column=1, padx=4, pady=3, sticky="ew")
         bloco, self.hgt_hora_entry = self._campo(formulario, "Horário (HH:MM)", 105, self.hgt_hora.get())
         bloco.grid(row=0, column=2, padx=4, pady=3, sticky="ew")
@@ -627,7 +627,7 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
         specs = (
             ("pa_sistolica", "Sistólica (mmHg)", 110),
             ("pa_diastolica", "Diastólica (mmHg)", 110),
-            ("pa_data", "Data (AAAA-MM-DD)", 145),
+            ("pa_data", "Data (DD/MM/AAAA)", 145),
             ("pa_hora", "Horário (HH:MM)", 105),
             ("pa_posicao", "Posição", 110),
             ("pa_braco", "Braço", 100),
@@ -635,7 +635,7 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
             ("pa_obs", "Observações", 190),
         )
         self.pa_vars = {
-            "data": tk.StringVar(value=agora.strftime("%Y-%m-%d")),
+            "data": tk.StringVar(value=agora.strftime("%d/%m/%Y")),
             "hora": tk.StringVar(value=agora.strftime("%H:%M")),
         }
         self.pa_entries = {}
@@ -698,7 +698,7 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
     def _limpar_hgt(self):
         self.id_hgt_edicao = None
         self._set_entry(self.hgt_valor, "")
-        self._set_entry(self.hgt_data_entry, datetime.now().strftime("%Y-%m-%d"))
+        self._set_entry(self.hgt_data_entry, datetime.now().strftime("%d/%m/%Y"))
         self._set_entry(self.hgt_hora_entry, datetime.now().strftime("%H:%M"))
         self.hgt_contexto.set("Aleatória")
         self._set_entry(self.hgt_obs, "")
@@ -713,7 +713,7 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
         self.id_hgt_edicao = int(registro[0])
         self._set_entry(self.hgt_valor, registro[1])
         dt = datetime.fromisoformat(registro[2])
-        self._set_entry(self.hgt_data_entry, dt.strftime("%Y-%m-%d"))
+        self._set_entry(self.hgt_data_entry, dt.strftime("%d/%m/%Y"))
         self._set_entry(self.hgt_hora_entry, dt.strftime("%H:%M"))
         self.hgt_contexto.set(registro[3] or "Aleatória")
         self._set_entry(self.hgt_obs, registro[4] or "")
@@ -754,7 +754,7 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
         self.id_pa_edicao = None
         for chave in ("pa_sistolica", "pa_diastolica", "pa_posicao", "pa_braco", "pa_contexto", "pa_obs"):
             self._set_entry(self.pa_entries[chave], "")
-        self._set_entry(self.pa_entries["pa_data"], agora.strftime("%Y-%m-%d"))
+        self._set_entry(self.pa_entries["pa_data"], agora.strftime("%d/%m/%Y"))
         self._set_entry(self.pa_entries["pa_hora"], agora.strftime("%H:%M"))
 
     def _selecionar_pressao(self, _evento=None):
@@ -768,7 +768,7 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
         dt = datetime.fromisoformat(registro[3])
         valores = {
             "pa_sistolica": registro[1], "pa_diastolica": registro[2],
-            "pa_data": dt.strftime("%Y-%m-%d"), "pa_hora": dt.strftime("%H:%M"),
+            "pa_data": dt.strftime("%d/%m/%Y"), "pa_hora": dt.strftime("%H:%M"),
             "pa_posicao": registro[4] or "", "pa_braco": registro[5] or "",
             "pa_contexto": registro[6] or "", "pa_obs": registro[7] or "",
         }
