@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from evolucao_nutricional import gerar_evolucao_mapa
+from evolucao_nutricional import gerar_evolucao_mapa, _referencia_para_vancouver
 
 
 class TestReferenciasEvolucao(unittest.TestCase):
@@ -101,6 +101,19 @@ class TestReferenciasEvolucao(unittest.TestCase):
                 self.assertIn(metodo + " [1]", texto)
                 self.assertIn(referencia, texto)
                 self.assertIn("Referências utilizadas:", texto)
+
+    def test_referencia_legada_abnt_e_normalizada_para_vancouver(self):
+        legado = (
+            "VOLKERT, Dorothee et al. ESPEN practical guideline: Clinical nutrition and "
+            "hydration in geriatrics. Clinical Nutrition, v. 41, p. 958-989, 2022. "
+            "DOI: 10.1016/j.clnu.2022.01.024."
+        )
+        referencia = _referencia_para_vancouver(legado)
+        self.assertIn("Volkert D, et al.", referencia)
+        self.assertIn("Clinical Nutrition. 2022;41:958-989.", referencia)
+        self.assertIn("doi: 10.1016/j.clnu.2022.01.024", referencia)
+        self.assertNotIn(", v.", referencia)
+        self.assertNotIn(", p.", referencia)
 
     def test_fontes_nao_utilizadas_nao_aparecem(self):
         texto = gerar_evolucao_mapa(self.base(idade_anos=40), data_iso="2026-12-09")
