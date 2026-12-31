@@ -1304,8 +1304,18 @@ class FichaDietaClinicaUI:
             "idade": self.e_idade.get().strip(),
             "genero": self.cb_genero.get().strip(),
             "cor_raca": self.cb_cor.get().strip(),
+            "hora_atendimento": self.e_hora_atendimento.get().strip(),
             **{key: widget.get().strip() for key, widget in self.antropometria.items()},
         }
+        escalas = {
+            chave: variavel.get().strip()
+            for chave, variavel in self.escalas_vars.items()
+        }
+        medicamentos = []
+        for item in self.medicamentos:
+            valores = {chave: campo.get().strip() for chave, campo in item["campos"].items()}
+            if any(valores.values()):
+                medicamentos.append(valores)
         metas = {key: widget.get().strip() for key, widget in self.meta_entries.items()}
         metas["observacoes"] = self.t_meta_observacoes.get("1.0", "end-1c").strip()
 
@@ -1345,7 +1355,8 @@ class FichaDietaClinicaUI:
             "anamnese": {
                 "identificacao": identificacao, "social": social,
                 "exames": exames, "historico_doencas": historico,
-                "historico_familiar": familiar, "metas": metas,
+                "historico_familiar": familiar, "escalas": escalas,
+                "medicamentos": medicamentos, "metas": metas,
             },
             "refeicoes": refeicoes,
             "combinados": [
@@ -1353,6 +1364,176 @@ class FichaDietaClinicaUI:
                 for campo in self.combinados if campo.get("1.0", "end-1c").strip()
             ],
         }
+
+    def _preencher_ficha(self, ficha):
+        """Restaura campos da ficha selecionada para edição, sem criar um novo registro."""
+        anamnese = ficha.get("anamnese") or {}
+        identificacao = anamnese.get("identificacao") or {}
+        social = anamnese.get("social") or {}
+        self.id_ficha_dieta = int(ficha["id_ficha_dieta"])
+        self.id_paciente = ficha.get("id_paciente")
+        self.e_nome.delete(0, "end")
+        self.e_nome.insert(0, ficha.get("paciente_nome") or "")
+        self.e_data.delete(0, "end")
+        self.e_data.insert(0, ficha.get("data_atendimento") or date.today().isoformat())
+        self.e_hora_atendimento.delete(0, "end")
+        self.e_hora_atendimento.insert(0, identificacao.get("hora_atendimento") or "")
+        for chave, campo in self.antropometria.items():
+            campo.delete(0, "end")
+            campo.insert(0, str(identificacao.get(chave) or ""))
+        self.e_idade.delete(0, "end")
+        self.e_idade.insert(0, str(identificacao.get("idade") or ""))
+        genero = identificacao.get("genero") or "Prefere não informar"
+        if genero in self.cb_genero.cget("values"):
+            self.cb_genero.set(genero)
+        else:
+            self.cb_genero.set("Prefere não informar")
+        cor = identificacao.get("cor_raca") or "Prefere não informar"
+        if cor in self.cb_cor.cget("values"):
+            self.cb_cor.set(cor)
+        else:
+            self.cb_cor.set("Prefere não informar")
+
+        paciente = None
+        if self.id_paciente not in (None, ""):
+            try:
+                paciente = next(
+                    (p for p in fd.listar_pacientes(self.db, str(self.id_paciente))
+                     if int(p["id_paciente"]) == int(self.id_paciente)),
+                    None
+                )
+            except Exception:
+                paciente = None
+        self.paciente_atual = paciente
+        if paciente:
+            self._nome_vinculado = paciente.get("nome") or ""
+            rotulo = f'{paciente["nome"]} · ID {paciente["id_paciente"]}'
+            if rotulo in self.pacientes:
+                self.cb_paciente.set(rotulo)
+        else:
+            self._nome_vinculado = ""
+
+        for chave, campo in self.social_entries.items():
+            campo.delete(0, "end")
+            campo.insert(0, str(social.get(chave) or ""))
+        self.var_geladeira.set(bool(social.get("possui_geladeira")))
+        aparelhos = list(social.get("aparelhos_coccao") or [])
+        temperos = list(social.get("temperos") or [])
+        for chave, var in self.dispositivos.items():
+            var.set(chave in aparelhos)
+        for chave, var in self.temperos.items():
+            var.set(chave in temperos)
+        self.e_dispositivo_outro.delete(0, "end")
+        self.e_dispositivo_outro.insert(
+            0, next((x[7:] for x in aparelhos if str(x).startswith("Outro: ")), "")
+        )
+        self.e_tempero_outro.delete(0, "end")
+        self.e_tempero_outro.insert(
+            0, next((x[7:] for x in temperos if str(x).startswith("Outro: ")), "")
+        )
+
+        historico = list(anamnese.get("historico_doencas") or [])
+        familiares = list(anamnese.get("historico_familiar") or [])
+        for codigo, var in self.hist_pessoal.items():
+            var.set(codigo in historico)
+        for codigo, var in self.hist_familiar.items():
+            var.set(codigo in familiares)
+        self.e_hist_outro.delete(0, "end")
+        self.e_hist_outro.insert(
+            0, next((x[7:] for x in historico if str(x).startswith("Outro: ")), "")
+        )
+        self.e_hist_familiar_outro.delete(0, "end")
+        self.e_hist_familiar_outro.insert(
+            0, next((x[7:] for x in familiares if str(x).startswith("Outro: ")), "")
+        )
+
+        escalas = anamnese.get("escalas") or {}
+        for chave, var in self.escalas_vars.items():
+            var.set(str(escalas.get(chave) or ""))
+
+        exames = list(anamnese.get("exames") or [])
+        if exames:
+            for _ in range(max(0, len(exames) - len(self.exam_rows))):
+                self._adicionar_exame()
+            while len(self.exam_rows) > len(exames):
+                self._remover_exame(self.exam_rows[-1])
+            for linha, exame in zip(self.exam_rows, exames):
+                for chave, campo in linha.items():
+                    if chave in {"status", "card"}:
+                        continue
+                    valor = {
+                        "minimo": exame.get("limite_inferior"),
+                        "maximo": exame.get("limite_superior"),
+                    }.get(chave, exame.get(chave))
+                    if valor not in (None, ""):
+                        campo.delete(0, "end")
+                        campo.insert(0, str(valor))
+                self._classificar_linha_exame(linha)
+
+        for item in list(self.medicamentos):
+            self._remover_medicamento(item["card"])
+        for medicamento in anamnese.get("medicamentos") or []:
+            self._novo_medicamento(medicamento)
+
+        metas = anamnese.get("metas") or {}
+        for chave, campo in self.meta_entries.items():
+            campo.delete(0, "end")
+            campo.insert(0, str(metas.get(chave) or ""))
+        self.t_meta_observacoes.delete("1.0", "end")
+        self.t_meta_observacoes.insert("1.0", str(metas.get("observacoes") or ""))
+
+        refeicoes = list(ficha.get("refeicoes") or [])
+        if refeicoes:
+            for item in self.meals:
+                item["card"].destroy()
+            self.meals = []
+            por_slot = {"principal": 0, "substituicao": 1}
+            for refeicao in refeicoes:
+                item = self._nova_refeicao(
+                    str(refeicao.get("nome") or "Refeição"),
+                    not str(refeicao.get("nome") or "") in self.REFEICOES_PADRAO
+                )
+                item["habilitada"].set(True)
+                item["hora"].set(str(refeicao.get("horario") or ""))
+                item["recordatorio_widget"].insert("1.0", str(refeicao.get("recordatorio") or ""))
+                for preparo in refeicao.get("preparacoes") or []:
+                    receita = preparo.get("receita") or {}
+                    indice = 0 if preparo.get("papel") == "principal" else None
+                    if indice is None:
+                        ocupados = [
+                            i for i, var in enumerate(item["slot_vars"])
+                            if var.get().strip()
+                        ]
+                        indice = next((i for i in (1, 2) if i not in ocupados), None)
+                    if indice is None:
+                        continue
+                    rotulo = next(
+                        (nome for nome, meta in self.preparacoes.items()
+                         if meta.get("origem") == receita.get("origem")
+                         and int(meta.get("id") or -1) == int(receita.get("id") or -2)),
+                        None
+                    )
+                    if rotulo:
+                        item["slot_vars"][indice].set(rotulo)
+                        item["dose_vars"][indice].set(
+                            str(preparo.get("quantidade_porcoes") or 1)
+                        )
+            self._render_refeicoes_dieta()
+
+        combinados = list(ficha.get("combinados") or [])
+        for campo in self.combinados:
+            campo.master.destroy()
+        self.combinados = []
+        quantidade = max(6, len(combinados))
+        for _ in range(quantidade):
+            self._novo_combinado()
+        for campo, valor in zip(self.combinados, combinados):
+            campo.insert("1.0", str(valor))
+        self.lbl_status.configure(
+            text=f'Editando ficha {self.id_ficha_dieta} · salva pela última vez em '
+                 f'{self._formatar_historico_data(ficha.get("atualizado_em"))}',
+            text_color=tema.AZUL
+        )
 
     def salvar(self):
         try:
