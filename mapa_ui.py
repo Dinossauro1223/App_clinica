@@ -1794,10 +1794,7 @@ class MapaUI:
         if not it:
             return
         titulo = f"Leito {it['leito']['codigo']} — {mdb.iso_para_br(self.data.isoformat())}"
-        # Entre no modo 50/50 antes de o host criar e medir a sidebar.
-        # O construtor do formulário mantém a mesma proteção para aberturas diretas.
-        # A edição abre em janela modal própria. O mapa permanece intacto atrás dela:
-        # não alteramos o PanedWindow, não reconstruímos botões e não criamos sidebar.
+        # A edição abre em janela modal própria. A tela de fundo permanece intacta.
         janela = ctk.CTkToplevel(self.app)
         janela.title(titulo)
         try:
@@ -1820,7 +1817,10 @@ class MapaUI:
                 janela.destroy()
             except tk.TclError:
                 pass
-            messagebox.showerror("Edição do leito", f"Não foi possível abrir o formulário: {erro}", parent=self.app)
+            messagebox.showerror(
+                "Edição do leito", f"Não foi possível abrir o formulário: {erro}",
+                parent=self.app
+            )
 
     def _atalho_editar(self, _evento=None):
         """Abre o formulário do leito selecionado (Enter/F2)."""
@@ -2759,7 +2759,1738 @@ class _Janela(ctk.CTkFrame):
         return None
 
     def destroy(self):
-        """Fecha a janela modal; o mapa sob ela não precisa ser reconstruído."""
+        if getattr(self, "_destroy_em_progresso", False):
+            return super().destroy()
+        if self._painel_externo and self._painel_frame is not None:
+            try:
+                if getattr(self._painel_frame, "_fechando_painel", False):
+                    return super().destroy()
+                self._destroy_em_progresso = True
+                self.app.fechar_painel_lateral(self._painel_frame)
+                return
+            except (tk.TclError, AttributeError):
+                pass
+        return super().destroy()
+
+
+class DialogConfig(_Janela):
+    def __init__(self, ui):
+        super().__init__(ui, "Configurações do Mapa", "600x680")
+        ctk.CTkLabel(self, text="Critério de IMC para idosos (60 anos ou mais):").pack(anchor="w", padx=20, pady=(20, 2))
+        self.cb_imc = ctk.CTkComboBox(self, values=list(nc.CRITERIOS_IMC_IDOSO.values()), width=500, state="readonly")
+        self.cb_imc.pack(padx=20)
+        self.cb_imc.set(nc.CRITERIOS_IMC_IDOSO.get(ui.criterio_idoso, nc.CRITERIOS_IMC_IDOSO["lipschitz"]))
+        ctk.CTkLabel(self, text="Equação de altura a partir da altura do joelho, 60 anos ou mais:").pack(
+            anchor="w", padx=20, pady=(16, 2))
+        self.cb_alt = ctk.CTkComboBox(self, values=list(nc.METODOS_ALTURA_IDOSO.values()), width=500, state="readonly")
+        self.cb_alt.pack(padx=20)
+        self.cb_alt.set(nc.METODOS_ALTURA_IDOSO.get(ui.metodo_altura_idoso, nc.METODOS_ALTURA_IDOSO["chumlea1985"]))
+        ctk.CTkLabel(self, text="Vale para os próximos registros e cálculos. Registros antigos não mudam.",
+                     text_color=tema.SUAVE).pack(anchor="w", padx=20, pady=(12, 0))
+        ctk.CTkLabel(self, text="Gráficos do mês (os gráficos ficam agrupados por assunto):").pack(
+            anchor="w", padx=20, pady=(16, 2))
+        self.cb_graf = ctk.CTkComboBox(self, values=list(gl.ROTULOS_DISPOSICAO.values()), width=500, state="readonly")
+        self.cb_graf.pack(padx=20)
+        self.cb_graf.set(gl.ROTULOS_DISPOSICAO[ui.disposicao_graficos])
+        ctk.CTkLabel(self, text="Estilo dos gráficos:").pack(anchor="w", padx=20, pady=(16, 2))
+        self.cb_estilo = ctk.CTkComboBox(self, values=list(gl.ROTULOS_ESTILO.values()), width=500, state="readonly")
+        self.cb_estilo.pack(padx=20)
+        self.cb_estilo.set(gl.ROTULOS_ESTILO[ui.estilo_graficos])
+        ctk.CTkLabel(self, text="Animação dos gráficos (para computadores mais lentos):").pack(
+            anchor="w", padx=20, pady=(16, 2))
+        self.cb_desempenho = ctk.CTkComboBox(self, values=list(gl.ROTULOS_DESEMPENHO.values()), width=500,
+                                             state="readonly", command=self._atualizar_texto_ritmo)
+        self.cb_desempenho.pack(padx=20)
+        self.cb_desempenho.set(gl.ROTULOS_DESEMPENHO[ui.desempenho_graficos])
+        self.lb_ritmo = ctk.CTkLabel(self, text="", text_color=tema.SUAVE, wraplength=500, justify="left")
+        self.lb_ritmo.pack(anchor="w", padx=20, pady=(4, 0))
+        self._atualizar_texto_ritmo()
+        ctk.CTkLabel(
+            self, text="Fórmulas nutricionais enterais",
+            font=tema.fonte(13, "bold"), text_color=tema.VERDE_ESC,
+        ).pack(anchor="w", padx=20, pady=(12, 2))
+        ctk.CTkLabel(
+            self,
+            text="Cadastre a ficha técnica da fórmula com os valores por 100 mL. Depois, adicione "
+                 "a fórmula à suplementação do leito; no PEP, o volume-alvo será calculado "
+                 "pelo peso nutricional e pelas metas de energia e proteína.",
+            text_color=tema.SUAVE, wraplength=540, justify="left",
+        ).pack(anchor="w", padx=20, pady=(0, 6))
+        _btn(
+            self, "Adicionar fórmula nutricional",
+            self._adicionar_formula_nutricional, 230,
+        ).pack(anchor="w", padx=20, pady=(0, 8))
+        _btn(self, "Salvar", self._salvar, 120).pack(pady=16)
+
+    def _adicionar_formula_nutricional(self):
+        """Abre o cadastro como modal sobre as configurações, preservando a tela pai."""
+        dados_iniciais = {
+            "modulo": "Fórmula enteral",
+            "emb_un": "ml",
+            "tipo_formula": "nao_informado",
+            "classificacao_nutricional": "nao_informado",
+            "grau_hidrolise": "nao_informado",
+            "tipo_fibra": "nao_informado",
+        }
+        if self.app is not None and hasattr(self.app, "abrir_painel_modal"):
+            self.app.abrir_painel_modal(
+                "Cadastrar fórmula enteral",
+                lambda: DialogSuplemento(
+                    self.ui, dados_iniciais, painel_ja_aberto=True
+                ),
+                largura=760,
+            )
+        else:
+            DialogSuplemento(self.ui, dados_iniciais)
+
+    def _atualizar_texto_ritmo(self, *_):
+        """Diz, em frase simples, o que o modo escolhido faz. No automático mostra o que o programa está fazendo
+        agora neste computador (ele pode ter reduzido a animação por conta própria)."""
+        modo = gl.rotulo_para_desempenho(self.cb_desempenho.get())
+        ritmo = self.ui.ritmo_graficos
+        if ritmo.modo != modo:            # o modo escolhido ainda não foi salvo: mostra como ele começaria
+            ritmo = gl.Ritmo.do_sistema(modo)
+        texto = ritmo.descricao()
+        if modo == gl.DESEMPENHO_AUTOMATICO and ritmo.nivel != gl.NIVEL_COMPLETO:
+            texto += " Para tentar de novo com a animação completa, escolha Completo."
+        self.lb_ritmo.configure(text=texto)
+
+    def _salvar(self):
+        for chave, rot in nc.CRITERIOS_IMC_IDOSO.items():
+            if rot == self.cb_imc.get():
+                mdb.salvar_config(self.ui.db, "criterio_idoso", chave)
+        for chave, rot in nc.METODOS_ALTURA_IDOSO.items():
+            if rot == self.cb_alt.get():
+                mdb.salvar_config(self.ui.db, "metodo_altura_idoso", chave)
+        mdb.salvar_config(self.ui.db, gl.CHAVE_CONFIG, gl.rotulo_para_disposicao(self.cb_graf.get()))
+        mdb.salvar_config(self.ui.db, gl.CHAVE_ESTILO, gl.rotulo_para_estilo(self.cb_estilo.get()))
+        mdb.salvar_config(self.ui.db, gl.CHAVE_DESEMPENHO, gl.rotulo_para_desempenho(self.cb_desempenho.get()))
+        self.destroy()
+        self.ui.aplicar_config_graficos()
+
+
+class DialogLeitos(_Janela):
+    def __init__(self, ui):
+        super().__init__(ui, "Leitos e setores", "560x600")
+        self.setores = mdb.listar_setores(ui.db)
+        topo = ctk.CTkFrame(self, fg_color="transparent")
+        topo.pack(fill="x", padx=16, pady=(14, 4))
+        ctk.CTkLabel(topo, text="Setor:").pack(side="left")
+        self.cb_setor = ctk.CTkComboBox(topo, values=[mdb.rotulo_setor(s) for s in self.setores], width=200, state="readonly",
+                                        command=lambda v: self._recarregar())
+        self.cb_setor.pack(side="left", padx=6)
+        atual = next((mdb.rotulo_setor(s) for s in self.setores if s["id_setor"] == ui.id_setor),
+                      mdb.rotulo_setor(self.setores[0]))
+        self.cb_setor.set(atual)
+        self._mostrar_inativos = False
+        self.chk_mostrar_inativos = ctk.CTkCheckBox(
+            self, text="Mostrar leitos arquivados/inativos",
+            command=self._alternar_mostrar_inativos,
+        )
+        self.chk_mostrar_inativos.pack(anchor="w", padx=20, pady=(2, 4))
+        self.e_novo_setor = ctk.CTkEntry(topo, width=130, placeholder_text="Novo setor")
+        self.e_novo_setor.pack(side="left", padx=(12, 4))
+        _btn(topo, "Criar", self._criar_setor, 60, CINZA_BTN, CINZA_HOVER).pack(side="left")
+
+        quadro = ctk.CTkFrame(self, fg_color=tema.BRANCO)
+        quadro.pack(fill="both", expand=True, padx=16, pady=6)
+        self.tree = ttk.Treeview(quadro, columns=("codigo", "situacao"), show="headings", style=ESTILO_TREE,
+                                 selectmode="browse", height=10)
+        self.tree.heading("codigo", text="Leito")
+        self.tree.heading("situacao", text="Situação")
+        self.tree.column("codigo", width=300, anchor="w")
+        self.tree.column("situacao", width=120, anchor="center")
+        self.tree.tag_configure("inativo", foreground=tema.SUAVE)
+        self.tree.pack(fill="both", expand=True, padx=6, pady=6)
+
+        um = ctk.CTkFrame(self, fg_color="transparent")
+        um.pack(fill="x", padx=16, pady=2)
+        self.e_codigo = ctk.CTkEntry(um, width=150, placeholder_text="Código do leito")
+        self.e_codigo.pack(side="left")
+        _btn(um, "Adicionar", self._adicionar, 100).pack(side="left", padx=6)
+        _btn(um, "Ativar/Desativar", self._alternar, 130, CINZA_BTN, CINZA_HOVER).pack(side="left")
+        _btn(um, "Excluir/arquivar", self._remover, 125, VERMELHO, VERMELHO_HOVER).pack(side="left", padx=6)
+
+        seq = ctk.CTkFrame(self, fg_color="transparent")
+        seq.pack(fill="x", padx=16, pady=(8, 14))
+        ctk.CTkLabel(seq, text="Gerar sequência:").pack(side="left")
+        self.e_pref = ctk.CTkEntry(seq, width=60, placeholder_text="Prefixo")
+        self.e_pref.pack(side="left", padx=4)
+        self.e_de = ctk.CTkEntry(seq, width=50, placeholder_text="de")
+        self.e_de.pack(side="left", padx=2)
+        self.e_ate = ctk.CTkEntry(seq, width=50, placeholder_text="até")
+        self.e_ate.pack(side="left", padx=2)
+        _btn(seq, "Gerar", self._gerar, 70, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=6)
+        _btn(self, "Fechar", self._fechar, 100, CINZA_BTN, CINZA_HOVER).pack(pady=(0, 12))
+        self.protocol("WM_DELETE_WINDOW", self._fechar)
+        self._recarregar()
+
+    def _id_setor(self):
+        return next(s["id_setor"] for s in self.setores if mdb.rotulo_setor(s) == self.cb_setor.get())
+
+    def _alternar_mostrar_inativos(self):
+        self._mostrar_inativos = not self._mostrar_inativos
+        self._recarregar()
+
+    def _recarregar(self):
+        self.tree.delete(*self.tree.get_children())
+        mostrar_inativos = self._mostrar_inativos
+        self.leitos = mdb.listar_leitos(
+            self.ui.db, self._id_setor(), apenas_ativos=not mostrar_inativos
+        )
+        for l in self.leitos:
+            self.tree.insert("", "end", iid=str(l["id_leito"]), values=(l["codigo"], "Ativo" if l["ativo"] else "Inativo"),
+                             tags=() if l["ativo"] else ("inativo",))
+
+    def _fechar(self):
+        """Atualiza a tela do mapa (leitos/setores mudaram) e fecha."""
+        self.ui.id_setor = self._id_setor()
+        self.destroy()
+        self.ui.mostrar_mapa()
+
+    def _criar_setor(self):
+        try:
+            mdb.criar_setor(self.ui.db, self.e_novo_setor.get())
+        except ValueError as e:
+            messagebox.showwarning("Setor", str(e), parent=self)
+            return
+        self.setores = mdb.listar_setores(self.ui.db)
+        self.cb_setor.configure(values=[mdb.rotulo_setor(s) for s in self.setores])
+        self.cb_setor.set(self.e_novo_setor.get().strip())
+        _set_entry(self.e_novo_setor, "")
+        self._recarregar()
+
+    def _adicionar(self):
+        try:
+            mdb.criar_leito(self.ui.db, self._id_setor(), self.e_codigo.get())
+        except ValueError as e:
+            messagebox.showwarning("Leito", str(e), parent=self)
+            return
+        _set_entry(self.e_codigo, "")
+        self._recarregar()
+
+    def _gerar(self):
+        de, ate = nc.parse_num(self.e_de.get()), nc.parse_num(self.e_ate.get())
+        if de is None or ate is None:
+            messagebox.showwarning("Sequência", "Informe os números inicial e final.", parent=self)
+            return
+        try:
+            n = mdb.criar_leitos_sequencia(self.ui.db, self._id_setor(), self.e_pref.get().strip(), int(de), int(ate))
+        except ValueError as e:
+            messagebox.showwarning("Sequência", str(e), parent=self)
+            return
+        messagebox.showinfo("Sequência", f"{n} leito(s) criado(s).", parent=self)
+        self._recarregar()
+
+    def _leito_sel(self):
+        sel = self.tree.selection()
+        if not sel:
+            messagebox.showinfo("Leitos", "Selecione um leito.", parent=self)
+            return None
+        return next(l for l in self.leitos if str(l["id_leito"]) == sel[0])
+
+    def _alternar(self):
+        l = self._leito_sel()
+        if l:
+            mdb.alterar_leito_ativo(self.ui.db, l["id_leito"], not l["ativo"])
+            self._recarregar()
+
+    def _remover(self):
+        l = self._leito_sel()
+        if not l:
+            return
+        pergunta = (
+            f"Retirar o leito {l['codigo']} do cadastro ativo?\n\n"
+            "Se nunca teve histórico, o cadastro será excluído. "
+            "Se já teve pacientes, será arquivado para preservar os registros antigos. "
+            "Leitos arquivados ficam ocultos; marque 'Mostrar leitos arquivados/inativos' para consultá-los."
+        )
+        if not messagebox.askyesno("Excluir/arquivar leito", pergunta, parent=self):
+            return
+        try:
+            excluido = mdb.remover_leito(self.ui.db, l["id_leito"])
+        except ValueError as erro:
+            messagebox.showwarning("Leito em uso", str(erro), parent=self)
+            return
+        if excluido:
+            messagebox.showinfo("Leitos", f"Leito {l['codigo']} excluído do cadastro.", parent=self)
+        else:
+            messagebox.showinfo(
+                "Leitos", f"Leito {l['codigo']} arquivado. O histórico clínico foi preservado.",
+                parent=self,
+            )
+        self._recarregar()
+
+
+class DialogAdicionarLeitos(_Janela):
+    """Cadastro de leitos em vários intervalos e com setores personalizados."""
+    def __init__(self, ui):
+        super().__init__(ui, "Adicionar leitos", "620x650")
+        self.setores = mdb.listar_setores(ui.db)
+        self.linhas_intervalos = []
+
+        ctk.CTkLabel(
+            self, text="Escolha ou informe o setor onde os leitos serão adicionados.",
+            font=ctk.CTkFont(size=14, weight="bold")
+        ).pack(anchor="w", padx=22, pady=(18, 4))
+        ctk.CTkLabel(self, text="Setor").pack(anchor="w", padx=22, pady=(10, 2))
+        self.cb_setor = ctk.CTkComboBox(
+            self, values=[mdb.rotulo_setor(x) for x in self.setores],
+            width=560, state="normal"
+        )
+        self.cb_setor.pack(padx=22, anchor="w")
+        atual = next(
+            (mdb.rotulo_setor(x) for x in self.setores if x["id_setor"] == ui.id_setor),
+            None,
+        )
+        self.cb_setor.set(atual or (mdb.rotulo_setor(self.setores[0]) if self.setores else ""))
+
+        ctk.CTkLabel(
+            self, text="Cadastre todos os intervalos deste setor. Você pode pular numerações.",
+            font=ctk.CTkFont(size=12, weight="bold")
+        ).pack(anchor="w", padx=22, pady=(16, 4))
+        self.intervalos_scroll = ctk.CTkScrollableFrame(
+            self, height=260, fg_color="transparent"
+        )
+        self.intervalos_scroll.pack(fill="both", expand=True, padx=16, pady=(0, 4))
+        self._adicionar_intervalo()
+        # Compatibilidade com integrações e testes que ainda preenchem o
+        # primeiro intervalo pelo contrato antigo do diálogo.
+        self.e_de = self.linhas_intervalos[0]["de"]
+        self.e_ate = self.linhas_intervalos[0]["ate"]
+
+        _btn(
+            self, "＋ Adicionar outro intervalo", self._adicionar_intervalo,
+            220, CINZA_BTN, CINZA_HOVER
+        ).pack(anchor="w", padx=22, pady=(4, 6))
+        ctk.CTkLabel(
+            self,
+            text="Para cadastrar um único leito, repita o número nos campos “Do leito” e “Até o leito”. "
+                 "Intervalos já existentes serão preservados.",
+            text_color=tema.SUAVE, wraplength=560, justify="left"
+        ).pack(anchor="w", padx=22, pady=(2, 8))
+        _btn(self, "Adicionar leitos", self._adicionar, 180).pack(pady=(8, 6))
+        _btn(self, "Cancelar", self._fechar, 100, CINZA_BTN, CINZA_HOVER).pack(pady=(0, 12))
+        self.protocol("WM_DELETE_WINDOW", self._fechar)
+
+    def _renumerar_intervalos(self):
+        for indice, item in enumerate(self.linhas_intervalos, 1):
+            item["rotulo"].configure(text=f"Intervalo {indice}")
+
+    def _adicionar_intervalo(self):
+        linha = ctk.CTkFrame(self.intervalos_scroll, fg_color=tema.BRANCO,
+                             corner_radius=10, border_width=1,
+                             border_color=tema.BORDA)
+        linha.pack(fill="x", padx=4, pady=4)
+        rotulo = ctk.CTkLabel(
+            linha, text="", width=95,
+            font=ctk.CTkFont(size=11, weight="bold"),
+            text_color=tema.VERDE_ESC,
+        )
+        rotulo.pack(side="left", padx=(10, 4), pady=10)
+        ctk.CTkLabel(linha, text="Do leito").pack(side="left", padx=(3, 2))
+        e_de = ctk.CTkEntry(linha, width=82, placeholder_text="Ex.: 10")
+        e_de.pack(side="left", padx=(2, 8), pady=8)
+        ctk.CTkLabel(linha, text="Até o leito").pack(side="left", padx=(2, 2))
+        e_ate = ctk.CTkEntry(linha, width=82, placeholder_text="Ex.: 15")
+        e_ate.pack(side="left", padx=(2, 6), pady=8)
+        item = {"frame": linha, "rotulo": rotulo, "de": e_de, "ate": e_ate}
+        self.linhas_intervalos.append(item)
+        if len(self.linhas_intervalos) > 1:
+            _btn(
+                linha, "Remover", lambda alvo=item: self._remover_intervalo(alvo),
+                75, VERMELHO, VERMELHO_HOVER
+            ).pack(side="right", padx=8, pady=6)
+        self._renumerar_intervalos()
+        return item
+
+    def _remover_intervalo(self, item):
+        if len(self.linhas_intervalos) <= 1:
+            return
+        self.linhas_intervalos.remove(item)
+        item["frame"].destroy()
+        self._renumerar_intervalos()
+
+    def _fechar(self):
+        self.destroy()
+
+    def _obter_intervalos(self):
+        intervalos = []
+        for indice, item in enumerate(self.linhas_intervalos, 1):
+            bruto_de = item["de"].get().strip()
+            bruto_ate = item["ate"].get().strip()
+            if not bruto_de and not bruto_ate:
+                continue
+            de, ate = nc.parse_num(bruto_de), nc.parse_num(bruto_ate)
+            if (
+                de is None or ate is None or int(de) != de or int(ate) != ate
+                or de < 1 or ate < de or ate - de + 1 > 500
+            ):
+                raise ValueError(
+                    f"Confira o intervalo {indice}: use números inteiros positivos, "
+                    "com início menor ou igual ao fim e até 500 leitos por intervalo."
+                )
+            intervalos.append((int(de), int(ate)))
+        if not intervalos:
+            raise ValueError("Informe pelo menos um intervalo de leitos.")
+        return intervalos
+
+    def _adicionar(self):
+        try:
+            intervalos = self._obter_intervalos()
+        except (TypeError, ValueError) as erro:
+            messagebox.showwarning("Adicionar leitos", str(erro), parent=self)
+            return
+
+        nome_setor = " ".join(self.cb_setor.get().split())
+        if not nome_setor:
+            messagebox.showwarning(
+                "Adicionar leitos", "Selecione um setor ou digite o nome de um novo setor.",
+                parent=self,
+            )
+            return
+        chave = nome_setor.casefold()
+        setor = next(
+            (s for s in self.setores
+             if mdb.rotulo_setor(s).strip().casefold() == chave
+             or str(s.get("nome") or "").strip().casefold() == chave),
+            None,
+        )
+        try:
+            id_setor = setor["id_setor"] if setor else mdb.criar_setor(self.ui.db, nome_setor)
+            total = mdb.criar_leitos_intervalos(self.ui.db, id_setor, intervalos)
+        except ValueError as erro:
+            messagebox.showwarning("Adicionar leitos", str(erro), parent=self)
+            return
+        self.ui.id_setor = id_setor
+        messagebox.showinfo(
+            "Leitos adicionados",
+            f"{total} novo(s) leito(s) adicionado(s) ao setor “{nome_setor}”.",
+            parent=self,
+        )
+        self.destroy()
+        self.ui.mostrar_mapa()
+
+
+class DialogOrdemSetores(_Janela):
+    """Permite ordenar setores dentro dos grupos Internos e Externos para o mapa geral e impressão."""
+    def __init__(self, ui):
+        super().__init__(ui, "Ordem do mapa geral e impressão", "560x560")
+        ctk.CTkLabel(self, text="Organize a ordem em que os setores aparecem no mapa geral e nos arquivos PDF/Excel.",
+                     wraplength=510, justify="left").pack(anchor="w", padx=20, pady=(18, 8))
+        ctk.CTkLabel(self, text="A ordem é ajustada dentro de cada grupo: Internos e Externos.",
+                     text_color=tema.SUAVE).pack(anchor="w", padx=20, pady=(0, 8))
+        quadro = ctk.CTkFrame(self, fg_color=tema.BRANCO)
+        quadro.pack(fill="both", expand=True, padx=20, pady=6)
+        self.tree = ttk.Treeview(quadro, columns=("grupo", "setor"), show="headings",
+                                 style=ESTILO_TREE, selectmode="browse", height=12)
+        self.tree.heading("grupo", text="Grupo")
+        self.tree.heading("setor", text="Setor")
+        self.tree.column("grupo", width=110, anchor="center")
+        self.tree.column("setor", width=330, anchor="w")
+        self.tree.pack(fill="both", expand=True, padx=6, pady=6)
+        acoes = ctk.CTkFrame(self, fg_color="transparent")
+        acoes.pack(fill="x", padx=20, pady=8)
+        _btn(acoes, "↑ Subir", self._subir, 110, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=4)
+        _btn(acoes, "↓ Descer", self._descer, 110, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=4)
+        _btn(acoes, "Fechar", self._fechar, 100, CINZA_BTN, CINZA_HOVER).pack(side="right", padx=4)
+        self.protocol("WM_DELETE_WINDOW", self._fechar)
+        self._recarregar()
+
+    def _recarregar(self, selecionar=None):
+        self.setores = mdb.listar_setores(self.ui.db)
+        self.tree.delete(*self.tree.get_children())
+        for setor in self.setores:
+            grupo = setor.get("grupo") or "Outros"
+            self.tree.insert("", "end", iid=str(setor["id_setor"]),
+                             values=(grupo, mdb.rotulo_setor(setor)))
+        if selecionar and any(str(x["id_setor"]) == str(selecionar) for x in self.setores):
+            self.tree.selection_set(str(selecionar))
+
+    def _mover(self, direcao):
+        sel = self.tree.selection()
+        if not sel:
+            messagebox.showinfo("Ordem dos setores", "Selecione um setor para mover.", parent=self)
+            return
+        id_setor = int(sel[0])
+        mdb.alterar_ordem_setor(self.ui.db, id_setor, direcao)
+        self._recarregar(id_setor)
+
+    def _subir(self):
+        self._mover(-1)
+
+    def _descer(self):
+        self._mover(1)
+
+    def _fechar(self):
+        self.destroy()
+        self.ui.mostrar_mapa()
+
+
+
+class DialogPreparacoesSuplemento(ctk.CTkToplevel):
+    REFEICOES = ("Desjejum", "Colação", "Almoço", "Lanche da tarde", "Jantar", "Ceia")
+
+    def __init__(self, formulario, indice, item, ao_salvar=None):
+        super().__init__(formulario.winfo_toplevel())
+        self.formulario, self.indice, self.item = formulario, indice, dict(item)
+        self.ao_salvar = ao_salvar
+        self.title("Preparações e diluições")
+        self.geometry("900x680")
+        self.minsize(820, 480)
+        self.resizable(True, True)
+        self.transient(formulario.winfo_toplevel())
+        self.grab_set()
+        self.enteral = formulario.seg_via.get() == "Enteral" and str(item.get("unidade") or "").lower() == "ml"
+        try:
+            from suplementos_planejamento import volume_atual_por_oferta
+            self.volume_anterior = volume_atual_por_oferta(item, formulario.data_iso) or 0.0
+        except Exception:
+            self.volume_anterior = item.get("ml_oferta") or item.get("volume_inicial_ml") or 0.0
+        ctk.CTkLabel(self, text=f"Distribuição de {item.get('nome', 'suplemento')} por preparação",
+                     font=tema.fonte(16, "bold"), text_color=tema.VERDE).pack(anchor="w", padx=16, pady=(14, 4))
+        ctk.CTkLabel(self, text=(
+            "Marque cada refeição e informe a dose e os volumes de água. Campo de água em branco significa "
+            "não informado; digite 0 quando confirmar que não houve adição/oferta."
+        ), wraplength=710, justify="left", text_color=tema.SUAVE).pack(anchor="w", padx=16, pady=(0, 10))
+        if str(item.get("unidade") or "").lower() == "g" and item.get("gramas_por_medida"):
+            medida = float(item["gramas_por_medida"])
+            rotulo_medida = item.get("rotulo_medida") or "medida"
+            ctk.CTkLabel(self, text=f"Referência do cadastro: 1 {rotulo_medida} = {_fmt(medida, 2)} g. "
+                           "As doses digitadas em gramas serão apresentadas também em medidas.",
+                wraplength=710, justify="left", text_color=tema.SUAVE
+            ).pack(anchor="w", padx=16, pady=(0, 8))
+        self.var_batido_fruta = tk.IntVar(value=int(bool(item.get("batido_fruta"))))
+        ctk.CTkCheckBox(
+            self, text="Bater com fruta", variable=self.var_batido_fruta,
+        ).pack(anchor="w", padx=18, pady=(0, 8))
+        cab = ctk.CTkFrame(self, fg_color="transparent")
+        cab.pack(fill="x", padx=16)
+        for texto, largura in (("Refeição", 145), ("Dose por administração (" + str(item.get("unidade") or "un.") + ")", 145),
+                               ("Água da dose (mL)", 115), ("Água separada (mL)", 115), ("Horário", 80)):
+            ctk.CTkLabel(cab, text=texto, width=largura, anchor="w").pack(side="left", padx=2)
+        aliases_refeicao = {
+            "desjejum": "Desjejum", "colacao": "Colação", "colação": "Colação", "lanche da manhã": "Colação",
+            "almoco": "Almoço", "almoço": "Almoço", "lanche": "Lanche da tarde",
+            "jantar": "Jantar", "ceia": "Ceia",
+        }
+        existentes = {
+            aliases_refeicao.get(str(p.get("refeicao") or "").strip().casefold(), str(p.get("refeicao"))): p
+            for p in item.get("preparacoes", [])
+        }
+        self.linhas = []
+        for refeicao in self.REFEICOES:
+            linha = ctk.CTkFrame(self, fg_color="transparent")
+            linha.pack(fill="x", padx=16, pady=2)
+            var = tk.IntVar(value=int(refeicao in existentes))
+            ctk.CTkCheckBox(linha, text=refeicao, variable=var, width=150,
+                            command=self._atualizar_total).pack(side="left", padx=3)
+            prep = existentes.get(refeicao, {})
+            campos = []
+            for chave, largura in (("dose", 105), ("agua_adicionada_ml", 125), ("agua_separada_ml", 125), ("horario", 90)):
+                ent = ctk.CTkEntry(linha, width=largura, placeholder_text="HH:MM" if chave == "horario" else "")
+                ent.pack(side="left", padx=2)
+                valor = prep.get(chave)
+                if chave == "dose" and self.enteral and item.get("progressao_autorizada"):
+                    valor = self.volume_anterior
+                if valor not in (None, ""):
+                    ent.insert(0, str(valor).replace(".", ",") if chave != "horario" else str(valor))
+                ent.bind("<KeyRelease>", lambda _e: self._atualizar_total())
+                campos.append(ent)
+            self.linhas.append((refeicao, var, *campos))
+        self.frm_progressao = None
+        self.var_progressao = None
+        self.e_meta_ml = None
+        self.cb_incremento = None
+        self.e_data_inicio = None
+        self.lbl_previsao = None
+        self.lbl_motivo_regressao = None
+        self.t_motivo_regressao = None
+        if self.enteral:
+            self.frm_progressao = ctk.CTkFrame(self, fg_color="transparent")
+            self.frm_progressao.pack(fill="x", padx=16, pady=(4, 2))
+            self.var_progressao = tk.IntVar(value=int(bool(item.get("progressao_autorizada"))))
+            ctk.CTkCheckBox(self.frm_progressao, text="Registrar plano de progressão enteral",
+                            variable=self.var_progressao, command=self._atualizar_total).pack(anchor="w", pady=(0, 4))
+            linha_meta = ctk.CTkFrame(self.frm_progressao, fg_color="transparent")
+            linha_meta.pack(fill="x", pady=2)
+            ctk.CTkLabel(linha_meta, text="Meta por oferta (mL)", width=155, anchor="w").pack(side="left")
+            meta_salva = nc.parse_num(item.get("meta_ml_oferta"))
+            meta_atual = max(meta_salva or 0, float(self.volume_anterior or 0)) or ""
+            self.e_meta_ml = ctk.CTkEntry(linha_meta, width=100)
+            if meta_atual not in (None, ""):
+                self.e_meta_ml.insert(0, str(meta_atual).replace(".", ","))
+            self.e_meta_ml.pack(side="left", padx=(0, 12))
+            ctk.CTkLabel(linha_meta, text="Acréscimo por oferta/dia").pack(side="left", padx=(0, 5))
+            self.cb_incremento = ctk.CTkComboBox(
+                linha_meta, values=["Selecione", "30", "40"], width=95, state="readonly"
+            )
+            incremento_salvo = item.get("incremento_diario_ml") if item.get("progressao_autorizada") else None
+            self.cb_incremento.set(str(incremento_salvo) if incremento_salvo in (30, 40, "30", "40") else "Selecione")
+            self.cb_incremento.pack(side="left")
+            linha_data = ctk.CTkFrame(self.frm_progressao, fg_color="transparent")
+            linha_data.pack(fill="x", pady=2)
+            ctk.CTkLabel(linha_data, text="Início da progressão (AAAA-MM-DD)", width=220, anchor="w").pack(side="left")
+            self.e_data_inicio = ctk.CTkEntry(linha_data, width=130)
+            data_inicio_salva = str(item.get("data_inicio_evolucao") or formulario.data_iso)[:10]
+            volume_inicial_salvo = nc.parse_num(item.get("volume_inicial_ml"))
+            if item.get("progressao_autorizada") and volume_inicial_salvo is not None and self.volume_anterior > volume_inicial_salvo + 0.01:
+                data_inicio_salva = formulario.data_iso
+            self.e_data_inicio.insert(0, data_inicio_salva)
+            self.e_data_inicio.pack(side="left")
+            self.lbl_previsao = ctk.CTkLabel(self.frm_progressao, text="", text_color=tema.SUAVE,
+                                            wraplength=710, justify="left")
+            self.lbl_previsao.pack(anchor="w", pady=(3, 2))
+            self.lbl_motivo_regressao = ctk.CTkLabel(self, text="Motivo da regressão da dieta enteral:",
+                                                    text_color=tema.TEXTO)
+            self.t_motivo_regressao = AutoGrowTextbox(self, width=700, height=64, wrap="word")
+            if item.get("motivo_regressao"):
+                self.t_motivo_regressao.insert("1.0", str(item.get("motivo_regressao")))
+            self.lbl_motivo_regressao.pack_forget()
+            self.t_motivo_regressao.pack_forget()
+        self.lbl_total = ctk.CTkLabel(self, text="", text_color=tema.TEXTO)
+        self.lbl_total.pack(anchor="w", padx=18, pady=10)
+        botoes = ctk.CTkFrame(self, fg_color="transparent")
+        botoes.pack(fill="x", padx=16, pady=(0, 14))
+        ctk.CTkButton(botoes, text="Salvar preparações", command=self._salvar).pack(side="left")
+        ctk.CTkButton(botoes, text="Cancelar", fg_color="gray", command=self.destroy).pack(side="left", padx=8)
+        self._atualizar_total()
+
+    def _coletar(self):
+        preparacoes = []
+        for refeicao, var, dose_e, agua_e, separada_e, horario_e in self.linhas:
+            if not var.get():
+                continue
+            dose_txt = dose_e.get().strip()
+            dose = nc.parse_num(dose_txt)
+            agua_txt = agua_e.get().strip()
+            separada_txt = separada_e.get().strip()
+            agua = nc.parse_num(agua_txt) if agua_txt else None
+            separada = nc.parse_num(separada_txt) if separada_txt else None
+            if dose is None or dose <= 0:
+                raise ValueError(f"Informe uma dose positiva para {refeicao}.")
+            if ((agua is not None and agua < 0)
+                    or (separada is not None and separada < 0)
+                    or (agua_txt and agua is None)
+                    or (separada_txt and separada is None)):
+                raise ValueError(f"Água inválida em {refeicao}.")
+            horario = horario_e.get().strip()
+            if horario and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", horario):
+                raise ValueError(f"Horário inválido em {refeicao}; use HH:MM.")
+            preparacoes.append({"refeicao": refeicao, "dose": dose,
+                                "agua_adicionada_ml": agua, "agua_separada_ml": separada,
+                                "horario": horario or None})
+        if not preparacoes:
+            raise ValueError("Marque ao menos uma refeição e informe sua dose.")
+        return preparacoes
+
+    def _atualizar_total(self):
+        try:
+            preparacoes = self._coletar()
+            total = sum(p["dose"] for p in preparacoes)
+
+            agua = sc.somar_agua_preparacoes(preparacoes, "agua_adicionada_ml")
+            separada = sc.somar_agua_preparacoes(preparacoes, "agua_separada_ml")
+            texto_agua = _fmt(agua) if agua is not None else "não informada"
+            texto_separada = _fmt(separada) if separada is not None else "não informada"
+            texto_total = (f"Total: {_fmt(total)} {self.item.get('unidade') or ''} · "
+                           f"água misturada: {texto_agua} mL · água separada: {texto_separada} mL")
+            unidade = str(self.item.get("unidade") or "").lower()
+            gramas_medida = nc.parse_num(self.item.get("gramas_por_medida"))
+            if unidade == "g" and gramas_medida and gramas_medida > 0:
+                rotulo = self.item.get("rotulo_medida") or "medida"
+                doses_medidas = [
+                    f"{_fmt(p['dose'] / gramas_medida, 2).rstrip('0').rstrip(',')} {rotulo}(s) ({_fmt(p['dose'], 1)} g) — {p['refeicao']}"
+                    for p in preparacoes
+                ]
+                texto_total += "\nSugestão de medidas: " + "; ".join(doses_medidas)
+            # Referência técnica cadastrada: o mL calculado é o volume final equivalente,
+            # nunca água adicional. Só aparece para doses expressas em gramas.
+            if unidade == "g":
+                from suplementos_planejamento import ml_equivalente_faltante
+                dose_referencia = self.item.get("dose_ref")
+                faltantes = []
+                for prep in preparacoes:
+                    volume_faltante = ml_equivalente_faltante(
+                        prep["dose"], dose_referencia, self.item.get("unidade_dose_ref"),
+                        self.item.get("volume_final_ref_ml"),
+                    )
+                    if volume_faltante is not None and volume_faltante > 0:
+                        faltantes.append(
+                            f"{_fmt(volume_faltante, 1)} mL para alcançar "
+                            f"{_fmt(dose_referencia, 1)} g na {prep['refeicao']}"
+                        )
+                if faltantes:
+                    texto_total += (
+                        "\nVolume final equivalente que falta: " + "; ".join(faltantes)
+                        + ". Não representa água adicional."
+                    )
+            self.lbl_total.configure(text=texto_total)
+            if self.enteral:
+                doses = [float(p["dose"]) for p in preparacoes]
+                atual = doses[0] if doses else 0.0
+                anterior = float(self.volume_anterior or 0)
+                if anterior > 0 and atual < anterior - 0.01:
+                    self.lbl_motivo_regressao.pack(anchor="w", padx=16, pady=(4, 2))
+                    self.t_motivo_regressao.pack(fill="x", padx=16, pady=(0, 5))
+                else:
+                    self.lbl_motivo_regressao.pack_forget()
+                    self.t_motivo_regressao.pack_forget()
+                if self.var_progressao.get():
+                    iguais = bool(doses) and all(abs(x - doses[0]) < 0.01 for x in doses)
+                    meta = nc.parse_num(self.e_meta_ml.get())
+                    incremento = nc.parse_num(self.cb_incremento.get())
+                    if not iguais:
+                        previsao = "O plano exige o mesmo volume por administração em todas as refeições selecionadas."
+                    elif incremento not in (30, 40):
+                        previsao = "Selecione explicitamente o acréscimo de 30 ou 40 mL por oferta/dia."
+                    elif meta is None or meta < atual:
+                        previsao = "Informe uma meta por oferta igual ou superior ao volume atual e acréscimo de 30 ou 40 mL/dia."
+                    else:
+                        n_ofertas = len(doses)
+                        previsao = (f"Previsão: amanhã {_fmt(min(meta, atual + incremento) * n_ofertas)} mL/dia; "
+                                    f"depois de amanhã {_fmt(min(meta, atual + 2 * incremento) * n_ofertas)} mL/dia. "
+                                    f"Faltam {_fmt(max(0, meta - atual) * n_ofertas)} mL/dia para a meta.")
+                else:
+                    previsao = "Plano de progressão não registrado; os volumes futuros não serão projetados."
+                self.lbl_previsao.configure(text=previsao)
+        except ValueError:
+            self.lbl_total.configure(text="Preencha as doses das refeições marcadas.")
+            if self.enteral and self.lbl_previsao:
+                self.lbl_previsao.configure(text="Preencha as doses para calcular a previsão.")
+
+    def _salvar(self):
+        try:
+            preparacoes = self._coletar()
+        except ValueError as exc:
+            messagebox.showwarning("Preparações", str(exc), parent=self)
+            return
+        novo = dict(self.item)
+        novo["batido_fruta"] = bool(self.var_batido_fruta.get())
+        novo["preparacoes"] = preparacoes
+        novo["refeicoes"] = [p["refeicao"] for p in preparacoes]
+        novo["qtd_dia"] = round(sum(p["dose"] for p in preparacoes), 4)
+
+        novo["agua_ml"] = sc.somar_agua_preparacoes(preparacoes, "agua_adicionada_ml")
+        novo["agua_separada_ml"] = sc.somar_agua_preparacoes(preparacoes, "agua_separada_ml")
+        if self.enteral:
+            doses = [float(p["dose"]) for p in preparacoes]
+            atual = doses[0] if doses else 0.0
+            anterior = float(self.volume_anterior or 0)
+            regrediu = anterior > 0 and atual < anterior - 0.01
+            if regrediu:
+                motivo = self.t_motivo_regressao.get("1.0", "end-1c").strip()
+                if not motivo:
+                    messagebox.showwarning("Justificativa obrigatória",
+                        "Informe o motivo da redução do volume da dieta enteral.", parent=self)
+                    return
+                novo["volume_anterior_ml"] = anterior
+                novo["motivo_regressao"] = motivo
+            else:
+                novo["volume_anterior_ml"] = None
+                novo["motivo_regressao"] = ""
+            if self.var_progressao.get():
+                if not all(abs(x - doses[0]) < 0.01 for x in doses):
+                    messagebox.showwarning("Progressão enteral",
+                        "Para projetar o plano de 30 ou 40 mL por oferta, todas as refeições precisam ter o mesmo volume.",
+                        parent=self)
+                    return
+                meta = nc.parse_num(self.e_meta_ml.get())
+                incremento = nc.parse_num(self.cb_incremento.get())
+                if meta is None or meta < atual or incremento not in (30, 40):
+                    messagebox.showwarning("Progressão enteral",
+                        "Informe uma meta válida e um acréscimo de 30 ou 40 mL por dia.", parent=self)
+                    return
+                data_inicio = self.e_data_inicio.get().strip()
+                try:
+                    datetime.strptime(data_inicio, "%Y-%m-%d")
+                except ValueError:
+                    messagebox.showwarning("Progressão enteral",
+                        "Informe a data inicial no formato AAAA-MM-DD.", parent=self)
+                    return
+                novo.update(progressao_autorizada=True, ml_oferta=atual, volume_inicial_ml=atual,
+                            meta_ml_oferta=meta, incremento_diario_ml=incremento,
+                            data_inicio_evolucao=data_inicio)
+            else:
+                novo.update(progressao_autorizada=False, ml_oferta=atual, volume_inicial_ml=atual,
+                            meta_ml_oferta=atual, incremento_diario_ml=None,
+                            data_inicio_evolucao=self.formulario.data_iso)
+        if self.ao_salvar:
+            self.ao_salvar(novo)
+        else:
+            self.formulario._suplementos[self.indice] = novo
+            self.formulario._atualizar_sup()
+            self.formulario._recalcular_oferta()
+        self.destroy()
+
+
+
+
+class DialogRefeicoesPacienteDia(_Janela):
+    """Registro factual das seis refeições orais por paciente, data e episódio."""
+
+    ROTULOS = {
+        "ofertada": "Ofertada — consumo não informado",
+        "consumida": "Consumida",
+        "nao_realizada": "Não realizada — ofertada, sem consumo",
+        "nao_ofertada": "Não ofertada/não aplicável",
+        "pendente": "Pendente/não informado",
+        "fora_periodo": "Fora do período de internação",
+    }
+
+    def __init__(self, formulario):
+        self.formulario = formulario
+        self.db = formulario.ui.db
+        self.id_paciente = str(formulario._id_paciente)
+        self.data = formulario.data_iso
+        self.nome = formulario.e_nome.get().strip()
+        super().__init__(
+            formulario, f"Refeições orais — {self.nome}", "820x690",
+            largura=820, painel_modal=True
+        )
+        refeicoes_status_db.inicializar(self.db)
+
+        permanencias = refeicoes_status_db.listar_permanencias_paciente(self.db, self.id_paciente)
+        registros_dia = refeicoes_status_db.listar_status_refeicoes_paciente_data(
+            self.db, self.id_paciente, self.data
+        )
+        permanencia_na_data = next(
+            (x for x in permanencias
+             if str(x.get("inicio_em") or "")[:10] <= self.data
+             and (not x.get("fim_em") or str(x["fim_em"])[:10] >= self.data)),
+            None,
+        )
+        if registros_dia:
+            self.id_episodio = registros_dia[0]["id_episodio"]
+            self.permanencia = next(
+                (x for x in permanencias if x["id_episodio"] == self.id_episodio), None
+            )
+        elif permanencia_na_data:
+            self.id_episodio = permanencia_na_data["id_episodio"]
+            self.permanencia = permanencia_na_data
+        else:
+            self.id_episodio = f"patient:{self.id_paciente}:{self.data}"
+            self.permanencia = None
+
+        existentes = refeicoes_status_db.listar_status_refeicoes_paciente(
+            self.db, self.id_paciente, self.data, self.id_episodio
+        )
+        por_refeicao = {x["refeicao"]: x for x in existentes}
+        corpo = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        corpo.pack(fill="both", expand=True, padx=10, pady=10)
+        ctk.CTkLabel(
+            corpo, text=f"{self.nome} · {self.data}",
+            font=tema.fonte(16, "bold"), text_color=tema.VERDE
+        ).pack(anchor="w", padx=10, pady=(4, 2))
+        ctk.CTkLabel(
+            corpo,
+            text="Registre o que ocorreu em cada refeição. Oferta não comprova consumo; "
+                 "ausência de registro permanece pendente e não será convertida em refeição não realizada.",
+            wraplength=740, justify="left", text_color=tema.SUAVE,
+        ).pack(anchor="w", padx=10, pady=(0, 8))
+
+        q = self._secao(corpo, "Permanência na unidade")
+        linha = ctk.CTkFrame(q, fg_color="transparent")
+        linha.pack(fill="x", padx=10, pady=4)
+        ctk.CTkLabel(linha, text="Entrada (AAAA-MM-DD HH:MM)", width=190, anchor="w").pack(side="left")
+        self.e_inicio = ctk.CTkEntry(linha, width=190, placeholder_text="Data e hora da admissão")
+        self.e_inicio.pack(side="left", padx=4)
+        linha = ctk.CTkFrame(q, fg_color="transparent")
+        linha.pack(fill="x", padx=10, pady=4)
+        ctk.CTkLabel(linha, text="Saída/alta (AAAA-MM-DD HH:MM)", width=190, anchor="w").pack(side="left")
+        self.e_fim = ctk.CTkEntry(linha, width=190, placeholder_text="Deixe vazio enquanto internado")
+        self.e_fim.pack(side="left", padx=4)
+        if self.permanencia:
+            _set_entry(self.e_inicio, self.permanencia.get("inicio_em"))
+            _set_entry(self.e_fim, self.permanencia.get("fim_em") or "")
+
+        q = self._secao(corpo, "Registro individual por refeição")
+        self.campos = {}
+        for refeicao in refeicoes_status_db.REFEICOES:
+            atual = por_refeicao.get(refeicao, {})
+            linha = ctk.CTkFrame(q, fg_color="transparent")
+            linha.pack(fill="x", padx=8, pady=4)
+            ctk.CTkLabel(
+                linha, text={"lanche": "Lanche da tarde"}.get(refeicao, refeicao.capitalize()), width=115, anchor="w",
+                font=tema.fonte(11, "bold")
+            ).pack(side="left")
+            cb = ctk.CTkComboBox(
+                linha, values=list(self.ROTULOS.values()), width=250, state="readonly"
+            )
+            cb.set(self.ROTULOS.get(atual.get("status"), self.ROTULOS["pendente"]))
+            cb.pack(side="left", padx=4)
+            pct = ctk.CTkEntry(linha, width=90, placeholder_text="Consumo %")
+            if atual.get("consumo_percentual") is not None:
+                _set_entry(pct, atual["consumo_percentual"])
+            pct.pack(side="left", padx=4)
+            obs = ctk.CTkEntry(linha, width=210, placeholder_text="Observação opcional")
+            if atual.get("observacao"):
+                _set_entry(obs, atual["observacao"])
+            obs.pack(side="left", padx=4)
+            self.campos[refeicao] = (cb, pct, obs)
+
+        acoes = ctk.CTkFrame(corpo, fg_color="transparent")
+        acoes.pack(fill="x", padx=10, pady=10)
+        _btn(acoes, "Salvar refeições", self._salvar, 160, VERDE_ESC, tema.VERDE_HOVER).pack(side="left")
+        _btn(acoes, "Cancelar", self.destroy, 110, CINZA_BTN, CINZA_HOVER).pack(side="right")
+
+    def _secao(self, pai, titulo):
+        quadro = tema.cartao(pai, corner_radius=12)
+        quadro.pack(fill="x", padx=4, pady=6)
+        ctk.CTkLabel(quadro, text=titulo, font=tema.fonte(13, "bold"),
+                     text_color=tema.VERDE).pack(anchor="w", padx=10, pady=(8, 4))
+        return quadro
+
+    def _salvar(self):
+        inicio = self.e_inicio.get().strip()
+        fim = self.e_fim.get().strip()
+        if fim and not inicio:
+            messagebox.showwarning("Permanência", "Informe a entrada antes da saída/alta.", parent=self)
+            return
+        try:
+            if inicio:
+                self.permanencia = refeicoes_status_db.salvar_permanencia_paciente(
+                    self.db, id_paciente=self.id_paciente, id_episodio=self.id_episodio,
+                    inicio_em=inicio, fim_em=fim or None, nome_paciente=self.nome,
+                )
+            elif fim:
+                raise ValueError("Informe a entrada antes da saída/alta.")
+            for refeicao, (cb, pct, obs) in self.campos.items():
+                status = next(k for k, v in self.ROTULOS.items() if v == cb.get())
+                refeicoes_status_db.salvar_status_refeicao_paciente(
+                    self.db, id_paciente=self.id_paciente, id_episodio=self.id_episodio,
+                    data_refeicao=self.data, refeicao=refeicao, status=status,
+                    nome_paciente=self.nome, consumo_percentual=pct.get().strip() or None,
+                    observacao=obs.get().strip(), leito=self.formulario.leito.get("codigo"),
+                )
+        except (ValueError, sqlite3.Error) as exc:
+            messagebox.showwarning("Refeições", str(exc), parent=self)
+            return
+        messagebox.showinfo("Refeições", "Os registros das refeições foram salvos para este paciente e data.", parent=self)
+        self.destroy()
+
+class DialogAdministracaoEnteral(_Janela):
+    """Registro factual da administração enteral, separado da prescrição do mapa."""
+
+    def __init__(self, parent, db, id_paciente, id_registro_mapa=None):
+        super().__init__(parent, "Administração enteral real", "760x720")
+        self.db = db
+        self.id_paciente = int(id_paciente)
+        self.id_registro_mapa = id_registro_mapa
+        self._campos = {}
+        self._construir()
+        self._atualizar_lista()
+
+    def _campo(self, pai, chave, rotulo, valor="", largura=130):
+        linha = ctk.CTkFrame(pai, fg_color="transparent")
+        linha.pack(fill="x", padx=12, pady=3)
+        ctk.CTkLabel(linha, text=rotulo, width=190, anchor="w").pack(side="left")
+        e = ctk.CTkEntry(linha, width=largura)
+        e.insert(0, str(valor))
+        e.pack(side="left")
+        self._campos[chave] = e
+        return e
+
+    def _construir(self):
+        corpo = ctk.CTkScrollableFrame(self, fg_color=FUNDO)
+        corpo.pack(fill="both", expand=True, padx=6, pady=6)
+        ctk.CTkLabel(corpo, text="ADMINISTRAÇÃO REAL",
+                     font=ctk.CTkFont(size=18, weight="bold"), text_color=VERDE_ESC).pack(
+                         anchor="w", padx=12, pady=(8, 2))
+        ctk.CTkLabel(corpo,
+                     text="Registre o que foi efetivamente administrado. O sistema não preenche taxa, volume ou fator de gotas por estimativa.",
+                     text_color=tema.SUAVE, wraplength=680, justify="left").pack(anchor="w", padx=12, pady=(0, 8))
+        agora = datetime.now().replace(second=0, microsecond=0)
+        self._campo(corpo, "inicio", "Início (AAAA-MM-DD HH:MM)", agora.strftime("%Y-%m-%d %H:%M"))
+        self._campo(corpo, "fim", "Fim (AAAA-MM-DD HH:MM)", "", 150)
+        self._campo(corpo, "prescrito", "Volume prescrito (mL)", "", 110)
+        self._campo(corpo, "administrado", "Volume administrado (mL)", "", 110)
+        self._campo(corpo, "taxa", "Taxa real (mL/h)", "", 110)
+        self._campo(corpo, "pausa", "Pausa acumulada (min)", "0", 110)
+        linha = ctk.CTkFrame(corpo, fg_color="transparent")
+        linha.pack(fill="x", padx=12, pady=3)
+        ctk.CTkLabel(linha, text="Via de administração", width=190, anchor="w").pack(side="left")
+        self.cb_via = ctk.CTkComboBox(linha, values=["bomba", "gravitacional", "manual"], width=150, state="readonly")
+        self.cb_via.set("bomba")
+        self.cb_via.pack(side="left")
+        self._campo(corpo, "fator", "Fator de gotas (mL/gota)", "", 120)
+        ctk.CTkLabel(corpo, text="Para via gravitacional, informe o fator do equipo se quiser calcular gotas/min. Sem fator, o sistema mantém o dado como não informado.",
+                     text_color=tema.SUAVE, wraplength=680, justify="left").pack(anchor="w", padx=12, pady=(0, 6))
+        self._campo(corpo, "obs", "Observações", "", 300)
+        acoes = ctk.CTkFrame(corpo, fg_color="transparent")
+        acoes.pack(fill="x", padx=12, pady=8)
+        _btn(acoes, "Salvar administração", self._salvar, 180).pack(side="left")
+        _btn(acoes, "Limpar", self._limpar, 100, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=8)
+        _btn(acoes, "Fechar", self.destroy, 100, CINZA_BTN, CINZA_HOVER).pack(side="right")
+        ctk.CTkLabel(corpo, text="Administrações registradas", font=ctk.CTkFont(size=13, weight="bold"),
+                     text_color=VERDE_ESC).pack(anchor="w", padx=12, pady=(8, 2))
+        self.tabela = ttk.Treeview(corpo, columns=("inicio","fim","vol","taxa","via","gpm"), show="headings", height=7)
+        for col,tit,w in (("inicio","Início",125),("fim","Fim",125),("vol","Administrado (mL)",120),
+                          ("taxa","mL/h",80),("via","Via",100),("gpm","gotas/min",100)):
+            self.tabela.heading(col,text=tit); self.tabela.column(col,width=w,anchor="w")
+        self.tabela.pack(fill="x", padx=12, pady=(2,10))
+
+    def _limpar(self):
+        for chave, campo in self._campos.items():
+            campo.delete(0, "end")
+        self._campos["inicio"].insert(0, datetime.now().replace(second=0, microsecond=0).strftime("%Y-%m-%d %H:%M"))
+        self._campos["pausa"].insert(0, "0")
+        self.cb_via.set("bomba")
+
+    def _salvar(self):
+        try:
+            def valor(chave):
+                return self._campos[chave].get().strip()
+            adm = monitoramento_enteral.salvar_administracao(
+                self.db, self.id_paciente, valor("inicio"), valor("fim") or None,
+                volume_prescrito_ml=valor("prescrito") or None,
+                volume_administrado_ml=valor("administrado") or None,
+                taxa_ml_h=valor("taxa") or None,
+                pausado_min=valor("pausa") or 0,
+                via_administracao=self.cb_via.get(),
+                fator_gotas_ml=valor("fator") or None,
+                observacoes=valor("obs"),
+                id_registro_mapa=self.id_registro_mapa,
+            )
+        except Exception as exc:
+            messagebox.showerror("Administração enteral inválida", str(exc), parent=self)
+            return
+        self._atualizar_lista()
+        messagebox.showinfo("Administração registrada", f"Administração #{adm} registrada.", parent=self)
+
+    def _atualizar_lista(self):
+        try:
+            registros = monitoramento_enteral.listar_administracoes(self.db, self.id_paciente)
+        except Exception as exc:
+            messagebox.showerror("Administração enteral", str(exc), parent=self)
+            return
+        self.tabela.delete(*self.tabela.get_children())
+        for r in registros[-20:][::-1]:
+            gpm = monitoramento_enteral.gotas_por_minuto(r.get("taxa_ml_h"), r.get("fator_gotas_ml"))
+            self.tabela.insert("", "end", values=(
+                str(r.get("inicio_em",""))[:16].replace("T"," "),
+                "Em andamento · pendente" if not r.get("fim_em") else str(r.get("fim_em"))[:16].replace("T"," "),
+                "—" if r.get("volume_administrado_ml") is None else f'{r["volume_administrado_ml"]:g}',
+                "—" if r.get("taxa_ml_h") is None else f'{r["taxa_ml_h"]:g}',
+                r.get("via_administracao") or "—",
+                "—" if gpm is None else f"{gpm:.1f}",
+            ))
+
+
+class DialogSubstituirSuplemento(ctk.CTkToplevel):
+    def __init__(self, formulario, indice, atual):
+        super().__init__(formulario.winfo_toplevel())
+        self.formulario, self.indice, self.atual = formulario, indice, dict(atual)
+        self.novo = None
+        self.comparacao = None
+        self.title("Substituir suplemento — comparação prévia")
+        self.geometry("900x860")
+        self.minsize(720, 620)
+        self.resizable(True, True)
+        self.transient(formulario.winfo_toplevel())
+        self.grab_set()
+        ctk.CTkLabel(self, text="Comparar antes de substituir",
+                     font=tema.fonte(17, "bold"), text_color=tema.VERDE).pack(anchor="w", padx=16, pady=(14, 4))
+        ctk.CTkLabel(self, text=f"Atual: {atual.get('nome')} · {atual.get('qtd_dia')} {atual.get('unidade')}",
+                     text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(0, 8))
+        catalogo = [s for s in formulario._catalogo if s.get("id_suplemento") != atual.get("id_suplemento")]
+        self.por_nome = {s["nome"]: s for s in catalogo}
+        self.cb = ctk.CTkComboBox(self, values=list(self.por_nome), width=420, state="readonly",
+                                  command=lambda _v: self._selecionado())
+        self.cb.pack(anchor="w", padx=16, pady=4)
+        if catalogo:
+            self.cb.set(catalogo[0]["nome"])
+        ctk.CTkLabel(self, text="Defina a dose e a água de cada administração nas seis refeições disponíveis.",
+                     text_color=tema.SUAVE, wraplength=760).pack(anchor="w", padx=16, pady=(4, 6))
+        self.t_motivo_substituicao = AutoGrowTextbox(self, width=760, height=64, wrap="word")
+        self.t_motivo_regressao = AutoGrowTextbox(self, width=760, height=64, wrap="word")
+        if self.formulario.seg_via.get() == "Enteral":
+            ctk.CTkLabel(self, text="Motivo da substituição da dieta enteral (obrigatório):",
+                         text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
+            self.t_motivo_substituicao.pack(fill="x", padx=16, pady=(0, 5))
+            ctk.CTkLabel(self, text="Motivo da regressão do volume, se também houver redução:",
+                         text_color=tema.TEXTO).pack(anchor="w", padx=16, pady=(2, 2))
+            self.t_motivo_regressao.pack(fill="x", padx=16, pady=(0, 5))
+        self.btn_preps = ctk.CTkButton(self, text="Definir doses por refeição",
+                                      command=self._preparacoes, fg_color="gray")
+        self.btn_preps.pack(anchor="w", padx=16, pady=4)
+        self.btn_comparar = ctk.CTkButton(self, text="Calcular comparação", command=self._comparar)
+        self.btn_comparar.pack(anchor="w", padx=16, pady=4)
+        self.resultado = AutoGrowTextbox(self, width=780, height=390, wrap="word")
+        self.resultado.pack(fill="both", expand=True, padx=16, pady=8)
+        self.btn_confirmar = ctk.CTkButton(self, text="Confirmar substituição", command=self._confirmar,
+                                           state="disabled")
+        self.btn_confirmar.pack(anchor="e", padx=16, pady=(0, 8))
+        self.btn_cancelar = ctk.CTkButton(self, text="Cancelar", command=self.destroy, fg_color="gray")
+        self.btn_cancelar.pack(anchor="e", padx=16, pady=(0, 14))
+        self._selecionado()
+
+    def _selecionado(self):
+        produto = self.por_nome.get(self.cb.get())
+        if not produto:
+            return
+        self.novo = {k: v for k, v in produto.items()}
+        self.novo["unidade"] = self.novo.get("emb_un") or "ml"
+        self.novo["qtd_dia"] = 0.0
+        self.novo["agua_ml"] = 0.0
+        self.novo["agua_separada_ml"] = 0.0
+        self.novo["preparacoes"] = []
+        self.btn_confirmar.configure(state="disabled")
+        self.resultado.delete("1.0", "end")
+        self.resultado.insert("end", "Informe a dose e a diluição do substituto para comparar.")
+
+    def _preparacoes(self):
+        if not self.novo:
+            return
+        DialogPreparacoesSuplemento(self.formulario, self.indice, self.novo,
+                                    ao_salvar=self._preparacoes_salvas)
+
+    def _preparacoes_salvas(self, novo):
+        self.novo = novo
+        self._comparar()
+
+    def _comparar(self):
+        try:
+            preparacoes = self.novo.get("preparacoes") or []
+            if not preparacoes:
+                raise ValueError("Defina ao menos uma dose por refeição antes de comparar.")
+            qtd = sum(float(p.get("dose") or 0) for p in preparacoes)
+            agua = sc.somar_agua_preparacoes(preparacoes, "agua_adicionada_ml")
+            separada = sc.somar_agua_preparacoes(preparacoes, "agua_separada_ml")
+            if qtd <= 0:
+                raise ValueError("Informe doses positivas para o suplemento substituto.")
+            self.novo = {**self.novo, "qtd_dia": qtd, "unidade": self.novo.get("emb_un") or "ml",
+                         "agua_ml": agua, "agua_separada_ml": separada}
+            self.comparacao = sc.comparar_substituicao(
+                self.formulario._suplementos, self.atual.get("id_suplemento"), self.novo,
+                peso_kg=nc.parse_num(self.formulario.e_peso.get()),
+                meta_kcal=nc.parse_num(self.formulario.e_meta_kcal.get()),
+                meta_proteina_g=nc.parse_num(self.formulario.e_meta_ptn.get()),
+                meta_fibras_g=nc.parse_num(self.formulario.e_meta_fibras.get()))
+            linhas = []
+            for chave, rotulo, unidade in (
+                ("energia_kcal_dia", "Energia total", "kcal/dia"),
+                ("energia_kcal_kg_dia", "Energia por peso", "kcal/kg/dia"),
+                ("proteina_g_dia", "Proteína total", "g/dia"),
+                ("proteina_g_kg_dia", "Proteína por peso", "g/kg/dia"),
+                ("percentual_meta_energetica", "Adequação energética", "%"),
+                ("percentual_meta_proteica", "Adequação proteica", "%"),
+                ("custo_estimado_dia", "Custo referencial dos suplementos", "R$/dia"),
+                ("volume_produto_ml_dia", "Volume de produto", "mL/dia"),
+                ("volume_preparacao_final_ml_dia", "Volume final preparado", "mL/dia"),
+                ("sodio_mg_dia", "Sódio", "mg/dia"),
+                ("fibras_g_dia", "Fibras totais", "g/dia"),
+                ("percentual_meta_fibras", "Adequação de fibras", "%"),
+            ):
+                comp = self.comparacao["comparacoes"][chave]
+                atual_v, novo_v, delta = comp["atual"], comp["substituto"], comp["diferenca"]
+                if atual_v is None or novo_v is None:
+                    linhas.append(f"{rotulo}: não calculável com os dados disponíveis.")
+                else:
+                    sinal = "+" if delta > 0 else ""
+                    linhas.append(f"{rotulo}: {atual_v:g} → {novo_v:g} {unidade} ({sinal}{delta:g}; "
+                                  f"{comp['diferenca_percentual'] if comp['diferenca_percentual'] is not None else '—'}%).")
+            custo_atual = self.comparacao["custo_atual"]
+            custo_novo = self.comparacao["custo_substituto"]
+            origem_atual = sorted({x["origem_preco"] for x in custo_atual["itens"]})
+            origem_nova = sorted({x["origem_preco"] for x in custo_novo["itens"]})
+            linhas.append("Base do custo atual: " + (", ".join(origem_atual) or "sem dados") + ".")
+            linhas.append("Base do custo substituto: " + (", ".join(origem_nova) or "sem dados") + ".")
+            for rotulo, chave in (("Água misturada", "agua_misturada_ml_dia"),
+                                  ("Água separada", "agua_separada_ml_dia")):
+                comp = self.comparacao[chave]
+                atual_agua = comp.get("atual")
+                nova_agua = comp.get("substituto")
+                diferenca_agua = comp.get("diferenca")
+                if atual_agua is None or nova_agua is None or diferenca_agua is None:
+                    linhas.append(
+                        f"{rotulo}: comparação indisponível — volume não informado em pelo menos uma preparação."
+                    )
+                else:
+                    linhas.append(f"{rotulo}: {atual_agua:g} → {nova_agua:g} mL/dia "
+                                  f"(diferença {diferenca_agua:+g} mL).")
+            for rotulo, chave in (("Osmolaridade atual", "osmolaridade_atual"),
+                                  ("Osmolaridade substituta", "osmolaridade_substituto")):
+                resumo = self.comparacao[chave]
+                if resumo["status"] == "calculada":
+                    valores = ", ".join(f"{p['valor']:g} mOsm/L" for p in resumo["preparacoes"])
+                    linhas.append(f"{rotulo}: {valores} (por preparação).")
+                else:
+                    linhas.append(f"{rotulo}: não calculável — {resumo.get('mensagem') or 'dados de cada preparação incompletos'}.")
+            def resumo_fibra(item):
+                dose = nc.parse_num(item.get("qtd_dia"))
+                teor = nc.parse_num(item.get("fibra_g_100"))
+                if dose is None or teor is None:
+                    return "não informado"
+                tipo = item.get("tipo_fibra") or "tipo não informado"
+                descricao = f" — {item['descricao_fibra']}" if item.get("descricao_fibra") else ""
+                return f"{teor * dose / 100:.2f} g/dia · {tipo}{descricao}"
+            linhas.append(f"Fibra do produto atual: {resumo_fibra(self.atual)}")
+            linhas.append(f"Fibra do substituto: {resumo_fibra(self.novo)}")
+            linhas.extend(self.comparacao["alertas"])
+            if not self.comparacao["aporte_completo"]:
+                linhas.append("Atenção: existem dados de composição incompletos; confira as pendências da ficha técnica.")
+            self.resultado.delete("1.0", "end")
+            self.resultado.insert("end", "\n".join(linhas))
+            self.btn_confirmar.configure(state="normal")
+        except (ValueError, TypeError, KeyError) as exc:
+            self.btn_confirmar.configure(state="disabled")
+            messagebox.showwarning("Comparação", str(exc), parent=self)
+
+    def _confirmar(self):
+        if not self.comparacao or not self.novo:
+            return
+        motivo_substituicao = self.t_motivo_substituicao.get("1.0", "end-1c").strip()
+        if self.formulario.seg_via.get() == "Enteral" and not motivo_substituicao:
+            messagebox.showwarning("Justificativa obrigatória",
+                "Informe por que a dieta enteral está sendo substituída.", parent=self)
+            return
+        self.novo["motivo_substituicao"] = motivo_substituicao
+        self.novo["suplemento_anterior"] = self.atual.get("nome")
+        if self.formulario.seg_via.get() == "Enteral":
+            anterior_preps = self.atual.get("preparacoes") or []
+            novo_preps = self.novo.get("preparacoes") or []
+            volume_anterior = float((anterior_preps[0].get("dose") if anterior_preps else self.atual.get("ml_oferta") or 0) or 0)
+            volume_novo = float((novo_preps[0].get("dose") if novo_preps else self.novo.get("ml_oferta") or 0) or 0)
+            if volume_anterior > 0 and volume_novo < volume_anterior - 0.01:
+                motivo_regressao = self.t_motivo_regressao.get("1.0", "end-1c").strip()
+                if not motivo_regressao:
+                    messagebox.showwarning("Justificativa obrigatória",
+                        "A substituição também reduz o volume. Informe o motivo da regressão.", parent=self)
+                    return
+                self.novo["volume_anterior_ml"] = volume_anterior
+                self.novo["motivo_regressao"] = motivo_regressao
+        id_paciente = self.formulario._id_paciente
+        if id_paciente:
+            try:
+                catalogo = {int(x.get("id_suplemento")): x for x in self.formulario._catalogo
+                            if x.get("id_suplemento") is not None}
+                atual_base = catalogo.get(int(self.atual.get("id_suplemento") or 0), {})
+                novo_base = catalogo.get(int(self.novo.get("id_suplemento") or 0), {})
+                snapshot_atual = {**atual_base, **self.atual}
+                snapshot_novo = {**novo_base, **self.novo}
+                quando = datetime.now().strftime("%Y-%m-%d %H:%M")
+                monitoramento_pa.registrar_substituicao(
+                    self.formulario.ui.db, id_paciente, quando,
+                    self.atual.get("nome"), self.novo.get("nome"),
+                    id_suplemento_anterior=self.atual.get("id_suplemento"),
+                    id_suplemento_novo=self.novo.get("id_suplemento"),
+                    snapshot_anterior=snapshot_atual, snapshot_novo=snapshot_novo)
+            except Exception as exc:
+                messagebox.showerror("Substituição", 
+                    "Não foi possível registrar a troca no histórico clínico. A substituição não foi aplicada.\\n\\n"
+                    + str(exc), parent=self)
+                return
+        else:
+            messagebox.showwarning("Substituição sem vínculo",
+                "O leito não está vinculado a um cadastro de paciente. A troca será aplicada ao mapa, "
+                "mas não poderá entrar na comparação clínica de HGT e pressão arterial.", parent=self)
+        self.formulario._suplementos[self.indice] = self.novo
+        self.formulario._atualizar_sup()
+        self.formulario._recalcular_oferta()
+        self.destroy()
+
+
+class DialogSuplemento(_Janela):
+    def __init__(self, ui, sup, *, painel_ja_aberto=False):
+        self.sup = sup or {}
+        titulo = (
+            "Fórmula nutricional"
+            if str(self.sup.get("modulo") or "").strip().casefold() == "fórmula enteral"
+            else "Suplemento"
+        )
+        super().__init__(
+            ui, titulo, "760x900", painel_ja_aberto=painel_ja_aberto
+        )
+        self.e = {}
+        quadro = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        quadro.pack(fill="both", expand=True, padx=20, pady=14)
+        campos = [("nome", "Nome", 330), ("preco", "Preço da embalagem (R$)", 120), ("emb_qtd", "Conteúdo da embalagem", 120),
+                  ("fabricante", "Fabricante", 220),
+                  ("apresentacao", "Apresentação comercial (ex.: lata 400 g)", 330),
+                  ("fonte_ficha", "Fonte da ficha técnica", 260),
+                  ("url_ficha", "URL da ficha/rótulo oficial", 330),
+                  ("consultado_em", "Data de consulta da ficha (AAAA-MM-DD ou DD/MM/AAAA)", 260),
+                  ("versao_ficha", "Versão/revisão da ficha", 180),
+                  ("preco_fonte", "Fonte do preço (NF/fornecedor/orçamento)", 280),
+                  ("preco_vigente_em", "Data de vigência do preço (AAAA-MM-DD ou DD/MM/AAAA)", 260),
+                  ("kcal_100", "kcal por 100", 120), ("ptn_100", "Proteína (g) por 100", 120),
+                  ("lip_100", "Lipídio (g) por 100", 120), ("carb_100", "Carboidrato (g) por 100", 120),
+                  ("sod_100", "Sódio (mg) por 100", 120),
+                  ("fibra_g_100", "Fibra total (g) por 100 mL/g", 145),
+                  ("osmolaridade_ref", "Osmolaridade da ficha", 120),
+                  ("dose_ref", "Dose da referência", 120),
+                  ("gramas_por_medida", "Peso de uma medida dosadora (g)", 145),
+                  ("rotulo_medida", "Nome da medida (ex.: medida dosadora)", 230),
+                  ("volume_final_ref_ml", "Volume final de preparo (mL)", 140),
+                  ("agua_recomendada_ml", "Água recomendada (mL)", 140)]
+        linha = 0
+        modulo_atual = (self.sup.get("modulo") or "").strip()
+        if modulo_atual and modulo_atual not in mdb.listar_modulos(ui.db):
+            # Compatibilidade com bancos antigos que tenham uma categoria fora do catálogo.
+            mdb.garantir_modulo(ui.db, modulo_atual)
+        self.modulos = mdb.listar_modulos(ui.db)
+        ctk.CTkLabel(quadro, text="Módulo / categoria *").grid(row=linha, column=0, sticky="w", pady=4)
+        # ComboBox editável: permite selecionar uma categoria existente ou digitar outra.
+        self.cb_mod = ctk.CTkComboBox(quadro, values=self.modulos, width=330)
+        self.cb_mod.grid(row=linha, column=1, sticky="w", pady=4)
+        self.cb_mod.set(modulo_atual)
+        linha += 1
+        ctk.CTkLabel(
+            quadro,
+            text="Selecione uma categoria existente ou digite uma nova. Ao salvar, a nova categoria será "
+                 "adicionada automaticamente ao catálogo e ficará disponível em Configurar módulos.",
+            text_color=tema.SUAVE, wraplength=430, justify="left"
+        ).grid(row=linha, column=1, sticky="w", pady=(0, 6))
+        linha += 1
+        for chave, rotulo, larg in campos:
+            ctk.CTkLabel(quadro, text=rotulo).grid(row=linha, column=0, sticky="w", pady=4, padx=(0, 10))
+            self.e[chave] = ctk.CTkEntry(quadro, width=larg)
+            self.e[chave].grid(row=linha, column=1, sticky="w", pady=4)
+            campos_texto = {"nome", "rotulo_medida", "fabricante", "apresentacao", "fonte_ficha",
+                            "url_ficha", "consultado_em", "versao_ficha", "preco_fonte", "preco_vigente_em"}
+            _set_entry(
+                self.e[chave],
+                self.sup.get(chave) if chave in campos_texto
+                else _fmt(self.sup.get(chave), 2).replace(",00", "")
+            )
+            if chave == "emb_qtd":
+                self.cb_un = ctk.CTkComboBox(quadro, values=["ml", "g"], width=70, state="readonly")
+                self.cb_un.grid(row=linha, column=2, padx=6)
+                self.cb_un.set(self.sup.get("emb_un") or "ml")
+            linha += 1
+        ctk.CTkLabel(quadro, text="Tipo de fibra").grid(row=linha, column=0, sticky="w", pady=4)
+        self.cb_tipo_fibra = ctk.CTkComboBox(quadro, values=["Solúvel", "Insolúvel", "Mista", "Prebiótica", "Outra", "Não informado"], width=200, state="readonly")
+        self.cb_tipo_fibra.grid(row=linha, column=1, sticky="w", pady=4)
+        tipo_atual = self.sup.get("tipo_fibra") or "nao_informado"
+        self.cb_tipo_fibra.set({"soluvel":"Solúvel","insoluvel":"Insolúvel","mista":"Mista","prebiotica":"Prebiótica","outra":"Outra","nao_informado":"Não informado"}.get(tipo_atual,"Não informado"))
+        linha += 1
+        for chave, rotulo in (("descricao_fibra", "Fibra específica (ex.: inulina, FOS, psyllium)"),
+                              ("fonte_fibra", "Fonte do teor de fibras (fabricante/ficha)")):
+            ctk.CTkLabel(quadro, text=rotulo).grid(row=linha, column=0, sticky="w", pady=4)
+            self.e[chave] = ctk.CTkEntry(quadro, width=330)
+            self.e[chave].grid(row=linha, column=1, sticky="w", pady=4)
+            _set_entry(self.e[chave], self.sup.get(chave) or "")
+            linha += 1
+        ctk.CTkLabel(quadro, text="Unidade da osmolaridade").grid(row=linha, column=0, sticky="w", pady=4)
+        self.cb_un_osm = ctk.CTkComboBox(quadro, values=["mOsm/L", "mOsm/kg"], width=140, state="readonly")
+        self.cb_un_osm.grid(row=linha, column=1, sticky="w", pady=4)
+        self.cb_un_osm.set(self.sup.get("unidade_osmolaridade") or "mOsm/L")
+        linha += 1
+        ctk.CTkLabel(quadro, text="Unidade da dose de referência").grid(row=linha, column=0, sticky="w", pady=4)
+        self.cb_un_dose = ctk.CTkComboBox(quadro, values=["g", "ml"], width=140, state="readonly")
+        self.cb_un_dose.grid(row=linha, column=1, sticky="w", pady=4)
+        self.cb_un_dose.set(self.sup.get("unidade_dose_ref") or (self.sup.get("emb_un") or "ml"))
+        linha += 1
+        ctk.CTkLabel(quadro, text="Fonte da osmolaridade (fabricante/ficha)").grid(row=linha, column=0, sticky="w", pady=4)
+        self.e_fonte_osm = ctk.CTkEntry(quadro, width=330)
+        self.e_fonte_osm.grid(row=linha, column=1, sticky="w", pady=4)
+        _set_entry(self.e_fonte_osm, self.sup.get("fonte_osmolaridade") or "")
+        linha += 1
+        opcoes = [
+            ("classificacao_nutricional", "Classificação nutricional", [("polimerica", "Polimérica"), ("oligomerica", "Oligomérica / semi-elementar"), ("elementar", "Elementar"), ("modulo_nutriente", "Módulo de nutrientes"), ("formula_especifica", "Fórmula específica"), ("nao_informado", "Não informado")]),
+            ("grau_hidrolise", "Grau de hidrólise proteica", [("proteina_intacta", "Proteína intacta"), ("parcialmente_hidrolisada", "Parcialmente hidrolisada"), ("extensamente_hidrolisada", "Extensamente hidrolisada"), ("aminoacidos_livres", "Aminoácidos livres"), ("mista", "Mista"), ("nao_informado", "Não informado")]),
+            ("tipo_formula", "Apresentação da fórmula", [("fechada", "Fechada"), ("aberta", "Aberta / modular"), ("nao_informado", "Não informado")]),
+        ]
+        self.cb_classificacoes = {}
+        for chave, rotulo, opcoes_campo in opcoes:
+            ctk.CTkLabel(quadro, text=rotulo).grid(row=linha, column=0, sticky="w", pady=4)
+            cb = ctk.CTkComboBox(quadro, values=[rotulo for _, rotulo in opcoes_campo], width=330, state="readonly")
+            cb.grid(row=linha, column=1, sticky="w", pady=4)
+            atual = self.sup.get(chave) or "nao_informado"
+            rotulo_atual = next((rotulo for valor, rotulo in opcoes_campo if valor == atual), opcoes_campo[-1][1])
+            cb.set(rotulo_atual)
+            self.cb_classificacoes[chave] = (cb, opcoes_campo)
+            linha += 1
+        ctk.CTkLabel(quadro, text="Proteínas hidrolisadas (fonte/tipo)").grid(row=linha, column=0, sticky="w", pady=4)
+        self.e_proteinas_hidrolisadas = ctk.CTkEntry(quadro, width=330)
+        self.e_proteinas_hidrolisadas.grid(row=linha, column=1, sticky="w", pady=4)
+        _set_entry(self.e_proteinas_hidrolisadas, self.sup.get("proteinas_hidrolisadas") or "")
+        linha += 1
+        ctk.CTkLabel(quadro, text="Fonte da classificação (fabricante/ficha)").grid(row=linha, column=0, sticky="w", pady=4)
+        self.e_fonte_classificacao = ctk.CTkEntry(quadro, width=330)
+        self.e_fonte_classificacao.grid(row=linha, column=1, sticky="w", pady=4)
+        _set_entry(self.e_fonte_classificacao, self.sup.get("fonte_classificacao") or "")
+        linha += 1
+        ctk.CTkLabel(quadro, text="Observações").grid(row=linha, column=0, sticky="nw", pady=4)
+        self.t_obs = AutoGrowTextbox(quadro, width=330, height=70)
+        self.t_obs.grid(row=linha, column=1, sticky="w", pady=4)
+        self.t_obs.insert("1.0", self.sup.get("observacao") or "")
+        _btn(self, "Salvar", self._salvar, 120).pack(pady=(0, 14))
+
+    def _salvar(self):
+        modulo = self.cb_mod.get().strip()
+        if not modulo:
+            messagebox.showwarning(
+                "Categoria obrigatória",
+                "Selecione um módulo existente ou digite o nome de uma nova categoria.",
+                parent=self,
+            )
+            return
+        d = {k: e.get().strip() for k, e in self.e.items()}
+        d.update(modulo=modulo, emb_un=self.cb_un.get(),
+                 unidade_osmolaridade=self.cb_un_osm.get(), unidade_dose_ref=self.cb_un_dose.get(),
+                 fonte_osmolaridade=self.e_fonte_osm.get().strip(),
+                 tipo_fibra={"Solúvel":"soluvel","Insolúvel":"insoluvel","Mista":"mista","Prebiótica":"prebiotica","Outra":"outra","Não informado":"nao_informado"}.get(self.cb_tipo_fibra.get(),"nao_informado"),
+                 observacao=self.t_obs.get("1.0", "end-1c").strip(), id_suplemento=self.sup.get("id_suplemento"),
+                 proteinas_hidrolisadas=self.e_proteinas_hidrolisadas.get().strip(),
+                 fonte_classificacao=self.e_fonte_classificacao.get().strip())
+        for chave, (cb, opcoes_campo) in self.cb_classificacoes.items():
+            rotulo = cb.get()
+            d[chave] = next((valor for valor, nome in opcoes_campo if nome == rotulo), "nao_informado")
+        try:
+            mdb.salvar_suplemento(self.ui.db, d)
+        except ValueError as e:
+            messagebox.showwarning("Suplemento", str(e), parent=self)
+            return
+        self.ui._recarregar_suplementos()
+        self.destroy()
+
+
+class DialogModulosSuplementos(_Janela):
+    """Cadastro e renomeação do catálogo de categorias dos suplementos."""
+
+    def __init__(self, ui):
+        super().__init__(ui, "Configurar módulos de suplementos", "540x390", largura=540)
+        self.ui = ui
+        ctk.CTkLabel(
+            self,
+            text="Gerencie as categorias usadas no cadastro dos suplementos. Ao renomear, "
+                 "os suplementos do catálogo serão atualizados; registros históricos serão preservados.",
+            wraplength=490, justify="left", text_color=tema.SUAVE,
+        ).pack(anchor="w", padx=18, pady=(16, 12))
+
+        ctk.CTkLabel(self, text="Módulo existente").pack(anchor="w", padx=18, pady=(4, 3))
+        self.cb_mod = ctk.CTkComboBox(self, values=[], width=490, state="readonly")
+        self.cb_mod.pack(padx=18, pady=(0, 12), anchor="w")
+
+        ctk.CTkLabel(self, text="Nome do módulo").pack(anchor="w", padx=18, pady=(4, 3))
+        self.e_nome = ctk.CTkEntry(
+            self, width=490, placeholder_text="Digite o nome da nova categoria ou o novo nome"
+        )
+        self.e_nome.pack(padx=18, pady=(0, 12), anchor="w")
+
+        botoes = ctk.CTkFrame(self, fg_color="transparent")
+        botoes.pack(fill="x", padx=18, pady=(4, 14))
+        _btn(botoes, "Adicionar módulo", self._adicionar, 150).pack(side="left", padx=(0, 8))
+        _btn(botoes, "Renomear selecionado", self._renomear, 180, CINZA_BTN, CINZA_HOVER).pack(side="left")
+        self._atualizar_lista()
+
+    def _atualizar_lista(self, selecionado=None):
+        modulos = mdb.listar_modulos(self.ui.db)
+        self.cb_mod.configure(values=modulos)
+        if selecionado in modulos:
+            self.cb_mod.set(selecionado)
+        elif modulos:
+            self.cb_mod.set(modulos[0])
+        else:
+            self.cb_mod.set("")
+
+    def _limpar_nome(self):
+        self.e_nome.delete(0, "end")
+
+    def _adicionar(self):
+        nome = self.e_nome.get().strip()
+        try:
+            mdb.adicionar_modulo(self.ui.db, nome)
+        except ValueError as erro:
+            messagebox.showwarning("Módulos", str(erro), parent=self)
+            return
+        self._atualizar_lista(nome)
+        self._limpar_nome()
+        self.ui._recarregar_suplementos()
+
+    def _renomear(self):
+        atual = self.cb_mod.get().strip()
+        novo = self.e_nome.get().strip()
+        try:
+            nome = mdb.renomear_modulo(self.ui.db, atual, novo)
+        except ValueError as erro:
+            messagebox.showwarning("Módulos", str(erro), parent=self)
+            return
+        self._atualizar_lista(nome)
+        self._limpar_nome()
+        self.ui._recarregar_suplementos()
+
+
+class DialogCandidatosSuplementos(_Janela):
+    """Revisão explícita de nomes encontrados nas planilhas de cálculo."""
+
+    def __init__(self, ui):
+        super().__init__(ui, "Candidatos das planilhas", "700x560")
+        self.ui = ui
+        ctk.CTkLabel(
+            self,
+            text=(
+                "As denominações abaixo foram transcritas do inventário das planilhas. "
+                "O nome, sozinho, não confirma fabricante, variante ou apresentação. "
+                "Cadastros criados aqui ficam inativos até o preenchimento e a conferência da ficha."
+            ),
+            wraplength=470, justify="left", text_color=tema.SUAVE,
+        ).pack(anchor="w", padx=16, pady=(14, 10))
+
+        quadro = ctk.CTkFrame(self, fg_color=tema.BRANCO, border_width=1, border_color=tema.BORDA)
+        quadro.pack(fill="both", expand=True, padx=14, pady=4)
+        colunas = (
+            ("nome", "Nome original", 205, "w"),
+            ("situacao", "Situação", 110, "center"),
+            ("vinculado", "Cadastro relacionado", 185, "w"),
+        )
+        self.tree = ttk.Treeview(
+            quadro, columns=tuple(c[0] for c in colunas), show="headings",
+            style=ESTILO_TREE, selectmode="browse", height=11,
+        )
+        for chave, rotulo, largura, ancora in colunas:
+            self.tree.heading(chave, text=rotulo)
+            self.tree.column(chave, width=largura, anchor=ancora, stretch=chave != "situacao")
+        rol = ttk.Scrollbar(quadro, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=rol.set)
+        self.tree.pack(side="left", fill="both", expand=True, padx=(5, 0), pady=5)
+        rol.pack(side="right", fill="y", pady=5)
+        self.tree.bind("<<TreeviewSelect>>", self._mostrar_origem)
+
+        self.lbl_origem = ctk.CTkLabel(
+            self, text="Selecione um candidato para consultar a origem.", wraplength=480,
+            justify="left", text_color=tema.SUAVE,
+        )
+        self.lbl_origem.pack(anchor="w", padx=16, pady=(7, 4))
+
+        ctk.CTkLabel(self, text="Cadastro existente para vincular como alias (opcional):").pack(
+            anchor="w", padx=16, pady=(5, 3)
+        )
+        self.cb_produto = ctk.CTkComboBox(self, values=[], width=470, state="readonly")
+        self.cb_produto.pack(anchor="w", padx=16, pady=(0, 8))
+
+        botoes = ctk.CTkFrame(self, fg_color="transparent")
+        botoes.pack(fill="x", padx=16, pady=(4, 14))
+        _btn(botoes, "Criar ficha pendente", self._criar_ficha_pendente, 190).pack(side="left", padx=(0, 8))
+        _btn(botoes, "Vincular como alias", self._vincular_alias, 180, CINZA_BTN, CINZA_HOVER).pack(side="left")
+        self._carregar()
+
+    def _carregar(self):
+        self._candidatos = mdb.listar_candidatos_suplementos(self.ui.db)
+        self.tree.delete(*self.tree.get_children())
+        situacoes = {
+            "pendente": "Pendente",
+            "ficha_pendente": "Ficha pendente",
+            "alias_vinculado": "Alias vinculado",
+        }
+        for item in self._candidatos:
+            self.tree.insert(
+                "", "end", iid=str(item["id_candidato"]),
+                values=(
+                    item["nome_origem"], situacoes.get(item["situacao"], item["situacao"]),
+                    item.get("nome_vinculado") or "",
+                ),
+            )
+        self._produtos = mdb.listar_suplementos(self.ui.db, apenas_ativos=False)
+        self._produto_por_rotulo = {
+            f'{item["id_suplemento"]} | {item["nome"]}': item["id_suplemento"]
+            for item in self._produtos
+        }
+        valores = list(self._produto_por_rotulo)
+        self.cb_produto.configure(values=valores)
+        if valores and self.cb_produto.get() not in self._produto_por_rotulo:
+            self.cb_produto.set(valores[0])
+        elif not valores:
+            self.cb_produto.set("")
+
+    def _selecionado(self):
+        sel = self.tree.selection()
+        if not sel:
+            messagebox.showinfo("Candidatos", "Selecione uma denominação da lista.", parent=self)
+            return None
+        return next(
+            (item for item in self._candidatos if str(item["id_candidato"]) == sel[0]),
+            None,
+        )
+
+    def _mostrar_origem(self, _evento=None):
+        item = self._selecionado_sem_aviso()
+        if not item:
+            return
+        self.lbl_origem.configure(
+            text=(
+                f'Origem: {item["fonte_documento"]}. {item["local_origem"]} '
+                f'Referência: {item["referencia_origem"]}.'
+            )
+        )
+
+    def _selecionado_sem_aviso(self):
+        sel = self.tree.selection()
+        if not sel:
+            return None
+        return next(
+            (item for item in self._candidatos if str(item["id_candidato"]) == sel[0]),
+            None,
+        )
+
+    def _criar_ficha_pendente(self):
+        item = self._selecionado()
+        if not item:
+            return
+        try:
+            identificador = mdb.criar_suplemento_pendente_por_candidato(
+                self.ui.db, item["id_candidato"]
+            )
+        except ValueError as erro:
+            messagebox.showwarning("Ficha pendente", str(erro), parent=self)
+            return
+        messagebox.showinfo(
+            "Ficha criada",
+            f'“{item["nome_origem"]}” foi criado como cadastro inativo (ID {identificador}). '
+            "Preencha fabricante, apresentação e ficha técnica antes de ativá-lo.",
+            parent=self,
+        )
+        self.ui.var_inativos.set(1)
+        self.ui._recarregar_suplementos()
+        self._carregar()
+
+    def _vincular_alias(self):
+        item = self._selecionado()
+        if not item:
+            return
+        rotulo = self.cb_produto.get()
+        id_produto = self._produto_por_rotulo.get(rotulo)
+        if not id_produto:
+            messagebox.showinfo("Vincular alias", "Selecione um cadastro existente.", parent=self)
+            return
+        if not messagebox.askyesno(
+            "Confirmar identidade",
+            "Você está declarando que a denominação da planilha e o cadastro selecionado "
+            "representam o mesmo produto e a mesma apresentação. Faça isso somente após "
+            "conferir rótulo/ficha oficial; nomes semelhantes não bastam.\n\n"
+            f'Planilha: {item["nome_origem"]}\nCadastro: {rotulo}',
+            parent=self,
+        ):
+            return
+        try:
+            mdb.vincular_candidato_suplemento(
+                self.ui.db, item["id_candidato"], id_produto
+            )
+        except ValueError as erro:
+            messagebox.showwarning("Vincular alias", str(erro), parent=self)
+            return
+        self._carregar()
+
+
+class DialogBuscarPaciente(_Janela):
+    """Pesquisa pacientes cadastrados e exibe a contagem de episódios hospitalares."""
+
+    def __init__(self, ui, ao_escolher):
+        super().__init__(ui, "Buscar paciente cadastrado", "1040x520")
+        self.ao_escolher = ao_escolher
+        topo = ctk.CTkFrame(self, fg_color="transparent")
+        topo.pack(fill="x", padx=16, pady=(14, 4))
+        self.e_busca = ctk.CTkEntry(topo, width=420, placeholder_text="Parte do nome")
+        self.e_busca.pack(side="left")
+        self.e_busca.bind("<KeyRelease>", lambda e: self._buscar())
+        ctk.CTkLabel(
+            topo, text="Duplo clique no paciente para consultar as internações.",
+            text_color=tema.SUAVE,
+        ).pack(side="left", padx=12)
+
+        quadro = ctk.CTkFrame(self, fg_color=tema.BRANCO)
+        quadro.pack(fill="both", expand=True, padx=16, pady=6)
+        colunas = (
+            ("id", "ID", 50), ("nome", "Nome", 245), ("nasc", "Nascimento", 92),
+            ("sexo", "Sexo", 65), ("internacoes", "Internações", 85),
+            ("diagnostico", "Diagnóstico da última internação", 390),
+        )
+        self.tree = ttk.Treeview(
+            quadro, columns=tuple(c[0] for c in colunas), show="headings",
+            style=ESTILO_TREE, selectmode="browse",
+        )
+        for chave, titulo, largura in colunas:
+            self.tree.heading(chave, text=titulo)
+            self.tree.column(chave, width=largura, anchor="w" if chave in ("nome", "diagnostico") else "center")
+        self.tree.pack(fill="both", expand=True, padx=6, pady=6)
+        self.tree.bind("<Double-1>", self._abrir_historico)
+        self.tree.bind("<Return>", self._atalho_escolher)
+        self.e_busca.bind("<Escape>", self._atalho_fechar)
+        self.e_busca.bind("<Control-f>", self._atalho_focar_busca)
+        self.e_busca.bind("<Control-F>", self._atalho_focar_busca)
+        self.tree.bind("<Escape>", self._atalho_fechar)
+        self.tree.bind("<Control-f>", self._atalho_focar_busca)
+        self.tree.bind("<Control-F>", self._atalho_focar_busca)
+
+        rodape = ctk.CTkFrame(self, fg_color="transparent")
+        rodape.pack(fill="x", padx=16, pady=(4, 14))
+        _btn(rodape, "Histórico de internações", self._abrir_historico, 205,
+             CINZA_BTN, CINZA_HOVER, 30).pack(side="left")
+        _btn(rodape, "Usar este paciente", self._escolher, 180).pack(side="right")
+        self._buscar()
+        self.after(250, self.e_busca.focus_set)
+
+    def _atalho_escolher(self, _evento=None):
+        self._escolher()
+        return "break"
+
+    def _atalho_fechar(self, _evento=None):
+        self._fechar_com_salvamento()
+        return "break"
+
+    def _alteracoes_na_edicao(self):
+        """Identifica os campos alterados desde a abertura do formulário."""
+        try:
+            atual = self._coletar(validar=False, processar_recalculo=False)
+            inicial = getattr(self, "_estado_inicial_edicao", {})
+        except (ValueError, TypeError, AttributeError, tk.TclError):
+            return ["campos do formulário"]
+        alterados = []
+        def comparar(a, b, caminho=""):
+            if isinstance(a, dict) and isinstance(b, dict):
+                for chave in sorted(set(a) | set(b)):
+                    comparar(a.get(chave), b.get(chave), f"{caminho}.{chave}" if caminho else str(chave))
+            elif isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+                if len(a) != len(b):
+                    alterados.append(caminho)
+                else:
+                    for i, (x, y) in enumerate(zip(a, b)):
+                        comparar(x, y, f"{caminho}[{i}]")
+            elif a != b:
+                alterados.append(caminho or "formulário")
+        comparar(inicial, atual)
+        nomes = {
+            "nome_paciente": "nome do paciente", "idade_anos": "idade",
+            "peso_kg": "peso", "altura_cm": "altura", "aj_cm": "AJ",
+            "pb_cm": "PB", "pp_cm": "PP", "imc": "IMC",
+            "tipo_dm": "tipo de diabetes", "modalidade_drc": "tratamento da DRC",
+            "data_reavaliacao": "data de reavaliação", "condicoes": "condições clínicas",
+            "via": "via de alimentação", "consistencia": "consistência",
+            "meta_kcal": "meta energética", "meta_ptn": "meta proteica",
+        }
+        unicos = []
+        for item in alterados:
+            chave = item.rsplit(".", 1)[-1].split("[", 1)[0]
+            rotulo = nomes.get(chave, chave.replace("_", " "))
+            if rotulo and rotulo not in unicos:
+                unicos.append(rotulo)
+        return unicos
+
+    def _fechar_com_salvamento(self):
+        """Fecha sem salvar; exige confirmação quando existem alterações."""
+        self._cancelar_salvamento_automatico()
+        alteracoes = [] if self.somente_leitura else self._alteracoes_na_edicao()
+        if alteracoes:
+            exibidas = "\n".join(f"• {item}" for item in alteracoes[:12])
+            if len(alteracoes) > 12:
+                exibidas += f"\n• e mais {len(alteracoes) - 12} alterações"
+            confirmar = messagebox.askyesno(
+                "Cancelar edição do leito",
+                "Foram realizadas alterações nesta edição:\n\n"
+                f"{exibidas}\n\n"
+                "Deseja descartá-las e fechar o editor?\n"
+                "Escolha “Não” para continuar editando.",
+                parent=self,
+            )
+            if not confirmar:
+                return
+        self._cancelar_recalculo_agendado()
+        self.destroy()
+
+    def destroy(self):
+        """Fecha o formulário e a janela modal, sem alterar a tela subjacente."""
         if not getattr(self, "_finalizando_form", False):
             self._finalizando_form = True
             if getattr(self, "_resumo_after_id", None) is not None:
