@@ -12,6 +12,7 @@ from tkinter import filedialog, messagebox, ttk
 from datetime import date, datetime
 
 import customtkinter as ctk
+import anexos_pacientes as ap
 import ficha_dieta_clinica as fd
 import gestao_alimentar_db as ga
 import mapa_db as mdb
@@ -564,6 +565,8 @@ class FichaDietaClinicaUI:
         self._bloqueia_nome = False
         if hasattr(self, "frame_monitoramento_etapa"):
             self._recriar_monitoramento(self.frame_monitoramento_etapa)
+        if hasattr(self, "frame_anexos_paciente"):
+            self._atualizar_anexos_paciente()
         sexo = str(item.get("sexo") or "").strip().lower()
         if sexo in {"f", "feminino", "mulher"}:
             self.cb_genero.set("Feminino")
@@ -672,6 +675,8 @@ class FichaDietaClinicaUI:
                 self.cb_paciente.set("")
             if hasattr(self, "frame_monitoramento_etapa"):
                 self._recriar_monitoramento(self.frame_monitoramento_etapa)
+            if hasattr(self, "frame_anexos_paciente"):
+                self._atualizar_anexos_paciente()
             if hasattr(self, "lbl_status") and self.lbl_status.winfo_exists():
                 self.lbl_status.configure(
                     text="O vínculo com o cadastro foi removido; o monitoramento foi desvinculado para evitar troca de paciente.",
@@ -715,6 +720,8 @@ class FichaDietaClinicaUI:
                 self.e_idade.insert(0, str(idade))
         except (TypeError, ValueError):
             pass
+        if hasattr(self, "frame_anexos_paciente"):
+            self._atualizar_anexos_paciente()
 
     def _montar_monitoramento(self, master):
         self.frame_monitoramento_etapa = master
@@ -900,6 +907,8 @@ class FichaDietaClinicaUI:
         self.lista_exames.pack(fill="x", pady=4)
         self._adicionar_exame()
 
+        self._montar_anexos_paciente(master)
+
         sec_medicamentos = self._secao(
             master, "Medicamentos em uso",
             "Registre os medicamentos relatados pela paciente após a revisão dos exames e das sugestões referenciadas. "
@@ -913,6 +922,137 @@ class FichaDietaClinicaUI:
             command=self._novo_medicamento,
             fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
         ).pack(anchor="w", padx=5, pady=6)
+
+    def _montar_anexos_paciente(self, master):
+        sec = self._secao(
+            master, "Fotos e arquivos do paciente",
+            "Anexe fotos, laudos e documentos relacionados aos exames. Os arquivos permanecem no cadastro do paciente "
+            "e também ficam disponíveis na aba Exames e Arquivos do perfil, usando o armazenamento já existente."
+        )
+        topo = ctk.CTkFrame(sec, fg_color="transparent")
+        topo.pack(fill="x", padx=4, pady=(2, 6))
+        self.btn_anexar_arquivo = ctk.CTkButton(
+            topo, text="＋ Anexar fotos / arquivos",
+            command=self._anexar_arquivos_paciente,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+            width=190
+        )
+        self.btn_anexar_arquivo.pack(side="left", padx=(0, 6))
+        ctk.CTkButton(
+            topo, text="Atualizar lista", command=self._atualizar_anexos_paciente,
+            fg_color=tema.SUAVE, hover_color=tema.SUAVE, width=115
+        ).pack(side="left")
+        self.frame_anexos_paciente = ctk.CTkFrame(sec, fg_color="transparent")
+        self.frame_anexos_paciente.pack(fill="x", padx=4, pady=3)
+        self._atualizar_anexos_paciente()
+
+    def _atualizar_anexos_paciente(self):
+        if not hasattr(self, "frame_anexos_paciente"):
+            return
+        for widget in self.frame_anexos_paciente.winfo_children():
+            widget.destroy()
+        if not self.id_paciente:
+            if hasattr(self, "btn_anexar_arquivo"):
+                self.btn_anexar_arquivo.configure(state="disabled")
+            ctk.CTkLabel(
+                self.frame_anexos_paciente,
+                text="Selecione um paciente cadastrado na etapa 1 para anexar ou consultar arquivos.",
+                text_color=tema.LARANJA_TEXTO, anchor="w", justify="left"
+            ).pack(fill="x", padx=8, pady=6)
+            return
+        if hasattr(self, "btn_anexar_arquivo"):
+            self.btn_anexar_arquivo.configure(state="normal")
+        try:
+            anexos = ap.listar_anexos(self.db, self.id_paciente)
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            ctk.CTkLabel(
+                self.frame_anexos_paciente,
+                text=f"Não foi possível consultar os arquivos do paciente: {exc}",
+                text_color=tema.ERRO, anchor="w"
+            ).pack(fill="x", padx=8, pady=6)
+            return
+        if not anexos:
+            ctk.CTkLabel(
+                self.frame_anexos_paciente, text="Nenhuma foto ou arquivo anexado a este paciente.",
+                text_color=tema.SUAVE, anchor="w"
+            ).pack(fill="x", padx=8, pady=6)
+            return
+        for anexo in anexos:
+            card = ctk.CTkFrame(
+                self.frame_anexos_paciente, fg_color=tema.FUNDO,
+                corner_radius=8, border_width=1, border_color=tema.BORDA
+            )
+            card.pack(fill="x", padx=3, pady=3)
+            caminho = ap.resolver_caminho_anexo(
+                anexo, self.id_paciente, self.base_dir
+            )
+            nome = str(anexo.get("nome_arquivo") or "Arquivo sem nome")
+            data = str(anexo.get("data_upload") or "Data não informada")
+            ctk.CTkLabel(
+                card, text=f"{nome}  ·  {data}",
+                text_color=tema.TEXTO if caminho else tema.LARANJA,
+                anchor="w", justify="left"
+            ).pack(side="left", fill="x", expand=True, padx=10, pady=7)
+            ctk.CTkButton(
+                card, text="Abrir", width=72,
+                command=lambda item=dict(anexo), destino=caminho: self._abrir_anexo_paciente(item, destino),
+                state="normal" if caminho else "disabled",
+                fg_color=tema.VERDE if caminho else tema.SUAVE,
+                hover_color=tema.VERDE_HOVER if caminho else tema.SUAVE
+            ).pack(side="right", padx=8, pady=5)
+
+    def _anexar_arquivos_paciente(self):
+        if not self.id_paciente:
+            messagebox.showwarning(
+                "Anexos do paciente",
+                "Selecione um paciente cadastrado na etapa 1 antes de anexar arquivos.",
+                parent=self.app
+            )
+            return
+        caminhos = filedialog.askopenfilenames(
+            parent=self.app, title="Selecione fotos, exames e documentos",
+            filetypes=[
+                ("Documentos e imagens", "*.pdf *.png *.jpg *.jpeg *.webp *.doc *.docx *.xls *.xlsx *.txt *.rtf *.ppt *.pptx"),
+                ("Imagens", "*.png *.jpg *.jpeg *.webp"),
+                ("PDF", "*.pdf"),
+                ("Documentos Office", "*.doc *.docx *.xls *.xlsx *.ppt *.pptx"),
+                ("Todos os arquivos", "*.*"),
+            ]
+        )
+        if not caminhos:
+            return
+        try:
+            adicionados = ap.anexar_arquivos(
+                self.db, self.id_paciente, caminhos, self.base_dir
+            )
+            self._atualizar_anexos_paciente()
+            messagebox.showinfo(
+                "Anexos do paciente",
+                f"{len(adicionados)} arquivo(s) anexado(s) ao cadastro do paciente.",
+                parent=self.app
+            )
+        except Exception as exc:
+            messagebox.showerror(
+                "Anexos do paciente",
+                f"Não foi possível anexar os arquivos.\n\n{exc}",
+                parent=self.app
+            )
+
+    def _abrir_anexo_paciente(self, anexo, caminho=None):
+        destino = caminho or ap.resolver_caminho_anexo(
+            anexo, self.id_paciente, self.base_dir
+        )
+        if not destino:
+            messagebox.showerror(
+                "Anexos do paciente",
+                f'O arquivo "{anexo.get("nome_arquivo") or "selecionado"}" não foi encontrado.',
+                parent=self.app
+            )
+            return
+        try:
+            ap.abrir_anexo(destino)
+        except Exception as exc:
+            messagebox.showerror("Abrir anexo", str(exc), parent=self.app)
 
     def _novo_medicamento(self, dados=None):
         dados = dados or {}
