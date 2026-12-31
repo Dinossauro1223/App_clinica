@@ -510,10 +510,13 @@ STATUS_REFEICAO_DIA = (
 
 
 def _data_iso(valor):
-    try:
-        return date.fromisoformat(str(valor)[:10]).isoformat()
-    except (TypeError, ValueError):
-        raise ValueError("Informe uma data válida no formato AAAA-MM-DD.") from None
+    texto = str(valor or "").strip()
+    for formato in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(texto[:10], formato).date().isoformat()
+        except (TypeError, ValueError):
+            continue
+    raise ValueError("Informe uma data válida no formato DD/MM/AAAA.") from None
 
 
 def _instante_iso(valor, campo):
