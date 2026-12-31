@@ -1054,7 +1054,7 @@ class FichaDietaClinicaUI:
         nome = str(anexo.get("nome_arquivo") or "arquivo selecionado")
         confirma = messagebox.askyesno(
             "Desvincular anexo",
-            f'Deseja desvincular "{nome}" deste paciente?\\n\\n'
+            f'Deseja desvincular "{nome}" deste paciente?\n\n'
             "O arquivo será removido da lista do paciente e também da aba "
             "Exames e Arquivos do perfil. A cópia interna será apagada somente "
             "quando estiver na pasta gerenciada deste paciente e não houver "
@@ -1083,13 +1083,13 @@ class FichaDietaClinicaUI:
             )
             messagebox.showinfo(
                 "Anexo desvinculado",
-                f'"{nome}" foi removido do cadastro do paciente.\\n{detalhe}',
+                f'"{nome}" foi removido do cadastro do paciente.\n{detalhe}',
                 parent=self.app
             )
         except Exception as exc:
             messagebox.showerror(
                 "Desvincular anexo",
-                f"Não foi possível remover o vínculo do arquivo.\\n\\n{exc}",
+                f"Não foi possível remover o vínculo do arquivo.\n\n{exc}",
                 parent=self.app
             )
 
