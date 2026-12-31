@@ -149,7 +149,8 @@ class FichaDietaClinicaUI:
             self.pacientes_lista[iid] = item
             self.tree_pacientes.insert(
                 "", "end", iid=iid,
-                values=(item["id_paciente"], item["nome"], item.get("data_nascimento") or "—",
+                values=(item["id_paciente"], item["nome"],
+                        self._formatar_data_simples(item.get("data_nascimento")),
                         item.get("sexo") or "—")
             )
         self._atualizar_selecao_paciente()
@@ -244,7 +245,7 @@ class FichaDietaClinicaUI:
         ).pack(side="right")
         ctk.CTkLabel(
             area,
-            text=f'Paciente ID {paciente["id_paciente"]} · Nascimento: {paciente.get("data_nascimento") or "não informado"} · Sexo: {paciente.get("sexo") or "não informado"}',
+            text=f'Paciente ID {paciente["id_paciente"]} · Nascimento: {self._formatar_data_simples(paciente.get("data_nascimento"))} · Sexo: {paciente.get("sexo") or "não informado"}',
             text_color=tema.SUAVE, font=tema.fonte(10)
         ).pack(anchor="w", padx=22, pady=(0, 8))
 
@@ -287,6 +288,13 @@ class FichaDietaClinicaUI:
         tema.aplicar_tema_ttk(self.app)
 
     @staticmethod
+    def _formatar_data_simples(valor):
+        try:
+            return date.fromisoformat(str(valor)[:10]).strftime("%d/%m/%Y")
+        except (TypeError, ValueError):
+            return str(valor or "—")
+
+    @staticmethod
     def _formatar_historico_data(valor):
         try:
             return datetime.fromisoformat(str(valor)).strftime("%d/%m/%Y %H:%M")
@@ -300,7 +308,8 @@ class FichaDietaClinicaUI:
         for ficha in self.fichas_historico:
             self.tree_historico.insert(
                 "", "end", iid=str(ficha["id_ficha_dieta"]),
-                values=(ficha["id_ficha_dieta"], ficha["data_atendimento"],
+                values=(ficha["id_ficha_dieta"],
+                        self._formatar_data_simples(ficha["data_atendimento"]),
                         ficha["hora_atendimento"],
                         self._formatar_historico_data(ficha.get("criado_em")),
                         self._formatar_historico_data(ficha.get("atualizado_em")))
