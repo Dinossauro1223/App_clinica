@@ -16,6 +16,7 @@ import anexos_pacientes as ap
 import ficha_dieta_clinica as fd
 import gestao_alimentar_db as ga
 import mapa_db as mdb
+import nutri_calculos as nc
 import tema
 
 
@@ -39,6 +40,10 @@ class FichaDietaClinicaUI:
         self.meals = []
         self.exam_rows = []
         self.combinados = []
+        self.lms = None
+        for pasta in (self.base_dir, os.path.dirname(os.path.abspath(self.db))):
+            if pasta:
+                self.lms = self.lms or nc.TabelaLMS.carregar_padrao(pasta)
         fd.inicializar(self.db)
 
     def mostrar(self):
