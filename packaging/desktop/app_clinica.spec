@@ -117,6 +117,7 @@ a = Analysis(
         'configuracoes_ui', 'caracteristicas_nutricionais_ui', 'mobile_ui', 'almox_ui', 'gestao_alimentar_ui', 'inicio_ui', 'fechamento_ui',
         'ficha_dieta_clinica', 'ficha_dieta_clinica_ui',
         'monitoramento_glicemico', 'monitoramento_pressao',
+        'anexos_pacientes',
         'nrs_ui', 'avaliacao_ui', 'pediatria_oms',
         'openpyxl', 'matplotlib.backends.backend_agg', 'matplotlib.backends.backend_tkagg',
         'condutas_documentos_docx', 'docx', 'docxcompose', 'pdf2word_pro',
