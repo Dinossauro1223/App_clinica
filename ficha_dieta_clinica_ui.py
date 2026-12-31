@@ -1459,6 +1459,7 @@ class FichaDietaClinicaUI:
             border_color=tema.BORDA,
         )
         self.cb_tipo_dm.pack(fill="x")
+        self.cb_tipo_dm.set("")
         bloco.pack(fill="x", padx=8, pady=(2, 7))
         self.frame_drc_detalhes = ctk.CTkFrame(master, fg_color=tema.FUNDO, corner_radius=8)
         ctk.CTkLabel(
@@ -1478,6 +1479,7 @@ class FichaDietaClinicaUI:
             state="readonly", width=255, fg_color=tema.BRANCO, border_color=tema.BORDA,
         )
         self.cb_modalidade_drc.pack(fill="x")
+        self.cb_modalidade_drc.set("")
         bloco.grid(row=0, column=0, sticky="ew", padx=4, pady=3)
         bloco, campo_temporario = self._campo(grade_drc, "Estágio da DRC", "", 160)
         campo_temporario.destroy()
@@ -1486,6 +1488,7 @@ class FichaDietaClinicaUI:
             state="readonly", width=160, fg_color=tema.BRANCO, border_color=tema.BORDA,
         )
         self.cb_estagio_drc.pack(fill="x")
+        self.cb_estagio_drc.set("")
         bloco.grid(row=0, column=1, sticky="ew", padx=4, pady=3)
         bloco, self.e_tfge_drc = self._campo(
             grade_drc, "TFGe do laudo (mL/min/1,73 m²)", "", 240
@@ -1931,6 +1934,11 @@ class FichaDietaClinicaUI:
             text_color=tema.SUAVE, font=tema.fonte(9), anchor="w", justify="left",
         )
         self.lbl_metas_calculo.grid(row=2, column=0, columnspan=4, sticky="ew", padx=8, pady=(0, 6))
+        ctk.CTkLabel(
+            controles,
+            text="DRI 2023 (adulto) aplica-se a adultos não gestantes e não lactantes; revise os parâmetros antes de usar.",
+            text_color=tema.SUAVE, font=tema.fonte(9), anchor="w", justify="left",
+        ).grid(row=3, column=0, columnspan=4, sticky="ew", padx=8, pady=(0, 6))
 
         grade = ctk.CTkFrame(sec, fg_color="transparent")
         grade.pack(fill="x")
@@ -1976,6 +1984,9 @@ class FichaDietaClinicaUI:
         )
         self.cb_distribuicao_macros.set("Personalizada")
         self.cb_distribuicao_macros.pack(side="right", padx=8, pady=5)
+        self.meta_entries["energia_kcal_dia"].bind(
+            "<KeyRelease>", self._aplicar_distribuicao_macros, add="+"
+        )
 
     def _atualizar_metas_automaticas(self, _evento=None):
         """Preenche energia/proteína somente quando o profissional habilita os cálculos."""
@@ -2030,6 +2041,8 @@ class FichaDietaClinicaUI:
                 "Estimativas desativadas; os campos continuam livres para preenchimento manual."
             )
         self.lbl_metas_calculo.configure(text=" ".join(avisos))
+        if self.var_aplicar_distribuicao_macros.get():
+            self._aplicar_distribuicao_macros()
 
     def _aplicar_distribuicao_macros(self, _evento=None):
         if not hasattr(self, "meta_entries") or not self.var_aplicar_distribuicao_macros.get():
@@ -2051,18 +2064,23 @@ class FichaDietaClinicaUI:
                 text="Informe ou calcule primeiro a energia diária para aplicar a distribuição de macros."
             )
             return
-        carbo_pct, _proteina_pct, lip_pct = mapa[distribuicao]
+        carbo_pct, proteina_pct, lip_pct = mapa[distribuicao]
         carbo = kcal * carbo_pct / 100 / 4
+        proteina = kcal * proteina_pct / 100 / 4
         lipidios = kcal * lip_pct / 100 / 9
-        self.meta_entries["carboidrato_g_dia"].delete(0, "end")
-        self.meta_entries["carboidrato_g_dia"].insert(0, f"{carbo:.1f}")
-        self.meta_entries["lipidios_g_dia"].delete(0, "end")
-        self.meta_entries["lipidios_g_dia"].insert(0, f"{lipidios:.1f}")
+        self.var_meta_proteina_auto.set(False)
+        for chave, valor in (
+            ("carboidrato_g_dia", carbo),
+            ("proteina_g_dia", proteina),
+            ("lipidios_g_dia", lipidios),
+        ):
+            self.meta_entries[chave].delete(0, "end")
+            self.meta_entries[chave].insert(0, f"{valor:.1f}")
         self.lbl_metas_calculo.configure(
             text=(
                 f"Distribuição aplicada sobre {kcal:.0f} kcal/dia: "
-                f"{carbo_pct}% de carboidratos e {lip_pct}% de lipídios. "
-                "A meta proteica permanece independente e editável."
+                f"{carbo_pct}% de carboidratos, {proteina_pct}% de proteínas "
+                f"e {lip_pct}% de lipídios. Os três valores permanecem editáveis."
             )
         )
 
@@ -2847,7 +2865,7 @@ class FichaDietaClinicaUI:
         sec = self._secao(
             conteudo, "Ingredientes da TBCA",
             "Digite parte do nome e clique em Buscar ingrediente. A lista de resultados aparecerá abaixo da busca. "
-            "Informe a quantidade em gramas e a medida caseira. Não há vínculo com estoque ou preço."
+            "Informe a quantidade em gramas e a medida caseira. Não há vínculo com produto, preço ou estoque."
         )
         ingredientes_frame = ctk.CTkFrame(sec, fg_color="transparent")
         ingredientes_frame.pack(fill="x")
@@ -2987,7 +3005,7 @@ class FichaDietaClinicaUI:
                         dropdown_fg_color=tema.BRANCO, height=32,
                     )
                     resultados.pack(fill="x", pady=2)
-                    resultados.set(next(iter(mapa)))
+                    resultados.set("")
                     linha["resultados"] = resultados
                 except Exception as exc:
                     messagebox.showerror("Pesquisa na TBCA", str(exc), parent=self.app)
