@@ -589,8 +589,15 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
         ):
             self.tabela_hgt.heading(coluna, text=rotulo)
             self.tabela_hgt.column(coluna, width=largura, anchor="w")
-        self.tabela_hgt.pack(fill="x", padx=10, pady=(0, 10))
+        self.tabela_hgt.pack(fill="x", padx=10, pady=(0, 5))
         self.tabela_hgt.bind("<<TreeviewSelect>>", self._selecionar_hgt)
+        self.canvas_hgt = tk.Canvas(
+            sec, height=165, background="#FFFFFF",
+            highlightthickness=1, highlightbackground="#D9E2DC"
+        )
+        self.canvas_hgt.pack(fill="x", padx=10, pady=(0, 10))
+        self._cena_hgt = CanvasItensPersistentes(self.canvas_hgt)
+        self.canvas_hgt.bind("<Configure>", lambda _e: self._desenhar_hgt())
 
     def _construir_pressao(self, agora):
         sec = ctk.CTkFrame(
@@ -663,8 +670,15 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
         ):
             self.tabela_pa.heading(coluna, text=rotulo)
             self.tabela_pa.column(coluna, width=largura, anchor="w")
-        self.tabela_pa.pack(fill="x", padx=10, pady=(0, 10))
+        self.tabela_pa.pack(fill="x", padx=10, pady=(0, 5))
         self.tabela_pa.bind("<<TreeviewSelect>>", self._selecionar_pressao)
+        self.canvas_pa = tk.Canvas(
+            sec, height=165, background="#FFFFFF",
+            highlightthickness=1, highlightbackground="#D9E2DC"
+        )
+        self.canvas_pa.pack(fill="x", padx=10, pady=(0, 10))
+        self._cena_pa = CanvasItensPersistentes(self.canvas_pa)
+        self.canvas_pa.bind("<Configure>", lambda _e: self._desenhar_pressao())
 
     def _set_entry(self, entry, value):
         entry.delete(0, "end")
@@ -808,3 +822,142 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
                         registro[4] or "—", registro[5] or "—",
                         registro[6] or "—", registro[7] or "—")
             )
+        self._desenhar_hgt()
+        self._desenhar_pressao()
+
+    def _desenhar_hgt(self):
+        cena = self._cena_hgt
+        cena.iniciar()
+        largura = max(self.canvas_hgt.winfo_width(), 520)
+        altura = 165
+        esquerda, direita, topo, base = 48, largura - 18, 20, altura - 30
+        registros = getattr(self, "registros_hgt", [])
+        if not registros:
+            cena.desenhar(
+                "vazio", "texto", (largura / 2, altura / 2),
+                text="Nenhuma medição de HGT registrada.",
+                fill="#52645A",
+            )
+            cena.finalizar()
+            return
+        datas = [datetime.fromisoformat(registro[2]) for registro in registros]
+        valores = [float(registro[1]) for registro in registros]
+        minimo = max(0.0, min(valores) - 20)
+        maximo = max(200.0, max(valores) + 20)
+        if maximo <= minimo:
+            maximo = minimo + 1
+        passo = max(20, int(round((maximo - minimo) / 5 / 20)) * 20)
+        primeiro_tick = int((minimo + passo - 1) // passo * passo)
+        for tick in range(primeiro_tick, int(maximo) + 1, passo):
+            y = base - (tick - minimo) / (maximo - minimo) * (base - topo)
+            cena.desenhar(
+                ("grade_hgt", tick), "linha", (esquerda, y, direita, y),
+                fill="#E5EAE7",
+            )
+            cena.desenhar(
+                ("rotulo_hgt", tick), "texto", (esquerda - 7, y),
+                text=str(tick), anchor="e", fill="#52645A",
+            )
+        inicio, fim = min(datas), max(datas)
+        duracao = max((fim - inicio).total_seconds(), 3600)
+        pontos = []
+        for data, valor in zip(datas, valores):
+            x = esquerda + (data - inicio).total_seconds() / duracao * (direita - esquerda)
+            y = base - (valor - minimo) / (maximo - minimo) * (base - topo)
+            pontos.extend((x, y))
+        if len(pontos) >= 4:
+            cena.desenhar("linha_hgt", "linha", pontos, fill="#267B55", width=2)
+        for indice, (x, y) in enumerate(zip(pontos[::2], pontos[1::2])):
+            cena.desenhar(
+                ("ponto_hgt", indice), "oval", (x - 4, y - 4, x + 4, y + 4),
+                fill="#D97706", outline="#FFFFFF", width=1,
+            )
+            cena.desenhar(
+                ("valor_hgt", indice), "texto", (x, y - 12),
+                text=f"{valores[indice]:g}", fill="#26352C", font=("Arial", 9),
+            )
+        cena.desenhar(
+            "unidade_hgt", "texto", (esquerda, 8),
+            text="HGT (mg/dL)", anchor="nw", fill="#52645A",
+        )
+        cena.desenhar(
+            "data_inicio_hgt", "texto", (esquerda, altura - 13),
+            text=inicio.strftime("%d/%m/%Y %H:%M"), anchor="w", fill="#52645A",
+        )
+        cena.desenhar(
+            "data_fim_hgt", "texto", (direita, altura - 13),
+            text=fim.strftime("%d/%m/%Y %H:%M"), anchor="e", fill="#52645A",
+        )
+        cena.finalizar()
+
+    def _desenhar_pressao(self):
+        cena = self._cena_pa
+        cena.iniciar()
+        largura = max(self.canvas_pa.winfo_width(), 520)
+        altura = 165
+        esquerda, direita, topo, base = 48, largura - 18, 20, altura - 30
+        registros = getattr(self, "registros_pa", [])
+        if not registros:
+            cena.desenhar(
+                "vazio", "texto", (largura / 2, altura / 2),
+                text="Nenhuma aferição de pressão registrada.",
+                fill="#52645A",
+            )
+            cena.finalizar()
+            return
+        datas = [datetime.fromisoformat(registro[3]) for registro in registros]
+        sistolicas = [float(registro[1]) for registro in registros]
+        diastolicas = [float(registro[2]) for registro in registros]
+        valores = sistolicas + diastolicas
+        minimo = max(0.0, min(valores) - 10)
+        maximo = max(180.0, max(valores) + 10)
+        if maximo <= minimo:
+            maximo = minimo + 1
+        passo = max(20, int(round((maximo - minimo) / 5 / 20)) * 20)
+        primeiro_tick = int((minimo + passo - 1) // passo * passo)
+        for tick in range(primeiro_tick, int(maximo) + 1, passo):
+            y = base - (tick - minimo) / (maximo - minimo) * (base - topo)
+            cena.desenhar(
+                ("grade_pa", tick), "linha", (esquerda, y, direita, y),
+                fill="#E5EAE7",
+            )
+            cena.desenhar(
+                ("rotulo_pa", tick), "texto", (esquerda - 7, y),
+                text=str(tick), anchor="e", fill="#52645A",
+            )
+        inicio, fim = min(datas), max(datas)
+        duracao = max((fim - inicio).total_seconds(), 3600)
+        for indice, (serie, cor, rotulo) in enumerate((
+            (sistolicas, "#B45309", "Sistólica"),
+            (diastolicas, "#2563EB", "Diastólica"),
+        )):
+            pontos = []
+            for data, valor in zip(datas, serie):
+                x = esquerda + (data - inicio).total_seconds() / duracao * (direita - esquerda)
+                y = base - (valor - minimo) / (maximo - minimo) * (base - topo)
+                pontos.extend((x, y))
+            if len(pontos) >= 4:
+                cena.desenhar(
+                    ("linha_pa", indice), "linha", pontos,
+                    fill=cor, width=2,
+                )
+            for ponto, (x, y) in enumerate(zip(pontos[::2], pontos[1::2])):
+                cena.desenhar(
+                    ("ponto_pa", indice, ponto), "oval",
+                    (x - 3, y - 3, x + 3, y + 3),
+                    fill=cor, outline="#FFFFFF", width=1,
+                )
+            cena.desenhar(
+                ("legenda_pa", indice), "texto",
+                (direita - 170 + indice * 88, 8),
+                text=rotulo, anchor="nw", fill=cor,
+            )
+        cena.desenhar(
+            "data_inicio_pa", "texto", (esquerda, altura - 13),
+            text=inicio.strftime("%d/%m/%Y %H:%M"), anchor="w", fill="#52645A",
+        )
+        cena.desenhar(
+            "data_fim_pa", "texto", (direita, altura - 13),
+            text=fim.strftime("%d/%m/%Y %H:%M"), anchor="e", fill="#52645A",
+        )
+        cena.finalizar()
