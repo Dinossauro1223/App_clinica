@@ -1490,8 +1490,7 @@ class GestaoAlimentarUI:
             self.lbl_consumo_status.configure(text="Consultando transferências e horários por HTTP…")
 
         def trabalho():
-            inicio_iso, fim_iso = tema.data_para_iso(inicio), tema.data_para_iso(fim)
-            importacao = importar_movimentos_cozinha_http(self.db, api, inicio_iso, fim_iso)
+            importacao = importar_movimentos_cozinha_http(self.db, api, inicio, fim)
             config = api.get("admin/refeicoes").get("refeicoes", [])
             janelas = {
                 str(x["refeicao"]).strip().lower(): {
@@ -1500,8 +1499,8 @@ class GestaoAlimentarUI:
                 for x in config if x.get("ativa")
             }
             from datetime import date as data_cls, timedelta
-            primeiro = data_cls.fromisoformat(inicio_iso)
-            ultimo = data_cls.fromisoformat(fim_iso)
+            primeiro = data_cls.fromisoformat(inicio)
+            ultimo = data_cls.fromisoformat(fim)
             totais = {
                 "alocadas": 0, "rascunhos": 0, "sem_horario": 0,
                 "horario_ambiguo": 0, "sem_preparacao": 0,
@@ -1569,7 +1568,14 @@ class GestaoAlimentarUI:
         ini, fim = self.e_consumo_inicio.get().strip(), self.e_consumo_fim.get().strip()
         if not ini or not fim:
             raise ValueError("Informe as datas inicial e final.")
-        return ini, fim
+        try:
+            inicio_iso = tema.data_para_iso(ini)
+            fim_iso = tema.data_para_iso(fim)
+        except ValueError:
+            raise ValueError("Informe o período no formato DD/MM/AAAA.") from None
+        if fim_iso < inicio_iso:
+            raise ValueError("A data final deve ser igual ou posterior à inicial.")
+        return inicio_iso, fim_iso
 
     def importar_retiradas(self):
         if self._importando_retiradas:
@@ -1706,7 +1712,7 @@ class GestaoAlimentarUI:
         )
 
         def trabalho():
-            return publicar_menu_dia_http(self.db, api, tema.data_para_iso(data))
+            return publicar_menu_dia_http(self.db, api, data)
 
         def sucesso(resultado):
             if not self._widgets_disponiveis():
@@ -1722,7 +1728,7 @@ class GestaoAlimentarUI:
                 "Publicação concluída para %s.\nRefeições verificadas: %d.\n"
                 "Snapshots novos/atualizados: %d.\n"
                 "O histórico de versões permanece no servidor; o Mobile receberá a versão publicada na consulta."
-                % (data, resultado.get("total", len(publicacoes)), alteradas),
+                % (tema.data_para_br(data), resultado.get("total", len(publicacoes)), alteradas),
                 parent=self.tab_consumo,
             )
 
@@ -1771,7 +1777,7 @@ class GestaoAlimentarUI:
         )
 
         def trabalho():
-            return importar_registros_producao_http(self.db, api, tema.data_para_iso(inicio), tema.data_para_iso(fim))
+            return importar_registros_producao_http(self.db, api, inicio, fim)
 
         def sucesso(resultado):
             if not self._widgets_disponiveis():
