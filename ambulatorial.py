@@ -107,6 +107,7 @@ def estimar_composicao_por_dobras(
     soma = sum(dobras)
     log_soma = math.log10(soma)
     faixas = (
+        (16, 16),
         (17, 19),
         (20, 29),
         (30, 39),
@@ -119,12 +120,12 @@ def estimar_composicao_por_dobras(
         raise ErroAmbulatorial("Idade sem coeficiente validado para esta equação.")
     coeficientes = {
         "H": (
-            (1.1620, 0.0630), (1.1631, 0.0632), (1.1422, 0.0544),
-            (1.1620, 0.0700), (1.1715, 0.0779),
+            (1.1533, 0.0643), (1.1620, 0.0630), (1.1631, 0.0632),
+            (1.1422, 0.0544), (1.1620, 0.0700), (1.1715, 0.0779),
         ),
         "M": (
-            (1.1549, 0.0678), (1.1599, 0.0717), (1.1423, 0.0632),
-            (1.1333, 0.0612), (1.1339, 0.0645),
+            (1.1369, 0.0598), (1.1549, 0.0678), (1.1599, 0.0717),
+            (1.1423, 0.0632), (1.1333, 0.0612), (1.1339, 0.0645),
         ),
     }
     constante, coeficiente = coeficientes[sexo_norm][faixa]
