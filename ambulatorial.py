@@ -78,9 +78,9 @@ def estimar_composicao_por_dobras(
 ):
     """Estima gordura e massa livre de gordura por Durnin-Womersley + Siri.
 
-    A equação requer as quatro dobras e foi desenvolvida para pessoas de
-    aproximadamente 16–72 anos. Não usar em pediatria, gestação, edema importante
-    ou fora das faixas etárias sem equação validada para a população avaliada.
+    A equação requer as quatro dobras e foi desenvolvida em uma amostra com
+    pessoas de 16–72 anos. Não extrapolar para menores de 16 anos, gestação,
+    edema importante ou populações clínicas sem validação específica.
     """
     idade = int(numero(idade_anos, "idade"))
     peso = numero(peso_kg, "peso em kg")
