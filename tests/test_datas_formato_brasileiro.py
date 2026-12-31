@@ -22,6 +22,40 @@ class TestDatasFormatoBrasileiro(unittest.TestCase):
         self.assertEqual(tema.CampoData.formatar("2026-12-31"), "31/12/2026")
         self.assertEqual(tema.CampoData.formatar("31122026"), "31/12/2026")
 
+    def test_mascara_pode_ser_aplicada_a_entrada_existente(self):
+        class EntradaFalsa:
+            def __init__(self):
+                self.valor = ""
+                self.bindings = {}
+                self.configuracao = {}
+
+            def bind(self, evento, callback, add=None):
+                self.bindings[evento] = callback
+
+            def get(self):
+                return self.valor
+
+            def delete(self, inicio, fim):
+                self.valor = ""
+
+            def insert(self, indice, valor):
+                self.valor = self.valor[:indice] + str(valor) + self.valor[indice:]
+
+            def index(self, indice):
+                return len(self.valor)
+
+            def icursor(self, indice):
+                self.cursor = indice
+
+            def configure(self, **kwargs):
+                self.configuracao.update(kwargs)
+
+        entrada = EntradaFalsa()
+        self.assertIs(tema.aplicar_mascara_data(entrada), entrada)
+        entrada.valor = "2026-12-31"
+        entrada.bindings["<KeyRelease>"]()
+        self.assertEqual(entrada.get(), "31/12/2026")
+
     def test_data_e_hora_entre_iso_e_brasileiro(self):
         esperado = "31/12/2026 14:35"
         self.assertEqual(tema.data_hora_para_br("2026-12-31T14:35:00"), esperado)
