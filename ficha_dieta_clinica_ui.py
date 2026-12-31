@@ -2422,20 +2422,25 @@ class FichaDietaClinicaUI:
             historico.append("Outro: " + self.e_hist_outro.get().strip())
         if self.e_hist_familiar_outro.get().strip():
             familiar.append("Outro: " + self.e_hist_familiar_outro.get().strip())
-        condicoes_especificas = {
-            "diabetes": {
-                "tipo": self.cb_tipo_dm.get().strip() if hasattr(self, "cb_tipo_dm") else "",
-            },
-            "drc": {
-                "modalidade": self.cb_modalidade_drc.get().strip() if hasattr(self, "cb_modalidade_drc") else "",
-                "estagio": self.cb_estagio_drc.get().strip() if hasattr(self, "cb_estagio_drc") else "",
-                "tfge_ml_min_173": self.e_tfge_drc.get().strip() if hasattr(self, "e_tfge_drc") else "",
-            },
-        }
-        if self.hist_pessoal["DM"].get() and not condicoes_especificas["diabetes"]["tipo"]:
-            raise fd.ErroFichaDieta("Selecione se o diabetes mellitus é tipo 1, tipo 2 ou gestacional.")
-        if self.hist_pessoal["DRC"].get() and not condicoes_especificas["drc"]["modalidade"]:
-            raise fd.ErroFichaDieta("Selecione a modalidade/tratamento da doença renal crônica.")
+        condicoes_especificas = {}
+        if self.hist_pessoal["DM"].get():
+            condicoes_especificas["diabetes"] = {
+                "tipo": self.cb_tipo_dm.get().strip(),
+            }
+            if not condicoes_especificas["diabetes"]["tipo"]:
+                raise fd.ErroFichaDieta(
+                    "Selecione se o diabetes mellitus é tipo 1, tipo 2 ou gestacional."
+                )
+        if self.hist_pessoal["DRC"].get():
+            condicoes_especificas["drc"] = {
+                "modalidade": self.cb_modalidade_drc.get().strip(),
+                "estagio": self.cb_estagio_drc.get().strip(),
+                "tfge_ml_min_173": self.e_tfge_drc.get().strip(),
+            }
+            if not condicoes_especificas["drc"]["modalidade"]:
+                raise fd.ErroFichaDieta(
+                    "Selecione a modalidade/tratamento da doença renal crônica."
+                )
         social = {key: widget.get().strip() for key, widget in self.social_entries.items()}
         social["possui_geladeira"] = bool(self.var_geladeira.get())
         social["aparelhos_coccao"] = [
