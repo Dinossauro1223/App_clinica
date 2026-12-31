@@ -86,10 +86,16 @@ def _gerar_xlsx(snapshot, destino):
     resumo = wb.active
     resumo.title = "Resumo"
     resumo.append(["Campo", "Valor"])
+    data_competencia = datetime.strptime(str(snapshot["data_competencia"])[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
+    gerado_em = str(snapshot.get("gerado_em", ""))
+    try:
+        gerado_em = datetime.fromisoformat(gerado_em.replace("Z", "+00:00")).strftime("%d/%m/%Y %H:%M:%S")
+    except (TypeError, ValueError):
+        pass
     campos = (
         ("Identificador", snapshot["fechamento_id"]),
-        ("Data de competência", snapshot["data_competencia"]),
-        ("Gerado em", snapshot.get("gerado_em", "")),
+        ("Data de competência", data_competencia),
+        ("Gerado em", gerado_em),
         ("Fuso horário", snapshot.get("fuso_horario", "")),
         ("Estado local", snapshot.get("estado", "")),
         ("Estado remoto", snapshot.get("arquivamento_remoto", {}).get("estado", "")),
@@ -171,9 +177,15 @@ def _gerar_pdf(snapshot, destino, versao_nutrilab=None):
     pdf.set_font("Arial", "B", 16)
     pdf.cell(0, 10, _texto_pdf("NUTRILAB - FECHAMENTO DIARIO"), ln=1)
     pdf.set_font("Arial", size=10)
-    pdf.cell(0, 7, _texto_pdf("Data de competencia: " + str(snapshot["data_competencia"])), ln=1)
+    data_competencia = datetime.strptime(str(snapshot["data_competencia"])[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
+    pdf.cell(0, 7, _texto_pdf("Data de competencia: " + data_competencia), ln=1)
     pdf.cell(0, 7, _texto_pdf("Identificador: " + str(snapshot["fechamento_id"])), ln=1)
-    pdf.cell(0, 7, _texto_pdf("Gerado em: " + str(snapshot.get("gerado_em", ""))), ln=1)
+    gerado_em = str(snapshot.get("gerado_em", ""))
+    try:
+        gerado_em = datetime.fromisoformat(gerado_em.replace("Z", "+00:00")).strftime("%d/%m/%Y %H:%M:%S")
+    except (TypeError, ValueError):
+        pass
+    pdf.cell(0, 7, _texto_pdf("Gerado em: " + gerado_em), ln=1)
     pdf.cell(0, 7, _texto_pdf("Fuso: " + str(snapshot.get("fuso_horario", ""))), ln=1)
     pdf.cell(0, 7, _texto_pdf("Versao NutriLab: " + str(versao_nutrilab or "nao informada")), ln=1)
     pdf.ln(4)

@@ -371,7 +371,7 @@ class AlmoxUI:
                     "", "end",
                     values=(
                         nomes.get(estoque, estoque), item["item"],
-                        item["unidade"], item["qtd"], item.get("data") or "",
+                        item["unidade"], item["qtd"], tema.data_para_br(item.get("data")) or "",
                         (item.get("atualizado_em") or "")[11:16],
                     ),
                     tags=(estoque,),
@@ -469,9 +469,9 @@ class AlmoxUI:
         ctk.CTkButton(demo, text="Criar fichas técnicas demonstrativas",
                       command=self._tbca_criar_fichas_demo, width=260).pack(side="left", padx=3)
         ctk.CTkLabel(demo, text="Data do cardápio:").pack(side="left", padx=(14, 3))
-        self.e_tbca_data = ctk.CTkEntry(demo, width=125, placeholder_text="AAAA-MM-DD")
+        self.e_tbca_data = tema.CampoData(demo, width=125, placeholder_text="DD/MM/AAAA")
         self.e_tbca_data.pack(side="left", padx=3)
-        _set(self.e_tbca_data, adb.hoje())
+        _set(self.e_tbca_data, tema.data_para_br(adb.hoje()))
         ctk.CTkButton(demo, text="Montar cardápio oral de teste",
                       command=self._tbca_criar_cardapio_demo, width=230).pack(side="left", padx=3)
         ctk.CTkLabel(
@@ -848,10 +848,10 @@ class AlmoxUI:
                 variante="secundario",height=36
             ).pack(side="left",padx=4)
         top=ctk.CTkFrame(self.conteudo,fg_color="transparent");top.pack(fill="x")
-        self.e_mes=ctk.CTkEntry(top,width=120,placeholder_text="AAAA-MM");self.e_mes.pack(side="left",padx=4)
-        _set(self.e_mes,date.today().strftime("%Y-%m"))
-        self.e_dia=ctk.CTkEntry(top,width=130,placeholder_text="AAAA-MM-DD");self.e_dia.pack(side="left",padx=4)
-        _set(self.e_dia,adb.hoje())
+        self.e_mes=ctk.CTkEntry(top,width=120,placeholder_text="MM/AAAA");self.e_mes.pack(side="left",padx=4)
+        _set(self.e_mes,date.today().strftime("%m/%Y"))
+        self.e_dia=tema.CampoData(top,width=130,placeholder_text="DD/MM/AAAA");self.e_dia.pack(side="left",padx=4)
+        _set(self.e_dia,tema.data_para_br(adb.hoje()))
         ctk.CTkButton(top,text="Atualizar custos",command=self._atualizar_resumo).pack(side="left",padx=6)
         self.lbl_res=ctk.CTkLabel(self.conteudo,text="",font=ctk.CTkFont(size=16,weight="bold"));self.lbl_res.pack(anchor="w",pady=6)
         ctk.CTkLabel(self.conteudo,text="Custos realizados no mês por refeição (consumos lançados no estoque)").pack(anchor="w")
@@ -862,8 +862,8 @@ class AlmoxUI:
     def _atualizar_resumo(self):
         mes=self.e_mes.get().strip()
         try:
-            ano,mm=map(int,mes.split("-"));inicio=f"{ano:04d}-{mm:02d}-01";fim=f"{ano:04d}-{mm:02d}-{calendar.monthrange(ano,mm)[1]:02d}"
-            dia=date.fromisoformat(self.e_dia.get().strip()).isoformat()
+            mm,ano=map(int,mes.split("/"));inicio=f"{ano:04d}-{mm:02d}-01";fim=f"{ano:04d}-{mm:02d}-{calendar.monthrange(ano,mm)[1]:02d}"
+            dia=tema.data_para_iso(self.e_dia.get().strip())
             r=adb.resumo_periodo(self.db,inicio,fim);diafim=dia
         except Exception as e:messagebox.showwarning("Custos",str(e));return
         self.lbl_res.configure(text=f"Realizado no mês: {_br(r['realizado_total'])}    Programado em rascunho/confirmado: {_br(r['programado_total'])}    Perdas líquidas: {_br(r['perdas_total'])}")
@@ -874,8 +874,8 @@ class AlmoxUI:
         for m in adb.listar_movimentos(self.db,dia,dia):
             if m["refeicao"] and m["motivo"] in ("consumo","estorno"):
                 sinal="" if m["operacao"]=="saida" else "−"
-                self.t_dia.insert("","end",values=(dia,adb.REFEICOES_LABEL[m["refeicao"]],sinal+_br(m["valor_total"])))
-        if not self.t_dia.get_children():self.t_dia.insert("","end",values=(dia,"Sem consumo lançado","—"))
+                self.t_dia.insert("","end",values=(tema.data_para_br(dia),adb.REFEICOES_LABEL[m["refeicao"]],sinal+_br(m["valor_total"])))
+        if not self.t_dia.get_children():self.t_dia.insert("","end",values=(tema.data_para_br(dia),"Sem consumo lançado","—"))
     def _analise(self):
         """Indicadores de compras, consumo, perdas e Curva ABC por período."""
         cabecalho = ctk.CTkFrame(self.conteudo, fg_color="transparent")
@@ -905,9 +905,9 @@ class AlmoxUI:
 
         self.frm_analise_semana = ctk.CTkFrame(linha, fg_color="transparent")
         ctk.CTkLabel(self.frm_analise_semana, text="Data de referência:").pack(side="left", padx=(4, 3))
-        self.e_analise_semana = ctk.CTkEntry(self.frm_analise_semana, width=120, placeholder_text="AAAA-MM-DD")
+        self.e_analise_semana = tema.CampoData(self.frm_analise_semana, width=120, placeholder_text="DD/MM/AAAA")
         self.e_analise_semana.pack(side="left")
-        _set(self.e_analise_semana, adb.hoje())
+        _set(self.e_analise_semana, tema.data_para_br(adb.hoje()))
 
         self.frm_analise_mes = ctk.CTkFrame(linha, fg_color="transparent")
         ctk.CTkLabel(self.frm_analise_mes, text="Competência:").pack(side="left", padx=(4, 3))
@@ -959,7 +959,7 @@ class AlmoxUI:
     def _analise_periodo_selecionado(self):
         tipo = self.cb_analise_periodo.get().strip().lower()
         if tipo == "semana":
-            selecao = self.e_analise_semana.get().strip()
+            selecao = tema.data_para_iso(self.e_analise_semana.get().strip())
             inicio, fim = analise_almox.periodo_datas("semana", selecao)
             rotulo = f"Semana de {inicio[8:10]}/{inicio[5:7]} a {fim[8:10]}/{fim[5:7]}/{fim[:4]}"
         elif tipo == "mês":
@@ -1137,7 +1137,7 @@ class AlmoxUI:
         self.e_obs=ctk.CTkEntry(self.conteudo,placeholder_text="Observações / fonte do preço");self.e_obs.pack(fill="x",pady=4)
         validade=ctk.CTkFrame(self.conteudo,fg_color="transparent");validade.pack(fill="x",pady=3)
         ctk.CTkLabel(validade,text="Validade (opcional):").pack(side="left",padx=3)
-        self.e_validade=ctk.CTkEntry(validade,width=140,placeholder_text="AAAA-MM-DD");self.e_validade.pack(side="left",padx=3)
+        self.e_validade=tema.CampoData(validade,width=140,placeholder_text="DD/MM/AAAA");self.e_validade.pack(side="left",padx=3)
         filtro=ctk.CTkFrame(self.conteudo,fg_color="transparent");filtro.pack(fill="x",pady=(8,3))
         self.e_busca=ctk.CTkEntry(filtro,placeholder_text="Buscar produto pelo nome...",width=320);self.e_busca.pack(side="left",padx=3);self.e_busca.bind("<KeyRelease>", self._agendar_carregamento_itens)
         self.cb_filtro_categoria=ctk.CTkComboBox(filtro,values=["Todas as categorias"]+list(adb.CATEGORIAS),width=210,command=lambda _v:self._carregar_itens());self.cb_filtro_categoria.pack(side="left",padx=3);self.cb_filtro_categoria.set("Todas as categorias")
@@ -1224,7 +1224,7 @@ class AlmoxUI:
             fonte, tag = self._estado_nutricional_item(item)
             iid = str(item["id_item"])
             valores = (
-                item["nome"], item["unidade"], item["categoria"], item.get("validade") or "—",
+                item["nome"], item["unidade"], item["categoria"], tema.data_para_br(item.get("validade")) or "—",
                 _br(item["valor_unitario"]), self._custo_base_item(item), _num(item["saldo"]),
                 _num(item["estoque_minimo"]), fonte, "Ativo" if item["ativo"] else "Inativo",
             )
@@ -1252,7 +1252,7 @@ class AlmoxUI:
         sel=self.t_itens.selection()
         if not sel:return
         i=next(x for x in self.itens if x["id_item"]==int(sel[0]));self.item_atual=i["id_item"]
-        _set(self.e_nome,i["nome"]);_set(self.e_un,i["unidade"]);self.cb_cat.set(i["categoria"]);_set(self.e_preco,i["valor_unitario"]);_set(self.e_min,i["estoque_minimo"]);_set(self.e_emb_qtd,i.get("embalagem_qtd"));self.cb_emb_un.set(i.get("embalagem_un") or "g");_set(self.e_obs,i["observacao"]);_set(self.e_validade,i.get("validade"))
+        _set(self.e_nome,i["nome"]);_set(self.e_un,i["unidade"]);self.cb_cat.set(i["categoria"]);_set(self.e_preco,i["valor_unitario"]);_set(self.e_min,i["estoque_minimo"]);_set(self.e_emb_qtd,i.get("embalagem_qtd"));self.cb_emb_un.set(i.get("embalagem_un") or "g");_set(self.e_obs,i["observacao"]);_set(self.e_validade,tema.data_para_br(i.get("validade")))
         self.cb_tipo_item.set("Preparação pronta" if i.get("tipo_item")=="preparacao_pronta" else "Insumo")
         self.tbca_id_item=i.get("tbca_id")
         self.tbca_vinculo_definido=bool(i.get("tbca_vinculo_definido", 0))
@@ -1713,8 +1713,8 @@ class AlmoxUI:
             self.t_rep.insert("","end",iid=str(p["id_pedido"]),values=(
                 p["item"],_num(p["quantidade"]),_num(p.get("quantidade_recebida")) if p.get("quantidade_recebida") is not None else "—",
                 _br(p.get("custo_total_recebido")) if p.get("custo_total_recebido") is not None else "—",
-                p["solicitado_em"],p["solicitado_por"] or "—",
-                p["fornecedor"] or "—",p["status"],p["recebido_em"] or "—",sincronizacao))
+                tema.data_hora_para_br(p["solicitado_em"]),p["solicitado_por"] or "—",
+                p["fornecedor"] or "—",p["status"],tema.data_hora_para_br(p.get("recebido_em")) or "—",sincronizacao))
         self.t_prazos.delete(*self.t_prazos.get_children())
         for p in arep.prazos_medios(self.db):
             medio="—" if p["prazo_medio_dias"] is None else _num(p["prazo_medio_dias"])
@@ -1788,7 +1788,7 @@ class AlmoxUI:
         self.e_mov_busca=ctk.CTkEntry(f,placeholder_text="Buscar produto pelo nome...",width=200);self.e_mov_busca.pack(side="left",padx=3);self.e_mov_busca.bind("<KeyRelease>",lambda _e:self._filtrar_itens_movimento())
         self.cb_mov_item=ctk.CTkComboBox(f,values=[f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in self.itens],width=240);self.cb_mov_item.pack(side="left",padx=3)
         self.cb_tipo=ctk.CTkComboBox(f,values=["entrada","consumo","perda","ajuste_entrada","ajuste_saida"],width=150);self.cb_tipo.pack(side="left",padx=3);self.cb_tipo.set("entrada")
-        self.e_mov_data=ctk.CTkEntry(f,width=120);self.e_mov_data.pack(side="left",padx=3);_set(self.e_mov_data,adb.hoje())
+        self.e_mov_data=tema.CampoData(f,width=120,placeholder_text="DD/MM/AAAA");self.e_mov_data.pack(side="left",padx=3);_set(self.e_mov_data,tema.data_para_br(adb.hoje()))
         self.e_mov_qtd=ctk.CTkEntry(f,width=100,placeholder_text="Quantidade");self.e_mov_qtd.pack(side="left",padx=3)
         self.e_mov_preco=ctk.CTkEntry(f,width=140,placeholder_text="Preço unitário (R$)");self.e_mov_preco.pack(side="left",padx=3)
         g=ctk.CTkFrame(self.conteudo,fg_color="transparent");g.pack(fill="x")
@@ -1803,8 +1803,8 @@ class AlmoxUI:
             bar,text="Sincronizar movimentos com servidor",
             command=self._sincronizar_movimentos_http,fg_color=tema.AZUL
         ).pack(side="left",padx=(8,4))
-        self.e_relatorio_mes=ctk.CTkEntry(bar,width=105,placeholder_text="AAAA-MM");self.e_relatorio_mes.pack(side="left",padx=(16,3))
-        _set(self.e_relatorio_mes,adb.hoje()[:7])
+        self.e_relatorio_mes=ctk.CTkEntry(bar,width=105,placeholder_text="MM/AAAA");self.e_relatorio_mes.pack(side="left",padx=(16,3))
+        _set(self.e_relatorio_mes,date.today().strftime("%m/%Y"))
         ctk.CTkButton(bar,text="Baixar PDF das retiradas do mês",command=self._exportar_retiradas_pdf,
                       fg_color=VERDE).pack(side="left",padx=4)
         self._carregar_movimentos()
@@ -1849,7 +1849,7 @@ class AlmoxUI:
                 self.t_mov.insert(
                     "", "end", iid=str(x["id_movimento"]),
                     values=(
-                        x["data"], x["item"], x["motivo"],
+                        tema.data_para_br(x["data"]), x["item"], x["motivo"],
                         _num(x["quantidade"]), _br(x["valor_unitario"]),
                         _br(x["valor_total"]),
                         adb.REFEICOES_LABEL.get(x["refeicao"], "—"),
@@ -1935,12 +1935,12 @@ class AlmoxUI:
         import exportacoes
         mes = self.e_relatorio_mes.get().strip()
         try:
-            if len(mes) != 7 or mes[4] != "-":
-                raise ValueError("Informe o mês no formato AAAA-MM.")
-            ano, numero = (int(x) for x in mes.split("-"))
+            if len(mes) != 7 or mes[2] != "/":
+                raise ValueError("Informe o mês no formato MM/AAAA.")
+            numero, ano = (int(x) for x in mes.split("/"))
             if ano < 2000 or numero < 1 or numero > 12:
-                raise ValueError("Mês inválido. Use AAAA-MM.")
-            nome = f"Retiradas_Almoxarifado_{mes}.pdf"
+                raise ValueError("Mês inválido. Use MM/AAAA.")
+            nome = f"Retiradas_Almoxarifado_{ano:04d}-{numero:02d}.pdf"
             destino = exportacoes.gerar_exportacao(
                 "Almoxarifado/Movimentações",
                 nome,

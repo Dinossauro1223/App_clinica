@@ -200,10 +200,13 @@ def _numero(valor):
 
 
 def _data_iso(valor):
-    try:
-        return date.fromisoformat(str(valor)[:10]).isoformat()
-    except (TypeError, ValueError):
-        raise ErroFichaDieta("Informe a data de atendimento no formato AAAA-MM-DD.")
+    texto = str(valor or "").strip()
+    for formato in ("%d/%m/%Y", "%Y-%m-%d", "%d/%m/%y"):
+        try:
+            return datetime.strptime(texto[:10], formato).date().isoformat()
+        except (TypeError, ValueError):
+            continue
+    raise ErroFichaDieta("Informe a data de atendimento no formato DD/MM/AAAA.")
 
 
 def inicializar(db_path):
@@ -524,6 +527,61 @@ def salvar_ficha_dieta(db_path, dados, id_ficha_dieta=None):
     agora = _agora()
     conn = ga.conectar(db_path)
     try:
+        # O primeiro atendimento também cria o cadastro central; não é necessário
+        # desviar o profissional para uma tela antiga de cadastro de pacientes.
+        if id_paciente is None:
+            identificacao = ((dados.get("anamnese") or {}).get("identificacao") or {})
+            nascimento = str(identificacao.get("data_nascimento") or "").strip()
+            if not nascimento:
+                raise ErroFichaDieta(
+                    "Informe a data de nascimento para cadastrar um novo paciente."
+                )
+            normalizado = None
+            for formato in ("%Y-%m-%d", "%d/%m/%Y"):
+                try:
+                    normalizado = datetime.strptime(nascimento[:10], formato).date().isoformat()
+                    break
+                except ValueError:
+                    continue
+            if normalizado is None:
+                raise ErroFichaDieta("Informe a data de nascimento no formato DD/MM/AAAA.")
+            nascimento = normalizado
+            sexo_informado = str(identificacao.get("genero") or "").strip()
+            sexo = {
+                "feminino": "F", "mulher": "F",
+                "masculino": "M", "homem": "M",
+            }.get(sexo_informado.casefold(), sexo_informado or None)
+            cur_paciente = conn.execute(
+                "INSERT INTO Pacientes (nome,data_nascimento,sexo) VALUES(?,?,?)",
+                (nome, nascimento, sexo),
+            )
+            id_paciente = int(cur_paciente.lastrowid)
+            dados["id_paciente"] = id_paciente
+        else:
+            encontrado = conn.execute(
+                "SELECT 1 FROM Pacientes WHERE id_paciente=?", (id_paciente,)
+            ).fetchone()
+            if not encontrado:
+                # Compatibilidade com fichas antigas já vinculadas a um ID,
+                # mas cujo cadastro central ainda não foi materializado.
+                identificacao = ((dados.get("anamnese") or {}).get("identificacao") or {})
+                nascimento = str(identificacao.get("data_nascimento") or "").strip() or None
+                if nascimento:
+                    normalizado = None
+                    for formato in ("%Y-%m-%d", "%d/%m/%Y"):
+                        try:
+                            normalizado = datetime.strptime(nascimento[:10], formato).date().isoformat()
+                            break
+                        except ValueError:
+                            continue
+                    if normalizado is None:
+                        raise ErroFichaDieta("Informe a data de nascimento no formato DD/MM/AAAA.")
+                    nascimento = normalizado
+                sexo = str(identificacao.get("genero") or "").strip() or None
+                conn.execute(
+                    "INSERT INTO Pacientes (id_paciente,nome,data_nascimento,sexo) VALUES(?,?,?,?)",
+                    (id_paciente, nome, nascimento, sexo),
+                )
         if id_ficha_dieta is None:
             cur = conn.execute(
                 f"""INSERT INTO {TABELA_DIETAS}

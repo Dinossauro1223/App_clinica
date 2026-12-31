@@ -7,11 +7,13 @@ from tkinter import messagebox
 import mapa_db as mdb
 import mapa_intercambio_xlsx as intercambio
 import mapa_importacao_transacional as transacional
+import tema
 
 
 def _data_destino_inicial(data_inicial, metadata):
     """Prioriza a data do mapa aberto e usa a origem apenas como fallback."""
-    return data_inicial or (metadata or {}).get("source_date") or ""
+    valor = data_inicial or (metadata or {}).get("source_date") or ""
+    return tema.data_para_br(valor) if valor else ""
 
 
 class JanelaPreviaImportacaoXlsx:
@@ -102,7 +104,7 @@ class JanelaPreviaImportacaoXlsx:
             justify="left", wraplength=850,
         ).pack(anchor="w", pady=(4, 0))
 
-        self.data_entry = ctk.CTkEntry(topo, width=160, placeholder_text="AAAA-MM-DD")
+        self.data_entry = tema.CampoData(topo, width=160, placeholder_text="DD/MM/AAAA")
         self.data_entry.pack(anchor="w", pady=(10, 4))
         self.data_entry.insert(0, _data_destino_inicial(self.data_inicial, self.payload.get("metadata")))
 
@@ -167,7 +169,7 @@ class JanelaPreviaImportacaoXlsx:
 
     def _validar(self):
         try:
-            data_destino = self.data_entry.get().strip()
+            data_destino = tema.data_para_iso(self.data_entry.get().strip())
             mapas = {
                 "mapa_setores": self._coletar("setores"),
                 "mapa_leitos": self._coletar("leitos"),
@@ -345,7 +347,7 @@ class JanelaPreviaImportacaoXlsx:
         confirmado = messagebox.askyesno(
             "Confirmar importação definitiva",
             f"Serão gravados {total} registro(s) clínico(s) na data "
-            f'{self.resultado.get("target_date")}.\n'
+            f'{tema.data_para_br(self.resultado.get("target_date"))}.\n'
             f"Documentos PEP de origem externa: {sum(len(p.get('signed_evolutions') or []) + len(p.get('drafts') or []) for p in (self.resultado.get('pep_documents') or {}).get('patients', []))}.\n\n"
             "Os documentos PEP ficarão em arquivo histórico separado, sem assinatura local "
             "e sem alteração do PEP ativo. Um backup completo será criado antes da gravação. "

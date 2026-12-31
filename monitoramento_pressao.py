@@ -60,7 +60,16 @@ def salvar_pressao(caminho, id_paciente, sistolica, diastolica, medido_em,
     sistolica, diastolica = int(sistolica), int(diastolica)
     if not 30 <= sistolica <= 300 or not 20 <= diastolica <= 200 or sistolica <= diastolica:
         raise ValueError("Informe valores válidos: sistólica maior que diastólica.")
-    dt = datetime.strptime(medido_em, "%Y-%m-%d %H:%M")
+    texto_data_hora = str(medido_em or "").strip()
+    dt = None
+    for formato in ("%d/%m/%Y %H:%M", "%Y-%m-%d %H:%M"):
+        try:
+            dt = datetime.strptime(texto_data_hora, formato)
+            break
+        except (TypeError, ValueError):
+            continue
+    if dt is None:
+        raise ValueError("Informe data e horário no formato DD/MM/AAAA HH:MM.")
     carimbo = (agora or datetime.now()).isoformat(timespec="seconds")
     with closing(sqlite3.connect(caminho)) as conn, conn:
         criar_tabelas(conn)
@@ -296,7 +305,7 @@ class PainelMonitoramentoPressao(ctk.CTkFrame):
         vars={
             "sistolica":ctk.StringVar(value=str(registro[1]) if registro else ""),
             "diastolica":ctk.StringVar(value=str(registro[2]) if registro else ""),
-            "data":ctk.StringVar(value=datetime.fromisoformat(registro[3]).strftime("%Y-%m-%d") if registro else datetime.now().strftime("%Y-%m-%d")),
+            "data":ctk.StringVar(value=datetime.fromisoformat(registro[3]).strftime("%d/%m/%Y") if registro else datetime.now().strftime("%d/%m/%Y")),
             "hora":ctk.StringVar(value=datetime.fromisoformat(registro[3]).strftime("%H:%M") if registro else datetime.now().strftime("%H:%M")),
             "posicao":ctk.StringVar(value=registro[4] or "" if registro else ""),
             "braco":ctk.StringVar(value=registro[5] or "" if registro else ""),
@@ -306,9 +315,10 @@ class PainelMonitoramentoPressao(ctk.CTkFrame):
         }
         def entrada(rotulo,chave):
             ctk.CTkLabel(win,text=rotulo).pack(anchor="w",padx=22,pady=(8,2))
-            ctk.CTkEntry(win,textvariable=vars[chave],width=380).pack(padx=22)
+            classe = tema.CampoData if chave == "data" else ctk.CTkEntry
+            classe(win,textvariable=vars[chave],width=380).pack(padx=22)
         entrada("Sistólica (mmHg)","sistolica");entrada("Diastólica (mmHg)","diastolica")
-        entrada("Data (AAAA-MM-DD)","data");entrada("Horário (HH:MM)","hora")
+        entrada("Data (DD/MM/AAAA)","data");entrada("Horário (HH:MM)","hora")
         entrada("Posição (opcional)","posicao");entrada("Braço (opcional)","braco")
         entrada("Contexto (opcional)","contexto");entrada("Observações","obs");entrada("Responsável","autor")
         def salvar():

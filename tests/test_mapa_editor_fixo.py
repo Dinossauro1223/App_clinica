@@ -134,28 +134,27 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertIsNone(registro["imc"])
         self.assertEqual(registro["peso_kg"], 70)
 
-    def test_editor_de_leito_usa_modo_fixo_e_nao_recalcula_linhas(self):
-        fonte_main = Path(__file__).resolve().parents[1].joinpath("main.py").read_text(encoding="utf-8")
+    def test_editor_de_leito_abre_modal_sem_reorganizar_o_mapa_de_fundo(self):
         fonte_mapa = Path(__file__).resolve().parents[1].joinpath("mapa_ui.py").read_text(encoding="utf-8")
-        self.assertIn("def _entrar_modo_editor_mapa", fonte_main)
-        self.assertIn("def _fixar_divisao_editor_mapa", fonte_main)
-        self.assertIn("layout.sash_place(0, int(metade), 0)", fonte_main)
-        self.assertIn('self._pagina_host, width=metade, minsize=1, stretch="never"', fonte_main)
-        self.assertIn("self._painel_edicao_host, width=largura_direita", fonte_main)
-        self.assertIn('self._layout_principal.bind("<Configure>", self._agendar_ajuste_editor_mapa, add="+")', fonte_main)
-        self.assertIn("_ultimo_tamanho_janela_editor", fonte_main)
-        self.assertIn("sashwidth=0", fonte_main)
-        self.assertIn('stretch="never"', fonte_main)
-        self.assertIn("if not somente_leitura:", fonte_mapa)
-        self.assertIn('getattr(ui, "app", None)', fonte_mapa)
-        self.assertIn("entrar_editor()", fonte_mapa)
-        trecho_edicao = fonte_mapa.split("def _editar(self, id_leito=None):", 1)[1].split("def _atalho_editar", 1)[0]
-        self.assertLess(trecho_edicao.index("entrar_editor()"), trecho_edicao.index("abrir(titulo,"))
+        trecho_edicao = fonte_mapa.split("def _editar(self, id_leito=None):", 1)[1].split(
+            "def _atalho_editar", 1
+        )[0]
+        self.assertIn("ctk.CTkToplevel(self.app)", trecho_edicao)
+        self.assertIn("FormRegistro(self,it,janela_modal=janela)", trecho_edicao)
+        self.assertIn('janela.bind("<Escape>",formulario._atalho_fechar', trecho_edicao)
+        self.assertIn('janela.protocol("WM_DELETE_WINDOW",formulario._fechar_com_salvamento)', trecho_edicao)
+        self.assertNotIn("entrar_editor()", trecho_edicao)
+        self.assertIn("def _fechar_com_salvamento(self):", fonte_mapa)
+        self.assertIn("def _alteracoes_na_edicao(self):", fonte_mapa)
+        self.assertIn("self._estado_inicial_edicao", fonte_mapa)
+        self.assertIn("self._autosave_ativo=False", fonte_mapa)
+        self.assertIn('self.b_salvar = _btn(rodape, "Salvar", self._salvar, 130)', fonte_mapa)
+        self.assertIn("def _salvar(self, manter_aberto=False):", fonte_mapa)
+        self.assertNotIn("self._autosave_ativo = True", fonte_mapa)
         self.assertIn("def _aplicar_layout_fixo_linhas", fonte_mapa)
         self.assertIn("self._linhas_layout_fixo.append(f)", fonte_mapa)
         self.assertNotIn("def _agendar_ajuste_linha_responsiva", fonte_mapa)
         self.assertNotIn("self._linhas_responsivas_pendentes", fonte_mapa)
-        self.assertNotIn("for atraso in (120, 350, 800)", fonte_mapa)
 
 
 if __name__ == "__main__":

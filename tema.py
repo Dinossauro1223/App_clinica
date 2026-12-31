@@ -150,6 +150,60 @@ def segmentado(master, **kwargs):
     return ctk.CTkSegmentedButton(master, **opcoes)
 
 
+def data_para_iso(valor: str) -> str:
+    """Normaliza uma data ISO ou brasileira para AAAA-MM-DD (uso interno)."""
+    if isinstance(valor, datetime):
+        return valor.date().isoformat()
+    texto = str(valor or "").strip()
+    for formato in ("%d/%m/%Y", "%Y-%m-%d", "%d/%m/%y"):
+        try:
+            return datetime.strptime(texto[:10], formato).date().isoformat()
+        except (TypeError, ValueError):
+            continue
+    raise ValueError("Informe uma data válida no formato DD/MM/AAAA.")
+
+
+def data_para_br(valor: str) -> str:
+    """Formata data ISO ou brasileira para DD/MM/AAAA para exibição."""
+    if valor in (None, ""):
+        return ""
+    try:
+        return datetime.strptime(data_para_iso(valor), "%Y-%m-%d").strftime("%d/%m/%Y")
+    except (TypeError, ValueError):
+        return str(valor)
+
+
+def data_hora_para_iso(valor: str) -> str:
+    """Normaliza data/hora brasileira ou ISO para armazenamento interno."""
+    texto = str(valor or "").strip().replace("Z", "+00:00")
+    for formato in ("%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S",
+                    "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(texto, formato).isoformat(timespec="seconds")
+        except (TypeError, ValueError):
+            continue
+    try:
+        return datetime.fromisoformat(texto).isoformat(timespec="seconds")
+    except (TypeError, ValueError):
+        raise ValueError("Informe data e horário no formato DD/MM/AAAA HH:MM.") from None
+
+
+def data_hora_para_br(valor: str) -> str:
+    """Formata instante ISO ou brasileiro para DD/MM/AAAA HH:MM."""
+    if valor in (None, ""):
+        return ""
+    try:
+        return datetime.fromisoformat(str(valor).strip().replace("Z", "+00:00")).strftime("%d/%m/%Y %H:%M")
+    except (TypeError, ValueError):
+        texto = str(valor).strip()
+        for formato in ("%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S"):
+            try:
+                return datetime.strptime(texto, formato).strftime("%d/%m/%Y %H:%M")
+            except (TypeError, ValueError):
+                continue
+        return str(valor)
+
+
 def data_valida(texto: str) -> bool:
     """Valida data no formato DD/MM/AAAA."""
     try:
@@ -157,6 +211,33 @@ def data_valida(texto: str) -> bool:
         return True
     except (TypeError, ValueError):
         return False
+
+def aplicar_mascara_data(entry, command=None):
+    """Aplica DD/MM/AAAA a uma entrada existente, sem exigir subclasse CTkEntry."""
+    def formatar(_event=None):
+        bruto = entry.get()
+        novo = CampoData.formatar(bruto)
+        if novo != bruto:
+            try:
+                cursor = entry.index("insert")
+            except Exception:
+                cursor = len(novo)
+            entry.delete(0, "end")
+            entry.insert(0, novo)
+            try:
+                entry.icursor(min(cursor, len(novo)))
+            except Exception:
+                pass
+        invalida = len(novo) == 10 and not data_valida(novo)
+        try:
+            entry.configure(border_color=LARANJA if invalida else BORDA)
+        except Exception:
+            pass
+        if command:
+            command()
+    entry.bind("<KeyRelease>", formatar, add="+")
+    return entry
+
 
 def aplicar_tema_ttk(root: tk.Misc) -> None:
     """Aplica a paleta do modo atual também às tabelas e widgets ttk."""
@@ -246,11 +327,16 @@ class CampoData(ctk.CTkEntry):
         kwargs.setdefault("border_color", BORDA)
         super().__init__(master, placeholder_text=placeholder_text, **kwargs)
         self._command = command
-        self.bind("<KeyRelease>", self._formatar)
+        self.bind("<KeyRelease>", self._formatar, add="+")
 
     @staticmethod
     def formatar(texto: str) -> str:
-        digitos = "".join(c for c in texto if c.isdigit())[:8]
+        bruto = str(texto or "").strip()
+        try:
+            return datetime.strptime(bruto[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
+        except (TypeError, ValueError):
+            pass
+        digitos = "".join(c for c in bruto if c.isdigit())[:8]
         if len(digitos) <= 2:
             return digitos
         if len(digitos) <= 4:
@@ -267,3 +353,50 @@ class CampoData(ctk.CTkEntry):
         self.configure(border_color=LARANJA if invalida else BORDA)
         if self._command:
             self._command()
+
+
+
+class CampoDataHora(ctk.CTkEntry):
+    """Entrada com máscara DD/MM/AAAA HH:MM para registros clínicos."""
+    def __init__(self, master, placeholder_text="DD/MM/AAAA HH:MM", **kwargs):
+        kwargs.setdefault("border_color", BORDA)
+        super().__init__(master, placeholder_text=placeholder_text, **kwargs)
+        self.bind("<KeyRelease>", self._formatar, add="+")
+
+    @staticmethod
+    def formatar(texto: str) -> str:
+        bruto = str(texto or "").strip()
+        try:
+            instante = datetime.fromisoformat(bruto.replace("Z", "+00:00"))
+            return instante.strftime("%d/%m/%Y %H:%M")
+        except (TypeError, ValueError):
+            pass
+        digitos = "".join(c for c in bruto if c.isdigit())[:12]
+        data = digitos[:2]
+        if len(digitos) > 2:
+            data += "/" + digitos[2:4]
+        if len(digitos) > 4:
+            data += "/" + digitos[4:8]
+        if len(digitos) > 8:
+            data += " " + digitos[8:10]
+        if len(digitos) > 10:
+            data += ":" + digitos[10:12]
+        return data
+
+    def _formatar(self, _event=None):
+        bruto = self.get()
+        novo = self.formatar(bruto)
+        if novo != bruto:
+            cursor = self.index("insert")
+            self.delete(0, "end")
+            self.insert(0, novo)
+            self.icursor(min(cursor, len(novo)))
+        invalida = False
+        if len(novo) == 16:
+            try:
+                datetime.strptime(novo, "%d/%m/%Y %H:%M")
+            except ValueError:
+                invalida = True
+        self.configure(border_color=LARANJA if invalida else BORDA)
+
+

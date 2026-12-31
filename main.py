@@ -532,9 +532,8 @@ class AppClinica(ctk.CTk):
                 ("⌂", "Visão geral", lambda: self.abrir_pagina_principal("Visão geral", self.tela_inicio_painel, cache=False)),
             ]),
             ("CLÍNICA", [
-                ("👥", "Pacientes", lambda: self.abrir_pagina_principal("Pacientes", self.tela_pacientes)),
+                ("👥", "Atendimento ambulatorial", lambda: self.abrir_pagina_principal("Atendimento ambulatorial", self.tela_ficha_dieta_clinica, cache=False)),
                 ("🧪", "Catálogo de Exames", lambda: self.abrir_pagina_principal("Catálogo de Exames", self.tela_exames)),
-                ("🥗", "Ficha clínica de dieta", lambda: self.abrir_pagina_principal("Ficha clínica de dieta", self.tela_ficha_dieta_clinica, cache=False)),
             ]),
             ("MAPA NUTRICIONAL", [
                 ("🗺", "Mapa Nutricional", lambda: self.abrir_pagina_principal("Mapa Nutricional", self.tela_mapa)),
@@ -1917,6 +1916,10 @@ class AppClinica(ctk.CTk):
 
     # --- MÓDULO DE PACIENTES ---
     def tela_pacientes(self):
+        """Compatibilidade: a gestão de pacientes agora integra o atendimento ambulatorial."""
+        return self.tela_ficha_dieta_clinica()
+
+    def _tela_pacientes_legada_desativada(self):
         self.limpar_area_principal()
 
         tema.cabecalho_pagina(
@@ -2035,14 +2038,11 @@ class AppClinica(ctk.CTk):
             self.lbl_paciente_selecionado.configure(text="Selecione um paciente para iniciar uma consulta.")
 
     def iniciar_consulta_paciente(self):
-        """Inicia consulta somente a partir de um paciente explicitamente selecionado."""
-        selecionados = self.tree.selection()
-        if not selecionados:
-            messagebox.showinfo("Nova consulta", "Selecione um paciente na lista.")
-            return
-        valores = self.tree.item(selecionados[0], "values")
-        self.paciente_atual_id, self.paciente_atual_nome, self.paciente_atual_nasc, self.paciente_atual_sexo = valores
-        self.abrir_painel_lateral("Nova consulta", self.tela_consultas)
+        """Compatibilidade: consultas clínicas agora são abertas no Atendimento ambulatorial."""
+        self.abrir_pagina_principal(
+            "Atendimento ambulatorial", self.tela_ficha_dieta_clinica, cache=False
+        )
+
 
     def salvar_paciente(self, iniciar_consulta=False):
         nome = self.entry_nome.get()
@@ -2091,10 +2091,13 @@ class AppClinica(ctk.CTk):
         for linha in linhas:
             iid = str(linha[0])
             ids_desejados.append(iid)
+            valores_exibicao = (
+                linha[0], linha[1], tema.data_para_br(linha[2]) or "—", linha[3]
+            )
             if iid in ids_anteriores:
-                self.tree.item(iid, values=linha)
+                self.tree.item(iid, values=valores_exibicao)
             else:
-                self.tree.insert("", "end", iid=iid, values=linha)
+                self.tree.insert("", "end", iid=iid, values=valores_exibicao)
 
         removidos = ids_anteriores.difference(ids_desejados)
         if removidos:
@@ -2161,119 +2164,12 @@ class AppClinica(ctk.CTk):
         self.carregar_tabela_pacientes()
 
     # --- PERFIL DO PACIENTE ---
-    def abrir_perfil_paciente(self, event=None, _painel_aberto=False, _valores=None):
-        if not _painel_aberto:
-            selecao = self.tree.selection()
-            if not selecao:
-                return
-            # Capture os dados antes de trocar a página: a tabela de origem será destruída.
-            valores = self.tree.item(selecao[0])['values']
-            self.abrir_pagina_principal(
-                "Perfil do paciente",
-                lambda: self.abrir_perfil_paciente(event, _painel_aberto=True, _valores=valores),
-                cache=False,
-            )
-            return
-        valores = _valores
-        if valores is None:
-            selecao = self.tree.selection()
-            if not selecao:
-                return
-            valores = self.tree.item(selecao[0])['values']
-        self.paciente_atual_id, self.paciente_atual_nome, nasc, sexo = valores
-        self.paciente_atual_nasc = nasc
-        self.paciente_atual_sexo = sexo
-        
-        self.limpar_area_principal()
-        ctk.CTkButton(self.area_principal, text="← Voltar", width=80, fg_color=tema.VERDE_CLARO, hover_color=tema.BORDA, text_color=tema.TEXTO, border_width=1, border_color=tema.VERDE, font=ctk.CTkFont(size=15), command=lambda: self.abrir_pagina_principal("Pacientes", self.tela_pacientes)).pack(anchor="nw", pady=10, padx=10)
-        ctk.CTkLabel(self.area_principal, text=f"Perfil Clínico: {self.paciente_atual_nome}", font=ctk.CTkFont(size=26, weight="bold"), text_color=tema.TEXTO).pack(pady=(0, 5))
-        ctk.CTkLabel(self.area_principal, text=f"ID: {self.paciente_atual_id}  |  Nascimento: {nasc}  |  Sexo: {sexo}", font=ctk.CTkFont(size=17), text_color=tema.TEXTO).pack(pady=5)
-
-        tabview_perfil = _criar_tabview_compat(self.area_principal, fonte_abas=ctk.CTkFont(size=15, weight="bold"),
-                                        fg_color=tema.FUNDO,
-                                        segmented_button_selected_color=tema.VERDE_CLARO, segmented_button_selected_hover_color=tema.SELECAO_HOVER,
-                                        segmented_button_unselected_color=tema.BRANCO, segmented_button_unselected_hover_color=tema.VERDE_CLARO,
-                                        text_color=tema.TEXTO, text_color_disabled=tema.SUAVE)
-        tabview_perfil.pack(padx=20, pady=10, fill="both", expand=True)
-        
-        aba_hist = tabview_perfil.add("Histórico de Consultas")
-        aba_exm = tabview_perfil.add("Exames e Arquivos")
-        aba_monitoramento = tabview_perfil.add("HGT e pressão")
-        
-        ctk.CTkButton(aba_hist, text="Iniciar Nova Consulta", command=lambda: self.abrir_painel_lateral("Nova consulta", self.tela_consultas), fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, text_color=tema.BRANCO, font=ctk.CTkFont(size=16, weight="bold")).pack(pady=10)
-
-        scroll_hist = ctk.CTkScrollableFrame(aba_hist, fg_color="transparent")
-        scroll_hist.pack(fill="both", expand=True, padx=10, pady=10)
-
-        conexao = sqlite3.connect(caminho_do_banco())
-        cursor = conexao.cursor()
-        cursor.execute('''
-            SELECT id_consulta, data_consulta, anamnese, peso, altura, gordura, conduta, tmb, vet, naf, metodo_tmb, analise_exames
-            FROM Consultas
-            WHERE id_paciente = ?
-            ORDER BY id_consulta DESC
-        ''', (self.paciente_atual_id,))
-        consultas = cursor.fetchall()
-
-        if not consultas:
-            ctk.CTkLabel(scroll_hist, text="Nenhuma consulta registada ainda.", text_color=tema.SUAVE, font=ctk.CTkFont(size=15)).pack(pady=20)
-        else:
-            for consulta in consultas:
-                id_cons, data_cons, anamnese, peso, altura, gordura, conduta, tmb, vet, naf, metodo, analise_exames = consulta
-
-                card = ctk.CTkFrame(scroll_hist, corner_radius=8, fg_color=tema.BRANCO, border_width=1, border_color=tema.VERDE_CLARO)
-                card.pack(fill="x", pady=10, ipady=10)
-
-                ctk.CTkLabel(card, text=f"📅 Data: {data_cons}", font=ctk.CTkFont(weight="bold", size=19), text_color=tema.TEXTO).pack(anchor="w", padx=15, pady=(10, 5))
-
-                if anamnese:
-                    ctk.CTkLabel(card, text=f"Anamnese: {anamnese}", justify="left", wraplength=700, font=ctk.CTkFont(size=15)).pack(anchor="w", padx=15, pady=2)
-
-                antro_texto = []
-                if peso: antro_texto.append(f"Peso: {peso}kg")
-                if altura: antro_texto.append(f"Altura: {altura}m")
-                if gordura: antro_texto.append(f"Gordura: {gordura}%")
-                if tmb and vet:
-                    antro_texto.append(f"TMB: {float(tmb):.2f} kcal ({metodo})")
-                    antro_texto.append(f"VET: {float(vet):.2f} kcal (NAF: {naf})")
-
-                if antro_texto:
-                    ctk.CTkLabel(card, text=f"Antropometria e Gasto:\n" + "\n".join(antro_texto), justify="left", font=ctk.CTkFont(size=15)).pack(anchor="w", padx=15, pady=2)
-
-                if conduta:
-                    ctk.CTkLabel(card, text=f"Conduta: {conduta}", justify="left", wraplength=700, font=ctk.CTkFont(size=15)).pack(anchor="w", padx=15, pady=2)
-
-                if analise_exames:
-                    ctk.CTkLabel(card, text=f"Análise e Valores de Referência: {analise_exames}", justify="left", wraplength=700, font=ctk.CTkFont(size=15)).pack(anchor="w", padx=15, pady=2)
-
-                cursor.execute('''
-                    SELECT E.nome_amigavel
-                    FROM Exames_Solicitados S
-                    JOIN Exames_Catalogo E ON S.id_exame = E.id_exame
-                    WHERE S.id_consulta = ?
-                ''', (id_cons,))
-                exames = cursor.fetchall()
-
-                exames_str = ""
-                if exames:
-                    ctk.CTkLabel(card, text="Exames Solicitados:", font=ctk.CTkFont(weight="bold", size=16), text_color=tema.TEXTO).pack(anchor="w", padx=15, pady=(5,0))
-                    exames_str = ", ".join([ex[0] for ex in exames])
-                    ctk.CTkLabel(card, text=exames_str, justify="left", wraplength=700, text_color=tema.VERDE, font=ctk.CTkFont(size=15)).pack(anchor="w", padx=15, pady=(0, 10))
-                
-                ctk.CTkButton(card, text="Gerar PDF", width=120, fg_color=tema.VERDE, hover_color=tema.VERDE, text_color=tema.BRANCO, font=ctk.CTkFont(size=15, weight="bold"), 
-                              command=lambda c=consulta, e=exames_str: self.gerar_pdf_evolucao(c, e)).pack(anchor="e", padx=15, pady=10)
-
-        ctk.CTkButton(aba_exm, text="Anexar Documento / Imagem", command=self.anexar_arquivo_paciente, fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, text_color=tema.BRANCO, font=ctk.CTkFont(size=15, weight="bold")).pack(pady=10)
-        self.scroll_arquivos = ctk.CTkScrollableFrame(aba_exm, fg_color="transparent")
-        self.scroll_arquivos.pack(fill="both", expand=True, padx=10, pady=10)
-        self.carregar_lista_arquivos()
-        conexao.close()
-
-        painel_monitoramento = PainelMonitoramentoClinico(
-            aba_monitoramento, caminho_do_banco(), self.paciente_atual_id,
-            fg_color=tema.FUNDO
+    def abrir_perfil_paciente(self, id_paciente=None):
+        """Redireciona a consulta do prontuário para a tela unificada de atendimentos."""
+        self.abrir_pagina_principal(
+            "Atendimento ambulatorial", self.tela_ficha_dieta_clinica, cache=False
         )
-        painel_monitoramento.pack(fill="both", expand=True, padx=8, pady=8)
+
 
     def gerar_pdf_evolucao(self, consulta_dados, exames_str):
         try:

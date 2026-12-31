@@ -55,6 +55,51 @@ class TestFichaDietaClinica(unittest.TestCase):
         self.assertEqual(len(encontrado), 1)
         self.assertEqual(encontrado[0]["nome"], "Paciente 304")
 
+    def test_novo_cadastro_exige_data_de_nascimento_no_primeiro_atendimento(self):
+        dados = {
+            "paciente_nome": "Paciente sem nascimento",
+            "data_atendimento": "2026-12-31",
+            "anamnese": {"identificacao": {"genero": "Feminino"}},
+            "refeicoes": [],
+        }
+        with self.assertRaisesRegex(fd.ErroFichaDieta, "data de nascimento"):
+            fd.salvar_ficha_dieta(self.db, dados)
+
+        conn = ga.conectar(self.db)
+        try:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM Pacientes").fetchone()[0], 0)
+            self.assertEqual(conn.execute(f"SELECT COUNT(*) FROM {fd.TABELA_DIETAS}").fetchone()[0], 0)
+        finally:
+            conn.close()
+
+    def test_novo_cadastro_persiste_nascimento_iso_e_sexo_padronizado(self):
+        dados = {
+            "paciente_nome": "Paciente com nascimento",
+            "data_atendimento": "2026-12-31",
+            "anamnese": {
+                "identificacao": {
+                    "data_nascimento": "31/12/1990",
+                    "genero": "Feminino",
+                }
+            },
+            "refeicoes": [],
+        }
+        identificador = fd.salvar_ficha_dieta(self.db, dados)
+        ficha = fd.obter_ficha_dieta(self.db, identificador)
+        self.assertIsNotNone(ficha["id_paciente"])
+
+        conn = ga.conectar(self.db)
+        try:
+            paciente = conn.execute(
+                "SELECT nome,data_nascimento,sexo FROM Pacientes WHERE id_paciente=?",
+                (ficha["id_paciente"],),
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertEqual(paciente["nome"], "Paciente com nascimento")
+        self.assertEqual(paciente["data_nascimento"], "1990-12-31")
+        self.assertEqual(paciente["sexo"], "F")
+
     def test_historico_lista_todas_as_fichas_com_horario_independente(self):
         conn = ga.conectar(self.db)
         try:
@@ -301,7 +346,10 @@ class TestFichaDietaClinica(unittest.TestCase):
             "paciente_nome": "Maria de Souza",
             "data_atendimento": "2026-12-30",
             "anamnese": {
-                "identificacao": {"idade": "40", "peso_kg": "70", "hora_atendimento": "10:35"},
+                "identificacao": {
+                    "idade": "40", "data_nascimento": "1986-12-30",
+                    "genero": "Feminino", "peso_kg": "70", "hora_atendimento": "10:35"
+                },
                 "social": {"escolaridade": "Ensino médio", "possui_geladeira": False},
                 "escalas": {"bristol": "4 — Lisa e macia", "urina": "2 — Clara"},
                 "medicamentos": [{

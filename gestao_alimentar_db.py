@@ -1989,11 +1989,14 @@ _TIPOS_ALOCACAO = {"preparacao", "uso_geral", "perda"}
 
 
 def _data_iso(valor, campo="data"):
-    from datetime import date
-    try:
-        return date.fromisoformat(str(valor)).isoformat()
-    except (TypeError, ValueError):
-        raise ValueError("Informe %s no formato AAAA-MM-DD." % campo)
+    from datetime import datetime
+    texto = str(valor or "").strip()
+    for formato in ("%d/%m/%Y", "%Y-%m-%d", "%d/%m/%y"):
+        try:
+            return datetime.strptime(texto[:10], formato).date().isoformat()
+        except (TypeError, ValueError):
+            continue
+    raise ValueError("Informe %s no formato DD/MM/AAAA." % campo)
 
 
 def _normalizar_categoria_refeicao(refeicao, categoria):
