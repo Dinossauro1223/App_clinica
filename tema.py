@@ -301,7 +301,12 @@ class CampoData(ctk.CTkEntry):
 
     @staticmethod
     def formatar(texto: str) -> str:
-        digitos = "".join(c for c in texto if c.isdigit())[:8]
+        bruto = str(texto or "").strip()
+        try:
+            return datetime.strptime(bruto[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
+        except (TypeError, ValueError):
+            pass
+        digitos = "".join(c for c in bruto if c.isdigit())[:8]
         if len(digitos) <= 2:
             return digitos
         if len(digitos) <= 4:
@@ -330,7 +335,13 @@ class CampoDataHora(ctk.CTkEntry):
 
     @staticmethod
     def formatar(texto: str) -> str:
-        digitos = "".join(c for c in texto if c.isdigit())[:12]
+        bruto = str(texto or "").strip()
+        try:
+            instante = datetime.fromisoformat(bruto.replace("Z", "+00:00"))
+            return instante.strftime("%d/%m/%Y %H:%M")
+        except (TypeError, ValueError):
+            pass
+        digitos = "".join(c for c in bruto if c.isdigit())[:12]
         data = digitos[:2]
         if len(digitos) > 2:
             data += "/" + digitos[2:4]
