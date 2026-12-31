@@ -75,21 +75,28 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         self.assertIn("def _novo_medicamento", FONTE)
         self.assertIn('"medicamentos": medicamentos', FONTE)
 
-    def test_perfil_do_paciente_unifica_hgt_e_pressao_sem_abas_separadas(self):
+    def test_monitoramento_clinico_unifica_hgt_e_pressao_na_etapa_de_acompanhamento(self):
+        self.assertIn("PainelMonitoramentoClinico(", FONTE)
+        monitoramento = (RAIZ / "monitoramento_glicemico.py").read_text(encoding="utf-8")
+        self.assertIn("self.canvas_hgt", monitoramento)
+        self.assertIn("self.canvas_pa", monitoramento)
+        self.assertIn("def _montar_monitoramento", FONTE)
         principal = (RAIZ / "main.py").read_text(encoding="utf-8")
-        self.assertIn('tabview_perfil.add("HGT e pressão")', principal)
-        self.assertIn("PainelMonitoramentoClinico(", principal)
-        self.assertNotIn("PainelMonitoramentoGlicemico(", principal)
-        self.assertNotIn("PainelMonitoramentoPressao(", principal)
+        self.assertIn('"Atendimento ambulatorial"', principal)
 
-    def test_tela_geral_pacientes_posiciona_adicionar_e_excluir_na_barra_sem_fab(self):
+
+    def test_lista_de_pacientes_foi_integrada_ao_atendimento_ambulatorial(self):
         principal = (RAIZ / "main.py").read_text(encoding="utf-8")
-        tela = principal.split("def tela_pacientes(self):", 1)[1].split("def _abrir_cadastro_paciente", 1)[0]
-        self.assertIn("self.btn_adicionar_paciente", tela)
-        self.assertIn("self.btn_excluir_paciente", tela)
-        self.assertNotIn("self.fab_paciente", tela)
-        self.assertIn('state="disabled"', tela)
-        self.assertIn("fg_color=tema.ERRO if habilitado else tema.SUAVE", principal)
+        tela = principal.split("    def tela_pacientes(self):", 1)[1].split(
+            "    def _tela_pacientes_legada_desativada", 1
+        )[0]
+        self.assertIn("self.tela_ficha_dieta_clinica()", tela)
+        self.assertIn('"Atendimento ambulatorial"', principal)
+        self.assertNotIn("self.btn_adicionar_paciente", tela)
+        self.assertNotIn("self.btn_excluir_paciente", tela)
+        self.assertIn('text="＋ Novo atendimento"', FONTE)
+        self.assertIn('text="Histórico de atendimentos"', FONTE)
+
 
     def test_reabertura_da_ficha_preserva_snapshot_de_preparacoes_historicas(self):
         self.assertIn('if meta.get("snapshot")', FONTE)

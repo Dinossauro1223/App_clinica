@@ -91,7 +91,7 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         )[0]
         self.assertIsNone(recomendacao["faixa_etaria"])
         self.assertEqual(recomendacao["valores"], {})
-        self.assertIn("Selecione se o diabetes é tipo 1 ou tipo 2", recomendacao["mensagem"])
+        self.assertIn("Selecione o subtipo de diabetes", recomendacao["mensagem"])
         self.assertIsNone(recomendacao["citacao"])
 
     def test_dm_mostra_faixa_adulta_sbd_com_renal_preservada(self):
@@ -100,11 +100,24 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         )[0]
         self.assertEqual(recomendacao["sigla"], "DM")
         self.assertEqual(recomendacao["valores"]["Proteína"], "1–1.5 g/kg/dia")
-        self.assertIn("Orientação geral:", recomendacao["mensagem"])
-        self.assertIn("Orientação da faixa etária:", recomendacao["mensagem"])
+        self.assertIn("Distribuir carboidratos ao longo do dia", recomendacao["mensagem"])
+        self.assertNotIn("Orientação geral:", recomendacao["mensagem"])
+        self.assertNotIn("Orientação da faixa etária:", recomendacao["mensagem"])
         self.assertIn("(SBD, 2026)", recomendacao["citacao"])
         self.assertNotIn("Energia", recomendacao["valores"])
         self.assertNotIn("Carboidratos", recomendacao["valores"])
+
+    def test_dm_gestacional_tem_recomendacao_e_referencia_especificas(self):
+        recomendacao = mdb.recomendacoes_caracteristicas(
+            self.db, {"idade_anos": 29, "dm": 1, "tipo_dm": "gestacional"}
+        )[0]
+        self.assertEqual(recomendacao["sigla"], "DMG")
+        self.assertEqual(recomendacao["faixa_etaria"], "Gestação")
+        self.assertIn("175 g", recomendacao["mensagem"])
+        self.assertIn("71 g", recomendacao["mensagem"])
+        self.assertIn("28 g", recomendacao["mensagem"])
+        self.assertIn("ADA, 2026", recomendacao["citacao"])
+        self.assertIn("10.2337/dc26-S015", recomendacao["referencia_abnt"])
 
     def test_faixa_etaria_usa_anos_completos_e_nao_avanca_por_meses(self):
         adolescente_dm2 = mdb.recomendacoes_caracteristicas(
@@ -121,7 +134,7 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
             self.db, {"idade_meses": 30, "dm": 1, "tipo_dm": "tipo2"}
         )[0]
         self.assertIsNone(recomendacao["faixa_etaria"])
-        self.assertIn("não foi extrapolada para paciente pediátrico", recomendacao["mensagem"])
+        self.assertIn("não extrapolar valores de adultos", recomendacao["mensagem"])
         self.assertEqual(recomendacao["valores"], {})
 
     def test_dm1_usa_recomendacao_especifica_sem_meta_fixa_nao_sustentada(self):
@@ -130,7 +143,7 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         )[0]
         self.assertEqual(recomendacao["sigla"], "DM1")
         self.assertEqual(recomendacao["valores"], {})
-        self.assertIn("individualizar a quantidade de carboidratos", recomendacao["mensagem"])
+        self.assertIn("Individualizar carboidratos", recomendacao["mensagem"])
         self.assertIn("insulinoterapia", recomendacao["mensagem"])
         self.assertIn("tipo 1", recomendacao["referencia_abnt"].lower())
 
@@ -142,16 +155,15 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertNotIn("Proteína", por_sigla["DM"]["valores"])
         self.assertIn("faixa geral de proteína", por_sigla["DM"]["mensagem"])
         self.assertNotIn("Proteína", por_sigla["DRC"]["valores"])
-        self.assertIn("G3–G5", por_sigla["DRC"]["mensagem"])
-        self.assertIn("hemodiálise", por_sigla["DRC"]["mensagem"])
+        self.assertIn("Individualizar energia e proteína", por_sigla["DRC"]["mensagem"])
+        self.assertNotIn("Orientação geral:", por_sigla["DRC"]["mensagem"])
 
     def test_drc_sem_modalidade_informada_avisa_para_nao_presumir_tratamento(self):
         recomendacoes = mdb.recomendacoes_caracteristicas(
             self.db, {"idade_anos": 42, "drc": 1, "modalidade_drc": "nao_informada"}
         )
         drc = next(item for item in recomendacoes if item["sigla"] == "DRC")
-        self.assertIn("Modalidade de tratamento não informada", drc["mensagem"])
-        self.assertIn("hemodiálise ou diálise peritoneal", drc["mensagem"])
+        self.assertIn("Individualizar energia e proteína", drc["mensagem"])
 
     def test_remover_todas_as_faixas_personalizadas_nao_dispara_novo_seed(self):
 
@@ -373,7 +385,7 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertIn("Infecção do trato urinário", texto)
         self.assertIn("EAU", texto)
 
-    def test_pep_posiciona_kdigo_depois_das_caracteristicas_e_so_com_drc(self):
+    def test_pep_posiciona_avaliacao_renal_depois_das_caracteristicas_sem_controles_repetidos(self):
         raiz = Path(__file__).resolve().parents[1]
         codigo = (raiz / "pep_evolucao_ui.py").read_text(encoding="utf-8")
         caracteristicas = codigo.index("q_caracteristicas =")
@@ -382,15 +394,17 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertLess(caracteristicas, renal)
         self.assertLess(renal, observacoes)
         self.assertIn('if self.reg.get("drc"):', codigo[renal - 80:renal])
-        self.assertNotIn("cb_drc_confirmada", codigo)
-        self.assertNotIn("cb_condicao_renal", codigo)
         self.assertIn("DRC: marcada no Mapa", codigo)
-        self.assertIn('values=["Não", "Sim"]', codigo)
-        self.assertIn('values=["Não informado", "Tratamento conservador", "Hemodiálise", "Diálise peritoneal"]', codigo)
-        self.assertIn('command=lambda _valor: self._avaliar_renal()', codigo)
-        self.assertIn('"modalidade_tratamento": {', codigo)
+        self.assertIn("Lesão renal aguda (LRA) associada?", codigo)
+        self.assertIn("G3a 45–59", codigo)
+        self.assertIn("Exames complementares para estimar a função renal", codigo)
+        self.assertIn('self.reg.get("modalidade_drc")', codigo)
+        self.assertNotIn("cb_dialise", codigo)
+        self.assertNotIn("cb_catabolismo", codigo)
+        self.assertNotIn("cb_risco_desnutricao", codigo)
+        self.assertNotIn("cb_sarcopenia", codigo)
+        self.assertIn('"modalidade_tratamento": modalidade', codigo)
         self.assertIn('"condicao_renal": "DRC + LRA" if self.cb_lra_associada.get() == "Sim" else "DRC"', codigo)
-        self.assertIn('"drc_confirmada": True', codigo)
 
     def test_editor_e_exibido_em_configuracoes_e_empacotado(self):
         raiz = Path(__file__).resolve().parents[1]

@@ -17,14 +17,19 @@ class TestFluxoClinicoUI(unittest.TestCase):
         self.assertNotIn('"Nova consulta"', menu)
         self.assertNotIn('"Consultas"', menu)
 
-    def test_consulta_e_disponibilizada_no_cadastro_e_na_lista_de_pacientes(self):
-        self.assertIn('text="Salvar e iniciar consulta"', self.main)
-        self.assertIn('text="Nova consulta do paciente selecionado"', self.main)
+    def test_nova_consulta_abre_o_atendimento_ambulatorial_unificado(self):
         metodo = self.main.split("    def iniciar_consulta_paciente(self):", 1)[1].split(
             "    def salvar_paciente", 1
         )[0]
-        self.assertIn("self.tree.selection()", metodo)
-        self.assertIn('self.abrir_painel_lateral("Nova consulta", self.tela_consultas)', metodo)
+        self.assertIn("self.tela_ficha_dieta_clinica", metodo)
+        self.assertIn('"Atendimento ambulatorial"', metodo)
+        self.assertNotIn("abrir_painel_lateral", metodo)
+        ui = (ROOT / "ficha_dieta_clinica_ui.py").read_text(encoding="utf-8")
+        self.assertIn('text="＋ Novo atendimento"', ui)
+        self.assertIn('text="Nova consulta do selecionado"', ui)
+        self.assertIn('text="Histórico de atendimentos"', ui)
+        self.assertIn("def _novo_atendimento_sem_paciente", ui)
+
 
     def test_nrs_e_avaliacao_estao_no_formulario_do_mapa(self):
         self.assertIn('self._secao("Triagem nutricional — NRS-2002")', self.mapa)

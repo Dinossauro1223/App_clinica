@@ -12,18 +12,23 @@ class TestMapaNutricionalEditor(unittest.TestCase):
     def setUpClass(cls):
         cls.source = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
 
-    def test_editor_uses_wide_panel_and_keeps_patient_identification_direct(self):
-        janela_base = self.source.split("class _Janela(ctk.CTkFrame):", 1)[1].split("class DialogConfig", 1)[0]
-        self.assertIn("def __init__(self, ui, titulo, geometria, largura=520, painel_ja_aberto=False,", janela_base)
-        self.assertIn("painel_modal=False):", janela_base)
+    def test_editor_aceita_pai_modal_e_mantem_identificacao_direta(self):
+        janela_base = self.source.split("class _Janela(ctk.CTkFrame):", 1)[1].split(
+            "class DialogConfig", 1
+        )[0]
+        self.assertIn("painel_modal=False, janela_modal=None", janela_base)
+        self.assertIn("if janela_modal is not None:", janela_base)
         self.assertIn('super().__init__(pai, fg_color="transparent")', janela_base)
-        formulario = self.source.split("class FormRegistro(_Janela):", 1)[1].split("# ==================================================================", 1)[0]
-        self.assertIn('super().__init__(ui, titulo, "860x780", largura=760, painel_ja_aberto=painel_ja_aberto)', formulario)
+        formulario = self.source.split("class FormRegistro(_Janela):", 1)[1].split(
+            "# ==================================================================", 1
+        )[0]
+        self.assertIn("janela_modal=janela_modal", formulario)
         self.assertIn('placeholder_text="Nome completo do paciente"', self.source)
         self.assertIn('_btn(l, "Buscar cadastrado"', self.source)
         self.assertNotIn("Confirmar nome", self.source)
         self.assertNotIn("def _confirmar_nome(self):", self.source)
         self.assertIn("def _salvar(self, manter_aberto=False):", self.source)
+
 
     def test_supplement_table_shows_individual_energy_and_protein_contributions(self):
         self.assertIn('columns=("mod", "nome", "qtd", "kcal", "meta_kcal", "ptn", "meta_ptn")', self.source)
