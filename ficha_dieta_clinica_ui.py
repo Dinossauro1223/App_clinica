@@ -1442,8 +1442,8 @@ class FichaDietaClinicaUI:
             self.frame_dm_detalhes, text="Detalhamento do diabetes mellitus",
             font=tema.fonte(10, "bold"), text_color=tema.VERDE_ESC,
         ).pack(anchor="w", padx=8, pady=(7, 2))
-        bloco, _ = self._campo(self.frame_dm_detalhes, "Tipo de diabetes", "Selecione o tipo", 260)
-        _[0:0] if isinstance(_, list) else None
+        bloco, campo_temporario = self._campo(self.frame_dm_detalhes, "Tipo de diabetes", "", 260)
+        campo_temporario.destroy()
         self.cb_tipo_dm = ctk.CTkComboBox(
             bloco, values=["Tipo 1", "Tipo 2", "Gestacional"],
             state="readonly", width=260, fg_color=tema.BRANCO,
@@ -1458,7 +1458,8 @@ class FichaDietaClinicaUI:
         ).pack(anchor="w", padx=8, pady=(7, 2))
         grade_drc = ctk.CTkFrame(self.frame_drc_detalhes, fg_color="transparent")
         grade_drc.pack(fill="x", padx=5, pady=3)
-        bloco, _campo_temp = self._campo(grade_drc, "Modalidade/tratamento", "Selecione", 255)
+        bloco, campo_temporario = self._campo(grade_drc, "Modalidade/tratamento", "", 255)
+        campo_temporario.destroy()
         self.cb_modalidade_drc = ctk.CTkComboBox(
             bloco,
             values=[
@@ -1469,7 +1470,8 @@ class FichaDietaClinicaUI:
         )
         self.cb_modalidade_drc.pack(fill="x")
         bloco.grid(row=0, column=0, sticky="ew", padx=4, pady=3)
-        bloco, _campo_temp = self._campo(grade_drc, "Estágio da DRC", "Selecione", 160)
+        bloco, campo_temporario = self._campo(grade_drc, "Estágio da DRC", "", 160)
+        campo_temporario.destroy()
         self.cb_estagio_drc = ctk.CTkComboBox(
             bloco, values=["G1", "G2", "G3a", "G3b", "G4", "G5", "Não informado"],
             state="readonly", width=160, fg_color=tema.BRANCO, border_color=tema.BORDA,
