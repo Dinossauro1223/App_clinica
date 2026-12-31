@@ -1590,7 +1590,7 @@ class GestaoAlimentarUI:
             self.lbl_consumo_status.configure(text="Importando retiradas do Mobile por HTTP…")
 
         def trabalho():
-            return importar_movimentos_cozinha_http(self.db, api, inicio, fim)
+            return importar_movimentos_cozinha_http(self.db, api, tema.data_para_iso(inicio), tema.data_para_iso(fim))
 
         def sucesso(resultado):
             if not self._widgets_disponiveis():
@@ -1706,7 +1706,7 @@ class GestaoAlimentarUI:
         )
 
         def trabalho():
-            return publicar_menu_dia_http(self.db, api, data)
+            return publicar_menu_dia_http(self.db, api, tema.data_para_iso(data))
 
         def sucesso(resultado):
             if not self._widgets_disponiveis():
@@ -1771,7 +1771,7 @@ class GestaoAlimentarUI:
         )
 
         def trabalho():
-            return importar_registros_producao_http(self.db, api, inicio, fim)
+            return importar_registros_producao_http(self.db, api, tema.data_para_iso(inicio), tema.data_para_iso(fim))
 
         def sucesso(resultado):
             if not self._widgets_disponiveis():
