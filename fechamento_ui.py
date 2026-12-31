@@ -35,12 +35,10 @@ class FechamentoUI:
         self.status.configure(text=texto, text_color=tema.LARANJA_TEXTO if erro else tema.VERDE_ESC)
 
     def _data(self):
-        valor = self.data.get().strip()
         try:
-            date.fromisoformat(valor)
+            return tema.data_para_iso(self.data.get().strip())
         except ValueError:
-            raise diario.ErroFechamento("Informe a data no formato AAAA-MM-DD.") from None
-        return valor
+            raise diario.ErroFechamento("Informe a data no formato DD/MM/AAAA.") from None
 
     def _id_selecionado(self):
         try:
@@ -49,7 +47,7 @@ class FechamentoUI:
             raise historico.ErroHistorico("Selecione um fechamento original no histórico.") from None
 
     def _resumo(self, snapshot, titulo="Prévia do fechamento"):
-        linhas = [titulo, "Data: " + snapshot["data_competencia"],
+        linhas = [titulo, "Data: " + tema.data_para_br(snapshot["data_competencia"]),
                   "ID: " + snapshot["fechamento_id"], "",
                   "Registros por seção:"]
         for secao, tabelas in sorted(snapshot["secoes"].items()):
@@ -395,10 +393,10 @@ class FechamentoUI:
                      text_color=tema.VERDE_ESC).pack(anchor="w", padx=16, pady=(14, 6))
         linha = ctk.CTkFrame(card, fg_color="transparent")
         linha.pack(fill="x", padx=16, pady=(0, 12))
-        ctk.CTkLabel(linha, text="Data (AAAA-MM-DD)").pack(side="left", padx=(0, 8))
-        self.data = ctk.CTkEntry(linha, width=145)
+        ctk.CTkLabel(linha, text="Data (DD/MM/AAAA)").pack(side="left", padx=(0, 8))
+        self.data = tema.CampoData(linha, width=145, placeholder_text="DD/MM/AAAA")
         self.data.pack(side="left", padx=(0, 8))
-        self.data.insert(0, date.today().isoformat())
+        self.data.insert(0, date.today().strftime("%d/%m/%Y"))
         tema.botao(linha, "Gerar prévia", self._previa, width=125).pack(side="left", padx=3)
         tema.botao(linha, "Registrar fechamento", self._registrar, variante="secundario", width=165).pack(side="left", padx=3)
         tema.botao(linha, "Exportar pacote", self._exportar, variante="secundario", width=140).pack(side="left", padx=3)
