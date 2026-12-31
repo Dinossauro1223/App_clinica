@@ -73,6 +73,12 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         )
         self.assertTrue(all(item["card"].reordenado for item in tela.meals))
 
+    def test_etapa_6_exibe_somente_refeicoes_marcadas(self):
+        self.assertIn("command=self._ao_alterar_refeicao", FONTE)
+        self.assertIn('item for item in self.meals if item["habilitada"].get()', FONTE)
+        self.assertIn("def _ao_alterar_refeicao", FONTE)
+        self.assertIn("self.meals.index(refeicao)", FONTE)
+
     def test_montagem_tem_preparacao_principal_e_duas_substituicoes(self):
         self.assertIn("Preparação do paciente", FONTE)
         self.assertIn("Substituição 1", FONTE)

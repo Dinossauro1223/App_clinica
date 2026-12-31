@@ -444,7 +444,8 @@ class FichaDietaClinicaUI:
         habilitada = tk.BooleanVar(value=bool(extra))
         ctk.CTkCheckBox(
             topo, text=nome, variable=habilitada, text_color=tema.VERDE_ESC,
-            font=tema.fonte(11, "bold")
+            font=tema.fonte(11, "bold"),
+            command=self._ao_alterar_refeicao
         ).pack(side="left")
         hora = tk.StringVar(value="")
         ctk.CTkLabel(topo, text="Horário", text_color=tema.TEXTO,
@@ -546,22 +547,31 @@ class FichaDietaClinicaUI:
             if getattr(self, "lbl_catalogo", None) is not None:
                 self.lbl_catalogo.configure(text=f"Não foi possível carregar as preparações: {exc}")
 
+    def _ao_alterar_refeicao(self):
+        """Atualiza a etapa de prescrição quando uma refeição é marcada/desmarcada."""
+        self._render_refeicoes_dieta()
+
     def _render_refeicoes_dieta(self):
         if not hasattr(self, "frame_refeicoes_dieta"):
             return
         for widget in self.frame_refeicoes_dieta.winfo_children():
             widget.destroy()
-        if not self.meals:
+        refeicoes_ativas = [
+            item for item in self.meals if item["habilitada"].get()
+        ]
+        if not refeicoes_ativas:
             ctk.CTkLabel(
-                self.frame_refeicoes_dieta, text="Marque as refeições realizadas na etapa 5.",
+                self.frame_refeicoes_dieta,
+                text="Marque as refeições realizadas na etapa 5 para montar a dieta.",
                 text_color=tema.SUAVE
             ).pack(anchor="w", padx=8, pady=8)
             return
-        for indice, refeicao in enumerate(self.meals):
+        for indice, refeicao in enumerate(refeicoes_ativas):
             if not refeicao.get("slot_vars"):
                 refeicao["slot_vars"] = [tk.StringVar(value=""), tk.StringVar(value=""), tk.StringVar(value="")]
             if not refeicao.get("dose_vars"):
                 refeicao["dose_vars"] = [tk.StringVar(value="1"), tk.StringVar(value="1"), tk.StringVar(value="1")]
+            indice_real = self.meals.index(refeicao)
             card = ctk.CTkFrame(self.frame_refeicoes_dieta, fg_color=tema.BRANCO,
                                  border_width=1, border_color=tema.BORDA, corner_radius=9)
             card.pack(fill="x", padx=4, pady=4)
@@ -575,15 +585,15 @@ class FichaDietaClinicaUI:
                 topo, text=f'Horário: {refeicao["hora"].get() or "não informado"}',
                 text_color=tema.SUAVE, font=tema.fonte(10)
             ).pack(side="left", padx=12)
-            if indice > 0:
+            if indice_real > 0:
                 ctk.CTkButton(
                     topo, text="↑", width=30, height=25,
-                    command=lambda i=indice: self._mover_refeicao(i, -1)
+                    command=lambda i=indice_real: self._mover_refeicao(i, -1)
                 ).pack(side="right", padx=2)
-            if indice < len(self.meals) - 1:
+            if indice_real < len(self.meals) - 1:
                 ctk.CTkButton(
                     topo, text="↓", width=30, height=25,
-                    command=lambda i=indice: self._mover_refeicao(i, 1)
+                    command=lambda i=indice_real: self._mover_refeicao(i, 1)
                 ).pack(side="right", padx=2)
             grid = ctk.CTkFrame(card, fg_color="transparent")
             grid.pack(fill="x", padx=8, pady=(2, 6))
