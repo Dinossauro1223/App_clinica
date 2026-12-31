@@ -257,10 +257,7 @@ class FichaDietaClinicaUI:
 
     @staticmethod
     def _formatar_data_simples(valor):
-        try:
-            return date.fromisoformat(str(valor)[:10]).strftime("%d/%m/%Y")
-        except (TypeError, ValueError):
-            return str(valor or "—")
+        return tema.data_para_br(valor) or str(valor or "—")
 
     @staticmethod
     def _formatar_historico_data(valor):
@@ -648,7 +645,8 @@ class FichaDietaClinicaUI:
             bloco, text=titulo, text_color=tema.VERDE_ESC,
             font=tema.fonte(11, "bold"), anchor="w"
         ).pack(fill="x", pady=(2, 3))
-        campo = ctk.CTkEntry(
+        tipo_campo = tema.CampoData if "DD/MM/AAAA" in str(placeholder).upper() else ctk.CTkEntry
+        campo = tipo_campo(
             bloco, width=largura, placeholder_text=placeholder,
             fg_color=tema.BRANCO, border_color=tema.BORDA,
             text_color=tema.TEXTO
@@ -760,7 +758,7 @@ class FichaDietaClinicaUI:
         campos = [
             ("Nome completo", "Nome do paciente", 300),
             ("Nascimento", "DD/MM/AAAA", 130),
-            ("Data do atendimento", "AAAA-MM-DD", 145),
+            ("Data do atendimento", "DD/MM/AAAA", 145),
             ("Horário do atendimento", "HH:MM", 100),
             ("Idade", "Anos", 75),
         ]
@@ -769,7 +767,7 @@ class FichaDietaClinicaUI:
         self._bloqueia_nome = False
         for idx, (rotulo, placeholder, width) in enumerate(campos):
             valor_inicial = (
-                date.today().isoformat() if rotulo == "Data do atendimento"
+                date.today().strftime("%d/%m/%Y") if rotulo == "Data do atendimento"
                 else datetime.now().strftime("%H:%M") if rotulo.startswith("Horário") else ""
             )
             box, entry = self._campo(grade, rotulo, placeholder, width, valor_inicial)
@@ -877,7 +875,7 @@ class FichaDietaClinicaUI:
             self.cb_genero.set("Feminino")
         elif sexo in {"m", "masculino", "homem"}:
             self.cb_genero.set("Masculino")
-        nascimento = str(paciente.get("data_nascimento") or "").strip()
+        nascimento = tema.data_para_br(paciente.get("data_nascimento"))
         if hasattr(self, "e_nascimento"):
             self.e_nascimento.delete(0, "end")
             self.e_nascimento.insert(0, nascimento)
@@ -1841,9 +1839,9 @@ class FichaDietaClinicaUI:
         self.e_nome.configure(state="disabled" if self.id_paciente else "normal")
         self._bloqueia_nome = False
         self.e_data.delete(0, "end")
-        self.e_data.insert(0, ficha.get("data_atendimento") or date.today().isoformat())
+        self.e_data.insert(0, tema.data_para_br(ficha.get("data_atendimento")) or date.today().strftime("%d/%m/%Y"))
         self.e_nascimento.delete(0, "end")
-        self.e_nascimento.insert(0, str(identificacao.get("data_nascimento") or ""))
+        self.e_nascimento.insert(0, tema.data_para_br(identificacao.get("data_nascimento")))
         self.e_hora_atendimento.delete(0, "end")
         self.e_hora_atendimento.insert(0, identificacao.get("hora_atendimento") or "")
         for chave, campo in self.antropometria.items():
