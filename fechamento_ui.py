@@ -158,9 +158,10 @@ class FechamentoUI:
         try:
             item = self._id_selecionado()
             versoes = historico.listar_versoes(self.raiz, item["fechamento_id"])
-            linhas = [f"Data: {item['data_competencia']}", f"Original: {item['fechamento_id']}", ""]
+            linhas = [f"Data: {tema.data_para_br(item['data_competencia'])}", f"Original: {item['fechamento_id']}", ""]
             for v in versoes:
-                linhas.extend([f"Versão {v['versao']} — {v['tipo']} — {v['registrado_em']}"])
+                registrado_em = tema.data_hora_para_br(v.get("registrado_em"))
+                linhas.extend([f"Versão {v['versao']} — {v['tipo']} — {registrado_em}"])
                 if v.get("autor"):
                     linhas.append("Autor: " + v["autor"])
                 if v.get("justificativa"):
@@ -207,7 +208,7 @@ class FechamentoUI:
             self.itens_fila = fila_arquivamento.listar_fila(self.banco_fila)
             self.ids_fila = [item["id"] for item in self.itens_fila]
             rotulos = [
-                f'{item["data_competencia"]} | v{item["versao"]} | {item["estado"]} | {item["id"][:8]}'
+                f'{tema.data_para_br(item["data_competencia"])} | v{item["versao"]} | {item["estado"]} | {item["id"][:8]}'
                 for item in self.itens_fila
             ]
             self._rotulos_fila = dict(zip(rotulos, self.ids_fila))
