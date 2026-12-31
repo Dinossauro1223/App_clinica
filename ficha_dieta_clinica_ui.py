@@ -788,7 +788,7 @@ class FichaDietaClinicaUI:
                 else datetime.now().strftime("%H:%M") if rotulo.startswith("Horário") else ""
             )
             box, entry = self._campo(grade, rotulo, placeholder, width, valor_inicial)
-            box.grid(row=0, column=idx, sticky="ew", padx=4, pady=4)
+            blocos_identificacao.append(box)
             if rotulo == "Nome completo":
                 self.e_nome = entry
             elif rotulo == "Nascimento":
@@ -811,8 +811,9 @@ class FichaDietaClinicaUI:
         self.e_nome.bind(
             "<KeyRelease>", self._desvincular_paciente_se_nome_mudar, add="+"
         )
-        for col in range(len(campos)):
-            grade.grid_columnconfigure(col, weight=1)
+        self._aplicar_grade_responsiva(
+            grade, blocos_identificacao, len(campos), largura_minima=235
+        )
         linha = ctk.CTkFrame(sec, fg_color="transparent")
         linha.pack(fill="x", padx=4, pady=4)
         ctk.CTkLabel(
@@ -1472,6 +1473,7 @@ class FichaDietaClinicaUI:
         ).pack(anchor="w", padx=8, pady=(7, 2))
         grade_drc = ctk.CTkFrame(self.frame_drc_detalhes, fg_color="transparent")
         grade_drc.pack(fill="x", padx=5, pady=3)
+        blocos_drc = []
         bloco, campo_temporario = self._campo(grade_drc, "Modalidade/tratamento", "", 255)
         campo_temporario.destroy()
         self.cb_modalidade_drc = ctk.CTkComboBox(
@@ -1484,7 +1486,7 @@ class FichaDietaClinicaUI:
         )
         self.cb_modalidade_drc.pack(fill="x")
         self.cb_modalidade_drc.set("")
-        bloco.grid(row=0, column=0, sticky="ew", padx=4, pady=3)
+        blocos_drc.append(bloco)
         bloco, campo_temporario = self._campo(grade_drc, "Estágio da DRC", "", 160)
         campo_temporario.destroy()
         self.cb_estagio_drc = ctk.CTkComboBox(
@@ -1493,13 +1495,12 @@ class FichaDietaClinicaUI:
         )
         self.cb_estagio_drc.pack(fill="x")
         self.cb_estagio_drc.set("")
-        bloco.grid(row=0, column=1, sticky="ew", padx=4, pady=3)
+        blocos_drc.append(bloco)
         bloco, self.e_tfge_drc = self._campo(
             grade_drc, "TFGe do laudo (mL/min/1,73 m²)", "", 240
         )
-        bloco.grid(row=0, column=2, sticky="ew", padx=4, pady=3)
-        for coluna in range(3):
-            grade_drc.grid_columnconfigure(coluna, weight=1)
+        blocos_drc.append(bloco)
+        self._aplicar_grade_responsiva(grade_drc, blocos_drc, 3, largura_minima=250)
         ctk.CTkLabel(
             self.frame_drc_detalhes,
             text="Registre os dados do laudo; o estágio não é inferido apenas pela marcação de DRC.",
@@ -1878,18 +1879,23 @@ class FichaDietaClinicaUI:
         controles.pack(fill="x", padx=5, pady=4)
         self.var_meta_energia_auto = tk.BooleanVar(value=False)
         self.var_meta_proteina_auto = tk.BooleanVar(value=False)
+        linha_checks = ctk.CTkFrame(controles, fg_color="transparent")
+        linha_checks.pack(fill="x", padx=6, pady=(5, 2))
         ctk.CTkCheckBox(
-            controles, text="Calcular energia automaticamente",
+            linha_checks, text="Calcular energia automaticamente",
             variable=self.var_meta_energia_auto,
             command=self._atualizar_metas_automaticas,
             text_color=tema.TEXTO,
-        ).grid(row=0, column=0, sticky="w", padx=8, pady=5)
+        ).pack(anchor="w", padx=4, pady=3)
         ctk.CTkCheckBox(
-            controles, text="Calcular proteína por g/kg",
+            linha_checks, text="Calcular proteína por g/kg",
             variable=self.var_meta_proteina_auto,
             command=self._atualizar_metas_automaticas,
             text_color=tema.TEXTO,
-        ).grid(row=0, column=1, sticky="w", padx=8, pady=5)
+        ).pack(anchor="w", padx=4, pady=3)
+        grade_controles = ctk.CTkFrame(controles, fg_color="transparent")
+        grade_controles.pack(fill="x", padx=4, pady=2)
+        blocos_controles = []
         bloco, self.cb_metodo_energia = self._campo(
             controles, "Método energético", "Selecione o método", 250
         )
@@ -1901,7 +1907,7 @@ class FichaDietaClinicaUI:
         )
         self.cb_metodo_energia.set("DRI 2023 (adulto)")
         self.cb_metodo_energia.pack(fill="x")
-        bloco.grid(row=1, column=0, sticky="ew", padx=8, pady=4)
+        blocos_controles.append(bloco)
         bloco, self.cb_naf_meta = self._campo(controles, "NAF", "", 180)
         self.cb_naf_meta.destroy()
         self.cb_naf_meta = ctk.CTkComboBox(
@@ -1911,7 +1917,7 @@ class FichaDietaClinicaUI:
         )
         self.cb_naf_meta.set("Inativo")
         self.cb_naf_meta.pack(fill="x")
-        bloco.grid(row=1, column=1, sticky="ew", padx=8, pady=4)
+        blocos_controles.append(bloco)
         bloco, self.cb_fator_kcal_kg = self._campo(controles, "Fator de bolso (kcal/kg)", "", 180)
         self.cb_fator_kcal_kg.destroy()
         self.cb_fator_kcal_kg = ctk.CTkComboBox(
@@ -1920,7 +1926,7 @@ class FichaDietaClinicaUI:
         )
         self.cb_fator_kcal_kg.set("25")
         self.cb_fator_kcal_kg.pack(fill="x")
-        bloco.grid(row=1, column=2, sticky="ew", padx=8, pady=4)
+        blocos_controles.append(bloco)
         bloco, self.cb_fator_proteina = self._campo(controles, "Proteína (g/kg)", "", 180)
         self.cb_fator_proteina.destroy()
         self.cb_fator_proteina = ctk.CTkComboBox(
@@ -1929,9 +1935,10 @@ class FichaDietaClinicaUI:
         )
         self.cb_fator_proteina.set("1,0")
         self.cb_fator_proteina.pack(fill="x")
-        bloco.grid(row=1, column=3, sticky="ew", padx=8, pady=4)
-        for coluna in range(4):
-            controles.grid_columnconfigure(coluna, weight=1)
+        blocos_controles.append(bloco)
+        self._aplicar_grade_responsiva(
+            grade_controles, blocos_controles, 4, largura_minima=240
+        )
         self.lbl_metas_calculo = ctk.CTkLabel(
             controles,
             text="Os cálculos só são executados quando a respectiva caixa está marcada.",
@@ -1956,12 +1963,14 @@ class FichaDietaClinicaUI:
             ("agua_ml_dia", "Água (mL/dia)"),
             ("sodio_mg_dia", "Sódio (mg/dia)"),
         )
-        for idx, (key, label) in enumerate(campos):
+        blocos_metas = []
+        for key, label in campos:
             bloco, entry = self._campo(grade, label, "", 210)
-            bloco.grid(row=idx // 4, column=idx % 4, sticky="ew", padx=5, pady=4)
+            blocos_metas.append(bloco)
             self.meta_entries[key] = entry
-        for col in range(4):
-            grade.grid_columnconfigure(col, weight=1)
+        self._aplicar_grade_responsiva(
+            grade, blocos_metas, 4, largura_minima=235
+        )
         bloco, self.t_meta_observacoes = self._texto(
             sec, "Observações e justificativa das metas", 3, 900
         )
@@ -1971,11 +1980,11 @@ class FichaDietaClinicaUI:
         barra_macros = ctk.CTkFrame(sec, fg_color=tema.FUNDO, corner_radius=8)
         barra_macros.pack(fill="x", padx=5, pady=(4, 1))
         ctk.CTkCheckBox(
-            barra_macros, text="Calcular carboidratos e lipídios por distribuição energética",
+            barra_macros, text="Calcular macronutrientes por distribuição energética",
             variable=self.var_aplicar_distribuicao_macros,
             command=self._aplicar_distribuicao_macros,
             text_color=tema.TEXTO,
-        ).pack(side="left", padx=8, pady=6)
+        ).pack(anchor="w", padx=8, pady=(6, 2))
         self.cb_distribuicao_macros = ctk.CTkComboBox(
             barra_macros,
             values=[
@@ -1983,11 +1992,11 @@ class FichaDietaClinicaUI:
                 "55% carboidratos / 15% proteínas / 30% lipídios",
                 "45% carboidratos / 25% proteínas / 30% lipídios",
             ],
-            state="readonly", width=420, fg_color=tema.BRANCO,
+            state="readonly", width=300, fg_color=tema.BRANCO,
             command=lambda _v: self._aplicar_distribuicao_macros(),
         )
         self.cb_distribuicao_macros.set("Personalizada")
-        self.cb_distribuicao_macros.pack(side="right", padx=8, pady=5)
+        self.cb_distribuicao_macros.pack(fill="x", padx=8, pady=(2, 6))
         self.meta_entries["energia_kcal_dia"].bind(
             "<KeyRelease>", self._aplicar_distribuicao_macros, add="+"
         )
