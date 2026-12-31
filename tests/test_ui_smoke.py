@@ -110,6 +110,9 @@ class W:
     def grab_set(self):
         pass
 
+    def grab_release(self):
+        pass
+
     def update_idletasks(self):
         pass
 

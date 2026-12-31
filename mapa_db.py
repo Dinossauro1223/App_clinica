@@ -884,9 +884,9 @@ def recomendacoes_caracteristicas(db_path, registro):
                 },
                 "itu": {
                     "mensagem": (
-                        "Na prevenção de cistite recorrente, maior ingestão de água pode ser considerada "
-                        "em mulheres pré-menopáusicas com baixa ingestão. Não é tratamento da ITU aguda. "
-                        "(ESPEN, 2021)"
+                        "Na prevenção de recorrência de cistite (cistite recorrente), maior ingestão de água "
+                        "pode ser considerada em mulheres pré-menopáusicas com baixa ingestão. "
+                        "Não é tratamento da ITU aguda. (ESPEN, 2021)"
                     ),
                     "citacao": "(EAU, 2026; ESPEN, 2021)",
                     "referencia_abnt": (
@@ -957,7 +957,7 @@ def recomendacoes_caracteristicas(db_path, registro):
         elif item.get("codigo") == "dm" and idade is not None and idade >= 65:
             mensagem = (
                 "Em idosos, 30 kcal/kg/dia e ≥1 g proteína/kg/dia são referências geriátricas; "
-                "proteína não é meta específica do diabetes."
+                "proteína não é uma meta específica do diabetes."
             )
         elif item.get("codigo") == "dm":
             mensagem = (

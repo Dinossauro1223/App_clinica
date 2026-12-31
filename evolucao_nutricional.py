@@ -1741,9 +1741,10 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                 idade_meses_total = None
         referencia_oms = "who2006" if idade_meses_total is not None and idade_meses_total <= 60 else "who2007" if idade_meses_total is not None and idade_meses_total <= 228 else None
         if referencia_oms:
-            # Incluir a fonte na lista de referências, mas não repetir a frase:
-            # a classificação OMS já aparece no bloco antropométrico quando calculada.
-            _citar_fonte(fontes_usadas, referencia_oms)
+            citacao_oms = _citar_fonte(fontes_usadas, referencia_oms)
+            ano_oms = "2006" if referencia_oms == "who2006" else "2007"
+            # Mantém apenas a indicação da fonte, sem repetir que a classificação foi calculada.
+            linhas_extra.append("Fonte: referência OMS " + ano_oms + citacao_oms + ".")
     if r.get("data_reavaliacao"):
         linhas_extra.append("Próxima reavaliação: " + str(r["data_reavaliacao"]))
     if r.get("meta_fibras_g") not in (None, ""):
