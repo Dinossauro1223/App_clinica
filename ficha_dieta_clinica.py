@@ -200,10 +200,13 @@ def _numero(valor):
 
 
 def _data_iso(valor):
-    try:
-        return date.fromisoformat(str(valor)[:10]).isoformat()
-    except (TypeError, ValueError):
-        raise ErroFichaDieta("Informe a data de atendimento no formato AAAA-MM-DD.")
+    texto = str(valor or "").strip()
+    for formato in ("%d/%m/%Y", "%Y-%m-%d", "%d/%m/%y"):
+        try:
+            return datetime.strptime(texto[:10], formato).date().isoformat()
+        except (TypeError, ValueError):
+            continue
+    raise ErroFichaDieta("Informe a data de atendimento no formato DD/MM/AAAA.")
 
 
 def inicializar(db_path):
