@@ -116,8 +116,7 @@ import ui_motion
 import ui_workers
 from backup_manager import BackupManager
 from ambulatorial_ui import PainelConsultaEstruturada, DialogoAssociacoesExames
-from monitoramento_glicemico import PainelMonitoramentoGlicemico
-from monitoramento_pressao import PainelMonitoramentoPressao
+from monitoramento_glicemico import PainelMonitoramentoClinico
 
 
 def _normalizar_texto_exame(texto):
@@ -2199,8 +2198,7 @@ class AppClinica(ctk.CTk):
         
         aba_hist = tabview_perfil.add("Histórico de Consultas")
         aba_exm = tabview_perfil.add("Exames e Arquivos")
-        aba_hgt = tabview_perfil.add("Monitoramento Glicêmico")
-        aba_pa = tabview_perfil.add("Pressão Arterial / HAS")
+        aba_monitoramento = tabview_perfil.add("HGT e pressão")
         
         ctk.CTkButton(aba_hist, text="Iniciar Nova Consulta", command=lambda: self.abrir_painel_lateral("Nova consulta", self.tela_consultas), fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, text_color=tema.BRANCO, font=ctk.CTkFont(size=16, weight="bold")).pack(pady=10)
 
@@ -2271,17 +2269,11 @@ class AppClinica(ctk.CTk):
         self.carregar_lista_arquivos()
         conexao.close()
 
-        painel_hgt = PainelMonitoramentoGlicemico(
-            aba_hgt, caminho_do_banco(), self.paciente_atual_id,
+        painel_monitoramento = PainelMonitoramentoClinico(
+            aba_monitoramento, caminho_do_banco(), self.paciente_atual_id,
             fg_color=tema.FUNDO
         )
-        painel_hgt.pack(fill="both", expand=True, padx=8, pady=8)
-
-        painel_pa = PainelMonitoramentoPressao(
-            aba_pa, caminho_do_banco(), self.paciente_atual_id,
-            fg_color=tema.FUNDO
-        )
-        painel_pa.pack(fill="both", expand=True, padx=8, pady=8)
+        painel_monitoramento.pack(fill="both", expand=True, padx=8, pady=8)
 
     def gerar_pdf_evolucao(self, consulta_dados, exames_str):
         try:
