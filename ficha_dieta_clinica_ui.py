@@ -2547,6 +2547,8 @@ class FichaDietaClinicaUI:
         self.e_hora_atendimento.delete(0, "end")
         self.e_hora_atendimento.insert(0, identificacao.get("hora_atendimento") or "")
         for chave, campo in self.antropometria.items():
+            if chave == "imc":
+                continue  # Campo calculado e desabilitado; será refeito a partir de peso e altura.
             campo.delete(0, "end")
             campo.insert(0, str(identificacao.get(chave) or ""))
         self.e_idade.delete(0, "end")
