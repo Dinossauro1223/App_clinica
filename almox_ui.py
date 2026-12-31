@@ -1224,7 +1224,7 @@ class AlmoxUI:
             fonte, tag = self._estado_nutricional_item(item)
             iid = str(item["id_item"])
             valores = (
-                item["nome"], item["unidade"], item["categoria"], item.get("validade") or "—",
+                item["nome"], item["unidade"], item["categoria"], tema.data_para_br(item.get("validade")) or "—",
                 _br(item["valor_unitario"]), self._custo_base_item(item), _num(item["saldo"]),
                 _num(item["estoque_minimo"]), fonte, "Ativo" if item["ativo"] else "Inativo",
             )
@@ -1252,7 +1252,7 @@ class AlmoxUI:
         sel=self.t_itens.selection()
         if not sel:return
         i=next(x for x in self.itens if x["id_item"]==int(sel[0]));self.item_atual=i["id_item"]
-        _set(self.e_nome,i["nome"]);_set(self.e_un,i["unidade"]);self.cb_cat.set(i["categoria"]);_set(self.e_preco,i["valor_unitario"]);_set(self.e_min,i["estoque_minimo"]);_set(self.e_emb_qtd,i.get("embalagem_qtd"));self.cb_emb_un.set(i.get("embalagem_un") or "g");_set(self.e_obs,i["observacao"]);_set(self.e_validade,i.get("validade"))
+        _set(self.e_nome,i["nome"]);_set(self.e_un,i["unidade"]);self.cb_cat.set(i["categoria"]);_set(self.e_preco,i["valor_unitario"]);_set(self.e_min,i["estoque_minimo"]);_set(self.e_emb_qtd,i.get("embalagem_qtd"));self.cb_emb_un.set(i.get("embalagem_un") or "g");_set(self.e_obs,i["observacao"]);_set(self.e_validade,tema.data_para_br(i.get("validade")))
         self.cb_tipo_item.set("Preparação pronta" if i.get("tipo_item")=="preparacao_pronta" else "Insumo")
         self.tbca_id_item=i.get("tbca_id")
         self.tbca_vinculo_definido=bool(i.get("tbca_vinculo_definido", 0))
@@ -1788,7 +1788,7 @@ class AlmoxUI:
         self.e_mov_busca=ctk.CTkEntry(f,placeholder_text="Buscar produto pelo nome...",width=200);self.e_mov_busca.pack(side="left",padx=3);self.e_mov_busca.bind("<KeyRelease>",lambda _e:self._filtrar_itens_movimento())
         self.cb_mov_item=ctk.CTkComboBox(f,values=[f"{x['id_item']} — {x['nome']} ({x['unidade']})" for x in self.itens],width=240);self.cb_mov_item.pack(side="left",padx=3)
         self.cb_tipo=ctk.CTkComboBox(f,values=["entrada","consumo","perda","ajuste_entrada","ajuste_saida"],width=150);self.cb_tipo.pack(side="left",padx=3);self.cb_tipo.set("entrada")
-        self.e_mov_data=ctk.CTkEntry(f,width=120);self.e_mov_data.pack(side="left",padx=3);_set(self.e_mov_data,adb.hoje())
+        self.e_mov_data=tema.CampoData(f,width=120,placeholder_text="DD/MM/AAAA");self.e_mov_data.pack(side="left",padx=3);_set(self.e_mov_data,tema.data_para_br(adb.hoje()))
         self.e_mov_qtd=ctk.CTkEntry(f,width=100,placeholder_text="Quantidade");self.e_mov_qtd.pack(side="left",padx=3)
         self.e_mov_preco=ctk.CTkEntry(f,width=140,placeholder_text="Preço unitário (R$)");self.e_mov_preco.pack(side="left",padx=3)
         g=ctk.CTkFrame(self.conteudo,fg_color="transparent");g.pack(fill="x")
@@ -1849,7 +1849,7 @@ class AlmoxUI:
                 self.t_mov.insert(
                     "", "end", iid=str(x["id_movimento"]),
                     values=(
-                        x["data"], x["item"], x["motivo"],
+                        tema.data_para_br(x["data"]), x["item"], x["motivo"],
                         _num(x["quantidade"]), _br(x["valor_unitario"]),
                         _br(x["valor_total"]),
                         adb.REFEICOES_LABEL.get(x["refeicao"], "—"),
