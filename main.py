@@ -515,6 +515,7 @@ class AppClinica(ctk.CTk):
         self._layout_principal.add(self._pagina_host, minsize=320, stretch="always")
         self._painel_edicao_frame = None
         self._painel_edicao_shell = None
+        self._painel_edicao_botao_fechar = None
         self._painel_edicao_pilha = []
         self._largura_painel_edicao = 520
         self._modo_editor_mapa = False
@@ -1710,12 +1711,13 @@ class AppClinica(ctk.CTk):
                 font=tema.fonte(14, "bold"),
                 text_color=tema.TEXTO_INVERTIDO,
             ).pack(side="left", fill="x", expand=True, padx=(14, 8))
-            ctk.CTkButton(
+            self._painel_edicao_botao_fechar = ctk.CTkButton(
                 topo, text="×", width=38, height=36, corner_radius=tema.RAIO_CONTROLE,
                 fg_color="transparent", hover_color=tema.VERDE_HOVER,
                 text_color=tema.TEXTO_INVERTIDO, font=tema.fonte(20, "bold"),
                 command=lambda: self.fechar_painel_lateral(self._painel_edicao_frame),
-            ).pack(side="right", padx=7, pady=6)
+            )
+            self._painel_edicao_botao_fechar.pack(side="right", padx=7, pady=6)
             area_conteudo = ctk.CTkFrame(shell, fg_color=tema.FUNDO, corner_radius=0)
             area_conteudo.pack(fill="both", expand=True, padx=8, pady=(0, 8))
             frame = ctk.CTkFrame(area_conteudo, fg_color="transparent", corner_radius=0)
@@ -1730,11 +1732,12 @@ class AppClinica(ctk.CTk):
                 font=ctk.CTkFont(size=14, weight="bold"),
                 text_color=tema.TEXTO,
             ).pack(side="left", fill="x", expand=True)
-            ctk.CTkButton(
+            self._painel_edicao_botao_fechar = ctk.CTkButton(
                 topo, text="×", width=30, height=28, fg_color="transparent",
                 hover_color=tema.VERDE_CLARO, text_color=tema.TEXTO,
                 command=lambda: self.fechar_painel_lateral(self._painel_edicao_frame),
-            ).pack(side="right")
+            )
+            self._painel_edicao_botao_fechar.pack(side="right")
             frame = ctk.CTkFrame(shell, fg_color="transparent", corner_radius=0)
             frame.pack(fill="both", expand=True)
         self._painel_edicao_shell = shell
@@ -1766,11 +1769,15 @@ class AppClinica(ctk.CTk):
         """Abre um diálogo temporário e restaura o formulário pai ao fechá-lo."""
         if self._painel_edicao_shell is not None:
             self._painel_edicao_shell.pack_forget()
-            self._painel_edicao_pilha.append(
-                (self._painel_edicao_shell, self._painel_edicao_frame, self._largura_painel_edicao)
-            )
+            self._painel_edicao_pilha.append((
+                self._painel_edicao_shell,
+                self._painel_edicao_frame,
+                self._largura_painel_edicao,
+                self._painel_edicao_botao_fechar,
+            ))
             self._painel_edicao_shell = None
             self._painel_edicao_frame = None
+            self._painel_edicao_botao_fechar = None
             try:
                 self._layout_principal.forget(self._painel_edicao_host)
             except tk.TclError:
@@ -1784,6 +1791,7 @@ class AppClinica(ctk.CTk):
         shell = self._painel_edicao_shell
         self._painel_edicao_frame = None
         self._painel_edicao_shell = None
+        self._painel_edicao_botao_fechar = None
         if shell is not None:
             try:
                 shell.destroy()
@@ -1794,10 +1802,11 @@ class AppClinica(ctk.CTk):
         except tk.TclError:
             pass
         if self._painel_edicao_pilha:
-            anterior, frame_anterior, largura = self._painel_edicao_pilha.pop()
+            anterior, frame_anterior, largura, botao_fechar_anterior = self._painel_edicao_pilha.pop()
             self._painel_edicao_shell = anterior
             self._painel_edicao_frame = frame_anterior
             self._largura_painel_edicao = largura
+            self._painel_edicao_botao_fechar = botao_fechar_anterior
             anterior.pack(fill="both", expand=True)
             self._garantir_painel_edicao_visivel()
         elif getattr(self, "_modo_editor_mapa", False):
