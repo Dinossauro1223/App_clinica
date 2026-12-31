@@ -563,7 +563,7 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
         bloco.grid(row=0, column=1, padx=4, pady=3, sticky="ew")
         bloco, self.hgt_hora_entry = self._campo(formulario, "Horário (HH:MM)", 105, self.hgt_hora.get())
         bloco.grid(row=0, column=2, padx=4, pady=3, sticky="ew")
-        self.hgt_data_entry.bind("<KeyRelease>", lambda _e: self.hgt_data.set(self.hgt_data_entry.get()))
+        self.hgt_data_entry.bind("<KeyRelease>", lambda _e: self.hgt_data.set(self.hgt_data_entry.get()), add="+")
         self.hgt_hora_entry.bind("<KeyRelease>", lambda _e: self.hgt_hora.set(self.hgt_hora_entry.get()))
         bloco = ctk.CTkFrame(formulario, fg_color="transparent")
         ctk.CTkLabel(bloco, text="Contexto", text_color=tema.VERDE_ESC,
@@ -652,7 +652,7 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
             bloco.grid(row=0, column=idx, padx=3, pady=3, sticky="ew")
             self.pa_entries[chave] = entrada
             if chave == "pa_data":
-                entrada.bind("<KeyRelease>", lambda _e: self.pa_vars["data"].set(entrada.get()))
+                entrada.bind("<KeyRelease>", lambda _e: self.pa_vars["data"].set(entrada.get()), add="+")
             elif chave == "pa_hora":
                 entrada.bind("<KeyRelease>", lambda _e: self.pa_vars["hora"].set(entrada.get()))
         for coluna in range(len(specs)):
