@@ -86,10 +86,16 @@ def _gerar_xlsx(snapshot, destino):
     resumo = wb.active
     resumo.title = "Resumo"
     resumo.append(["Campo", "Valor"])
+    data_competencia = datetime.strptime(str(snapshot["data_competencia"])[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
+    gerado_em = str(snapshot.get("gerado_em", ""))
+    try:
+        gerado_em = datetime.fromisoformat(gerado_em.replace("Z", "+00:00")).strftime("%d/%m/%Y %H:%M:%S")
+    except (TypeError, ValueError):
+        pass
     campos = (
         ("Identificador", snapshot["fechamento_id"]),
-        ("Data de competência", snapshot["data_competencia"]),
-        ("Gerado em", snapshot.get("gerado_em", "")),
+        ("Data de competência", data_competencia),
+        ("Gerado em", gerado_em),
         ("Fuso horário", snapshot.get("fuso_horario", "")),
         ("Estado local", snapshot.get("estado", "")),
         ("Estado remoto", snapshot.get("arquivamento_remoto", {}).get("estado", "")),
