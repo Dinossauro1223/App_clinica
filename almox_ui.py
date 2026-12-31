@@ -874,8 +874,8 @@ class AlmoxUI:
         for m in adb.listar_movimentos(self.db,dia,dia):
             if m["refeicao"] and m["motivo"] in ("consumo","estorno"):
                 sinal="" if m["operacao"]=="saida" else "−"
-                self.t_dia.insert("","end",values=(dia,adb.REFEICOES_LABEL[m["refeicao"]],sinal+_br(m["valor_total"])))
-        if not self.t_dia.get_children():self.t_dia.insert("","end",values=(dia,"Sem consumo lançado","—"))
+                self.t_dia.insert("","end",values=(tema.data_para_br(dia),adb.REFEICOES_LABEL[m["refeicao"]],sinal+_br(m["valor_total"])))
+        if not self.t_dia.get_children():self.t_dia.insert("","end",values=(tema.data_para_br(dia),"Sem consumo lançado","—"))
     def _analise(self):
         """Indicadores de compras, consumo, perdas e Curva ABC por período."""
         cabecalho = ctk.CTkFrame(self.conteudo, fg_color="transparent")
@@ -1713,8 +1713,8 @@ class AlmoxUI:
             self.t_rep.insert("","end",iid=str(p["id_pedido"]),values=(
                 p["item"],_num(p["quantidade"]),_num(p.get("quantidade_recebida")) if p.get("quantidade_recebida") is not None else "—",
                 _br(p.get("custo_total_recebido")) if p.get("custo_total_recebido") is not None else "—",
-                p["solicitado_em"],p["solicitado_por"] or "—",
-                p["fornecedor"] or "—",p["status"],p["recebido_em"] or "—",sincronizacao))
+                tema.data_hora_para_br(p["solicitado_em"]),p["solicitado_por"] or "—",
+                p["fornecedor"] or "—",p["status"],tema.data_hora_para_br(p.get("recebido_em")) or "—",sincronizacao))
         self.t_prazos.delete(*self.t_prazos.get_children())
         for p in arep.prazos_medios(self.db):
             medio="—" if p["prazo_medio_dias"] is None else _num(p["prazo_medio_dias"])
