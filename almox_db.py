@@ -84,8 +84,11 @@ def conectar(db):
 def agora(): return datetime.now(FUSO).isoformat(timespec="seconds")
 def hoje(): return datetime.now(FUSO).date().isoformat()
 def _data(v):
- try:return date.fromisoformat(str(v)).isoformat()
- except (TypeError,ValueError):raise ValueError("Data inválida. Use AAAA-MM-DD.")
+ texto=str(v or "").strip()
+ for formato in ("%d/%m/%Y","%Y-%m-%d","%d/%m/%y"):
+  try:return datetime.strptime(texto[:10],formato).date().isoformat()
+  except (TypeError,ValueError):continue
+ raise ValueError("Data inválida. Use DD/MM/AAAA.")
 def _d(v,campo="valor",obrigatorio=False,minimo=None):
  if v in (None,""):
   if obrigatorio:raise ValueError(f"Informe {campo}.")
