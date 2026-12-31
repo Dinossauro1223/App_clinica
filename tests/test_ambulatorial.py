@@ -57,6 +57,13 @@ class TestCalculos(unittest.TestCase):
         )
         self.assertEqual(resultado["faixa_etaria"], (30, 39))
 
+    def test_composicao_por_dobras_aplica_coeficientes_da_faixa_de_16_anos(self):
+        resultado = amb.estimar_composicao_por_dobras(
+            60, 16, "Feminino", 15, 8, 12, 10
+        )
+        self.assertEqual(resultado["faixa_etaria"], (16, 16))
+        self.assertGreater(resultado["percentual_gordura"], 0)
+
     def test_composicao_por_dobras_exige_quatro_medidas_e_faixa_validada(self):
         with self.assertRaises(amb.ErroAmbulatorial):
             amb.estimar_composicao_por_dobras(70, 35, "Feminino", 18, 10, 20, "")
