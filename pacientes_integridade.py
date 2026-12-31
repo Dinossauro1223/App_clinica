@@ -14,6 +14,7 @@ TABELAS_REFERENCIADAS = (
     ("Condutas_Alta_Docs", "id_paciente"),
     ("Consulta_Recomendacoes", "id_paciente"),
     ("Pep_Evolucoes", "id_paciente"),
+    ("Clinica_Fichas_Dieta", "id_paciente"),
 )
 
 
