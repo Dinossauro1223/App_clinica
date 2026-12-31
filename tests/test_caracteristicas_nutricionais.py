@@ -158,6 +158,49 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertIn("Individualizar energia e proteína", por_sigla["DRC"]["mensagem"])
         self.assertNotIn("Orientação geral:", por_sigla["DRC"]["mensagem"])
 
+    def test_indicadores_renais_automaticos_derivam_nrs_e_pp_sem_diagnosticar(self):
+        registro = {
+            "drc": 1, "idade_anos": 70, "pp_cm": 30.0,
+            "nrs2002_json": {
+                "completo": True, "escore": 3, "grau": "risco",
+                "rotulo": "3 pontos — Risco nutricional",
+            },
+            "avaliacao_json": {"dados": {"edema": "Ausente"}},
+        }
+        indicadores = ev.indicadores_renais_automaticos(registro)
+        self.assertTrue(indicadores["risco_desnutricao"])
+        self.assertTrue(indicadores["indicador_baixa_massa_muscular"])
+        self.assertIsNone(indicadores["fragilidade_sarcopenia"])
+        self.assertIsNone(indicadores["catabolismo"])
+        texto = " ".join(indicadores["mensagens"])
+        self.assertIn("NRS-2002 positiva", texto)
+        self.assertIn("não confirma sarcopenia", texto)
+        self.assertIn("Catabolismo: não inferido", texto)
+
+    def test_edema_impede_classificar_pp_como_sinal_de_baixa_massa_muscular(self):
+        registro = {
+            "drc": 1, "idade_anos": 70, "pp_cm": 29.0,
+            "nrs2002_json": {"completo": False},
+            "avaliacao_json": {"dados": {"edema": "Membros inferiores"}},
+        }
+        indicadores = ev.indicadores_renais_automaticos(registro)
+        self.assertIsNone(indicadores["indicador_baixa_massa_muscular"])
+        self.assertIn("não interpretado", " ".join(indicadores["mensagens"]))
+
+    def test_indicador_de_baixa_massa_muscular_impede_restricao_proteica_renal_automatica(self):
+        resultado = ev.avaliar_contexto_renal(
+            {
+                "referencia": "KDIGO 2024", "condicao_renal": "DRC",
+                "drc_confirmada": True, "modalidade_tratamento": "conservador",
+                "dialise": "nao", "tfge": 25, "estabilidade_metabolica": "estavel",
+                "indicador_baixa_massa_muscular": True,
+            },
+            peso_kg=60, idade_anos=70,
+        )
+        self.assertIsNone(resultado["recomendacao_proteica"]["g_kg_dia"])
+        self.assertTrue(resultado["indicador_baixa_massa_muscular"])
+        self.assertIn("não confirma sarcopenia", resultado["recomendacao_proteica"]["texto"])
+
     def test_drc_sem_modalidade_informada_avisa_para_nao_presumir_tratamento(self):
         recomendacoes = mdb.recomendacoes_caracteristicas(
             self.db, {"idade_anos": 42, "drc": 1, "modalidade_drc": "nao_informada"}

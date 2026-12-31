@@ -22,6 +22,16 @@ REFERENCIAS_EVOLUCAO = {
         "of controlled clinical trials. Clinical Nutrition, v. 22, n. 3, p. 321-336, 2003. "
         "DOI: 10.1016/S0261-5614(02)00214-5."
     ),
+    "ewgsop2_2019": (
+        "CRUZ-JENTOFT, Alfonso J. et al. Sarcopenia: revised European consensus on definition and diagnosis. "
+        "Age and Ageing, v. 48, n. 1, p. 16-31, 2019. DOI: 10.1093/ageing/afy169."
+    ),
+    "anzssfr_2022": (
+        "DALY, R. M. et al. Screening, Diagnosis and Management of Sarcopenia and Frailty in Hospitalized "
+        "Older Adults: Recommendations from the Australian and New Zealand Society for Sarcopenia and "
+        "Frailty Research (ANZSSFR) Expert Working Group. The Journal of Nutrition, Health and Aging, "
+        "v. 26, n. 6, p. 637-651, 2022. DOI: 10.1007/s12603-022-1801-0."
+    ),
     "glim2019": (
         "CEDERHOLM, Tommy et al. GLIM criteria for the diagnosis of malnutrition: a consensus report "
         "from the global clinical nutrition community. Clinical Nutrition, v. 38, n. 1, p. 1-9, 2019. "
@@ -683,6 +693,104 @@ def formatar_antropometria(dados):
     return f"**Antropometria {data}:** " + "; ".join(partes) + f"; IMC: {formatar_numero_pt(imc, 1)} kg/m² ({classificacao})."
 
 
+def indicadores_renais_automaticos(registro):
+    """Deriva sinais de triagem para DRC sem inferir diagnósticos de medidas isoladas."""
+    registro = dict(registro or {})
+    saida = {
+        "risco_desnutricao": None,
+        "indicador_baixa_massa_muscular": None,
+        "fragilidade_sarcopenia": None,
+        "catabolismo": None,
+        "mensagens": [],
+    }
+    if not registro.get("drc"):
+        return saida
+
+    def ler_objeto(valor):
+        if isinstance(valor, dict):
+            return valor
+        try:
+            return json.loads(valor or "{}") if isinstance(valor, str) else {}
+        except (TypeError, ValueError):
+            return {}
+
+    nrs = ler_objeto(registro.get("nrs2002_json"))
+    if nrs.get("completo") is True:
+        try:
+            escore = float(str(nrs.get("escore")).replace(",", ".")) if nrs.get("escore") not in (None, "") else None
+        except (TypeError, ValueError):
+            escore = None
+        if escore is not None:
+            saida["risco_desnutricao"] = escore >= 3
+            if escore >= 3:
+                saida["mensagens"].append(
+                    f"Risco nutricional: triagem NRS-2002 positiva ({escore:g} pontos; ≥3). "
+                    "Indica risco e requer avaliação; não confirma desnutrição."
+                )
+            else:
+                saida["mensagens"].append(
+                    f"Triagem NRS-2002: {escore:g} ponto(s), sem positividade nesta avaliação; "
+                    "isso não exclui desnutrição."
+                )
+        elif nrs.get("grau") == "triagem_negativa":
+            saida["risco_desnutricao"] = False
+            saida["mensagens"].append(
+                "Triagem NRS-2002 inicial negativa; manter acompanhamento conforme evolução clínica."
+            )
+        else:
+            saida["mensagens"].append(
+                "Risco nutricional: NRS-2002 incompleto ou indisponível; não classificado automaticamente."
+            )
+    else:
+        saida["mensagens"].append(
+            "Risco nutricional: NRS-2002 incompleto ou indisponível; não classificado automaticamente."
+        )
+
+    if registro.get("antropometria_nao_realizada"):
+        saida["mensagens"].append(
+            "Indicador muscular: não calculado porque a antropometria não foi realizada nesta avaliação."
+        )
+    else:
+        try:
+            idade = float(str(registro.get("idade_anos") or "").replace(",", "."))
+            pp = float(str(registro.get("pp_cm") or "").replace(",", "."))
+        except (TypeError, ValueError):
+            idade = pp = None
+        avaliacao = ler_objeto(registro.get("avaliacao_json"))
+        dados_av = avaliacao.get("dados") or {}
+        edema = str(dados_av.get("edema") or "").strip().casefold()
+        edema_presente = bool(edema and edema not in ("ausente", "não", "nao", "none", "0"))
+        if idade is not None and idade >= 65 and pp is not None:
+            if edema_presente:
+                saida["mensagens"].append(
+                    "Indicador muscular: perímetro da panturrilha não interpretado pelo limiar de triagem "
+                    "devido a edema registrado."
+                )
+            elif pp < 31:
+                saida["indicador_baixa_massa_muscular"] = True
+                saida["mensagens"].append(
+                    f"Indicador muscular: PP {formatar_numero_pt(pp, 1)} cm (<31 cm) sugere possível "
+                    "baixa massa muscular em pessoa idosa. É sinal de triagem, não confirma sarcopenia; "
+                    "complementar com avaliação de força e confirmação de massa muscular."
+                )
+            else:
+                saida["indicador_baixa_massa_muscular"] = False
+                saida["mensagens"].append(
+                    f"Indicador muscular: PP {formatar_numero_pt(pp, 1)} cm, não abaixo do limiar de "
+                    "31 cm usado como sinal de triagem em idosos. Isso não exclui sarcopenia."
+                )
+        else:
+            saida["mensagens"].append(
+                "Indicador muscular: não classificado pelo limiar de panturrilha, aplicável à triagem "
+                "de pessoas idosas com medida disponível."
+            )
+    saida["mensagens"].append(
+        "Catabolismo: não inferido automaticamente por peso, IMC ou circunferências; exige avaliação "
+        "da condição clínica, inflamação e estabilidade metabólica."
+    )
+    return saida
+
+
 def _fmt_numero_evolucao(valor):
     return formatar_numero_pt(_numero(valor, "Incremento diário", minimo=0.000001))
 
@@ -906,18 +1014,36 @@ def gerar_evolucao(dados):
             }.get(renal.get("estabilidade_metabolica"))
             if estabilidade_rotulo:
                 partes_renais.append(f"estabilidade metabólica: {estabilidade_rotulo}")
-            for chave, rotulo in (
-                ("catabolismo", "catabolismo"),
-                ("risco_desnutricao", "risco de desnutrição"),
-                ("fragilidade_sarcopenia", "fragilidade/sarcopenia"),
-            ):
-                valor = renal.get(chave)
-                # Só apresentar esses achados quando avaliados/registrados.
-                # Ausência de dado não equivale a "não", nem deve gerar campo vazio.
-                if valor is True:
-                    partes_renais.append(f"{rotulo}: sim")
-                elif valor is False:
-                    partes_renais.append(f"{rotulo}: não")
+            if renal.get("risco_desnutricao") is True:
+                partes_renais.append(
+                    "triagem NRS-2002 positiva para risco nutricional; não equivale a diagnóstico de desnutrição"
+                )
+            elif renal.get("risco_desnutricao") is False:
+                partes_renais.append(
+                    "NRS-2002 sem positividade nesta triagem; isso não exclui desnutrição"
+                )
+            if renal.get("indicador_baixa_massa_muscular") is True:
+                citacoes_musculo = (
+                    _citar_fonte(fontes_usadas, "ewgsop2_2019")
+                    + _citar_fonte(fontes_usadas, "anzssfr_2022")
+                )
+                partes_renais.append(
+                    "PP abaixo do limiar de triagem em pessoa idosa: possível baixa massa muscular; "
+                    "não confirma sarcopenia. Complementar com força e confirmação de massa muscular"
+                    + citacoes_musculo
+                )
+            elif renal.get("indicador_baixa_massa_muscular") is False:
+                partes_renais.append(
+                    "PP não abaixo do limiar de triagem para idosos; isso não exclui sarcopenia"
+                )
+            if renal.get("catabolismo") is True:
+                partes_renais.append("catabolismo: sinalizado na avaliação clínica")
+            elif renal.get("catabolismo") is False:
+                partes_renais.append("catabolismo: não sinalizado na avaliação clínica")
+            else:
+                partes_renais.append(
+                    "catabolismo: não inferido por antropometria isolada; avaliar condição clínica e inflamação"
+                )
             linhas.append("**Avaliação renal:** " + "; ".join(partes_renais) + ".")
             recomendacao_renal = renal.get("recomendacao_proteica") or {}
             if recomendacao_renal.get("texto"):
@@ -1695,6 +1821,14 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         linhas_extra.append(
             "Triagem NRS-2002: " + str(nrs.get("rotulo") or r.get("nrs2002_classificacao")) + citacao_nrs
         )
+    indicadores_renais = indicadores_renais_automaticos(r)
+    if r.get("drc"):
+        if indicadores_renais.get("risco_desnutricao") is not None or nrs.get("grau"):
+            _citar_fonte(fontes_usadas, "nrs2002")
+        if indicadores_renais.get("indicador_baixa_massa_muscular") is True:
+            _citar_fonte(fontes_usadas, "ewgsop2_2019")
+            _citar_fonte(fontes_usadas, "anzssfr_2022")
+        linhas_extra.extend(indicadores_renais.get("mensagens") or [])
     try:
         idade_anos = float(r.get("idade_anos")) if r.get("idade_anos") not in (None, "") else None
         if idade_anos is not None and (not isfinite(idade_anos) or idade_anos < 0):
