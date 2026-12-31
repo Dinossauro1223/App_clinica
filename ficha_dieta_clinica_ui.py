@@ -1853,8 +1853,76 @@ class FichaDietaClinicaUI:
             self.exam_rows.remove(linha)
 
     def _montar_metas(self, master):
-        sec = self._secao(master, "Metas nutricionais",
-                          "As metas são definidas pelo nutricionista conforme avaliação e necessidades individuais.")
+        sec = self._secao(
+            master, "Metas nutricionais",
+            "O sistema pode calcular estimativas a partir dos dados preenchidos. Confira a indicação, a equação e os valores "
+            "antes de utilizá-los; todos os resultados permanecem editáveis pelo profissional."
+        )
+        controles = ctk.CTkFrame(sec, fg_color=tema.FUNDO, corner_radius=8)
+        controles.pack(fill="x", padx=5, pady=4)
+        self.var_meta_energia_auto = tk.BooleanVar(value=False)
+        self.var_meta_proteina_auto = tk.BooleanVar(value=False)
+        ctk.CTkCheckBox(
+            controles, text="Calcular energia automaticamente",
+            variable=self.var_meta_energia_auto,
+            command=self._atualizar_metas_automaticas,
+            text_color=tema.TEXTO,
+        ).grid(row=0, column=0, sticky="w", padx=8, pady=5)
+        ctk.CTkCheckBox(
+            controles, text="Calcular proteína por g/kg",
+            variable=self.var_meta_proteina_auto,
+            command=self._atualizar_metas_automaticas,
+            text_color=tema.TEXTO,
+        ).grid(row=0, column=1, sticky="w", padx=8, pady=5)
+        bloco, self.cb_metodo_energia = self._campo(
+            controles, "Método energético", "Selecione o método", 250
+        )
+        self.cb_metodo_energia.destroy()
+        self.cb_metodo_energia = ctk.CTkComboBox(
+            bloco, values=["DRI 2023 (adulto)", "Fórmula de bolso", "Manual"],
+            state="readonly", width=250, fg_color=tema.BRANCO,
+            command=lambda _v: self._atualizar_metas_automaticas(),
+        )
+        self.cb_metodo_energia.set("DRI 2023 (adulto)")
+        self.cb_metodo_energia.pack(fill="x")
+        bloco.grid(row=1, column=0, sticky="ew", padx=8, pady=4)
+        bloco, self.cb_naf_meta = self._campo(controles, "NAF", "", 180)
+        self.cb_naf_meta.destroy()
+        self.cb_naf_meta = ctk.CTkComboBox(
+            bloco, values=["Inativo", "Pouco ativo", "Ativo", "Muito ativo"],
+            state="readonly", width=180, fg_color=tema.BRANCO,
+            command=lambda _v: self._atualizar_metas_automaticas(),
+        )
+        self.cb_naf_meta.set("Inativo")
+        self.cb_naf_meta.pack(fill="x")
+        bloco.grid(row=1, column=1, sticky="ew", padx=8, pady=4)
+        bloco, self.cb_fator_kcal_kg = self._campo(controles, "Fator de bolso (kcal/kg)", "", 180)
+        self.cb_fator_kcal_kg.destroy()
+        self.cb_fator_kcal_kg = ctk.CTkComboBox(
+            bloco, values=["25", "30", "35"], width=180,
+            fg_color=tema.BRANCO,
+        )
+        self.cb_fator_kcal_kg.set("25")
+        self.cb_fator_kcal_kg.pack(fill="x")
+        bloco.grid(row=1, column=2, sticky="ew", padx=8, pady=4)
+        bloco, self.cb_fator_proteina = self._campo(controles, "Proteína (g/kg)", "", 180)
+        self.cb_fator_proteina.destroy()
+        self.cb_fator_proteina = ctk.CTkComboBox(
+            bloco, values=["0,8", "1,0", "1,2", "1,5", "2,0"],
+            width=180, fg_color=tema.BRANCO,
+        )
+        self.cb_fator_proteina.set("1,0")
+        self.cb_fator_proteina.pack(fill="x")
+        bloco.grid(row=1, column=3, sticky="ew", padx=8, pady=4)
+        for coluna in range(4):
+            controles.grid_columnconfigure(coluna, weight=1)
+        self.lbl_metas_calculo = ctk.CTkLabel(
+            controles,
+            text="Os cálculos só são executados quando a respectiva caixa está marcada.",
+            text_color=tema.SUAVE, font=tema.fonte(9), anchor="w", justify="left",
+        )
+        self.lbl_metas_calculo.grid(row=2, column=0, columnspan=4, sticky="ew", padx=8, pady=(0, 6))
+
         grade = ctk.CTkFrame(sec, fg_color="transparent")
         grade.pack(fill="x")
         self.meta_entries = {}
@@ -1873,8 +1941,121 @@ class FichaDietaClinicaUI:
             self.meta_entries[key] = entry
         for col in range(4):
             grade.grid_columnconfigure(col, weight=1)
-        bloco, self.t_meta_observacoes = self._texto(sec, "Observações e justificativa das metas", 3, 900)
+        bloco, self.t_meta_observacoes = self._texto(
+            sec, "Observações e justificativa das metas", 3, 900
+        )
         bloco.pack(fill="x", padx=5, pady=4)
+
+        self.var_aplicar_distribuicao_macros = tk.BooleanVar(value=False)
+        barra_macros = ctk.CTkFrame(sec, fg_color=tema.FUNDO, corner_radius=8)
+        barra_macros.pack(fill="x", padx=5, pady=(4, 1))
+        ctk.CTkCheckBox(
+            barra_macros, text="Calcular carboidratos e lipídios por distribuição energética",
+            variable=self.var_aplicar_distribuicao_macros,
+            command=self._aplicar_distribuicao_macros,
+            text_color=tema.TEXTO,
+        ).pack(side="left", padx=8, pady=6)
+        self.cb_distribuicao_macros = ctk.CTkComboBox(
+            barra_macros,
+            values=[
+                "Personalizada", "50% carboidratos / 20% proteínas / 30% lipídios",
+                "55% carboidratos / 15% proteínas / 30% lipídios",
+                "45% carboidratos / 25% proteínas / 30% lipídios",
+            ],
+            state="readonly", width=420, fg_color=tema.BRANCO,
+            command=lambda _v: self._aplicar_distribuicao_macros(),
+        )
+        self.cb_distribuicao_macros.set("Personalizada")
+        self.cb_distribuicao_macros.pack(side="right", padx=8, pady=5)
+
+    def _atualizar_metas_automaticas(self, _evento=None):
+        """Preenche energia/proteína somente quando o profissional habilita os cálculos."""
+        if not hasattr(self, "meta_entries"):
+            return
+        avisos = []
+        peso = nc.parse_num(self.antropometria["peso_kg"].get()) if hasattr(self, "antropometria") else None
+        idade = nc.parse_num(self.e_idade.get()) if hasattr(self, "e_idade") else None
+        sexo = self._sexo_antropometrico() if hasattr(self, "cb_genero") else None
+        if self.var_meta_energia_auto.get():
+            metodo = self.cb_metodo_energia.get()
+            try:
+                if metodo == "DRI 2023 (adulto)":
+                    if idade is None or idade < 19:
+                        raise amb.ErroAmbulatorial(
+                            "A equação DRI 2023 selecionada é para adultos a partir de 19 anos."
+                        )
+                    if sexo is None:
+                        raise amb.ErroAmbulatorial("Informe o gênero para aplicar a equação DRI 2023.")
+                    naf = {
+                        "Inativo": "inativo", "Pouco ativo": "pouco_ativo",
+                        "Ativo": "ativo", "Muito ativo": "muito_ativo",
+                    }.get(self.cb_naf_meta.get(), "inativo")
+                    altura = nc.parse_num(self.antropometria["altura_cm"].get())
+                    resultado = amb.calcular_dri_2023_adulto(
+                        idade, sexo, peso, altura, naf
+                    )
+                elif metodo == "Fórmula de bolso":
+                    fator = nc.parse_num(self.cb_fator_kcal_kg.get())
+                    resultado = amb.calcular_formula_bolso(peso, fator)
+                else:
+                    resultado = None
+                if resultado is not None:
+                    self.meta_entries["energia_kcal_dia"].delete(0, "end")
+                    self.meta_entries["energia_kcal_dia"].insert(0, f"{resultado:.0f}")
+                    avisos.append(f"Energia estimada: {resultado:.0f} kcal/dia.")
+            except (amb.ErroAmbulatorial, TypeError, ValueError) as exc:
+                avisos.append(str(exc))
+        if self.var_meta_proteina_auto.get():
+            try:
+                fator = nc.parse_num(self.cb_fator_proteina.get())
+                resultado = amb.calcular_necessidade_proteica(peso, fator)
+                self.meta_entries["proteina_g_dia"].delete(0, "end")
+                self.meta_entries["proteina_g_dia"].insert(0, f"{resultado:.1f}")
+                avisos.append(
+                    f"Proteína estimada: {resultado:.1f} g/dia ({fator:g} g/kg)."
+                )
+            except (amb.ErroAmbulatorial, TypeError, ValueError) as exc:
+                avisos.append(str(exc))
+        if not avisos:
+            avisos.append(
+                "Estimativas desativadas; os campos continuam livres para preenchimento manual."
+            )
+        self.lbl_metas_calculo.configure(text=" ".join(avisos))
+
+    def _aplicar_distribuicao_macros(self, _evento=None):
+        if not hasattr(self, "meta_entries") or not self.var_aplicar_distribuicao_macros.get():
+            return
+        distribuicao = self.cb_distribuicao_macros.get()
+        mapa = {
+            "50% carboidratos / 20% proteínas / 30% lipídios": (50, 20, 30),
+            "55% carboidratos / 15% proteínas / 30% lipídios": (55, 15, 30),
+            "45% carboidratos / 25% proteínas / 30% lipídios": (45, 25, 30),
+        }
+        if distribuicao not in mapa:
+            self.lbl_metas_calculo.configure(
+                text="Distribuição personalizada: informe diretamente os gramas de cada macronutriente."
+            )
+            return
+        kcal = nc.parse_num(self.meta_entries["energia_kcal_dia"].get())
+        if kcal is None or kcal <= 0:
+            self.lbl_metas_calculo.configure(
+                text="Informe ou calcule primeiro a energia diária para aplicar a distribuição de macros."
+            )
+            return
+        carbo_pct, _proteina_pct, lip_pct = mapa[distribuicao]
+        carbo = kcal * carbo_pct / 100 / 4
+        lipidios = kcal * lip_pct / 100 / 9
+        self.meta_entries["carboidrato_g_dia"].delete(0, "end")
+        self.meta_entries["carboidrato_g_dia"].insert(0, f"{carbo:.1f}")
+        self.meta_entries["lipidios_g_dia"].delete(0, "end")
+        self.meta_entries["lipidios_g_dia"].insert(0, f"{lipidios:.1f}")
+        self.lbl_metas_calculo.configure(
+            text=(
+                f"Distribuição aplicada sobre {kcal:.0f} kcal/dia: "
+                f"{carbo_pct}% de carboidratos e {lip_pct}% de lipídios. "
+                "A meta proteica permanece independente e editável."
+            )
+        )
 
     def _montar_recordatorio(self, master):
         sec = self._secao(
@@ -2256,6 +2437,16 @@ class FichaDietaClinicaUI:
             if any(valores.values()):
                 medicamentos.append(valores)
         metas = {key: widget.get().strip() for key, widget in self.meta_entries.items()}
+        metas.update({
+            "calculo_energetico_automatico": bool(self.var_meta_energia_auto.get()),
+            "metodo_energetico": self.cb_metodo_energia.get(),
+            "naf": self.cb_naf_meta.get(),
+            "fator_kcal_kg": self.cb_fator_kcal_kg.get(),
+            "calculo_proteina_automatico": bool(self.var_meta_proteina_auto.get()),
+            "fator_proteina_g_kg": self.cb_fator_proteina.get(),
+            "aplicar_distribuicao_macros": bool(self.var_aplicar_distribuicao_macros.get()),
+            "distribuicao_macros": self.cb_distribuicao_macros.get(),
+        })
         metas["observacoes"] = self.t_meta_observacoes.get("1.0", "end-1c").strip()
 
         refeicoes = []
@@ -2444,6 +2635,15 @@ class FichaDietaClinicaUI:
         for chave, campo in self.meta_entries.items():
             campo.delete(0, "end")
             campo.insert(0, str(metas.get(chave) or ""))
+        self.var_meta_energia_auto.set(bool(metas.get("calculo_energetico_automatico")))
+        self.cb_metodo_energia.set(metas.get("metodo_energetico") or "DRI 2023 (adulto)")
+        self.cb_naf_meta.set(metas.get("naf") or "Inativo")
+        self.cb_fator_kcal_kg.set(metas.get("fator_kcal_kg") or "25")
+        self.var_meta_proteina_auto.set(bool(metas.get("calculo_proteina_automatico")))
+        self.cb_fator_proteina.set(metas.get("fator_proteina_g_kg") or "1,0")
+        self.var_aplicar_distribuicao_macros.set(bool(metas.get("aplicar_distribuicao_macros")))
+        self.cb_distribuicao_macros.set(metas.get("distribuicao_macros") or "Personalizada")
+        self._atualizar_metas_automaticas()
         self.t_meta_observacoes.delete("1.0", "end")
         self.t_meta_observacoes.insert("1.0", str(metas.get("observacoes") or ""))
 
