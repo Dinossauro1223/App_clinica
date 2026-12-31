@@ -223,9 +223,33 @@ def inicializar(db_path):
 
 
 def listar_pacientes(db_path, termo=""):
-    """Consulta o cadastro central de pacientes pelo ID, sem criar duplicatas por nome."""
-    import mapa_db as mdb
-    return mdb.listar_pacientes(db_path, termo)
+    """Pesquisa todo o cadastro central sem o limite antigo de 300 pacientes."""
+    inicializar(db_path)
+    termo = str(termo or "").strip()
+    conn = ga.conectar(db_path)
+    try:
+        if termo:
+            padrao = "%" + termo + "%"
+            rows = conn.execute(
+                """SELECT id_paciente,nome,data_nascimento,sexo
+                   FROM Pacientes
+                   WHERE nome LIKE ? COLLATE NOCASE
+                      OR CAST(id_paciente AS TEXT) LIKE ?
+                   ORDER BY nome COLLATE NOCASE,id_paciente""",
+                (padrao, padrao),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """SELECT id_paciente,nome,data_nascimento,sexo
+                   FROM Pacientes ORDER BY nome COLLATE NOCASE,id_paciente"""
+            ).fetchall()
+        return [
+            {"id_paciente": int(row[0]), "nome": row[1] or "",
+             "data_nascimento": row[2] or "", "sexo": row[3] or ""}
+            for row in rows
+        ]
+    finally:
+        conn.close()
 
 
 def pesquisar_tbca(db_path, termo="", limite=60):
@@ -554,6 +578,45 @@ def obter_ficha_dieta(db_path, id_ficha_dieta):
         "criado_em": dados.get("criado_em"),
         "atualizado_em": dados.get("atualizado_em"),
     }
+
+
+def listar_fichas_dieta(db_path, id_paciente, termo=""):
+    """Lista todas as versões de ficha do paciente, sem atualizar ou sobrescrever registros."""
+    inicializar(db_path)
+    conn = ga.conectar(db_path)
+    try:
+        sql = f"""SELECT id_ficha_dieta,id_paciente,paciente_nome,data_atendimento,
+                         dados_json,criado_em,atualizado_em
+                  FROM {TABELA_DIETAS} WHERE id_paciente=?"""
+        args = [int(id_paciente)]
+        termo = str(termo or "").strip()
+        if termo:
+            sql += " AND (paciente_nome LIKE ? COLLATE NOCASE OR CAST(id_ficha_dieta AS TEXT) LIKE ?)"
+            args.extend(("%" + termo + "%", "%" + termo + "%"))
+        sql += " ORDER BY data_atendimento DESC,criado_em DESC,id_ficha_dieta DESC"
+        rows = conn.execute(sql, args).fetchall()
+        resultado = []
+        for row in rows:
+            anamnese = _ler_json(row["dados_json"], {})
+            identificacao = anamnese.get("identificacao") or {}
+            hora = str(identificacao.get("hora_atendimento") or "").strip()
+            if not hora:
+                try:
+                    hora = datetime.fromisoformat(str(row["criado_em"])).strftime("%H:%M")
+                except (TypeError, ValueError):
+                    hora = "—"
+            resultado.append({
+                "id_ficha_dieta": int(row["id_ficha_dieta"]),
+                "id_paciente": row["id_paciente"],
+                "paciente_nome": row["paciente_nome"],
+                "data_atendimento": row["data_atendimento"],
+                "hora_atendimento": hora,
+                "criado_em": row["criado_em"],
+                "atualizado_em": row["atualizado_em"],
+            })
+        return resultado
+    finally:
+        conn.close()
 
 
 def _texto(valor, padrao="Não informado"):
