@@ -74,6 +74,12 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         self.assertIn('"snapshot": copy.deepcopy(receita)', FONTE)
         self.assertIn("[Snapshot]", FONTE)
 
+    def test_retorno_ao_historico_alerta_sobre_alteracoes_nao_salvas(self):
+        self.assertIn("def _assinatura_formulario", FONTE)
+        self.assertIn("def _voltar_historico_com_confirmacao", FONTE)
+        self.assertIn("Alterações não salvas", FONTE)
+        self.assertIn("self._assinatura_salva = self._assinatura_formulario()", FONTE)
+
     def test_recordatorio_comeca_com_seis_refeicoes_e_permite_adicionais(self):
         self.assertIn(
             '"Desjejum", "Colação", "Almoço", "Lanche da tarde", "Jantar", "Ceia"',
