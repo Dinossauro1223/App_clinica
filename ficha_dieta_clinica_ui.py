@@ -469,16 +469,19 @@ class FichaDietaClinicaUI:
     def _voltar_historico_com_confirmacao(self):
         atual = self._assinatura_formulario()
         salvo = getattr(self, "_assinatura_salva", None)
-        if atual != salvo:
+        if atual is None or salvo is None or atual != salvo:
             descartar = messagebox.askyesno(
                 "Alterações não salvas",
-                "Esta ficha tem alterações que ainda não foram salvas. "
+                "Esta ficha tem alterações que ainda não foram salvas ou não puderam ser comparadas. "
                 "Deseja descartá-las e retornar ao histórico?",
                 parent=self.app
             )
             if not descartar:
                 return
-        self._mostrar_historico_paciente(self.paciente_atual)
+        if self.paciente_atual:
+            self._mostrar_historico_paciente(self.paciente_atual)
+        else:
+            self._mostrar_lista_pacientes()
 
     def _campo(self, master, titulo, placeholder="", largura=250, valor=""):
         bloco = ctk.CTkFrame(master, fg_color="transparent")
