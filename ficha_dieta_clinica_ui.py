@@ -507,9 +507,12 @@ class FichaDietaClinicaUI:
         item = self.pacientes.get(rotulo)
         if not item:
             return
-        self.id_paciente = item["id_paciente"]
+        self.id_paciente = int(item["id_paciente"])
+        self._nome_vinculado = item["nome"]
+        self._bloqueia_nome = True
         self.e_nome.delete(0, "end")
         self.e_nome.insert(0, item["nome"])
+        self._bloqueia_nome = False
         sexo = str(item.get("sexo") or "").strip().lower()
         if sexo in {"f", "feminino", "mulher"}:
             self.cb_genero.set("Feminino")
@@ -537,26 +540,33 @@ class FichaDietaClinicaUI:
         )
         self.cb_paciente.pack(fill="x")
         bloco.pack(fill="x", padx=4, pady=4)
-        self.id_paciente = None
         grade = ctk.CTkFrame(sec, fg_color="transparent")
         grade.pack(fill="x", padx=4, pady=4)
         campos = [
-            ("Nome completo", "Nome do paciente", 390),
-            ("Data do atendimento", "AAAA-MM-DD", 170),
-            ("Idade", "Anos", 100),
+            ("Nome completo", "Nome do paciente", 350),
+            ("Data do atendimento", "AAAA-MM-DD", 155),
+            ("Horário do atendimento", "HH:MM", 105),
+            ("Idade", "Anos", 85),
         ]
-        self.e_nome = self.e_data = self.e_idade = None
+        self.e_nome = self.e_data = self.e_hora_atendimento = self.e_idade = None
+        self._nome_vinculado = getattr(self, "_nome_vinculado", "")
+        self._bloqueia_nome = False
         for idx, (rotulo, placeholder, width) in enumerate(campos):
-            box, entry = self._campo(grade, rotulo, placeholder, width,
-                                     date.today().isoformat() if rotulo.startswith("Data") else "")
+            valor_inicial = date.today().isoformat() if rotulo.startswith("Data") else (
+                datetime.now().strftime("%H:%M") if rotulo.startswith("Horário") else ""
+            )
+            box, entry = self._campo(grade, rotulo, placeholder, width, valor_inicial)
             box.grid(row=0, column=idx, sticky="ew", padx=5, pady=4)
             if rotulo == "Nome completo":
                 self.e_nome = entry
             elif rotulo.startswith("Data"):
                 self.e_data = entry
+            elif rotulo.startswith("Horário"):
+                self.e_hora_atendimento = entry
             else:
                 self.e_idade = entry
-        for col in range(3):
+        self.e_nome.bind("<KeyRelease>", self._desvincular_paciente_se_nome_mudar, add="+")
+        for col in range(4):
             grade.grid_columnconfigure(col, weight=1)
         linha = ctk.CTkFrame(sec, fg_color="transparent")
         linha.pack(fill="x", padx=4, pady=4)
@@ -593,6 +603,131 @@ class FichaDietaClinicaUI:
             self.antropometria[key] = entry
         for col in range(4):
             grade.grid_columnconfigure(col, weight=1)
+
+    def _desvincular_paciente_se_nome_mudar(self, _evento=None):
+        if getattr(self, "_bloqueia_nome", False):
+            return
+        nome = self.e_nome.get().strip()
+        if self.id_paciente and nome != getattr(self, "_nome_vinculado", ""):
+            self.id_paciente = None
+            self._nome_vinculado = ""
+            if hasattr(self, "cb_paciente"):
+                self.cb_paciente.set("")
+            if hasattr(self, "lbl_status") and self.lbl_status.winfo_exists():
+                self.lbl_status.configure(
+                    text="O nome foi alterado; o vínculo com o cadastro foi removido.",
+                    text_color=tema.LARANJA
+                )
+
+    def _preencher_paciente_atual(self, paciente):
+        if not paciente or not hasattr(self, "e_nome"):
+            return
+        self.id_paciente = int(paciente["id_paciente"])
+        self._nome_vinculado = paciente.get("nome") or ""
+        self._bloqueia_nome = True
+        self.e_nome.delete(0, "end")
+        self.e_nome.insert(0, self._nome_vinculado)
+        self._bloqueia_nome = False
+        rotulo = f'{paciente["nome"]} · ID {paciente["id_paciente"]}'
+        if rotulo in self.pacientes:
+            self.cb_paciente.set(rotulo)
+        sexo = str(paciente.get("sexo") or "").strip().casefold()
+        if sexo in {"f", "feminino", "mulher"}:
+            self.cb_genero.set("Feminino")
+        elif sexo in {"m", "masculino", "homem"}:
+            self.cb_genero.set("Masculino")
+        nascimento = str(paciente.get("data_nascimento") or "").strip()
+        try:
+            nascimento_data = None
+            for formato in ("%Y-%m-%d", "%d/%m/%Y"):
+                try:
+                    nascimento_data = datetime.strptime(nascimento[:10], formato).date()
+                    break
+                except ValueError:
+                    pass
+            if nascimento_data:
+                hoje = date.today()
+                idade = hoje.year - nascimento_data.year - (
+                    (hoje.month, hoje.day) < (nascimento_data.month, nascimento_data.day)
+                )
+                self.e_idade.delete(0, "end")
+                self.e_idade.insert(0, str(idade))
+        except (TypeError, ValueError):
+            pass
+
+    def _montar_monitoramento(self, master):
+        sec = self._secao(
+            master, "Acompanhamento glicêmico e pressórico",
+            "Registre HGT e pressão arterial nesta mesma etapa. Os lançamentos são vinculados ao cadastro do paciente "
+            "e permanecem no histórico longitudinal; edição e inativação são feitas diretamente nas tabelas abaixo."
+        )
+        if not self.id_paciente:
+            ctk.CTkLabel(
+                sec,
+                text="Para registrar monitoramentos, vincule esta ficha a um paciente cadastrado na etapa 1. "
+                     "As medições não são gravadas em nome livre para evitar associação incorreta.",
+                text_color=tema.LARANJA_TEXTO, justify="left", wraplength=980
+            ).pack(anchor="w", padx=8, pady=8)
+            return
+        from monitoramento_glicemico import PainelMonitoramentoClinico
+        self.painel_monitoramento_clinico = PainelMonitoramentoClinico(
+            sec, self.db, self.id_paciente, fg_color=tema.FUNDO
+        )
+        self.painel_monitoramento_clinico.pack(fill="both", expand=True, padx=4, pady=4)
+
+    def _caminho_escala(self, tipo):
+        arquivos = {
+            "bristol": ("bristol", ("escala_bristol.webp", "escala_bristol.jpeg")),
+            "urina": ("urina", ("escala_urina_armstrong.webp", "escala_urina_armstrong.png")),
+        }
+        if tipo not in arquivos:
+            return None
+        import midias_usuario
+        chave, padroes = arquivos[tipo]
+        personalizada = midias_usuario.resolver_imagem("escalas", chave)
+        if personalizada:
+            return str(personalizada)
+        for nome in padroes:
+            caminho = os.path.join(self.base_dir, "assets", "images", "escalas_visita", nome)
+            if os.path.isfile(caminho):
+                return caminho
+        return None
+
+    def _adicionar_escala_clinica(self, master, tipo, rotulo, valores):
+        quadro = ctk.CTkFrame(master, fg_color=tema.FUNDO, corner_radius=8)
+        quadro.pack(side="left", fill="both", expand=True, padx=5, pady=4)
+        ctk.CTkLabel(
+            quadro, text=rotulo, text_color=tema.VERDE_ESC,
+            font=tema.fonte(11, "bold")
+        ).pack(anchor="w", padx=8, pady=(7, 2))
+        caminho = self._caminho_escala(tipo)
+        foto = None
+        if caminho and os.path.isfile(caminho):
+            try:
+                from PIL import Image
+                imagem = Image.open(caminho).convert("RGB")
+                imagem.thumbnail((760, 190), Image.Resampling.LANCZOS)
+                foto = ctk.CTkImage(light_image=imagem, dark_image=imagem, size=imagem.size)
+                previa = ctk.CTkLabel(quadro, text="", image=foto)
+                previa.pack(fill="x", padx=5, pady=3)
+                previa._foto_escala = foto
+            except (OSError, ValueError, RuntimeError):
+                ctk.CTkLabel(
+                    quadro, text="Prévia indisponível; utilize a seleção abaixo.",
+                    text_color=tema.SUAVE
+                ).pack(anchor="w", padx=8, pady=4)
+        else:
+            ctk.CTkLabel(
+                quadro, text="Imagem da escala indisponível neste pacote.",
+                text_color=tema.SUAVE
+            ).pack(anchor="w", padx=8, pady=4)
+        var = tk.StringVar(value="")
+        ctk.CTkComboBox(
+            quadro, values=valores, variable=var, state="readonly",
+            fg_color=tema.BRANCO, border_color=tema.BORDA,
+            text_color=tema.TEXTO, width=450
+        ).pack(fill="x", padx=8, pady=(4, 8))
+        self.escalas_vars[tipo] = var
 
     def _montar_social(self, master):
         sec = self._secao(master, "Escolaridade e condições socioeconômicas")
@@ -655,8 +790,28 @@ class FichaDietaClinicaUI:
         return variaveis, outro
 
     def _montar_exames(self, master):
+        sec_escalas = self._secao(
+            master, "Consistência das fezes e coloração da urina",
+            "Selecione o tipo de fezes pela Escala de Bristol e a cor observada pela escala de Armstrong."
+        )
+        self.escalas_vars = {}
+        linha_escalas = ctk.CTkFrame(sec_escalas, fg_color="transparent")
+        linha_escalas.pack(fill="x")
+        bristol = [
+            "1 — Fragmentos duros separados", "2 — Forma de salsicha, grumosa",
+            "3 — Salsicha com rachaduras", "4 — Lisa e macia",
+            "5 — Bolas macias com bordas definidas", "6 — Pastosa, bordas irregulares",
+            "7 — Líquida, sem pedaços sólidos",
+        ]
+        urina = [
+            "1 — Muito clara", "2 — Clara", "3 — Amarelo claro", "4 — Amarelo",
+            "5 — Amarelo escuro", "6 — Âmbar", "7 — Âmbar escuro", "8 — Marrom",
+        ]
+        self._adicionar_escala_clinica(linha_escalas, "bristol", "Escala de Bristol — fezes", bristol)
+        self._adicionar_escala_clinica(linha_escalas, "urina", "Coloração da urina — Armstrong", urina)
+
         self.hist_pessoal, self.e_hist_outro = self._criar_historico(
-            master, "Histórico de doenças relatadas pelo paciente"
+            master, "Doenças e condições clínicas relatadas"
         )
         self.hist_familiar, self.e_hist_familiar_outro = self._criar_historico(
             master, "Histórico familiar de doenças"
@@ -676,6 +831,48 @@ class FichaDietaClinicaUI:
         self.lista_exames = ctk.CTkFrame(sec, fg_color="transparent")
         self.lista_exames.pack(fill="x", pady=4)
         self._adicionar_exame()
+
+        sec_medicamentos = self._secao(
+            master, "Medicamentos em uso",
+            "Registre os medicamentos relatados pela paciente após a revisão dos exames e das sugestões referenciadas. "
+            "Confirme dose, via e frequência com a prescrição ou embalagem."
+        )
+        self.frame_medicamentos = ctk.CTkFrame(sec_medicamentos, fg_color="transparent")
+        self.frame_medicamentos.pack(fill="x")
+        self.medicamentos = []
+        ctk.CTkButton(
+            sec_medicamentos, text="＋ Adicionar medicamento",
+            command=self._novo_medicamento,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+        ).pack(anchor="w", padx=5, pady=6)
+
+    def _novo_medicamento(self, dados=None):
+        dados = dados or {}
+        card = ctk.CTkFrame(self.frame_medicamentos, fg_color=tema.FUNDO, corner_radius=8)
+        card.pack(fill="x", padx=4, pady=4)
+        grade = ctk.CTkFrame(card, fg_color="transparent")
+        grade.pack(fill="x", padx=5, pady=5)
+        campos = {}
+        for idx, (key, label, width) in enumerate((
+            ("nome", "Medicamento", 220), ("dose", "Dose", 110),
+            ("via", "Via", 95), ("frequencia", "Frequência/horário", 170),
+            ("indicacao", "Indicação", 170),
+        )):
+            bloco, entry = self._campo(grade, label, "", width, dados.get(key, ""))
+            bloco.grid(row=0, column=idx, sticky="ew", padx=3, pady=2)
+            campos[key] = entry
+        botoes = ctk.CTkFrame(card, fg_color="transparent")
+        botoes.pack(fill="x", padx=6, pady=(0, 5))
+        ctk.CTkButton(
+            botoes, text="Remover medicamento", width=145, height=25,
+            fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
+            command=lambda c=card: self._remover_medicamento(c)
+        ).pack(side="right")
+        self.medicamentos.append({"card": card, "campos": campos})
+
+    def _remover_medicamento(self, card):
+        card.destroy()
+        self.medicamentos[:] = [x for x in self.medicamentos if x["card"] is not card]
 
     def _adicionar_exame(self):
         card = ctk.CTkFrame(self.lista_exames, fg_color=tema.FUNDO, corner_radius=8)
