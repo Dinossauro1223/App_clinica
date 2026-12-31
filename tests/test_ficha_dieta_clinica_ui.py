@@ -46,6 +46,21 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         ):
             self.assertIn(trecho, FONTE)
 
+    def test_anexos_antigos_ficam_na_etapa_de_exames_e_usa_o_cadastro_do_paciente(self):
+        inicio = FONTE.index("def _montar_exames")
+        fim = FONTE.index("def _novo_medicamento", inicio)
+        etapa = FONTE[inicio:fim]
+        self.assertIn("self._montar_anexos_paciente(master)", etapa)
+        self.assertLess(etapa.index("self._montar_anexos_paciente(master)"),
+                        etapa.index('master, "Medicamentos em uso"'))
+        for trecho in (
+            "def _montar_anexos_paciente", "def _anexar_arquivos_paciente",
+            "def _atualizar_anexos_paciente", "def _abrir_anexo_paciente",
+            "ap.listar_anexos", "ap.anexar_arquivos", "ap.abrir_anexo",
+            "Anexar fotos / arquivos",
+        ):
+            self.assertIn(trecho, FONTE)
+
     def test_monitoramento_hgt_e_pressao_e_escalas_clinicas_sao_embutidos(self):
         self.assertIn("PainelMonitoramentoClinico(", FONTE)
         self.assertIn("copy.deepcopy(meta[\"snapshot\"])", FONTE)
