@@ -841,13 +841,14 @@ class FichaDietaClinicaUI:
         ).pack(anchor="w", padx=7, pady=(5, 1))
         grade_peso = ctk.CTkFrame(sec, fg_color="transparent")
         grade_peso.pack(fill="x", padx=2, pady=2)
+        blocos_peso = []
         for idx, (key, label, placeholder) in enumerate((
             ("peso_kg", "Peso atual (kg)", "kg"),
             ("altura_cm", "Altura (cm)", "cm"),
             ("imc", "IMC automático (kg/m²)", "Calculado pelo peso e altura"),
         )):
             bloco, entry = self._campo(grade_peso, label, placeholder, 220)
-            bloco.grid(row=0, column=idx, sticky="ew", padx=5, pady=4)
+            blocos_peso.append(bloco)
             self.antropometria[key] = entry
             if key == "imc":
                 entry.configure(state="readonly")
@@ -860,8 +861,7 @@ class FichaDietaClinicaUI:
                 entry.bind(
                     "<KeyRelease>", lambda _e: self._atualizar_antropometria_automatica(), add="+"
                 )
-        for col in range(3):
-            grade_peso.grid_columnconfigure(col, weight=1)
+        self._aplicar_grade_responsiva(grade_peso, blocos_peso, 3, largura_minima=255)
 
         ctk.CTkLabel(
             sec, text="2ª linha — Circunferências e indicadores de risco",
@@ -952,12 +952,39 @@ class FichaDietaClinicaUI:
         self._composicao_corporal_atual = None
         self._atualizar_antropometria_automatica()
 
+    def _aplicar_grade_responsiva(self, grade, blocos, colunas_max, largura_minima=235):
+        """Reposiciona campos em colunas conforme a largura real do painel."""
+        def aplicar(_evento=None):
+            try:
+                largura = max(1, int(grade.winfo_width()))
+                colunas = max(1, min(colunas_max, largura // largura_minima))
+                if getattr(grade, "_nutrilab_colunas_ativas", None) == colunas:
+                    return
+                for indice, bloco in enumerate(blocos):
+                    bloco.grid_configure(
+                        row=indice // colunas, column=indice % colunas,
+                        sticky="ew", padx=5, pady=3,
+                    )
+                for coluna in range(colunas_max):
+                    grade.grid_columnconfigure(
+                        coluna, weight=1 if coluna < colunas else 0, minsize=0
+                    )
+                grade._nutrilab_colunas_ativas = colunas
+            except (AttributeError, tk.TclError, TypeError, ValueError):
+                return
+        grade.bind("<Configure>", aplicar, add="+")
+        try:
+            grade.after_idle(aplicar)
+        except (AttributeError, tk.TclError):
+            aplicar()
+
     def _adicionar_grade_antropometrica(self, master, campos, colunas=4, placeholder=""):
         grade = ctk.CTkFrame(master, fg_color="transparent")
         grade.pack(fill="x", padx=2, pady=1)
-        for idx, (key, label) in enumerate(campos):
+        blocos = []
+        for key, label in campos:
             box, entry = self._campo(grade, label, placeholder, 205)
-            box.grid(row=idx // colunas, column=idx % colunas, sticky="ew", padx=5, pady=3)
+            blocos.append(box)
             self.antropometria[key] = entry
             if key not in {"dobras_cutaneas_mm", "outras_medidas"}:
                 entry.bind(
@@ -965,8 +992,7 @@ class FichaDietaClinicaUI:
                     lambda _e: self._atualizar_antropometria_automatica(),
                     add="+",
                 )
-        for col in range(colunas):
-            grade.grid_columnconfigure(col, weight=1)
+        self._aplicar_grade_responsiva(grade, blocos, colunas)
         return grade
 
     def _idade_completa_e_meses(self):
@@ -1189,10 +1215,18 @@ class FichaDietaClinicaUI:
             except ValueError:
                 continue
         if nascimento:
-            hoje = date.today()
-            idade = hoje.year - nascimento.year - ((hoje.month, hoje.day) < (nascimento.month, nascimento.day))
+            referencia = date.today()
+            try:
+                referencia = datetime.strptime(self.e_data.get().strip()[:10], "%d/%m/%Y").date()
+            except ValueError:
+                pass
+            idade = referencia.year - nascimento.year - (
+                (referencia.month, referencia.day) < (nascimento.month, nascimento.day)
+            )
             self.e_idade.delete(0, "end")
-            self.e_idade.insert(0, str(idade))
+            self.e_idade.insert(0, str(max(0, idade)))
+        if hasattr(self, "lbl_imc_classificacao"):
+            self._atualizar_antropometria_automatica()
 
     def _desvincular_paciente_se_nome_mudar(self, _evento=None):
         if getattr(self, "_bloqueia_nome", False):
@@ -1255,6 +1289,8 @@ class FichaDietaClinicaUI:
             pass
         if hasattr(self, "frame_anexos_paciente"):
             self._atualizar_anexos_paciente()
+        if hasattr(self, "lbl_imc_classificacao"):
+            self._atualizar_antropometria_automatica()
 
     def _montar_monitoramento(self, master):
         self.frame_monitoramento_etapa = master
