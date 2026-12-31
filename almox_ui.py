@@ -1803,8 +1803,8 @@ class AlmoxUI:
             bar,text="Sincronizar movimentos com servidor",
             command=self._sincronizar_movimentos_http,fg_color=tema.AZUL
         ).pack(side="left",padx=(8,4))
-        self.e_relatorio_mes=ctk.CTkEntry(bar,width=105,placeholder_text="AAAA-MM");self.e_relatorio_mes.pack(side="left",padx=(16,3))
-        _set(self.e_relatorio_mes,adb.hoje()[:7])
+        self.e_relatorio_mes=ctk.CTkEntry(bar,width=105,placeholder_text="MM/AAAA");self.e_relatorio_mes.pack(side="left",padx=(16,3))
+        _set(self.e_relatorio_mes,date.today().strftime("%m/%Y"))
         ctk.CTkButton(bar,text="Baixar PDF das retiradas do mês",command=self._exportar_retiradas_pdf,
                       fg_color=VERDE).pack(side="left",padx=4)
         self._carregar_movimentos()
@@ -1935,12 +1935,12 @@ class AlmoxUI:
         import exportacoes
         mes = self.e_relatorio_mes.get().strip()
         try:
-            if len(mes) != 7 or mes[4] != "-":
-                raise ValueError("Informe o mês no formato AAAA-MM.")
-            ano, numero = (int(x) for x in mes.split("-"))
+            if len(mes) != 7 or mes[2] != "/":
+                raise ValueError("Informe o mês no formato MM/AAAA.")
+            numero, ano = (int(x) for x in mes.split("/"))
             if ano < 2000 or numero < 1 or numero > 12:
-                raise ValueError("Mês inválido. Use AAAA-MM.")
-            nome = f"Retiradas_Almoxarifado_{mes}.pdf"
+                raise ValueError("Mês inválido. Use MM/AAAA.")
+            nome = f"Retiradas_Almoxarifado_{ano:04d}-{numero:02d}.pdf"
             destino = exportacoes.gerar_exportacao(
                 "Almoxarifado/Movimentações",
                 nome,
