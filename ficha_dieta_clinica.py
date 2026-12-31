@@ -552,7 +552,26 @@ def salvar_ficha_dieta(db_path, dados, id_ficha_dieta=None):
                 "SELECT 1 FROM Pacientes WHERE id_paciente=?", (id_paciente,)
             ).fetchone()
             if not encontrado:
-                raise ErroFichaDieta("O paciente selecionado não existe mais no cadastro.")
+                # Compatibilidade com fichas antigas já vinculadas a um ID,
+                # mas cujo cadastro central ainda não foi materializado.
+                identificacao = ((dados.get("anamnese") or {}).get("identificacao") or {})
+                nascimento = str(identificacao.get("data_nascimento") or "").strip() or None
+                if nascimento:
+                    normalizado = None
+                    for formato in ("%Y-%m-%d", "%d/%m/%Y"):
+                        try:
+                            normalizado = datetime.strptime(nascimento[:10], formato).date().isoformat()
+                            break
+                        except ValueError:
+                            continue
+                    if normalizado is None:
+                        raise ErroFichaDieta("Informe a data de nascimento no formato DD/MM/AAAA.")
+                    nascimento = normalizado
+                sexo = str(identificacao.get("genero") or "").strip() or None
+                conn.execute(
+                    "INSERT INTO Pacientes (id_paciente,nome,data_nascimento,sexo) VALUES(?,?,?,?)",
+                    (id_paciente, nome, nascimento, sexo),
+                )
         if id_ficha_dieta is None:
             cur = conn.execute(
                 f"""INSERT INTO {TABELA_DIETAS}

@@ -906,13 +906,12 @@ def gerar_evolucao(dados):
                 ("fragilidade_sarcopenia", "fragilidade/sarcopenia"),
             ):
                 valor = renal.get(chave)
+                # Só apresentar esses achados quando avaliados/registrados.
+                # Ausência de dado não equivale a "não", nem deve gerar campo vazio.
                 if valor is True:
-                    resposta = "sim"
+                    partes_renais.append(f"{rotulo}: sim")
                 elif valor is False:
-                    resposta = "não"
-                else:
-                    resposta = "não informado"
-                partes_renais.append(f"{rotulo}: {resposta}")
+                    partes_renais.append(f"{rotulo}: não")
             linhas.append("**Avaliação renal:** " + "; ".join(partes_renais) + ".")
             recomendacao_renal = renal.get("recomendacao_proteica") or {}
             if recomendacao_renal.get("texto"):
@@ -1696,7 +1695,11 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             idade_anos = None
     except (TypeError, ValueError):
         idade_anos = None
-    if not antropometria.get("nao_realizada") and avaliacao.get("classe"):
+    pediatria_oms = carregar_json("pediatria_oms_json")
+    imc_oms_pediatria = (pediatria_oms.get("resultados") or {}).get("imc_idade") or {}
+    imc_oms_pediatria_calculado = imc_oms_pediatria.get("status") in ("calculado", "ok")
+    if (not antropometria.get("nao_realizada") and avaliacao.get("classe")
+            and not imc_oms_pediatria_calculado):
         classe_avaliacao = str(avaliacao["classe"])
         if "glim" in classe_avaliacao.casefold():
             citacao_glim_2019 = _citar_fonte(fontes_usadas, "glim2019")
@@ -1714,7 +1717,6 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                     chave_imc = "who2006" if meses <= 60 else "who2007"
                 citacoes = _citar_fonte(fontes_usadas, chave_imc)
         linhas_extra.append("Avaliação antropométrica: " + classe_avaliacao + citacoes)
-    pediatria_oms = carregar_json("pediatria_oms_json")
     def _tem_resultado_oms(valor):
         if isinstance(valor, dict):
             if str(valor.get("status") or "").casefold() in ("calculado", "ok"):
@@ -1738,13 +1740,6 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
             except (TypeError, ValueError):
                 idade_meses_total = None
         referencia_oms = "who2006" if idade_meses_total is not None and idade_meses_total <= 60 else "who2007" if idade_meses_total is not None and idade_meses_total <= 228 else None
-        if referencia_oms:
-            citacao_oms = _citar_fonte(fontes_usadas, referencia_oms)
-            ano_oms = "2006" if referencia_oms == "who2006" else "2007"
-            linhas_extra.append(
-                "Classificação antropométrica pediátrica calculada segundo a referência OMS "
-                + ano_oms + citacao_oms + "."
-            )
     if r.get("data_reavaliacao"):
         linhas_extra.append("Próxima reavaliação: " + str(r["data_reavaliacao"]))
     if r.get("meta_fibras_g") not in (None, ""):

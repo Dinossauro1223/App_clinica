@@ -757,11 +757,36 @@ def recomendacoes_caracteristicas(db_path, registro):
         faixa = item.get("faixa")
         idade = item.get("idade_paciente_anos")
         if item.get("codigo") == "dm":
+            if tipo_dm == "gestacional":
+                abnt_dmg = (
+                    "AMERICAN DIABETES ASSOCIATION. 15. Management of Diabetes in Pregnancy: "
+                    "Standards of Care in Diabetes—2026. Diabetes Care, v. 49, Supplement 1, 2026. "
+                    "DOI: 10.2337/dc26-S015."
+                )
+                recomendacoes.append({
+                    "sigla": "DMG", "nome": "Diabetes mellitus gestacional",
+                    "idade_paciente_anos": idade, "faixa_etaria": "Gestação",
+                    "mensagem": (
+                        "Distribuir carboidratos ao longo do dia, priorizar alimentos in natura e fibras "
+                        "e monitorar a resposta glicêmica. Evitar restrição severa de carboidratos. "
+                        "Referências mínimas na gestação: 175 g de carboidratos, 71 g de proteínas "
+                        "e 28 g de fibras/dia; individualizar energia e ganho ponderal."
+                    ),
+                    "citacao": "(ADA, 2026)", "referencia_abnt": abnt_dmg,
+                    "referencia_url": "https://doi.org/10.2337/dc26-S015",
+                    "legenda": "Terapia nutricional individualizada para diabetes gestacional.",
+                    "valores": {
+                        "Carboidratos": "≥ 175 g/dia",
+                        "Proteínas": "≥ 71 g/dia",
+                        "Fibras": "28 g/dia",
+                    },
+                })
+                continue
             if tipo_dm not in ("tipo1", "tipo2"):
                 recomendacoes.append({
                     "sigla": item["sigla"], "nome": item["nome"],
                     "idade_paciente_anos": idade, "faixa_etaria": None,
-                    "mensagem": "Selecione se o diabetes é tipo 1 ou tipo 2. As referências e a abordagem nutricional não são intercambiáveis; nenhuma meta específica foi aplicada.",
+                    "mensagem": "Selecione o subtipo de diabetes para exibir a orientação correspondente.",
                     "citacao": None, "referencia_abnt": None, "referencia_url": None,
                     "legenda": item.get("legenda") or "", "valores": {},
                 })
@@ -776,11 +801,8 @@ def recomendacoes_caracteristicas(db_path, registro):
                     "sigla": "DM1", "nome": "Diabetes mellitus tipo 1",
                     "idade_paciente_anos": idade, "faixa_etaria": None,
                     "mensagem": (
-                        "A SBD orienta individualizar a quantidade de carboidratos, sem impor uma proporção calórica "
-                        "ideal única. Planejar a alimentação em conjunto com a insulinoterapia, considerando controle "
-                        "glicêmico, risco de hipoglicemia, crescimento quando aplicável, preferências e contexto clínico. "
-                        "Priorizar fontes de carboidratos ricas em fibras e minimamente processadas. Não definir energia "
-                        "ou proteína apenas pelo tipo de diabetes."
+                        "Individualizar carboidratos e sincronizar a alimentação com a insulinoterapia; "
+                        "priorizar fontes ricas em fibras."
                     ),
                     "citacao": "(SBD, ed. 2026; revisão 2024)",
                     "referencia_abnt": abnt_dm1,
@@ -798,8 +820,8 @@ def recomendacoes_caracteristicas(db_path, registro):
                     "sigla": "DM2", "nome": "Diabetes mellitus tipo 2",
                     "idade_paciente_anos": idade, "faixa_etaria": None,
                     "mensagem": (
-                        "A referência de terapia nutricional para adultos com DM2 não foi extrapolada para paciente pediátrico. "
-                        "Individualizar com a equipe de diabetes pediátrico; não aplicar automaticamente valores de adulto."
+                        "Em pediatria, individualizar o plano e as metas com a equipe de diabetes pediátrico; "
+                        "não extrapolar valores de adultos."
                     ),
                     "citacao": None, "referencia_abnt": abnt_dm2,
                     "referencia_url": "https://diretriz.diabetes.org.br/terapia-nutricional-no-pre-diabetes-e-no-diabetes-mellitus-tipo-2/",
@@ -826,14 +848,20 @@ def recomendacoes_caracteristicas(db_path, registro):
                     "hemodiálise ou diálise peritoneal antes de aplicar condutas específicas."
                 )
         if not faixa:
+            orientacoes_resumidas = {
+                "has": "Priorizar padrão DASH e moderar sódio; individualizar potássio conforme função renal e potassemia.",
+                "laxativa": "Ajustar fibras e líquidos conforme causa, tolerância e contraindicações.",
+                "constipante": "Adaptar fibras e líquidos à causa da diarreia e ao estado de hidratação.",
+                "drc": "Individualizar energia e proteína conforme estágio, TFGe, albuminúria e modalidade de tratamento.",
+                "itu": "Manter hidratação adequada à idade e à condição clínica; seguir a orientação da equipe assistencial.",
+                "dm": "Individualizar alimentação e metas conforme subtipo, idade, tratamento e estado nutricional.",
+            }
             recomendacoes.append({
                 "sigla": item["sigla"], "nome": item["nome"],
                 "idade_paciente_anos": item["idade_paciente_anos"],
-                "faixa_etaria": None, "mensagem": " ".join(
-                    parte for parte in (
-                        "Não há faixa etária cadastrada para a idade informada; consulte a referência e individualize a avaliação.",
-                        ("Orientação geral: " + str(item.get("legenda"))) if item.get("legenda") else "",
-                    ) if parte
+                "faixa_etaria": None,
+                "mensagem": orientacoes_resumidas.get(
+                    item.get("codigo"), "Individualizar conforme idade e condição clínica."
                 ),
                 "citacao": None, "legenda": item.get("legenda") or "",
                 "valores": {},
@@ -866,6 +894,20 @@ def recomendacoes_caracteristicas(db_path, registro):
         if faixa.get("legenda"):
             legendas.append("Orientação da faixa etária: " + str(faixa["legenda"]))
         mensagem = " ".join(legendas)
+        orientacoes_resumidas = {
+            "has": "Priorizar padrão DASH e moderar sódio; individualizar potássio conforme função renal e potassemia.",
+            "laxativa": "Ajustar fibras e líquidos conforme causa, tolerância e contraindicações.",
+            "constipante": "Adaptar fibras e líquidos à causa da diarreia e ao estado de hidratação.",
+            "drc": "Individualizar energia e proteína conforme estágio, TFGe, albuminúria e modalidade de tratamento.",
+            "itu": "Manter hidratação adequada à idade e à condição clínica; seguir a orientação da equipe assistencial.",
+        }
+        if item.get("codigo") in orientacoes_resumidas:
+            mensagem = orientacoes_resumidas[item["codigo"]]
+        elif item.get("codigo") == "dm":
+            mensagem = (
+                "Distribuir carboidratos ao longo do dia, priorizar alimentos in natura e fibras "
+                "e individualizar as metas conforme o tratamento."
+            )
         if drc_marcada and item["codigo"] == "dm":
             mensagem = mensagem.replace(
                 "Com função renal preservada, a SBD recomenda proteína entre 1,0–1,5 g/kg/dia.",

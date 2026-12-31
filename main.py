@@ -2037,7 +2037,7 @@ class AppClinica(ctk.CTk):
         else:
             self.lbl_paciente_selecionado.configure(text="Selecione um paciente para iniciar uma consulta.")
 
-    def iniciar_consulta_paciente(self, id_paciente=None):
+    def iniciar_consulta_paciente(self):
         """Compatibilidade: consultas clínicas agora são abertas no Atendimento ambulatorial."""
         self.abrir_pagina_principal(
             "Atendimento ambulatorial", self.tela_ficha_dieta_clinica, cache=False

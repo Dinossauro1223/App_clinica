@@ -384,7 +384,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
             q_renal.bind("<Configure>", _ajustar_largura_renal, add="+")
             q_renal.after_idle(_ajustar_largura_renal)
 
-        q = self._secao(raiz, "Etapa 7 — Observações da Nutrição")        q = self._secao(raiz, "Etapa 7 — Observações da Nutrição")
+        q = self._secao(raiz, "Etapa 7 — Observações da Nutrição")
         ctk.CTkLabel(
             q, text="Observações clínicas", font=tema.fonte(11, "bold"),
             text_color=tema.SUAVE,
@@ -858,8 +858,12 @@ class FormEvolucaoUI(ctk.CTkFrame):
         if idade_reg is None and nascimento:
             idade_reg = regras.idade_em_anos(nascimento, data_ref)
         if idade_reg is not None and int(idade_reg) < 20:
-            classificacao = (imc_oms.get("classificacao") if imc_oms.get("status") == "calculado"
-                             else "OMS pendente")
+            classificacao_oms = imc_oms.get("classificacao") if imc_oms.get("status") in ("calculado", "ok") else None
+            classificacao_avaliacao = (
+                av.get("classe") or (av.get("resultado") or {}).get("classe")
+                or self.reg.get("imc_class")
+            )
+            classificacao = classificacao_oms or classificacao_avaliacao or "OMS pendente"
         else:
             classificacao = av.get("classe") or (av.get("resultado") or {}).get("classe") or self.reg.get("imc_class")
         resultado = av.get("resultado") or av

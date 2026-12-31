@@ -5222,23 +5222,35 @@ class FormRegistro(_Janela):
 
         self._etapa_montagem = 1
         self._etapa_container = self._etapas_containers[1]
-        q=self._secao("Antropometria")
-        self.var_antropometria_nao_realizada=tk.IntVar(value=0)
-        self.chk_antropometria_nao_realizada=self._reg(ctk.CTkCheckBox(q,text="Não foi possível realizar a antropometria nesta avaliação",variable=self.var_antropometria_nao_realizada,command=self._alternar_antropometria_nao_realizada))
-        self.chk_antropometria_nao_realizada.pack(anchor="w",padx=12,pady=(4,2))
-        self.t_motivo_antropometria=self._reg(AutoGrowTextbox(q,height=58,wrap="word",border_width=1,border_color=tema.BORDA))
-        self.t_motivo_antropometria.pack(fill="x",padx=12,pady=(0,8));self.t_motivo_antropometria.configure(state="disabled")
-        l=self._linha(q);self.e_aj=self._entrada(l,"AJ - altura do joelho (cm)",70)
-        self.e_aj.bind("<KeyRelease>",self._atualizar_visibilidade_checkbox_antropometria,add="+")
-        self.e_pp=self._entrada(l,"PP - panturrilha (cm)",70);self.e_pb=self._entrada(l,"PB - braço (cm)",70)
-        for f in (self.e_pp,self.e_pb):f.bind("<KeyRelease>",self._atualizar_visibilidade_checkbox_antropometria,add="+")
+        q = self._secao("Antropometria")
+        self.var_antropometria_nao_realizada = tk.IntVar(value=0)
+        self.chk_antropometria_nao_realizada = self._reg(ctk.CTkCheckBox(
+            q, text="Não foi possível realizar a antropometria nesta avaliação",
+            variable=self.var_antropometria_nao_realizada,
+            command=self._alternar_antropometria_nao_realizada,
+        ))
+        self.chk_antropometria_nao_realizada.pack(anchor="w", padx=12, pady=(4, 2))
+        self.t_motivo_antropometria = self._reg(AutoGrowTextbox(
+            q, height=58, wrap="word", border_width=1, border_color=tema.BORDA,
+        ))
+        self.t_motivo_antropometria.pack(fill="x", padx=12, pady=(0, 8))
+        self.t_motivo_antropometria.configure(state="disabled")
         l = self._linha(q)
-        self.e_altura=self._entrada(l,"Altura (cm)",80);self.e_altura.bind("<KeyRelease>",self._atualizar_visibilidade_checkbox_antropometria,add="+")
+        self.e_aj = self._entrada(l, "AJ - altura do joelho (cm)", 70)
+        self.e_aj.bind("<KeyRelease>",self._atualizar_visibilidade_checkbox_antropometria,add="+")
+        self.e_pp = self._entrada(l, "PP - panturrilha (cm)", 70)
+        self.e_pb = self._entrada(l, "PB - braço (cm)", 70)
+        for campo in (self.e_pp, self.e_pb):
+            campo.bind("<KeyRelease>", self._atualizar_visibilidade_checkbox_antropometria, add="+")
+        l = self._linha(q)
+        self.e_altura = self._entrada(l, "Altura (cm)", 80)
+        self.e_altura.bind("<KeyRelease>", self._atualizar_visibilidade_checkbox_antropometria, add="+")
         self.seg_alt=self._seg(l,"Origem da altura:",["Estimada","Aferida","Referida","Real (legado)"],cmd=self._origem_altura_mudou)
         self.b_alt = self._reg(_btn(l, "Estimar pela AJ", self._estimar_altura, 130, CINZA_BTN, CINZA_HOVER, 28))
         self.b_alt.pack(side="left")
         l = self._linha(q)
-        self.e_peso=self._entrada(l,"Peso (kg)",80);self.e_peso.bind("<KeyRelease>",self._atualizar_visibilidade_checkbox_antropometria,add="+")
+        self.e_peso = self._entrada(l, "Peso (kg)", 80)
+        self.e_peso.bind("<KeyRelease>", self._atualizar_visibilidade_checkbox_antropometria, add="+")
         self.seg_peso=self._seg(l,"Origem do peso:",["Estimado","Aferido","Referido","Real (legado)"],cmd=self._origem_peso_mudou)
         self.b_peso = self._reg(_btn(l, "Estimar por AJ + PB", self._estimar_peso, 150, CINZA_BTN, CINZA_HOVER, 28))
         self.b_peso.pack(side="left")
@@ -7295,11 +7307,18 @@ class FormRegistro(_Janela):
                 self.t_motivo_antropometria.configure(state="normal")
                 self.t_motivo_antropometria.delete("1.0","end")
                 self.t_motivo_antropometria.configure(state="disabled")
-        if getattr(self,"_exibir_checkbox_antropometria",False):
-            if not self.chk_antropometria_nao_realizada.winfo_manager():self.chk_antropometria_nao_realizada.pack(anchor="w",padx=12,pady=(4,2),before=self.e_aj.master)
-            if not self.t_motivo_antropometria.winfo_manager():self.t_motivo_antropometria.pack(fill="x",padx=12,pady=(0,8),before=self.e_aj.master)
+        if getattr(self, "_exibir_checkbox_antropometria", False):
+            # pack() também reordena um widget já gerenciado; CTk não expõe
+            # winfo_manager() publicamente em todos os tipos de controle.
+            self.chk_antropometria_nao_realizada.pack(
+                anchor="w", padx=12, pady=(4, 2), before=self.e_aj.master
+            )
+            self.t_motivo_antropometria.pack(
+                fill="x", padx=12, pady=(0, 8), before=self.e_aj.master
+            )
         else:
-            self.chk_antropometria_nao_realizada.pack_forget();self.t_motivo_antropometria.pack_forget()
+            self.chk_antropometria_nao_realizada.pack_forget()
+            self.t_motivo_antropometria.pack_forget()
 
     def _alternar_antropometria_nao_realizada(self):
         """Habilita o motivo sem apagar medidas históricas do prontuário."""
