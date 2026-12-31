@@ -25,7 +25,7 @@ class FichaDietaClinicaUI:
     HISTORICO = (
         ("DM", "Diabetes mellitus"), ("HAS", "Hipertensão arterial sistêmica"),
         ("DRC", "Doença renal crônica"), ("ITU", "Infecção do trato urinário"),
-        ("CON", "Dieta constipante"), ("LAX", "Dieta laxativa"),
+        ("LAX", "Dieta laxativa"), ("CON", "Dieta constipante"),
     )
 
     def __init__(self, app, db_path, base_dir):
@@ -732,7 +732,7 @@ class FichaDietaClinicaUI:
             try:
                 from PIL import Image
                 imagem = Image.open(caminho).convert("RGB")
-                imagem.thumbnail((760, 190), Image.Resampling.LANCZOS)
+                imagem.thumbnail((500, 190), Image.Resampling.LANCZOS)
                 foto = ctk.CTkImage(light_image=imagem, dark_image=imagem, size=imagem.size)
                 previa = ctk.CTkLabel(quadro, text="", image=foto)
                 previa.pack(fill="x", padx=5, pady=3)
