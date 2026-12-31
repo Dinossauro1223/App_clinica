@@ -1000,6 +1000,11 @@ class FichaDietaClinicaUI:
                 fg_color=tema.VERDE if caminho else tema.SUAVE,
                 hover_color=tema.VERDE_HOVER if caminho else tema.SUAVE
             ).pack(side="right", padx=8, pady=5)
+            ctk.CTkButton(
+                card, text="Desvincular", width=96,
+                command=lambda item=dict(anexo): self._desvincular_anexo_paciente(item),
+                fg_color=tema.ERRO, hover_color=tema.ERRO,
+            ).pack(side="right", padx=4, pady=5)
 
     def _anexar_arquivos_paciente(self):
         if not self.id_paciente:
@@ -1035,6 +1040,56 @@ class FichaDietaClinicaUI:
             messagebox.showerror(
                 "Anexos do paciente",
                 f"Não foi possível anexar os arquivos.\n\n{exc}",
+                parent=self.app
+            )
+
+    def _desvincular_anexo_paciente(self, anexo):
+        if not self.id_paciente:
+            messagebox.showwarning(
+                "Anexos do paciente",
+                "Selecione um paciente cadastrado antes de desvincular arquivos.",
+                parent=self.app
+            )
+            return
+        nome = str(anexo.get("nome_arquivo") or "arquivo selecionado")
+        confirma = messagebox.askyesno(
+            "Desvincular anexo",
+            f'Deseja desvincular "{nome}" deste paciente?\\n\\n'
+            "O arquivo será removido da lista do paciente e também da aba "
+            "Exames e Arquivos do perfil. A cópia interna será apagada somente "
+            "quando estiver na pasta gerenciada deste paciente e não houver "
+            "outro vínculo. O arquivo original selecionado no computador não será alterado.",
+            parent=self.app
+        )
+        if not confirma:
+            return
+        try:
+            resultado = ap.desvincular_anexo(
+                self.db, self.id_paciente, anexo.get("id_arquivo"), self.base_dir
+            )
+            if not resultado.get("desvinculado"):
+                messagebox.showwarning(
+                    "Desvincular anexo",
+                    "Este anexo já não está vinculado ao paciente.",
+                    parent=self.app
+                )
+                self._atualizar_anexos_paciente()
+                return
+            self._atualizar_anexos_paciente()
+            detalhe = (
+                "A cópia interna também foi excluída."
+                if resultado.get("arquivo_excluido")
+                else "O vínculo foi removido; o arquivo físico foi preservado."
+            )
+            messagebox.showinfo(
+                "Anexo desvinculado",
+                f'"{nome}" foi removido do cadastro do paciente.\\n{detalhe}',
+                parent=self.app
+            )
+        except Exception as exc:
+            messagebox.showerror(
+                "Desvincular anexo",
+                f"Não foi possível remover o vínculo do arquivo.\\n\\n{exc}",
                 parent=self.app
             )
 
