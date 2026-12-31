@@ -150,6 +150,29 @@ def segmentado(master, **kwargs):
     return ctk.CTkSegmentedButton(master, **opcoes)
 
 
+def data_para_iso(valor: str) -> str:
+    """Normaliza uma data ISO ou brasileira para AAAA-MM-DD (uso interno)."""
+    if isinstance(valor, datetime):
+        return valor.date().isoformat()
+    texto = str(valor or "").strip()
+    for formato in ("%d/%m/%Y", "%Y-%m-%d", "%d/%m/%y"):
+        try:
+            return datetime.strptime(texto[:10], formato).date().isoformat()
+        except (TypeError, ValueError):
+            continue
+    raise ValueError("Informe uma data válida no formato DD/MM/AAAA.")
+
+
+def data_para_br(valor: str) -> str:
+    """Formata data ISO ou brasileira para DD/MM/AAAA para exibição."""
+    if valor in (None, ""):
+        return ""
+    try:
+        return datetime.strptime(data_para_iso(valor), "%Y-%m-%d").strftime("%d/%m/%Y")
+    except (TypeError, ValueError):
+        return str(valor)
+
+
 def data_valida(texto: str) -> bool:
     """Valida data no formato DD/MM/AAAA."""
     try:
