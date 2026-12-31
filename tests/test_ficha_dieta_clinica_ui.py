@@ -62,6 +62,12 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         self.assertIn('state="disabled"', tela)
         self.assertIn("fg_color=tema.ERRO if habilitado else tema.SUAVE", principal)
 
+    def test_reabertura_da_ficha_preserva_snapshot_de_preparacoes_historicas(self):
+        self.assertIn('if meta.get("snapshot")', FONTE)
+        self.assertIn('copy.deepcopy(meta["snapshot"])', FONTE)
+        self.assertIn('"snapshot": copy.deepcopy(receita)', FONTE)
+        self.assertIn("[Snapshot]", FONTE)
+
     def test_recordatorio_comeca_com_seis_refeicoes_e_permite_adicionais(self):
         self.assertIn(
             '"Desjejum", "Colação", "Almoço", "Lanche da tarde", "Jantar", "Ceia"',
