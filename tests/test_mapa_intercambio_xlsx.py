@@ -117,11 +117,11 @@ class TestIntercambioXlsx(unittest.TestCase):
     def test_data_inicial_da_previa_prioriza_data_do_mapa_aberto(self):
         self.assertEqual(
             mapa_importacao_ui._data_destino_inicial("2026-12-14", {"source_date": "2026-12-13"}),
-            "2026-12-14",
+            "14/12/2026",
         )
         self.assertEqual(
             mapa_importacao_ui._data_destino_inicial("", {"source_date": "2026-12-13"}),
-            "2026-12-13",
+            "13/12/2026",
         )
 
     def test_interface_coleta_modulo_existente_dentro_do_suplemento(self):
