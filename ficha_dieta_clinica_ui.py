@@ -2587,21 +2587,35 @@ class FichaDietaClinicaUI:
             messagebox.showerror("Exportar PDF", str(exc), parent=self.app)
 
     def _abrir_editor_preparacao(self):
-        janela = ctk.CTkToplevel(self.app)
-        janela.title("Nova ficha técnica clínica")
-        janela.geometry("900x760")
-        janela.minsize(720, 600)
-        janela.transient(self.app)
-        janela.grab_set()
-        titulo = ctk.CTkFrame(janela, fg_color="transparent")
-        titulo.pack(fill="x", padx=14, pady=(12, 5))
+        """Sobrepõe o cadastro à ficha atual sem criar uma janela independente."""
+        existente = getattr(self, "_editor_preparacao_overlay", None)
+        if existente is not None:
+            try:
+                if existente.winfo_exists():
+                    existente.lift()
+                    return
+            except tk.TclError:
+                pass
+
+        base = getattr(self.app, "area_principal", None)
+        if base is None:
+            raise RuntimeError("A tela atual do atendimento não está disponível.")
+        overlay = ctk.CTkFrame(base, fg_color=tema.FUNDO, corner_radius=0)
+        overlay.place(relx=0, rely=0, relwidth=1, relheight=1)
+        overlay.lift()
+        self._editor_preparacao_overlay = overlay
+        linhas_ingredientes = []
+
+        topo = ctk.CTkFrame(overlay, fg_color=tema.VERDE_ESC, corner_radius=0, height=48)
+        topo.pack(fill="x", padx=10, pady=(8, 4))
+        topo.pack_propagate(False)
         ctk.CTkLabel(
-            titulo, text="Cadastro de preparação clínica",
-            font=tema.fonte(18, "bold"), text_color=tema.VERDE_ESC
-        ).pack(side="left")
-        scroll = ctk.CTkScrollableFrame(janela, fg_color="transparent")
-        scroll.pack(fill="both", expand=True, padx=10, pady=4)
-        grade = ctk.CTkFrame(scroll, fg_color="transparent")
+            topo, text="Cadastro de preparação clínica",
+            font=tema.fonte(15, "bold"), text_color=tema.TEXTO_INVERTIDO,
+        ).pack(side="left", fill="x", expand=True, padx=12)
+        conteudo = ctk.CTkScrollableFrame(overlay, fg_color="transparent")
+        conteudo.pack(fill="both", expand=True, padx=10, pady=3)
+        grade = ctk.CTkFrame(conteudo, fg_color="transparent")
         grade.pack(fill="x")
         bloco, nome = self._campo(grade, "Nome da preparação", "", 360)
         bloco.grid(row=0, column=0, sticky="ew", padx=5, pady=4)
@@ -2609,107 +2623,248 @@ class FichaDietaClinicaUI:
         bloco.grid(row=0, column=1, sticky="ew", padx=5, pady=4)
         bloco, rendimento = self._campo(grade, "Rendimento (porções)", "Ex.: 4", 150)
         bloco.grid(row=0, column=2, sticky="ew", padx=5, pady=4)
-        bloco, rendimento_texto = self._campo(grade, "Rendimento descrito", "Ex.: 4 porções de 120 g", 380)
+        bloco, rendimento_texto = self._campo(
+            grade, "Rendimento descrito", "Ex.: 4 porções de 120 g", 380
+        )
         bloco.grid(row=1, column=0, columnspan=2, sticky="ew", padx=5, pady=4)
-        bloco, descricao = self._texto(scroll, "Descrição", 2, 820)
+        for coluna in range(3):
+            grade.grid_columnconfigure(coluna, weight=1)
+        bloco, descricao = self._texto(conteudo, "Descrição", 2, 820)
         bloco.pack(fill="x", padx=5, pady=4)
-        bloco, modo = self._texto(scroll, "Modo de preparo", 4, 820)
+        bloco, modo = self._texto(conteudo, "Modo de preparo", 4, 820)
         bloco.pack(fill="x", padx=5, pady=4)
 
-        sec = self._secao(scroll, "Ingredientes da TBCA",
-                          "Informe a quantidade em gramas e a medida caseira correspondente. Não há vínculo com produto, preço ou estoque.")
+        sec = self._secao(
+            conteudo, "Ingredientes da TBCA",
+            "Digite parte do nome e clique em Buscar ingrediente. A lista de resultados aparecerá abaixo da busca. "
+            "Informe a quantidade em gramas e a medida caseira. Não há vínculo com estoque ou preço."
+        )
         ingredientes_frame = ctk.CTkFrame(sec, fg_color="transparent")
         ingredientes_frame.pack(fill="x")
-        linhas_ingredientes = []
+        estado = {"fechando": False}
 
-        def adicionar_ingrediente():
-            card = ctk.CTkFrame(ingredientes_frame, fg_color=tema.FUNDO, corner_radius=8)
-            card.pack(fill="x", padx=4, pady=4)
-            busca = ctk.CTkEntry(card, placeholder_text="Pesquisar alimento na TBCA", width=260)
-            busca.grid(row=0, column=0, padx=4, pady=7)
-            resultados = ctk.CTkComboBox(card, values=[], width=370, fg_color=tema.BRANCO)
-            resultados.grid(row=0, column=1, padx=4, pady=7)
-            quantidade = ctk.CTkEntry(card, placeholder_text="Quantidade (g)", width=120)
-            quantidade.grid(row=0, column=2, padx=4, pady=7)
-            medida = ctk.CTkEntry(card, placeholder_text="Medida caseira", width=190)
-            medida.grid(row=0, column=3, padx=4, pady=7)
-            linha = {"card": card, "busca": busca, "resultados": resultados,
-                     "quantidade": quantidade, "medida": medida, "mapa": {}}
+        def fechar_overlay():
+            if estado["fechando"]:
+                return
+            estado["fechando"] = True
+            try:
+                if getattr(self, "_preparacao_escape_bind_id", None):
+                    try:
+                        self.app.unbind("<Escape>", self._preparacao_escape_bind_id)
+                    except (tk.TclError, AttributeError):
+                        pass
+                    self._preparacao_escape_bind_id = None
+                overlay.destroy()
+            except tk.TclError:
+                pass
+            if getattr(self, "_editor_preparacao_overlay", None) is overlay:
+                self._editor_preparacao_overlay = None
+            try:
+                self.app.focus_set()
+            except (tk.TclError, AttributeError):
+                pass
 
-            def pesquisar():
-                try:
-                    itens = fd.pesquisar_tbca(self.db, busca.get().strip(), 60)
-                    mapa = {
-                        f'{x["alimento"]} · {x["id_tbca"]}': x["id_tbca"] for x in itens
-                    }
-                    linha["mapa"] = mapa
-                    resultados.configure(values=list(mapa))
-                    if mapa:
-                        resultados.set(next(iter(mapa)))
-                    else:
-                        resultados.set("")
-                        messagebox.showinfo("TBCA", "Nenhum alimento encontrado para a busca.", parent=janela)
-                except Exception as exc:
-                    messagebox.showerror("TBCA", str(exc), parent=janela)
+        def listar_alteracoes():
+            alteracoes = []
+            for rotulo, campo in (
+                ("Nome da preparação", nome),
+                ("Categoria", categoria),
+                ("Rendimento", rendimento),
+                ("Rendimento descrito", rendimento_texto),
+            ):
+                if campo.get().strip():
+                    alteracoes.append(rotulo)
+            if descricao.get("1.0", "end-1c").strip():
+                alteracoes.append("Descrição")
+            if modo.get("1.0", "end-1c").strip():
+                alteracoes.append("Modo de preparo")
+            for indice, linha in enumerate(linhas_ingredientes, 1):
+                if linha["busca"].get().strip() or (
+                    linha.get("resultados") is not None
+                    and linha["resultados"].get().strip()
+                ) or linha["quantidade"].get().strip() or linha["medida"].get().strip():
+                    alteracoes.append(f"Ingrediente {indice}")
+            return alteracoes
 
-            ctk.CTkButton(card, text="Buscar", width=65, command=pesquisar).grid(
-                row=0, column=4, padx=3, pady=7
-            )
-            ctk.CTkButton(
-                card, text="×", width=30, fg_color=tema.LARANJA,
-                command=lambda row=linha: remover_ingrediente(row)
-            ).grid(row=0, column=5, padx=3, pady=7)
-            linhas_ingredientes.append(linha)
+        def cancelar_preparacao():
+            alteracoes = listar_alteracoes()
+            if alteracoes:
+                detalhes = "\n".join(f"• {item}" for item in alteracoes)
+                confirmar = messagebox.askyesno(
+                    "Reverter cadastro da preparação",
+                    "Foram preenchidos ou alterados os seguintes itens:\n\n"
+                    + detalhes
+                    + "\n\nDeseja descartar tudo e voltar à ficha clínica? "
+                    "Nenhum ingrediente será gravado na TBCA nem no catálogo antes de salvar.",
+                    parent=self.app,
+                )
+                if not confirmar:
+                    return
+            fechar_overlay()
 
         def remover_ingrediente(linha):
-            linha["card"].destroy()
+            try:
+                linha["card"].destroy()
+            except tk.TclError:
+                pass
             if linha in linhas_ingredientes:
                 linhas_ingredientes.remove(linha)
 
+        def adicionar_ingrediente():
+            card = ctk.CTkFrame(
+                ingredientes_frame, fg_color=tema.FUNDO,
+                corner_radius=8, border_width=1, border_color=tema.BORDA,
+            )
+            card.pack(fill="x", padx=4, pady=4)
+            busca_row = ctk.CTkFrame(card, fg_color="transparent")
+            busca_row.pack(fill="x", padx=7, pady=(7, 3))
+            busca = ctk.CTkEntry(
+                busca_row, placeholder_text="Nome do alimento na TBCA",
+                fg_color=tema.BRANCO, border_color=tema.BORDA,
+            )
+            busca.pack(side="left", fill="x", expand=True, padx=(0, 5))
+            resultados_host = ctk.CTkFrame(card, fg_color="transparent")
+            resultados_host.pack(fill="x", padx=7, pady=(0, 3))
+            quantidade_row = ctk.CTkFrame(card, fg_color="transparent")
+            quantidade_row.pack(fill="x", padx=7, pady=(2, 7))
+            quantidade = ctk.CTkEntry(
+                quantidade_row, placeholder_text="Quantidade (g)",
+                width=160, fg_color=tema.BRANCO,
+            )
+            quantidade.pack(side="left", padx=(0, 5))
+            medida = ctk.CTkEntry(
+                quantidade_row, placeholder_text="Medida caseira",
+                fg_color=tema.BRANCO,
+            )
+            medida.pack(side="left", fill="x", expand=True)
+            linha = {
+                "card": card, "busca": busca, "resultados": None,
+                "resultados_host": resultados_host, "quantidade": quantidade,
+                "medida": medida, "mapa": {},
+            }
+
+            def pesquisar():
+                termo = busca.get().strip()
+                if len(termo) < 2:
+                    messagebox.showinfo(
+                        "Pesquisa na TBCA",
+                        "Digite pelo menos duas letras do nome do alimento.",
+                        parent=self.app,
+                    )
+                    busca.focus_set()
+                    return
+                try:
+                    itens = fd.pesquisar_tbca(self.db, termo, 10000)
+                    mapa = {
+                        f'{item["alimento"]} · {item["id_tbca"]}': item["id_tbca"]
+                        for item in itens
+                    }
+                    linha["mapa"] = mapa
+                    resultados_antigos = linha.get("resultados")
+                    if resultados_antigos is not None:
+                        resultados_antigos.destroy()
+                        linha["resultados"] = None
+                    if not mapa:
+                        messagebox.showinfo(
+                            "Pesquisa na TBCA",
+                            "Nenhum alimento corresponde ao termo informado.",
+                            parent=self.app,
+                        )
+                        return
+                    resultados = ctk.CTkComboBox(
+                        resultados_host, values=list(mapa), state="readonly",
+                        fg_color=tema.BRANCO, border_color=tema.BORDA,
+                        dropdown_fg_color=tema.BRANCO, height=32,
+                    )
+                    resultados.pack(fill="x", pady=2)
+                    resultados.set(next(iter(mapa)))
+                    linha["resultados"] = resultados
+                except Exception as exc:
+                    messagebox.showerror("Pesquisa na TBCA", str(exc), parent=self.app)
+
+            ctk.CTkButton(
+                busca_row, text="Buscar ingrediente", width=150,
+                command=pesquisar, fg_color=tema.VERDE,
+                hover_color=tema.VERDE_HOVER,
+            ).pack(side="left")
+            ctk.CTkButton(
+                busca_row, text="×", width=32,
+                fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
+                command=lambda item=linha: remover_ingrediente(item),
+            ).pack(side="left", padx=(5, 0))
+            busca.bind("<Return>", lambda _e: pesquisar(), add="+")
+            linhas_ingredientes.append(linha)
+
         ctk.CTkButton(
             sec, text="＋ Adicionar ingrediente", command=adicionar_ingrediente,
-            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
         ).pack(anchor="w", padx=5, pady=6)
         adicionar_ingrediente()
 
-        botoes = ctk.CTkFrame(janela, fg_color="transparent")
-        botoes.pack(fill="x", padx=14, pady=12)
+        rodape = ctk.CTkFrame(overlay, fg_color=tema.BRANCO, corner_radius=0)
+        rodape.pack(fill="x", padx=10, pady=(3, 8))
+        ctk.CTkButton(
+            rodape, text="Salvar preparação", command=lambda: salvar_preparacao(),
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=155,
+        ).pack(side="left", padx=7, pady=8)
+        ctk.CTkButton(
+            rodape, text="Cancelar", command=cancelar_preparacao,
+            fg_color=tema.SUAVE, hover_color=tema.SUAVE, width=105,
+        ).pack(side="left", padx=4, pady=8)
+        ctk.CTkButton(
+            topo, text="×", width=34, height=32, fg_color="transparent",
+            hover_color=tema.VERDE_HOVER, text_color=tema.TEXTO_INVERTIDO,
+            command=cancelar_preparacao,
+        ).pack(side="right", padx=8, pady=7)
 
         def salvar_preparacao():
             try:
                 ingredientes = []
-                for linha in linhas_ingredientes:
-                    rotulo = linha["resultados"].get().strip()
+                for indice, linha in enumerate(linhas_ingredientes, 1):
+                    selecionados = linha.get("resultados")
+                    rotulo = selecionados.get().strip() if selecionados is not None else ""
                     tbca_id = linha["mapa"].get(rotulo)
+                    informou_ingrediente = bool(
+                        linha["busca"].get().strip()
+                        or linha["quantidade"].get().strip()
+                        or linha["medida"].get().strip()
+                        or rotulo
+                    )
                     if not tbca_id:
+                        if informou_ingrediente:
+                            raise fd.ErroFichaDieta(
+                                f"Selecione um alimento da TBCA no ingrediente {indice}."
+                            )
                         continue
-                    quantidade = linha["quantidade"].get().strip()
-                    if not quantidade:
-                        raise fd.ErroFichaDieta("Informe a quantidade em gramas de todos os ingredientes selecionados.")
+                    quantidade_valor = linha["quantidade"].get().strip()
+                    if not quantidade_valor:
+                        raise fd.ErroFichaDieta(
+                            f"Informe a quantidade em gramas do ingrediente {indice}."
+                        )
                     ingredientes.append({
-                        "tbca_id": tbca_id, "quantidade_g": quantidade,
+                        "tbca_id": tbca_id, "quantidade_g": quantidade_valor,
                         "medida_caseira": linha["medida"].get().strip(),
                     })
                 fd.salvar_preparacao(
                     self.db, nome.get(), categoria.get(), rendimento.get(),
                     ingredientes, descricao.get("1.0", "end-1c"),
-                    modo.get("1.0", "end-1c"), rendimento_texto.get()
+                    modo.get("1.0", "end-1c"), rendimento_texto.get(),
                 )
-                janela.destroy()
+                fechar_overlay()
                 self._atualizar_catalogo_preparacoes()
                 messagebox.showinfo(
                     "Preparação cadastrada",
                     "A nova preparação clínica está disponível para a montagem da dieta.",
-                    parent=self.app
+                    parent=self.app,
                 )
             except Exception as exc:
-                messagebox.showerror("Salvar preparação", str(exc), parent=janela)
+                messagebox.showerror("Salvar preparação", str(exc), parent=self.app)
 
-        ctk.CTkButton(
-            botoes, text="Salvar preparação", command=salvar_preparacao,
-            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=155
-        ).pack(side="left", padx=4)
-        ctk.CTkButton(
-            botoes, text="Cancelar", command=janela.destroy,
-            fg_color=tema.SUAVE, width=100
-        ).pack(side="left", padx=4)
+        try:
+            self._preparacao_escape_bind_id = self.app.bind(
+                "<Escape>", lambda _e: (cancelar_preparacao(), "break")[1], add="+"
+            )
+        except (AttributeError, tk.TclError):
+            self._preparacao_escape_bind_id = None
+        overlay.after(80, busca.focus_set)
+
