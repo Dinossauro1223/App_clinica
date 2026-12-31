@@ -173,6 +173,34 @@ def data_para_br(valor: str) -> str:
         return str(valor)
 
 
+def data_hora_para_iso(valor: str) -> str:
+    """Normaliza data/hora brasileira ou ISO para armazenamento interno."""
+    texto = str(valor or "").strip().replace("Z", "+00:00")
+    for formato in ("%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S",
+                    "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(texto, formato).isoformat(timespec="seconds")
+        except (TypeError, ValueError):
+            continue
+    try:
+        return datetime.fromisoformat(texto).isoformat(timespec="seconds")
+    except (TypeError, ValueError):
+        raise ValueError("Informe data e horário no formato DD/MM/AAAA HH:MM.") from None
+
+
+def data_hora_para_br(valor: str) -> str:
+    """Formata instante ISO ou brasileiro para DD/MM/AAAA HH:MM."""
+    if valor in (None, ""):
+        return ""
+    try:
+        return datetime.fromisoformat(str(valor).strip().replace("Z", "+00:00")).strftime("%d/%m/%Y %H:%M")
+    except (TypeError, ValueError):
+        try:
+            return datetime.strptime(str(valor).strip(), "%d/%m/%Y %H:%M").strftime("%d/%m/%Y %H:%M")
+        except (TypeError, ValueError):
+            return str(valor)
+
+
 def data_valida(texto: str) -> bool:
     """Valida data no formato DD/MM/AAAA."""
     try:
@@ -290,3 +318,44 @@ class CampoData(ctk.CTkEntry):
         self.configure(border_color=LARANJA if invalida else BORDA)
         if self._command:
             self._command()
+
+
+
+class CampoDataHora(ctk.CTkEntry):
+    """Entrada com máscara DD/MM/AAAA HH:MM para registros clínicos."""
+    def __init__(self, master, placeholder_text="DD/MM/AAAA HH:MM", **kwargs):
+        kwargs.setdefault("border_color", BORDA)
+        super().__init__(master, placeholder_text=placeholder_text, **kwargs)
+        self.bind("<KeyRelease>", self._formatar)
+
+    @staticmethod
+    def formatar(texto: str) -> str:
+        digitos = "".join(c for c in texto if c.isdigit())[:12]
+        data = digitos[:2]
+        if len(digitos) > 2:
+            data += "/" + digitos[2:4]
+        if len(digitos) > 4:
+            data += "/" + digitos[4:8]
+        if len(digitos) > 8:
+            data += " " + digitos[8:10]
+        if len(digitos) > 10:
+            data += ":" + digitos[10:12]
+        return data
+
+    def _formatar(self, _event=None):
+        bruto = self.get()
+        novo = self.formatar(bruto)
+        if novo != bruto:
+            cursor = self.index("insert")
+            self.delete(0, "end")
+            self.insert(0, novo)
+            self.icursor(min(cursor, len(novo)))
+        invalida = False
+        if len(novo) == 16:
+            try:
+                datetime.strptime(novo, "%d/%m/%Y %H:%M")
+            except ValueError:
+                invalida = True
+        self.configure(border_color=LARANJA if invalida else BORDA)
+
+
