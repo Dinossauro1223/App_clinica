@@ -386,9 +386,9 @@ class GestaoAlimentarUI:
         topo.pack(fill="x", padx=10, pady=(10, 5))
         ctk.CTkLabel(topo, text="Montagem dos cardápios por data e refeição",
                      font=ctk.CTkFont(size=15, weight="bold"), text_color=VERDE_ESC).pack(side="left")
-        self.e_cardapio_data = ctk.CTkEntry(topo, width=125, placeholder_text="AAAA-MM-DD")
+        self.e_cardapio_data = tema.CampoData(topo, width=125, placeholder_text="DD/MM/AAAA")
         self.e_cardapio_data.pack(side="left", padx=(14, 4))
-        self.e_cardapio_data.insert(0, __import__("datetime").date.today().isoformat())
+        self.e_cardapio_data.insert(0, __import__("datetime").date.today().strftime("%d/%m/%Y"))
         self.cb_cardapio_ref = ctk.CTkComboBox(
             topo, values=["desjejum", "colacao", "almoco", "lanche", "jantar", "ceia"], width=145)
         self.cb_cardapio_ref.pack(side="left", padx=4)
@@ -452,9 +452,9 @@ class GestaoAlimentarUI:
         topo.pack(fill="x", padx=10, pady=(10, 5))
         ctk.CTkLabel(topo, text="Previsão de insumos a partir dos cardápios",
                      font=ctk.CTkFont(size=15, weight="bold"), text_color=VERDE_ESC).pack(side="left")
-        self.e_programacao_data = ctk.CTkEntry(topo, width=125, placeholder_text="AAAA-MM-DD")
+        self.e_programacao_data = tema.CampoData(topo, width=125, placeholder_text="DD/MM/AAAA")
         self.e_programacao_data.pack(side="left", padx=(14, 4))
-        self.e_programacao_data.insert(0, __import__("datetime").date.today().isoformat())
+        self.e_programacao_data.insert(0, __import__("datetime").date.today().strftime("%d/%m/%Y"))
         _btn(topo, "Calcular necessidades", self._carregar_programacao_cardapio,
              175, cor=VERDE).pack(side="left", padx=4)
         self.lbl_programacao_status = ctk.CTkLabel(
@@ -1352,7 +1352,7 @@ class GestaoAlimentarUI:
             valores = (
                 item["nome"], item.get("unidade_estoque") or "—",
                 _fmt_brl(item.get("preco_unitario")), conteudo,
-                _fmt_num(item.get("estoque_qtd")), item.get("estoque_data") or "—",
+                _fmt_num(item.get("estoque_qtd")), tema.data_para_br(item.get("estoque_data")) or "—",
                 item.get("tbca_alimento") or ("ID " + str(item["tbca_id"]) if item.get("tbca_id") else "—"),
             )
             tags = ("linha_par" if indice % 2 == 0 else "linha_impar",)
@@ -1376,13 +1376,13 @@ class GestaoAlimentarUI:
         topo = ctk.CTkFrame(self.tab_consumo, fg_color="transparent")
         topo.pack(fill="x", padx=8, pady=(7, 4))
         hoje = __import__("datetime").date.today()
-        inicio = hoje.replace(day=1).isoformat()
-        self.e_consumo_inicio = ctk.CTkEntry(topo, width=115, placeholder_text="AAAA-MM-DD")
+        inicio = hoje.replace(day=1).strftime("%d/%m/%Y")
+        self.e_consumo_inicio = tema.CampoData(topo, width=115, placeholder_text="DD/MM/AAAA")
         self.e_consumo_inicio.pack(side="left", padx=3)
         self.e_consumo_inicio.insert(0, inicio)
-        self.e_consumo_fim = ctk.CTkEntry(topo, width=115, placeholder_text="AAAA-MM-DD")
+        self.e_consumo_fim = tema.CampoData(topo, width=115, placeholder_text="DD/MM/AAAA")
         self.e_consumo_fim.pack(side="left", padx=3)
-        self.e_consumo_fim.insert(0, hoje.isoformat())
+        self.e_consumo_fim.insert(0, hoje.strftime("%d/%m/%Y"))
         _btn(topo, "Importar retiradas mobile", self.importar_retiradas, 170, cor=VERDE).pack(side="left", padx=4)
         _btn(topo, "Atualizar relatório", self.carregar_consumo, 135, cor=CINZA, hover=tema.SUAVE).pack(side="left", padx=4)
         _btn(topo, "Preparações esperadas", self.abrir_preparacoes, 165, cor=CINZA, hover=tema.SUAVE).pack(side="left", padx=4)
@@ -2935,9 +2935,9 @@ class PreparacoesDiaDialog:
         dados = ctk.CTkFrame(tela, fg_color=tema.FUNDO, corner_radius=7)
         dados.pack(fill="x", padx=5, pady=5)
         ctk.CTkLabel(dados, text="Data").grid(row=0, column=0, sticky="w", padx=9, pady=12)
-        self.e_data = ctk.CTkEntry(dados, width=130, placeholder_text="AAAA-MM-DD")
+        self.e_data = tema.CampoData(dados, width=130, placeholder_text="DD/MM/AAAA")
         self.e_data.grid(row=0, column=1, sticky="w", padx=5, pady=12)
-        self.e_data.insert(0, self.data)
+        self.e_data.insert(0, tema.data_para_br(self.data))
         ctk.CTkLabel(dados, text="Refeição").grid(row=0, column=2, sticky="w", padx=(14, 5), pady=12)
         self.cb_ref = ctk.CTkComboBox(
             dados, width=165, values=["desjejum", "colacao", "almoco", "lanche", "jantar", "ceia"],
@@ -3028,7 +3028,7 @@ class PreparacoesDiaDialog:
     def _mostrar_etapa(self, indice):
         titulos = ["Dia e refeição", "Preparações", "Conferência final"]
         orientacoes = [
-            ("Informe a data no formato AAAA-MM-DD e selecione a refeição. "
+            ("Informe a data no formato DD/MM/AAAA e selecione a refeição. "
              "Use 'Carregar cardápio salvo' para consultar o que já foi cadastrado para esse dia e horário."),
             ("Adicione cada preparação, selecione a ficha técnica correta e informe as porções previstas. "
              "A classificação aparece no seletor: paciente — sem sal ou funcionário/acompanhante — normal. "
@@ -3278,7 +3278,7 @@ class AlocarRetiradaDialog:
             anchor="w",justify="left",wraplength=880).pack(fill="x",padx=14,pady=(12,6))
         filt=ctk.CTkFrame(self.janela,fg_color="transparent");filt.pack(fill="x",padx=12,pady=5)
         ctk.CTkLabel(filt,text="Preparações da data").pack(side="left")
-        self.e_data_prep=ctk.CTkEntry(filt,width=112);self.e_data_prep.pack(side="left",padx=4);self.e_data_prep.insert(0,m["data"])
+        self.e_data_prep=tema.CampoData(filt,width=112,placeholder_text="DD/MM/AAAA");self.e_data_prep.pack(side="left",padx=4);self.e_data_prep.insert(0,tema.data_para_br(m["data"]))
         self.cb_ref=ctk.CTkComboBox(filt,width=130,values=["todas","desjejum","colacao","almoco","lanche","jantar","ceia"])
         self.cb_ref.set("todas");self.cb_ref.pack(side="left",padx=4)
         _btn(filt,"Carregar preparações",self._carregar_preps,145,cor=CINZA,hover=tema.SUAVE).pack(side="left",padx=4)
@@ -3400,9 +3400,9 @@ class RegistroProducaoDialog:
         filtros = ctk.CTkFrame(area, fg_color="transparent")
         filtros.pack(fill="x", padx=14, pady=4)
         ctk.CTkLabel(filtros, text="Data").pack(side="left")
-        self.e_data = ctk.CTkEntry(filtros, width=120)
+        self.e_data = tema.CampoData(filtros, width=120, placeholder_text="DD/MM/AAAA")
         self.e_data.pack(side="left", padx=5)
-        self.e_data.insert(0, self.data)
+        self.e_data.insert(0, tema.data_para_br(self.data))
         ctk.CTkLabel(filtros, text="Refeição").pack(side="left", padx=(12, 3))
         self.cb_ref = ctk.CTkComboBox(filtros, width=145, values=self.REFEICOES,
                                       command=lambda _v: self._carregar_preparacoes())
