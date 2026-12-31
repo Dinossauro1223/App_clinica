@@ -102,7 +102,7 @@ class TestFichaDietaClinica(unittest.TestCase):
         ))
 
     def test_nova_preparacao_clinica_usa_tbca_sem_item_de_almoxarifado(self):
-        identificador = fd.salvar_preparacao(
+        receita = fd.salvar_preparacao(
             self.db, "Preparação clínica teste", "Preparação", 2,
             [{
                 "tbca_id": "TBCA-TESTE-001",
@@ -113,7 +113,7 @@ class TestFichaDietaClinica(unittest.TestCase):
             modo_preparo="Misturar e cozinhar.",
             rendimento_texto="2 porções de 50 g",
         )
-        receita = fd.obter_preparacao(self.db, "clinica", identificador)
+        identificador = receita["id"]
         self.assertEqual(receita["nome"], "Preparação clínica teste")
         self.assertEqual(receita["rendimento"], 2)
         self.assertEqual(receita["nutrientes_por_porcao"]["kcal"], 100)
