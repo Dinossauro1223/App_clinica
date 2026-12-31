@@ -26,7 +26,7 @@ class TestFluxoClinicoUI(unittest.TestCase):
         self.assertNotIn("abrir_painel_lateral", metodo)
         ui = (ROOT / "ficha_dieta_clinica_ui.py").read_text(encoding="utf-8")
         self.assertIn('text="＋ Novo atendimento"', ui)
-        self.assertIn('text="Nova consulta do selecionado"', ui)
+        self.assertIn('text="Nova consulta do paciente selecionado"', ui)
         self.assertIn('text="Histórico de atendimentos"', ui)
         self.assertIn("def _novo_atendimento_sem_paciente", ui)
 

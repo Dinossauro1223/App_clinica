@@ -71,8 +71,8 @@ class FichaDietaClinicaUI:
             fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=165
         ).pack(side="left", padx=4)
         self.btn_nova_consulta_paciente = ctk.CTkButton(
-            barra, text="Nova consulta do selecionado", command=self._nova_ficha_para_paciente,
-            fg_color=tema.AZUL, hover_color=tema.AZUL_HOVER, width=205, state="disabled"
+            barra, text="Nova consulta do paciente selecionado", command=self._nova_ficha_para_paciente,
+            fg_color=tema.AZUL, hover_color=tema.AZUL_HOVER, width=255, state="disabled"
         )
         self.btn_nova_consulta_paciente.pack(side="left", padx=4)
         self.btn_abrir_historico = ctk.CTkButton(
