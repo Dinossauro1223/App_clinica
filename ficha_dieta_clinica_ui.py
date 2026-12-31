@@ -900,7 +900,7 @@ class FichaDietaClinicaUI:
         )
         self.lbl_rcq.pack(fill="x", padx=9, pady=2)
         self.lbl_risco_panturrilha = ctk.CTkLabel(
-            indicadores, text="Panturrilha: a triagem por circunferência é aplicada a partir de 60 anos.",
+            indicadores, text="Panturrilha: referência de triagem AWGS 2019 para pessoas idosas; abaixo do ponto de corte sugere baixa massa muscular.",
             text_color=tema.TEXTO, font=tema.fonte(9), anchor="w",
         )
         self.lbl_risco_panturrilha.pack(fill="x", padx=9, pady=(2, 6))
@@ -1117,18 +1117,18 @@ class FichaDietaClinicaUI:
             )
         if idade is not None and idade >= 60 and panturrilha is not None and sexo:
             limite_cp = 34 if sexo == "H" else 33
-            risco = panturrilha <= limite_cp
+            risco = panturrilha < limite_cp
             self.lbl_risco_panturrilha.configure(
                 text=(
                     f"Panturrilha: {panturrilha:.1f} cm — "
-                    f"{'sinal de possível redução de massa muscular na triagem' if risco else 'acima do ponto de corte de triagem'} "
-                    f"(≤{limite_cp} cm para {'homens' if sexo == 'H' else 'mulheres'} idosos). "
-                    "Não confirma sarcopenia."
+                    f"{'abaixo do ponto de corte de triagem para baixa massa muscular' if risco else 'não abaixo do ponto de corte de triagem'} "
+                    f"(<{limite_cp} cm para {'homens' if sexo == 'H' else 'mulheres'} idosos; AWGS 2019). "
+                    "Critério de triagem, não diagnóstico de sarcopenia; interpretar com o quadro clínico."
                 )
             )
         elif idade is None or idade < 60:
             self.lbl_risco_panturrilha.configure(
-                text="Panturrilha: triagem de baixa massa muscular aplicada a partir de 60 anos."
+                text="Panturrilha: ponto de corte AWGS 2019 somente como triagem em pessoas idosas (60 anos ou mais)."
             )
         else:
             self.lbl_risco_panturrilha.configure(
