@@ -21,6 +21,12 @@ class TestFichaDietaClinica(unittest.TestCase):
         conn = ga.conectar(self.db)
         try:
             conn.execute(
+                """CREATE TABLE IF NOT EXISTS Pacientes (
+                    id_paciente INTEGER PRIMARY KEY AUTOINCREMENT,
+                    nome TEXT NOT NULL, data_nascimento TEXT, sexo TEXT
+                )"""
+            )
+            conn.execute(
                 """INSERT INTO GA_TBCA_Alimentos
                    (id_tbca,alimento,kcal,proteina,carboidrato,lipidio,
                     fibra,sodio,importado_em)
@@ -31,6 +37,69 @@ class TestFichaDietaClinica(unittest.TestCase):
             conn.commit()
         finally:
             conn.close()
+
+    def test_pesquisa_pacientes_retorna_registros_apos_os_primeiros_300(self):
+        conn = ga.conectar(self.db)
+        try:
+            for indice in range(305):
+                conn.execute(
+                    "INSERT INTO Pacientes (nome,data_nascimento,sexo) VALUES (?,?,?)",
+                    (f"Paciente {indice:03d}", "", "Feminino")
+                )
+            conn.commit()
+        finally:
+            conn.close()
+        pacientes = fd.listar_pacientes(self.db)
+        self.assertEqual(len(pacientes), 305)
+        encontrado = fd.listar_pacientes(self.db, "Paciente 304")
+        self.assertEqual(len(encontrado), 1)
+        self.assertEqual(encontrado[0]["nome"], "Paciente 304")
+
+    def test_historico_lista_todas_as_fichas_com_horario_independente(self):
+        conn = ga.conectar(self.db)
+        try:
+            conn.execute(
+                "INSERT INTO Pacientes (id_paciente,nome,data_nascimento,sexo) VALUES (?,?,?,?)",
+                (15, "Paciente Sintético", "1990-01-01", "Feminino")
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        base = {
+            "id_paciente": 15, "paciente_nome": "Paciente Sintético",
+            "data_atendimento": "2026-12-30", "anamnese": {"identificacao": {}},
+            "refeicoes": [], "combinados": [],
+        }
+        primeira = dict(base)
+        primeira["anamnese"] = {"identificacao": {"hora_atendimento": "08:15"}}
+        segunda = dict(base)
+        segunda["anamnese"] = {"identificacao": {"hora_atendimento": "14:40"}}
+        id1 = fd.salvar_ficha_dieta(self.db, primeira)
+        id2 = fd.salvar_ficha_dieta(self.db, segunda)
+        historico = fd.listar_fichas_dieta(self.db, 15)
+        self.assertEqual({x["id_ficha_dieta"] for x in historico}, {id1, id2})
+        por_id = {x["id_ficha_dieta"]: x for x in historico}
+        self.assertEqual(por_id[id1]["hora_atendimento"], "08:15")
+        self.assertEqual(por_id[id2]["hora_atendimento"], "14:40")
+
+    def test_atualizar_ficha_aberta_preserva_id_e_nova_ficha_cria_outro_registro(self):
+        dados = {
+            "id_paciente": 21, "paciente_nome": "Paciente de Teste",
+            "data_atendimento": "2026-12-30", "anamnese": {"medicamentos": []},
+            "refeicoes": [], "combinados": [],
+        }
+        original = fd.salvar_ficha_dieta(self.db, dados)
+        alterada = dict(dados)
+        alterada["anamnese"] = {"medicamentos": [{"nome": "Medicamento A"}]}
+        atualizado = fd.salvar_ficha_dieta(self.db, alterada, original)
+        nova = fd.salvar_ficha_dieta(self.db, dados)
+        self.assertEqual(original, atualizado)
+        self.assertNotEqual(original, nova)
+        self.assertEqual(len(fd.listar_fichas_dieta(self.db, 21)), 2)
+        self.assertEqual(
+            fd.obter_ficha_dieta(self.db, original)["anamnese"]["medicamentos"][0]["nome"],
+            "Medicamento A"
+        )
 
     def test_classificacao_de_exame_usa_intervalo_do_laudo(self):
         self.assertEqual(
@@ -232,8 +301,13 @@ class TestFichaDietaClinica(unittest.TestCase):
             "paciente_nome": "Maria de Souza",
             "data_atendimento": "2026-12-30",
             "anamnese": {
-                "identificacao": {"idade": "40", "peso_kg": "70"},
+                "identificacao": {"idade": "40", "peso_kg": "70", "hora_atendimento": "10:35"},
                 "social": {"escolaridade": "Ensino médio", "possui_geladeira": False},
+                "escalas": {"bristol": "4 — Lisa e macia", "urina": "2 — Clara"},
+                "medicamentos": [{
+                    "nome": "Medicamento teste", "dose": "500 mg", "via": "Oral",
+                    "frequencia": "12/12 h", "indicacao": "Relato da paciente"
+                }],
                 "metas": {"energia_kcal_dia": "1800"},
             },
             "refeicoes": [{
@@ -259,6 +333,11 @@ class TestFichaDietaClinica(unittest.TestCase):
         self.assertIn("DIETA PROPOSTA", texto)
         self.assertIn("Nutricionista responsável:", texto)
         self.assertIn("Possui geladeira: Não", texto)
+        self.assertIn("hora atendimento: 10:35", texto.lower())
+        self.assertIn("Escala clínica", texto)
+        self.assertIn("Medicamento teste", "\n".join(
+            cell.text for table in documento.tables for row in table.rows for cell in row.cells
+        ))
         titulos = [p.text for p in documento.paragraphs]
         self.assertLess(titulos.index("FICHAS DAS PREPARAÇÕES"),
                         titulos.index("ANAMNESE E AVALIAÇÃO NUTRICIONAL"))
