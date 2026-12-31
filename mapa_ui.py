@@ -3306,12 +3306,12 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
             self.cb_incremento.pack(side="left")
             linha_data = ctk.CTkFrame(self.frm_progressao, fg_color="transparent")
             linha_data.pack(fill="x", pady=2)
-            ctk.CTkLabel(linha_data, text="Início da progressão (AAAA-MM-DD)", width=220, anchor="w").pack(side="left")
-            self.e_data_inicio = ctk.CTkEntry(linha_data, width=130)
-            data_inicio_salva = str(item.get("data_inicio_evolucao") or formulario.data_iso)[:10]
+            ctk.CTkLabel(linha_data, text="Início da progressão (DD/MM/AAAA)", width=220, anchor="w").pack(side="left")
+            self.e_data_inicio = tema.CampoData(linha_data, width=130, placeholder_text="DD/MM/AAAA")
+            data_inicio_salva = tema.data_para_br(item.get("data_inicio_evolucao") or formulario.data_iso)
             volume_inicial_salvo = nc.parse_num(item.get("volume_inicial_ml"))
             if item.get("progressao_autorizada") and volume_inicial_salvo is not None and self.volume_anterior > volume_inicial_salvo + 0.01:
-                data_inicio_salva = formulario.data_iso
+                data_inicio_salva = tema.data_para_br(formulario.data_iso)
             self.e_data_inicio.insert(0, data_inicio_salva)
             self.e_data_inicio.pack(side="left")
             self.lbl_previsao = ctk.CTkLabel(self.frm_progressao, text="", text_color=tema.SUAVE,
@@ -3479,10 +3479,10 @@ class DialogPreparacoesSuplemento(ctk.CTkToplevel):
                     return
                 data_inicio = self.e_data_inicio.get().strip()
                 try:
-                    datetime.strptime(data_inicio, "%Y-%m-%d")
+                    data_inicio = tema.data_para_iso(data_inicio)
                 except ValueError:
                     messagebox.showwarning("Progressão enteral",
-                        "Informe a data inicial no formato AAAA-MM-DD.", parent=self)
+                        "Informe a data inicial no formato DD/MM/AAAA.", parent=self)
                     return
                 novo.update(progressao_autorizada=True, ml_oferta=atual, volume_inicial_ml=atual,
                             meta_ml_oferta=meta, incremento_diario_ml=incremento,
@@ -3555,7 +3555,7 @@ class DialogRefeicoesPacienteDia(_Janela):
         corpo = ctk.CTkScrollableFrame(self, fg_color="transparent")
         corpo.pack(fill="both", expand=True, padx=10, pady=10)
         ctk.CTkLabel(
-            corpo, text=f"{self.nome} · {self.data}",
+            corpo, text=f"{self.nome} · {tema.data_para_br(self.data)}",
             font=tema.fonte(16, "bold"), text_color=tema.VERDE
         ).pack(anchor="w", padx=10, pady=(4, 2))
         ctk.CTkLabel(
@@ -3568,17 +3568,17 @@ class DialogRefeicoesPacienteDia(_Janela):
         q = self._secao(corpo, "Permanência na unidade")
         linha = ctk.CTkFrame(q, fg_color="transparent")
         linha.pack(fill="x", padx=10, pady=4)
-        ctk.CTkLabel(linha, text="Entrada (AAAA-MM-DD HH:MM)", width=190, anchor="w").pack(side="left")
-        self.e_inicio = ctk.CTkEntry(linha, width=190, placeholder_text="Data e hora da admissão")
+        ctk.CTkLabel(linha, text="Entrada (DD/MM/AAAA HH:MM)", width=190, anchor="w").pack(side="left")
+        self.e_inicio = tema.CampoDataHora(linha, width=190, placeholder_text="DD/MM/AAAA HH:MM")
         self.e_inicio.pack(side="left", padx=4)
         linha = ctk.CTkFrame(q, fg_color="transparent")
         linha.pack(fill="x", padx=10, pady=4)
-        ctk.CTkLabel(linha, text="Saída/alta (AAAA-MM-DD HH:MM)", width=190, anchor="w").pack(side="left")
-        self.e_fim = ctk.CTkEntry(linha, width=190, placeholder_text="Deixe vazio enquanto internado")
+        ctk.CTkLabel(linha, text="Saída/alta (DD/MM/AAAA HH:MM)", width=190, anchor="w").pack(side="left")
+        self.e_fim = tema.CampoDataHora(linha, width=190, placeholder_text="DD/MM/AAAA HH:MM ou vazio")
         self.e_fim.pack(side="left", padx=4)
         if self.permanencia:
-            _set_entry(self.e_inicio, self.permanencia.get("inicio_em"))
-            _set_entry(self.e_fim, self.permanencia.get("fim_em") or "")
+            _set_entry(self.e_inicio, tema.data_hora_para_br(self.permanencia.get("inicio_em")))
+            _set_entry(self.e_fim, tema.data_hora_para_br(self.permanencia.get("fim_em")))
 
         q = self._secao(corpo, "Registro individual por refeição")
         self.campos = {}
@@ -3661,7 +3661,9 @@ class DialogAdministracaoEnteral(_Janela):
         linha = ctk.CTkFrame(pai, fg_color="transparent")
         linha.pack(fill="x", padx=12, pady=3)
         ctk.CTkLabel(linha, text=rotulo, width=190, anchor="w").pack(side="left")
-        e = ctk.CTkEntry(linha, width=largura)
+        e = tema.CampoDataHora(linha, width=largura) if chave in {"inicio", "fim"} else ctk.CTkEntry(linha, width=largura)
+        if chave in {"inicio", "fim"}:
+            valor = tema.data_hora_para_br(valor)
         e.insert(0, str(valor))
         e.pack(side="left")
         self._campos[chave] = e
@@ -3677,8 +3679,8 @@ class DialogAdministracaoEnteral(_Janela):
                      text="Registre o que foi efetivamente administrado. O sistema não preenche taxa, volume ou fator de gotas por estimativa.",
                      text_color=tema.SUAVE, wraplength=680, justify="left").pack(anchor="w", padx=12, pady=(0, 8))
         agora = datetime.now().replace(second=0, microsecond=0)
-        self._campo(corpo, "inicio", "Início (AAAA-MM-DD HH:MM)", agora.strftime("%Y-%m-%d %H:%M"))
-        self._campo(corpo, "fim", "Fim (AAAA-MM-DD HH:MM)", "", 150)
+        self._campo(corpo, "inicio", "Início (DD/MM/AAAA HH:MM)", agora.strftime("%d/%m/%Y %H:%M"))
+        self._campo(corpo, "fim", "Fim (DD/MM/AAAA HH:MM)", "", 150)
         self._campo(corpo, "prescrito", "Volume prescrito (mL)", "", 110)
         self._campo(corpo, "administrado", "Volume administrado (mL)", "", 110)
         self._campo(corpo, "taxa", "Taxa real (mL/h)", "", 110)
@@ -3709,7 +3711,7 @@ class DialogAdministracaoEnteral(_Janela):
     def _limpar(self):
         for chave, campo in self._campos.items():
             campo.delete(0, "end")
-        self._campos["inicio"].insert(0, datetime.now().replace(second=0, microsecond=0).strftime("%Y-%m-%d %H:%M"))
+        self._campos["inicio"].insert(0, datetime.now().replace(second=0, microsecond=0).strftime("%d/%m/%Y %H:%M"))
         self._campos["pausa"].insert(0, "0")
         self.cb_via.set("bomba")
 
@@ -3744,8 +3746,8 @@ class DialogAdministracaoEnteral(_Janela):
         for r in registros[-20:][::-1]:
             gpm = monitoramento_enteral.gotas_por_minuto(r.get("taxa_ml_h"), r.get("fator_gotas_ml"))
             self.tabela.insert("", "end", values=(
-                str(r.get("inicio_em",""))[:16].replace("T"," "),
-                "Em andamento · pendente" if not r.get("fim_em") else str(r.get("fim_em"))[:16].replace("T"," "),
+                tema.data_hora_para_br(r.get("inicio_em")),
+                "Em andamento · pendente" if not r.get("fim_em") else tema.data_hora_para_br(r.get("fim_em")),
                 "—" if r.get("volume_administrado_ml") is None else f'{r["volume_administrado_ml"]:g}',
                 "—" if r.get("taxa_ml_h") is None else f'{r["taxa_ml_h"]:g}',
                 r.get("via_administracao") or "—",
@@ -3986,10 +3988,10 @@ class DialogSuplemento(_Janela):
                   ("apresentacao", "Apresentação comercial (ex.: lata 400 g)", 330),
                   ("fonte_ficha", "Fonte da ficha técnica", 260),
                   ("url_ficha", "URL da ficha/rótulo oficial", 330),
-                  ("consultado_em", "Data de consulta da ficha (AAAA-MM-DD ou DD/MM/AAAA)", 260),
+                  ("consultado_em", "Data de consulta da ficha (DD/MM/AAAA)", 260),
                   ("versao_ficha", "Versão/revisão da ficha", 180),
                   ("preco_fonte", "Fonte do preço (NF/fornecedor/orçamento)", 280),
-                  ("preco_vigente_em", "Data de vigência do preço (AAAA-MM-DD ou DD/MM/AAAA)", 260),
+                  ("preco_vigente_em", "Data de vigência do preço (DD/MM/AAAA)", 260),
                   ("kcal_100", "kcal por 100", 120), ("ptn_100", "Proteína (g) por 100", 120),
                   ("lip_100", "Lipídio (g) por 100", 120), ("carb_100", "Carboidrato (g) por 100", 120),
                   ("sod_100", "Sódio (mg) por 100", 120),
@@ -4021,15 +4023,18 @@ class DialogSuplemento(_Janela):
         linha += 1
         for chave, rotulo, larg in campos:
             ctk.CTkLabel(quadro, text=rotulo).grid(row=linha, column=0, sticky="w", pady=4, padx=(0, 10))
-            self.e[chave] = ctk.CTkEntry(quadro, width=larg)
+            self.e[chave] = (
+                tema.CampoData(quadro, width=larg, placeholder_text="DD/MM/AAAA")
+                if chave in {"consultado_em", "preco_vigente_em"}
+                else ctk.CTkEntry(quadro, width=larg)
+            )
             self.e[chave].grid(row=linha, column=1, sticky="w", pady=4)
             campos_texto = {"nome", "rotulo_medida", "fabricante", "apresentacao", "fonte_ficha",
                             "url_ficha", "consultado_em", "versao_ficha", "preco_fonte", "preco_vigente_em"}
-            _set_entry(
-                self.e[chave],
-                self.sup.get(chave) if chave in campos_texto
-                else _fmt(self.sup.get(chave), 2).replace(",00", "")
-            )
+            valor_campo = self.sup.get(chave) if chave in campos_texto else _fmt(self.sup.get(chave), 2).replace(",00", "")
+            if chave in {"consultado_em", "preco_vigente_em"}:
+                valor_campo = tema.data_para_br(valor_campo)
+            _set_entry(self.e[chave], valor_campo)
             if chave == "emb_qtd":
                 self.cb_un = ctk.CTkComboBox(quadro, values=["ml", "g"], width=70, state="readonly")
                 self.cb_un.grid(row=linha, column=2, padx=6)
