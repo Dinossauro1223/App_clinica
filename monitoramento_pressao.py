@@ -315,7 +315,8 @@ class PainelMonitoramentoPressao(ctk.CTkFrame):
         }
         def entrada(rotulo,chave):
             ctk.CTkLabel(win,text=rotulo).pack(anchor="w",padx=22,pady=(8,2))
-            ctk.CTkEntry(win,textvariable=vars[chave],width=380).pack(padx=22)
+            classe = tema.CampoData if chave == "data" else ctk.CTkEntry
+            classe(win,textvariable=vars[chave],width=380).pack(padx=22)
         entrada("Sistólica (mmHg)","sistolica");entrada("Diastólica (mmHg)","diastolica")
         entrada("Data (DD/MM/AAAA)","data");entrada("Horário (HH:MM)","hora")
         entrada("Posição (opcional)","posicao");entrada("Braço (opcional)","braco")
