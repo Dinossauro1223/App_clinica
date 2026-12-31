@@ -238,6 +238,17 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
     def test_etapas_clinicas_usam_fundo_opaco_durante_rolagem(self):
         self.assertIn("CTkScrollableFrame(\n                aba, fg_color=tema.FUNDO", FONTE)
 
+    def test_escape_da_sobreposicao_nao_fecha_o_painel_pai(self):
+        principal = (RAIZ / "main.py").read_text(encoding="utf-8")
+        metodo = principal.split("def _fechar_ultima_aba_lateral", 1)[1].split(
+            "def configurar_banco_dados", 1
+        )[0]
+        self.assertIn("_editor_preparacao_overlay", metodo)
+        self.assertLess(
+            metodo.index("_editor_preparacao_overlay"),
+            metodo.index("self.fechar_painel_lateral"),
+        )
+
     def test_exportacao_exibe_docx_e_pdf(self):
         self.assertIn("command=self.exportar_docx", FONTE)
         self.assertIn("command=self.exportar_pdf", FONTE)
