@@ -2,6 +2,7 @@
 """Lista de pacientes, histórico e ficha clínica de dieta em oito etapas."""
 from __future__ import annotations
 
+import copy
 import os
 import sqlite3
 import tkinter as tk
@@ -1105,6 +1106,12 @@ class FichaDietaClinicaUI:
 
     def _atualizar_catalogo_preparacoes(self):
         try:
+            # Snapshots pertencentes a uma ficha aberta não podem desaparecer ao
+            # atualizar o catálogo, nem ser substituídos por versões atuais.
+            snapshots = {
+                label: meta for label, meta in getattr(self, "preparacoes", {}).items()
+                if meta.get("snapshot")
+            }
             itens = fd.listar_preparacoes(self.db)
             self.preparacoes = {}
             valores = []
@@ -1113,8 +1120,14 @@ class FichaDietaClinicaUI:
                 label = f'[{origem}] {item["nome"]} · {item["id"]}'
                 valores.append(label)
                 self.preparacoes[label] = item
+            for label, meta in snapshots.items():
+                if label not in self.preparacoes:
+                    self.preparacoes[label] = meta
+                    valores.append(label)
             if getattr(self, "lbl_catalogo", None) is not None:
-                self.lbl_catalogo.configure(text=f"{len(valores)} preparação(ões) disponíveis.")
+                self.lbl_catalogo.configure(
+                    text=f"{len(valores)} preparação(ões) disponíveis, incluindo snapshots da ficha aberta."
+                )
             if hasattr(self, "frame_refeicoes_dieta"):
                 self._render_refeicoes_dieta()
         except Exception as exc:
@@ -1228,7 +1241,11 @@ class FichaDietaClinicaUI:
             else:
                 def carregar(slot):
                     meta = self.preparacoes[labels[slot]]
-                    receita = fd.obter_preparacao(self.db, meta["origem"], meta["id"])
+                    receita = (
+                        copy.deepcopy(meta["snapshot"])
+                        if meta.get("snapshot")
+                        else fd.obter_preparacao(self.db, meta["origem"], meta["id"])
+                    )
                     try:
                         dose = float(refeicao["dose_vars"][slot].get().strip().replace(",", "."))
                     except (TypeError, ValueError):
@@ -1354,7 +1371,11 @@ class FichaDietaClinicaUI:
                 if not label or label not in self.preparacoes:
                     continue
                 meta = self.preparacoes[label]
-                receita = fd.obter_preparacao(self.db, meta["origem"], meta["id"])
+                receita = (
+                    copy.deepcopy(meta["snapshot"])
+                    if meta.get("snapshot")
+                    else fd.obter_preparacao(self.db, meta["origem"], meta["id"])
+                )
                 try:
                     quantidade_porcoes = float(
                         refeicao["dose_vars"][indice].get().strip().replace(",", ".")
@@ -1536,17 +1557,24 @@ class FichaDietaClinicaUI:
                         indice = next((i for i in (1, 2) if i not in ocupados), None)
                     if indice is None:
                         continue
-                    rotulo = next(
-                        (nome for nome, meta in self.preparacoes.items()
-                         if meta.get("origem") == receita.get("origem")
-                         and int(meta.get("id") or -1) == int(receita.get("id") or -2)),
-                        None
+                    # A ficha deve voltar com a receita exata que foi usada,
+                    # mesmo que o catálogo tenha sido editado ou inativado depois.
+                    origem = receita.get("origem") or "snapshot"
+                    id_receita = receita.get("id")
+                    rotulo = (
+                        f'[Snapshot] {receita.get("nome") or "Preparação"} · '
+                        f'{id_receita if id_receita not in (None, "") else "histórico"}'
                     )
-                    if rotulo:
-                        item["slot_vars"][indice].set(rotulo)
-                        item["dose_vars"][indice].set(
-                            str(preparo.get("quantidade_porcoes") or 1)
-                        )
+                    self.preparacoes[rotulo] = {
+                        "origem": origem,
+                        "id": id_receita,
+                        "nome": receita.get("nome") or "Preparação histórica",
+                        "snapshot": copy.deepcopy(receita),
+                    }
+                    item["slot_vars"][indice].set(rotulo)
+                    item["dose_vars"][indice].set(
+                        str(preparo.get("quantidade_porcoes") or 1)
+                    )
             self._render_refeicoes_dieta()
 
         combinados = list(ficha.get("combinados") or [])
