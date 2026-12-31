@@ -746,6 +746,8 @@ class FichaDietaClinicaUI:
             )
             self.e_idade.delete(0, "end")
             self.e_idade.insert(0, str(idade))
+        if hasattr(self, "lbl_imc_classificacao"):
+            self._atualizar_antropometria_automatica()
 
     def _montar_identificacao(self, master):
         sec = self._secao(
@@ -1159,6 +1161,8 @@ class FichaDietaClinicaUI:
                 text="Estimativa indisponível: informe peso, idade, gênero e as quatro dobras de referência."
             )
         self._desenhar_grafico_composicao()
+        if hasattr(self, "meta_entries"):
+            self._atualizar_metas_automaticas()
 
     def _desenhar_grafico_composicao(self):
         canvas = getattr(self, "canvas_composicao_corporal", None)
@@ -2718,6 +2722,7 @@ class FichaDietaClinicaUI:
                  f'{self._formatar_historico_data(ficha.get("atualizado_em"))}',
             text_color=tema.AZUL
         )
+        self._atualizar_antropometria_automatica()
 
     def salvar(self):
         if getattr(self, "somente_leitura", False):
