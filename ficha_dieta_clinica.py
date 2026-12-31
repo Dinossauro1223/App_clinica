@@ -87,6 +87,20 @@ EXAMES_REFERENCIAS = {
         "Evans et al. The Use of Visceral Proteins as Nutrition Markers: An ASPEN Position Paper. 2021.",
         "https://doi.org/10.1002/ncp.10588",
     ),
+    "albuminuria": (
+        "Albuminúria acima do intervalo deve ser interpretada em conjunto com a TFG estimada e o contexto clínico. "
+        "Um achado isolado deve ser confirmado; a classificação de DRC exige avaliação de cronicidade por pelo menos "
+        "3 meses.",
+        "KDIGO. 2024 Clinical Practice Guideline for the Evaluation and Management of CKD.",
+        "https://kdigo.org/guidelines/ckd-evaluation-and-management/",
+    ),
+    "glicose": (
+        "A interpretação depende das condições de coleta: jejum, glicemia casual, teste oral de tolerância ou horário "
+        "após refeição. Correlacionar com sintomas e HbA1c; critérios diagnósticos e confirmação dependem do contexto "
+        "clínico e do método laboratorial.",
+        "ADA. Standards of Care in Diabetes—2026, seção 2 (diagnóstico e classificação).",
+        "https://diabetesjournals.org/care/article/49/Supplement_1/S27/163926/2-Diagnosis-and-Classification-of-Diab",
+    ),
     "creatinina": (
         "Uma alteração isolada da creatinina não confirma doença renal crônica. Correlacionar com estimativa da TFG, "
         "albuminúria, massa muscular, histórico e medidas repetidas; a cronicidade requer evidências por pelo menos "
@@ -124,6 +138,9 @@ def sugestao_implicacao_exame(nome, classificacao):
     aliases = (
         (("hemoglobina glicada", "hba1c", "a1c"), "hemoglobina glicada"),
         (("pre albumina", "transtirretina"), "pre albumina"),
+        (("albuminuria", "microalbuminuria", "albumina urinaria",
+          "relacao albumina creatinina", "acr urinario"), "albuminuria"),
+        (("glicose", "glicemia", "glucose"), "glicose"),
         (("albumina",), "albumina"),
         (("ferritina",), "ferritina"),
         (("hemoglobina", "hb "), "hemoglobina"),
@@ -131,9 +148,22 @@ def sugestao_implicacao_exame(nome, classificacao):
         (("taxa de filtracao glomerular", "tfge", "egfr"), "taxa de filtracao glomerular"),
     )
     for nomes, canonico in aliases:
-        if any(alias in chave for alias in nomes):
-            texto, referencia, url = EXAMES_REFERENCIAS[canonico]
-            return {"implicacoes": texto, "fonte": referencia + " " + url}
+        if not any(alias in chave for alias in nomes):
+            continue
+        # A observação precisa corresponder à direção da alteração, sem extrapolar
+        # resultados cujo contexto/intervalo não está coberto pela referência.
+        if canonico == "hemoglobina" and not status.startswith("abaixo"):
+            return None
+        if canonico in {"hemoglobina glicada", "glicose", "creatinina"} and not status.startswith("acima"):
+            return None
+        if canonico in {"albumina", "pre albumina"} and not status.startswith("abaixo"):
+            return None
+        if canonico == "albuminuria" and not status.startswith("acima"):
+            return None
+        if canonico == "taxa de filtracao glomerular" and not status.startswith("abaixo"):
+            return None
+        texto, referencia, url = EXAMES_REFERENCIAS[canonico]
+        return {"implicacoes": texto, "fonte": referencia + " " + url}
     return None
 
 

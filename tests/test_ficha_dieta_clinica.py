@@ -81,6 +81,21 @@ class TestFichaDietaClinica(unittest.TestCase):
         self.assertIsNone(fd.sugestao_implicacao_exame(
             "Exame sem regra cadastrada", "Acima do intervalo informado"
         ))
+        albuminuria = fd.sugestao_implicacao_exame(
+            "Relação albumina/creatinina urinária", "Acima do intervalo informado"
+        )
+        self.assertIn("kdigo.org", albuminuria["fonte"])
+        glicose = fd.sugestao_implicacao_exame(
+            "Glicemia de jejum", "Acima do intervalo informado"
+        )
+        self.assertIn("Standards of Care in Diabetes—2026", glicose["fonte"])
+
+        self.assertIsNone(fd.sugestao_implicacao_exame(
+            "Hemoglobina", "Acima do intervalo informado"
+        ))
+        self.assertIsNone(fd.sugestao_implicacao_exame(
+            "HbA1c", "Abaixo do intervalo informado"
+        ))
         self.assertIsNone(fd.sugestao_implicacao_exame(
             "Ferritina", "Dentro do intervalo informado"
         ))
