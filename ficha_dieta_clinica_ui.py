@@ -1874,7 +1874,7 @@ class FichaDietaClinicaUI:
         if paciente:
             self._nome_vinculado = paciente.get("nome") or ""
             self.e_nascimento.delete(0, "end")
-            self.e_nascimento.insert(0, str(paciente.get("data_nascimento") or ""))
+            self.e_nascimento.insert(0, tema.data_para_br(paciente.get("data_nascimento")))
             rotulo = f'{paciente["nome"]} · ID {paciente["id_paciente"]}'
             if rotulo in self.pacientes:
                 self.cb_paciente.set(rotulo)
