@@ -585,12 +585,12 @@ class FichaDietaClinicaUI:
                 topo, text=f'Horário: {refeicao["hora"].get() or "não informado"}',
                 text_color=tema.SUAVE, font=tema.fonte(10)
             ).pack(side="left", padx=12)
-            if indice_real > 0:
+            if indice > 0:
                 ctk.CTkButton(
                     topo, text="↑", width=30, height=25,
                     command=lambda i=indice_real: self._mover_refeicao(i, -1)
                 ).pack(side="right", padx=2)
-            if indice_real < len(self.meals) - 1:
+            if indice < len(refeicoes_ativas) - 1:
                 ctk.CTkButton(
                     topo, text="↓", width=30, height=25,
                     command=lambda i=indice_real: self._mover_refeicao(i, 1)
@@ -630,10 +630,20 @@ class FichaDietaClinicaUI:
             self._atualizar_equivalencia(refeicao)
 
     def _mover_refeicao(self, indice, deslocamento):
-        destino = indice + deslocamento
-        if destino < 0 or destino >= len(self.meals):
+        """Move a refeição entre posições marcadas, sem trocar com cartões ocultos."""
+        posicoes_ativas = [
+            i for i, item in enumerate(self.meals) if item["habilitada"].get()
+        ]
+        try:
+            posicao_visivel = posicoes_ativas.index(indice)
+        except ValueError:
             return
-        self.meals[indice], self.meals[destino] = self.meals[destino], self.meals[indice]
+        destino_visivel = posicao_visivel + int(deslocamento)
+        if destino_visivel < 0 or destino_visivel >= len(posicoes_ativas):
+            return
+        origem = posicoes_ativas[posicao_visivel]
+        destino = posicoes_ativas[destino_visivel]
+        self.meals[origem], self.meals[destino] = self.meals[destino], self.meals[origem]
         self._render_refeicoes_dieta()
 
     def _atualizar_equivalencia(self, refeicao):

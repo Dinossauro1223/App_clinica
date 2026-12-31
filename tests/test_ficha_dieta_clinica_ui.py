@@ -73,6 +73,27 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         )
         self.assertTrue(all(item["card"].reordenado for item in tela.meals))
 
+    def test_reordenamento_nao_troca_refeicao_ativa_com_cartao_oculto(self):
+        class Valor:
+            def __init__(self, ligado):
+                self.ligado = ligado
+
+            def get(self):
+                return self.ligado
+
+        tela = object.__new__(FichaDietaClinicaUI)
+        tela.meals = [
+            {"nome": "Desjejum", "habilitada": Valor(True)},
+            {"nome": "Colação", "habilitada": Valor(False)},
+            {"nome": "Almoço", "habilitada": Valor(True)},
+        ]
+        tela._render_refeicoes_dieta = lambda: None
+        tela._mover_refeicao(2, -1)
+        self.assertEqual(
+            [item["nome"] for item in tela.meals],
+            ["Almoço", "Colação", "Desjejum"],
+        )
+
     def test_etapa_6_exibe_somente_refeicoes_marcadas(self):
         self.assertIn("command=self._ao_alterar_refeicao", FONTE)
         self.assertIn('item for item in self.meals if item["habilitada"].get()', FONTE)
