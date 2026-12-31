@@ -437,8 +437,10 @@ import mapa_ui  # noqa: E402
 import tema  # noqa: E402
 # tema pode ter sido importado por outro teste antes da instalação dos widgets falsos.
 # Reaponta o helper visual para os mesmos widgets simulados usados por este módulo.
-tema.ctk = sys.modules["customtkinter"]
 import importlib
+# Recria CampoData/CampoDataHora com o CTkEntry falso antes de recarregar
+# mapa_ui, evitando classes base do CustomTkinter real em widgets simulados.
+tema = importlib.reload(tema)
 mapa_ui = importlib.reload(mapa_ui)
 mapa_ui.ctk = sys.modules["customtkinter"]
 import graficos_ui  # noqa: E402
