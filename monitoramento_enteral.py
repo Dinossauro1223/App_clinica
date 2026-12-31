@@ -177,10 +177,15 @@ def resumir_administracoes_dia(caminho, id_paciente, data, *, id_registro_mapa=N
     são retornados para revisão manual, sem inventar a parcela diária.
     """
 
-    try:
-        dia = datetime.strptime(str(data), "%Y-%m-%d").date()
-    except (TypeError, ValueError):
-        raise ValueError("Data inválida; use AAAA-MM-DD.") from None
+    dia = None
+    for formato in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            dia = datetime.strptime(str(data).strip(), formato).date()
+            break
+        except (TypeError, ValueError):
+            continue
+    if dia is None:
+        raise ValueError("Data inválida; use DD/MM/AAAA.") from None
     inicio = f"{dia.isoformat()} 00:00:00"
     fim = f"{dia.isoformat()} 23:59:59"
     eventos = listar_administracoes(caminho, id_paciente, inicio, fim)
