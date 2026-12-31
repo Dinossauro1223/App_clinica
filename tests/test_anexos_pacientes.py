@@ -76,6 +76,79 @@ class TestAnexosPacientes(unittest.TestCase):
         recuperado = ap.resolver_caminho_anexo(antigo, 1, self.base_recursos)
         self.assertEqual(recuperado, self.base_recursos / "arquivos_pacientes" / "paciente_1" / "resultado.png")
 
+    def test_desvincular_remove_registro_e_apaga_somente_a_copia_interna(self):
+        original = self._arquivo(self.root / "originais", "resultado.pdf", b"original")
+        salvo = ap.anexar_arquivos(
+            self.db, 1, [original], self.base_recursos
+        )[0]
+        copia = Path(salvo["caminho_arquivo"])
+        self.assertTrue(copia.is_file())
+
+        resultado = ap.desvincular_anexo(
+            self.db, 1, salvo["id_arquivo"], self.base_recursos
+        )
+
+        self.assertTrue(resultado["desvinculado"])
+        self.assertTrue(resultado["arquivo_excluido"])
+        self.assertFalse(copia.exists())
+        self.assertEqual(ap.listar_anexos(self.db, 1), [])
+        self.assertEqual(original.read_bytes(), b"original")
+
+    def test_desvincular_preserva_arquivo_ainda_referenciado_por_outro_registro(self):
+        original = self._arquivo(self.root / "originais", "compartilhado.pdf", b"conteudo")
+        salvo = ap.anexar_arquivos(
+            self.db, 1, [original], self.base_recursos
+        )[0]
+        with sqlite3.connect(self.db) as conn:
+            conn.execute(
+                """INSERT INTO Arquivos_Paciente
+                   (id_paciente,nome_arquivo,caminho_arquivo,data_upload)
+                   VALUES(?,?,?,?)""",
+                (1, salvo["nome_arquivo"], salvo["caminho_arquivo"], salvo["data_upload"]),
+            )
+        copia = Path(salvo["caminho_arquivo"])
+
+        resultado = ap.desvincular_anexo(
+            self.db, 1, salvo["id_arquivo"], self.base_recursos
+        )
+
+        self.assertTrue(resultado["desvinculado"])
+        self.assertFalse(resultado["arquivo_excluido"])
+        self.assertTrue(copia.is_file())
+        self.assertEqual(len(ap.listar_anexos(self.db, 1)), 1)
+
+    def test_desvincular_remove_registro_mas_preserva_arquivo_fora_da_pasta_gerenciada(self):
+        externo = self._arquivo(self.root / "arquivo_legado_externo", "antigo.pdf", b"legado")
+        with sqlite3.connect(self.db) as conn:
+            cursor = conn.execute(
+                """INSERT INTO Arquivos_Paciente
+                   (id_paciente,nome_arquivo,caminho_arquivo,data_upload)
+                   VALUES(?,?,?,?)""",
+                (1, externo.name, str(externo), "31/12/2026 00:00"),
+            )
+            arquivo_id = cursor.lastrowid
+
+        resultado = ap.desvincular_anexo(
+            self.db, 1, arquivo_id, self.base_recursos
+        )
+
+        self.assertTrue(resultado["desvinculado"])
+        self.assertFalse(resultado["arquivo_excluido"])
+        self.assertTrue(externo.is_file())
+        self.assertEqual(ap.listar_anexos(self.db, 1), [])
+
+    def test_nao_desvincula_anexo_pertencente_a_outro_paciente(self):
+        original = self._arquivo(self.root / "originais", "exame.pdf", b"conteudo")
+        salvo = ap.anexar_arquivos(
+            self.db, 1, [original], self.base_recursos
+        )[0]
+        resultado = ap.desvincular_anexo(
+            self.db, 2, salvo["id_arquivo"], self.base_recursos
+        )
+        self.assertFalse(resultado["desvinculado"])
+        self.assertTrue(Path(salvo["caminho_arquivo"]).is_file())
+        self.assertEqual(len(ap.listar_anexos(self.db, 1)), 1)
+
     def test_rejeita_paciente_inexistente_ou_extensao_nao_permitida(self):
         documento_valido = self._arquivo(self.root / "originais", "exame.pdf", b"%PDF sintetico")
         with self.assertRaisesRegex(ValueError, "não existe"):
