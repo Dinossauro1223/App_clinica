@@ -59,6 +59,13 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         self.assertIn("def _novo_medicamento", FONTE)
         self.assertIn('"medicamentos": medicamentos', FONTE)
 
+    def test_perfil_do_paciente_unifica_hgt_e_pressao_sem_abas_separadas(self):
+        principal = (RAIZ / "main.py").read_text(encoding="utf-8")
+        self.assertIn('tabview_perfil.add("HGT e pressão")', principal)
+        self.assertIn("PainelMonitoramentoClinico(", principal)
+        self.assertNotIn("PainelMonitoramentoGlicemico(", principal)
+        self.assertNotIn("PainelMonitoramentoPressao(", principal)
+
     def test_tela_geral_pacientes_posiciona_adicionar_e_excluir_na_barra_sem_fab(self):
         principal = (RAIZ / "main.py").read_text(encoding="utf-8")
         tela = principal.split("def tela_pacientes(self):", 1)[1].split("def _abrir_cadastro_paciente", 1)[0]
