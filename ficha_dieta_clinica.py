@@ -782,7 +782,13 @@ def exportar_docx(db_path, id_ficha_dieta, destino):
     r.font.size = Pt(16)
     p = documento.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p.add_run("Data do atendimento: " + date.fromisoformat(dados["data_atendimento"]).strftime("%d/%m/%Y"))
+    anamnese = dados.get("anamnese") or {}
+    identificacao = anamnese.get("identificacao") or {}
+    hora_atendimento = str(identificacao.get("hora_atendimento") or "").strip()
+    texto_data = "Data do atendimento: " + date.fromisoformat(dados["data_atendimento"]).strftime("%d/%m/%Y")
+    if hora_atendimento:
+        texto_data += " · Horário: " + hora_atendimento
+    p.add_run(texto_data)
     p = documento.add_paragraph()
     p.paragraph_format.space_after = Pt(10)
     p.add_run("Nutricionista responsável: __________________________________________________")
@@ -827,6 +833,7 @@ def exportar_docx(db_path, id_ficha_dieta, destino):
     resumo = _resumo_dieta(dados)
     anamnese = dados.get("anamnese") or {}
     exames = anamnese.get("exames") or []
+    medicamentos = anamnese.get("medicamentos") or []
     historico = anamnese.get("historico_doencas") or []
     familiar = anamnese.get("historico_familiar") or []
     with tempfile.TemporaryDirectory(prefix="nutrilab_dieta_") as pasta:
@@ -881,6 +888,7 @@ def exportar_docx(db_path, id_ficha_dieta, destino):
         secoes = [
             ("Identificação e antropometria", anamnese.get("identificacao") or {}),
             ("Condições socioeconômicas e estrutura domiciliar", anamnese.get("social") or {}),
+            ("Escalas clínicas", anamnese.get("escalas") or {}),
             ("Metas nutricionais", anamnese.get("metas") or {}),
         ]
         for titulo, campos in secoes:
@@ -905,6 +913,19 @@ def exportar_docx(db_path, id_ficha_dieta, destino):
                 cells[3].text = _texto(exame.get("classificacao"))
                 cells[4].text = _texto(exame.get("implicacoes"), "") + (
                     ("\nFonte: " + str(exame.get("fonte"))) if exame.get("fonte") else "")
+        if medicamentos:
+            documento.add_heading("Medicamentos em uso", level=2)
+            tab_meds = documento.add_table(rows=1, cols=5)
+            tab_meds.style = "Table Grid"
+            for cell, rotulo in zip(
+                tab_meds.rows[0].cells,
+                ("Medicamento", "Dose", "Via", "Frequência/horário", "Indicação")
+            ):
+                cell.text = rotulo
+            for medicamento in medicamentos:
+                cells = tab_meds.add_row().cells
+                for cell, chave in zip(cells, ("nome", "dose", "via", "frequencia", "indicacao")):
+                    cell.text = _texto(medicamento.get(chave), "—")
         if historico or familiar:
             documento.add_heading("Histórico de doenças", level=2)
             documento.add_paragraph("Relatadas pelo paciente: " + (", ".join(historico) if historico else "Não informado"))
@@ -981,7 +1002,13 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
     pdf.set_font("Helvetica", "B", 16)
     pdf.multi_cell(0, 8, _pdf_seguro(dados["paciente_nome"].upper()), align="C")
     pdf.set_font("Helvetica", "", 10)
-    pdf.cell(0, 7, _pdf_seguro("Data do atendimento: " + date.fromisoformat(dados["data_atendimento"]).strftime("%d/%m/%Y")), ln=1, align="C")
+    anamnese = dados.get("anamnese") or {}
+    identificacao = anamnese.get("identificacao") or {}
+    texto_data = "Data do atendimento: " + date.fromisoformat(dados["data_atendimento"]).strftime("%d/%m/%Y")
+    hora_atendimento = str(identificacao.get("hora_atendimento") or "").strip()
+    if hora_atendimento:
+        texto_data += " | Horario: " + hora_atendimento
+    pdf.cell(0, 7, _pdf_seguro(texto_data), ln=1, align="C")
     pdf.ln(3)
     pdf.cell(0, 7, _pdf_seguro("Nutricionista responsavel: __________________________________________"), ln=1)
     pdf.ln(2)
@@ -1061,6 +1088,7 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
         for titulo, campos in (
             ("Identificacao e antropometria", anamnese.get("identificacao") or {}),
             ("Condicoes socioeconomicas", anamnese.get("social") or {}),
+            ("Escalas clinicas", anamnese.get("escalas") or {}),
             ("Metas nutricionais", anamnese.get("metas") or {}),
         ):
             pdf.ln(2)
@@ -1079,6 +1107,7 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
                         )
                     )
         exames = anamnese.get("exames") or []
+        medicamentos = anamnese.get("medicamentos") or []
         if exames:
             pdf.ln(2)
             pdf.set_font("Helvetica", "B", 10)
@@ -1090,6 +1119,21 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
                     f'Referencia: {_texto(exame.get("referencia"))} | {_texto(exame.get("classificacao"))}. '
                     f'{exame.get("implicacoes") or ""} Fonte: {exame.get("fonte") or "Nao informada"}'
                 ))
+        if medicamentos:
+            pdf.ln(2)
+            pdf.set_font("Helvetica", "B", 10)
+            pdf.cell(0, 6, "Medicamentos em uso", ln=1)
+            pdf.set_font("Helvetica", "", 8)
+            for medicamento in medicamentos:
+                partes = [
+                    f'{rotulo}: {medicamento.get(chave) or "—"}'
+                    for chave, rotulo in (
+                        ("nome", "Medicamento"), ("dose", "Dose"),
+                        ("via", "Via"), ("frequencia", "Frequencia"),
+                        ("indicacao", "Indicacao")
+                    )
+                ]
+                pdf.multi_cell(0, 4, _pdf_seguro(" | ".join(partes)))
         for titulo, chave in (("Historico de doencas relatadas", "historico_doencas"),
                               ("Historico familiar", "historico_familiar")):
             pdf.ln(2)
