@@ -1806,7 +1806,7 @@ class MapaUI:
             botao_fechar = getattr(self.app, "_painel_edicao_botao_fechar", None)
             if botao_fechar is not None and botao_fechar.winfo_exists():
                 botao_fechar.configure(command=formulario._fechar_com_salvamento)
-            formulario.bind("<Escape>", formulario._atalho_fechar, add="+")
+            # FormRegistro já registra o atalho Escape em seu construtor.
             formulario.lift()
             formulario.focus_force()
         except Exception as erro:
