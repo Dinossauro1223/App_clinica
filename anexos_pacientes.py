@@ -79,6 +79,91 @@ def listar_anexos(db_path, id_paciente):
         conn.close()
 
 
+
+def desvincular_anexo(db_path, id_paciente, id_arquivo, base_recursos=None):
+    """Remove o vínculo do anexo e apaga apenas a cópia interna sem outras referências.
+
+    O arquivo original escolhido pelo usuário nunca é alterado. Arquivos legados
+    armazenados fora da pasta gerenciada do paciente são apenas desvinculados.
+    """
+    try:
+        identificador = int(id_paciente)
+        arquivo_id = int(id_arquivo)
+    except (TypeError, ValueError):
+        raise ValueError("Paciente ou anexo inválido.")
+    if identificador < 1 or arquivo_id < 1:
+        raise ValueError("Paciente ou anexo inválido.")
+
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute(
+            """SELECT id_arquivo,id_paciente,nome_arquivo,caminho_arquivo,data_upload
+               FROM Arquivos_Paciente
+               WHERE id_arquivo=? AND id_paciente=?""",
+            (arquivo_id, identificador),
+        ).fetchone()
+        if not row:
+            return {"desvinculado": False, "arquivo_excluido": False}
+
+        registro = dict(row)
+        caminho = resolver_caminho_anexo(registro, identificador, base_recursos)
+        caminho_real = Path(caminho).resolve() if caminho and Path(caminho).is_file() else None
+
+        # Evita excluir uma cópia que ainda esteja associada a outro registro.
+        ainda_referenciado = False
+        outros = conn.execute(
+            """SELECT id_arquivo,nome_arquivo,caminho_arquivo,data_upload
+               FROM Arquivos_Paciente
+               WHERE id_paciente=? AND id_arquivo<>?""",
+            (identificador, arquivo_id),
+        ).fetchall()
+        if caminho_real:
+            for outro in outros:
+                caminho_outro = resolver_caminho_anexo(
+                    dict(outro), identificador, base_recursos
+                )
+                if caminho_outro and Path(caminho_outro).resolve() == caminho_real:
+                    ainda_referenciado = True
+                    break
+
+        pasta_paciente = (
+            diretorio_anexos(base_recursos) / f"paciente_{identificador}"
+        ).resolve()
+        caminho_controlado = False
+        if caminho_real:
+            try:
+                caminho_real.relative_to(pasta_paciente)
+                caminho_controlado = caminho_real.is_file()
+            except ValueError:
+                caminho_controlado = False
+
+        cursor = conn.execute(
+            "DELETE FROM Arquivos_Paciente WHERE id_arquivo=? AND id_paciente=?",
+            (arquivo_id, identificador),
+        )
+        if cursor.rowcount != 1:
+            conn.rollback()
+            return {"desvinculado": False, "arquivo_excluido": False}
+        conn.commit()
+
+        arquivo_excluido = False
+        if caminho_controlado and not ainda_referenciado:
+            try:
+                caminho_real.unlink()
+                arquivo_excluido = True
+            except OSError:
+                # O vínculo já foi removido; uma falha de permissão não deve
+                # recriar o registro nem comprometer os demais anexos.
+                arquivo_excluido = False
+
+        return {
+            "desvinculado": True,
+            "arquivo_excluido": arquivo_excluido,
+        }
+    finally:
+        conn.close()
+
 def anexar_arquivos(db_path, id_paciente, caminhos, base_recursos=None):
     """Copia um ou vários anexos para a pasta persistente e registra-os no banco."""
     try:
