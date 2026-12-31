@@ -1572,15 +1572,27 @@ class FichaDietaClinicaUI:
 
         refeicoes = list(ficha.get("refeicoes") or [])
         if refeicoes:
+            # Preserva os seis cartões padrão, mesmo quando uma refeição não
+            # foi preenchida na ficha antiga. Extras são recriados pelo snapshot.
+            padroes = {
+                item["nome"]: item for item in self.meals if not item.get("extra")
+            }
+            for extra in [item for item in self.meals if item.get("extra")]:
+                extra["card"].destroy()
+            self.meals = [padroes[nome] for nome in self.REFEICOES_PADRAO]
             for item in self.meals:
-                item["card"].destroy()
-            self.meals = []
-            por_slot = {"principal": 0, "substituicao": 1}
+                item["habilitada"].set(False)
+                item["hora"].set("")
+                item["recordatorio_widget"].delete("1.0", "end")
+                for variavel in item["slot_vars"]:
+                    variavel.set("")
+                for variavel in item["dose_vars"]:
+                    variavel.set("1")
             for refeicao in refeicoes:
-                item = self._nova_refeicao(
-                    str(refeicao.get("nome") or "Refeição"),
-                    not str(refeicao.get("nome") or "") in self.REFEICOES_PADRAO
-                )
+                nome_refeicao = str(refeicao.get("nome") or "Refeição")
+                item = padroes.get(nome_refeicao)
+                if item is None:
+                    item = self._nova_refeicao(nome_refeicao, True)
                 item["habilitada"].set(True)
                 item["hora"].set(str(refeicao.get("horario") or ""))
                 item["recordatorio_widget"].insert("1.0", str(refeicao.get("recordatorio") or ""))
