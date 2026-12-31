@@ -98,10 +98,10 @@ class FichaDietaClinicaUI:
         )
         self.e_novo_nascimento.grid(row=0, column=1, padx=4, pady=4)
         self.cb_novo_sexo = ctk.CTkComboBox(
-            campos, values=["Feminino", "Masculino", "Outro", "Prefere não informar"],
+            campos, values=["Feminino", "Masculino"],
             width=190, fg_color=tema.BRANCO, border_color=tema.BORDA
         )
-        self.cb_novo_sexo.set("Prefere não informar")
+        self.cb_novo_sexo.set("Feminino")
         self.cb_novo_sexo.grid(row=0, column=2, padx=4, pady=4)
         ctk.CTkButton(
             campos, text="Salvar paciente", command=self._salvar_novo_paciente,
