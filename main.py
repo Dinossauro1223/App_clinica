@@ -116,8 +116,7 @@ import ui_motion
 import ui_workers
 from backup_manager import BackupManager
 from ambulatorial_ui import PainelConsultaEstruturada, DialogoAssociacoesExames
-from monitoramento_glicemico import PainelMonitoramentoGlicemico
-from monitoramento_pressao import PainelMonitoramentoPressao
+from monitoramento_glicemico import PainelMonitoramentoClinico
 
 
 def _normalizar_texto_exame(texto):
@@ -1962,18 +1961,34 @@ class AppClinica(ctk.CTk):
 
         barra_lista = ctk.CTkFrame(aba_lista, fg_color="transparent")
         barra_lista.pack(fill="x", padx=10, pady=(8, 2))
+        linha_acoes = ctk.CTkFrame(barra_lista, fg_color="transparent")
+        linha_acoes.pack(fill="x")
         self.btn_consulta_paciente = ctk.CTkButton(
-            barra_lista, text="Nova consulta do paciente selecionado",
+            linha_acoes, text="Nova consulta do paciente selecionado",
             command=self.iniciar_consulta_paciente, state="disabled",
             fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, text_color=tema.BRANCO,
             font=ctk.CTkFont(size=13, weight="bold")
         )
         self.btn_consulta_paciente.pack(side="left")
+        self.btn_excluir_paciente = ctk.CTkButton(
+            linha_acoes, text="🗑️ Excluir paciente",
+            command=self.eliminar_paciente, width=150, state="disabled",
+            fg_color=tema.SUAVE, hover_color=tema.SUAVE,
+            text_color=tema.TEXTO, font=ctk.CTkFont(size=13, weight="bold")
+        )
+        self.btn_excluir_paciente.pack(side="right", padx=(4, 0))
+        self.btn_adicionar_paciente = ctk.CTkButton(
+            linha_acoes, text="＋ Adicionar paciente",
+            command=self._abrir_cadastro_paciente, width=165,
+            fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
+            text_color=tema.BRANCO, font=ctk.CTkFont(size=13, weight="bold")
+        )
+        self.btn_adicionar_paciente.pack(side="right", padx=4)
         self.lbl_paciente_selecionado = ctk.CTkLabel(
             barra_lista, text="Selecione um paciente para iniciar uma consulta.",
-            text_color=tema.SUAVE, font=ctk.CTkFont(size=12)
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=12), anchor="w"
         )
-        self.lbl_paciente_selecionado.pack(side="left", padx=12)
+        self.lbl_paciente_selecionado.pack(fill="x", padx=4, pady=(5, 0))
 
         tree_frame = ctk.CTkFrame(aba_lista, fg_color=tema.FUNDO)
         tree_frame.pack(fill="both", expand=True, padx=10, pady=10)
@@ -1995,25 +2010,8 @@ class AppClinica(ctk.CTk):
         self.tree.bind("<Double-1>", self.abrir_perfil_paciente)
         self.tree.bind("<<TreeviewSelect>>", self._atualizar_acao_consulta_paciente)
         self.carregar_tabela_pacientes()
-
-        self.fab_paciente = ctk.CTkButton(
-            self.area_principal, text="+ Adicionar paciente",
-            command=self._abrir_cadastro_paciente, width=190, height=44,
-            corner_radius=22, fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
-            text_color=tema.BRANCO, font=ctk.CTkFont(size=14, weight="bold")
-        )
-        self.fab_paciente.place(relx=0.98, rely=0.98, anchor="se")
-
-        # Botão de exclusão debajo de la tabla (acción destructiva em vermelho)
-        ctk.CTkButton(
-            aba_lista,
-            text="🗑️ Excluir Paciente",
-            fg_color=tema.ERRO,
-            hover_color=tema.ERRO_HOVER,
-            text_color=tema.BRANCO,
-            font=ctk.CTkFont(size=15, weight="bold"),
-            command=self.eliminar_paciente,
-        ).pack(fill="x", padx=10, pady=10)
+        self.tabview.set("Pacientes Cadastrados")
+        self._atualizar_acao_consulta_paciente()
 
     def _abrir_cadastro_paciente(self):
         """Abre a aba de cadastro pelo botão flutuante."""
@@ -2024,6 +2022,12 @@ class AppClinica(ctk.CTk):
         selecionados = self.tree.selection()
         habilitado = bool(selecionados)
         self.btn_consulta_paciente.configure(state="normal" if habilitado else "disabled")
+        self.btn_excluir_paciente.configure(
+            state="normal" if habilitado else "disabled",
+            fg_color=tema.ERRO if habilitado else tema.SUAVE,
+            hover_color=tema.ERRO_HOVER if habilitado else tema.SUAVE,
+            text_color=tema.BRANCO if habilitado else tema.TEXTO,
+        )
         if habilitado:
             valores = self.tree.item(selecionados[0], "values")
             self.lbl_paciente_selecionado.configure(text=f"Paciente: {valores[1]}")
@@ -2103,6 +2107,11 @@ class AppClinica(ctk.CTk):
         if selecao_valida:
             self.tree.selection_set(*selecao_valida)
         self.tree.yview_moveto(posicao_scroll)
+        try:
+            if getattr(self, "btn_excluir_paciente", None) is not None:
+                self._atualizar_acao_consulta_paciente()
+        except tk.TclError:
+            pass
 
     def eliminar_paciente(self):
         """Elimina definitivamente el paciente seleccionado en la tabla."""
@@ -2189,8 +2198,7 @@ class AppClinica(ctk.CTk):
         
         aba_hist = tabview_perfil.add("Histórico de Consultas")
         aba_exm = tabview_perfil.add("Exames e Arquivos")
-        aba_hgt = tabview_perfil.add("Monitoramento Glicêmico")
-        aba_pa = tabview_perfil.add("Pressão Arterial / HAS")
+        aba_monitoramento = tabview_perfil.add("HGT e pressão")
         
         ctk.CTkButton(aba_hist, text="Iniciar Nova Consulta", command=lambda: self.abrir_painel_lateral("Nova consulta", self.tela_consultas), fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, text_color=tema.BRANCO, font=ctk.CTkFont(size=16, weight="bold")).pack(pady=10)
 
@@ -2261,17 +2269,11 @@ class AppClinica(ctk.CTk):
         self.carregar_lista_arquivos()
         conexao.close()
 
-        painel_hgt = PainelMonitoramentoGlicemico(
-            aba_hgt, caminho_do_banco(), self.paciente_atual_id,
+        painel_monitoramento = PainelMonitoramentoClinico(
+            aba_monitoramento, caminho_do_banco(), self.paciente_atual_id,
             fg_color=tema.FUNDO
         )
-        painel_hgt.pack(fill="both", expand=True, padx=8, pady=8)
-
-        painel_pa = PainelMonitoramentoPressao(
-            aba_pa, caminho_do_banco(), self.paciente_atual_id,
-            fg_color=tema.FUNDO
-        )
-        painel_pa.pack(fill="both", expand=True, padx=8, pady=8)
+        painel_monitoramento.pack(fill="both", expand=True, padx=8, pady=8)
 
     def gerar_pdf_evolucao(self, consulta_dados, exames_str):
         try:

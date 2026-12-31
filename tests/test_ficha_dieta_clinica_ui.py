@@ -25,13 +25,88 @@ def metodos(no_classe):
 
 
 class TestFichaDietaClinicaUI(unittest.TestCase):
-    def test_interface_tem_as_sete_etapas_solicitadas(self):
+    def test_interface_tem_as_oito_etapas_e_monitoramento_apos_contexto(self):
         for rotulo in (
-            "1 · Identificação", "2 · Contexto domiciliar", "3 · Exames e histórico",
-            "4 · Metas nutricionais", "5 · Recordatório 24 h",
-            "6 · Preparações e dieta", "7 · Combinados",
+            "1 · Identificação", "2 · Contexto domiciliar", "3 · HGT e pressão",
+            "4 · Exames e histórico clínico", "5 · Metas nutricionais",
+            "6 · Recordatório 24 h", "7 · Preparações e dieta", "8 · Combinados",
         ):
             self.assertIn(rotulo, FONTE)
+        etapas = FONTE.split("paginas = (", 1)[1].split("self.paginas = {}", 1)[0]
+        self.assertLess(etapas.index("2 · Contexto domiciliar"), etapas.index("3 · HGT e pressão"))
+        self.assertLess(etapas.index("3 · HGT e pressão"), etapas.index("4 · Exames e histórico clínico"))
+
+    def test_entrada_e_historico_de_pacientes_permitem_abrir_e_exportar_fichas_antigas(self):
+        for trecho in (
+            "def _mostrar_lista_pacientes", "def _mostrar_historico_paciente",
+            "def _atualizar_historico_fichas", "def _abrir_ficha_selecionada",
+            "def _exportar_ficha_historica", "fd.listar_fichas_dieta",
+            "self.tree_pacientes.bind(\"<Double-1>\"",
+            "self.tree_historico.bind(\"<Double-1>\"",
+        ):
+            self.assertIn(trecho, FONTE)
+
+    def test_anexos_antigos_ficam_na_etapa_de_exames_e_usa_o_cadastro_do_paciente(self):
+        inicio = FONTE.index("def _montar_exames")
+        fim = FONTE.index("def _novo_medicamento", inicio)
+        etapa = FONTE[inicio:fim]
+        self.assertIn("self._montar_anexos_paciente(master)", etapa)
+        self.assertLess(etapa.index("self._montar_anexos_paciente(master)"),
+                        etapa.index('master, "Medicamentos em uso"'))
+        for trecho in (
+            "def _montar_anexos_paciente", "def _anexar_arquivos_paciente",
+            "def _atualizar_anexos_paciente", "def _abrir_anexo_paciente",
+            "ap.listar_anexos", "ap.anexar_arquivos", "ap.abrir_anexo",
+            "Anexar fotos / arquivos", "Desvincular",
+            "def _desvincular_anexo_paciente", "ap.desvincular_anexo",
+        ):
+            self.assertIn(trecho, FONTE)
+
+    def test_monitoramento_hgt_e_pressao_e_escalas_clinicas_sao_embutidos(self):
+        self.assertIn("PainelMonitoramentoClinico(", FONTE)
+        self.assertIn("copy.deepcopy(meta[\"snapshot\"])", FONTE)
+        monitoramento = (RAIZ / "monitoramento_glicemico.py").read_text(encoding="utf-8")
+        self.assertIn("def _desenhar_hgt", monitoramento)
+        self.assertIn("def _desenhar_pressao", monitoramento)
+        self.assertIn("self.canvas_hgt", monitoramento)
+        self.assertIn("self.canvas_pa", monitoramento)
+        self.assertIn("self._adicionar_escala_clinica(linha_escalas, \"bristol\"", FONTE)
+        self.assertIn("self._adicionar_escala_clinica(linha_escalas, \"urina\"", FONTE)
+        self.assertIn("def _novo_medicamento", FONTE)
+        self.assertIn('"medicamentos": medicamentos', FONTE)
+
+    def test_perfil_do_paciente_unifica_hgt_e_pressao_sem_abas_separadas(self):
+        principal = (RAIZ / "main.py").read_text(encoding="utf-8")
+        self.assertIn('tabview_perfil.add("HGT e pressão")', principal)
+        self.assertIn("PainelMonitoramentoClinico(", principal)
+        self.assertNotIn("PainelMonitoramentoGlicemico(", principal)
+        self.assertNotIn("PainelMonitoramentoPressao(", principal)
+
+    def test_tela_geral_pacientes_posiciona_adicionar_e_excluir_na_barra_sem_fab(self):
+        principal = (RAIZ / "main.py").read_text(encoding="utf-8")
+        tela = principal.split("def tela_pacientes(self):", 1)[1].split("def _abrir_cadastro_paciente", 1)[0]
+        self.assertIn("self.btn_adicionar_paciente", tela)
+        self.assertIn("self.btn_excluir_paciente", tela)
+        self.assertNotIn("self.fab_paciente", tela)
+        self.assertIn('state="disabled"', tela)
+        self.assertIn("fg_color=tema.ERRO if habilitado else tema.SUAVE", principal)
+
+    def test_reabertura_da_ficha_preserva_snapshot_de_preparacoes_historicas(self):
+        self.assertIn('if meta.get("snapshot")', FONTE)
+        self.assertIn('copy.deepcopy(meta["snapshot"])', FONTE)
+        self.assertIn('"snapshot": copy.deepcopy(receita)', FONTE)
+        self.assertIn("[Snapshot]", FONTE)
+
+    def test_edicao_preserva_cartoes_de_refeicoes_padrao_nao_preenchidas(self):
+        self.assertIn('padroes = {', FONTE)
+        self.assertIn('self.meals = [padroes[nome] for nome in self.REFEICOES_PADRAO]', FONTE)
+        self.assertIn('item = padroes.get(nome_refeicao)', FONTE)
+
+    def test_retorno_ao_historico_alerta_sobre_alteracoes_nao_salvas(self):
+        self.assertIn("def _assinatura_formulario", FONTE)
+        self.assertIn("def _voltar_historico_com_confirmacao", FONTE)
+        self.assertIn("Alterações não salvas", FONTE)
+        self.assertIn("self._assinatura_salva = self._assinatura_formulario()", FONTE)
 
     def test_recordatorio_comeca_com_seis_refeicoes_e_permite_adicionais(self):
         self.assertIn(

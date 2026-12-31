@@ -1,12 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Interface da ficha clínica de dieta em sete etapas."""
+"""Lista de pacientes, histórico e ficha clínica de dieta em oito etapas."""
 from __future__ import annotations
 
+import copy
+import json
+from contextlib import closing
+import os
+import sqlite3
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
 from datetime import date, datetime
 
 import customtkinter as ctk
+import anexos_pacientes as ap
 import ficha_dieta_clinica as fd
 import gestao_alimentar_db as ga
 import mapa_db as mdb
@@ -22,7 +28,7 @@ class FichaDietaClinicaUI:
     HISTORICO = (
         ("DM", "Diabetes mellitus"), ("HAS", "Hipertensão arterial sistêmica"),
         ("DRC", "Doença renal crônica"), ("ITU", "Infecção do trato urinário"),
-        ("CON", "Dieta constipante"), ("LAX", "Dieta laxativa"),
+        ("LAX", "Dieta laxativa"), ("CON", "Dieta constipante"),
     )
 
     def __init__(self, app, db_path, base_dir):
@@ -36,12 +42,371 @@ class FichaDietaClinicaUI:
         fd.inicializar(self.db)
 
     def mostrar(self):
+        """A entrada do módulo é a lista de pacientes, não um formulário em branco."""
+        self._mostrar_lista_pacientes()
+
+    def _mostrar_lista_pacientes(self):
         self.app.limpar_area_principal()
+        self.id_ficha_dieta = None
+        self.id_paciente = None
+        self.paciente_atual = None
         area = self.app.area_principal
         tema.cabecalho_pagina(
-            area, "Ficha clínica de dieta",
-            "Anamnese, recordatório alimentar, preparações, substituições e plano alimentar para impressão."
+            area, "Pacientes cadastrados",
+            "Pesquise um paciente e abra seu histórico de fichas de dieta. Dê duplo clique para consultar."
         ).pack(fill="x", padx=20, pady=(14, 8))
+
+        barra = ctk.CTkFrame(area, fg_color="transparent")
+        barra.pack(fill="x", padx=18, pady=(2, 6))
+        self.e_busca_paciente = ctk.CTkEntry(
+            barra, placeholder_text="Pesquisar por nome ou número do paciente",
+            width=420, fg_color=tema.BRANCO, border_color=tema.BORDA,
+            text_color=tema.TEXTO
+        )
+        self.e_busca_paciente.pack(side="left", padx=(0, 8), fill="x", expand=True)
+        self.e_busca_paciente.bind("<KeyRelease>", lambda _e: self._atualizar_lista_pacientes())
+        ctk.CTkButton(
+            barra, text="＋ Adicionar novo paciente",
+            command=self._alternar_novo_paciente,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=190
+        ).pack(side="left", padx=4)
+        self.btn_abrir_historico = ctk.CTkButton(
+            barra, text="Abrir histórico",
+            command=self._abrir_paciente_selecionado,
+            fg_color=tema.AZUL, hover_color=tema.AZUL_HOVER,
+            width=130, state="disabled"
+        )
+        self.btn_abrir_historico.pack(side="left", padx=4)
+
+        self.frame_novo_paciente = ctk.CTkFrame(
+            area, fg_color=tema.VERDE_CLARO, corner_radius=10,
+            border_width=1, border_color=tema.BORDA
+        )
+        self.frame_novo_paciente.pack(fill="x", padx=18, pady=(0, 8))
+        self.frame_novo_paciente.pack_forget()
+        ctk.CTkLabel(
+            self.frame_novo_paciente, text="Novo cadastro de paciente",
+            text_color=tema.VERDE_ESC, font=tema.fonte(13, "bold")
+        ).pack(anchor="w", padx=12, pady=(8, 2))
+        campos = ctk.CTkFrame(self.frame_novo_paciente, fg_color="transparent")
+        campos.pack(fill="x", padx=8, pady=6)
+        self.e_novo_nome = ctk.CTkEntry(
+            campos, placeholder_text="Nome completo", width=390,
+            fg_color=tema.BRANCO, border_color=tema.BORDA, text_color=tema.TEXTO
+        )
+        self.e_novo_nome.grid(row=0, column=0, padx=4, pady=4, sticky="ew")
+        self.e_novo_nascimento = ctk.CTkEntry(
+            campos, placeholder_text="Nascimento (DD/MM/AAAA)", width=190,
+            fg_color=tema.BRANCO, border_color=tema.BORDA, text_color=tema.TEXTO
+        )
+        self.e_novo_nascimento.grid(row=0, column=1, padx=4, pady=4)
+        self.cb_novo_sexo = ctk.CTkComboBox(
+            campos, values=["Feminino", "Masculino"],
+            width=190, fg_color=tema.BRANCO, border_color=tema.BORDA
+        )
+        self.cb_novo_sexo.set("Feminino")
+        self.cb_novo_sexo.grid(row=0, column=2, padx=4, pady=4)
+        ctk.CTkButton(
+            campos, text="Salvar paciente", command=self._salvar_novo_paciente,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=135
+        ).grid(row=0, column=3, padx=4, pady=4)
+        ctk.CTkButton(
+            campos, text="Cancelar", command=lambda: self.frame_novo_paciente.pack_forget(),
+            fg_color=tema.SUAVE, hover_color=tema.SUAVE, width=90
+        ).grid(row=0, column=4, padx=4, pady=4)
+        campos.grid_columnconfigure(0, weight=1)
+
+        quadro = ctk.CTkFrame(area, fg_color=tema.FUNDO, corner_radius=9)
+        quadro.pack(fill="both", expand=True, padx=18, pady=(2, 12))
+        self.tree_pacientes = ttk.Treeview(
+            quadro, columns=("id", "nome", "nascimento", "sexo"),
+            show="headings", style="Treeview"
+        )
+        for coluna, rotulo, largura, ancora in (
+            ("id", "ID", 70, "center"), ("nome", "Paciente", 420, "w"),
+            ("nascimento", "Nascimento", 150, "center"), ("sexo", "Sexo", 150, "center")
+        ):
+            self.tree_pacientes.heading(coluna, text=rotulo)
+            self.tree_pacientes.column(coluna, width=largura, anchor=ancora)
+        barra_scroll = ttk.Scrollbar(quadro, orient="vertical", command=self.tree_pacientes.yview)
+        self.tree_pacientes.configure(yscrollcommand=barra_scroll.set)
+        self.tree_pacientes.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=8)
+        barra_scroll.pack(side="right", fill="y", padx=(0, 8), pady=8)
+        self.tree_pacientes.bind("<<TreeviewSelect>>", self._atualizar_selecao_paciente)
+        self.tree_pacientes.bind("<Double-1>", self._duplo_clique_paciente)
+        tema.aplicar_tema_ttk(self.app)
+        self._atualizar_lista_pacientes()
+
+    def _atualizar_lista_pacientes(self):
+        termo = self.e_busca_paciente.get().strip() if hasattr(self, "e_busca_paciente") else ""
+        try:
+            pacientes = fd.listar_pacientes(self.db, termo)
+        except Exception as exc:
+            messagebox.showerror("Pacientes", f"Não foi possível carregar os pacientes: {exc}", parent=self.app)
+            return
+        for iid in self.tree_pacientes.get_children():
+            self.tree_pacientes.delete(iid)
+        self.pacientes_lista = {}
+        for item in pacientes:
+            iid = str(item["id_paciente"])
+            self.pacientes_lista[iid] = item
+            self.tree_pacientes.insert(
+                "", "end", iid=iid,
+                values=(item["id_paciente"], item["nome"],
+                        self._formatar_data_simples(item.get("data_nascimento")),
+                        item.get("sexo") or "—")
+            )
+        self._atualizar_selecao_paciente()
+
+    def _atualizar_selecao_paciente(self, _evento=None):
+        selecionados = self.tree_pacientes.selection()
+        self.btn_abrir_historico.configure(state="normal" if selecionados else "disabled")
+
+    def _alternar_novo_paciente(self):
+        if self.frame_novo_paciente.winfo_manager():
+            self.frame_novo_paciente.pack_forget()
+        else:
+            self.frame_novo_paciente.pack(fill="x", padx=18, pady=(0, 8), before=self.tree_pacientes.master)
+            self.e_novo_nome.focus_set()
+
+    def _salvar_novo_paciente(self):
+        nome = self.e_novo_nome.get().strip()
+        nascimento = self.e_novo_nascimento.get().strip()
+        sexo = self.cb_novo_sexo.get().strip() or "Prefere não informar"
+        if not nome:
+            messagebox.showwarning("Novo paciente", "Informe o nome completo.", parent=self.app)
+            self.e_novo_nome.focus_set()
+            return
+        if nascimento:
+            valido = False
+            for formato in ("%d/%m/%Y", "%Y-%m-%d"):
+                try:
+                    datetime.strptime(nascimento, formato)
+                    valido = True
+                    break
+                except ValueError:
+                    pass
+            if not valido:
+                messagebox.showwarning(
+                    "Novo paciente", "Informe uma data válida no formato DD/MM/AAAA.", parent=self.app
+                )
+                return
+        try:
+            with closing(sqlite3.connect(self.db)) as conn:
+                with conn:
+                    cur = conn.execute(
+                        "INSERT INTO Pacientes (nome,data_nascimento,sexo) VALUES (?,?,?)",
+                        (nome, nascimento, sexo)
+                    )
+                    id_paciente = int(cur.lastrowid)
+        except sqlite3.Error as exc:
+            messagebox.showerror("Novo paciente", f"Não foi possível salvar o cadastro: {exc}", parent=self.app)
+            return
+        self._atualizar_lista_pacientes()
+        self.frame_novo_paciente.pack_forget()
+        item = fd.listar_pacientes(self.db, str(id_paciente))
+        paciente = next(
+            (p for p in item if int(p["id_paciente"]) == id_paciente),
+            None
+        )
+        if paciente:
+            self._mostrar_historico_paciente(paciente)
+        else:
+            self._mostrar_lista_pacientes()
+
+    def _duplo_clique_paciente(self, evento=None):
+        item_id = self.tree_pacientes.identify_row(evento.y) if evento else ""
+        if item_id:
+            self.tree_pacientes.selection_set(item_id)
+        self._abrir_paciente_selecionado()
+
+    def _abrir_paciente_selecionado(self):
+        selecionados = self.tree_pacientes.selection()
+        if not selecionados:
+            return
+        item = self.pacientes_lista.get(str(selecionados[0]))
+        if item:
+            self._mostrar_historico_paciente(item)
+
+    def _mostrar_historico_paciente(self, paciente):
+        self.app.limpar_area_principal()
+        self.paciente_atual = dict(paciente)
+        self.id_paciente = int(paciente["id_paciente"])
+        area = self.app.area_principal
+        topo = ctk.CTkFrame(area, fg_color="transparent")
+        topo.pack(fill="x", padx=18, pady=(12, 4))
+        ctk.CTkButton(
+            topo, text="← Pacientes", command=self._mostrar_lista_pacientes,
+            fg_color=tema.SUAVE, hover_color=tema.SUAVE, width=105
+        ).pack(side="left", padx=(0, 10))
+        ctk.CTkLabel(
+            topo, text=f'Histórico de fichas — {paciente["nome"]}',
+            text_color=tema.TEXTO, font=tema.fonte(20, "bold"), anchor="w"
+        ).pack(side="left", fill="x", expand=True)
+        ctk.CTkButton(
+            topo, text="＋ Nova ficha", command=self._nova_ficha_para_paciente,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=130
+        ).pack(side="right")
+        ctk.CTkLabel(
+            area,
+            text=f'Paciente ID {paciente["id_paciente"]} · Nascimento: {self._formatar_data_simples(paciente.get("data_nascimento"))} · Sexo: {paciente.get("sexo") or "não informado"}',
+            text_color=tema.SUAVE, font=tema.fonte(10)
+        ).pack(anchor="w", padx=22, pady=(0, 8))
+
+        quadro = ctk.CTkFrame(area, fg_color=tema.FUNDO, corner_radius=9)
+        quadro.pack(fill="both", expand=True, padx=18, pady=(0, 12))
+        self.tree_historico = ttk.Treeview(
+            quadro, columns=("id", "data", "hora", "criada", "atualizada"),
+            show="headings", style="Treeview"
+        )
+        for coluna, rotulo, largura, ancora in (
+            ("id", "Ficha", 70, "center"), ("data", "Data do atendimento", 170, "center"),
+            ("hora", "Horário", 100, "center"), ("criada", "Registro criado em", 185, "center"),
+            ("atualizada", "Última atualização", 185, "center")
+        ):
+            self.tree_historico.heading(coluna, text=rotulo)
+            self.tree_historico.column(coluna, width=largura, anchor=ancora)
+        scroll = ttk.Scrollbar(quadro, orient="vertical", command=self.tree_historico.yview)
+        self.tree_historico.configure(yscrollcommand=scroll.set)
+        self.tree_historico.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=8)
+        scroll.pack(side="right", fill="y", padx=(0, 8), pady=8)
+        self.tree_historico.bind("<Double-1>", self._duplo_clique_ficha)
+        self._atualizar_historico_fichas()
+
+        rodape = ctk.CTkFrame(area, fg_color="transparent")
+        rodape.pack(fill="x", padx=18, pady=(0, 12))
+        ctk.CTkButton(
+            rodape, text="Abrir ficha selecionada", command=self._abrir_ficha_selecionada,
+            fg_color=tema.AZUL, hover_color=tema.AZUL_HOVER, width=170
+        ).pack(side="left", padx=4)
+        ctk.CTkButton(
+            rodape, text="Exportar DOCX da ficha selecionada",
+            command=lambda: self._exportar_ficha_historica("docx"),
+            fg_color=tema.AZUL, hover_color=tema.AZUL_HOVER, width=225
+        ).pack(side="left", padx=4)
+        ctk.CTkButton(
+            rodape, text="Exportar PDF da ficha selecionada",
+            command=lambda: self._exportar_ficha_historica("pdf"),
+            fg_color=tema.AZUL, hover_color=tema.AZUL_HOVER, width=215
+        ).pack(side="left", padx=4)
+        tema.aplicar_tema_ttk(self.app)
+
+    @staticmethod
+    def _formatar_data_simples(valor):
+        try:
+            return date.fromisoformat(str(valor)[:10]).strftime("%d/%m/%Y")
+        except (TypeError, ValueError):
+            return str(valor or "—")
+
+    @staticmethod
+    def _formatar_historico_data(valor):
+        try:
+            return datetime.fromisoformat(str(valor)).strftime("%d/%m/%Y %H:%M")
+        except (TypeError, ValueError):
+            return str(valor or "—")
+
+    def _atualizar_historico_fichas(self):
+        for iid in self.tree_historico.get_children():
+            self.tree_historico.delete(iid)
+        self.fichas_historico = fd.listar_fichas_dieta(self.db, self.id_paciente)
+        for ficha in self.fichas_historico:
+            self.tree_historico.insert(
+                "", "end", iid=str(ficha["id_ficha_dieta"]),
+                values=(ficha["id_ficha_dieta"],
+                        self._formatar_data_simples(ficha["data_atendimento"]),
+                        ficha["hora_atendimento"],
+                        self._formatar_historico_data(ficha.get("criado_em")),
+                        self._formatar_historico_data(ficha.get("atualizado_em")))
+            )
+        if not self.fichas_historico:
+            self.tree_historico.insert(
+                "", "end", iid="sem-fichas",
+                values=("", "Nenhuma ficha registrada", "—", "—", "—")
+            )
+
+    def _duplo_clique_ficha(self, evento=None):
+        iid = self.tree_historico.identify_row(evento.y) if evento else ""
+        if iid and iid != "sem-fichas":
+            self.tree_historico.selection_set(iid)
+            self._abrir_ficha_selecionada()
+
+    def _id_ficha_historica_selecionada(self):
+        selecionados = self.tree_historico.selection()
+        if not selecionados or selecionados[0] == "sem-fichas":
+            return None
+        try:
+            return int(selecionados[0])
+        except (TypeError, ValueError):
+            return None
+
+    def _abrir_ficha_selecionada(self):
+        identificador = self._id_ficha_historica_selecionada()
+        if identificador is None:
+            messagebox.showinfo("Histórico", "Selecione uma ficha para abrir.", parent=self.app)
+            return
+        ficha = fd.obter_ficha_dieta(self.db, identificador)
+        if not ficha:
+            messagebox.showerror("Histórico", "A ficha selecionada não foi encontrada.", parent=self.app)
+            self._atualizar_historico_fichas()
+            return
+        self._mostrar_formulario(ficha)
+
+    def _nova_ficha_para_paciente(self):
+        self.id_ficha_dieta = None
+        self.preparacoes = {
+            label: meta for label, meta in self.preparacoes.items()
+            if not meta.get("snapshot")
+        }
+        self._mostrar_formulario(None)
+
+    def _exportar_ficha_historica(self, formato):
+        identificador = self._id_ficha_historica_selecionada()
+        if identificador is None:
+            messagebox.showinfo("Exportar ficha", "Selecione uma ficha do histórico.", parent=self.app)
+            return
+        extensao = ".docx" if formato == "docx" else ".pdf"
+        filtro = ("Documento Word", "*.docx") if formato == "docx" else ("Documento PDF", "*.pdf")
+        destino = filedialog.asksaveasfilename(
+            parent=self.app, title=f"Exportar ficha antiga em {formato.upper()}",
+            defaultextension=extensao, filetypes=[filtro],
+            initialfile=f"Ficha_Dieta_{identificador}{extensao}"
+        )
+        if not destino:
+            return
+        try:
+            if formato == "docx":
+                fd.exportar_docx(self.db, identificador, destino)
+            else:
+                fd.exportar_pdf(self.db, identificador, destino)
+            messagebox.showinfo("Exportação concluída", f"Arquivo criado:\n{destino}", parent=self.app)
+        except Exception as exc:
+            messagebox.showerror("Exportar ficha", str(exc), parent=self.app)
+
+    def _mostrar_formulario(self, ficha=None):
+        self.app.limpar_area_principal()
+        if ficha:
+            self.id_ficha_dieta = int(ficha["id_ficha_dieta"])
+            self.id_paciente = ficha.get("id_paciente")
+        else:
+            self.id_ficha_dieta = None
+            self.id_paciente = int(self.paciente_atual["id_paciente"]) if self.paciente_atual else None
+
+        area = self.app.area_principal
+        topo = ctk.CTkFrame(area, fg_color="transparent")
+        topo.pack(fill="x", padx=18, pady=(10, 2))
+        ctk.CTkButton(
+            topo, text="← Histórico do paciente",
+            command=self._voltar_historico_com_confirmacao,
+            fg_color=tema.SUAVE, hover_color=tema.SUAVE, width=160
+        ).pack(side="left", padx=(0, 10))
+        subtitulo = "Editar ficha salva" if ficha else "Nova ficha de dieta"
+        ctk.CTkLabel(
+            topo, text=subtitulo, text_color=tema.TEXTO, font=tema.fonte(18, "bold")
+        ).pack(side="left")
+        tema.cabecalho_pagina(
+            area, "Ficha clínica de dieta",
+            "Preencha as oito etapas do atendimento. A ficha é vinculada ao paciente e pode ser exportada novamente."
+        ).pack(fill="x", padx=20, pady=(2, 5))
 
         self.tabs = ctk.CTkTabview(
             area, segmented_button_selected_color=tema.VERDE_CLARO,
@@ -54,13 +419,17 @@ class FichaDietaClinicaUI:
         paginas = (
             ("1 · Identificação", self._montar_identificacao),
             ("2 · Contexto domiciliar", self._montar_social),
-            ("3 · Exames e histórico", self._montar_exames),
-            ("4 · Metas nutricionais", self._montar_metas),
-            ("5 · Recordatório 24 h", self._montar_recordatorio),
-            ("6 · Preparações e dieta", self._montar_dieta),
-            ("7 · Combinados", self._montar_combinados),
+            ("3 · HGT e pressão", self._montar_monitoramento),
+            ("4 · Exames e histórico clínico", self._montar_exames),
+            ("5 · Metas nutricionais", self._montar_metas),
+            ("6 · Recordatório 24 h", self._montar_recordatorio),
+            ("7 · Preparações e dieta", self._montar_dieta),
+            ("8 · Combinados", self._montar_combinados),
         )
         self.paginas = {}
+        self.exam_rows = []
+        self.combinados = []
+        self.meals = []
         for titulo, montar in paginas:
             aba = self.tabs.add(titulo)
             scroll = ctk.CTkScrollableFrame(aba, fg_color="transparent")
@@ -83,12 +452,43 @@ class FichaDietaClinicaUI:
             fg_color=tema.AZUL, hover_color=tema.AZUL_HOVER, width=130
         ).pack(side="left", padx=6)
         self.lbl_status = ctk.CTkLabel(
-            rodape, text="Rascunho ainda não salvo.", text_color=tema.SUAVE,
-            font=tema.fonte(10), anchor="e"
+            rodape, text=("Ficha salva · edição do registro %s" % self.id_ficha_dieta)
+            if ficha else "Nova ficha ainda não salva.",
+            text_color=tema.SUAVE, font=tema.fonte(10), anchor="e"
         )
         self.lbl_status.pack(side="right", fill="x", expand=True, padx=8)
         self._carregar_pacientes()
         self._atualizar_catalogo_preparacoes()
+        if ficha:
+            self._preencher_ficha(ficha)
+        elif self.paciente_atual:
+            self._preencher_paciente_atual(self.paciente_atual)
+        self._assinatura_salva = self._assinatura_formulario()
+
+    def _assinatura_formulario(self):
+        try:
+            return json.dumps(
+                self._coletar(), ensure_ascii=False, sort_keys=True, default=str
+            )
+        except Exception:
+            return None
+
+    def _voltar_historico_com_confirmacao(self):
+        atual = self._assinatura_formulario()
+        salvo = getattr(self, "_assinatura_salva", None)
+        if atual is None or salvo is None or atual != salvo:
+            descartar = messagebox.askyesno(
+                "Alterações não salvas",
+                "Esta ficha tem alterações que ainda não foram salvas ou não puderam ser comparadas. "
+                "Deseja descartá-las e retornar ao histórico?",
+                parent=self.app
+            )
+            if not descartar:
+                return
+        if self.paciente_atual:
+            self._mostrar_historico_paciente(self.paciente_atual)
+        else:
+            self._mostrar_lista_pacientes()
 
     def _campo(self, master, titulo, placeholder="", largura=250, valor=""):
         bloco = ctk.CTkFrame(master, fg_color="transparent")
@@ -155,23 +555,38 @@ class FichaDietaClinicaUI:
         item = self.pacientes.get(rotulo)
         if not item:
             return
-        self.id_paciente = item["id_paciente"]
+        self.id_paciente = int(item["id_paciente"])
+        self._nome_vinculado = item["nome"]
+        self._bloqueia_nome = True
+        self.e_nome.configure(state="normal")
         self.e_nome.delete(0, "end")
         self.e_nome.insert(0, item["nome"])
+        self.e_nome.configure(state="disabled")
+        self._bloqueia_nome = False
+        if hasattr(self, "frame_monitoramento_etapa"):
+            self._recriar_monitoramento(self.frame_monitoramento_etapa)
+        if hasattr(self, "frame_anexos_paciente"):
+            self._atualizar_anexos_paciente()
         sexo = str(item.get("sexo") or "").strip().lower()
         if sexo in {"f", "feminino", "mulher"}:
             self.cb_genero.set("Feminino")
         elif sexo in {"m", "masculino", "homem"}:
             self.cb_genero.set("Masculino")
-        nascimento = item.get("data_nascimento")
-        try:
-            nascimento = date.fromisoformat(str(nascimento)[:10])
+        nascimento = str(item.get("data_nascimento") or "").strip()
+        nascimento_data = None
+        for formato in ("%Y-%m-%d", "%d/%m/%Y"):
+            try:
+                nascimento_data = datetime.strptime(nascimento[:10], formato).date()
+                break
+            except ValueError:
+                pass
+        if nascimento_data:
             hoje = date.today()
-            idade = hoje.year - nascimento.year - ((hoje.month, hoje.day) < (nascimento.month, nascimento.day))
+            idade = hoje.year - nascimento_data.year - (
+                (hoje.month, hoje.day) < (nascimento_data.month, nascimento_data.day)
+            )
             self.e_idade.delete(0, "end")
             self.e_idade.insert(0, str(idade))
-        except (TypeError, ValueError):
-            pass
 
     def _montar_identificacao(self, master):
         sec = self._secao(master, "Paciente e atendimento",
@@ -185,26 +600,33 @@ class FichaDietaClinicaUI:
         )
         self.cb_paciente.pack(fill="x")
         bloco.pack(fill="x", padx=4, pady=4)
-        self.id_paciente = None
         grade = ctk.CTkFrame(sec, fg_color="transparent")
         grade.pack(fill="x", padx=4, pady=4)
         campos = [
-            ("Nome completo", "Nome do paciente", 390),
-            ("Data do atendimento", "AAAA-MM-DD", 170),
-            ("Idade", "Anos", 100),
+            ("Nome completo", "Nome do paciente", 350),
+            ("Data do atendimento", "AAAA-MM-DD", 155),
+            ("Horário do atendimento", "HH:MM", 105),
+            ("Idade", "Anos", 85),
         ]
-        self.e_nome = self.e_data = self.e_idade = None
+        self.e_nome = self.e_data = self.e_hora_atendimento = self.e_idade = None
+        self._nome_vinculado = getattr(self, "_nome_vinculado", "")
+        self._bloqueia_nome = False
         for idx, (rotulo, placeholder, width) in enumerate(campos):
-            box, entry = self._campo(grade, rotulo, placeholder, width,
-                                     date.today().isoformat() if rotulo.startswith("Data") else "")
+            valor_inicial = date.today().isoformat() if rotulo.startswith("Data") else (
+                datetime.now().strftime("%H:%M") if rotulo.startswith("Horário") else ""
+            )
+            box, entry = self._campo(grade, rotulo, placeholder, width, valor_inicial)
             box.grid(row=0, column=idx, sticky="ew", padx=5, pady=4)
             if rotulo == "Nome completo":
                 self.e_nome = entry
             elif rotulo.startswith("Data"):
                 self.e_data = entry
+            elif rotulo.startswith("Horário"):
+                self.e_hora_atendimento = entry
             else:
                 self.e_idade = entry
-        for col in range(3):
+        self.e_nome.bind("<KeyRelease>", self._desvincular_paciente_se_nome_mudar, add="+")
+        for col in range(4):
             grade.grid_columnconfigure(col, weight=1)
         linha = ctk.CTkFrame(sec, fg_color="transparent")
         linha.pack(fill="x", padx=4, pady=4)
@@ -241,6 +663,146 @@ class FichaDietaClinicaUI:
             self.antropometria[key] = entry
         for col in range(4):
             grade.grid_columnconfigure(col, weight=1)
+
+    def _desvincular_paciente_se_nome_mudar(self, _evento=None):
+        if getattr(self, "_bloqueia_nome", False):
+            return
+        nome = self.e_nome.get().strip()
+        if self.id_paciente and nome != getattr(self, "_nome_vinculado", ""):
+            self.id_paciente = None
+            self._nome_vinculado = ""
+            if hasattr(self, "cb_paciente"):
+                self.cb_paciente.set("")
+            if hasattr(self, "frame_monitoramento_etapa"):
+                self._recriar_monitoramento(self.frame_monitoramento_etapa)
+            if hasattr(self, "frame_anexos_paciente"):
+                self._atualizar_anexos_paciente()
+            if hasattr(self, "lbl_status") and self.lbl_status.winfo_exists():
+                self.lbl_status.configure(
+                    text="O vínculo com o cadastro foi removido; o monitoramento foi desvinculado para evitar troca de paciente.",
+                    text_color=tema.LARANJA
+                )
+
+    def _preencher_paciente_atual(self, paciente):
+        if not paciente or not hasattr(self, "e_nome"):
+            return
+        self.id_paciente = int(paciente["id_paciente"])
+        self._nome_vinculado = paciente.get("nome") or ""
+        self._bloqueia_nome = True
+        self.e_nome.configure(state="normal")
+        self.e_nome.delete(0, "end")
+        self.e_nome.insert(0, self._nome_vinculado)
+        self.e_nome.configure(state="disabled")
+        self._bloqueia_nome = False
+        rotulo = f'{paciente["nome"]} · ID {paciente["id_paciente"]}'
+        if rotulo in self.pacientes:
+            self.cb_paciente.set(rotulo)
+        sexo = str(paciente.get("sexo") or "").strip().casefold()
+        if sexo in {"f", "feminino", "mulher"}:
+            self.cb_genero.set("Feminino")
+        elif sexo in {"m", "masculino", "homem"}:
+            self.cb_genero.set("Masculino")
+        nascimento = str(paciente.get("data_nascimento") or "").strip()
+        try:
+            nascimento_data = None
+            for formato in ("%Y-%m-%d", "%d/%m/%Y"):
+                try:
+                    nascimento_data = datetime.strptime(nascimento[:10], formato).date()
+                    break
+                except ValueError:
+                    pass
+            if nascimento_data:
+                hoje = date.today()
+                idade = hoje.year - nascimento_data.year - (
+                    (hoje.month, hoje.day) < (nascimento_data.month, nascimento_data.day)
+                )
+                self.e_idade.delete(0, "end")
+                self.e_idade.insert(0, str(idade))
+        except (TypeError, ValueError):
+            pass
+        if hasattr(self, "frame_anexos_paciente"):
+            self._atualizar_anexos_paciente()
+
+    def _montar_monitoramento(self, master):
+        self.frame_monitoramento_etapa = master
+        self._recriar_monitoramento(master)
+
+    def _recriar_monitoramento(self, master):
+        for widget in master.winfo_children():
+            widget.destroy()
+        sec = self._secao(
+            master, "Acompanhamento glicêmico e pressórico",
+            "Registre HGT e pressão arterial nesta mesma etapa. Os lançamentos são vinculados ao cadastro do paciente "
+            "e permanecem no histórico longitudinal; edição e inativação são feitas diretamente nas tabelas abaixo."
+        )
+        if not self.id_paciente:
+            ctk.CTkLabel(
+                sec,
+                text="Para registrar monitoramentos, vincule esta ficha a um paciente cadastrado na etapa 1. "
+                     "As medições não são gravadas em nome livre para evitar associação incorreta.",
+                text_color=tema.LARANJA_TEXTO, justify="left", wraplength=980
+            ).pack(anchor="w", padx=8, pady=8)
+            self.painel_monitoramento_clinico = None
+            return
+        from monitoramento_glicemico import PainelMonitoramentoClinico
+        self.painel_monitoramento_clinico = PainelMonitoramentoClinico(
+            sec, self.db, self.id_paciente, fg_color=tema.FUNDO
+        )
+        self.painel_monitoramento_clinico.pack(fill="both", expand=True, padx=4, pady=4)
+
+    def _caminho_escala(self, tipo):
+        arquivos = {
+            "bristol": ("bristol", ("escala_bristol.webp", "escala_bristol.jpeg")),
+            "urina": ("urina", ("escala_urina_armstrong.webp", "escala_urina_armstrong.png")),
+        }
+        if tipo not in arquivos:
+            return None
+        import midias_usuario
+        chave, padroes = arquivos[tipo]
+        personalizada = midias_usuario.resolver_imagem("escalas", chave)
+        if personalizada:
+            return str(personalizada)
+        for nome in padroes:
+            caminho = os.path.join(self.base_dir, "assets", "images", "escalas_visita", nome)
+            if os.path.isfile(caminho):
+                return caminho
+        return None
+
+    def _adicionar_escala_clinica(self, master, tipo, rotulo, valores):
+        quadro = ctk.CTkFrame(master, fg_color=tema.FUNDO, corner_radius=8)
+        quadro.pack(side="left", fill="both", expand=True, padx=5, pady=4)
+        ctk.CTkLabel(
+            quadro, text=rotulo, text_color=tema.VERDE_ESC,
+            font=tema.fonte(11, "bold")
+        ).pack(anchor="w", padx=8, pady=(7, 2))
+        caminho = self._caminho_escala(tipo)
+        foto = None
+        if caminho and os.path.isfile(caminho):
+            try:
+                from PIL import Image
+                imagem = Image.open(caminho).convert("RGB")
+                imagem.thumbnail((500, 190), Image.Resampling.LANCZOS)
+                foto = ctk.CTkImage(light_image=imagem, dark_image=imagem, size=imagem.size)
+                previa = ctk.CTkLabel(quadro, text="", image=foto)
+                previa.pack(fill="x", padx=5, pady=3)
+                previa._foto_escala = foto
+            except (OSError, ValueError, RuntimeError):
+                ctk.CTkLabel(
+                    quadro, text="Prévia indisponível; utilize a seleção abaixo.",
+                    text_color=tema.SUAVE
+                ).pack(anchor="w", padx=8, pady=4)
+        else:
+            ctk.CTkLabel(
+                quadro, text="Imagem da escala indisponível neste pacote.",
+                text_color=tema.SUAVE
+            ).pack(anchor="w", padx=8, pady=4)
+        var = tk.StringVar(value="")
+        ctk.CTkComboBox(
+            quadro, values=valores, variable=var, state="readonly",
+            fg_color=tema.BRANCO, border_color=tema.BORDA,
+            text_color=tema.TEXTO, width=450
+        ).pack(fill="x", padx=8, pady=(4, 8))
+        self.escalas_vars[tipo] = var
 
     def _montar_social(self, master):
         sec = self._secao(master, "Escolaridade e condições socioeconômicas")
@@ -303,8 +865,28 @@ class FichaDietaClinicaUI:
         return variaveis, outro
 
     def _montar_exames(self, master):
+        sec_escalas = self._secao(
+            master, "Consistência das fezes e coloração da urina",
+            "Selecione o tipo de fezes pela Escala de Bristol e a cor observada pela escala de Armstrong."
+        )
+        self.escalas_vars = {}
+        linha_escalas = ctk.CTkFrame(sec_escalas, fg_color="transparent")
+        linha_escalas.pack(fill="x")
+        bristol = [
+            "1 — Fragmentos duros separados", "2 — Forma de salsicha, grumosa",
+            "3 — Salsicha com rachaduras", "4 — Lisa e macia",
+            "5 — Bolas macias com bordas definidas", "6 — Pastosa, bordas irregulares",
+            "7 — Líquida, sem pedaços sólidos",
+        ]
+        urina = [
+            "1 — Muito clara", "2 — Clara", "3 — Amarelo claro", "4 — Amarelo",
+            "5 — Amarelo escuro", "6 — Âmbar", "7 — Âmbar escuro", "8 — Marrom",
+        ]
+        self._adicionar_escala_clinica(linha_escalas, "bristol", "Escala de Bristol — fezes", bristol)
+        self._adicionar_escala_clinica(linha_escalas, "urina", "Coloração da urina — Armstrong", urina)
+
         self.hist_pessoal, self.e_hist_outro = self._criar_historico(
-            master, "Histórico de doenças relatadas pelo paciente"
+            master, "Doenças e condições clínicas relatadas"
         )
         self.hist_familiar, self.e_hist_familiar_outro = self._criar_historico(
             master, "Histórico familiar de doenças"
@@ -324,6 +906,236 @@ class FichaDietaClinicaUI:
         self.lista_exames = ctk.CTkFrame(sec, fg_color="transparent")
         self.lista_exames.pack(fill="x", pady=4)
         self._adicionar_exame()
+
+        self._montar_anexos_paciente(master)
+
+        sec_medicamentos = self._secao(
+            master, "Medicamentos em uso",
+            "Registre os medicamentos relatados pela paciente após a revisão dos exames e das sugestões referenciadas. "
+            "Confirme dose, via e frequência com a prescrição ou embalagem."
+        )
+        self.frame_medicamentos = ctk.CTkFrame(sec_medicamentos, fg_color="transparent")
+        self.frame_medicamentos.pack(fill="x")
+        self.medicamentos = []
+        ctk.CTkButton(
+            sec_medicamentos, text="＋ Adicionar medicamento",
+            command=self._novo_medicamento,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+        ).pack(anchor="w", padx=5, pady=6)
+
+    def _montar_anexos_paciente(self, master):
+        sec = self._secao(
+            master, "Fotos e arquivos do paciente",
+            "Anexe fotos, laudos e documentos relacionados aos exames. Os arquivos permanecem no cadastro do paciente "
+            "e também ficam disponíveis na aba Exames e Arquivos do perfil, usando o armazenamento já existente."
+        )
+        topo = ctk.CTkFrame(sec, fg_color="transparent")
+        topo.pack(fill="x", padx=4, pady=(2, 6))
+        self.btn_anexar_arquivo = ctk.CTkButton(
+            topo, text="＋ Anexar fotos / arquivos",
+            command=self._anexar_arquivos_paciente,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
+            width=190
+        )
+        self.btn_anexar_arquivo.pack(side="left", padx=(0, 6))
+        ctk.CTkButton(
+            topo, text="Atualizar lista", command=self._atualizar_anexos_paciente,
+            fg_color=tema.SUAVE, hover_color=tema.SUAVE, width=115
+        ).pack(side="left")
+        self.frame_anexos_paciente = ctk.CTkFrame(sec, fg_color="transparent")
+        self.frame_anexos_paciente.pack(fill="x", padx=4, pady=3)
+        self._atualizar_anexos_paciente()
+
+    def _atualizar_anexos_paciente(self):
+        if not hasattr(self, "frame_anexos_paciente"):
+            return
+        for widget in self.frame_anexos_paciente.winfo_children():
+            widget.destroy()
+        if not self.id_paciente:
+            if hasattr(self, "btn_anexar_arquivo"):
+                self.btn_anexar_arquivo.configure(state="disabled")
+            ctk.CTkLabel(
+                self.frame_anexos_paciente,
+                text="Selecione um paciente cadastrado na etapa 1 para anexar ou consultar arquivos.",
+                text_color=tema.LARANJA_TEXTO, anchor="w", justify="left"
+            ).pack(fill="x", padx=8, pady=6)
+            return
+        if hasattr(self, "btn_anexar_arquivo"):
+            self.btn_anexar_arquivo.configure(state="normal")
+        try:
+            anexos = ap.listar_anexos(self.db, self.id_paciente)
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            ctk.CTkLabel(
+                self.frame_anexos_paciente,
+                text=f"Não foi possível consultar os arquivos do paciente: {exc}",
+                text_color=tema.ERRO, anchor="w"
+            ).pack(fill="x", padx=8, pady=6)
+            return
+        if not anexos:
+            ctk.CTkLabel(
+                self.frame_anexos_paciente, text="Nenhuma foto ou arquivo anexado a este paciente.",
+                text_color=tema.SUAVE, anchor="w"
+            ).pack(fill="x", padx=8, pady=6)
+            return
+        for anexo in anexos:
+            card = ctk.CTkFrame(
+                self.frame_anexos_paciente, fg_color=tema.FUNDO,
+                corner_radius=8, border_width=1, border_color=tema.BORDA
+            )
+            card.pack(fill="x", padx=3, pady=3)
+            caminho = ap.resolver_caminho_anexo(
+                anexo, self.id_paciente, self.base_dir
+            )
+            nome = str(anexo.get("nome_arquivo") or "Arquivo sem nome")
+            data = str(anexo.get("data_upload") or "Data não informada")
+            ctk.CTkLabel(
+                card, text=f"{nome}  ·  {data}",
+                text_color=tema.TEXTO if caminho else tema.LARANJA,
+                anchor="w", justify="left"
+            ).pack(side="left", fill="x", expand=True, padx=10, pady=7)
+            ctk.CTkButton(
+                card, text="Abrir", width=72,
+                command=lambda item=dict(anexo), destino=caminho: self._abrir_anexo_paciente(item, destino),
+                state="normal" if caminho else "disabled",
+                fg_color=tema.VERDE if caminho else tema.SUAVE,
+                hover_color=tema.VERDE_HOVER if caminho else tema.SUAVE
+            ).pack(side="right", padx=8, pady=5)
+            ctk.CTkButton(
+                card, text="Desvincular", width=96,
+                command=lambda item=dict(anexo): self._desvincular_anexo_paciente(item),
+                fg_color=tema.ERRO, hover_color=tema.ERRO,
+            ).pack(side="right", padx=4, pady=5)
+
+    def _anexar_arquivos_paciente(self):
+        if not self.id_paciente:
+            messagebox.showwarning(
+                "Anexos do paciente",
+                "Selecione um paciente cadastrado na etapa 1 antes de anexar arquivos.",
+                parent=self.app
+            )
+            return
+        caminhos = filedialog.askopenfilenames(
+            parent=self.app, title="Selecione fotos, exames e documentos",
+            filetypes=[
+                ("Documentos e imagens", "*.pdf *.png *.jpg *.jpeg *.webp *.doc *.docx *.xls *.xlsx *.txt *.rtf *.ppt *.pptx"),
+                ("Imagens", "*.png *.jpg *.jpeg *.webp"),
+                ("PDF", "*.pdf"),
+                ("Documentos Office", "*.doc *.docx *.xls *.xlsx *.ppt *.pptx"),
+                ("Todos os arquivos", "*.*"),
+            ]
+        )
+        if not caminhos:
+            return
+        try:
+            adicionados = ap.anexar_arquivos(
+                self.db, self.id_paciente, caminhos, self.base_dir
+            )
+            self._atualizar_anexos_paciente()
+            messagebox.showinfo(
+                "Anexos do paciente",
+                f"{len(adicionados)} arquivo(s) anexado(s) ao cadastro do paciente.",
+                parent=self.app
+            )
+        except Exception as exc:
+            messagebox.showerror(
+                "Anexos do paciente",
+                f"Não foi possível anexar os arquivos.\n\n{exc}",
+                parent=self.app
+            )
+
+    def _desvincular_anexo_paciente(self, anexo):
+        if not self.id_paciente:
+            messagebox.showwarning(
+                "Anexos do paciente",
+                "Selecione um paciente cadastrado antes de desvincular arquivos.",
+                parent=self.app
+            )
+            return
+        nome = str(anexo.get("nome_arquivo") or "arquivo selecionado")
+        confirma = messagebox.askyesno(
+            "Desvincular anexo",
+            f'Deseja desvincular "{nome}" deste paciente?\n\n'
+            "O arquivo será removido da lista do paciente e também da aba "
+            "Exames e Arquivos do perfil. A cópia interna será apagada somente "
+            "quando estiver na pasta gerenciada deste paciente e não houver "
+            "outro vínculo. O arquivo original selecionado no computador não será alterado.",
+            parent=self.app
+        )
+        if not confirma:
+            return
+        try:
+            resultado = ap.desvincular_anexo(
+                self.db, self.id_paciente, anexo.get("id_arquivo"), self.base_dir
+            )
+            if not resultado.get("desvinculado"):
+                messagebox.showwarning(
+                    "Desvincular anexo",
+                    "Este anexo já não está vinculado ao paciente.",
+                    parent=self.app
+                )
+                self._atualizar_anexos_paciente()
+                return
+            self._atualizar_anexos_paciente()
+            detalhe = (
+                "A cópia interna também foi excluída."
+                if resultado.get("arquivo_excluido")
+                else "O vínculo foi removido; o arquivo físico foi preservado."
+            )
+            messagebox.showinfo(
+                "Anexo desvinculado",
+                f'"{nome}" foi removido do cadastro do paciente.\n{detalhe}',
+                parent=self.app
+            )
+        except Exception as exc:
+            messagebox.showerror(
+                "Desvincular anexo",
+                f"Não foi possível remover o vínculo do arquivo.\n\n{exc}",
+                parent=self.app
+            )
+
+    def _abrir_anexo_paciente(self, anexo, caminho=None):
+        destino = caminho or ap.resolver_caminho_anexo(
+            anexo, self.id_paciente, self.base_dir
+        )
+        if not destino:
+            messagebox.showerror(
+                "Anexos do paciente",
+                f'O arquivo "{anexo.get("nome_arquivo") or "selecionado"}" não foi encontrado.',
+                parent=self.app
+            )
+            return
+        try:
+            ap.abrir_anexo(destino)
+        except Exception as exc:
+            messagebox.showerror("Abrir anexo", str(exc), parent=self.app)
+
+    def _novo_medicamento(self, dados=None):
+        dados = dados or {}
+        card = ctk.CTkFrame(self.frame_medicamentos, fg_color=tema.FUNDO, corner_radius=8)
+        card.pack(fill="x", padx=4, pady=4)
+        grade = ctk.CTkFrame(card, fg_color="transparent")
+        grade.pack(fill="x", padx=5, pady=5)
+        campos = {}
+        for idx, (key, label, width) in enumerate((
+            ("nome", "Medicamento", 220), ("dose", "Dose", 110),
+            ("via", "Via", 95), ("frequencia", "Frequência/horário", 170),
+            ("indicacao", "Indicação", 170),
+        )):
+            bloco, entry = self._campo(grade, label, "", width, dados.get(key, ""))
+            bloco.grid(row=0, column=idx, sticky="ew", padx=3, pady=2)
+            campos[key] = entry
+        botoes = ctk.CTkFrame(card, fg_color="transparent")
+        botoes.pack(fill="x", padx=6, pady=(0, 5))
+        ctk.CTkButton(
+            botoes, text="Remover medicamento", width=145, height=25,
+            fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
+            command=lambda c=card: self._remover_medicamento(c)
+        ).pack(side="right")
+        self.medicamentos.append({"card": card, "campos": campos})
+
+    def _remover_medicamento(self, card):
+        card.destroy()
+        self.medicamentos[:] = [x for x in self.medicamentos if x["card"] is not card]
 
     def _adicionar_exame(self):
         card = ctk.CTkFrame(self.lista_exames, fg_color=tema.FUNDO, corner_radius=8)
@@ -531,6 +1343,12 @@ class FichaDietaClinicaUI:
 
     def _atualizar_catalogo_preparacoes(self):
         try:
+            # Snapshots pertencentes a uma ficha aberta não podem desaparecer ao
+            # atualizar o catálogo, nem ser substituídos por versões atuais.
+            snapshots = {
+                label: meta for label, meta in getattr(self, "preparacoes", {}).items()
+                if meta.get("snapshot")
+            }
             itens = fd.listar_preparacoes(self.db)
             self.preparacoes = {}
             valores = []
@@ -539,8 +1357,14 @@ class FichaDietaClinicaUI:
                 label = f'[{origem}] {item["nome"]} · {item["id"]}'
                 valores.append(label)
                 self.preparacoes[label] = item
+            for label, meta in snapshots.items():
+                if label not in self.preparacoes:
+                    self.preparacoes[label] = meta
+                    valores.append(label)
             if getattr(self, "lbl_catalogo", None) is not None:
-                self.lbl_catalogo.configure(text=f"{len(valores)} preparação(ões) disponíveis.")
+                self.lbl_catalogo.configure(
+                    text=f"{len(valores)} preparação(ões) disponíveis, incluindo snapshots da ficha aberta."
+                )
             if hasattr(self, "frame_refeicoes_dieta"):
                 self._render_refeicoes_dieta()
         except Exception as exc:
@@ -654,7 +1478,11 @@ class FichaDietaClinicaUI:
             else:
                 def carregar(slot):
                     meta = self.preparacoes[labels[slot]]
-                    receita = fd.obter_preparacao(self.db, meta["origem"], meta["id"])
+                    receita = (
+                        copy.deepcopy(meta["snapshot"])
+                        if meta.get("snapshot")
+                        else fd.obter_preparacao(self.db, meta["origem"], meta["id"])
+                    )
                     try:
                         dose = float(refeicao["dose_vars"][slot].get().strip().replace(",", "."))
                     except (TypeError, ValueError):
@@ -755,8 +1583,18 @@ class FichaDietaClinicaUI:
             "idade": self.e_idade.get().strip(),
             "genero": self.cb_genero.get().strip(),
             "cor_raca": self.cb_cor.get().strip(),
+            "hora_atendimento": self.e_hora_atendimento.get().strip(),
             **{key: widget.get().strip() for key, widget in self.antropometria.items()},
         }
+        escalas = {
+            chave: variavel.get().strip()
+            for chave, variavel in self.escalas_vars.items()
+        }
+        medicamentos = []
+        for item in self.medicamentos:
+            valores = {chave: campo.get().strip() for chave, campo in item["campos"].items()}
+            if any(valores.values()):
+                medicamentos.append(valores)
         metas = {key: widget.get().strip() for key, widget in self.meta_entries.items()}
         metas["observacoes"] = self.t_meta_observacoes.get("1.0", "end-1c").strip()
 
@@ -770,7 +1608,11 @@ class FichaDietaClinicaUI:
                 if not label or label not in self.preparacoes:
                     continue
                 meta = self.preparacoes[label]
-                receita = fd.obter_preparacao(self.db, meta["origem"], meta["id"])
+                receita = (
+                    copy.deepcopy(meta["snapshot"])
+                    if meta.get("snapshot")
+                    else fd.obter_preparacao(self.db, meta["origem"], meta["id"])
+                )
                 try:
                     quantidade_porcoes = float(
                         refeicao["dose_vars"][indice].get().strip().replace(",", ".")
@@ -796,7 +1638,8 @@ class FichaDietaClinicaUI:
             "anamnese": {
                 "identificacao": identificacao, "social": social,
                 "exames": exames, "historico_doencas": historico,
-                "historico_familiar": familiar, "metas": metas,
+                "historico_familiar": familiar, "escalas": escalas,
+                "medicamentos": medicamentos, "metas": metas,
             },
             "refeicoes": refeicoes,
             "combinados": [
@@ -805,12 +1648,206 @@ class FichaDietaClinicaUI:
             ],
         }
 
+    def _preencher_ficha(self, ficha):
+        """Restaura campos da ficha selecionada para edição, sem criar um novo registro."""
+        anamnese = ficha.get("anamnese") or {}
+        identificacao = anamnese.get("identificacao") or {}
+        social = anamnese.get("social") or {}
+        self.id_ficha_dieta = int(ficha["id_ficha_dieta"])
+        self.id_paciente = ficha.get("id_paciente")
+        self._bloqueia_nome = True
+        self.e_nome.configure(state="normal")
+        self.e_nome.delete(0, "end")
+        self.e_nome.insert(0, ficha.get("paciente_nome") or "")
+        self.e_nome.configure(state="disabled" if self.id_paciente else "normal")
+        self._bloqueia_nome = False
+        self.e_data.delete(0, "end")
+        self.e_data.insert(0, ficha.get("data_atendimento") or date.today().isoformat())
+        self.e_hora_atendimento.delete(0, "end")
+        self.e_hora_atendimento.insert(0, identificacao.get("hora_atendimento") or "")
+        for chave, campo in self.antropometria.items():
+            campo.delete(0, "end")
+            campo.insert(0, str(identificacao.get(chave) or ""))
+        self.e_idade.delete(0, "end")
+        self.e_idade.insert(0, str(identificacao.get("idade") or ""))
+        genero = identificacao.get("genero") or "Prefere não informar"
+        if genero in self.cb_genero.cget("values"):
+            self.cb_genero.set(genero)
+        else:
+            self.cb_genero.set("Prefere não informar")
+        cor = identificacao.get("cor_raca") or "Prefere não informar"
+        if cor in self.cb_cor.cget("values"):
+            self.cb_cor.set(cor)
+        else:
+            self.cb_cor.set("Prefere não informar")
+
+        paciente = None
+        if self.id_paciente not in (None, ""):
+            try:
+                paciente = next(
+                    (p for p in fd.listar_pacientes(self.db, str(self.id_paciente))
+                     if int(p["id_paciente"]) == int(self.id_paciente)),
+                    None
+                )
+            except Exception:
+                paciente = None
+        self.paciente_atual = paciente
+        if paciente:
+            self._nome_vinculado = paciente.get("nome") or ""
+            rotulo = f'{paciente["nome"]} · ID {paciente["id_paciente"]}'
+            if rotulo in self.pacientes:
+                self.cb_paciente.set(rotulo)
+        else:
+            self._nome_vinculado = ""
+
+        for chave, campo in self.social_entries.items():
+            campo.delete(0, "end")
+            campo.insert(0, str(social.get(chave) or ""))
+        self.var_geladeira.set(bool(social.get("possui_geladeira")))
+        aparelhos = list(social.get("aparelhos_coccao") or [])
+        temperos = list(social.get("temperos") or [])
+        for chave, var in self.dispositivos.items():
+            var.set(chave in aparelhos)
+        for chave, var in self.temperos.items():
+            var.set(chave in temperos)
+        self.e_dispositivo_outro.delete(0, "end")
+        self.e_dispositivo_outro.insert(
+            0, next((x[7:] for x in aparelhos if str(x).startswith("Outro: ")), "")
+        )
+        self.e_tempero_outro.delete(0, "end")
+        self.e_tempero_outro.insert(
+            0, next((x[7:] for x in temperos if str(x).startswith("Outro: ")), "")
+        )
+
+        historico = list(anamnese.get("historico_doencas") or [])
+        familiares = list(anamnese.get("historico_familiar") or [])
+        for codigo, var in self.hist_pessoal.items():
+            var.set(codigo in historico)
+        for codigo, var in self.hist_familiar.items():
+            var.set(codigo in familiares)
+        self.e_hist_outro.delete(0, "end")
+        self.e_hist_outro.insert(
+            0, next((x[7:] for x in historico if str(x).startswith("Outro: ")), "")
+        )
+        self.e_hist_familiar_outro.delete(0, "end")
+        self.e_hist_familiar_outro.insert(
+            0, next((x[7:] for x in familiares if str(x).startswith("Outro: ")), "")
+        )
+
+        escalas = anamnese.get("escalas") or {}
+        for chave, var in self.escalas_vars.items():
+            var.set(str(escalas.get(chave) or ""))
+
+        exames = list(anamnese.get("exames") or [])
+        if exames:
+            for _ in range(max(0, len(exames) - len(self.exam_rows))):
+                self._adicionar_exame()
+            while len(self.exam_rows) > len(exames):
+                self._remover_exame(self.exam_rows[-1])
+            for linha, exame in zip(self.exam_rows, exames):
+                for chave, campo in linha.items():
+                    if chave in {"status", "card"}:
+                        continue
+                    valor = {
+                        "minimo": exame.get("limite_inferior"),
+                        "maximo": exame.get("limite_superior"),
+                    }.get(chave, exame.get(chave))
+                    if valor not in (None, ""):
+                        campo.delete(0, "end")
+                        campo.insert(0, str(valor))
+                self._classificar_linha_exame(linha)
+
+        for item in list(self.medicamentos):
+            self._remover_medicamento(item["card"])
+        for medicamento in anamnese.get("medicamentos") or []:
+            self._novo_medicamento(medicamento)
+
+        metas = anamnese.get("metas") or {}
+        for chave, campo in self.meta_entries.items():
+            campo.delete(0, "end")
+            campo.insert(0, str(metas.get(chave) or ""))
+        self.t_meta_observacoes.delete("1.0", "end")
+        self.t_meta_observacoes.insert("1.0", str(metas.get("observacoes") or ""))
+
+        refeicoes = list(ficha.get("refeicoes") or [])
+        if refeicoes:
+            # Preserva os seis cartões padrão, mesmo quando uma refeição não
+            # foi preenchida na ficha antiga. Extras são recriados pelo snapshot.
+            padroes = {
+                item["nome"]: item for item in self.meals if not item.get("extra")
+            }
+            for extra in [item for item in self.meals if item.get("extra")]:
+                extra["card"].destroy()
+            self.meals = [padroes[nome] for nome in self.REFEICOES_PADRAO]
+            for item in self.meals:
+                item["habilitada"].set(False)
+                item["hora"].set("")
+                item["recordatorio_widget"].delete("1.0", "end")
+                for variavel in item["slot_vars"]:
+                    variavel.set("")
+                for variavel in item["dose_vars"]:
+                    variavel.set("1")
+            for refeicao in refeicoes:
+                nome_refeicao = str(refeicao.get("nome") or "Refeição")
+                item = padroes.get(nome_refeicao)
+                if item is None:
+                    item = self._nova_refeicao(nome_refeicao, True)
+                item["habilitada"].set(True)
+                item["hora"].set(str(refeicao.get("horario") or ""))
+                item["recordatorio_widget"].insert("1.0", str(refeicao.get("recordatorio") or ""))
+                for preparo in refeicao.get("preparacoes") or []:
+                    receita = preparo.get("receita") or {}
+                    indice = 0 if preparo.get("papel") == "principal" else None
+                    if indice is None:
+                        ocupados = [
+                            i for i, var in enumerate(item["slot_vars"])
+                            if var.get().strip()
+                        ]
+                        indice = next((i for i in (1, 2) if i not in ocupados), None)
+                    if indice is None:
+                        continue
+                    # A ficha deve voltar com a receita exata que foi usada,
+                    # mesmo que o catálogo tenha sido editado ou inativado depois.
+                    origem = receita.get("origem") or "snapshot"
+                    id_receita = receita.get("id")
+                    rotulo = (
+                        f'[Snapshot] {receita.get("nome") or "Preparação"} · '
+                        f'{id_receita if id_receita not in (None, "") else "histórico"}'
+                    )
+                    self.preparacoes[rotulo] = {
+                        "origem": origem,
+                        "id": id_receita,
+                        "nome": receita.get("nome") or "Preparação histórica",
+                        "snapshot": copy.deepcopy(receita),
+                    }
+                    item["slot_vars"][indice].set(rotulo)
+                    item["dose_vars"][indice].set(
+                        str(preparo.get("quantidade_porcoes") or 1)
+                    )
+            self._render_refeicoes_dieta()
+
+        combinados = list(ficha.get("combinados") or [])
+        for campo in self.combinados:
+            campo.master.destroy()
+        self.combinados = []
+        quantidade = max(6, len(combinados))
+        for _ in range(quantidade):
+            self._novo_combinado()
+        for campo, valor in zip(self.combinados, combinados):
+            campo.insert("1.0", str(valor))
+        self.lbl_status.configure(
+            text=f'Editando ficha {self.id_ficha_dieta} · salva pela última vez em '
+                 f'{self._formatar_historico_data(ficha.get("atualizado_em"))}',
+            text_color=tema.AZUL
+        )
+
     def salvar(self):
         try:
             dados = self._coletar()
             self.id_ficha_dieta = fd.salvar_ficha_dieta(
                 self.db, dados, self.id_ficha_dieta
             )
+            self._assinatura_salva = self._assinatura_formulario()
             self.lbl_status.configure(
                 text=f'Ficha salva · registro {self.id_ficha_dieta} · {datetime.now().strftime("%H:%M:%S")}',
                 text_color=tema.VERDE
