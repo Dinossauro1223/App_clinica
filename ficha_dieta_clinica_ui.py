@@ -22,7 +22,7 @@ class FichaDietaClinicaUI:
     HISTORICO = (
         ("DM", "Diabetes mellitus"), ("HAS", "Hipertensão arterial sistêmica"),
         ("DRC", "Doença renal crônica"), ("ITU", "Infecção do trato urinário"),
-        ("CON", "CON"), ("LAX", "LAX"),
+        ("CON", "Dieta constipante"), ("LAX", "Dieta laxativa"),
     )
 
     def __init__(self, app, db_path, base_dir):

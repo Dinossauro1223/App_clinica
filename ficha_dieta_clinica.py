@@ -702,6 +702,48 @@ def exportar_docx(db_path, id_ficha_dieta, destino):
     with tempfile.TemporaryDirectory(prefix="nutrilab_dieta_") as pasta:
         graficos, resumo = _criar_graficos(dados, pasta)
         documento.add_page_break()
+        documento.add_heading("FICHAS DAS PREPARAÇÕES", level=1)
+        for indice, receita in enumerate(resumo["preparacoes"], 1):
+            documento.add_heading(f'{indice}. {_texto(receita.get("nome"))}', level=2)
+            documento.add_paragraph("Rendimento esperado: " + _texto(receita.get("rendimento_texto")))
+            documento.add_paragraph("Descrição: " + _texto(receita.get("descricao"), "Não informada"))
+            documento.add_heading("Ingredientes", level=3)
+            ingredientes = receita.get("ingredientes") or []
+            tab = documento.add_table(rows=1, cols=3)
+            tab.style = "Table Grid"
+            for cell, text in zip(tab.rows[0].cells, ("Ingrediente", "Quantidade", "Medida caseira")):
+                cell.text = text
+            for item in ingredientes:
+                cells = tab.add_row().cells
+                qtd = item.get("quantidade_g")
+                if qtd is None:
+                    qtd = item.get("quantidade")
+                unidade = item.get("unidade") or ("g" if item.get("quantidade_g") is not None else "")
+                cells[0].text = _texto(item.get("nome"))
+                cells[1].text = (f"{qtd:g} {unidade}" if isinstance(qtd, (int, float)) else _texto(qtd))
+                cells[2].text = _texto(item.get("medida_caseira"))
+            documento.add_heading("Modo de preparo", level=3)
+            modo = receita.get("modo_preparo") or ""
+            if receita.get("etapas_preparo"):
+                modo = "\n".join(
+                    f'{etapa.get("ordem")}. {etapa.get("instrucao")}'
+                    for etapa in receita["etapas_preparo"]
+                )
+            documento.add_paragraph(_texto(modo))
+            macros = receita.get("nutrientes_por_porcao") or {}
+            documento.add_paragraph(
+                "Por porção: " + " | ".join(
+                    f'{rotulo}: {_texto(macros.get(chave), "não calculado")}{unidade}'
+                    for chave, rotulo, unidade in (
+                        ("kcal", "Energia", " kcal"), ("proteina", "Proteínas", " g"),
+                        ("carboidrato", "Carboidratos", " g"), ("lipidio", "Lipídios", " g"),
+                    )
+                )
+            )
+            caminho = graficos.get((receita.get("origem"), receita.get("id"), receita.get("nome")))
+            if caminho and Path(caminho).is_file():
+                documento.add_picture(caminho, width=Inches(5.0))
+        documento.add_page_break()
         p = documento.add_paragraph()
         r = p.add_run("ANAMNESE E AVALIAÇÃO NUTRICIONAL")
         r.bold = True
@@ -747,48 +789,6 @@ def exportar_docx(db_path, id_ficha_dieta, destino):
             documento.add_paragraph(f'Total estimado das preparações principais: {resumo["kcal_dia"]:.1f} kcal/dia.')
         documento.add_picture(graficos["dia"], width=Inches(6.2))
 
-        documento.add_page_break()
-        documento.add_heading("FICHAS DAS PREPARAÇÕES", level=1)
-        for indice, receita in enumerate(resumo["preparacoes"], 1):
-            documento.add_heading(f'{indice}. {_texto(receita.get("nome"))}', level=2)
-            documento.add_paragraph("Rendimento esperado: " + _texto(receita.get("rendimento_texto")))
-            documento.add_paragraph("Descrição: " + _texto(receita.get("descricao"), "Não informada"))
-            documento.add_heading("Ingredientes", level=3)
-            ingredientes = receita.get("ingredientes") or []
-            tab = documento.add_table(rows=1, cols=3)
-            tab.style = "Table Grid"
-            for cell, text in zip(tab.rows[0].cells, ("Ingrediente", "Quantidade", "Medida caseira")):
-                cell.text = text
-            for item in ingredientes:
-                cells = tab.add_row().cells
-                qtd = item.get("quantidade_g")
-                if qtd is None:
-                    qtd = item.get("quantidade")
-                unidade = item.get("unidade") or ("g" if item.get("quantidade_g") is not None else "")
-                cells[0].text = _texto(item.get("nome"))
-                cells[1].text = (f"{qtd:g} {unidade}" if isinstance(qtd, (int, float)) else _texto(qtd))
-                cells[2].text = _texto(item.get("medida_caseira"))
-            documento.add_heading("Modo de preparo", level=3)
-            modo = receita.get("modo_preparo") or ""
-            if receita.get("etapas_preparo"):
-                modo = "\n".join(
-                    f'{etapa.get("ordem")}. {etapa.get("instrucao")}'
-                    for etapa in receita["etapas_preparo"]
-                )
-            documento.add_paragraph(_texto(modo))
-            macros = receita.get("nutrientes_por_porcao") or {}
-            documento.add_paragraph(
-                "Por porção: " + " | ".join(
-                    f'{rotulo}: {_texto(macros.get(chave), "não calculado")}{unidade}'
-                    for chave, rotulo, unidade in (
-                        ("kcal", "Energia", " kcal"), ("proteina", "Proteínas", " g"),
-                        ("carboidrato", "Carboidratos", " g"), ("lipidio", "Lipídios", " g"),
-                    )
-                )
-            )
-            caminho = graficos.get((receita.get("origem"), receita.get("id"), receita.get("nome")))
-            if caminho and Path(caminho).is_file():
-                documento.add_picture(caminho, width=Inches(5.0))
     documento.save(destino)
     return str(destino)
 
@@ -882,6 +882,46 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
         graficos, resumo = _criar_graficos(dados, pasta)
         pdf.add_page()
         pdf.set_font("Helvetica", "B", 13)
+        pdf.cell(0, 8, "FICHAS DAS PREPARACOES", ln=1)
+        for indice, receita in enumerate(resumo["preparacoes"], 1):
+            pdf.ln(4)
+            pdf.set_font("Helvetica", "B", 11)
+            pdf.multi_cell(0, 6, _pdf_seguro(f'{indice}. {_texto(receita.get("nome"))}'))
+            pdf.set_font("Helvetica", "", 9)
+            pdf.multi_cell(0, 5, _pdf_seguro("Rendimento esperado: " + _texto(receita.get("rendimento_texto"))))
+            ingredientes = receita.get("ingredientes") or []
+            pdf.set_font("Helvetica", "B", 9)
+            pdf.cell(0, 6, "Ingredientes", ln=1)
+            pdf.set_font("Helvetica", "", 8)
+            for item in ingredientes:
+                quantidade = item.get("quantidade_g")
+                unidade = "g"
+                if quantidade is None:
+                    quantidade, unidade = item.get("quantidade"), item.get("unidade") or ""
+                pdf.multi_cell(0, 4, _pdf_seguro(
+                    f'{_texto(item.get("nome"))}: {_texto(quantidade)} {unidade} | '
+                    f'Medida caseira: {_texto(item.get("medida_caseira"))}'
+                ))
+            pdf.set_font("Helvetica", "B", 9)
+            pdf.cell(0, 6, "Modo de preparo", ln=1)
+            pdf.set_font("Helvetica", "", 8)
+            modo = receita.get("modo_preparo") or ""
+            if receita.get("etapas_preparo"):
+                modo = "\n".join(str(x.get("instrucao") or "") for x in receita["etapas_preparo"])
+            pdf.multi_cell(0, 4, _pdf_seguro(_texto(modo)))
+            nutrientes = receita.get("nutrientes_por_porcao") or {}
+            pdf.ln(1)
+            pdf.multi_cell(0, 4, _pdf_seguro(
+                "Por porcao: Energia " + _texto(nutrientes.get("kcal"), "nao calculada") + " kcal | Proteina " +
+                _texto(nutrientes.get("proteina"), "nao calculada") + " g | Carboidratos " +
+                _texto(nutrientes.get("carboidrato"), "nao calculados") + " g | Lipidios " +
+                _texto(nutrientes.get("lipidio"), "nao calculados") + " g"
+            ))
+            caminho = graficos.get((receita.get("origem"), receita.get("id"), receita.get("nome")))
+            if caminho and Path(caminho).is_file():
+                pdf.image(caminho, w=125)
+        pdf.add_page()
+        pdf.set_font("Helvetica", "B", 13)
         pdf.cell(0, 8, "ANAMNESE E AVALIACAO NUTRICIONAL", ln=1)
         pdf.set_font("Helvetica", "", 9)
         anamnese = dados.get("anamnese") or {}
@@ -924,45 +964,5 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
         pdf.multi_cell(0, 5, _pdf_seguro("Energia das preparacoes principais: " + valor_kcal))
         pdf.image(graficos["dia"], w=175)
 
-        pdf.add_page()
-        pdf.set_font("Helvetica", "B", 13)
-        pdf.cell(0, 8, "FICHAS DAS PREPARACOES", ln=1)
-        for indice, receita in enumerate(resumo["preparacoes"], 1):
-            pdf.ln(4)
-            pdf.set_font("Helvetica", "B", 11)
-            pdf.multi_cell(0, 6, _pdf_seguro(f'{indice}. {_texto(receita.get("nome"))}'))
-            pdf.set_font("Helvetica", "", 9)
-            pdf.multi_cell(0, 5, _pdf_seguro("Rendimento esperado: " + _texto(receita.get("rendimento_texto"))))
-            ingredientes = receita.get("ingredientes") or []
-            pdf.set_font("Helvetica", "B", 9)
-            pdf.cell(0, 6, "Ingredientes", ln=1)
-            pdf.set_font("Helvetica", "", 8)
-            for item in ingredientes:
-                quantidade = item.get("quantidade_g")
-                unidade = "g"
-                if quantidade is None:
-                    quantidade, unidade = item.get("quantidade"), item.get("unidade") or ""
-                pdf.multi_cell(0, 4, _pdf_seguro(
-                    f'{_texto(item.get("nome"))}: {_texto(quantidade)} {unidade} | '
-                    f'Medida caseira: {_texto(item.get("medida_caseira"))}'
-                ))
-            pdf.set_font("Helvetica", "B", 9)
-            pdf.cell(0, 6, "Modo de preparo", ln=1)
-            pdf.set_font("Helvetica", "", 8)
-            modo = receita.get("modo_preparo") or ""
-            if receita.get("etapas_preparo"):
-                modo = "\n".join(str(x.get("instrucao") or "") for x in receita["etapas_preparo"])
-            pdf.multi_cell(0, 4, _pdf_seguro(_texto(modo)))
-            nutrientes = receita.get("nutrientes_por_porcao") or {}
-            pdf.ln(1)
-            pdf.multi_cell(0, 4, _pdf_seguro(
-                "Por porcao: Energia " + _texto(nutrientes.get("kcal"), "nao calculada") + " kcal | Proteina " +
-                _texto(nutrientes.get("proteina"), "nao calculada") + " g | Carboidratos " +
-                _texto(nutrientes.get("carboidrato"), "nao calculados") + " g | Lipidios " +
-                _texto(nutrientes.get("lipidio"), "nao calculados") + " g"
-            ))
-            caminho = graficos.get((receita.get("origem"), receita.get("id"), receita.get("nome")))
-            if caminho and Path(caminho).is_file():
-                pdf.image(caminho, w=125)
     pdf.output(str(destino))
     return str(destino)

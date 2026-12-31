@@ -8,6 +8,10 @@ A lista de preparações combina as fichas técnicas já cadastradas na Gestão 
 
 A composição nutricional só é calculada quando a TBCA dispõe do nutriente para os ingredientes necessários. Quando faltarem dados, o sistema sinaliza composição incompleta e não substitui ausência por zero.
 
+## Documento de impressão
+
+A primeira página reúne identificação, data, linha em branco da nutricionista, quadro de dieta com quatro colunas e combinados. As páginas seguintes começam pelas fichas das preparações, com rendimento, ingredientes, modo de preparo e composição/macronutrientes. A anamnese, histórico e resumo energético vêm depois.
+
 ## Exames laboratoriais
 
 A classificação automática utiliza o intervalo de referência explicitamente registrado no laudo individual. Para alguns analitos, o módulo oferece uma observação auxiliar e referência bibliográfica, sujeita à conferência do nutricionista. A sugestão não substitui diagnóstico ou decisão clínica.

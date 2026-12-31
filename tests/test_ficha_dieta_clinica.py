@@ -207,6 +207,9 @@ class TestFichaDietaClinica(unittest.TestCase):
         texto = "\n".join(p.text for p in documento.paragraphs)
         self.assertIn("DIETA PROPOSTA", texto)
         self.assertIn("Nutricionista responsável:", texto)
+        titulos = [p.text for p in documento.paragraphs]
+        self.assertLess(titulos.index("FICHAS DAS PREPARAÇÕES"),
+                        titulos.index("ANAMNESE E AVALIAÇÃO NUTRICIONAL"))
         self.assertEqual(len(documento.tables[0].columns), 4)
         self.assertEqual(
             [cell.text for cell in documento.tables[0].rows[0].cells],
