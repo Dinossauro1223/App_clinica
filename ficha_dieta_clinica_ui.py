@@ -14,6 +14,7 @@ from datetime import date, datetime
 import customtkinter as ctk
 import anexos_pacientes as ap
 import ficha_dieta_clinica as fd
+import ambulatorial as amb
 import gestao_alimentar_db as ga
 import mapa_db as mdb
 import nutri_calculos as nc
@@ -747,14 +748,18 @@ class FichaDietaClinicaUI:
             self.e_idade.insert(0, str(idade))
 
     def _montar_identificacao(self, master):
-        sec = self._secao(master, "Paciente e atendimento",
-                          "Selecione um paciente já cadastrado ou informe o nome completo. A seleção preserva o vínculo pelo ID.")
-        bloco, self.cb_paciente = self._campo(sec, "Buscar paciente cadastrado", "Digite ou selecione um paciente", 520)
+        sec = self._secao(
+            master, "Paciente e atendimento",
+            "Selecione um paciente já cadastrado ou informe o nome completo. A seleção preserva o vínculo pelo ID."
+        )
+        bloco, self.cb_paciente = self._campo(
+            sec, "Buscar paciente cadastrado", "Digite ou selecione um paciente", 520
+        )
         self.cb_paciente.destroy()
         self.cb_paciente = ctk.CTkComboBox(
             bloco, values=[], width=520, command=self._selecionar_paciente,
             fg_color=tema.BRANCO, border_color=tema.BORDA,
-            text_color=tema.TEXTO, dropdown_fg_color=tema.BRANCO
+            text_color=tema.TEXTO, dropdown_fg_color=tema.BRANCO,
         )
         self.cb_paciente.pack(fill="x")
         bloco.pack(fill="x", padx=4, pady=4)
@@ -781,51 +786,398 @@ class FichaDietaClinicaUI:
                 self.e_nome = entry
             elif rotulo == "Nascimento":
                 self.e_nascimento = entry
-                self.e_nascimento.bind("<KeyRelease>", self._atualizar_idade_pelo_nascimento, add="+")
+                self.e_nascimento.bind(
+                    "<KeyRelease>", self._atualizar_idade_pelo_nascimento, add="+"
+                )
             elif rotulo.startswith("Data"):
                 self.e_data = entry
             elif rotulo.startswith("Horário"):
                 self.e_hora_atendimento = entry
             else:
                 self.e_idade = entry
-        self.e_nome.bind("<KeyRelease>", self._desvincular_paciente_se_nome_mudar, add="+")
+                self.e_idade.bind(
+                    "<KeyRelease>", lambda _e: self._atualizar_antropometria_automatica(), add="+"
+                )
+        self.e_nome.bind(
+            "<KeyRelease>", self._desvincular_paciente_se_nome_mudar, add="+"
+        )
         for col in range(len(campos)):
             grade.grid_columnconfigure(col, weight=1)
         linha = ctk.CTkFrame(sec, fg_color="transparent")
         linha.pack(fill="x", padx=4, pady=4)
-        ctk.CTkLabel(linha, text="Gênero", font=tema.fonte(11, "bold"),
-                     text_color=tema.VERDE_ESC).pack(side="left", padx=(5, 8))
+        ctk.CTkLabel(
+            linha, text="Gênero", font=tema.fonte(11, "bold"),
+            text_color=tema.VERDE_ESC,
+        ).pack(side="left", padx=(5, 8))
         self.cb_genero = ctk.CTkComboBox(
             linha, values=["Feminino", "Masculino", "Outro", "Prefere não informar"],
-            width=210, fg_color=tema.BRANCO, border_color=tema.BORDA
+            width=210, fg_color=tema.BRANCO, border_color=tema.BORDA,
+            command=lambda _valor: self._atualizar_antropometria_automatica(),
         )
         self.cb_genero.set("Prefere não informar")
         self.cb_genero.pack(side="left", padx=4)
-        ctk.CTkLabel(linha, text="Cor/raça", font=tema.fonte(11, "bold"),
-                     text_color=tema.VERDE_ESC).pack(side="left", padx=(18, 8))
+        ctk.CTkLabel(
+            linha, text="Cor/raça", font=tema.fonte(11, "bold"),
+            text_color=tema.VERDE_ESC,
+        ).pack(side="left", padx=(18, 8))
         self.cb_cor = ctk.CTkComboBox(
-            linha, values=["Branca", "Preta", "Parda", "Amarela", "Indígena", "Prefere não informar"],
-            width=230, fg_color=tema.BRANCO, border_color=tema.BORDA
+            linha,
+            values=["Branca", "Preta", "Parda", "Amarela", "Indígena", "Prefere não informar"],
+            width=230, fg_color=tema.BRANCO, border_color=tema.BORDA,
         )
         self.cb_cor.set("Prefere não informar")
         self.cb_cor.pack(side="left", padx=4)
 
-        sec = self._secao(master, "Antropometria")
-        grade = ctk.CTkFrame(sec, fg_color="transparent")
-        grade.pack(fill="x")
-        self.antropometria = {}
-        specs = (
-            ("peso_kg", "Peso atual (kg)"), ("altura_cm", "Altura (cm)"),
-            ("imc", "IMC (kg/m²)"), ("circunferencia_cintura_cm", "Cintura (cm)"),
-            ("circunferencia_braco_cm", "Braço (cm)"), ("circunferencia_panturrilha_cm", "Panturrilha (cm)"),
-            ("dobras_cutaneas_mm", "Dobras cutâneas (mm)"), ("outras_medidas", "Outras medidas"),
+        sec = self._secao(
+            master, "Antropometria",
+            "As classificações são calculadas conforme idade, sexo e referências disponíveis. "
+            "As estimativas por dobras dependem da técnica de aferição e não substituem métodos instrumentais."
         )
-        for idx, (key, label) in enumerate(specs):
-            box, entry = self._campo(grade, label, "", 205)
-            box.grid(row=idx // 4, column=idx % 4, sticky="ew", padx=5, pady=4)
+        self.antropometria = {}
+
+        ctk.CTkLabel(
+            sec, text="1ª linha — Peso, altura e IMC automático",
+            text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold"),
+        ).pack(anchor="w", padx=7, pady=(5, 1))
+        grade_peso = ctk.CTkFrame(sec, fg_color="transparent")
+        grade_peso.pack(fill="x", padx=2, pady=2)
+        for idx, (key, label, placeholder) in enumerate((
+            ("peso_kg", "Peso atual (kg)", "kg"),
+            ("altura_cm", "Altura (cm)", "cm"),
+            ("imc", "IMC automático (kg/m²)", "Calculado pelo peso e altura"),
+        )):
+            bloco, entry = self._campo(grade_peso, label, placeholder, 220)
+            bloco.grid(row=0, column=idx, sticky="ew", padx=5, pady=4)
             self.antropometria[key] = entry
-        for col in range(4):
+            if key == "imc":
+                entry.configure(state="readonly")
+                self.lbl_imc_classificacao = ctk.CTkLabel(
+                    bloco, text="Classificação: aguardando medidas",
+                    text_color=tema.SUAVE, font=tema.fonte(9), anchor="w",
+                )
+                self.lbl_imc_classificacao.pack(fill="x", padx=2, pady=(2, 0))
+            else:
+                entry.bind(
+                    "<KeyRelease>", lambda _e: self._atualizar_antropometria_automatica(), add="+"
+                )
+        for col in range(3):
+            grade_peso.grid_columnconfigure(col, weight=1)
+
+        ctk.CTkLabel(
+            sec, text="2ª linha — Circunferências e indicadores de risco",
+            text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold"),
+        ).pack(anchor="w", padx=7, pady=(10, 1))
+        self._adicionar_grade_antropometrica(
+            sec,
+            (
+                ("circunferencia_cintura_cm", "Cintura (cm)"),
+                ("circunferencia_abdomen_cm", "Abdômen (cm)"),
+                ("circunferencia_quadril_cm", "Quadril (cm)"),
+                ("circunferencia_braco_cm", "Braço / CB (cm)"),
+                ("circunferencia_panturrilha_cm", "Panturrilha / CP (cm)"),
+                ("circunferencia_coxa_cm", "Coxa (cm)"),
+                ("circunferencia_pescoco_cm", "Pescoço (cm)"),
+            ),
+            colunas=4,
+        )
+        indicadores = ctk.CTkFrame(sec, fg_color=tema.FUNDO, corner_radius=8)
+        indicadores.pack(fill="x", padx=6, pady=(2, 7))
+        self.lbl_risco_cintura = ctk.CTkLabel(
+            indicadores, text="Cintura: informe a medida e o gênero.",
+            text_color=tema.TEXTO, font=tema.fonte(9), anchor="w",
+        )
+        self.lbl_risco_cintura.pack(fill="x", padx=9, pady=(6, 2))
+        self.lbl_rcq = ctk.CTkLabel(
+            indicadores, text="Relação cintura/quadril: aguardando medidas.",
+            text_color=tema.TEXTO, font=tema.fonte(9), anchor="w",
+        )
+        self.lbl_rcq.pack(fill="x", padx=9, pady=2)
+        self.lbl_risco_panturrilha = ctk.CTkLabel(
+            indicadores, text="Panturrilha: a triagem por circunferência é aplicada a partir de 60 anos.",
+            text_color=tema.TEXTO, font=tema.fonte(9), anchor="w",
+        )
+        self.lbl_risco_panturrilha.pack(fill="x", padx=9, pady=(2, 6))
+
+        ctk.CTkLabel(
+            sec, text="3ª linha — Dobras cutâneas (mm)",
+            text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold"),
+        ).pack(anchor="w", padx=7, pady=(8, 1))
+        self._adicionar_grade_antropometrica(
+            sec,
+            (
+                ("dobra_tricipital_mm", "Tricipital"),
+                ("dobra_bicipital_mm", "Bicipital"),
+                ("dobra_subescapular_mm", "Subescapular"),
+                ("dobra_suprailiaca_mm", "Supra-ilíaca"),
+                ("dobra_abdominal_mm", "Abdominal"),
+                ("dobra_coxa_mm", "Coxa"),
+                ("dobra_panturrilha_mm", "Panturrilha"),
+                ("dobra_peitoral_mm", "Peitoral"),
+            ),
+            colunas=4,
+            placeholder="mm",
+        )
+        self._adicionar_grade_antropometrica(
+            sec,
+            (
+                ("dobras_cutaneas_mm", "Outras dobras / observações"),
+                ("outras_medidas", "Outras medidas antropométricas"),
+            ),
+            colunas=2,
+        )
+
+        quadro_grafico = ctk.CTkFrame(
+            sec, fg_color=tema.BRANCO, border_width=1,
+            border_color=tema.BORDA, corner_radius=9,
+        )
+        quadro_grafico.pack(fill="x", padx=6, pady=(8, 5))
+        ctk.CTkLabel(
+            quadro_grafico, text="Distribuição corporal estimada",
+            text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold"),
+        ).pack(anchor="w", padx=10, pady=(8, 1))
+        self.lbl_composicao_corporal = ctk.CTkLabel(
+            quadro_grafico,
+            text="Informe idade, gênero, peso e as quatro dobras de referência para estimar a composição corporal.",
+            text_color=tema.SUAVE, font=tema.fonte(9), anchor="w", justify="left",
+        )
+        self.lbl_composicao_corporal.pack(fill="x", padx=10, pady=(0, 3))
+        self.canvas_composicao_corporal = tk.Canvas(
+            quadro_grafico, height=64, bg=tema.cor_atual(tema.BRANCO),
+            highlightthickness=0, bd=0,
+        )
+        self.canvas_composicao_corporal.pack(fill="x", padx=8, pady=(0, 8))
+        self.canvas_composicao_corporal.bind(
+            "<Configure>", lambda _e: self._desenhar_grafico_composicao(), add="+"
+        )
+        self._composicao_corporal_atual = None
+        self._atualizar_antropometria_automatica()
+
+    def _adicionar_grade_antropometrica(self, master, campos, colunas=4, placeholder=""):
+        grade = ctk.CTkFrame(master, fg_color="transparent")
+        grade.pack(fill="x", padx=2, pady=1)
+        for idx, (key, label) in enumerate(campos):
+            box, entry = self._campo(grade, label, placeholder, 205)
+            box.grid(row=idx // colunas, column=idx % colunas, sticky="ew", padx=5, pady=3)
+            self.antropometria[key] = entry
+            if key not in {"dobras_cutaneas_mm", "outras_medidas"}:
+                entry.bind(
+                    "<KeyRelease>",
+                    lambda _e: self._atualizar_antropometria_automatica(),
+                    add="+",
+                )
+        for col in range(colunas):
             grade.grid_columnconfigure(col, weight=1)
+        return grade
+
+    def _idade_completa_e_meses(self):
+        nascimento = None
+        referencia = date.today()
+        for fmt in ("%d/%m/%Y", "%Y-%m-%d"):
+            try:
+                nascimento = datetime.strptime(self.e_nascimento.get().strip()[:10], fmt).date()
+                break
+            except (ValueError, AttributeError):
+                continue
+        for fmt in ("%d/%m/%Y", "%Y-%m-%d"):
+            try:
+                referencia = datetime.strptime(self.e_data.get().strip()[:10], fmt).date()
+                break
+            except (ValueError, AttributeError):
+                continue
+        if nascimento:
+            meses = (referencia.year - nascimento.year) * 12 + referencia.month - nascimento.month
+            if referencia.day < nascimento.day:
+                meses -= 1
+            if meses < 0:
+                return None, None
+            return divmod(meses, 12)
+        idade = nc.parse_num(self.e_idade.get().strip())
+        if idade is None or idade < 0:
+            return None, None
+        anos = int(idade)
+        meses = round((idade - anos) * 12)
+        if meses >= 12:
+            anos += 1
+            meses -= 12
+        return anos, meses
+
+    def _sexo_antropometrico(self):
+        sexo = str(self.cb_genero.get() or "").strip().casefold()
+        if sexo in {"masculino", "homem", "h"}:
+            return "H"
+        if sexo in {"feminino", "mulher", "f"}:
+            return "M"
+        return None
+
+    @staticmethod
+    def _atualizar_entry_calculada(entry, valor):
+        estado = entry.cget("state")
+        entry.configure(state="normal")
+        entry.delete(0, "end")
+        if valor not in (None, ""):
+            entry.insert(0, str(valor))
+        entry.configure(state=estado if estado == "disabled" else "readonly")
+
+    def _atualizar_antropometria_automatica(self, _evento=None):
+        if not hasattr(self, "antropometria") or not hasattr(self, "lbl_imc_classificacao"):
+            return
+        medidas = self.antropometria
+        peso = nc.parse_num(medidas["peso_kg"].get())
+        altura = nc.parse_num(medidas["altura_cm"].get())
+        idade, meses_extra = self._idade_completa_e_meses()
+        sexo = self._sexo_antropometrico()
+        imc = nc.calcular_imc(peso, altura) if peso and altura else None
+        self._atualizar_entry_calculada(
+            medidas["imc"], f"{imc:.2f}".replace(".", ",") if imc is not None else ""
+        )
+        if imc is None:
+            self.lbl_imc_classificacao.configure(
+                text="Classificação: aguardando peso e altura."
+            )
+        elif idade is None:
+            self.lbl_imc_classificacao.configure(
+                text="Classificação: informe a idade ou nascimento."
+            )
+        else:
+            classificacao = nc.classificar_imc(
+                imc, idade, sexo, idade_meses_extra=meses_extra or 0,
+                criterio_idoso="lipschitz", lms=self.lms,
+            )
+            rotulo = nc.texto_classificacao(classificacao) or "Não disponível"
+            detalhe = (
+                f" · escore-z {classificacao.zscore:.2f}"
+                if classificacao.zscore is not None else ""
+            )
+            self.lbl_imc_classificacao.configure(
+                text=f"Classificação: {rotulo}{detalhe}"
+            )
+
+        cintura = nc.parse_num(medidas["circunferencia_cintura_cm"].get())
+        quadril = nc.parse_num(medidas["circunferencia_quadril_cm"].get())
+        panturrilha = nc.parse_num(medidas["circunferencia_panturrilha_cm"].get())
+        if cintura is not None and sexo:
+            limite = 90 if sexo == "H" else 80
+            status = "acima do ponto de corte" if cintura >= limite else "abaixo do ponto de corte"
+            self.lbl_risco_cintura.configure(
+                text=(
+                    f"Cintura: {cintura:.1f} cm — {status} para adiposidade abdominal "
+                    f"(IDF: referência sul/central-americana ≥{limite} cm)."
+                )
+            )
+        else:
+            self.lbl_risco_cintura.configure(
+                text="Cintura: informe a medida e selecione Feminino ou Masculino."
+            )
+        if cintura is not None and quadril and sexo:
+            rcq = cintura / quadril
+            limite_rcq = 0.90 if sexo == "H" else 0.85
+            self.lbl_rcq.configure(
+                text=(
+                    f"Relação cintura/quadril: {rcq:.2f} — "
+                    f"{'acima' if rcq >= limite_rcq else 'abaixo'} do ponto de corte "
+                    f"de {limite_rcq:.2f}."
+                )
+            )
+        else:
+            self.lbl_rcq.configure(
+                text="Relação cintura/quadril: informe cintura e quadril."
+            )
+        if idade is not None and idade >= 60 and panturrilha is not None and sexo:
+            limite_cp = 34 if sexo == "H" else 33
+            risco = panturrilha <= limite_cp
+            self.lbl_risco_panturrilha.configure(
+                text=(
+                    f"Panturrilha: {panturrilha:.1f} cm — "
+                    f"{'sinal de possível redução de massa muscular na triagem' if risco else 'acima do ponto de corte de triagem'} "
+                    f"(≤{limite_cp} cm para {'homens' if sexo == 'H' else 'mulheres'} idosos). "
+                    "Não confirma sarcopenia."
+                )
+            )
+        elif idade is None or idade < 60:
+            self.lbl_risco_panturrilha.configure(
+                text="Panturrilha: triagem de baixa massa muscular aplicada a partir de 60 anos."
+            )
+        else:
+            self.lbl_risco_panturrilha.configure(
+                text="Panturrilha: informe a medida e selecione Feminino ou Masculino."
+            )
+
+        self._composicao_corporal_atual = None
+        if peso is not None and idade is not None and sexo:
+            try:
+                resultado = amb.estimar_composicao_por_dobras(
+                    peso, idade, sexo,
+                    medidas["dobra_tricipital_mm"].get(),
+                    medidas["dobra_bicipital_mm"].get(),
+                    medidas["dobra_subescapular_mm"].get(),
+                    medidas["dobra_suprailiaca_mm"].get(),
+                )
+                self._composicao_corporal_atual = resultado
+                self.lbl_composicao_corporal.configure(
+                    text=(
+                        f"Gordura corporal estimada: {resultado['percentual_gordura']:.1f}% "
+                        f"({resultado['massa_gorda_kg']:.1f} kg) · "
+                        f"Massa livre de gordura: {resultado['massa_livre_gordura_kg']:.1f} kg. "
+                        "Estimativa por Durnin–Womersley + Siri."
+                    )
+                )
+            except (amb.ErroAmbulatorial, TypeError, ValueError):
+                self.lbl_composicao_corporal.configure(
+                    text=(
+                        "Estimativa indisponível: informe as quatro dobras (tricipital, bicipital, "
+                        "subescapular e supra-ilíaca), peso, idade e gênero; método validado aproximadamente entre 16 e 72 anos."
+                    )
+                )
+        else:
+            self.lbl_composicao_corporal.configure(
+                text="Estimativa indisponível: informe peso, idade, gênero e as quatro dobras de referência."
+            )
+        self._desenhar_grafico_composicao()
+
+    def _desenhar_grafico_composicao(self):
+        canvas = getattr(self, "canvas_composicao_corporal", None)
+        if canvas is None:
+            return
+        try:
+            largura = max(260, int(canvas.winfo_width()))
+            altura = max(58, int(canvas.winfo_height()))
+            canvas.delete("all")
+            resultado = getattr(self, "_composicao_corporal_atual", None)
+            if not resultado:
+                canvas.create_text(
+                    14, altura // 2, anchor="w",
+                    text="Aguardando medidas suficientes para calcular a distribuição.",
+                    fill=tema.cor_atual(tema.SUAVE),
+                    font=("Segoe UI", 9),
+                )
+                return
+            x0, x1 = 14, largura - 14
+            y0, y1 = 9, 31
+            total = max(1, x1 - x0)
+            percentual = max(0.0, min(100.0, resultado["percentual_gordura"]))
+            largura_gordura = total * percentual / 100.0
+            canvas.create_rectangle(
+                x0, y0, x0 + largura_gordura, y1,
+                fill=tema.cor_atual(tema.LARANJA), outline="",
+            )
+            canvas.create_rectangle(
+                x0 + largura_gordura, y0, x1, y1,
+                fill=tema.cor_atual(tema.AZUL), outline="",
+            )
+            canvas.create_text(
+                x0, 47, anchor="w",
+                text=f"Gordura {percentual:.1f}%",
+                fill=tema.cor_atual(tema.TEXTO),
+                font=("Segoe UI", 9, "bold"),
+            )
+            canvas.create_text(
+                x1, 47, anchor="e",
+                text=f"Massa livre de gordura {100.0 - percentual:.1f}%",
+                fill=tema.cor_atual(tema.TEXTO),
+                font=("Segoe UI", 9, "bold"),
+            )
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
 
     def _atualizar_idade_pelo_nascimento(self, _evento=None):
         texto = self.e_nascimento.get().strip()
