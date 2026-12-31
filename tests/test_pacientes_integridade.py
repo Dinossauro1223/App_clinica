@@ -42,6 +42,22 @@ class TestProtecaoExclusaoPaciente(unittest.TestCase):
         self.assertEqual(registros_vinculados(self.conn, 1), {"Mapa_Registros": 1, "Condutas_Alta_Docs": 1, "Pep_Evolucoes": 1})
         self.assertFalse(paciente_pode_ser_excluido(self.conn, 1))
 
+    def test_fichas_clinicas_de_dieta_bloqueiam_exclusao(self):
+        self.conn.execute(
+            """CREATE TABLE Clinica_Fichas_Dieta (
+                id_ficha_dieta INTEGER PRIMARY KEY,
+                id_paciente INTEGER,
+                paciente_nome TEXT,
+                data_atendimento TEXT
+            )"""
+        )
+        self.conn.execute(
+            "INSERT INTO Clinica_Fichas_Dieta VALUES (7,1,'Paciente Sintético','2026-12-30')"
+        )
+        self.conn.commit()
+        self.assertEqual(registros_vinculados(self.conn, 1), {"Clinica_Fichas_Dieta": 1})
+        self.assertFalse(paciente_pode_ser_excluido(self.conn, 1))
+
     def test_pasta_de_documentos_com_arquivo_bloqueia_exclusao(self):
         pasta = Path(self.temp.name) / "arquivos_pacientes" / "paciente_1"
         pasta.mkdir(parents=True)
