@@ -212,6 +212,33 @@ def data_valida(texto: str) -> bool:
     except (TypeError, ValueError):
         return False
 
+def aplicar_mascara_data(entry, command=None):
+    """Aplica DD/MM/AAAA a uma entrada existente, sem exigir subclasse CTkEntry."""
+    def formatar(_event=None):
+        bruto = entry.get()
+        novo = CampoData.formatar(bruto)
+        if novo != bruto:
+            try:
+                cursor = entry.index("insert")
+            except Exception:
+                cursor = len(novo)
+            entry.delete(0, "end")
+            entry.insert(0, novo)
+            try:
+                entry.icursor(min(cursor, len(novo)))
+            except Exception:
+                pass
+        invalida = len(novo) == 10 and not data_valida(novo)
+        try:
+            entry.configure(border_color=LARANJA if invalida else BORDA)
+        except Exception:
+            pass
+        if command:
+            command()
+    entry.bind("<KeyRelease>", formatar, add="+")
+    return entry
+
+
 def aplicar_tema_ttk(root: tk.Misc) -> None:
     """Aplica a paleta do modo atual também às tabelas e widgets ttk."""
     style = ttk.Style(root)
