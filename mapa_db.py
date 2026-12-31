@@ -772,8 +772,8 @@ def recomendacoes_caracteristicas(db_path, registro):
                         "Mínimos na gestação: 175 g de carboidratos, 71 g de proteínas e 28 g de fibras/dia; "
                         "individualizar energia e ganho ponderal."
                     ),
-                    "citacao": "(ADA, 2026)", "referencia_abnt": abnt_dmg,
-                    "referencia_url": "https://doi.org/10.2337/dc26-S015",
+                    "citacao": "(ADA, 2027)", "referencia_abnt": abnt_dmg,
+                    "referencia_url": "https://doi.org/10.2337/dc27-S015",
                     "legenda": "Terapia nutricional individualizada para diabetes gestacional.",
                     "valores": {
                         "Carboidratos": "≥ 175 g/dia",
@@ -848,22 +848,73 @@ def recomendacoes_caracteristicas(db_path, registro):
                     "hemodiálise ou diálise peritoneal antes de aplicar condutas específicas."
                 )
         if not faixa:
-            orientacoes_resumidas = {
-                "has": "Priorizar padrão DASH e moderar sódio; individualizar potássio conforme função renal e potassemia.",
-                "laxativa": "Ajustar fibras e líquidos conforme causa, tolerância e contraindicações.",
-                "constipante": "Adaptar fibras e líquidos à causa da diarreia e ao estado de hidratação.",
-                "drc": "Individualizar energia e proteína conforme estágio, TFGe, albuminúria e modalidade de tratamento.",
-                "itu": "Manter hidratação adequada à idade e à condição clínica; seguir a orientação da equipe assistencial.",
-                "dm": "Individualizar alimentação e metas conforme subtipo, idade, tratamento e estado nutricional.",
+            orientacoes_sem_faixa = {
+                "has": {
+                    "mensagem": (
+                        "Priorizar padrão DASH; limitar sódio a menos de 2 g/dia e "
+                        "individualizar potássio conforme TFGe e potassemia."
+                    ),
+                    "citacao": "(Diretriz Brasileira de Hipertensão, 2025)",
+                    "referencia_abnt": (
+                        "BRANDÃO, Andréa Araujo et al. Diretriz Brasileira de Hipertensão Arterial – 2025. "
+                        "Arquivos Brasileiros de Cardiologia, v. 122, n. 9, e20250624, 2025. "
+                        "DOI: 10.36660/abc.20250624."
+                    ),
+                    "referencia_url": "https://doi.org/10.36660/abc.20250624",
+                },
+                "laxativa": {
+                    "mensagem": (
+                        "Orientação geral: ajustar fibras e líquidos conforme causa, tolerância e contraindicações."
+                    ),
+                },
+                "constipante": {
+                    "mensagem": "Ajustar fibras e líquidos à causa da diarreia e ao estado de hidratação.",
+                },
+                "drc": {
+                    "mensagem": (
+                        "Individualizar energia e proteína conforme estágio, TFGe, albuminúria e modalidade de tratamento."
+                    ),
+                    "citacao": "(KDIGO, 2024)",
+                    "referencia_abnt": (
+                        "KIDNEY DISEASE: IMPROVING GLOBAL OUTCOMES (KDIGO) CKD WORK GROUP. "
+                        "KDIGO 2024 Clinical Practice Guideline for the Evaluation and Management of Chronic Kidney Disease. "
+                        "Kidney International, v. 105, n. 4S, p. S117-S314, 2024."
+                    ),
+                    "referencia_url": "https://kdigo.org/guidelines/ckd-evaluation-and-management/",
+                },
+                "itu": {
+                    "mensagem": (
+                        "Na prevenção de cistite recorrente, maior ingestão de água pode ser considerada "
+                        "em mulheres pré-menopáusicas com baixa ingestão. Não é tratamento da ITU aguda. "
+                        "(ESPEN, 2021)"
+                    ),
+                    "citacao": "(EAU, 2026; ESPEN, 2021)",
+                    "referencia_abnt": (
+                        "EUROPEAN ASSOCIATION OF UROLOGY. EAU Guidelines on Urological Infections. Arnhem: EAU, 2026. "
+                        "THIBAULT, R. et al. ESPEN guideline on hospital nutrition. Clinical Nutrition, "
+                        "v. 40, n. 12, p. 5684-5709, 2021. DOI: 10.1016/j.clnu.2021.09.039."
+                    ),
+                    "referencia_url": "https://uroweb.org/guidelines/urological-infections",
+                },
+                "dm": {
+                    "mensagem": (
+                        "Distribuir carboidratos ao longo do dia, priorizar alimentos in natura e fibras "
+                        "e individualizar as metas conforme o tratamento."
+                    ),
+                },
             }
+            dados_recomendacao = orientacoes_sem_faixa.get(item.get("codigo"), {})
+            mensagem = dados_recomendacao.get(
+                "mensagem", "Individualizar conforme idade e condição clínica."
+            )
             recomendacoes.append({
                 "sigla": item["sigla"], "nome": item["nome"],
                 "idade_paciente_anos": item["idade_paciente_anos"],
-                "faixa_etaria": None,
-                "mensagem": orientacoes_resumidas.get(
-                    item.get("codigo"), "Individualizar conforme idade e condição clínica."
-                ),
-                "citacao": None, "legenda": item.get("legenda") or "",
+                "faixa_etaria": None, "mensagem": mensagem,
+                "citacao": dados_recomendacao.get("citacao"),
+                "referencia_abnt": dados_recomendacao.get("referencia_abnt"),
+                "referencia_url": dados_recomendacao.get("referencia_url"),
+                "legenda": item.get("legenda") or "",
                 "valores": {},
             })
             continue
@@ -895,14 +946,19 @@ def recomendacoes_caracteristicas(db_path, registro):
             legendas.append("Orientação da faixa etária: " + str(faixa["legenda"]))
         mensagem = " ".join(legendas)
         orientacoes_resumidas = {
-            "has": "Priorizar padrão DASH e moderar sódio; individualizar potássio conforme função renal e potassemia.",
+            "has": "Priorizar padrão DASH; limitar sódio a menos de 2 g/dia; individualizar potássio conforme TFGe e potassemia.",
             "laxativa": "Ajustar fibras e líquidos conforme causa, tolerância e contraindicações.",
             "constipante": "Adaptar fibras e líquidos à causa da diarreia e ao estado de hidratação.",
             "drc": "Individualizar energia e proteína conforme estágio, TFGe, albuminúria e modalidade de tratamento.",
-            "itu": "Manter hidratação adequada à idade e à condição clínica; seguir a orientação da equipe assistencial.",
+            "itu": "Manter hidratação adequada; ajustar à idade e à condição clínica.",
         }
         if item.get("codigo") in orientacoes_resumidas:
             mensagem = orientacoes_resumidas[item["codigo"]]
+        elif item.get("codigo") == "dm" and idade is not None and idade >= 65:
+            mensagem = (
+                "Em idosos, 30 kcal/kg/dia e ≥1 g proteína/kg/dia são referências geriátricas; "
+                "proteína não é meta específica do diabetes."
+            )
         elif item.get("codigo") == "dm":
             mensagem = (
                 "Distribuir carboidratos ao longo do dia, priorizar alimentos in natura e fibras "

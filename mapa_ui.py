@@ -4706,8 +4706,8 @@ class FormRegistro(_Janela):
         self._recalcular()
 
     def _agendar_atualizacao_resumo(self, _evento=None):
-        """Atualiza o resumo lateral com debounce, sem aguardar o salvamento automático."""
-        if self.somente_leitura:
+        """Atualiza o resumo lateral apenas no modo legado; modal preserva o mapa de fundo."""
+        if self.somente_leitura or getattr(self, "_janela_modal", None) is not None:
             return
         if self._resumo_after_id is not None:
             try:
@@ -4745,7 +4745,7 @@ class FormRegistro(_Janela):
 
     def _executar_atualizacao_resumo(self):
         self._resumo_after_id = None
-        if self.somente_leitura:
+        if self.somente_leitura or getattr(self, "_janela_modal", None) is not None:
             return
         try:
             if not self.winfo_exists():
@@ -5283,7 +5283,7 @@ class FormRegistro(_Janela):
             for nivel in grupo:
                 box=ctk.CTkFrame(l,fg_color="transparent");box.pack(side="left",padx=(0,12),pady=2)
                 ctk.CTkLabel(box,text=nivel,anchor="w").pack(anchor="w")
-                seg=self._reg(ctk.CTkSegmentedButton(box,values=["0","1","2"],width=112,command=lambda _v:self._recalcular()))
+                seg=self._reg(ctk.CTkSegmentedButton(box, values=["0", "1", "2"], width=112, command=lambda _v: self._recalcular()))
                 seg.set("0");seg.pack(anchor="w");self.av_amputacoes[nivel]=seg
 
         self.lbl_peso_corrigido = ctk.CTkLabel(
