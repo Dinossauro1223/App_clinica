@@ -527,7 +527,8 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
             bloco, text=rotulo, text_color=tema.VERDE_ESC,
             font=tema.fonte(10, "bold"), anchor="w"
         ).pack(anchor="w", pady=(0, 3))
-        entrada = ctk.CTkEntry(
+        classe = tema.CampoData if rotulo == "Data (DD/MM/AAAA)" else ctk.CTkEntry
+        entrada = classe(
             bloco, width=largura, fg_color=tema.BRANCO,
             border_color=tema.BORDA, text_color=tema.TEXTO
         )
