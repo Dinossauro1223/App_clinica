@@ -648,8 +648,49 @@ class FormEvolucaoUI(ctk.CTkFrame):
         dialise = "hemodialise" if modalidade == "hemodialise" else ("peritoneal" if modalidade == "peritoneal" else "nao")
         estabilidade = {"Estável": "estavel", "Instável": "instavel",
                         "Não informada": "nao_informada"}.get(self.cb_estabilidade_renal.get(), "nao_informada")
+        nrs_salvo = self.reg.get("nrs2002_json") or {}
+        if isinstance(nrs_salvo, str):
+            try:
+                nrs_salvo = json.loads(nrs_salvo or "{}")
+            except (TypeError, ValueError):
+                nrs_salvo = {}
+        escore_nrs = nrs_salvo.get("escore") if isinstance(nrs_salvo, dict) else None
+        try:
+            risco_nrs = bool(
+                isinstance(nrs_salvo, dict) and nrs_salvo.get("completo") is True
+                and escore_nrs not in (None, "") and float(escore_nrs) >= 3
+            )
+        except (TypeError, ValueError):
+            risco_nrs = False
+        try:
+            idade_indicador = float(str(self.reg.get("idade_anos") or "").replace(",", "."))
+            pp_indicador = float(str(self.reg.get("pp_cm") or "").replace(",", "."))
+        except (TypeError, ValueError):
+            idade_indicador = pp_indicador = None
+        avaliacao_salva = self.reg.get("avaliacao_json") or {}
+        if isinstance(avaliacao_salva, str):
+            try:
+                avaliacao_salva = json.loads(avaliacao_salva or "{}")
+            except (TypeError, ValueError):
+                avaliacao_salva = {}
+        dados_antropometricos_salvos = (
+            avaliacao_salva.get("dados") or {}
+            if isinstance(avaliacao_salva, dict) else {}
+        )
+        edema_indicador = str(dados_antropometricos_salvos.get("edema") or "").strip().casefold()
+        edema_presente = bool(
+            edema_indicador and edema_indicador not in ("ausente", "não", "nao", "none", "0")
+        )
+        indicador_muscular = bool(
+            not self.reg.get("antropometria_nao_realizada")
+            and idade_indicador is not None and idade_indicador >= 65
+            and pp_indicador is not None and pp_indicador < 31
+            and not edema_presente
+        )
         dados = {
             "referencia": self.cb_renal_ref.get(),
+            "risco_desnutricao": risco_nrs,
+            "indicador_baixa_massa_muscular": indicador_muscular,
             "condicao_renal": "DRC + LRA" if self.cb_lra_associada.get() == "Sim" else "DRC",
             "drc_confirmada": True,
             "modalidade_tratamento": modalidade,

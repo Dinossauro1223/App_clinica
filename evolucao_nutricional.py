@@ -246,6 +246,7 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False,
     risco_desnutricao = dados.get("risco_desnutricao")
     catabolismo = dados.get("catabolismo")
     sarcopenia = dados.get("fragilidade_sarcopenia")
+    indicador_baixa_massa_muscular = dados.get("indicador_baixa_massa_muscular") is True
     peso = _numero(peso_kg, "Peso nutricional", minimo=0.000001) if peso_kg not in (None, "") else None
     if idade_anos not in (None, ""):
         idade = _numero(idade_anos, "Idade")
@@ -281,8 +282,11 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False,
         recomendacao["texto"] = "Em crianças/adolescentes, não aplicar restrição proteica renal automática; considerar crescimento e avaliação especializada."
     elif estabilidade != "estavel" or catabolismo is True:
         recomendacao["texto"] = "Instabilidade metabólica ou catabolismo: não aplicar metas restritivas automáticas; individualizar com a equipe."
-    elif risco_desnutricao is True or sarcopenia is True:
-        recomendacao["texto"] = "Risco nutricional, fragilidade ou sarcopenia: evitar restrição automática e individualizar a meta proteica."
+    elif risco_desnutricao is True or sarcopenia is True or indicador_baixa_massa_muscular:
+        recomendacao["texto"] = (
+            "Risco nutricional ou sinal antropométrico de possível baixa massa muscular: "
+            "evitar restrição proteica automática e individualizar a meta. O sinal não confirma sarcopenia."
+        )
     elif modalidade_tratamento == "nao_informada":
         recomendacao["texto"] = (
             "Modalidade de tratamento da DRC não informada. Não aplicar automaticamente uma meta proteica "
@@ -329,7 +333,9 @@ def avaliar_contexto_renal(dados, peso_kg=None, idade_anos=None, diabetes=False,
         "duracao_dialise_horas": duracao_dialise, "inicio_dialise": inicio_dialise,
         "estabilidade_metabolica": estabilidade,
         "catabolismo": catabolismo, "risco_desnutricao": risco_desnutricao,
-        "fragilidade_sarcopenia": sarcopenia, "recomendacao_proteica": recomendacao,
+        "fragilidade_sarcopenia": sarcopenia,
+        "indicador_baixa_massa_muscular": indicador_baixa_massa_muscular,
+        "recomendacao_proteica": recomendacao,
         "avisos": avisos,
         "exames_apoio": {k: dados.get(k) for k in ("creatinina", "ureia", "albumina_serica")},
     }
