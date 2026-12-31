@@ -1794,33 +1794,19 @@ class MapaUI:
         if not it:
             return
         titulo = f"Leito {it['leito']['codigo']} — {mdb.iso_para_br(self.data.isoformat())}"
-        # A edição fica em uma janela modal independente; o mapa permanece intacto.
-        janela = ctk.CTkToplevel(self.app)
-        janela.title(titulo)
+        janela=ctk.CTkToplevel(self.app);janela.title(titulo)
         try:
-            largura = max(720, min(1260, int(janela.winfo_screenwidth()) - 80))
-            altura = max(600, min(900, int(janela.winfo_screenheight()) - 90))
-        except (tk.TclError, TypeError, ValueError):
-            largura, altura = 1000, 760
-        janela.geometry(f"{largura}x{altura}+40+30")
-        janela.transient(self.app)
-        janela.grab_set()
+            largura=max(720,min(1260,int(janela.winfo_screenwidth())-80));altura=max(600,min(900,int(janela.winfo_screenheight())-90))
+        except (tk.TclError,TypeError,ValueError):largura,altura=1000,760
+        janela.geometry(f"{largura}x{altura}+40+30");janela.transient(self.app);janela.grab_set()
         try:
-            formulario = FormRegistro(self, it, janela_modal=janela)
-            janela.protocol("WM_DELETE_WINDOW", formulario._fechar_com_salvamento)
-            janela.bind("<Escape>", formulario._atalho_fechar, add="+")
-            janela.lift()
-            formulario.focus_force()
+            formulario=FormRegistro(self,it,janela_modal=janela)
+            janela.protocol("WM_DELETE_WINDOW",formulario._fechar_com_salvamento)
+            janela.bind("<Escape>",formulario._atalho_fechar,add="+");janela.lift();formulario.focus_force()
         except Exception as erro:
-            try:
-                janela.grab_release()
-                janela.destroy()
-            except tk.TclError:
-                pass
-            messagebox.showerror(
-                "Edição do leito", f"Não foi possível abrir o formulário: {erro}",
-                parent=self.app
-            )
+            try:janela.grab_release();janela.destroy()
+            except tk.TclError:pass
+            messagebox.showerror("Edição do leito",f"Não foi possível abrir o formulário: {erro}",parent=self.app)
 
     def _atalho_editar(self, _evento=None):
         """Abre o formulário do leito selecionado (Enter/F2)."""
@@ -2707,25 +2693,15 @@ class _Janela(ctk.CTkFrame):
         if self.app is None and hasattr(ui, "ui"):
             self.app = getattr(ui.ui, "app", None)
         if janela_modal is not None:
-            self._janela_modal = janela_modal
-            self._painel_frame = None
-            self._painel_externo = False
-            pai = janela_modal
+            self._janela_modal=janela_modal;self._painel_frame=None;self._painel_externo=False;pai=janela_modal
         elif painel_ja_aberto and self.app is not None:
-            self._janela_modal = None
-            self._painel_frame = getattr(self.app, "_painel_edicao_frame", None)
-            self._painel_externo = self._painel_frame is not None
-            pai = self._painel_frame or self.app
-        elif painel_modal and self.app is not None and hasattr(self.app, "abrir_painel_modal"):
-            self._janela_modal = None
-            self._painel_externo = True
-            self._painel_frame = self.app.abrir_painel_modal(
-                titulo, lambda: None, largura=largura
-            )
-            pai = self._painel_frame
+            self._janela_modal=None;self._painel_frame=getattr(self.app,"_painel_edicao_frame",None)
+            self._painel_externo=self._painel_frame is not None;pai=self._painel_frame or self.app
+        elif painel_modal and self.app is not None and hasattr(self.app,"abrir_painel_modal"):
+            self._janela_modal=None;self._painel_externo=True
+            self._painel_frame=self.app.abrir_painel_modal(titulo,lambda:None,largura=largura);pai=self._painel_frame
         else:
-            self._janela_modal = None
-            self._painel_externo = bool(self.app and hasattr(self.app, "abrir_painel_lateral"))
+            self._janela_modal=None;self._painel_externo=bool(self.app and hasattr(self.app,"abrir_painel_lateral"))
             if self._painel_externo:
                 self._painel_frame = self.app.abrir_painel_lateral(
                     titulo, lambda: None, largura=largura
@@ -4592,10 +4568,7 @@ class FormRegistro(_Janela):
     @perf_monitor.medir_funcao()
     def __init__(self, ui, item, somente_leitura=False, data_iso=None, painel_ja_aberto=False, janela_modal=None):
         titulo = f"Leito {item['leito']['codigo']} — {mdb.iso_para_br(data_iso or ui.data.isoformat())}"
-        super().__init__(
-            ui, titulo, "860x780", largura=760,
-            painel_ja_aberto=painel_ja_aberto, janela_modal=janela_modal
-        )
+        super().__init__(ui,titulo,"860x780",largura=760,painel_ja_aberto=painel_ja_aberto,janela_modal=janela_modal)
         self.ui = ui
         self.leito = item["leito"]
         self.reg = item["registro"] or {}
@@ -4634,13 +4607,10 @@ class FormRegistro(_Janela):
         self._metodo_energetico_existente = bool(self.reg.get("meta_kcal_metodo") or self.reg.get("meta_kcal") is not None)
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
         self._imagens_escala = []
-        # Mede a área uma vez dentro da janela modal, sem redimensionar o mapa.
         try:
-            if janela_modal is not None:
-                janela_modal.update_idletasks()
-        except (tk.TclError, AttributeError):
-            pass
-        self._largura_conteudo_fixa = self._calcular_largura_conteudo_fixa()
+            if janela_modal is not None:janela_modal.update_idletasks()
+        except (tk.TclError,AttributeError):pass
+        self._largura_conteudo_fixa=self._calcular_largura_conteudo_fixa()
         # Margens internas da barra, canvas e scrollbar são descontadas uma
         # única vez; a janela do Canvas nunca ultrapassa a área visível.
         self._wraplength_fixo = max(300, self._largura_conteudo_fixa - 50)
@@ -4664,33 +4634,22 @@ class FormRegistro(_Janela):
         self._preencher()
         self._atualizar_opcoes_metodos_energeticos()
         self._recalcular()
-        # Edição transacional: nenhuma digitação será gravada até clicar em Salvar.
-        self._autosave_ativo = False
-        self.protocol("WM_DELETE_WINDOW", self._fechar_com_salvamento)
-        if somente_leitura:
-            self._travar()
+        self._iniciar_controle_antropometria()
+        self._autosave_ativo=False
+        self.protocol("WM_DELETE_WINDOW",self._fechar_com_salvamento)
+        if somente_leitura:self._travar()
         else:
-            try:
-                self._estado_inicial_edicao = self._coletar(
-                    validar=False, processar_recalculo=False
-                )
-            except (ValueError, TypeError, AttributeError, tk.TclError):
-                self._estado_inicial_edicao = dict(self.reg or {})
+            try:self._estado_inicial_edicao=self._coletar(validar=False,processar_recalculo=False)
+            except (ValueError,TypeError,AttributeError,tk.TclError):self._estado_inicial_edicao=dict(self.reg or {})
 
     def _calcular_largura_conteudo_fixa(self):
-        """Calcula a largura útil dentro da janela modal, sem dividir a tela principal."""
-        janela = getattr(self, "_janela_modal", None)
+        janela=getattr(self,"_janela_modal",None)
         try:
-            largura = int(janela.winfo_width()) if janela is not None else 0
-            if largura > 1:
-                return max(560, min(1180, largura - 56))
-        except (AttributeError, tk.TclError, TypeError, ValueError):
-            pass
-        try:
-            largura = int(self.app.winfo_screenwidth())
-            return max(560, min(1180, largura - 120))
-        except (AttributeError, tk.TclError, TypeError, ValueError):
-            return 900
+            largura=int(janela.winfo_width()) if janela is not None else 0
+            if largura>1:return max(560,min(1180,largura-56))
+        except (AttributeError,tk.TclError,TypeError,ValueError):pass
+        try:return max(560,min(1180,int(self.app.winfo_screenwidth())-120))
+        except (AttributeError,tk.TclError,TypeError,ValueError):return 900
 
     # ----------------------------------------------------------------- construção
     def _reg(self, w):
@@ -5263,29 +5222,24 @@ class FormRegistro(_Janela):
 
         self._etapa_montagem = 1
         self._etapa_container = self._etapas_containers[1]
-        q = self._secao("Antropometria")
+        q=self._secao("Antropometria")
+        self.var_antropometria_nao_realizada=tk.IntVar(value=0)
+        self.chk_antropometria_nao_realizada=self._reg(ctk.CTkCheckBox(q,text="Não foi possível realizar a antropometria nesta avaliação",variable=self.var_antropometria_nao_realizada,command=self._alternar_antropometria_nao_realizada))
+        self.chk_antropometria_nao_realizada.pack(anchor="w",padx=12,pady=(4,2))
+        self.t_motivo_antropometria=self._reg(AutoGrowTextbox(q,height=58,wrap="word",border_width=1,border_color=tema.BORDA))
+        self.t_motivo_antropometria.pack(fill="x",padx=12,pady=(0,8));self.t_motivo_antropometria.configure(state="disabled")
+        l=self._linha(q);self.e_aj=self._entrada(l,"AJ - altura do joelho (cm)",70)
+        self.e_aj.bind("<KeyRelease>",self._atualizar_visibilidade_checkbox_antropometria,add="+")
+        self.e_pp=self._entrada(l,"PP - panturrilha (cm)",70);self.e_pb=self._entrada(l,"PB - braço (cm)",70)
+        for f in (self.e_pp,self.e_pb):f.bind("<KeyRelease>",self._atualizar_visibilidade_checkbox_antropometria,add="+")
         l = self._linha(q)
-        self.e_aj = self._entrada(l, "AJ - altura do joelho (cm)", 70)
-        self.e_pp = self._entrada(l, "PP - panturrilha (cm)", 70)
-        self.e_pb = self._entrada(l, "PB - braço (cm)", 70)
-        l = self._linha(q)
-        opcoes_origem_auxiliar = ["Não informado", "Aferida", "Referida"]
-        self.cb_aj_origem = self._reg(ctk.CTkComboBox(l, values=opcoes_origem_auxiliar, width=125, state="readonly"))
-        self.cb_pp_origem = self._reg(ctk.CTkComboBox(l, values=opcoes_origem_auxiliar, width=125, state="readonly"))
-        self.cb_pb_origem = self._reg(ctk.CTkComboBox(l, values=opcoes_origem_auxiliar, width=125, state="readonly"))
-        for rotulo, combo in (("Origem AJ", self.cb_aj_origem), ("Origem PP", self.cb_pp_origem), ("Origem PB", self.cb_pb_origem)):
-            ctk.CTkLabel(l, text=rotulo).pack(side="left", padx=(0, 3))
-            combo.set("Não informado")
-            combo.pack(side="left", padx=(0, 8))
-            combo.configure(command=lambda _v: self._agendar_salvamento_automatico())
-        l = self._linha(q)
-        self.e_altura = self._entrada(l, "Altura (cm)", 80)
-        self.seg_alt = self._seg(l, "Origem da altura:", ["Estimada", "Aferida", "Referida", "Real (legado)"], cmd=self._origem_altura_mudou)
+        self.e_altura=self._entrada(l,"Altura (cm)",80);self.e_altura.bind("<KeyRelease>",self._atualizar_visibilidade_checkbox_antropometria,add="+")
+        self.seg_alt=self._seg(l,"Origem da altura:",["Estimada","Aferida","Referida","Real (legado)"],cmd=self._origem_altura_mudou)
         self.b_alt = self._reg(_btn(l, "Estimar pela AJ", self._estimar_altura, 130, CINZA_BTN, CINZA_HOVER, 28))
         self.b_alt.pack(side="left")
         l = self._linha(q)
-        self.e_peso = self._entrada(l, "Peso (kg)", 80)
-        self.seg_peso = self._seg(l, "Origem do peso:", ["Estimado", "Aferido", "Referido", "Real (legado)"], cmd=self._origem_peso_mudou)
+        self.e_peso=self._entrada(l,"Peso (kg)",80);self.e_peso.bind("<KeyRelease>",self._atualizar_visibilidade_checkbox_antropometria,add="+")
+        self.seg_peso=self._seg(l,"Origem do peso:",["Estimado","Aferido","Referido","Real (legado)"],cmd=self._origem_peso_mudou)
         self.b_peso = self._reg(_btn(l, "Estimar por AJ + PB", self._estimar_peso, 150, CINZA_BTN, CINZA_HOVER, 28))
         self.b_peso.pack(side="left")
 
@@ -5311,18 +5265,14 @@ class FormRegistro(_Janela):
             l, text="Informe a quantidade em cada nível: 0 = nenhuma; 1 = unilateral; 2 = bilateral.",
             text_color=tema.SUAVE, font=ctk.CTkFont(size=10)
         ).pack(side="left")
-        self.av_amputacoes = {}
-        niveis_amputacao = list(avaliacao.AMPUTACOES)
-        for indice, nivel in enumerate(niveis_amputacao):
-            if indice == 3:
-                l = self._linha(q)
-            ctk.CTkLabel(l, text=nivel, width=125, anchor="w").pack(side="left", padx=(0, 3))
-            cb = self._reg(ctk.CTkComboBox(
-                l, values=["0", "1", "2"], width=55, state="readonly",
-                command=lambda _v: self._recalcular()))
-            cb.set("0")
-            cb.pack(side="left", padx=(0, 8))
-            self.av_amputacoes[nivel] = cb
+        self.av_amputacoes={};niveis=list(avaliacao.AMPUTACOES)
+        for grupo in (niveis[:3],niveis[3:]):
+            l=self._linha(q)
+            for nivel in grupo:
+                box=ctk.CTkFrame(l,fg_color="transparent");box.pack(side="left",padx=(0,12),pady=2)
+                ctk.CTkLabel(box,text=nivel,anchor="w").pack(anchor="w")
+                seg=self._reg(ctk.CTkSegmentedButton(box,values=["0","1","2"],width=112,command=lambda _v:self._recalcular()))
+                seg.set("0");seg.pack(anchor="w");self.av_amputacoes[nivel]=seg
 
         self.lbl_peso_corrigido = ctk.CTkLabel(
             q, text="Peso considerado nos cálculos: informe o peso ou as medidas necessárias à estimativa.",
@@ -5361,20 +5311,6 @@ class FormRegistro(_Janela):
         self.b_curvas_oms = self._reg(_btn(linha_curvas, "Ver curvas OMS", self._abrir_curvas_oms,
                                             130, CINZA_BTN, CINZA_HOVER, 28))
         self.b_curvas_oms.pack(side="left")
-
-        # Registra explicitamente quando não foi possível obter medidas nesta avaliação.
-        self.var_antropometria_nao_realizada = tk.IntVar(value=0)
-        self.chk_antropometria_nao_realizada = self._reg(ctk.CTkCheckBox(
-            q, text="Não foi possível realizar a antropometria nesta avaliação",
-            variable=self.var_antropometria_nao_realizada,
-            command=self._alternar_antropometria_nao_realizada,
-        ))
-        self.chk_antropometria_nao_realizada.pack(anchor="w", padx=12, pady=(6, 2))
-        self.t_motivo_antropometria = self._reg(AutoGrowTextbox(
-            q, height=58, wrap="word", border_width=1, border_color=tema.BORDA,
-        ))
-        self.t_motivo_antropometria.pack(fill="x", padx=12, pady=(0, 8))
-        self.t_motivo_antropometria.configure(state="disabled")
 
         self._etapa_montagem = 3
         self._etapa_container = self._etapas_containers[3]
@@ -5420,12 +5356,8 @@ class FormRegistro(_Janela):
         self.frame_condicoes_especificas.pack(fill="x", padx=12, pady=(0, 4))
         self.linha_tipo_dm = ctk.CTkFrame(self.frame_condicoes_especificas, fg_color="transparent")
         ctk.CTkLabel(self.linha_tipo_dm, text="Tipo de diabetes:", width=150, anchor="w").pack(side="left")
-        self.cb_tipo_dm = self._reg(ctk.CTkComboBox(
-            self.linha_tipo_dm, values=["Selecione", "Tipo 1", "Tipo 2"],
-            width=150, state="readonly",
-            command=lambda _v: self._caracteristica_mudou("dm"),
-        ))
-        self.cb_tipo_dm.set("Selecione")
+        self.cb_tipo_dm=self._reg(ctk.CTkComboBox(self.linha_tipo_dm,values=["Tipo 2","Tipo 1","Gestacional"],width=150,state="readonly",command=lambda _v:self._caracteristica_mudou("dm")))
+        self.cb_tipo_dm.set("Tipo 2")
         self.cb_tipo_dm.pack(side="left")
         self.linha_tipo_dm.pack(fill="x", pady=2)
         self.linha_modalidade_drc = ctk.CTkFrame(self.frame_condicoes_especificas, fg_color="transparent")
@@ -5953,11 +5885,9 @@ class FormRegistro(_Janela):
         self.b_alta.pack(side="left", padx=(0, 8))
         self.b_salvar = _btn(rodape, "Salvar", self._salvar, 130)
         self.b_salvar.pack(side="right")
-        _btn(
-            rodape, "Fechar" if self.somente_leitura else "Cancelar",
-            self.destroy if self.somente_leitura else self._fechar_com_salvamento,
-            110, CINZA_BTN, CINZA_HOVER
-        ).pack(side="right", padx=8)
+        _btn(rodape,"Fechar" if self.somente_leitura else "Cancelar",
+             self.destroy if self.somente_leitura else self._fechar_com_salvamento,
+             110,CINZA_BTN,CINZA_HOVER).pack(side="right",padx=8)
         if self.somente_leitura:
             self.b_salvar.pack_forget()
             self.b_alta.pack_forget()
@@ -6066,7 +5996,7 @@ class FormRegistro(_Janela):
             campo_legado = item_carac.get("campo_legado")
             marcada = bool(r.get(campo_legado)) if campo_legado else item_carac["codigo"] in selecionadas_custom
             self.var_carac[item_carac["codigo"]].set(1 if marcada else 0)
-        self.cb_tipo_dm.set({"tipo1": "Tipo 1", "tipo2": "Tipo 2"}.get(str(r.get("tipo_dm") or "").casefold(), "Selecione"))
+        self.cb_tipo_dm.set({"tipo1":"Tipo 1","tipo2":"Tipo 2","gestacional":"Gestacional"}.get(str(r.get("tipo_dm") or "").casefold(),"Tipo 2"))
         self.cb_modalidade_drc.set({
             "conservador": "Tratamento conservador", "hemodialise": "Hemodiálise",
             "peritoneal": "Diálise peritoneal",
@@ -6275,8 +6205,7 @@ class FormRegistro(_Janela):
 
     def _mostrar_escala(self, tipo):
         """Abre a escala em uma subguia e ajusta a imagem ao espaço disponível da sidebar."""
-        if not self.somente_leitura:
-            self._cancelar_salvamento_automatico()
+        if not self.somente_leitura:self._cancelar_salvamento_automatico()
         titulos = {
             "bristol": "Escala de Bristol",
             "urina": "Escala de coloração da urina",
@@ -6368,8 +6297,8 @@ class FormRegistro(_Janela):
     def _coletar(self, validar=True, processar_recalculo=True):
         if processar_recalculo:
             self._processar_recalculo_pendente()
-        if validar and self.var_carac.get("dm") and self.var_carac["dm"].get() and self.cb_tipo_dm.get() not in ("Tipo 1", "Tipo 2"):
-            raise ValueError("Selecione se o diabetes mellitus é tipo 1 ou tipo 2.")
+        if validar and self.var_carac.get("dm") and self.var_carac["dm"].get() and self.cb_tipo_dm.get() not in ("Tipo 1","Tipo 2","Gestacional"):
+            raise ValueError("Selecione o tipo de diabetes mellitus.")
         if validar and self.cb_meta_kcal_metodo.get() != "Manual":
             total_energetico = self._atualizar_meta_energetica()
             if (
@@ -6422,10 +6351,9 @@ class FormRegistro(_Janela):
             raise ValueError("Informe o motivo de não ter sido possível realizar a antropometria.")
         origem_a = {"Estimada": "E", "Aferida": "A", "Referida": "I", "Real (legado)": "R"}.get(self.seg_alt.get())
         origem_p = {"Estimado": "E", "Aferido": "A", "Referido": "I", "Real (legado)": "R"}.get(self.seg_peso.get())
-        origem_aux = {"Aferida": "A", "Referida": "I"}
-        origem_aj = origem_aux.get(self.cb_aj_origem.get())
-        origem_pp = origem_aux.get(self.cb_pp_origem.get())
-        origem_pb = origem_aux.get(self.cb_pb_origem.get())
+        origem_aj="A" if n(self.e_aj) is not None else None
+        origem_pp="A" if n(self.e_pp) is not None else None
+        origem_pb="A" if n(self.e_pb) is not None else None
         fi = {"Presente": "P", "Ausente": "A"}.get(self.seg_fi.get())
         hora_peso = g(self.e_hora_peso)
         peso_medido_em = None
@@ -6460,7 +6388,7 @@ class FormRegistro(_Janela):
             "peso_medido_em": peso_medido_em,
             "data_reavaliacao": reav, "via": self.seg_via.get() or None,
             "dva": {"Sim": 1, "Não": 0}.get(self.seg_dva.get()),
-            "tipo_dm": {"Tipo 1": "tipo1", "Tipo 2": "tipo2"}.get(self.cb_tipo_dm.get()) if self.var_carac.get("dm") and self.var_carac["dm"].get() else None,
+            "tipo_dm":{"Tipo 1":"tipo1","Tipo 2":"tipo2","Gestacional":"gestacional"}.get(self.cb_tipo_dm.get()) if self.var_carac.get("dm") and self.var_carac["dm"].get() else None,
             "modalidade_drc": {"Não informado": "nao_informada", "Tratamento conservador": "conservador", "Hemodiálise": "hemodialise", "Diálise peritoneal": "peritoneal"}.get(self.cb_modalidade_drc.get()) if self.var_carac.get("drc") and self.var_carac["drc"].get() else None,
             "tipo_dieta": self.reg.get("tipo_dieta"),
             "meta_kcal": n(self.e_meta_kcal),
@@ -6526,7 +6454,7 @@ class FormRegistro(_Janela):
         registro = {
             "idade_anos": nc.parse_num(self.e_idade.get()),
             "idade_meses": nc.parse_num(self.e_meses.get()),
-            "tipo_dm": {"Tipo 1": "tipo1", "Tipo 2": "tipo2"}.get(self.cb_tipo_dm.get()),
+            "tipo_dm":{"Tipo 1":"tipo1","Tipo 2":"tipo2","Gestacional":"gestacional"}.get(self.cb_tipo_dm.get()),
             "modalidade_drc": {"Não informado": "nao_informada", "Tratamento conservador": "conservador", "Hemodiálise": "hemodialise", "Diálise peritoneal": "peritoneal"}.get(self.cb_modalidade_drc.get()),
             "caracteristicas_json": json.dumps([
                 item["codigo"] for item in self._caracteristicas_catalogo
@@ -7335,6 +7263,44 @@ class FormRegistro(_Janela):
             text=f"Sugestão automática: {dias} dias após a avaliação ({texto}). Você pode ajustar manualmente."
         )
 
+    def _assinatura_antropometria_atual(self):
+        return tuple(str(x.get() or "").strip() for x in (self.e_peso,self.e_altura,self.e_aj,self.e_pb,self.e_pp))
+
+    def _iniciar_controle_antropometria(self):
+        try:hist=mdb.historico_paciente(self.ui.db,self._id_paciente or None,None if self._id_paciente else self.e_nome.get().strip())
+        except (sqlite3.Error,TypeError,ValueError):hist=[]
+        anteriores=[r for r in hist if str(r.get("data") or "")[:10]<self.data_iso]
+        venc=None
+        for r in anteriores:
+            val=str(r.get("data_reavaliacao") or "").strip()
+            if not val:continue
+            try:venc=date.fromisoformat(val[:10])
+            except ValueError:
+                try:venc=datetime.strptime(val,"%d/%m/%Y").date()
+                except ValueError:continue
+            break
+        try:dt=date.fromisoformat(self.data_iso)
+        except ValueError:dt=date.today()
+        self._exibir_checkbox_antropometria=not anteriores or bool(venc and venc<=dt)
+        self._antropometria_inicial=self._assinatura_antropometria_atual()
+        self._atualizar_visibilidade_checkbox_antropometria()
+
+    def _atualizar_visibilidade_checkbox_antropometria(self,_evento=None):
+        if not hasattr(self,"chk_antropometria_nao_realizada"):return
+        inicial=getattr(self,"_antropometria_inicial",None);atual=self._assinatura_antropometria_atual()
+        if inicial is not None and atual!=inicial and any(atual):
+            self._exibir_checkbox_antropometria=False
+            if self.var_antropometria_nao_realizada.get():
+                self.var_antropometria_nao_realizada.set(0)
+                self.t_motivo_antropometria.configure(state="normal")
+                self.t_motivo_antropometria.delete("1.0","end")
+                self.t_motivo_antropometria.configure(state="disabled")
+        if getattr(self,"_exibir_checkbox_antropometria",False):
+            if not self.chk_antropometria_nao_realizada.winfo_manager():self.chk_antropometria_nao_realizada.pack(anchor="w",padx=12,pady=(4,2),before=self.e_aj.master)
+            if not self.t_motivo_antropometria.winfo_manager():self.t_motivo_antropometria.pack(fill="x",padx=12,pady=(0,8),before=self.e_aj.master)
+        else:
+            self.chk_antropometria_nao_realizada.pack_forget();self.t_motivo_antropometria.pack_forget()
+
     def _alternar_antropometria_nao_realizada(self):
         """Habilita o motivo sem apagar medidas históricas do prontuário."""
         nao_realizada = bool(self.var_antropometria_nao_realizada.get())
@@ -7889,7 +7855,7 @@ class FormRegistro(_Janela):
         combos = {
             "meta_kcal_metodo": ("cb_meta_kcal_metodo", {
                 "manual": "Manual", "bolso": "Fórmula de bolso", "harris1919": "Harris-Benedict (1919)", "mifflin1990": "Mifflin-St Jeor (1990)", "cunningham1980": "Cunningham (1980)", "dri2023": "DRI 2023 (EER)"}),
-            "tipo_dm": ("cb_tipo_dm", {"tipo1": "Tipo 1", "tipo2": "Tipo 2"}),
+            "tipo_dm":("cb_tipo_dm",{"tipo1":"Tipo 1","tipo2":"Tipo 2","gestacional":"Gestacional"}),
             "modalidade_drc": ("cb_modalidade_drc", {"nao_informada": "Não informado", "conservador": "Tratamento conservador", "hemodialise": "Hemodiálise", "peritoneal": "Diálise peritoneal"}),
             "dri_pal": ("cb_dri_pal", {
                 "inativo": "Inativo", "pouco_ativo": "Pouco ativo", "ativo": "Ativo", "muito_ativo": "Muito ativo"}),
@@ -8101,91 +8067,52 @@ class FormRegistro(_Janela):
             self._salvar()
         return "break"
 
-    def _atalho_fechar(self, _evento=None):
-        self._fechar_com_salvamento()
-        return "break"
+    def _atalho_fechar(self,_evento=None):
+        self._fechar_com_salvamento();return "break"
 
     def _alteracoes_na_edicao(self):
-        """Identifica campos modificados desde a abertura do editor."""
-        try:
-            atual = self._coletar(validar=False, processar_recalculo=False)
-            inicial = getattr(self, "_estado_inicial_edicao", {})
-        except (ValueError, TypeError, AttributeError, tk.TclError):
-            return ["campos do formulário"]
-        alterados = []
-        def comparar(a, b, caminho=""):
-            if isinstance(a, dict) and isinstance(b, dict):
-                for chave in sorted(set(a) | set(b)):
-                    comparar(a.get(chave), b.get(chave), f"{caminho}.{chave}" if caminho else str(chave))
-            elif isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
-                if len(a) != len(b):
-                    alterados.append(caminho)
+        try:atual=self._coletar(validar=False,processar_recalculo=False);inicial=getattr(self,"_estado_inicial_edicao",{})
+        except (ValueError,TypeError,AttributeError,tk.TclError):return ["campos do formulário"]
+        dif=[]
+        def cmp(a,b,p=""):
+            if isinstance(a,dict) and isinstance(b,dict):
+                for k in sorted(set(a)|set(b)):cmp(a.get(k),b.get(k),f"{p}.{k}" if p else str(k))
+            elif isinstance(a,(list,tuple)) and isinstance(b,(list,tuple)):
+                if len(a)!=len(b):dif.append(p)
                 else:
-                    for i, (x, y) in enumerate(zip(a, b)):
-                        comparar(x, y, f"{caminho}[{i}]")
-            elif a != b:
-                alterados.append(caminho or "formulário")
-        comparar(inicial, atual)
-        nomes = {
-            "nome_paciente": "nome do paciente", "idade_anos": "idade",
-            "peso_kg": "peso", "altura_cm": "altura", "aj_cm": "AJ",
-            "pb_cm": "PB", "pp_cm": "PP", "imc": "IMC",
-            "tipo_dm": "tipo de diabetes", "modalidade_drc": "tratamento da DRC",
-            "data_reavaliacao": "data de reavaliação", "condicoes": "condições clínicas",
-            "via": "via de alimentação", "consistencia": "consistência",
-            "meta_kcal": "meta energética", "meta_ptn": "meta proteica",
-        }
-        unicos = []
-        for item in alterados:
-            chave = item.rsplit(".", 1)[-1].split("[", 1)[0]
-            rotulo = nomes.get(chave, chave.replace("_", " "))
-            if rotulo and rotulo not in unicos:
-                unicos.append(rotulo)
-        return unicos
+                    for i,(x,y) in enumerate(zip(a,b)):cmp(x,y,f"{p}[{i}]")
+            elif a!=b:dif.append(p or "formulário")
+        cmp(inicial,atual)
+        labels={"nome_paciente":"nome do paciente","idade_anos":"idade","peso_kg":"peso","altura_cm":"altura","aj_cm":"AJ","pb_cm":"PB","pp_cm":"PP","imc":"IMC","tipo_dm":"tipo de diabetes","modalidade_drc":"tratamento da DRC","data_reavaliacao":"data de reavaliação","condicoes":"condições clínicas","via":"via de alimentação","consistencia":"consistência","meta_kcal":"meta energética","meta_ptn":"meta proteica"}
+        nomes=[]
+        for p in dif:
+            k=p.rsplit(".",1)[-1].split("[",1)[0];v=labels.get(k,k.replace("_"," "))
+            if v and v not in nomes:nomes.append(v)
+        return nomes
 
     def _fechar_com_salvamento(self):
-        """Fecha sem salvar; exige confirmação quando existem alterações."""
         self._cancelar_salvamento_automatico()
-        alteracoes = [] if self.somente_leitura else self._alteracoes_na_edicao()
-        if alteracoes:
-            exibidas = "\n".join(f"• {item}" for item in alteracoes[:12])
-            if len(alteracoes) > 12:
-                exibidas += f"\n• e mais {len(alteracoes) - 12} alterações"
-            confirmar = messagebox.askyesno(
-                "Cancelar edição do leito",
-                "Foram realizadas alterações nesta edição:\n\n"
-                f"{exibidas}\n\n"
-                "Deseja descartá-las e fechar o editor?\n"
-                "Escolha “Não” para continuar editando.",
-                parent=self,
-            )
-            if not confirmar:
-                return
-        self._cancelar_recalculo_agendado()
-        self.destroy()
+        dif=[] if self.somente_leitura else self._alteracoes_na_edicao()
+        if dif:
+            txt="\n".join("• "+v for v in dif[:12])
+            if len(dif)>12:txt+=f"\n• e mais {len(dif)-12} alterações"
+            if not messagebox.askyesno("Cancelar edição do leito","Foram realizadas alterações nesta edição:\n\n"+txt+"\n\nDeseja descartá-las e fechar?\nEscolha “Não” para continuar editando.",parent=self):return
+        self._cancelar_recalculo_agendado();self.destroy()
 
     def destroy(self):
-        """Fecha o formulário modal sem reconstruir o mapa de fundo."""
-        if not getattr(self, "_finalizando_form", False):
-            self._finalizando_form = True
-            if getattr(self, "_resumo_after_id", None) is not None:
-                try:
-                    self.after_cancel(self._resumo_after_id)
-                except (tk.TclError, AttributeError, ValueError):
-                    pass
-                self._resumo_after_id = None
-            self._cancelar_salvamento_automatico()
-            self._cancelar_recalculo_agendado()
-        janela = getattr(self, "_janela_modal", None)
-        resultado = super().destroy()
-        if janela is not None:
+        if not getattr(self,"_finalizando_form",False):
+            self._finalizando_form=True
+            if getattr(self,"_resumo_after_id",None) is not None:
+                try:self.after_cancel(self._resumo_after_id)
+                except (tk.TclError,AttributeError,ValueError):pass
+                self._resumo_after_id=None
+            self._cancelar_salvamento_automatico();self._cancelar_recalculo_agendado()
+        win=getattr(self,"_janela_modal",None);result=super().destroy()
+        if win is not None:
             try:
-                if janela.winfo_exists():
-                    janela.grab_release()
-                    janela.destroy()
-            except (tk.TclError, AttributeError):
-                pass
-        return resultado
+                if win.winfo_exists():win.grab_release();win.destroy()
+            except (tk.TclError,AttributeError):pass
+        return result
 
     def _rolar_texto_evolucao(self, evento):
         """Rola o texto da evolução nos dois sentidos sem deslocar o formulário."""
