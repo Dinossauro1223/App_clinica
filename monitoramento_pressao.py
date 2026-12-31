@@ -305,7 +305,7 @@ class PainelMonitoramentoPressao(ctk.CTkFrame):
         vars={
             "sistolica":ctk.StringVar(value=str(registro[1]) if registro else ""),
             "diastolica":ctk.StringVar(value=str(registro[2]) if registro else ""),
-            "data":ctk.StringVar(value=datetime.fromisoformat(registro[3]).strftime("%Y-%m-%d") if registro else datetime.now().strftime("%Y-%m-%d")),
+            "data":ctk.StringVar(value=datetime.fromisoformat(registro[3]).strftime("%d/%m/%Y") if registro else datetime.now().strftime("%d/%m/%Y")),
             "hora":ctk.StringVar(value=datetime.fromisoformat(registro[3]).strftime("%H:%M") if registro else datetime.now().strftime("%H:%M")),
             "posicao":ctk.StringVar(value=registro[4] or "" if registro else ""),
             "braco":ctk.StringVar(value=registro[5] or "" if registro else ""),
@@ -317,7 +317,7 @@ class PainelMonitoramentoPressao(ctk.CTkFrame):
             ctk.CTkLabel(win,text=rotulo).pack(anchor="w",padx=22,pady=(8,2))
             ctk.CTkEntry(win,textvariable=vars[chave],width=380).pack(padx=22)
         entrada("Sistólica (mmHg)","sistolica");entrada("Diastólica (mmHg)","diastolica")
-        entrada("Data (AAAA-MM-DD)","data");entrada("Horário (HH:MM)","hora")
+        entrada("Data (DD/MM/AAAA)","data");entrada("Horário (HH:MM)","hora")
         entrada("Posição (opcional)","posicao");entrada("Braço (opcional)","braco")
         entrada("Contexto (opcional)","contexto");entrada("Observações","obs");entrada("Responsável","autor")
         def salvar():
