@@ -689,6 +689,28 @@ def _formatar_valor_anamnese(valor):
         return "Sim" if valor else "Não"
     if isinstance(valor, (list, tuple)):
         return ", ".join(str(item) for item in valor) if valor else "Nenhum registrado"
+    if isinstance(valor, dict):
+        if "percentual_gordura" in valor and "massa_livre_gordura_kg" in valor:
+            return (
+                f"Gordura corporal estimada: {float(valor['percentual_gordura']):.1f}% "
+                f"({float(valor.get('massa_gorda_kg') or 0):.1f} kg); "
+                f"massa livre de gordura: {float(valor['massa_livre_gordura_kg']):.1f} kg. "
+                f"Método: {valor.get('metodo') or 'não informado'}."
+            )
+        if "diabetes" in valor or "drc" in valor:
+            partes = []
+            diabetes = valor.get("diabetes") or {}
+            renal = valor.get("drc") or {}
+            if diabetes.get("tipo"):
+                partes.append("Diabetes mellitus: " + str(diabetes["tipo"]))
+            if renal.get("modalidade"):
+                partes.append("DRC — modalidade: " + str(renal["modalidade"]))
+            if renal.get("estagio"):
+                partes.append("Estágio: " + str(renal["estagio"]))
+            if renal.get("tfge_ml_min_173"):
+                partes.append("TFGe: " + str(renal["tfge_ml_min_173"]) + " mL/min/1,73 m²")
+            return "; ".join(partes) if partes else None
+        return json.dumps(valor, ensure_ascii=False, sort_keys=True)
     return str(valor)
 
 
@@ -948,6 +970,7 @@ def exportar_docx(db_path, id_ficha_dieta, destino):
             ("Condições socioeconômicas e estrutura domiciliar", anamnese.get("social") or {}),
             ("Escalas clínicas", anamnese.get("escalas") or {}),
             ("Metas nutricionais", anamnese.get("metas") or {}),
+            ("Detalhamento de DM e DRC", anamnese.get("condicoes_especificas") or {}),
         ]
         for titulo, campos in secoes:
             documento.add_heading(titulo, level=2)
@@ -1165,6 +1188,7 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
             ("Condicoes socioeconomicas", anamnese.get("social") or {}),
             ("Escalas clinicas", anamnese.get("escalas") or {}),
             ("Metas nutricionais", anamnese.get("metas") or {}),
+            ("Detalhamento de DM e DRC", anamnese.get("condicoes_especificas") or {}),
         ):
             pdf.ln(2)
             pdf.set_font("Helvetica", "B", 10)
