@@ -491,7 +491,8 @@ class PainelMonitoramentoClinico(ctk.CTkFrame):
     """Registro conjunto de HGT e pressão na própria etapa da consulta, sem janelas auxiliares."""
 
     def __init__(self, master, caminho_banco, id_paciente, **kwargs):
-        super().__init__(master, fg_color=tema.FUNDO, **kwargs)
+        kwargs.setdefault("fg_color", tema.FUNDO)
+        super().__init__(master, **kwargs)
         import monitoramento_pressao as mp
 
         self.caminho_banco = caminho_banco

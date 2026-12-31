@@ -524,6 +524,24 @@ def salvar_ficha_dieta(db_path, dados, id_ficha_dieta=None):
     agora = _agora()
     conn = ga.conectar(db_path)
     try:
+        # O primeiro atendimento também cria o cadastro central; não é necessário
+        # desviar o profissional para uma tela antiga de cadastro de pacientes.
+        if id_paciente is None:
+            identificacao = ((dados.get("anamnese") or {}).get("identificacao") or {})
+            nascimento = str(identificacao.get("data_nascimento") or "").strip() or None
+            sexo = str(identificacao.get("genero") or "").strip() or None
+            cur_paciente = conn.execute(
+                "INSERT INTO Pacientes (nome,data_nascimento,sexo) VALUES(?,?,?)",
+                (nome, nascimento, sexo),
+            )
+            id_paciente = int(cur_paciente.lastrowid)
+            dados["id_paciente"] = id_paciente
+        else:
+            encontrado = conn.execute(
+                "SELECT 1 FROM Pacientes WHERE id_paciente=?", (id_paciente,)
+            ).fetchone()
+            if not encontrado:
+                raise ErroFichaDieta("O paciente selecionado não existe mais no cadastro.")
         if id_ficha_dieta is None:
             cur = conn.execute(
                 f"""INSERT INTO {TABELA_DIETAS}

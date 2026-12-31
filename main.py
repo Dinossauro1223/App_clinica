@@ -532,9 +532,8 @@ class AppClinica(ctk.CTk):
                 ("⌂", "Visão geral", lambda: self.abrir_pagina_principal("Visão geral", self.tela_inicio_painel, cache=False)),
             ]),
             ("CLÍNICA", [
-                ("👥", "Pacientes", lambda: self.abrir_pagina_principal("Pacientes", self.tela_pacientes)),
+                ("👥", "Atendimento ambulatorial", lambda: self.abrir_pagina_principal("Atendimento ambulatorial", self.tela_ficha_dieta_clinica, cache=False)),
                 ("🧪", "Catálogo de Exames", lambda: self.abrir_pagina_principal("Catálogo de Exames", self.tela_exames)),
-                ("🥗", "Ficha clínica de dieta", lambda: self.abrir_pagina_principal("Ficha clínica de dieta", self.tela_ficha_dieta_clinica, cache=False)),
             ]),
             ("MAPA NUTRICIONAL", [
                 ("🗺", "Mapa Nutricional", lambda: self.abrir_pagina_principal("Mapa Nutricional", self.tela_mapa)),
@@ -1917,6 +1916,10 @@ class AppClinica(ctk.CTk):
 
     # --- MÓDULO DE PACIENTES ---
     def tela_pacientes(self):
+        """Compatibilidade: a gestão de pacientes agora integra o atendimento ambulatorial."""
+        return self.tela_ficha_dieta_clinica()
+
+    def _tela_pacientes_legada_desativada(self):
         self.limpar_area_principal()
 
         tema.cabecalho_pagina(
