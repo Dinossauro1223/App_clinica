@@ -202,7 +202,8 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
             "circunferencia_cintura_cm", "circunferencia_quadril_cm",
             "circunferencia_panturrilha_cm", "def _desenhar_grafico_composicao",
             "amb.estimar_composicao_por_dobras", "classificar_imc",
-            "Relação cintura/quadril", "Não confirma sarcopenia",
+            "Relação cintura/quadril", "AWGS 2019", "Não diagnóstico de sarcopenia",
+            "risco = panturrilha < limite_cp",
         ):
             self.assertIn(termo, FONTE)
 
