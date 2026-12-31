@@ -456,7 +456,7 @@ class FichaDietaClinicaUI:
         bloco.pack(fill="x", padx=8, pady=(2, 6))
         item = {
             "nome": nome, "extra": extra, "habilitada": habilitada,
-            "hora": hora, "widget_horario": horario,
+            "hora": hora, "widget_horario": horario, "card": card,
             "recordatorio_widget": recordatorio, "recordatorio": "",
             "slot_vars": [tk.StringVar(value=""), tk.StringVar(value=""), tk.StringVar(value="")],
             "dose_vars": [tk.StringVar(value="1"), tk.StringVar(value="1"), tk.StringVar(value="1")],
@@ -488,6 +488,12 @@ class FichaDietaClinicaUI:
                 enumerate(self.meals), key=lambda par: (minutos(par[1]), par[0])
             )
         ]
+        # Reordena também os cartões do recordatório, sem recriar campos nem perder os textos.
+        if hasattr(self, "frame_recordatorio"):
+            for item in self.meals:
+                item["card"].pack_forget()
+            for item in self.meals:
+                item["card"].pack(fill="x", padx=4, pady=4)
         if hasattr(self, "frame_refeicoes_dieta"):
             self._render_refeicoes_dieta()
 

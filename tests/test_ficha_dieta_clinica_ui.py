@@ -3,6 +3,9 @@
 import ast
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+
+from ficha_dieta_clinica_ui import FichaDietaClinicaUI
 
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -37,6 +40,38 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         )
         self.assertIn("def _adicionar_refeicao_extra", FONTE)
         self.assertIn("＋ Adicionar refeição (ex.: segundo lanche)", FONTE)
+
+    def test_recordatorio_reordena_cartoes_pelo_horario(self):
+        class Valor:
+            def __init__(self, texto):
+                self.texto = texto
+
+            def get(self):
+                return self.texto
+
+        class Cartao:
+            def __init__(self):
+                self.reordenado = False
+
+            def pack_forget(self):
+                self.reordenado = True
+
+            def pack(self, **_kwargs):
+                self.reordenado = True
+
+        tela = object.__new__(FichaDietaClinicaUI)
+        tela.meals = [
+            {"nome": "Jantar", "hora": Valor("19:00"), "card": Cartao()},
+            {"nome": "Almoço", "hora": Valor("12:00"), "card": Cartao()},
+            {"nome": "Lanche extra", "hora": Valor("15:30"), "card": Cartao()},
+        ]
+        tela.frame_recordatorio = SimpleNamespace()
+        tela._ordenar_refeicoes_por_horario()
+        self.assertEqual(
+            [item["nome"] for item in tela.meals],
+            ["Almoço", "Lanche extra", "Jantar"],
+        )
+        self.assertTrue(all(item["card"].reordenado for item in tela.meals))
 
     def test_montagem_tem_preparacao_principal_e_duas_substituicoes(self):
         self.assertIn("Preparação do paciente", FONTE)
