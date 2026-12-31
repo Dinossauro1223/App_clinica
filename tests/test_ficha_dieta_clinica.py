@@ -347,6 +347,14 @@ class TestFichaDietaClinica(unittest.TestCase):
         self.assertEqual(recuperado["refeicoes"][0]["recordatorio"], "Pão e leite")
         self.assertEqual(recuperado["combinados"], ["Beber água ao longo do dia."])
 
+    def test_pdf_usa_largura_util_explicita_nas_celulas_de_largura_total(self):
+        fonte = (RAIZ / "ficha_dieta_clinica.py").read_text(encoding="utf-8")
+        bloco = fonte.split("def exportar_pdf", 1)[1]
+        self.assertIn("_pdf_largura_total_util(pdf)", fonte)
+        self.assertNotIn("pdf.cell(0,", bloco)
+        self.assertNotIn("pdf.multi_cell(0,", bloco)
+        self.assertIn("_pdf_multicell_largura_total(pdf, 4", bloco)
+
     def test_exporta_docx_e_pdf_com_cabecalho_e_tabela_de_quatro_colunas(self):
         identificador = fd.salvar_ficha_dieta(self.db, {
             "paciente_nome": "Maria de Souza",
