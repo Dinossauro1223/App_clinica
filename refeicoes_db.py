@@ -517,10 +517,20 @@ def _data_iso(valor):
 
 
 def _instante_iso(valor, campo):
-    try:
-        instante = datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
-    except (TypeError, ValueError):
-        raise ValueError(f"Informe {campo} em data e hora válidas.") from None
+    texto = str(valor or "").strip().replace("Z", "+00:00")
+    instante = None
+    for formato in ("%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S",
+                    "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
+        try:
+            instante = datetime.strptime(texto, formato)
+            break
+        except (TypeError, ValueError):
+            continue
+    if instante is None:
+        try:
+            instante = datetime.fromisoformat(texto)
+        except (TypeError, ValueError):
+            raise ValueError(f"Informe {campo} em data e hora válidas (DD/MM/AAAA HH:MM).") from None
     return instante.isoformat(timespec="seconds")
 
 
