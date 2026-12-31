@@ -1815,6 +1815,10 @@ class AppClinica(ctk.CTk):
 
     def _fechar_ultima_aba_lateral(self, event=None):
         """ESC fecha o editor lateral atual sem trocar a tela principal."""
+        # A ficha de preparação está sobreposta ao formulário clínico; seu
+        # próprio handler precisa confirmar o descarte antes de fechar qualquer painel.
+        if getattr(self, "_editor_preparacao_overlay", None) is not None:
+            return None
         if getattr(self, "_tela_inicial_ativa", False):
             return None
         try:
