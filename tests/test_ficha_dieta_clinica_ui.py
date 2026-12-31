@@ -25,13 +25,33 @@ def metodos(no_classe):
 
 
 class TestFichaDietaClinicaUI(unittest.TestCase):
-    def test_interface_tem_as_sete_etapas_solicitadas(self):
+    def test_interface_tem_as_oito_etapas_e_monitoramento_apos_contexto(self):
         for rotulo in (
-            "1 · Identificação", "2 · Contexto domiciliar", "3 · Exames e histórico",
-            "4 · Metas nutricionais", "5 · Recordatório 24 h",
-            "6 · Preparações e dieta", "7 · Combinados",
+            "1 · Identificação", "2 · Contexto domiciliar", "3 · HGT e pressão",
+            "4 · Exames e histórico clínico", "5 · Metas nutricionais",
+            "6 · Recordatório 24 h", "7 · Preparações e dieta", "8 · Combinados",
         ):
             self.assertIn(rotulo, FONTE)
+        etapas = FONTE.split("paginas = (", 1)[1].split(")", 1)[0]
+        self.assertLess(etapas.index("2 · Contexto domiciliar"), etapas.index("3 · HGT e pressão"))
+        self.assertLess(etapas.index("3 · HGT e pressão"), etapas.index("4 · Exames e histórico clínico"))
+
+    def test_entrada_e_historico_de_pacientes_permitem_abrir_e_exportar_fichas_antigas(self):
+        for trecho in (
+            "def _mostrar_lista_pacientes", "def _mostrar_historico_paciente",
+            "def _atualizar_historico_fichas", "def _abrir_ficha_selecionada",
+            "def _exportar_ficha_historica", "fd.listar_fichas_dieta",
+            "self.tree_pacientes.bind(\"<Double-1>\"",
+            "self.tree_historico.bind(\"<Double-1>\"",
+        ):
+            self.assertIn(trecho, FONTE)
+
+    def test_monitoramento_hgt_e_pressao_e_escalas_clinicas_sao_embutidos(self):
+        self.assertIn("PainelMonitoramentoClinico(", FONTE)
+        self.assertIn("self._adicionar_escala_clinica(linha_escalas, \"bristol\"", FONTE)
+        self.assertIn("self._adicionar_escala_clinica(linha_escalas, \"urina\"", FONTE)
+        self.assertIn("def _novo_medicamento", FONTE)
+        self.assertIn('"medicamentos": medicamentos', FONTE)
 
     def test_recordatorio_comeca_com_seis_refeicoes_e_permite_adicionais(self):
         self.assertIn(
