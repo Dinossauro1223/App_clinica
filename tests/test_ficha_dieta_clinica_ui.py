@@ -57,7 +57,8 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
             "def _montar_anexos_paciente", "def _anexar_arquivos_paciente",
             "def _atualizar_anexos_paciente", "def _abrir_anexo_paciente",
             "ap.listar_anexos", "ap.anexar_arquivos", "ap.abrir_anexo",
-            "Anexar fotos / arquivos",
+            "Anexar fotos / arquivos", "Desvincular",
+            "def _desvincular_anexo_paciente", "ap.desvincular_anexo",
         ):
             self.assertIn(trecho, FONTE)
 
