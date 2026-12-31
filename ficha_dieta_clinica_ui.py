@@ -838,7 +838,8 @@ class FichaDietaClinicaUI:
         sec = self._secao(
             master, "Antropometria",
             "As classificações são calculadas conforme idade, sexo e referências disponíveis. "
-            "As estimativas por dobras dependem da técnica de aferição e não substituem métodos instrumentais."
+            "A equação por dobras estima gordura subcutânea, não gordura visceral; a cintura é avaliada separadamente. "
+            "As estimativas dependem da técnica de aferição e não substituem métodos instrumentais."
         )
         self.antropometria = {}
 
@@ -1094,7 +1095,7 @@ class FichaDietaClinicaUI:
             self.lbl_risco_cintura.configure(
                 text=(
                     f"Cintura: {cintura:.1f} cm — {status} para adiposidade abdominal "
-                    f"(IDF: referência sul/central-americana ≥{limite} cm)."
+                    f"(IDF 2005: referência étnica sul/central-americana ≥{limite} cm)."
                 )
             )
         else:
@@ -1107,8 +1108,8 @@ class FichaDietaClinicaUI:
             self.lbl_rcq.configure(
                 text=(
                     f"Relação cintura/quadril: {rcq:.2f} — "
-                    f"{'acima' if rcq >= limite_rcq else 'abaixo'} do ponto de corte "
-                    f"de {limite_rcq:.2f}."
+                    f"{'atinge/ultrapassa' if rcq >= limite_rcq else 'abaixo'} o ponto de corte "
+                    f"da OMS 2008 ({limite_rcq:.2f})."
                 )
             )
         else:
