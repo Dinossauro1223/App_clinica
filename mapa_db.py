@@ -759,18 +759,18 @@ def recomendacoes_caracteristicas(db_path, registro):
         if item.get("codigo") == "dm":
             if tipo_dm == "gestacional":
                 abnt_dmg = (
-                    "AMERICAN DIABETES ASSOCIATION. 15. Management of Diabetes in Pregnancy: "
-                    "Standards of Care in Diabetes—2026. Diabetes Care, v. 49, Supplement 1, 2026. "
-                    "DOI: 10.2337/dc26-S015."
+                    "AMERICAN DIABETES ASSOCIATION PROFESSIONAL PRACTICE COMMITTEE FOR DIABETES. "
+                    "15. Management of Diabetes in Pregnancy: Standards of Care in Diabetes—2027. "
+                    "Diabetes Care, v. 50, Supplement 1, p. S362–S382, 2027. DOI: 10.2337/dc27-S015."
                 )
                 recomendacoes.append({
                     "sigla": "DMG", "nome": "Diabetes mellitus gestacional",
                     "idade_paciente_anos": idade, "faixa_etaria": "Gestação",
                     "mensagem": (
                         "Distribuir carboidratos ao longo do dia, priorizar alimentos in natura e fibras "
-                        "e monitorar a resposta glicêmica. Evitar restrição severa de carboidratos. "
-                        "Referências mínimas na gestação: 175 g de carboidratos, 71 g de proteínas "
-                        "e 28 g de fibras/dia; individualizar energia e ganho ponderal."
+                        "e monitorar a glicemia; evitar restrição severa de carboidratos. "
+                        "Mínimos na gestação: 175 g de carboidratos, 71 g de proteínas e 28 g de fibras/dia; "
+                        "individualizar energia e ganho ponderal."
                     ),
                     "citacao": "(ADA, 2026)", "referencia_abnt": abnt_dmg,
                     "referencia_url": "https://doi.org/10.2337/dc26-S015",

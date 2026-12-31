@@ -116,8 +116,8 @@ class TestCaracteristicasNutricionais(unittest.TestCase):
         self.assertIn("175 g", recomendacao["mensagem"])
         self.assertIn("71 g", recomendacao["mensagem"])
         self.assertIn("28 g", recomendacao["mensagem"])
-        self.assertIn("ADA, 2026", recomendacao["citacao"])
-        self.assertIn("10.2337/dc26-S015", recomendacao["referencia_abnt"])
+        self.assertIn("ADA, 2027", recomendacao["citacao"])
+        self.assertIn("10.2337/dc27-S015", recomendacao["referencia_abnt"])
 
     def test_faixa_etaria_usa_anos_completos_e_nao_avanca_por_meses(self):
         adolescente_dm2 = mdb.recomendacoes_caracteristicas(
