@@ -529,6 +529,17 @@ def salvar_ficha_dieta(db_path, dados, id_ficha_dieta=None):
         if id_paciente is None:
             identificacao = ((dados.get("anamnese") or {}).get("identificacao") or {})
             nascimento = str(identificacao.get("data_nascimento") or "").strip() or None
+            if nascimento:
+                normalizado = None
+                for formato in ("%Y-%m-%d", "%d/%m/%Y"):
+                    try:
+                        normalizado = datetime.strptime(nascimento[:10], formato).date().isoformat()
+                        break
+                    except ValueError:
+                        continue
+                if normalizado is None:
+                    raise ErroFichaDieta("Informe a data de nascimento no formato DD/MM/AAAA.")
+                nascimento = normalizado
             sexo = str(identificacao.get("genero") or "").strip() or None
             cur_paciente = conn.execute(
                 "INSERT INTO Pacientes (nome,data_nascimento,sexo) VALUES(?,?,?)",
