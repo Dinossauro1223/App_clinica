@@ -798,6 +798,9 @@ class FichaDietaClinicaUI:
                 )
             elif rotulo.startswith("Data"):
                 self.e_data = entry
+                self.e_data.bind(
+                    "<KeyRelease>", self._atualizar_antropometria_automatica, add="+"
+                )
             elif rotulo.startswith("Horário"):
                 self.e_hora_atendimento = entry
             else:
