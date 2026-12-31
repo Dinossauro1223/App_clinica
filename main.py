@@ -1962,33 +1962,34 @@ class AppClinica(ctk.CTk):
 
         barra_lista = ctk.CTkFrame(aba_lista, fg_color="transparent")
         barra_lista.pack(fill="x", padx=10, pady=(8, 2))
+        linha_acoes = ctk.CTkFrame(barra_lista, fg_color="transparent")
+        linha_acoes.pack(fill="x")
         self.btn_consulta_paciente = ctk.CTkButton(
-            barra_lista, text="Nova consulta do paciente selecionado",
+            linha_acoes, text="Nova consulta do paciente selecionado",
             command=self.iniciar_consulta_paciente, state="disabled",
             fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, text_color=tema.BRANCO,
             font=ctk.CTkFont(size=13, weight="bold")
         )
         self.btn_consulta_paciente.pack(side="left")
-        self.lbl_paciente_selecionado = ctk.CTkLabel(
-            barra_lista, text="Selecione um paciente para iniciar uma consulta.",
-            text_color=tema.SUAVE, font=ctk.CTkFont(size=12)
-        )
-        self.lbl_paciente_selecionado.pack(side="left", padx=12, fill="x", expand=True)
-
-        self.btn_adicionar_paciente = ctk.CTkButton(
-            barra_lista, text="＋ Adicionar paciente",
-            command=self._abrir_cadastro_paciente, width=165,
-            fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
-            text_color=tema.BRANCO, font=ctk.CTkFont(size=13, weight="bold")
-        )
-        self.btn_adicionar_paciente.pack(side="left", padx=4)
         self.btn_excluir_paciente = ctk.CTkButton(
-            barra_lista, text="🗑️ Excluir paciente",
+            linha_acoes, text="🗑️ Excluir paciente",
             command=self.eliminar_paciente, width=150, state="disabled",
             fg_color=tema.SUAVE, hover_color=tema.SUAVE,
             text_color=tema.TEXTO, font=ctk.CTkFont(size=13, weight="bold")
         )
-        self.btn_excluir_paciente.pack(side="right", padx=4)
+        self.btn_excluir_paciente.pack(side="right", padx=(4, 0))
+        self.btn_adicionar_paciente = ctk.CTkButton(
+            linha_acoes, text="＋ Adicionar paciente",
+            command=self._abrir_cadastro_paciente, width=165,
+            fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
+            text_color=tema.BRANCO, font=ctk.CTkFont(size=13, weight="bold")
+        )
+        self.btn_adicionar_paciente.pack(side="right", padx=4)
+        self.lbl_paciente_selecionado = ctk.CTkLabel(
+            barra_lista, text="Selecione um paciente para iniciar uma consulta.",
+            text_color=tema.SUAVE, font=ctk.CTkFont(size=12), anchor="w"
+        )
+        self.lbl_paciente_selecionado.pack(fill="x", padx=4, pady=(5, 0))
 
         tree_frame = ctk.CTkFrame(aba_lista, fg_color=tema.FUNDO)
         tree_frame.pack(fill="both", expand=True, padx=10, pady=10)
