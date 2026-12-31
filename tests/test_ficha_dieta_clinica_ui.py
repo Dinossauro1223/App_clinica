@@ -48,6 +48,12 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
 
     def test_monitoramento_hgt_e_pressao_e_escalas_clinicas_sao_embutidos(self):
         self.assertIn("PainelMonitoramentoClinico(", FONTE)
+        self.assertIn("copy.deepcopy(meta[\"snapshot\"])", FONTE)
+        monitoramento = (RAIZ / "monitoramento_glicemico.py").read_text(encoding="utf-8")
+        self.assertIn("def _desenhar_hgt", monitoramento)
+        self.assertIn("def _desenhar_pressao", monitoramento)
+        self.assertIn("self.canvas_hgt", monitoramento)
+        self.assertIn("self.canvas_pa", monitoramento)
         self.assertIn("self._adicionar_escala_clinica(linha_escalas, \"bristol\"", FONTE)
         self.assertIn("self._adicionar_escala_clinica(linha_escalas, \"urina\"", FONTE)
         self.assertIn("def _novo_medicamento", FONTE)
