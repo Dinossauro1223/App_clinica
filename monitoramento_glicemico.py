@@ -47,7 +47,16 @@ def salvar_hgt(caminho, id_paciente, valor, medido_em, contexto, observacoes="",
     valor = float(valor)
     if not 0 < valor < 2000:
         raise ValueError("O HGT deve ser maior que zero e menor que 2000 mg/dL.")
-    dt = datetime.strptime(medido_em, "%Y-%m-%d %H:%M")
+    texto_data_hora = str(medido_em or "").strip()
+    dt = None
+    for formato in ("%d/%m/%Y %H:%M", "%Y-%m-%d %H:%M"):
+        try:
+            dt = datetime.strptime(texto_data_hora, formato)
+            break
+        except (TypeError, ValueError):
+            continue
+    if dt is None:
+        raise ValueError("Informe data e horário no formato DD/MM/AAAA HH:MM.")
     if contexto not in CONTEXTOS:
         raise ValueError("Contexto glicêmico inválido.")
     carimbo = (agora or datetime.now()).isoformat(timespec="seconds")
