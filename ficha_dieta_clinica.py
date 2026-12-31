@@ -605,6 +605,11 @@ def _resumo_dieta(dados):
                     macros[campo] += valor * qtd
             chave = (receita.get("origem"), receita.get("id"), receita.get("nome"))
             preparacoes[chave] = receita
+        else:
+            # Refeição incluída no plano sem preparação principal ainda não tem energia/macros.
+            faltam_kcal = True
+            for campo in macros:
+                macros[campo] = None
         calorias_refeicoes.append((nome, kcal))
         for item in refeicao.get("preparacoes") or []:
             receita = (item or {}).get("receita") or {}
@@ -627,17 +632,23 @@ def _criar_graficos(dados, pasta):
     resumo = _resumo_dieta(dados)
     caminhos = {}
     nomes = [x[0] for x in resumo["kcal_por_refeicao"]]
-    valores = [x[1] or 0 for x in resumo["kcal_por_refeicao"]]
+    pares_validos = [(nome, valor) for nome, valor in resumo["kcal_por_refeicao"] if valor is not None]
     fig, ax = plt.subplots(figsize=(8.0, 3.6))
-    if nomes:
-        ax.bar(nomes, valores)
+    if pares_validos:
+        ax.bar([x[0] for x in pares_validos], [x[1] for x in pares_validos])
         ax.tick_params(axis="x", rotation=25, labelsize=8)
         ax.set_ylabel("kcal")
         ax.set_title("Energia diária proposta por refeição")
         ax.grid(axis="y", alpha=0.25)
+        if len(pares_validos) < len(nomes):
+            ax.text(
+                0.99, 0.98, "Refeições sem cálculo não aparecem no gráfico",
+                ha="right", va="top", transform=ax.transAxes, fontsize=8
+            )
     else:
-        ax.text(0.5, 0.5, "Nenhuma preparação principal selecionada",
+        ax.text(0.5, 0.5, "Energia não calculada: selecione preparações e confira a TBCA",
                 ha="center", va="center", transform=ax.transAxes)
+        ax.set_title("Energia diária proposta por refeição")
         ax.set_axis_off()
     fig.tight_layout()
     caminhos["dia"] = str(Path(pasta) / "energia_dia.png")

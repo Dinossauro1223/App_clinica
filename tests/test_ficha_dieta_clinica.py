@@ -173,6 +173,17 @@ class TestFichaDietaClinica(unittest.TestCase):
         self.assertEqual(resultado["carboidrato"], -10.0)
         self.assertEqual(resultado["lipidio"], 20.0)
 
+    def test_resumo_nao_apresenta_zero_kcal_sem_preparacoes(self):
+        resumo = fd._resumo_dieta({
+            "refeicoes": [{
+                "nome": "Desjejum",
+                "preparacoes": [],
+            }],
+        })
+        self.assertIsNone(resumo["kcal_dia"])
+        self.assertIsNone(resumo["macros_dia"]["proteina"])
+        self.assertEqual(resumo["kcal_por_refeicao"], [("Desjejum", None)])
+
     def test_limita_duas_substituicoes_por_refeicao(self):
         dados = {
             "paciente_nome": "Paciente de Teste",
