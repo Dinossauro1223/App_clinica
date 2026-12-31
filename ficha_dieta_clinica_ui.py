@@ -526,15 +526,21 @@ class FichaDietaClinicaUI:
             self.cb_genero.set("Feminino")
         elif sexo in {"m", "masculino", "homem"}:
             self.cb_genero.set("Masculino")
-        nascimento = item.get("data_nascimento")
-        try:
-            nascimento = date.fromisoformat(str(nascimento)[:10])
+        nascimento = str(item.get("data_nascimento") or "").strip()
+        nascimento_data = None
+        for formato in ("%Y-%m-%d", "%d/%m/%Y"):
+            try:
+                nascimento_data = datetime.strptime(nascimento[:10], formato).date()
+                break
+            except ValueError:
+                pass
+        if nascimento_data:
             hoje = date.today()
-            idade = hoje.year - nascimento.year - ((hoje.month, hoje.day) < (nascimento.month, nascimento.day))
+            idade = hoje.year - nascimento_data.year - (
+                (hoje.month, hoje.day) < (nascimento_data.month, nascimento_data.day)
+            )
             self.e_idade.delete(0, "end")
             self.e_idade.insert(0, str(idade))
-        except (TypeError, ValueError):
-            pass
 
     def _montar_identificacao(self, master):
         sec = self._secao(master, "Paciente e atendimento",
