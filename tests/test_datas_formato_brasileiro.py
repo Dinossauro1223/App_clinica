@@ -25,6 +25,7 @@ class TestDatasFormatoBrasileiro(unittest.TestCase):
     def test_data_e_hora_entre_iso_e_brasileiro(self):
         esperado = "31/12/2026 14:35"
         self.assertEqual(tema.data_hora_para_br("2026-12-31T14:35:00"), esperado)
+        self.assertEqual(tema.data_hora_para_br("31/12/2026 14:35:20"), esperado)
         self.assertEqual(
             tema.data_hora_para_iso(esperado), "2026-12-31T14:35:00"
         )
