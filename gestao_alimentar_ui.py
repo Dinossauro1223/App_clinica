@@ -2156,9 +2156,9 @@ class GestaoAlimentarUI:
         for iid in self.tree_ref_aut.get_children():
             self.tree_ref_aut.delete(iid)
         for indice, row in enumerate(autorizacoes):
-            vigencia = str(row.get("inicio_vigencia", ""))[:16].replace("T", " ")
+            vigencia = tema.data_hora_para_br(row.get("inicio_vigencia"))
             if row.get("fim_vigencia"):
-                vigencia += " até " + str(row["fim_vigencia"])[:16].replace("T", " ")
+                vigencia += " até " + tema.data_hora_para_br(row["fim_vigencia"])
             else:
                 vigencia += " em aberto"
             self.tree_ref_aut.insert(
