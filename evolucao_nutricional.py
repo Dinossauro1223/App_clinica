@@ -1036,11 +1036,19 @@ def gerar_evolucao(dados):
                 partes_renais.append(
                     "PP não abaixo do limiar de triagem para idosos; isso não exclui sarcopenia"
                 )
-            if renal.get("catabolismo") is True:
-                partes_renais.append("catabolismo: sinalizado na avaliação clínica")
-            elif renal.get("catabolismo") is False:
-                partes_renais.append("catabolismo: não sinalizado na avaliação clínica")
-            else:
+            for chave, rotulo in (
+                ("catabolismo", "catabolismo"),
+                ("risco_desnutricao", "risco de desnutrição"),
+                ("fragilidade_sarcopenia", "fragilidade/sarcopenia"),
+            ):
+                # Exibir somente avaliações explicitamente registradas; nenhum dado ausente
+                # é convertido em "não" ou em diagnóstico automático.
+                valor = renal.get(chave)
+                if valor is True:
+                    partes_renais.append(f"{rotulo}: sim")
+                elif valor is False:
+                    partes_renais.append(f"{rotulo}: não")
+            if renal.get("catabolismo") is None:
                 partes_renais.append(
                     "catabolismo: não inferido por antropometria isolada; avaliar condição clínica e inflamação"
                 )

@@ -951,8 +951,9 @@ def recomendacoes_caracteristicas(db_path, registro):
             "constipante": "Adaptar fibras e líquidos à causa da diarreia e ao estado de hidratação.",
             "drc": "Individualizar energia e proteína conforme estágio, TFGe, albuminúria e modalidade de tratamento.",
             "itu": (
-                "Na prevenção de recorrência de cistite, maior ingestão de água pode ser considerada "
-                "em mulheres pré-menopáusicas com baixa ingestão. Não é tratamento da ITU aguda."
+                "Na prevenção de cistite recorrente (prevenção de recorrência), maior ingestão de água "
+                "pode ser considerada em mulheres pré-menopáusicas com baixa ingestão. "
+                "Não é tratamento da ITU aguda. (ESPEN, 2021)"
             ),
         }
         if item.get("codigo") in orientacoes_resumidas:
