@@ -1,0 +1,126 @@
+# -*- coding: utf-8 -*-
+"""Contratos estruturais da interface da ficha clínica de dieta."""
+import ast
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from ficha_dieta_clinica_ui import FichaDietaClinicaUI
+
+
+RAIZ = Path(__file__).resolve().parents[1]
+FONTE = (RAIZ / "ficha_dieta_clinica_ui.py").read_text(encoding="utf-8")
+ARVORE = ast.parse(FONTE)
+
+
+def classe(nome):
+    return next(no for no in ARVORE.body if isinstance(no, ast.ClassDef) and no.name == nome)
+
+
+def metodos(no_classe):
+    return {
+        no.name: no for no in no_classe.body
+        if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+
+class TestFichaDietaClinicaUI(unittest.TestCase):
+    def test_interface_tem_as_sete_etapas_solicitadas(self):
+        for rotulo in (
+            "1 · Identificação", "2 · Contexto domiciliar", "3 · Exames e histórico",
+            "4 · Metas nutricionais", "5 · Recordatório 24 h",
+            "6 · Preparações e dieta", "7 · Combinados",
+        ):
+            self.assertIn(rotulo, FONTE)
+
+    def test_recordatorio_comeca_com_seis_refeicoes_e_permite_adicionais(self):
+        self.assertIn(
+            '"Desjejum", "Colação", "Almoço", "Lanche da tarde", "Jantar", "Ceia"',
+            FONTE,
+        )
+        self.assertIn("def _adicionar_refeicao_extra", FONTE)
+        self.assertIn("＋ Adicionar refeição (ex.: segundo lanche)", FONTE)
+
+    def test_recordatorio_reordena_cartoes_pelo_horario(self):
+        class Valor:
+            def __init__(self, texto):
+                self.texto = texto
+
+            def get(self):
+                return self.texto
+
+        class Cartao:
+            def __init__(self):
+                self.reordenado = False
+
+            def pack_forget(self):
+                self.reordenado = True
+
+            def pack(self, **_kwargs):
+                self.reordenado = True
+
+        tela = object.__new__(FichaDietaClinicaUI)
+        tela.meals = [
+            {"nome": "Jantar", "hora": Valor("19:00"), "card": Cartao()},
+            {"nome": "Almoço", "hora": Valor("12:00"), "card": Cartao()},
+            {"nome": "Lanche extra", "hora": Valor("15:30"), "card": Cartao()},
+        ]
+        tela.frame_recordatorio = SimpleNamespace()
+        tela._ordenar_refeicoes_por_horario()
+        self.assertEqual(
+            [item["nome"] for item in tela.meals],
+            ["Almoço", "Lanche extra", "Jantar"],
+        )
+        self.assertTrue(all(item["card"].reordenado for item in tela.meals))
+
+    def test_reordenamento_nao_troca_refeicao_ativa_com_cartao_oculto(self):
+        class Valor:
+            def __init__(self, ligado):
+                self.ligado = ligado
+
+            def get(self):
+                return self.ligado
+
+        tela = object.__new__(FichaDietaClinicaUI)
+        tela.meals = [
+            {"nome": "Desjejum", "habilitada": Valor(True)},
+            {"nome": "Colação", "habilitada": Valor(False)},
+            {"nome": "Almoço", "habilitada": Valor(True)},
+        ]
+        tela._render_refeicoes_dieta = lambda: None
+        tela._mover_refeicao(2, -1)
+        self.assertEqual(
+            [item["nome"] for item in tela.meals],
+            ["Almoço", "Colação", "Desjejum"],
+        )
+
+    def test_etapa_6_exibe_somente_refeicoes_marcadas(self):
+        self.assertIn("command=self._ao_alterar_refeicao", FONTE)
+        self.assertIn('item for item in self.meals if item["habilitada"].get()', FONTE)
+        self.assertIn("def _ao_alterar_refeicao", FONTE)
+        self.assertIn("self.meals.index(refeicao)", FONTE)
+
+    def test_montagem_tem_preparacao_principal_e_duas_substituicoes(self):
+        self.assertIn("Preparação do paciente", FONTE)
+        self.assertIn("Substituição 1", FONTE)
+        self.assertIn("Substituição 2", FONTE)
+        self.assertIn("def _mover_refeicao", FONTE)
+        self.assertIn('if not refeicao.get("slot_vars")', FONTE)
+
+    def test_ficha_tecnica_clinica_nao_exige_almoxarifado(self):
+        editor = FONTE.split("def _abrir_editor_preparacao", 1)[1]
+        self.assertIn("Ingredientes da TBCA", editor)
+        self.assertIn("Não há vínculo com produto, preço ou estoque.", editor)
+        self.assertIn("fd.salvar_preparacao(", editor)
+
+    def test_exportacao_exibe_docx_e_pdf(self):
+        self.assertIn("command=self.exportar_docx", FONTE)
+        self.assertIn("command=self.exportar_pdf", FONTE)
+
+    def test_implicacoes_laboratoriais_podem_ser_sugeridas_por_referencia(self):
+        self.assertIn("fd.sugestao_implicacao_exame", FONTE)
+        self.assertIn("def _sugerir_implicacao_linha_exame", FONTE)
+
+
+if __name__ == "__main__":
+    unittest.main()

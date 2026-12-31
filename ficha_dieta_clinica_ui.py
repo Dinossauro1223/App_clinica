@@ -1,0 +1,983 @@
+# -*- coding: utf-8 -*-
+"""Interface da ficha clínica de dieta em sete etapas."""
+from __future__ import annotations
+
+import tkinter as tk
+from tkinter import filedialog, messagebox
+from datetime import date, datetime
+
+import customtkinter as ctk
+import ficha_dieta_clinica as fd
+import gestao_alimentar_db as ga
+import mapa_db as mdb
+import tema
+
+
+class FichaDietaClinicaUI:
+    """Anamnese, recordatório, montagem da dieta e exportação para impressão."""
+
+    REFEICOES_PADRAO = (
+        "Desjejum", "Colação", "Almoço", "Lanche da tarde", "Jantar", "Ceia"
+    )
+    HISTORICO = (
+        ("DM", "Diabetes mellitus"), ("HAS", "Hipertensão arterial sistêmica"),
+        ("DRC", "Doença renal crônica"), ("ITU", "Infecção do trato urinário"),
+        ("CON", "Dieta constipante"), ("LAX", "Dieta laxativa"),
+    )
+
+    def __init__(self, app, db_path, base_dir):
+        self.app, self.db, self.base_dir = app, db_path, base_dir
+        self.id_ficha_dieta = None
+        self.pacientes = {}
+        self.preparacoes = {}
+        self.meals = []
+        self.exam_rows = []
+        self.combinados = []
+        fd.inicializar(self.db)
+
+    def mostrar(self):
+        self.app.limpar_area_principal()
+        area = self.app.area_principal
+        tema.cabecalho_pagina(
+            area, "Ficha clínica de dieta",
+            "Anamnese, recordatório alimentar, preparações, substituições e plano alimentar para impressão."
+        ).pack(fill="x", padx=20, pady=(14, 8))
+
+        self.tabs = ctk.CTkTabview(
+            area, segmented_button_selected_color=tema.VERDE_CLARO,
+            segmented_button_selected_hover_color=tema.SELECAO_HOVER,
+            segmented_button_unselected_color=tema.BRANCO,
+            segmented_button_unselected_hover_color=tema.VERDE_CLARO,
+            text_color=tema.TEXTO, corner_radius=tema.RAIO_CONTROLE
+        )
+        self.tabs.pack(fill="both", expand=True, padx=14, pady=(2, 8))
+        paginas = (
+            ("1 · Identificação", self._montar_identificacao),
+            ("2 · Contexto domiciliar", self._montar_social),
+            ("3 · Exames e histórico", self._montar_exames),
+            ("4 · Metas nutricionais", self._montar_metas),
+            ("5 · Recordatório 24 h", self._montar_recordatorio),
+            ("6 · Preparações e dieta", self._montar_dieta),
+            ("7 · Combinados", self._montar_combinados),
+        )
+        self.paginas = {}
+        for titulo, montar in paginas:
+            aba = self.tabs.add(titulo)
+            scroll = ctk.CTkScrollableFrame(aba, fg_color="transparent")
+            scroll.pack(fill="both", expand=True, padx=6, pady=6)
+            self.paginas[titulo] = scroll
+            montar(scroll)
+
+        rodape = ctk.CTkFrame(area, fg_color="transparent")
+        rodape.pack(fill="x", padx=18, pady=(0, 12))
+        ctk.CTkButton(
+            rodape, text="Salvar ficha", command=self.salvar,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=130
+        ).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(
+            rodape, text="Exportar DOCX", command=self.exportar_docx,
+            fg_color=tema.AZUL, hover_color=tema.AZUL_HOVER, width=130
+        ).pack(side="left", padx=6)
+        ctk.CTkButton(
+            rodape, text="Exportar PDF", command=self.exportar_pdf,
+            fg_color=tema.AZUL, hover_color=tema.AZUL_HOVER, width=130
+        ).pack(side="left", padx=6)
+        self.lbl_status = ctk.CTkLabel(
+            rodape, text="Rascunho ainda não salvo.", text_color=tema.SUAVE,
+            font=tema.fonte(10), anchor="e"
+        )
+        self.lbl_status.pack(side="right", fill="x", expand=True, padx=8)
+        self._carregar_pacientes()
+        self._atualizar_catalogo_preparacoes()
+
+    def _campo(self, master, titulo, placeholder="", largura=250, valor=""):
+        bloco = ctk.CTkFrame(master, fg_color="transparent")
+        ctk.CTkLabel(
+            bloco, text=titulo, text_color=tema.VERDE_ESC,
+            font=tema.fonte(11, "bold"), anchor="w"
+        ).pack(fill="x", pady=(2, 3))
+        campo = ctk.CTkEntry(
+            bloco, width=largura, placeholder_text=placeholder,
+            fg_color=tema.BRANCO, border_color=tema.BORDA,
+            text_color=tema.TEXTO
+        )
+        campo.pack(fill="x")
+        if valor:
+            campo.insert(0, str(valor))
+        return bloco, campo
+
+    def _texto(self, master, titulo, altura=3, largura=480, valor=""):
+        bloco = ctk.CTkFrame(master, fg_color="transparent")
+        ctk.CTkLabel(
+            bloco, text=titulo, text_color=tema.VERDE_ESC,
+            font=tema.fonte(11, "bold"), anchor="w"
+        ).pack(fill="x", pady=(2, 3))
+        campo = ctk.CTkTextbox(
+            bloco, height=altura * 25, width=largura,
+            fg_color=tema.BRANCO, border_width=1,
+            border_color=tema.BORDA, text_color=tema.TEXTO
+        )
+        campo.pack(fill="x")
+        if valor:
+            campo.insert("1.0", str(valor))
+        return bloco, campo
+
+    def _secao(self, master, titulo, descricao=None):
+        bloco = ctk.CTkFrame(master, fg_color=tema.BRANCO, corner_radius=10,
+                             border_width=1, border_color=tema.BORDA)
+        bloco.pack(fill="x", padx=5, pady=5)
+        ctk.CTkLabel(
+            bloco, text=titulo, text_color=tema.VERDE_ESC,
+            font=tema.fonte(13, "bold"), anchor="w"
+        ).pack(fill="x", padx=12, pady=(10, 3))
+        if descricao:
+            ctk.CTkLabel(
+                bloco, text=descricao, text_color=tema.SUAVE,
+                font=tema.fonte(10), anchor="w", justify="left",
+                wraplength=1050
+            ).pack(fill="x", padx=12, pady=(0, 6))
+        conteudo = ctk.CTkFrame(bloco, fg_color="transparent")
+        conteudo.pack(fill="x", padx=10, pady=(2, 10))
+        return conteudo
+
+    def _carregar_pacientes(self):
+        try:
+            lista = fd.listar_pacientes(self.db)
+        except Exception:
+            lista = []
+        self.pacientes = {
+            f'{item["nome"]} · ID {item["id_paciente"]}': item for item in lista
+        }
+        if getattr(self, "cb_paciente", None) is not None:
+            self.cb_paciente.configure(values=list(self.pacientes))
+    
+    def _selecionar_paciente(self, rotulo):
+        item = self.pacientes.get(rotulo)
+        if not item:
+            return
+        self.id_paciente = item["id_paciente"]
+        self.e_nome.delete(0, "end")
+        self.e_nome.insert(0, item["nome"])
+        sexo = str(item.get("sexo") or "").strip().lower()
+        if sexo in {"f", "feminino", "mulher"}:
+            self.cb_genero.set("Feminino")
+        elif sexo in {"m", "masculino", "homem"}:
+            self.cb_genero.set("Masculino")
+        nascimento = item.get("data_nascimento")
+        try:
+            nascimento = date.fromisoformat(str(nascimento)[:10])
+            hoje = date.today()
+            idade = hoje.year - nascimento.year - ((hoje.month, hoje.day) < (nascimento.month, nascimento.day))
+            self.e_idade.delete(0, "end")
+            self.e_idade.insert(0, str(idade))
+        except (TypeError, ValueError):
+            pass
+
+    def _montar_identificacao(self, master):
+        sec = self._secao(master, "Paciente e atendimento",
+                          "Selecione um paciente já cadastrado ou informe o nome completo. A seleção preserva o vínculo pelo ID.")
+        bloco, self.cb_paciente = self._campo(sec, "Buscar paciente cadastrado", "Digite ou selecione um paciente", 520)
+        self.cb_paciente.destroy()
+        self.cb_paciente = ctk.CTkComboBox(
+            bloco, values=[], width=520, command=self._selecionar_paciente,
+            fg_color=tema.BRANCO, border_color=tema.BORDA,
+            text_color=tema.TEXTO, dropdown_fg_color=tema.BRANCO
+        )
+        self.cb_paciente.pack(fill="x")
+        bloco.pack(fill="x", padx=4, pady=4)
+        self.id_paciente = None
+        grade = ctk.CTkFrame(sec, fg_color="transparent")
+        grade.pack(fill="x", padx=4, pady=4)
+        campos = [
+            ("Nome completo", "Nome do paciente", 390),
+            ("Data do atendimento", "AAAA-MM-DD", 170),
+            ("Idade", "Anos", 100),
+        ]
+        self.e_nome = self.e_data = self.e_idade = None
+        for idx, (rotulo, placeholder, width) in enumerate(campos):
+            box, entry = self._campo(grade, rotulo, placeholder, width,
+                                     date.today().isoformat() if rotulo.startswith("Data") else "")
+            box.grid(row=0, column=idx, sticky="ew", padx=5, pady=4)
+            if rotulo == "Nome completo":
+                self.e_nome = entry
+            elif rotulo.startswith("Data"):
+                self.e_data = entry
+            else:
+                self.e_idade = entry
+        for col in range(3):
+            grade.grid_columnconfigure(col, weight=1)
+        linha = ctk.CTkFrame(sec, fg_color="transparent")
+        linha.pack(fill="x", padx=4, pady=4)
+        ctk.CTkLabel(linha, text="Gênero", font=tema.fonte(11, "bold"),
+                     text_color=tema.VERDE_ESC).pack(side="left", padx=(5, 8))
+        self.cb_genero = ctk.CTkComboBox(
+            linha, values=["Feminino", "Masculino", "Outro", "Prefere não informar"],
+            width=210, fg_color=tema.BRANCO, border_color=tema.BORDA
+        )
+        self.cb_genero.set("Prefere não informar")
+        self.cb_genero.pack(side="left", padx=4)
+        ctk.CTkLabel(linha, text="Cor/raça", font=tema.fonte(11, "bold"),
+                     text_color=tema.VERDE_ESC).pack(side="left", padx=(18, 8))
+        self.cb_cor = ctk.CTkComboBox(
+            linha, values=["Branca", "Preta", "Parda", "Amarela", "Indígena", "Prefere não informar"],
+            width=230, fg_color=tema.BRANCO, border_color=tema.BORDA
+        )
+        self.cb_cor.set("Prefere não informar")
+        self.cb_cor.pack(side="left", padx=4)
+
+        sec = self._secao(master, "Antropometria")
+        grade = ctk.CTkFrame(sec, fg_color="transparent")
+        grade.pack(fill="x")
+        self.antropometria = {}
+        specs = (
+            ("peso_kg", "Peso atual (kg)"), ("altura_cm", "Altura (cm)"),
+            ("imc", "IMC (kg/m²)"), ("circunferencia_cintura_cm", "Cintura (cm)"),
+            ("circunferencia_braco_cm", "Braço (cm)"), ("circunferencia_panturrilha_cm", "Panturrilha (cm)"),
+            ("dobras_cutaneas_mm", "Dobras cutâneas (mm)"), ("outras_medidas", "Outras medidas"),
+        )
+        for idx, (key, label) in enumerate(specs):
+            box, entry = self._campo(grade, label, "", 205)
+            box.grid(row=idx // 4, column=idx % 4, sticky="ew", padx=5, pady=4)
+            self.antropometria[key] = entry
+        for col in range(4):
+            grade.grid_columnconfigure(col, weight=1)
+
+    def _montar_social(self, master):
+        sec = self._secao(master, "Escolaridade e condições socioeconômicas")
+        grade = ctk.CTkFrame(sec, fg_color="transparent")
+        grade.pack(fill="x")
+        self.social_entries = {}
+        for idx, (key, label, width) in enumerate((
+            ("escolaridade", "Escolaridade", 300),
+            ("renda_familiar", "Renda familiar mensal (R$)", 230),
+            ("moradores", "Pessoas que residem na casa", 200),
+        )):
+            bloco, entry = self._campo(grade, label, "", width)
+            bloco.grid(row=0, column=idx, sticky="ew", padx=5, pady=4)
+            self.social_entries[key] = entry
+        self.var_geladeira = tk.BooleanVar(value=False)
+        ctk.CTkCheckBox(
+            sec, text="Possui geladeira", variable=self.var_geladeira,
+            text_color=tema.TEXTO
+        ).pack(anchor="w", padx=8, pady=5)
+
+        sec = self._secao(master, "Equipamentos de cocção",
+                          "Marque todos os equipamentos disponíveis na residência.")
+        self.dispositivos = {}
+        grade = ctk.CTkFrame(sec, fg_color="transparent")
+        grade.pack(fill="x")
+        for idx, label in enumerate(("Fogão", "Torradeira", "Micro-ondas", "Air fryer")):
+            var = tk.BooleanVar(value=False)
+            self.dispositivos[label] = var
+            ctk.CTkCheckBox(grade, text=label, variable=var, text_color=tema.TEXTO).grid(
+                row=idx // 4, column=idx % 4, sticky="w", padx=8, pady=6
+            )
+        bloco, self.e_dispositivo_outro = self._campo(sec, "Outro equipamento", "Descreva outros aparelhos", 500)
+        bloco.pack(fill="x", padx=5, pady=4)
+
+        sec = self._secao(master, "Temperos utilizados em casa")
+        self.temperos = {}
+        linha = ctk.CTkFrame(sec, fg_color="transparent")
+        linha.pack(fill="x")
+        for label in ("Naturais", "Tempero completo"):
+            var = tk.BooleanVar(value=False)
+            self.temperos[label] = var
+            ctk.CTkCheckBox(linha, text=label, variable=var, text_color=tema.TEXTO).pack(
+                side="left", padx=8, pady=5
+            )
+        bloco, self.e_tempero_outro = self._campo(sec, "Outros temperos", "Descreva", 500)
+        bloco.pack(fill="x", padx=5, pady=4)
+
+    def _criar_historico(self, master, titulo):
+        sec = self._secao(master, titulo)
+        variaveis = {}
+        for codigo, nome in self.HISTORICO:
+            var = tk.BooleanVar(value=False)
+            variaveis[codigo] = var
+            ctk.CTkCheckBox(
+                sec, text=f"{codigo} — {nome}", variable=var,
+                text_color=tema.TEXTO
+            ).pack(anchor="w", padx=8, pady=3)
+        bloco, outro = self._campo(sec, "Outro", "Descreva outras doenças/complicações", 620)
+        bloco.pack(fill="x", padx=5, pady=4)
+        return variaveis, outro
+
+    def _montar_exames(self, master):
+        self.hist_pessoal, self.e_hist_outro = self._criar_historico(
+            master, "Histórico de doenças relatadas pelo paciente"
+        )
+        self.hist_familiar, self.e_hist_familiar_outro = self._criar_historico(
+            master, "Histórico familiar de doenças"
+        )
+        sec = self._secao(
+            master, "Exames laboratoriais",
+            "A classificação automática compara o resultado aos limites inferior/superior informados no laudo. "
+            "Para hemoglobina, ferritina, HbA1c, albumina/pré-albumina e função renal, o sistema sugere observações "
+            "com referências. A sugestão deve ser conferida pelo nutricionista; não é diagnóstico."
+        )
+        topo = ctk.CTkFrame(sec, fg_color="transparent")
+        topo.pack(fill="x")
+        ctk.CTkButton(
+            topo, text="＋ Adicionar exame", command=self._adicionar_exame,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+        ).pack(side="left", padx=4, pady=4)
+        self.lista_exames = ctk.CTkFrame(sec, fg_color="transparent")
+        self.lista_exames.pack(fill="x", pady=4)
+        self._adicionar_exame()
+
+    def _adicionar_exame(self):
+        card = ctk.CTkFrame(self.lista_exames, fg_color=tema.FUNDO, corner_radius=8)
+        card.pack(fill="x", padx=4, pady=5)
+        grade = ctk.CTkFrame(card, fg_color="transparent")
+        grade.pack(fill="x", padx=6, pady=5)
+        linha = {}
+        for idx, (key, label, width) in enumerate((
+            ("nome", "Exame", 220), ("valor", "Resultado", 105), ("unidade", "Unidade", 80),
+            ("minimo", "Limite inferior", 105), ("maximo", "Limite superior", 105),
+        )):
+            bloco, entry = self._campo(grade, label, "", width)
+            bloco.grid(row=0, column=idx, sticky="ew", padx=3, pady=2)
+            linha[key] = entry
+        status = ctk.CTkLabel(card, text="Sem intervalo de referência",
+                              text_color=tema.SUAVE, font=tema.fonte(10, "bold"))
+        status.pack(anchor="w", padx=10, pady=(0, 2))
+        grade2 = ctk.CTkFrame(card, fg_color="transparent")
+        grade2.pack(fill="x", padx=6, pady=(0, 6))
+        for idx, (key, label, width) in enumerate((
+            ("referencia", "Referência descrita no laudo", 250),
+            ("fonte", "Fonte / referência bibliográfica", 320),
+            ("implicacoes", "Possíveis implicações / observações", 440),
+        )):
+            bloco, entry = self._campo(grade2, label, "", width)
+            bloco.grid(row=0, column=idx, sticky="ew", padx=3, pady=2)
+            linha[key] = entry
+        linha["status"] = status
+        linha["card"] = card
+        self.exam_rows.append(linha)
+        for key in ("valor", "minimo", "maximo"):
+            linha[key].bind("<KeyRelease>", lambda _e, row=linha: self._classificar_linha_exame(row), add="+")
+            linha[key].bind("<FocusOut>", lambda _e, row=linha: self._sugerir_implicacao_linha_exame(row), add="+")
+        linha["nome"].bind("<FocusOut>", lambda _e, row=linha: self._sugerir_implicacao_linha_exame(row), add="+")
+        remover = ctk.CTkButton(
+            card, text="Remover exame", width=105, height=25,
+            fg_color=tema.LARANJA, hover_color=tema.LARANJA,
+            command=lambda row=linha: self._remover_exame(row)
+        )
+        remover.pack(anchor="e", padx=8, pady=(0, 6))
+
+    def _classificar_linha_exame(self, linha):
+        resultado = fd.classificar_exame(
+            linha["valor"].get(), linha["minimo"].get(), linha["maximo"].get()
+        )
+        cor = tema.SUAVE
+        if resultado.startswith("Abaixo"):
+            cor = tema.LARANJA
+        elif resultado.startswith("Acima"):
+            cor = tema.LARANJA
+        elif resultado.startswith("Dentro"):
+            cor = tema.VERDE
+        linha["status"].configure(text=resultado, text_color=cor)
+
+    def _sugerir_implicacao_linha_exame(self, linha):
+        """Sugere observação e referência apenas para analitos cobertos por fonte cadastrada."""
+        sugestao = fd.sugestao_implicacao_exame(
+            linha["nome"].get(), linha["status"].cget("text")
+        )
+        if not sugestao:
+            return
+        if not linha["implicacoes"].get().strip():
+            linha["implicacoes"].insert(0, sugestao["implicacoes"])
+        if not linha["fonte"].get().strip():
+            linha["fonte"].insert(0, sugestao["fonte"])
+
+    def _remover_exame(self, linha):
+        linha["card"].destroy()
+        if linha in self.exam_rows:
+            self.exam_rows.remove(linha)
+
+    def _montar_metas(self, master):
+        sec = self._secao(master, "Metas nutricionais",
+                          "As metas são definidas pelo nutricionista conforme avaliação e necessidades individuais.")
+        grade = ctk.CTkFrame(sec, fg_color="transparent")
+        grade.pack(fill="x")
+        self.meta_entries = {}
+        campos = (
+            ("energia_kcal_dia", "Energia (kcal/dia)"),
+            ("proteina_g_dia", "Proteínas (g/dia)"),
+            ("carboidrato_g_dia", "Carboidratos (g/dia)"),
+            ("lipidios_g_dia", "Lipídios (g/dia)"),
+            ("fibras_g_dia", "Fibras (g/dia)"),
+            ("agua_ml_dia", "Água (mL/dia)"),
+            ("sodio_mg_dia", "Sódio (mg/dia)"),
+        )
+        for idx, (key, label) in enumerate(campos):
+            bloco, entry = self._campo(grade, label, "", 210)
+            bloco.grid(row=idx // 4, column=idx % 4, sticky="ew", padx=5, pady=4)
+            self.meta_entries[key] = entry
+        for col in range(4):
+            grade.grid_columnconfigure(col, weight=1)
+        bloco, self.t_meta_observacoes = self._texto(sec, "Observações e justificativa das metas", 3, 900)
+        bloco.pack(fill="x", padx=5, pady=4)
+
+    def _montar_recordatorio(self, master):
+        sec = self._secao(
+            master, "Recordatório alimentar de 24 horas",
+            "Marque as refeições realizadas, registre o horário e descreva as preparações consumidas."
+        )
+        self.frame_recordatorio = ctk.CTkFrame(sec, fg_color="transparent")
+        self.frame_recordatorio.pack(fill="x")
+        self.meals = []
+        for nome in self.REFEICOES_PADRAO:
+            self._nova_refeicao(nome, False)
+        ctk.CTkButton(
+            sec, text="＋ Adicionar refeição (ex.: segundo lanche)",
+            command=self._adicionar_refeicao_extra,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+        ).pack(anchor="w", padx=5, pady=8)
+
+    def _nova_refeicao(self, nome, extra=False):
+        card = ctk.CTkFrame(self.frame_recordatorio, fg_color=tema.BRANCO,
+                            border_width=1, border_color=tema.BORDA, corner_radius=9)
+        card.pack(fill="x", padx=4, pady=4)
+        topo = ctk.CTkFrame(card, fg_color="transparent")
+        topo.pack(fill="x", padx=8, pady=(6, 2))
+        habilitada = tk.BooleanVar(value=bool(extra))
+        ctk.CTkCheckBox(
+            topo, text=nome, variable=habilitada, text_color=tema.VERDE_ESC,
+            font=tema.fonte(11, "bold"),
+            command=self._ao_alterar_refeicao
+        ).pack(side="left")
+        hora = tk.StringVar(value="")
+        ctk.CTkLabel(topo, text="Horário", text_color=tema.TEXTO,
+                     font=tema.fonte(10, "bold")).pack(side="left", padx=(20, 5))
+        horario = ctk.CTkEntry(topo, width=110, placeholder_text="HH:MM",
+                               textvariable=hora, fg_color=tema.BRANCO)
+        horario.pack(side="left")
+        bloco, recordatorio = self._texto(card, "Preparações consumidas", 2, 900)
+        bloco.pack(fill="x", padx=8, pady=(2, 6))
+        item = {
+            "nome": nome, "extra": extra, "habilitada": habilitada,
+            "hora": hora, "widget_horario": horario, "card": card,
+            "recordatorio_widget": recordatorio, "recordatorio": "",
+            "slot_vars": [tk.StringVar(value=""), tk.StringVar(value=""), tk.StringVar(value="")],
+            "dose_vars": [tk.StringVar(value="1"), tk.StringVar(value="1"), tk.StringVar(value="1")],
+        }
+        horario.bind("<FocusOut>", lambda _e: self._ordenar_refeicoes_por_horario(), add="+")
+        self.meals.append(item)
+        return item
+
+    def _adicionar_refeicao_extra(self):
+        numero = 1 + sum(1 for x in self.meals if x.get("extra"))
+        self._nova_refeicao(f"Refeição adicional {numero}", True)
+        self._render_refeicoes_dieta()
+        self.tabs.set("5 · Recordatório 24 h")
+
+    def _ordenar_refeicoes_por_horario(self):
+        """Insere horários adicionais na sequência cronológica; a etapa 6 ainda permite ajuste manual."""
+        def minutos(item):
+            texto = item["hora"].get().strip()
+            try:
+                hora, minuto = map(int, texto.split(":"))
+                if 0 <= hora <= 23 and 0 <= minuto <= 59:
+                    return hora * 60 + minuto
+            except (TypeError, ValueError):
+                pass
+            return 24 * 60 + 1
+
+        self.meals = [
+            item for _indice, item in sorted(
+                enumerate(self.meals), key=lambda par: (minutos(par[1]), par[0])
+            )
+        ]
+        # Reordena também os cartões do recordatório, sem recriar campos nem perder os textos.
+        if hasattr(self, "frame_recordatorio"):
+            for item in self.meals:
+                item["card"].pack_forget()
+            for item in self.meals:
+                item["card"].pack(fill="x", padx=4, pady=4)
+        if hasattr(self, "frame_refeicoes_dieta"):
+            self._render_refeicoes_dieta()
+
+    def _capturar_recordatorios(self):
+        for item in self.meals:
+            try:
+                item["recordatorio"] = item["recordatorio_widget"].get("1.0", "end-1c").strip()
+            except tk.TclError:
+                pass
+
+    def _montar_dieta(self, master):
+        sec = self._secao(
+            master, "Montagem da dieta proposta",
+            "Organize a sequência das refeições e selecione uma preparação principal e até duas substituições por refeição. "
+            "A comparação de macros é exibida para apoiar a conferência profissional."
+        )
+        barra = ctk.CTkFrame(sec, fg_color="transparent")
+        barra.pack(fill="x")
+        ctk.CTkButton(
+            barra, text="＋ Criar nova ficha técnica clínica",
+            command=self._abrir_editor_preparacao,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+        ).pack(side="left", padx=4, pady=4)
+        ctk.CTkButton(
+            barra, text="Atualizar preparações", command=self._atualizar_catalogo_preparacoes,
+            fg_color=tema.SUAVE, hover_color=tema.SUAVE
+        ).pack(side="left", padx=4, pady=4)
+        self.lbl_catalogo = ctk.CTkLabel(sec, text="", text_color=tema.SUAVE,
+                                         font=tema.fonte(10), anchor="w")
+        self.lbl_catalogo.pack(fill="x", padx=5, pady=3)
+        self.frame_refeicoes_dieta = ctk.CTkFrame(sec, fg_color="transparent")
+        self.frame_refeicoes_dieta.pack(fill="x")
+        self._render_refeicoes_dieta()
+
+    def _atualizar_catalogo_preparacoes(self):
+        try:
+            itens = fd.listar_preparacoes(self.db)
+            self.preparacoes = {}
+            valores = []
+            for item in itens:
+                origem = "GA" if item["origem"] == "gestao_alimentar" else "Clínica"
+                label = f'[{origem}] {item["nome"]} · {item["id"]}'
+                valores.append(label)
+                self.preparacoes[label] = item
+            if getattr(self, "lbl_catalogo", None) is not None:
+                self.lbl_catalogo.configure(text=f"{len(valores)} preparação(ões) disponíveis.")
+            if hasattr(self, "frame_refeicoes_dieta"):
+                self._render_refeicoes_dieta()
+        except Exception as exc:
+            if getattr(self, "lbl_catalogo", None) is not None:
+                self.lbl_catalogo.configure(text=f"Não foi possível carregar as preparações: {exc}")
+
+    def _ao_alterar_refeicao(self):
+        """Atualiza a etapa de prescrição quando uma refeição é marcada/desmarcada."""
+        self._render_refeicoes_dieta()
+
+    def _render_refeicoes_dieta(self):
+        if not hasattr(self, "frame_refeicoes_dieta"):
+            return
+        for widget in self.frame_refeicoes_dieta.winfo_children():
+            widget.destroy()
+        refeicoes_ativas = [
+            item for item in self.meals if item["habilitada"].get()
+        ]
+        if not refeicoes_ativas:
+            ctk.CTkLabel(
+                self.frame_refeicoes_dieta,
+                text="Marque as refeições realizadas na etapa 5 para montar a dieta.",
+                text_color=tema.SUAVE
+            ).pack(anchor="w", padx=8, pady=8)
+            return
+        for indice, refeicao in enumerate(refeicoes_ativas):
+            if not refeicao.get("slot_vars"):
+                refeicao["slot_vars"] = [tk.StringVar(value=""), tk.StringVar(value=""), tk.StringVar(value="")]
+            if not refeicao.get("dose_vars"):
+                refeicao["dose_vars"] = [tk.StringVar(value="1"), tk.StringVar(value="1"), tk.StringVar(value="1")]
+            indice_real = self.meals.index(refeicao)
+            card = ctk.CTkFrame(self.frame_refeicoes_dieta, fg_color=tema.BRANCO,
+                                 border_width=1, border_color=tema.BORDA, corner_radius=9)
+            card.pack(fill="x", padx=4, pady=4)
+            topo = ctk.CTkFrame(card, fg_color="transparent")
+            topo.pack(fill="x", padx=8, pady=(6, 2))
+            ctk.CTkLabel(
+                topo, text=f'{indice + 1}. {refeicao["nome"]}',
+                text_color=tema.VERDE_ESC, font=tema.fonte(12, "bold")
+            ).pack(side="left")
+            ctk.CTkLabel(
+                topo, text=f'Horário: {refeicao["hora"].get() or "não informado"}',
+                text_color=tema.SUAVE, font=tema.fonte(10)
+            ).pack(side="left", padx=12)
+            if indice > 0:
+                ctk.CTkButton(
+                    topo, text="↑", width=30, height=25,
+                    command=lambda i=indice_real: self._mover_refeicao(i, -1)
+                ).pack(side="right", padx=2)
+            if indice < len(refeicoes_ativas) - 1:
+                ctk.CTkButton(
+                    topo, text="↓", width=30, height=25,
+                    command=lambda i=indice_real: self._mover_refeicao(i, 1)
+                ).pack(side="right", padx=2)
+            grid = ctk.CTkFrame(card, fg_color="transparent")
+            grid.pack(fill="x", padx=8, pady=(2, 6))
+            for slot, (papel, rotulo) in enumerate((
+                ("principal", "Preparação do paciente"),
+                ("sub1", "Substituição 1"), ("sub2", "Substituição 2")
+            )):
+                linha = ctk.CTkFrame(grid, fg_color="transparent")
+                linha.pack(fill="x", pady=3)
+                ctk.CTkLabel(
+                    linha, text=rotulo, width=170, anchor="w",
+                    text_color=tema.TEXTO, font=tema.fonte(10, "bold")
+                ).pack(side="left", padx=3)
+                cb = ctk.CTkComboBox(
+                    linha, values=list(self.preparacoes), width=390,
+                    variable=refeicao["slot_vars"][slot],
+                    fg_color=tema.BRANCO, border_color=tema.BORDA,
+                    command=lambda _v, m=refeicao: self._atualizar_equivalencia(m)
+                )
+                cb.pack(side="left", padx=4, fill="x", expand=True)
+                dose = ctk.CTkEntry(
+                    linha, width=82, textvariable=refeicao["dose_vars"][slot],
+                    placeholder_text="Porções", fg_color=tema.BRANCO
+                )
+                dose.pack(side="left", padx=4)
+                dose.bind("<KeyRelease>", lambda _e, m=refeicao: self._atualizar_equivalencia(m), add="+")
+                dose.bind("<FocusOut>", lambda _e, m=refeicao: self._atualizar_equivalencia(m), add="+")
+            equivalencia = ctk.CTkLabel(
+                card, text="", text_color=tema.SUAVE, font=tema.fonte(9),
+                anchor="w", justify="left"
+            )
+            equivalencia.pack(fill="x", padx=12, pady=(0, 7))
+            refeicao["lbl_equivalencia"] = equivalencia
+            self._atualizar_equivalencia(refeicao)
+
+    def _mover_refeicao(self, indice, deslocamento):
+        """Move a refeição entre posições marcadas, sem trocar com cartões ocultos."""
+        posicoes_ativas = [
+            i for i, item in enumerate(self.meals) if item["habilitada"].get()
+        ]
+        try:
+            posicao_visivel = posicoes_ativas.index(indice)
+        except ValueError:
+            return
+        destino_visivel = posicao_visivel + int(deslocamento)
+        if destino_visivel < 0 or destino_visivel >= len(posicoes_ativas):
+            return
+        origem = posicoes_ativas[posicao_visivel]
+        destino = posicoes_ativas[destino_visivel]
+        self.meals[origem], self.meals[destino] = self.meals[destino], self.meals[origem]
+        self._render_refeicoes_dieta()
+
+    def _atualizar_equivalencia(self, refeicao):
+        try:
+            labels = [var.get().strip() for var in refeicao["slot_vars"]]
+            if not labels[0] or labels[0] not in self.preparacoes:
+                texto = "Selecione a preparação principal para comparar as substituições."
+            else:
+                def carregar(slot):
+                    meta = self.preparacoes[labels[slot]]
+                    receita = fd.obter_preparacao(self.db, meta["origem"], meta["id"])
+                    try:
+                        dose = float(refeicao["dose_vars"][slot].get().strip().replace(",", "."))
+                    except (TypeError, ValueError):
+                        dose = 1.0
+                    nutrientes = receita.get("nutrientes_por_porcao") or {}
+                    receita["nutrientes_por_porcao"] = {
+                        chave: (valor * dose if isinstance(valor, (int, float)) else None)
+                        for chave, valor in nutrientes.items()
+                    }
+                    return receita
+
+                principal = carregar(0)
+                partes = []
+                for slot in (1, 2):
+                    if not labels[slot] or labels[slot] not in self.preparacoes:
+                        continue
+                    meta = self.preparacoes[labels[slot]]
+                    alternativa = carregar(slot)
+                    diferencas = fd.comparar_substituicao(principal, alternativa)
+                    resumo = []
+                    for chave, rotulo in (("kcal", "kcal"), ("proteina", "proteína"),
+                                          ("carboidrato", "carboidrato"), ("lipidio", "lipídios")):
+                        valor = diferencas.get(chave)
+                        resumo.append(f"{rotulo}: {'não calculado' if valor is None else f'{valor:+.1f}%'}")
+                    partes.append(meta["nome"] + " — " + "; ".join(resumo))
+                texto = (
+                    "Diferença das quantidades escolhidas em relação à principal: "
+                    + (" | ".join(partes) if partes else "selecione ao menos uma substituição.")
+                )
+            if refeicao.get("lbl_equivalencia") is not None:
+                refeicao["lbl_equivalencia"].configure(text=texto)
+        except Exception as exc:
+            if refeicao.get("lbl_equivalencia") is not None:
+                refeicao["lbl_equivalencia"].configure(text=f"Comparação indisponível: {exc}")
+
+    def _montar_combinados(self, master):
+        sec = self._secao(
+            master, "Combinados com o paciente",
+            "Os combinados serão impressos logo após o quadro DIETA PROPOSTA, numerados na ordem abaixo."
+        )
+        self.frame_combinados = ctk.CTkFrame(sec, fg_color="transparent")
+        self.frame_combinados.pack(fill="x")
+        self.combinados = []
+        for _ in range(6):
+            self._novo_combinado()
+        ctk.CTkButton(
+            sec, text="＋ Adicionar combinado",
+            command=self._novo_combinado,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+        ).pack(anchor="w", padx=5, pady=8)
+
+    def _novo_combinado(self):
+        indice = len(self.combinados) + 1
+        bloco, campo = self._texto(
+            self.frame_combinados, f"Combinado {indice}", 2, 900
+        )
+        bloco.pack(fill="x", padx=5, pady=4)
+        self.combinados.append(campo)
+
+    def _coletar(self):
+        self._capturar_recordatorios()
+        exames = []
+        for linha in self.exam_rows:
+            nome = linha["nome"].get().strip()
+            valor = linha["valor"].get().strip()
+            if not nome and not valor:
+                continue
+            minimo, maximo = linha["minimo"].get().strip(), linha["maximo"].get().strip()
+            classificacao = fd.classificar_exame(valor, minimo, maximo)
+            exames.append({
+                "nome": nome, "valor": valor, "unidade": linha["unidade"].get().strip(),
+                "limite_inferior": minimo, "limite_superior": maximo,
+                "referencia": linha["referencia"].get().strip() or (
+                    f"{minimo or '—'} a {maximo or '—'} {linha['unidade'].get().strip()}".strip()
+                ),
+                "classificacao": classificacao,
+                "implicacoes": linha["implicacoes"].get().strip(),
+                "fonte": linha["fonte"].get().strip(),
+            })
+        historico = [codigo for codigo, var in self.hist_pessoal.items() if var.get()]
+        familiar = [codigo for codigo, var in self.hist_familiar.items() if var.get()]
+        if self.e_hist_outro.get().strip():
+            historico.append("Outro: " + self.e_hist_outro.get().strip())
+        if self.e_hist_familiar_outro.get().strip():
+            familiar.append("Outro: " + self.e_hist_familiar_outro.get().strip())
+        social = {key: widget.get().strip() for key, widget in self.social_entries.items()}
+        social["possui_geladeira"] = bool(self.var_geladeira.get())
+        social["aparelhos_coccao"] = [
+            label for label, var in self.dispositivos.items() if var.get()
+        ]
+        if self.e_dispositivo_outro.get().strip():
+            social["aparelhos_coccao"].append("Outro: " + self.e_dispositivo_outro.get().strip())
+        social["temperos"] = [label for label, var in self.temperos.items() if var.get()]
+        if self.e_tempero_outro.get().strip():
+            social["temperos"].append("Outro: " + self.e_tempero_outro.get().strip())
+
+        identificacao = {
+            "idade": self.e_idade.get().strip(),
+            "genero": self.cb_genero.get().strip(),
+            "cor_raca": self.cb_cor.get().strip(),
+            **{key: widget.get().strip() for key, widget in self.antropometria.items()},
+        }
+        metas = {key: widget.get().strip() for key, widget in self.meta_entries.items()}
+        metas["observacoes"] = self.t_meta_observacoes.get("1.0", "end-1c").strip()
+
+        refeicoes = []
+        for refeicao in self.meals:
+            if not refeicao["habilitada"].get():
+                continue
+            preparacoes = []
+            for indice, var in enumerate(refeicao["slot_vars"]):
+                label = var.get().strip()
+                if not label or label not in self.preparacoes:
+                    continue
+                meta = self.preparacoes[label]
+                receita = fd.obter_preparacao(self.db, meta["origem"], meta["id"])
+                try:
+                    quantidade_porcoes = float(
+                        refeicao["dose_vars"][indice].get().strip().replace(",", ".")
+                    )
+                except (TypeError, ValueError):
+                    raise fd.ErroFichaDieta("Informe uma quantidade numérica de porções para cada preparação.")
+                if quantidade_porcoes <= 0:
+                    raise fd.ErroFichaDieta("A quantidade de porções deve ser maior que zero.")
+                preparacoes.append({
+                    "papel": "principal" if indice == 0 else "substituicao",
+                    "quantidade_porcoes": quantidade_porcoes,
+                    "receita": receita,
+                })
+            refeicoes.append({
+                "nome": refeicao["nome"], "horario": refeicao["hora"].get().strip(),
+                "recordatorio": refeicao.get("recordatorio", ""),
+                "preparacoes": preparacoes,
+            })
+        return {
+            "id_paciente": self.id_paciente,
+            "paciente_nome": self.e_nome.get().strip(),
+            "data_atendimento": self.e_data.get().strip(),
+            "anamnese": {
+                "identificacao": identificacao, "social": social,
+                "exames": exames, "historico_doencas": historico,
+                "historico_familiar": familiar, "metas": metas,
+            },
+            "refeicoes": refeicoes,
+            "combinados": [
+                campo.get("1.0", "end-1c").strip()
+                for campo in self.combinados if campo.get("1.0", "end-1c").strip()
+            ],
+        }
+
+    def salvar(self):
+        try:
+            dados = self._coletar()
+            self.id_ficha_dieta = fd.salvar_ficha_dieta(
+                self.db, dados, self.id_ficha_dieta
+            )
+            self.lbl_status.configure(
+                text=f'Ficha salva · registro {self.id_ficha_dieta} · {datetime.now().strftime("%H:%M:%S")}',
+                text_color=tema.VERDE
+            )
+            return self.id_ficha_dieta
+        except Exception as exc:
+            messagebox.showerror("Ficha clínica de dieta", str(exc), parent=self.app)
+            return None
+
+    def exportar_docx(self):
+        identificador = self.salvar()
+        if not identificador:
+            return
+        destino = filedialog.asksaveasfilename(
+            parent=self.app, title="Exportar ficha de dieta em DOCX",
+            defaultextension=".docx", filetypes=[("Documento Word", "*.docx")],
+            initialfile="Ficha_de_Dieta.docx"
+        )
+        if not destino:
+            return
+        try:
+            fd.exportar_docx(self.db, identificador, destino)
+            messagebox.showinfo("Exportação concluída", f"Arquivo DOCX criado:\n{destino}", parent=self.app)
+        except Exception as exc:
+            messagebox.showerror("Exportar DOCX", str(exc), parent=self.app)
+
+    def exportar_pdf(self):
+        identificador = self.salvar()
+        if not identificador:
+            return
+        destino = filedialog.asksaveasfilename(
+            parent=self.app, title="Exportar ficha de dieta em PDF",
+            defaultextension=".pdf", filetypes=[("Documento PDF", "*.pdf")],
+            initialfile="Ficha_de_Dieta.pdf"
+        )
+        if not destino:
+            return
+        try:
+            fd.exportar_pdf(self.db, identificador, destino)
+            messagebox.showinfo("Exportação concluída", f"Arquivo PDF criado:\n{destino}", parent=self.app)
+        except Exception as exc:
+            messagebox.showerror("Exportar PDF", str(exc), parent=self.app)
+
+    def _abrir_editor_preparacao(self):
+        janela = ctk.CTkToplevel(self.app)
+        janela.title("Nova ficha técnica clínica")
+        janela.geometry("900x760")
+        janela.minsize(720, 600)
+        janela.transient(self.app)
+        janela.grab_set()
+        titulo = ctk.CTkFrame(janela, fg_color="transparent")
+        titulo.pack(fill="x", padx=14, pady=(12, 5))
+        ctk.CTkLabel(
+            titulo, text="Cadastro de preparação clínica",
+            font=tema.fonte(18, "bold"), text_color=tema.VERDE_ESC
+        ).pack(side="left")
+        scroll = ctk.CTkScrollableFrame(janela, fg_color="transparent")
+        scroll.pack(fill="both", expand=True, padx=10, pady=4)
+        grade = ctk.CTkFrame(scroll, fg_color="transparent")
+        grade.pack(fill="x")
+        bloco, nome = self._campo(grade, "Nome da preparação", "", 360)
+        bloco.grid(row=0, column=0, sticky="ew", padx=5, pady=4)
+        bloco, categoria = self._campo(grade, "Categoria", "Ex.: prato principal", 200)
+        bloco.grid(row=0, column=1, sticky="ew", padx=5, pady=4)
+        bloco, rendimento = self._campo(grade, "Rendimento (porções)", "Ex.: 4", 150)
+        bloco.grid(row=0, column=2, sticky="ew", padx=5, pady=4)
+        bloco, rendimento_texto = self._campo(grade, "Rendimento descrito", "Ex.: 4 porções de 120 g", 380)
+        bloco.grid(row=1, column=0, columnspan=2, sticky="ew", padx=5, pady=4)
+        bloco, descricao = self._texto(scroll, "Descrição", 2, 820)
+        bloco.pack(fill="x", padx=5, pady=4)
+        bloco, modo = self._texto(scroll, "Modo de preparo", 4, 820)
+        bloco.pack(fill="x", padx=5, pady=4)
+
+        sec = self._secao(scroll, "Ingredientes da TBCA",
+                          "Informe a quantidade em gramas e a medida caseira correspondente. Não há vínculo com produto, preço ou estoque.")
+        ingredientes_frame = ctk.CTkFrame(sec, fg_color="transparent")
+        ingredientes_frame.pack(fill="x")
+        linhas_ingredientes = []
+
+        def adicionar_ingrediente():
+            card = ctk.CTkFrame(ingredientes_frame, fg_color=tema.FUNDO, corner_radius=8)
+            card.pack(fill="x", padx=4, pady=4)
+            busca = ctk.CTkEntry(card, placeholder_text="Pesquisar alimento na TBCA", width=260)
+            busca.grid(row=0, column=0, padx=4, pady=7)
+            resultados = ctk.CTkComboBox(card, values=[], width=370, fg_color=tema.BRANCO)
+            resultados.grid(row=0, column=1, padx=4, pady=7)
+            quantidade = ctk.CTkEntry(card, placeholder_text="Quantidade (g)", width=120)
+            quantidade.grid(row=0, column=2, padx=4, pady=7)
+            medida = ctk.CTkEntry(card, placeholder_text="Medida caseira", width=190)
+            medida.grid(row=0, column=3, padx=4, pady=7)
+            linha = {"card": card, "busca": busca, "resultados": resultados,
+                     "quantidade": quantidade, "medida": medida, "mapa": {}}
+
+            def pesquisar():
+                try:
+                    itens = fd.pesquisar_tbca(self.db, busca.get().strip(), 60)
+                    mapa = {
+                        f'{x["alimento"]} · {x["id_tbca"]}': x["id_tbca"] for x in itens
+                    }
+                    linha["mapa"] = mapa
+                    resultados.configure(values=list(mapa))
+                    if mapa:
+                        resultados.set(next(iter(mapa)))
+                    else:
+                        resultados.set("")
+                        messagebox.showinfo("TBCA", "Nenhum alimento encontrado para a busca.", parent=janela)
+                except Exception as exc:
+                    messagebox.showerror("TBCA", str(exc), parent=janela)
+
+            ctk.CTkButton(card, text="Buscar", width=65, command=pesquisar).grid(
+                row=0, column=4, padx=3, pady=7
+            )
+            ctk.CTkButton(
+                card, text="×", width=30, fg_color=tema.LARANJA,
+                command=lambda row=linha: remover_ingrediente(row)
+            ).grid(row=0, column=5, padx=3, pady=7)
+            linhas_ingredientes.append(linha)
+
+        def remover_ingrediente(linha):
+            linha["card"].destroy()
+            if linha in linhas_ingredientes:
+                linhas_ingredientes.remove(linha)
+
+        ctk.CTkButton(
+            sec, text="＋ Adicionar ingrediente", command=adicionar_ingrediente,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+        ).pack(anchor="w", padx=5, pady=6)
+        adicionar_ingrediente()
+
+        botoes = ctk.CTkFrame(janela, fg_color="transparent")
+        botoes.pack(fill="x", padx=14, pady=12)
+
+        def salvar_preparacao():
+            try:
+                ingredientes = []
+                for linha in linhas_ingredientes:
+                    rotulo = linha["resultados"].get().strip()
+                    tbca_id = linha["mapa"].get(rotulo)
+                    if not tbca_id:
+                        continue
+                    quantidade = linha["quantidade"].get().strip()
+                    if not quantidade:
+                        raise fd.ErroFichaDieta("Informe a quantidade em gramas de todos os ingredientes selecionados.")
+                    ingredientes.append({
+                        "tbca_id": tbca_id, "quantidade_g": quantidade,
+                        "medida_caseira": linha["medida"].get().strip(),
+                    })
+                fd.salvar_preparacao(
+                    self.db, nome.get(), categoria.get(), rendimento.get(),
+                    ingredientes, descricao.get("1.0", "end-1c"),
+                    modo.get("1.0", "end-1c"), rendimento_texto.get()
+                )
+                janela.destroy()
+                self._atualizar_catalogo_preparacoes()
+                messagebox.showinfo(
+                    "Preparação cadastrada",
+                    "A nova preparação clínica está disponível para a montagem da dieta.",
+                    parent=self.app
+                )
+            except Exception as exc:
+                messagebox.showerror("Salvar preparação", str(exc), parent=janela)
+
+        ctk.CTkButton(
+            botoes, text="Salvar preparação", command=salvar_preparacao,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=155
+        ).pack(side="left", padx=4)
+        ctk.CTkButton(
+            botoes, text="Cancelar", command=janela.destroy,
+            fg_color=tema.SUAVE, width=100
+        ).pack(side="left", padx=4)

@@ -535,6 +535,7 @@ class AppClinica(ctk.CTk):
             ("CLÍNICA", [
                 ("👥", "Pacientes", lambda: self.abrir_pagina_principal("Pacientes", self.tela_pacientes)),
                 ("🧪", "Catálogo de Exames", lambda: self.abrir_pagina_principal("Catálogo de Exames", self.tela_exames)),
+                ("🥗", "Ficha clínica de dieta", lambda: self.abrir_pagina_principal("Ficha clínica de dieta", self.tela_ficha_dieta_clinica, cache=False)),
             ]),
             ("MAPA NUTRICIONAL", [
                 ("🗺", "Mapa Nutricional", lambda: self.abrir_pagina_principal("Mapa Nutricional", self.tela_mapa)),
@@ -1333,6 +1334,11 @@ class AppClinica(ctk.CTk):
         """Abre fichas técnicas e a análise observacional de retiradas da cozinha."""
         from gestao_alimentar_ui import GestaoAlimentarUI
         GestaoAlimentarUI(self, caminho_do_banco(), get_base_path()).mostrar()
+
+    def tela_ficha_dieta_clinica(self):
+        """Abre a anamnese e a montagem da dieta ambulatorial/clínica."""
+        from ficha_dieta_clinica_ui import FichaDietaClinicaUI
+        FichaDietaClinicaUI(self, caminho_do_banco(), get_base_path()).mostrar()
 
     def tela_fechamento_diario(self):
         """Abre o fechamento local, a exportação documental e o histórico versionado."""
