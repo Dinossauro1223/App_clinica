@@ -386,7 +386,14 @@ def obter_preparacao(db_path, origem, identificador):
         calculo = ga.calcular_ficha(db_path, int(identificador))
         ficha = calculo["ficha"]
         nutrientes = calculo["nutrientes_per_capita"]
-        macro = {campo: _numero(nutrientes.get(campo)) for campo in MACROS}
+        faltantes = calculo.get("nutrientes_faltantes") or {}
+        macro = {
+            campo: (
+                None if int(faltantes.get(campo) or 0) > 0
+                else _numero(nutrientes.get(campo))
+            )
+            for campo in MACROS
+        }
         ingredientes = []
         for item in calculo["linhas"]:
             ingredientes.append({

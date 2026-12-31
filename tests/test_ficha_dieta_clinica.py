@@ -3,6 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from docx import Document
 
@@ -134,6 +135,30 @@ class TestFichaDietaClinica(unittest.TestCase):
             item["origem"] == "clinica" and item["id"] == identificador
             for item in catalogo
         ))
+
+    def test_ficha_existente_marca_macros_parciais_como_incompletos(self):
+        calculo = {
+            "ficha": {
+                "nome": "Receita antiga", "categoria": "Prato",
+                "porcoes": 2, "descricao": "", "modo_preparo": "Cozinhar",
+                "etapas_preparo": [],
+            },
+            "nutrientes_per_capita": {
+                "kcal": 150, "proteina": 8, "carboidrato": 20, "lipidio": 4,
+            },
+            "nutrientes_faltantes": {
+                "kcal": 0, "proteina": 1, "carboidrato": 0, "lipidio": 0,
+            },
+            "linhas": [{
+                "nome": "Ingrediente de teste", "tbca_id": "TBCA-TESTE-001",
+                "qtd_per_capita": 50, "unidade": "g", "medida_caseira": "1/2 unidade",
+            }],
+        }
+        with patch.object(ga, "calcular_ficha", return_value=calculo):
+            receita = fd.obter_preparacao(self.db, "gestao_alimentar", 123)
+        self.assertEqual(receita["nutrientes_por_porcao"]["kcal"], 150)
+        self.assertIsNone(receita["nutrientes_por_porcao"]["proteina"])
+        self.assertIn("proteina", receita["nutrientes_incompletos"])
 
     def test_comparacao_de_substituicoes_considera_macros_por_porcao(self):
         principal = {"nutrientes_por_porcao": {
