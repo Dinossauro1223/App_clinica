@@ -2452,7 +2452,15 @@ class FichaDietaClinicaUI:
             "genero": self.cb_genero.get().strip(),
             "cor_raca": self.cb_cor.get().strip(),
             "hora_atendimento": self.e_hora_atendimento.get().strip(),
-            **{key: widget.get().strip() for key, widget in self.antropometria.items()},
+            **{key: widget.get().strip() for key, widget in self.antropometria.items()
+               if key != "imc"},
+            "classificacao_imc": self.lbl_imc_classificacao.cget("text"),
+            "risco_cintura": self.lbl_risco_cintura.cget("text"),
+            "relacao_cintura_quadril": self.lbl_rcq.cget("text"),
+            "risco_panturrilha": self.lbl_risco_panturrilha.cget("text"),
+            "composicao_corporal_estimativa": copy.deepcopy(
+                self._composicao_corporal_atual
+            ),
         }
         escalas = {
             chave: variavel.get().strip()
