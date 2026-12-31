@@ -72,6 +72,83 @@ def calcular_imc(peso_kg, altura_m):
     return peso / (altura ** 2)
 
 
+def estimar_composicao_por_dobras(
+    peso_kg, idade_anos, sexo, tricipital_mm, bicipital_mm,
+    subescapular_mm, suprailiaca_mm,
+):
+    """Estima gordura e massa livre de gordura por Durnin-Womersley + Siri.
+
+    A equação requer as quatro dobras e foi desenvolvida para pessoas de
+    aproximadamente 16–72 anos. Não usar em pediatria, gestação, edema importante
+    ou fora das faixas etárias sem equação validada para a população avaliada.
+    """
+    idade = int(numero(idade_anos, "idade"))
+    peso = numero(peso_kg, "peso em kg")
+    if not 16 <= idade <= 72:
+        raise ErroAmbulatorial(
+            "A estimativa por Durnin–Womersley está validada para aproximadamente 16 a 72 anos."
+        )
+    if not 1 <= peso <= 500:
+        raise ErroAmbulatorial("Peso fora da faixa plausível para a estimativa.")
+    sexo_norm = normalizar_sexo(sexo)
+    dobras = [
+        numero(valor, rotulo)
+        for valor, rotulo in (
+            (tricipital_mm, "dobra tricipital"),
+            (bicipital_mm, "dobra bicipital"),
+            (subescapular_mm, "dobra subescapular"),
+            (suprailiaca_mm, "dobra supra-ilíaca"),
+        )
+    ]
+    if any(valor <= 0 or valor > 80 for valor in dobras):
+        raise ErroAmbulatorial(
+            "As quatro dobras devem estar entre 0 e 80 mm; confira unidade e técnica."
+        )
+    soma = sum(dobras)
+    log_soma = math.log10(soma)
+    faixas = (
+        (17, 19),
+        (20, 29),
+        (30, 39),
+        (40, 49),
+        (50, 72),
+    )
+    faixa = next((indice for indice, (minimo, maximo) in enumerate(faixas)
+                  if minimo <= idade <= maximo), None)
+    if faixa is None:
+        raise ErroAmbulatorial("Idade sem coeficiente validado para esta equação.")
+    coeficientes = {
+        "H": (
+            (1.1620, 0.0630), (1.1631, 0.0632), (1.1422, 0.0544),
+            (1.1620, 0.0700), (1.1715, 0.0779),
+        ),
+        "M": (
+            (1.1549, 0.0678), (1.1599, 0.0717), (1.1423, 0.0632),
+            (1.1333, 0.0612), (1.1339, 0.0645),
+        ),
+    }
+    constante, coeficiente = coeficientes[sexo_norm][faixa]
+    densidade = constante - coeficiente * log_soma
+    if not math.isfinite(densidade) or densidade <= 0:
+        raise ErroAmbulatorial("A densidade corporal estimada ficou fora da faixa válida.")
+    percentual_gordura = (4.95 / densidade - 4.50) * 100
+    if not math.isfinite(percentual_gordura) or not 2 <= percentual_gordura <= 70:
+        raise ErroAmbulatorial(
+            "O percentual estimado ficou fora da faixa plausível; revise as medidas e a equação."
+        )
+    massa_gorda = peso * percentual_gordura / 100
+    massa_livre_gordura = peso - massa_gorda
+    return {
+        "metodo": "Durnin–Womersley (1974) + Siri (1961)",
+        "soma_dobras_mm": soma,
+        "densidade_g_ml": densidade,
+        "percentual_gordura": percentual_gordura,
+        "massa_gorda_kg": massa_gorda,
+        "massa_livre_gordura_kg": massa_livre_gordura,
+        "faixa_etaria": faixas[faixa],
+    }
+
+
 def calcular_dri_2023_adulto(idade_anos, sexo, peso_kg, altura_cm, nivel_atividade="inativo"):
     """EER de adultos pela Tabela 5-16 de Dietary Reference Intakes for Energy (NASEM, 2023)."""
     idade = numero(idade_anos, "idade")
