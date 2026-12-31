@@ -1490,7 +1490,8 @@ class GestaoAlimentarUI:
             self.lbl_consumo_status.configure(text="Consultando transferências e horários por HTTP…")
 
         def trabalho():
-            importacao = importar_movimentos_cozinha_http(self.db, api, inicio, fim)
+            inicio_iso, fim_iso = tema.data_para_iso(inicio), tema.data_para_iso(fim)
+            importacao = importar_movimentos_cozinha_http(self.db, api, inicio_iso, fim_iso)
             config = api.get("admin/refeicoes").get("refeicoes", [])
             janelas = {
                 str(x["refeicao"]).strip().lower(): {
@@ -1499,8 +1500,8 @@ class GestaoAlimentarUI:
                 for x in config if x.get("ativa")
             }
             from datetime import date as data_cls, timedelta
-            primeiro = data_cls.fromisoformat(tema.data_para_iso(inicio))
-            ultimo = data_cls.fromisoformat(tema.data_para_iso(fim))
+            primeiro = data_cls.fromisoformat(inicio_iso)
+            ultimo = data_cls.fromisoformat(fim_iso)
             totais = {
                 "alocadas": 0, "rascunhos": 0, "sem_horario": 0,
                 "horario_ambiguo": 0, "sem_preparacao": 0,
@@ -3614,7 +3615,7 @@ class RegistroProducaoHistoricoDialog:
                          font=ctk.CTkFont(size=17, weight="bold"),
                          text_color=VERDE_ESC).pack(anchor="w", padx=16, pady=(14, 4))
             texto = (
-                f"Data: {registro['data']} · Refeição: {registro['refeicao']}\n"
+                f"Data: {tema.data_para_br(registro['data'])} · Refeição: {registro['refeicao']}\n"
                 f"Categoria: {registro.get('categoria_snapshot') or 'Geral'}\n"
                 f"Porções planejadas: {_fmt_num(registro.get('porcoes_planejadas'), 0)}\n"
                 f"Porções produzidas: {_fmt_num(registro.get('porcoes_produzidas'), 0)}\n"
