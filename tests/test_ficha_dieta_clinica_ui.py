@@ -32,7 +32,7 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
             "6 · Recordatório 24 h", "7 · Preparações e dieta", "8 · Combinados",
         ):
             self.assertIn(rotulo, FONTE)
-        etapas = FONTE.split("paginas = (", 1)[1].split(")", 1)[0]
+        etapas = FONTE.split("paginas = (", 1)[1].split("self.paginas = {}", 1)[0]
         self.assertLess(etapas.index("2 · Contexto domiciliar"), etapas.index("3 · HGT e pressão"))
         self.assertLess(etapas.index("3 · HGT e pressão"), etapas.index("4 · Exames e histórico clínico"))
 
@@ -52,6 +52,15 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         self.assertIn("self._adicionar_escala_clinica(linha_escalas, \"urina\"", FONTE)
         self.assertIn("def _novo_medicamento", FONTE)
         self.assertIn('"medicamentos": medicamentos', FONTE)
+
+    def test_tela_geral_pacientes_posiciona_adicionar_e_excluir_na_barra_sem_fab(self):
+        principal = (RAIZ / "main.py").read_text(encoding="utf-8")
+        tela = principal.split("def tela_pacientes(self):", 1)[1].split("def _abrir_cadastro_paciente", 1)[0]
+        self.assertIn("self.btn_adicionar_paciente", tela)
+        self.assertIn("self.btn_excluir_paciente", tela)
+        self.assertNotIn("self.fab_paciente", tela)
+        self.assertIn('state="disabled"', tela)
+        self.assertIn("fg_color=tema.ERRO if habilitado else tema.SUAVE", principal)
 
     def test_recordatorio_comeca_com_seis_refeicoes_e_permite_adicionais(self):
         self.assertIn(
