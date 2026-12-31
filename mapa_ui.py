@@ -450,10 +450,11 @@ class MapaUI:
             text_color=tema.SUAVE
         ).pack(side="left", padx=(5, 5), pady=3)
         _btn(linha_filtros, "‹", lambda: self._mudar_dia(-1), 30, CINZA_BTN, CINZA_HOVER, 28).pack(side="left", padx=2, pady=2)
-        self.e_data = tema.CampoData(
+        self.e_data = ctk.CTkEntry(
             linha_filtros, width=108, justify="center", height=28,
             placeholder_text="DD/MM/AAAA"
         )
+        tema.aplicar_mascara_data(self.e_data)
         self.e_data.pack(side="left", padx=3, pady=2)
         self.e_data.bind("<Return>", lambda e: self._aplicar_data())
         _btn(linha_filtros, "›", lambda: self._mudar_dia(1), 30, CINZA_BTN, CINZA_HOVER, 28).pack(side="left", padx=2, pady=2)
