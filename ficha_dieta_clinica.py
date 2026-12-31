@@ -973,6 +973,8 @@ def exportar_docx(db_path, id_ficha_dieta, destino):
             ("Detalhamento de DM e DRC", anamnese.get("condicoes_especificas") or {}),
         ]
         for titulo, campos in secoes:
+            if not campos:
+                continue
             documento.add_heading(titulo, level=2)
             for chave, valor in campos.items():
                 valor_formatado = _formatar_valor_anamnese(valor)
@@ -1190,6 +1192,8 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
             ("Metas nutricionais", anamnese.get("metas") or {}),
             ("Detalhamento de DM e DRC", anamnese.get("condicoes_especificas") or {}),
         ):
+            if not campos:
+                continue
             pdf.ln(2)
             pdf.set_font("Helvetica", "B", 10)
             _pdf_cell_largura_total(pdf, 6, _pdf_seguro(titulo), ln=1)
