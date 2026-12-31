@@ -207,7 +207,8 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         self.assertIn('primeira_consulta = historico_completo[-1]', bloco)
         self.assertIn('primeira_id = int(primeira_consulta["id_ficha_dieta"])', bloco)
         self.assertIn("if ficha_atual_id != primeira_id:", bloco)
-        self.assertIn("fd.obter_ficha_dieta(self.db, primeira_id)", bloco)
+        self.assertIn("self._ficha_comparacao_base = fd.obter_ficha_dieta(", bloco)
+        self.assertIn("self.db, primeira_id", bloco)
 
     def test_implicacoes_laboratoriais_podem_ser_sugeridas_por_referencia(self):
         self.assertIn("fd.sugestao_implicacao_exame", FONTE)
