@@ -1203,9 +1203,8 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
                 if valor_formatado is not None:
                     # Reposiciona na margem esquerda: o cursor pode permanecer
                     # no limite direito após uma célula de largura automática.
-                    pdf.set_x(pdf.l_margin)
-                    pdf.multi_cell(
-                        0, 4, _pdf_seguro(
+                    _pdf_multicell_largura_total(
+                        pdf, 4, _pdf_seguro(
                             f"{str(chave).replace('_', ' ').capitalize()}: {valor_formatado}"
                         )
                     )
