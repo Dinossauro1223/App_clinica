@@ -105,7 +105,7 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         self.assertIn("Substituição 1", FONTE)
         self.assertIn("Substituição 2", FONTE)
         self.assertIn("def _mover_refeicao", FONTE)
-        self.assertIn("if not refeicao.get(\\"slot_vars\\")", FONTE)
+        self.assertIn('if not refeicao.get("slot_vars")', FONTE)
 
     def test_ficha_tecnica_clinica_nao_exige_almoxarifado(self):
         editor = FONTE.split("def _abrir_editor_preparacao", 1)[1]
