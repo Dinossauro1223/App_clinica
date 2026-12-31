@@ -354,7 +354,22 @@ class TestFichaDietaClinica(unittest.TestCase):
             "anamnese": {
                 "identificacao": {
                     "idade": "40", "data_nascimento": "1986-12-30",
-                    "genero": "Feminino", "peso_kg": "70", "hora_atendimento": "10:35"
+                    "genero": "Feminino", "peso_kg": "70", "hora_atendimento": "10:35",
+                    "classificacao_imc": "Classificação: Eutrofia",
+                    "composicao_corporal_estimativa": {
+                        "metodo": "Durnin–Womersley (1974) + Siri (1961)",
+                        "percentual_gordura": 28.5,
+                        "massa_gorda_kg": 19.95,
+                        "massa_livre_gordura_kg": 50.05,
+                    },
+                },
+                "condicoes_especificas": {
+                    "diabetes": {"tipo": "Tipo 2"},
+                    "drc": {
+                        "modalidade": "Tratamento conservador",
+                        "estagio": "G3a",
+                        "tfge_ml_min_173": "52",
+                    },
                 },
                 "social": {"escolaridade": "Ensino médio", "possui_geladeira": False},
                 "escalas": {"bristol": "4 — Lisa e macia", "urina": "2 — Clara"},
@@ -389,6 +404,9 @@ class TestFichaDietaClinica(unittest.TestCase):
         self.assertIn("Possui geladeira: Não", texto)
         self.assertIn("hora atendimento: 10:35", texto.lower())
         self.assertIn("Escalas clínicas", texto)
+        self.assertIn("Gordura corporal estimada: 28.5%", texto)
+        self.assertIn("Diabetes mellitus: Tipo 2", texto)
+        self.assertIn("DRC — modalidade: Tratamento conservador", texto)
         self.assertIn("Medicamento teste", "\n".join(
             cell.text for table in documento.tables for row in table.rows for cell in row.cells
         ))
