@@ -195,10 +195,13 @@ def data_hora_para_br(valor: str) -> str:
     try:
         return datetime.fromisoformat(str(valor).strip().replace("Z", "+00:00")).strftime("%d/%m/%Y %H:%M")
     except (TypeError, ValueError):
-        try:
-            return datetime.strptime(str(valor).strip(), "%d/%m/%Y %H:%M").strftime("%d/%m/%Y %H:%M")
-        except (TypeError, ValueError):
-            return str(valor)
+        texto = str(valor).strip()
+        for formato in ("%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S"):
+            try:
+                return datetime.strptime(texto, formato).strftime("%d/%m/%Y %H:%M")
+            except (TypeError, ValueError):
+                continue
+        return str(valor)
 
 
 def data_valida(texto: str) -> bool:
