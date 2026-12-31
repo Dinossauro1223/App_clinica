@@ -2038,8 +2038,8 @@ class GestaoAlimentarUI:
         """Atualização opcional pelo servidor; não bloqueia a consulta local."""
         try:
             from datetime import date as data_cls
-            inicio = data_cls.fromisoformat(self.e_ref_inicio.get().strip()).isoformat()
-            fim = data_cls.fromisoformat(self.e_ref_fim.get().strip()).isoformat()
+            inicio = tema.data_para_iso(self.e_ref_inicio.get().strip())
+            fim = tema.data_para_iso(self.e_ref_fim.get().strip())
             if fim < inicio:
                 raise ValueError("A data final deve ser igual ou posterior à inicial.")
         except Exception as exc:
