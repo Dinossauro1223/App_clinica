@@ -1973,7 +1973,22 @@ class AppClinica(ctk.CTk):
             barra_lista, text="Selecione um paciente para iniciar uma consulta.",
             text_color=tema.SUAVE, font=ctk.CTkFont(size=12)
         )
-        self.lbl_paciente_selecionado.pack(side="left", padx=12)
+        self.lbl_paciente_selecionado.pack(side="left", padx=12, fill="x", expand=True)
+
+        self.btn_adicionar_paciente = ctk.CTkButton(
+            barra_lista, text="＋ Adicionar paciente",
+            command=self._abrir_cadastro_paciente, width=165,
+            fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
+            text_color=tema.BRANCO, font=ctk.CTkFont(size=13, weight="bold")
+        )
+        self.btn_adicionar_paciente.pack(side="left", padx=4)
+        self.btn_excluir_paciente = ctk.CTkButton(
+            barra_lista, text="🗑️ Excluir paciente",
+            command=self.eliminar_paciente, width=150, state="disabled",
+            fg_color=tema.SUAVE, hover_color=tema.SUAVE,
+            text_color=tema.TEXTO, font=ctk.CTkFont(size=13, weight="bold")
+        )
+        self.btn_excluir_paciente.pack(side="right", padx=4)
 
         tree_frame = ctk.CTkFrame(aba_lista, fg_color=tema.FUNDO)
         tree_frame.pack(fill="both", expand=True, padx=10, pady=10)
@@ -1995,25 +2010,8 @@ class AppClinica(ctk.CTk):
         self.tree.bind("<Double-1>", self.abrir_perfil_paciente)
         self.tree.bind("<<TreeviewSelect>>", self._atualizar_acao_consulta_paciente)
         self.carregar_tabela_pacientes()
-
-        self.fab_paciente = ctk.CTkButton(
-            self.area_principal, text="+ Adicionar paciente",
-            command=self._abrir_cadastro_paciente, width=190, height=44,
-            corner_radius=22, fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
-            text_color=tema.BRANCO, font=ctk.CTkFont(size=14, weight="bold")
-        )
-        self.fab_paciente.place(relx=0.98, rely=0.98, anchor="se")
-
-        # Botão de exclusão debajo de la tabla (acción destructiva em vermelho)
-        ctk.CTkButton(
-            aba_lista,
-            text="🗑️ Excluir Paciente",
-            fg_color=tema.ERRO,
-            hover_color=tema.ERRO_HOVER,
-            text_color=tema.BRANCO,
-            font=ctk.CTkFont(size=15, weight="bold"),
-            command=self.eliminar_paciente,
-        ).pack(fill="x", padx=10, pady=10)
+        self.tabview.set("Pacientes Cadastrados")
+        self._atualizar_acao_consulta_paciente()
 
     def _abrir_cadastro_paciente(self):
         """Abre a aba de cadastro pelo botão flutuante."""
@@ -2024,6 +2022,12 @@ class AppClinica(ctk.CTk):
         selecionados = self.tree.selection()
         habilitado = bool(selecionados)
         self.btn_consulta_paciente.configure(state="normal" if habilitado else "disabled")
+        self.btn_excluir_paciente.configure(
+            state="normal" if habilitado else "disabled",
+            fg_color=tema.ERRO if habilitado else tema.SUAVE,
+            hover_color=tema.ERRO_HOVER if habilitado else tema.SUAVE,
+            text_color=tema.BRANCO if habilitado else tema.TEXTO,
+        )
         if habilitado:
             valores = self.tree.item(selecionados[0], "values")
             self.lbl_paciente_selecionado.configure(text=f"Paciente: {valores[1]}")
