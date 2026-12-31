@@ -1429,9 +1429,83 @@ class FichaDietaClinicaUI:
                 sec, text=f"{codigo} — {nome}", variable=var,
                 text_color=tema.TEXTO
             ).pack(anchor="w", padx=8, pady=3)
+        if titulo == "Doenças e condições clínicas relatadas":
+            self._montar_detalhes_dm_drc(sec, variaveis)
         bloco, outro = self._campo(sec, "Outro", "Descreva outras doenças/complicações", 620)
         bloco.pack(fill="x", padx=5, pady=4)
         return variaveis, outro
+
+    def _montar_detalhes_dm_drc(self, master, variaveis):
+        """Exibe os detalhes da condição somente quando a doença correspondente é marcada."""
+        self.frame_dm_detalhes = ctk.CTkFrame(master, fg_color=tema.FUNDO, corner_radius=8)
+        ctk.CTkLabel(
+            self.frame_dm_detalhes, text="Detalhamento do diabetes mellitus",
+            font=tema.fonte(10, "bold"), text_color=tema.VERDE_ESC,
+        ).pack(anchor="w", padx=8, pady=(7, 2))
+        bloco, _ = self._campo(self.frame_dm_detalhes, "Tipo de diabetes", "Selecione o tipo", 260)
+        _[0:0] if isinstance(_, list) else None
+        self.cb_tipo_dm = ctk.CTkComboBox(
+            bloco, values=["Tipo 1", "Tipo 2", "Gestacional"],
+            state="readonly", width=260, fg_color=tema.BRANCO,
+            border_color=tema.BORDA,
+        )
+        self.cb_tipo_dm.pack(fill="x")
+        bloco.pack(fill="x", padx=8, pady=(2, 7))
+        self.frame_drc_detalhes = ctk.CTkFrame(master, fg_color=tema.FUNDO, corner_radius=8)
+        ctk.CTkLabel(
+            self.frame_drc_detalhes, text="Detalhamento da doença renal",
+            font=tema.fonte(10, "bold"), text_color=tema.VERDE_ESC,
+        ).pack(anchor="w", padx=8, pady=(7, 2))
+        grade_drc = ctk.CTkFrame(self.frame_drc_detalhes, fg_color="transparent")
+        grade_drc.pack(fill="x", padx=5, pady=3)
+        bloco, _campo_temp = self._campo(grade_drc, "Modalidade/tratamento", "Selecione", 255)
+        self.cb_modalidade_drc = ctk.CTkComboBox(
+            bloco,
+            values=[
+                "Tratamento conservador", "Hemodiálise", "Diálise peritoneal",
+                "Transplante renal", "Lesão renal aguda", "Outra / não informada",
+            ],
+            state="readonly", width=255, fg_color=tema.BRANCO, border_color=tema.BORDA,
+        )
+        self.cb_modalidade_drc.pack(fill="x")
+        bloco.grid(row=0, column=0, sticky="ew", padx=4, pady=3)
+        bloco, _campo_temp = self._campo(grade_drc, "Estágio da DRC", "Selecione", 160)
+        self.cb_estagio_drc = ctk.CTkComboBox(
+            bloco, values=["G1", "G2", "G3a", "G3b", "G4", "G5", "Não informado"],
+            state="readonly", width=160, fg_color=tema.BRANCO, border_color=tema.BORDA,
+        )
+        self.cb_estagio_drc.pack(fill="x")
+        bloco.grid(row=0, column=1, sticky="ew", padx=4, pady=3)
+        bloco, self.e_tfge_drc = self._campo(
+            grade_drc, "TFGe do laudo (mL/min/1,73 m²)", "", 240
+        )
+        bloco.grid(row=0, column=2, sticky="ew", padx=4, pady=3)
+        for coluna in range(3):
+            grade_drc.grid_columnconfigure(coluna, weight=1)
+        ctk.CTkLabel(
+            self.frame_drc_detalhes,
+            text="Registre os dados do laudo; o estágio não é inferido apenas pela marcação de DRC.",
+            text_color=tema.SUAVE, font=tema.fonte(9), wraplength=680, anchor="w",
+        ).pack(fill="x", padx=8, pady=(0, 7))
+        variaveis["DM"].trace_add(
+            "write", lambda *_: self._atualizar_visibilidade_detalhes_condicoes()
+        )
+        variaveis["DRC"].trace_add(
+            "write", lambda *_: self._atualizar_visibilidade_detalhes_condicoes()
+        )
+        self._atualizar_visibilidade_detalhes_condicoes()
+
+    def _atualizar_visibilidade_detalhes_condicoes(self):
+        if not hasattr(self, "hist_pessoal"):
+            return
+        if self.hist_pessoal["DM"].get():
+            self.frame_dm_detalhes.pack(fill="x", padx=7, pady=4)
+        else:
+            self.frame_dm_detalhes.pack_forget()
+        if self.hist_pessoal["DRC"].get():
+            self.frame_drc_detalhes.pack(fill="x", padx=7, pady=4)
+        else:
+            self.frame_drc_detalhes.pack_forget()
 
     def _montar_exames(self, master):
         sec_escalas = self._secao(
@@ -2137,6 +2211,20 @@ class FichaDietaClinicaUI:
             historico.append("Outro: " + self.e_hist_outro.get().strip())
         if self.e_hist_familiar_outro.get().strip():
             familiar.append("Outro: " + self.e_hist_familiar_outro.get().strip())
+        condicoes_especificas = {
+            "diabetes": {
+                "tipo": self.cb_tipo_dm.get().strip() if hasattr(self, "cb_tipo_dm") else "",
+            },
+            "drc": {
+                "modalidade": self.cb_modalidade_drc.get().strip() if hasattr(self, "cb_modalidade_drc") else "",
+                "estagio": self.cb_estagio_drc.get().strip() if hasattr(self, "cb_estagio_drc") else "",
+                "tfge_ml_min_173": self.e_tfge_drc.get().strip() if hasattr(self, "e_tfge_drc") else "",
+            },
+        }
+        if self.hist_pessoal["DM"].get() and not condicoes_especificas["diabetes"]["tipo"]:
+            raise fd.ErroFichaDieta("Selecione se o diabetes mellitus é tipo 1, tipo 2 ou gestacional.")
+        if self.hist_pessoal["DRC"].get() and not condicoes_especificas["drc"]["modalidade"]:
+            raise fd.ErroFichaDieta("Selecione a modalidade/tratamento da doença renal crônica.")
         social = {key: widget.get().strip() for key, widget in self.social_entries.items()}
         social["possui_geladeira"] = bool(self.var_geladeira.get())
         social["aparelhos_coccao"] = [
@@ -2209,6 +2297,7 @@ class FichaDietaClinicaUI:
                 "identificacao": identificacao, "social": social,
                 "exames": exames, "historico_doencas": historico,
                 "historico_familiar": familiar, "escalas": escalas,
+                "condicoes_especificas": condicoes_especificas,
                 "medicamentos": medicamentos, "metas": metas,
             },
             "refeicoes": refeicoes,
@@ -2307,6 +2396,19 @@ class FichaDietaClinicaUI:
         self.e_hist_familiar_outro.insert(
             0, next((x[7:] for x in familiares if str(x).startswith("Outro: ")), "")
         )
+        especificas = anamnese.get("condicoes_especificas") or {}
+        dm = especificas.get("diabetes") or {}
+        renal = especificas.get("drc") or {}
+        if getattr(self, "cb_tipo_dm", None) is not None:
+            self.cb_tipo_dm.set(dm.get("tipo") or "")
+        if getattr(self, "cb_modalidade_drc", None) is not None:
+            self.cb_modalidade_drc.set(renal.get("modalidade") or "")
+        if getattr(self, "cb_estagio_drc", None) is not None:
+            self.cb_estagio_drc.set(renal.get("estagio") or "")
+        if getattr(self, "e_tfge_drc", None) is not None:
+            self.e_tfge_drc.delete(0, "end")
+            self.e_tfge_drc.insert(0, str(renal.get("tfge_ml_min_173") or ""))
+        self._atualizar_visibilidade_detalhes_condicoes()
 
         escalas = anamnese.get("escalas") or {}
         for chave, var in self.escalas_vars.items():
