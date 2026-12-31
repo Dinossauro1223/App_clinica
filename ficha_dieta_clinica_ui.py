@@ -199,8 +199,12 @@ class FichaDietaClinicaUI:
         self._atualizar_lista_pacientes()
         self.frame_novo_paciente.pack_forget()
         item = fd.listar_pacientes(self.db, str(id_paciente))
-        if item:
-            self._mostrar_historico_paciente(item[0])
+        paciente = next(
+            (p for p in item if int(p["id_paciente"]) == id_paciente),
+            None
+        )
+        if paciente:
+            self._mostrar_historico_paciente(paciente)
         else:
             self._mostrar_lista_pacientes()
 
@@ -510,9 +514,13 @@ class FichaDietaClinicaUI:
         self.id_paciente = int(item["id_paciente"])
         self._nome_vinculado = item["nome"]
         self._bloqueia_nome = True
+        self.e_nome.configure(state="normal")
         self.e_nome.delete(0, "end")
         self.e_nome.insert(0, item["nome"])
+        self.e_nome.configure(state="disabled")
         self._bloqueia_nome = False
+        if hasattr(self, "frame_monitoramento_etapa"):
+            self._recriar_monitoramento(self.frame_monitoramento_etapa)
         sexo = str(item.get("sexo") or "").strip().lower()
         if sexo in {"f", "feminino", "mulher"}:
             self.cb_genero.set("Feminino")
@@ -613,9 +621,11 @@ class FichaDietaClinicaUI:
             self._nome_vinculado = ""
             if hasattr(self, "cb_paciente"):
                 self.cb_paciente.set("")
+            if hasattr(self, "frame_monitoramento_etapa"):
+                self._recriar_monitoramento(self.frame_monitoramento_etapa)
             if hasattr(self, "lbl_status") and self.lbl_status.winfo_exists():
                 self.lbl_status.configure(
-                    text="O nome foi alterado; o vínculo com o cadastro foi removido.",
+                    text="O vínculo com o cadastro foi removido; o monitoramento foi desvinculado para evitar troca de paciente.",
                     text_color=tema.LARANJA
                 )
 
@@ -625,8 +635,10 @@ class FichaDietaClinicaUI:
         self.id_paciente = int(paciente["id_paciente"])
         self._nome_vinculado = paciente.get("nome") or ""
         self._bloqueia_nome = True
+        self.e_nome.configure(state="normal")
         self.e_nome.delete(0, "end")
         self.e_nome.insert(0, self._nome_vinculado)
+        self.e_nome.configure(state="disabled")
         self._bloqueia_nome = False
         rotulo = f'{paciente["nome"]} · ID {paciente["id_paciente"]}'
         if rotulo in self.pacientes:
@@ -656,6 +668,12 @@ class FichaDietaClinicaUI:
             pass
 
     def _montar_monitoramento(self, master):
+        self.frame_monitoramento_etapa = master
+        self._recriar_monitoramento(master)
+
+    def _recriar_monitoramento(self, master):
+        for widget in master.winfo_children():
+            widget.destroy()
         sec = self._secao(
             master, "Acompanhamento glicêmico e pressórico",
             "Registre HGT e pressão arterial nesta mesma etapa. Os lançamentos são vinculados ao cadastro do paciente "
@@ -668,6 +686,7 @@ class FichaDietaClinicaUI:
                      "As medições não são gravadas em nome livre para evitar associação incorreta.",
                 text_color=tema.LARANJA_TEXTO, justify="left", wraplength=980
             ).pack(anchor="w", padx=8, pady=8)
+            self.painel_monitoramento_clinico = None
             return
         from monitoramento_glicemico import PainelMonitoramentoClinico
         self.painel_monitoramento_clinico = PainelMonitoramentoClinico(
@@ -1372,8 +1391,12 @@ class FichaDietaClinicaUI:
         social = anamnese.get("social") or {}
         self.id_ficha_dieta = int(ficha["id_ficha_dieta"])
         self.id_paciente = ficha.get("id_paciente")
+        self._bloqueia_nome = True
+        self.e_nome.configure(state="normal")
         self.e_nome.delete(0, "end")
         self.e_nome.insert(0, ficha.get("paciente_nome") or "")
+        self.e_nome.configure(state="disabled" if self.id_paciente else "normal")
+        self._bloqueia_nome = False
         self.e_data.delete(0, "end")
         self.e_data.insert(0, ficha.get("data_atendimento") or date.today().isoformat())
         self.e_hora_atendimento.delete(0, "end")
