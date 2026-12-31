@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import os
 import sqlite3
 import tkinter as tk
@@ -388,7 +389,7 @@ class FichaDietaClinicaUI:
         topo.pack(fill="x", padx=18, pady=(10, 2))
         ctk.CTkButton(
             topo, text="← Histórico do paciente",
-            command=lambda: self._mostrar_historico_paciente(self.paciente_atual),
+            command=self._voltar_historico_com_confirmacao,
             fg_color=tema.SUAVE, hover_color=tema.SUAVE, width=160
         ).pack(side="left", padx=(0, 10))
         subtitulo = "Editar ficha salva" if ficha else "Nova ficha de dieta"
@@ -455,6 +456,29 @@ class FichaDietaClinicaUI:
             self._preencher_ficha(ficha)
         elif self.paciente_atual:
             self._preencher_paciente_atual(self.paciente_atual)
+        self._assinatura_salva = self._assinatura_formulario()
+
+    def _assinatura_formulario(self):
+        try:
+            return json.dumps(
+                self._coletar(), ensure_ascii=False, sort_keys=True, default=str
+            )
+        except Exception:
+            return None
+
+    def _voltar_historico_com_confirmacao(self):
+        atual = self._assinatura_formulario()
+        salvo = getattr(self, "_assinatura_salva", None)
+        if atual != salvo:
+            descartar = messagebox.askyesno(
+                "Alterações não salvas",
+                "Esta ficha tem alterações que ainda não foram salvas. "
+                "Deseja descartá-las e retornar ao histórico?",
+                parent=self.app
+            )
+            if not descartar:
+                return
+        self._mostrar_historico_paciente(self.paciente_atual)
 
     def _campo(self, master, titulo, placeholder="", largura=250, valor=""):
         bloco = ctk.CTkFrame(master, fg_color="transparent")
@@ -1607,6 +1631,7 @@ class FichaDietaClinicaUI:
             self.id_ficha_dieta = fd.salvar_ficha_dieta(
                 self.db, dados, self.id_ficha_dieta
             )
+            self._assinatura_salva = self._assinatura_formulario()
             self.lbl_status.configure(
                 text=f'Ficha salva · registro {self.id_ficha_dieta} · {datetime.now().strftime("%H:%M:%S")}',
                 text_color=tema.VERDE
