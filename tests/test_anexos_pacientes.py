@@ -77,12 +77,12 @@ class TestAnexosPacientes(unittest.TestCase):
         self.assertEqual(recuperado, self.base_recursos / "arquivos_pacientes" / "paciente_1" / "resultado.png")
 
     def test_rejeita_paciente_inexistente_ou_extensao_nao_permitida(self):
-        documento = self._arquivo(self.root / "originais", "script.exe", b"nao executar")
+        documento_valido = self._arquivo(self.root / "originais", "exame.pdf", b"%PDF sintetico")
         with self.assertRaisesRegex(ValueError, "não existe"):
-            ap.anexar_arquivos(self.db, 99, [documento], self.base_recursos)
-        outro = self._arquivo(self.root / "originais", "script.exe", b"nao executar")
+            ap.anexar_arquivos(self.db, 99, [documento_valido], self.base_recursos)
+        documento_invalido = self._arquivo(self.root / "originais", "script.exe", b"nao executar")
         with self.assertRaisesRegex(ValueError, "Formato não permitido"):
-            ap.anexar_arquivos(self.db, 1, [outro], self.base_recursos)
+            ap.anexar_arquivos(self.db, 1, [documento_invalido], self.base_recursos)
         self.assertEqual(ap.listar_anexos(self.db, 1), [])
 
     def test_rejeita_arquivo_que_nao_existe(self):
