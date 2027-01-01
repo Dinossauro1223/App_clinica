@@ -23,11 +23,13 @@ def _fonttools_puro_instalado() -> bool:
     """Evita reinstalações quando o ambiente já está corrigido."""
     try:
         versao = importlib.metadata.version("fonttools")
-        modulo = importlib.import_module("fontTools.misc.bezierTools")
-        caminho = Path(modulo.__file__).resolve()
+        pacote = importlib.import_module("fontTools")
+        pasta_misc = Path(pacote.__file__).resolve().parent / "misc"
+        modulo_python = pasta_misc / "bezierTools.py"
     except (importlib.metadata.PackageNotFoundError, ImportError, AttributeError, OSError):
         return False
-    return versao == VERSAO_FONTTOOLS and caminho.suffix.lower() == ".py"
+    extensoes_nativas = [pasta_misc / ("bezierTools" + sufixo) for sufixo in EXTENSION_SUFFIXES]
+    return versao == VERSAO_FONTTOOLS and modulo_python.is_file() and not any(p.is_file() for p in extensoes_nativas)
 
 
 def configurar() -> Path:
