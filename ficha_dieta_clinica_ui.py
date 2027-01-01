@@ -2106,7 +2106,7 @@ class FichaDietaClinicaUI:
             state="readonly", width=250, fg_color=tema.BRANCO,
             command=lambda _v: self._atualizar_metas_automaticas(),
         )
-        self.cb_metodo_energia.set("DRI 2023 (adulto)")
+        self.cb_metodo_energia.set("DRI 2023 (ciclo de vida)")
         self.cb_metodo_energia.pack(fill="x")
         blocos_controles.append(bloco)
         bloco, self.cb_naf_meta = self._campo(grade_controles, "NAF (Nível de Atividade Física)", "", 220)
