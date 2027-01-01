@@ -15,6 +15,7 @@ import customtkinter as ctk
 import anexos_pacientes as ap
 import ficha_dieta_clinica as fd
 import ambulatorial as amb
+import avaliacao_nutri as avaliacao
 import gestao_alimentar_db as ga
 import mapa_db as mdb
 import nutri_calculos as nc
@@ -841,6 +842,7 @@ class FichaDietaClinicaUI:
             linha,
             values=["Branca", "Preta", "Parda", "Amarela", "Indígena", "Prefere não informar"],
             width=230, fg_color=tema.BRANCO, border_color=tema.BORDA,
+            command=lambda _valor: self._atualizar_antropometria_automatica(),
         )
         self.cb_cor.set("Prefere não informar")
         self.cb_cor.pack(side="left", padx=4)
@@ -880,6 +882,84 @@ class FichaDietaClinicaUI:
                     "<KeyRelease>", lambda _e: self._atualizar_antropometria_automatica(), add="+"
                 )
         self._aplicar_grade_responsiva(grade_peso, blocos_peso, 3, largura_minima=255)
+
+        # Dados opcionais usados pelas mesmas equações de estimativa/correção
+        # da avaliação clínica: AJ + PB, edema, ascite e amputações.
+        ajustes = self._secao(
+            sec, "Estimativas e correções antropométricas",
+            "Quando peso ou estatura não puderem ser aferidos, informe AJ e PB para avaliar as equações de Chumlea aplicáveis. "
+            "Edema, ascite e amputações alteram o peso considerado no IMC e nas metas. Valores estimados/ajustados são identificados e devem ser conferidos."
+        )
+        bloco_aj, self.e_aj = self._campo(
+            ajustes, "AJ — altura do joelho (cm)", "Medida em cm", 230
+        )
+        bloco_aj.pack(fill="x", padx=5, pady=3)
+        self.antropometria["aj_cm"] = self.e_aj
+        self.e_aj.bind(
+            "<KeyRelease>", lambda _e: self._atualizar_antropometria_automatica(), add="+"
+        )
+
+        grade_fluidos = ctk.CTkFrame(ajustes, fg_color="transparent")
+        grade_fluidos.pack(fill="x", padx=3, pady=3)
+        bloco_edema, campo_temp = self._campo(grade_fluidos, "Edema", "", 260)
+        campo_temp.destroy()
+        self.cb_av_edema = ctk.CTkComboBox(
+            bloco_edema, values=list(avaliacao.EDEMA), state="readonly",
+            width=260, fg_color=tema.BRANCO, border_color=tema.BORDA,
+            command=lambda _v: self._atualizar_antropometria_automatica(),
+        )
+        self.cb_av_edema.set("Ausente")
+        self.cb_av_edema.pack(fill="x")
+        bloco_ascite, campo_temp = self._campo(grade_fluidos, "Ascite", "", 260)
+        campo_temp.destroy()
+        self.cb_av_ascite = ctk.CTkComboBox(
+            bloco_ascite, values=list(avaliacao.ASCITE), state="readonly",
+            width=260, fg_color=tema.BRANCO, border_color=tema.BORDA,
+            command=lambda _v: self._atualizar_antropometria_automatica(),
+        )
+        self.cb_av_ascite.set("Ausente")
+        self.cb_av_ascite.pack(fill="x")
+        blocos_fluidos = [bloco_edema, bloco_ascite]
+        self._aplicar_grade_responsiva(
+            grade_fluidos, blocos_fluidos, 2, largura_minima=270
+        )
+
+        ctk.CTkLabel(
+            ajustes, text="Amputações (0 = nenhuma, 1 = unilateral, 2 = bilateral)",
+            font=tema.fonte(10, "bold"), text_color=tema.VERDE_ESC,
+        ).pack(anchor="w", padx=7, pady=(6, 2))
+        grade_amputacoes = ctk.CTkFrame(ajustes, fg_color="transparent")
+        grade_amputacoes.pack(fill="x", padx=3, pady=2)
+        self.av_amputacoes = {}
+        blocos_amputacoes = []
+        for nivel in avaliacao.AMPUTACOES:
+            cartao = ctk.CTkFrame(
+                grade_amputacoes, fg_color=tema.BRANCO,
+                border_width=1, border_color=tema.BORDA, corner_radius=8,
+            )
+            ctk.CTkLabel(
+                cartao, text=nivel, font=tema.fonte(10, "bold"),
+                text_color=tema.TEXTO,
+            ).pack(anchor="w", padx=7, pady=(5, 1))
+            seletor = tema.segmentado(
+                cartao, values=["0", "1", "2"], width=126, height=30,
+                command=lambda _v: self._atualizar_antropometria_automatica(),
+                fg_color=tema.BRANCO, corner_radius=tema.RAIO_CONTROLE,
+            )
+            seletor.set("0")
+            seletor.pack(anchor="w", padx=6, pady=(1, 5))
+            self.av_amputacoes[nivel] = seletor
+            blocos_amputacoes.append(cartao)
+        self._aplicar_grade_responsiva(
+            grade_amputacoes, blocos_amputacoes, 3, largura_minima=175
+        )
+        self.lbl_resultado_antropometria = ctk.CTkLabel(
+            ajustes,
+            text="Peso e altura aferidos serão priorizados. As estimativas só entram quando faltarem medidas.",
+            text_color=tema.SUAVE, font=tema.fonte(9), anchor="w", justify="left",
+            wraplength=900,
+        )
+        self.lbl_resultado_antropometria.pack(fill="x", padx=8, pady=(4, 7))
 
         ctk.CTkLabel(
             sec, text="2ª linha — Circunferências e indicadores de risco",
@@ -1066,17 +1146,111 @@ class FichaDietaClinicaUI:
         if not hasattr(self, "antropometria") or not hasattr(self, "lbl_imc_classificacao"):
             return
         medidas = self.antropometria
-        peso = nc.parse_num(medidas["peso_kg"].get())
-        altura = nc.parse_num(medidas["altura_cm"].get())
+        peso_aferido = nc.parse_num(medidas["peso_kg"].get())
+        altura_aferida = nc.parse_num(medidas["altura_cm"].get())
         idade, meses_extra = self._idade_completa_e_meses()
         sexo = self._sexo_antropometrico()
-        imc = nc.calcular_imc(peso, altura) if peso and altura else None
+        idade_decimal = (
+            idade + (meses_extra or 0) / 12.0 if idade is not None else None
+        )
+
+        # As equações de Chumlea desta base exigem categorias binárias
+        # documentadas para sexo/cor. Não converter Parda, Amarela ou Indígena
+        # automaticamente em uma categoria que não foi validada para a equação.
+        cor_equacao = {
+            "Branca": "Branca",
+            "Preta": "Preta",
+        }.get(str(self.cb_cor.get() or "").strip())
+        dados_avaliacao = {
+            "sexo": sexo,
+            "cor": cor_equacao,
+            "idade": idade_decimal,
+            "peso": peso_aferido,
+            "altura": altura_aferida,
+            "aj": self.e_aj.get() if hasattr(self, "e_aj") else None,
+            "pb": medidas["circunferencia_braco_cm"].get(),
+            "edema": self.cb_av_edema.get() if hasattr(self, "cb_av_edema") else "Ausente",
+            "ascite": self.cb_av_ascite.get() if hasattr(self, "cb_av_ascite") else "Ausente",
+            "amputacoes": {
+                nivel: int(float(controle.get() or 0))
+                for nivel, controle in getattr(self, "av_amputacoes", {}).items()
+            },
+        }
+        try:
+            criterio_idoso = mdb.obter_config(self.db, "criterio_idoso", "lipschitz")
+            resultado_avaliacao = avaliacao.calcular(
+                dados_avaliacao, lms=self.lms, criterio_idoso=criterio_idoso
+            )
+        except (ValueError, TypeError, KeyError):
+            resultado_avaliacao = {
+                "peso": peso_aferido, "ajustado": peso_aferido,
+                "altura_m": altura_aferida / 100 if altura_aferida else None,
+                "tipo_peso": "Aferido" if peso_aferido is not None else None,
+                "tipo_alt": "Aferida" if altura_aferida is not None else None,
+                "amputacao_valida": False, "avisos": [],
+            }
+        self._resultado_avaliacao_antropometrica = resultado_avaliacao
+        self._peso_considerado_calculo = resultado_avaliacao.get("ajustado")
+        altura_resultado = resultado_avaliacao.get("altura_m")
+        self._altura_considerada_cm = altura_resultado * 100 if altura_resultado else None
+        peso_estimado = (
+            resultado_avaliacao.get("peso")
+            if resultado_avaliacao.get("tipo_peso") == "Estimado" else None
+        )
+        altura_estimada = resultado_avaliacao.get("altura_m") * 100 if (
+            resultado_avaliacao.get("tipo_alt") == "Estimada"
+            and resultado_avaliacao.get("altura_m") is not None
+        ) else None
+
+        resumo_medidas = []
+        if peso_estimado is not None:
+            resumo_medidas.append(
+                f"Peso estimado por {self._nome_metodo_estimativa(resultado_avaliacao.get('tipo_peso'))}: "
+                f"{nc.fmt_num(peso_estimado, 1)} kg"
+            )
+        if altura_estimada is not None:
+            resumo_medidas.append(
+                f"Estatura estimada: {nc.fmt_num(altura_estimada, 1)} cm"
+            )
+        if self._peso_considerado_calculo is not None:
+            peso_base = resultado_avaliacao.get("peso")
+            diferenca = (
+                peso_base is not None
+                and abs(self._peso_considerado_calculo - peso_base) >= 0.05
+            )
+            resumo_medidas.append(
+                f"Peso considerado nos cálculos: {nc.fmt_num(self._peso_considerado_calculo, 1)} kg"
+                + (" (corrigido por edema/ascite/amputação)" if diferenca else "")
+            )
+        avisos_estimativa = list(resultado_avaliacao.get("avisos") or [])
+        tem_correcao = (
+            self.cb_av_edema.get() != "Ausente"
+            or self.cb_av_ascite.get() != "Ausente"
+            or any(str(controle.get()) != "0" for controle in self.av_amputacoes.values())
+        )
+        tem_dado_estimativa = bool(
+            self.e_aj.get().strip()
+            or medidas["circunferencia_braco_cm"].get().strip()
+            or tem_correcao
+        )
+        if not resumo_medidas and not tem_dado_estimativa:
+            resumo_medidas.append(
+                "Peso e altura aferidos serão priorizados. Para estimar, informe AJ e PB; para corrigir, registre edema, ascite ou amputações."
+            )
+        if avisos_estimativa and tem_dado_estimativa:
+            resumo_medidas.extend(avisos_estimativa)
+        self.lbl_resultado_antropometria.configure(text=" ".join(resumo_medidas))
+
+        imc = (
+            nc.calcular_imc(self._peso_considerado_calculo, self._altura_considerada_cm)
+            if self._peso_considerado_calculo and self._altura_considerada_cm else None
+        )
         self._atualizar_entry_calculada(
             medidas["imc"], f"{imc:.2f}".replace(".", ",") if imc is not None else ""
         )
         if imc is None:
             self.lbl_imc_classificacao.configure(
-                text="Classificação: aguardando peso e altura."
+                text="Classificação: aguardando peso e altura válidos; confira os ajustes antropométricos."
             )
         elif idade is None:
             self.lbl_imc_classificacao.configure(
@@ -1085,7 +1259,8 @@ class FichaDietaClinicaUI:
         else:
             classificacao = nc.classificar_imc(
                 imc, idade, sexo, idade_meses_extra=meses_extra or 0,
-                criterio_idoso="lipschitz", lms=self.lms,
+                criterio_idoso=mdb.obter_config(self.db, "criterio_idoso", "lipschitz"),
+                lms=self.lms,
             )
             rotulo = nc.texto_classificacao(classificacao) or "Não disponível"
             detalhe = (
@@ -1146,11 +1321,15 @@ class FichaDietaClinicaUI:
                 text="Panturrilha: informe a medida e selecione Feminino ou Masculino."
             )
 
+        # Durnin–Womersley não deve ser aplicado quando edema/ascite ou
+        # amputação alteram a interpretação da composição corporal.
+        tem_amputacao = any(str(controle.get()) != "0" for controle in self.av_amputacoes.values())
+        composicao_valida = not tem_correcao and not tem_amputacao and peso_aferido is not None
         self._composicao_corporal_atual = None
-        if peso is not None and idade is not None and sexo:
+        if composicao_valida and idade is not None and sexo:
             try:
                 resultado = amb.estimar_composicao_por_dobras(
-                    peso, idade, sexo,
+                    peso_aferido, idade, sexo,
                     medidas["dobra_tricipital_mm"].get(),
                     medidas["dobra_bicipital_mm"].get(),
                     medidas["dobra_subescapular_mm"].get(),
@@ -1172,6 +1351,10 @@ class FichaDietaClinicaUI:
                         "subescapular e supra-ilíaca), peso, idade e gênero; método validado aproximadamente entre 16 e 72 anos."
                     )
                 )
+        elif not composicao_valida:
+            self.lbl_composicao_corporal.configure(
+                text="Estimativa de composição corporal suspensa: Durnin–Womersley não deve ser extrapolado na presença de edema, ascite ou amputação."
+            )
         else:
             self.lbl_composicao_corporal.configure(
                 text="Estimativa indisponível: informe peso, idade, gênero e as quatro dobras de referência."
@@ -1179,6 +1362,11 @@ class FichaDietaClinicaUI:
         self._desenhar_grafico_composicao()
         if hasattr(self, "meta_entries"):
             self._atualizar_metas_automaticas()
+
+    @staticmethod
+    def _nome_metodo_estimativa(tipo):
+        return "Chumlea (AJ + PB)" if tipo == "Estimado" else "medida aferida"
+
 
     def _desenhar_grafico_composicao(self):
         canvas = getattr(self, "canvas_composicao_corporal", None)
