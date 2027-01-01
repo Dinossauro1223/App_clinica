@@ -97,16 +97,17 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertNotIn('placeholder.bind("<Configure>"', self.form)
         self.assertIn("a proporção original é preservada", self.form)
 
-    def test_edicao_do_mapa_abre_formulario_modal_sobre_a_tela_existente(self):
+    def test_edicao_do_mapa_abre_no_painel_lateral_sem_janela_secundaria(self):
         editar = self.source.split("def _editar(self, id_leito=None):", 1)[1].split(
             "def _atalho_editar", 1
         )[0]
-        self.assertIn("ctk.CTkToplevel(self.app)", editar)
-        self.assertIn("FormRegistro(self,it,janela_modal=janela)", editar)
-        self.assertIn('janela.bind("<Escape>",formulario._atalho_fechar', editar)
+        self.assertNotIn("ctk.CTkToplevel", editar)
+        self.assertIn("FormRegistro(self, it)", editar)
+        self.assertIn('getattr(self.app, "_painel_edicao_botao_fechar", None)', editar)
+        self.assertIn("command=formulario._fechar_com_salvamento", editar)
+        self.assertIn("self.ui.ativar_resumo_edicao(self)", self.source)
         self.assertIn("if janela_modal is not None:", self.source)
         self.assertIn("janela_modal=janela_modal", self.source)
-
 
     def test_formulario_mantem_todas_as_secoes_e_rodape_de_acoes(self):
         secoes = (
