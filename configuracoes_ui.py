@@ -683,7 +683,12 @@ class ConfiguracoesUI:
         base = self._base_recursos()
         candidatos = []
         if getattr(sys, "frozen", False):
-            candidatos.append(Path(sys.executable).resolve().parent / "_internal" / "compartilhamento")
+            pasta_executavel = Path(sys.executable).resolve().parent
+            # O ZIP desktop fica fora da instalação para não duplicar todo o programa.
+            candidatos.extend([
+                pasta_executavel.parent / "Distribuicao",
+                pasta_executavel / "_internal" / "compartilhamento",
+            ])
         candidatos.extend([
             base / "Distribuicao",
             base / "Executavel do programa" / "_internal" / "compartilhamento",
@@ -1129,9 +1134,22 @@ class ConfiguracoesUI:
         pasta = self._pasta_compartilhamento()
         nome = "NutriLab-Mobile.apk" if tipo == "apk" else "NutriLab-Desktop.zip"
         arquivo = pasta / nome
+        if tipo == "apk" and not arquivo.is_file():
+            # Reutiliza o APK já incorporado ao servidor mobile; não mantém cópia extra.
+            arquivo = self._caminho_apk()
+            pasta = arquivo.parent
         if not arquivo.is_file():
-            messagebox.showwarning("Compartilhar NutriLab",
-                                   "O arquivo %s ainda não foi gerado. Execute o Gerar_e_Abrir_NutriLab.bat para preparar a distribuição." % nome)
+            orientacao = (
+                "Execute Preparar_Compartilhamento_NutriLab.bat na pasta do projeto "
+                "para gerar o ZIP externo, sem armazená-lo dentro da instalação."
+                if tipo == "desktop"
+                else "Gere o APK executando Gerar_e_Abrir_NutriLab.bat."
+            )
+            messagebox.showwarning(
+                "Compartilhar NutriLab",
+                "O arquivo %s ainda não foi preparado. %s" % (nome, orientacao),
+                parent=self.app,
+            )
             return
         assunto = "NutriLab — " + ("aplicativo Android" if tipo == "apk" else "programa para Windows")
         mensagem = ("Segue o arquivo %s do NutriLab. O APK é para instalação no celular; o ZIP contém o programa para Windows."
