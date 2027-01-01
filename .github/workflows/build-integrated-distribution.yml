@@ -227,12 +227,7 @@ jobs:
           NUTRILAB_ANDROID_SDK: ${{ env.ANDROID_HOME }}
         run: call Gerar_e_Abrir_NutriLab.bat /recompilar-sem-abrir
 
-      - name: Preparar arquivos de compartilhamento sob demanda para validar a distribuição
-        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-config-http-only-sync-2026-12-17' || github.ref_name == 'feat/gestao-refeicoes-servas-http-2026-12-17' || github.ref_name == 'feat/gestao-menu-producao-http-2026-12-17' || github.ref_name == 'feat/gestao-alimentar-http-independencia-2026-12-17' || github.ref_name == 'feat/almox-ui-http-no-local-db-fallback-2026-12-17' || github.ref_name == 'feat/mobile-ui-http-required-no-local-fallback-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17' || github.ref_name == 'feat/mobile-server-startup-rollback-2026-12-17' || github.ref_name == 'feat/mobile-server-version-retention-2026-12-17' || github.ref_name == 'feat/mobile-server-owned-database-migrations-2026-12-17' || steps.keystore.outputs.ready == 'true'
-        shell: cmd
-        run: call Preparar_Compartilhamento_NutriLab.bat
-
-      - name: Validar EXE, APK, ZIP e cópias dentro do pacote
+      - name: Validar EXE, APK e distribuição mobile
         if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-config-http-only-sync-2026-12-17' || github.ref_name == 'feat/gestao-refeicoes-servas-http-2026-12-17' || github.ref_name == 'feat/gestao-menu-producao-http-2026-12-17' || github.ref_name == 'feat/gestao-alimentar-http-independencia-2026-12-17' || github.ref_name == 'feat/almox-ui-http-no-local-db-fallback-2026-12-17' || github.ref_name == 'feat/mobile-ui-http-required-no-local-fallback-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17' || github.ref_name == 'feat/mobile-server-startup-rollback-2026-12-17' || github.ref_name == 'feat/mobile-server-version-retention-2026-12-17' || github.ref_name == 'feat/mobile-server-owned-database-migrations-2026-12-17' || steps.keystore.outputs.ready == 'true'
         shell: pwsh
         run: |
@@ -240,48 +235,47 @@ jobs:
           $saida = Join-Path (Get-Location) "Executavel do programa"
           $exe = Join-Path $saida "NutriLab.exe"
           $apk = Join-Path $saida "_internal\mobile\apk\saida\NutriLab-Mobile.apk"
-          $zip = Join-Path (Get-Location) "Distribuicao\NutriLab-Desktop.zip"
-          $apkCompartilhado = Join-Path (Get-Location) "Distribuicao\NutriLab-Mobile.apk"
+          $apkCompartilhado = Join-Path $saida "_internal\compartilhamento\NutriLab-Mobile.apk"
+          $apkDist = Join-Path (Get-Location) "Distribuicao\NutriLab-Mobile.apk"
           $serverZip = Join-Path $saida "_internal\compartilhamento\NutriLab-Servidor.zip"
           $serverZipDist = Join-Path (Get-Location) "Distribuicao\NutriLab-Servidor.zip"
-          foreach ($arquivo in @($exe, $apk, $zip, $apkCompartilhado, $serverZip, $serverZipDist)) {
+          $manifestDist = Join-Path (Get-Location) "Distribuicao\manifesto-sha256.txt"
+          $manifestCompartilhado = Join-Path $saida "_internal\compartilhamento\manifesto-sha256.txt"
+          foreach ($arquivo in @($exe, $apk, $apkCompartilhado, $apkDist, $serverZip, $serverZipDist, $manifestDist, $manifestCompartilhado)) {
             if (!(Test-Path -LiteralPath $arquivo -PathType Leaf)) {
               throw "Artefato obrigatório ausente: $arquivo"
             }
           }
-          $duplicadosInternos = @(
-            (Join-Path $saida "_internal\compartilhamento\NutriLab-Desktop.zip"),
-            (Join-Path $saida "_internal\compartilhamento\NutriLab-Mobile.apk"),
-            (Join-Path $saida "_internal\compartilhamento\manifesto-sha256.txt")
-          )
-          foreach ($duplicado in $duplicadosInternos) {
-            if (Test-Path -LiteralPath $duplicado) {
-              throw "Cópia redundante encontrada dentro da instalação: $duplicado"
+          $zipDesktopInterno = Join-Path $saida "_internal\compartilhamento\NutriLab-Desktop.zip"
+          $zipDesktopDist = Join-Path (Get-Location) "Distribuicao\NutriLab-Desktop.zip"
+          foreach ($zipDesktop in @($zipDesktopInterno, $zipDesktopDist)) {
+            if (Test-Path -LiteralPath $zipDesktop) {
+              throw "A versão desktop não deve ser compactada/duplicada: $zipDesktop"
             }
           }
           if ((Get-Item -LiteralPath $apk).Length -lt 10000) {
             throw "APK muito pequeno ou vazio."
           }
-          $temp = Join-Path $env:RUNNER_TEMP "nutrilab-integrado-validacao"
-          if (Test-Path $temp) { Remove-Item $temp -Recurse -Force }
-          Expand-Archive -LiteralPath $zip -DestinationPath $temp -Force
-          $exeZip = Join-Path $temp "NutriLab.exe"
-          $apkZip = Join-Path $temp "_internal\mobile\apk\saida\NutriLab-Mobile.apk"
-          $serverZipDesktop = Join-Path $temp "_internal\compartilhamento\NutriLab-Servidor.zip"
-          if (!(Test-Path -LiteralPath $exeZip -PathType Leaf)) {
-            throw "O ZIP desktop não contém NutriLab.exe."
-          }
-          if (!(Test-Path -LiteralPath $apkZip -PathType Leaf)) {
-            throw "O ZIP desktop não contém o APK no caminho do servidor mobile."
-          }
-          if (!(Test-Path -LiteralPath $serverZipDesktop -PathType Leaf)) {
-            throw "O ZIP desktop não contém o pacote standalone do servidor."
+          $shaApk = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash
+          foreach ($copiaApk in @($apkCompartilhado, $apkDist)) {
+            $shaCopiaApk = (Get-FileHash -LiteralPath $copiaApk -Algorithm SHA256).Hash
+            if ($shaApk -ne $shaCopiaApk) {
+              throw "O APK de compartilhamento não corresponde ao APK compilado: $copiaApk"
+            }
           }
           $shaServerZip = (Get-FileHash -LiteralPath $serverZip -Algorithm SHA256).Hash
-          $shaServerZipDesktop = (Get-FileHash -LiteralPath $serverZipDesktop -Algorithm SHA256).Hash
           $shaServerZipDist = (Get-FileHash -LiteralPath $serverZipDist -Algorithm SHA256).Hash
-          if ($shaServerZip -ne $shaServerZipDesktop -or $shaServerZip -ne $shaServerZipDist) {
+          if ($shaServerZip -ne $shaServerZipDist) {
             throw "Os pacotes standalone do servidor não correspondem entre si."
+          }
+          $hashManifestDist = (Get-FileHash -LiteralPath $manifestDist -Algorithm SHA256).Hash
+          $hashManifestCompartilhado = (Get-FileHash -LiteralPath $manifestCompartilhado -Algorithm SHA256).Hash
+          if ($hashManifestDist -ne $hashManifestCompartilhado) {
+            throw "Os manifestos SHA-256 mobile não correspondem entre si."
+          }
+          $manifestoTexto = Get-Content -Raw -LiteralPath $manifestDist
+          if ($manifestoTexto -notlike "*$shaApk*" -or $manifestoTexto -notlike "*$shaServerZip*") {
+            throw "O manifesto SHA-256 não contém os hashes do APK e do servidor."
           }
           $serverTemp = Join-Path $env:RUNNER_TEMP "nutrilab-servidor-standalone-validacao"
           if (Test-Path $serverTemp) { Remove-Item $serverTemp -Recurse -Force }
@@ -324,12 +318,7 @@ jobs:
               throw "Hash divergente no servidor standalone: $($arquivoManifesto.Name)"
             }
           }
-          $shaOrigem = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash
-          $shaPacote = (Get-FileHash -LiteralPath $apkZip -Algorithm SHA256).Hash
-          if ($shaOrigem -ne $shaPacote) {
-            throw "O APK dentro do ZIP não corresponde ao APK compilado."
-          }
-          Write-Host "EXE, APK, ZIP desktop e ZIP standalone validados. SHA-256 APK: $shaOrigem; servidor: $shaServerZip"
+          Write-Host "EXE, APK mobile e ZIP standalone do servidor validados. SHA-256 APK: $shaApk; servidor: $shaServerZip"
           python tools/mobile_server_smoke_test.py --executavel $serverExe --manifesto $serverManifestPath
           if ($LASTEXITCODE -ne 0) { throw "O smoke test do executável standalone falhou." }
           $versoesTexto = Get-Content -Raw -LiteralPath "mobile/android/version.properties"
