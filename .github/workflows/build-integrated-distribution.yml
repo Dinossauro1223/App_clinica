@@ -14,6 +14,7 @@ on:
     paths:
       - .github/workflows/build-integrated-distribution.yml
       - Gerar_e_Abrir_NutriLab.bat
+       - Preparar_Compartilhamento_NutriLab.bat
       - mobile/version.properties # compatibilidade
       - mobile/server_version.properties
       - mobile/android/**
@@ -96,6 +97,7 @@ on:
       - tests/test_brand_icons.py
       - tests/test_tela_inicial_camadas.py
       - requirements-build.txt
+       - requirements.txt
       - tests/test_launcher_bootstrap.py
   workflow_dispatch:
 
@@ -225,6 +227,11 @@ jobs:
           NUTRILAB_ANDROID_SDK: ${{ env.ANDROID_HOME }}
         run: call Gerar_e_Abrir_NutriLab.bat /recompilar-sem-abrir
 
+      - name: Preparar arquivos de compartilhamento sob demanda para validar a distribuição
+        if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-config-http-only-sync-2026-12-17' || github.ref_name == 'feat/gestao-refeicoes-servas-http-2026-12-17' || github.ref_name == 'feat/gestao-menu-producao-http-2026-12-17' || github.ref_name == 'feat/gestao-alimentar-http-independencia-2026-12-17' || github.ref_name == 'feat/almox-ui-http-no-local-db-fallback-2026-12-17' || github.ref_name == 'feat/mobile-ui-http-required-no-local-fallback-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17' || github.ref_name == 'feat/mobile-server-startup-rollback-2026-12-17' || github.ref_name == 'feat/mobile-server-version-retention-2026-12-17' || github.ref_name == 'feat/mobile-server-owned-database-migrations-2026-12-17' || steps.keystore.outputs.ready == 'true'
+        shell: cmd
+        run: call Preparar_Compartilhamento_NutriLab.bat
+
       - name: Validar EXE, APK, ZIP e cópias dentro do pacote
         if: github.event_name == 'pull_request' || github.ref_name == 'feat/mobile-server-standalone-package-2026-12-17' || github.ref_name == 'feat/mobile-config-http-only-sync-2026-12-17' || github.ref_name == 'feat/gestao-refeicoes-servas-http-2026-12-17' || github.ref_name == 'feat/gestao-menu-producao-http-2026-12-17' || github.ref_name == 'feat/gestao-alimentar-http-independencia-2026-12-17' || github.ref_name == 'feat/almox-ui-http-no-local-db-fallback-2026-12-17' || github.ref_name == 'feat/mobile-ui-http-required-no-local-fallback-2026-12-17' || github.ref_name == 'feat/mobile-server-controlled-stop-restart-2026-12-17' || github.ref_name == 'feat/mobile-server-startup-rollback-2026-12-17' || github.ref_name == 'feat/mobile-server-version-retention-2026-12-17' || github.ref_name == 'feat/mobile-server-owned-database-migrations-2026-12-17' || steps.keystore.outputs.ready == 'true'
         shell: pwsh
@@ -233,14 +240,24 @@ jobs:
           $saida = Join-Path (Get-Location) "Executavel do programa"
           $exe = Join-Path $saida "NutriLab.exe"
           $apk = Join-Path $saida "_internal\mobile\apk\saida\NutriLab-Mobile.apk"
-          $zip = Join-Path $saida "_internal\compartilhamento\NutriLab-Desktop.zip"
-          $apkCompartilhado = Join-Path $saida "_internal\compartilhamento\NutriLab-Mobile.apk"
+          $zip = Join-Path (Get-Location) "Distribuicao\NutriLab-Desktop.zip"
+          $apkCompartilhado = Join-Path (Get-Location) "Distribuicao\NutriLab-Mobile.apk"
           $serverZip = Join-Path $saida "_internal\compartilhamento\NutriLab-Servidor.zip"
           $serverZipDist = Join-Path (Get-Location) "Distribuicao\NutriLab-Servidor.zip"
           foreach ($arquivo in @($exe, $apk, $zip, $apkCompartilhado, $serverZip, $serverZipDist)) {
             if (!(Test-Path -LiteralPath $arquivo -PathType Leaf)) {
               throw "Artefato obrigatório ausente: $arquivo"
             }
+          $duplicadosInternos = @(
+            (Join-Path $saida "_internal\compartilhamento\NutriLab-Desktop.zip"),
+            (Join-Path $saida "_internal\compartilhamento\NutriLab-Mobile.apk"),
+            (Join-Path $saida "_internal\compartilhamento\manifesto-sha256.txt")
+          )
+          foreach ($duplicado in $duplicadosInternos) {
+            if (Test-Path -LiteralPath $duplicado) {
+              throw "Cópia redundante encontrada dentro da instalação: $duplicado"
+            }
+          }
           }
           if ((Get-Item -LiteralPath $apk).Length -lt 10000) {
             throw "APK muito pequeno ou vazio."
