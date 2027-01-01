@@ -436,8 +436,13 @@ app.destroy()
                      "gestao_alimentar_ui.py", "condutas_alta_ui.py"):
             fonte = (raiz / nome).read_text(encoding="utf-8")
             if nome == "mapa_ui.py":
-                # Janelas modais: preparação, substituição, curvas OMS e edição do leito.
-                self.assertEqual(fonte.count("ctk.CTkToplevel"), 3)
+                # Somente preparação e substituição usam Toplevel; a edição do leito
+                # permanece no painel lateral compartilhado.
+                self.assertEqual(fonte.count("ctk.CTkToplevel"), 2)
+                trecho_edicao = fonte.split("def _editar(self, id_leito=None):", 1)[1].split(
+                    "def _atalho_editar", 1
+                )[0]
+                self.assertNotIn("ctk.CTkToplevel", trecho_edicao)
                 self.assertIn("class DialogPreparacoesSuplemento(ctk.CTkToplevel)", fonte)
                 self.assertIn("class DialogSubstituirSuplemento(ctk.CTkToplevel)", fonte)
                 self.assertIn("class DialogCurvasOMS(ctk.CTkFrame)", fonte)
