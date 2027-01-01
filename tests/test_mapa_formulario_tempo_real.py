@@ -36,7 +36,7 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         bloco = self.form.split("def _mostrar_escala", 1)[1].split("def _fi_mudou", 1)[0]
         self.assertIn("self._cancelar_salvamento_automatico()", bloco)
         self.assertNotIn("self._salvar_automaticamente()", bloco)
-        self.assertIn("self._autosave_ativo=False", self.form)
+        self.assertIn("self._autosave_ativo = False", self.form)
 
 
     def test_formulario_rolavel_usa_largura_fixa_e_nao_recalcula_painel(self):
