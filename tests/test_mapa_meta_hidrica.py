@@ -207,7 +207,10 @@ class TestFluxoGuiadoLeitoUI(unittest.TestCase):
 
     def test_diurese_aparece_somente_quando_drc_esta_marcada(self):
         self.assertIn("self.linha_diurese.pack_forget()", self.ui)
-        self.assertIn("self.linha_diurese.pack(fill=\"x\", padx=10, pady=4)", self.ui)
+        self.assertIn(
+            'self.linha_diurese.pack(fill="x", padx=10, pady=4, before=self.frame_outras_condicoes)',
+            self.ui,
+        )
         self.assertIn('text="Diurese das últimas 24 horas (mL):"', self.ui)
         self.assertIn("DRC marcada: 500 mL + diurese é uma referência descrita para hemodiálise", self.ui)
         self.assertIn("não um limite universal para toda DRC", self.ui)

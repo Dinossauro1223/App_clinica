@@ -5412,6 +5412,7 @@ class FormRegistro(_Janela):
                                   cmd=lambda _v: self._recalcular_oferta())
         self.frame_tne_motivos = ctk.CTkFrame(q, fg_color="transparent")
         self.frame_tne_motivos.pack(fill="x", padx=12, pady=(0, 4))
+        self._tne_motivos_visivel = True
         self.tne_vars = {}
         for chave, rotulo in (
             ("retrolimentação", "Retroalimentação"),
@@ -5425,6 +5426,7 @@ class FormRegistro(_Janela):
             )).pack(side="left", padx=(0, 14))
             self.tne_vars[chave] = variavel
         self.frame_tne_motivos.pack_forget()
+        self._tne_motivos_visivel = False
 
         l = self._linha(q)
         self.seg_dva = self._seg(l, "DVA (Drogas vasoativas)", ["Sim", "Não"])
@@ -5793,6 +5795,7 @@ class FormRegistro(_Janela):
         self.btn_admin_enteral.pack(anchor="w", padx=10, pady=(0, 6))
         self.frame_admin_enteral = ctk.CTkFrame(q, fg_color="transparent")
         self.frame_admin_enteral.pack_forget()
+        self._admin_enteral_visivel = False
         self._editor_admin_enteral = None
 
         self._etapa_montagem = 5
@@ -6248,8 +6251,9 @@ class FormRegistro(_Janela):
                 parent=self,
             )
             return
-        if self.frame_admin_enteral.winfo_manager():
+        if self._admin_enteral_visivel:
             self.frame_admin_enteral.pack_forget()
+            self._admin_enteral_visivel = False
             self.btn_admin_enteral.configure(text="Registrar administração enteral real")
             return
         # Persiste o registro antes de associar a administração ao identificador do leito.
@@ -6264,6 +6268,7 @@ class FormRegistro(_Janela):
             )
             return
         self.frame_admin_enteral.pack(fill="x", padx=10, pady=(2, 8))
+        self._admin_enteral_visivel = True
         self.btn_admin_enteral.configure(text="Ocultar administração enteral real")
         if self._editor_admin_enteral is None:
             self._editor_admin_enteral = DialogAdministracaoEnteral(
@@ -7679,10 +7684,12 @@ class FormRegistro(_Janela):
         """Mostra tolerância gastrointestinal abaixo da consistência somente na via enteral."""
         via_enteral = str(self.seg_via.get() or "").casefold() == "enteral"
         if via_enteral:
-            if not self.frame_tne_motivos.winfo_manager():
+            if not self._tne_motivos_visivel:
                 self.frame_tne_motivos.pack(fill="x", padx=12, pady=(0, 4))
-        elif self.frame_tne_motivos.winfo_manager():
+                self._tne_motivos_visivel = True
+        elif self._tne_motivos_visivel:
             self.frame_tne_motivos.pack_forget()
+            self._tne_motivos_visivel = False
 
     def _atualizar_campos_dieta_oral(self):
         """A consistência só fica disponível quando a via inclui alimentação oral."""

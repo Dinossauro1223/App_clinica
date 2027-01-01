@@ -230,7 +230,8 @@ class TestIntegracaoEtapaDietaEnteral(unittest.TestCase):
         cls.pep = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
 
     def test_diurese_drc_fica_antes_das_metas_e_apos_dados_renais(self):
-        formulario = self.mapa.split("class FormRegistro", 1)[1]
+        classe = self.mapa.split("class FormRegistro", 1)[1]
+        formulario = classe.split("def _montar(self):", 1)[1].split("def _preencher(", 1)[0]
         self.assertLess(formulario.index("self.linha_modalidade_drc"), formulario.index("self.linha_diurese"))
         self.assertLess(formulario.index("self.linha_diurese"), formulario.index("self.frame_outras_condicoes"))
         self.assertLess(formulario.index("self.frame_outras_condicoes"), formulario.index('text="1. Meta energética"'))
@@ -242,6 +243,8 @@ class TestIntegracaoEtapaDietaEnteral(unittest.TestCase):
         self.assertLess(formulario.index("self.frame_tne_motivos"), formulario.index("self.seg_dva ="))
         self.assertIn('("retrolimentação", "Retroalimentação")', formulario)
         self.assertIn("self._atualizar_visibilidade_tne()", formulario)
+        self.assertNotIn("self.frame_tne_motivos.winfo_manager()", self.mapa)
+        self.assertNotIn("self.frame_admin_enteral.winfo_manager()", self.mapa)
         self.assertIn("elif motivos_selecionados or editor is not None:", self.mapa)
         self.assertIn('dados["tne_motivos"] = dados.get("tne_motivos") or []', self.mapa)
         persistencia = self.mapa.split("def _persistir_motivos_tne", 1)[1].split(
