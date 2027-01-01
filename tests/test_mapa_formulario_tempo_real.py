@@ -244,6 +244,11 @@ class TestIntegracaoEtapaDietaEnteral(unittest.TestCase):
         self.assertIn("self._atualizar_visibilidade_tne()", formulario)
         self.assertIn("elif motivos_selecionados or editor is not None:", self.mapa)
         self.assertIn('dados["tne_motivos"] = dados.get("tne_motivos") or []', self.mapa)
+        persistencia = self.mapa.split("def _persistir_motivos_tne", 1)[1].split(
+            "def _dados_adicionais_evolucao_pep", 1
+        )[0]
+        self.assertIn("mdb.salvar_dados_evolucao", persistencia)
+        self.assertIn("self._persistir_motivos_tne()", self.mapa)
 
     def test_formula_enteral_e_bomba_estao_na_etapa_5(self):
         self.assertIn("container_enteral=self.frame_sup_enteral", self.mapa)

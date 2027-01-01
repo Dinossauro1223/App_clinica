@@ -4845,6 +4845,7 @@ class FormRegistro(_Janela):
             self.reg = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"]) or reg
             self._id_paciente = self.reg.get("id_paciente")
             self._nome_original = self.reg.get("nome_paciente") or self._nome_original
+            self._persistir_motivos_tne()
             self._atualizar_evolucao_automatica()
             self.ui._recarregar()
         except (ValueError, sqlite3.Error, tk.TclError):
@@ -8325,6 +8326,28 @@ class FormRegistro(_Janela):
         except (AttributeError, tk.TclError, TypeError, ValueError):
             return None
 
+    def _persistir_motivos_tne(self):
+        """Persiste a tolerância enteral no registro diário mesmo sem salvar rascunho PEP."""
+        registro = self.reg or {}
+        id_registro = registro.get("id_registro")
+        if not id_registro:
+            return False
+        via_enteral = str(self.seg_via.get() or "").casefold() == "enteral"
+        motivos = (
+            [chave for chave, variavel in self.tne_vars.items() if variavel.get()]
+            if via_enteral else []
+        )
+        dados = dict(registro.get("evolucao") or {})
+        if dados.get("tne_motivos") == motivos:
+            return True
+        dados["tne_motivos"] = motivos
+        try:
+            mdb.salvar_dados_evolucao(self.ui.db, int(id_registro), dados)
+        except (ValueError, TypeError, sqlite3.Error):
+            return False
+        self.reg["evolucao"] = dados
+        return True
+
     def _dados_adicionais_evolucao_pep(self):
         """Reúne observações, conduta e equipe do PEP para a única evolução da etapa 8."""
         editor = getattr(self, "_editor_evolucao_embutido", None)
@@ -8625,6 +8648,7 @@ class FormRegistro(_Janela):
         self.ui._recarregar()
         self.reg = mdb.obter_registro(self.ui.db, self.data_iso, self.leito["id_leito"]) or reg
         self._id_paciente = self.reg.get("id_paciente")
+        self._persistir_motivos_tne()
         self._nome_original = self.reg.get("nome_paciente") or nome
         if not manter_aberto:
             self.destroy()
