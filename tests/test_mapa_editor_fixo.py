@@ -134,20 +134,22 @@ class TestMapaEditorFixo(unittest.TestCase):
         self.assertIsNone(registro["imc"])
         self.assertEqual(registro["peso_kg"], 70)
 
-    def test_editor_de_leito_abre_modal_sem_reorganizar_o_mapa_de_fundo(self):
+    def test_editor_de_leito_abre_no_painel_lateral_sem_janela_secundaria(self):
         fonte_mapa = Path(__file__).resolve().parents[1].joinpath("mapa_ui.py").read_text(encoding="utf-8")
         trecho_edicao = fonte_mapa.split("def _editar(self, id_leito=None):", 1)[1].split(
             "def _atalho_editar", 1
         )[0]
-        self.assertIn("ctk.CTkToplevel(self.app)", trecho_edicao)
-        self.assertIn("FormRegistro(self,it,janela_modal=janela)", trecho_edicao)
-        self.assertIn('janela.bind("<Escape>",formulario._atalho_fechar', trecho_edicao)
-        self.assertIn('janela.protocol("WM_DELETE_WINDOW",formulario._fechar_com_salvamento)', trecho_edicao)
+        self.assertNotIn("ctk.CTkToplevel", trecho_edicao)
+        self.assertIn("FormRegistro(self, it)", trecho_edicao)
+        self.assertIn('getattr(self.app, "_painel_edicao_botao_fechar", None)', trecho_edicao)
+        self.assertIn("command=formulario._fechar_com_salvamento", trecho_edicao)
+        self.assertIn("formulario.focus_force()", trecho_edicao)
+        self.assertIn("self.ui.ativar_resumo_edicao(self)", fonte_mapa)
         self.assertNotIn("entrar_editor()", trecho_edicao)
         self.assertIn("def _fechar_com_salvamento(self):", fonte_mapa)
         self.assertIn("def _alteracoes_na_edicao(self):", fonte_mapa)
         self.assertIn("self._estado_inicial_edicao", fonte_mapa)
-        self.assertIn("self._autosave_ativo=False", fonte_mapa)
+        self.assertIn("self._autosave_ativo = False", fonte_mapa)
         self.assertIn('self.b_salvar = _btn(rodape, "Salvar", self._salvar, 130)', fonte_mapa)
         self.assertIn("def _salvar(self, manter_aberto=False):", fonte_mapa)
         self.assertNotIn("self._autosave_ativo = True", fonte_mapa)
