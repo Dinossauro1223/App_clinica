@@ -2095,14 +2095,14 @@ class FichaDietaClinicaUI:
         )
         self.cb_metodo_energia.destroy()
         self.cb_metodo_energia = ctk.CTkComboBox(
-            bloco, values=["DRI 2023 (adulto)", "Fórmula de bolso", "Manual"],
+            bloco, values=["DRI 2023 (ciclo de vida)", "Fórmula de bolso", "Manual"],
             state="readonly", width=250, fg_color=tema.BRANCO,
             command=lambda _v: self._atualizar_metas_automaticas(),
         )
         self.cb_metodo_energia.set("DRI 2023 (adulto)")
         self.cb_metodo_energia.pack(fill="x")
         blocos_controles.append(bloco)
-        bloco, self.cb_naf_meta = self._campo(grade_controles, "NAF", "", 180)
+        bloco, self.cb_naf_meta = self._campo(grade_controles, "NAF (Nível de Atividade Física)", "", 220)
         self.cb_naf_meta.destroy()
         self.cb_naf_meta = ctk.CTkComboBox(
             bloco, values=["Inativo", "Pouco ativo", "Ativo", "Muito ativo"],
@@ -2112,6 +2112,82 @@ class FichaDietaClinicaUI:
         self.cb_naf_meta.set("Inativo")
         self.cb_naf_meta.pack(fill="x")
         blocos_controles.append(bloco)
+
+        self.frame_dri_reprodutivo = ctk.CTkFrame(
+            controles, fg_color=tema.FUNDO, corner_radius=8,
+        )
+        ctk.CTkLabel(
+            self.frame_dri_reprodutivo,
+            text="DRI 2023 — condição reprodutiva (somente quando aplicável)",
+            font=tema.fonte(10, "bold"), text_color=tema.VERDE_ESC,
+        ).pack(anchor="w", padx=8, pady=(6, 2))
+        linha_dri_condicao = ctk.CTkFrame(
+            self.frame_dri_reprodutivo, fg_color="transparent"
+        )
+        linha_dri_condicao.pack(fill="x", padx=6, pady=(0, 4))
+        ctk.CTkLabel(
+            linha_dri_condicao, text="Condição", text_color=tema.TEXTO,
+            font=tema.fonte(10, "bold"),
+        ).pack(side="left", padx=(2, 6))
+        self.cb_dri_condicao = ctk.CTkComboBox(
+            linha_dri_condicao,
+            values=["Não se aplica", "Gestante", "Lactante"],
+            state="readonly", width=210, fg_color=tema.BRANCO,
+            border_color=tema.BORDA,
+            command=lambda _v: self._atualizar_metas_automaticas(),
+        )
+        self.cb_dri_condicao.set("Não se aplica")
+        self.cb_dri_condicao.pack(side="left", padx=3)
+
+        self.frame_dri_gestacao = ctk.CTkFrame(
+            self.frame_dri_reprodutivo, fg_color="transparent"
+        )
+        bloco, self.e_dri_semanas = self._campo(
+            self.frame_dri_gestacao, "Semanas de gestação", "Ex.: 24", 190
+        )
+        bloco.pack(side="left", padx=4, pady=3)
+        bloco, campo_temp = self._campo(
+            self.frame_dri_gestacao, "IMC pré-gestacional", "", 220
+        )
+        campo_temp.destroy()
+        self.cb_dri_imc_pre = ctk.CTkComboBox(
+            bloco, values=["Baixo peso", "Eutrofia", "Sobrepeso", "Obesidade"],
+            state="readonly", width=220, fg_color=tema.BRANCO,
+            border_color=tema.BORDA,
+        )
+        self.cb_dri_imc_pre.set("Eutrofia")
+        self.cb_dri_imc_pre.pack(fill="x")
+        bloco.pack(side="left", padx=4, pady=3)
+
+        self.frame_dri_lactacao = ctk.CTkFrame(
+            self.frame_dri_reprodutivo, fg_color="transparent"
+        )
+        bloco, self.e_dri_meses_posparto = self._campo(
+            self.frame_dri_lactacao, "Meses pós-parto", "0 a 12", 170
+        )
+        bloco.pack(side="left", padx=4, pady=3)
+        bloco, campo_temp = self._campo(
+            self.frame_dri_lactacao, "Padrão de amamentação", "", 220
+        )
+        campo_temp.destroy()
+        self.cb_dri_amamentacao = ctk.CTkComboBox(
+            bloco, values=["Exclusiva", "Parcial"], state="readonly",
+            width=220, fg_color=tema.BRANCO, border_color=tema.BORDA,
+        )
+        self.cb_dri_amamentacao.set("Exclusiva")
+        self.cb_dri_amamentacao.pack(fill="x")
+        bloco.pack(side="left", padx=4, pady=3)
+        self.lbl_dri_reprodutiva = ctk.CTkLabel(
+            self.frame_dri_reprodutivo,
+            text=(
+                "Para homens, esta condição é automaticamente definida como “Não se aplica”. "
+                "Gestação e lactação só aparecem para mulheres adultas; a equação não é extrapolada para menores de 19 anos."
+            ),
+            text_color=tema.SUAVE, font=tema.fonte(9), wraplength=850,
+            justify="left", anchor="w",
+        )
+        self.lbl_dri_reprodutiva.pack(fill="x", padx=8, pady=(1, 6))
+
         bloco, self.cb_fator_kcal_kg = self._campo(grade_controles, "Fator de bolso (kcal/kg)", "", 180)
         self.cb_fator_kcal_kg.destroy()
         self.cb_fator_kcal_kg = ctk.CTkComboBox(
@@ -2195,31 +2271,74 @@ class FichaDietaClinicaUI:
             "<KeyRelease>", self._aplicar_distribuicao_macros, add="+"
         )
 
+    def _atualizar_visibilidade_dri_ciclo_vida(self):
+        if not hasattr(self, "frame_dri_reprodutivo"):
+            return
+        metodo = self.cb_metodo_energia.get()
+        sexo = self._sexo_antropometrico()
+        aplicavel = metodo == "DRI 2023 (ciclo de vida)" and sexo == "M"
+        if not aplicavel:
+            self.frame_dri_reprodutivo.pack_forget()
+            if sexo == "H":
+                self.cb_dri_condicao.set("Não se aplica")
+            return
+        self.frame_dri_reprodutivo.pack(fill="x", padx=5, pady=(0, 6))
+        condicao = self.cb_dri_condicao.get()
+        self.frame_dri_gestacao.pack_forget()
+        self.frame_dri_lactacao.pack_forget()
+        if condicao == "Gestante":
+            self.frame_dri_gestacao.pack(fill="x", padx=6, pady=2)
+        elif condicao == "Lactante":
+            self.frame_dri_lactacao.pack(fill="x", padx=6, pady=2)
+
     def _atualizar_metas_automaticas(self, _evento=None):
-        """Preenche energia/proteína somente quando o profissional habilita os cálculos."""
+        """Calcula DRI 2023 do ciclo de vida ou fórmula de bolso sem sobrescrever entrada manual desmarcada."""
         if not hasattr(self, "meta_entries"):
             return
+        self._atualizar_visibilidade_dri_ciclo_vida()
         avisos = []
-        peso = nc.parse_num(self.antropometria["peso_kg"].get()) if hasattr(self, "antropometria") else None
-        idade = nc.parse_num(self.e_idade.get()) if hasattr(self, "e_idade") else None
-        sexo = self._sexo_antropometrico() if hasattr(self, "cb_genero") else None
+        peso = getattr(self, "_peso_considerado_calculo", None)
+        if peso is None and hasattr(self, "antropometria"):
+            peso = nc.parse_num(self.antropometria["peso_kg"].get())
+        idade, meses_extra = self._idade_completa_e_meses()
+        sexo = self._sexo_antropometrico()
+        altura = getattr(self, "_altura_considerada_cm", None)
+        if altura is None and hasattr(self, "antropometria"):
+            altura = nc.parse_num(self.antropometria["altura_cm"].get())
+
         if self.var_meta_energia_auto.get():
             metodo = self.cb_metodo_energia.get()
             try:
-                if metodo == "DRI 2023 (adulto)":
-                    if idade is None or idade < 19:
-                        raise amb.ErroAmbulatorial(
-                            "A equação DRI 2023 selecionada é para adultos a partir de 19 anos."
-                        )
+                if metodo == "DRI 2023 (ciclo de vida)":
+                    if idade is None:
+                        raise amb.ErroAmbulatorial("Informe a idade ou a data de nascimento.")
                     if sexo is None:
-                        raise amb.ErroAmbulatorial("Informe o gênero para aplicar a equação DRI 2023.")
+                        raise amb.ErroAmbulatorial("Informe o sexo registrado compatível com a equação DRI 2023.")
+                    if peso is None or altura is None:
+                        raise amb.ErroAmbulatorial(
+                            "Informe ou estime peso e altura antes de calcular a DRI 2023."
+                        )
                     naf = {
                         "Inativo": "inativo", "Pouco ativo": "pouco_ativo",
                         "Ativo": "ativo", "Muito ativo": "muito_ativo",
                     }.get(self.cb_naf_meta.get(), "inativo")
-                    altura = nc.parse_num(self.antropometria["altura_cm"].get())
-                    resultado = amb.calcular_dri_2023_adulto(
-                        idade, sexo, peso, altura, naf
+                    condicao = "nao_se_aplica"
+                    if sexo == "M":
+                        condicao = {
+                            "Não se aplica": "nao_se_aplica",
+                            "Gestante": "gestante",
+                            "Lactante": "lactante",
+                        }.get(self.cb_dri_condicao.get(), "nao_se_aplica")
+                    resultado = amb.calcular_dri_2023_ciclo_vida(
+                        idade + (meses_extra or 0) / 12.0,
+                        sexo, peso, altura, naf,
+                        condicao_reprodutiva=condicao,
+                        semanas_gestacao=self.e_dri_semanas.get(),
+                        imc_pre_gestacional=self.cb_dri_imc_pre.get(),
+                        meses_posparto=self.e_dri_meses_posparto.get(),
+                        tipo_amamentacao={
+                            "Exclusiva": "exclusiva", "Parcial": "parcial"
+                        }.get(self.cb_dri_amamentacao.get()),
                     )
                 elif metodo == "Fórmula de bolso":
                     fator = nc.parse_num(self.cb_fator_kcal_kg.get())
@@ -2250,6 +2369,8 @@ class FichaDietaClinicaUI:
         self.lbl_metas_calculo.configure(text=" ".join(avisos))
         if self.var_aplicar_distribuicao_macros.get():
             self._aplicar_distribuicao_macros()
+        if hasattr(self, "lbl_resumo_dieta"):
+            self._atualizar_resumo_dieta_proposta()
 
     def _aplicar_distribuicao_macros(self, _evento=None):
         if not hasattr(self, "meta_entries") or not self.var_aplicar_distribuicao_macros.get():
