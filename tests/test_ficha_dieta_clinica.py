@@ -11,6 +11,9 @@ import ficha_dieta_clinica as fd
 import gestao_alimentar_db as ga
 
 
+RAIZ = Path(__file__).resolve().parents[1]
+
+
 class TestFichaDietaClinica(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
