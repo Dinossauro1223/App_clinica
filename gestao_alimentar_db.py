@@ -2090,6 +2090,122 @@ def listar_preparacoes_dia(db_path, data, refeicao=None):
 
 
 
+
+@perf_monitor.medir_funcao()
+def calcular_necessidades_cardapio(db_path, data):
+    """Consolida insumos brutos para o cardápio, escalando fichas por porções planejadas.
+
+    A quantidade de cada ingrediente na ficha é per capita (uma porção). O rendimento
+    cadastrado na ficha representa quantas porções a receita-base produz; o fator de
+    escala converte esse rendimento para as porções planejadas no cardápio. O FC já é
+    aplicado em qtd_bruta_base. Este cálculo não baixa estoque nem registra consumo.
+    """
+    data = _data_iso(data)
+    preparacoes_dia = listar_preparacoes_dia(db_path, data)
+    agregados = {}
+    pendencias = []
+    preparacoes = []
+    preparacoes_validas = 0
+
+    for preparo in preparacoes_dia:
+        item_preparo = {
+            "id_preparacao_dia": preparo.get("id_preparacao_dia"),
+            "refeicao": preparo.get("refeicao"),
+            "nome": preparo.get("nome"),
+            "nome_ficha": preparo.get("nome_ficha"),
+            "id_ficha": preparo.get("id_ficha"),
+            "porcoes_previstas": preparo.get("porcoes_previstas"),
+            "situacao": "Calculado",
+        }
+        ficha_id = preparo.get("id_ficha")
+        porcoes = _numero(preparo.get("porcoes_previstas"))
+        if not ficha_id:
+            item_preparo["situacao"] = "Sem ficha técnica"
+            pendencias.append(f"{preparo.get('nome')}: vincule uma ficha técnica")
+            preparacoes.append(item_preparo)
+            continue
+        if porcoes is None or porcoes <= 0:
+            item_preparo["situacao"] = "Porções não informadas"
+            pendencias.append(f"{preparo.get('nome')}: informe as porções previstas")
+            preparacoes.append(item_preparo)
+            continue
+
+        try:
+            calculo = calcular_ficha(db_path, int(ficha_id))
+            rendimento = float(calculo.get("porcoes") or 0)
+            if rendimento <= 0:
+                raise ValueError("A ficha técnica não possui rendimento válido.")
+            escala = float(porcoes) / rendimento
+            for linha in calculo.get("linhas") or []:
+                unidade_original = str(linha.get("unidade") or "").strip().lower()
+                unidade_base = (
+                    "g" if unidade_original in {"g", "kg", "mg"} else
+                    "ml" if unidade_original in {"ml", "l"} else "un"
+                )
+                id_produto = linha.get("id_produto_mobile")
+                nome_ingrediente = str(
+                    linha.get("nome_produto") or linha.get("nome") or "Ingrediente sem nome"
+                ).strip()
+                chave = (
+                    ("produto", int(id_produto), unidade_base)
+                    if id_produto is not None else
+                    ("sem-vinculo", nome_ingrediente.casefold(), unidade_base)
+                )
+                quantidade = float(linha.get("qtd_bruta_base") or 0) * escala
+                custo_linha = linha.get("custo_total")
+                custo_escalado = float(custo_linha) * escala if custo_linha is not None else None
+                item = agregados.setdefault(chave, {
+                    "id_produto_mobile": id_produto,
+                    "nome": nome_ingrediente,
+                    "unidade_base": unidade_base,
+                    "qtd_necessaria": 0.0,
+                    "estoque_disponivel_base": linha.get("estoque_disponivel_base"),
+                    "custo_estimado": 0.0,
+                    "custo_completo": True,
+                    "origens": set(),
+                    "preparacoes": set(),
+                    "sem_vinculo_almox": id_produto is None,
+                })
+                item["qtd_necessaria"] += quantidade
+                if item["estoque_disponivel_base"] is None and linha.get("estoque_disponivel_base") is not None:
+                    item["estoque_disponivel_base"] = linha.get("estoque_disponivel_base")
+                if custo_escalado is None:
+                    item["custo_completo"] = False
+                else:
+                    item["custo_estimado"] += custo_escalado
+                if linha.get("origem_composicao"):
+                    item["origens"].add(str(linha["origem_composicao"]))
+                item["preparacoes"].add(str(preparo.get("nome") or ""))
+            item_preparo["situacao"] = "Calculado"
+            item_preparo["rendimento_ficha"] = rendimento
+            item_preparo["fator_escala"] = escala
+            preparacoes_validas += 1
+        except Exception as exc:
+            item_preparo["situacao"] = "Erro no cálculo"
+            pendencias.append(f"{preparo.get('nome')}: {exc}")
+        preparacoes.append(item_preparo)
+
+    itens = []
+    for item in sorted(agregados.values(), key=lambda x: x["nome"].casefold()):
+        item["origens"] = sorted(item["origens"])
+        item["preparacoes"] = sorted(x for x in item["preparacoes"] if x)
+        deficit = None
+        if item["estoque_disponivel_base"] is not None:
+            deficit = max(0.0, item["qtd_necessaria"] - float(item["estoque_disponivel_base"]))
+        item["deficit_previsto"] = deficit
+        if not item["custo_completo"]:
+            item["custo_estimado"] = None
+        itens.append(item)
+
+    return {
+        "data": data,
+        "preparacoes": preparacoes,
+        "itens": itens,
+        "pendencias": pendencias,
+        "preparacoes_validas": preparacoes_validas,
+    }
+
+
 def salvar_registro_producao(db_path, id_preparacao_dia, data, refeicao, porcoes_planejadas,
                              porcoes_produzidas=None, porcoes_faltantes=0, faltou_preparacao=False,
                              peso_por_porcao_g=None, cubas=None, observacao="", usuario=""):

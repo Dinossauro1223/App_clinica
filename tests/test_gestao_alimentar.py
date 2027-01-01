@@ -504,6 +504,30 @@ class TestGestaoAlimentar(unittest.TestCase):
                 ("2026-11-24", 501, hora, "almox", "cozinha", "Pacote alimento",
                  "pacote", qtd, 0, 7, "almoxarife", 10.0, qtd * 10.0))
 
+
+    def test_necessidades_cardapio_multiplica_porcoes_e_aplica_fator_de_correcao(self):
+        ficha_id = ga.salvar_ficha(
+            self.db, "Arroz para produção", "Acompanhamento", 10,
+            [{"nome": "Arroz", "unidade": "g", "qtd_per_capita": 50, "fator_correcao": 1.2}],
+        )
+        ga.salvar_preparacoes_dia(self.db, "2027-01-01", "almoco", [{
+            "nome": "Arroz para produção",
+            "id_ficha": ficha_id,
+            "porcoes_previstas": 25,
+            "categoria": "acompanhamento",
+        }])
+
+        resultado = ga.calcular_necessidades_cardapio(self.db, "2027-01-01")
+        self.assertEqual(resultado["preparacoes_validas"], 1)
+        self.assertEqual(resultado["preparacoes"][0]["situacao"], "Calculado")
+        self.assertEqual(len(resultado["itens"]), 1)
+        item = resultado["itens"][0]
+        # 50 g por porção × FC 1,2 × 25 porções planejadas.
+        self.assertAlmostEqual(item["qtd_necessaria"], 1500)
+        self.assertEqual(item["unidade_base"], "g")
+        self.assertTrue(item["sem_vinculo_almox"])
+        self.assertEqual(item["preparacoes"], ["Arroz para produção"])
+
     def test_registro_producao_registra_falta_e_desperdicio_por_cuba(self):
         ficha_id = ga.salvar_ficha(self.db, "Feijão carioca", "acompanhamento", 50,
             [{"nome": "Feijão", "qtd_per_capita": 80, "unidade": "g",
