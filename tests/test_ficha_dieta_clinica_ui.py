@@ -303,6 +303,14 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
             "IMC pré-gestacional", "Meses pós-parto", "Exclusiva", "Parcial",
         ):
             self.assertIn(termo, metas)
+        self.assertIn(
+            'values=["DRI 2023 (ciclo de vida)", "Fórmula de bolso", "Manual"]',
+            metas,
+        )
+        self.assertIn(
+            'self.cb_metodo_energia.set("DRI 2023 (ciclo de vida)")',
+            metas,
+        )
         self.assertIn("sexo == \"M\"", visibilidade)
         self.assertIn("idade >= 19", visibilidade)
         self.assertIn("self.cb_dri_condicao.set(\"Não se aplica\")", visibilidade)
