@@ -81,18 +81,21 @@ class TestFluxoGuiadoCozinhaUI(unittest.TestCase):
     def test_etapa_preparacoes_cabe_no_painel_lateral_e_botao_fica_visivel(self):
         trecho = FONTE.split("class PreparacoesDiaDialog:", 1)[1].split("class AlocarRetiradaDialog:", 1)[0]
         self.assertIn('largura=760', trecho)
-        self.assertIn('self.e_nome.grid(row=0, column=0', trecho)
-        self.assertIn('self.e_porcoes.grid(row=0, column=1', trecho)
-        self.assertIn('self.cb_ficha.grid(row=1, column=0', trecho)
-        self.assertIn('self.cb_categoria.grid(row=1, column=1', trecho)
-        self.assertIn('_btn(bloco, "Adicionar preparação à lista"', trecho)
-        self.assertIn('row=2, column=0, columnspan=2', trecho)
+        self.assertIn('self.cb_ficha.grid(row=0, column=0, columnspan=2', trecho)
+        self.assertIn('self.e_porcoes.grid(row=1, column=1', trecho)
+        self.assertIn('self.cb_categoria.grid(row=2, column=1', trecho)
+        self.assertIn('_btn(bloco, "Adicionar ficha ao cardápio"', trecho)
+        self.assertIn("self.fichas_validas", trecho)
+        self.assertNotIn("self.e_nome", trecho)
         self.assertIn('], altura=6)', trecho)
-        self.assertIn('self.rows.append(novo)', trecho)
         adicionar = trecho.split("    def _adicionar(self):", 1)[1].split(
             "    def _render(self):", 1
         )[0]
         self.assertIn("self._render()", adicionar)
+        self.assertIn("ficha_id = int(texto_ficha.split", adicionar)
+        self.assertIn('"id_ficha": ficha_id', adicionar)
+        self.assertIn("porcoes is None or porcoes <= 0", adicionar)
+        self.assertIn("self._editar_preparacao_selecionada", trecho)
         self.assertIn('self.btn_avancar = _btn(acoes, "Avançar", self._avancar_etapa, 115)', trecho)
 
     def test_render_da_lista_atualiza_conferencia_sem_apagar_contrato(self):
@@ -103,6 +106,30 @@ class TestFluxoGuiadoCozinhaUI(unittest.TestCase):
         self.assertIn('("ficha","Ficha vinculada",220,"w")', trecho)
         self.assertIn("self._render_iniciado=True\n        self._atualizar_revisao()", trecho)
 
+
+    def test_fichas_tecnicas_usam_cartoes_em_tres_colunas_e_detalhes_ao_lado(self):
+        trecho = FONTE.split("def _montar_tab_fichas(self):", 1)[1].split(
+            "# -------------------------------------------------------------- cardápios", 1
+        )[0]
+        self.assertIn("self.fichas_cards_frame = ctk.CTkScrollableFrame", trecho)
+        self.assertIn("for coluna in range(3)", trecho)
+        self.assertIn('uniform="fichas_detalhes"', trecho)
+        self.assertIn("corner_radius=14", trecho)
+        self.assertIn("self._miniatura_ficha(id_ficha)", FONTE)
+        self.assertIn("self.editar_imagem_ficha(chave)", FONTE)
+        self.assertIn("CUSTO / PORÇÃO", trecho)
+        self.assertIn("Ingredientes — quantidade por 1 porção", trecho)
+        self.assertIn("Modo de preparo — etapas", trecho)
+
+    def test_cardapio_tem_relatorio_escrito_de_retirada_na_mesma_aba(self):
+        trecho = FONTE.split("def _montar_tab_cardapios(self):", 1)[1].split(
+            "def _abrir_cardapio_selecionado", 1
+        )[0]
+        self.assertIn("self.txt_relatorio_almox = ctk.CTkTextbox", trecho)
+        self.assertIn("def _atualizar_relatorio_almox(self, data):", FONTE)
+        self.assertIn("ga.calcular_necessidades_cardapio(self.db, data)", FONTE)
+        self.assertIn("fator de correção", trecho)
+        self.assertIn("não baixa estoque nem registra consumo", FONTE)
 
 if __name__ == "__main__":
     unittest.main()
