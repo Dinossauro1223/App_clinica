@@ -760,6 +760,11 @@ class FichaDietaClinicaUI:
         if nascimento_data:
             # A idade deve ser calculada na data da consulta, não na data de hoje.
             self._atualizar_idade_pelo_nascimento()
+        else:
+            # Não reutilizar a idade de outro paciente sem data de nascimento.
+            self.e_idade.delete(0, "end")
+            if hasattr(self, "lbl_imc_classificacao"):
+                self._atualizar_antropometria_automatica()
 
     def _montar_identificacao(self, master):
         sec = self._secao(
