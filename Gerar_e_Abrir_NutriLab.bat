@@ -162,26 +162,32 @@ if errorlevel 1 goto ERRO_APK_COPIA
 if not exist "%SAIDA%\_internal\mobile\apk\saida\NutriLab-Mobile.apk" goto ERRO_APK_COPIA
 
 echo.
-echo [11/11] Finalizando a instalacao sem criar copias extras para compartilhamento...
+echo [11/11] Preparando os arquivos de atualizacao mobile...
+if not exist "%DISTDIR%" mkdir "%DISTDIR%"
 if not exist "%COMPARTILHAR%" mkdir "%COMPARTILHAR%"
-rem O ZIP standalone do servidor permanece embutido: o aplicativo precisa dele para instalar o servico mobile.
-rem Remove apenas copias antigas do ZIP desktop, APK e manifesto dentro da pasta instalada.
+rem O APK precisa ficar pronto para envio aos outros celulares apos cada compilacao.
+copy /y "%APK%" "%DISTDIR%\NutriLab-Mobile.apk" >> "%LOG%" 2>&1
+if errorlevel 1 goto ERRO_PACOTE
+copy /y "%APK%" "%COMPARTILHAR%\NutriLab-Mobile.apk" >> "%LOG%" 2>&1
+if errorlevel 1 goto ERRO_PACOTE
+rem O servidor standalone tambem e mantido disponivel para atualizar os computadores/servicos.
+copy /y "%SERVER_ZIP%" "%COMPARTILHAR%\NutriLab-Servidor.zip" >> "%LOG%" 2>&1
+if errorlevel 1 goto ERRO_PACOTE
+rem A versao desktop permanece instalada normalmente, sem gerar um ZIP duplicado.
 if exist "%COMPARTILHAR%\NutriLab-Desktop.zip" del /q "%COMPARTILHAR%\NutriLab-Desktop.zip"
-if exist "%COMPARTILHAR%\NutriLab-Mobile.apk" del /q "%COMPARTILHAR%\NutriLab-Mobile.apk"
-if exist "%COMPARTILHAR%\manifesto-sha256.txt" del /q "%COMPARTILHAR%\manifesto-sha256.txt"
-rem Remove distribuicoes antigas para nao apresentar arquivos desatualizados como recem-gerados.
 if exist "%DISTDIR%\NutriLab-Desktop.zip" del /q "%DISTDIR%\NutriLab-Desktop.zip"
-if exist "%DISTDIR%\NutriLab-Mobile.apk" del /q "%DISTDIR%\NutriLab-Mobile.apk"
-if exist "%DISTDIR%\manifesto-sha256.txt" del /q "%DISTDIR%\manifesto-sha256.txt"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $a=(Get-FileHash -LiteralPath $env:APK -Algorithm SHA256).Hash; $s=(Get-FileHash -LiteralPath $env:SERVER_ZIP -Algorithm SHA256).Hash; @('NutriLab Mobile APK SHA-256: '+$a,'NutriLab Servidor ZIP SHA-256: '+$s) | Set-Content -LiteralPath (Join-Path $env:DISTDIR 'manifesto-sha256.txt') -Encoding UTF8" >> "%LOG%" 2>&1
+if errorlevel 1 goto ERRO_PACOTE
+copy /y "%DISTDIR%\manifesto-sha256.txt" "%COMPARTILHAR%\manifesto-sha256.txt" >> "%LOG%" 2>&1
+if errorlevel 1 goto ERRO_PACOTE
 
 call :REGISTRAR_VERSAO
 echo Compilacao conjunta concluida.
 echo Executavel: "%EXE%"
-echo APK incorporado: "%SAIDA%\_internal\mobile\apk\saida\NutriLab-Mobile.apk"
-echo.
-echo O ZIP de compartilhamento nao e mais criado durante a inicializacao.
-echo Para preparar os arquivos de envio, execute Preparar_Compartilhamento_NutriLab.bat.
-echo Distribuicao: "%DISTDIR%"
+echo APK para atualizar os celulares: "%COMPARTILHAR%\NutriLab-Mobile.apk"
+echo Pacote do servidor mobile: "%COMPARTILHAR%\NutriLab-Servidor.zip"
+echo Distribuicao mobile externa: "%DISTDIR%"
+echo A versao desktop nao e compactada nem duplicada em ZIP.
 echo Registro: "%LOG%"
 goto INICIAR
 
