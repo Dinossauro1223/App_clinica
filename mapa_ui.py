@@ -4627,9 +4627,14 @@ class FormRegistro(_Janela):
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
         self._imagens_escala = []
         try:
-            if janela_modal is not None:janela_modal.update_idletasks()
-        except (tk.TclError,AttributeError):pass
-        self._largura_conteudo_fixa=self._calcular_largura_conteudo_fixa()
+            recipiente_layout = janela_modal or getattr(self, "_painel_frame", None)
+            if recipiente_layout is not None:
+                recipiente_layout.update_idletasks()
+            else:
+                self.update_idletasks()
+        except (tk.TclError, AttributeError):
+            pass
+        self._largura_conteudo_fixa = self._calcular_largura_conteudo_fixa()
         # Margens internas da barra, canvas e scrollbar são descontadas uma
         # única vez; a janela do Canvas nunca ultrapassa a área visível.
         self._wraplength_fixo = max(300, self._largura_conteudo_fixa - 50)
