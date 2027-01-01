@@ -684,7 +684,7 @@ class ConfiguracoesUI:
         candidatos = []
         if getattr(sys, "frozen", False):
             pasta_executavel = Path(sys.executable).resolve().parent
-            # O ZIP desktop fica fora da instalação para não duplicar todo o programa.
+            # A distribuição externa mantém o APK mobile pronto para atualização dos celulares.
             candidatos.extend([
                 pasta_executavel.parent / "Distribuicao",
                 pasta_executavel / "_internal" / "compartilhamento",
@@ -756,13 +756,9 @@ class ConfiguracoesUI:
         ctk.CTkButton(linha_acoes, text="Atualizar QR codes", command=self._atualizar_qr,
                       fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
                       font=tema.fonte(12, "bold")).pack(side="left", padx=4)
-        ctk.CTkButton(linha_acoes, text="WhatsApp · APK", command=lambda: self._compartilhar("apk", "whatsapp"),
+        ctk.CTkButton(linha_acoes, text="WhatsApp · APK", command=lambda: self._compartilhar("whatsapp"),
                       fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO).pack(side="left", padx=4)
-        ctk.CTkButton(linha_acoes, text="E-mail · APK", command=lambda: self._compartilhar("apk", "email"),
-                      fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO).pack(side="left", padx=4)
-        ctk.CTkButton(linha_acoes, text="WhatsApp · programa", command=lambda: self._compartilhar("desktop", "whatsapp"),
-                      fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO).pack(side="left", padx=4)
-        ctk.CTkButton(linha_acoes, text="E-mail · programa", command=lambda: self._compartilhar("desktop", "email"),
+        ctk.CTkButton(linha_acoes, text="E-mail · APK", command=lambda: self._compartilhar("email"),
                       fg_color=tema.SUAVE, hover_color=tema.BORDA, text_color=tema.TEXTO).pack(side="left", padx=4)
         self.lbl_status_servico = ctk.CTkLabel(
             card,
@@ -1130,30 +1126,25 @@ class ConfiguracoesUI:
             nome="planejar-limpeza-servidor-mobile",
         )
 
-    def _compartilhar(self, tipo, canal):
+    def _compartilhar(self, canal):
         pasta = self._pasta_compartilhamento()
-        nome = "NutriLab-Mobile.apk" if tipo == "apk" else "NutriLab-Desktop.zip"
+        nome = "NutriLab-Mobile.apk"
         arquivo = pasta / nome
-        if tipo == "apk" and not arquivo.is_file():
-            # Reutiliza o APK já incorporado ao servidor mobile; não mantém cópia extra.
+        if not arquivo.is_file():
+            # Mantém o compartilhamento funcional mesmo se a cópia externa for removida.
             arquivo = self._caminho_apk()
             pasta = arquivo.parent
         if not arquivo.is_file():
-            orientacao = (
-                "Execute Preparar_Compartilhamento_NutriLab.bat na pasta do projeto "
-                "para gerar o ZIP externo, sem armazená-lo dentro da instalação."
-                if tipo == "desktop"
-                else "Gere o APK executando Gerar_e_Abrir_NutriLab.bat."
-            )
             messagebox.showwarning(
                 "Compartilhar NutriLab",
-                "O arquivo %s ainda não foi preparado. %s" % (nome, orientacao),
+                "O APK ainda não foi preparado. Execute Gerar_e_Abrir_NutriLab.bat.",
                 parent=self.app,
             )
             return
-        assunto = "NutriLab — " + ("aplicativo Android" if tipo == "apk" else "programa para Windows")
-        mensagem = ("Segue o arquivo %s do NutriLab. O APK é para instalação no celular; o ZIP contém o programa para Windows."
-                    % nome)
+        assunto = "NutriLab — aplicativo Android"
+        mensagem = (
+            "Segue o APK do NutriLab para instalar ou atualizar o aplicativo nos demais celulares."
+        )
         if canal == "whatsapp":
             webbrowser.open("https://web.whatsapp.com/send?text=" + quote(mensagem))
         else:
