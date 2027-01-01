@@ -159,12 +159,18 @@ def classificar_hgt_em_relacao_a_administracao(medido_em, administracao,
 
 
 def gotas_por_minuto(taxa_ml_h, fator_gotas_ml):
-    """Calcula gotas/min apenas quando taxa e fator do equipo foram informados."""
+    """Calcula gotas/min com o fator habitual gotas/mL.
+
+    Valores históricos menores que 1 representam o legado mL/gota e continuam
+    sendo lidos com a conversão inversa, sem alterar os registros já existentes.
+    """
     taxa = _num(taxa_ml_h, "Taxa", 0)
-    fator = _num(fator_gotas_ml, "Fator de gotas", 0)
+    fator = _num(fator_gotas_ml, "Fator do equipo", 0)
     if taxa is None or fator is None or fator <= 0:
         return None
-    return taxa / 60.0 / fator
+    if fator < 1:
+        return taxa / 60.0 / fator  # compatibilidade com mL/gota legado
+    return taxa * fator / 60.0
 
 
 

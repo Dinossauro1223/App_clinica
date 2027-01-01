@@ -222,5 +222,47 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn('"Imprimir no Windows"', self.source)
 
 
+
+class TestIntegracaoEtapaDietaEnteral(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.mapa = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
+        cls.pep = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
+
+    def test_diurese_drc_fica_antes_das_metas_e_apos_dados_renais(self):
+        formulario = self.mapa.split("class FormRegistro", 1)[1]
+        self.assertLess(formulario.index("self.linha_modalidade_drc"), formulario.index("self.linha_diurese"))
+        self.assertLess(formulario.index("self.linha_diurese"), formulario.index("self.frame_outras_condicoes"))
+        self.assertLess(formulario.index("self.frame_outras_condicoes"), formulario.index('text="1. Meta energética"'))
+        self.assertIn("before=self.frame_outras_condicoes", formulario)
+
+    def test_sintomas_tne_aparecem_logo_abaixo_da_consistencia(self):
+        formulario = self.mapa.split("class FormRegistro", 1)[1]
+        self.assertLess(formulario.index("self.seg_cons ="), formulario.index("self.frame_tne_motivos"))
+        self.assertLess(formulario.index("self.frame_tne_motivos"), formulario.index("self.seg_dva ="))
+        self.assertIn('("retrolimentação", "Retroalimentação")', formulario)
+        self.assertIn("self._atualizar_visibilidade_tne()", formulario)
+
+    def test_formula_enteral_e_bomba_estao_na_etapa_5(self):
+        self.assertIn("container_enteral=self.frame_sup_enteral", self.mapa)
+        self.assertIn("raiz_enteral = self.container_enteral or raiz_dieta", self.pep)
+        self.assertIn('self._secao(raiz_enteral, "Via enteral — fórmula, infusão e progressão")', self.pep)
+        self.assertIn('if tipo_formula == "fechada" or usa_bomba:', self.pep)
+
+    def test_administracao_real_fica_embutida_no_editor_existente(self):
+        self.assertIn("class DialogAdministracaoEnteral(ctk.CTkFrame):", self.mapa)
+        self.assertIn('self.frame_admin_enteral.pack(fill="x"', self.mapa)
+        self.assertIn("ao_salvar=self._administracao_enteral_salva", self.mapa)
+        self.assertNotIn('DialogAdministracaoEnteral(self, self.ui.db', self.mapa)
+
+    def test_administracao_real_e_vinculada_ao_id_do_registro_atual(self):
+        self.assertIn('id_registro_mapa=registro_atual_salvo["id_registro"]', self.mapa)
+        self.assertIn('id_registro_mapa=self.reg.get("id_registro")', self.pep)
+
+    def test_dri_grava_o_valor_calculado_e_define_condicao_reprodutiva(self):
+        self.assertIn('_set_entry(self.e_meta_kcal, str(round(total)))', self.mapa)
+        self.assertIn('self.cb_dri_condicao.set("Não se aplica")', self.mapa)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

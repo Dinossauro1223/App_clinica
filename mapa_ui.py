@@ -3664,12 +3664,13 @@ class DialogRefeicoesPacienteDia(_Janela):
         messagebox.showinfo("Refeições", "Os registros das refeições foram salvos para este paciente e data.", parent=self)
         self.destroy()
 
-class DialogAdministracaoEnteral(_Janela):
-    """Registro factual da administração enteral, separado da prescrição do mapa."""
+class DialogAdministracaoEnteral(ctk.CTkFrame):
+    """Registro factual da administração enteral embutido na etapa de suplementação."""
 
-    def __init__(self, parent, db, id_paciente, id_registro_mapa=None):
-        super().__init__(parent, "Administração enteral real", "760x720")
+    def __init__(self, parent, db, id_paciente, id_registro_mapa=None, ao_salvar=None):
+        super().__init__(parent, fg_color="transparent")
         self.db = db
+        self.ao_salvar = ao_salvar
         self.id_paciente = int(id_paciente)
         self.id_registro_mapa = id_registro_mapa
         self._campos = {}
@@ -3689,8 +3690,8 @@ class DialogAdministracaoEnteral(_Janela):
         return e
 
     def _construir(self):
-        corpo = ctk.CTkScrollableFrame(self, fg_color=FUNDO)
-        corpo.pack(fill="both", expand=True, padx=6, pady=6)
+        corpo = ctk.CTkFrame(self, fg_color="transparent")
+        corpo.pack(fill="x", expand=True, padx=6, pady=6)
         ctk.CTkLabel(corpo, text="ADMINISTRAÇÃO REAL",
                      font=ctk.CTkFont(size=18, weight="bold"), text_color=VERDE_ESC).pack(
                          anchor="w", padx=12, pady=(8, 2))
@@ -3710,15 +3711,14 @@ class DialogAdministracaoEnteral(_Janela):
         self.cb_via = ctk.CTkComboBox(linha, values=["bomba", "gravitacional", "manual"], width=150, state="readonly")
         self.cb_via.set("bomba")
         self.cb_via.pack(side="left")
-        self._campo(corpo, "fator", "Fator de gotas (mL/gota)", "", 120)
-        ctk.CTkLabel(corpo, text="Para via gravitacional, informe o fator do equipo se quiser calcular gotas/min. Sem fator, o sistema mantém o dado como não informado.",
+        self._campo(corpo, "fator", "Fator do equipo (gotas/mL)", "", 120)
+        ctk.CTkLabel(corpo, text="Para via gravitacional, informe o fator do equipo em gotas/mL se quiser calcular gotas/min. Valores antigos no padrão mL/gota continuam compatíveis.",
                      text_color=tema.SUAVE, wraplength=680, justify="left").pack(anchor="w", padx=12, pady=(0, 6))
         self._campo(corpo, "obs", "Observações", "", 300)
         acoes = ctk.CTkFrame(corpo, fg_color="transparent")
         acoes.pack(fill="x", padx=12, pady=8)
         _btn(acoes, "Salvar administração", self._salvar, 180).pack(side="left")
         _btn(acoes, "Limpar", self._limpar, 100, CINZA_BTN, CINZA_HOVER).pack(side="left", padx=8)
-        _btn(acoes, "Fechar", self.destroy, 100, CINZA_BTN, CINZA_HOVER).pack(side="right")
         ctk.CTkLabel(corpo, text="Administrações registradas", font=ctk.CTkFont(size=13, weight="bold"),
                      text_color=VERDE_ESC).pack(anchor="w", padx=12, pady=(8, 2))
         self.tabela = ttk.Treeview(corpo, columns=("inicio","fim","vol","taxa","via","gpm"), show="headings", height=7)
@@ -3753,11 +3753,18 @@ class DialogAdministracaoEnteral(_Janela):
             messagebox.showerror("Administração enteral inválida", str(exc), parent=self)
             return
         self._atualizar_lista()
-        messagebox.showinfo("Administração registrada", f"Administração #{adm} registrada.", parent=self)
+        messagebox.showinfo("Administração registrada", f"Administração #{adm} registrada.", parent=self.winfo_toplevel())
+        if callable(self.ao_salvar):
+            self.ao_salvar()
 
     def _atualizar_lista(self):
         try:
             registros = monitoramento_enteral.listar_administracoes(self.db, self.id_paciente)
+            if self.id_registro_mapa is not None:
+                registros = [
+                    item for item in registros
+                    if str(item.get("id_registro_mapa") or "") == str(self.id_registro_mapa)
+                ]
         except Exception as exc:
             messagebox.showerror("Administração enteral", str(exc), parent=self)
             return
@@ -4944,7 +4951,7 @@ class FormRegistro(_Janela):
                 self.linha_fator_hidrico.pack_forget()
                 self._linha_fator_hidrico_visivel = False
             if not self._linha_diurese_visivel:
-                self.linha_diurese.pack(fill="x", padx=10, pady=4)
+                self.linha_diurese.pack(fill="x", padx=10, pady=4, before=self.frame_outras_condicoes)
                 self._linha_diurese_visivel = True
         else:
             if self._linha_diurese_visivel:
@@ -5401,6 +5408,22 @@ class FormRegistro(_Janela):
         l = self._linha(q)
         self.seg_cons = self._seg(l, "Consistência", mdb.CONSISTENCIAS,
                                   cmd=lambda _v: self._recalcular_oferta())
+        self.frame_tne_motivos = ctk.CTkFrame(q, fg_color="transparent")
+        self.frame_tne_motivos.pack(fill="x", padx=12, pady=(0, 4))
+        self.tne_vars = {}
+        for chave, rotulo in (
+            ("retrolimentação", "Retroalimentação"),
+            ("vômitos", "Vômitos"),
+            ("diarreia", "Diarreia"),
+        ):
+            variavel = tk.IntVar(value=0)
+            self._reg(ctk.CTkCheckBox(
+                self.frame_tne_motivos, text=rotulo, variable=variavel,
+                command=self._agendar_salvamento_automatico,
+            )).pack(side="left", padx=(0, 14))
+            self.tne_vars[chave] = variavel
+        self.frame_tne_motivos.pack_forget()
+
         l = self._linha(q)
         self.seg_dva = self._seg(l, "DVA (Drogas vasoativas)", ["Sim", "Não"])
         self.seg_dva.set("Não")
@@ -5473,7 +5496,25 @@ class FormRegistro(_Janela):
         )
         self.e_idade.bind("<KeyRelease>", lambda _evento: self._atualizar_opcoes_metodos_energeticos(), add="+")
         self.e_meses.bind("<KeyRelease>", lambda _evento: self._atualizar_opcoes_metodos_energeticos(), add="+")
-        l = self._linha(q)
+        # A diurese aparece junto aos dados da DRC, antes das metas.
+        self.linha_diurese = self._linha(q)
+        ctk.CTkLabel(
+            self.linha_diurese, text="Diurese das últimas 24 horas (mL):"
+        ).pack(side="left", padx=(0, 6))
+        self.e_diurese_24h = self._reg(ctk.CTkEntry(
+            self.linha_diurese, width=125, placeholder_text="Ex.: 400"
+        ))
+        self.e_diurese_24h.pack(side="left", padx=(0, 8))
+        self.e_diurese_24h.bind(
+            "<KeyRelease>",
+            lambda _e: (self._atualizar_meta_hidrica(), self._agendar_salvamento_automatico()),
+            add="+"
+        )
+        self.linha_diurese.pack_forget()
+        self._linha_diurese_visivel = False
+
+        self.frame_outras_condicoes = self._linha(q)
+        l = self.frame_outras_condicoes
         ctk.CTkLabel(l, text="Outras doenças relatadas:").pack(side="left", padx=(0, 6))
         self.var_cond = {}
         for codigo, nome in mdb.CONDICOES:
@@ -5658,23 +5699,6 @@ class FormRegistro(_Janela):
         )
         self.lbl_meta_hidrica_resultado.pack(anchor="w", padx=12, pady=(5, 3))
 
-        # Pacientes sem DRC selecionam o fator hídrico. A diurese de 24 horas
-        # aparece somente quando DRC está marcada, sem exibir o seletor mL/kg.
-        self.linha_diurese = self._linha(q)
-        ctk.CTkLabel(
-            self.linha_diurese, text="Diurese das últimas 24 horas (mL):"
-        ).pack(side="left", padx=(0, 6))
-        self.e_diurese_24h = self._reg(ctk.CTkEntry(
-            self.linha_diurese, width=125, placeholder_text="Ex.: 400"
-        ))
-        self.e_diurese_24h.pack(side="left", padx=(0, 8))
-        self.e_diurese_24h.bind(
-            "<KeyRelease>",
-            lambda _e: (self._atualizar_meta_hidrica(), self._agendar_salvamento_automatico()),
-            add="+"
-        )
-        self.linha_diurese.pack_forget()
-        self._linha_diurese_visivel = False
         self._linha_fator_hidrico_visivel = True
         self._meta_hidrica_ml = None
         self._resultado_meta_hidrica = {}
@@ -5752,8 +5776,22 @@ class FormRegistro(_Janela):
         self.lbl_oferta = ctk.CTkLabel(q, text="Aporte calculado: informe dose e metas.",
                                        text_color=tema.TEXTO, wraplength=self._wraplength_fixo, justify="left")
         self.lbl_oferta.pack(anchor="w", padx=12, pady=(0, 8))
-        self._reg(_btn(q, "Registrar administração enteral real", self._abrir_administracao_enteral,
-                       230, VERDE, VERDE_HOVER, 28)).pack(anchor="w", padx=10, pady=(0, 8))
+
+        ctk.CTkLabel(
+            q, text="Prescrição enteral, infusão e progressão",
+            font=ctk.CTkFont(size=13, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=12, pady=(6, 2))
+        self.frame_sup_enteral = ctk.CTkFrame(q, fg_color="transparent")
+        self.frame_sup_enteral.pack(fill="x", padx=4, pady=(0, 6))
+
+        self.btn_admin_enteral = self._reg(_btn(
+            q, "Registrar administração enteral real", self._abrir_administracao_enteral,
+            250, VERDE, VERDE_HOVER, 28
+        ))
+        self.btn_admin_enteral.pack(anchor="w", padx=10, pady=(0, 6))
+        self.frame_admin_enteral = ctk.CTkFrame(q, fg_color="transparent")
+        self.frame_admin_enteral.pack_forget()
+        self._editor_admin_enteral = None
 
         self._etapa_montagem = 5
         self._etapa_container = self._etapas_containers[5]
@@ -5995,7 +6033,7 @@ class FormRegistro(_Janela):
             self._sexo_mudou(self.seg_sexo.get())
         else:
             self.cb_dri_condicao.configure(state="readonly")
-        if r.get("sexo") == "H":
+        if r.get("sexo") in ("H", "M"):
             self.cb_dri_condicao.set("Não se aplica")
         else:
             self.cb_dri_condicao.set("Selecione")
@@ -6202,11 +6240,41 @@ class FormRegistro(_Janela):
 
     def _abrir_administracao_enteral(self):
         if not self._id_paciente:
-            messagebox.showwarning("Administração enteral",
-                                   "Vincule o leito a um paciente antes de registrar a administração real.",
-                                   parent=self)
+            messagebox.showwarning(
+                "Administração enteral",
+                "Vincule o leito a um paciente antes de registrar a administração real.",
+                parent=self,
+            )
             return
-        DialogAdministracaoEnteral(self, self.ui.db, self._id_paciente, self.reg.get("id_registro"))
+        if self.frame_admin_enteral.winfo_manager():
+            self.frame_admin_enteral.pack_forget()
+            self.btn_admin_enteral.configure(text="Registrar administração enteral real")
+            return
+        # Persiste o registro antes de associar a administração ao identificador do leito.
+        if not self._salvar(manter_aberto=True):
+            return
+        registro_id = (self.reg or {}).get("id_registro")
+        if not registro_id:
+            messagebox.showwarning(
+                "Administração enteral",
+                "Salve o registro do leito antes de vincular a administração enteral.",
+                parent=self,
+            )
+            return
+        self.frame_admin_enteral.pack(fill="x", padx=10, pady=(2, 8))
+        self.btn_admin_enteral.configure(text="Ocultar administração enteral real")
+        if self._editor_admin_enteral is None:
+            self._editor_admin_enteral = DialogAdministracaoEnteral(
+                self.frame_admin_enteral, self.ui.db, self._id_paciente,
+                registro_id, ao_salvar=self._administracao_enteral_salva,
+            )
+
+    def _administracao_enteral_salva(self):
+        self._atualizar_evolucao_automatica()
+        try:
+            self.ui._recarregar()
+        except (AttributeError, tk.TclError):
+            pass
 
     def _caminho_imagem_escala(self, tipo):
         arquivos = {
@@ -6799,8 +6867,8 @@ class FormRegistro(_Janela):
 
     def _sexo_mudou(self, valor):
         """Recalcula a elegibilidade reprodutiva ao trocar o sexo cadastrado."""
-        if valor == "Mulher" and self.cb_dri_condicao.get() == "Não se aplica":
-            self.cb_dri_condicao.set("Selecione")
+        if valor == "Mulher" and self.cb_dri_condicao.get() in ("", "Selecione"):
+            self.cb_dri_condicao.set("Não se aplica")
         self._atualizar_campos_dri_reprodutivos()
         self._atualizar_opcoes_metodos_energeticos()
         self._atualizar_meta_energetica()
@@ -6966,6 +7034,13 @@ class FormRegistro(_Janela):
         atualizar_visibilidade = getattr(self, "_atualizar_visibilidade_meta_energetica", None)
         if callable(atualizar_visibilidade):
             atualizar_visibilidade(metodo)
+        if (
+            metodo == "DRI 2023 (EER)"
+            and getattr(self, "seg_sexo", None) is not None
+            and self.seg_sexo.get() == "Mulher"
+            and self.cb_dri_condicao.get() in ("", "Selecione")
+        ):
+            self.cb_dri_condicao.set("Não se aplica")
         if callable(atualizar_campos):
             atualizar_campos()
         self._descricao_metodo_energetico = ""
@@ -7144,6 +7219,7 @@ class FormRegistro(_Janela):
                 f"Resultado: {total:.2f} kcal/dia; meta gravada: {round(total)} kcal/dia.",
                 "A equivalência em kcal/kg/dia, quando exibida, é derivada do resultado e não uma segunda equação.",
             ])
+            _set_entry(self.e_meta_kcal, str(round(total)))
             self._descricao_metodo_energetico = "\n".join(linhas_memoria)
             if rotulo_dri is not None:
                 rotulo_dri.configure(
@@ -7571,6 +7647,7 @@ class FormRegistro(_Janela):
         self._filtrar_sup()
         self._atualizar_sup()
         self._atualizar_campos_dieta_oral()
+        self._atualizar_visibilidade_tne()
         self._recalcular_oferta()
         if hasattr(self, "btn_refeicoes_dia"):
             self.btn_refeicoes_dia.configure(
@@ -7595,6 +7672,15 @@ class FormRegistro(_Janela):
             )
             return
         DialogRefeicoesPacienteDia(self)
+
+    def _atualizar_visibilidade_tne(self):
+        """Mostra tolerância gastrointestinal abaixo da consistência somente na via enteral."""
+        via_enteral = str(self.seg_via.get() or "").casefold() == "enteral"
+        if via_enteral:
+            if not self.frame_tne_motivos.winfo_manager():
+                self.frame_tne_motivos.pack(fill="x", padx=12, pady=(0, 4))
+        elif self.frame_tne_motivos.winfo_manager():
+            self.frame_tne_motivos.pack_forget()
 
     def _atualizar_campos_dieta_oral(self):
         """A consistência só fica disponível quando a via inclui alimentação oral."""
@@ -8246,6 +8332,12 @@ class FormRegistro(_Janela):
         except (TypeError, ValueError):
             dados = {}
 
+        via_enteral = str(self.seg_via.get() or "").casefold() == "enteral"
+        dados["tne_motivos"] = (
+            [chave for chave, variavel in self.tne_vars.items() if variavel.get()]
+            if via_enteral else []
+        )
+
         if editor is not None:
             try:
                 if editor.winfo_exists():
@@ -8348,21 +8440,11 @@ class FormRegistro(_Janela):
                     registro_atual_salvo = mdb.obter_registro(
                         self.ui.db, self.data_iso, self.leito["id_leito"]
                     )
-                    def _id_formula_enteral(registro_formula):
-                        formulas = [
-                            item for item in (registro_formula.get("suplementos") or [])
-                            if str(item.get("unidade") or "").strip().casefold() == "ml"
-                            and item.get("qtd_dia") not in (None, "")
-                        ]
-                        return formulas[0].get("id_suplemento") if len(formulas) == 1 else None
                     if registro_atual_salvo and registro_atual_salvo.get("id_registro"):
-                        formula_atual = _id_formula_enteral(reg)
-                        formula_salva = _id_formula_enteral(registro_atual_salvo)
-                        if formula_atual not in (None, "") and str(formula_atual) == str(formula_salva):
-                            administracao_real = monitoramento_enteral.resumir_administracoes_dia(
-                                self.ui.db, reg["id_paciente"], self.data_iso,
-                                id_registro_mapa=registro_atual_salvo["id_registro"],
-                            )
+                        administracao_real = monitoramento_enteral.resumir_administracoes_dia(
+                            self.ui.db, reg["id_paciente"], self.data_iso,
+                            id_registro_mapa=registro_atual_salvo["id_registro"],
+                        )
                     if (
                         registro_anterior
                         and str(registro_anterior.get("via") or "").strip().casefold() == "enteral"
@@ -8376,6 +8458,7 @@ class FormRegistro(_Janela):
                 except (ValueError, TypeError, sqlite3.Error):
                     administracao_real = None
                     administracao_anterior_real = None
+            dados_pep = self._dados_adicionais_evolucao_pep()
             texto = evolucao.gerar_evolucao_mapa(
                 reg,
                 data_iso=self.data_iso,
@@ -8389,12 +8472,12 @@ class FormRegistro(_Janela):
                 imc_class=classificacao,
                 metodo_energetico=self.cb_meta_kcal_metodo.get(),
                 descricao_metodo=getattr(self, "_descricao_metodo_energetico", ""),
+                tne_motivos=dados_pep.get("tne_motivos"),
                 condicoes_nomes=condicoes,
                 caracteristicas_recomendacoes=mdb.recomendacoes_caracteristicas(
                     self.ui.db, reg
                 ),
             ).replace("**", "")
-            dados_pep = self._dados_adicionais_evolucao_pep()
             complemento_pep = self._complemento_textual_evolucao_pep(dados_pep)
             if complemento_pep:
                 texto = texto.rstrip() + "\n\n" + complemento_pep
@@ -8476,6 +8559,8 @@ class FormRegistro(_Janela):
                 container=self.frame_editor_evolucao,
                 exibir_previa_evolucao=False,
                 container_dieta=self.frame_detalhes_via,
+                container_enteral=self.frame_sup_enteral,
+                tne_vars=self.tne_vars,
             )
             self._conectar_editor_pep_ao_resumo(self._editor_evolucao_embutido)
         except Exception as erro:
