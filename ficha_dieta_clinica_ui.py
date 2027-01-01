@@ -213,10 +213,6 @@ class FichaDietaClinicaUI:
             topo, text=f'Histórico de atendimentos — {paciente["nome"]}',
             text_color=tema.TEXTO, font=tema.fonte(20, "bold"), anchor="w"
         ).pack(side="left", fill="x", expand=True)
-        ctk.CTkButton(
-            topo, text="Usar última consulta como modelo", command=self._nova_ficha_para_paciente,
-            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=235
-        ).pack(side="right")
         ctk.CTkLabel(
             area,
             text=f'Paciente ID {paciente["id_paciente"]} · Nascimento: {self._formatar_data_simples(paciente.get("data_nascimento"))} · Sexo: {paciente.get("sexo") or "não informado"}',
@@ -242,6 +238,15 @@ class FichaDietaClinicaUI:
         scroll.pack(side="right", fill="y", padx=(0, 8), pady=8)
         self.tree_historico.bind("<Double-1>", self._duplo_clique_ficha)
         self._atualizar_historico_fichas()
+
+        linha_nova_consulta = ctk.CTkFrame(area, fg_color="transparent")
+        linha_nova_consulta.pack(fill="x", padx=18, pady=(0, 8))
+        ctk.CTkButton(
+            linha_nova_consulta,
+            text="Iniciar nova consulta a partir da ultima realizada.",
+            command=self._nova_ficha_para_paciente,
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=350,
+        ).pack(anchor="w", padx=4)
 
         rodape = ctk.CTkFrame(area, fg_color="transparent")
         rodape.pack(fill="x", padx=18, pady=(0, 12))
@@ -772,6 +777,7 @@ class FichaDietaClinicaUI:
         bloco.pack(fill="x", padx=4, pady=4)
         grade = ctk.CTkFrame(sec, fg_color="transparent")
         grade.pack(fill="x", padx=4, pady=4)
+        blocos_identificacao = []
         campos = [
             ("Nome completo", "Nome do paciente", 300),
             ("Nascimento", "DD/MM/AAAA", 130),
