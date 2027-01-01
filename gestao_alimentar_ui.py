@@ -879,13 +879,6 @@ class GestaoAlimentarUI:
                 "Equipe · normal" if ficha.get("publico") == "funcionario_normal" else
                 "Público pendente"
             )
-            ctk.CTkButton(
-                cartao, text=ficha["nome"],
-                command=lambda chave=id_ficha: self._selecionar_ficha_id(chave),
-                width=140, height=34, corner_radius=8, fg_color="transparent",
-                hover_color=tema.VERDE_CLARO, text_color=tema.TEXTO,
-                font=ctk.CTkFont(size=11, weight="bold"), wraplength=145,
-            ).pack(fill="x", padx=6, pady=(0, 1))
             ctk.CTkLabel(
                 cartao, text=f"{_fmt_num(ficha.get('porcoes'), 0)} porções · {publico}",
                 font=ctk.CTkFont(size=9), text_color=tema.SUAVE,
@@ -896,7 +889,15 @@ class GestaoAlimentarUI:
                 height=24, corner_radius=8, fg_color=tema.FUNDO,
                 hover_color=tema.VERDE_CLARO, text_color=VERDE_ESC,
                 font=ctk.CTkFont(size=10, weight="bold"),
-            ).pack(fill="x", padx=6, pady=(1, 6))
+            ).pack(fill="x", padx=6, pady=(1, 3))
+            # Nome da preparação no rodapé do cartão, como seu rótulo principal.
+            ctk.CTkButton(
+                cartao, text=ficha["nome"],
+                command=lambda chave=id_ficha: self._selecionar_ficha_id(chave),
+                width=140, height=34, corner_radius=8, fg_color="transparent",
+                hover_color=tema.VERDE_CLARO, text_color=tema.TEXTO,
+                font=ctk.CTkFont(size=11, weight="bold"), wraplength=145,
+            ).pack(fill="x", padx=6, pady=(0, 6))
 
     def _selecionar_ficha_id(self, id_ficha):
         iid = str(int(id_ficha))

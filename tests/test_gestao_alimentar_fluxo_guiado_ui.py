@@ -120,6 +120,11 @@ class TestFluxoGuiadoCozinhaUI(unittest.TestCase):
         self.assertIn("CUSTO / PORÇÃO", trecho)
         self.assertIn("Ingredientes — quantidade por 1 porção", trecho)
         self.assertIn("Modo de preparo — etapas", trecho)
+        cards = FONTE.split("def _renderizar_cartoes_fichas", 1)[1].split(
+            "def _selecionar_ficha_id", 1
+        )[0]
+        self.assertLess(cards.index('text="Editar foto"'), cards.index('text=ficha["nome"]'))
+        self.assertLess(cards.index('text=ficha["nome"]'), len(cards))
 
     def test_cardapio_tem_relatorio_escrito_de_retirada_na_mesma_aba(self):
         trecho = FONTE.split("def _montar_tab_cardapios(self):", 1)[1].split(
