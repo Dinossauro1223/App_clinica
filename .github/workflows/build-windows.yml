@@ -71,6 +71,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-build.txt
 
+      - name: Garantir FontTools sem extensões Cython no Windows
+        run: python tools/build/configurar_fonttools_windows.py
+
       - name: Testes prioritários — renderizador e identidade visual no Windows
         run: python -m unittest discover -s tests -p "test_svg_pipeline.py" -v
 
