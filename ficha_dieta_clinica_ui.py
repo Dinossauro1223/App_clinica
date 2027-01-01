@@ -1128,7 +1128,7 @@ class FichaDietaClinicaUI:
                     f"Panturrilha: {panturrilha:.1f} cm — "
                     f"{'abaixo do ponto de corte de triagem para baixa massa muscular' if risco else 'não abaixo do ponto de corte de triagem'} "
                     f"(<{limite_cp} cm para {'homens' if sexo == 'H' else 'mulheres'} idosos; AWGS 2019). "
-                    "Critério de triagem, não diagnóstico de sarcopenia; interpretar com o quadro clínico."
+                    "Critério de triagem. Não diagnóstico de sarcopenia; interpretar com o quadro clínico."
                 )
             )
         elif idade is None or idade < 60:
