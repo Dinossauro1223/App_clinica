@@ -235,7 +235,10 @@ class TestIntegracaoEtapaDietaEnteral(unittest.TestCase):
         self.assertLess(formulario.index("self.linha_modalidade_drc"), formulario.index("self.linha_diurese"))
         self.assertLess(formulario.index("self.linha_diurese"), formulario.index("self.frame_outras_condicoes"))
         self.assertLess(formulario.index("self.frame_outras_condicoes"), formulario.index('text="1. Meta energética"'))
-        self.assertIn("before=self.frame_outras_condicoes", formulario)
+        atualizacao_hidrica = classe.split("def _atualizar_meta_hidrica", 1)[1].split(
+            "def _atualizar_", 1
+        )[0]
+        self.assertIn("before=self.frame_outras_condicoes", atualizacao_hidrica)
 
     def test_sintomas_tne_aparecem_logo_abaixo_da_consistencia(self):
         formulario = self.mapa.split("class FormRegistro", 1)[1]
