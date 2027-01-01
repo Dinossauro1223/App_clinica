@@ -36,6 +36,51 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         self.assertLess(etapas.index("2 · Contexto domiciliar"), etapas.index("3 · HGT e pressão"))
         self.assertLess(etapas.index("3 · HGT e pressão"), etapas.index("4 · Exames e histórico clínico"))
 
+    def test_identificacao_inicializa_grade_responsiva_sem_interromper_as_oito_etapas(self):
+        identificacao = FONTE.split("def _montar_identificacao", 1)[1].split(
+            "def _aplicar_grade_responsiva", 1
+        )[0]
+        self.assertIn("blocos_identificacao = []", identificacao)
+        self.assertLess(
+            identificacao.index("blocos_identificacao = []"),
+            identificacao.index("blocos_identificacao.append(box)"),
+        )
+        self.assertIn("self._aplicar_grade_responsiva(", identificacao)
+        formulario = FONTE.split("def _mostrar_formulario", 1)[1].split(
+            "def _mostrar_lista_pacientes", 1
+        )[0]
+        self.assertIn("for titulo, montar in paginas:", formulario)
+        self.assertEqual(formulario.count("self.tabs.add(titulo)"), 1)
+        self.assertEqual(formulario.count("montar(scroll)"), 1)
+        self.assertIn("self._montar_identificacao", formulario)
+        self.assertIn("self._montar_social", formulario)
+        self.assertIn("self._montar_monitoramento", formulario)
+        self.assertIn("self._montar_exames", formulario)
+        self.assertIn("self._montar_metas", formulario)
+        self.assertIn("self._montar_recordatorio", formulario)
+        self.assertIn("self._montar_dieta", formulario)
+        self.assertIn("self._montar_combinados", formulario)
+
+    def test_botao_de_nova_consulta_fica_abaixo_do_historico(self):
+        historico = FONTE.split("def _mostrar_historico_paciente", 1)[1].split(
+            "def _atualizar_historico_fichas", 1
+        )[0]
+        self.assertNotIn("Usar última consulta como modelo", historico)
+        self.assertIn(
+            'text="Iniciar nova consulta a partir da ultima realizada."',
+            historico,
+        )
+        self.assertIn("linha_nova_consulta.pack(fill=\"x\"", historico)
+        self.assertLess(
+            historico.index('self.tree_historico.bind("<Double-1>"'),
+            historico.index("linha_nova_consulta = ctk.CTkFrame"),
+        )
+        self.assertLess(
+            historico.index("linha_nova_consulta = ctk.CTkFrame"),
+            historico.index("rodape = ctk.CTkFrame"),
+        )
+        self.assertIn("command=self._nova_ficha_para_paciente", historico)
+
     def test_entrada_e_historico_de_pacientes_permitem_abrir_e_exportar_fichas_antigas(self):
         for trecho in (
             "def _mostrar_lista_pacientes", "def _mostrar_historico_paciente",
