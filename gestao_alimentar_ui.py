@@ -603,10 +603,13 @@ class GestaoAlimentarUI:
             nomes_ref = {"desjejum":"Desjejum","colacao":"Colação","almoco":"Almoço",
                          "lanche":"Lanche da tarde","jantar":"Jantar","ceia":"Ceia"}
             for indice, item in enumerate(linhas):
+                nome_exibido = (
+                    item.get("nome_ficha")
+                    or (str(item.get("nome") or "Preparação") + " · legado sem ficha")
+                )
                 self.tree_cardapios.insert("", "end", iid=str(indice), values=(
                     data, nomes_ref.get(item.get("refeicao"), item.get("refeicao")),
-                    item.get("nome"), item.get("nome_ficha") or "Sem ficha vinculada",
-                    _fmt_num(item.get("porcoes_previstas")),
+                    nome_exibido, _fmt_num(item.get("porcoes_previstas")),
                     _rotulo_categoria_menu(item.get("refeicao"), item.get("categoria"))
                 ))
             self.lbl_cardapio_status.configure(
