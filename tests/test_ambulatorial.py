@@ -70,7 +70,7 @@ class TestCalculos(unittest.TestCase):
         with self.assertRaises(amb.ErroAmbulatorial):
             amb.estimar_composicao_por_dobras(70, 15, "Feminino", 18, 10, 20, 15)
         with self.assertRaises(amb.ErroAmbulatorial):
-            amb.estimar_composicao_por_dobras(70, 35, "Masculino", 18, 10, 20, 15)
+            amb.estimar_composicao_por_dobras(70, 35, "Outro", 18, 10, 20, 15)
 
     def test_faixas_e_validacoes(self):
         for fn, args in (
