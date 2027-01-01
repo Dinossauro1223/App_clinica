@@ -154,6 +154,10 @@ class GestaoAlimentarUI:
     def __init__(self, app, db_path, base_dir):
         self.app, self.db, self.base_dir = app, db_path, base_dir
         self.fichas_tree = None
+        self.fichas_cards_frame = None
+        self._cartoes_fichas = {}
+        self._ficha_card_images = []
+        self._texto_relatorio_almox = ""
         self.produtos_tree = None
         self.tbca_tree = None
         self.lbl_status = None
@@ -330,85 +334,250 @@ class GestaoAlimentarUI:
         _btn(barra, "Editar selecionada", self.editar_ficha, 150, cor=CINZA, hover=tema.SUAVE).pack(side="left", padx=6)
         _btn(barra, "Inativar", self.inativar_ficha, 95, cor=LARANJA, hover=tema.LARANJA).pack(side="left")
         _btn(barra, "Gerar exemplos de almoço", self.criar_modelos_almoco, 185, cor=tema.AZUL).pack(side="left", padx=6)
-        ctk.CTkLabel(barra, text="Selecione uma ficha para ver cálculo, custo e estoque.",
-                     font=ctk.CTkFont(size=11), text_color=tema.SUAVE).pack(side="left", padx=12)
 
         corpo = ctk.CTkFrame(self.tab_fichas, fg_color="transparent")
         corpo.pack(fill="both", expand=True, padx=7, pady=(3, 6))
-        corpo.grid_columnconfigure(0, weight=1, minsize=280)
-        corpo.grid_columnconfigure(1, weight=2, minsize=450)
+        corpo.grid_columnconfigure(0, weight=1, uniform="fichas_detalhes", minsize=280)
+        corpo.grid_columnconfigure(1, weight=1, uniform="fichas_detalhes", minsize=280)
         corpo.grid_rowconfigure(0, weight=1)
-        esquerda = ctk.CTkFrame(corpo)
-        esquerda.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
-        direita = ctk.CTkFrame(corpo)
-        direita.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
-        ctk.CTkLabel(esquerda, text="Preparações cadastradas", font=ctk.CTkFont(size=14, weight="bold"),
-                     text_color=VERDE_ESC).pack(anchor="w", padx=10, pady=(9, 4))
-        frame, self.fichas_tree = _tree(esquerda, [("nome", "Preparação", 220, "w"),
-                                                  ("porcoes", "Porções", 65, "center")], altura=18)
-        frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        self.fichas_tree.tag_configure("paciente_sem_sal",
-                                       background=tema.cor_atual(tema.VERDE_CLARO),
-                                       foreground=tema.cor_atual(tema.TEXTO))
-        self.fichas_tree.tag_configure("funcionario_normal",
-                                       background=tema.cor_atual(tema.AZUL),
-                                       foreground=tema.cor_atual(tema.BRANCO))
-        self.fichas_tree.tag_configure("revisar_publico",
-                                       background=tema.cor_atual(tema.LARANJA_CLARO),
-                                       foreground=tema.cor_atual(tema.LARANJA_TEXTO))
+        esquerda = ctk.CTkFrame(corpo, fg_color=tema.FUNDO, corner_radius=14)
+        esquerda.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        direita = ctk.CTkFrame(corpo, fg_color=tema.BRANCO, corner_radius=14)
+        direita.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+
+        topo_esquerda = ctk.CTkFrame(esquerda, fg_color="transparent")
+        topo_esquerda.pack(fill="x", padx=12, pady=(10, 5))
+        ctk.CTkLabel(
+            topo_esquerda, text="Preparações cadastradas",
+            font=ctk.CTkFont(size=14, weight="bold"), text_color=VERDE_ESC,
+        ).pack(side="left")
+        self.lbl_total_fichas = ctk.CTkLabel(
+            topo_esquerda, text="0 fichas", font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
+        )
+        self.lbl_total_fichas.pack(side="right")
+        self.fichas_cards_frame = ctk.CTkScrollableFrame(
+            esquerda, fg_color="transparent", corner_radius=12,
+        )
+        self.fichas_cards_frame.pack(fill="both", expand=True, padx=6, pady=(0, 8))
+        for coluna in range(3):
+            self.fichas_cards_frame.grid_columnconfigure(coluna, weight=1, uniform="cartao_preparacao")
+
+        # Árvore auxiliar não exibida: mantém seleção incremental e compatibilidade interna.
+        self._fichas_tree_compat_host = ctk.CTkFrame(self.tab_fichas, width=1, height=1)
+        _frame, self.fichas_tree = _tree(
+            self._fichas_tree_compat_host,
+            [("nome", "Preparação", 220, "w"), ("porcoes", "Porções", 65, "center")],
+            altura=1,
+        )
+        self.fichas_tree.tag_configure(
+            "paciente_sem_sal", background=tema.cor_atual(tema.VERDE_CLARO),
+            foreground=tema.cor_atual(tema.TEXTO),
+        )
+        self.fichas_tree.tag_configure(
+            "funcionario_normal", background=tema.cor_atual(tema.AZUL),
+            foreground=tema.cor_atual(tema.BRANCO),
+        )
+        self.fichas_tree.tag_configure(
+            "revisar_publico", background=tema.cor_atual(tema.LARANJA_CLARO),
+            foreground=tema.cor_atual(tema.LARANJA_TEXTO),
+        )
         self.fichas_tree.bind("<<TreeviewSelect>>", self._selecionar_ficha)
-        ctk.CTkLabel(direita, text="Composição e resultado", font=ctk.CTkFont(size=14, weight="bold"),
-                     text_color=VERDE_ESC).pack(anchor="w", padx=10, pady=(9, 2))
-        self.lbl_resumo = ctk.CTkLabel(direita, text="Nenhuma ficha selecionada.", anchor="w", justify="left",
-                                       wraplength=720, font=ctk.CTkFont(size=12), text_color=tema.TEXTO)
-        self.lbl_resumo.pack(fill="x", padx=10, pady=(2, 8))
-        frame, self.ingredientes_tree = _tree(direita, [
-            ("nome", "Ingrediente", 185, "w"), ("qtd", "Per capita", 95, "e"),
-            ("fc", "FC", 55, "center"), ("bruto", "Bruto total", 105, "e"),
-            ("custo", "Custo total", 100, "e"), ("estoque", "Estoque", 100, "center")], altura=13)
-        frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        barra_nutrientes = ctk.CTkFrame(direita, fg_color="transparent")
-        barra_nutrientes.pack(fill="x", padx=10, pady=(0, 10))
+
+        ctk.CTkLabel(
+            direita, text="Detalhes da preparação selecionada",
+            font=ctk.CTkFont(size=14, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=13, pady=(10, 3))
+        self.detalhes_ficha_scroll = ctk.CTkScrollableFrame(
+            direita, fg_color="transparent", corner_radius=12,
+        )
+        self.detalhes_ficha_scroll.pack(fill="both", expand=True, padx=5, pady=(0, 7))
+        self.lbl_resumo = ctk.CTkLabel(
+            self.detalhes_ficha_scroll, text="Selecione um cartão para consultar a ficha.",
+            anchor="w", justify="left", wraplength=520,
+            font=ctk.CTkFont(size=12), text_color=tema.TEXTO,
+        )
+        self.lbl_resumo.pack(fill="x", padx=8, pady=(5, 8))
+
+        metricas = ctk.CTkFrame(self.detalhes_ficha_scroll, fg_color="transparent")
+        metricas.pack(fill="x", padx=5, pady=(0, 9))
+        for coluna in range(3):
+            metricas.grid_columnconfigure(coluna, weight=1, uniform="metrica_ficha")
+        self.lbl_rendimento_ficha = self._criar_metrica_ficha(metricas, 0, "RENDIMENTO", "—")
+        self.lbl_custo_total_ficha = self._criar_metrica_ficha(metricas, 1, "CUSTO TOTAL", "—")
+        self.lbl_custo_porcao_ficha = self._criar_metrica_ficha(metricas, 2, "CUSTO / PORÇÃO", "—")
+
+        ctk.CTkLabel(
+            self.detalhes_ficha_scroll, text="Ingredientes — quantidade por 1 porção",
+            font=ctk.CTkFont(size=12, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=9, pady=(2, 3))
+        frame, self.ingredientes_tree = _tree(self.detalhes_ficha_scroll, [
+            ("nome", "Ingrediente", 142, "w"), ("qtd", "Porção", 78, "e"),
+            ("fc", "FC", 48, "center"), ("bruto", "Bruto/porção", 90, "e"),
+            ("custo", "Custo/porção", 90, "e"), ("estoque", "Almox.", 82, "center"),
+        ], altura=8)
+        frame.pack(fill="x", padx=6, pady=(0, 8))
+        ctk.CTkLabel(
+            self.detalhes_ficha_scroll, text="Modo de preparo — etapas",
+            font=ctk.CTkFont(size=12, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=9, pady=(3, 3))
+        self.frame_etapas_ficha = ctk.CTkFrame(self.detalhes_ficha_scroll, fg_color="transparent")
+        self.frame_etapas_ficha.pack(fill="x", padx=6, pady=(0, 7))
+        barra_nutrientes = ctk.CTkFrame(self.detalhes_ficha_scroll, fg_color=tema.FUNDO, corner_radius=9)
+        barra_nutrientes.pack(fill="x", padx=7, pady=(0, 8))
         self.lbl_nutrientes = ctk.CTkLabel(
-            barra_nutrientes, text="", anchor="w", justify="left", wraplength=550,
-            font=ctk.CTkFont(size=11), text_color=tema.SUAVE
+            barra_nutrientes, text="", anchor="w", justify="left", wraplength=500,
+            font=ctk.CTkFont(size=11), text_color=tema.SUAVE,
         )
-        self.lbl_nutrientes.pack(side="left", fill="x", expand=True)
+        self.lbl_nutrientes.pack(fill="x", padx=9, pady=7)
         self.btn_composicao_ficha = _btn(
-            barra_nutrientes, "Ver composição completa", self.mostrar_composicao_ficha,
-            175, cor=tema.AZUL, hover=tema.AZUL_HOVER
+            self.detalhes_ficha_scroll, "Ver composição nutricional completa",
+            self.mostrar_composicao_ficha, 230, cor=tema.AZUL, hover=tema.AZUL_HOVER,
         )
-        self.btn_composicao_ficha.pack(side="right", padx=(8, 0))
+        self.btn_composicao_ficha.pack(anchor="e", padx=8, pady=(0, 8))
+
+    def _criar_metrica_ficha(self, pai, coluna, titulo, inicial):
+        cartao = ctk.CTkFrame(
+            pai, fg_color=tema.FUNDO, corner_radius=10, border_width=1, border_color=tema.BORDA,
+        )
+        cartao.grid(row=0, column=coluna, sticky="nsew", padx=3)
+        ctk.CTkLabel(
+            cartao, text=titulo, font=ctk.CTkFont(size=9, weight="bold"), text_color=tema.SUAVE,
+        ).pack(anchor="w", padx=7, pady=(6, 1))
+        valor = ctk.CTkLabel(
+            cartao, text=inicial, font=ctk.CTkFont(size=12, weight="bold"),
+            text_color=VERDE_ESC, anchor="w",
+        )
+        valor.pack(anchor="w", padx=7, pady=(0, 7))
+        return valor
 
     # -------------------------------------------------------------- cardápios
     def _montar_tab_cardapios(self):
         topo = ctk.CTkFrame(self.tab_cardapios, fg_color="transparent")
         topo.pack(fill="x", padx=10, pady=(10, 5))
-        ctk.CTkLabel(topo, text="Montagem dos cardápios por data e refeição",
-                     font=ctk.CTkFont(size=15, weight="bold"), text_color=VERDE_ESC).pack(side="left")
+        ctk.CTkLabel(
+            topo, text="Montagem dos cardápios por data e refeição",
+            font=ctk.CTkFont(size=15, weight="bold"), text_color=VERDE_ESC,
+        ).pack(side="left")
         self.e_cardapio_data = tema.CampoData(topo, width=125, placeholder_text="DD/MM/AAAA")
         self.e_cardapio_data.pack(side="left", padx=(14, 4))
         self.e_cardapio_data.insert(0, __import__("datetime").date.today().strftime("%d/%m/%Y"))
         self.cb_cardapio_ref = ctk.CTkComboBox(
-            topo, values=["desjejum", "colacao", "almoco", "lanche", "jantar", "ceia"], width=145)
+            topo, values=["desjejum", "colacao", "almoco", "lanche", "jantar", "ceia"], width=145,
+        )
         self.cb_cardapio_ref.pack(side="left", padx=4)
         self.cb_cardapio_ref.set("almoco")
-        _btn(topo, "Montar / editar cardápio", self._abrir_cardapio_selecionado,
-             190, cor=VERDE).pack(side="left", padx=5)
-        _btn(topo, "Atualizar lista", self._atualizar_cardapios, 120,
-             cor=CINZA, hover=tema.SUAVE).pack(side="left", padx=3)
+        _btn(topo, "Montar / editar cardápio", self._abrir_cardapio_selecionado, 190, cor=VERDE).pack(side="left", padx=5)
+        _btn(topo, "Atualizar lista", self._atualizar_cardapios, 120, cor=CINZA, hover=tema.SUAVE).pack(side="left", padx=3)
+
         self.lbl_cardapio_status = ctk.CTkLabel(
             self.tab_cardapios,
-            text="Cadastre primeiro as fichas técnicas. Depois, selecione o dia e a refeição para montar o cardápio.",
-            anchor="w", justify="left", text_color=tema.SUAVE, font=ctk.CTkFont(size=11))
+            text="Selecione a data. O relatório ao lado consolida os ingredientes de todas as refeições cadastradas.",
+            anchor="w", justify="left", text_color=tema.SUAVE, font=ctk.CTkFont(size=11),
+        )
         self.lbl_cardapio_status.pack(fill="x", padx=12, pady=(2, 7))
-        frame, self.tree_cardapios = _tree(self.tab_cardapios, [
-            ("data", "Data", 95, "center"), ("refeicao", "Refeição", 115, "w"),
-            ("preparacao", "Preparação", 220, "w"), ("ficha", "Ficha técnica", 200, "w"),
-            ("porcoes", "Porções previstas", 115, "e"), ("categoria", "Categoria", 130, "w")
-        ], altura=15)
-        frame.pack(fill="both", expand=True, padx=9, pady=(0, 8))
+        corpo = ctk.CTkFrame(self.tab_cardapios, fg_color="transparent")
+        corpo.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        corpo.grid_columnconfigure(0, weight=1, uniform="cardapio_relatorio", minsize=280)
+        corpo.grid_columnconfigure(1, weight=1, uniform="cardapio_relatorio", minsize=280)
+        corpo.grid_rowconfigure(0, weight=1)
+        painel_lista = ctk.CTkFrame(corpo, fg_color=tema.BRANCO, corner_radius=12)
+        painel_lista.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        ctk.CTkLabel(
+            painel_lista, text="Preparações do cardápio",
+            font=ctk.CTkFont(size=13, weight="bold"), text_color=VERDE_ESC,
+        ).pack(anchor="w", padx=10, pady=(9, 4))
+        frame, self.tree_cardapios = _tree(painel_lista, [
+            ("data", "Data", 85, "center"), ("refeicao", "Refeição", 95, "w"),
+            ("preparacao", "Preparação", 165, "w"), ("porcoes", "Porções", 75, "e"),
+            ("categoria", "Grupo", 105, "w"),
+        ], altura=17)
+        frame.pack(fill="both", expand=True, padx=7, pady=(0, 7))
+
+        painel_relatorio = ctk.CTkFrame(corpo, fg_color=tema.BRANCO, corner_radius=12)
+        painel_relatorio.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        cab_relatorio = ctk.CTkFrame(painel_relatorio, fg_color="transparent")
+        cab_relatorio.pack(fill="x", padx=10, pady=(9, 4))
+        ctk.CTkLabel(
+            cab_relatorio, text="Relatório para separação no Almoxarifado",
+            font=ctk.CTkFont(size=13, weight="bold"), text_color=VERDE_ESC,
+        ).pack(side="left")
+        _btn(cab_relatorio, "Copiar", self._copiar_relatorio_almox, 85, cor=CINZA, hover=tema.SUAVE).pack(side="right")
+        ctk.CTkLabel(
+            painel_relatorio,
+            text="Quantidades brutas consolidadas por ingrediente; o fator de correção já está aplicado.",
+            anchor="w", justify="left", wraplength=520,
+            font=ctk.CTkFont(size=10), text_color=tema.SUAVE,
+        ).pack(fill="x", padx=11, pady=(0, 4))
+        self.txt_relatorio_almox = ctk.CTkTextbox(
+            painel_relatorio, wrap="word", font=ctk.CTkFont(size=11),
+        )
+        self.txt_relatorio_almox.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         self._atualizar_cardapios()
+
+    def _atualizar_relatorio_almox(self, data):
+        """Escreve as quantidades consolidadas para retirada com base nas fichas vinculadas."""
+        try:
+            calculo = ga.calcular_necessidades_cardapio(self.db, data)
+            preparacoes = calculo["preparacoes"]
+            itens = calculo["itens"]
+            pendencias = calculo["pendencias"]
+            nomes_ref = {
+                "desjejum": "Desjejum", "colacao": "Colação", "almoco": "Almoço",
+                "lanche": "Lanche da tarde", "jantar": "Jantar", "ceia": "Ceia",
+            }
+            linhas = [
+                f"RELATÓRIO DE SEPARAÇÃO — {tema.data_para_br(data)}",
+                f"Preparações no dia: {len(preparacoes)}", "", "PREPARAÇÕES E PORÇÕES",
+            ]
+            if preparacoes:
+                for preparo in preparacoes:
+                    linhas.append(
+                        f"• {nomes_ref.get(preparo.get('refeicao'), preparo.get('refeicao'))}: "
+                        f"{preparo.get('nome')} — {_fmt_num(preparo.get('porcoes_previstas'), 0)} porções"
+                    )
+            else:
+                linhas.append("Nenhum cardápio cadastrado para esta data.")
+            linhas.extend(["", "INGREDIENTES A SEPARAR — TOTAL DO DIA"])
+            if itens:
+                for item in itens:
+                    linhas.append(
+                        f"• {item['nome']}: {_fmt_num(item['qtd_necessaria'])} {item['unidade_base']}"
+                    )
+                    if item.get("id_produto_mobile") is None:
+                        linhas.append("  PENDÊNCIA: ingrediente sem vínculo com item do Almoxarifado.")
+                    else:
+                        linhas.append(f"  Almoxarifado · item {item['id_produto_mobile']}")
+            else:
+                linhas.append("Nenhum ingrediente pôde ser calculado a partir das fichas vinculadas.")
+            if pendencias:
+                linhas.extend(["", "PENDÊNCIAS DE CÁLCULO"])
+                linhas.extend(f"• {pendencia}" for pendencia in pendencias)
+            linhas.extend([
+                "", "CONFERÊNCIA",
+                "As quantidades são brutas e já incluem o fator de correção cadastrado em cada ficha.",
+                "Confira unidades, vínculos e saldo antes da retirada. Este relatório não baixa estoque nem registra consumo.",
+            ])
+            self._texto_relatorio_almox = "\n".join(linhas)
+        except Exception as exc:
+            self._texto_relatorio_almox = f"Não foi possível gerar o relatório de separação.\n\n{exc}"
+        if hasattr(self, "txt_relatorio_almox"):
+            self.txt_relatorio_almox.configure(state="normal")
+            self.txt_relatorio_almox.delete("1.0", "end")
+            self.txt_relatorio_almox.insert("1.0", self._texto_relatorio_almox)
+            self.txt_relatorio_almox.configure(state="disabled")
+
+    def _copiar_relatorio_almox(self):
+        texto = self._texto_relatorio_almox.strip()
+        if not texto:
+            messagebox.showinfo("Relatório de separação", "Atualize o cardápio para gerar o relatório.", parent=self.app)
+            return
+        try:
+            self.tab_cardapios.clipboard_clear()
+            self.tab_cardapios.clipboard_append(texto)
+            self.tab_cardapios.update_idletasks()
+            messagebox.showinfo("Relatório de separação", "Relação de ingredientes copiada.", parent=self.app)
+        except tk.TclError as exc:
+            messagebox.showerror("Relatório de separação", f"Não foi possível copiar o relatório: {exc}", parent=self.app)
 
     def _abrir_cardapio_selecionado(self):
         try:
@@ -434,15 +603,19 @@ class GestaoAlimentarUI:
             nomes_ref = {"desjejum":"Desjejum","colacao":"Colação","almoco":"Almoço",
                          "lanche":"Lanche da tarde","jantar":"Jantar","ceia":"Ceia"}
             for indice, item in enumerate(linhas):
+                nome_exibido = (
+                    item.get("nome_ficha")
+                    or (str(item.get("nome") or "Preparação") + " · legado sem ficha")
+                )
                 self.tree_cardapios.insert("", "end", iid=str(indice), values=(
                     data, nomes_ref.get(item.get("refeicao"), item.get("refeicao")),
-                    item.get("nome"), item.get("nome_ficha") or "Sem ficha vinculada",
-                    _fmt_num(item.get("porcoes_previstas")),
+                    nome_exibido, _fmt_num(item.get("porcoes_previstas")),
                     _rotulo_categoria_menu(item.get("refeicao"), item.get("categoria"))
                 ))
             self.lbl_cardapio_status.configure(
                 text=f"{len(linhas)} preparação(ões) cadastrada(s) para {data}. "
-                     "Preparações sem ficha ou sem porções definidas não entram na previsão de insumos.")
+                     "O relatório ao lado consolida os ingredientes para separação no Almoxarifado.")
+            self._atualizar_relatorio_almox(data)
         except Exception as exc:
             self.lbl_cardapio_status.configure(text=f"Não foi possível carregar o cardápio: {exc}")
 
@@ -472,13 +645,12 @@ class GestaoAlimentarUI:
             ("situacao", "Situação", 170, "w")
         ], altura=7)
         frame.pack(fill="x", padx=9, pady=(2, 7))
-        ctk.CTkLabel(self.tab_programacao, text="Necessidade consolidada de ingredientes",
+        ctk.CTkLabel(self.tab_programacao, text="Conferência de saldo e déficit do Almoxarifado",
                      font=ctk.CTkFont(size=12, weight="bold"), anchor="w").pack(fill="x", padx=10)
         frame, self.tree_programacao_insumos = _tree(self.tab_programacao, [
-            ("item", "Insumo", 190, "w"), ("unidade", "Unidade base", 85, "center"),
-            ("necessario", "Necessário", 105, "e"), ("estoque", "Disponível", 105, "e"),
-            ("deficit", "Déficit previsto", 110, "e"), ("custo", "Custo estimado", 115, "e"),
-            ("fonte", "Composição", 125, "w")
+            ("item", "Insumo", 190, "w"), ("unidade", "Unidade", 70, "center"),
+            ("estoque", "Saldo atual", 105, "e"), ("deficit", "Déficit", 105, "e"),
+            ("custo", "Custo estimado", 115, "e"), ("fonte", "Vínculo/fonte", 150, "w")
         ], altura=9)
         frame.pack(fill="both", expand=True, padx=9, pady=(2, 8))
         self._carregar_programacao_cardapio()
@@ -488,83 +660,51 @@ class GestaoAlimentarUI:
             return
         try:
             data = ga._data_iso(self.e_programacao_data.get().strip())
-            cardapio = ga.listar_preparacoes_dia(self.db, data)
+            calculo = ga.calcular_necessidades_cardapio(self.db, data)
+            preparacoes = calculo["preparacoes"]
+            itens = calculo["itens"]
+            pendencias = calculo["pendencias"]
             self.tree_programacao_preparacoes.delete(*self.tree_programacao_preparacoes.get_children())
             self.tree_programacao_insumos.delete(*self.tree_programacao_insumos.get_children())
-            nomes_ref = {"desjejum":"Desjejum","colacao":"Colação","almoco":"Almoço",
-                         "lanche":"Lanche da tarde","jantar":"Jantar","ceia":"Ceia"}
-            agregados = {}
-            pendencias = []
-            preparacoes_validas = 0
-            for indice, preparo in enumerate(cardapio):
-                ficha_id = preparo.get("id_ficha")
-                porcoes = preparo.get("porcoes_previstas")
-                situacao = "Pronto para calcular"
-                if not ficha_id:
-                    situacao = "Sem ficha técnica"
-                    pendencias.append(f"{preparo['nome']}: vincule uma ficha técnica")
-                elif porcoes in (None, "") or float(porcoes) <= 0:
-                    situacao = "Porções não informadas"
-                    pendencias.append(f"{preparo['nome']}: informe as porções previstas")
-                else:
-                    try:
-                        calculo = ga.calcular_ficha(self.db, int(ficha_id))
-                        escala = float(porcoes) / float(calculo["porcoes"])
-                        for linha in calculo["linhas"]:
-                            unidade_original = str(linha.get("unidade") or "").strip().lower()
-                            unidade_base = ("g" if unidade_original in {"g","kg","mg"} else
-                                            "ml" if unidade_original in {"ml","l"} else "un")
-                            chave_produto = linha.get("id_produto_mobile")
-                            chave = ("produto", int(chave_produto), unidade_base) if chave_produto is not None else (
-                                "sem-vinculo", str(linha.get("nome") or "").casefold(), unidade_base)
-                            qtd = float(linha.get("qtd_bruta_base") or 0) * escala
-                            custo = linha.get("custo_total")
-                            custo = float(custo) * escala if custo is not None else None
-                            item = agregados.setdefault(chave, {
-                                "nome": linha.get("nome_produto") or linha.get("nome") or "Ingrediente sem nome",
-                                "unidade": unidade_base, "necessario": 0.0,
-                                "estoque": linha.get("estoque_disponivel_base"),
-                                "custo": 0.0, "custo_completo": True,
-                                "origens": set(), "sem_vinculo": chave_produto is None
-                            })
-                            item["necessario"] += qtd
-                            if item["estoque"] is None and linha.get("estoque_disponivel_base") is not None:
-                                item["estoque"] = linha.get("estoque_disponivel_base")
-                            if custo is None:
-                                item["custo_completo"] = False
-                            else:
-                                item["custo"] += custo
-                            if linha.get("origem_composicao"):
-                                item["origens"].add(linha["origem_composicao"])
-                        situacao = "Calculado"
-                        preparacoes_validas += 1
-                    except Exception as exc:
-                        situacao = "Erro no cálculo"
-                        pendencias.append(f"{preparo['nome']}: {exc}")
+            nomes_ref = {
+                "desjejum": "Desjejum", "colacao": "Colação", "almoco": "Almoço",
+                "lanche": "Lanche da tarde", "jantar": "Jantar", "ceia": "Ceia",
+            }
+            for indice, preparo in enumerate(preparacoes):
                 self.tree_programacao_preparacoes.insert("", "end", iid=str(indice), values=(
                     nomes_ref.get(preparo.get("refeicao"), preparo.get("refeicao")),
-                    preparo.get("nome"), _fmt_num(porcoes), preparo.get("nome_ficha") or "—", situacao
+                    preparo.get("nome"), _fmt_num(preparo.get("porcoes_previstas"), 0),
+                    preparo.get("nome_ficha") or "—", preparo.get("situacao"),
                 ))
-            for indice, item in enumerate(sorted(agregados.values(), key=lambda x: x["nome"].casefold())):
-                deficit = max(0.0, item["necessario"] - float(item["estoque"])) if item["estoque"] is not None else None
-                custo = item["custo"] if item["custo_completo"] else None
-                origem = ", ".join(sorted(item["origens"])) or ("Sem vínculo" if item["sem_vinculo"] else "Indisponível")
+            for indice, item in enumerate(itens):
+                origem = ", ".join(item.get("origens") or [])
+                if item.get("sem_vinculo_almox"):
+                    origem = "Sem vínculo com Almoxarifado"
+                elif not origem:
+                    origem = "Composição não informada"
                 self.tree_programacao_insumos.insert("", "end", iid=str(indice), values=(
-                    item["nome"], item["unidade"], _fmt_num(item["necessario"]),
-                    _fmt_num(item["estoque"]), _fmt_num(deficit), _fmt_brl(custo), origem
+                    item["nome"], item["unidade_base"],
+                    _fmt_num(item.get("estoque_disponivel_base")),
+                    _fmt_num(item.get("deficit_previsto")),
+                    _fmt_brl(item.get("custo_estimado")), origem,
                 ))
-            if not cardapio:
-                mensagem = f"Nenhum cardápio cadastrado para {data}. Monte primeiro as fichas técnicas e o cardápio na aba Cardápios."
+            if not preparacoes:
+                mensagem = (
+                    f"Nenhum cardápio cadastrado para {data}. "
+                    "Monte primeiro as fichas técnicas e o cardápio na aba Cardápios."
+                )
             else:
-                mensagem = (f"{len(cardapio)} preparação(ões) no cardápio; {preparacoes_validas} com ficha e porções calculadas; "
-                            f"{len(agregados)} insumo(s) consolidado(s). "
-                            "A previsão não baixa estoque nem registra consumo.")
+                mensagem = (
+                    f"{len(preparacoes)} preparação(ões) · {calculo['preparacoes_validas']} "
+                    f"com cálculo válido · {len(itens)} insumo(s) com saldo conferido. "
+                    "Consulte a relação de quantidades na aba Cardápios. "
+                    "Esta conferência não baixa estoque nem registra consumo."
+                )
             if pendencias:
                 mensagem += " Pendências: " + " | ".join(pendencias[:5])
             self.lbl_programacao_status.configure(text=mensagem)
         except Exception as exc:
-            self.lbl_programacao_status.configure(text=f"Não foi possível calcular a programação: {exc}")
-
+            self.lbl_programacao_status.configure(text=f"Não foi possível conferir o estoque: {exc}")
 
     def _montar_tab_almox(self):
         topo = ctk.CTkFrame(self.tab_almox, fg_color="transparent")
@@ -656,14 +796,125 @@ class GestaoAlimentarUI:
         if selecionado is not None:
             self.fichas_tree.selection_set(selecionado)
             self.fichas_tree.focus(selecionado)
-            # Recalcula apenas a ficha selecionada; nunca materializa todas as composições.
-            self._selecionar_ficha()
+            self._ficha_selecionada = int(selecionado)
         else:
             self._ficha_selecionada = None
+        self._renderizar_cartoes_fichas(fichas)
+        if selecionado is not None:
+            self._selecionar_ficha()
+        else:
             self.lbl_resumo.configure(text="Nenhuma ficha cadastrada. Use ‘Nova ficha’ para começar.")
+            self.lbl_rendimento_ficha.configure(text="—")
+            self.lbl_custo_total_ficha.configure(text="—")
+            self.lbl_custo_porcao_ficha.configure(text="—")
             for iid in self.ingredientes_tree.get_children():
                 self.ingredientes_tree.delete(iid)
+            for widget in self.frame_etapas_ficha.winfo_children():
+                widget.destroy()
             self.lbl_nutrientes.configure(text="")
+
+    def _miniatura_ficha(self, id_ficha):
+        """Carrega a foto principal de cada preparação e mantém a referência visual."""
+        for tipo in ("porcao_individual", "recipiente_cheio"):
+            registro = ga.obter_imagem_ficha(self.db, id_ficha, tipo)
+            if not registro or not registro.get("conteudo"):
+                continue
+            try:
+                from PIL import Image, ImageOps
+                with Image.open(io.BytesIO(registro["conteudo"])) as original:
+                    miniatura = ImageOps.fit(
+                        original.convert("RGB"), (280, 168),
+                        method=Image.Resampling.LANCZOS, centering=(0.5, 0.5),
+                    )
+                imagem = ctk.CTkImage(light_image=miniatura, dark_image=miniatura, size=(140, 84))
+                self._ficha_card_images.append(imagem)
+                return imagem
+            except Exception:
+                continue
+        return None
+
+    def _renderizar_cartoes_fichas(self, fichas):
+        """Biblioteca de preparações em três cartões por linha."""
+        if self.fichas_cards_frame is None:
+            return
+        for widget in self.fichas_cards_frame.winfo_children():
+            widget.destroy()
+        self._cartoes_fichas.clear()
+        self._ficha_card_images.clear()
+        self.lbl_total_fichas.configure(text=f"{len(fichas)} ficha(s)")
+        if not fichas:
+            ctk.CTkLabel(
+                self.fichas_cards_frame, text="Nenhuma preparação cadastrada.\nUse ‘Nova ficha’ para começar.",
+                justify="center", text_color=tema.SUAVE,
+            ).grid(row=0, column=0, columnspan=3, sticky="ew", padx=12, pady=25)
+            return
+        for indice, ficha in enumerate(fichas):
+            id_ficha = int(ficha["id_ficha"])
+            linha, coluna = divmod(indice, 3)
+            cartao = ctk.CTkFrame(
+                self.fichas_cards_frame, fg_color=tema.BRANCO,
+                corner_radius=14, border_width=2 if id_ficha == self._ficha_selecionada else 1,
+                border_color=VERDE if id_ficha == self._ficha_selecionada else tema.BORDA,
+            )
+            cartao.grid(row=linha, column=coluna, sticky="nsew", padx=6, pady=6)
+            self._cartoes_fichas[id_ficha] = cartao
+            foto = self._miniatura_ficha(id_ficha)
+            if foto is not None:
+                ctk.CTkButton(
+                    cartao, text="", image=foto,
+                    command=lambda chave=id_ficha: self._selecionar_ficha_id(chave),
+                    width=140, height=88, corner_radius=11,
+                    fg_color=tema.FUNDO, hover_color=tema.VERDE_CLARO,
+                ).pack(fill="x", padx=6, pady=(6, 3))
+            else:
+                ctk.CTkButton(
+                    cartao, text="Adicionar foto",
+                    command=lambda chave=id_ficha: self.editar_imagem_ficha(chave),
+                    width=140, height=88, corner_radius=11,
+                    fg_color=tema.FUNDO, hover_color=tema.VERDE_CLARO,
+                    text_color=tema.SUAVE, font=ctk.CTkFont(size=11),
+                ).pack(fill="x", padx=6, pady=(6, 3))
+            publico = (
+                "Paciente · sem sal" if ficha.get("publico") == "paciente_sem_sal" else
+                "Equipe · normal" if ficha.get("publico") == "funcionario_normal" else
+                "Público pendente"
+            )
+            ctk.CTkLabel(
+                cartao, text=f"{_fmt_num(ficha.get('porcoes'), 0)} porções · {publico}",
+                font=ctk.CTkFont(size=9), text_color=tema.SUAVE,
+            ).pack(fill="x", padx=5, pady=(0, 2))
+            ctk.CTkButton(
+                cartao, text="Editar foto",
+                command=lambda chave=id_ficha: self.editar_imagem_ficha(chave),
+                height=24, corner_radius=8, fg_color=tema.FUNDO,
+                hover_color=tema.VERDE_CLARO, text_color=VERDE_ESC,
+                font=ctk.CTkFont(size=10, weight="bold"),
+            ).pack(fill="x", padx=6, pady=(1, 3))
+            # Nome da preparação no rodapé do cartão, como seu rótulo principal.
+            ctk.CTkButton(
+                cartao, text=ficha["nome"],
+                command=lambda chave=id_ficha: self._selecionar_ficha_id(chave),
+                width=140, height=34, corner_radius=8, fg_color="transparent",
+                hover_color=tema.VERDE_CLARO, text_color=tema.TEXTO,
+                font=ctk.CTkFont(size=11, weight="bold"), wraplength=145,
+            ).pack(fill="x", padx=6, pady=(0, 6))
+
+    def _selecionar_ficha_id(self, id_ficha):
+        iid = str(int(id_ficha))
+        if self.fichas_tree.exists(iid):
+            self.fichas_tree.selection_set(iid)
+            self.fichas_tree.focus(iid)
+        self._ficha_selecionada = int(id_ficha)
+        self._selecionar_ficha()
+
+    def editar_imagem_ficha(self, id_ficha):
+        """Abre a ficha na etapa de modo de preparo e fotos, diretamente pelo cartão."""
+        ficha = ga.obter_ficha(self.db, int(id_ficha))
+        if not ficha:
+            messagebox.showwarning("Imagem da preparação", "A ficha não está mais disponível.", parent=self.app)
+            return
+        editor = FichaDialog(self, ficha, self.carregar_fichas)
+        editor._mostrar_etapa(2)
 
     def criar_modelos_almoco(self):
         """Gera fichas demonstrativas pela TBCA; vínculo com estoque real é complementar."""
@@ -700,6 +951,9 @@ class GestaoAlimentarUI:
         if not selecionados:
             return
         self._ficha_selecionada = int(selecionados[0])
+        for chave, cartao in self._cartoes_fichas.items():
+            ativo = chave == self._ficha_selecionada
+            cartao.configure(border_width=2 if ativo else 1, border_color=VERDE if ativo else tema.BORDA)
         self._mostrar_detalhes(self._ficha_selecionada)
 
     def _mostrar_detalhes(self, id_ficha):
@@ -710,57 +964,106 @@ class GestaoAlimentarUI:
             return
         self._resultado_ficha_atual = resultado
         ficha = resultado["ficha"]
-        custo = _fmt_brl(resultado["custo_total"])
-        if resultado["custo_total"] is None:
-            custo = "incompleto — parcial: " + _fmt_brl(resultado["custo_parcial_total"])
-        elif resultado.get("origem_custo_ficha") == "manual":
-            custo = "estimado (preço manual): " + custo
-        elif resultado.get("origem_custo_ficha") == "misto":
-            custo = "estimado (Almox + manual): " + custo
-        elif resultado.get("origem_custo_ficha") == "almoxarifado":
-            custo = "preço atual do Almoxarifado: " + custo
+        rendimento = float(ficha.get("porcoes") or 0)
+        publico_rotulo = (
+            "Paciente — sem sal" if ficha.get("publico") == "paciente_sem_sal" else
+            "Funcionário/acompanhante — normal" if ficha.get("publico") == "funcionario_normal" else
+            "CLASSIFICAÇÃO PENDENTE — revisar antes de incluir no cardápio"
+        )
+        resumo = (
+            f"{ficha['nome']}\n{ficha.get('categoria') or 'Sem categoria'} · {publico_rotulo}\n"
+            f"{ficha.get('descricao') or 'Sem descrição adicional.'}"
+        )
         alertas = []
-        if resultado["custos_faltantes"]:
-            alertas.append(f"{resultado['custos_faltantes']} ingrediente(s) sem preço/conteúdo compatível")
-        if resultado["estoque_insuficiente"]:
+        if resultado.get("custos_faltantes"):
+            alertas.append(f"{resultado['custos_faltantes']} ingrediente(s) sem preço compatível")
+        if resultado.get("estoque_insuficiente"):
             alertas.append(f"{resultado['estoque_insuficiente']} ingrediente(s) com saldo insuficiente")
-        if resultado["estoque_incompleto"]:
-            alertas.append(f"{resultado['estoque_incompleto']} ingrediente(s) sem estoque/cadastro completo")
+        if resultado.get("estoque_incompleto"):
+            alertas.append(f"{resultado['estoque_incompleto']} ingrediente(s) sem cadastro completo no Almoxarifado")
         if resultado.get("vinculos_tbca_incompativeis"):
-            alertas.append(f"{resultado['vinculos_tbca_incompativeis']} ingrediente(s) com código de alimento incompatível com o produto do Almoxarifado")
-        publico_rotulo = ("Paciente — sem sal" if ficha.get("publico") == "paciente_sem_sal" else
-                          "Funcionário/acompanhante — normal" if ficha.get("publico") == "funcionario_normal" else
-                          "CLASSIFICAÇÃO PENDENTE — selecione o público antes de usar")
-        texto = (f"{ficha['nome']}  ·  {ficha.get('categoria') or 'Sem categoria'}  ·  {publico_rotulo}  ·  {int(ficha['porcoes']) if float(ficha['porcoes']).is_integer() else ficha['porcoes']} porção(ões)\n"
-                 f"Custo total: {custo}  ·  Custo por porção: {_fmt_brl(resultado['custo_por_porcao'])}\n"
-                 f"Descrição: {ficha.get('descricao') or '—'}")
+            alertas.append(f"{resultado['vinculos_tbca_incompativeis']} vínculo(s) TBCA incompatível(is)")
         if alertas:
-            texto += "\nAtenção: " + "; ".join(alertas)
-        self.lbl_resumo.configure(text=texto)
+            resumo += "\nConferência: " + "; ".join(alertas)
+        self.lbl_resumo.configure(text=resumo)
+        self.lbl_rendimento_ficha.configure(text=f"{_fmt_num(rendimento, 0)} porções")
+        custo_total = resultado.get("custo_total")
+        custo_porcao = resultado.get("custo_por_porcao")
+        self.lbl_custo_total_ficha.configure(
+            text=_fmt_brl(custo_total) if custo_total is not None
+            else "Parcial · " + _fmt_brl(resultado.get("custo_parcial_total"))
+        )
+        self.lbl_custo_porcao_ficha.configure(text=_fmt_brl(custo_porcao))
+
         for iid in self.ingredientes_tree.get_children():
             self.ingredientes_tree.delete(iid)
         for indice, item in enumerate(resultado["linhas"]):
-            status = "Sem vínculo"
+            estado = "Sem vínculo"
             if item.get("id_produto_mobile") is not None:
-                status = "Cadastro incompleto" if item.get("estoque_suficiente") is None else status
+                estado = "Vinculado" if item.get("estoque_suficiente") is not None else "Cadastro incompleto"
             if item.get("estoque_suficiente") is True:
-                status = "Suficiente"
+                estado = "Suficiente"
             elif item.get("estoque_suficiente") is False:
-                status = "Insuficiente"
+                estado = "Insuficiente"
+            bruto_porcao = (
+                float(item.get("qtd_bruta_total") or 0) / rendimento if rendimento > 0 else None
+            )
+            custo_porcao_linha = (
+                float(item.get("custo_total")) / rendimento
+                if rendimento > 0 and item.get("custo_total") is not None else None
+            )
             self.ingredientes_tree.insert("", "end", values=(
                 item["nome"], f"{_fmt_num(item['qtd_per_capita'])} {item['unidade']}",
-                _fmt_num(item["fator_correcao"], 3), f"{_fmt_num(item['qtd_bruta_total'])} {item['unidade']}",
-                _fmt_brl(item["custo_total"]), status),
-                tags=("linha_par" if indice % 2 == 0 else "linha_impar",))
+                _fmt_num(item["fator_correcao"], 3),
+                f"{_fmt_num(bruto_porcao)} {item['unidade']}",
+                _fmt_brl(custo_porcao_linha), estado,
+            ), tags=("linha_par" if indice % 2 == 0 else "linha_impar",))
+
+        for widget in self.frame_etapas_ficha.winfo_children():
+            widget.destroy()
+        etapas = sorted(
+            [item for item in (ficha.get("etapas_preparo") or []) if str(item.get("instrucao") or "").strip()],
+            key=lambda item: int(item.get("ordem") or 0),
+        )
+        instrucoes = [str(item.get("instrucao") or "").strip() for item in etapas]
+        modo = str(ficha.get("modo_preparo") or "").strip()
+        if not instrucoes and modo:
+            instrucoes = [linha.strip() for linha in modo.splitlines() if linha.strip()]
+        if not instrucoes and not modo:
+            ctk.CTkLabel(
+                self.frame_etapas_ficha, text="Modo de preparo ainda não cadastrado.",
+                text_color=tema.SUAVE, anchor="w",
+            ).pack(fill="x", padx=5, pady=5)
+        else:
+            if modo and etapas:
+                ctk.CTkLabel(
+                    self.frame_etapas_ficha, text=modo, anchor="w", justify="left",
+                    wraplength=480, text_color=tema.SUAVE,
+                ).pack(fill="x", padx=6, pady=(0, 5))
+            for numero, instrucao in enumerate(instrucoes, 1):
+                etapa = ctk.CTkFrame(self.frame_etapas_ficha, fg_color=tema.FUNDO, corner_radius=9)
+                etapa.pack(fill="x", padx=3, pady=3)
+                ctk.CTkLabel(
+                    etapa, text=f"{numero:02d}", width=34, height=30,
+                    fg_color=tema.VERDE_CLARO, corner_radius=8, text_color=VERDE_ESC,
+                    font=ctk.CTkFont(size=10, weight="bold"),
+                ).pack(side="left", padx=6, pady=5)
+                ctk.CTkLabel(
+                    etapa, text=instrucao, anchor="w", justify="left",
+                    wraplength=440, font=ctk.CTkFont(size=11),
+                ).pack(side="left", fill="x", expand=True, padx=(0, 7), pady=5)
+
         n = resultado["nutrientes_per_capita"]
         falt = resultado["nutrientes_faltantes"]
-        resumo_n = ("Por porção — "
-                    f"Energia: {_fmt_num(n['kcal'])} kcal; proteína: {_fmt_num(n['proteina'])} g; "
-                    f"carboidratos: {_fmt_num(n['carboidrato'])} g; lipídios: {_fmt_num(n['lipidio'])} g. ")
+        resumo_n = (
+            "Composição por 1 porção — "
+            f"Energia: {_fmt_num(n['kcal'])} kcal · proteína: {_fmt_num(n['proteina'])} g · "
+            f"carboidratos: {_fmt_num(n['carboidrato'])} g · lipídios: {_fmt_num(n['lipidio'])} g."
+        )
         if any(falt[k] for k in ("kcal", "proteina", "carboidrato", "lipidio")):
-            resumo_n += "Há ingrediente(s) sem composição ou conversão de unidade; valores exibidos são parciais e não substituem conferência."
+            resumo_n += " Há ingredientes sem composição ou conversão; os valores são parciais."
         else:
-            resumo_n += "Composição calculada a partir do banco de dados nutricional importado."
+            resumo_n += " Calculado a partir do banco nutricional cadastrado."
         self.lbl_nutrientes.configure(text=resumo_n)
 
     def mostrar_composicao_ficha(self):
@@ -2360,7 +2663,7 @@ class FichaDialog:
         _btn(barra, "＋ Adicionar ingrediente", self.adicionar_linha, 175).pack(side="right")
         ctk.CTkLabel(
             tela,
-            text=("Para cada ingrediente, informe quanto será usado por pessoa e escolha a unidade (g, kg, mL, L ou unidade). "
+            text=("Para cada ingrediente, informe quanto será usado por pessoa (1 porção) e escolha a unidade (g, kg, mL, L ou unidade). "
                   "O fator de correção (FC) ajusta a quantidade de compra para a parte realmente utilizada; preencha conforme a ficha ou o padrão adotado pelo serviço. "
                   "Depois, escolha o alimento correspondente no banco de dados nutricional. Se não houver correspondência, use o rótulo nutricional cadastrado no Almoxarifado. "
                   "Para alimentos já prontos, selecione o item identificado como PRONTA e informe a quantidade servida."),
@@ -2550,7 +2853,7 @@ class FichaDialog:
             tipo_produto=" · PREPARAÇÃO PRONTA" if produto_info and produto_info.get("tipo_item")=="preparacao_pronta" else ""
             linhas.append(
                 f"{numero}. {linha['nome'].get().strip()} — {linha['qtd'].get().strip()} "
-                f"{linha['unidade'].get()} por pessoa; FC {linha['fc'].get().strip() or '1'}"
+                f"{linha['unidade'].get()} por 1 porção; FC {linha['fc'].get().strip() or '1'}"
             )
             linhas.append(f"   Fonte nutricional: {fonte}")
             linhas.append(f"   Almoxarifado: {produto if produto != '— sem vínculo com Almoxarifado —' else 'sem vínculo'}{tipo_produto}")
@@ -2694,7 +2997,7 @@ class FichaDialog:
         linha_identificacao.pack(fill="x", padx=6, pady=(6, 2))
         nome = ctk.CTkEntry(linha_identificacao, width=210, placeholder_text="Ingrediente *")
         nome.pack(side="left", padx=(0, 4), pady=3)
-        qtd = ctk.CTkEntry(linha_identificacao, width=75, placeholder_text="Qtd *")
+        qtd = ctk.CTkEntry(linha_identificacao, width=95, placeholder_text="Qtd/porção *")
         qtd.pack(side="left", padx=3, pady=3)
         unidade = ctk.CTkComboBox(linha_identificacao, width=72, values=UNIDADES)
         unidade.set("g")
@@ -2906,6 +3209,11 @@ class PreparacoesDiaDialog:
         self.rows=[]
         self._etapa_atual = 0
         self.fichas=ga.listar_fichas_resumo(db_path)
+        self.fichas_validas = [
+            ficha for ficha in self.fichas
+            if ficha.get("publico") in ("paciente_sem_sal", "funcionario_normal")
+        ]
+        self._fichas_menu_por_id = {str(x["id_ficha"]): x for x in self.fichas_validas}
         self._montar()
         self._carregar()
 
@@ -2964,28 +3272,40 @@ class PreparacoesDiaDialog:
         bloco.pack(fill="x", padx=4, pady=4)
         bloco.grid_columnconfigure(0, weight=3, uniform="preparacao_menu")
         bloco.grid_columnconfigure(1, weight=2, uniform="preparacao_menu")
-        self.e_nome = ctk.CTkEntry(bloco, width=220, placeholder_text="Nome da preparação")
-        self.e_nome.grid(row=0, column=0, sticky="ew", padx=(8, 4), pady=(8, 4))
-        self.e_porcoes = ctk.CTkEntry(bloco, width=110, placeholder_text="Porções previstas")
-        self.e_porcoes.grid(row=0, column=1, sticky="ew", padx=(4, 8), pady=(8, 4))
-        op = ["— sem ficha —"] + [
-            f"{x['id_ficha']} | {'[PACIENTE — SEM SAL]' if x.get('publico') == 'paciente_sem_sal' else '[FUNCIONÁRIO/ACOMPANHANTE — NORMAL]' if x.get('publico') == 'funcionario_normal' else '[REVISAR PÚBLICO]'} {x['nome']}"
-            for x in self.fichas
+        op = [
+            f"{x['id_ficha']} | {'[PACIENTE — SEM SAL]' if x.get('publico') == 'paciente_sem_sal' else '[FUNCIONÁRIO/ACOMPANHANTE — NORMAL]'} {x['nome']}"
+            for x in self.fichas_validas
         ]
-        self.cb_ficha = ctk.CTkComboBox(bloco, width=300, values=op)
-        self.cb_ficha.set(op[0])
-        self.cb_ficha.grid(row=1, column=0, sticky="ew", padx=(8, 4), pady=4)
-        self.cb_categoria = ctk.CTkComboBox(bloco, width=190, values=[])
-        self.cb_categoria.grid(row=1, column=1, sticky="ew", padx=(4, 8), pady=4)
-        _btn(bloco, "Adicionar preparação à lista", self._adicionar, 210).grid(
-            row=2, column=0, columnspan=2, sticky="e", padx=8, pady=(4, 8)
+        self.cb_ficha = ctk.CTkComboBox(
+            bloco, width=360, values=op or ["— nenhuma ficha técnica disponível —"],
+            command=self._selecionar_ficha_menu,
         )
+        self.cb_ficha.set("— selecione uma ficha técnica —" if op else "— nenhuma ficha técnica disponível —")
+        self.cb_ficha.grid(row=0, column=0, columnspan=2, sticky="ew", padx=8, pady=(8, 5))
+        ctk.CTkLabel(bloco, text="Porções que serão produzidas").grid(
+            row=1, column=0, sticky="w", padx=8, pady=(2, 1)
+        )
+        self.e_porcoes = ctk.CTkEntry(bloco, width=150, placeholder_text="Ex.: 120")
+        self.e_porcoes.grid(row=1, column=1, sticky="ew", padx=8, pady=(2, 1))
+        ctk.CTkLabel(bloco, text="Grupo no cardápio").grid(
+            row=2, column=0, sticky="w", padx=8, pady=(3, 1)
+        )
+        self.cb_categoria = ctk.CTkComboBox(bloco, width=190, values=[])
+        self.cb_categoria.grid(row=2, column=1, sticky="ew", padx=8, pady=(3, 1))
+        _btn(bloco, "Adicionar ficha ao cardápio", self._adicionar, 220).grid(
+            row=3, column=0, columnspan=2, sticky="e", padx=8, pady=(5, 8)
+        )
+        self.lbl_ficha_menu = ctk.CTkLabel(
+            bloco, text="As quantidades dos ingredientes serão multiplicadas pelas porções informadas.",
+            anchor="w", justify="left", text_color=tema.SUAVE,
+            font=ctk.CTkFont(size=10), wraplength=660,
+        )
+        self.lbl_ficha_menu.grid(row=4, column=0, columnspan=2, sticky="ew", padx=8, pady=(0, 7))
         self._atualizar_categorias()
         ctk.CTkLabel(
             tela,
-            text=("Preencha o nome e as porções. Depois escolha a ficha técnica e o grupo da preparação. "
-                  "Clique em “Adicionar preparação à lista” para visualizar a linha abaixo. "
-                  "Para pacientes, use a versão sem sal; para funcionários e acompanhantes, use a versão normal."),
+            text=("Adicione somente fichas técnicas cadastradas e classificadas. "
+                  "Escolha a preparação e informe quantas porções serão produzidas; o sistema recalcula a necessidade de todos os ingredientes."),
             text_color=tema.SUAVE, font=ctk.CTkFont(size=10), wraplength=700,
             justify="left", anchor="w").pack(fill="x", padx=5, pady=(1, 3))
         frame, self.tree = _tree(tela, [
@@ -2999,6 +3319,7 @@ class PreparacoesDiaDialog:
                                 background=tema.cor_atual(tema.FUNDO),
                                 foreground=tema.cor_atual(tema.TEXTO))
         frame.pack(fill="both", expand=True, padx=4, pady=4)
+        self.tree.bind("<Double-1>", self._editar_preparacao_selecionada)
 
         # Etapa 3 — revisão final.
         tela = self._telas[2]
@@ -3106,7 +3427,9 @@ class PreparacoesDiaDialog:
                     equipe += 1
                 else:
                     sem_publico += 1
-            linhas.append(f"{numero}. {item.get('nome')} — {item.get('porcoes_previstas') or 'porções não informadas'} porções")
+            linhas.append(
+                f"{numero}. {nome_ficha} — {item.get('porcoes_previstas') or 'porções não informadas'} porções"
+            )
             linhas.append(f"   Ficha: {nome_ficha} | {publico}")
         linhas.extend(["", f"Versões para pacientes: {pacientes}",
                        f"Versões para funcionários/acompanhantes: {equipe}"])
@@ -3132,6 +3455,65 @@ class PreparacoesDiaDialog:
         self._atualizar_categorias()
         self._carregar()
 
+    def _selecionar_ficha_menu(self, valor=None):
+        valor = str(valor or self.cb_ficha.get())
+        try:
+            id_ficha = int(valor.split("|", 1)[0].strip())
+        except (TypeError, ValueError):
+            self.lbl_ficha_menu.configure(
+                text="Cadastre e classifique uma ficha técnica antes de montar o cardápio.",
+                text_color=tema.LARANJA_TEXTO,
+            )
+            return
+        ficha = self._fichas_menu_por_id.get(str(id_ficha))
+        if not ficha:
+            self.lbl_ficha_menu.configure(
+                text="Ficha não disponível ou com classificação pendente.",
+                text_color=tema.LARANJA_TEXTO,
+            )
+            return
+        publico = (
+            "Paciente — sem sal" if ficha["publico"] == "paciente_sem_sal"
+            else "Funcionário/acompanhante — normal"
+        )
+        self.lbl_ficha_menu.configure(
+            text=f"{ficha['nome']} · {publico} · rendimento da receita-base: "
+                 f"{_fmt_num(ficha.get('porcoes'), 0)} porções. Todos os ingredientes serão escalados automaticamente.",
+            text_color=VERDE_ESC,
+        )
+
+    def _editar_preparacao_selecionada(self, _evento=None):
+        selecionados = self.tree.selection()
+        if not selecionados or not str(selecionados[0]).startswith("prep:"):
+            return
+        try:
+            indice = int(str(selecionados[0]).split(":", 1)[1])
+            item = self.rows[indice]
+        except (ValueError, IndexError):
+            return
+        ficha_id = item.get("id_ficha")
+        if ficha_id in (None, ""):
+            self.lbl_ficha_menu.configure(
+                text="Esta preparação antiga não está vinculada a uma ficha técnica; mantenha-a para consulta ou remova-a.",
+                text_color=tema.LARANJA_TEXTO,
+            )
+            return
+        ficha = self._fichas_menu_por_id.get(str(ficha_id))
+        if not ficha:
+            return
+        rotulo = next(
+            (opcao for opcao in self.cb_ficha.cget("values")
+             if str(opcao).split("|", 1)[0].strip() == str(ficha_id)),
+            None,
+        )
+        if rotulo:
+            self.cb_ficha.set(rotulo)
+            self._selecionar_ficha_menu(rotulo)
+        self.e_porcoes.delete(0, "end")
+        self.e_porcoes.insert(0, str(item.get("porcoes_previstas") or ""))
+        self.cb_categoria.set(_rotulo_categoria_menu(self.cb_ref.get(), item.get("categoria")))
+        self.e_porcoes.focus_set()
+
     def _atualizar_categorias(self):
         opcoes=_categorias_menu(self.cb_ref.get())
         rotulos=[rotulo for rotulo,_valor in opcoes]
@@ -3148,26 +3530,57 @@ class PreparacoesDiaDialog:
             messagebox.showerror("Preparações esperadas",str(exc),parent=self.janela)
 
     def _adicionar(self):
-        nome=self.e_nome.get().strip()
-        if not nome:
-            messagebox.showwarning("Preparações esperadas","Informe o nome da preparação.",parent=self.janela);return
-        porcoes=ga._numero(self.e_porcoes.get())
-        if porcoes is not None and porcoes<=0:
-            messagebox.showwarning("Preparações esperadas","As porções devem ser maiores que zero.",parent=self.janela);return
-        ficha=None
-        txt=self.cb_ficha.get()
-        if txt!="— sem ficha —" and " | " in txt:
-            try:ficha=int(txt.split(" | ",1)[0])
-            except ValueError:ficha=None
-        categoria=next((valor for rotulo,valor in _categorias_menu(self.cb_ref.get())
-                        if rotulo==self.cb_categoria.get()),None)
+        texto_ficha = self.cb_ficha.get().strip()
+        try:
+            ficha_id = int(texto_ficha.split("|", 1)[0].strip())
+        except (TypeError, ValueError):
+            messagebox.showwarning(
+                "Preparações esperadas",
+                "Selecione uma ficha técnica cadastrada para adicionar ao cardápio.",
+                parent=self.janela,
+            )
+            return
+        ficha = self._fichas_menu_por_id.get(str(ficha_id))
+        if not ficha or ficha.get("publico") not in ("paciente_sem_sal", "funcionario_normal"):
+            messagebox.showwarning(
+                "Preparações esperadas",
+                "A ficha está indisponível ou possui classificação pendente. Revise-a antes de usar.",
+                parent=self.janela,
+            )
+            return
+        porcoes = ga._numero(self.e_porcoes.get())
+        if porcoes is None or porcoes <= 0:
+            messagebox.showwarning(
+                "Preparações esperadas",
+                "Informe quantas porções devem ser produzidas. O valor precisa ser maior que zero.",
+                parent=self.janela,
+            )
+            return
+        categoria = next((
+            valor for rotulo, valor in _categorias_menu(self.cb_ref.get())
+            if rotulo == self.cb_categoria.get()
+        ), None)
         if not categoria:
-            messagebox.showwarning("Preparações esperadas","Selecione a categoria da preparação.",parent=self.janela);return
-        novo={"nome":nome,"porcoes_previstas":porcoes,"id_ficha":ficha,"categoria":categoria}
-        self.rows=[x for x in self.rows if x["nome"].casefold()!=nome.casefold()]
+            messagebox.showwarning(
+                "Preparações esperadas", "Selecione o grupo da preparação.", parent=self.janela
+            )
+            return
+        novo = {
+            "nome": ficha["nome"], "porcoes_previstas": porcoes,
+            "id_ficha": ficha_id, "categoria": categoria,
+        }
+        self.rows = [
+            item for item in self.rows
+            if str(item.get("id_ficha") or "") != str(ficha_id)
+        ]
         self.rows.append(novo)
         self._render()
-        self.e_nome.delete(0,"end");self.e_porcoes.delete(0,"end");self.cb_ficha.set("— sem ficha —")
+        self.e_porcoes.delete(0, "end")
+        self.cb_ficha.set("— selecione uma ficha técnica —")
+        self.lbl_ficha_menu.configure(
+            text="Selecione a próxima ficha. As porções definem a escala de todos os ingredientes.",
+            text_color=tema.SUAVE,
+        )
 
     def _render(self):
         # Mantém o estado de expansão das categorias enquanto a lista é atualizada.

@@ -19,7 +19,7 @@ class TestCategoriaMenuUI(unittest.TestCase):
         self.assertIn('if refeicao in ("almoco", "jantar"):', self.fonte)
 
     def test_editor_persiste_categoria_na_selecao_do_dia(self):
-        self.assertIn('"categoria":categoria', self.fonte)
+        self.assertIn('"categoria": categoria', self.fonte)
         self.assertIn('ga.salvar_preparacoes_dia(self.db,self.e_data.get().strip(),self.cb_ref.get(),self.rows)', self.fonte)
         self.assertIn('("categoria","Grupo",125,"w")', self.fonte)
 
