@@ -260,6 +260,95 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         ):
             self.assertIn(termo, FONTE)
 
+    def test_antropometria_ambulatorial_reutiliza_estimativas_e_correcao_de_peso_do_modulo_clinico(self):
+        identificacao = FONTE.split("def _montar_identificacao", 1)[1].split(
+            "def _aplicar_grade_responsiva", 1
+        )[0]
+        calculo = FONTE.split("def _atualizar_antropometria_automatica", 1)[1].split(
+            "def _desenhar_grafico_composicao", 1
+        )[0]
+        for termo in (
+            "AJ — altura do joelho (cm)", "avaliacao.EDEMA", "avaliacao.ASCITE",
+            "avaliacao.AMPUTACOES", "self.e_aj", "circunferencia_braco_cm",
+            "grade_amputacoes",
+        ):
+            self.assertIn(termo, identificacao)
+        for termo in (
+            "avaliacao.calcular(", "criterio_idoso=mdb.obter_config",
+            "self._peso_considerado_calculo = resultado_avaliacao.get(\"ajustado\")",
+            "self._altura_considerada_cm", "nc.classificar_imc(",
+            "cor_equacao = {", '"Branca": "Branca"', '"Preta": "Preta"',
+            "Durnin–Womersley não deve ser aplicado",
+        ):
+            self.assertIn(termo, calculo)
+        self.assertNotIn('"Parda":', calculo)
+        self.assertNotIn('"Amarela":', calculo)
+        self.assertIn('"peso_considerado_calculo_kg": self._peso_considerado_calculo', FONTE)
+        self.assertIn('"altura_considerada_calculo_cm": self._altura_considerada_cm', FONTE)
+        self.assertIn('"amputacoes": {', FONTE)
+
+    def test_dri_2023_ambulatorial_usa_ciclo_de_vida_e_exibe_condicao_somente_para_adultas(self):
+        metas = FONTE.split("def _montar_metas", 1)[1].split(
+            "def _atualizar_visibilidade_dri_ciclo_vida", 1
+        )[0]
+        visibilidade = FONTE.split("def _atualizar_visibilidade_dri_ciclo_vida", 1)[1].split(
+            "def _atualizar_metas_automaticas", 1
+        )[0]
+        calculo = FONTE.split("def _atualizar_metas_automaticas", 1)[1].split(
+            "def _aplicar_distribuicao_macros", 1
+        )[0]
+        for termo in (
+            "DRI 2023 (ciclo de vida)", "NAF (Nível de Atividade Física)",
+            "Gestante", "Lactante", "Semanas de gestação",
+            "IMC pré-gestacional", "Meses pós-parto", "Exclusiva", "Parcial",
+        ):
+            self.assertIn(termo, metas)
+        self.assertIn("sexo == \"M\"", visibilidade)
+        self.assertIn("idade >= 19", visibilidade)
+        self.assertIn("self.cb_dri_condicao.set(\"Não se aplica\")", visibilidade)
+        self.assertIn("amb.calcular_dri_2023_ciclo_vida(", calculo)
+        self.assertIn("condicao_reprodutiva=condicao", calculo)
+        self.assertIn('"condicao_reprodutiva": self.cb_dri_condicao.get()', FONTE)
+        self.assertIn('"semanas_gestacao": self.e_dri_semanas.get().strip()', FONTE)
+        self.assertIn('"meses_posparto": self.e_dri_meses_posparto.get().strip()', FONTE)
+        self.assertIn('self.cb_metodo_energia.set("DRI 2023 (ciclo de vida)")', FONTE)
+        self.assertIn('"DRI 2023 (adulto)"', FONTE)  # compatibilidade com fichas antigas
+
+    def test_resumo_da_dieta_recalcula_ao_mudar_preparacao_ou_porcoes(self):
+        render = FONTE.split("def _render_refeicoes_dieta", 1)[1].split(
+            "def _atualizar_resumo_dieta_proposta", 1
+        )[0]
+        resumo = FONTE.split("def _atualizar_resumo_dieta_proposta", 1)[1].split(
+            "def _mover_refeicao", 1
+        )[0]
+        equivalencia = FONTE.split("def _atualizar_equivalencia", 1)[1].split(
+            "def _montar_combinados", 1
+        )[0]
+        for termo in (
+            "self._atualizar_resumo_dieta_proposta()",
+            "dose.bind(\"<KeyRelease>\"",
+            "command=lambda _v, m=refeicao: self._atualizar_equivalencia(m)",
+        ):
+            self.assertIn(termo, render)
+        self.assertIn("self._atualizar_resumo_dieta_proposta()", equivalencia)
+        self.assertIn('label = refeicao["slot_vars"][0].get().strip()', resumo)
+        self.assertIn('fd._resumo_dieta({"refeicoes": refeicoes})', resumo)
+        self.assertIn("Energia planejada:", resumo)
+        self.assertIn("Proteína planejada:", resumo)
+        self.assertIn("substituições são alternativas e não são somadas", resumo)
+
+    def test_consulta_criada_a_partir_de_modelo_usa_data_e_horario_atuais(self):
+        formulario = FONTE.split("def _mostrar_formulario", 1)[1].split(
+            "def _numero_comparativo", 1
+        )[0]
+        modelo = formulario.split("if como_modelo:", 1)[1].split(
+            "elif self.paciente_atual:", 1
+        )[0]
+        self.assertIn('self.e_data.insert(0, date.today().strftime("%d/%m/%Y"))', modelo)
+        self.assertIn('self.e_hora_atendimento.insert(0, datetime.now().strftime("%H:%M"))', modelo)
+        self.assertIn("self._atualizar_idade_pelo_nascimento()", modelo)
+        self.assertIn("self.id_ficha_dieta = None", modelo)
+
     def test_metas_nutricionais_tem_calculos_opcionais_e_continuam_editaveis(self):
         for termo in (
             "Calcular energia automaticamente", "Calcular proteína por g/kg",
