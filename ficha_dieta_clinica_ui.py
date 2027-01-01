@@ -2921,6 +2921,17 @@ class FichaDietaClinicaUI:
             "composicao_corporal_estimativa": copy.deepcopy(
                 self._composicao_corporal_atual
             ),
+            "edema": self.cb_av_edema.get(),
+            "ascite": self.cb_av_ascite.get(),
+            "amputacoes": {
+                nivel: int(float(controle.get() or 0))
+                for nivel, controle in self.av_amputacoes.items()
+            },
+            "peso_considerado_calculo_kg": self._peso_considerado_calculo,
+            "altura_considerada_calculo_cm": self._altura_considerada_cm,
+            "avaliacao_antropometrica_avisos": list(
+                (getattr(self, "_resultado_avaliacao_antropometrica", {}) or {}).get("avisos") or []
+            ),
         }
         escalas = {
             chave: variavel.get().strip()
@@ -3038,6 +3049,16 @@ class FichaDietaClinicaUI:
             self.cb_cor.set(cor)
         else:
             self.cb_cor.set("Prefere não informar")
+        edema = identificacao.get("edema") or "Ausente"
+        ascite = identificacao.get("ascite") or "Ausente"
+        if edema in self.cb_av_edema.cget("values"):
+            self.cb_av_edema.set(edema)
+        if ascite in self.cb_av_ascite.cget("values"):
+            self.cb_av_ascite.set(ascite)
+        amputacoes = identificacao.get("amputacoes") or {}
+        for nivel, controle in self.av_amputacoes.items():
+            valor = str(amputacoes.get(nivel, 0))
+            controle.set(valor if valor in {"0", "1", "2"} else "0")
 
         paciente = None
         if self.id_paciente not in (None, ""):
