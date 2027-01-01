@@ -378,6 +378,7 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
             "def salvar", 1
         )[0]
         self.assertIn("self._atualizar_idade_pelo_nascimento()", selecao)
+        self.assertIn('self.e_idade.delete(0, "end")', selecao)
         self.assertNotIn("hoje = date.today()", selecao)
         self.assertIn(
             '"<KeyRelease>", self._atualizar_idade_pelo_nascimento, add="+"',
