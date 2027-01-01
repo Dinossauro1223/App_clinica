@@ -248,6 +248,7 @@ jobs:
             if (!(Test-Path -LiteralPath $arquivo -PathType Leaf)) {
               throw "Artefato obrigatório ausente: $arquivo"
             }
+          }
           $duplicadosInternos = @(
             (Join-Path $saida "_internal\compartilhamento\NutriLab-Desktop.zip"),
             (Join-Path $saida "_internal\compartilhamento\NutriLab-Mobile.apk"),
@@ -257,7 +258,6 @@ jobs:
             if (Test-Path -LiteralPath $duplicado) {
               throw "Cópia redundante encontrada dentro da instalação: $duplicado"
             }
-          }
           }
           if ((Get-Item -LiteralPath $apk).Length -lt 10000) {
             throw "APK muito pequeno ou vazio."
