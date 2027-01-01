@@ -697,6 +697,17 @@ def _formatar_valor_anamnese(valor):
                 f"massa livre de gordura: {float(valor['massa_livre_gordura_kg']):.1f} kg. "
                 f"Método: {valor.get('metodo') or 'não informado'}."
             )
+        if "tipo" in valor and len(valor) == 1:
+            return "Diabetes mellitus: " + str(valor.get("tipo") or "")
+        if "modalidade" in valor:
+            partes_renais = ["DRC — modalidade: " + str(valor["modalidade"])]
+            if valor.get("estagio"):
+                partes_renais.append("Estágio: " + str(valor["estagio"]))
+            if valor.get("tfge_ml_min_173") not in (None, ""):
+                partes_renais.append(
+                    "TFGe: " + str(valor["tfge_ml_min_173"]) + " mL/min/1,73 m²"
+                )
+            return "; ".join(partes_renais)
         if "diabetes" in valor or "drc" in valor:
             partes = []
             diabetes = valor.get("diabetes") or {}
