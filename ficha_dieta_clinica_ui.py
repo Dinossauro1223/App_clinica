@@ -2152,6 +2152,9 @@ class FichaDietaClinicaUI:
         bloco, self.e_dri_semanas = self._campo(
             self.frame_dri_gestacao, "Semanas de gestação", "Ex.: 24", 190
         )
+        self.e_dri_semanas.bind(
+            "<KeyRelease>", self._atualizar_metas_automaticas, add="+"
+        )
         bloco.pack(side="left", padx=4, pady=3)
         bloco, campo_temp = self._campo(
             self.frame_dri_gestacao, "IMC pré-gestacional", "", 220
@@ -2161,6 +2164,7 @@ class FichaDietaClinicaUI:
             bloco, values=["Baixo peso", "Eutrofia", "Sobrepeso", "Obesidade"],
             state="readonly", width=220, fg_color=tema.BRANCO,
             border_color=tema.BORDA,
+            command=lambda _v: self._atualizar_metas_automaticas(),
         )
         self.cb_dri_imc_pre.set("Eutrofia")
         self.cb_dri_imc_pre.pack(fill="x")
@@ -2172,6 +2176,9 @@ class FichaDietaClinicaUI:
         bloco, self.e_dri_meses_posparto = self._campo(
             self.frame_dri_lactacao, "Meses pós-parto", "0 a 12", 170
         )
+        self.e_dri_meses_posparto.bind(
+            "<KeyRelease>", self._atualizar_metas_automaticas, add="+"
+        )
         bloco.pack(side="left", padx=4, pady=3)
         bloco, campo_temp = self._campo(
             self.frame_dri_lactacao, "Padrão de amamentação", "", 220
@@ -2180,6 +2187,7 @@ class FichaDietaClinicaUI:
         self.cb_dri_amamentacao = ctk.CTkComboBox(
             bloco, values=["Exclusiva", "Parcial"], state="readonly",
             width=220, fg_color=tema.BRANCO, border_color=tema.BORDA,
+            command=lambda _v: self._atualizar_metas_automaticas(),
         )
         self.cb_dri_amamentacao.set("Exclusiva")
         self.cb_dri_amamentacao.pack(fill="x")
@@ -2200,6 +2208,7 @@ class FichaDietaClinicaUI:
         self.cb_fator_kcal_kg = ctk.CTkComboBox(
             bloco, values=["25", "30", "35"], width=180,
             fg_color=tema.BRANCO,
+            command=lambda _v: self._atualizar_metas_automaticas(),
         )
         self.cb_fator_kcal_kg.set("25")
         self.cb_fator_kcal_kg.pack(fill="x")
@@ -2209,6 +2218,7 @@ class FichaDietaClinicaUI:
         self.cb_fator_proteina = ctk.CTkComboBox(
             bloco, values=["0,8", "1,0", "1,2", "1,5", "2,0"],
             width=180, fg_color=tema.BRANCO,
+            command=lambda _v: self._atualizar_metas_automaticas(),
         )
         self.cb_fator_proteina.set("1,0")
         self.cb_fator_proteina.pack(fill="x")
@@ -2224,7 +2234,10 @@ class FichaDietaClinicaUI:
         self.lbl_metas_calculo.pack(fill="x", padx=8, pady=(0, 6))
         ctk.CTkLabel(
             controles,
-            text="DRI 2023 (adulto) aplica-se a adultos não gestantes e não lactantes; revise os parâmetros antes de usar.",
+            text=(
+                "A DRI 2023 é aplicada somente nas faixas e condições cobertas pelas equações disponíveis. "
+                "Gestação e lactação exigem os dados adicionais indicados; outras fases/condições devem ser individualizadas."
+            ),
             text_color=tema.SUAVE, font=tema.fonte(9), anchor="w", justify="left",
         ).pack(fill="x", padx=8, pady=(0, 6))
 
