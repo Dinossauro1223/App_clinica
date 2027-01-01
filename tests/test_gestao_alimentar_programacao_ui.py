@@ -30,7 +30,7 @@ class TestProgramacaoDerivadaDoCardapio(unittest.TestCase):
     def test_cardapio_e_programacao_tem_estado_vazio_e_pendencias(self):
         cardapios = ast.get_source_segment(FONTE, METODOS["_atualizar_cardapios"])
         programacao = ast.get_source_segment(FONTE, METODOS["_carregar_programacao_cardapio"])
-        self.assertIn("Sem ficha vinculada", cardapios)
+        self.assertIn("legado sem ficha", cardapios)
         self.assertIn("Nenhum cardápio cadastrado", programacao)
         self.assertIn('pendencias = calculo["pendencias"]', programacao)
 
