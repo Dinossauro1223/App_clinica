@@ -9,6 +9,7 @@ tipográficas podem ficar um pouco mais lentas.
 from __future__ import annotations
 
 import importlib
+import importlib.metadata
 from importlib.machinery import EXTENSION_SUFFIXES
 import os
 from pathlib import Path
@@ -18,20 +19,32 @@ import sys
 VERSAO_FONTTOOLS = "4.68.0"
 
 
+def _fonttools_puro_instalado() -> bool:
+    """Evita reinstalações quando o ambiente já está corrigido."""
+    try:
+        versao = importlib.metadata.version("fonttools")
+        modulo = importlib.import_module("fontTools.misc.bezierTools")
+        caminho = Path(modulo.__file__).resolve()
+    except (importlib.metadata.PackageNotFoundError, ImportError, AttributeError, OSError):
+        return False
+    return versao == VERSAO_FONTTOOLS and caminho.suffix.lower() == ".py"
+
+
 def configurar() -> Path:
     """Instala o sdist sem extensões nativas e valida FPDF + bezierTools."""
-    ambiente = os.environ.copy()
-    ambiente["FONTTOOLS_WITH_CYTHON"] = "0"
-    comando = [
-        sys.executable,
-        "-m",
-        "pip",
-        "install",
-        "--force-reinstall",
-        "--no-binary=fonttools",
-        f"fonttools=={VERSAO_FONTTOOLS}",
-    ]
-    subprocess.run(comando, check=True, env=ambiente)
+    if not _fonttools_puro_instalado():
+        ambiente = os.environ.copy()
+        ambiente["FONTTOOLS_WITH_CYTHON"] = "0"
+        comando = [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--force-reinstall",
+            "--no-binary=fonttools",
+            f"fonttools=={VERSAO_FONTTOOLS}",
+        ]
+        subprocess.run(comando, check=True, env=ambiente)
 
     importlib.invalidate_caches()
     modulo = importlib.import_module("fontTools.misc.bezierTools")
