@@ -1791,26 +1791,36 @@ class MapaUI:
         self._recarregar()
 
     def _editar(self, id_leito=None):
+        """Abre a edição no painel lateral compartilhado, preservando o resumo à esquerda."""
         it = next((linha for linha in self.linhas
                    if id_leito is not None and str(linha["leito"]["id_leito"]) == str(id_leito)), None)
         if it is None:
             it = self._selecionado()
         if not it:
             return
-        titulo = f"Leito {it['leito']['codigo']} — {mdb.iso_para_br(self.data.isoformat())}"
-        janela=ctk.CTkToplevel(self.app);janela.title(titulo)
         try:
-            largura=max(720,min(1260,int(janela.winfo_screenwidth())-80));altura=max(600,min(900,int(janela.winfo_screenheight())-90))
-        except (tk.TclError,TypeError,ValueError):largura,altura=1000,760
-        janela.geometry(f"{largura}x{altura}+40+30");janela.transient(self.app);janela.grab_set()
-        try:
-            formulario=FormRegistro(self,it,janela_modal=janela)
-            janela.protocol("WM_DELETE_WINDOW",formulario._fechar_com_salvamento)
-            janela.bind("<Escape>",formulario._atalho_fechar,add="+");janela.lift();formulario.focus_force()
+            # FormRegistro usa _Janela: sem janela_modal, ocupa o painel direito
+            # existente no aplicativo, em vez de criar um CTkToplevel sobre o mapa.
+            formulario = FormRegistro(self, it)
+            self._formulario_edicao_ativo = formulario
+            botao_fechar = getattr(self.app, "_painel_edicao_botao_fechar", None)
+            if botao_fechar is not None and botao_fechar.winfo_exists():
+                botao_fechar.configure(command=formulario._fechar_com_salvamento)
+            # FormRegistro já registra o atalho Escape em seu construtor.
+            formulario.lift()
+            formulario.focus_force()
         except Exception as erro:
-            try:janela.grab_release();janela.destroy()
-            except tk.TclError:pass
-            messagebox.showerror("Edição do leito",f"Não foi possível abrir o formulário: {erro}",parent=self.app)
+            try:
+                painel = getattr(self.app, "_painel_edicao_frame", None)
+                if painel is not None:
+                    self.app.fechar_painel_lateral(painel)
+            except (tk.TclError, AttributeError):
+                pass
+            messagebox.showerror(
+                "Edição do leito",
+                f"Não foi possível abrir o formulário: {erro}",
+                parent=self.app,
+            )
 
     def _atalho_editar(self, _evento=None):
         """Abre o formulário do leito selecionado (Enter/F2)."""
@@ -4617,9 +4627,14 @@ class FormRegistro(_Janela):
         self._escalas_visita = {"bristol": "", "urina": "", "aceitacao": ""}
         self._imagens_escala = []
         try:
-            if janela_modal is not None:janela_modal.update_idletasks()
-        except (tk.TclError,AttributeError):pass
-        self._largura_conteudo_fixa=self._calcular_largura_conteudo_fixa()
+            recipiente_layout = janela_modal or getattr(self, "_painel_frame", None)
+            if recipiente_layout is not None:
+                recipiente_layout.update_idletasks()
+            else:
+                self.update_idletasks()
+        except (tk.TclError, AttributeError):
+            pass
+        self._largura_conteudo_fixa = self._calcular_largura_conteudo_fixa()
         # Margens internas da barra, canvas e scrollbar são descontadas uma
         # única vez; a janela do Canvas nunca ultrapassa a área visível.
         self._wraplength_fixo = max(300, self._largura_conteudo_fixa - 50)
@@ -4644,21 +4659,40 @@ class FormRegistro(_Janela):
         self._atualizar_opcoes_metodos_energeticos()
         self._recalcular()
         self._iniciar_controle_antropometria()
-        self._autosave_ativo=False
-        self.protocol("WM_DELETE_WINDOW",self._fechar_com_salvamento)
-        if somente_leitura:self._travar()
+        self._autosave_ativo = False
+        self.protocol("WM_DELETE_WINDOW", self._fechar_com_salvamento)
+        if somente_leitura:
+            self._travar()
         else:
-            try:self._estado_inicial_edicao=self._coletar(validar=False,processar_recalculo=False)
-            except (ValueError,TypeError,AttributeError,tk.TclError):self._estado_inicial_edicao=dict(self.reg or {})
+            try:
+                self._estado_inicial_edicao = self._coletar(
+                    validar=False, processar_recalculo=False
+                )
+            except (ValueError, TypeError, AttributeError, tk.TclError):
+                self._estado_inicial_edicao = dict(self.reg or {})
+        # A coluna esquerda continua mostrando a identificação e o resumo clínico.
+        # O fechamento restaura a tabela sem reconstruir a página do mapa.
+        try:
+            self.ui.ativar_resumo_edicao(self)
+        except (AttributeError, tk.TclError):
+            pass
 
     def _calcular_largura_conteudo_fixa(self):
-        janela=getattr(self,"_janela_modal",None)
+        """Dimensiona a área interna pela largura real do painel, não pela tela inteira."""
+        for recipiente in (
+            getattr(self, "_janela_modal", None),
+            getattr(self, "_painel_frame", None),
+        ):
+            try:
+                largura = int(recipiente.winfo_width()) if recipiente is not None else 0
+                if largura > 1:
+                    return max(300, min(1180, largura - 36))
+            except (AttributeError, tk.TclError, TypeError, ValueError):
+                continue
         try:
-            largura=int(janela.winfo_width()) if janela is not None else 0
-            if largura>1:return max(560,min(1180,largura-56))
-        except (AttributeError,tk.TclError,TypeError,ValueError):pass
-        try:return max(560,min(1180,int(self.app.winfo_screenwidth())-120))
-        except (AttributeError,tk.TclError,TypeError,ValueError):return 900
+            return max(320, min(1180, int(self.app.winfo_screenwidth()) - 120))
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return 520
 
     # ----------------------------------------------------------------- construção
     def _reg(self, w):
@@ -8128,18 +8162,29 @@ class FormRegistro(_Janela):
         self._cancelar_recalculo_agendado();self.destroy()
 
     def destroy(self):
-        if not getattr(self,"_finalizando_form",False):
-            self._finalizando_form=True
-            if getattr(self,"_resumo_after_id",None) is not None:
-                try:self.after_cancel(self._resumo_after_id)
-                except (tk.TclError,AttributeError,ValueError):pass
-                self._resumo_after_id=None
-            self._cancelar_salvamento_automatico();self._cancelar_recalculo_agendado()
-        win=getattr(self,"_janela_modal",None);result=super().destroy()
+        if not getattr(self, "_finalizando_form", False):
+            self._finalizando_form = True
+            if getattr(self, "_resumo_after_id", None) is not None:
+                try:
+                    self.after_cancel(self._resumo_after_id)
+                except (tk.TclError, AttributeError, ValueError):
+                    pass
+                self._resumo_after_id = None
+            self._cancelar_salvamento_automatico()
+            self._cancelar_recalculo_agendado()
+            try:
+                self.ui.desativar_resumo_edicao(self)
+            except (AttributeError, tk.TclError):
+                pass
+        win = getattr(self, "_janela_modal", None)
+        result = super().destroy()
         if win is not None:
             try:
-                if win.winfo_exists():win.grab_release();win.destroy()
-            except (tk.TclError,AttributeError):pass
+                if win.winfo_exists():
+                    win.grab_release()
+                    win.destroy()
+            except (tk.TclError, AttributeError):
+                pass
         return result
 
     def _rolar_texto_evolucao(self, evento):

@@ -864,13 +864,15 @@ def buscar_alimentos_tbca_resumo(db_path, termo="", limite=60):
     campos = "id_tbca,alimento,kcal,proteina,carboidrato,lipidio"
     with _conexao(db_path) as conn:
         if termo:
-            prefixo = termo.replace("%", "\\%").replace("_", "\\_") + "%"
+            termo_escapado = termo.replace("%", "\\%").replace("_", "\\_")
+            prefixo = termo_escapado + "%"
+            trecho = "%" + termo_escapado + "%"
             rows = conn.execute(
                 f"SELECT {campos} FROM {TABELA_TBCA} "
                 "WHERE alimento LIKE ? ESCAPE '\\' COLLATE NOCASE OR id_tbca=? "
                 "ORDER BY CASE WHEN alimento LIKE ? ESCAPE '\\' COLLATE NOCASE THEN 0 ELSE 1 END, "
                 "alimento COLLATE NOCASE LIMIT ?",
-                (prefixo, termo, prefixo, limite),
+                (trecho, termo, prefixo, limite),
             ).fetchall()
         else:
             rows = conn.execute(

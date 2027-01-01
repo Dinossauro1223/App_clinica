@@ -1895,10 +1895,11 @@ class MobileTest(unittest.TestCase):
             self.assertEqual((historico["por_nome"], historico["por_perfil"], historico["origem"]),
                              ("cop", "copa", "mobile"))
             self.assertIn("nome", json.loads(historico["campos_alterados"]))
-        ranking = self.chamar(self.adm, "GET", "/api/admin/mapa/atividade?periodo=ano&ano=2026")[1]
+        ano_atual = sv.hoje()[:4]
+        ranking = self.chamar(self.adm, "GET", "/api/admin/mapa/atividade?periodo=ano&ano=" + ano_atual)[1]
         self.assertGreaterEqual(ranking["total"], 1)
         self.assertIn("cop", [x["nome"] for x in ranking["ranking"]])
-        self.assertEqual(self.chamar(cop, "GET", "/api/admin/mapa/atividade?periodo=ano&ano=2026")[0], 403)
+        self.assertEqual(self.chamar(cop, "GET", "/api/admin/mapa/atividade?periodo=ano&ano=" + ano_atual)[0], 403)
 
 
     def test_configuracoes_exibem_dois_qrs_e_compartilhamento(self):
@@ -2099,6 +2100,7 @@ class MobileTest(unittest.TestCase):
     def test_pdf_e_xlsx_de_mapas_e_movimentacoes_mensais(self):
         from pathlib import Path
 
+        mes_atual = sv.hoje()[:7]
         raiz = Path(self.tmp.name) / "Exportações"
         with mock.patch.object(
             sv.exportacoes.caminhos_app, "diretorio_exportacoes",
@@ -2132,7 +2134,7 @@ class MobileTest(unittest.TestCase):
                 ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", b"PK"),
             ):
                 pedido = urllib.request.Request(
-                    self.base + "/api/almox/retiradas/" + formato + "?mes=2026-12",
+                    self.base + "/api/almox/retiradas/" + formato + "?mes=" + mes_atual,
                     headers={"Authorization": "Bearer " + self.t["alm"]},
                 )
                 with urllib.request.urlopen(pedido, timeout=10) as resposta:
@@ -2145,14 +2147,14 @@ class MobileTest(unittest.TestCase):
         self.assertTrue((raiz / "Mapas" / "Copeiras" / ("Mapa_Copeiras_" + sv.hoje() + ".xlsx")).is_file())
         self.assertTrue((raiz / "Mapas" / "Visitas nutricionais" / ("Mapa_Visitas_Nutricionais_" + sv.hoje() + ".pdf")).is_file())
         self.assertTrue((raiz / "Mapas" / "Visitas nutricionais" / ("Mapa_Visitas_Nutricionais_" + sv.hoje() + ".xlsx")).is_file())
-        self.assertTrue((raiz / "Almoxarifado" / "Movimentações" / "Movimentacoes_Almoxarifado_Mobile_2026-12.pdf").is_file())
-        self.assertTrue((raiz / "Almoxarifado" / "Movimentações" / "Movimentacoes_Almoxarifado_Mobile_2026-12.xlsx").is_file())
+        self.assertTrue((raiz / "Almoxarifado" / "Movimentações" / ("Movimentacoes_Almoxarifado_Mobile_" + mes_atual + ".pdf")).is_file())
+        self.assertTrue((raiz / "Almoxarifado" / "Movimentações" / ("Movimentacoes_Almoxarifado_Mobile_" + mes_atual + ".xlsx")).is_file())
 
-        codigo, dados = self.chamar(self.t["alm"], "GET", "/api/almox/retiradas?mes=2026-12")
+        codigo, dados = self.chamar(self.t["alm"], "GET", "/api/almox/retiradas?mes=" + mes_atual)
         self.assertEqual(codigo, 200, dados)
-        self.assertEqual(dados["mes"], "2026-12")
+        self.assertEqual(dados["mes"], mes_atual)
         self.assertTrue({"Entrada", "Saída"}.issubset({x["tipo"] for x in dados["movimentos"]}))
-        codigo, erro = self.chamar(self.t["cop"], "GET", "/api/almox/retiradas?mes=2026-12")
+        codigo, erro = self.chamar(self.t["cop"], "GET", "/api/almox/retiradas?mes=" + mes_atual)
         self.assertEqual(codigo, 403, erro)
 
 

@@ -171,7 +171,7 @@ class TestEvolucaoAutomaticaDoMapa(unittest.TestCase):
         self.assertIn("Fonte: SBD, Diretriz Oficial 2024.", trecho_recomendacoes)
         self.assertNotIn("Fonte: SBD", texto.split("Observações:", 1)[1].split("\n\n", 1)[0])
         self.assertIn(
-            "SOCIEDADE BRASILEIRA DE DIABETES. Diretriz Oficial da Sociedade Brasileira de Diabetes 2024.",
+            "Sociedade Brasileira de Diabetes. Diretriz Oficial da Sociedade Brasileira de Diabetes 2024.",
             texto,
         )
 

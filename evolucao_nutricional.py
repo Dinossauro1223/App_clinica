@@ -103,9 +103,76 @@ def _citar_fonte(fontes_usadas, chave):
     return f" [{fontes_usadas.index(chave) + 1}]"
 
 
+def _referencia_para_vancouver(referencia):
+    """Normaliza referências legadas em ABNT para a apresentação Vancouver numerada."""
+    import re
+
+    texto = " ".join(str(referencia or "").split()).strip()
+    if not texto:
+        return ""
+    texto = re.sub(r"^\s*REFERÊNCIAS?\s*:?\s*", "", texto, flags=re.IGNORECASE)
+
+    # Autor pessoal no formato SOBRENOME, Prenomes et al.
+    autor = re.match(
+        r"^([A-ZÁÀÂÃÉÊÍÓÔÕÚÜÇ][A-ZÁÀÂÃÉÊÍÓÔÕÚÜÇ' -]+),\s*([^.]*(?:et al\.)?)\.\s*(.*)$",
+        texto,
+    )
+    if autor:
+        sobrenome = autor.group(1).strip().title()
+        prenomes = autor.group(2).strip()
+        et_al = bool(re.search(r"\bet\s+al\.?$", prenomes, flags=re.IGNORECASE))
+        prenomes = re.sub(r"\s*et\s+al\.?$", "", prenomes, flags=re.IGNORECASE).strip()
+        iniciais = "".join(
+            parte[0].upper()
+            for parte in re.findall(r"[A-Za-zÀ-ÿ]+", prenomes)
+            if parte and parte.casefold() not in {"de", "da", "do", "das", "dos", "e"}
+        )
+        autor_vancouver = f"{sobrenome} {iniciais}".strip()
+        if et_al:
+            autor_vancouver += ", et al."
+        texto = autor_vancouver + ". " + autor.group(3).strip()
+    else:
+        # Autoria institucional não deve ser dividida em sobrenome e prenomes.
+        institucional = re.match(r"^([A-ZÁÀÂÃÉÊÍÓÔÕÚÜÇ][A-ZÁÀÂÃÉÊÍÓÔÕÚÜÇ ]{4,})\.\s*(.*)$", texto)
+        if institucional:
+            autoria = institucional.group(1).title()
+            autoria = re.sub(
+                r"\b(De|Da|Do|Das|Dos|E)\b",
+                lambda m: m.group(1).lower(),
+                autoria,
+            )
+            texto = autoria + ". " + institucional.group(2).strip()
+
+    # Padrão de artigo: periódico, volume, fascículo, páginas e ano em ordem Vancouver.
+    padrao_artigo = re.compile(
+        r"(?P<periodico>[^.]+?),\s*v\.\s*(?P<volume>\d+)"
+        r"(?:,\s*n\.\s*(?P<numero>[^,]+))?"
+        r",\s*p\.\s*(?P<paginas>[^,]+),\s*(?P<ano>\d{4})\.",
+        flags=re.IGNORECASE,
+    )
+    texto = padrao_artigo.sub(
+        lambda m: (
+            f" {m.group('periodico').strip()}. {m.group('ano')};{m.group('volume')}"
+            + (f"({m.group('numero').strip()})" if m.group("numero") else "")
+            + f":{m.group('paginas').strip()}."
+        ),
+        texto,
+    )
+    texto = re.sub(r",\s*v\.\s*(\d+),\s*p\.\s*([^,]+),\s*(\d{4})\.",
+                   r". \3;\1:\2.", texto, flags=re.IGNORECASE)
+    texto = re.sub(r"\bDOI\s*:\s*", "doi: ", texto, flags=re.IGNORECASE)
+    texto = re.sub(r"\s*;\s*", ";", texto)
+    texto = re.sub(r"\s*:\s*", ": ", texto)
+    # Em Vancouver, não há espaço entre volume e primeira página.
+    texto = re.sub(r"(?<=\d):\s+(?=\d)", ":", texto)
+    texto = re.sub(r"\s+\.", ".", texto)
+    texto = re.sub(r"\.{2,}", ".", texto)
+    return texto.strip()
+
+
 def _citar_referencia_adicional(fontes_usadas, referencia, referencias_adicionais=None):
     """Registra uma referência completa trazida por um cálculo ou catálogo."""
-    texto = str(referencia or "").strip()
+    texto = _referencia_para_vancouver(referencia)
     if not texto:
         return ""
     chave = "adicional:" + texto

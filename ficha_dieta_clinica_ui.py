@@ -14,8 +14,10 @@ from datetime import date, datetime
 import customtkinter as ctk
 import anexos_pacientes as ap
 import ficha_dieta_clinica as fd
+import ambulatorial as amb
 import gestao_alimentar_db as ga
 import mapa_db as mdb
+import nutri_calculos as nc
 import tema
 
 
@@ -39,6 +41,10 @@ class FichaDietaClinicaUI:
         self.meals = []
         self.exam_rows = []
         self.combinados = []
+        self.lms = None
+        for pasta in (self.base_dir, os.path.dirname(os.path.abspath(self.db))):
+            if pasta:
+                self.lms = self.lms or nc.TabelaLMS.carregar_padrao(pasta)
         fd.inicializar(self.db)
 
     def mostrar(self):
@@ -388,7 +394,8 @@ class FichaDietaClinicaUI:
         ).pack(fill="x", padx=20, pady=(2, 5))
 
         self.tabs = ctk.CTkTabview(
-            area, segmented_button_selected_color=tema.VERDE_CLARO,
+            area, fg_color=tema.FUNDO,
+            segmented_button_selected_color=tema.VERDE_CLARO,
             segmented_button_selected_hover_color=tema.SELECAO_HOVER,
             segmented_button_unselected_color=tema.BRANCO,
             segmented_button_unselected_hover_color=tema.VERDE_CLARO,
@@ -428,7 +435,11 @@ class FichaDietaClinicaUI:
         self.meals = []
         for titulo, montar in paginas:
             aba = self.tabs.add(titulo)
-            scroll = ctk.CTkScrollableFrame(aba, fg_color="transparent")
+            # Fundo opaco no canvas de cada etapa evita resíduos visuais ao rolar
+            # sobre cartões e campos de diferentes cores.
+            scroll = ctk.CTkScrollableFrame(
+                aba, fg_color=tema.FUNDO, corner_radius=0,
+            )
             scroll.pack(fill="both", expand=True, padx=6, pady=6)
             self.paginas[titulo] = scroll
             montar(scroll)
@@ -722,7 +733,7 @@ class FichaDietaClinicaUI:
             self.cb_genero.set("Feminino")
         elif sexo in {"m", "masculino", "homem"}:
             self.cb_genero.set("Masculino")
-        nascimento = str(item.get("data_nascimento") or "").strip()
+        nascimento = tema.data_para_br(item.get("data_nascimento"))
         if hasattr(self, "e_nascimento"):
             self.e_nascimento.delete(0, "end")
             self.e_nascimento.insert(0, nascimento)
@@ -740,16 +751,22 @@ class FichaDietaClinicaUI:
             )
             self.e_idade.delete(0, "end")
             self.e_idade.insert(0, str(idade))
+        if hasattr(self, "lbl_imc_classificacao"):
+            self._atualizar_antropometria_automatica()
 
     def _montar_identificacao(self, master):
-        sec = self._secao(master, "Paciente e atendimento",
-                          "Selecione um paciente já cadastrado ou informe o nome completo. A seleção preserva o vínculo pelo ID.")
-        bloco, self.cb_paciente = self._campo(sec, "Buscar paciente cadastrado", "Digite ou selecione um paciente", 520)
+        sec = self._secao(
+            master, "Paciente e atendimento",
+            "Selecione um paciente já cadastrado ou informe o nome completo. A seleção preserva o vínculo pelo ID."
+        )
+        bloco, self.cb_paciente = self._campo(
+            sec, "Buscar paciente cadastrado", "Digite ou selecione um paciente", 520
+        )
         self.cb_paciente.destroy()
         self.cb_paciente = ctk.CTkComboBox(
             bloco, values=[], width=520, command=self._selecionar_paciente,
             fg_color=tema.BRANCO, border_color=tema.BORDA,
-            text_color=tema.TEXTO, dropdown_fg_color=tema.BRANCO
+            text_color=tema.TEXTO, dropdown_fg_color=tema.BRANCO,
         )
         self.cb_paciente.pack(fill="x")
         bloco.pack(fill="x", padx=4, pady=4)
@@ -771,56 +788,436 @@ class FichaDietaClinicaUI:
                 else datetime.now().strftime("%H:%M") if rotulo.startswith("Horário") else ""
             )
             box, entry = self._campo(grade, rotulo, placeholder, width, valor_inicial)
-            box.grid(row=0, column=idx, sticky="ew", padx=4, pady=4)
+            blocos_identificacao.append(box)
             if rotulo == "Nome completo":
                 self.e_nome = entry
             elif rotulo == "Nascimento":
                 self.e_nascimento = entry
-                self.e_nascimento.bind("<KeyRelease>", self._atualizar_idade_pelo_nascimento, add="+")
+                self.e_nascimento.bind(
+                    "<KeyRelease>", self._atualizar_idade_pelo_nascimento, add="+"
+                )
             elif rotulo.startswith("Data"):
                 self.e_data = entry
+                self.e_data.bind(
+                    "<KeyRelease>", self._atualizar_antropometria_automatica, add="+"
+                )
             elif rotulo.startswith("Horário"):
                 self.e_hora_atendimento = entry
             else:
                 self.e_idade = entry
-        self.e_nome.bind("<KeyRelease>", self._desvincular_paciente_se_nome_mudar, add="+")
-        for col in range(len(campos)):
-            grade.grid_columnconfigure(col, weight=1)
+                self.e_idade.bind(
+                    "<KeyRelease>", lambda _e: self._atualizar_antropometria_automatica(), add="+"
+                )
+        self.e_nome.bind(
+            "<KeyRelease>", self._desvincular_paciente_se_nome_mudar, add="+"
+        )
+        self._aplicar_grade_responsiva(
+            grade, blocos_identificacao, len(campos), largura_minima=235
+        )
         linha = ctk.CTkFrame(sec, fg_color="transparent")
         linha.pack(fill="x", padx=4, pady=4)
-        ctk.CTkLabel(linha, text="Gênero", font=tema.fonte(11, "bold"),
-                     text_color=tema.VERDE_ESC).pack(side="left", padx=(5, 8))
+        ctk.CTkLabel(
+            linha, text="Gênero", font=tema.fonte(11, "bold"),
+            text_color=tema.VERDE_ESC,
+        ).pack(side="left", padx=(5, 8))
         self.cb_genero = ctk.CTkComboBox(
             linha, values=["Feminino", "Masculino", "Outro", "Prefere não informar"],
-            width=210, fg_color=tema.BRANCO, border_color=tema.BORDA
+            width=210, fg_color=tema.BRANCO, border_color=tema.BORDA,
+            command=lambda _valor: self._atualizar_antropometria_automatica(),
         )
         self.cb_genero.set("Prefere não informar")
         self.cb_genero.pack(side="left", padx=4)
-        ctk.CTkLabel(linha, text="Cor/raça", font=tema.fonte(11, "bold"),
-                     text_color=tema.VERDE_ESC).pack(side="left", padx=(18, 8))
+        ctk.CTkLabel(
+            linha, text="Cor/raça", font=tema.fonte(11, "bold"),
+            text_color=tema.VERDE_ESC,
+        ).pack(side="left", padx=(18, 8))
         self.cb_cor = ctk.CTkComboBox(
-            linha, values=["Branca", "Preta", "Parda", "Amarela", "Indígena", "Prefere não informar"],
-            width=230, fg_color=tema.BRANCO, border_color=tema.BORDA
+            linha,
+            values=["Branca", "Preta", "Parda", "Amarela", "Indígena", "Prefere não informar"],
+            width=230, fg_color=tema.BRANCO, border_color=tema.BORDA,
         )
         self.cb_cor.set("Prefere não informar")
         self.cb_cor.pack(side="left", padx=4)
 
-        sec = self._secao(master, "Antropometria")
-        grade = ctk.CTkFrame(sec, fg_color="transparent")
-        grade.pack(fill="x")
-        self.antropometria = {}
-        specs = (
-            ("peso_kg", "Peso atual (kg)"), ("altura_cm", "Altura (cm)"),
-            ("imc", "IMC (kg/m²)"), ("circunferencia_cintura_cm", "Cintura (cm)"),
-            ("circunferencia_braco_cm", "Braço (cm)"), ("circunferencia_panturrilha_cm", "Panturrilha (cm)"),
-            ("dobras_cutaneas_mm", "Dobras cutâneas (mm)"), ("outras_medidas", "Outras medidas"),
+        sec = self._secao(
+            master, "Antropometria",
+            "As classificações são calculadas conforme idade, sexo e referências disponíveis. "
+            "A equação por dobras estima gordura subcutânea, não gordura visceral; a cintura é avaliada separadamente. "
+            "As estimativas dependem da técnica de aferição e não substituem métodos instrumentais."
         )
-        for idx, (key, label) in enumerate(specs):
-            box, entry = self._campo(grade, label, "", 205)
-            box.grid(row=idx // 4, column=idx % 4, sticky="ew", padx=5, pady=4)
+        self.antropometria = {}
+
+        ctk.CTkLabel(
+            sec, text="1ª linha — Peso, altura e IMC automático",
+            text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold"),
+        ).pack(anchor="w", padx=7, pady=(5, 1))
+        grade_peso = ctk.CTkFrame(sec, fg_color="transparent")
+        grade_peso.pack(fill="x", padx=2, pady=2)
+        blocos_peso = []
+        for idx, (key, label, placeholder) in enumerate((
+            ("peso_kg", "Peso atual (kg)", "kg"),
+            ("altura_cm", "Altura (cm)", "cm"),
+            ("imc", "IMC automático (kg/m²)", "Calculado pelo peso e altura"),
+        )):
+            bloco, entry = self._campo(grade_peso, label, placeholder, 220)
+            blocos_peso.append(bloco)
             self.antropometria[key] = entry
-        for col in range(4):
-            grade.grid_columnconfigure(col, weight=1)
+            if key == "imc":
+                entry.configure(state="readonly")
+                self.lbl_imc_classificacao = ctk.CTkLabel(
+                    bloco, text="Classificação: aguardando medidas",
+                    text_color=tema.SUAVE, font=tema.fonte(9), anchor="w",
+                )
+                self.lbl_imc_classificacao.pack(fill="x", padx=2, pady=(2, 0))
+            else:
+                entry.bind(
+                    "<KeyRelease>", lambda _e: self._atualizar_antropometria_automatica(), add="+"
+                )
+        self._aplicar_grade_responsiva(grade_peso, blocos_peso, 3, largura_minima=255)
+
+        ctk.CTkLabel(
+            sec, text="2ª linha — Circunferências e indicadores de risco",
+            text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold"),
+        ).pack(anchor="w", padx=7, pady=(10, 1))
+        self._adicionar_grade_antropometrica(
+            sec,
+            (
+                ("circunferencia_cintura_cm", "Cintura (cm)"),
+                ("circunferencia_abdomen_cm", "Abdômen (cm)"),
+                ("circunferencia_quadril_cm", "Quadril (cm)"),
+                ("circunferencia_braco_cm", "Braço / CB (cm)"),
+                ("circunferencia_panturrilha_cm", "Panturrilha / CP (cm)"),
+                ("circunferencia_coxa_cm", "Coxa (cm)"),
+                ("circunferencia_pescoco_cm", "Pescoço (cm)"),
+            ),
+            colunas=4,
+        )
+        indicadores = ctk.CTkFrame(sec, fg_color=tema.FUNDO, corner_radius=8)
+        indicadores.pack(fill="x", padx=6, pady=(2, 7))
+        self.lbl_risco_cintura = ctk.CTkLabel(
+            indicadores, text="Cintura: informe a medida e o gênero.",
+            text_color=tema.TEXTO, font=tema.fonte(9), anchor="w",
+        )
+        self.lbl_risco_cintura.pack(fill="x", padx=9, pady=(6, 2))
+        self.lbl_rcq = ctk.CTkLabel(
+            indicadores, text="Relação cintura/quadril: aguardando medidas.",
+            text_color=tema.TEXTO, font=tema.fonte(9), anchor="w",
+        )
+        self.lbl_rcq.pack(fill="x", padx=9, pady=2)
+        self.lbl_risco_panturrilha = ctk.CTkLabel(
+            indicadores, text="Panturrilha: referência de triagem AWGS 2019 para pessoas idosas; abaixo do ponto de corte sugere baixa massa muscular.",
+            text_color=tema.TEXTO, font=tema.fonte(9), anchor="w",
+        )
+        self.lbl_risco_panturrilha.pack(fill="x", padx=9, pady=(2, 6))
+
+        ctk.CTkLabel(
+            sec, text="3ª linha — Dobras cutâneas (mm)",
+            text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold"),
+        ).pack(anchor="w", padx=7, pady=(8, 1))
+        self._adicionar_grade_antropometrica(
+            sec,
+            (
+                ("dobra_tricipital_mm", "Tricipital"),
+                ("dobra_bicipital_mm", "Bicipital"),
+                ("dobra_subescapular_mm", "Subescapular"),
+                ("dobra_suprailiaca_mm", "Supra-ilíaca"),
+                ("dobra_abdominal_mm", "Abdominal"),
+                ("dobra_coxa_mm", "Coxa"),
+                ("dobra_panturrilha_mm", "Panturrilha"),
+                ("dobra_peitoral_mm", "Peitoral"),
+            ),
+            colunas=4,
+            placeholder="mm",
+        )
+        self._adicionar_grade_antropometrica(
+            sec,
+            (
+                ("dobras_cutaneas_mm", "Outras dobras / observações"),
+                ("outras_medidas", "Outras medidas antropométricas"),
+            ),
+            colunas=2,
+        )
+
+        quadro_grafico = ctk.CTkFrame(
+            sec, fg_color=tema.BRANCO, border_width=1,
+            border_color=tema.BORDA, corner_radius=9,
+        )
+        quadro_grafico.pack(fill="x", padx=6, pady=(8, 5))
+        ctk.CTkLabel(
+            quadro_grafico, text="Distribuição corporal estimada",
+            text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold"),
+        ).pack(anchor="w", padx=10, pady=(8, 1))
+        self.lbl_composicao_corporal = ctk.CTkLabel(
+            quadro_grafico,
+            text="Informe idade, gênero, peso e as quatro dobras de referência para estimar a composição corporal.",
+            text_color=tema.SUAVE, font=tema.fonte(9), anchor="w", justify="left",
+        )
+        self.lbl_composicao_corporal.pack(fill="x", padx=10, pady=(0, 3))
+        self.canvas_composicao_corporal = tk.Canvas(
+            quadro_grafico, height=64, bg=tema.cor_atual(tema.BRANCO),
+            highlightthickness=0, bd=0,
+        )
+        self.canvas_composicao_corporal.pack(fill="x", padx=8, pady=(0, 8))
+        self.canvas_composicao_corporal.bind(
+            "<Configure>", lambda _e: self._desenhar_grafico_composicao(), add="+"
+        )
+        self._composicao_corporal_atual = None
+        self._atualizar_antropometria_automatica()
+
+    def _aplicar_grade_responsiva(self, grade, blocos, colunas_max, largura_minima=235):
+        """Reposiciona campos em colunas conforme a largura real do painel."""
+        def aplicar(_evento=None):
+            try:
+                largura = max(1, int(grade.winfo_width()))
+                colunas = max(1, min(colunas_max, largura // largura_minima))
+                if getattr(grade, "_nutrilab_colunas_ativas", None) == colunas:
+                    return
+                for indice, bloco in enumerate(blocos):
+                    bloco.grid_configure(
+                        row=indice // colunas, column=indice % colunas,
+                        sticky="ew", padx=5, pady=3,
+                    )
+                for coluna in range(colunas_max):
+                    grade.grid_columnconfigure(
+                        coluna, weight=1 if coluna < colunas else 0, minsize=0
+                    )
+                grade._nutrilab_colunas_ativas = colunas
+            except (AttributeError, tk.TclError, TypeError, ValueError):
+                return
+        grade.bind("<Configure>", aplicar, add="+")
+        try:
+            grade.after_idle(aplicar)
+        except (AttributeError, tk.TclError):
+            aplicar()
+
+    def _adicionar_grade_antropometrica(self, master, campos, colunas=4, placeholder=""):
+        grade = ctk.CTkFrame(master, fg_color="transparent")
+        grade.pack(fill="x", padx=2, pady=1)
+        blocos = []
+        for key, label in campos:
+            box, entry = self._campo(grade, label, placeholder, 205)
+            blocos.append(box)
+            self.antropometria[key] = entry
+            if key not in {"dobras_cutaneas_mm", "outras_medidas"}:
+                entry.bind(
+                    "<KeyRelease>",
+                    lambda _e: self._atualizar_antropometria_automatica(),
+                    add="+",
+                )
+        self._aplicar_grade_responsiva(grade, blocos, colunas)
+        return grade
+
+    def _idade_completa_e_meses(self):
+        nascimento = None
+        referencia = date.today()
+        for fmt in ("%d/%m/%Y", "%Y-%m-%d"):
+            try:
+                nascimento = datetime.strptime(self.e_nascimento.get().strip()[:10], fmt).date()
+                break
+            except (ValueError, AttributeError):
+                continue
+        for fmt in ("%d/%m/%Y", "%Y-%m-%d"):
+            try:
+                referencia = datetime.strptime(self.e_data.get().strip()[:10], fmt).date()
+                break
+            except (ValueError, AttributeError):
+                continue
+        if nascimento:
+            meses = (referencia.year - nascimento.year) * 12 + referencia.month - nascimento.month
+            if referencia.day < nascimento.day:
+                meses -= 1
+            if meses < 0:
+                return None, None
+            return divmod(meses, 12)
+        idade = nc.parse_num(self.e_idade.get().strip())
+        if idade is None or idade < 0:
+            return None, None
+        anos = int(idade)
+        meses = round((idade - anos) * 12)
+        if meses >= 12:
+            anos += 1
+            meses -= 12
+        return anos, meses
+
+    def _sexo_antropometrico(self):
+        sexo = str(self.cb_genero.get() or "").strip().casefold()
+        if sexo in {"masculino", "homem", "h"}:
+            return "H"
+        if sexo in {"feminino", "mulher", "f"}:
+            return "M"
+        return None
+
+    @staticmethod
+    def _atualizar_entry_calculada(entry, valor):
+        estado = entry.cget("state")
+        entry.configure(state="normal")
+        entry.delete(0, "end")
+        if valor not in (None, ""):
+            entry.insert(0, str(valor))
+        entry.configure(state="disabled")
+
+    def _atualizar_antropometria_automatica(self, _evento=None):
+        if not hasattr(self, "antropometria") or not hasattr(self, "lbl_imc_classificacao"):
+            return
+        medidas = self.antropometria
+        peso = nc.parse_num(medidas["peso_kg"].get())
+        altura = nc.parse_num(medidas["altura_cm"].get())
+        idade, meses_extra = self._idade_completa_e_meses()
+        sexo = self._sexo_antropometrico()
+        imc = nc.calcular_imc(peso, altura) if peso and altura else None
+        self._atualizar_entry_calculada(
+            medidas["imc"], f"{imc:.2f}".replace(".", ",") if imc is not None else ""
+        )
+        if imc is None:
+            self.lbl_imc_classificacao.configure(
+                text="Classificação: aguardando peso e altura."
+            )
+        elif idade is None:
+            self.lbl_imc_classificacao.configure(
+                text="Classificação: informe a idade ou nascimento."
+            )
+        else:
+            classificacao = nc.classificar_imc(
+                imc, idade, sexo, idade_meses_extra=meses_extra or 0,
+                criterio_idoso="lipschitz", lms=self.lms,
+            )
+            rotulo = nc.texto_classificacao(classificacao) or "Não disponível"
+            detalhe = (
+                f" · escore-z {classificacao.zscore:.2f}"
+                if classificacao.zscore is not None else ""
+            )
+            self.lbl_imc_classificacao.configure(
+                text=f"Classificação: {rotulo}{detalhe}"
+            )
+
+        cintura = nc.parse_num(medidas["circunferencia_cintura_cm"].get())
+        quadril = nc.parse_num(medidas["circunferencia_quadril_cm"].get())
+        panturrilha = nc.parse_num(medidas["circunferencia_panturrilha_cm"].get())
+        if cintura is not None and sexo:
+            limite = 90 if sexo == "H" else 80
+            status = "acima do ponto de corte" if cintura >= limite else "abaixo do ponto de corte"
+            self.lbl_risco_cintura.configure(
+                text=(
+                    f"Cintura: {cintura:.1f} cm — {status} para adiposidade abdominal "
+                    f"(IDF 2005: referência étnica sul/central-americana ≥{limite} cm)."
+                )
+            )
+        else:
+            self.lbl_risco_cintura.configure(
+                text="Cintura: informe a medida e selecione Feminino ou Masculino."
+            )
+        if cintura is not None and quadril and sexo:
+            rcq = cintura / quadril
+            limite_rcq = 0.90 if sexo == "H" else 0.85
+            self.lbl_rcq.configure(
+                text=(
+                    f"Relação cintura/quadril: {rcq:.2f} — "
+                    f"{'atinge/ultrapassa' if rcq >= limite_rcq else 'abaixo'} o ponto de corte "
+                    f"da OMS 2008 ({limite_rcq:.2f})."
+                )
+            )
+        else:
+            self.lbl_rcq.configure(
+                text="Relação cintura/quadril: informe cintura e quadril."
+            )
+        if idade is not None and idade >= 60 and panturrilha is not None and sexo:
+            limite_cp = 34 if sexo == "H" else 33
+            risco = panturrilha < limite_cp
+            self.lbl_risco_panturrilha.configure(
+                text=(
+                    f"Panturrilha: {panturrilha:.1f} cm — "
+                    f"{'abaixo do ponto de corte de triagem para baixa massa muscular' if risco else 'não abaixo do ponto de corte de triagem'} "
+                    f"(<{limite_cp} cm para {'homens' if sexo == 'H' else 'mulheres'} idosos; AWGS 2019). "
+                    "Critério de triagem. Não diagnóstico de sarcopenia; interpretar com o quadro clínico."
+                )
+            )
+        elif idade is None or idade < 60:
+            self.lbl_risco_panturrilha.configure(
+                text="Panturrilha: ponto de corte AWGS 2019 somente como triagem em pessoas idosas (60 anos ou mais)."
+            )
+        else:
+            self.lbl_risco_panturrilha.configure(
+                text="Panturrilha: informe a medida e selecione Feminino ou Masculino."
+            )
+
+        self._composicao_corporal_atual = None
+        if peso is not None and idade is not None and sexo:
+            try:
+                resultado = amb.estimar_composicao_por_dobras(
+                    peso, idade, sexo,
+                    medidas["dobra_tricipital_mm"].get(),
+                    medidas["dobra_bicipital_mm"].get(),
+                    medidas["dobra_subescapular_mm"].get(),
+                    medidas["dobra_suprailiaca_mm"].get(),
+                )
+                self._composicao_corporal_atual = resultado
+                self.lbl_composicao_corporal.configure(
+                    text=(
+                        f"Gordura corporal estimada: {resultado['percentual_gordura']:.1f}% "
+                        f"({resultado['massa_gorda_kg']:.1f} kg) · "
+                        f"Massa livre de gordura: {resultado['massa_livre_gordura_kg']:.1f} kg. "
+                        "Estimativa por Durnin–Womersley + Siri."
+                    )
+                )
+            except (amb.ErroAmbulatorial, TypeError, ValueError):
+                self.lbl_composicao_corporal.configure(
+                    text=(
+                        "Estimativa indisponível: informe as quatro dobras (tricipital, bicipital, "
+                        "subescapular e supra-ilíaca), peso, idade e gênero; método validado aproximadamente entre 16 e 72 anos."
+                    )
+                )
+        else:
+            self.lbl_composicao_corporal.configure(
+                text="Estimativa indisponível: informe peso, idade, gênero e as quatro dobras de referência."
+            )
+        self._desenhar_grafico_composicao()
+        if hasattr(self, "meta_entries"):
+            self._atualizar_metas_automaticas()
+
+    def _desenhar_grafico_composicao(self):
+        canvas = getattr(self, "canvas_composicao_corporal", None)
+        if canvas is None:
+            return
+        try:
+            largura = max(260, int(canvas.winfo_width()))
+            altura = max(58, int(canvas.winfo_height()))
+            canvas.delete("all")
+            resultado = getattr(self, "_composicao_corporal_atual", None)
+            if not resultado:
+                canvas.create_text(
+                    14, altura // 2, anchor="w",
+                    text="Aguardando medidas suficientes para calcular a distribuição.",
+                    fill=tema.cor_atual(tema.SUAVE),
+                    font=("Segoe UI", 9),
+                )
+                return
+            x0, x1 = 14, largura - 14
+            y0, y1 = 9, 31
+            total = max(1, x1 - x0)
+            percentual = max(0.0, min(100.0, resultado["percentual_gordura"]))
+            largura_gordura = total * percentual / 100.0
+            canvas.create_rectangle(
+                x0, y0, x0 + largura_gordura, y1,
+                fill=tema.cor_atual(tema.LARANJA), outline="",
+            )
+            canvas.create_rectangle(
+                x0 + largura_gordura, y0, x1, y1,
+                fill=tema.cor_atual(tema.AZUL), outline="",
+            )
+            canvas.create_text(
+                x0, 47, anchor="w",
+                text=f"Gordura {percentual:.1f}%",
+                fill=tema.cor_atual(tema.TEXTO),
+                font=("Segoe UI", 9, "bold"),
+            )
+            canvas.create_text(
+                x1, 47, anchor="e",
+                text=f"Massa livre de gordura {100.0 - percentual:.1f}%",
+                fill=tema.cor_atual(tema.TEXTO),
+                font=("Segoe UI", 9, "bold"),
+            )
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return
 
     def _atualizar_idade_pelo_nascimento(self, _evento=None):
         texto = self.e_nascimento.get().strip()
@@ -832,10 +1229,18 @@ class FichaDietaClinicaUI:
             except ValueError:
                 continue
         if nascimento:
-            hoje = date.today()
-            idade = hoje.year - nascimento.year - ((hoje.month, hoje.day) < (nascimento.month, nascimento.day))
+            referencia = date.today()
+            try:
+                referencia = datetime.strptime(self.e_data.get().strip()[:10], "%d/%m/%Y").date()
+            except ValueError:
+                pass
+            idade = referencia.year - nascimento.year - (
+                (referencia.month, referencia.day) < (nascimento.month, nascimento.day)
+            )
             self.e_idade.delete(0, "end")
-            self.e_idade.insert(0, str(idade))
+            self.e_idade.insert(0, str(max(0, idade)))
+        if hasattr(self, "lbl_imc_classificacao"):
+            self._atualizar_antropometria_automatica()
 
     def _desvincular_paciente_se_nome_mudar(self, _evento=None):
         if getattr(self, "_bloqueia_nome", False):
@@ -898,6 +1303,8 @@ class FichaDietaClinicaUI:
             pass
         if hasattr(self, "frame_anexos_paciente"):
             self._atualizar_anexos_paciente()
+        if hasattr(self, "lbl_imc_classificacao"):
+            self._atualizar_antropometria_automatica()
 
     def _montar_monitoramento(self, master):
         self.frame_monitoramento_etapa = master
@@ -1036,9 +1443,88 @@ class FichaDietaClinicaUI:
                 sec, text=f"{codigo} — {nome}", variable=var,
                 text_color=tema.TEXTO
             ).pack(anchor="w", padx=8, pady=3)
+        if titulo == "Doenças e condições clínicas relatadas":
+            self._montar_detalhes_dm_drc(sec, variaveis)
         bloco, outro = self._campo(sec, "Outro", "Descreva outras doenças/complicações", 620)
         bloco.pack(fill="x", padx=5, pady=4)
         return variaveis, outro
+
+    def _montar_detalhes_dm_drc(self, master, variaveis):
+        """Exibe os detalhes da condição somente quando a doença correspondente é marcada."""
+        self.frame_dm_detalhes = ctk.CTkFrame(master, fg_color=tema.FUNDO, corner_radius=8)
+        ctk.CTkLabel(
+            self.frame_dm_detalhes, text="Detalhamento do diabetes mellitus",
+            font=tema.fonte(10, "bold"), text_color=tema.VERDE_ESC,
+        ).pack(anchor="w", padx=8, pady=(7, 2))
+        bloco, campo_temporario = self._campo(self.frame_dm_detalhes, "Tipo de diabetes", "", 260)
+        campo_temporario.destroy()
+        self.cb_tipo_dm = ctk.CTkComboBox(
+            bloco, values=["Tipo 1", "Tipo 2", "Gestacional"],
+            state="readonly", width=260, fg_color=tema.BRANCO,
+            border_color=tema.BORDA,
+        )
+        self.cb_tipo_dm.pack(fill="x")
+        self.cb_tipo_dm.set("")
+        bloco.pack(fill="x", padx=8, pady=(2, 7))
+        self.frame_drc_detalhes = ctk.CTkFrame(master, fg_color=tema.FUNDO, corner_radius=8)
+        ctk.CTkLabel(
+            self.frame_drc_detalhes, text="Detalhamento da doença renal",
+            font=tema.fonte(10, "bold"), text_color=tema.VERDE_ESC,
+        ).pack(anchor="w", padx=8, pady=(7, 2))
+        grade_drc = ctk.CTkFrame(self.frame_drc_detalhes, fg_color="transparent")
+        grade_drc.pack(fill="x", padx=5, pady=3)
+        blocos_drc = []
+        bloco, campo_temporario = self._campo(grade_drc, "Modalidade/tratamento", "", 255)
+        campo_temporario.destroy()
+        self.cb_modalidade_drc = ctk.CTkComboBox(
+            bloco,
+            values=[
+                "Tratamento conservador", "Hemodiálise", "Diálise peritoneal",
+                "Transplante renal", "Lesão renal aguda", "Outra / não informada",
+            ],
+            state="readonly", width=255, fg_color=tema.BRANCO, border_color=tema.BORDA,
+        )
+        self.cb_modalidade_drc.pack(fill="x")
+        self.cb_modalidade_drc.set("")
+        blocos_drc.append(bloco)
+        bloco, campo_temporario = self._campo(grade_drc, "Estágio da DRC", "", 160)
+        campo_temporario.destroy()
+        self.cb_estagio_drc = ctk.CTkComboBox(
+            bloco, values=["G1", "G2", "G3a", "G3b", "G4", "G5", "Não informado"],
+            state="readonly", width=160, fg_color=tema.BRANCO, border_color=tema.BORDA,
+        )
+        self.cb_estagio_drc.pack(fill="x")
+        self.cb_estagio_drc.set("")
+        blocos_drc.append(bloco)
+        bloco, self.e_tfge_drc = self._campo(
+            grade_drc, "TFGe do laudo (mL/min/1,73 m²)", "", 240
+        )
+        blocos_drc.append(bloco)
+        self._aplicar_grade_responsiva(grade_drc, blocos_drc, 3, largura_minima=250)
+        ctk.CTkLabel(
+            self.frame_drc_detalhes,
+            text="Registre os dados do laudo; o estágio não é inferido apenas pela marcação de DRC.",
+            text_color=tema.SUAVE, font=tema.fonte(9), wraplength=680, anchor="w",
+        ).pack(fill="x", padx=8, pady=(0, 7))
+        variaveis["DM"].trace_add(
+            "write", lambda *_: self._atualizar_visibilidade_detalhes_condicoes()
+        )
+        variaveis["DRC"].trace_add(
+            "write", lambda *_: self._atualizar_visibilidade_detalhes_condicoes()
+        )
+        self._atualizar_visibilidade_detalhes_condicoes()
+
+    def _atualizar_visibilidade_detalhes_condicoes(self):
+        if not hasattr(self, "hist_pessoal"):
+            return
+        if self.hist_pessoal["DM"].get():
+            self.frame_dm_detalhes.pack(fill="x", padx=7, pady=4)
+        else:
+            self.frame_dm_detalhes.pack_forget()
+        if self.hist_pessoal["DRC"].get():
+            self.frame_drc_detalhes.pack(fill="x", padx=7, pady=4)
+        else:
+            self.frame_drc_detalhes.pack_forget()
 
     def _montar_exames(self, master):
         sec_escalas = self._secao(
@@ -1384,8 +1870,87 @@ class FichaDietaClinicaUI:
             self.exam_rows.remove(linha)
 
     def _montar_metas(self, master):
-        sec = self._secao(master, "Metas nutricionais",
-                          "As metas são definidas pelo nutricionista conforme avaliação e necessidades individuais.")
+        sec = self._secao(
+            master, "Metas nutricionais",
+            "O sistema pode calcular estimativas a partir dos dados preenchidos. Confira a indicação, a equação e os valores "
+            "antes de utilizá-los; todos os resultados permanecem editáveis pelo profissional."
+        )
+        controles = ctk.CTkFrame(sec, fg_color=tema.FUNDO, corner_radius=8)
+        controles.pack(fill="x", padx=5, pady=4)
+        self.var_meta_energia_auto = tk.BooleanVar(value=False)
+        self.var_meta_proteina_auto = tk.BooleanVar(value=False)
+        linha_checks = ctk.CTkFrame(controles, fg_color="transparent")
+        linha_checks.pack(fill="x", padx=6, pady=(5, 2))
+        ctk.CTkCheckBox(
+            linha_checks, text="Calcular energia automaticamente",
+            variable=self.var_meta_energia_auto,
+            command=self._atualizar_metas_automaticas,
+            text_color=tema.TEXTO,
+        ).pack(anchor="w", padx=4, pady=3)
+        ctk.CTkCheckBox(
+            linha_checks, text="Calcular proteína por g/kg",
+            variable=self.var_meta_proteina_auto,
+            command=self._atualizar_metas_automaticas,
+            text_color=tema.TEXTO,
+        ).pack(anchor="w", padx=4, pady=3)
+        grade_controles = ctk.CTkFrame(controles, fg_color="transparent")
+        grade_controles.pack(fill="x", padx=4, pady=2)
+        blocos_controles = []
+        bloco, self.cb_metodo_energia = self._campo(
+            grade_controles, "Método energético", "Selecione o método", 250
+        )
+        self.cb_metodo_energia.destroy()
+        self.cb_metodo_energia = ctk.CTkComboBox(
+            bloco, values=["DRI 2023 (adulto)", "Fórmula de bolso", "Manual"],
+            state="readonly", width=250, fg_color=tema.BRANCO,
+            command=lambda _v: self._atualizar_metas_automaticas(),
+        )
+        self.cb_metodo_energia.set("DRI 2023 (adulto)")
+        self.cb_metodo_energia.pack(fill="x")
+        blocos_controles.append(bloco)
+        bloco, self.cb_naf_meta = self._campo(grade_controles, "NAF", "", 180)
+        self.cb_naf_meta.destroy()
+        self.cb_naf_meta = ctk.CTkComboBox(
+            bloco, values=["Inativo", "Pouco ativo", "Ativo", "Muito ativo"],
+            state="readonly", width=180, fg_color=tema.BRANCO,
+            command=lambda _v: self._atualizar_metas_automaticas(),
+        )
+        self.cb_naf_meta.set("Inativo")
+        self.cb_naf_meta.pack(fill="x")
+        blocos_controles.append(bloco)
+        bloco, self.cb_fator_kcal_kg = self._campo(grade_controles, "Fator de bolso (kcal/kg)", "", 180)
+        self.cb_fator_kcal_kg.destroy()
+        self.cb_fator_kcal_kg = ctk.CTkComboBox(
+            bloco, values=["25", "30", "35"], width=180,
+            fg_color=tema.BRANCO,
+        )
+        self.cb_fator_kcal_kg.set("25")
+        self.cb_fator_kcal_kg.pack(fill="x")
+        blocos_controles.append(bloco)
+        bloco, self.cb_fator_proteina = self._campo(grade_controles, "Proteína (g/kg)", "", 180)
+        self.cb_fator_proteina.destroy()
+        self.cb_fator_proteina = ctk.CTkComboBox(
+            bloco, values=["0,8", "1,0", "1,2", "1,5", "2,0"],
+            width=180, fg_color=tema.BRANCO,
+        )
+        self.cb_fator_proteina.set("1,0")
+        self.cb_fator_proteina.pack(fill="x")
+        blocos_controles.append(bloco)
+        self._aplicar_grade_responsiva(
+            grade_controles, blocos_controles, 4, largura_minima=240
+        )
+        self.lbl_metas_calculo = ctk.CTkLabel(
+            controles,
+            text="Os cálculos só são executados quando a respectiva caixa está marcada.",
+            text_color=tema.SUAVE, font=tema.fonte(9), anchor="w", justify="left",
+        )
+        self.lbl_metas_calculo.pack(fill="x", padx=8, pady=(0, 6))
+        ctk.CTkLabel(
+            controles,
+            text="DRI 2023 (adulto) aplica-se a adultos não gestantes e não lactantes; revise os parâmetros antes de usar.",
+            text_color=tema.SUAVE, font=tema.fonte(9), anchor="w", justify="left",
+        ).pack(fill="x", padx=8, pady=(0, 6))
+
         grade = ctk.CTkFrame(sec, fg_color="transparent")
         grade.pack(fill="x")
         self.meta_entries = {}
@@ -1398,14 +1963,139 @@ class FichaDietaClinicaUI:
             ("agua_ml_dia", "Água (mL/dia)"),
             ("sodio_mg_dia", "Sódio (mg/dia)"),
         )
-        for idx, (key, label) in enumerate(campos):
+        blocos_metas = []
+        for key, label in campos:
             bloco, entry = self._campo(grade, label, "", 210)
-            bloco.grid(row=idx // 4, column=idx % 4, sticky="ew", padx=5, pady=4)
+            blocos_metas.append(bloco)
             self.meta_entries[key] = entry
-        for col in range(4):
-            grade.grid_columnconfigure(col, weight=1)
-        bloco, self.t_meta_observacoes = self._texto(sec, "Observações e justificativa das metas", 3, 900)
+        self._aplicar_grade_responsiva(
+            grade, blocos_metas, 4, largura_minima=235
+        )
+        bloco, self.t_meta_observacoes = self._texto(
+            sec, "Observações e justificativa das metas", 3, 900
+        )
         bloco.pack(fill="x", padx=5, pady=4)
+
+        self.var_aplicar_distribuicao_macros = tk.BooleanVar(value=False)
+        barra_macros = ctk.CTkFrame(sec, fg_color=tema.FUNDO, corner_radius=8)
+        barra_macros.pack(fill="x", padx=5, pady=(4, 1))
+        ctk.CTkCheckBox(
+            barra_macros, text="Calcular macronutrientes por distribuição energética",
+            variable=self.var_aplicar_distribuicao_macros,
+            command=self._aplicar_distribuicao_macros,
+            text_color=tema.TEXTO,
+        ).pack(anchor="w", padx=8, pady=(6, 2))
+        self.cb_distribuicao_macros = ctk.CTkComboBox(
+            barra_macros,
+            values=[
+                "Personalizada", "50% carboidratos / 20% proteínas / 30% lipídios",
+                "55% carboidratos / 15% proteínas / 30% lipídios",
+                "45% carboidratos / 25% proteínas / 30% lipídios",
+            ],
+            state="readonly", width=300, fg_color=tema.BRANCO,
+            command=lambda _v: self._aplicar_distribuicao_macros(),
+        )
+        self.cb_distribuicao_macros.set("Personalizada")
+        self.cb_distribuicao_macros.pack(fill="x", padx=8, pady=(2, 6))
+        self.meta_entries["energia_kcal_dia"].bind(
+            "<KeyRelease>", self._aplicar_distribuicao_macros, add="+"
+        )
+
+    def _atualizar_metas_automaticas(self, _evento=None):
+        """Preenche energia/proteína somente quando o profissional habilita os cálculos."""
+        if not hasattr(self, "meta_entries"):
+            return
+        avisos = []
+        peso = nc.parse_num(self.antropometria["peso_kg"].get()) if hasattr(self, "antropometria") else None
+        idade = nc.parse_num(self.e_idade.get()) if hasattr(self, "e_idade") else None
+        sexo = self._sexo_antropometrico() if hasattr(self, "cb_genero") else None
+        if self.var_meta_energia_auto.get():
+            metodo = self.cb_metodo_energia.get()
+            try:
+                if metodo == "DRI 2023 (adulto)":
+                    if idade is None or idade < 19:
+                        raise amb.ErroAmbulatorial(
+                            "A equação DRI 2023 selecionada é para adultos a partir de 19 anos."
+                        )
+                    if sexo is None:
+                        raise amb.ErroAmbulatorial("Informe o gênero para aplicar a equação DRI 2023.")
+                    naf = {
+                        "Inativo": "inativo", "Pouco ativo": "pouco_ativo",
+                        "Ativo": "ativo", "Muito ativo": "muito_ativo",
+                    }.get(self.cb_naf_meta.get(), "inativo")
+                    altura = nc.parse_num(self.antropometria["altura_cm"].get())
+                    resultado = amb.calcular_dri_2023_adulto(
+                        idade, sexo, peso, altura, naf
+                    )
+                elif metodo == "Fórmula de bolso":
+                    fator = nc.parse_num(self.cb_fator_kcal_kg.get())
+                    resultado = amb.calcular_formula_bolso(peso, fator)
+                else:
+                    resultado = None
+                if resultado is not None:
+                    self.meta_entries["energia_kcal_dia"].delete(0, "end")
+                    self.meta_entries["energia_kcal_dia"].insert(0, f"{resultado:.0f}")
+                    avisos.append(f"Energia estimada: {resultado:.0f} kcal/dia.")
+            except (amb.ErroAmbulatorial, TypeError, ValueError) as exc:
+                avisos.append(str(exc))
+        if self.var_meta_proteina_auto.get():
+            try:
+                fator = nc.parse_num(self.cb_fator_proteina.get())
+                resultado = amb.calcular_necessidade_proteica(peso, fator)
+                self.meta_entries["proteina_g_dia"].delete(0, "end")
+                self.meta_entries["proteina_g_dia"].insert(0, f"{resultado:.1f}")
+                avisos.append(
+                    f"Proteína estimada: {resultado:.1f} g/dia ({fator:g} g/kg)."
+                )
+            except (amb.ErroAmbulatorial, TypeError, ValueError) as exc:
+                avisos.append(str(exc))
+        if not avisos:
+            avisos.append(
+                "Estimativas desativadas; os campos continuam livres para preenchimento manual."
+            )
+        self.lbl_metas_calculo.configure(text=" ".join(avisos))
+        if self.var_aplicar_distribuicao_macros.get():
+            self._aplicar_distribuicao_macros()
+
+    def _aplicar_distribuicao_macros(self, _evento=None):
+        if not hasattr(self, "meta_entries") or not self.var_aplicar_distribuicao_macros.get():
+            return
+        distribuicao = self.cb_distribuicao_macros.get()
+        mapa = {
+            "50% carboidratos / 20% proteínas / 30% lipídios": (50, 20, 30),
+            "55% carboidratos / 15% proteínas / 30% lipídios": (55, 15, 30),
+            "45% carboidratos / 25% proteínas / 30% lipídios": (45, 25, 30),
+        }
+        if distribuicao not in mapa:
+            self.lbl_metas_calculo.configure(
+                text="Distribuição personalizada: informe diretamente os gramas de cada macronutriente."
+            )
+            return
+        kcal = nc.parse_num(self.meta_entries["energia_kcal_dia"].get())
+        if kcal is None or kcal <= 0:
+            self.lbl_metas_calculo.configure(
+                text="Informe ou calcule primeiro a energia diária para aplicar a distribuição de macros."
+            )
+            return
+        carbo_pct, proteina_pct, lip_pct = mapa[distribuicao]
+        carbo = kcal * carbo_pct / 100 / 4
+        proteina = kcal * proteina_pct / 100 / 4
+        lipidios = kcal * lip_pct / 100 / 9
+        self.var_meta_proteina_auto.set(False)
+        for chave, valor in (
+            ("carboidrato_g_dia", carbo),
+            ("proteina_g_dia", proteina),
+            ("lipidios_g_dia", lipidios),
+        ):
+            self.meta_entries[chave].delete(0, "end")
+            self.meta_entries[chave].insert(0, f"{valor:.1f}")
+        self.lbl_metas_calculo.configure(
+            text=(
+                f"Distribuição aplicada sobre {kcal:.0f} kcal/dia: "
+                f"{carbo_pct}% de carboidratos, {proteina_pct}% de proteínas "
+                f"e {lip_pct}% de lipídios. Os três valores permanecem editáveis."
+            )
+        )
 
     def _montar_recordatorio(self, master):
         sec = self._secao(
@@ -1744,6 +2434,25 @@ class FichaDietaClinicaUI:
             historico.append("Outro: " + self.e_hist_outro.get().strip())
         if self.e_hist_familiar_outro.get().strip():
             familiar.append("Outro: " + self.e_hist_familiar_outro.get().strip())
+        condicoes_especificas = {}
+        if self.hist_pessoal["DM"].get():
+            condicoes_especificas["diabetes"] = {
+                "tipo": self.cb_tipo_dm.get().strip(),
+            }
+            if not condicoes_especificas["diabetes"]["tipo"]:
+                raise fd.ErroFichaDieta(
+                    "Selecione se o diabetes mellitus é tipo 1, tipo 2 ou gestacional."
+                )
+        if self.hist_pessoal["DRC"].get():
+            condicoes_especificas["drc"] = {
+                "modalidade": self.cb_modalidade_drc.get().strip(),
+                "estagio": self.cb_estagio_drc.get().strip(),
+                "tfge_ml_min_173": self.e_tfge_drc.get().strip(),
+            }
+            if not condicoes_especificas["drc"]["modalidade"]:
+                raise fd.ErroFichaDieta(
+                    "Selecione a modalidade/tratamento da doença renal crônica."
+                )
         social = {key: widget.get().strip() for key, widget in self.social_entries.items()}
         social["possui_geladeira"] = bool(self.var_geladeira.get())
         social["aparelhos_coccao"] = [
@@ -1761,7 +2470,15 @@ class FichaDietaClinicaUI:
             "genero": self.cb_genero.get().strip(),
             "cor_raca": self.cb_cor.get().strip(),
             "hora_atendimento": self.e_hora_atendimento.get().strip(),
-            **{key: widget.get().strip() for key, widget in self.antropometria.items()},
+            **{key: widget.get().strip() for key, widget in self.antropometria.items()
+               if key != "imc"},
+            "classificacao_imc": self.lbl_imc_classificacao.cget("text"),
+            "risco_cintura": self.lbl_risco_cintura.cget("text"),
+            "relacao_cintura_quadril": self.lbl_rcq.cget("text"),
+            "risco_panturrilha": self.lbl_risco_panturrilha.cget("text"),
+            "composicao_corporal_estimativa": copy.deepcopy(
+                self._composicao_corporal_atual
+            ),
         }
         escalas = {
             chave: variavel.get().strip()
@@ -1773,6 +2490,16 @@ class FichaDietaClinicaUI:
             if any(valores.values()):
                 medicamentos.append(valores)
         metas = {key: widget.get().strip() for key, widget in self.meta_entries.items()}
+        metas.update({
+            "calculo_energetico_automatico": bool(self.var_meta_energia_auto.get()),
+            "metodo_energetico": self.cb_metodo_energia.get(),
+            "naf": self.cb_naf_meta.get(),
+            "fator_kcal_kg": self.cb_fator_kcal_kg.get(),
+            "calculo_proteina_automatico": bool(self.var_meta_proteina_auto.get()),
+            "fator_proteina_g_kg": self.cb_fator_proteina.get(),
+            "aplicar_distribuicao_macros": bool(self.var_aplicar_distribuicao_macros.get()),
+            "distribuicao_macros": self.cb_distribuicao_macros.get(),
+        })
         metas["observacoes"] = self.t_meta_observacoes.get("1.0", "end-1c").strip()
 
         refeicoes = []
@@ -1816,6 +2543,7 @@ class FichaDietaClinicaUI:
                 "identificacao": identificacao, "social": social,
                 "exames": exames, "historico_doencas": historico,
                 "historico_familiar": familiar, "escalas": escalas,
+                "condicoes_especificas": condicoes_especificas,
                 "medicamentos": medicamentos, "metas": metas,
             },
             "refeicoes": refeicoes,
@@ -1845,6 +2573,8 @@ class FichaDietaClinicaUI:
         self.e_hora_atendimento.delete(0, "end")
         self.e_hora_atendimento.insert(0, identificacao.get("hora_atendimento") or "")
         for chave, campo in self.antropometria.items():
+            if chave == "imc":
+                continue  # Campo calculado e desabilitado; será refeito a partir de peso e altura.
             campo.delete(0, "end")
             campo.insert(0, str(identificacao.get(chave) or ""))
         self.e_idade.delete(0, "end")
@@ -1914,6 +2644,19 @@ class FichaDietaClinicaUI:
         self.e_hist_familiar_outro.insert(
             0, next((x[7:] for x in familiares if str(x).startswith("Outro: ")), "")
         )
+        especificas = anamnese.get("condicoes_especificas") or {}
+        dm = especificas.get("diabetes") or {}
+        renal = especificas.get("drc") or {}
+        if getattr(self, "cb_tipo_dm", None) is not None:
+            self.cb_tipo_dm.set(dm.get("tipo") or "")
+        if getattr(self, "cb_modalidade_drc", None) is not None:
+            self.cb_modalidade_drc.set(renal.get("modalidade") or "")
+        if getattr(self, "cb_estagio_drc", None) is not None:
+            self.cb_estagio_drc.set(renal.get("estagio") or "")
+        if getattr(self, "e_tfge_drc", None) is not None:
+            self.e_tfge_drc.delete(0, "end")
+            self.e_tfge_drc.insert(0, str(renal.get("tfge_ml_min_173") or ""))
+        self._atualizar_visibilidade_detalhes_condicoes()
 
         escalas = anamnese.get("escalas") or {}
         for chave, var in self.escalas_vars.items():
@@ -1947,6 +2690,15 @@ class FichaDietaClinicaUI:
         for chave, campo in self.meta_entries.items():
             campo.delete(0, "end")
             campo.insert(0, str(metas.get(chave) or ""))
+        self.var_meta_energia_auto.set(bool(metas.get("calculo_energetico_automatico")))
+        self.cb_metodo_energia.set(metas.get("metodo_energetico") or "DRI 2023 (adulto)")
+        self.cb_naf_meta.set(metas.get("naf") or "Inativo")
+        self.cb_fator_kcal_kg.set(metas.get("fator_kcal_kg") or "25")
+        self.var_meta_proteina_auto.set(bool(metas.get("calculo_proteina_automatico")))
+        self.cb_fator_proteina.set(metas.get("fator_proteina_g_kg") or "1,0")
+        self.var_aplicar_distribuicao_macros.set(bool(metas.get("aplicar_distribuicao_macros")))
+        self.cb_distribuicao_macros.set(metas.get("distribuicao_macros") or "Personalizada")
+        self._atualizar_metas_automaticas()
         self.t_meta_observacoes.delete("1.0", "end")
         self.t_meta_observacoes.insert("1.0", str(metas.get("observacoes") or ""))
 
@@ -2021,6 +2773,7 @@ class FichaDietaClinicaUI:
                  f'{self._formatar_historico_data(ficha.get("atualizado_em"))}',
             text_color=tema.AZUL
         )
+        self._atualizar_antropometria_automatica()
 
     def salvar(self):
         if getattr(self, "somente_leitura", False):
@@ -2090,21 +2843,35 @@ class FichaDietaClinicaUI:
             messagebox.showerror("Exportar PDF", str(exc), parent=self.app)
 
     def _abrir_editor_preparacao(self):
-        janela = ctk.CTkToplevel(self.app)
-        janela.title("Nova ficha técnica clínica")
-        janela.geometry("900x760")
-        janela.minsize(720, 600)
-        janela.transient(self.app)
-        janela.grab_set()
-        titulo = ctk.CTkFrame(janela, fg_color="transparent")
-        titulo.pack(fill="x", padx=14, pady=(12, 5))
+        """Sobrepõe o cadastro à ficha atual sem criar uma janela independente."""
+        existente = getattr(self, "_editor_preparacao_overlay", None)
+        if existente is not None:
+            try:
+                if existente.winfo_exists():
+                    existente.lift()
+                    return
+            except tk.TclError:
+                pass
+
+        base = getattr(self.app, "area_principal", None)
+        if base is None:
+            raise RuntimeError("A tela atual do atendimento não está disponível.")
+        overlay = ctk.CTkFrame(base, fg_color=tema.FUNDO, corner_radius=0)
+        overlay.place(relx=0, rely=0, relwidth=1, relheight=1)
+        overlay.lift()
+        self._editor_preparacao_overlay = overlay
+        linhas_ingredientes = []
+
+        topo = ctk.CTkFrame(overlay, fg_color=tema.VERDE_ESC, corner_radius=0, height=48)
+        topo.pack(fill="x", padx=10, pady=(8, 4))
+        topo.pack_propagate(False)
         ctk.CTkLabel(
-            titulo, text="Cadastro de preparação clínica",
-            font=tema.fonte(18, "bold"), text_color=tema.VERDE_ESC
-        ).pack(side="left")
-        scroll = ctk.CTkScrollableFrame(janela, fg_color="transparent")
-        scroll.pack(fill="both", expand=True, padx=10, pady=4)
-        grade = ctk.CTkFrame(scroll, fg_color="transparent")
+            topo, text="Cadastro de preparação clínica",
+            font=tema.fonte(15, "bold"), text_color=tema.TEXTO_INVERTIDO,
+        ).pack(side="left", fill="x", expand=True, padx=12)
+        conteudo = ctk.CTkScrollableFrame(overlay, fg_color="transparent")
+        conteudo.pack(fill="both", expand=True, padx=10, pady=3)
+        grade = ctk.CTkFrame(conteudo, fg_color="transparent")
         grade.pack(fill="x")
         bloco, nome = self._campo(grade, "Nome da preparação", "", 360)
         bloco.grid(row=0, column=0, sticky="ew", padx=5, pady=4)
@@ -2112,107 +2879,248 @@ class FichaDietaClinicaUI:
         bloco.grid(row=0, column=1, sticky="ew", padx=5, pady=4)
         bloco, rendimento = self._campo(grade, "Rendimento (porções)", "Ex.: 4", 150)
         bloco.grid(row=0, column=2, sticky="ew", padx=5, pady=4)
-        bloco, rendimento_texto = self._campo(grade, "Rendimento descrito", "Ex.: 4 porções de 120 g", 380)
+        bloco, rendimento_texto = self._campo(
+            grade, "Rendimento descrito", "Ex.: 4 porções de 120 g", 380
+        )
         bloco.grid(row=1, column=0, columnspan=2, sticky="ew", padx=5, pady=4)
-        bloco, descricao = self._texto(scroll, "Descrição", 2, 820)
+        for coluna in range(3):
+            grade.grid_columnconfigure(coluna, weight=1)
+        bloco, descricao = self._texto(conteudo, "Descrição", 2, 820)
         bloco.pack(fill="x", padx=5, pady=4)
-        bloco, modo = self._texto(scroll, "Modo de preparo", 4, 820)
+        bloco, modo = self._texto(conteudo, "Modo de preparo", 4, 820)
         bloco.pack(fill="x", padx=5, pady=4)
 
-        sec = self._secao(scroll, "Ingredientes da TBCA",
-                          "Informe a quantidade em gramas e a medida caseira correspondente. Não há vínculo com produto, preço ou estoque.")
+        sec = self._secao(
+            conteudo, "Ingredientes da TBCA",
+            "Digite parte do nome e clique em Buscar ingrediente. A lista de resultados aparecerá abaixo da busca. "
+            "Informe a quantidade em gramas e a medida caseira. Não há vínculo com produto, preço ou estoque."
+        )
         ingredientes_frame = ctk.CTkFrame(sec, fg_color="transparent")
         ingredientes_frame.pack(fill="x")
-        linhas_ingredientes = []
+        estado = {"fechando": False}
 
-        def adicionar_ingrediente():
-            card = ctk.CTkFrame(ingredientes_frame, fg_color=tema.FUNDO, corner_radius=8)
-            card.pack(fill="x", padx=4, pady=4)
-            busca = ctk.CTkEntry(card, placeholder_text="Pesquisar alimento na TBCA", width=260)
-            busca.grid(row=0, column=0, padx=4, pady=7)
-            resultados = ctk.CTkComboBox(card, values=[], width=370, fg_color=tema.BRANCO)
-            resultados.grid(row=0, column=1, padx=4, pady=7)
-            quantidade = ctk.CTkEntry(card, placeholder_text="Quantidade (g)", width=120)
-            quantidade.grid(row=0, column=2, padx=4, pady=7)
-            medida = ctk.CTkEntry(card, placeholder_text="Medida caseira", width=190)
-            medida.grid(row=0, column=3, padx=4, pady=7)
-            linha = {"card": card, "busca": busca, "resultados": resultados,
-                     "quantidade": quantidade, "medida": medida, "mapa": {}}
+        def fechar_overlay():
+            if estado["fechando"]:
+                return
+            estado["fechando"] = True
+            try:
+                if getattr(self, "_preparacao_escape_bind_id", None):
+                    try:
+                        self.app.unbind("<Escape>", self._preparacao_escape_bind_id)
+                    except (tk.TclError, AttributeError):
+                        pass
+                    self._preparacao_escape_bind_id = None
+                overlay.destroy()
+            except tk.TclError:
+                pass
+            if getattr(self, "_editor_preparacao_overlay", None) is overlay:
+                self._editor_preparacao_overlay = None
+            try:
+                self.app.focus_set()
+            except (tk.TclError, AttributeError):
+                pass
 
-            def pesquisar():
-                try:
-                    itens = fd.pesquisar_tbca(self.db, busca.get().strip(), 60)
-                    mapa = {
-                        f'{x["alimento"]} · {x["id_tbca"]}': x["id_tbca"] for x in itens
-                    }
-                    linha["mapa"] = mapa
-                    resultados.configure(values=list(mapa))
-                    if mapa:
-                        resultados.set(next(iter(mapa)))
-                    else:
-                        resultados.set("")
-                        messagebox.showinfo("TBCA", "Nenhum alimento encontrado para a busca.", parent=janela)
-                except Exception as exc:
-                    messagebox.showerror("TBCA", str(exc), parent=janela)
+        def listar_alteracoes():
+            alteracoes = []
+            for rotulo, campo in (
+                ("Nome da preparação", nome),
+                ("Categoria", categoria),
+                ("Rendimento", rendimento),
+                ("Rendimento descrito", rendimento_texto),
+            ):
+                if campo.get().strip():
+                    alteracoes.append(rotulo)
+            if descricao.get("1.0", "end-1c").strip():
+                alteracoes.append("Descrição")
+            if modo.get("1.0", "end-1c").strip():
+                alteracoes.append("Modo de preparo")
+            for indice, linha in enumerate(linhas_ingredientes, 1):
+                if linha["busca"].get().strip() or (
+                    linha.get("resultados") is not None
+                    and linha["resultados"].get().strip()
+                ) or linha["quantidade"].get().strip() or linha["medida"].get().strip():
+                    alteracoes.append(f"Ingrediente {indice}")
+            return alteracoes
 
-            ctk.CTkButton(card, text="Buscar", width=65, command=pesquisar).grid(
-                row=0, column=4, padx=3, pady=7
-            )
-            ctk.CTkButton(
-                card, text="×", width=30, fg_color=tema.LARANJA,
-                command=lambda row=linha: remover_ingrediente(row)
-            ).grid(row=0, column=5, padx=3, pady=7)
-            linhas_ingredientes.append(linha)
+        def cancelar_preparacao():
+            alteracoes = listar_alteracoes()
+            if alteracoes:
+                detalhes = "\n".join(f"• {item}" for item in alteracoes)
+                confirmar = messagebox.askyesno(
+                    "Reverter cadastro da preparação",
+                    "Foram preenchidos ou alterados os seguintes itens:\n\n"
+                    + detalhes
+                    + "\n\nDeseja descartar tudo e voltar à ficha clínica? "
+                    "Nenhum ingrediente será gravado na TBCA nem no catálogo antes de salvar.",
+                    parent=self.app,
+                )
+                if not confirmar:
+                    return
+            fechar_overlay()
 
         def remover_ingrediente(linha):
-            linha["card"].destroy()
+            try:
+                linha["card"].destroy()
+            except tk.TclError:
+                pass
             if linha in linhas_ingredientes:
                 linhas_ingredientes.remove(linha)
 
+        def adicionar_ingrediente():
+            card = ctk.CTkFrame(
+                ingredientes_frame, fg_color=tema.FUNDO,
+                corner_radius=8, border_width=1, border_color=tema.BORDA,
+            )
+            card.pack(fill="x", padx=4, pady=4)
+            busca_row = ctk.CTkFrame(card, fg_color="transparent")
+            busca_row.pack(fill="x", padx=7, pady=(7, 3))
+            busca = ctk.CTkEntry(
+                busca_row, placeholder_text="Nome do alimento na TBCA",
+                fg_color=tema.BRANCO, border_color=tema.BORDA,
+            )
+            busca.pack(side="left", fill="x", expand=True, padx=(0, 5))
+            resultados_host = ctk.CTkFrame(card, fg_color="transparent")
+            resultados_host.pack(fill="x", padx=7, pady=(0, 3))
+            quantidade_row = ctk.CTkFrame(card, fg_color="transparent")
+            quantidade_row.pack(fill="x", padx=7, pady=(2, 7))
+            quantidade = ctk.CTkEntry(
+                quantidade_row, placeholder_text="Quantidade (g)",
+                width=160, fg_color=tema.BRANCO,
+            )
+            quantidade.pack(side="left", padx=(0, 5))
+            medida = ctk.CTkEntry(
+                quantidade_row, placeholder_text="Medida caseira",
+                fg_color=tema.BRANCO,
+            )
+            medida.pack(side="left", fill="x", expand=True)
+            linha = {
+                "card": card, "busca": busca, "resultados": None,
+                "resultados_host": resultados_host, "quantidade": quantidade,
+                "medida": medida, "mapa": {},
+            }
+
+            def pesquisar():
+                termo = busca.get().strip()
+                if len(termo) < 2:
+                    messagebox.showinfo(
+                        "Pesquisa na TBCA",
+                        "Digite pelo menos duas letras do nome do alimento.",
+                        parent=self.app,
+                    )
+                    busca.focus_set()
+                    return
+                try:
+                    itens = fd.pesquisar_tbca(self.db, termo, 10000)
+                    mapa = {
+                        f'{item["alimento"]} · {item["id_tbca"]}': item["id_tbca"]
+                        for item in itens
+                    }
+                    linha["mapa"] = mapa
+                    resultados_antigos = linha.get("resultados")
+                    if resultados_antigos is not None:
+                        resultados_antigos.destroy()
+                        linha["resultados"] = None
+                    if not mapa:
+                        messagebox.showinfo(
+                            "Pesquisa na TBCA",
+                            "Nenhum alimento corresponde ao termo informado.",
+                            parent=self.app,
+                        )
+                        return
+                    resultados = ctk.CTkComboBox(
+                        resultados_host, values=list(mapa), state="readonly",
+                        fg_color=tema.BRANCO, border_color=tema.BORDA,
+                        dropdown_fg_color=tema.BRANCO, height=32,
+                    )
+                    resultados.pack(fill="x", pady=2)
+                    resultados.set("")
+                    linha["resultados"] = resultados
+                except Exception as exc:
+                    messagebox.showerror("Pesquisa na TBCA", str(exc), parent=self.app)
+
+            ctk.CTkButton(
+                busca_row, text="Buscar ingrediente", width=150,
+                command=pesquisar, fg_color=tema.VERDE,
+                hover_color=tema.VERDE_HOVER,
+            ).pack(side="left")
+            ctk.CTkButton(
+                busca_row, text="×", width=32,
+                fg_color=tema.LARANJA, hover_color=tema.LARANJA_TEXTO,
+                command=lambda item=linha: remover_ingrediente(item),
+            ).pack(side="left", padx=(5, 0))
+            busca.bind("<Return>", lambda _e: pesquisar(), add="+")
+            linhas_ingredientes.append(linha)
+
         ctk.CTkButton(
             sec, text="＋ Adicionar ingrediente", command=adicionar_ingrediente,
-            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER,
         ).pack(anchor="w", padx=5, pady=6)
         adicionar_ingrediente()
 
-        botoes = ctk.CTkFrame(janela, fg_color="transparent")
-        botoes.pack(fill="x", padx=14, pady=12)
+        rodape = ctk.CTkFrame(overlay, fg_color=tema.BRANCO, corner_radius=0)
+        rodape.pack(fill="x", padx=10, pady=(3, 8))
+        ctk.CTkButton(
+            rodape, text="Salvar preparação", command=lambda: salvar_preparacao(),
+            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=155,
+        ).pack(side="left", padx=7, pady=8)
+        ctk.CTkButton(
+            rodape, text="Cancelar", command=cancelar_preparacao,
+            fg_color=tema.SUAVE, hover_color=tema.SUAVE, width=105,
+        ).pack(side="left", padx=4, pady=8)
+        ctk.CTkButton(
+            topo, text="×", width=34, height=32, fg_color="transparent",
+            hover_color=tema.VERDE_HOVER, text_color=tema.TEXTO_INVERTIDO,
+            command=cancelar_preparacao,
+        ).pack(side="right", padx=8, pady=7)
 
         def salvar_preparacao():
             try:
                 ingredientes = []
-                for linha in linhas_ingredientes:
-                    rotulo = linha["resultados"].get().strip()
+                for indice, linha in enumerate(linhas_ingredientes, 1):
+                    selecionados = linha.get("resultados")
+                    rotulo = selecionados.get().strip() if selecionados is not None else ""
                     tbca_id = linha["mapa"].get(rotulo)
+                    informou_ingrediente = bool(
+                        linha["busca"].get().strip()
+                        or linha["quantidade"].get().strip()
+                        or linha["medida"].get().strip()
+                        or rotulo
+                    )
                     if not tbca_id:
+                        if informou_ingrediente:
+                            raise fd.ErroFichaDieta(
+                                f"Selecione um alimento da TBCA no ingrediente {indice}."
+                            )
                         continue
-                    quantidade = linha["quantidade"].get().strip()
-                    if not quantidade:
-                        raise fd.ErroFichaDieta("Informe a quantidade em gramas de todos os ingredientes selecionados.")
+                    quantidade_valor = linha["quantidade"].get().strip()
+                    if not quantidade_valor:
+                        raise fd.ErroFichaDieta(
+                            f"Informe a quantidade em gramas do ingrediente {indice}."
+                        )
                     ingredientes.append({
-                        "tbca_id": tbca_id, "quantidade_g": quantidade,
+                        "tbca_id": tbca_id, "quantidade_g": quantidade_valor,
                         "medida_caseira": linha["medida"].get().strip(),
                     })
                 fd.salvar_preparacao(
                     self.db, nome.get(), categoria.get(), rendimento.get(),
                     ingredientes, descricao.get("1.0", "end-1c"),
-                    modo.get("1.0", "end-1c"), rendimento_texto.get()
+                    modo.get("1.0", "end-1c"), rendimento_texto.get(),
                 )
-                janela.destroy()
+                fechar_overlay()
                 self._atualizar_catalogo_preparacoes()
                 messagebox.showinfo(
                     "Preparação cadastrada",
                     "A nova preparação clínica está disponível para a montagem da dieta.",
-                    parent=self.app
+                    parent=self.app,
                 )
             except Exception as exc:
-                messagebox.showerror("Salvar preparação", str(exc), parent=janela)
+                messagebox.showerror("Salvar preparação", str(exc), parent=self.app)
 
-        ctk.CTkButton(
-            botoes, text="Salvar preparação", command=salvar_preparacao,
-            fg_color=tema.VERDE, hover_color=tema.VERDE_HOVER, width=155
-        ).pack(side="left", padx=4)
-        ctk.CTkButton(
-            botoes, text="Cancelar", command=janela.destroy,
-            fg_color=tema.SUAVE, width=100
-        ).pack(side="left", padx=4)
+        try:
+            self._preparacao_escape_bind_id = self.app.bind(
+                "<Escape>", lambda _e: (cancelar_preparacao(), "break")[1], add="+"
+            )
+        except (AttributeError, tk.TclError):
+            self._preparacao_escape_bind_id = None
+        overlay.after(80, linhas_ingredientes[0]["busca"].focus_set)
+

@@ -195,6 +195,60 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         self.assertIn("Não há vínculo com produto, preço ou estoque.", editor)
         self.assertIn("fd.salvar_preparacao(", editor)
 
+    def test_antropometria_tem_medidas_detalhadas_classificacoes_e_grafico(self):
+        for termo in (
+            "dobra_tricipital_mm", "dobra_bicipital_mm",
+            "dobra_subescapular_mm", "dobra_suprailiaca_mm",
+            "circunferencia_cintura_cm", "circunferencia_quadril_cm",
+            "circunferencia_panturrilha_cm", "def _desenhar_grafico_composicao",
+            "amb.estimar_composicao_por_dobras", "classificar_imc",
+            "Relação cintura/quadril", "AWGS 2019", "Não diagnóstico de sarcopenia",
+            "risco = panturrilha < limite_cp",
+        ):
+            self.assertIn(termo, FONTE)
+
+    def test_dm_e_drc_exibem_detalhamento_e_sao_persistidas(self):
+        for termo in (
+            "Tipo 1", "Tipo 2", "Gestacional", "Tratamento conservador",
+            "Hemodiálise", "Diálise peritoneal", "Transplante renal",
+            "Estágio da DRC", "tfge_ml_min_173", "condicoes_especificas",
+        ):
+            self.assertIn(termo, FONTE)
+
+    def test_metas_nutricionais_tem_calculos_opcionais_e_continuam_editaveis(self):
+        for termo in (
+            "Calcular energia automaticamente", "Calcular proteína por g/kg",
+            "DRI 2023 (adulto)", "Fórmula de bolso", "def _atualizar_metas_automaticas",
+            "def _aplicar_distribuicao_macros", "meta_entries",
+        ):
+            self.assertIn(termo, FONTE)
+
+    def test_editor_de_preparacao_sobrepoe_a_ficha_e_pesquisa_tbca_sob_demanda(self):
+        editor = FONTE.split("def _abrir_editor_preparacao", 1)[1]
+        self.assertIn("CTkFrame(base", editor)
+        self.assertIn("overlay.place(relx=0, rely=0, relwidth=1, relheight=1)", editor)
+        self.assertIn('self.app.bind(\n                "<Escape>"', editor)
+        self.assertIn("cancelar_preparacao", editor)
+        self.assertIn("messagebox.askyesno", editor)
+        self.assertIn("Buscar ingrediente", editor)
+        self.assertIn("resultados_host", editor)
+        self.assertNotIn("CTkToplevel", editor)
+        self.assertNotIn("CTkComboBox(card, values=[]", editor)
+
+    def test_etapas_clinicas_usam_fundo_opaco_durante_rolagem(self):
+        self.assertIn("CTkScrollableFrame(\n                aba, fg_color=tema.FUNDO", FONTE)
+
+    def test_escape_da_sobreposicao_nao_fecha_o_painel_pai(self):
+        principal = (RAIZ / "main.py").read_text(encoding="utf-8")
+        metodo = principal.split("def _fechar_ultima_aba_lateral", 1)[1].split(
+            "def configurar_banco_dados", 1
+        )[0]
+        self.assertIn("_editor_preparacao_overlay", metodo)
+        self.assertLess(
+            metodo.index("_editor_preparacao_overlay"),
+            metodo.index("self.fechar_painel_lateral"),
+        )
+
     def test_exportacao_exibe_docx_e_pdf(self):
         self.assertIn("command=self.exportar_docx", FONTE)
         self.assertIn("command=self.exportar_pdf", FONTE)

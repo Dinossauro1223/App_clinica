@@ -46,6 +46,32 @@ class TestCalculos(unittest.TestCase):
         self.assertEqual(amb.calcular_formula_bolso(70, 30), 2100)
         self.assertEqual(amb.calcular_necessidade_proteica(70, 1.2), 84)
 
+    def test_composicao_por_dobras_durnin_womersley_siri(self):
+        resultado = amb.estimar_composicao_por_dobras(
+            70, 35, "Feminino", 18, 10, 20, 15
+        )
+        self.assertEqual(resultado["metodo"], "Durnin–Womersley (1974) + Siri (1961)")
+        self.assertGreater(resultado["percentual_gordura"], 0)
+        self.assertAlmostEqual(
+            resultado["massa_gorda_kg"] + resultado["massa_livre_gordura_kg"], 70
+        )
+        self.assertEqual(resultado["faixa_etaria"], (30, 39))
+
+    def test_composicao_por_dobras_aplica_coeficientes_da_faixa_de_16_anos(self):
+        resultado = amb.estimar_composicao_por_dobras(
+            60, 16, "Feminino", 15, 8, 12, 10
+        )
+        self.assertEqual(resultado["faixa_etaria"], (16, 16))
+        self.assertGreater(resultado["percentual_gordura"], 0)
+
+    def test_composicao_por_dobras_exige_quatro_medidas_e_faixa_validada(self):
+        with self.assertRaises(amb.ErroAmbulatorial):
+            amb.estimar_composicao_por_dobras(70, 35, "Feminino", 18, 10, 20, "")
+        with self.assertRaises(amb.ErroAmbulatorial):
+            amb.estimar_composicao_por_dobras(70, 15, "Feminino", 18, 10, 20, 15)
+        with self.assertRaises(amb.ErroAmbulatorial):
+            amb.estimar_composicao_por_dobras(70, 35, "Outro", 18, 10, 20, 15)
+
     def test_faixas_e_validacoes(self):
         for fn, args in (
             (amb.calcular_dri_2023_adulto, (18, "Feminino", 55, 160, "ativo")),

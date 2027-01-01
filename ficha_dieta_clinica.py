@@ -689,6 +689,39 @@ def _formatar_valor_anamnese(valor):
         return "Sim" if valor else "Não"
     if isinstance(valor, (list, tuple)):
         return ", ".join(str(item) for item in valor) if valor else "Nenhum registrado"
+    if isinstance(valor, dict):
+        if "percentual_gordura" in valor and "massa_livre_gordura_kg" in valor:
+            return (
+                f"Gordura corporal estimada: {float(valor['percentual_gordura']):.1f}% "
+                f"({float(valor.get('massa_gorda_kg') or 0):.1f} kg); "
+                f"massa livre de gordura: {float(valor['massa_livre_gordura_kg']):.1f} kg. "
+                f"Método: {valor.get('metodo') or 'não informado'}."
+            )
+        if "tipo" in valor and len(valor) == 1:
+            return "Diabetes mellitus: " + str(valor.get("tipo") or "")
+        if "modalidade" in valor:
+            partes_renais = ["DRC — modalidade: " + str(valor["modalidade"])]
+            if valor.get("estagio"):
+                partes_renais.append("Estágio: " + str(valor["estagio"]))
+            if valor.get("tfge_ml_min_173") not in (None, ""):
+                partes_renais.append(
+                    "TFGe: " + str(valor["tfge_ml_min_173"]) + " mL/min/1,73 m²"
+                )
+            return "; ".join(partes_renais)
+        if "diabetes" in valor or "drc" in valor:
+            partes = []
+            diabetes = valor.get("diabetes") or {}
+            renal = valor.get("drc") or {}
+            if diabetes.get("tipo"):
+                partes.append("Diabetes mellitus: " + str(diabetes["tipo"]))
+            if renal.get("modalidade"):
+                partes.append("DRC — modalidade: " + str(renal["modalidade"]))
+            if renal.get("estagio"):
+                partes.append("Estágio: " + str(renal["estagio"]))
+            if renal.get("tfge_ml_min_173"):
+                partes.append("TFGe: " + str(renal["tfge_ml_min_173"]) + " mL/min/1,73 m²")
+            return "; ".join(partes) if partes else None
+        return json.dumps(valor, ensure_ascii=False, sort_keys=True)
     return str(valor)
 
 
@@ -948,8 +981,11 @@ def exportar_docx(db_path, id_ficha_dieta, destino):
             ("Condições socioeconômicas e estrutura domiciliar", anamnese.get("social") or {}),
             ("Escalas clínicas", anamnese.get("escalas") or {}),
             ("Metas nutricionais", anamnese.get("metas") or {}),
+            ("Detalhamento de DM e DRC", anamnese.get("condicoes_especificas") or {}),
         ]
         for titulo, campos in secoes:
+            if not campos:
+                continue
             documento.add_heading(titulo, level=2)
             for chave, valor in campos.items():
                 valor_formatado = _formatar_valor_anamnese(valor)
@@ -1013,6 +1049,23 @@ def _pdf_seguro(texto):
     return texto.encode("latin-1", "replace").decode("latin-1")
 
 
+def _pdf_largura_total_util(pdf):
+    """Largura imprimível real da página, independente da posição atual do cursor."""
+    return max(1.0, float(pdf.w - pdf.l_margin - pdf.r_margin))
+
+
+def _pdf_cell_largura_total(pdf, altura, texto, **opcoes):
+    """Desenha uma linha na largura útil total, sempre reiniciando na margem esquerda."""
+    pdf.set_x(pdf.l_margin)
+    pdf.cell(_pdf_largura_total_util(pdf), altura, texto, **opcoes)
+
+
+def _pdf_multicell_largura_total(pdf, altura, texto, **opcoes):
+    """Desenha texto multilinha na largura útil total, evitando largura zero no cursor."""
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(_pdf_largura_total_util(pdf), altura, texto, **opcoes)
+
+
 def _quebrar_pdf(pdf, texto, largura):
     palavras = _pdf_seguro(texto).split()
     linhas, atual = [], ""
@@ -1028,7 +1081,7 @@ def _quebrar_pdf(pdf, texto, largura):
 
 
 def _pdf_linha_tabela(pdf, valores, larguras, altura_linha=5):
-    x0, y0 = pdf.get_x(), pdf.get_y()
+    x0, y0 = pdf.l_margin, pdf.get_y()
     quebradas = [_quebrar_pdf(pdf, valor, largura) for valor, largura in zip(valores, larguras)]
     altura = max(len(linhas) for linhas in quebradas) * altura_linha + 2
     if y0 + altura > pdf.page_break_trigger:
@@ -1058,7 +1111,7 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
     pdf.set_title("Ficha de dieta - " + dados["paciente_nome"])
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 16)
-    pdf.multi_cell(0, 8, _pdf_seguro(dados["paciente_nome"].upper()), align="C")
+    _pdf_multicell_largura_total(pdf, 8, _pdf_seguro(dados["paciente_nome"].upper()), align="C")
     pdf.set_font("Helvetica", "", 10)
     anamnese = dados.get("anamnese") or {}
     identificacao = anamnese.get("identificacao") or {}
@@ -1066,12 +1119,12 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
     hora_atendimento = str(identificacao.get("hora_atendimento") or "").strip()
     if hora_atendimento:
         texto_data += " | Horario: " + hora_atendimento
-    pdf.cell(0, 7, _pdf_seguro(texto_data), ln=1, align="C")
+    _pdf_cell_largura_total(pdf, 7, _pdf_seguro(texto_data), ln=1, align="C")
     pdf.ln(3)
-    pdf.cell(0, 7, _pdf_seguro("Nutricionista responsavel: __________________________________________"), ln=1)
+    _pdf_cell_largura_total(pdf, 7, _pdf_seguro("Nutricionista responsavel: __________________________________________"), ln=1)
     pdf.ln(2)
     pdf.set_font("Helvetica", "B", 13)
-    pdf.cell(0, 8, "DIETA PROPOSTA", ln=1, align="C")
+    _pdf_cell_largura_total(pdf, 8, "DIETA PROPOSTA", ln=1, align="C")
     larguras = [36, 48, 48, 48]
     pdf.set_font("Helvetica", "B", 8)
     _pdf_linha_tabela(pdf, ["Refeicao / horario", "Preparacao do paciente", "Substituicao 1", "Substituicao 2"], larguras)
@@ -1089,10 +1142,10 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
     if combinados:
         pdf.ln(4)
         pdf.set_font("Helvetica", "B", 11)
-        pdf.cell(0, 7, "COMBINADOS", ln=1)
+        _pdf_cell_largura_total(pdf, 7, "COMBINADOS", ln=1)
         pdf.set_font("Helvetica", "", 9)
         for i, combinado in enumerate(combinados, 1):
-            pdf.multi_cell(0, 5, _pdf_seguro(f"{i}o {combinado}"))
+            _pdf_multicell_largura_total(pdf, 5, _pdf_seguro(f"{i}o {combinado}"))
             pdf.ln(1)
 
     resumo = _resumo_dieta(dados)
@@ -1100,36 +1153,36 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
         graficos, resumo = _criar_graficos(dados, pasta)
         pdf.add_page()
         pdf.set_font("Helvetica", "B", 13)
-        pdf.cell(0, 8, "FICHAS DAS PREPARACOES", ln=1)
+        _pdf_cell_largura_total(pdf, 8, "FICHAS DAS PREPARACOES", ln=1)
         for indice, receita in enumerate(resumo["preparacoes"], 1):
             pdf.ln(4)
             pdf.set_font("Helvetica", "B", 11)
-            pdf.multi_cell(0, 6, _pdf_seguro(f'{indice}. {_texto(receita.get("nome"))}'))
+            _pdf_multicell_largura_total(pdf, 6, _pdf_seguro(f'{indice}. {_texto(receita.get("nome"))}'))
             pdf.set_font("Helvetica", "", 9)
-            pdf.multi_cell(0, 5, _pdf_seguro("Rendimento esperado: " + _texto(receita.get("rendimento_texto"))))
+            _pdf_multicell_largura_total(pdf, 5, _pdf_seguro("Rendimento esperado: " + _texto(receita.get("rendimento_texto"))))
             ingredientes = receita.get("ingredientes") or []
             pdf.set_font("Helvetica", "B", 9)
-            pdf.cell(0, 6, "Ingredientes", ln=1)
+            _pdf_cell_largura_total(pdf, 6, "Ingredientes", ln=1)
             pdf.set_font("Helvetica", "", 8)
             for item in ingredientes:
                 quantidade = item.get("quantidade_g")
                 unidade = "g"
                 if quantidade is None:
                     quantidade, unidade = item.get("quantidade"), item.get("unidade") or ""
-                pdf.multi_cell(0, 4, _pdf_seguro(
+                _pdf_multicell_largura_total(pdf, 4, _pdf_seguro(
                     f'{_texto(item.get("nome"))}: {_texto(quantidade)} {unidade} | '
                     f'Medida caseira: {_texto(item.get("medida_caseira"))}'
                 ))
             pdf.set_font("Helvetica", "B", 9)
-            pdf.cell(0, 6, "Modo de preparo", ln=1)
+            _pdf_cell_largura_total(pdf, 6, "Modo de preparo", ln=1)
             pdf.set_font("Helvetica", "", 8)
             modo = receita.get("modo_preparo") or ""
             if receita.get("etapas_preparo"):
                 modo = "\n".join(str(x.get("instrucao") or "") for x in receita["etapas_preparo"])
-            pdf.multi_cell(0, 4, _pdf_seguro(_texto(modo)))
+            _pdf_multicell_largura_total(pdf, 4, _pdf_seguro(_texto(modo)))
             nutrientes = receita.get("nutrientes_por_porcao") or {}
             pdf.ln(1)
-            pdf.multi_cell(0, 4, _pdf_seguro(
+            _pdf_multicell_largura_total(pdf, 4, _pdf_seguro(
                 "Por porcao: Energia " + _texto(nutrientes.get("kcal"), "nao calculada") + " kcal | Proteina " +
                 _texto(nutrientes.get("proteina"), "nao calculada") + " g | Carboidratos " +
                 _texto(nutrientes.get("carboidrato"), "nao calculados") + " g | Lipidios " +
@@ -1140,7 +1193,7 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
                 pdf.image(caminho, w=125)
         pdf.add_page()
         pdf.set_font("Helvetica", "B", 13)
-        pdf.cell(0, 8, "ANAMNESE E AVALIACAO NUTRICIONAL", ln=1)
+        _pdf_cell_largura_total(pdf, 8, "ANAMNESE E AVALIACAO NUTRICIONAL", ln=1)
         pdf.set_font("Helvetica", "", 9)
         anamnese = dados.get("anamnese") or {}
         for titulo, campos in (
@@ -1148,19 +1201,21 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
             ("Condicoes socioeconomicas", anamnese.get("social") or {}),
             ("Escalas clinicas", anamnese.get("escalas") or {}),
             ("Metas nutricionais", anamnese.get("metas") or {}),
+            ("Detalhamento de DM e DRC", anamnese.get("condicoes_especificas") or {}),
         ):
+            if not campos:
+                continue
             pdf.ln(2)
             pdf.set_font("Helvetica", "B", 10)
-            pdf.cell(0, 6, _pdf_seguro(titulo), ln=1)
+            _pdf_cell_largura_total(pdf, 6, _pdf_seguro(titulo), ln=1)
             pdf.set_font("Helvetica", "", 8)
             for chave, valor in campos.items():
                 valor_formatado = _formatar_valor_anamnese(valor)
                 if valor_formatado is not None:
                     # Reposiciona na margem esquerda: o cursor pode permanecer
                     # no limite direito após uma célula de largura automática.
-                    pdf.set_x(pdf.l_margin)
-                    pdf.multi_cell(
-                        0, 4, _pdf_seguro(
+                    _pdf_multicell_largura_total(
+                        pdf, 4, _pdf_seguro(
                             f"{str(chave).replace('_', ' ').capitalize()}: {valor_formatado}"
                         )
                     )
@@ -1169,10 +1224,10 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
         if exames:
             pdf.ln(2)
             pdf.set_font("Helvetica", "B", 10)
-            pdf.cell(0, 6, "Exames laboratoriais", ln=1)
+            _pdf_cell_largura_total(pdf, 6, "Exames laboratoriais", ln=1)
             pdf.set_font("Helvetica", "", 8)
             for exame in exames:
-                pdf.multi_cell(0, 4, _pdf_seguro(
+                _pdf_multicell_largura_total(pdf, 4, _pdf_seguro(
                     f'{_texto(exame.get("nome"))}: {_texto(exame.get("valor"))} {exame.get("unidade") or ""} | '
                     f'Referencia: {_texto(exame.get("referencia"))} | {_texto(exame.get("classificacao"))}. '
                     f'{exame.get("implicacoes") or ""} Fonte: {exame.get("fonte") or "Nao informada"}'
@@ -1180,7 +1235,7 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
         if medicamentos:
             pdf.ln(2)
             pdf.set_font("Helvetica", "B", 10)
-            pdf.cell(0, 6, "Medicamentos em uso", ln=1)
+            _pdf_cell_largura_total(pdf, 6, "Medicamentos em uso", ln=1)
             pdf.set_font("Helvetica", "", 8)
             for medicamento in medicamentos:
                 partes = [
@@ -1191,20 +1246,20 @@ def exportar_pdf(db_path, id_ficha_dieta, destino):
                         ("indicacao", "Indicacao")
                     )
                 ]
-                pdf.multi_cell(0, 4, _pdf_seguro(" | ".join(partes)))
+                _pdf_multicell_largura_total(pdf, 4, _pdf_seguro(" | ".join(partes)))
         for titulo, chave in (("Historico de doencas relatadas", "historico_doencas"),
                               ("Historico familiar", "historico_familiar")):
             pdf.ln(2)
             pdf.set_font("Helvetica", "B", 10)
-            pdf.cell(0, 6, titulo, ln=1)
+            _pdf_cell_largura_total(pdf, 6, titulo, ln=1)
             pdf.set_font("Helvetica", "", 8)
-            pdf.multi_cell(0, 4, _pdf_seguro(", ".join(anamnese.get(chave) or []) or "Nao informado"))
+            _pdf_multicell_largura_total(pdf, 4, _pdf_seguro(", ".join(anamnese.get(chave) or []) or "Nao informado"))
         pdf.ln(3)
         pdf.set_font("Helvetica", "B", 10)
-        pdf.cell(0, 6, "Energia diaria proposta", ln=1)
+        _pdf_cell_largura_total(pdf, 6, "Energia diaria proposta", ln=1)
         pdf.set_font("Helvetica", "", 9)
         valor_kcal = "calculo incompleto" if resumo["kcal_dia"] is None else f'{resumo["kcal_dia"]:.1f} kcal/dia'
-        pdf.multi_cell(0, 5, _pdf_seguro("Energia das preparacoes principais: " + valor_kcal))
+        _pdf_multicell_largura_total(pdf, 5, _pdf_seguro("Energia das preparacoes principais: " + valor_kcal))
         pdf.image(graficos["dia"], w=175)
 
     pdf.output(str(destino))

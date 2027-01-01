@@ -11,6 +11,9 @@ import ficha_dieta_clinica as fd
 import gestao_alimentar_db as ga
 
 
+RAIZ = Path(__file__).resolve().parents[1]
+
+
 class TestFichaDietaClinica(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -37,6 +40,12 @@ class TestFichaDietaClinica(unittest.TestCase):
             conn.commit()
         finally:
             conn.close()
+
+    def test_pesquisa_tbca_encontra_termo_no_meio_do_nome(self):
+        itens = fd.pesquisar_tbca(self.db, "sintético", 100)
+        self.assertTrue(any(
+            "Alimento sintético para teste" == item["alimento"] for item in itens
+        ))
 
     def test_pesquisa_pacientes_retorna_registros_apos_os_primeiros_300(self):
         conn = ga.conectar(self.db)
@@ -341,6 +350,14 @@ class TestFichaDietaClinica(unittest.TestCase):
         self.assertEqual(recuperado["refeicoes"][0]["recordatorio"], "Pão e leite")
         self.assertEqual(recuperado["combinados"], ["Beber água ao longo do dia."])
 
+    def test_pdf_usa_largura_util_explicita_nas_celulas_de_largura_total(self):
+        fonte = (RAIZ / "ficha_dieta_clinica.py").read_text(encoding="utf-8")
+        bloco = fonte.split("def exportar_pdf", 1)[1]
+        self.assertIn("_pdf_largura_total_util(pdf)", fonte)
+        self.assertNotIn("pdf.cell(0,", bloco)
+        self.assertNotIn("pdf.multi_cell(0,", bloco)
+        self.assertIn("_pdf_multicell_largura_total(pdf, 4", bloco)
+
     def test_exporta_docx_e_pdf_com_cabecalho_e_tabela_de_quatro_colunas(self):
         identificador = fd.salvar_ficha_dieta(self.db, {
             "paciente_nome": "Maria de Souza",
@@ -348,7 +365,22 @@ class TestFichaDietaClinica(unittest.TestCase):
             "anamnese": {
                 "identificacao": {
                     "idade": "40", "data_nascimento": "1986-12-30",
-                    "genero": "Feminino", "peso_kg": "70", "hora_atendimento": "10:35"
+                    "genero": "Feminino", "peso_kg": "70", "hora_atendimento": "10:35",
+                    "classificacao_imc": "Classificação: Eutrofia",
+                    "composicao_corporal_estimativa": {
+                        "metodo": "Durnin–Womersley (1974) + Siri (1961)",
+                        "percentual_gordura": 28.5,
+                        "massa_gorda_kg": 19.95,
+                        "massa_livre_gordura_kg": 50.05,
+                    },
+                },
+                "condicoes_especificas": {
+                    "diabetes": {"tipo": "Tipo 2"},
+                    "drc": {
+                        "modalidade": "Tratamento conservador",
+                        "estagio": "G3a",
+                        "tfge_ml_min_173": "52",
+                    },
                 },
                 "social": {"escolaridade": "Ensino médio", "possui_geladeira": False},
                 "escalas": {"bristol": "4 — Lisa e macia", "urina": "2 — Clara"},
@@ -383,6 +415,9 @@ class TestFichaDietaClinica(unittest.TestCase):
         self.assertIn("Possui geladeira: Não", texto)
         self.assertIn("hora atendimento: 10:35", texto.lower())
         self.assertIn("Escalas clínicas", texto)
+        self.assertIn("Gordura corporal estimada: 28.5%", texto)
+        self.assertIn("Diabetes mellitus: Tipo 2", texto)
+        self.assertIn("DRC — modalidade: Tratamento conservador", texto)
         self.assertIn("Medicamento teste", "\n".join(
             cell.text for table in documento.tables for row in table.rows for cell in row.cells
         ))
