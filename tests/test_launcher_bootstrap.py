@@ -71,8 +71,11 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertLess(normalizado.index(chamada_apk), normalizado.index("call %PY_CMD% -m PyInstaller"))
         self.assertIn('if errorlevel 1 goto ERRO_APK', texto)
         self.assertIn('"%SAIDA%/_internal/mobile/apk/saida/NutriLab-Mobile.apk"', normalizado)
-        self.assertIn("Compress-Archive", texto)
-        self.assertIn("NutriLab-Desktop.zip", texto)
+        self.assertIn('copy /y "%APK%" "%DISTDIR%/NutriLab-Mobile.apk"', normalizado)
+        self.assertIn('copy /y "%APK%" "%COMPARTILHAR%/NutriLab-Mobile.apk"', normalizado)
+        self.assertIn('copy /y "%SERVER_ZIP%" "%COMPARTILHAR%/NutriLab-Servidor.zip"', normalizado)
+        self.assertNotIn("Compress-Archive", texto)
+        self.assertNotIn("Preparar_Compartilhamento_NutriLab.bat", texto)
         self.assertIn('if /I "%~1"=="/recompilar-sem-abrir" goto COMPILAR', texto)
         self.assertIn('if /I "%~1"=="/recompilar-sem-abrir" exit /b 0', texto)
 
@@ -108,6 +111,8 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertIn('set "SERVER_ZIP=%DISTDIR%/NutriLab-Servidor.zip"', texto)
         self.assertIn('if not exist "dist/NutriLab/_internal/compartilhamento/NutriLab-Servidor.zip" goto ERRO_PACOTE', texto)
         self.assertIn('copy /y "%SERVER_ZIP%" "%COMPARTILHAR%/NutriLab-Servidor.zip"', texto)
+        spec = (RAIZ / "packaging" / "desktop" / "app_clinica.spec").read_text(encoding="utf-8")
+        self.assertIn('(ARQUIVO_PACOTE_SERVIDOR, "compartilhamento")', spec)
         self.assertLess(texto.index(chamada_apk), texto.index(chamada_server))
         self.assertLess(texto.index(chamada_server), texto.index(chamada_zip))
         self.assertLess(texto.index(chamada_zip), texto.index(chamada_desktop))
@@ -139,8 +144,33 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertNotIn('if exist "dist" rmdir /s /q "dist"', texto)
         apagar_zip_anterior = r'if exist "%COMPARTILHAR%\NutriLab-Desktop.zip" del /q "%COMPARTILHAR%\NutriLab-Desktop.zip"'
         self.assertIn(apagar_zip_anterior, texto)
-        self.assertLess(texto.index(apagar_zip_anterior), texto.index("Compress-Archive"))
+        self.assertNotIn(r'if exist "%COMPARTILHAR%\NutriLab-Mobile.apk" del /q "%COMPARTILHAR%\NutriLab-Mobile.apk"', texto)
+        self.assertIn(r'copy /y "%APK%" "%COMPARTILHAR%\NutriLab-Mobile.apk"', texto)
+        self.assertIn(r'copy /y "%SERVER_ZIP%" "%COMPARTILHAR%\NutriLab-Servidor.zip"', texto)
+        self.assertNotIn("Compress-Archive", texto)
         self.assertIn(r'if exist "dist\NutriLabServidor" rmdir /s /q "dist\NutriLabServidor"', texto)
+
+    def test_fonttools_e_reinstalado_sem_extensoes_cython_no_windows(self):
+        requisitos = (RAIZ / "requirements.txt").read_text(encoding="utf-8")
+        configurador = (RAIZ / "tools" / "build" / "configurar_fonttools_windows.py").read_text(encoding="utf-8")
+        self.assertIn("fonttools==4.68.0", requisitos)
+        self.assertIn("FONTTOOLS_WITH_CYTHON", configurador)
+        self.assertIn("--no-binary=fonttools", configurador)
+        self.assertIn("fontTools.misc.bezierTools", configurador)
+        self.assertIn("EXTENSION_SUFFIXES", configurador)
+        self.assertIn("configurar_fonttools_windows.py", self.launcher)
+
+    def test_compartilhamento_mobile_e_preparado_sem_zip_desktop(self):
+        settings = (RAIZ / "configuracoes_ui.py").read_text(encoding="utf-8")
+        self.assertIn('copy /y "%APK%" "%DISTDIR%\\NutriLab-Mobile.apk"', self.launcher)
+        self.assertIn('copy /y "%APK%" "%COMPARTILHAR%\\NutriLab-Mobile.apk"', self.launcher)
+        self.assertIn('copy /y "%SERVER_ZIP%" "%COMPARTILHAR%\\NutriLab-Servidor.zip"', self.launcher)
+        self.assertNotIn("Compress-Archive", self.launcher)
+        self.assertIn('pasta_executavel.parent / "Distribuicao"', settings)
+        self.assertIn("arquivo = self._caminho_apk()", settings)
+        self.assertNotIn("NutriLab-Desktop.zip", settings)
+        self.assertNotIn("WhatsApp · programa", settings)
+        self.assertNotIn("E-mail · programa", settings)
 
 if __name__ == "__main__":
     unittest.main()
