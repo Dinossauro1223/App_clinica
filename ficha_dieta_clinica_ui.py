@@ -758,14 +758,8 @@ class FichaDietaClinicaUI:
             except ValueError:
                 pass
         if nascimento_data:
-            hoje = date.today()
-            idade = hoje.year - nascimento_data.year - (
-                (hoje.month, hoje.day) < (nascimento_data.month, nascimento_data.day)
-            )
-            self.e_idade.delete(0, "end")
-            self.e_idade.insert(0, str(idade))
-        if hasattr(self, "lbl_imc_classificacao"):
-            self._atualizar_antropometria_automatica()
+            # A idade deve ser calculada na data da consulta, não na data de hoje.
+            self._atualizar_idade_pelo_nascimento()
 
     def _montar_identificacao(self, master):
         sec = self._secao(
@@ -813,7 +807,7 @@ class FichaDietaClinicaUI:
             elif rotulo.startswith("Data"):
                 self.e_data = entry
                 self.e_data.bind(
-                    "<KeyRelease>", self._atualizar_antropometria_automatica, add="+"
+                    "<KeyRelease>", self._atualizar_idade_pelo_nascimento, add="+"
                 )
             elif rotulo.startswith("Horário"):
                 self.e_hora_atendimento = entry
@@ -1430,13 +1424,21 @@ class FichaDietaClinicaUI:
             except ValueError:
                 continue
         if nascimento:
-            referencia = date.today()
-            try:
-                referencia = datetime.strptime(self.e_data.get().strip()[:10], "%d/%m/%Y").date()
-            except ValueError:
-                pass
-            idade = referencia.year - nascimento.year - (
-                (referencia.month, referencia.day) < (nascimento.month, nascimento.day)
+            data_atendimento = None
+            for formato in ("%d/%m/%Y", "%Y-%m-%d"):
+                try:
+                    data_atendimento = datetime.strptime(
+                        self.e_data.get().strip()[:10], formato
+                    ).date()
+                    break
+                except ValueError:
+                    continue
+            # Durante a edição da data, aguarda um valor completo e válido.
+            # Não substitui a idade por uma idade calculada para uma data diferente.
+            if data_atendimento is None:
+                return
+            idade = data_atendimento.year - nascimento.year - (
+                (data_atendimento.month, data_atendimento.day) < (nascimento.month, nascimento.day)
             )
             self.e_idade.delete(0, "end")
             self.e_idade.insert(0, str(max(0, idade)))
@@ -3289,7 +3291,9 @@ class FichaDietaClinicaUI:
                  f'{self._formatar_historico_data(ficha.get("atualizado_em"))}',
             text_color=tema.AZUL
         )
-        self._atualizar_antropometria_automatica()
+        # Recalcula a idade e os indicadores na data do atendimento salvo,
+        # mesmo que a idade armazenada venha de uma versão antiga da tela.
+        self._atualizar_idade_pelo_nascimento()
 
     def salvar(self):
         if getattr(self, "somente_leitura", False):
