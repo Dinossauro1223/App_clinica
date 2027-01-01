@@ -8,7 +8,6 @@ set "SAIDA=%~dp0Executavel do programa"
 set "EXE=%SAIDA%\NutriLab.exe"
 set "APK=%RAIZ%mobile\apk\saida\NutriLab-Mobile.apk"
 set "DISTDIR=%RAIZ%Distribuicao"
-set "ZIP=%DISTDIR%\NutriLab-Desktop.zip"
 set "SERVER_ZIP=%DISTDIR%\NutriLab-Servidor.zip"
 set "COMPARTILHAR=%SAIDA%\_internal\compartilhamento"
 set "LOGDIR=%~dp0logs"
@@ -54,6 +53,7 @@ if not exist "tools\gerar_banco_modelo.py" goto ERRO_FONTE
 if not exist "tools\gerar_identidade_visual.py" goto ERRO_FONTE
 if not exist "tools\instalar_pacote_desktop.py" goto ERRO_FONTE
 if not exist "tools\sync_mobile_assets.py" goto ERRO_FONTE
+if not exist "tools\build\configurar_fonttools_windows.py" goto ERRO_FONTE
 
 call :LOCALIZAR_PYTHON
 if not defined PY_CMD call :INSTALAR_PYTHON
@@ -69,6 +69,9 @@ echo [1/10] Verificando/instalando dependencias...
 call %PY_CMD% -m pip --version >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_PIP
 call %PY_CMD% -m pip install -r requirements-build.txt >> "%LOG%" 2>&1
+if errorlevel 1 goto ERRO_DEPENDENCIAS
+echo Ajustando FontTools para usar a implementação Python, sem DLL Cython problemática...
+call %PY_CMD% tools\build\configurar_fonttools_windows.py >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_DEPENDENCIAS
 
 echo.
@@ -159,34 +162,26 @@ if errorlevel 1 goto ERRO_APK_COPIA
 if not exist "%SAIDA%\_internal\mobile\apk\saida\NutriLab-Mobile.apk" goto ERRO_APK_COPIA
 
 echo.
-echo [11/11] Preparando arquivos para compartilhamento...
-copy /y "%APK%" "%DISTDIR%\NutriLab-Mobile.apk" >> "%LOG%" 2>&1
-if errorlevel 1 goto ERRO_PACOTE
+echo [11/11] Finalizando a instalacao sem criar copias extras para compartilhamento...
 if not exist "%COMPARTILHAR%" mkdir "%COMPARTILHAR%"
-rem Impede que uma copia antiga do pacote desktop seja incluida no novo ZIP.
+rem O ZIP standalone do servidor permanece embutido: o aplicativo precisa dele para instalar o servico mobile.
+rem Remove apenas copias antigas do ZIP desktop, APK e manifesto dentro da pasta instalada.
 if exist "%COMPARTILHAR%\NutriLab-Desktop.zip" del /q "%COMPARTILHAR%\NutriLab-Desktop.zip"
-if exist "%ZIP%" del /q "%ZIP%"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; Compress-Archive -Path (Join-Path $env:SAIDA '*') -DestinationPath $env:ZIP -CompressionLevel Optimal -Force" >> "%LOG%" 2>&1
-if errorlevel 1 goto ERRO_PACOTE
-if not exist "%ZIP%" goto ERRO_PACOTE
-if not exist "%COMPARTILHAR%" mkdir "%COMPARTILHAR%"
-copy /y "%ZIP%" "%COMPARTILHAR%\NutriLab-Desktop.zip" >> "%LOG%" 2>&1
-if errorlevel 1 goto ERRO_PACOTE
-copy /y "%APK%" "%COMPARTILHAR%\NutriLab-Mobile.apk" >> "%LOG%" 2>&1
-if errorlevel 1 goto ERRO_PACOTE
-copy /y "%SERVER_ZIP%" "%COMPARTILHAR%\NutriLab-Servidor.zip" >> "%LOG%" 2>&1
-if errorlevel 1 goto ERRO_PACOTE
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$a=(Get-FileHash -LiteralPath $env:APK -Algorithm SHA256).Hash; $d=(Get-FileHash -LiteralPath $env:ZIP -Algorithm SHA256).Hash; $s=(Get-FileHash -LiteralPath $env:SERVER_ZIP -Algorithm SHA256).Hash; @('NutriLab Mobile APK SHA-256: '+$a,'NutriLab Desktop ZIP SHA-256: '+$d,'NutriLab Servidor ZIP SHA-256: '+$s) | Set-Content -LiteralPath (Join-Path $env:DISTDIR 'manifesto-sha256.txt') -Encoding UTF8" >> "%LOG%" 2>&1
-if errorlevel 1 goto ERRO_PACOTE
-copy /y "%DISTDIR%\manifesto-sha256.txt" "%COMPARTILHAR%\manifesto-sha256.txt" >> "%LOG%" 2>&1
-if errorlevel 1 goto ERRO_PACOTE
+if exist "%COMPARTILHAR%\NutriLab-Mobile.apk" del /q "%COMPARTILHAR%\NutriLab-Mobile.apk"
+if exist "%COMPARTILHAR%\manifesto-sha256.txt" del /q "%COMPARTILHAR%\manifesto-sha256.txt"
+rem Remove distribuicoes antigas para nao apresentar arquivos desatualizados como recem-gerados.
+if exist "%DISTDIR%\NutriLab-Desktop.zip" del /q "%DISTDIR%\NutriLab-Desktop.zip"
+if exist "%DISTDIR%\NutriLab-Mobile.apk" del /q "%DISTDIR%\NutriLab-Mobile.apk"
+if exist "%DISTDIR%\manifesto-sha256.txt" del /q "%DISTDIR%\manifesto-sha256.txt"
 
 call :REGISTRAR_VERSAO
 echo Compilacao conjunta concluida.
 echo Executavel: "%EXE%"
-echo APK: "%COMPARTILHAR%\NutriLab-Mobile.apk"
-echo Pacote desktop: "%COMPARTILHAR%\NutriLab-Desktop.zip"
-echo Distribuicao externa: "%DISTDIR%"
+echo APK incorporado: "%SAIDA%\_internal\mobile\apk\saida\NutriLab-Mobile.apk"
+echo.
+echo O ZIP de compartilhamento nao e mais criado durante a inicializacao.
+echo Para preparar os arquivos de envio, execute Preparar_Compartilhamento_NutriLab.bat.
+echo Distribuicao: "%DISTDIR%"
 echo Registro: "%LOG%"
 goto INICIAR
 
