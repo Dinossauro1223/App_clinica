@@ -79,9 +79,9 @@ def salvar_administracao(caminho, id_paciente, inicio_em, fim_em=None, *,
     administrado = _num(volume_administrado_ml, "Volume administrado", 0)
     taxa = _num(taxa_ml_h, "Taxa (mL/h)", 0)
     pausa = _num(pausado_min, "Tempo de pausa (min)", 0)
-    fator = _num(fator_gotas_ml, "Fator de gotas (mL/gota)", 0)
+    fator = _num(fator_gotas_ml, "Fator do equipo (gotas/mL)", 0)
     if via_administracao == "gravitacional" and fator is not None and fator <= 0:
-        raise ValueError("O fator de gotas deve ser maior que zero.")
+        raise ValueError("O fator do equipo deve ser maior que zero.")
     carimbo = (agora or datetime.now()).isoformat(timespec="seconds")
     with closing(sqlite3.connect(caminho)) as conn, conn:
         criar_tabela(conn)

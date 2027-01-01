@@ -8334,10 +8334,17 @@ class FormRegistro(_Janela):
             dados = {}
 
         via_enteral = str(self.seg_via.get() or "").casefold() == "enteral"
-        dados["tne_motivos"] = (
-            [chave for chave, variavel in self.tne_vars.items() if variavel.get()]
-            if via_enteral else []
-        )
+        motivos_selecionados = [
+            chave for chave, variavel in self.tne_vars.items() if variavel.get()
+        ]
+        if not via_enteral:
+            dados["tne_motivos"] = []
+        elif motivos_selecionados or editor is not None:
+            # Com os controles carregados, uma lista vazia representa desmarcação intencional.
+            dados["tne_motivos"] = motivos_selecionados
+        else:
+            # Antes de abrir o PEP, preserve os sintomas já salvos no registro.
+            dados["tne_motivos"] = dados.get("tne_motivos") or []
 
         if editor is not None:
             try:
