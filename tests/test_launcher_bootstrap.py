@@ -110,7 +110,7 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertIn(chamada_zip, texto)
         self.assertIn('set "SERVER_ZIP=%DISTDIR%/NutriLab-Servidor.zip"', texto)
         self.assertIn('if not exist "dist/NutriLab/_internal/compartilhamento/NutriLab-Servidor.zip" goto ERRO_PACOTE', texto)
-        self.assertNotIn('copy /y "%SERVER_ZIP%" "%COMPARTILHAR%/NutriLab-Servidor.zip"', texto)
+        self.assertIn('copy /y "%SERVER_ZIP%" "%COMPARTILHAR%/NutriLab-Servidor.zip"', texto)
         spec = (RAIZ / "packaging" / "desktop" / "app_clinica.spec").read_text(encoding="utf-8")
         self.assertIn('(ARQUIVO_PACOTE_SERVIDOR, "compartilhamento")', spec)
         self.assertLess(texto.index(chamada_apk), texto.index(chamada_server))
