@@ -2161,12 +2161,13 @@ class FichaDietaClinicaUI:
         )
         campo_temp.destroy()
         self.cb_dri_imc_pre = ctk.CTkComboBox(
-            bloco, values=["Baixo peso", "Eutrofia", "Sobrepeso", "Obesidade"],
+            bloco,
+            values=["Selecione", "Baixo peso", "Eutrofia", "Sobrepeso", "Obesidade"],
             state="readonly", width=220, fg_color=tema.BRANCO,
             border_color=tema.BORDA,
             command=lambda _v: self._atualizar_metas_automaticas(),
         )
-        self.cb_dri_imc_pre.set("Eutrofia")
+        self.cb_dri_imc_pre.set("Selecione")
         self.cb_dri_imc_pre.pack(fill="x")
         bloco.pack(side="left", padx=4, pady=3)
 
@@ -2355,11 +2356,22 @@ class FichaDietaClinicaUI:
                             "Gestante": "gestante",
                             "Lactante": "lactante",
                         }.get(self.cb_dri_condicao.get(), "nao_se_aplica")
+                    semanas_gestacao = self.e_dri_semanas.get().strip()
+                    semanas = nc.parse_num(semanas_gestacao)
+                    if (
+                        condicao == "gestante"
+                        and semanas is not None
+                        and semanas > 13
+                        and self.cb_dri_imc_pre.get() == "Selecione"
+                    ):
+                        raise amb.ErroAmbulatorial(
+                            "Informe a classificação do IMC pré-gestacional para calcular a DRI a partir da 14ª semana."
+                        )
                     resultado = amb.calcular_dri_2023_ciclo_vida(
                         idade + (meses_extra or 0) / 12.0,
                         sexo, peso, altura, naf,
                         condicao_reprodutiva=condicao,
-                        semanas_gestacao=self.e_dri_semanas.get(),
+                        semanas_gestacao=semanas_gestacao,
                         imc_pre_gestacional=self.cb_dri_imc_pre.get(),
                         meses_posparto=self.e_dri_meses_posparto.get(),
                         tipo_amamentacao={
@@ -3192,7 +3204,7 @@ class FichaDietaClinicaUI:
         self.cb_dri_condicao.set(metas.get("condicao_reprodutiva") or "Não se aplica")
         self.e_dri_semanas.delete(0, "end")
         self.e_dri_semanas.insert(0, str(metas.get("semanas_gestacao") or ""))
-        self.cb_dri_imc_pre.set(metas.get("imc_pre_gestacional") or "Eutrofia")
+        self.cb_dri_imc_pre.set(metas.get("imc_pre_gestacional") or "Selecione")
         self.e_dri_meses_posparto.delete(0, "end")
         self.e_dri_meses_posparto.insert(0, str(metas.get("meses_posparto") or ""))
         self.cb_dri_amamentacao.set(
