@@ -24,8 +24,9 @@ class TestMonitoramentoEnteral(unittest.TestCase):
         self.assertEqual(itens[0]["volume_administrado_ml"], 600)
         self.assertEqual(itens[0]["pausado_min"], 15)
 
-    def test_nao_inventa_fator_de_gotejamento(self):
+    def test_fator_gotas_por_ml_e_compativel_com_o_legado_ml_por_gota(self):
         self.assertIsNone(me.gotas_por_minuto(120, None))
+        self.assertAlmostEqual(me.gotas_por_minuto(120, 20), 40)
         self.assertAlmostEqual(me.gotas_por_minuto(120, 0.05), 40)
 
     def test_classifica_hgt_antes_durante_e_apos_fim(self):

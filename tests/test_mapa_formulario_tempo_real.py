@@ -39,6 +39,33 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("self._autosave_ativo = False", self.form)
 
 
+    def test_abertura_do_editor_de_leito_ativa_divisao_50_50(self):
+        editar = self.source.split("def _editar(self, id_leito=None):", 1)[1].split(
+            "def _atalho_editar", 1
+        )[0]
+        chamada = 'entrar_modo_editor = getattr(self.app, "_entrar_modo_editor_mapa", None)'
+        self.assertIn(chamada, editar)
+        self.assertIn("if callable(entrar_modo_editor):", editar)
+        self.assertIn("entrar_modo_editor()", editar)
+        self.assertLess(editar.index("entrar_modo_editor()"), editar.index("FormRegistro(self, it)"))
+        principal = (ROOT / "main.py").read_text(encoding="utf-8")
+        divisao = principal.split("def _fixar_divisao_editor_mapa", 1)[1].split(
+            "def _agendar_ajuste_editor_mapa", 1
+        )[0]
+        self.assertIn("metade = max(1, (total - largura_sash) // 2)", divisao)
+        self.assertIn("self._painel_edicao_host, width=largura_direita", divisao)
+        self.assertIn("self._pagina_host, width=metade", divisao)
+
+    def test_seletores_segmentados_do_leito_nao_exibem_faixa_cinza_padrao(self):
+        seletor = self.source.split("def _seg(self, pai, rotulo, valores", 1)[1].split(
+            "def _montar(self):", 1
+        )[0]
+        self.assertIn("fg_color=tema.BRANCO", seletor)
+        self.assertIn("selected_color=tema.VERDE_CLARO", seletor)
+        self.assertIn("unselected_color=tema.BRANCO", seletor)
+        self.assertIn("corner_radius=tema.RAIO_CONTROLE", seletor)
+        self.assertIn("height=32", seletor)
+
     def test_formulario_rolavel_usa_largura_fixa_e_nao_recalcula_painel(self):
         self.assertIn("self._canvas_form = tk.Canvas(", self.form)
         self.assertIn("self._barra_rolagem_form = ttk.Scrollbar(", self.form)
@@ -193,6 +220,63 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
     def test_impressao_chama_verbo_do_windows(self):
         self.assertIn('abrir(caminho, "print")', self.source)
         self.assertIn('"Imprimir no Windows"', self.source)
+
+
+
+class TestIntegracaoEtapaDietaEnteral(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.mapa = (ROOT / "mapa_ui.py").read_text(encoding="utf-8")
+        cls.pep = (ROOT / "pep_evolucao_ui.py").read_text(encoding="utf-8")
+
+    def test_diurese_drc_fica_antes_das_metas_e_apos_dados_renais(self):
+        classe = self.mapa.split("class FormRegistro", 1)[1]
+        formulario = classe.split("def _montar(self):", 1)[1].split("def _preencher(", 1)[0]
+        self.assertLess(formulario.index("self.linha_modalidade_drc"), formulario.index("self.linha_diurese"))
+        self.assertLess(formulario.index("self.linha_diurese"), formulario.index("self.frame_outras_condicoes"))
+        self.assertLess(formulario.index("self.frame_outras_condicoes"), formulario.index('text="1. Meta energética"'))
+        atualizacao_hidrica = classe.split("def _atualizar_meta_hidrica", 1)[1].split(
+            "def _atualizar_", 1
+        )[0]
+        self.assertIn("before=self.frame_outras_condicoes", atualizacao_hidrica)
+
+    def test_sintomas_tne_aparecem_logo_abaixo_da_consistencia(self):
+        formulario = self.mapa.split("class FormRegistro", 1)[1]
+        self.assertLess(formulario.index("self.seg_cons ="), formulario.index("self.frame_tne_motivos"))
+        self.assertLess(formulario.index("self.frame_tne_motivos"), formulario.index("self.seg_dva ="))
+        self.assertIn('("retrolimentação", "Retroalimentação")', formulario)
+        self.assertIn("self._atualizar_visibilidade_tne()", formulario)
+        self.assertNotIn("self.frame_tne_motivos.winfo_manager()", self.mapa)
+        self.assertNotIn("self.frame_admin_enteral.winfo_manager()", self.mapa)
+        self.assertIn("elif motivos_selecionados or editor is not None:", self.mapa)
+        self.assertIn('dados["tne_motivos"] = dados.get("tne_motivos") or []', self.mapa)
+        persistencia = self.mapa.split("def _persistir_motivos_tne", 1)[1].split(
+            "def _dados_adicionais_evolucao_pep", 1
+        )[0]
+        self.assertIn("mdb.salvar_dados_evolucao", persistencia)
+        self.assertIn("via_enteral and not motivos and editor is None", persistencia)
+        self.assertIn("self._persistir_motivos_tne()", self.mapa)
+
+    def test_formula_enteral_e_bomba_estao_na_etapa_5(self):
+        self.assertIn("container_enteral=self.frame_sup_enteral", self.mapa)
+        self.assertIn("raiz_enteral = self.container_enteral or raiz_dieta", self.pep)
+        self.assertIn('self._secao(raiz_enteral, "Via enteral — fórmula, infusão e progressão")', self.pep)
+        self.assertIn('if tipo_formula == "fechada" or usa_bomba:', self.pep)
+
+    def test_administracao_real_fica_embutida_no_editor_existente(self):
+        self.assertIn("class DialogAdministracaoEnteral(ctk.CTkFrame):", self.mapa)
+        self.assertIn('self.pack(fill="x", expand=True)', self.mapa)
+        self.assertIn('self.frame_admin_enteral.pack(fill="x"', self.mapa)
+        self.assertIn("ao_salvar=self._administracao_enteral_salva", self.mapa)
+        self.assertNotIn('DialogAdministracaoEnteral(self, self.ui.db', self.mapa)
+
+    def test_administracao_real_e_vinculada_ao_id_do_registro_atual(self):
+        self.assertIn('id_registro_mapa=registro_atual_salvo["id_registro"]', self.mapa)
+        self.assertIn('id_registro_mapa=self.reg.get("id_registro")', self.pep)
+
+    def test_dri_grava_o_valor_calculado_e_define_condicao_reprodutiva(self):
+        self.assertIn('_set_entry(self.e_meta_kcal, str(round(total)))', self.mapa)
+        self.assertIn('self.cb_dri_condicao.set("Não se aplica")', self.mapa)
 
 
 if __name__ == "__main__":

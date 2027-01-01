@@ -28,11 +28,14 @@ class FormEvolucaoUI(ctk.CTkFrame):
     def __init__(
         self, ui, registro, form_registro, container=None,
         exibir_previa_evolucao=True, container_dieta=None,
+        container_enteral=None, tne_vars=None,
     ):
         self.ui, self.reg, self.form_registro = ui, registro, form_registro
         self.app = ui.app
         self.embutido = container is not None
         self.container_dieta = container_dieta
+        self.container_enteral = container_enteral
+        self.tne_vars_externas = tne_vars
         self.exibir_previa_evolucao = bool(exibir_previa_evolucao)
         self.painel = None
         if container is None:
@@ -103,6 +106,7 @@ class FormEvolucaoUI(ctk.CTkFrame):
         )
         raiz.pack(fill="both", expand=True)
         raiz_dieta = self.container_dieta or raiz
+        raiz_enteral = self.container_enteral or raiz_dieta
         ctk.CTkLabel(
             raiz,
             text=(
@@ -175,14 +179,19 @@ class FormEvolucaoUI(ctk.CTkFrame):
         ctk.CTkCheckBox(self.q_oral, text="Solicitar atualização da porção no mapa das copeiras",
                         variable=self.var_solicitar_porcao).pack(anchor="w", padx=12, pady=(0, 10))
 
-        self.q_enteral = self._secao(raiz_dieta, "Via enteral — TNE, fórmula e progressão")
-        self.tne_vars = {}
-        linha = ctk.CTkFrame(self.q_enteral, fg_color="transparent")
-        linha.pack(fill="x", padx=12, pady=(0, 6))
-        for motivo in ("retrolimentação", "vômitos", "diarreia"):
-            var = tk.IntVar(value=0)
-            ctk.CTkCheckBox(linha, text=motivo.capitalize(), variable=var).pack(side="left", padx=(0, 12))
-            self.tne_vars[motivo] = var
+        self.q_enteral = self._secao(raiz_enteral, "Via enteral — fórmula, infusão e progressão")
+        self.tne_vars = self.tne_vars_externas if self.tne_vars_externas is not None else {}
+        if self.tne_vars_externas is None:
+            linha = ctk.CTkFrame(self.q_enteral, fg_color="transparent")
+            linha.pack(fill="x", padx=12, pady=(0, 6))
+            for motivo, rotulo in (
+                ("retrolimentação", "Retroalimentação"),
+                ("vômitos", "Vômitos"),
+                ("diarreia", "Diarreia"),
+            ):
+                var = tk.IntVar(value=0)
+                ctk.CTkCheckBox(linha, text=rotulo, variable=var).pack(side="left", padx=(0, 12))
+                self.tne_vars[motivo] = var
         # O catálogo global cadastrado em Configurações é a fonte principal;
         # fórmulas antigas já vinculadas ao leito continuam disponíveis por compatibilidade.
         catalogo_formulas = mdb.listar_suplementos(
@@ -1027,29 +1036,31 @@ class FormEvolucaoUI(ctk.CTkFrame):
                 dados["bomba"] = {"usa_bomba": bool(self.var_bomba.get()), "taxa_estimativa_ml_h": 10}
                 tipo_formula = str(ficha.get("tipo_formula") or "").strip().casefold()
                 dados["dieta_enteral"]["tipo_formula"] = tipo_formula or "nao_informado"
-                if tipo_formula == "fechada":
+                usa_bomba = bool(self.var_bomba.get())
+                if tipo_formula == "fechada" or usa_bomba:
                     horas_txt = self.e_horas_adm.get().strip()
                     if not horas_txt:
-                        raise ValueError("Informe em quantas horas a dieta fechada será administrada.")
+                        raise ValueError("Informe em quantas horas a dieta enteral será administrada.")
                     fator_txt = self.e_fator_gotas.get().strip()
-                    if not self.var_bomba.get() and not fator_txt:
-                        raise ValueError("Informe o fator de gotas/mL indicado no equipo utilizado.")
-                    if self.var_bomba.get() and not fator_txt:
-                        fator_txt = "20"  # ignorado no cálculo da bomba
+                    if not usa_bomba and not fator_txt:
+                        raise ValueError("Informe o fator do equipo em gotas/mL.")
+                    if usa_bomba and not fator_txt:
+                        fator_txt = "20"  # fator não é usado no cálculo da bomba
                     # Dimensiona a administração pelo volume necessário para atingir a meta
                     # energética, não apenas pelo volume parcial atualmente selecionado.
                     administracao = regras.planejar_administracao_enteral(
                         volume_meta, ficha["kcal_100"], horas_txt,
-                        usa_bomba=bool(self.var_bomba.get()), fator_gotas_ml=fator_txt)
+                        usa_bomba=usa_bomba, fator_gotas_ml=fator_txt)
                     administracao["volume_etapas_atual_ml"] = oferta["volume_total_ml"]
                     administracao["meta_kcal_dia"] = metas["kcal_dia"]
                     dados["bomba"].update({"duracao_horas": float(horas_txt.replace(",", "."))})
-                    if not self.var_bomba.get():
+                    if not usa_bomba:
                         dados["bomba"]["fator_gotas_ml"] = float(fator_txt.replace(",", "."))
                     dados["administracao_enteral"] = administracao
                 try:
                     dados["administracao_real"] = monitoramento_enteral.resumir_administracoes_dia(
-                        self.db, self.reg["id_paciente"], self.reg["data"]
+                        self.db, self.reg["id_paciente"], self.reg["data"],
+                        id_registro_mapa=self.reg.get("id_registro"),
                     )
                 except (AttributeError, ValueError, sqlite3.Error):
                     dados["administracao_real"] = None

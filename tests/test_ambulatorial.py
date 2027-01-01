@@ -41,6 +41,62 @@ class TestCalculos(unittest.TestCase):
         esperado = 1004.82 - 10.83 * 30 + 6.52 * 180 + 15.91 * 80
         self.assertAlmostEqual(amb.calcular_dri_2023_adulto(30, "Masculino", 80, 180, "ativo"), esperado)
 
+    def test_dri_ciclo_de_vida_mulher_sem_condicao_reprodutiva_preserva_equacao_adulta(self):
+        adulto = amb.calcular_dri_2023_adulto(
+            30, "Feminino", 63, 165, "pouco_ativo"
+        )
+        ciclo = amb.calcular_dri_2023_ciclo_vida(
+            30, "Feminino", 63, 165, "pouco_ativo",
+            condicao_reprodutiva="nao_se_aplica",
+        )
+        self.assertAlmostEqual(ciclo, adulto, places=6)
+
+    def test_dri_ciclo_de_vida_gestacao_e_lactacao_aplicam_faixas_especificas(self):
+        base = amb.calcular_dri_2023_adulto(
+            30, "Feminino", 63, 165, "pouco_ativo"
+        )
+        primeiro_trimestre = amb.calcular_dri_2023_ciclo_vida(
+            30, "Feminino", 63, 165, "pouco_ativo",
+            condicao_reprodutiva="gestante",
+            semanas_gestacao=12,
+        )
+        segundo_trimestre = amb.calcular_dri_2023_ciclo_vida(
+            30, "Feminino", 63, 165, "pouco_ativo",
+            condicao_reprodutiva="gestante",
+            semanas_gestacao=24,
+            imc_pre_gestacional="eutrofia",
+        )
+        lactacao_exclusiva = amb.calcular_dri_2023_ciclo_vida(
+            30, "Feminino", 63, 165, "pouco_ativo",
+            condicao_reprodutiva="lactante",
+            meses_posparto=3,
+            tipo_amamentacao="exclusiva",
+        )
+        self.assertAlmostEqual(primeiro_trimestre, base, places=6)
+        self.assertNotEqual(segundo_trimestre, base)
+        self.assertAlmostEqual(lactacao_exclusiva, base + 400, places=6)
+
+    def test_dri_ciclo_de_vida_recusa_combinacoes_sem_equacao_validada(self):
+        casos = (
+            {
+                "idade_anos": 30, "sexo": "Masculino", "peso_kg": 80,
+                "altura_cm": 180, "condicao_reprodutiva": "gestante",
+                "semanas_gestacao": 24, "imc_pre_gestacional": "eutrofia",
+            },
+            {
+                "idade_anos": 30, "sexo": "Feminino", "peso_kg": 63,
+                "altura_cm": 165, "condicao_reprodutiva": "lactante",
+                "meses_posparto": 8, "tipo_amamentacao": "exclusiva",
+            },
+            {
+                "idade_anos": 18, "sexo": "Feminino", "peso_kg": 55,
+                "altura_cm": 160, "condicao_reprodutiva": "nao_se_aplica",
+            },
+        )
+        for dados in casos:
+            with self.subTest(dados=dados), self.assertRaises(amb.ErroAmbulatorial):
+                amb.calcular_dri_2023_ciclo_vida(**dados)
+
     def test_imc_bolso_e_proteina(self):
         self.assertAlmostEqual(amb.calcular_imc("70,0", "1,75"), 70 / 1.75**2)
         self.assertEqual(amb.calcular_formula_bolso(70, 30), 2100)

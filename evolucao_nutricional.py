@@ -1462,7 +1462,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
                         condicoes_nomes=None, caracteristicas_recomendacoes=None,
                         historico_anterior=None, registro_anterior=None,
                         administracao_real=None, administracao_anterior_real=None,
-                        criterio_idoso=None):
+                        criterio_idoso=None, tne_motivos=None):
     """Monta resumo automático do registro do Mapa para revisão/cópia no prontuário.
 
     Não infere diagnóstico, DVA, administração real ou conduta clínica que não
@@ -1972,6 +1972,7 @@ def gerar_evolucao_mapa(registro, *, data_iso=None, leito_codigo=None, peso_corr
         "meta_hidrica_ml_dia": r.get("meta_hidrica_ml"),
         "caracteristicas_nutricionais": caracteristicas_recomendacoes or [],
         "via": via,
+        "tne_motivos": list(tne_motivos if tne_motivos is not None else (carregar_json("evolucao").get("tne_motivos") or [])),
         "tipo_diabetes": r.get("tipo_dm"),
         "modalidade_drc": r.get("modalidade_drc"),
         **({"dva": bool(int(r["dva"]))} if r.get("dva") not in (None, "") else {}),
