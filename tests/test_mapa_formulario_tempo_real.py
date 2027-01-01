@@ -39,6 +39,33 @@ class TestFormularioMapaTempoReal(unittest.TestCase):
         self.assertIn("self._autosave_ativo = False", self.form)
 
 
+    def test_abertura_do_editor_de_leito_ativa_divisao_50_50(self):
+        editar = self.source.split("def _editar(self, id_leito=None):", 1)[1].split(
+            "def _atalho_editar", 1
+        )[0]
+        chamada = 'entrar_modo_editor = getattr(self.app, "_entrar_modo_editor_mapa", None)'
+        self.assertIn(chamada, editar)
+        self.assertIn("if callable(entrar_modo_editor):", editar)
+        self.assertIn("entrar_modo_editor()", editar)
+        self.assertLess(editar.index("entrar_modo_editor()"), editar.index("FormRegistro(self, it)"))
+        principal = (ROOT / "main.py").read_text(encoding="utf-8")
+        divisao = principal.split("def _fixar_divisao_editor_mapa", 1)[1].split(
+            "def _agendar_ajuste_editor_mapa", 1
+        )[0]
+        self.assertIn("metade = max(1, (total - largura_sash) // 2)", divisao)
+        self.assertIn("self._painel_edicao_host, width=largura_direita", divisao)
+        self.assertIn("self._pagina_host, width=metade", divisao)
+
+    def test_seletores_segmentados_do_leito_nao_exibem_faixa_cinza_padrao(self):
+        seletor = self.source.split("def _seg(self, pai, rotulo, valores", 1)[1].split(
+            "def _montar(self):", 1
+        )[0]
+        self.assertIn("fg_color=tema.BRANCO", seletor)
+        self.assertIn("selected_color=tema.VERDE_CLARO", seletor)
+        self.assertIn("unselected_color=tema.BRANCO", seletor)
+        self.assertIn("corner_radius=tema.RAIO_CONTROLE", seletor)
+        self.assertIn("height=32", seletor)
+
     def test_formulario_rolavel_usa_largura_fixa_e_nao_recalcula_painel(self):
         self.assertIn("self._canvas_form = tk.Canvas(", self.form)
         self.assertIn("self._barra_rolagem_form = ttk.Scrollbar(", self.form)
