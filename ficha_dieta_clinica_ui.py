@@ -2525,6 +2525,22 @@ class FichaDietaClinicaUI:
         self.lbl_catalogo = ctk.CTkLabel(sec, text="", text_color=tema.SUAVE,
                                          font=tema.fonte(10), anchor="w")
         self.lbl_catalogo.pack(fill="x", padx=5, pady=3)
+        quadro_resumo_dieta = ctk.CTkFrame(
+            sec, fg_color=tema.BRANCO, border_width=1,
+            border_color=tema.BORDA, corner_radius=9,
+        )
+        quadro_resumo_dieta.pack(fill="x", padx=5, pady=(3, 7))
+        ctk.CTkLabel(
+            quadro_resumo_dieta, text="Resumo nutricional do plano diário",
+            text_color=tema.VERDE_ESC, font=tema.fonte(11, "bold"),
+        ).pack(anchor="w", padx=9, pady=(6, 1))
+        self.lbl_resumo_dieta = ctk.CTkLabel(
+            quadro_resumo_dieta,
+            text="Marque as refeições e selecione as preparações principais para calcular o total.",
+            text_color=tema.SUAVE, font=tema.fonte(10), anchor="w",
+            justify="left", wraplength=900,
+        )
+        self.lbl_resumo_dieta.pack(fill="x", padx=9, pady=(1, 7))
         self.frame_refeicoes_dieta = ctk.CTkFrame(sec, fg_color="transparent")
         self.frame_refeicoes_dieta.pack(fill="x")
         self._render_refeicoes_dieta()
@@ -2577,6 +2593,7 @@ class FichaDietaClinicaUI:
                 text="Marque as refeições realizadas na etapa 5 para montar a dieta.",
                 text_color=tema.SUAVE
             ).pack(anchor="w", padx=8, pady=8)
+            self._atualizar_resumo_dieta_proposta()
             return
         for indice, refeicao in enumerate(refeicoes_ativas):
             if not refeicao.get("slot_vars"):
@@ -2640,6 +2657,109 @@ class FichaDietaClinicaUI:
             equivalencia.pack(fill="x", padx=12, pady=(0, 7))
             refeicao["lbl_equivalencia"] = equivalencia
             self._atualizar_equivalencia(refeicao)
+
+    def _atualizar_resumo_dieta_proposta(self):
+        """Soma as preparações principais planejadas e compara com as metas preenchidas."""
+        rotulo = getattr(self, "lbl_resumo_dieta", None)
+        if rotulo is None:
+            return
+        refeicoes = []
+        cache_receitas = {}
+        porcoes_invalidas = []
+        for refeicao in getattr(self, "meals", []):
+            if not refeicao["habilitada"].get():
+                continue
+            preparacoes = []
+            label = refeicao["slot_vars"][0].get().strip()
+            if label and label in self.preparacoes:
+                meta = self.preparacoes[label]
+                chave = (meta.get("origem"), meta.get("id"), label)
+                try:
+                    if chave not in cache_receitas:
+                        cache_receitas[chave] = (
+                            copy.deepcopy(meta["snapshot"])
+                            if meta.get("snapshot")
+                            else fd.obter_preparacao(
+                                self.db, meta["origem"], meta["id"]
+                            )
+                        )
+                    quantidade = nc.parse_num(refeicao["dose_vars"][0].get())
+                    if quantidade is None or quantidade <= 0:
+                        porcoes_invalidas.append(refeicao["nome"])
+                    else:
+                        preparacoes.append({
+                            "papel": "principal",
+                            "quantidade_porcoes": quantidade,
+                            "receita": cache_receitas[chave],
+                        })
+                except (fd.ErroFichaDieta, KeyError, TypeError, ValueError, sqlite3.Error):
+                    porcoes_invalidas.append(refeicao["nome"])
+            refeicoes.append({
+                "nome": refeicao["nome"],
+                "preparacoes": preparacoes,
+            })
+        if not refeicoes:
+            rotulo.configure(
+                text="Marque as refeições realizadas na etapa 6 para montar o plano e calcular os totais."
+            )
+            return
+        if porcoes_invalidas:
+            rotulo.configure(
+                text=(
+                    "Revise a quantidade de porções ou a disponibilidade da preparação em: "
+                    + ", ".join(dict.fromkeys(porcoes_invalidas))
+                    + ". O total ainda não está completo."
+                )
+            )
+            return
+        try:
+            resumo = fd._resumo_dieta({"refeicoes": refeicoes})
+        except (TypeError, ValueError, KeyError):
+            rotulo.configure(
+                text="Não foi possível calcular o total do plano. Confira as fichas técnicas e os dados da TBCA."
+            )
+            return
+
+        partes = []
+        kcal = resumo.get("kcal_dia")
+        if kcal is None:
+            partes.append(
+                "Energia: cálculo incompleto — escolha uma preparação principal em cada refeição ativa e confira os valores da ficha técnica/TBCA."
+            )
+        else:
+            texto = f"Energia planejada: {kcal:.0f} kcal/dia"
+            meta_kcal = nc.parse_num(self.meta_entries["energia_kcal_dia"].get())
+            if meta_kcal and meta_kcal > 0:
+                texto += f" ({kcal / meta_kcal * 100:.1f}% da meta de {meta_kcal:.0f} kcal)"
+            else:
+                texto += " (meta não informada)"
+            partes.append(texto)
+
+        macros = resumo.get("macros_dia") or {}
+        proteina = macros.get("proteina")
+        if proteina is None:
+            partes.append("Proteína: não calculada para todas as preparações.")
+        else:
+            texto = f"Proteína planejada: {proteina:.1f} g/dia"
+            meta_proteina = nc.parse_num(self.meta_entries["proteina_g_dia"].get())
+            if meta_proteina and meta_proteina > 0:
+                texto += f" ({proteina / meta_proteina * 100:.1f}% da meta de {meta_proteina:.1f} g)"
+            else:
+                texto += " (meta não informada)"
+            partes.append(texto)
+        for chave, nome, unidade in (
+            ("carboidrato", "Carboidratos", "g"),
+            ("lipidio", "Lipídios", "g"),
+        ):
+            valor = macros.get(chave)
+            partes.append(
+                f"{nome}: {valor:.1f} {unidade}/dia"
+                if valor is not None else f"{nome}: cálculo incompleto"
+            )
+        partes.append(
+            "O total considera somente a preparação principal de cada refeição; substituições são alternativas e não são somadas."
+        )
+        rotulo.configure(text="\n".join(partes))
 
     def _mover_refeicao(self, indice, deslocamento):
         """Move a refeição entre posições marcadas, sem trocar com cartões ocultos."""
