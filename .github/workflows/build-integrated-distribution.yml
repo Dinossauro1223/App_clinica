@@ -14,7 +14,7 @@ on:
     paths:
       - .github/workflows/build-integrated-distribution.yml
       - Gerar_e_Abrir_NutriLab.bat
-       - Preparar_Compartilhamento_NutriLab.bat
+      - Preparar_Compartilhamento_NutriLab.bat
       - mobile/version.properties # compatibilidade
       - mobile/server_version.properties
       - mobile/android/**
@@ -97,7 +97,7 @@ on:
       - tests/test_brand_icons.py
       - tests/test_tela_inicial_camadas.py
       - requirements-build.txt
-       - requirements.txt
+      - requirements.txt
       - tests/test_launcher_bootstrap.py
   workflow_dispatch:
 
