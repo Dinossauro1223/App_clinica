@@ -1799,6 +1799,11 @@ class MapaUI:
         if not it:
             return
         try:
+            # A edição do mapa precisa ativar a divisão real 50/50 antes de criar
+            # o painel; sem isso, o painel herdava a largura fixa dos diálogos comuns.
+            entrar_modo_editor = getattr(self.app, "_entrar_modo_editor_mapa", None)
+            if callable(entrar_modo_editor):
+                entrar_modo_editor()
             # FormRegistro usa _Janela: sem janela_modal, ocupa o painel direito
             # existente no aplicativo, em vez de criar um CTkToplevel sobre o mapa.
             formulario = FormRegistro(self, it)
@@ -5146,8 +5151,29 @@ class FormRegistro(_Janela):
             ctk.CTkLabel(
                 pai, text=rotulo, anchor="w", justify="left", wraplength=self._wraplength_controles
             ).pack(side="left", padx=(0, 4))
-        s = self._reg(tema.segmentado(pai, values=valores, command=lambda v: (cmd(v) if cmd else None, self._recalcular(), self._agendar_salvamento_automatico())))
-        s.pack(side="left", padx=(0, 12))
+        # CTkSegmentedButton usa uma faixa cinza por padrão. No formulário branco
+        # do leito, essa faixa ficava visível atrás dos segmentos e desalinhada
+        # com a altura dos botões. Definimos explicitamente a superfície e os estados.
+        s = self._reg(tema.segmentado(
+            pai,
+            values=valores,
+            command=lambda v: (
+                cmd(v) if cmd else None,
+                self._recalcular(),
+                self._agendar_salvamento_automatico(),
+            ),
+            fg_color=tema.BRANCO,
+            selected_color=tema.VERDE_CLARO,
+            selected_hover_color=tema.SELECAO_HOVER,
+            unselected_color=tema.BRANCO,
+            unselected_hover_color=tema.VERDE_CLARO,
+            text_color=tema.TEXTO,
+            text_color_disabled=tema.SUAVE,
+            corner_radius=tema.RAIO_CONTROLE,
+            height=32,
+            font=tema.fonte(11, "bold"),
+        ))
+        s.pack(side="left", padx=(0, 12), pady=1)
         return s
 
     def _montar(self):
