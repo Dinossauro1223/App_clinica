@@ -478,9 +478,16 @@ class FichaDietaClinicaUI:
         if ficha:
             self._preencher_ficha(ficha)
             if como_modelo:
+                # A consulta anterior serve de modelo clínico, mas a nova ficha
+                # recebe data/horário atuais e recalcula a idade pela data de nascimento.
                 self.id_ficha_dieta = None
+                self.e_data.delete(0, "end")
+                self.e_data.insert(0, date.today().strftime("%d/%m/%Y"))
+                self.e_hora_atendimento.delete(0, "end")
+                self.e_hora_atendimento.insert(0, datetime.now().strftime("%H:%M"))
+                self._atualizar_idade_pelo_nascimento()
                 self.lbl_status.configure(
-                    text=f"Nova consulta baseada no atendimento {ficha['id_ficha_dieta']}.",
+                    text=f"Nova consulta baseada no atendimento {ficha['id_ficha_dieta']} · data atualizada.",
                     text_color=tema.AZUL,
                 )
         elif self.paciente_atual:
@@ -2814,6 +2821,13 @@ class FichaDietaClinicaUI:
             "fator_proteina_g_kg": self.cb_fator_proteina.get(),
             "aplicar_distribuicao_macros": bool(self.var_aplicar_distribuicao_macros.get()),
             "distribuicao_macros": self.cb_distribuicao_macros.get(),
+            "condicao_reprodutiva": self.cb_dri_condicao.get(),
+            "semanas_gestacao": self.e_dri_semanas.get().strip(),
+            "imc_pre_gestacional": self.cb_dri_imc_pre.get(),
+            "meses_posparto": self.e_dri_meses_posparto.get().strip(),
+            "tipo_amamentacao": {
+                "Exclusiva": "exclusiva", "Parcial": "parcial"
+            }.get(self.cb_dri_amamentacao.get(), "exclusiva"),
         })
         metas["observacoes"] = self.t_meta_observacoes.get("1.0", "end-1c").strip()
 
@@ -3013,6 +3027,19 @@ class FichaDietaClinicaUI:
         self.cb_fator_proteina.set(metas.get("fator_proteina_g_kg") or "1,0")
         self.var_aplicar_distribuicao_macros.set(bool(metas.get("aplicar_distribuicao_macros")))
         self.cb_distribuicao_macros.set(metas.get("distribuicao_macros") or "Personalizada")
+        self.cb_dri_condicao.set(metas.get("condicao_reprodutiva") or "Não se aplica")
+        self.e_dri_semanas.delete(0, "end")
+        self.e_dri_semanas.insert(0, str(metas.get("semanas_gestacao") or ""))
+        self.cb_dri_imc_pre.set(metas.get("imc_pre_gestacional") or "Eutrofia")
+        self.e_dri_meses_posparto.delete(0, "end")
+        self.e_dri_meses_posparto.insert(0, str(metas.get("meses_posparto") or ""))
+        self.cb_dri_amamentacao.set(
+            {"exclusiva": "Exclusiva", "parcial": "Parcial"}.get(
+                str(metas.get("tipo_amamentacao") or "").casefold(), "Exclusiva"
+            )
+        )
+        if metas.get("metodo_energetico") == "DRI 2023 (adulto)":
+            self.cb_metodo_energia.set("DRI 2023 (ciclo de vida)")
         self._atualizar_metas_automaticas()
         self.t_meta_observacoes.delete("1.0", "end")
         self.t_meta_observacoes.insert("1.0", str(metas.get("observacoes") or ""))
