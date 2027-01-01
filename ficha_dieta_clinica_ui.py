@@ -2283,7 +2283,13 @@ class FichaDietaClinicaUI:
             return
         metodo = self.cb_metodo_energia.get()
         sexo = self._sexo_antropometrico()
-        aplicavel = metodo == "DRI 2023 (ciclo de vida)" and sexo == "M"
+        idade, _meses = self._idade_completa_e_meses()
+        aplicavel = (
+            metodo == "DRI 2023 (ciclo de vida)"
+            and sexo == "M"
+            and idade is not None
+            and idade >= 19
+        )
         if not aplicavel:
             self.frame_dri_reprodutivo.pack_forget()
             if sexo == "H":
@@ -2657,6 +2663,7 @@ class FichaDietaClinicaUI:
             equivalencia.pack(fill="x", padx=12, pady=(0, 7))
             refeicao["lbl_equivalencia"] = equivalencia
             self._atualizar_equivalencia(refeicao)
+        self._atualizar_resumo_dieta_proposta()
 
     def _atualizar_resumo_dieta_proposta(self):
         """Soma as preparações principais planejadas e compara com as metas preenchidas."""
@@ -2825,6 +2832,7 @@ class FichaDietaClinicaUI:
         except Exception as exc:
             if refeicao.get("lbl_equivalencia") is not None:
                 refeicao["lbl_equivalencia"].configure(text=f"Comparação indisponível: {exc}")
+        self._atualizar_resumo_dieta_proposta()
 
     def _montar_combinados(self, master):
         sec = self._secao(
