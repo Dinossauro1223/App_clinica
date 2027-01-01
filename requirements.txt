@@ -13,6 +13,7 @@
 # e se sobrepõem. O verificador de ambiente falha se encontrar essa combinação.
 customtkinter==5.2.2   # última 5.x (2024-01-10). O major 6.0.0 (2026-06-24) exige tarefa própria com teste de interface
 fpdf2==2.8.9
+fonttools==4.68.0  # fallback Python puro; evita DLL Cython longa no Windows congelado
 pillow==13.0.0
 qrcode==8.2       # geração local dos QR codes de instalação e conexão
 openpyxl==3.1.5
