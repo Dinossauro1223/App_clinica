@@ -314,6 +314,22 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         self.assertIn('self.cb_metodo_energia.set("DRI 2023 (ciclo de vida)")', FONTE)
         self.assertIn('"DRI 2023 (adulto)"', FONTE)  # compatibilidade com fichas antigas
 
+    def test_parametros_reprodutivos_e_fatores_kcal_kg_recalculam_em_tempo_real(self):
+        metas = FONTE.split("def _montar_metas", 1)[1].split(
+            "def _atualizar_visibilidade_dri_ciclo_vida", 1
+        )[0]
+        for trecho in (
+            'self.e_dri_semanas.bind(\n            "<KeyRelease>", self._atualizar_metas_automaticas',
+            'self.e_dri_meses_posparto.bind(\n            "<KeyRelease>", self._atualizar_metas_automaticas',
+            'command=lambda _v: self._atualizar_metas_automaticas()',
+        ):
+            self.assertIn(trecho, metas)
+        self.assertIn("self.cb_fator_kcal_kg", metas)
+        self.assertIn("self.cb_fator_proteina", metas)
+        self.assertGreaterEqual(
+            metas.count("command=lambda _v: self._atualizar_metas_automaticas()"), 5
+        )
+
     def test_resumo_da_dieta_recalcula_ao_mudar_preparacao_ou_porcoes(self):
         render = FONTE.split("def _render_refeicoes_dieta", 1)[1].split(
             "def _atualizar_resumo_dieta_proposta", 1
