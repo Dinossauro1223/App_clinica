@@ -236,11 +236,11 @@ jobs:
           $apk = Join-Path $saida "_internal\mobile\apk\saida\NutriLab-Mobile.apk"
           $apkCompartilhado = Join-Path $saida "_internal\compartilhamento\NutriLab-Mobile.apk"
           $apkDist = Join-Path (Get-Location) "Distribuicao\NutriLab-Mobile.apk"
-          $serverZip = Join-Path $saida "_internal\compartilhamento\NutriLab-Servidor.zip"
+          $serverZipDesktop = Join-Path $saida "_internal\compartilhamento\NutriLab-Servidor.zip"
           $serverZipDist = Join-Path (Get-Location) "Distribuicao\NutriLab-Servidor.zip"
           $manifestDist = Join-Path (Get-Location) "Distribuicao\manifesto-sha256.txt"
           $manifestCompartilhado = Join-Path $saida "_internal\compartilhamento\manifesto-sha256.txt"
-          foreach ($arquivo in @($exe, $apk, $apkCompartilhado, $apkDist, $serverZip, $serverZipDist, $manifestDist, $manifestCompartilhado)) {
+          foreach ($arquivo in @($exe, $apk, $apkCompartilhado, $apkDist, $serverZipDesktop, $serverZipDist, $manifestDist, $manifestCompartilhado)) {
             if (!(Test-Path -LiteralPath $arquivo -PathType Leaf)) {
               throw "Artefato obrigatório ausente: $arquivo"
             }
@@ -262,7 +262,7 @@ jobs:
               throw "O APK de compartilhamento não corresponde ao APK compilado: $copiaApk"
             }
           }
-          $shaServerZip = (Get-FileHash -LiteralPath $serverZip -Algorithm SHA256).Hash
+          $shaServerZip = (Get-FileHash -LiteralPath $serverZipDesktop -Algorithm SHA256).Hash
           $shaServerZipDist = (Get-FileHash -LiteralPath $serverZipDist -Algorithm SHA256).Hash
           if ($shaServerZip -ne $shaServerZipDist) {
             throw "Os pacotes standalone do servidor não correspondem entre si."
@@ -278,7 +278,7 @@ jobs:
           }
           $serverTemp = Join-Path $env:RUNNER_TEMP "nutrilab-servidor-standalone-validacao"
           if (Test-Path $serverTemp) { Remove-Item $serverTemp -Recurse -Force }
-          Expand-Archive -LiteralPath $serverZip -DestinationPath $serverTemp -Force
+          Expand-Archive -LiteralPath $serverZipDesktop -DestinationPath $serverTemp -Force
           $serverExe = Join-Path $serverTemp "NutriLabServidor.exe"
           $serverManifestPath = Join-Path $serverTemp "manifest.json"
           if (!(Test-Path -LiteralPath $serverExe -PathType Leaf) -or !(Test-Path -LiteralPath $serverManifestPath -PathType Leaf)) {
