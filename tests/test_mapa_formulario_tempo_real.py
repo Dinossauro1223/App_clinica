@@ -251,6 +251,7 @@ class TestIntegracaoEtapaDietaEnteral(unittest.TestCase):
 
     def test_administracao_real_fica_embutida_no_editor_existente(self):
         self.assertIn("class DialogAdministracaoEnteral(ctk.CTkFrame):", self.mapa)
+        self.assertIn('self.pack(fill="x", expand=True)', self.mapa)
         self.assertIn('self.frame_admin_enteral.pack(fill="x"', self.mapa)
         self.assertIn("ao_salvar=self._administracao_enteral_salva", self.mapa)
         self.assertNotIn('DialogAdministracaoEnteral(self, self.ui.db', self.mapa)

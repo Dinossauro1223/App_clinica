@@ -3674,6 +3674,7 @@ class DialogAdministracaoEnteral(ctk.CTkFrame):
         self.id_paciente = int(id_paciente)
         self.id_registro_mapa = id_registro_mapa
         self._campos = {}
+        self.pack(fill="x", expand=True)
         self._construir()
         self._atualizar_lista()
 
