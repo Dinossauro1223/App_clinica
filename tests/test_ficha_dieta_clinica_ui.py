@@ -311,9 +311,12 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
             'self.cb_metodo_energia.set("DRI 2023 (ciclo de vida)")',
             metas,
         )
+        self.assertIn('self.cb_dri_imc_pre.set("Selecione")', metas)
         self.assertIn("sexo == \"M\"", visibilidade)
         self.assertIn("idade >= 19", visibilidade)
         self.assertIn("self.cb_dri_condicao.set(\"Não se aplica\")", visibilidade)
+        self.assertIn("semanas > 13", calculo)
+        self.assertIn("Informe a classificação do IMC pré-gestacional", calculo)
         self.assertIn("amb.calcular_dri_2023_ciclo_vida(", calculo)
         self.assertIn("condicao_reprodutiva=condicao", calculo)
         self.assertIn('"condicao_reprodutiva": self.cb_dri_condicao.get()', FONTE)
