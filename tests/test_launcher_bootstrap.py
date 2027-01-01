@@ -144,7 +144,7 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertNotIn('if exist "dist" rmdir /s /q "dist"', texto)
         apagar_zip_anterior = r'if exist "%COMPARTILHAR%\NutriLab-Desktop.zip" del /q "%COMPARTILHAR%\NutriLab-Desktop.zip"'
         self.assertIn(apagar_zip_anterior, texto)
-        self.assertIn(r'if exist "%COMPARTILHAR%\\NutriLab-Mobile.apk" del /q "%COMPARTILHAR%\\NutriLab-Mobile.apk"', texto)
+        self.assertIn(r'if exist "%COMPARTILHAR%\NutriLab-Mobile.apk" del /q "%COMPARTILHAR%\NutriLab-Mobile.apk"', texto)
         self.assertNotIn("Compress-Archive", texto)
         compartilhamento = (RAIZ / "Preparar_Compartilhamento_NutriLab.bat").read_text(encoding="utf-8")
         self.assertIn("Compress-Archive", compartilhamento)
@@ -168,7 +168,7 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertIn("Preparar_Compartilhamento_NutriLab.bat", settings)
         self.assertIn('pasta_executavel.parent / "Distribuicao"', settings)
         self.assertIn("arquivo = self._caminho_apk()", settings)
-        self.assertNotIn('copy /y "%ZIP%" "%COMPARTILHAR%\\NutriLab-Desktop.zip"', script)
+        self.assertNotIn('copy /y "%ZIP%"', script)
 
 if __name__ == "__main__":
     unittest.main()
