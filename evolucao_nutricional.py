@@ -135,7 +135,13 @@ def _referencia_para_vancouver(referencia):
         # Autoria institucional não deve ser dividida em sobrenome e prenomes.
         institucional = re.match(r"^([A-ZÁÀÂÃÉÊÍÓÔÕÚÜÇ][A-ZÁÀÂÃÉÊÍÓÔÕÚÜÇ ]{4,})\.\s*(.*)$", texto)
         if institucional:
-            texto = institucional.group(1).title() + ". " + institucional.group(2).strip()
+            autoria = institucional.group(1).title()
+            autoria = re.sub(
+                r"\b(De|Da|Do|Das|Dos|E)\b",
+                lambda m: m.group(1).lower(),
+                autoria,
+            )
+            texto = autoria + ". " + institucional.group(2).strip()
 
     # Padrão de artigo: periódico, volume, fascículo, páginas e ano em ordem Vancouver.
     padrao_artigo = re.compile(
@@ -146,7 +152,7 @@ def _referencia_para_vancouver(referencia):
     )
     texto = padrao_artigo.sub(
         lambda m: (
-            f"{m.group('periodico').strip()}. {m.group('ano')};{m.group('volume')}"
+            f" {m.group('periodico').strip()}. {m.group('ano')};{m.group('volume')}"
             + (f"({m.group('numero').strip()})" if m.group("numero") else "")
             + f":{m.group('paginas').strip()}."
         ),
@@ -157,6 +163,8 @@ def _referencia_para_vancouver(referencia):
     texto = re.sub(r"\bDOI\s*:\s*", "doi: ", texto, flags=re.IGNORECASE)
     texto = re.sub(r"\s*;\s*", ";", texto)
     texto = re.sub(r"\s*:\s*", ": ", texto)
+    # Em Vancouver, não há espaço entre volume e primeira página.
+    texto = re.sub(r"(?<=\d):\s+(?=\d)", ":", texto)
     texto = re.sub(r"\s+\.", ".", texto)
     texto = re.sub(r"\.{2,}", ".", texto)
     return texto.strip()
