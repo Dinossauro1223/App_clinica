@@ -364,6 +364,35 @@ class TestFichaDietaClinicaUI(unittest.TestCase):
         self.assertIn("Proteína planejada:", resumo)
         self.assertIn("substituições são alternativas e não são somadas", resumo)
 
+    def test_idade_exibida_e_recalculada_na_data_da_consulta_em_todos_os_fluxos(self):
+        selecao = FONTE.split("def _selecionar_paciente", 1)[1].split(
+            "def _montar_identificacao", 1
+        )[0]
+        identificacao = FONTE.split("def _montar_identificacao", 1)[1].split(
+            "def _aplicar_grade_responsiva", 1
+        )[0]
+        helper = FONTE.split("def _atualizar_idade_pelo_nascimento", 1)[1].split(
+            "def _desvincular_paciente_se_nome_mudar", 1
+        )[0]
+        preencher = FONTE.split("def _preencher_ficha", 1)[1].split(
+            "def salvar", 1
+        )[0]
+        self.assertIn("self._atualizar_idade_pelo_nascimento()", selecao)
+        self.assertNotIn("hoje = date.today()", selecao)
+        self.assertIn(
+            '"<KeyRelease>", self._atualizar_idade_pelo_nascimento, add="+"',
+            identificacao,
+        )
+        self.assertIn('self.e_data.get().strip()[:10]', helper)
+        self.assertIn('datetime.strptime(', helper)
+        self.assertIn("data_atendimento.year - nascimento.year", helper)
+        self.assertIn("if data_atendimento is None:", helper)
+        self.assertIn("self._atualizar_idade_pelo_nascimento()", preencher)
+        self.assertNotIn(
+            "self._atualizar_antropometria_automatica()\n",
+            preencher.split("self._atualizar_idade_pelo_nascimento()", 1)[-1],
+        )
+
     def test_consulta_criada_a_partir_de_modelo_usa_data_e_horario_atuais(self):
         formulario = FONTE.split("def _mostrar_formulario", 1)[1].split(
             "def _numero_comparativo", 1
