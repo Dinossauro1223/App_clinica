@@ -71,11 +71,11 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertLess(normalizado.index(chamada_apk), normalizado.index("call %PY_CMD% -m PyInstaller"))
         self.assertIn('if errorlevel 1 goto ERRO_APK', texto)
         self.assertIn('"%SAIDA%/_internal/mobile/apk/saida/NutriLab-Mobile.apk"', normalizado)
+        self.assertIn('copy /y "%APK%" "%DISTDIR%/NutriLab-Mobile.apk"', normalizado)
+        self.assertIn('copy /y "%APK%" "%COMPARTILHAR%/NutriLab-Mobile.apk"', normalizado)
+        self.assertIn('copy /y "%SERVER_ZIP%" "%COMPARTILHAR%/NutriLab-Servidor.zip"', normalizado)
         self.assertNotIn("Compress-Archive", texto)
-        self.assertIn("Preparar_Compartilhamento_NutriLab.bat", texto)
-        compartilhamento = (RAIZ / "Preparar_Compartilhamento_NutriLab.bat").read_text(encoding="utf-8")
-        self.assertIn("Compress-Archive", compartilhamento)
-        self.assertIn("NutriLab-Desktop.zip", compartilhamento)
+        self.assertNotIn("Preparar_Compartilhamento_NutriLab.bat", texto)
         self.assertIn('if /I "%~1"=="/recompilar-sem-abrir" goto COMPILAR', texto)
         self.assertIn('if /I "%~1"=="/recompilar-sem-abrir" exit /b 0', texto)
 
@@ -144,10 +144,10 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertNotIn('if exist "dist" rmdir /s /q "dist"', texto)
         apagar_zip_anterior = r'if exist "%COMPARTILHAR%\NutriLab-Desktop.zip" del /q "%COMPARTILHAR%\NutriLab-Desktop.zip"'
         self.assertIn(apagar_zip_anterior, texto)
-        self.assertIn(r'if exist "%COMPARTILHAR%\NutriLab-Mobile.apk" del /q "%COMPARTILHAR%\NutriLab-Mobile.apk"', texto)
+        self.assertNotIn(r'if exist "%COMPARTILHAR%\NutriLab-Mobile.apk" del /q "%COMPARTILHAR%\NutriLab-Mobile.apk"', texto)
+        self.assertIn(r'copy /y "%APK%" "%COMPARTILHAR%\NutriLab-Mobile.apk"', texto)
+        self.assertIn(r'copy /y "%SERVER_ZIP%" "%COMPARTILHAR%\NutriLab-Servidor.zip"', texto)
         self.assertNotIn("Compress-Archive", texto)
-        compartilhamento = (RAIZ / "Preparar_Compartilhamento_NutriLab.bat").read_text(encoding="utf-8")
-        self.assertIn("Compress-Archive", compartilhamento)
         self.assertIn(r'if exist "dist\NutriLabServidor" rmdir /s /q "dist\NutriLabServidor"', texto)
 
     def test_fonttools_e_reinstalado_sem_extensoes_cython_no_windows(self):
@@ -160,15 +160,17 @@ class TestLauncherBootstrap(unittest.TestCase):
         self.assertIn("EXTENSION_SUFFIXES", configurador)
         self.assertIn("configurar_fonttools_windows.py", self.launcher)
 
-    def test_compartilhamento_e_gerado_sob_demanda_fora_da_pasta_instalada(self):
-        script = (RAIZ / "Preparar_Compartilhamento_NutriLab.bat").read_text(encoding="utf-8")
+    def test_compartilhamento_mobile_e_preparado_sem_zip_desktop(self):
         settings = (RAIZ / "configuracoes_ui.py").read_text(encoding="utf-8")
-        self.assertIn("Compress-Archive", script)
-        self.assertIn("NutriLab-Desktop.zip", script)
-        self.assertIn("Preparar_Compartilhamento_NutriLab.bat", settings)
+        self.assertIn('copy /y "%APK%" "%DISTDIR%\\NutriLab-Mobile.apk"', self.launcher)
+        self.assertIn('copy /y "%APK%" "%COMPARTILHAR%\\NutriLab-Mobile.apk"', self.launcher)
+        self.assertIn('copy /y "%SERVER_ZIP%" "%COMPARTILHAR%\\NutriLab-Servidor.zip"', self.launcher)
+        self.assertNotIn("Compress-Archive", self.launcher)
         self.assertIn('pasta_executavel.parent / "Distribuicao"', settings)
         self.assertIn("arquivo = self._caminho_apk()", settings)
-        self.assertNotIn('copy /y "%ZIP%"', script)
+        self.assertNotIn("NutriLab-Desktop.zip", settings)
+        self.assertNotIn("WhatsApp · programa", settings)
+        self.assertNotIn("E-mail · programa", settings)
 
 if __name__ == "__main__":
     unittest.main()
