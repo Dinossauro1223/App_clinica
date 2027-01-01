@@ -578,32 +578,29 @@ class TestInterface(unittest.TestCase):
         self.assertEqual(form._resumo_after_id, "id")
         form.destroy()
 
-    def test_editor_modal_preserva_o_mapa_de_fundo_durante_as_oito_etapas(self):
+    def test_editor_lateral_preserva_resumo_durante_as_oito_etapas(self):
         self.ui.mostrar_mapa()
-        janela = W(self.app)
-        janela.grab_set()
-        form = mapa_ui.FormRegistro(self.ui, self._primeiro_leito(), janela_modal=janela)
+        form = mapa_ui.FormRegistro(self.ui, self._primeiro_leito())
         self._preencher_form(form, nome="Paciente em edição")
         form.var_carac["dm"].set(1)
         form.cb_tipo_dm.set("Tipo 2")
         self.ui.atualizar_resumo_edicao(form)
 
-        # A edição modal não deve esconder o cabeçalho/lista nem trocar o layout do mapa.
-        self.assertTrue(self.ui._cabecalho_fixo_mapa.packed)
-        self.assertTrue(self.ui._area_scroll_mapa.packed)
-        self.assertFalse(self.ui._painel_resumo_edicao.packed)
-        self.assertIs(form._janela_modal, janela)
+        # A coluna esquerda mostra o resumo; a ficha permanece na área de edição à direita.
+        self.assertFalse(self.ui._cabecalho_fixo_mapa.packed)
+        self.assertFalse(self.ui._area_scroll_mapa.packed)
+        self.assertTrue(self.ui._painel_resumo_edicao.packed)
+        self.assertIsNone(form._janela_modal)
         self.assertFalse(form._autosave_ativo)
 
         form._mostrar_etapa(7)
-        self.assertTrue(self.ui._cabecalho_fixo_mapa.packed)
-        self.assertTrue(self.ui._area_scroll_mapa.packed)
-        self.assertFalse(self.ui._painel_resumo_edicao.packed)
+        self.assertFalse(self.ui._cabecalho_fixo_mapa.packed)
+        self.assertFalse(self.ui._area_scroll_mapa.packed)
+        self.assertTrue(self.ui._painel_resumo_edicao.packed)
         form.destroy()
         self.assertTrue(self.ui._cabecalho_fixo_mapa.packed)
         self.assertTrue(self.ui._area_scroll_mapa.packed)
         self.assertFalse(self.ui._painel_resumo_edicao.packed)
-        self.assertTrue(janela.destroyed)
 
     def test_edicao_direta_da_meta_energetica_seleciona_manual(self):
         self.ui.mostrar_mapa()
