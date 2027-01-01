@@ -8338,6 +8338,10 @@ class FormRegistro(_Janela):
             if via_enteral else []
         )
         dados = dict(registro.get("evolucao") or {})
+        editor = getattr(self, "_editor_evolucao_embutido", None)
+        if via_enteral and not motivos and editor is None:
+            # Não apaga dados anteriores antes de os controles serem hidratados pelo PEP.
+            motivos = list(dados.get("tne_motivos") or [])
         if dados.get("tne_motivos") == motivos:
             return True
         dados["tne_motivos"] = motivos

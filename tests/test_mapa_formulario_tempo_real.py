@@ -248,6 +248,7 @@ class TestIntegracaoEtapaDietaEnteral(unittest.TestCase):
             "def _dados_adicionais_evolucao_pep", 1
         )[0]
         self.assertIn("mdb.salvar_dados_evolucao", persistencia)
+        self.assertIn("via_enteral and not motivos and editor is None", persistencia)
         self.assertIn("self._persistir_motivos_tne()", self.mapa)
 
     def test_formula_enteral_e_bomba_estao_na_etapa_5(self):
